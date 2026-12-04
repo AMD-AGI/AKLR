@@ -1,9 +1,9 @@
 ---
-title: "MXFP4 fused MoE with clamped SwiGLU on gate/up-interleaved weights, hidden 7168, top-6 (384 experts at inter 384 or 768, or 96 local of 384 at inter 3072) — two FlyDSL launches on MX-fp8 activations with the routes taken one per workgroup row at 1–4 tokens and grouped by expert from 8 tokens (inter 384) or 16"
+title: "MXFP4 fused MoE with clamped SwiGLU on gate/up-interleaved weights, hidden 7168, top-6 (384 experts at inter 384 or 768, or 96 local of 384 at inter 3072) or top-7 (385 experts at inter 384), and hidden 5120 at inter 640 — two FlyDSL launches on MX-fp8 activations with the routes taken one per workgroup row at 1–4 tokens and grouped by expert from 8 tokens (inter 384) or 16"
 kind: case
 ops: [moe]
 dtypes: [mxfp4, bf16, fp8]
-regimes: ["tokens 1-4", "tokens 8-64"]
+regimes: ["tokens 1-4", "tokens 8-64", "tokens 7-70 (385 experts, top-7)", "tokens 1-50 (hidden 5120)"]
 accuracy: bounded
 gens: [gfx950]
 flydsl: 0.3.2
@@ -12,293 +12,166 @@ measured:
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code at m 16, 32; a fixed-scale fp8 intermediate at m 1, 2): one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays, L2 flushed before each call", value: "1.129–5.140; 4 of 4 token counts ≥ 1.03 (m 1, 2, 16, 32)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts, gate/up interleaved, SwiGLU limit 10, hidden 7168, top-6, 96 local of 384 experts under an expert mask, intermediate 3072; m 1, 2, 16, 32", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code at m 1–64), the same ruler", value: "1.081–3.808; 7 of 7 token counts ≥ 1.03 (m 1, 2, 4, 8, 16, 32, 64); also 1.030 at m 128, which the kernel does not take", gpu: MI355X, workload: "the same operand formats, hidden 7168, top-6, all 384 experts local, intermediate 384; m 1, 2, 4, 8, 16, 32, 64, 128", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code), the same ruler", value: "1.151–3.295; 6 of 6 token counts ≥ 1.03 (m 1, 2, 4, 16, 32, 64)", gpu: MI355X, workload: "the same operand formats, hidden 7168, top-6, all 384 experts local, intermediate 768; m 1, 2, 4, 16, 32, 64", date: "2026-11-09"}
+  - {metric: "speedup over aiter's fused MoE, as stored with each kernel, one run per kernel, of the inter-384 kernel's GPU code at hidden 5120", value: "129 experts, top-4: 1.239–1.92 at 9 token counts from 5 to 50; 385 experts, top-7: 1.358–2.964 at m 1, 4, 6, 8, 12; none under 1.05", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 5120, intermediate 640, 129 experts with top-4 and 385 experts with top-7", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE, as stored with the kernel, one run, of the inter-384 kernel's GPU code with 385 experts and top-7", value: "0.954–1.193 at 9 token counts from 7 to 70; under 1.05 at m 21, 28, 42, 49, 56 and 70, under 1 at m 56 and 70", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 7168, 385 experts, top-7, intermediate 384; m 7, 14, 21, 28, 35, 42, 49, 56, 70", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE with clamped SwiGLU, gate/up-interleaved weights, hidden 7168, top-6
 
-DeepSeek-V4-Pro's MoE (hidden 7168, 384 routed experts, top-6: `config.json` of `deepseek-ai/DeepSeek-V4-Pro`) in three
-layer shapes, one kernel each: all 384 experts local at inter dim 384 (the inter-384 kernel) and 768 (the inter-768
-kernel), and expert parallel with 96 local experts of 384 at inter dim 3072 (the 96-local kernel). "m" is the number of
-tokens in the call, the input batch, not the rows an expert receives. A route is one (token, expert) pair, 6m per call.
+DeepSeek-V4-Pro's MoE (hidden 7168, 384 experts, top-6) in three layer shapes: all 384 local at inter 384 (the
+inter-384 kernel) and 768 (the inter-768 kernel), and 96 local of 384 at inter 3072 (the 96-local kernel). "m" is the
+tokens in the call; a route is one (token, expert) pair. Weight layout, gate mode, clamp and baseline are those of the
+hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swiglu.md) § Applies when). The kernels as described
+are not measured; the numbers of § Result are of earlier builds ("measured builds": same GPU code, except the 96-local kernel at m 1, 2, see
+§ Counter-signals); single-change gains (E5–E7) are steps of the optimization ladders, not ablations of the final kernel.
 
-Each kernel has two earlier builds. The later ones, called the measured builds below, allocated their scratch in every
-call, as the kernels described here do; the ones before them, the per-shape-scratch builds, allocated it once per shape
-(Counter-signals). The inter-384 and inter-768 kernels run the GPU code of their measured builds at every token count
-they cover; the 96-local kernel runs that of its measured build at m 16 and 32, and at m 1 and 2 it scales the
-intermediate per 32 values where that build used one scale derived from the limit (Counter-signals). The kernels as
-described are not measured yet: the page cites runs of the earlier builds as such, and the gains of single changes come
-from their optimization ladders.
-
-The weight layout, gate mode, clamp, comparison and baseline are those of DeepSeek-V4-Flash's hidden-4096 kernels
-([fused_moe_interleave_swiglu.md](fused_moe_interleave_swiglu.md) § Applies when); hidden 7168 has its own kernels.
+| File under `sources/fused_moe_interleave_swiglu_hidden7168/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | 96 of 384 experts, inter 3072, expert mask and `num_local_tokens`; 1024 tokens; aiter's stages with a patched stage-2 builder (§ Code 1 only) | 286 |
+| `kernel_2.py` | the 96-local kernel: expert mask, no `num_local_tokens`; 1, 2, 16, 32 tokens | 857 |
+| `kernel_3.py` | the inter-384 kernel: 384 experts, top-6; 1–64 tokens (7 sizes). Start here for 384 experts, top-6 | 565 |
+| `kernel_4.py` | the inter-768 kernel; 1–64 tokens (6 sizes) | 1,026 |
+| `kernel_5.py` | `kernel_3.py` without the 64-token cap, stage 2 always in stage 1's module, sizes from the call; delivered for hidden 7168, 385 experts, top-7, inter 384 at 7–70 tokens, and hidden 5120, inter 640 with 129 experts top-4 (5–50 tokens) or 385 experts top-7 (1–12). Start here for those | 520 |
 
 ## Applies when
 
-- MXFP4 weights in aiter's gate/up-interleaved preshuffle: `w1` (experts, 2 × inter, 7168) with gate and up rows
-  interleaved in 16-row tiles, `w2` (experts, 7168, inter), fp4 e2m1 with E8M0 scales per 1×32 stored 2-D. `gate_mode`
-  interleave with `swiglu_limit`, bf16 `hidden_states` and `out`, fp32 `topk_weights`, int32 `topk_ids`, routing weight
-  in stage 2. Every workload passes `swiglu_limit` 10.0.
-- Expert parallel (the 96-local kernel): `expert_mask` over 384 global experts, 96 local; ids are global. No kernel here
-  takes `num_local_tokens`: calls of this shape that pass it (m 1024 and 2048) are not described here, except for the
-  stage-2 patch of § Code, entry 1 (m 1024).
-- A token's expert ids are distinct (a precondition on `topk_ids`), and the inter-768 kernel relies on it when it ORs a
-  token's bit into each of its experts' bitmaps.
-- Accuracy: bounded, whole-output SQNR ≥ 13 dB against the reference. The reference keeps the activations unrounded in
-  this gate mode; all three kernels quantize them to MX-fp8 (Counter-signals).
-- Token counts covered: m 1, 2, 4, 8, 16, 32, 64 (inter 384); m 1, 2, 4, 16, 32, 64 (inter 768); m 1, 2, 16, 32 (96
-  local). A token count counts as won from a speedup of 1.03 over the baseline. Not covered: m 128 and 256 at
-  inter 384 (Counter-signals), expert parallel with 48 local experts (m 1–128) and calls that pass `num_local_tokens`
-  (§ Code, entry 1, shows one piece of a kernel for them).
-- The baseline of this page's measurements is aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16`: bf16 activations
-  below 16 rows, fp8 from 16. The baseline a task is timed against sets `AITER_BF16_FP8_MOE_BOUND=0`: fp8 activations at every row
-  count. Below 16 rows the ratios of this page are therefore against another aiter kernel family than a task is
-  judged against; the MoE card reads the re-timed ratios lower.
+- MXFP4 weights in aiter's gate/up-interleaved preshuffle (`w1` (experts, 2 × inter, 7168) with gate and up rows
+  interleaved in 16-row tiles, `w2` (experts, 7168, inter), E8M0 scales per 1×32); `gate_mode` interleave with
+  `swiglu_limit` (10.0 in every workload); bf16 in and out; routing weight in stage 2. Expert ids of a token distinct
+  (the inter-768 kernel ORs a token's bit into each expert's bitmap).
+- Expert parallel: `expert_mask` over 384 global experts, 96 local, global ids. Calls with `num_local_tokens`: only
+  § Code 1 (`kernel_1.py`). 48 local experts at inter 3072: one delivered source for m 2048 (aiter 0.1.21 to below
+  0.1.23; its own sort which zeroes `out`, aiter's MX-fp8 quantization and two FlyDSL stages on 64 × 128 × 256 tiles),
+  no stored speedup; not carried.
+- Accuracy: bounded, whole-output SQNR ≥ 10 dB (13 dB when measured); the reference keeps activations unrounded, all
+  three kernels quantize them to MX-fp8.
+- Token counts: m 1, 2, 4, 8, 16, 32, 64 (inter 384); 1, 2, 4, 16, 32, 64 (inter 768); 1, 2, 16, 32 (96 local); won from
+  1.03 in this page's runs, 1.05 in stored values. The 96-local kernel takes up to 32 tokens, inter 384 up to 64,
+  inter 768 m 1, 2, 3, 4, 16, 32, 64; other calls raise. m 3 and the counts between the measured ones were neither
+  measured nor checked for accuracy.
+- 385 experts, top-7, inter 384, m 7–70 (steps of 7, no 63): `kernel_5.py`, weak (§ Counter-signals); from m 84 no
+  delivered kernel.
+- Hidden 5120, inter 640 (`kernel_5.py` unchanged): stored 1.92, 1.571, 1.457, 1.537, 1.38, 1.312, 1.29, 1.239, 1.269 at
+  m 5–50 with 129 experts top-4 (21.2–92.5 µs) and 2.964, 1.814, 1.574, 1.642, 1.358 at m 1, 4, 6, 8, 12 with 385 top-7
+  (12.5–68.3 µs), none under 1.05 *(field, E13)*. Read from the file: K = 5120 is 10 chunks of 128 per wave; groups of
+  4 routes from 48 routes (m ≥ 15 top-4, m 8, 12 top-7); K halves at m 4 top-7 only; load-ahead depth 10 at m 8;
+  non-temporal `w2` at m 4; XCD-grouped stage 2 at m 35, 40, 50.
+- Baseline: aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16` (bf16 activations below 16 rows). A task's baseline
+  sets it to 0 (fp8 at every row count), so below 16 rows these ratios are against another aiter family; the MoE card
+  reads the re-timed ratios lower.
 
 ## Counter-signals
 
-- **m 128 and 256 at inter 384 are not covered.** The inter-384 kernel takes at most 64 tokens. Its measured build also
-  ran m 128 and read only 1.030 there *(field, E2)*.
-- **Output bits vary where stage 2 adds with atomics.** The inter-768 kernel adds into `out` with packed bf16 atomics at
-  m 1, 2 and 16–64. The 96-local and inter-384 kernels at every token count and the inter-768 kernel at m 4 sum each
-  token's routes in a fixed order. Where two runs must give the same bytes the atomic token counts need a fixed-order
-  stage 2 (`../moe/grouped_sorted_tokens.md` §6).
-- **Activations and the intermediate pass through fp8.** All three quantize the token rows to fp8 e4m3 with an E8M0
-  scale per 32 values and run stage 1 on the scaled MFMA. Stage 1 stores SiLU(gate)·up in bf16 (the inter-768 kernel at
-  1 and 2 tokens and the inter-384 kernel at 2 and 4 store fp32 gate and up partials that stage 2 finishes); the
-  inter-384 and inter-768 kernels at every token count, and the 96-local kernel at 1 and 2 tokens, requantize it to
-  MX-fp8 in stage 2, while the 96-local kernel at 16 and 32 tokens keeps it bf16 (bf16 MFMAs on w2 converted from fp4).
-  Each E8M0 scale comes from the absolute maximum of its own 32 values, so none depends on `swiglu_limit`, which may be
-  anything from 7 up to float32's largest value. The measured build of the 96-local kernel instead stored the
-  intermediate at 1 and 2 tokens as fp8 under one scale per call derived from the limit (|y| ≤ limit · max(limit,
-  0.28)), for a limit in (0, 65536], which rounds a value below about limit² · 2⁻¹⁷ to zero: at limit 10, gate and up of
-  1/64 everywhere (y ≈ 1.2e-4) give an all-zero intermediate, and at limit 1000 most values from the measured inputs
-  round to zero (estimated). The earlier builds passed every token count with a worst violation fraction of 0 in four
-  runs, all at limit 10, the only limit the workloads pass *(field, E1, E2, E3, E4, E9, E10)*; the SQNR itself is not
-  recorded.
-- **Scratch cached per shape is shared by concurrent calls.** Scratch allocated once per shape in a cached compile
-  function, which every call rewrites before reading it, is safe only while one stream calls a shape at a time, since
-  the buffer belongs to every call of that shape and two calls at once on two streams overwrite each other's
-  intermediates. The per-shape-scratch builds did this: two concurrent calls with different inputs gave wrong output in
-  most tries from 2 to 8 tokens up, depending on the kernel and on whether the streams shared CUs *(field, E11)*, while
-  a second call with the same inputs writes the same values and passed *(field, E11)*. The kernels described here
-  allocate their scratch in every call (96-local: local slots, the intermediate and the stage-2 token order; inter-384:
-  the intermediate and the split-K partials; inter-768: the intermediate or its fp32 partials and the group table); the
-  cached compile function keeps only the compiled launch and its shape constants. The measured builds, which allocate
-  scratch the same way, passed with no differing try and no hang: three same-input conditions (a stream limited to 16
-  and to 64 CUs, a second call with the same inputs) plus replay of one CUDA graph, 20 tries each per token count; one
-  CUDA graph replayed with three input sets copied into its buffers in turn, 24 replays per token count; and two calls
-  with different inputs at once on two streams, unrestricted and both on the same first 64 CUs, 20 tries each per token
-  count *(field, E8)*. Not tested: the kernels as described here, a full-model decode graph, more than two concurrent
-  streams, and the host cost of the per-call allocations in eager mode (the timer sums GPU kernel time and replays a
-  graph, so it does not see them).
-- **Group ranks follow arrival order in the inter-768 kernel at 32 and 64 tokens.** Its group-table launch ranks each
-  route on its expert with an LDS counter, so which routes share a group changes between runs; each route keeps its own
-  MFMA row, and stage 2 adds with atomics anyway. At 16 tokens the persistent stage 1 ranks from per-expert token
-  bitmaps instead.
-- **Token counts outside the measured ones.** The 96-local kernel takes up to 32 tokens (it asserts at most 256 routes
-  and 128 local experts on its tile path), the inter-384 kernel up to 64, the inter-768 kernel 1, 2, 3, 4, 16, 32 and 64
-  tokens without a mask; the entry point raises on any other call. m 3 of the inter-768 kernel and the counts between
-  the measured ones were neither measured nor checked for accuracy.
+- **385 experts, top-7 (`kernel_5.py`): m 21, 28, 42, 49 store under 1.05, m 56 and 70 under 1.** 1.019 (90.3 µs),
+  1.018 (113.0), 1.043 (149.0), 1.029 (167.0), 0.99 (179.0), 0.954 (208.0) at m 21, 28, 42, 49, 56, 70; 1.193, 1.128,
+  1.075 at m 7, 14, 35 *(field, E12)*. Every size runs the same class (groups of 4 routes, K over 4 waves, depth 5,
+  non-temporal `w1`, cached `w2`), stage 2 XCD-grouped from m 35. Stage 1: 24 tiles × 7m routes (14–46 workgroups a
+  CU at m 21–70), each loading all 7m ids and balloting four times before non-leaders exit; stage 2: 224 column blocks
+  × m, a wave per route, so `w2` is read once per route. Estimated baseline (speedup × time) 44.6–198.4 µs at m 7–70.
+  The bound of `../moe/INDEX.md` § Bottleneck by regime (touched experts' 4.39 MB once at 6.5 TB/s + 4.2 µs a launch,
+  uniform routing) is 91.5–196.3 µs at m 21–70; the kernel's times are 0.97–1.06 of it and the baseline's 1.01–1.06:
+  both near one pass over the weights, a few percent to win. **To try, none timed there:**
+  - `kernel_3.py` (takes the shape up to 64 tokens; differs at m 42, 49, 56 by a separate stage-2 module with
+    `waves_per_eu` 6): on 384 experts top-6 it stores 105.0 and 172.0 µs at 192 and 384 routes, against 113.0 and 179.0
+    at 196 and 392 here *(field, E14, E12)*.
+  - The picks by exact token count, which no multiple of 7 meets: non-temporal `w2`, depths 10 and 4; a per-load
+    policy (cached only where a neighbouring block repeats the expert) was never slower on aiter's stage 2
+    (`../moe/grouped_sorted_tokens.md` §4).
+  - `w2` read once per group, as `w1` (1.19–1.76 routes per touched expert, estimated by `../moe/few_tokens.md`
+    § Counter-signals); `kernel_4.py` has such a stage 2 (atomic).
+  - Stage 1's LDS: 41,088 B a workgroup, 128 B over a quarter of 160 KiB: 3 workgroups a CU, not 4, if the
+    registers allow 4 (`../gemm/grid_pricing.md` §4; registers not read).
+- **m 128, 256 at inter 384 not covered**; the measured build read only 1.030 at m 128 *(field, E2)*.
+- **Atomics:** the inter-768 kernel adds into `out` with packed bf16 atomics at m 1, 2, 16–64, and ranks groups by LDS
+  counter at 32, 64 (arrival order); the others sum routes in a fixed order. For bitwise runs use a fixed-order stage 2
+  (`../moe/grouped_sorted_tokens.md` §6).
+- **fp8 activations and intermediate.** Token rows go to e4m3 with an E8M0 scale per 32; the intermediate is
+  requantized to MX-fp8 in stage 2 (except the 96-local kernel at 16, 32 tokens, bf16), each scale from its own 32
+  values, so none depends on `swiglu_limit` (7 up to fp32 max). The 96-local measured build instead used one
+  limit-derived scale at m 1, 2, which rounds values below about limit² · 2⁻¹⁷ to zero (estimated); every earlier
+  build passed at limit 10, the only limit run (SQNR not recorded) *(field, E1, E2, E3, E4, E9, E10)*.
+- **Scratch per shape is shared by concurrent calls.** The per-shape-scratch builds gave wrong output in most tries
+  from 2–8 tokens up with two streams on different inputs *(field, E11)*; the kernels here allocate scratch every call,
+  and the measured builds (same allocation) passed every stress condition, no hang *(field, E8)*. Not tested: these
+  kernels, a full decode graph, > 2 streams, the host cost of per-call allocation.
 
 ## Mechanism
 
-The gains this page gives for single changes (E5–E7) are steps along the optimization ladders that produced the
-per-shape-scratch builds, every version timed against the version before it; they are not leave-one-out ablations of the
-final kernel. E5–E7 say which steps were timed a second time.
+**Shared.** MX-fp8 activations (e4m3 with an E8M0 scale per 32, by the lanes holding the group) on
+`mfma_scale_f32_16x16x128_f8f6f4` against fp4 weights (`../gemm/mainloop.md` §5); gate and up tiles of `w1` with one
+16-byte load each and one scale dword for two K chunks ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swiglu.md)
+§ Mechanism); clamp and SiLU(gate)·up in stage 1's epilogue or in stage 2 from fp32 partials. Two launches up to 64
+tokens, no routing launch (the expert read from `topk_ids`; under EP its local slot by ballots and `ctpop`), except
+the inter-768 group table at 32, 64. Weight loads partly non-temporal. Leading kernel arguments preloaded
+(`amdgpu-kernarg-preload-count` 16, or `llvm.inreg` in the 96-local kernel; `../gemm/small_m.md` §6); launch constants
+computed in the cached compile function, not the `@flyc.jit` launcher: +28.9% at m 1, +8.4% at m 2 for the 96-local
+stage-1 grid size *(field, E5)* (not re-timed; why so large not established).
 
-What the three share:
-
-- **MX-fp8 activations on the scaled MFMA.** The token row is quantized to fp8 e4m3 with one E8M0 scale per 32 values,
-  chosen so the group's absolute maximum stays inside e4m3, by the lanes that hold it (`cvt_scalef32_pk_fp8_bf16` or
-  a multiply by the inverse scale), and stage 1 multiplies it with the fp4 weights on
-  `mfma_scale_f32_16x16x128_f8f6f4`, both E8M0 scales as operands (`../gemm/mainloop.md` §5).
-- **The interleaved weight pair in one load pair.** Each 16-column tile of stage 1 reads the gate and the up tile of
-  the interleaved `w1` with one 16-byte load per lane each, and one scale dword holds the gate and up bytes of two
-  K chunks, as in the hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swiglu.md) §
-  Mechanism). The clamp and SiLU(gate)·up (`exp2`, `rcp`) run in stage 1's epilogue, or in stage 2 where stage 1
-  leaves fp32 partials.
-- **Two launches** up to 64 tokens, with no routing launch but the inter-768 kernel's group table at 32 and 64: the
-  expert of a route is read from `topk_ids` (under expert parallelism its local slot counted from the mask with ballots
-  and `ctpop`). Weight loads are non-temporal in part: in the 96-local kernel stage 1's w1 from 2 tokens, its stage 2
-  reading w2 under the default policy; in the inter-384 kernel stage 1's from 2 tokens (grids of more than 256
-  workgroups) and stage 2's at m 2, 4, 16 and 32 only; in the inter-768 kernel both stages' at every token count. Every
-  launch takes its leading kernel arguments preloaded in SGPRs (`amdgpu-kernarg-preload-count` 16, or `llvm.inreg`
-  argument attributes in the 96-local kernel; `../gemm/small_m.md` §6), and launch constants are computed in the cached
-  compile function, not in the `@flyc.jit` launcher. Moving the 96-local kernel's stage-1 grid size out of the launcher
-  is worth +28.9% at m 1 and +8.4% at m 2 *(field, E5)*: a step that was not re-timed, and what made it that large is
-  not established.
-
-  ```python
+```python
   # in the cached compile function of the 96-local kernel: launch sizes as Python constants
   # A ternary on these inside the jit launcher made each stage-1 launch slower.
   GX1 = I // 16 // (4 // KW1 if DIRECT else 4)
   GY1 = R if DIRECT else min(R, E)
   NB1 = 256 if DIRECT else 256 * KW1
+```
 
-  @flyc.jit
-  def dispatch(
-      X: fx.Pointer,
-      ...
-      execute: fx.Int32,
-      stream: fx.Stream,
-  ):
-      if execute != 0:
-          _stage1(
-              X, W1, WS1, Y, LIM, IDS, MASK, LOC, RW, PRM, D, I, R, TOP, KW1, G, DIRECT, PF1, NT1
-          ).launch(grid=(GX1, GY1), block=(NB1,), stream=stream)
-          ...
-          # Arguments marked inreg arrive preloaded in user SGPRs, so the first loads need not wait
-          # on the kernarg segment; stage 1 has room for its leading pointers and LIM only.
-          for op in CompilationContext.get_current().gpu_module_body.operations:
-              if op.OPERATION_NAME == "gpu.func":
-                  nargs = len(op.regions[0].blocks[0].arguments)
-                  npre = 8 if "_stage1" in str(op.attributes["sym_name"]) else nargs
-                  dicts = [
-                      ir.DictAttr.get({"llvm.inreg": ir.UnitAttr.get()})
-                      if i < npre
-                      else ir.DictAttr.get({})
-                      for i in range(nargs)
-                  ]
-                  op.attributes["arg_attrs"] = ir.ArrayAttr.get(dicts)
-  ```
-
-  Not this: the same ternaries evaluated inside the `@flyc.jit` launcher. Each stage-1 launch was then slower, which is
-  the step measured above.
-
-**1–4 tokens: one route per workgroup row, K split over waves or workgroups.**
-
-- The inter-384 kernel, m 1, 2, 4. Stage 1: workgroup (16-column tile, route), 4 waves splitting K = 7168; at m 2 and 4
-  each route's last 10 or 4 tiles run as two K halves in separate workgroups, leaving fp32 gate and up sums for stage 2
-  to fold, meant to keep some CUs from running one tile more than the rest; the load-ahead depth is set per grid size.
-  Stage 2: workgroup (64 or, at m 4, 128 output columns, token), one wave per route; the token's SwiGLU intermediate
-  rows (one per route) are quantized to MX-fp8 in LDS while every wave's w2 loads are in flight, and the routes'
-  weighted sums are added in route order. Staging the token row first, with the load-ahead depth set per grid size, is
-  worth +16.8, +20.8 and +10.7% at m 1, 2, 4 *(field, E6)*.
-- The inter-768 kernel, m 1 and 2: stage 1 splits K evenly over the workgroups of a token (each runs the K tail of one
-  tile and the head of the next as two MFMA rows) into fp32 gate/up partials, and zeroes `out`; stage 2, workgroup
-  (columns, route), stages the route's SwiGLU of those partials in LDS as MX-fp8 once for all its waves, and each wave
-  adds its routing-weighted tiles into `out` with packed bf16 atomics. m 4: stage 1 per (route, 16-column tile) with 7
-  waves splitting K; stage 2 per token, one wave per route, each staging its row in LDS as MX-fp8, the weighted partials
-  added in route order. Running both GEMMs on the scaled MX-fp8 × MXFP4 MFMA is worth +9.5, +6.1 and +3.1% at m 1, 2, 4,
-  and the even K split with the atomic stage 2 +7.6 and +2.1% at m 1, 2 *(field, E7)*.
-- The 96-local kernel (96 local of 384, inter 3072), m 1 and 2: stage 1 packs the live routes first (ballot over the
-  local slots), one workgroup row per live route, 4 waves splitting K, each wave quantizing its slice of the token row
-  into LDS; rows past the live count exit. A workgroup writes 16 columns of a route's intermediate in bf16, half of a
-  32-value MX block, so the block's scale is taken where the whole block is loaded, in stage 2. Stage 2: one workgroup
-  per 16 output columns walks the live routes of all tokens with 12 waves, so every workgroup carries the same work
-  however the routes fall across tokens; it is compiled with a `waves_per_eu` hint of 6, set for two such workgroups per
-  CU, an occupancy not measured. Each wave loads its K range of every live route's intermediate, 16 values per lane,
-  quantizes it to MX-fp8 in LDS (a block's absolute maximum taken over two lanes, its E8M0 scale stored beside the data)
-  and runs scaled MFMAs on it, each lane passing its block's scale. Giving each stage-2 wave a K range of every route
-  with the intermediate in LDS, in a per-token stage 2, is worth +5.9 and +20.4% at m 1 and 2, and one stage-2 workgroup
-  per column block over every token a further +0.9 and +4.6% *(field, E5)*; the per-32 scales are not measured yet. The
-  quantization, on the dwords of bf16 pairs a lane holds:
+**1–4 tokens: a route per workgroup row, K split over waves or workgroups.**
+- Inter 384, m 1, 2, 4: stage 1 (16-column tile, route), 4 waves on K; at m 2, 4 a route's last 10 or 4 tiles run as
+  two K halves (fp32 sums folded in stage 2); depth per grid size. Stage 2 (64 or 128 columns, token), a wave per
+  route, the intermediate quantized to MX-fp8 in LDS while `w2` loads fly, routes added in order. Staging the token
+  row first with per-grid depth: +16.8, +20.8, +10.7% at m 1, 2, 4 *(field, E6)*.
+- Inter 768, m 1, 2: stage 1 splits K evenly over a token's workgroups into fp32 partials and zeroes `out`; stage 2
+  (columns, route) finishes SwiGLU in LDS as MX-fp8, atomic adds. m 4: 7 waves on K, a per-token stage 2 in route
+  order. Both GEMMs on MX-fp8 × MXFP4: +9.5, +6.1, +3.1% at m 1, 2, 4; the even split with atomic stage 2: +7.6, +2.1%
+  at m 1, 2 *(field, E7)*.
+- 96 local, m 1, 2: stage 1 packs live routes first (ballot), a row per live route, 4 waves on K; stage 2 one
+  workgroup per 16 columns walks every live route with 12 waves (`waves_per_eu` 6), quantizing the intermediate to
+  MX-fp8 in LDS (`_quant_fp8`, amax over two lanes). Per-wave K ranges with the intermediate in LDS, in a per-token stage 2:
+  +5.9, +20.4% at m 1, 2; one workgroup per column block over every token a further +0.9, +4.6% *(field, E5)*; the
+  per-32 scales are not measured yet.
 
   ```python
-  def _quant_fp8(words, LG=2):
-      # An MX block over LG lanes to fp8 e4m3, under the E8M0 scale that keeps amax below e4m3's top binade.
-      lo = [(w << 16) for w in words]  # each bf16 half as the fp32 with the same value
-      hi = [w & fx.Int32(-65536) for w in words]
-      am = fx.Int32(0)
-      for v in lo + hi:
-          va = v & fx.Int32(0x7FFFFFFF)
-          am = (va > am).select(va, am)
-      d = 1
-      while d < LG:  # the block's other lane(s)
-          o = fx.Int32(am.shuffle_xor(d, 64))
-          am = (o > am).select(o, am)
-          d *= 2
       ex = am >> 23
       ex = (ex < 8).select(fx.Int32(8), ex)
       sbyte = ex - 7
       inv = ((fx.Int32(254) - sbyte) << 23).bitcast(fx.Float32)  # 1 / scale
-      q = []
-      for k in range_constexpr(len(words) // 2):
-          p = fx.Int32(0)
-          for h in range_constexpr(2):
-              w = 2 * k + h
-              p = fx.Int32(
-                  rocdl.cvt_pk_fp8_f32(
-                      T.i32, lo[w].bitcast(fx.Float32) * inv, hi[w].bitcast(fx.Float32) * inv, p, h == 1
-                  )
-              )
-          q.append(p)
-      return sbyte, q
   ```
 
-**8–64 tokens: the routes of one expert grouped, so its weight tile is read once per group.**
-
-- The inter-384 kernel, m 8–64: from 48 routes a route leads a group when its rank among its expert's routes is a
-  multiple of 4, and its workgroup runs up to 4 routes of that expert as MFMA rows (the others' workgroups exit); stage
-  2 as above with 32-column workgroups, in an XCD-grouped order at 32 and 64 tokens. Every stage-1 workgroup works its
-  rank and its group's members out by itself from `topk_ids` (`ex` is its route's expert, `tile` its route, `NR` the
-  group size; lane l of `ids_v[q]` holds the id of route l + 64 q):
+**8–64 tokens: an expert's routes grouped, its weight tile read once per group.**
+- Inter 384, m 8–64: from 48 routes a route leads a group when its rank among its expert's routes is a multiple of
+  4, and runs up to 4 of them as MFMA rows (others exit); each stage-1 workgroup works its rank and members out from
+  `topk_ids` by ballots and `ctpop`; stage 2 XCD-grouped at 32, 64 tokens.
 
   ```python
-  # This route's rank among expert ex's routes; a block leads a group when NR divides its rank.
-  msk = []
-  hits = []
-  for q in range_constexpr(len(ids_v)):
-      h = ids_v[q] == ex
-      if const_expr(64 * (q + 1) > R):
-          h = h & (lane + 64 * q < R)
-      hits.append(h)
-      msk.append(fx.Int64(rocdl.ballot(T.i64, _raw(h))))
-  lane_below = (fx.Int64(1) << fx.Int64(lane)) - 1
-  rank = fx.Int32(0)
-  total = fx.Int32(0)
-  rks = []
-  for q in range_constexpr(len(msk)):
-      rks.append(total + fx.Int32(fx.ctpop(msk[q] & lane_below)))
-      rel_t = tile - 64 * q
-      sh = fx.Int64((rel_t > 0).select(rel_t, fx.Int32(0)) & 63)
-      low = (rel_t >= 64).select(fx.Int64(-1), (rel_t > 0).select((fx.Int64(1) << sh) - 1, fx.Int64(0)))
-      rank = rank + fx.Int32(fx.ctpop(msk[q] & low))
-      total = total + fx.Int32(fx.ctpop(msk[q]))
   rank = _uniform(rank)
   total = _uniform(total)
   live = live & ((rank & (NR - 1)) == 0)  # the other routes' workgroups exit
-  for j in range_constexpr(1, NR):  # the routes of rank + 1 .. rank + NR - 1 become MFMA rows 1 .. NR - 1
-      mj = fx.Int32(-1)
-      for q in range_constexpr(len(msk)):
-          oh = fx.Int64(rocdl.ballot(T.i64, _raw(hits[q] & (rks[q] == rank + j))))
-          mj = (oh != 0).select(fx.Int32(fx.ctpop(oh - 1)) + 64 * q, mj)
-      members.append(_uniform(mj))
   ```
-- The inter-768 kernel, m 16, 32, 64: groups of 2 (16 tokens) or 4 routes of one expert. At 32 and 64 a one-workgroup
-  launch writes the group table; at 16 a persistent stage 1 on twice the CU count builds the same table in LDS in every
-  workgroup from per-expert token bitmaps and also writes it for stage 2. Stage 1 runs each (16-column tile, group) with
-  MFMA row g on the group's route g; stage 2 runs (columns, group) and adds into `out` with packed bf16 atomics. Moving
-  m 32 and 64 from aiter to the grouped kernels is worth +7.5 and +8.0% there *(field, E7)*.
-- The 96-local kernel, m 16 and 32: stage-1 workgroup row = one live local expert, its routes in groups of 16 over four
-  16-column tiles, K split over 2 waves at 16 tokens; the token rows go through an LDS ring padded to keep
-  `ds_read_b128` free of bank conflicts. Stage 1 also writes a stage-2 token order: tokens sorted by the first token
-  that shares one of their experts, which brings some tokens sharing an expert next to each other but does not group
-  them strictly; the intent is that the second read of that expert's w2 hits in cache. The order is worth +2.4% at m 32
-  *(field, E5)*. Stage 2: workgroup (two 16-column blocks, token); wave w walks its K range of every live route with the
-  intermediate in LDS, the routes summed in order in each wave and the waves in wave order. Folding the routing into
-  stage 1 and moving m 16 from aiter onto this path is worth +12.3% at m 16 *(field, E5)*.
+- Inter 768, m 16, 32, 64: groups of 2 (16 tokens) or 4; a one-workgroup group-table launch at 32, 64, a persistent
+  stage 1 building it from per-expert bitmaps at 16; stage 2 atomic. Moving m 32, 64 from aiter: +7.5, +8.0%
+  *(field, E7)*.
+- 96 local, m 16, 32: a stage-1 row per live local expert, routes in groups of 16, an LDS ring padded against bank
+  conflicts; stage 1 writes a stage-2 token order (by the first token sharing an expert): +2.4% at m 32 *(field, E5)*;
+  routing folded into stage 1, m 16 off aiter: +12.3% *(field, E5)*.
+
+**`kernel_5.py` against `kernel_3.py`** (96% shared lines): sizes from the call's shapes per cached build, no 64-token
+cap; asserts hidden % 512 == 0 and ≤ 8192, nothing on inter (stage 2 walks K chunks of 128); one module for both
+stages. Thresholds count routes or exact token counts, not the shape: groups of 4 from 48 routes; K halves at m 2, 4;
+depth 10 at m 8, 4 at m 32, else 5 above 256 workgroups; non-temporal `w2` at m 2, 4, 16, 32; XCD-grouped stage 2 from
+32 tokens where hidden / 32 is a multiple of 8. Other counts take the defaults: re-pick them for a new shape.
 
 ## Code
 
 ### 1. Give stage 2's weight load its cache policy by patching aiter's builder (96 local of 384 experts, calls with `num_local_tokens`, 1024 tokens)
 
-From a fourth kernel of this layer shape, which the rest of this page does not describe: 96 local of 384 experts at
-inter 3072, for calls that pass `num_local_tokens`, written for 1024 tokens. It runs aiter's sort and aiter's two FlyDSL
-stages, retiled, and compiles stage 2 with a patched builder. aiter's mixed stage-2 builder takes the tuned row's `b_nt`
-and discards it (`del b_nt`), so its w2 load carries no cache modifier, where stage 1's B load passes
-`cache_modifier=b_nt`. That kernel restores it without a copy of the builder: on the first stage-2 compile, in a cached
-function, it rewrites the installed builder's source, dropping `del b_nt`, adding `cache_modifier=b_nt` to the w2 load
-and `_nt<b_nt>` to the kernel name so that the variants do not share a cache entry (`../gemm/autotune.md` §5), and it
-fails if an anchor is not found exactly once. `mm` is aiter's module that holds the builder; `pm_tag` is part of aiter's
-kernel-name string, left as it is.
+`kernel_1.py`, `_s2_builder_nt`: aiter's mixed stage-2 builder discards the tuned row's `b_nt` (`del b_nt`), so `w2`
+loads carry no cache modifier and a `_bnt2` row loads like `_bnt0`. On the first compile the cached function rewrites
+the installed builder's source: drops `del b_nt`, adds `cache_modifier=b_nt` to the `w2` load and `_nt<b_nt>` to the
+kernel name (`../gemm/autotune.md` §5), failing if an anchor does not match exactly once. Explained in
+`../flydsl/moe.md` § grouped_sorted_tokens §4; worth on another MXFP4 MoE: `../moe/grouped_sorted_tokens.md` §4; not
+measured here.
 
 ```python
-@functools.cache
-def _s2_builder_nt():
-    from aiter.ops.flydsl.kernels import mixed_moe_gemm_2stage_common as mm
-
-    src = inspect.getsource(mm.compile_mixed_moe_gemm2_common)
     for old, new in (
         ("    del b_nt\n", ""),  # b_nt is no longer discarded
         (
@@ -309,29 +182,13 @@ def _s2_builder_nt():
     ):
         if src.count(old) != 1:
             raise RuntimeError(f"stage-2 patch anchor matched {src.count(old)} times: {old!r}")
-        src = src.replace(old, new)
-
-    # filename: a synthetic name under which src is registered in linecache, where inspect and tracebacks read it
-    namespace = dict(mm.__dict__)
-    exec(compile(src, filename, "exec"), namespace)
-    return namespace["compile_mixed_moe_gemm2_common"]
 ```
-
-Not this: counting on the tuned row's `b_nt` to reach stage 2's w2 load through aiter's builder. The builder drops
-it, so a row named `_bnt2` loads w2 cached like `_bnt0`.
-
-Explained in `../flydsl/moe.md` § grouped_sorted_tokens §4; what the policy was worth on another MXFP4 fused MoE
-(hidden 6144, 128 experts, top-4): `../moe/grouped_sorted_tokens.md` §4. Not measured on this kernel.
 
 ## Result
 
-The three measured builds on an MI355X: the speedup is a one-sided Student-t lower bound of the mean log ratio of
-aiter's time to the kernel's (α = 0.025 per look), read at the first look, 16 or 32 rounds, that decides every verdict
-(in this run every token count at 16), of CUDA-graph replays with 1 GiB read before each call to flush L2. A call's time
-is the summed durations of the GPU kernels it launches, not wall time. FlyDSL 0.3.2, aiter 0.1.21.dev66+gdbd8bf5bd,
-torch 2.11.0+rocm10.0.0. The kernels as described here are not measured yet: the inter-384 and inter-768 kernels differ
-from these builds only in host code, and the 96-local kernel keeps its measured build's GPU code at m 16 and 32 but not
-at m 1 and 2.
+Measured builds, MI355X: one-sided Student-t lower bound of aiter / kernel time (α = 0.025 per look), 16 rounds of
+CUDA-graph replays with 1 GiB read before each call; a call's time is its GPU kernels' summed durations. FlyDSL 0.3.2,
+aiter 0.1.21.dev66+gdbd8bf5bd.
 
 | Measured build of | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
 |---|---|---|---|---|---|---|---|
@@ -339,17 +196,11 @@ at m 1 and 2.
 | 384 experts, inter 384 *(field, E2)* | 3.808 | 3.155 | 2.537 | 1.868 | 1.578 | 1.205 | 1.081 |
 | 384 experts, inter 768 *(field, E3)* | 3.295 | 2.391 | 1.871 | – | 1.240 | 1.151 | 1.172 |
 
-"–": not measured for that shape. Every token count passed accuracy, at limit 10. At m 1 and 2 the measured build of the
-96-local kernel ran its fixed-scale fp8 intermediate (Counter-signals), so these are not the numbers of the kernel
-described here; the measured build of the inter-384 kernel also read 1.030 at m 128, which the kernel does not take. The
-per-shape-scratch builds, which differ from these only in where the scratch is allocated (once per shape there, in every
-call here; the GPU code is the same), were measured three more times, in two runs of the same ruler *(field, E10, E9)*
-and one of its earlier version *(field, E4)*, and every token count the kernels cover (§ Applies when) reached 1.03 in
-each; inter 384 at m 256, which the kernel does not take, read 1.020 in one of them *(field, E10)*. Across the four
-runs a token count's bound moved by up to 5.6% (inter 768, m 1: 3.295 here, 3.331, 3.155 and 3.154 in the earlier
-runs; inter 384, m 32: 1.205, 1.204, 1.162, 1.201), and at the smallest margin by at most 0.01 (inter 384, m 64:
-1.081, 1.086, 1.091, 1.087). At one token the measured builds' GPU time is 10.69, 9.55 and 12.13 µs against aiter's 55.09, 36.55 and 40.01 µs
-(median of the rounds, in the table's order) *(field, E1, E2, E3)*.
+Every count passed accuracy at limit 10. The 96-local m 1, 2 ran the fixed-scale intermediate, not the kernel here.
+Three more runs of the per-shape-scratch builds (same GPU code) reached 1.03 at every covered count *(field, E10, E9,
+E4)*; a count's bound moved by up to 5.6% across runs (inter 768 m 1: 3.295, 3.331, 3.155, 3.154), at the smallest
+margin by at most 0.01 (inter 384 m 64: 1.081, 1.086, 1.091, 1.087). At one token: 10.69, 9.55, 12.13 µs against
+aiter's 55.09, 36.55, 40.01 (medians of the rounds, table order) *(field, E1, E2, E3)*.
 
 ## Evidence
 
@@ -364,3 +215,6 @@ runs; inter 384, m 32: 1.205, 1.204, 1.162, 1.201), and at the smallest margin b
 - E9 [2026-11, gfx950, FlyDSL 0.3.2, N=16 rounds (32 at inter 384, m 128), the ruler of E1] a second run of the per-shape-scratch builds (scratch allocated once per shape): speedup over aiter: of the 96-local kernel 5.164, 1.865, 1.240, 1.128 at m 1, 2, 16, 32; of the inter-384 kernel 3.792, 3.074, 2.500, 1.816, 1.555, 1.162, 1.091, 1.033 at m 1, 2, 4, 8, 16, 32, 64, 128, at m 128 median kernel 243.91 µs against aiter's 251.72, decided at 32 rounds; of the inter-768 kernel 3.155, 2.364, 1.861, 1.232, 1.138, 1.157 at m 1, 2, 4, 16, 32, 64; accuracy passed, worst violation fraction 0 at every token count
 - E10 [2026-11, gfx950, FlyDSL 0.3.2, N=16 rounds, the ruler of E1] a first run of the per-shape-scratch builds (scratch allocated once per shape): speedup over aiter: of the 96-local kernel 5.165, 1.866, 1.244, 1.124 at m 1, 2, 16, 32; of the inter-384 kernel, measured as a copy with the same kernel code, which also runs m 256, 3.756, 3.149, 2.545, 1.872, 1.578, 1.204, 1.086, 1.030, 1.020 at m 1, 2, 4, 8, 16, 32, 64, 128, 256, median kernel 243.15 and 276.42 µs against aiter's 250.84 and 282.84 at m 128 and 256; of the inter-768 kernel 3.331, 2.321, 1.849, 1.235, 1.151, 1.176 at m 1, 2, 4, 16, 32, 64; accuracy passed, worst violation fraction 0 at every token count
 - E11 [2026-11, gfx950, FlyDSL 0.3.2, aiter 0.1.21.dev66+gdbd8bf5bd, N=20 tries per token count and condition, concurrent-call check] the per-shape-scratch builds under two calls at once on two streams, each on its own input set, against an eager call alone; differing tries of 20 with unrestricted streams, then with both streams on the same first 64 CUs: of the 96-local kernel m 1 0, 0; m 2 18, 20; m 16 and 32 20, 20; of the inter-384 kernel m 1 0, 1; m 2 0, 19; m 4 0, 20; m 8, 16, 32 and 64 20, 20; m 128 0, 0; of the inter-768 kernel m 1 0, 0; m 2 0, 20; m 4 16, 20; m 16, 32 and 64 20, 20 (the same builds under a same-input second call and the other same-input conditions of E8, 20 tries each: 0 differing)
+- E12 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] hidden 7168, 385 experts, top-7, inter 384, SwiGLU limit 10, the file `kernel_5.py` (the inter-384 kernel's GPU code without its token cap); m: speedup (µs), 7: 1.193 (37.4); 14: 1.128 (64.8); 21: 1.019 (90.3); 28: 1.018 (113.0); 35: 1.075 (127.0); 42: 1.043 (149.0); 49: 1.029 (167.0); 56: 0.99 (179.0); 70: 0.954 (208.0); the accuracy check stored with every size reads passed
+- E13 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 5120, inter 640, SwiGLU limit 10, the file `kernel_5.py` of E12 unchanged; m: speedup (µs); 129 experts, top-4, 5: 1.92 (21.2); 10: 1.571 (34.7); 15: 1.457 (43.8); 20: 1.537 (54.1); 25: 1.38 (65.4); 30: 1.312 (71.2); 35: 1.29 (74.4); 40: 1.239 (82.0); 50: 1.269 (92.5); 385 experts, top-7, 1: 2.964 (12.5); 4: 1.814 (27.3); 6: 1.574 (37.0); 8: 1.642 (47.3); 12: 1.358 (68.3); the accuracy check stored with every size reads passed
+- E14 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] hidden 7168, 384 experts, top-6, inter 384, SwiGLU limit 10, the file `kernel_3.py` at its two largest sizes; m: speedup (µs), 32: 1.061 (105.0); 64: 1.078 (172.0); the accuracy check stored with both sizes reads passed

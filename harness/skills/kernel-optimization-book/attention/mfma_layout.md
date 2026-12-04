@@ -17,6 +17,7 @@ sources:
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_gfx950.py:520
   - cases/dsa_sparse_mla_8_heads.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fp8_paged_mqa_logits_32_heads.md
   - cases/mla_causal_bf16_fixed_rows.md
   - cases/mla_cprr_split_kv.md
   - cases/mla_sparse_fp8_kv_pool.md

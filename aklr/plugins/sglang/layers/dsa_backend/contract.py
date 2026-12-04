@@ -83,10 +83,7 @@ DSA_SPARSE_MLA_DECODE = OpContract(
     ),
     op_type="dsa_backend",
     axes={
-        # a CUDA-graph batch in (256, 512] runs the kernel measured at 512 and 256
-        "n_tokens": axis(
-            "Tokens in this call, one query each.", 1, 65536, is_var=True, open_above=256, open_top=512
-        ),
+        "n_tokens": axis("Tokens in this call, one query each.", 1, 65536, is_var=True),
         "n_heads": axis("Query heads on this rank.", 1, 128),
         "kv_dim": axis("A query head and a KV row: the latent, then 64 RoPE values.", 192, 576),
         "topk": axis("Top-k entries per token.", 1, 65536),
@@ -160,10 +157,7 @@ DSA_SPARSE_MLA_PREFILL = OpContract(
         "as a new sequence's tokens: token i names min(i + 1, topk) slots, then -1."
     ),
     op_type="dsa_backend",
-    axes={
-        **DSA_SPARSE_MLA_DECODE.axes,
-        "n_tokens": axis("Tokens in this call, one query each.", 1, 65536, is_var=True),
-    },
+    axes=DSA_SPARSE_MLA_DECODE.axes,
     attrs=_NATIVE,
     constraints=DSA_SPARSE_MLA_DECODE.constraints,
     inputs={

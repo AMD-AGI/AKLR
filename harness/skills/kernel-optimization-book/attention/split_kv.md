@@ -15,6 +15,7 @@ sources:
   - cases/dsa_sparse_mla_8_heads.md
   - cases/dsa_sparse_mla_gluon.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fp8_paged_mqa_logits_32_heads.md
   - cases/gated_attention_gluon.md
   - cases/mla_causal_bf16_fixed_rows.md
   - cases/mla_cprr_split_kv.md

@@ -1,0 +1,155 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n2560_k2048",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2560,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 20,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 16,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 8
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"qkv_proj of the gated-attention layers (query with its output gate, key, value) of a block-fp8\nQwen3-Next-80B-A3B (FP8, TP4: 2048 -> 2560) in decode (M = 8) on gfx950: fp8 activations at\n1 x 128 scales times aiter's 16 x 16 shuffled fp8 weight at 128 x 128 scales, bf16 out.\n\nA program owns 16 output columns and the M rows; its 8 waves split the K groups, multiply them\nwith fp8 MFMAs, apply each group's activation and weight scales in fp32 and fold the waves'\npartials through LDS.\"\"\"\n\nfrom dataclasses import dataclass\nfrom typing import NamedTuple\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.runtime.jit import ConstexprFunction\n\n# next_power_of_2 as a constexpr function, for host code and compile-time expressions alike\n_ceil_power_of_two = triton.next_power_of_2\nif not isinstance(_ceil_power_of_two, ConstexprFunction):\n    _ceil_power_of_two = triton.constexpr_function(_ceil_power_of_two)\n\n@dataclass(frozen=True)\nclass FP8PrecisionConfig:\n    dtype: object = torch.float8_e4m3fn\n    max_finite: float = 448.0\n    group_quant_max: float = 448.0\nFP8_E4M3_FN = FP8PrecisionConfig()\n_FLAT = (False, '')\n_BUFFER = (True, '')\n_CACHED = (False, '.ca')\n\nclass _Reads(NamedTuple):\n    x: tuple = _FLAT\n    weight: tuple = _FLAT\n    x_scales: tuple = _FLAT\n    weight_scales: tuple = _FLAT\n\nclass _Exchange(NamedTuple):\n    group_values: int = 1\n    lane_rows: int = 4\n    wave_rows: int = 0\n    row_values: int = 1\n    col_values: int = 1\n    group_lanes: int = 1\n\n    def layout(self, waves):\n        wr = self.wave_rows or waves\n        return ((self.group_values, self.row_values, self.col_values), (self.group_lanes, self.lane_rows, 64 // (self.group_lanes * self.lane_rows)), (1, wr, waves // wr), (0, 2, 1) if self.group_values > 1 else (2, 1, 0))\n\n@dataclass(frozen=True)\nclass _Schedule:\n    rows: int\n    waves: int = 4\n    k_width: int = 32\n    coalesced_x: bool = True\n    groups: int = 0\n    adjacent: int = 1\n    n_order: int = 1\n    unsigned: bool = False\n    reads: _Reads = _Reads()\n    early_scales: tuple = (False, False)\n    exchange: _Exchange | None = None\n    shared: tuple | None = None\n    waves_per_eu: int = 0\n    native_columns: int = 0\n_SCHEDULES = {(1, 2048, 1024): _Schedule(1, k_width=16, n_order=8, unsigned=True, reads=_Reads(weight=_BUFFER), exchange=_Exchange(group_values=2, lane_rows=2, group_lanes=2), shared=(2, 1, 1, (2, 1, 0)), waves_per_eu=2), (2, 2048, 1024): _Schedule(2, n_order=8, unsigned=True, reads=_Reads(x=_BUFFER, x_scales=_BUFFER, weight_scales=_BUFFER), exchange=_Exchange(group_values=2, lane_rows=2, wave_rows=1, group_lanes=2), shared=(4, 2, 4, (0, 2, 1)), waves_per_eu=1), (4, 2048, 1024): _Schedule(4, waves=1, n_order=8, native_columns=8), (8, 2048, 1024): _Schedule(4, k_width=16, n_order=8, unsigned=True, reads=_Reads(x=_CACHED, weight=_BUFFER), exchange=_Exchange(), shared=(2, 4, 2, (1, 2, 0))), (16, 2048, 1024): _Schedule(16, coalesced_x=False, groups=4, n_order=8, unsigned=True, early_scales=(True, True), exchange=_Exchange(), shared=(4, 1, 1, (2, 1, 0)), waves_per_eu=8), (1, 2560, 2048): _Schedule(1, k_width=16, n_order=16, early_scales=(True, True), exchange=_Exchange(wave_rows=1)), (2, 2560, 2048): _Schedule(2, n_order=80, reads=_Reads(weight=_CACHED), early_scales=(True, True), exchange=_Exchange(group_values=2, lane_rows=2, group_lanes=2), shared=(2, 2, 4, (1, 2, 0)), waves_per_eu=4), (4, 2560, 2048): _Schedule(4, n_order=80, unsigned=True, early_scales=(True, True), exchange=_Exchange(), shared=(4, 1, 8, (1, 2, 0)), waves_per_eu=4), (8, 2560, 2048): _Schedule(8, waves=8, coalesced_x=False, groups=8, n_order=80, reads=_Reads(x_scales=_BUFFER), exchange=_Exchange(lane_rows=2, group_lanes=2), shared=(2, 4, 8, (1, 2, 0)), waves_per_eu=4), (16, 2560, 2048): _Schedule(16, waves=8, coalesced_x=False, n_order=80, reads=_Reads(weight=_BUFFER, x_scales=_BUFFER), exchange=_Exchange(group_values=2, lane_rows=2, group_lanes=2), shared=(2, 2, 8, (1, 2, 0)), waves_per_eu=3), (1, 3072, 2048): _Schedule(1, n_order=48, adjacent=2, reads=_Reads(x=_CACHED), exchange=_Exchange(lane_rows=2, wave_rows=1), shared=(4, 2, 2, (1, 2, 0)), waves_per_eu=6), (2, 3072, 2048): _Schedule(2, n_order=48, unsigned=True, early_scales=(True, True), exchange=_Exchange(lane_rows=2, group_lanes=2), shared=(2, 4, 2, (1, 2, 0))), (4, 3072, 2048): _Schedule(4, n_order=48, unsigned=True, reads=_Reads(x=_CACHED), early_scales=(True, True), exchange=_Exchange(), waves_per_eu=3), (8, 3072, 2048): _Schedule(8, coalesced_x=False, n_order=48, adjacent=4, unsigned=True, reads=_Reads(x=_CACHED), exchange=_Exchange(row_values=2), waves_per_eu=4), (16, 3072, 2048): _Schedule(16, k_width=16, coalesced_x=False, n_order=96, reads=_Reads(x_scales=_BUFFER, weight_scales=_BUFFER), early_scales=(True, False), exchange=_Exchange(group_values=4))}\n\n@gluon.jit\ndef _axes(G: gl.constexpr, R: gl.constexpr, C: gl.constexpr, L: gl.constexpr):\n    g = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, L)))[:, None, None]\n    r = gl.arange(0, R, gl.SliceLayout(0, gl.SliceLayout(2, L)))[None, :, None]\n    c = gl.arange(0, C, gl.SliceLayout(0, gl.SliceLayout(1, L)))[None, None, :]\n    return (g, r, c)\n\n@gluon.jit\ndef _group(g, WAVES: gl.constexpr, ADJACENT: gl.constexpr):\n    if ADJACENT > 1:\n        return g % WAVES * ADJACENT + g // WAVES % ADJACENT + g // (WAVES * ADJACENT) * (WAVES * ADJACENT)\n    return g\n\n@gluon.jit\ndef _load(P, offsets, mask, POLICY: gl.constexpr):\n    if POLICY[0]:\n        return gl.amd.cdna4.buffer_load(P, offsets, mask, other=0.0 if mask is not None else None, cache=POLICY[1])\n    return gl.load(P + offsets, mask, other=0.0 if mask is not None else None, cache_modifier=POLICY[1])\n\n@gluon.jit\ndef _fold_groups(acc, B: gl.constexpr, R: gl.constexpr, C: gl.constexpr, WAVES: gl.constexpr, EXCHANGE: gl.constexpr, SHARED: gl.constexpr):\n    if EXCHANGE is not None:\n        gl.static_assert(B >= WAVES)\n        if B > WAVES:\n            acc = gl.sum(gl.reshape(acc, (B // WAVES, WAVES, R, C)), 0)\n        EL: gl.constexpr = gl.BlockedLayout(*EXCHANGE)\n        if SHARED is not None:\n            scratch = gl.allocate_shared_memory(gl.float32, (WAVES, R, C), gl.SwizzledSharedLayout(*SHARED))\n            scratch.store(acc)\n            acc = scratch.load(EL)\n        else:\n            acc = gl.convert_layout(acc, EL)\n    return gl.sum(acc, 0)\n\n@gluon.jit\ndef _store_output(Y, result, start_m, start_n, M: gl.constexpr, N: gl.constexpr, WIDE: gl.constexpr):\n    R: gl.constexpr = result.shape[0]\n    C: gl.constexpr = result.shape[1]\n    OL: gl.constexpr = result.type.layout\n    r = gl.arange(0, R, gl.SliceLayout(1, OL))[:, None]\n    c = gl.arange(0, C, gl.SliceLayout(0, OL))[None, :]\n    if WIDE:\n        r = r.to(gl.int64)\n    om = start_m + r\n    on = start_n + c\n    gl.store(Y + om * N + on, result.to(gl.bfloat16), None if M % R == 0 else om < M)\n\n@gluon.jit\ndef _gemm(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XSTR: gl.constexpr, XSSTR: gl.constexpr, WSSTR: gl.constexpr, R: gl.constexpr, WAVES: gl.constexpr, K_WIDTH: gl.constexpr, COALESCED_X: gl.constexpr, GROUPS: gl.constexpr, ADJACENT: gl.constexpr, N_ORDER: gl.constexpr, UNSIGNED: gl.constexpr, READS: gl.constexpr, EARLY: gl.constexpr, EXCHANGE: gl.constexpr, SHARED: gl.constexpr, WIDE: gl.constexpr):\n    G: gl.constexpr = _ceil_power_of_two(K // 128)\n    B: gl.constexpr = GROUPS or G\n    STEPS: gl.constexpr = G // B\n    C: gl.constexpr = 16\n    gl.static_assert(G % B == 0)\n    gl.static_assert(N // C % N_ORDER == 0)\n    ML: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], False, [WAVES, 1, 1])\n    AL: gl.constexpr = gl.BlockedLayout([1, 1, 8 if COALESCED_X else K_WIDTH], [1, 4, 16] if COALESCED_X else [1, 16, 4], [WAVES, 1, 1], [2, 1, 0])\n    BL: gl.constexpr = gl.BlockedLayout([1, K_WIDTH, 1], [1, 4, 16], [WAVES, 1, 1], [2, 1, 0])\n    if M <= R:\n        start_m: gl.constexpr = 0\n    else:\n        start_m = gl.program_id(1) * R\n    pid = gl.program_id(0)\n    if UNSIGNED:\n        pid = pid.to(gl.uint32)\n    tile_n = pid // N_ORDER + pid % N_ORDER * (N // C // N_ORDER)\n    start_n = tile_n * C\n    ag, am, ak = _axes(B, R, 128, AL)\n    bg, bk, bn = _axes(B, 128, C, BL)\n    sg, sr, sc = _axes(B, R, C, ML)\n    ag = _group(ag, WAVES, ADJACENT) * STEPS\n    bg = _group(bg, WAVES, ADJACENT) * STEPS\n    sg = _group(sg, WAVES, ADJACENT) * STEPS\n    am += start_m\n    sm = start_m + sr\n    if WIDE:\n        am, sm = (am.to(gl.int64), sm.to(gl.int64))\n        ak, bk = (ak.to(gl.int64), bk.to(gl.int64))\n        ag, bg, sg = (ag.to(gl.int64), bg.to(gl.int64), sg.to(gl.int64))\n        start_n, tile_n = (start_n.to(gl.int64), tile_n.to(gl.int64))\n    abase = am * XSTR[0] + (128 * ag + ak) * XSTR[1]\n    bbase = bg * 2048 + bk // 16 * 256 + bn * 16 + bk % 16\n    xsbase = sm * XSSTR[0] + sg * XSSTR[1]\n    wbase = W + start_n * K\n    wsbase = WS + tile_n // 8 * WSSTR[0]\n    if G == K // 128:\n        bmask: gl.constexpr = None\n        wsmask: gl.constexpr = None\n        if M % R == 0:\n            amask: gl.constexpr = None\n            xsmask: gl.constexpr = None\n        else:\n            amask, xsmask = (am < M, sm < M)\n    acc = gl.zeros((B, R, C), gl.float32, ML)\n    for i in gl.static_range(STEPS):\n        if G != K // 128:\n            bmask = bg + i < K // 128\n            wsmask = sg + i < K // 128\n            amask = (am < M) & (ag + i < K // 128)\n            xsmask = (sm < M) & wsmask\n        if EARLY[0]:\n            xs = _load(XS, xsbase + i * XSSTR[1], xsmask, READS[2])\n        if EARLY[1]:\n            ws = _load(wsbase, (sg + i) * WSSTR[1], wsmask, READS[3])\n        a = _load(X, abase + i * 128 * XSTR[1], amask, READS[0])\n        b = _load(wbase, bbase + i * 2048, bmask, READS[1])\n        if WIDE:\n            a, b = (a.to(gl.bfloat16), b.to(gl.bfloat16))\n        lhs = gl.convert_layout(a, gl.DotOperandLayout(0, ML, K_WIDTH))\n        rhs = gl.convert_layout(b, gl.DotOperandLayout(1, ML, K_WIDTH))\n        partial = gl.amd.cdna4.mfma(lhs, rhs, gl.zeros((B, R, C), gl.float32, ML))\n        if not EARLY[0]:\n            xs = _load(XS, xsbase + i * XSSTR[1], xsmask, READS[2])\n        if not EARLY[1]:\n            ws = _load(wsbase, (sg + i) * WSSTR[1], wsmask, READS[3])\n        scaled = partial * xs * ws\n        if STEPS == 1:\n            acc = scaled\n        else:\n            acc += scaled\n    result = _fold_groups(acc, B, R, C, WAVES, EXCHANGE, SHARED)\n    _store_output(Y, result, start_m, start_n, M, N, WIDE)\n\n@gluon.jit\ndef _gemm_diagonal(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XSTR: gl.constexpr, XSSTR: gl.constexpr, WSSTR: gl.constexpr, C: gl.constexpr, N_ORDER: gl.constexpr):\n    G: gl.constexpr = K // 128\n    gl.static_assert(16 % C == 0 and G & G - 1 == 0)\n    gl.static_assert(M & M - 1 == 0 and N // C % N_ORDER == 0)\n    ML: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 128], False, [1, 1])\n    AL: gl.constexpr = gl.BlockedLayout([1, 32], [16, 4], [1, 1], [0, 1])\n    BL: gl.constexpr = gl.BlockedLayout([32, 1], [4, 16], [1, 1], [1, 0])\n    pid = gl.program_id(0).to(gl.uint32)\n    tile_n = pid // N_ORDER + pid % N_ORDER * (N // C // N_ORDER)\n    start_n = tile_n * C\n    ar = gl.arange(0, G * M, gl.SliceLayout(1, AL))[:, None]\n    ak = gl.arange(0, 128, gl.SliceLayout(0, AL))[None, :]\n    bk = gl.arange(0, 128, gl.SliceLayout(1, BL))[:, None]\n    bc = gl.arange(0, G * C, gl.SliceLayout(0, BL))[None, :]\n    sr = gl.arange(0, G * M, gl.SliceLayout(1, ML))[:, None]\n    sc = gl.arange(0, G * C, gl.SliceLayout(0, ML))[None, :]\n    a = gl.load(X + ar % M * XSTR[0] + (ar // M * 128 + ak) * XSTR[1])\n    wbase = W + start_n // 16 * (16 * K) + start_n % 16 * 16\n    offsets = bc // C * 2048 + bk // 16 * 256 + bc % C * 16 + bk % 16\n    b = gl.load(wbase + offsets)\n    lhs = gl.convert_layout(a, gl.DotOperandLayout(0, ML, 32))\n    rhs = gl.convert_layout(b, gl.DotOperandLayout(1, ML, 32))\n    partial = gl.amd.cdna4.mfma_scaled(lhs, None, 'e4m3', rhs, None, 'e4m3', gl.zeros((G * M, G * C), gl.float32, ML))\n    xs = gl.load(XS + sr % M * XSSTR[0] + sr // M * XSSTR[1])\n    ws = gl.load(WS + start_n // 128 * WSSTR[0] + sc // C * WSSTR[1])\n    scaled = partial * xs * ws\n    acc = gl.where(sr // M == sc // C, scaled, 0.0)\n    diagonal = gl.sum(gl.reshape(acc, (G * M, G, C)), 1)\n    out = gl.sum(gl.reshape(diagonal, (G, M, C)), 0)\n    _store_output(Y + start_n, out, 0, 0, M, N, False)\n\ndef fp8_a8w8_block_scaled_gemm(x: torch.Tensor, x_scales: torch.Tensor, weight: torch.Tensor, weight_scales: torch.Tensor, *, out: torch.Tensor, group_n: int=128, group_k: int=128, block_m: int=32, precision_config: FP8PrecisionConfig=FP8_E4M3_FN) -> torch.Tensor:\n    assert x.ndim == weight.ndim == 2\n    m, k = x.shape\n    n, wk = weight.shape\n    assert m > 0 and n > 0 and (k > 0) and (wk == k)\n    assert n % 16 == 0 and k % 128 == 0\n    assert weight.is_contiguous() and weight.storage_offset() == 0\n    assert group_n == group_k == 128 and precision_config.dtype is torch.float8_e4m3fn\n    assert block_m > 0 and block_m & block_m - 1 == 0\n    assert x.dtype is weight.dtype is torch.float8_e4m3fn\n    assert x_scales.dtype is weight_scales.dtype is torch.float32\n    assert x_scales.shape == (m, k // 128)\n    assert weight_scales.shape == (triton.cdiv(n, 128), k // 128)\n    assert x.device == weight.device == x_scales.device == weight_scales.device\n    schedule = _SCHEDULES.get((m, n, k))\n    max_offset = max((m - 1) * x.stride(0) + (k - 1) * x.stride(1), (m - 1) * x_scales.stride(0) + (k // 128 - 1) * x_scales.stride(1), (triton.cdiv(n, 128) - 1) * weight_scales.stride(0) + (k // 128 - 1) * weight_scales.stride(1))\n    wide = schedule is None or x.stride(1) != 1 or max_offset >= 2 ** 31\n    if wide:\n        schedule = _Schedule(min(triton.next_power_of_2(m), 16), k_width=8, coalesced_x=m <= 4)\n    if schedule.native_columns:\n        _gemm_diagonal[n // schedule.native_columns,](x, x_scales, weight, weight_scales, out, m, n, k, x.stride(), x_scales.stride(), weight_scales.stride(), schedule.native_columns, schedule.n_order, num_warps=1, enable_fp_fusion=False)\n    else:\n        _gemm[n // 16, triton.cdiv(m, schedule.rows)](x, x_scales, weight, weight_scales, out, m, n, k, x.stride(), x_scales.stride(), weight_scales.stride(), schedule.rows, schedule.waves, schedule.k_width, schedule.coalesced_x, schedule.groups, schedule.adjacent, schedule.n_order, schedule.unsigned, tuple(schedule.reads), schedule.early_scales, None if schedule.exchange is None else schedule.exchange.layout(schedule.waves), schedule.shared, wide, num_warps=schedule.waves, enable_fp_fusion=False, waves_per_eu=schedule.waves_per_eu)\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (2560, 2048) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      }
+    ]
+  }
+}

@@ -14,141 +14,110 @@ measured:
 
 # DeepSeek-V2 / GLM MXFP4 MoE layer in Gluon (model dim 6144, 256 routed experts and a shared expert)
 
-Nineteen Gluon kernels for one op, a whole MoE layer on one rank, a family of the Triton and Gluon kernel library
-that [triton/kernels/kernel_library](../triton/kernels/kernel_library.md) maps. That page says which family to start
-from; [triton/moe](../triton/moe.md) explains the techniques, and names kernels by the labels used below: DS256 and
-DS512 for the rank's expert intermediate dimension, then the token count (`DS256/m2`; a range, as in
-`DS256/m8–m16`, is one kernel written for several counts). This page has the family's kernels by size, their code,
-and what was measured.
+Nineteen Gluon kernels for a whole MoE layer on one rank, a family of the library that
+[triton/kernels/kernel_library](../triton/kernels/kernel_library.md) maps; techniques in
+[triton/moe](../triton/moe.md), op card [../moe/INDEX.md](../moe/INDEX.md). Labels: DS256 and DS512 for the rank's
+expert intermediate dimension ([triton/moe](../triton/moe.md) §1), then the token count (`DS256/m2`; `DS256/m8–m16`
+is one kernel for several counts). For a neighbouring shape start from one of the four whole files:
 
-The layer and its baseline:
-
-SGLang's `DeepseekV2MoE` on one rank: bf16 router logits, the sigmoid top-8 of 256 with an fp32 correction bias, weights
-renormalized × 2.5, the shared expert as slot 256 at weight 1, MXFP4 experts (e2m1 with e8m0 per 32, aiter's 16 × 16
-shuffled weights) and their weighted sum. This rank's expert intermediate dimension is 256 or 512 (DS256 and DS512, the labels of [triton/moe](../triton/moe.md) §1); 19 kernels, 24 sizes. The baseline
-replays aiter's router GEMM, `biased_grouped_topk` and `fused_moe`. Triton side: [triton/moe](../triton/moe.md); op card:
-[../moe/INDEX.md](../moe/INDEX.md).
+| File under `sources/mxfp4_moe_gluon_dim6144/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | Gluon, DS256/m1 (intermediate dim 256), delivered for 1 token | 783 |
+| `kernel_2/` (2 files, entry `kernel.py`) | Gluon, DS256/m256 (intermediate dim 256), delivered for 256 tokens | 813 |
+| `kernel_3/` (2 files, entry `kernel.py`) | Gluon, DS256/m4096–m4192 (intermediate dim 256), delivered for 4096 and 4192 tokens | 1,433 |
+| `kernel_4/` (4 files, entry `kernel.py`) | Gluon, DS512/m1–m2 (intermediate dim 512), delivered for 1 and 2 tokens | 906 |
 
 ## Applies when
 
-- The op is the whole layer call on one rank at this shape: `hidden_states` (tokens × 6144) and the router weight
-  (256 × 6144) in bf16, an fp32 correction bias per routed expert, and the gate-up and down weights of 257 experts,
-  the shared one last, in e2m1 with an e8m0 scale per 32 values, the weights in aiter's 16 × 16 preshuffle, the
-  order its `shuffle_weight` leaves (the byte order: [triton/gluon/mfma](../triton/gluon/mfma.md) §7), and the
-  scales in aiter's `shuffle_scale` order (the same section). The
-  gate-up weight holds an expert's gate rows, then its up rows. `out` (tokens × 6144) is bf16, this rank's share of
-  the layer's output.
-- The path replaced is SGLang's `DeepseekV2MoE.forward_normal`. A speedup is against a baseline that reconstructs
-  SGLang's path on aiter: the router GEMM, `biased_grouped_topk`, the shared-expert append and `fused_moe`.
-  All-to-all backends, EPLB and deterministic inference are not covered and stay on SGLang's path. The `fused_moe`
-  step alone has FlyDSL kernels on these 16 × 16 shuffled weights
-  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §3; a case:
-  [fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md)).
-- A kernel is written for one token count or a few (§ Mechanism): DS256 has 9 kernels for 1, 2, 4, 8, 16, 32, 128,
-  256, 1024, 2048, 3072, 4096 and 4192 tokens, DS512 10 kernels for 1, 2, 4, 8, 16, 256, 1024, 2048, 3072, 4096 and
-  4192.
-- The family is held to `bounded` accuracy: `out` stays within its error bound against the reference, an SQNR floor
-  of 10 dB, and nothing is asked across runs. The sources of 12 of the 19 kernels hold relaxed integer atomics
-  (tickets, job counters, bitmasks), and the library holds every kernel with an atomic to `bounded`: ticket order
-  is not deterministic, so the kernels let tickets place rows and keep every float sum in a fixed order, and none
-  has a float atomic ([triton/moe](../triton/moe.md) §6, §10, [triton/numerics](../triton/numerics.md) §8).
-- The reference rounds the router logits to bf16 before the sigmoid, adds the correction bias in fp32 and keeps the
-  activations in fp32. Its `torch.topk` fixes no tie order; the kernels take the lower id
+- **Op.** SGLang's `DeepseekV2MoE.forward_normal` on one rank: bf16 router logits (`hidden_states` tokens × 6144,
+  router weight 256 × 6144), sigmoid top-8 of 256 with an fp32 correction bias, weights renormalized × 2.5, the
+  shared expert as slot 256 at weight 1, MXFP4 experts (e2m1, e8m0 per 32) in aiter's 16 × 16 preshuffle and
+  `shuffle_scale` order ([triton/gluon/mfma](../triton/gluon/mfma.md) §7); `out` bf16. Sizes: § Result.
+- **Baseline.** SGLang's path on aiter: router GEMM, `biased_grouped_topk`, shared-expert append, `fused_moe` (alone:
+  [fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md)). All-to-all, EPLB, deterministic inference: not covered.
+- **Accuracy.** `bounded`, SQNR floor 10 dB. 12 of the 19 kernels hold relaxed integer atomics (tickets, job
+  counters, bitmasks): tickets place rows, every float sum is in a fixed order, no float atomic
+  ([triton/moe](../triton/moe.md) §6, §10, [triton/numerics](../triton/numerics.md) §8). The reference rounds the
+  logits to bf16 before the sigmoid and adds the bias in fp32; ties go to the lower id
   ([triton/moe](../triton/moe.md) §5.1, [triton/numerics](../triton/numerics.md) §9).
 
 ## Counter-signals
 
-- **DS256 and DS512 each have their lowest value at 32–256 tokens**, where the kernel and the baseline both stream
-  nearly every expert's weights (the link is inferred): DS256 measured 1.086 at 32 tokens, 1.030 at 128 and 1.160 at
-  256, DS512 1.043 at 256 *(field, E1)*. Outside that band the lowest are DS512 at 16 tokens (1.097)
-  and at 1024 (1.152).
-- **Sizes with no kernel.** A count outside the 24 has none: DS512 at 32–128 tokens, DS256 at 64, both between 256
-  and 1024 and above 4192.
-- **One run of the ruler per kernel.** Run against itself, DS256 at 2 tokens spread 0.9–3.2% over 3 runs in four
-  sessions *(field, E2)* and 3.05% over 14 runs on the rocprofiler-sdk timer
-  *(field, E3)*: one run does not resolve a difference of about 1% at these sizes. A later run of
-  the ruler re-measured 57 of the library's 96 MoE sizes and moved them by −6.3% to +7.0%, median 0.9%
-  *(field, E1)*.
-- **Little room under the bound.** The kernels quantize both expert-GEMM inputs to MXFP4, which the reference leaves
-  unquantized. Inside the reference that rounding alone comes to 13.45 dB at 256 tokens *(field, E4)* against the floor
-  of 10 dB, so a further independent error has to stay above about 12.6 dB (estimated)
-  ([triton/numerics](../triton/numerics.md) §1, [moe/grouped_correctness](../moe/grouped_correctness.md) §6).
-- **The scenario is written as literals, and no kernel of the family asserts it.** 256 experts are `(256,)` vectors
-  and top-8 plus the shared expert `row * 9` (DS256/m2); the routed weights are multiplied by 2.5 in device code;
-  DS256/m8–m16 sums 12 router splits in its top-k. The host code of DS256/m2 ran at other shapes without an error,
-  and a call with another scenario computes the wrong thing without one: read every literal, not only your size's
-  branch ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1, [triton/moe](../triton/moe.md) §12).
-- **Branches a size does not take.** A kernel grown from a source for several token counts keeps paths that its own
-  count does not take: DS256/m1 a 2-token projection and a non-peeled top-k, the DS512 kernel for 256 tokens a host
-  branch for sizes it is not written for. Only the branch that a size's constexprs select was compiled and checked
-  (§ Code, entry 7, shows lines that are not traced at all). A kernel's own description can miscount too:
-  DS256/m4's lists two launches, and a trace of its call shows three *(field, E5)*.
-- **Read from the source, not run.** DS256/m4096–m4192 aliases the router logits with the activation buffer and the
-  quantized input with the partials; its host code writes, reads and overwrites each aliased buffer in launch
-  order, and no GPU run tested the aliasing ([triton/moe](../triton/moe.md) §12). The XCD placement behind the
-  program orders (§ Code, entry 8; the down of DS256/m8–m16) is derived from the formulas: where a program ran was
-  not measured on a MoE kernel ([triton/moe](../triton/moe.md) §7). For a kernel started from this family,
-  [triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §3 lists the shared expert's combine as
-  untested; this page has no measurement of that combine alone.
-- **The fusions were timed on toy kernels, not on these.** Recomputing the top-k in the consumers, SwiGLU in the
-  gate-up epilogue and down + combine in one program each saved time on the ruler's timer in a toy top-4-of-32 MoE;
-  on synthetic fp8 VALU shapes with 256 experts and top-8 the three together took longer to replay than the unfused
-  K-split design ([triton/moe](../triton/moe.md) §2, §4, §9). No kernel of the family runs the same design with a
-  separate selection launch, so its speedups do not isolate a fusion.
+- **32–256 tokens are the lowest: DS256 1.086 at 32, 1.030 at 128, 1.160 at 256; DS512 1.043 at 256**
+  *(field, E1)*, where kernel and baseline both stream nearly every expert's weights (inferred). Outside that band
+  the lowest are DS512 at 16 tokens (1.097) and at 1024 (1.152).
+- **No kernel**: DS512 at 32–128 tokens, DS256 at 64, both between 256 and 1024 and above 4192.
+- **One run does not resolve about 1%**: DS256 at 2 tokens against itself spread 0.9–3.2% over 3 runs
+  *(field, E2)*, 3.05% over 14 *(field, E3)*; a later run moved 57 of 96 MoE sizes by −6.3% to +7.0% *(field, E1)*.
+- **Little room under the bound**: MXFP4 rounding of both GEMM inputs alone is 13.45 dB at 256 tokens *(field, E4)*
+  against the 10 dB floor; a further error must stay above about 12.6 dB (estimated;
+  [moe/grouped_correctness](../moe/grouped_correctness.md) §6).
+- **The scenario is literals, asserted nowhere.** 256 experts as `(256,)` vectors, top-8 plus shared as `row * 9`,
+  × 2.5 in device code, 12 router splits in DS256/m8–m16's top-k: another scenario computes the wrong thing without
+  an error. Read every literal, not only your size's branch
+  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1, [triton/moe](../triton/moe.md) §12).
+- **Branches a size does not take** were not compiled or checked (DS256/m1's 2-token projection and non-peeled
+  top-k; § Code 7 shows lines not traced at all). DS256/m4's description lists two launches; a trace shows three
+  *(field, E5)*.
+- **Not run:** DS256/m4096–m4192's buffer aliasing ([triton/moe](../triton/moe.md) §12); the XCD placement of
+  § Code 8 ([triton/moe](../triton/moe.md) §7); the shared expert's combine alone.
+- **The fusions were timed on toy kernels only** ([triton/moe](../triton/moe.md) §2, §4, §9): they saved time in a
+  toy top-4-of-32 MoE, but on synthetic fp8 shapes with 256 experts, top-8 they replayed slower than a K-split design.
 
 ## Mechanism
 
-Kernels with their token counts in parentheses; DS512 has no kernel at 32–128.
-
 | Tokens | DS256 | DS512 | Launches | Decomposition |
 |---|---|---|---|---|
-| 1–2 | a kernel per count (1), (2) | one kernel (1, 2) | 3–4 | router (split-K tiles, or one full-K program per expert at DS256, 2 tokens) beside the hidden-state MXFP4 quantization (192 + 24 programs at DS256, 1 token); the gate-up of every route split along K (4 splits at DS256, 12 at DS512 at 1 token) and finished by a small launch, or whole (DS512 at 2); a last launch of down and combine over (token, column tile): 16 columns at DS256, 32 and 64 at DS512 at 1 and 2 |
-| 4–16 | two kernels (4), (8, 16) | a kernel per count (4), (8), (16) | 3 (DS512 at 16 tokens: 5) | router + quantization; one launch runs the gate-up of every route, no separate activation launch; down + combine. Inter 512 at 16 tokens: a front launch, a selection launch that writes masks, two grouped-expert launches, a combine |
-| 32–256 | a kernel per count (32), (128), (256) | one kernel (256) | 5 (DS512: 6) | router, quantization and counter initialization in the first launches; a selection launch on relaxed atomics; gate-up over expert jobs (16 to 128 rows at DS512; DS256 at 128 and 256 tokens derives the job from the counts); down; a last, atomic-free launch reduces the parts and writes `out` |
-| 1024–4192 | two kernels (1024, 2048, 3072), (4096, 4192) | a kernel per count (1024), (2048), (3072), (4096), (4192) | 6 | full-K router + quantization; route selection; a prepare launch writes job lists (at DS512, 1024–3072 tokens: full 128-row tiles first, then tails by falling height down to 16 rows, the mix changing with the routing; [moe/grouped_tile_pricing](../moe/grouped_tile_pricing.md) §5); grouped gate-up; routed down; the shared expert's down, which writes `out` |
+| 1–2 | a kernel per count (1), (2) | one kernel (1, 2) | 3–4 | router (split-K tiles, or one full-K program per expert at DS256, 2 tokens) beside the hidden-state MXFP4 quantization; the gate-up of every route split along K (4 splits at DS256, 12 at DS512 at 1 token) and finished by a small launch, or whole (DS512 at 2); down and combine over (token, column tile) |
+| 4–16 | two kernels (4), (8, 16) | a kernel per count (4), (8), (16) | 3 (DS512 at 16 tokens: 5) | router + quantization; one launch runs the gate-up of every route; down + combine. DS512 at 16: front, selection writing masks, two grouped-expert launches, combine |
+| 32–256 | a kernel per count (32), (128), (256) | one kernel (256) | 5 (DS512: 6) | router, quantization, counter init; selection on relaxed atomics; gate-up over expert jobs (DS256 at 128 and 256 derives the job from the counts); down; an atomic-free reduce writes `out` |
+| 1024–4192 | two kernels (1024, 2048, 3072), (4096, 4192) | a kernel per count | 6 | full-K router + quantization; selection; a prepare launch writes job lists ([moe/grouped_tile_pricing](../moe/grouped_tile_pricing.md) §5); grouped gate-up; routed down; the shared expert's down writes `out` |
 
-- **Techniques.** Router tiles and the MXFP4 quantization of the hidden states share one launch, split by program id
-  ([triton/moe](../triton/moe.md) §3), but not in the DS256 kernels for 128 and for 256 tokens, where the quantization
-  shares the selection launch (the two calls below). At 1–16 tokens every kernel but DS512 at 16 tokens selects experts in the kernel with a rank loop; at DS256, 2 tokens,
-  each gate-up program recomputes its route's expert with rank + 1 argmax rounds instead of waiting for a top-k launch
-  ([triton/moe](../triton/moe.md) §4, [../moe/few_tokens.md](../moe/few_tokens.md)). A gate-up N tile holds matching gate and up
-  rows; in full-K gate-up designs such as DS256 at 256 tokens, SwiGLU and the MXFP4 requantization run in its epilogue ([triton/moe](../triton/moe.md) §7, §8). At DS512, 1–2 tokens, the down
-  multiplies a token's routes (MFMA rows) by their experts' column bands and keeps the diagonal, weighted and summed in
-  slot order in registers ([triton/moe](../triton/moe.md) §9). At 32–256 tokens, the gate-up programs of DS256 at 256 tokens scan the per-expert
-  counts with `gl.associative_scan` and make the job descriptor wave-uniform with `v_readfirstlane_b32`
-  ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6). MXFP4 operands go to `mfma_scaled` with e8m0 scales in
-  `get_mfma_scale_layout` layouts; activations are packed with `v_cvt_scalef32_pk_fp4_f32` inline asm
-  ([triton/numerics](../triton/numerics.md) §3).
-- **Resources** *(field, E6)*: 116 compiled-cache records, not distinct binaries ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1); `num_warps` 1 (57), 2 (8), 4 (51);
-  `waves_per_eu` unset in all; VGPR 22–280, AGPRs in 2 (16, 24); LDS 0–74.8 KiB; no spills; scaled 16 × 16 × 128 MFMA in
-  54, bf16 16 × 16 × 32 in 23, scaled 32 × 32 × 64 in 8.
-- **Two calls, launch by launch** *(field, E5)*. DS256 at 2 tokens: router and quantization (304
-  programs: a full-K router program per expert, the rest MXFP4 quantization); selection and gate-up (2306: 2
-  selection and 2304 gate-up programs); activation and requantization (72); down and weighted combine (768). DS256
-  at 256 tokens: router projection; selection (top-8, relaxed atomic tickets, and the hidden-state quantization,
-  which in the DS256 kernels for 128 and for 256 tokens shares this launch, not the router's: read from their
-  sources); gate-up over expert tiles; down over expert tiles; a fixed-order reduce.
-- **The shared expert** (id 256, weight 1) is the token's ninth route at up to 16 tokens. At 32–256 tokens its jobs
-  run first, its down result is stored straight into `out`, and the reduce adds the 8 routed partials on top of it
-  (DS256 at 256 tokens). From 1024 tokens its down epilogue gathers each token's 8 routed partials and writes
-  `out`, so there is no combine launch (the DS256 kernel for 4096 and 4192 tokens)
-  ([triton/moe](../triton/moe.md) §10).
+- **Techniques** (§ Code): router and quantization in one grid (§2), except DS256 at 128 and 256 tokens; experts
+  selected in the kernel by a rank loop at 1–16 tokens but DS512 at 16, and recomputed in each gate-up program at
+  DS256, 1 and 2 tokens (§1, §3; [../moe/few_tokens.md](../moe/few_tokens.md));
+  SwiGLU and requantization in full-K gate-up epilogues ([triton/moe](../triton/moe.md) §7, §8); jobs derived by a
+  scan (§4; [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6); down + combine in registers at DS512, 1–2 tokens (§5).
+- **Resources** *(field, E6)*: `num_warps` 1 (57), 2 (8), 4 (51) of 116 compiled-cache records; VGPR 22–280; LDS
+  0–74.8 KiB; no spills.
+- **Two calls, launch by launch** *(field, E5)*. DS256 at 2 tokens: router and quantization (304 programs); selection
+  and gate-up (2306); activation and requantization (72); down and weighted combine (768). DS256 at 256 tokens:
+  router; selection (top-8, relaxed tickets, quantization); gate-up over expert tiles; down; a fixed-order reduce.
+- **The shared expert** (id 256, weight 1) is the ninth route up to 16 tokens; at 32–256 its jobs run first, its down
+  stored straight into `out`, the reduce adding the 8 routed partials; from 1024 its down epilogue gathers the routed
+  partials and writes `out`, no combine launch ([triton/moe](../triton/moe.md) §10).
+
+**What the four files take from the call, and what is written in** (read from the sources; not timed):
+
+| | `kernel_1.py` (DS256/m1) | `kernel_2/` (DS256/m256) | `kernel_3/` (DS256/m4096–m4192) | `kernel_4/` (DS512/m1–m2) |
+|---|---|---|---|---|
+| Launches, in order | `_router_linear` → `_select_and_up` → `_activate_quantize` → `_padded_down`: 4 | `_router_projection` → `_select_and_quantize` → `_expert_tiles` twice, the gate-up then the down → `_reduce_parts`: 5 | `_prologue` → `_select_routes` → `_prepare` → `_experts` → `_paired_down` → `_shared_down`: 6 | `_front_split` → `_split_gate_up` → `_finish_gate_up` → `_down_reduce`: 4 at 1 token; `_front_split` → `_expert` → `_down_reduce`: 3 at 2 |
+| From the call (constexprs) | token count and model dim (`x.shape`), the input's row stride, intermediate dim (`w13.shape[1] // 2`) | the same | the same | the same |
+| Asserted | nothing on the host | nothing on the host; `gl.static_assert`s in `_job_for_tile` that bound the token count (`9 * M < 16384`, `257 * (PAD // TM) <= 4096`) | nothing on the host; `gl.static_assert(K == 256 and BM == 128)` in `_paired_down` | nothing on the host |
+| Written into the device code | 256 routed experts, 8 routes and the shared expert as a ninth at id 256 and weight 1, the factor 2.5; the router's K as 12 splits of 512 | the same routing; router tiles of 32 × 32 over K steps of 128; the gate-up's K tile 2048 (1024 up to 128 tokens); the down's K tile 256 | the same routing; expert ids in 9 bits (`info & 511`); gate-up tiles of 128 columns × 256 K; the down's K of 256 | the same routing; the router's K as 12 splits in steps of 256; the gate-up split 12 ways at 1 token, its K tile 1024 at 2; the down's K tile 512 |
+| Picks by token count | the host's arms by `m`, written for 1 to 16 | `_tuning_for_rows(m)`: up to 128 tokens, or more | `_router_config(m)`, `_finish_config(m)` and `block_m` by `m` | `m == 1` or not |
+
+**Porting** (no port was made or timed):
+
+- **The routing is written in.** `run` receives `topk`, `num_expert_group`, `topk_group`, `renormalize`,
+  `scoring_func` and `routed_scaling_factor` and passes none on: another expert count, top-k or factor needs the
+  selection rewritten and the literals 8, 9 and 256 followed through every launch.
+- **Intermediate dim.** No host entry asserts it; the down takes it as one K tile: `kernel_3/` asserts 256,
+  `kernel_2/` and `kernel_4/` pass 256 and 512 as that tile; `kernel_1.py` sizes its one `mfma_scaled` operand from
+  the constexpr (512 not compiled).
+- **Model dim** must be a multiple of the K tiles above (no tail; a remainder is dropped silently). Race the picks.
 
 ## Code
 
-Entries 1–4 and 6–8 are from DS256 kernels, entries 5 and 9 from the DS512 kernel for 1–2 tokens.
+The kernels of entries 1, 6 and 7 are not carried; the others point into the whole files.
 
 ### 1. A gate-up program recomputes its route's expert (DS256, 2 tokens)
 
-The selection is recomputed per program: at 2 tokens the gate-up programs of the DS256 kernel do not wait for a
-top-k launch, and each routed-route program calls this helper with its token (`row`) and its route's slot (`rank`).
-`_routing_scores` returns the 256 expert ids `e`, four per lane, and their `score`, the sigmoid of the bf16-rounded
-logit plus the fp32 correction bias; at 2 tokens `SPLITS` is 1 and `Logits` holds that sigmoid, which the router
-launch stored per expert. `_next_expert` is one argmax round, the lowest available id among the experts that hold
-the maximum score; the loop retires each winner and runs `rank` + 1 rounds in all. Run over 16384 one-wave programs,
-this election took 9.7–10.7 µs at slots 0–4 and 11.3–11.4, 12.8–13.0 and 14.3–14.4 µs at slots 5, 6 and 7, in 3 runs
-*(field, E5)*. The programs that publish `Ids` and `Weights` select with the same helpers; entry 3
-says what happens when the two selections differ ([triton/moe](../triton/moe.md) §4.1, §5.3).
+Each routed-route gate-up program calls this with its token (`row`) and route slot (`rank`) instead of waiting for
+a top-k launch: `_routing_scores` gives the 256 ids and their sigmoid-plus-bias scores, `_next_expert` is one argmax
+round (lowest id among the maxima), run `rank` + 1 times. Over 16384 one-wave programs this took 9.7–10.7 µs at
+slots 0–4 and 11.3–11.4, 12.8–13.0 and 14.3–14.4 µs at slots 5, 6 and 7 *(field, E5)*
+([triton/moe](../triton/moe.md) §4.1, §5.3).
 
 ```python
 def _expert_at_rank(Logits, Bias, row, rank, SPLITS: gl.constexpr):
@@ -165,141 +134,72 @@ def _expert_at_rank(Logits, Bias, row, rank, SPLITS: gl.constexpr):
 
 ### 2. Router tiles and the input's MXFP4 quantization in one grid, split by program id (DS256, 1 token)
 
-Two phases that read only the call's inputs can share one grid, each program taking its role from its id; the role
-test is a scalar, so it is uniform over the program. In the first launch of the DS256 kernel for 1 token, 192
-one-wave programs each compute a 16 × 16 router tile over one K split of 512 (16 expert tiles × 12 splits) and store
-its fp32 partial, beside 24 programs that quantize the token to MXFP4 *(field, E5)*. `BN` is the
-width of an expert tile and `SPLITS` the split count; `Y` holds the fp32 partials, indexed (token, split, expert),
-`om` and `on` are the tile's rows and expert columns, and `om < M` masks the rows past the token count `M`; at 1
-token `GROUPED` is false, so the `elif` arm is not compiled. `_quantize_groups(values, shared)` returns the e2m1
-codes and e8m0 scales of the 32-value groups, and it is called twice because the routed experts and the shared
-expert take different exponent rules ([triton/numerics](../triton/numerics.md) §3). On a toy router GEMV beside a
-4-program elementwise phase, one grid took 0.495–0.506× the time of two launches on the ruler's timer in 4 runs, and
-0.755–0.835× the replay time in three of them but 1.154× in the fourth *(field, E7)*.
+`_router_linear` of `kernel_1.py` (line 59; the split at line 77): 192 one-wave programs each compute a 16 × 16
+router tile over one K split of 512 and store its fp32 partial, beside 24 programs that quantize the token to MXFP4
+*(field, E5)*; the role test is scalar, uniform over the program. On a toy router GEMV beside a 4-program phase, one
+grid took 0.495–0.506× the time of two launches on the ruler's timer, 0.755–0.835× the replay time in three runs but
+1.154× in the fourth *(field, E7)*. Explained in [triton/moe](../triton/moe.md) §3.
 
 ```python
     program = gl.program_id(0)
     if program < 256 // BN * SPLITS:
         tile = program % (256 // BN)
         split = program // (256 // BN)
-        # ... (a 16 × BN router tile over this split's K on bf16 MFMAs, accumulated in acc)
-        gl.store(Y + (om[:, None] * SPLITS + split) * 256 + on[None, :], acc, om[:, None] < M)
-    elif GROUPED and program == 256 // BN * SPLITS:
-        # ... (one program initializes the per-expert group masks)
-    else:
-        quant = program - 256 // BN * SPLITS - (1 if GROUPED else 0)
-        # ... (this program's row and K groups loaded as fp32 values)
-        routed, routed_scale = _quantize_groups(values, False)
-        shared, shared_scale = _quantize_groups(values, True)
-        # ... (both quantizations and their scales stored)
 ```
-
-Explained in [triton/moe](../triton/moe.md) §3.
 
 ### 3. The top-k recomputed from the router's split partials in every gate-up program (DS256, 1 token)
 
-At 1 token the DS256 kernel runs 1153 programs in its selection and gate-up launch *(field, E5)*:
-program 0 publishes `Ids` and `Weights` for the down launch, the 1024 routed-route programs (8 routes × 4 K splits ×
-32 column tiles) each recompute their route's expert with this helper, and the 128 shared-expert ones take id 256.
-The helper sums the router's 12 fp32 split partials in split order, rounds once to bf16, the reference's rounding
-point, adds the bias to the sigmoid and runs `rank` + 1 elections. `_elect_rank`, not shown, is the election by
-ballot, in which the lowest id wins a tie ([triton/moe](../triton/moe.md) §5.3). The kernel maps job j to slot 7 − j
-(`route = gl.where(job < 8, 7 - job, 8)`), so the selections with the most rounds start first; no source says why,
-and no measurement compares the orders.
+`_expert_at_rank_peeled` of `kernel_1.py` (line 279), in a launch of 1153 programs *(field, E5)*: program 0
+publishes `Ids` and `Weights`, 1024 routed-route programs recompute their expert, 128 shared ones take id 256. It sums
+the 12 split partials in split order, rounds once to bf16 (the reference's point), and runs `rank` + 1 ballot
+elections, lowest id winning ([triton/moe](../triton/moe.md) §4.1, §5.3). Job j maps to slot 7 − j (untimed).
 
 ```python
-@gluon.jit
-def _expert_at_rank_peeled(Logits, Bias, row, rank, SPLITS: gl.constexpr):
-    layout: gl.constexpr = gl.BlockedLayout([4], [64], [1], [0])
-    e = gl.arange(0, 256, layout)
-    logits = gl.load(Logits + row * SPLITS * 256 + e)
     for part in gl.static_range(1, SPLITS):
         logits += gl.load(Logits + (row * SPLITS + part) * 256 + e)
     logits = logits.to(gl.bfloat16).to(gl.float32)
-    probability = 1.0 / (1.0 + gl.exp(-logits))
-    score = probability + gl.load(Bias + e).to(gl.float32)
-    available = gl.full((256,), True, gl.int1, layout)
-    idx = _elect_rank(score, available, e)
-    for j in range(rank):
-        available = available & (e != idx)
-        score = gl.where(e == idx, -float("inf"), score)
-        idx = _elect_rank(score, available, e)
-    return idx
 ```
 
-Not this: a gate-up copy of the selection whose bf16 rounding or tie rule differs from the publishing program's.
-With only the gate-up copy changed, producer and consumer disagreed on a slot's expert on 12 of 13 inputs
-*(field, E8)*, and in the accuracy check the copy without the bf16 rounding failed while the copy
-with the higher-id tie rule passed *(field, E9)*.
-
-Explained in [triton/moe](../triton/moe.md) §4.1.
+Not this: a gate-up copy whose bf16 rounding or tie rule differs from the publishing program's. With only the
+gate-up copy changed, producer and consumer disagreed on a slot's expert on 12 of 13 inputs *(field, E8)*; in the
+accuracy check the copy without the bf16 rounding failed, the one with the higher-id tie rule passed *(field, E9)*.
 
 ### 4. A gate-up program derives its job from the per-expert counts (DS256, 256 tokens)
 
-The DS256 kernel for 256 tokens has no job-list launch: each gate-up program finds its tile from the per-expert
-counts, which the relaxed tickets of the selection launch left in `Counts`. `TM` is the tile height and `PAD`, the
-token count rounded up to `TM`, an expert's region of the sorted buffer; `tile` is the program's tile, counted after
-the `shared_jobs` tiles of the shared expert; `M` is the token count, and the experts' counters are
-`_NATIVE_COUNT_STRIDE` = 16 int32 apart at this size (the `M <= 128` arm, 32 apart, is not taken at 256 tokens).
-Two prefix sums share one `gl.associative_scan` by bit packing, an expert's tiles (`chunks`) in the low 10 bits and
-its routes above them, with `gl.static_assert` on the ranges ahead of the excerpt; `gl.max` then keeps the one
-expert whose tiles hold
-`tile`. The descriptor holds live rows − 1 in bits 0–4, the tile `e · PAD/TM + chunk` in bits 5–16 and its first
-activation row from bit 17; after the excerpt `v_readfirstlane_b32` in inline assembly makes it wave-uniform, and
-the column-0 program stores it for the down launch. No measurement compares deriving the job with a job list that
-the selection launch writes.
+`_job_for_tile` of `kernel_2/kernel.py` (line 498): no job-list launch; each gate-up program finds its tile from the
+counts the selection's relaxed tickets left in `Counts`. Two prefix sums share one `gl.associative_scan` by bit
+packing (tiles in the low 10 bits, routes above), `gl.max` keeps the expert whose tiles hold `tile`, and
+`v_readfirstlane_b32` then makes the descriptor wave-uniform. Not compared against a job list
+([triton/moe](../triton/moe.md) §4.2).
 
 ```python
-        e = gl.arange(0, 256, scan_layout)
-        count = gl.load(Counts + e * (32 if M <= 128 else _NATIVE_COUNT_STRIDE))
-        chunks = ((count + TM - 1).to(gl.uint32) // TM).to(gl.int32)
         end = gl.associative_scan(chunks + (count << 10), 0, _add)
         begin = (end & 1023) - chunks
         row_begin = (end >> 10) - count
         chunk = tile - shared_jobs - begin
-        packed = (
-            (e * (PAD // TM) + chunk) * 32 + gl.minimum(TM, count - chunk * TM) - 1 + (row_begin + chunk * TM << 17)
-        )
-        descriptor = gl.max(gl.where((chunk >= 0) & (chunk < chunks), packed, -1), 0)
 ```
 
-Not this: the 4-warp `gl.max` result used as it is where the base of a `buffer_load` depends on it. Compiled on a
-test kernel, such a base turned the load into a waterfall loop (`v_readfirstlane_b32`, `s_and_saveexec_b64`,
-`s_cbranch_execnz`) *(field, E10)*.
-
-Explained in [triton/moe](../triton/moe.md) §4.2.
+Not this: the 4-warp `gl.max` result used as it is where a `buffer_load` base depends on it: on a test kernel the
+load became a waterfall loop (`v_readfirstlane_b32`, `s_and_saveexec_b64`, `s_cbranch_execnz`) *(field, E10)*.
 
 ### 5. Down and combine in one program: a token's routes against their experts' column slices (DS512, 1–2 tokens)
 
-The DS512 kernel for 1–2 tokens is a whole call in 3–4 launches. Its last launch runs one program per (token,
-column tile) that does the down projection and the combine: `_tiny_projection` puts the token's routes in the
-MFMA's A rows and the `BN`-column slices of their 8 experts side by side in B, and the `gl.gather` keeps the
-diagonal blocks, route r against expert r. The loop weighs them and sums them in slot order in registers, without
-partials in memory or atomics. The second `_tiny_projection` call is the shared expert's; after the excerpt its row
-is rounded to bf16 and added.
+`_down_reduce` of `kernel_4/kernel.py` (line 460): one program per (token, column tile). `_tiny_projection` puts the
+token's routes in the MFMA's A rows and the column slices of their 8 experts side by side in B; the `gl.gather`
+keeps the diagonal blocks, route r against expert r, then they are weighted and summed in slot order in registers,
+no partials in memory, no atomics; a second call adds the shared expert ([triton/moe](../triton/moe.md) §9).
 
 ```python
     acc = _tiny_projection(X, XS, W, WS, Ids, token, column, N, K, BN, BK, WARPS, False, CACHE)
     vn = gl.arange(0, 8 * BN, gl.SliceLayout(0, mma))
     diagonal = gl.gather(acc, vn[None, :] // BN, 0).reshape((8, BN))
-    # ... (diagonal converted to a layout ep that holds one row per route; value starts at 0 in it)
-    for rank in gl.static_range(8):
-        part = gl.gather(diagonal, gl.full((1, BN), rank, gl.int32, ep), 0)
-        weight = gl.load(Weights + token * 8 + rank)
-        value += part * weight
-    shared_acc = _tiny_projection(X, XS, W, WS, Ids, token, column, N, K, BN, BK, WARPS, True, CACHE)
 ```
-
-Explained in [triton/moe](../triton/moe.md) §9.
 
 ### 6. One scratch allocation carved into typed regions (DS256, 128 tokens)
 
-The DS256 kernel for 128 tokens, as measured, allocates its scratch inside the call, on the input's device and sized
-from the call's shapes, as one `torch.empty` uint8 arena. It carves the arena into 11 typed regions, each starting on a
-64 KiB boundary; `specifications` lists their shapes and dtypes, among them the job list, the per-expert counts, the
-sorted routes, the router logits and the quantized activations with their scales. `torch.empty` holds whatever was
-there, so what a launch reads before it writes is written by an earlier launch of the call: program 0 of the router
-launch stores 0 into the per-expert counts, from which the selection launch takes its tickets.
+One `torch.empty` uint8 arena per call, carved into 11 typed regions on 64 KiB boundaries; what a launch reads
+before writing is written by an earlier launch (program 0 of the router zeroes the per-expert counts the selection
+takes tickets from). Explained in [triton/authoring](../triton/authoring.md) §6.
 
 ```python
 # a DeepSeek-V2 MXFP4 MoE: one uint8 arena, each typed region starting on a 64 KiB boundary
@@ -313,32 +213,18 @@ arena = torch.empty((total_bytes,), dtype=torch.uint8, device=x.device)
 return [arena.narrow(0, offset, size).view(dtype).view(shape) for offset, size, shape, dtype in regions]
 ```
 
-Not this: a region carved at an offset that is not a multiple of 16 bytes. Its tensor loses the `D` key and the
-launch compiles another binary: on a probe kernel, a view at offset 8 of a 4 KiB buffer kept only the `S` key
-*(field, E11)*.
-
-Explained in [triton/authoring](../triton/authoring.md) §6.
+Not this: a region at an offset that is not a multiple of 16 bytes: its tensor loses the `D` key and the launch
+compiles another binary (a view at offset 8 of a 4 KiB buffer kept only the `S` key) *(field, E11)*.
 
 ### 7. Lines after a `return` are not traced (DS256, 2 tokens)
 
-`_quantized_bytes` packs a group's activations into fp4 bytes in the DS256 kernel for 2 tokens: `x` holds the values
-and `a` their magnitudes over the group's scale; the helper applies the sign of `x` to `a`, converts each pair with
-`v_cvt_scalef32_pk_fp4_f32` and returns the bytes. Triton does not trace what follows a `return` in the same block
-(S1), so the three sign-OR lines under `return packed` are dead code: an edit there changes
-no instruction. The same holds for a branch that the size's constexprs do not select. To see whether a change is
-compiled, put `gl.static_print` in the branch or diff the amdgcn of two builds.
+In `_quantized_bytes`, which packs a group's activations into fp4 bytes with `v_cvt_scalef32_pk_fp4_f32`: Triton
+does not trace what follows a `return` in the same block (S1), so the three sign-OR lines under `return packed` are
+dead code; the same holds for a branch the size's constexprs do not select. To see whether a
+change is compiled, put `gl.static_print` in the branch or diff the amdgcn of two builds
+([triton/debugging](../triton/debugging.md) §3).
 
 ```python
-@gluon.jit
-def _quantized_bytes(x, a):
-    # ... the sign of x applied to a, a split into lo and hi ...
-    packed = gl.inline_asm_elementwise(
-        "v_cvt_scalef32_pk_fp4_f32 $0, $1, $2, 1.0 op_sel:[0,0,0]",
-        constraints="=v,v,v",
-        args=[lo, hi],
-        dtype=gl.uint32,
-        is_pure=True,
-        pack=1,
     ).to(gl.uint8)
     return packed  # the block ends here: an edit to the three lines below changes no instruction
     sign = gl.convert_layout(gl.where(x < 0, 8, 0).to(gl.uint8), pack_layout)
@@ -346,100 +232,54 @@ def _quantized_bytes(x, a):
     return packed | sign_lo | sign_hi << 4
 ```
 
-Explained in [triton/debugging](../triton/debugging.md) §3.
-
 ### 8. A grouped walk of the router's tiles (DS256, 4192 tokens)
 
-gfx950 deals workgroups round-robin over 8 XCDs, each with its own L2: program i ran on XCD i % 8 on the default
-stream *(field, E12)* and on XCD (i + c) % 8 on a new one
-*(field, E13)*, so programs whose ids are congruent mod 8 share an XCD. Above 4096 tokens,
-at 4192 in this family, the DS256 router maps the 256 program ids of its 64 row tiles of 64 tokens, the first 4096
-tokens, to a (row tile, column tile) with this helper, called with 4 column tiles and `GROUP = 8`: 8 consecutive
-ids take 8 row tiles of one column, and ids `GROUP` apart take the next column of the same row tile, so the 4
-column tiles of one row tile share an XCD; the 12 programs of the last 96 tokens walk the rows within a column.
-That placement is derived from the code and was not measured. At 1024–4096 tokens the router walks the rows within
-a column, `(pid % ROWS, pid // ROWS)`. The gate-up launch of the two DS256 kernels from 1024 tokens orders its
-(job, column tile) programs with the same helper and `GROUP = 8` (read from the source).
+`_grouped_tile` of `kernel_3/kernel.py` (line 103). Program i runs on XCD i % 8 on the default stream
+*(field, E12)* and on XCD (i + c) % 8 on a new one *(field, E13)*. Above 4096 tokens the router maps the 256 ids of
+its 64 row tiles to (row tile, column tile) with 4 column tiles and `GROUP = 8`, so the 4 column tiles of one row
+tile share an XCD (derived, not measured); at 1024–4096 tokens it walks the rows within a column. The gate-up from
+1024 tokens uses the same helper ([triton/gluon/memory](../triton/gluon/memory.md) §14).
 
 ```python
-@gluon.jit
-def _grouped_tile(pid, ROWS: gl.constexpr, COLS: gl.constexpr, GROUP: gl.constexpr):
-    gl.static_assert(ROWS % GROUP == 0)
-    row = pid // (GROUP * COLS) * GROUP + pid % GROUP  # GROUP consecutive ids: GROUP row tiles of one column
-    column = pid // GROUP % COLS  # ids GROUP apart: the next column of the same row tile
-    return (row, column)
+    row = pid // (GROUP * COLS) * GROUP + pid % GROUP
+    column = pid // GROUP % COLS
 ```
-
-Explained in [triton/gluon/memory](../triton/gluon/memory.md) §14.
 
 ### 9. Shuffled e8m0 scale words unpacked into (row, group) bytes (DS512, 1–2 tokens)
 
-The weights' e8m0 scales arrive in aiter's `shuffle_scale` order, in which one 32-bit word holds the bytes of rows
-n and n + 16 at groups g and g + 4. The gate-up of the DS512 kernel for 1–2 tokens loads a tile's scale words whole
-(`sw`), splits each word into its four bytes with two `gl.join` levels, which add two trailing axes of 2, and
-permutes the six axes back to (row, group) order. The reshape gives the `[BN, BK // 32]` scale tile of the B operand
-of `mfma_scaled`: `BN` weight rows by the 32-value groups of one K step.
+`_unpack_bytes` and `_packed_weight` of `kernel_4/kernel.py` (lines 234, 252; the permute at line 303). In aiter's
+`shuffle_scale` order one 32-bit word holds rows n and n + 16 at groups g and g + 4; two `gl.join` levels split
+each word into bytes and a permute restores (row, group) order, the `[BN, BK // 32]` scale tile of `mfma_scaled`
+([triton/gluon/mfma](../triton/gluon/mfma.md) §7).
 
 ```python
-@gluon.jit
-def _unpack_bytes(words):
-    b0, b1 = (words.to(gl.uint8), (words >> 8).to(gl.uint8))
-    b2, b3 = ((words >> 16).to(gl.uint8), (words >> 24).to(gl.uint8))
-    return gl.join(gl.join(b0, b2), gl.join(b1, b3))  # two join levels: two new trailing axes of 2
-
-raw = sw.reshape((BN // 32, BK // 256, 4, 16))
-scales = gl.permute(_unpack_bytes(raw), (0, 5, 3, 1, 4, 2))  # back to (row, group) order
-scales = scales.reshape((BN, BK // 32))
+    raw = sw.reshape((BN // 32, BK // 256, 4, 16))
+    scales = gl.permute(_unpack_bytes(raw), (0, 5, 3, 1, 4, 2))
+    scales = scales.reshape((BN, BK // 32))
 ```
 
-Not this: the scale words only reshaped to `[BN, BK // 32]`. On a test kernel (one 16 × 16 MXFP4 tile, K 512) that
-gave a relative error of 0.94 *(field, E14)*.
-
-Explained in [triton/gluon/mfma](../triton/gluon/mfma.md) §7.
+Not this: the scale words only reshaped to `[BN, BK // 32]`: relative error 0.94 on a test tile *(field, E14)*.
 
 ## Result
 
-- **Speedups** over the baseline above *(field, E15)*: 1.030 (DS256, 128 tokens) to 2.186 (DS256, 2 tokens) over
-  the 24 sizes.
+Speedups 1.030 (DS256, 128 tokens) to 2.186 (DS256, 2 tokens) over the 24 sizes *(field, E15)*; per size, one run
+of the ruler each *(field, E1)* ([triton/tuning](../triton/tuning.md) §1):
 
-Per size, each kernel's value from one run of the ruler *(field, E1)*; a dash is a token count with
-no kernel:
+| Tokens | 1 | 2 | 4 | 8 | 16 | 32 | 128 | 256 | 1024 | 2048 | 3072 | 4096 | 4192 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| DS256 | 2.139 | 2.186 | 1.867 | 1.521 | 1.245 | 1.086 | 1.030 | 1.160 | 1.402 | 1.329 | 1.407 | 1.420 | 1.378 |
+| DS512 | 2.093 | 1.829 | 1.324 | 1.184 | 1.097 | — | — | 1.043 | 1.152 | 1.391 | 1.235 | 1.161 | 1.166 |
 
-| Tokens | DS256 | DS512 |
-|---|---|---|
-| 1 | 2.139 | 2.093 |
-| 2 | 2.186 | 1.829 |
-| 4 | 1.867 | 1.324 |
-| 8 | 1.521 | 1.184 |
-| 16 | 1.245 | 1.097 |
-| 32 | 1.086 | — |
-| 128 | 1.030 | — |
-| 256 | 1.160 | 1.043 |
-| 1024 | 1.402 | 1.152 |
-| 2048 | 1.329 | 1.391 |
-| 3072 | 1.407 | 1.235 |
-| 4096 | 1.420 | 1.161 |
-| 4192 | 1.378 | 1.166 |
-
-- **Where the time goes at the two ends.** At 2 tokens the DS256 call took 19.06–19.61 µs in its 4 launches,
-  4.76–4.90 µs per launch (4 runs) *(field, E5)*, against a separately measured floor of
-  4.03–4.07 µs per launch on the ruler's timer *(field, E7)*: the reading fits a launch cost and
-  does not isolate it. In 14 runs on the rocprofiler-sdk timer the kernel took 18.9–19.3 µs and the baseline
-  41.8–42.5 µs *(field, E3)*; the baseline enqueues 8–11 device operations at 1–2 tokens, these
-  kernels 3–4 *(field, E5)*. At 256 tokens the DS512 call reads all experts' weights, about
-  1.29 GB, in 225.5–236.8 µs (4 runs) *(field, E5)*, about 80–95% of a 6.0–6.8 TB/s stream
-  (estimated), which the baseline pays too.
-- **The tile order, changed alone.** In one run, at 2048 tokens, the DS256 kernel for 1024–3072 tokens (A) was
-  timed against a copy with only its tile order changed (B), the whole call: mean B/A 1.02654, the 95% t interval of
-  the paired mean ratio 1.0104–1.0428, an interval within that run and not across runs, and every B sample slower
-  than every A sample in 4 balanced pairs *(field, E16)*. No L2 counter was read,
-  so the cause is unknown ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §4).
-- **Other changes of one constant measured on these kernels** are in the general pages: the gate-up K split at 1–2
-  tokens and `.cg` on the weight loads per size ([triton/moe](../triton/moe.md) §7), `enable_fp_fusion` and the
-  router-logit rounding at DS512, 8 tokens ([triton/moe](../triton/moe.md) §8, §5.1), the weight panel held across
-  activation tiles at DS256, 2048 tokens ([triton/moe](../triton/moe.md) §9).
-
-The ruler, its timer and the bar a size is counted against: [triton/tuning](../triton/tuning.md) §1.
+- **At 2 tokens, launches.** The DS256 call took 19.06–19.61 µs in 4 launches, 4.76–4.90 µs each *(field, E5)*,
+  against a separately measured floor of 4.03–4.07 µs per launch *(field, E7)*: it fits a launch cost and does not
+  isolate it. On rocprofiler-sdk the kernel took 18.9–19.3 µs, the
+  baseline 41.8–42.5 µs *(field, E3)*, which enqueues 8–11 device operations to these kernels' 3–4 *(field, E5)*.
+- **At 256 tokens, bandwidth.** The DS512 call reads about 1.29 GB of weights in 225.5–236.8 µs *(field, E5)*, about
+  80–95% of a 6.0–6.8 TB/s stream (estimated), which the baseline pays too.
+- **Tile order changed alone** (DS256 for 1024–3072 tokens, at 2048): mean B/A 1.02654, 95% interval within that
+  run 1.0104–1.0428, every B sample slower in 4 balanced pairs *(field, E16)*; cause unknown
+  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §4).
+- **Other one-constant changes**: [triton/moe](../triton/moe.md) §5.1, §7, §8, §9.
 
 ## Evidence
 

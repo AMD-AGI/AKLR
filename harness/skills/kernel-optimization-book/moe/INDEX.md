@@ -8,11 +8,29 @@ flydsl: 0.3.2
 basis: "measured N=3 (the statements whose evidence lines end with a check: kernel time of CUDA-graph replays with the cache flushed, output SNR against references of each activation precision, every check run again on a second GPU); the activation dtypes aiter picks are read from its source; the rows without a check rest on single records, their N under Evidence"
 sources:
   - ROCm/aiter@285579b62:aiter/fused_moe.py (activation dtype per activation, gate mode and token count)
+  - cases/biased_topk_eager_host_time.md
+  - cases/fp8_moe_gluon_dim3072.md
+  - cases/fp8_moe_gluon_dim6144.md
+  - cases/fp8_moe_gluon_dim6144_experts160.md
+  - cases/fp8_moe_gluon_dim7168.md
+  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md
   - cases/fused_moe_shuffled_16x16_few_tokens.md
+  - cases/fused_moe_situv2_a4w4_dim3584.md
+  - cases/fused_moe_situv2_a8w4_dim3584.md
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
+  - cases/fused_moe_top1_shuffled_16x16_dim4096.md
+  - cases/moe_router_experts_gluon_dim4096.md
+  - cases/moe_router_sqrtsoftplus_shared_slot_triton.md
+  - cases/mxfp4_latent_moe_gluon_dim7168.md
+  - cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md
+  - cases/mxfp4_moe_gluon_dim3072.md
+  - cases/mxfp4_moe_gluon_dim4096.md
   - cases/mxfp4_moe_gluon_dim6144.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # MoE — package map: fused MoE and the expert grouped GEMM
@@ -152,20 +170,74 @@ tokens per call. Reuse the mechanism and re-derive the number.
 
 ## Kernels to start from
 
-- **The book's case pages.** What each FlyDSL fused MoE kernel runs at each token count and how, with code
-  excerpts, is in § Mechanism of each page, and what it measured in § Result:
-  [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) (16×16-shuffled weights, hidden 6144, top-9:
-  257 experts at inter 256 and 512, 65 and 33 experts at inter 2048; the code of its 257-expert, inter-256 kernel
-  for 8–64 tokens, with the sort folded into stage 1, is in
-  [fused_moe_shuffled_16x16_few_tokens.md](../cases/fused_moe_shuffled_16x16_few_tokens.md)),
-  [fused_moe_interleave_swiglu.md](../cases/fused_moe_interleave_swiglu.md) (clamped SwiGLU, hidden 4096, top-6) and
-  [fused_moe_interleave_swiglu_hidden7168.md](../cases/fused_moe_interleave_swiglu_hidden7168.md) (clamped SwiGLU,
-  hidden 7168, top-6). A § Result holds at the shapes and token counts it lists, on its build and ruler. Timed again
-  against aiter, the 257-expert kernel read 2.00× at m 2, as its page gives, and the two interleave kernels read
-  less than their pages give: 1.57× (hidden 4096, 256 experts, inter 256, m 4) and 2.13× (hidden 7168, 384 experts,
-  inter 384, m 4) *(field, E16)*. Time a kernel against aiter at your own shape before building on its speedup.
-  What to read each kernel for, row by row with its case section:
-  `../flydsl/kernels/flydsl_kernel_library.md` § FlyDSL MoE kernels described in the case pages.
+A run starts from a whole kernel a case page carries (`../SKILL.md` § The book over a run). The tables name every
+case page of a MoE layer, of its router and of its expert top-k, by the experts' dtype. A row says what the page's
+title says: the layer, the token counts the page covers, the language its kernels are written in and their
+structure. A page's own table lists the whole kernels it carries under `cases/sources/<page>/`
+(`python maintenance/book_sources.py <page>`, run from the book's folder with the page's file name without `.md`,
+writes them; where that script is not in the checkout, a file is the `kernel.sources` of the definition
+`analysis/cases/<page>.json` names for it; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
+file, of `kernel.py` in a folder (a package: import it with its parent folder on the path); its signature names the
+op's operands and it is called with them by keyword. Where a page's table says a file is one source of a kernel, it
+names the entry beside it. A HIP kernel is a folder with a `kernel.hip`, built as a torch extension whose op is
+`run` (`../hip/SKILL.md` § Build and timing). A range of sizes in a row is the span of the sizes the page's
+kernels stored or measured, not every size in it: the page's § Applies when lists them.
+
+For a task's own shapes, `python analysis/advise.py <schema.json>` lists the nearest of these pages
+(`../SKILL.md` § Start with the task's numbers).
+
+**MXFP4 experts.** The FlyDSL pages first, then the Gluon pages.
+
+| Layer | Tokens | Language | What the page's kernels do | Page |
+|---|---|---|---|---|
+| hidden 6144, top-9, 16×16-shuffled weights: 257 experts at inter 256 or 512, 65 and 33 experts at inter 2048 | 1–4096 | FlyDSL | no sort and two launches at 1–2 tokens; the sort folded into stage 1 or one prelude launch, mostly with an atomic stage 2, at 4–128; from 256 tokens sorted row tiles whose bf16, fp8 or MXFP4 route rows a separate launch sums in a fixed order, or an atomic stage 2 | [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) |
+| the same layer with 257 experts at inter 256 | 8, 16, 32 and 64 | FlyDSL | the code of the kernel that folds the routing sort into stage 1: the sort rebuilt in LDS by every stage-1 workgroup, MXFP4 quantization of the gathered rows inside stage 1, an atomic stage 2 | [fused_moe_shuffled_16x16_few_tokens.md](../cases/fused_moe_shuffled_16x16_few_tokens.md) |
+| hidden 4096, 513 experts, top-11, inter 256 or 512, 16×16-shuffled weights | 4–160 | FlyDSL | two launches: every stage-1 workgroup rebuilds the routing sort in LDS on 16-row expert blocks and quantizes its gathered rows to MXFP4, an atomic stage 2 walked XCD-major | [fused_moe_shuffled_16x16_dim4096_experts513_top11.md](../cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md) |
+| under an expert mask, 32 of 257 experts local, top-2, hidden 4096, inter 4096, 16×16-shuffled weights | 8–65536 | FlyDSL | only routed rows quantized, into expert-sorted tiles; three launches on 16- or 32-row tiles to 4096 tokens, five on 128-row tiles above | [fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md](../cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md) |
+| one expert a token (top-1), 256 experts, hidden 4096, inter 512, 16×16-shuffled weights | 8–65536 | FlyDSL | no combine and no atomic into `out`; up to 384 tokens two or three launches whose workgroups each sort the rows in LDS, above a prep launch and two tiled GEMMs | [fused_moe_top1_shuffled_16x16_dim4096.md](../cases/fused_moe_top1_shuffled_16x16_dim4096.md) |
+| gpt-oss's clamped SwiGLU on bf16 activations, hidden 6144, 128 experts, top-4, inter 384 or 768, 16×16-shuffled weights | 1–248 | FlyDSL | fp4 weights converted in registers for bf16 MFMAs; a workgroup row per route up to 16 tokens, four launches on 16-row expert tiles above | [fused_moe_swiglu_shuffled_16x16_dim6144_top4.md](../cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md) |
+| clamped SwiGLU on gate/up-interleaved weights, hidden 4096, top-6: 256 experts, or 32 / 64 local of 256 | 1–256 | FlyDSL | one workgroup per route and bf16 MFMAs at 1–8 tokens; routes sorted into expert blocks inside stage 1, MX-fp8 activations and a mostly atomic stage 2 at 16–256 | [fused_moe_interleave_swiglu.md](../cases/fused_moe_interleave_swiglu.md) |
+| clamped SwiGLU on gate/up-interleaved weights, hidden 7168, top-6: 384 experts at inter 384 or 768, or 96 local of 384 at inter 3072; top-7: 385 experts at inter 384; hidden 5120 at inter 640 (129 experts, top-4, or 385 experts, top-7) | 1–64; 7–70 (top-7); 1–50 (hidden 5120) | FlyDSL | two launches on MX-fp8 activations, the routes taken one per workgroup row at 1–4 tokens and grouped by expert from 8 tokens (inter 384) or 16 | [fused_moe_interleave_swiglu_hidden7168.md](../cases/fused_moe_interleave_swiglu_hidden7168.md) |
+| SiTUv2 on MXFP4 activations (4-bit weights and activations), hidden 3584, 896 experts, top-16, inter 384 | 1–255 | FlyDSL | aiter's two FlyDSL stages behind a head launch that sorts the routes, quantizes each token once and zeroes `out`, the head folded into stage 1 up to 16 tokens; builds by token range | [fused_moe_situv2_a4w4_dim3584.md](../cases/fused_moe_situv2_a4w4_dim3584.md) |
+| SiTUv2 on MXFP8 activations, hidden 3584, top-16: 896 experts at inter 384, or 112 of 896 behind a mask at inter 3072 | 4–16384 | FlyDSL | nine drivers, a plan by token range over copies of aiter's two-stage MoE: the sort folded into stage 1 to 64 tokens, atomics or route rows and a reduce | [fused_moe_situv2_a8w4_dim3584.md](../cases/fused_moe_situv2_a8w4_dim3584.md) |
+| the experts with the pre-expert RMSNorm inside, one unweighted bf16 row per route: model dim 4096, intermediate dim 4096, top-8, 32 of 256 experts on the rank, 16×16-shuffled weights | 1–8192 | FlyDSL | four kernels by token count; three launches up to 1691 tokens in one file and up to 512 in another, the norm and the MXFP4 quantization in a per-token gather that places rows with an atomic counter, the expert GEMMs with K split over waves on 16- or 32-row tiles; five launches above 512 tokens in the files that reach 8192, on 128-row tiles from 1024 or 1504 | [mxfp4_moe_norm_per_route_dim4096.md](../cases/mxfp4_moe_norm_per_route_dim4096.md) |
+| expert-parallel, one call on each of 8 GPUs: 48 experts a GPU of 384, hidden 7168, top-6, inter 3072, MX-fp8 activations, clamped SwiGLU | 1–8192 per GPU | FlyDSL | quantization, fixed-slot dispatch, both GEMMs and the combine in one launch up to 512 tokens a GPU; two launches on a compact plan at 1024–8192 | [mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md](../cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md) |
+| MiniMax-M2 layer, model dim 3072, top-8 of 256 routed experts: all 256 on the rank at intermediate dim 512, or 64 of them at 1536 | 1–16384 | Gluon | an fp32 VALU router and three launches at 1–16 tokens, job queues from relaxed atomic tickets at 32–256, a ticket or wave-ballot sort before the expert GEMMs from 1024 | [mxfp4_moe_gluon_dim3072.md](../cases/mxfp4_moe_gluon_dim3072.md) |
+| Qwen2-MoE block, MXFP4 experts and a bf16 shared expert apart, model dim 4096, 512 routed experts, top-10, intermediate dim 256 | 1–16384 | Gluon | 23 kernels, 3 to 9 launches, the shared expert's GEMMs inside the routed launches; and the router + experts with an MXFP4 shared expert as an eleventh route at 4–40 tokens | [mxfp4_moe_gluon_dim4096.md](../cases/mxfp4_moe_gluon_dim4096.md) |
+| DeepSeek-V2 / GLM layer, model dim 6144, 256 routed experts, top-8 and a shared expert, expert intermediate dim 256 or 512 | 1–4192 | Gluon | no sort and the top-k recomputed in the gate-up programs at 1–16 tokens, but for one kernel; ticket-placed expert jobs and a fixed-order reduce at 32–256; sorted expert tiles of run-time height from 1024 | [mxfp4_moe_gluon_dim6144.md](../cases/mxfp4_moe_gluon_dim6144.md) |
+| latent MoE layer (Kimi-K3 on one rank of 8): model dim 7168, one bf16 front projection for the shared expert, the router and a 3584-wide latent input, 896 routed MXFP4 experts on MXFP8 activations, top-16, SiTU | 1–256 | Gluon | nine schedules, 3 to 7 launches; 18–240 tokens run padded to 32, 64, 128 or 256 rows | [mxfp4_latent_moe_gluon_dim7168.md](../cases/mxfp4_latent_moe_gluon_dim7168.md) |
+
+**fp8 experts.** With 128 × 128 block scales in the first four rows.
+
+| Layer | Tokens | Language | What the page's kernels do | Page |
+|---|---|---|---|---|
+| MiniMax-M2 layer, model dim 3072, 256 routed experts, top-8, for a rank that holds all 256 experts or 64 of them | 1–16384 | Gluon | nine kernels by token count: the fp32 router on VALU dots, fp32 MFMAs or three bf16 terms; job queues from relaxed atomics or an atomic-free counting sort; both GEMM inputs quantized to fp8 per 1 × 128 in the kernels | [fp8_moe_gluon_dim3072.md](../cases/fp8_moe_gluon_dim3072.md) |
+| DeepSeek-V2 layer with a shared expert, model dim 6144, 256 routed experts in one group, top-8, bf16 or fp32 correction bias, intermediate dim 256 or 512 | 1–32768 | Gluon | 29 kernels, 4 to 10 launches a call, dims taken from the call; one hands its gate-up GEMM to FlyDSL from 16384 tokens | [fp8_moe_gluon_dim6144.md](../cases/fp8_moe_gluon_dim6144.md) |
+| Qwen3-MoE layer, model dim 6144, 160 experts, softmax top-8, intermediate dim 640, no shared expert | 1–16384 | Gluon | 11 kernels, 3 to 9 launches; the top-8 recomputed in each gate-up program at 1 token, ticket-placed expert lists at 32, atomic-free sorts from 256, a 256-row down at 10240+ | [fp8_moe_gluon_dim6144_experts160.md](../cases/fp8_moe_gluon_dim6144_experts160.md) |
+| DeepSeek-V2 layer with a shared expert, model dim 7168, 256 routed experts in 8 groups, top-8 within the 4 best groups, intermediate dim 256 | 1–16384 | Gluon | sixteen kernels by token count, three to ten launches a call; at 8193–15360 tokens an atomic-free counting sort, a paired gate-up and a down GEMM that keeps a route block in registers over 14 weight tiles; the dims are literals behind an assert | [fp8_moe_gluon_dim7168.md](../cases/fp8_moe_gluon_dim7168.md) |
+| Qwen2-MoE block, model dim 4096, 512 routed experts, top-10: the router; the fp8 experts with the routing given; router + experts in one call | 8–4096 (router), 8–128 (experts), 1–32 (router + experts) | Gluon | a split-K router of exactly 256 programs at 8–256 tokens with per-row top-10; router + experts in one call with fp64 logits rounded once | [moe_router_experts_gluon_dim4096.md](../cases/moe_router_experts_gluon_dim4096.md) |
+
+**The router or the expert top-k as its own op, and a MoE inside a larger call.** A split-K router with per-row
+top-10 in Gluon is in the last row of the table above.
+
+| Op | Sizes | Language | What the page's kernels do | Page |
+|---|---|---|---|---|
+| routing by sqrt(softplus) scores with the shared expert appended: 128 experts with 3 routed slots or 384 with 6, plus one shared, bf16 logits and bias | 5–320 tokens (128 experts), 72–24455 (384 experts) | plain Triton | one launch, a wave per token: aiter's sorting network in each lane, a k-way merge over the lanes, one store of each output | [moe_router_sqrtsoftplus_shared_slot_triton.md](../cases/moe_router_sqrtsoftplus_shared_slot_triton.md) |
+| biased top-16 of 896 experts per token (aiter's `biased_grouped_topk`, every group kept), bf16 logits and bias | 893 and 2732–16384 tokens | FlyDSL | fast fp32 keys bound the top 16 and the candidates are ranked by the reference's key, in one launch; a `@flyc.jit` launcher that runs Python on every call, slower than aiter when called eagerly | [biased_topk_eager_host_time.md](../cases/biased_topk_eager_host_time.md) |
+
+Besides the case pages:
+
+- **What a page holds, and three kernels timed again.** What each kernel runs at each token count and how is in
+  § Mechanism of its page, the excerpts of its code there or under § Code, and what it measured in § Result. A
+  § Result holds at the shapes and token counts it lists, on its build and ruler. Timed again against aiter, the
+  257-expert kernel of [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) read 2.00× at m 2, as
+  its page gives, and the two interleave kernels
+  ([fused_moe_interleave_swiglu.md](../cases/fused_moe_interleave_swiglu.md),
+  [fused_moe_interleave_swiglu_hidden7168.md](../cases/fused_moe_interleave_swiglu_hidden7168.md)) read less than
+  their pages give: 1.57× (hidden 4096, 256 experts, inter 256, m 4) and 2.13× (hidden 7168, 384 experts, inter
+  384, m 4) *(field, E16)*. Time a kernel against aiter at your own shape before building on its speedup. What to
+  read each kernel for, row by row with its case section: `../flydsl/kernels/flydsl_kernel_library.md` § FlyDSL
+  MoE kernels described in the case pages.
 - **aiter's FlyDSL MoE families** and their knobs: `../flydsl/kernels/flydsl_kernel_library.md` § Other
   FlyDSL families in the baseline aiter (MoE). aiter is the baseline; price it by calling
   `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8) with the environment the task's baseline sets: for
