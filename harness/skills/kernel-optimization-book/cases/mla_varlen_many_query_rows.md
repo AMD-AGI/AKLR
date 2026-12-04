@@ -284,7 +284,7 @@ From comments in the sources (rulers as each states); no test case covers them.
 - Non-temporal cast loads 0.4% to 1.8% faster end to end, under the book's 2% line; non-temporal stores slowed the
   assembly kernel more than they sped the cast (S1). Deep merges failing to launch with little free memory (S2).
   `kernel_4/`'s P headroom and split-in-two crossover (S3).
-- Stored with the six carried kernels, one later run each: 1.729–8.664 at 46 sizes, none under 1.05 *(field, E3)*.
+- Stored with the six carried kernels, one later run each: 1.741–8.838 at 46 sizes, none under 1.05 *(field, E3)*.
 
 ## Evidence
 

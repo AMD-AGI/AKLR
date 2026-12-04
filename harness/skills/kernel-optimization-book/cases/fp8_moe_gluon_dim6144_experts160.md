@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "2.571, 2.098, 1.574, 1.382, 1.189 at 1, 2, 4, 8, 16 tokens; 1.077, 1.183, 1.298, 1.331 at 32, 64, 128, 256; 1.994, 2.218, 3.031, 3.142, 3.122 at 1024, 2048, 4096, 5120, 8192; 3.605, 3.676 at 10240, 16384", gpu: MI355X, workload: "model dim 6144, 160 experts, top-8, intermediate dim 640; the 16 token counts of the 11 kernels", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "2.571, 2.098, 1.574, 1.382, 1.189 at 1, 2, 4, 8, 16 tokens; 1.126, 1.183, 1.298, 1.331 at 32, 64, 128, 256; 1.994, 2.218, 3.031, 3.142, 3.122 at 1024, 2048, 4096, 5120, 8192; 3.512, 3.64 at 10240, 16384", gpu: MI355X, workload: "model dim 6144, 160 experts, top-8, intermediate dim 640; the 16 token counts of the 11 kernels", date: "2026-12"}
 ---
 
 # Qwen3-MoE layer in Gluon with fp8 experts (model dim 6144, 160 experts, top-8, intermediate dim 640)
@@ -48,7 +48,7 @@ Of the other six kernels (2, 4, 8, 16, 64, 128 tokens) only the host entry was r
 
 ## Counter-signals
 
-- **32, 64 and 16 tokens are weakest: 1.077, 1.183, 1.189** *(field, E1)*; none under 1.05. At 32 tokens about 81 %
+- **32, 64 and 16 tokens are weakest: 1.126, 1.183, 1.189** *(field, E1)*; none under 1.05. At 32 tokens about 81 %
   of the experts get a route (estimated, uniform routing), so the call reads most of the 1.89 GB of expert weights,
   as the baseline does; that this is the cause is inferred ([triton/moe](../triton/moe.md) §11). No stage was timed
   alone, so which launch the gain comes from is unknown.
@@ -90,7 +90,7 @@ names such as `_reduce`):
 | 128 | 1.298 | 300.0 | `_router_split_n16` → `_router_finish_topk` → `_prepare` → `_project_w13` → `_activate_quantize_batched` → `_project_w2` → `_reduce` |
 | 256 | 1.331 | 319.0 | `_router_bf16_quantize` → `_select_routes` → `_pack_schedule` → `_project_activate` → `_project_w2` → `_reduce` (`kernel_3.py`) |
 | 1024–8192 | 1.994, 2.218, 3.031, 3.142, 3.122 | 428.0–1580.0 | router+quantize → top-k → histogram → prefix → scatter → `_fused_gate_up` → `_down_project` → `_reduce` (`kernel_4.py`) |
-| 10240, 16384 | 3.605, 3.676 | 1750.0, 2600.0 | router+quantize → top-k → prepare → prefix → scatter → `_project_gate_up` → `_project_down_compact` → `_project_down_tail` → `_reduce` (`kernel_5.py`) |
+| 10240, 16384 | 3.512, 3.64 | 1780.0, 2640.0 | router+quantize → top-k → prepare → prefix → scatter → `_project_gate_up` → `_project_down_compact` → `_project_down_tail` → `_reduce` (`kernel_5.py`) |
 
 **Common to the five files.** One unit-scale `mfma_scaled` on e4m3 per 128-K group from a zero accumulator, then the
 fp32 scales applied with `gl.fma` in group order (§ Code 1; [triton/gluon/mfma](../triton/gluon/mfma.md) §2.1);
@@ -248,7 +248,7 @@ a reshaped view, the next group's copy issued before the MFMA. `range(5)`, `16 *
 
 ## Result
 
-Stored speedups in § Mechanism's table *(field, E1)*: 2.571 at 1 token falling to 1.077 at 32, 1.994–3.676 from 1024
+Stored speedups in § Mechanism's table *(field, E1)*: 2.571 at 1 token falling to 1.126 at 32, 1.994–3.64 from 1024
 tokens (highest at 16384). One run per kernel, against SGLang's path on aiter; nothing else was timed.
 
 ## Unverified records

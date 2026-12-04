@@ -167,7 +167,7 @@ do *(field, E2)*.
   build that folded this way (launch-tagged counters) a stress test on 16–128 CU streams with a second launch passed
   every mask *(field, E14)*, and the ordering test found 0 of 340 launches differing *(field, E4)*. Kineto on a shared
   node lost whole measurements to a tracer fault: `../pitfalls/profiler_misses_kernels.md`.
-- Stored with `kernel_1.py`, one later run, ruler not stored: 1.124–1.493 at its 8 sizes *(field, E15)*.
+- Stored with `kernel_1.py`, one later run, ruler not stored: 1.117–1.505 at its 8 sizes *(field, E15)*.
 
 ## Evidence
 

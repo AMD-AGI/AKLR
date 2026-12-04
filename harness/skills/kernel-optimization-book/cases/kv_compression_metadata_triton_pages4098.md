@@ -1,5 +1,5 @@
 ---
-title: "Per-step metadata of ratio-4 and ratio-128 compressed KV caches with the ratio-128 page indices, in one plain-Triton launch (SGLang's `init_compression_metadata`): a page table of 4098 pages a row, 8196 int32 index columns — a program per (row, 1024-column block) instead of one per row; stored 6.397–13.945 at 1–768 rows"
+title: "Per-step metadata of ratio-4 and ratio-128 compressed KV caches with the ratio-128 page indices, in one plain-Triton launch (SGLang's `init_compression_metadata`): a page table of 4098 pages a row, 8196 int32 index columns — a program per (row, 1024-column block) instead of one per row; stored 6.517–12.829 at 1–768 rows"
 kind: case
 ops: [attention, cache_metadata]
 dtypes: [int32, int64]
@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, which are the ones stored with the kernel, one run; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over SGLang 0.5.23's `init_compression_metadata` with its page indices, as stored with the kernel, one run", value: "12.683–13.945 at 1–48 rows (4.27–4.43 µs), 11.742–12.854 at 60–204 (4.44–4.96 µs), 9.433–11.43 at 216–384 (5.17–6.32 µs), 6.397–9.231 at 432–768 (6.48–9.84 µs)", gpu: MI355X, workload: "4098 pages a row, 8196 ratio-128 index columns, 42 row counts from 1 to 768, every row writing", date: "2026-12"}
+  - {metric: "speedup over SGLang 0.5.23's `init_compression_metadata` with its page indices, as stored with the kernel, one run", value: "12.036–12.829 at 1–48 rows (4.55–4.67 µs), 11.249–12.191 at 60–204 (4.6–5.08 µs), 9.613–10.769 at 216–384 (5.26–6.29 µs), 6.517–9.517 at 432–768 (6.47–9.85 µs)", gpu: MI355X, workload: "4098 pages a row, 8196 ratio-128 index columns, 42 row counts from 1 to 768, every row writing", date: "2026-12"}
 ---
 
 # Compressed-KV-cache metadata with ratio-128 page indices in one plain-Triton launch
@@ -47,11 +47,11 @@ The kernels this page describes are written whole under `sources/kv_compression_
 
 ## Counter-signals
 
-- **Up to about 200 rows the stored time is the launch.** 1–48 rows store 4.27–4.43 µs and 60–204 rows
-  4.44–4.96 µs *(field, E1)*, where a timer that reads about 4 µs for the shortest kernel puts one launch
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the 11.742–13.945 there is the
-  baseline's time over a floor. The speedup falls as the kernel's own time appears, to 6.397 at 768 rows
-  (9.84 µs), the lowest stored.
+- **Up to about 200 rows the stored time is the launch.** 1–48 rows store 4.55–4.67 µs and 60–204 rows
+  4.6–5.08 µs *(field, E1)*, where a timer that reads about 4 µs for the shortest kernel puts one launch
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the 11.249–12.829 there is the
+  baseline's time over a floor. The speedup falls as the kernel's own time appears, to 6.517 at 768 rows
+  (9.85 µs), the lowest stored.
 - **The ninth program of a row writes 4 columns.** 8196 columns in blocks of 1024 are 8 full blocks and 4
   columns; the grid is rows × 9, 6912 programs at 768 rows. A width that is a multiple of the block wastes
   none.
@@ -146,10 +146,10 @@ settings not stored *(field, E1)*. A range is over the sizes of its row.
 
 | Rows | Sizes | Programs | Stored speedup | Kernel, µs |
 |---|---|---|---|---|
-| 1–48 | 13 | 9–432 | 12.683–13.945 | 4.27–4.43 |
-| 60–204 | 13 | 540–1836 | 11.742–12.854 | 4.44–4.96 |
-| 216–384 | 8 | 1944–3456 | 9.433–11.43 | 5.17–6.32 |
-| 432–768 | 8 | 3888–6912 | 6.397–9.231 | 6.48–9.84 |
+| 1–48 | 13 | 9–432 | 12.036–12.829 | 4.55–4.67 |
+| 60–204 | 13 | 540–1836 | 11.249–12.191 | 4.6–5.08 |
+| 216–384 | 8 | 1944–3456 | 9.613–10.769 | 5.26–6.29 |
+| 432–768 | 8 | 3888–6912 | 6.517–9.517 | 6.47–9.85 |
 
 No stored size is under 1.05. Not timed: eager calls, another table width, a row count above 768.
 

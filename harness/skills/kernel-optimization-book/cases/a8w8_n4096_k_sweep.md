@@ -49,9 +49,9 @@ The N 8192 × K 1024, N 16384 × K 1536 and N 7168 × K 384 kernels are describe
 - **N 4096 × K 256, 512, 1024 at m ≤ 128 (K 1024 also to m 1024): at or near aiter; at the smallest m the kernel sits
   near the timer's floor.** K 256 reads 1.010–1.026 at m ≤ 64 and 1.022 at m = 128
   *(field, E1)*. K 512 reads 0.986–1.000 at m ≤ 128 *(field, E2)*: no K split, one 16×64 tile holds all of K at
-  m ≤ 64 (64 workgroups at m ≤ 16); `kernel_7.py` stores 0.995–1.032 at m 1–256 on 4.46–4.68 µs, best 1.018 at m = 1,
-  where 1.05 needs 4.32 µs (estimated: stored speedup × stored time, over 1.05), under an empty kernel's 4.34 µs in
-  E15's run; a row-major a-scale text stores 0.992 there on the same 4.46 µs *(field, E20)*. K 1024 clears 1.03 only at
+  m ≤ 64 (64 workgroups at m ≤ 16); `kernel_7.py` stores 0.988–1.029 at m 1–256 on 4.41–4.65 µs, best 1.006 at m = 2,
+  where 1.05 needs 4.23 µs (estimated: stored speedup × stored time, over 1.05), under an empty kernel's 4.34 µs in
+  E15's run; at m = 1 it stores 0.998 on 4.42 µs, a row-major a-scale text 1.011 on 4.52 µs *(field, E20)*. K 1024 clears 1.03 only at
   m = 2048, 4096 (1.105, 1.110); its four-wave body reads 0.809–1.005 at m = 1, 2 and 32–1024; its eight-wave split at
   m = 4, 8, 16 reads 0.998–1.000, 1.073–1.080 the run before *(field, E3, E9)* and 1.04–1.05 in a paired run where the
   Kineto and tracer rulers agreed within 0.5% *(field, E15)*. There the kernel takes 4.35–4.37 µs, about an empty
@@ -73,8 +73,8 @@ The N 8192 × K 1024, N 16384 × K 1536 and N 7168 × K 384 kernels are describe
   runs before *(field, E8, E9)*; with 64 columns at m = 64 it is about 1% slower *(field, E16)*, so width is not the
   main cause. `kernel_8.py` sets `SKINNY_MAX_M = 32` (line 1347; its comment: the skinny tiles are wrong at m 33–64 on
   FlyDSL 0.4.2), so m = 64 runs m = 128's 128×128 tile (8 waves, 3-stage ring, 256 workgroups), half its rows past
-  m: 1.048 (9.49 µs), 92% of m = 128's 10.3 µs, against 1.246 (8.15) at m = 32 *(field, E20)*. aiter's, estimated
-  as above, is 10.15, 9.95, 16.3 µs at m 32, 64, 128: 1.05 at m = 64 needs 9.47 µs. N 65536 at m = 32 (32-row
+  m: 1.078 (9.04 µs), 92% of m = 128's 9.87 µs, against 1.234 (7.98) at m = 32 *(field, E20)*. aiter's, estimated
+  as above, is 9.85, 9.75, 14.7 µs at m 32, 64, 128: 1.05 at m = 64 needs 9.28 µs, which the stored 9.04 µs meets. N 65536 at m = 32 (32-row
   slab, 8 waves, 512 workgroups, 4 K blocks in flight instead of 8) reads 1.026 against 1.047–1.092 at m ≤ 16; its
   time rises from 16.66 to 18.60 µs, aiter's from 18.22 to 19.09 µs *(field, E11)*; 64 columns there are about 2%
   faster, a third of that drop *(field, E16)*.
@@ -274,8 +274,8 @@ every size those three are built for *(field, E18)*.
 | N 7168 × K 384 | 1.020–1.028 (1–32), 1.055 (64) *(field, E12)* | 1.155 (128) *(field, E12)* | — | 2 of 8 |
 
 Every size passes the accuracy check. Stored with the carried kernels, one later run each *(field, E19)*: under 1.05
-at m 1–128 on `kernel_1.py` (1.011–1.031), at m 4096 on `kernel_2.py`, `kernel_3.py`, `kernel_5.py` (0.805, 0.752,
-0.751), at m 1 on `kernel_4.py` (1.043) and at 9 of 13 sizes of `kernel_6.py` (0.727–1.028); elsewhere 1.052–2.581.
+at m 1–128 on `kernel_1.py` (1.019–1.036), at m 4096 on `kernel_2.py`, `kernel_3.py`, `kernel_5.py` (0.804, 0.741,
+0.721), at m 1 on `kernel_4.py` (1.043) and at 12 of 13 sizes of `kernel_6.py` (0.722–1.022); elsewhere 1.059–2.579.
 
 ## Evidence
 

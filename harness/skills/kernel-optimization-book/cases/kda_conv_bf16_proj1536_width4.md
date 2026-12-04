@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.4
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over aiter's Triton tile kernel for the op as vLLM calls it, as stored with each kernel, one run per kernel", value: "2.07–2.245 at 512 tokens, 2.829–2.981 at 1024, 3.5–3.764 at 1536–2048, 3.161–4.667 at 2560–4096, 3.618–5.431 at 4608–8192; kernel time 7.48–33.1 µs", gpu: MI355X, workload: "3 × 1536 channels, 4 taps, 20 token counts from 512 to 8192 in 1–4 sequences: 72 sizes", date: "2026-12"}
+  - {metric: "speedup over aiter's Triton tile kernel for the op as vLLM calls it, as stored with each kernel, one run per kernel", value: "2.075–2.252 at 512 tokens, 2.655–3.01 at 1024, 2.666–3.778 at 1536–2048, 3.134–4.706 at 2560–4096, 3.459–5.5 at 4608–8192; kernel time 7.5–32.6 µs", gpu: MI355X, workload: "3 × 1536 channels, 4 taps, 20 token counts from 512 to 8192 in 1–4 sequences: 72 sizes", date: "2026-12"}
 ---
 
 # Causal width-4 convolution with SiLU over packed q|k|v rows (3 × 1536 bf16 channels, fp32 taps)
@@ -43,10 +43,10 @@ one launch a call, no atomic, fixed-order sums. Related: the recurrence that rea
 
 ## Counter-signals
 
-- **512 tokens are the weakest: 2.07–2.245 at 7.48–7.66 µs** *(field, E1)*: 585–612 one-wave workgroups against
+- **512 tokens are the weakest: 2.075–2.252 at 7.5–7.64 µs** *(field, E1)*: 585–612 one-wave workgroups against
   9,225–9,252 at 8192 tokens (computed from the grid). None is under 1.05.
-- **At 2–4 sequences a speedup is one draw of lengths.** At 7680 tokens the kernel stored 30.2–30.6 µs and 5.356,
-  5.415, 4.811, 4.581 for 1–4 sequences; at 3584, 17.7–18.3 µs and 4.477, 4.228, 3.967, 3.464 *(field, E1)*: the
+- **At 2–4 sequences a speedup is one draw of lengths.** At 7680 tokens the kernel stored 29.7–30.2 µs and 5.409,
+  5.5, 4.883, 4.89 for 1–4 sequences; at 3584, 17.8–18.4 µs and 4.507, 3.134, 4.122, 3.693 *(field, E1)*: the
   spread is in the baseline's time.
 - **The channel count is written in behind an assert that does not catch it:** `run` asserts `proj % 512 == 0`, but
   the kernel takes `part = py // 3`, right only at 1536 channels a part; at 1024 the third strip lies past the part
@@ -184,16 +184,16 @@ Stored speedup (kernel µs), one run per kernel, ruler settings not stored *(fie
 
 | Tokens | 1 sequence | 2–4 sequences, range |
 |---|---|---|
-| 512 | 2.252 (7.5) | 2.07–2.093 |
-| 1024 | 3.01 (9.29) | 2.829–2.878 |
-| 2048 | 3.778 (13.0) | 3.637–3.678 |
-| 2560 | 4.082 (14.7) | 3.161–3.977 |
-| 4096 | 4.706 (19.2) | 4.243–4.629 |
-| 4608 | 4.817 (20.9) | 3.618–4.749 |
-| 8192 | 5.448 (31.5) | 5.385–5.431 |
+| 512 | 2.252 (7.5) | 2.075–2.094 |
+| 1024 | 3.01 (9.29) | 2.655–2.902 |
+| 2048 | 3.778 (13.0) | 3.592–3.732 |
+| 2560 | 4.082 (14.7) | 3.195–3.803 |
+| 4096 | 4.706 (19.2) | 4.558–4.64 |
+| 4608 | 4.817 (20.9) | 3.59–4.716 |
+| 8192 | 5.448 (31.5) | 4.32–5.406 |
 
-With 1 sequence the speedup rises with the token count, 2.245 at 512 tokens to 5.43 at 7688; the kernel's time
-goes from 7.48 to 32.1 µs over a 16-fold token count *(field, E1)*. The second kernel's 15 sizes run the same source.
+With 1 sequence the speedup rises with the token count, 2.252 at 512 tokens to 5.455 at 7688; the kernel's time
+goes from 7.5 to 31.5 µs over a 16-fold token count *(field, E1)*. The second kernel's 15 sizes run the same source.
 
 Not timed: the > 16-sequence variant; any port; the unconditional branch against the masked one as arms; a kernel
 fusing the convolution into the recurrence's first launch.
