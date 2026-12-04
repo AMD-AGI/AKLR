@@ -128,12 +128,26 @@ and by running the model. Each has a switch.
 
 ## Validation and tests
 
-Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:
+Validation (`python -m aklr validate`) checks each kernel with three validators, each run on its own:
 
 - audit: checks the kernel code against the rules, for example that it keeps no state between calls and does not modify read-only inputs.
 - bench: draws several sets of inputs from the contract, and compares the kernel's results with the reference for correctness and with the baseline for performance. After a PR merges, CI writes these results into its JSON files; at runtime, only kernels that passed and are faster than SGLang are used.
+- verify: compiles each FlyDSL, Triton/Gluon, HIP and hsaco kernel for each workload it serves, for the schema's target, and has [Volta](https://github.com/francois141/ptx_verifier) run workgroup 0 of each launch symbolically on the compiled ISA. Six rules read that one run:
 
-In CI, audit always runs, and bench needs the PR to carry the `ci:gpu` label (a push to main always qualifies). Validation does not run the model, so it does not check routes: check a route by running the model with the plugin on (step 7 of the plugin tutorial).
+  | rule | rejects |
+  |---|---|
+  | VR1 `lds_race` | two LDS accesses with no order between them, or two lanes of one wave writing one LDS word with values Volta cannot show equal; a conflict an exemption covers is not a rejection (below) |
+  | VR2 `barrier_epoch` | an `s_barrier` generation not separated from the next one, or a deadlock |
+  | VR3 `pending_read` | a register read before the `s_waitcnt` that completes its load |
+  | VR4 `lds_bounds` | an LDS access outside the workgroup's allocation |
+  | VR5 `lds_uninitialized_read` | nothing: an LDS word read before any wave wrote it is listed as unchecked, `uninitialized-read` |
+  | VR6 `global_bounds` | a global read or write past the end of the array it indexes |
+
+  The workload's call runs with each kernel launch recorded instead of run: verify takes the compiled ISA (a hsaco kernel's code object, disassembled), the launch's grid, block and arguments, and maps each pointer argument to the call's tensor or the allocation it points into, read when the kernel is launched.
+
+  `proved` means Volta's run of workgroup 0 at that workload's arguments ended without the rule's defect, or with only conflicts an exemption covers (`exempted by`); other workgroups, atomics and the values the kernel computes are not checked, and Volta's AMD frontend is experimental. A rejection fails validation. A path a rule cannot decide is listed as unchecked and fails nothing: Volta stops at the first instruction it cannot run, so when a run stops, the rule that names the stop rejects and the other five are unchecked, `aborted`. Three stops are unchecked under every rule. The rules judge every conflict Volta finds as found; exemptions, applied after the rules (`ISA_EXEMPTIONS` in `aklr/core/validation/validators/verify/_exemptions.py`), each name a conflict Volta cannot decide that AKLR assumes benign. A rejection whose every conflict an exemption covers is `proved`, `exempted by <names>`, or unchecked, `aborted, exempted by <names>`, when the run stopped; the report counts the paths of each exemption. Both exemptions exist because Volta cannot show that two unordered writes to one LDS word store the same value: it compares values only between the lanes of one instruction of one wave. `duplicate_dma_load` covers one `buffer_load ... lds` writing against itself, whichever lanes or waves repeat it (assumed to load the same bytes to one address, [ptx_verifier#48](https://github.com/francois141/ptx_verifier/issues/48)); `triton_layout_store` covers one `ds_write` of a Triton/Gluon kernel writing against itself, and a Triton/Gluon run Volta stops at an `LDS race at` (the compiler derives the store from a layout, so the lanes and waves that meet at one word hold copies of one tensor element, [ptx_verifier#41](https://github.com/francois141/ptx_verifier/issues/41)). Two different instructions writing one word, and a `ds_write` of a hand-written kernel (FlyDSL, HIP, hsaco), across lanes or waves, still reject; when every conflict Volta lists is exempted but it omits more, VR1 is unchecked, `undecided`. A kernel serving fewer rows than its tile reads LDS rows it never loaded and discards what it computes from them, which Volta cannot tell from a read that misses its barrier, so VR5 never rejects. A global access at an address that is not just past an array (a pointer the launch passes as a plain integer, a read of an output) is one Volta does not model, not a VR6 rejection. A 4-byte store that starts inside a 2-byte (bf16) output array and runs past its end is a VR6 rejection. Any other access that starts inside an array is unchecked: Volta reports a 16-bit load or store it cannot place with the same 4-byte message, so an in-bounds 16-bit access at an array's last half-word stops there too.
+
+In CI, audit always runs, and bench and verify need the PR to carry the `ci:gpu` label (a push to main always qualifies). Validation does not run the model, so it does not check routes: check a route by running the model with the plugin on (step 7 of the plugin tutorial).
 
 Unit tests:
 
