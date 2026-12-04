@@ -11,7 +11,7 @@ basis: measured N=1
 measured:
   - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, one-sided lower bound of the per-round time ratio, per size, measured on an earlier build of this kernel", value: "1.642 / 1.592 / 1.265 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "8 heads, fp8 q (tokens, 8, 576) and KV pool (slots, 576), top-2048, bf16 output (tokens, 8, 512); (n_tokens, n_slots) = (32, 65536), (128, 262144), (256, 524288)", date: "2026-11-09"}
   - {metric: "speedup over the older Triton (Gluon) kernel of the same op (the yardstick at 256 tokens; at 32 and 128 tokens a newer Gluon kernel is faster than it), same run, one-sided lower bound per size, measured on an earlier build of this kernel", value: "1.536 / 1.319 / 1.198 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "the same three sizes", date: "2026-11-09"}
-  - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, as stored with the kernel in its delivered form, one run", value: "1.677 / 1.589 / 1.237 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "the same operands and three sizes, sm_scale 0.0625", date: "2026-12"}
+  - {metric: "speedup over sglang's triton_sparse_mla_decode_splitk, as stored with the kernel in its delivered form, one run", value: "1.67 / 1.595 / 1.28 at 32 / 128 / 256 tokens", gpu: "MI355X", workload: "the same operands and three sizes, sm_scale 0.0625", date: "2026-12"}
 ---
 
 # Sparse MLA decode for sglang's DSA backend, 8 heads: one launch, splits merged by the last to arrive
@@ -60,8 +60,8 @@ sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv
   dB from 13 (estimated, CPU model). sglang's kernel multiplies P by 448 and meets the same limit within 1.75×.
 - **Measured on an earlier build.** All this page's times, bounds and stress results are of an earlier build; the
   kernel differs in P's 2^8 scale and in the launch arguments above. At the three pools the bucket width is unchanged
-  (16384 slots at 128 tokens, 8192 at 256). The delivered form has one stored run: 1.677, 1.589, 1.237, times 11.9,
-  27.7, 48.4 µs, within 3% of the earlier medians *(field, E7)*; the stress runs were not repeated on it. FlyDSL 0.3.2
+  (16384 slots at 128 tokens, 8192 at 256). The delivered form has one stored run: 1.67, 1.595, 1.28, times 11.9,
+  27.7, 47.6 µs, within 3% of the earlier medians *(field, E7)*; the stress runs were not repeated on it. FlyDSL 0.3.2
   only, pinned over the image's 0.3.4.1 (`../pitfalls/measured_a_different_build.md`).
 - **The merge under stress:** byte-equal to the call alone on 16- and 64-CU streams, beside a second call, in a
   replayed graph, 20 tries each, no hang *(field, E2)*; two calls on two streams, unrestricted and on the same 64 CUs,
@@ -179,4 +179,4 @@ No ablation separates the merge, the ring, the fp8 q or the key sort.
 - E4 [2026-11, gfx950, FlyDSL 0.3.2, N=20, two calls at once on two streams, each on its own input set and outputs, each byte-compared with an eager call alone] the earlier build of this kernel, at each of the three sizes, with the two streams unrestricted and with both on the same first 64 CUs, 20 tries each, 0 differ
 - E5 [2026-11, gfx950, Gluon, N=1, a separate run of the ruler of E1] speedups over the baseline of the newer Gluon kernels: the one for 32 tokens at (32, 65536) 1.226; the one for 128 and 256 tokens at (128, 262144) 1.343 and at (256, 524288) 0.99; accuracy passed
 - E6 [2026-11, gfx950, Gluon, N=1, a repeat measurement, ruler not stated in the record] speedups over the baseline of the three older Gluon kernels: at (32, 65536) 1.062, at (128, 262144) 1.196, at (256, 524288) 1.05; accuracy passed
-- E7 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over sglang's `triton_sparse_mla_decode_splitk` and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the kernel as delivered (`kernel_1.py`), `sm_scale` 0.0625; (tokens, slots): speedup (µs): (32, 65536): 1.677 (11.9); (128, 262144): 1.589 (27.7); (256, 524288): 1.237 (48.4); the accuracy check stored with every size reads passed
+- E7 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over sglang's `triton_sparse_mla_decode_splitk` and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the kernel as delivered (`kernel_1.py`), `sm_scale` 0.0625; (tokens, slots): speedup (µs): (32, 65536): 1.67 (11.9); (128, 262144): 1.595 (27.7); (256, 524288): 1.28 (47.6); the accuracy check stored with every size reads passed

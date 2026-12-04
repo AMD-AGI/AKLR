@@ -229,12 +229,13 @@ this skill, its language folders included.
   kernels are in a language the page does not pin (PIN). Run both after kernels of a mapped op change, and read
   the page again where they report; `python maintenance/book_case_kernels.py --stored <page>` prints the pairs
   stored today with the page's whole kernels, as an evidence line of stored values writes them.
-- **Gaps**: the `Book: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
+- **Gaps**: the `KB: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
   up; `maintenance/book_gaps.py` collects them) are the next pages to write. Kernels, fixes and known traps
   without a `cases/` or `pitfalls/` page are the others.
 - **Size**: each `SKILL.md`, this skill's and a language folder's, stays at most 150 lines and 12,000 bytes,
-  because the optimization loop puts both into every round's prompt; a page whose text runs over 600 lines is split
-  (its front matter does not count: `sources` grows with the case pages that cite the page).
+  because the optimization loop puts both into every round's prompt; a page whose text runs over 600 lines is split,
+  and a case page's text stays at most 300 lines (front matter does not count: `sources` grows with the case pages
+  that cite the page).
 
 ## Scripts
 

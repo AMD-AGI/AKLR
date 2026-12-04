@@ -10,6 +10,8 @@ flydsl: 0.3.2
 basis: "measured N=3 (the bounded-wait comparison N=2), graph timer with the cache flushed, rerun on a second GPU, where an Evidence line ends with a check; the rest on field records"
 sources:
   - cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md
+  - cases/attn_residual_inplace_prefix_hidden7168.md
+  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/bf16_hip_weight_stream_wide_n.md
   - cases/bf16_k4096_splitk_hgemm.md
   - cases/bf16_n1536_k7168_m_bands.md
@@ -19,10 +21,12 @@ sources:
   - cases/bf16_narrow_n_k7168_m_bands.md
   - cases/bf16_small_m_column_strip.md
   - cases/bf16_triton_small_m.md
+  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
   - cases/mhc_fused_post_pre.md
+  - cases/mla_qkv_a_norm_gluon_hidden6144.md
 ---
 
 # Wait-free split-K fold

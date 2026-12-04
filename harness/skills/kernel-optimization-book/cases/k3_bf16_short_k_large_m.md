@@ -11,7 +11,7 @@ basis: measured N=1
 measured:
   - {metric: "speedup over aiter's tuned bf16 GEMM, lower bound of the CUDA-graph time ratio, one run, per size", value: "1.023–1.716 over the four kernels; 25 of 35 sizes ≥ 1.03 in a repeat measurement", gpu: MI355X, workload: "N 1536 × K 128 m 8–16384, N 163840 × K 256 m 1–14, N 2304 × K 1536 m 893–16384, N 3072 × K 512 m 35107–342073", date: "2026-10-26"}
   - {metric: "speedup over aiter's tuned bf16 GEMM, one-sided lower bound of the time ratio over 16 rounds of CUDA-graph replays with L2 flushed before each call, per size", value: "1.092–1.353 (N 7168, m 2–64); 1.181–1.303 (N 3584, m 32–128); all at or above 1.03 in a separate run", gpu: MI355X, workload: "N 7168 × K 512 and N 3584 × K 512", date: "2026-11-09"}
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "0.998–2.121; under 1.05 at m 11–16 only", gpu: MI355X, workload: "N 200064 × K 256, m 1–128 (67 sizes)", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.001–2.197; under 1.05 at m 14–16 only", gpu: MI355X, workload: "N 200064 × K 256, m 1–128 (67 sizes)", date: "2026-12"}
 ---
 
 # bf16 GEMM at short K or large M only (Kimi-K3): no K loop to split, a persistent grid where M is large
@@ -49,9 +49,9 @@ m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
   (code read): the grid is under half a round. A retune of the three largest m buckets did not pay: 14 and 12 of 17
   sizes at a lower bound of 1.02 against the final kernel's 14 and 16 *(field, E11)*; the paired ablation bench still
   scores that version as the best.
-- **N 200064 × K 256, m 11, 12, 13: 1.038, 1.006, 0.998**, the end of the one-wave row (17.1 µs at m 1 growing to
-  19.6 at m 13); m 14–16 run `torch.matmul` (1.001) *(field, E21)*. The steps between m 32, 34, 48, 51, 64, 67 are
-  on one row of the table: they are the baseline's.
+- **N 200064 × K 256, m 11, 12, 13: 1.097, 1.082, 1.067**, the end of the one-wave row (16.9 µs at m 1 growing to
+  18.3 at m 13); m 14–16 run `torch.matmul` (1.001–1.004), the only sizes under 1.05 *(field, E21)*. The steps
+  between m 32, 34, 48, 51, 64, 67 are on one row of the table: they are the baseline's.
 - **N 7168 × K 512 at m 1 (1.022) and 128 (0.978), N 3584 × K 512 at m 1–16 (1.020–1.036)** are left out of the
   kernels' sizes *(field, E12, E13)*. No K split at K 512: splitting K = 512 to fill the grid cost 15–18% on
   another kernel (`../gemm/small_m.md` §4), so at m ≤ 16 N 7168 runs 112 workgroups, under half a round.
@@ -228,10 +228,10 @@ both highest at m 64 *(field, E12, E13)*; all at or above 1.03 in a separate run
 
 | m | Row | Stored speedup | Kernel, µs |
 |---|---|---|---|
-| 1–10; 11; 12; 13 | one wave, 6252 workgroups | 1.05–1.119; 1.038; 1.006; 0.998 | 17.1–19.6 |
-| 14–16 | `torch.matmul` | 1.001 | 19.4–19.6 |
-| 18–32; 34–48; 51–64; 67–96 | two waves, 241 workgroups × 13 tiles | 1.628–1.714; 2.079–2.121; 1.343–1.453; 1.656–1.824 | 18.9–26.3 |
-| 102–128 | two waves, 447 workgroups × 7 tiles | 1.455–1.547 | 27.0–30.0 |
+| 1–10; 11; 12; 13 | one wave, 6252 workgroups | 1.105–1.133; 1.097; 1.082; 1.067 | 16.9–18.3 |
+| 14–16 | `torch.matmul` | 1.001–1.004 | 19.5–19.7 |
+| 18–32; 34–48; 51–64; 67–96 | two waves, 241 workgroups × 13 tiles | 1.603–1.7; 2.007–2.197; 1.283–1.363; 1.62–1.727 | 19.9–27.2 |
+| 102–128 | two waves, 447 workgroups × 7 tiles | 1.439–1.509 | 28.3–30.8 |
 
 ## Evidence
 
@@ -259,4 +259,4 @@ MI355X.
 - E18 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=1, one compile per kernel; `.amdhsa_user_sgpr_kernarg_preload_length` read from the final ISA and from the code object's kernel descriptor, which agree] SGPRs preloaded: N 1536 × K 128 6 and N 163840 × K 256 6, all three pointers of a 24-byte kernarg; N 2304 × K 1536 2 of a 72-byte kernarg with `amdgpu-kernarg-preload-count` 16; N 3072 × K 512 0 (no count set)
 - E19 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, FlyDSL 0.3.2, aiter dbd8bf5, N=8 rounds, medians; the profiled per-kernel timer of CUDA-graph replays (L2 flushed per call) and back-to-back calls in one CUDA graph rotating 96 operand copies (704 MB of B)] N 7168 × K 512 back to back 3.625 µs at m 2 to 4.341 at m 64, 4.330–4.398 under the profiled timer; same-grid spin kernels of 1.82–4.40 µs back to back read 4.52–4.57 µs under the profiled timer; aiter `gemm_a16w16` 0.81–0.89 µs slower than the kernel back to back at m 2–16; every output within tolerance
 - E20 [2026-11, gfx950, FlyDSL 0.3.2, N=?, a separate run; ruler not stated in the record] N 7168 × K 512: 1.082, 1.089, 1.101, 1.120, 1.223, 1.349 at m 2, 4, 8, 16, 32, 64, all 6 sizes at or above 1.03; N 3584 × K 512: 1.139, 1.263, 1.237 at m 32, 64, 128, all 3 at or above 1.03; accuracy passed at each
-- E21 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's tuned bf16 GEMM and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] N 200064 × K 256, 67 stored sizes at m 1–128: 0.998–2.121; below 1.05 at m 11, 12, 13 (1.038, 1.006, 0.998) and at m 14, 15, 16 (1.001, 1.001, 1.001), which run `torch.matmul`; per row of the kernel's table as in § N 200064 × K 256; the accuracy check stored with every size reads passed
+- E21 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's tuned bf16 GEMM and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] N 200064 × K 256, 67 stored sizes at m 1–128: 1.001–2.197; below 1.05 only at m 14, 15, 16 (1.001, 1.004, 1.002), which run `torch.matmul`; per row of the kernel's table as in § N 200064 × K 256; the accuracy check stored with every size reads passed

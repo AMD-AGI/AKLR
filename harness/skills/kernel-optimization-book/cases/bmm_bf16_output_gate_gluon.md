@@ -11,7 +11,7 @@ triton: 3.8.0
 basis: "measured N=1 for the speedups stored with the kernel, one run; the rest is read from the kernel's source"
 measured:
   - {metric: "speedup over SGLang's bf16 `torch.bmm` followed by its fused output gate, as stored with the kernel, one run", value: "2.462, 2.522, 2.52, 2.559, 2.651, 2.671, 2.869, 3.223, 3.829 at 1, 2, 4, 8, 16, 32, 64, 128, 256 rows; the kernel's stored time is 4.17–4.4 µs at every size", gpu: MI355X, workload: "12 heads, K 512, N 128, gate and output (rows × 1536); 1–256 rows", date: "2026-12"}
-  - {metric: "speedup over SGLang's bf16 `torch.bmm` alone, as stored with the FlyDSL kernel that has no gate, one run", value: "1.587, 1.625, 1.612, 1.608 at 8, 16, 24, 32 rows; the kernel's stored time is 4.3–4.38 µs", gpu: MI355X, workload: "12 heads, K 512, N 128, output (rows × 12 × 128); 8–32 rows", date: "2026-12"}
+  - {metric: "speedup over SGLang's bf16 `torch.bmm` alone, as stored with the FlyDSL kernel that has no gate, one run", value: "1.543, 1.575, 1.587, 1.56 at 8, 16, 24, 32 rows; the kernel's stored time is 4.38–4.5 µs", gpu: MI355X, workload: "12 heads, K 512, N 128, output (rows × 12 × 128); 8–32 rows", date: "2026-12"}
 ---
 
 # bf16 batched GEMM with a sigmoid gate in the epilogue (12 heads, K 512 → N 128, 1–256 rows, one launch)
@@ -19,7 +19,7 @@ measured:
 One Gluon kernel for the step that turns an MLA layer's absorbed attention output into the input of its output
 projection: one launch, no scratch, no atomic, a schedule per row count from 1 to 256. The same multiply without the
 gate in FlyDSL: [cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md); the layer's gated causal attention:
-`cases/mla_causal_output_gate_gluon`. Nothing was timed for this page.
+[cases/mla_causal_output_gate_gluon](mla_causal_output_gate_gluon.md). Nothing was timed for this page.
 
 | File under `sources/bmm_bf16_output_gate_gluon/` | Kernel | Lines |
 |---|---|---|
@@ -47,7 +47,10 @@ gate in FlyDSL: [cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md); the layer's
   and the FlyDSL kernel without the gate reads one time at every row count on its page's ruler and less than half of
   it back to back ([cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md) § Counter-signals). The ruler is not recorded;
   if it is such a one, the speedups (2.462 at 1 row to 3.829 at 256) follow the baseline's two launches and its
-  growth. To try first: time the schedules back to back, against each other and the baseline (none was).
+  growth. The stored values predate the ruler's timer signalling only the timed kernels: its earlier tracer was such a
+  ruler; the timer now reads an empty kernel at about 2.2 µs, more with the grid
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9). To try first: time the schedules back to
+  back, against each other and the baseline (none was).
 - **What survives the ruler: the gate needs no launch of its own**; at this size a second launch costs about as much as
   the kernel ([patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)). Which tile shape is fastest at a
   row count has no evidence.
@@ -118,7 +121,7 @@ buffer descriptor (rows past the count read zero). A 16 × 16 tile is one chain 
 weight first, so a lane stores 4 consecutive columns ([cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md)); a wave
 with no tile reruns tile 0 and stores nothing (three of four at 8 and 16 rows). Row count and strides are launch
 arguments, a build per 16-row tile count, a `@flyc.jit` launcher ([pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md)).
-Stored 1.587, 1.625, 1.612, 1.608 at 8, 16, 24, 32 rows on 4.3–4.38 µs *(field, E2)*: one time again, against one
+Stored 1.543, 1.575, 1.587, 1.56 at 8, 16, 24, 32 rows on 4.38–4.5 µs *(field, E2)*: one time again, against one
 torch launch where `kernel_1.py`'s baseline is two.
 
 ## Code
@@ -181,4 +184,4 @@ gate launch, any port.
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] rows: speedup (µs): 1: 2.462 (4.36); 2: 2.522 (4.31); 4: 2.52 (4.32); 8: 2.559 (4.29); 16: 2.651 (4.2); 32: 2.671 (4.17); 64: 2.869 (4.2); 128: 3.223 (4.35); 256: 3.829 (4.4); the accuracy check stored with every size reads passed (bf16 batched GEMM with a sigmoid gate, 12 heads, K 512, N 128)
-- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] rows: speedup (µs): 8: 1.587 (4.3); 16: 1.625 (4.3); 24: 1.612 (4.38); 32: 1.608 (4.35); the accuracy check stored with every size reads passed (bf16 batched GEMM without the gate, 12 heads, K 512, N 128, FlyDSL, baseline SGLang's `torch.bmm`)
+- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] rows: speedup (µs): 8: 1.543 (4.38); 16: 1.575 (4.42); 24: 1.587 (4.45); 32: 1.56 (4.5); the accuracy check stored with every size reads passed (bf16 batched GEMM without the gate, 12 heads, K 512, N 128, FlyDSL, baseline SGLang's `torch.bmm`)

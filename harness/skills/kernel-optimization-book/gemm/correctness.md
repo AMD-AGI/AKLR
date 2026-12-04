@@ -22,12 +22,14 @@ sources:
   - cases/bf16_ring_refill_barrier.md
   - cases/bf16_small_m_column_strip.md
   - cases/bmm_bf16_one_launch.md
+  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
   - cases/mhc_fused_post_pre.md
+  - cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md
 ---
 
 # Correctness for a GEMM

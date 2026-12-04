@@ -37,10 +37,13 @@ sources:
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # GEMM at small M
@@ -85,13 +88,15 @@ loop in `mainloop.md` §11, the store in `epilogue.md` §5.
   count did *(field, E149)*.
 - **Time a replayed CUDA graph.** An eager aiter call cost 16.7 µs of host time against kernels of 4.6–8 µs
   *(field, E4)*; one graph node cost 1.75–1.95 µs even for a 1-element op *(field, E5, E6)*, 33–52% of the call for
-  the fastest stock GEMM on 2–16 MiB weights *(field, E140)*. On the per-kernel CUDA-graph timer an empty kernel reads
-  ~4 µs and a second launch adds ~4 µs (`measurement.md` §1, §6): a separate split-K fold took M=8 from ~8 to ~11 µs *(field, E7, E8, E9)*.
+  the fastest stock GEMM on 2–16 MiB weights *(field, E140)*. On the per-kernel CUDA-graph timer an empty kernel read
+  ~4 µs and a second launch added ~4 µs before it signalled only the timed kernels (`measurement.md` §1, §6): a separate split-K fold took M=8 from ~8 to ~11 µs *(field, E7, E8, E9)*.
+  Since then it reads a one-workgroup empty kernel at about 2.2 µs, more for a larger grid
+  (`../pitfalls/profiled_timer_floor.md` E9, E10), so a second launch adds about that (estimated).
   Keep the fold in the GEMM launch, and price a per-call counter zeroing (one more kernel, `wait_free_fold.md` E32)
-  against split-K 1, a fixed-order reduce and a launch tag (§4). The ~4 µs is what the timer records, not a hard
+  against split-K 1, a fixed-order reduce and a launch tag (§4). The ~4 µs was what that timer recorded, not a hard
   floor (~1.77 µs of wall clock per trivial kernel; GEMMs read below an empty kernel) *(field, E110, E111, E112)*:
   time an empty kernel, the baseline and your candidate in pairs, and back to back without profiling, before deciding
-  a size at 4–5 µs has no headroom.
+  a size near the floor (4–5 µs before, from about 2.2 µs now) has no headroom.
 - **Price aiter's rows through the deployed entry** (`aiter.tuned_gemm.gemm_a16w16`), where any extra kernel the
   entry runs shows; on the graph timer it read the same as a direct call (within 0.3%), which does not see host time
   *(field, E150)*.

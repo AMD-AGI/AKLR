@@ -39,7 +39,7 @@ sizes: [k3_bf16_band_stream.md](k3_bf16_band_stream.md); split-K folds at K 7168
 
 ## Counter-signals
 
-- **`kernel_2.py` (K 6144) as delivered stores m 32 1.028, m 64 0.933, m 128 0.959** *(field, E6)*; in this page's
+- **`kernel_2.py` (K 6144) as delivered stores m 32 1.025, m 64 0.914, m 128 0.978** *(field, E6)*; in this page's
   own runs K 6144 m 32 is the thinnest margin, 1.085, and K 4096 m 128 1.130 *(field, E1, E2)*.
 - **m 64 and 128 at K 6144 take two launches; the one-launch fold is unsafe as written.** The
   last of the four splits to count in on a launch-tagged counter adding the planes read 18.30 µs against 19.38 for
@@ -170,7 +170,7 @@ the fold launch, 1.117).
 
 Accuracy passed at every size; K 6144 kernel times 12.91 µs (m 1) to 24.23 µs (m 128) *(field, E2)*; under stress every
 size gave the output of the call alone, K 6144 on the earlier build *(field, E3)*. Stored with the carried kernels,
-one later run each over that run's baseline *(field, E6)*: `kernel_1.py` 1.098–1.238, none under 1.05; `kernel_2.py` 0.933–1.21, three under 1.05.
+one later run each over that run's baseline *(field, E6)*: `kernel_1.py` 1.103–1.252, none under 1.05; `kernel_2.py` 0.914–1.215, three under 1.05.
 
 ## Evidence
 
@@ -179,4 +179,4 @@ one later run each over that run's baseline *(field, E6)*: `kernel_1.py` 1.098�
 - E3 [2026-11, gfx950, FlyDSL 0.3.2, N=20, eager and op-level CUDA-graph stress on one MI355X, each try compared byte for byte with an eager call alone] N 6144 × K 4096 and the N 6144 × K 6144 build of E2, every size: streams limited to 16 and 64 CUs; a second concurrent call on the same inputs; one captured graph replayed on the same inputs, 20 tries each; one graph replayed 24 times with three input sets rotated into its buffers; two calls at once on two streams with different inputs, unrestricted and both on the same 64 CUs, 20 tries each: 0 tries differ; a full model's decode graph was not run
 - E4 [2026-11, gfx950, FlyDSL 0.3.2, N=?, the tuning run's interleaved A/B, timer not stated in the record] N 6144 × K 6144: the one-launch tagged fold with batched loads and its own quarter from registers 18.30 µs against 19.38 for the fold launch at m 64, 24.05 against 23.82 at m 128
 - E5 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=10 rounds in one process, per-kernel times of CUDA-graph replays summed per call, and the wall time per call of one CUDA graph of 525 back-to-back calls] the N 6144 × K 6144 build of E2, its one-launch tagged fold against the fold launch, outputs bitwise equal: per-kernel 18.34 against 19.46 µs at m 64, the fold launch's second kernel 4.43 µs against 4.39 for a one-element `zero_()`; wall time 19.29 against 18.50 µs at m 64, 26.42 against 25.07 at m 128
-- E6 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 2 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 1: 1.22 (8.67); 2: 1.225 (8.81); 4: 1.228 (8.89); 8: 1.167 (9.51); 16: 1.238 (9.62); 32: 1.098 (11.3); 64: 1.191 (13.3); 128: 1.172 (18.0); `kernel_2.py`, m: speedup (µs): 1: 1.2 (13.0); 2: 1.203 (13.0); 4: 1.21 (13.0); 8: 1.173 (13.1); 16: 1.148 (13.6); 32: 1.028 (16.6); 64: 0.933 (19.6); 128: 0.959 (24.7); the accuracy check stored with every size reads passed
+- E6 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 2 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 1: 1.225 (8.88); 2: 1.21 (9.02); 4: 1.205 (9.13); 8: 1.174 (9.61); 16: 1.252 (9.6); 32: 1.103 (11.5); 64: 1.194 (13.6); 128: 1.142 (18.4); `kernel_2.py`, m: speedup (µs): 1: 1.21 (13.1); 2: 1.206 (13.1); 4: 1.215 (13.1); 8: 1.177 (13.2); 16: 1.145 (13.7); 32: 1.025 (16.8); 64: 0.914 (19.8); 128: 0.978 (24.7); the accuracy check stored with every size reads passed

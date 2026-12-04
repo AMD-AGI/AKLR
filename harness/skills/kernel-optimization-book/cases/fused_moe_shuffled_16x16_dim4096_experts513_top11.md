@@ -62,7 +62,8 @@ the driver's own (`_gemm2_body`, `_atomic_bf16_epilog`): read the bodies in `ker
   - **The sort head runs in every workgroup before its tile:** an LDS-atomic histogram of 513 experts, a workgroup
     scan, and in a live workgroup one more scan per 256 routes (3 passes at 48–64 tokens, 4 at 72–80, 5 at 96).
 - **The stored times follow the touched bytes, and the baseline's do too.** The estimate (`../moe/INDEX.md`
-  § Bottleneck by regime: touched experts' weights, 3.34 MB an expert, at 6.5 TB/s plus two launches of 4.2 µs)
+  § Bottleneck by regime: touched experts' weights, 3.34 MB an expert, at 6.5 TB/s plus two launches of 4.2 µs, the
+  floor of the earlier tracer the stored times were measured on)
   gives 30.3, 50.4, 179.0, 206.3, 216.8, 225.6, 239.3 µs at 4, 8, 48, 64, 72, 80, 96 tokens; the kernel stored 0.96,
   1.04, 1.01, 0.97, 0.99, 0.98, 1.01 of it, 0.94–1.04 at all 17 sizes (estimated). The baseline (speedup × kernel time) is
   0.96–1.06 of it: a kernel exactly at the estimate would store 1.02–1.06 at 48–96 tokens. From 64 to 72 tokens

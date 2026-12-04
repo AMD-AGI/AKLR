@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=1
 measured:
-  - {metric: "speedup over aiter's fused MoE, per token count, as stored with each kernel as delivered, one later run per kernel, the ruler's settings not stored", value: "32 local of 256 experts, inter 2048: 3.173, 2.647 at m 1, 2; 64 local of 256 experts, inter 2048: 3.054, 3.309 at m 1, 2; 256 experts, inter 256: 2.293, 2.097, 1.621, 1.178 at m 1, 2, 4, 8; 256 experts, inter 512: 3.311, 2.534, 1.751, 1.388 at m 1, 2, 4, 8", gpu: MI355X, workload: "the per-route kernel on its four shapes (hidden 4096, top-6: inter 2048 with 32 or 64 local of 256 experts under an expert mask; inter 256 and inter 512 with 256 experts), 12 token counts", date: "2026-12"}
-  - {metric: "speedup over aiter's fused MoE, per token count, as stored with each kernel as delivered, one later run per kernel, the ruler's settings not stored", value: "32 local of 256 experts, inter 2048: 1.533, 1.428, 1.181, 1.336, 1.306 at m 16, 32, 64, 128, 256; 64 local of 256 experts, inter 2048: 1.424, 1.308, 1.254, 1.202, 1.185; 256 experts, inter 256: 1.298, 1.219, 1.2, 1.155, 1.087; 256 experts, inter 512: 1.549, 1.403, 1.299, 1.239, 1.219", gpu: MI355X, workload: "the four sorted-block kernels (hidden 4096, top-6: inter 2048 with 32 or 64 local of 256 experts under an expert mask; inter 256 and inter 512 with 256 experts); m 16, 32, 64, 128, 256", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE, per token count, as stored with each kernel as delivered, one later run per kernel, the ruler's settings not stored", value: "32 local of 256 experts, inter 2048: 3.112, 2.702 at m 1, 2; 64 local of 256 experts, inter 2048: 3.054, 3.309 at m 1, 2; 256 experts, inter 256: 2.293, 2.097, 1.621, 1.178 at m 1, 2, 4, 8; 256 experts, inter 512: 3.318, 2.589, 1.783, 1.385 at m 1, 2, 4, 8", gpu: MI355X, workload: "the per-route kernel on its four shapes (hidden 4096, top-6: inter 2048 with 32 or 64 local of 256 experts under an expert mask; inter 256 and inter 512 with 256 experts), 12 token counts", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE, per token count, as stored with each kernel as delivered, one later run per kernel, the ruler's settings not stored", value: "32 local of 256 experts, inter 2048: 1.512, 1.41, 1.166, 1.305, 1.279 at m 16, 32, 64, 128, 256; 64 local of 256 experts, inter 2048: 1.424, 1.308, 1.254, 1.202, 1.185; 256 experts, inter 256: 1.303, 1.19, 1.182, 1.152, 1.086; 256 experts, inter 512: 1.565, 1.399, 1.308, 1.223, 1.192", gpu: MI355X, workload: "the four sorted-block kernels (hidden 4096, top-6: inter 2048 with 32 or 64 local of 256 experts under an expert mask; inter 256 and inter 512 with 256 experts); m 16, 32, 64, 128, 256", date: "2026-12"}
   - {metric: "speedup over aiter's fused MoE, per token count: one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays, L2 flushed before each call", value: "1.358–1.962; 5 of 5 token counts ≥ 1.03 (m 16, 32, 64, 128, 256)", gpu: MI355X, workload: "the sorted-block kernel for all 256 experts local, intermediate 256 (the same operand formats, hidden 4096, top-6), measured on an earlier build with the same GPU code; m 16, 32, 64, 128, 256", date: "2026-11-09"}
 ---
 
@@ -41,7 +41,7 @@ The 32-local, 64-local and inter-512 kernels (several files each, with their ait
   SiLU(gate)·up). bf16 `hidden_states`, fp32 `topk_weights`, int32 `topk_ids` (distinct per token), bf16 `out`.
 - Expert parallel: `expert_mask` over 256 global experts, ids global. No kernel here takes `num_local_tokens`; calls
   that pass it have two delivered kernels of their own: 32 local at m 2048, stored 1.483 (105.0 µs), and 64 local at
-  m 1024, stored 1.109 (178.0 µs) *(field, E23)*.
+  m 1024, stored 1.142 (169.0 µs) *(field, E23)*.
 - Accuracy: bounded, whole-output SQNR ≥ 10 dB against a reference that keeps activations unrounded; aiter's fp8
   activations past `AITER_BF16_FP8_MOE_BOUND` rows count as within the bound.
 - Baseline: aiter's `fused_moe`. A task is timed with `AITER_BF16_FP8_MOE_BOUND=0` (fp8 activations at every row
@@ -69,8 +69,8 @@ The 32-local, 64-local and inter-512 kernels (several files each, with their ait
 
 **16–256 tokens (the sorted-block kernels)**
 
-- **Lowest stored per kernel: inter-256 1.087 at m 256 (own 1.362); 32-local 1.181 at m 64; 64-local 1.185 and
-  inter-512 1.219 at m 256** *(field, E24)*. On the inter-256 kernel the baseline moved, not the kernel (§ Result);
+- **Lowest stored per kernel: inter-256 1.086 at m 256 (own 1.362); 32-local 1.166 at m 64; 64-local 1.185 and
+  inter-512 1.192 at m 256** *(field, E24)*. On the inter-256 kernel the baseline moved, not the kernel (§ Result);
   on the 32-local kernel at m 16–64 the kernel's time moved.
 - **Output bits vary between runs**: stage 2 adds into `out` with bf16 atomics in arrival order, except the inter-256
   kernel at m 16, 32 (LDS sum in route order). Same-bytes runs need a fixed-order stage 2
@@ -240,17 +240,17 @@ passing accuracy. Stored: with each kernel as delivered, one later run per kerne
 | Shape | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 |
 |---|---|---|---|---|---|---|---|---|---|
 | 32 local of 256, inter 2048 *(field, E1, E3)* | 3.297 | 3.343 | – | – | 1.622 | 1.485 | 1.432 | 1.339 | 1.350 |
-| stored | 3.173 | 2.647 | – | – | 1.533 | 1.428 | 1.181 | 1.336 | 1.306 |
+| stored | 3.112 | 2.702 | – | – | 1.512 | 1.41 | 1.166 | 1.305 | 1.279 |
 | 64 local of 256, inter 2048 *(field, E17, E4)* | 2.805 | 4.053 | – | – | 1.406 | 1.363 | 1.285 | 1.243 | 1.241 |
 | stored | 3.054 | 3.309 | – | – | 1.424 | 1.308 | 1.254 | 1.202 | 1.185 |
 | 256 local, inter 256 *(field, E17, E5)* | 2.941 | 2.697 | 2.440 | 2.021 | 1.962 | 1.692 | 1.414 | 1.358 | 1.362 |
-| stored | 2.293 | 2.097 | 1.621 | 1.178 | 1.298 | 1.219 | 1.2 | 1.155 | 1.087 |
+| stored | 2.293 | 2.097 | 1.621 | 1.178 | 1.303 | 1.19 | 1.182 | 1.152 | 1.086 |
 | 256 local, inter 512 *(field, E17, E6)* | 2.991 | 2.535 | 1.853 | 1.479 | 1.662 | 1.432 | 1.318 | 1.263 | 1.250 |
-| stored | 3.311 | 2.534 | 1.751 | 1.388 | 1.549 | 1.403 | 1.299 | 1.239 | 1.219 |
+| stored | 3.318 | 2.589 | 1.783 | 1.385 | 1.565 | 1.399 | 1.308 | 1.223 | 1.192 |
 
-Own against stored: on the inter-256 sorted-block kernel the kernel times agree within 3% (stored 26.0–75.4 µs, own
-medians 25.42–76.50) while the baseline moved from 50.0–104.3 µs to an estimated 33.7–82.0 µs (stored speedup ×
-stored kernel time). On the 32-local kernel the kernel moved: stored 30.0, 50.6, 72.1 µs at m 16, 32, 64 against own
+Own against stored: on the inter-256 sorted-block kernel the kernel times agree within 2% (5% at m 32; stored 25.1–75.2 µs, own
+medians 25.42–76.50) while the baseline moved from 50.0–104.3 µs to an estimated 32.7–81.7 µs (stored speedup ×
+stored kernel time). On the 32-local kernel the kernel moved: stored 30.0, 50.5, 71.6 µs at m 16, 32, 64 against own
 25.87, 41.57, 55.63 *(field, E3, E5, E24)*. At 1–8 tokens the own runs give no kernel time, and their baseline ran bf16
 activations.
 
@@ -275,5 +275,5 @@ activations.
 - E19 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=15 rounds, CUDA events, a 1 GiB read before each call, median non-temporal / cached time] stage 1 with only its w1 loads' cache bit changed: the per-route kernel's (32 local of 256, inter 2048) at m 8 (48 routes) 1.095–1.132 in 5 of 6 cases with 6 or 8 experts (0.966 with the same 6 at 256 local, inter 2048), 0.988–1.024 random; the inter-256 kernel's per-route one at m 16 and 8 1.021–1.039 with 6 or 8 experts, 0.993–1.001 random
 - E20 [2026-11, gfx950 (MI355X), HIP 7.15, N=5 dispatches per arm, rocprofv3 TCC hits and misses, cache flushed before each] L2 hit rate cached / non-temporal: the inter-256 kernel's pattern at m 16 0.889 / 0.889 (6 experts) and 0.871 / 0.871 (8); the per-route kernel's (32 local of 256, inter 2048) at m 8, 6 or 8 experts, 0.070–0.258 / 0.202–0.264 (a HIP kernel with only stage 1's w1 loads, not one of these kernels)
 - E21 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=8 rounds, CUDA graph, kernel times from a rocprofiler-sdk tracer, a 1 GiB read before each call; probe HIP 7.15, N=9 rounds] the 32-local kernel at m 256: stage 1 1.021× as fast with its routing launch's W1 requests (8 of 8 rounds); a HIP probe with the same requests and XCD placement: the next launch's L2 misses 133,296 with and without them
-- E23 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 4096, top-6, inter 2048, an expert mask over 256 global experts and a count of local tokens: 32 local experts at m 2048 1.483 (105.0 µs); 64 local experts at m 1024 1.109 (178.0 µs); the accuracy check stored with each reads passed
-- E24 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 4096, top-6, SwiGLU limit 10; tokens: speedup (µs). The per-route kernel, 32 local of 256 experts, inter 2048: 1: 3.173 (9.44); 2: 2.647 (8.69); 64 local of 256, inter 2048: 1: 3.054 (8.6); 2: 3.309 (9.54); 256 experts, inter 256: 1: 2.293 (8.96); 2: 2.097 (9.76); 4: 1.621 (13.2); 8: 1.178 (20.6); 256 experts, inter 512: 1: 3.311 (9.72); 2: 2.534 (13.4); 4: 1.751 (21.3); 8: 1.388 (35.6). The sorted-block kernels, 32-local: 16: 1.533 (30.0); 32: 1.428 (50.6); 64: 1.181 (72.1); 128: 1.336 (72.3); 256: 1.306 (77.1); 64-local: 16: 1.424 (61.1); 32: 1.308 (77.0); 64: 1.254 (107.0); 128: 1.202 (132.0); 256: 1.185 (144.0); inter-256: 16: 1.298 (26.0); 32: 1.219 (40.7); 64: 1.2 (56.5); 128: 1.155 (68.0); 256: 1.087 (75.4); inter-512: 16: 1.549 (47.6); 32: 1.403 (74.3); 64: 1.299 (108.0); 128: 1.239 (127.0); 256: 1.219 (137.0); the accuracy check stored with every size reads passed
+- E23 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 4096, top-6, inter 2048, an expert mask over 256 global experts and a count of local tokens: 32 local experts at m 2048 1.483 (105.0 µs); 64 local experts at m 1024 1.142 (169.0 µs); the accuracy check stored with each reads passed
+- E24 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 4096, top-6, SwiGLU limit 10; tokens: speedup (µs). The per-route kernel, 32 local of 256 experts, inter 2048: 1: 3.112 (9.75); 2: 2.702 (8.71); 64 local of 256, inter 2048: 1: 3.054 (8.6); 2: 3.309 (9.54); 256 experts, inter 256: 1: 2.293 (8.96); 2: 2.097 (9.76); 4: 1.621 (13.2); 8: 1.178 (20.6); 256 experts, inter 512: 1: 3.318 (10.0); 2: 2.589 (13.3); 4: 1.783 (21.2); 8: 1.385 (35.8). The sorted-block kernels, 32-local: 16: 1.512 (30.0); 32: 1.41 (50.5); 64: 1.166 (71.6); 128: 1.305 (71.8); 256: 1.279 (76.5); 64-local: 16: 1.424 (61.1); 32: 1.308 (77.0); 64: 1.254 (107.0); 128: 1.202 (132.0); 256: 1.185 (144.0); inter-256: 16: 1.303 (25.1); 32: 1.19 (41.7); 64: 1.182 (56.7); 128: 1.152 (67.6); 256: 1.086 (75.2); inter-512: 16: 1.565 (47.4); 32: 1.399 (73.0); 64: 1.308 (106.0); 128: 1.223 (126.0); 256: 1.192 (139.0); the accuracy check stored with every size reads passed

@@ -12,7 +12,7 @@ basis: measured N=1
 measured:
   - {metric: "speedup over aiter's tuned bf16 GEMM, per size, a repeat measurement", value: "0.492–1.907 over the three kernels; 10 of 39 sizes ≥ 1.03", gpu: MI355X, workload: "N 32, 128, 256 × K 6144, m 1, 2, 4, …, 4096", date: "2026-11-09"}
   - {metric: "speedup over aiter's tuned bf16 GEMM, per size, one-sided lower bound over 16 rounds of CUDA-graph replays", value: "1.046–1.330 at m 4–128; m 1, 2 (1.014, 1.019) left out of the kernel", gpu: MI355X, workload: "N 64 × K 4096, measured on a build with the same kernel code, apart from taking the current stream without naming the device, that was also built for m 1, 2; m 1, 2, 4, 8, 16, 32, 64, 128", date: "2026-11-09"}
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.01–2.392 over the three kernels; kernel time 4.23–7.45 µs", gpu: MI355X, workload: "plain Triton, N 128 × K 7168 m 1–12, N 32 × K 7168 m 1–16, N 32 × K 4096 m 4–256", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.014–2.35 over the three kernels; kernel time 4.18–7.52 µs", gpu: MI355X, workload: "plain Triton, N 128 × K 7168 m 1–12, N 32 × K 7168 m 1–16, N 32 × K 4096 m 4–256", date: "2026-12"}
 ---
 
 # bf16 GEMM at narrow N, K 6144: one dot product per wave at small M
@@ -60,11 +60,12 @@ kernels, carried:
   0.972–1.048, at or above 1.03 only at m 128 *(field, E11)*. The kernel read 4.08–4.20 µs at every m while aiter
   read 4.19–5.95 *(field, E5)*: the gain is aiter's time growing with m; whether this timer has a floor near 4.1 µs
   was not measured (`../pitfalls/profiled_timer_floor.md`).
-- **Plain Triton: N 32 × K 4096 at m 4 (1.01, 128 programs) is the one size under 1.05** *(field, E12)*; from m 104
-  its time grows to 7.45 µs and 1.073 at m 256 on 2048 programs of four rows. All three kernels' times are flat
-  (4.23–4.52 µs at K 7168, 4.43–4.67 to m 96 at K 4096) near a profiling clock's ~4 µs empty-kernel floor
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the ratio grows with the baseline's time,
-  and the ruler of the stored values is not stored.
+- **Plain Triton: N 32 × K 4096 at m 4 (1.014, 128 programs) is the one size under 1.05** *(field, E12)*; from m 104
+  its time grows to 7.52 µs and 1.073 at m 256 on 2048 programs of four rows. All three kernels' times are flat
+  (4.18–4.7 µs at K 7168, 4.35–4.72 to m 96 at K 4096) near the ~4 µs empty-kernel floor of the earlier tracer that
+  stored them ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the ratio grows with the
+  baseline's time. The ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about
+  2.2 µs, rising with the grid (that page's E9), and no longer holds such sizes at that floor.
 - **The Triton entries read none of `trans_b`, `bias`, `out_dtype`** and check no dtype or shape; `kernel_2.py` takes
   rows K apart (operands must be contiguous) and is a tile kernel with an XCD remap called with one output a program
   and no remap ("the measured route's m <= 16 configuration"); its other settings are not timed.
@@ -147,8 +148,8 @@ The m ≤ 8 structure at larger m: whole K in one program, no MFMA, no split, no
 |---|---|---|---|
 | A program owns | one output | one output | one column, 1, 2 or 4 rows |
 | K loop | two 4096-wide loads, `.cg` weight | four 2048-wide loads, default | two 2048-wide loads, `.cg`, shared by the rows |
-| Stored speedup | 1.087, 1.274, 1.415, 1.599 at m 1–4; 1.92–2.392 at m 5–12 | 1.058–1.546 at m 1–4; 1.917–2.016 at m 5–16 | 1.01 at m 4; 1.289–1.808 at m 8–128; 1.073–1.408 at m 160–256 |
-| Kernel, µs | 4.24–4.52 | 4.23–4.33 | 4.43–4.59 to m 96 (4.67 at m 72); 4.7–7.45 at m 104–256 |
+| Stored speedup | 1.058, 1.223, 1.359, 1.521 at m 1–4; 1.926–2.35 at m 5–12 | 1.09–1.574 at m 1–4; 1.968–2.032 at m 5–16 | 1.014 at m 4; 1.333–1.785 at m 8–128; 1.073–1.416 at m 160–256 |
+| Kernel, µs | 4.45–4.7 | 4.18–4.34 | 4.35–4.65 to m 96 (4.72 at m 80); 4.83–7.52 at m 104–256 |
 
 `kernel_1.py` from line 26; its programs "sharing a W row hit it in L2, so HBM still streams W once":
 
@@ -172,4 +173,4 @@ The m ≤ 8 structure at larger m: whole K in one program, no MFMA, no split, no
 - E9 [2026-11, gfx950, FlyDSL ?, N=1, a separate run against aiter a6c759b1; ruler not stated in the record] the N 256 × K 6144 kernel: 0.43–1.04 over its 13 sizes (m 1–4096), no size at 1.05; per-size values not in the record
 - E10 [2026-11, gfx950, FlyDSL 0.3.2, N=?, a separate run; ruler not stated in the record] N 64 × K 4096: 1.020, 1.286, 1.111, 1.143, 1.159, 1.227 at m 4, 8, 16, 32, 64, 128; 5 of 6 sizes at or above 1.03 (not m 4); accuracy passed at each
 - E11 [2026-11, gfx950, FlyDSL ?, N=?, later separate runs; ruler not stated in the record] N 64 × K 4096: 0.990, 0.995, 0.994, 0.972, 0.979, 1.048 at m 4, 8, 16, 32, 64, 128; 1 of 6 sizes at or above 1.03 (m 128), none at 1.05; accuracy passed at each
-- E12 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's tuned bf16 GEMM and the kernel time stored with each of the 3 Triton kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] N 128 × K 7168 at m 1–12 (12 sizes): 1.087–2.392; N 32 × K 7168 at m 1–16 (16 sizes): 1.058–2.016; N 32 × K 4096 at m 4–256 (27 sizes): 1.01–1.808, one size below 1.05 (m 4, 1.01), none below 1; per size as in § The same structure in plain Triton; the accuracy check stored with every size reads passed
+- E12 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over aiter's tuned bf16 GEMM and the kernel time stored with each of the 3 Triton kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] N 128 × K 7168 at m 1–12 (12 sizes): 1.058–2.35; N 32 × K 7168 at m 1–16 (16 sizes): 1.09–2.032; N 32 × K 4096 at m 4–256 (27 sizes): 1.014–1.785, one size below 1.05 (m 4, 1.014), none below 1; per size as in § The same structure in plain Triton; the accuracy check stored with every size reads passed

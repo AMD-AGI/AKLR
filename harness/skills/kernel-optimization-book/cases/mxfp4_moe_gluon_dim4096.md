@@ -10,7 +10,7 @@ triton: 3.8.0
 basis: "measured N=1 for the speedups stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
   - {metric: "speedup over what SGLang runs for the block on aiter with the shared expert apart, on one stream, as stored with each kernel, one run per kernel", value: "1.181–2.906 at the 32 token counts from 1 to 16384", gpu: MI355X, workload: "model dim 4096, 512 routed MXFP4 experts, top-10, intermediate dim 256, bf16 shared expert of intermediate dim 256", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the router and experts on aiter, the MXFP4 shared expert fused in, as stored with each kernel, one run per kernel", value: "1.119–1.368 at the 10 token counts from 4 to 40", gpu: MI355X, workload: "model dim 4096, 513 MXFP4 expert slots, top-10 and the shared slot, intermediate dim 256", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the router and experts on aiter, the MXFP4 shared expert fused in, as stored with each kernel, one run per kernel", value: "1.119–1.427 at the 10 token counts from 4 to 40", gpu: MI355X, workload: "model dim 4096, 513 MXFP4 expert slots, top-10 and the shared slot, intermediate dim 256", date: "2026-12"}
 ---
 
 # Qwen2-MoE block in Gluon with MXFP4 experts (model dim 4096, 512 routed experts, top-10, a shared expert)
@@ -56,8 +56,8 @@ Of the other twenty kernels only the host entry was read.
 
 ## Counter-signals
 
-- **128, 96, 64 tokens (first op: 1.181, 1.205, 1.221) and 16 tokens (second op, FlyDSL: 1.119) are the weakest**
-  *(field, E1, E2)*. All eleven counts from 32 to 256 read 1.181–1.366, below every other band, as in the neighbouring
+- **128, 72, 120 tokens (first op: 1.181, 1.223, 1.224) and 16 tokens (second op, FlyDSL: 1.119) are the weakest**
+  *(field, E1, E2)*. All eleven counts from 32 to 256 read 1.181–1.404, all but 32 tokens below every count outside the band (the lowest of those 1.403, at 7168), as in the neighbouring
   families ([triton/moe](../triton/moe.md) §11); the cause is not measured. Start there; no size is under 1.05.
 - **The first op's baseline is a sum of kernel times on one stream.** SGLang overlaps the shared expert on a second
   stream under graph capture; the gain against that wall time was not measured.
@@ -89,29 +89,29 @@ entry launches:
 | Tokens | Stored speedup | Stored time, µs | Launches | Launched, in order |
 |---|---|---|---|---|
 | 1 | 2.906 | 14.1 | 3 | `_prepare` → `_project` → `_finish` (`kernel_1.py`) |
-| 2; 4 | 2.871; 2.3 | 14.9; 20.8 | 3 | the same three names, a file each |
+| 2; 4 | 2.871; 2.249 | 14.9; 20.8 | 3 | the same three names, a file each |
 | 8 | 1.891 | 31.5 | 3 | `_prepare` → `_project` → `_finish_batched` |
 | 16 | 1.474 | 54.2 | 3 | `_m16_prepare` → `_m16_up` → `_m16_finish` |
-| 32, 64 | 1.366, 1.221 | 81.4, 120.0 | 5 | `_prepare` → `_grouped_select` → `_grouped_up` → `_grouped_down` → `_grouped_finish` |
+| 32, 64 | 1.404, 1.24 | 80.0, 117.0 | 5 | `_prepare` → `_grouped_select` → `_grouped_up` → `_grouped_down` → `_grouped_finish` |
 | 56, 128 | 1.236, 1.181 | 115.0, 148.0 | 5 | `_projections_prepare` → `_topk_shared` → `_routed_projection` (gate-up) → `_routed_projection` (down) → `_finish` |
-| 72, 120, 136, 144, 192 | 1.235, 1.233, 1.276, 1.298, 1.304 | 127.0, 141.0, 147.0, 147.0, 150.0 | 5 | `_prepare` → `_select_routes` or `_select_routes_packed` → `_up_with_shared` → `_down_with_shared` → `_merge_shared_routes`; the gate-up grid is 512 experts × 8 column tiles, no job list |
-| 96 | 1.205 | 138.0 | 5 | `_prologue` → `_select` → `_up` → `_down` → `_merge` |
-| 256 | 1.259 | 156.0 | 5 | `_projections_prepare` → `_topk_shared` → `_w13` → `_w2` → `_ordered_finish` (`kernel_2.py`) |
+| 72, 120, 136, 144, 192 | 1.223, 1.224, 1.258, 1.269, 1.243 | 128.0, 141.0, 147.0, 147.0, 157.0 | 5 | `_prepare` → `_select_routes` or `_select_routes_packed` → `_up_with_shared` → `_down_with_shared` → `_merge_shared_routes`; the gate-up grid is 512 experts × 8 column tiles, no job list |
+| 96 | 1.238 | 137.0 | 5 | `_prologue` → `_select` → `_up` → `_down` → `_merge` |
+| 256 | 1.229 | 159.0 | 5 | `_projections_prepare` → `_topk_shared` → `_w13` → `_w2` → `_ordered_finish` (`kernel_2.py`) |
 | 1024; 8192 | 1.42; 1.545 | 181.0; 546.0 | 5 | the five names of 4096, a file each |
 | 2048 | 1.443 | 238.0 | 5 | `_front_fused` → `_router_finish` → `_up_experts` → `_down_routed` → `_down_merge` |
 | 3072 | 1.416 | 301.0 | 6 | `_prepare_router` → `_select_route_rows` → `_build_jobs` → `_up_project` → `_down_project` → `_reduce_tiles` |
 | 4096 | 1.55 | 333.0 | 5 | `_prepare_router` → `_select_route_rows` → `_up_project` → `_down_project` → `_reduce_tiles` (`kernel_3.py`) |
-| 5120; 6144 | 1.436; 1.437 | 427.0; 469.0 | 6 | `_front_fused` → `_router_finish` → `_scatter_fused` → `_up_routed` (6144: `_up_experts`) → `_down_routed` → `_down_merge` |
-| 7168 | 1.375 | 567.0 | 8 | `_prepare` → `_shared_up_async` → `_router_pipeline` → `_router_finish` → `_scatter_fused` → `_up_experts` → `_down_routed` → `_down_merge` |
+| 5120; 6144 | 1.406; 1.437 | 431.0; 469.0 | 6 | `_front_fused` → `_router_finish` → `_scatter_fused` → `_up_routed` (6144: `_up_experts`) → `_down_routed` → `_down_merge` |
+| 7168 | 1.403 | 544.0 | 8 | `_prepare` → `_shared_up_async` → `_router_pipeline` → `_router_finish` → `_scatter_fused` → `_up_experts` → `_down_routed` → `_down_merge` |
 | 9216, 12288, 13312 | 1.478, 1.506, 1.535 | 633.0, 766.0, 820.0 | 7 | `_prepare_inputs` → `_router_shared_project` → `_router_select` → `_build_scatter_routes` → `_routed_w13` → `_routed_w2` → `_shared_w2_merge` (`kernel_4.py`) |
-| 10240; 11264; 16384 | 1.494; 1.577; 1.513 | 674.0; 711.0; 968.0 | 7 | the same seven names, a file each |
+| 10240; 11264; 16384 | 1.494; 1.536; 1.513 | 674.0; 709.0; 968.0 | 7 | the same seven names, a file each |
 | 14336, 15360 | 1.553, 1.511 | 856.0, 925.0 | 7, 9 | the same seven names, one file; at 15360 the last two run twice, once per half of `out`'s columns |
 
 The router + experts with the shared expert fused in *(field, E2)*:
 
 | Tokens | Stored speedup | Stored time, µs | Launches | Launched, in order |
 |---|---|---|---|---|
-| 4, 8 | 1.368, 1.345 | 21.0, 31.9 | 3 | `_prepare` → `_project` → `_finish` (`kernel_5.py`) |
+| 4, 8 | 1.427, 1.357 | 20.6, 31.7 | 3 | `_prepare` → `_project` → `_finish` (`kernel_5.py`) |
 | 12, 16, 20, 24, 28, 32, 36, 40 | 1.285, 1.119, 1.222, 1.296, 1.308, 1.325, 1.215, 1.254 | 44.6, 58.6, 62.3, 67.5, 71.0, 75.9, 91.1, 93.2 | 4 | a FlyDSL kernel of 12 files: two Triton launches, `router_partials` (33 column tiles of 16 × 4 K splits) → `router_select` (a program per token), then `_fold_run`, two FlyDSL launches by the entry's docstring |
 
 A name shared by two files is not one function: each kernel carries its own copy.
@@ -280,8 +280,8 @@ them. The layouts are written for K 256 or 512 and N 64 or 128 ([triton/moe](../
 ## Result
 
 The stored speedups and times are in § Mechanism's two tables, one run each against the op's baseline, the ruler's
-settings not stored *(field, E1, E2)*: first op 2.906 at 1 token falling to 1.181 at 128, then 1.375–1.577 from 1024;
-second op 1.368 and 1.345 (Gluon), 1.119–1.325 (FlyDSL). Nothing else was timed.
+settings not stored *(field, E1, E2)*: first op 2.906 at 1 token falling to 1.181 at 128, then 1.403–1.553 from 1024;
+second op 1.427 and 1.357 (Gluon), 1.119–1.325 (FlyDSL). Nothing else was timed.
 
 ## Unverified records
 
@@ -293,5 +293,5 @@ second op 1.368 and 1.345 (Gluon), 1.119–1.325 (FlyDSL). Nothing else was time
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 23 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 2.906 (14.1); 2: 2.871 (14.9); 4: 2.3 (20.8); 8: 1.891 (31.5); 16: 1.474 (54.2); 32: 1.366 (81.4); 56: 1.236 (115.0); 64: 1.221 (120.0); 72: 1.235 (127.0); 96: 1.205 (138.0); 120: 1.233 (141.0); 128: 1.181 (148.0); 136: 1.276 (147.0); 144: 1.298 (147.0); 192: 1.304 (150.0); 256: 1.259 (156.0); 1024: 1.42 (181.0); 2048: 1.443 (238.0); 3072: 1.416 (301.0); 4096: 1.55 (333.0); 5120: 1.436 (427.0); 6144: 1.437 (469.0); 7168: 1.375 (567.0); 8192: 1.545 (546.0); 9216: 1.478 (633.0); 10240: 1.494 (674.0); 11264: 1.577 (711.0); 12288: 1.506 (766.0); 13312: 1.535 (820.0); 14336: 1.553 (856.0); 15360: 1.511 (925.0); 16384: 1.513 (968.0); the accuracy check stored with every size reads passed (Qwen2-MoE block, MXFP4 experts, bf16 shared expert apart, model dim 4096, 512 routed experts, top-10, intermediate dim 256)
-- E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later for the Gluon kernel, FlyDSL 0.3.2 or later and Triton 3.4 or later for the FlyDSL kernel (the versions were not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): Gluon kernel 4: 1.368 (21.0); 8: 1.345 (31.9); FlyDSL kernel 12: 1.285 (44.6); 16: 1.119 (58.6); 20: 1.222 (62.3); 24: 1.296 (67.5); 28: 1.308 (71.0); 32: 1.325 (75.9); 36: 1.215 (91.1); 40: 1.254 (93.2); the accuracy check stored with every size reads passed (Qwen2-MoE router + experts, MXFP4 experts with the shared expert in slot 512, model dim 4096, top-10, intermediate dim 256)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 23 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 2.906 (14.1); 2: 2.871 (14.9); 4: 2.249 (20.8); 8: 1.891 (31.5); 16: 1.474 (54.2); 32: 1.404 (80.0); 56: 1.236 (115.0); 64: 1.24 (117.0); 72: 1.223 (128.0); 96: 1.238 (137.0); 120: 1.224 (141.0); 128: 1.181 (148.0); 136: 1.258 (147.0); 144: 1.269 (147.0); 192: 1.243 (157.0); 256: 1.229 (159.0); 1024: 1.42 (181.0); 2048: 1.443 (238.0); 3072: 1.416 (301.0); 4096: 1.55 (333.0); 5120: 1.406 (431.0); 6144: 1.437 (469.0); 7168: 1.403 (544.0); 8192: 1.545 (546.0); 9216: 1.478 (633.0); 10240: 1.494 (674.0); 11264: 1.536 (709.0); 12288: 1.506 (766.0); 13312: 1.535 (820.0); 14336: 1.553 (856.0); 15360: 1.511 (925.0); 16384: 1.513 (968.0); the accuracy check stored with every size reads passed (Qwen2-MoE block, MXFP4 experts, bf16 shared expert apart, model dim 4096, 512 routed experts, top-10, intermediate dim 256)
+- E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later for the Gluon kernel, FlyDSL 0.3.2 or later and Triton 3.4 or later for the FlyDSL kernel (the versions were not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): Gluon kernel 4: 1.427 (20.6); 8: 1.357 (31.7); FlyDSL kernel 12: 1.285 (44.6); 16: 1.119 (58.6); 20: 1.222 (62.3); 24: 1.296 (67.5); 28: 1.308 (71.0); 32: 1.325 (75.9); 36: 1.215 (91.1); 40: 1.254 (93.2); the accuracy check stored with every size reads passed (Qwen2-MoE router + experts, MXFP4 experts with the shared expert in slot 512, model dim 4096, top-10, intermediate dim 256)

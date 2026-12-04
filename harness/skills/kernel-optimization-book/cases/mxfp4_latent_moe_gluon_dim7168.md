@@ -1,5 +1,5 @@
 ---
-title: "Latent MoE layer in Gluon (Kimi-K3 on one rank of 8: model dim 7168, one bf16 front projection for the shared expert, the router and a 3584-wide latent input, 896 routed MXFP4 experts on MXFP8 activations, top-16, SiTU) — nine schedules at 1–256 tokens, 3 to 7 launches; 18–240 tokens run padded to 32, 64, 128 or 256 rows and read 1.018–1.135"
+title: "Latent MoE layer in Gluon (Kimi-K3 on one rank of 8: model dim 7168, one bf16 front projection for the shared expert, the router and a 3584-wide latent input, 896 routed MXFP4 experts on MXFP8 activations, top-16, SiTU) — nine schedules at 1–256 tokens, 3 to 7 launches; 18–240 tokens run padded to 32, 64, 128 or 256 rows and read 1.024–1.135"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [mxfp4, fp8, bf16, fp32]
@@ -10,7 +10,7 @@ flydsl: 0.4.2
 triton: 3.8.0
 basis: "measured N=1 for the speedups stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.718, 1.815, 1.667, 1.497 at 1, 2, 4, 8 tokens; 1.181–1.403 at 5, 6, 10, 12, 15, 16; 1.15, 1.112, 1.114, 1.059 at 32, 64, 128, 256; padded sizes: 1.091–1.135 at 18–30, 1.083–1.113 at 35–60, 1.062–1.094 at 65–120, 1.018–1.045 at 130–240, all 12 of those under 1.05", gpu: MI355X, workload: "model dim 7168, 6016 front columns, 896 routed experts of latent dim 3584 and intermediate dim 384, top-16, shared intermediate dim 768; 47 token counts from 1 to 256", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.743, 1.868, 1.704, 1.511 at 1, 2, 4, 8 tokens; 1.181–1.403 at 5, 6, 10, 12, 15, 16; 1.154, 1.14, 1.115, 1.099 at 32, 64, 128, 256; padded sizes: 1.104–1.135 at 18–30, 1.08–1.113 at 35–60, 1.066–1.102 at 65–120, 1.024–1.052 at 130–240, 11 of those 12 under 1.05 (not 240)", gpu: MI355X, workload: "model dim 7168, 6016 front columns, 896 routed experts of latent dim 3584 and intermediate dim 384, top-16, shared intermediate dim 768; 47 token counts from 1 to 256", date: "2026-12"}
   - {metric: "speedup over vLLM's tail for the layer (all-reduce, RMS norm, addmm, all-reduce), as stored with the kernel, one run", value: "3.66, 3.496, 3.354, 3.223, 3.082 at 6, 8, 10, 12, 14 rows (17.7–22.7 µs)", gpu: MI355X, workload: "8 ranks, hidden 7168, latent 3584, 896 hidden columns up-projected a rank", date: "2026-12"}
 ---
 
@@ -60,24 +60,26 @@ rows 0–15 only, `pid_m = 0` in `_m12_linear`).
 
 All values here are stored, one run per kernel, the ruler's settings not stored *(field, E1)*.
 
-- **130–240 tokens (padded to 256 rows): all 12 under 1.05**, 1.018 at 130 to 1.045 at 220; unpadded 256 stores 1.059.
-  Their kernel time barely moves (332.0 µs at 130 to 368.0 at 240, under 371.0 for 256), while the baseline runs the
-  call's own count. Estimated µs short of 1.05 (baseline = speedup × time): 130: 10.1; 140: 4.8; 144: 3.5; 150: 7.5;
-  160: 6.6; 176: 4.4; 192: 4.1; 200: 7.2; 208: 4.8; 220: 1.7; 224: 2.8; 240: 2.8. Time 130 again before designing for
-  10.1 (one run, the lowest baseline estimate). What to try (none made or timed):
+- **130–240 tokens (padded to 256 rows): 11 of 12 under 1.05**, 1.024 at 130 to 1.049 at 192, 1.052 at 240;
+  unpadded 256 stores 1.099. Their kernel time barely moves (335.0 µs at 130 to 369.0 at 240, against 359.0 for 256),
+  while the baseline runs the call's own count. Estimated µs short of 1.05 (baseline = speedup × time): 130: 8.3;
+  140: 6.2; 144: 1.6; 150: 5.9; 160: 5.6; 176: 1.7; 192: 0.3; 200: 4.5; 208: 3.0; 220: 0.7; 224: 1.4. Time 130 again
+  before designing for 8.3 (one run, the lowest baseline estimate). What to try (none made or timed):
   - *Drop the host copies.* `run` (§ Code 1) pads with `torch.cat` and copies `shared` out with `copy_`: two more
-    launches on the ruler's timer, about 4 µs each estimated ([triton/authoring](../triton/authoring.md) §7,
-    [triton/tuning](../triton/tuning.md) §1). `_m256_linear` loads every front row unmasked and masks the shared
+    launches on the ruler's timer, about 2.2 µs each or more with the grid since it signals only the timed kernels
+    (about 4 µs each on the earlier tracer), estimated ([triton/authoring](../triton/authoring.md) §7,
+    [triton/tuning](../triton/tuning.md) §1, [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)
+    E9). `_m256_linear` loads every front row unmasked and masks the shared
     store by the schedule's rows (`m < M`); `latent_moe_m256` takes its rows from `x.shape`. Pass the schedule's
     rows apart from the input height and put `n_valid` in both masks.
   - Front, latent quantization and shared expert run on every padded row (cost not timed); only routing, jobs and
     reduce stop at `n_valid`.
   - *The front in one launch* (`_m256_shared_split_front` of `kernel_3/` for `kernel_4/`'s two, `_shared_finish_router`
-    with `PARTS=1`): stored, in different runs, 368.0 µs at 240 padded vs 371.0 at 256 unpadded show no
-    gain; time both at one height.
+    with `PARTS=1`): stored, in different runs, 369.0 µs at 240 padded vs 359.0 at 256 unpadded, 10 µs
+    less with the one-launch front; time both at one height.
   - *A schedule of the call's own height*: none delivered; `_m256_linear` asserts `M % BM == 0`.
-- **18–120 tokens (padded to 32, 64, 128): 1.062–1.135**; 65 padded to 128 reads 1.063 where 128 reads 1.114, and 30
-  padded to 32 stores 182.0 µs where 32 stores 177.0 (different kernels, not paired).
+- **18–120 tokens (padded to 32, 64, 128): 1.066–1.135**; 65 padded to 128 reads 1.072 where 128 reads 1.115, and 30
+  padded to 32 stores 177.0 µs where 32 stores 172.0 (different kernels, not paired).
 - **No kernel between 256 and 4096 tokens, nor from 4096.**
 - **The shape is written in, in places unchecked.** Top-16: static assert in the 4-token and 64/128/256-row routers,
   a literal at 8, 12, 16. 1024 key slots asserted at 16 and 64–256 rows. Intermediate 384 asserted at 8 tokens and
@@ -98,11 +100,11 @@ All values here are stored, one run per kernel, the ruler's settings not stored 
 
 | Tokens | Kernel, schedule | Stored speedup | Gluon launches |
 |---|---|---|---|
-| 1, 2, 4, 8 | `kernel_1/`, own | 1.497–1.815 | 3 |
+| 1, 2, 4, 8 | `kernel_1/`, own | 1.511–1.868 | 3 |
 | 5, 6, 10, 15 | `kernel_2/`, the 12-token schedule | 1.181–1.403 | 7 |
-| 12, 16 | `kernel_1/`, own | 1.191, 1.202 | 7, 5 |
-| 32, 64, 128, 256 | `kernel_3/`, own | 1.15, 1.112, 1.114, 1.059 | 5, 5, 6, 6 |
-| 18–30, 35–60, 65–120, 130–240 | `kernel_4/`, padded to 32, 64, 128, 256 | 1.091–1.135, 1.083–1.113, 1.062–1.094, 1.018–1.045 | 5, 5, 6, 7 |
+| 12, 16 | `kernel_1/`, own | 1.229, 1.216 | 7, 5 |
+| 32, 64, 128, 256 | `kernel_3/`, own | 1.154, 1.14, 1.115, 1.099 | 5, 5, 6, 6 |
+| 18–30, 35–60, 65–120, 130–240 | `kernel_4/`, padded to 32, 64, 128, 256 | 1.104–1.135, 1.08–1.113, 1.066–1.102, 1.024–1.052 | 5, 5, 6, 7 |
 
 Launches by function: 1–2 `_m1_2_front_compact` → `_m1_2_gate_up_and_shared_compact` → `_m1_2_down_and_reduce`;
 4 `_front_decode_4_8` → `_m4_experts_and_shared` → `_m4_down_and_reduce` (8: the same with `_m8_`); 12 `_m12_linear` →
@@ -278,8 +280,8 @@ overflow (§ Counter-signals).
 
 ## Result
 
-Nothing was timed for this page. Stored with the kernels *(field, E1)*: 1.497–1.815 at 1–8 tokens, 1.181–1.403 at
-5–16, 1.059–1.15 on the unpadded 32–256-row schedules, 1.018–1.135 on the 33 padded sizes; the tail 3.082–3.66
+Nothing was timed for this page. Stored with the kernels *(field, E1)*: 1.511–1.868 at 1–8 tokens, 1.181–1.403 at
+5–16, 1.099–1.154 on the unpadded 32–256-row schedules, 1.024–1.135 on the 33 padded sizes; the tail 3.082–3.66
 *(field, E2)*. Not timed: schedules against each other at one count, the three arithmetic forms against each other,
 any port, the launch count's share of a call.
 
@@ -291,5 +293,5 @@ any port, the launch count's share of a call.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the five kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 1.718 (36.4); 2: 1.815 (42.0); 4: 1.667 (51.3); 5: 1.365 (67.4); 6: 1.403 (72.5); 8: 1.497 (71.5); 10: 1.276 (92.8); 12: 1.191 (107.0); 15: 1.181 (119.0); 16: 1.202 (119.0); 18: 1.119 (137.0); 20: 1.135 (144.0); 24: 1.112 (155.0); 25: 1.106 (160.0); 30: 1.091 (182.0); 32: 1.15 (177.0); 35: 1.113 (193.0); 36: 1.1 (198.0); 40: 1.095 (203.0); 48: 1.083 (225.0); 50: 1.089 (229.0); 56: 1.084 (237.0); 60: 1.091 (244.0); 64: 1.112 (246.0); 65: 1.063 (260.0); 70: 1.062 (269.0); 80: 1.072 (276.0); 90: 1.082 (292.0); 96: 1.09 (293.0); 100: 1.077 (299.0); 110: 1.076 (307.0); 112: 1.094 (305.0); 120: 1.09 (311.0); 128: 1.114 (309.0); 130: 1.018 (332.0); 140: 1.035 (337.0); 144: 1.039 (338.0); 150: 1.027 (341.0); 160: 1.03 (344.0); 176: 1.037 (355.0); 192: 1.038 (356.0); 200: 1.029 (358.0); 208: 1.036 (357.0); 220: 1.045 (361.0); 224: 1.042 (361.0); 240: 1.042 (368.0); 256: 1.059 (371.0); the accuracy check stored with every size reads passed; 4096, 5120, 6144 and 8192 tokens are listed with no kernel and no value (latent MoE layer, model dim 7168, latent dim 3584, 896 routed experts, top-16, intermediate dim 384, shared intermediate dim 768)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the five kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 1.743 (36.5); 2: 1.868 (41.6); 4: 1.704 (51.0); 5: 1.365 (67.4); 6: 1.403 (72.5); 8: 1.511 (72.1); 10: 1.276 (92.8); 12: 1.229 (107.0); 15: 1.181 (119.0); 16: 1.216 (119.0); 18: 1.134 (134.0); 20: 1.135 (146.0); 24: 1.104 (157.0); 25: 1.13 (158.0); 30: 1.105 (177.0); 32: 1.154 (172.0); 35: 1.113 (193.0); 36: 1.093 (198.0); 40: 1.094 (204.0); 48: 1.1 (222.0); 50: 1.08 (231.0); 56: 1.11 (231.0); 60: 1.086 (248.0); 64: 1.14 (237.0); 65: 1.072 (259.0); 70: 1.07 (267.0); 80: 1.066 (283.0); 90: 1.087 (293.0); 96: 1.097 (294.0); 100: 1.087 (299.0); 110: 1.09 (307.0); 112: 1.102 (304.0); 120: 1.095 (314.0); 128: 1.115 (303.0); 130: 1.024 (335.0); 140: 1.031 (343.0); 144: 1.045 (335.0); 150: 1.032 (343.0); 160: 1.033 (347.0); 176: 1.045 (348.0); 192: 1.049 (353.0); 200: 1.037 (363.0); 208: 1.041 (355.0); 220: 1.048 (366.0); 224: 1.046 (358.0); 240: 1.052 (369.0); 256: 1.099 (359.0); the accuracy check stored with every size reads passed; 4096, 5120, 6144 and 8192 tokens are listed with no kernel and no value (latent MoE layer, model dim 7168, latent dim 3584, 896 routed experts, top-16, intermediate dim 384, shared intermediate dim 768)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later (its version was not recorded), N=1, the speedup over vLLM's tail and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] rows: speedup (µs): 6: 3.66 (17.7); 8: 3.496 (19.0); 10: 3.354 (20.2); 12: 3.223 (21.3); 14: 3.082 (22.7); the accuracy check stored with every size reads passed (the latent MoE's tail between 8 ranks, hidden 7168, latent 3584)

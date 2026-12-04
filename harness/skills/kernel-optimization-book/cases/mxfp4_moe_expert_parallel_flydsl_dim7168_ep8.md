@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's MegaMoEV2 built for 8192 tokens a GPU, as stored with each kernel, one run per kernel", value: "1.093–1.355 at 1–256 tokens a GPU; 1.061–1.192 at 320–512; 0.975, 1.083, 0.998, 1.503 at 1024, 2048, 4096, 8192", gpu: MI355X, workload: "8 GPUs, 48 MXFP4 experts a GPU of 384 in aiter's gate/up-interleaved shuffle, MX-fp8 activations, SwiGLU limit 10, hidden 7168, top-6, inter 3072; 19 token counts a GPU from 1 to 8192", date: "2026-12"}
+  - {metric: "speedup over aiter's MegaMoEV2 built for 8192 tokens a GPU, as stored with each kernel, one run per kernel", value: "1.088–1.33 at 1–256 tokens a GPU; 1.06–1.211 at 320–512; 0.975, 1.083, 0.998, 1.503 at 1024, 2048, 4096, 8192", gpu: MI355X, workload: "8 GPUs, 48 MXFP4 experts a GPU of 384 in aiter's gate/up-interleaved shuffle, MX-fp8 activations, SwiGLU limit 10, hidden 7168, top-6, inter 3072; 19 token counts a GPU from 1 to 8192", date: "2026-12"}
 ---
 
 # Expert-parallel MXFP4 MoE as one call per GPU (8 GPUs, 48 experts each, hidden 7168, top-6, inter 3072)
@@ -59,7 +59,7 @@ stores, fences, atomics with a memory scope) are the same file in the three fold
   With 6 rows a token arriving on a rank on average, the chunked GEMM2 claims are expected at 4096 and 8192 tokens
   and not at 1024 and 2048 (estimated), which does not sort the four sizes. No run separates what the 1.503 comes
   from.
-- **320–512 tokens: 1.192, 1.19, 1.104, 1.061 — the small kernel fades towards its capacity** *(field, E1)*. The
+- **320–512 tokens: 1.211, 1.207, 1.127, 1.06 — the small kernel fades towards its capacity** *(field, E1)*. The
   source keeps fixed slots up to 512 tokens a rank, "past it the main path is faster"; 513–1023 is not stored.
 - **The kernels and the baseline reserve different capacities**: the baseline 8192 tokens a rank at every size,
   `kernel_1/` 256, `kernel_2/` 512. In aiter dbd8bf5 `MegaMoEV2` takes fixed slots only when at most 255 tokens are
@@ -267,12 +267,12 @@ The owner's first 8 threads, one a peer (line 1461); the chunk thresholds (line 
 ## Result
 
 Stored speedups, `MegaMoEV2` built for 8192 tokens a rank over the kernel, per size in E1 *(field, E1)*: `kernel_1/`
-1.093 (2 tokens) to 1.355 (192), 118.0 to 405.0 µs from 1 to 256 tokens (3.4 times the time for 256 times the
-tokens); `kernel_2/` 1.061–1.192, 431.0–590.0 µs (1.46 times from 256 tokens on `kernel_1/` to 512 on `kernel_2/`,
+1.088 (2 tokens) to 1.33 (192), 118.0 to 399.0 µs from 1 to 256 tokens (3.4 times the time for 256 times the
+tokens); `kernel_2/` 1.06–1.211, 426.0–584.0 µs (1.46 times from 256 tokens on `kernel_1/` to 512 on `kernel_2/`,
 two runs); `kernel_3/` 0.975–1.503, 894.0–4350.0 µs (4.9 times from 1024 to 8192). Two sizes under 1, both on
 `kernel_3/`. Not timed: the parts separately; the baseline built for the kernels' capacities; the two kernels at a
 shared size; skewed routing; any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X ×8), FlyDSL 0.3.2 or later, mori 1.2.4 or later and aiter 0.1.21 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the three kernels as of this month, one run per kernel; the ruler's settings, and which rank's time a value is, are not stored with the values] 8 ranks, 48 experts a rank, hidden 7168, top-6, inter 3072, SwiGLU limit 10, baseline aiter's `MegaMoEV2` (`a8w4`) built for 8192 tokens a rank; tokens a rank: speedup (µs); the one-launch kernel built for 256 tokens, 1: 1.222 (118.0); 2: 1.093 (161.0); 4: 1.224 (193.0); 7: 1.166 (237.0); 8: 1.182 (242.0); 16: 1.192 (304.0); 32: 1.18 (322.0); 64: 1.239 (330.0); 128: 1.216 (351.0); 192: 1.355 (382.0); 256: 1.295 (405.0); the same built for 512 tokens, 320: 1.192 (431.0); 384: 1.19 (444.0); 448: 1.104 (501.0); 512: 1.061 (590.0); the persistent kernel, 1024: 0.975 (894.0); 2048: 1.083 (1370.0); 4096: 0.998 (2370.0); 8192: 1.503 (4350.0); the accuracy check stored with every size reads passed (expert-parallel MXFP4 MoE, hidden 7168)
+- E1 [2026-12, gfx950 (MI355X ×8), FlyDSL 0.3.2 or later, mori 1.2.4 or later and aiter 0.1.21 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the three kernels as of this month, one run per kernel; the ruler's settings, and which rank's time a value is, are not stored with the values] 8 ranks, 48 experts a rank, hidden 7168, top-6, inter 3072, SwiGLU limit 10, baseline aiter's `MegaMoEV2` (`a8w4`) built for 8192 tokens a rank; tokens a rank: speedup (µs); the one-launch kernel built for 256 tokens, 1: 1.21 (118.0); 2: 1.088 (160.0); 4: 1.201 (192.0); 7: 1.161 (238.0); 8: 1.144 (243.0); 16: 1.188 (302.0); 32: 1.184 (321.0); 64: 1.235 (327.0); 128: 1.217 (342.0); 192: 1.33 (379.0); 256: 1.269 (399.0); the same built for 512 tokens, 320: 1.211 (426.0); 384: 1.207 (444.0); 448: 1.127 (499.0); 512: 1.06 (584.0); the persistent kernel, 1024: 0.975 (894.0); 2048: 1.083 (1370.0); 4096: 0.998 (2370.0); 8192: 1.503 (4350.0); the accuracy check stored with every size reads passed (expert-parallel MXFP4 MoE, hidden 7168)

@@ -1,5 +1,5 @@
 ---
-title: "Per-step metadata of ratio-4 and ratio-128 compressed KV caches with the ratio-128 page indices, in one plain-Triton launch (SGLang's `init_compression_metadata`): a page table of 4098 pages a row, 8196 int32 index columns — a program per (row, 1024-column block) instead of one per row; stored 6.397–13.945 at 1–768 rows"
+title: "Per-step metadata of ratio-4 and ratio-128 compressed KV caches with the ratio-128 page indices, in one plain-Triton launch (SGLang's `init_compression_metadata`): a page table of 4098 pages a row, 8196 int32 index columns — a program per (row, 1024-column block) instead of one per row; stored 6.517–12.829 at 1–768 rows"
 kind: case
 ops: [attention, cache_metadata]
 dtypes: [int32, int64]
@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, which are the ones stored with the kernel, one run; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over SGLang 0.5.23's `init_compression_metadata` with its page indices, as stored with the kernel, one run", value: "12.683–13.945 at 1–48 rows (4.27–4.43 µs), 11.742–12.854 at 60–204 (4.44–4.96 µs), 9.433–11.43 at 216–384 (5.17–6.32 µs), 6.397–9.231 at 432–768 (6.48–9.84 µs)", gpu: MI355X, workload: "4098 pages a row, 8196 ratio-128 index columns, 42 row counts from 1 to 768, every row writing", date: "2026-12"}
+  - {metric: "speedup over SGLang 0.5.23's `init_compression_metadata` with its page indices, as stored with the kernel, one run", value: "12.036–12.829 at 1–48 rows (4.55–4.67 µs), 11.249–12.191 at 60–204 (4.6–5.08 µs), 9.613–10.769 at 216–384 (5.26–6.29 µs), 6.517–9.517 at 432–768 (6.47–9.85 µs)", gpu: MI355X, workload: "4098 pages a row, 8196 ratio-128 index columns, 42 row counts from 1 to 768, every row writing", date: "2026-12"}
 ---
 
 # Compressed-KV-cache metadata with ratio-128 page indices in one plain-Triton launch
@@ -47,11 +47,12 @@ The kernels this page describes are written whole under `sources/kv_compression_
 
 ## Counter-signals
 
-- **Up to about 200 rows the stored time is the launch.** 1–48 rows store 4.27–4.43 µs and 60–204 rows
-  4.44–4.96 µs *(field, E1)*, where a timer that reads about 4 µs for the shortest kernel puts one launch
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the 11.742–13.945 there is the
-  baseline's time over a floor. The speedup falls as the kernel's own time appears, to 6.397 at 768 rows
-  (9.84 µs), the lowest stored.
+- **Up to about 200 rows the stored time is the launch.** 1–48 rows store 4.55–4.67 µs and 60–204 rows
+  4.6–5.08 µs *(field, E1)*, where the earlier tracer the values were stored on, reading about 4 µs for the
+  shortest kernel, puts one launch ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the
+  11.249–12.829 there is the baseline's time over a floor. The tracer since it signals only the timed kernels no
+  longer holds such sizes at about 4 µs (its floor about 2.2 µs and more by the grid, E9, E10 there). The speedup falls as the kernel's own time appears, to 6.517 at 768 rows
+  (9.85 µs), the lowest stored.
 - **The ninth program of a row writes 4 columns.** 8196 columns in blocks of 1024 are 8 full blocks and 4
   columns; the grid is rows × 9, 6912 programs at 768 rows. A width that is a multiple of the block wastes
   none.
@@ -60,7 +61,7 @@ The kernels this page describes are written whole under `sources/kv_compression_
 - **Offsets are not widened.** `b * MAX_PAGES + cols // PAGE` and `b * width + cols` are formed from the program
   id and constexprs with no cast to 64 bits; rows × width is 6,294,528 at the largest stored size. A port to a
   larger table has to hold that product against 2³¹; the router kernel of
-  `cases/moe_router_sqrtsoftplus_shared_slot_triton` §2 widens its
+  [cases/moe_router_sqrtsoftplus_shared_slot_triton](moe_router_sqrtsoftplus_shared_slot_triton.md) §2 widens its
   row offsets.
 - **int64 inputs were not delivered.** The op allows int32 or int64 lengths, positions and slots; the stored
   sizes pass int32.
@@ -146,13 +147,13 @@ settings not stored *(field, E1)*. A range is over the sizes of its row.
 
 | Rows | Sizes | Programs | Stored speedup | Kernel, µs |
 |---|---|---|---|---|
-| 1–48 | 13 | 9–432 | 12.683–13.945 | 4.27–4.43 |
-| 60–204 | 13 | 540–1836 | 11.742–12.854 | 4.44–4.96 |
-| 216–384 | 8 | 1944–3456 | 9.433–11.43 | 5.17–6.32 |
-| 432–768 | 8 | 3888–6912 | 6.397–9.231 | 6.48–9.84 |
+| 1–48 | 13 | 9–432 | 12.036–12.829 | 4.55–4.67 |
+| 60–204 | 13 | 540–1836 | 11.249–12.191 | 4.6–5.08 |
+| 216–384 | 8 | 1944–3456 | 9.613–10.769 | 5.26–6.29 |
+| 432–768 | 8 | 3888–6912 | 6.517–9.517 | 6.47–9.85 |
 
 No stored size is under 1.05. Not timed: eager calls, another table width, a row count above 768.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] int32 lengths, positions and slots, a page table of 4098 int32 pages a row, 8196 ratio-128 index columns, every row writing, baseline SGLang 0.5.23's `init_compression_metadata` with page indices; rows: speedup (µs): 1: 13.945 (4.31); 2: 13.444 (4.27); 3: 13.5 (4.37); 4: 13.443 (4.36); 5: 13.641 (4.33); 6: 13.515 (4.33); 12: 13.382 (4.37); 18: 12.931 (4.38); 24: 12.872 (4.38); 30: 12.835 (4.4); 36: 12.786 (4.41); 42: 12.753 (4.42); 48: 12.683 (4.43); 60: 12.538 (4.49); 72: 12.662 (4.44); 84: 12.444 (4.52); 96: 12.441 (4.54); 108: 12.266 (4.6); 120: 12.146 (4.63); 132: 12.854 (4.68); 144: 12.783 (4.72); 156: 11.995 (4.76); 168: 12.058 (4.8); 180: 11.742 (4.86); 192: 12.001 (4.93); 204: 11.934 (4.96); 216: 11.43 (5.17); 240: 10.324 (5.58); 264: 10.032 (5.81); 288: 9.88 (5.96); 312: 9.594 (6.16); 336: 9.685 (6.17); 360: 9.602 (6.19); 384: 9.433 (6.32); 432: 9.231 (6.48); 480: 8.616 (6.98); 528: 8.393 (7.36); 576: 7.883 (7.89); 624: 7.415 (8.38); 672: 7.114 (8.72); 720: 6.732 (9.29); 768: 6.397 (9.84); the accuracy check stored as passed at all 42
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] int32 lengths, positions and slots, a page table of 4098 int32 pages a row, 8196 ratio-128 index columns, every row writing, baseline SGLang 0.5.23's `init_compression_metadata` with page indices; rows: speedup (µs): 1: 12.514 (4.58); 2: 12.648 (4.61); 3: 12.754 (4.57); 4: 12.728 (4.59); 5: 12.829 (4.55); 6: 12.705 (4.58); 12: 12.566 (4.6); 18: 12.192 (4.62); 24: 12.166 (4.62); 30: 12.135 (4.62); 36: 12.083 (4.63); 42: 12.036 (4.67); 48: 12.07 (4.64); 60: 11.88 (4.7); 72: 12.191 (4.6); 84: 12.046 (4.68); 96: 12.035 (4.69); 108: 11.888 (4.75); 120: 11.871 (4.75); 132: 11.705 (4.83); 144: 11.733 (4.84); 156: 11.61 (4.89); 168: 11.502 (4.94); 180: 11.312 (5.01); 192: 11.249 (5.06); 204: 11.254 (5.08); 216: 10.769 (5.26); 240: 9.821 (5.82); 264: 9.969 (5.91); 288: 9.654 (6.12); 312: 9.838 (6.2); 336: 9.613 (6.29); 360: 9.637 (6.29); 384: 9.628 (6.27); 432: 9.517 (6.47); 480: 8.896 (6.99); 528: 8.462 (7.31); 576: 8.055 (7.83); 624: 7.529 (8.35); 672: 7.345 (8.83); 720: 6.772 (9.27); 768: 6.517 (9.85); the accuracy check stored as passed at all 42

@@ -239,9 +239,11 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
 ## 7. The small kernels around the GEMMs
 
 - **Price sorting and quantization kernels by launching them again** (`grouped_measurement.md` §6) on the flushed
-  per-kernel graph timer: one more sort kernel cost 4.1–4.2 µs at 8–128 tokens, about a near-empty node, and 6.0–6.9
-  µs at 1024–4096 where it does work; 19.5% of the call at 8 tokens, 2.3–4.0% from 128 up *(field, E61)*. Removing a
-  kernel saves at least the ~4 µs node; trimming work inside one near the floor saves at most its time above it
+  per-kernel graph timer: one more sort kernel cost 4.1–4.2 µs at 8–128 tokens on its earlier version, about a
+  near-empty node, and 6.0–6.9 µs at 1024–4096 where it does work; 19.5% of the call at 8 tokens, 2.3–4.0% from 128
+  up *(field, E61)*. Removing a kernel saves at least its node, about 4 µs there; since the timer signals only the
+  timed kernels it reads a one-workgroup empty kernel at about 2.2 µs, more with the grid
+  (`../pitfalls/profiled_timer_floor.md` E9). Trimming work inside one near the floor saves at most its time above it
   (`few_tokens.md` §1–§2, `../gemm/small_m.md` §1). FlyDSL v0.3.2's mid-size sort runs two kernels
   (`moe_sorting_kernel.py:12-14`).
 - **A prologue launch is a few percent of a call, most at few tokens** (5.6% at 16 tokens, 2.4–3.4% at 88–512)
@@ -299,7 +301,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
   launch on the same stream: folded by last arrival or on a second stream it lost *(field, E40)*.
 - §7: merging two sorting phases into one kernel gained 1.08% *(field, E15)*; one wave per expert instead of one
   workgroup took a sort kernel from 7.3–7.8 to 6.5 µs *(field, E20)*; deleting phases took another to 5.32 µs against
-  a 4.4 µs floor *(field, E32)*.
+  a 4.4 µs floor, its loads, quant and zeroing alone, on the earlier timer whose own floor was about 4 µs
+  *(field, E32)*.
 
 ## Evidence
 

@@ -1068,7 +1068,7 @@ def dead_citations(paths: Iterable[Path]) -> list[Issue]:
     """An evidence line of another page cited by its number (`card.md` E12; `card.md` §2, its E12; E12 there) has
     to be a line that page has: renumbering a page's evidence leaves the citations of it pointing at nothing, or at
     another measurement. The page meant is the one the citation follows, else the last one named before it in its
-    paragraph; a citation that names no page of the book is not checked."""
+    paragraph; a citation that names no page of the book is not checked, nor one in fenced code or a comment."""
     pages = {path.resolve(): read_page(path) for path in paths}
     lines = {
         path: frozenset(re.findall(r"^- (E\d+) \[", page.text, re.MULTILINE)) for path, page in pages.items()
@@ -1082,12 +1082,13 @@ def dead_citations(paths: Iterable[Path]) -> list[Issue]:
 
     issues: dict[tuple[str, int], Issue] = {}  # one per citation, whichever forms of it match
     for page in pages.values():
+        prose = _prose(page.body)  # offsets stay those of the body
         for pattern in CITED_RES:
-            for match in pattern.finditer(page.body):
+            for match in pattern.finditer(prose):
                 if "page" in pattern.groupindex:
                     target = named(page, match.group("page"))
                 else:
-                    paragraph = page.body[max(page.body.rfind("\n\n", 0, match.start()), 0) : match.start()]
+                    paragraph = prose[max(prose.rfind("\n\n", 0, match.start()), 0) : match.start()]
                     found = (named(page, name) for name in reversed(re.findall(CITED_PAGE, paragraph)))
                     target = next((path for path in found if path), None)
                 missing = [
@@ -1242,7 +1243,11 @@ def lint_page(page: Page) -> list[Issue]:
     else:
         issues.append(Issue("error", page.rel, 1, f"unknown kind `{kind}`; see CONTRIBUTING.md"))
     lines = page.body.count("\n")  # the text: `sources` grows with the case pages that cite a page
-    if lines > CARD_MAX_LINES and kind != "upstream":
+    if kind == "case" and lines > CASE_MAX_LINES:
+        issues.append(
+            Issue("error", page.rel, 1, f"{lines} lines of text; a case page keeps ≤ {CASE_MAX_LINES}")
+        )
+    elif lines > CARD_MAX_LINES and kind != "upstream":
         issues.append(Issue("warn", page.rel, 1, f"{lines} lines of text; split it (> {CARD_MAX_LINES})"))
     return issues
 
@@ -1379,6 +1384,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(stale(paths, args.stale)))
         return 0
     issues = lint_paths(paths) + duplicate_levers(knowledge_pages())
+    if not args.paths:
+        issues += unrouted_cases(paths) + dead_citations(paths)
     if not args.paths and CHECK_HOST_REPOSITORY:
         issues += lint_other_files()
     errors = [i for i in issues if i.level == "error"]

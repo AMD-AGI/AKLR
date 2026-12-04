@@ -30,12 +30,15 @@ sources:
   - cases/bf16_ring_refill_barrier.md
   - cases/bmm_bf16_one_launch.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # The GEMM main loop
@@ -51,8 +54,9 @@ sources:
 **What bounds a large-M bf16 GEMM (N 3072, K 1024):** the fastest kernel measured took 6.85 / 13.8 / 79.6 µs at m 512 /
 2048 / 16384 against 3.57 / 9.20 / 61.0 µs for the call's MFMAs alone on register operands, and 5.05 / 10.5 / 62.9 µs
 with its A/B loads dropped *(field, E49)*: the time above the MFMAs is in hiding the operand loads. A register-only loop
-with no LDS stage was slower at m 512–2048 and faster at m 16384 *(field, E49)*. A second kernel in the call has to save
-more than about 3.6 µs (`../pitfalls/profiled_timer_floor.md`) *(field, E49)*.
+with no LDS stage was slower at m 512–2048 and faster at m 16384 *(field, E49)*. A second kernel in the call had to save
+more than about 3.6 µs on the earlier tracer *(field, E49)*; on the ruler's timer since it signals only the timed
+kernels, about 2.2 µs or more with the grid (estimated; `../pitfalls/profiled_timer_floor.md` E9).
 
 Time the kernel against K before choosing what to change: a large K-independent part (2.46–4.28 µs here) points at
 the launch, first fills and store, a slow K step at the loop *(field, E50)*. On that kernel, no K-start rotation

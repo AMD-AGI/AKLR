@@ -18,12 +18,15 @@ sources:
   - cases/a8w8_small_n_large_k.md
   - cases/bf16_small_m_column_strip.md
   - cases/dsa_sparse_mla_8_heads.md
+  - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_paged_mqa_logits.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/k3_bf16_splitk_narrow_n.md
+  - cases/kda_chunked_flydsl.md
   - cases/mhc_fused_post_pre.md
   - cases/mla_cprr_split_kv.md
   - cases/mla_sparse_fp8_kv_pool.md
+  - cases/topk_page_slots_radix_select.md
 ---
 
 # Per-shape autotune and the launch path

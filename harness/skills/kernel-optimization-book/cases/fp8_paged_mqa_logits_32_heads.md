@@ -10,7 +10,7 @@ flydsl: 0.4.0
 hip: 7.15
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's deepgemm_fp8_paged_mqa_logits, as stored with the FlyDSL kernel, one run", value: "1.501 at batch 24, 2.213–3.286 at 36–60, 3.351–4.532 at 72–108, 3.972–4.637 at 120–192; kernel time 96.9–263.0 µs", gpu: MI355X, workload: "32 heads, page 64, preshuffled fp8 keys, one query token per request, full contexts, 4845-page block tables drawn uniformly over a 50,264-page pool; batch 24, 36, 42, 48 and 60–192 in steps of 12", date: "2026-12"}
+  - {metric: "speedup over aiter's deepgemm_fp8_paged_mqa_logits, as stored with the FlyDSL kernel, one run", value: "1.499 at batch 24, 2.198–3.308 at 36–60, 3.359–4.662 at 72–108, 4.14–4.82 at 120–192; kernel time 97.3–251.0 µs", gpu: MI355X, workload: "32 heads, page 64, preshuffled fp8 keys, one query token per request, full contexts, 4845-page block tables drawn uniformly over a 50,264-page pool; batch 24, 36, 42, 48 and 60–192 in steps of 12", date: "2026-12"}
   - {metric: "the same ratio, as stored with the HIP kernel, one run", value: "0.949, 0.948, 1.214, 1.165, 1.233, 0.962 at batch 2, 4, 5, 6, 7, 8; 1.295, 1.183, 1.079, 1.108 at 12, 16, 18, 30; kernel time 19.0–181.0 µs", gpu: MI355X, workload: "the same operands, batch 2, 4, 5, 6, 7, 8, 12, 16, 18, 30", date: "2026-12"}
 ---
 
@@ -75,9 +75,9 @@ Stored values, one run per kernel, the ruler's settings not stored *(field, E1)*
 |---|---|---|---|---|
 | HIP `kernel_2/` | 2, 4, 5, 7, 8, 16 | 1; 510–512 blocks of 8 waves, one row a block | 0.949, 0.948, 1.214, 1.233, 0.962, 1.183 | 19.0, 32.4, 38.0, 50.3, 55.7, 100.0 |
 | | 6, 12, 18, 30 | 1; 510–512 blocks, six rows a block | 1.165, 1.295, 1.079, 1.108 | 46.8, 77.1, 116.0, 181.0 |
-| FlyDSL `kernel_1.py` | 24, 36, 42, 48, 60 | 2; a 4-wave sort workgroup a request, then 128 bands × 2 request groups = 256 workgroups of 16 waves | 1.501, 2.213, 2.456, 2.829, 3.286 | 96.9, 108.0, 112.0, 114.0, 120.0 |
-| | 72, 84, 96, 108, 120 | 2; sort, then 64 bands × 4 groups = 256 | 3.351, 3.67, 4.033, 4.532, 4.367 | 134.0, 139.0, 148.0, 155.0, 165.0 |
-| | 132–192 in steps of 12 | 2; sort, then 128 bands × 6 groups = 768 | 4.215, 4.077, 3.972, 4.151, 4.637, 4.493 | 207.0, 217.0, 228.0, 239.0, 251.0, 263.0 |
+| FlyDSL `kernel_1.py` | 24, 36, 42, 48, 60 | 2; a 4-wave sort workgroup a request, then 128 bands × 2 request groups = 256 workgroups of 16 waves | 1.499, 2.198, 2.463, 2.816, 3.308 | 97.3, 108.0, 112.0, 114.0, 119.0 |
+| | 72, 84, 96, 108, 120 | 2; sort, then 64 bands × 4 groups = 256 | 3.359, 3.713, 4.117, 4.662, 4.513 | 133.0, 138.0, 144.0, 151.0, 159.0 |
+| | 132–192 in steps of 12 | 2; sort, then 128 bands × 6 groups = 768 | 4.358, 4.241, 4.14, 4.289, 4.82, 4.693 | 201.0, 209.0, 219.0, 230.0, 242.0, 251.0 |
 
 **FlyDSL, tabled batches** (§ Code 1, 3). *Launch 1*, a 4-wave workgroup a request: each thread loads its 19 table
 entries, counts their bands (393 or 786 pages a band here) in an LDS histogram, a Hillis–Steele scan gives band bounds,
@@ -195,10 +195,10 @@ The grid at line 288; the chunk loop at line 220: `pages` holds row r's page at 
 
 Every stored value is in § Mechanism's table *(field, E1)*.
 
-- **FlyDSL** rises with the batch to 4.532 at 108 and reads 3.972–4.637 from 120. Within a table row 12 more requests
-  add 5–12 µs; the time steps where the grid changes, 120.0 → 134.0 µs from batch 60 to 72 (128 × 2 to 64 × 4) and
-  165.0 → 207.0 from 120 to 132 (256 to 768 workgroups).
-- **Between the two**: FlyDSL 96.9 µs at batch 24, HIP 116.0 at 18 and 181.0 at 30, separate runs. The 64-head page's
+- **FlyDSL** rises with the batch to 4.662 at 108 and reads 4.14–4.82 from 120. Within a table row 12 more requests
+  add 5–12 µs; the time steps where the grid changes, 119.0 → 133.0 µs from batch 60 to 72 (128 × 2 to 64 × 4) and
+  159.0 → 201.0 from 120 to 132 (256 to 768 workgroups).
+- **Between the two**: FlyDSL 97.3 µs at batch 24, HIP 116.0 at 18 and 181.0 at 30, separate runs. The 64-head page's
   floor read 57.1 µs at batch 12 and 102.6 at 48 on another ruler (`fp8_paged_mqa_logits.md`, its E10), where HIP
   stores 77.1 and FlyDSL 114.0: no ratio is given.
 - **Not timed**: the FlyDSL slice walk, the HIP short path, another pool, table width, context length or layout, and
@@ -206,4 +206,4 @@ Every stored value is in § Mechanism's table *(field, E1)*.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.0 or later and HIP 7.15 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] 32 heads, page 64, preshuffled keys, one query token per request, full contexts, 4845-page tables drawn uniformly over a 50,264-page pool, baseline aiter's `deepgemm_fp8_paged_mqa_logits`; batch: speedup (µs). FlyDSL: 24: 1.501 (96.9); 36: 2.213 (108.0); 42: 2.456 (112.0); 48: 2.829 (114.0); 60: 3.286 (120.0); 72: 3.351 (134.0); 84: 3.67 (139.0); 96: 4.033 (148.0); 108: 4.532 (155.0); 120: 4.367 (165.0); 132: 4.215 (207.0); 144: 4.077 (217.0); 156: 3.972 (228.0); 168: 4.151 (239.0); 180: 4.637 (251.0); 192: 4.493 (263.0). HIP: 2: 0.949 (19.0); 4: 0.948 (32.4); 5: 1.214 (38.0); 6: 1.165 (46.8); 7: 1.233 (50.3); 8: 0.962 (55.7); 12: 1.295 (77.1); 16: 1.183 (100.0); 18: 1.079 (116.0); 30: 1.108 (181.0); three of the 26 sizes are below 1.05, all three below 1 (HIP at batch 2, 4 and 8); the accuracy check stored with every size reads passed (fp8 paged MQA logits, 32 heads)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.0 or later and HIP 7.15 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] 32 heads, page 64, preshuffled keys, one query token per request, full contexts, 4845-page tables drawn uniformly over a 50,264-page pool, baseline aiter's `deepgemm_fp8_paged_mqa_logits`; batch: speedup (µs). FlyDSL: 24: 1.499 (97.3); 36: 2.198 (108.0); 42: 2.463 (112.0); 48: 2.816 (114.0); 60: 3.308 (119.0); 72: 3.359 (133.0); 84: 3.713 (138.0); 96: 4.117 (144.0); 108: 4.662 (151.0); 120: 4.513 (159.0); 132: 4.358 (201.0); 144: 4.241 (209.0); 156: 4.14 (219.0); 168: 4.289 (230.0); 180: 4.82 (242.0); 192: 4.693 (251.0). HIP: 2: 0.949 (19.0); 4: 0.948 (32.4); 5: 1.214 (38.0); 6: 1.165 (46.8); 7: 1.233 (50.3); 8: 0.962 (55.7); 12: 1.295 (77.1); 16: 1.183 (100.0); 18: 1.079 (116.0); 30: 1.108 (181.0); three of the 26 sizes are below 1.05, all three below 1 (HIP at batch 2, 4 and 8); the accuracy check stored with every size reads passed (fp8 paged MQA logits, 32 heads)

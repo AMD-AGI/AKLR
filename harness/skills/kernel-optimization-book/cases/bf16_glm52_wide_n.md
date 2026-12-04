@@ -11,7 +11,7 @@ basis: measured N=1
 measured:
   - {metric: "speedup over aiter's tuned bf16 GEMM, per size", value: "0.250–1.465; 2 of 13 sizes ≥ 1.03 (m 1, 2)", gpu: MI355X, workload: "N 3072 × K 6144, FlyDSL, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-25"}
   - {metric: "speedup over aiter's tuned bf16 GEMM, per size", value: "0.418–1.208; 2 of 13 sizes ≥ 1.03 (m 1, 2)", gpu: MI355X, workload: "N 6144 × K 3072, FlyDSL, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
-  - {metric: "speedup over the baseline, as stored with the kernel, one run", value: "1.014–1.243; 10 of 16 sizes at or above 1.05 (not m 36, 42, 66, 72, 78, 84); kernel time 9.45–16.6 µs", gpu: MI355X, workload: "N 6144 × K 4096, FlyDSL, the column-strip text (`kernel_4.py`), m 6–96 in steps of 6 (16 sizes)", date: "2026-12"}
+  - {metric: "speedup over the baseline, as stored with the kernel, one run", value: "0.993–1.267; 10 of 16 sizes at or above 1.05 (not m 36, 42, 48, 66, 72, 78); kernel time 9.06–16.7 µs", gpu: MI355X, workload: "N 6144 × K 4096, FlyDSL, the column-strip text (`kernel_4.py`), m 6–96 in steps of 6 (16 sizes)", date: "2026-12"}
 ---
 
 # bf16 GEMM at wide N: a wave per output column at M ≤ 2
@@ -31,7 +31,7 @@ FlyDSL kernel is not carried) and N 6144 × K 2048 (output projection) also have
 | `kernel_2.py` | FlyDSL, N 6144 × K 2048, m 1–4096 (13 sizes). At m 1 and 2: one wave per output column, 1536 workgroups, a 6-step xor-shuffle reduction. At m ≥ 4: the pack launch on every call, then MFMA tiles |
 | `kernel_3.py` | FlyDSL, N 6144 × K 3072, m 1–4096 (13 sizes). At m 1 and 2: one wave per output column, 4 waves a workgroup at m 1 and 8 at m 2, both rows' loads issued together at m 2. At m ≥ 4: the pack launch on every call, then MFMA tiles |
 | `kernel_4.py` | FlyDSL, N 6144 × K 4096, m 6–96 in steps of 6 (16 sizes). No pack: one launch of 256 workgroups of four waves, each streaming a strip of 24 columns of `b` through an LDS ring into MFMA tiles (from m 33 a strip of 48 columns, two workgroups taking its two row halves), the waves splitting every K tile and folded in wave order. `kernel_1.py` of [bf16_small_m_column_strip](bf16_small_m_column_strip.md) with three lines changed (§ Mechanism) |
-| `kernel_5.py` | FlyDSL, N 6144 × K 4096, m 256, 512 and 1024 (3 sizes, stored 1.081, 1.173, 1.167 *(field, E10)*; any other m runs the library). No pack: 128-row tiles on four-stage LDS rings fed by DMA, 96 columns on 4 waves at m 256 and 192 columns on 8 waves above, 256 workgroups, B `sc0 nt`. At m 256 and 512 K is split in two halves across workgroups: each publishes a 24-bit-packed partial and swaps a launch tag into its tile's word, and the half that arrives second folds; no workgroup waits |
+| `kernel_5.py` | FlyDSL, N 6144 × K 4096, m 256, 512 and 1024 (3 sizes, stored 1.144, 1.21, 1.189 *(field, E10)*; any other m runs the library). No pack: 128-row tiles on four-stage LDS rings fed by DMA, 96 columns on 4 waves at m 256 and 192 columns on 8 waves above, 256 workgroups, B `sc0 nt`. At m 256 and 512 K is split in two halves across workgroups: each publishes a 24-bit-packed partial and swaps a launch tag into its tile's word, and the half that arrives second folds; no workgroup waits |
 
 ## Applies when
 
@@ -59,25 +59,25 @@ FlyDSL kernel is not carried) and N 6144 × K 2048 (output projection) also have
   m 2–64 at 1.078–1.285 *(field, E6)*. At N 6144 × K 2048 m = 2 the FlyDSL path reads 1.075 *(field, E3)* against
   Triton's 1.139 *(field, E6)*, about 0.94× (estimated).
 - **Compilation and scratch allocation run inside the first call at each m** (launches kept in a module-level dict).
-- **`kernel_4.py` (N 6144 × K 4096) stores under 1.05 at m 36, 42 and 66–84, none under 1.0** *(field, E9)*: 1.038
-  (12.9 µs) and 1.022 (13.1) at m 36 and 42; 1.014 (15.4), 1.019 (15.6), 1.019 (15.9), 1.048 (16.1) at m 66–84; one run each.
+- **`kernel_4.py` (N 6144 × K 4096) stores under 1.05 at m 36–48 and 66–78, under 1.0 at m 36** *(field, E9)*: 0.993
+  (12.7 µs), 1.008 (13.0) and 1.024 (13.1) at m 36, 42 and 48; 1.0 (15.3), 1.011 (15.6), 1.006 (15.9) at m 66–78; one run each.
   - **What runs** (read from the source): one launch of 256 workgroups, K split only over a workgroup's four waves. m 36–60: K tiles of 256,
-    4-slot ring, 128 strips of 48 columns, two workgroups a strip on 32-row tiles (18 and 21 live rows at m 36, 42).
-    m 66–96: K tiles of 128, 5 slots, 48-row tiles (33–42 live at m 66–84).
-  - **The stored time steps with the table row** (`delivered_kernel_under_bar` § Likely causes, cause
-    2): 11.1 µs at m 30 (one 32-row tile), 12.9–13.8 at m 36–60, 15.4–16.6 at m 66–96. The baseline (estimated,
-    speedup × time) moves less at m 36 and 66 (+0.2, +1.0 µs against the kernel's +1.8, +1.6) and more at m 54 and 90
-    (+3.0, +1.2), which is why m 54 stores 1.243 and m 90, 96 1.093–1.095.
-  - **What to try** (none timed on this kernel): read which tuned row the baseline runs at m 36, 42, 66–84 (its lookup
+    4-slot ring, 128 strips of 48 columns, two workgroups a strip on 32-row tiles (18, 21 and 24 live rows at m 36, 42, 48).
+    m 66–96: K tiles of 128, 5 slots, 48-row tiles (33–39 live at m 66–78).
+  - **The stored time steps with the table row** (`../patterns/delivered_kernel_under_bar.md` § Likely causes, cause
+    2): 11.1 µs at m 30 (one 32-row tile), 12.7–13.5 at m 36–60, 15.3–16.7 at m 66–96. The baseline (estimated,
+    speedup × time) moves less at m 36 and 66 (−0.5, +0.9 µs against the kernel's +1.6, +1.8) and more at m 54 and 84
+    (+3.5, +1.1), which is why m 54 stores 1.261 and m 84–96 1.066–1.091.
+  - **What to try** (none timed on this kernel): read which tuned row the baseline runs at m 36–48, 66–78 (its lookup
     tries m, the next multiple of 16, then the next power of two; aiter 0.1.30 ships rows at m 84 and 96, 16.90 and
-    17.84 µs at m 84, `../gemm/small_m.md` §7, its E168); 1.038 and 1.022 beside 1.053 at m 48 is one run. At m 36–48
+    17.84 µs at m 84, `../gemm/small_m.md` §7, its E168); 1.024 at m 48 and 1.066 at m 84, near the bar, are one run each. At m 36–48
     drop the row split: the asserts hold with K tiles of 128 and up to 8 slots, `b` fetched by one workgroup (not
     built; on a band kernel at N 7168 × K 768 the split lost 5.0% and 6.2% at m 48 and 64, `../gemm/small_m.md` §3).
-    At m 66–84 split K across workgroups with a fold (`../gemm/INDEX.md` § By M, m 32–256): at N 7168 × K 4224 96-column
+    At m 66–78 split K across workgroups with a fold (`../gemm/INDEX.md` § By M, m 32–256): at N 7168 × K 4224 96-column
     tiles split 3 ways gained a recorded 5.8–10.4% at m 60–96 ([k3_bf16_band_stream](k3_bf16_band_stream.md) § Mechanism, its
-    E11; its fold's flaw in its § Counter-signals) and stored 1.103 (15.9 µs) at m 80; at N 6144 × K 6144 a 4-way
-    split with a fold launch beat the strip from m 64 (`../gemm/small_m.md` §5) and stored 0.933 (19.6 µs) at m 64.
-    The shape's m 1–128 delivery is this builder, 1.191 (13.3 µs) at m 64 *(field, E9)*.
+    E11; its fold's flaw in its § Counter-signals) and stored 1.088 (16.1 µs) at m 80; at N 6144 × K 6144 a 4-way
+    split with a fold launch beat the strip from m 64 (`../gemm/small_m.md` §5) and stored 0.914 (19.8 µs) at m 64.
+    The shape's m 1–128 delivery is this builder, 1.194 (13.6 µs) at m 64 *(field, E9)*.
 
 ## Mechanism
 
@@ -168,8 +168,8 @@ A lower bound of the CUDA-graph time ratio aiter / kernel; bold: the fastest ker
 | FlyDSL N 6144 × K 3072 *(field, E4)* | **1.208** | **1.119** | 0.420 | 0.418 | 0.435 | 0.421 | 0.424 | 0.491 | 0.532 | 0.564 | 0.711 | 0.696 | 0.701 | 2 of 13 |
 
 "–": not built for that size. Stored with the kernels, one later run each, ruler not stored *(field, E8)*:
-`kernel_1.py` 0.197–1.4 (m 4–4096 under 1.05), `kernel_2.py` 0.314–1.167 (m 1–2048 under 1.05), `kernel_3.py`
-0.364–1.07 (m 2–4096 under 1.05). `kernel_4.py`: 1.014–1.243 at its 16 sizes *(field, E9)*.
+`kernel_1.py` 0.202–1.356 (m 4–4096 under 1.05), `kernel_2.py` 0.324–1.156 (m 1–2048 under 1.05), `kernel_3.py`
+0.364–1.073 (m 2–4096 under 1.05). `kernel_4.py`: 0.993–1.267 at its 16 sizes *(field, E9)*.
 
 ## Evidence
 
@@ -180,6 +180,6 @@ A lower bound of the CUDA-graph time ratio aiter / kernel; bold: the fastest ker
 - E5 [2026-10, gfx950, Triton, N=1, the ruler of E1] speedup over aiter per size 1.077–1.195 at m 2, 4, 8, 64, the fastest kernel at each (N 2624 × K 6144, Triton)
 - E6 [2026-10, gfx950, Triton, N=1, the ruler of E1] speedup over aiter per size 1.078–1.285 at m 2–64, the fastest kernel at each (N 6144 × K 2048, Triton)
 - E7 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=6, per-kernel times of CUDA-graph replays summed per call, median per arm per round] the call as built (pack, then GEMM) / the same GEMM on a copy packed beforehand / the pack launch alone / aiter, µs: N 6144 × K 3072 m 16 23.51 / 9.99 / 15.03 / 10.33, m 256 41.74 / 24.92 / 14.64 / 21.68, m 4096 160.79 / 145.90 / 15.51 / 113.87; N 2624 × K 6144 m 1024 59.79 / 46.75 / 13.22 / 59.35, m 16 23.08 / 10.44 / 13.04 / 9.66
-- E8 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of `kernel_1.py`–`kernel_3.py` as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 1: 1.4 (7.87); 2: 1.277 (8.7); 4: 0.197 (47.1); 8: 0.24 (48.0); 16: 0.252 (49.0); 32: 0.289 (52.5); 64: 0.303 (57.3); 128: 0.315 (60.5); 256: 0.372 (66.7); 512: 0.427 (81.4); 1024: 0.608 (86.9); 2048: 0.632 (124.0); 4096: 0.729 (150.0); `kernel_2.py`, m: speedup (µs): 1: 0.934 (5.86); 2: 0.845 (6.54); 4: 0.318 (17.9); 8: 0.317 (18.3); 16: 0.314 (18.7); 32: 0.329 (20.7); 64: 0.374 (24.9); 128: 0.469 (25.3); 256: 0.548 (26.8); 512: 0.617 (33.5); 1024: 0.806 (41.4); 2048: 0.728 (61.6); 4096: 1.167 (95.8); `kernel_3.py`, m: speedup (µs): 1: 1.07 (7.5); 2: 0.976 (8.27); 4: 0.371 (22.2); 8: 0.364 (23.1); 16: 0.392 (23.3); 32: 0.375 (27.8); 64: 0.421 (30.7); 128: 0.479 (34.1); 256: 0.483 (41.3); 512: 0.528 (55.3); 1024: 0.762 (60.8); 2048: 0.721 (88.1); 4096: 1.004 (160.0); the accuracy check stored with every size reads passed
-- E9 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later and Triton 3.8 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with `kernel_4.py` and with four other delivered kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_4.py`, m: speedup (µs): 6: 1.165 (9.46); 12: 1.208 (9.45); 18: 1.174 (9.98); 24: 1.174 (10.5); 30: 1.191 (11.1); 36: 1.038 (12.9); 42: 1.022 (13.1); 48: 1.053 (13.2); 54: 1.243 (13.6); 60: 1.062 (13.8); 66: 1.014 (15.4); 72: 1.019 (15.6); 78: 1.019 (15.9); 84: 1.048 (16.1); 90: 1.093 (16.5); 96: 1.095 (16.6); at m 64, the same builder as delivered for m 1–128 of N 6144 × K 4096: 1.191 (13.3); the N 6144 × K 6144 strip kernel, K split four ways across workgroups with a fold launch: 0.933 (19.6); the Triton N 6144 × K 2048 kernel: 1.081 (8.7); at m 80, the N 7168 × K 4224 kernel, 96×96 tiles with K split three ways: 1.103 (15.9); the accuracy check stored with every size reads passed
-- E10 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with `kernel_5.py` as of this month, one run; the ruler's settings are not stored with the values] `kernel_5.py`, m: speedup (µs): 256: 1.081 (23.1); 512: 1.173 (31.1); 1024: 1.167 (48.1)
+- E8 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of `kernel_1.py`–`kernel_3.py` as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 1: 1.356 (8.04); 2: 1.239 (8.88); 4: 0.202 (46.6); 8: 0.24 (47.7); 16: 0.255 (48.2); 32: 0.29 (51.4); 64: 0.304 (57.5); 128: 0.318 (59.9); 256: 0.373 (66.5); 512: 0.429 (80.9); 1024: 0.601 (86.5); 2048: 0.628 (124.0); 4096: 0.723 (150.0); `kernel_2.py`, m: speedup (µs): 1: 0.937 (5.93); 2: 0.842 (6.64); 4: 0.327 (17.1); 8: 0.324 (18.1); 16: 0.328 (18.5); 32: 0.339 (20.5); 64: 0.367 (25.7); 128: 0.461 (25.5); 256: 0.544 (27.2); 512: 0.615 (33.4); 1024: 0.815 (40.6); 2048: 0.73 (61.1); 4096: 1.156 (95.2); `kernel_3.py`, m: speedup (µs): 1: 1.073 (7.54); 2: 0.986 (8.27); 4: 0.372 (22.2); 8: 0.364 (23.2); 16: 0.39 (23.6); 32: 0.375 (27.7); 64: 0.42 (31.0); 128: 0.492 (33.2); 256: 0.482 (41.3); 512: 0.53 (55.2); 1024: 0.762 (60.6); 2048: 0.733 (86.8); 4096: 1.007 (159.0); the accuracy check stored with every size reads passed
+- E9 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later and Triton 3.8 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with `kernel_4.py` and with four other delivered kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_4.py`, m: speedup (µs): 6: 1.203 (9.06); 12: 1.267 (9.27); 18: 1.186 (9.86); 24: 1.183 (10.4); 30: 1.182 (11.1); 36: 0.993 (12.7); 42: 1.008 (13.0); 48: 1.024 (13.1); 54: 1.261 (13.4); 60: 1.065 (13.5); 66: 1.0 (15.3); 72: 1.011 (15.6); 78: 1.006 (15.9); 84: 1.066 (16.0); 90: 1.091 (16.5); 96: 1.085 (16.7); at m 64, the same builder as delivered for m 1–128 of N 6144 × K 4096: 1.194 (13.6); the N 6144 × K 6144 strip kernel, K split four ways across workgroups with a fold launch: 0.914 (19.8); the Triton N 6144 × K 2048 kernel: 1.081 (8.7); at m 80, the N 7168 × K 4224 kernel, 96×96 tiles with K split three ways: 1.088 (16.1); the accuracy check stored with every size reads passed
+- E10 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with `kernel_5.py` as of this month, one run; the ruler's settings are not stored with the values] `kernel_5.py`, m: speedup (µs): 256: 1.144 (22.0); 512: 1.21 (30.3); 1024: 1.189 (46.1)

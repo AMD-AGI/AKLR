@@ -10,7 +10,7 @@ flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
   - {metric: "speedup over aiter's fused MoE with SwiGLU on bf16 activations, as stored with the kernel, one run", value: "5.306, 5.041, 3.59, 3.275, 2.584, 2.358, 1.778 at 1, 2, 4, 5, 8, 9, 16 tokens (two launches); 1.232, 1.243, 1.225, 1.173, 1.124 at 17, 24, 32, 64, 128 (four launches)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, gate and up rows separated, SwiGLU limit 7.0, hidden 6144, 128 experts, top-4, inter 384; 12 token counts from 1 to 128", date: "2026-12"}
-  - {metric: "speedup over aiter's fused MoE with SwiGLU on bf16 activations, as stored with the kernel, one run", value: "2.255, 1.741, 1.522, 1.35, 1.208, 1.27, 1.059 at 1, 2, 4, 5, 8, 9, 16 tokens (two launches); 0.908–0.997 at the 32 sizes from 24 to 248 (four launches), all 32 under 1.0, the lowest 0.908 at 240, the highest 0.997 at 32", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, gate and up rows separated, SwiGLU limit 7.0, hidden 6144, 128 experts, top-4, inter 768; 39 token counts from 1 to 248", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE with SwiGLU on bf16 activations, as stored with the kernel, one run", value: "2.244, 1.728, 1.508, 1.316, 1.19, 1.251, 1.038 at 1, 2, 4, 5, 8, 9, 16 tokens (two launches); 0.899–0.994 at the 32 sizes from 24 to 248 (four launches), all 32 under 1.0, the lowest 0.899 at 240, the highest 0.994 at 32", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, gate and up rows separated, SwiGLU limit 7.0, hidden 6144, 128 experts, top-4, inter 768; 39 token counts from 1 to 248", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE with gpt-oss's clamped SwiGLU on bf16 activations (hidden 6144, 128 experts, top-4)
@@ -45,11 +45,11 @@ it computes.
 
 ## Counter-signals
 
-- **Inter 768 from 24 to 248 tokens: under the baseline at all 32 sizes, 0.908–0.997, on the four-launch plan.** 0.923
-  at 24, the highest 0.997 at 32, 0.908–0.938 from 176 up *(field, E2)*; the two-launch plan stored 1.059–2.255 to 16
-  tokens. Kernel minus baseline (baseline estimated as stored speedup × stored kernel time) is 0.3 µs at 32 tokens to
-  17.1 at 240; for 1.05 the kernel would need 94.1 µs at 24 tokens, 138.9 at 64, 153.4 at 128, 162.4 at 248: 5.7–25.2
-  µs less, 5–14%. What to try there is listed under § Result. What the plan does there, read from the source:
+- **Inter 768 from 24 to 248 tokens: under the baseline at all 32 sizes, 0.899–0.994, on the four-launch plan.** 0.923
+  at 24, the highest 0.994 at 32, 0.899–0.93 from 176 up *(field, E2)*; the two-launch plan stored 1.038–2.244 to 16
+  tokens, under 1.05 only at 16. Kernel minus baseline (baseline estimated as stored speedup × stored kernel time) is
+  0.7 µs at 32 tokens to 18.8 at 240; for 1.05 the kernel would need 94.1 µs at 24 tokens, 136.8 at 64, 158.6 at 128,
+  160.3 at 248: 6.0–26.7 µs less, 5–14%. What to try there is listed under § Result. What the plan does there, read from the source:
   - **Four launches**: routing (one workgroup), stage 1, stage 2, a combine. Stage 2 writes every route's 6144 outputs
     as fp32 for the combine to read back: 2.36 MB at 24 tokens, 24.4 MB at 248, against 0.29 and 3.05 MB of `out`.
   - **16-row tiles, mostly padding**: an expert holds tokens / 32 routes on average (estimated, uniform routing), 0.75
@@ -64,7 +64,7 @@ it computes.
   twice the column tiles and stage 2 twice the K. Which stage loses the time, and the baseline's launches, were not
   timed or read.
 - **The plan switches at routes ≤ 64 (17 tokens) and the time steps there**: inter 384 40.3 µs at 16 tokens, 59.3 at
-  17, the baseline about 71.7 and 73.1 µs (computed) *(field, E1)*; inter 768 1.059 (75.0 µs) at 16, 0.923 (107.0 µs)
+  17, the baseline about 71.7 and 73.1 µs (computed) *(field, E1)*; inter 768 1.038 (75.3 µs) at 16, 0.923 (107.0 µs)
   at 24 *(field, E2)*. A per-route plan past 64 routes was not built (§ Code 5).
 - **256 tokens and more: refused.** `run` raises; the routing launch gives each route a thread of one workgroup (1020
   routes at 255 tokens); from 256 the reference rounds activations to MXFP4, which this design does not do.
@@ -201,11 +201,11 @@ Stored with each kernel, one run per kernel, the ruler's settings not stored *(f
 |---|---|---|---|
 | 384, two launches | 1–16 | 5.306 at 1 to 1.778 at 16 | 10.3 to 40.3 |
 | 384, four launches | 17–128 | 1.232, 1.243, 1.225, 1.173, 1.124 | 59.3, 62.3, 66.4, 90.6, 98.9 |
-| 768, two launches | 1–16 | 2.255 at 1 to 1.059 at 16 | 11.5 to 75.0 |
-| 768, four launches | 24–248 | all 32 under 1.0: 0.923 at 24, highest 0.997 at 32, lowest 0.908 at 240 | 107.0 at 24 to 186.0 at 248 |
+| 768, two launches | 1–16 | 2.244 at 1 to 1.038 at 16 | 11.5 to 75.3 |
+| 768, four launches | 24–248 | all 32 under 1.0: 0.923 at 24, highest 0.994 at 32, lowest 0.899 at 240 | 107.0 at 24 to 185.0 at 248 |
 
-At 128 tokens the kernels stored 98.9 µs (inter 384) and 165.0 µs (768), the baseline about 111.2 and 161.0 µs
-(estimated): doubling inter cost the kernel 1.67×, the baseline 1.45×.
+At 128 tokens the kernels stored 98.9 µs (inter 384) and 171.0 µs (768), the baseline about 111.2 and 166.6 µs
+(estimated): doubling inter cost the kernel 1.73×, the baseline 1.50×.
 
 Not timed: either stage, the routing or the combine alone; the two-launch plan past 16 tokens; the baseline's
 launches. **To try at inter 768 from 24 to 248 tokens** (a gain is of the kernel named, against its version before;
@@ -215,25 +215,26 @@ a stored speedup is over that layer's own baseline):
   64–256 tokens on hidden 4096, 256 experts, top-6, inter 256 (`fused_moe_interleave_swiglu.md` § Mechanism, its
   E11). Route rows or atomics, and two runs' bits: `../moe/grouped_sorted_tokens.md` §6.
 - **The routing inside stage 1**: a launch fewer; on an MXFP4 SiLU MoE (257 experts, top-9, inter 256) it saved
-  3.5–5.3 µs at 4–64 tokens, 5.7 and 8.7 µs at 128 and 256; a near-empty launch read about 4 µs
-  (`../moe/few_tokens.md` §1–§2, its E12 and E14).
+  3.5–5.3 µs at 4–64 tokens, 5.7 and 8.7 µs at 128 and 256; a near-empty launch read about 4 µs on the earlier
+  tracer (`../moe/few_tokens.md` §1–§2, its E12 and E14); an empty kernel reads about 2.2 µs on the ruler's timer
+  since it signals only the timed kernels (`../pitfalls/profiled_timer_floor.md` E9).
 - **MX-fp8 activations on the scaled MFMA** in place of § Code 1: +9.5%, +6.1%, +3.1% at 1, 2, 4 tokens on hidden
   7168, 384 experts, top-6, inter 768 (`fused_moe_interleave_swiglu_hidden7168.md` § Mechanism, its E7). Not known:
   whether `out` stays in this layer's bound below 256 tokens.
 - **K starts staggered** by expert block: +2.8% to +7.7% at 16–256 tokens on hidden 4096, 32 of 256 experts local,
   inter 2048 (`fused_moe_interleave_swiglu.md` § Mechanism, its E10).
 - **24–64 tokens: two launches, routes grouped by expert**: the hidden 5120, 129-expert, top-4, inter 640 kernel runs
-  up to 4 routes of an expert as MFMA rows of one stage-1 workgroup (ballots), then a per-token stage 2: 1.239–1.38
+  up to 4 routes of an expert as MFMA rows of one stage-1 workgroup (ballots), then a per-token stage 2: 1.246–1.386
   stored at 25–50 tokens (`fused_moe_interleave_swiglu_hidden7168.md` § Applies when, § Mechanism, its E13). A rebuild
   on this file's bodies, not a run: it takes gate/up-interleaved weights and SiLU(gate)·up on MX-fp8 and checks
   neither, so here it returns wrong output, no error.
 - **72–248 tokens: stage 1 per expert on route lists, an expert-major atomic stage 2**: the inter-256 kernel of
   `fused_moe_interleave_swiglu.md` §3, §4 and § Mechanism, +10.4% to +21.5% at 32–256 tokens, from 64 over aiter's
-  kernels (its E11); 1.2, 1.155 and 1.087 stored at 64, 128 and 256 *(field, E3)*. Also a rebuild: it asserts hidden
+  kernels (its E11); 1.182, 1.152 and 1.086 stored at 64, 128 and 256 *(field, E3)*. Also a rebuild: it asserts hidden
   4096 and inter 256, runs MX-fp8, and its switches are route counts set for 256 experts.
 
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] hidden 6144, 128 experts, top-4, inter 384, SwiGLU limit 7.0, baseline aiter's fused MoE with SwiGLU on bf16 activations; tokens: speedup (µs), 1: 5.306 (10.3); 2: 5.041 (11.2); 4: 3.59 (16.2); 5: 3.275 (18.3); 8: 2.584 (23.9); 9: 2.358 (27.8); 16: 1.778 (40.3); 17: 1.232 (59.3); 24: 1.243 (62.3); 32: 1.225 (66.4); 64: 1.173 (90.6); 128: 1.124 (98.9); the accuracy check stored with every size reads passed (MXFP4 fused MoE with gpt-oss's SwiGLU)
-- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the same layer and baseline at inter 768; tokens: speedup (µs), 1: 2.255 (11.5); 2: 1.741 (16.5); 4: 1.522 (24.5); 5: 1.35 (30.0); 8: 1.208 (42.3); 9: 1.27 (47.2); 16: 1.059 (75.0); 24: 0.923 (107.0); 32: 0.997 (113.0); 40: 0.951 (131.0); 48: 0.988 (137.0); 56: 0.969 (140.0); 64: 0.935 (156.0); 72: 0.956 (157.0); 80: 0.966 (158.0); 88: 0.977 (160.0); 96: 0.981 (162.0); 104: 0.978 (163.0); 112: 0.976 (164.0); 120: 0.975 (166.0); 128: 0.976 (165.0); 136: 0.97 (167.0); 144: 0.964 (167.0); 152: 0.961 (169.0); 160: 0.957 (169.0); 168: 0.964 (169.0); 176: 0.937 (178.0); 184: 0.938 (179.0); 192: 0.932 (180.0); 200: 0.934 (181.0); 208: 0.926 (182.0); 213: 0.924 (183.0); 214: 0.922 (183.0); 216: 0.92 (183.0); 220: 0.922 (183.0); 224: 0.924 (183.0); 232: 0.919 (184.0); 240: 0.908 (186.0); 248: 0.917 (186.0); the accuracy check stored with every size reads passed (MXFP4 fused MoE with gpt-oss's SwiGLU)
-- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with that kernel as of this month, one run; the ruler's settings are not stored with the values] another layer and kernel, the inter-256 kernel of cases/fused_moe_interleave_swiglu (clamped SwiGLU on gate/up-interleaved weights, hidden 4096, 256 experts, top-6, inter 256, MX-fp8 activations): speedup 1.298, 1.219, 1.2, 1.155, 1.087 at 16, 32, 64, 128, 256 tokens; kernel 26.0, 40.7, 56.5, 68.0, 75.4 µs; the accuracy check stored with every size reads passed
+- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the same layer and baseline at inter 768; tokens: speedup (µs), 1: 2.244 (11.5); 2: 1.728 (16.4); 4: 1.508 (24.3); 5: 1.316 (29.8); 8: 1.19 (42.7); 9: 1.251 (47.2); 16: 1.038 (75.3); 24: 0.923 (107.0); 32: 0.994 (113.0); 40: 0.942 (130.0); 48: 0.975 (137.0); 56: 0.962 (140.0); 64: 0.927 (155.0); 72: 0.959 (160.0); 80: 0.969 (162.0); 88: 0.979 (164.0); 96: 0.981 (167.0); 104: 0.966 (172.0); 112: 0.974 (169.0); 120: 0.973 (171.0); 128: 0.974 (171.0); 136: 0.953 (174.0); 144: 0.949 (175.0); 152: 0.951 (176.0); 160: 0.943 (177.0); 168: 0.942 (177.0); 176: 0.922 (178.0); 184: 0.93 (179.0); 192: 0.929 (179.0); 200: 0.927 (180.0); 208: 0.916 (181.0); 213: 0.921 (184.0); 214: 0.922 (182.0); 216: 0.912 (182.0); 220: 0.918 (182.0); 224: 0.922 (182.0); 232: 0.908 (183.0); 240: 0.899 (186.0); 248: 0.91 (185.0); the accuracy check stored with every size reads passed (MXFP4 fused MoE with gpt-oss's SwiGLU)
+- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's fused MoE and the kernel time stored with that kernel as of this month, one run; the ruler's settings are not stored with the values] another layer and kernel, the inter-256 kernel of cases/fused_moe_interleave_swiglu (clamped SwiGLU on gate/up-interleaved weights, hidden 4096, 256 experts, top-6, inter 256, MX-fp8 activations): speedup 1.303, 1.19, 1.182, 1.152, 1.086 at 16, 32, 64, 128, 256 tokens; kernel 25.1, 41.7, 56.7, 67.6, 75.2 µs; the accuracy check stored with every size reads passed

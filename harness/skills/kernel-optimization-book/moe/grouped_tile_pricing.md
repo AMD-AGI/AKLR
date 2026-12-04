@@ -14,6 +14,7 @@ sources:
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/grouped_gemm/grouped_gemm_fp8_kernel.py:3921
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/grouped_gemm/grouped_gemm_mxfp4_kernel.py:1689
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/grouped_gemm/grouped_gemm_mxfp4_kernel.py:1716
+  - cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md
   - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_shuffled_16x16.md
   - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
@@ -107,8 +108,10 @@ When `OUT % BLOCK ≠ 0` and `OUT % BLOCK ≤ BLOCK / 2`, the back half of the l
 - **Is the boundary tile on the makespan?** One that finishes early saves nothing. Turbo's fp8 wgrad keeps its M-side
   boundary body only below 8 rounds ("pays off shallow, not deep", FP8:3921-3925; `_WGRAD_AFF_ROUNDS`, FP8:4660).
   Measure at the deployed depth.
-- **A second launch costs a fixed ~4.2 µs** (4.15–4.32 µs whatever its size; +37% on an 11.0 µs GEMM)
-  *(field, E47)*: it pays only where it saves more (`../gemm/grid_pricing.md` §1–§2, `../gemm/small_m.md` §1).
+- **A second launch cost a fixed ~4.2 µs on the earlier timer** (4.15–4.32 µs whatever its size; +37% on an
+  11.0 µs GEMM) *(field, E47)*; the timer since it signals only the timed kernels reads a one-workgroup empty kernel
+  at about 2.2 µs, more for a larger grid (`../pitfalls/profiled_timer_floor.md` E9, E10). A second launch pays only
+  where it saves more (`../gemm/grid_pricing.md` §1–§2, `../gemm/small_m.md` §1).
 
 ## 5. Tail bodies: compute the hit rate first
 Carry cost of a body variant: `../gemm/grid_pricing.md` §8. The group dimension makes the hit rate depend on the

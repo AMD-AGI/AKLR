@@ -18,7 +18,7 @@ One Gluon source, delivered once per announced longest sequence (1024, 2048, 307
 tokens), for an MLA layer's attention over a call's new tokens when no sequence has a cached prefix. The output
 gate is applied while the attention row is still in registers: one launch, no scratch, no atomic. The same head
 shape on fp8 operands: [cases/mla_varlen_many_query_rows](mla_varlen_many_query_rows.md); the layer's gated
-12-batch GEMM: `cases/bmm_bf16_output_gate_gluon`. Cards:
+12-batch GEMM: [cases/bmm_bf16_output_gate_gluon](bmm_bf16_output_gate_gluon.md). Cards:
 [attention/INDEX](../attention/INDEX.md), [triton/attention](../triton/attention.md).
 
 | File under `sources/mla_causal_output_gate_gluon/` | Kernel | Lines |
@@ -180,4 +180,4 @@ kernel against the baseline with the gate left out of both, any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the seven kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] longest sequence / tokens (sequences): speedup (µs): 1024 / 1024 (1): 2.581 (29.9); 1024 / 2048 (2): 1.551 (54.2); 1024 / 3072 (3): 2.35 (45.3); 1024 / 4096 (4): 2.352 (51.0); 1024 / 5120 (5): 2.163 (59.6); 1024 / 6144 (6): 2.289 (67.0); 1024 / 7168 (7): 2.198 (74.7); 1024 / 8192 (8): 2.149 (80.7); 2048 / 2048 (1): 1.171 (94.7); 3072 / 3072 (1): 1.528 (108.0); 4096 / 4096 (1): 1.571 (144.0); 4096 / 8192 (2): 1.293 (257.0); 5120 / 5120 (1): 1.063 (269.0); 5120 / 8192 (2): 1.272 (372.0); 6144 / 6144 (1): 1.159 (325.0); 8192 / 8192 (1): 1.237 (445.0); the accuracy check stored with every size reads passed (causal MLA self-attention with the output gate, 12 heads, QK head dim 192, V head dim 128)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the seven kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] longest sequence / tokens (sequences): speedup (µs): 1024 / 1024 (1): 2.581 (29.9); 1024 / 2048 (2): 1.551 (54.2); 1024 / 3072 (3): 2.35 (45.3); 1024 / 4096 (4): 2.352 (51.0); 1024 / 5120 (5): 2.163 (59.6); 1024 / 6144 (6): 2.289 (67.0); 1024 / 7168 (7): 2.198 (74.7); 1024 / 8192 (8): 2.149 (80.7); 2048 / 2048 (1): 1.171 (94.7); 3072 / 3072 (1): 1.528 (108.0); 4096 / 4096 (1): 1.571 (144.0); 4096 / 8192 (2): 1.293 (257.0); 5120 / 5120 (1): 1.063 (269.0); 5120 / 8192 (2): 1.272 (372.0); 6144 / 6144 (1): 1.159 (325.0); 8192 / 8192 (1): 1.212 (454.0); the accuracy check stored with every size reads passed (causal MLA self-attention with the output gate, 12 heads, QK head dim 192, V head dim 128)

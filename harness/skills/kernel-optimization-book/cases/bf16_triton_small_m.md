@@ -61,9 +61,11 @@ The N 2624 × K 6144 kernel is not carried: § Code 1, 2, 4 hold its code.
   *(field, E5)*. Program order instead of the remap: up to 1.8% more flushed, but 5–16% less at N 6144 × K 2048,
   M ≤ 16 with a warm weight, 1 run *(field, E6)*. The ruler flushes before each call ([triton/tuning](../triton/tuning.md) §1).
 - **The split's reduce is a second launch:** at N 2624 × K 6144, M = 64 the call read 12.49–12.65 µs *(field, E7)*,
-  4.2 µs more than its GEMM alone under Kineto (the timer's per-kernel cost) *(field, E8)* and 1.87 µs more under a
-  device-graph event timer *(field, E9)* ([triton/authoring](../triton/authoring.md) §7). Its XCD runs (30 or 31
-  tiles) cross the 41-tile splits: five XCDs straddle two (computed; [triton/gemm](../triton/gemm.md) §9).
+  4.2 µs more than its GEMM alone under Kineto (that timer's per-kernel cost) *(field, E8)* and 1.87 µs more under a
+  device-graph event timer *(field, E9)* ([triton/authoring](../triton/authoring.md) §7); the ruler's timer since it
+  signals only the timed kernels reads an empty kernel at about 2.2 µs (`../pitfalls/profiled_timer_floor.md` E9).
+  Its XCD runs (30 or 31 tiles) cross the 41-tile splits: five XCDs straddle two (computed;
+  [triton/gemm](../triton/gemm.md) §9).
 
 ## Mechanism
 

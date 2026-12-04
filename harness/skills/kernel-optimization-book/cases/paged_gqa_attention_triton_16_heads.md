@@ -9,8 +9,8 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups and times, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's Triton `unified_attention`, as stored with each kernel, one run per kernel", value: "8 query tokens: 0.984–2.94 with no window, 0.869–2.014 with window 2047; 7 query tokens, window 2047: 0.851–1.479, 33 of 128 sizes under 1 (§ Counter-signals)", gpu: MI355X, workload: "16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, batch 1–128 with 7 or 8 query tokens a request", date: "2026-12"}
-  - {metric: "speedup over aiter's `paged_attention_v1`, as stored with the kernel, one run", value: "1.022–1.324; 17 of the 77 sizes from 1.00 to under 1.05 and none under 1", gpu: MI355X, workload: "one query token a request, 16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, no window, 77 batch sizes from 1 to 98", date: "2026-12"}
+  - {metric: "speedup over aiter's Triton `unified_attention`, as stored with each kernel, one run per kernel", value: "8 query tokens: 0.987–2.961 with no window, 0.869–2.014 with window 2047; 7 query tokens, window 2047: 0.86–1.479, 32 of 128 sizes under 1 (§ Counter-signals)", gpu: MI355X, workload: "16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, batch 1–128 with 7 or 8 query tokens a request", date: "2026-12"}
+  - {metric: "speedup over aiter's `paged_attention_v1`, as stored with the kernel, one run", value: "1.031–1.324; 10 of the 77 sizes from 1.00 to under 1.05 and none under 1", gpu: MI355X, workload: "one query token a request, 16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, no window, 77 batch sizes from 1 to 98", date: "2026-12"}
 ---
 
 # GQA attention over a paged bf16 KV cache in plain Triton (16 query heads on 2 KV heads, head dim 64)
@@ -56,46 +56,47 @@ Stored speedups *(field, E1, E2, E3, E4)*; "the baseline's time" below is stored
 estimate, not a measured time (a stored speedup is a bound over paired rounds, [triton/tuning](../triton/tuning.md)
 §1).
 
-- **7 tokens, window, batch 98–122: 0.851–0.898 (lowest 0.851 at 98 and 101). Time the window table's 4-segment row
+- **7 tokens, window, batch 98–122: 0.86–0.886 (lowest 0.86 at 101, 105 and 113). Time the window table's 4-segment row
   against its 2-segment row at batch 98.** At batch 98 the table goes from 4 segments a request and `num_stages` 1
   to 2 segments and `num_stages` 3 (§ Code 4): the producer falls from 776 programs to 392 and the time rises from
-  32.4 to 37.7 µs (7 tokens) and 32.6 to 38.4 µs (8 tokens) *(field, E2, E3)*. The row was not timed against 4
+  32.1 to 37.5 µs (7 tokens) and 32.6 to 38.4 µs (8 tokens) *(field, E2, E3)*. The row was not timed against 4
   segments. The 7- and 8-token kernels run the same code (`BLOCK_Q` 8 for both) and store times within 1.0 µs at
-  126 of 128 batches; what differs is the baseline: 32.1–34.5 µs with 7 tokens at batch 98–122, the last sizes
+  125 of 128 batches; what differs is the baseline: 32.3–34.6 µs with 7 tokens at batch 98–122, the last sizes
   before its step at 123, and 56.8–58.7 µs with 8 tokens at 98–128, where the 8-token kernel stores 1.476–1.501.
-- **7 tokens, window, batch 9 and 86–122 under 1.05 (also 1.052 at 17): read the ratio beside both arms' times.**
-  The 8-token kernel, the same code, stores 1.162, 1.476–1.818 and 1.389 there. The baseline's time steps up at
+- **7 tokens, window, batch 9, 79 and 86–122 under 1.05 (also 1.056 at 17): read the ratio beside both arms' times.**
+  The 8-token kernel, the same code, stores 1.162, 1.942, 1.476–1.818 and 1.389 there. The baseline's time steps up at
   batch 9, 17, 33 and 65 with 8 tokens (13.3 → 15.9, 16.7 → 22.4, 25.6 → 28.7, 30.9 → 45.2 µs) and at 10, 18, 35
-  and 123 with 7 (13.3 → 15.7, 16.5 → 21.6, 24.5 → 28.7, 34.4 → 55.7 µs; estimated)
+  and 123 with 7 (13.2 → 15.8, 16.5 → 21.8, 24.7 → 28.7, 34.0 → 56.0 µs; estimated)
   ([attention/measurement](../attention/measurement.md) §8). What changes in the baseline was not read.
-- **Window, batch 86–97: 0.989–1.017 with 7 tokens (0.989–0.999 at 91 and 95–97).** Both windowed kernels store
-  1.5–1.7 µs more from batch 86 (28.9 → 30.6 µs with 7 tokens, 29.5 → 31.0 with 8), a step the source does not show:
+- **Window, batch 86–97: 0.998–1.016 with 7 tokens (0.998–0.999 at 89, 91 and 93).** Both windowed kernels store
+  1.3–1.5 µs more from batch 86 (29.5 → 30.8 µs with 7 tokens, 29.5 → 31.0 with 8), a step the source does not show:
   the table's row runs from 65 to 97 and the launch grows by 8 programs.
-- **Window, batch 1, 2, 4, 5: 0.865–0.976 in both kernels (batch 3 and 8: 1.004–1.052).** These are the two fixed-count
+- **Window, batch 1, 2, 4, 5: 0.869–0.975 in both kernels (batch 3 and 8: 1.01–1.047).** These are the two fixed-count
   rows: 64 segments of 32-token chunks, and 32 segments of 32-token tiles. A context covering the window walks 65 or 66
   chunks, so 33 of the 64, or 22 of the 32, programs per (request, KV head) have keys; the rest return at once. The
   producer is 128, 256, 258, 256 and 320 programs at batch 1 to 5 on 256 CUs, of which 66, 132, 198 or 204, 176 and 220
   have keys (computed from § Code 2). Batch 4–5 stored 13.4–13.8 µs, more than batch 6–7 on the next row (12.0–12.5 µs).
-  The stored 10.6–13.8 µs at batch 1–8 are two launches; a profiling clock reads about 4 µs for an empty launch
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)). On a Triton kernel of this op, shape and
-  window the grid card measured 0.27× of the speed the kept keys predict from the unwindowed call at batch 8 and 0.70×
-  at batch 64 ([attention/grid_dispatch](../attention/grid_dispatch.md) § Route here when).
-- **No window, batch 1: 0.984** (16.1 µs), 1.054 at batch 2: 128 segments a request, 256 producer programs, 128
+  The stored 10.6–13.8 µs at batch 1–8 are two launches; a profiling clock reads about 4 µs for an empty launch, as
+  the ruler's earlier tracer that stored them did; since the tracer signals only the timed kernels an empty one reads
+  about 2.2 µs, more with the grid ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9). On a
+  Triton kernel of this op, shape and window the grid card measured 0.27× of the speed the kept keys predict from the
+  unwindowed call at batch 8 and 0.70× at batch 64 ([attention/grid_dispatch](../attention/grid_dispatch.md) § Route here when).
+- **No window, batch 1: 0.987** (16.3 µs; batch 2 also under 1.05, 1.048): 128 segments a request, 256 producer programs, 128
   merge programs each reading up to 128 partials.
-- **No window, the program-count rows store steps in time**: 102.0 → 121.0 µs at batch 39 → 40 (16 → 6 segments),
-  127.0 → 176.0 at 56 → 57 (8 → 4), 248.0 → 337.0 at 111 → 112 (4 → 2); 142.0 → 114.0 at 47 → 48. With 2 segments a
+- **No window, the program-count rows store steps in time**: 102.0 → 122.0 µs at batch 39 → 40 (16 → 6 segments),
+  128.0 → 176.0 at 56 → 57 (8 → 4), 252.0 → 337.0 at 111 → 112 (4 → 2); 142.0 → 113.0 at 47 → 48. With 2 segments a
   32,768-token request is two programs of 128 tiles each, the longest request has the longest programs, and the
-  speedups there are still 1.306–1.554. One chunk size for all rows took 9–25% off per-row chunk sizes on a FlyDSL
+  speedups there are still 1.303–1.911. One chunk size for all rows took 9–25% off per-row chunk sizes on a FlyDSL
   MLA kernel ([attention/split_kv](../attention/split_kv.md) §4); not built here.
-- **One token: 17 of 77 sizes under 1.05, none under 1, all at batch 26 or more** (1.022–1.049 at 26, 39, 40, 52, 53,
-  55, 60, 63, 71, 74, 76, 78, 80, 81, 83, 89, 98; every size from batch 76 up). All 17 use one warp: the row from batch
-  24 (3 of them) differs from the one before in `num_warps` alone (2 → 1). 3 are on the row from 44, whose 12 tiles a
-  segment need 86 segments for the table's width while the grid launches 128 a request; 11 on the last row, 16 tiles a
-  segment from batch 56. A call names about batch × 8 MiB of K and V, 208 MiB at batch 26 and 512 MiB, the pool, at 64
+- **One token: 10 of 77 sizes under 1.05, none under 1, all at batch 39 or more** (1.031–1.046 at 39, 40, 71, 74, 78,
+  80, 81, 83, 89, 98; every size from batch 78 up). All 10 use one warp: the row from batch 24 (2 of them) differs from
+  the one before in `num_warps` alone (2 → 1). None is on the row from 44 (1.065–1.157), whose 12 tiles a segment need
+  86 segments for the table's width while the grid launches 128 a request; 8 on the last row, 16 tiles a segment from
+  batch 56. A call names about batch × 8 MiB of K and V, 312 MiB at batch 39 and 512 MiB, the pool, at 64
   (estimated). Both texts take the request from `tl.program_id(0)`, unrotated (cards timed tiles a segment and a
   rotation: § Result).
-- **One token from batch 24: only 28, 32, 48 and 64 store 1.13 or more (1.131, 1.232, 1.156, 1.173), where the
-  baseline's time jumps** to 54.9, 69.7, 86.8, 116.1 µs against 45.8–48.1, 53.3–58.4, 74.8–81.6 and 89.5–94.3 beside
+- **One token from batch 24: only 28, 32, 48 and 64 store 1.13 or more (1.165, 1.255, 1.157, 1.198), where the
+  baseline's time jumps** to 57.8, 69.4, 84.7, 115.0 µs against 47.5–49.6, 54.9–59.2, 75.1–82.4 and 88.7–94.2 beside
   them (estimated).
 - **Untimed**: requests under 7 tokens; `kernel_2.py`'s window; block locality ([attention/split_kv](../attention/split_kv.md)
   §7; contexts span the whole range, unlike [pitfalls/degenerate_points](../pitfalls/degenerate_points.md)); from batch
@@ -127,36 +128,36 @@ a program count (segments = `round(programs / (batch × KV heads))`; § Code 4).
 
 | Batch | Tile, tokens | `num_stages` | Segments a request | Producer programs | Merge programs | Stored speedup | Stored time, µs |
 |---|---|---|---|---|---|---|---|
-| 1–5 | 64 | 1 | 128 | 256–1280 | 128–640 | 0.984–1.532 | 16.1–24.8 |
-| 6–7 | 64 | 2 | 43, 37 | 516, 518 | 768, 896 | 1.691–1.757 | 27.8–30.3 |
-| 8–15 | 128 | 1 | 32 | 512–960 | 512–960 | 1.452–2.403 | 33.9–49.2 |
-| 16–20 | 128 | 1 | 16 | 512–640 | 512–640 | 1.563–1.902 | 59.4–64.1 |
-| 21–22 | 256 | 1 | 12 | 504, 528 | 672, 704 | 1.82–2.001 | 61.6–66.1 |
-| 23–31 | 128 | 1 | 16 | 736–992 | 736–992 | 2.008–2.559 | 61.8–81.8 |
-| 32–39 | 64 | 1 | 16 | 1024–1248 | 1024–1248 | 1.948–2.312 | 85.6–102.0 |
-| 40–47 | 128 | 3 | 6; 5 at batch 47 | 470–552 | 640–752 | 1.831–2.284 | 115.0–142.0 |
-| 48–56 | 128 | 1 | 8 | 768–896 | 768–896 | 2.304–2.94 | 114.0–133.0 |
-| 57–64 | 128 | 3 | 4 | 456–512 | 456–512 | 2.06–2.257 | 161.0–183.0 |
-| 65–111 | 128 | 1 | 4 | 520–888 | 520–888 | 1.617–2.035 | 205.0–253.0 |
-| 112–128 | 128 | 3 | 2 | 448–512 | 896–1024 | 1.306–1.554 | 330.0–351.0 |
+| 1–5 | 64 | 1 | 128 | 256–1280 | 128–640 | 0.987–1.536 | 16.3–24.6 |
+| 6–7 | 64 | 2 | 43, 37 | 516, 518 | 768, 896 | 1.697–1.756 | 27.8–30.5 |
+| 8–15 | 128 | 1 | 32 | 512–960 | 512–960 | 1.458–2.423 | 33.8–49.0 |
+| 16–20 | 128 | 1 | 16 | 512–640 | 512–640 | 1.571–1.907 | 59.2–63.9 |
+| 21–22 | 256 | 1 | 12 | 504, 528 | 672, 704 | 1.83–2.02 | 61.3–66.1 |
+| 23–31 | 128 | 1 | 16 | 736–992 | 736–992 | 2.014–2.541 | 62.1–81.5 |
+| 32–39 | 64 | 1 | 16 | 1024–1248 | 1024–1248 | 1.952–2.317 | 85.4–102.0 |
+| 40–47 | 128 | 3 | 6; 5 at batch 47 | 470–552 | 640–752 | 1.838–2.288 | 115.0–142.0 |
+| 48–56 | 128 | 1 | 8 | 768–896 | 768–896 | 2.334–2.961 | 113.0–132.0 |
+| 57–64 | 128 | 3 | 4 | 456–512 | 456–512 | 2.056–2.254 | 161.0–182.0 |
+| 65–111 | 128 | 1 | 4 | 520–888 | 520–888 | 1.626–2.022 | 206.0–255.0 |
+| 112–128 | 128 | 3 | 2 | 448–512 | 896–1024 | 1.303–1.911 | 330.0–352.0 |
 
 Window 2047 *(field, E2, E3)*; "with keys" is the segments of a request whose context covers the window:
 
 | Batch | Tile, tokens | `num_stages` | Segments a request | With keys | Producer programs | 8 tokens, stored | 7 tokens, stored |
 |---|---|---|---|---|---|---|---|
-| 1–2 | 64, chunk 32 | 1 | 64 | 33 | 128, 256 | 0.936, 0.962; 10.7, 11.0 | 0.93, 0.976; 10.6, 10.8 |
-| 3 | 64 | 2 | 43 | 33 or 34 | 258 | 1.044; 11.2 | 1.052; 10.9 |
-| 4–5 | 32 | 1 | 32 | 22 | 256, 320 | 0.869, 0.939; 13.6, 13.8 | 0.865, 0.936; 13.4, 13.7 |
-| 6–15 | 64 | 2 | 21, 18, 16, 14, 13, 12, 11, 10, 9, 9 | 17 at 6–7, 9–12 at 8–15 | 252–270 | 1.01–1.162; 12.2–15.3 | 1.0–1.191; 12.0–14.9 |
-| 16 | 64 | 2 | 16 | 11 or 12 | 512 | 1.083; 15.4 | 1.064; 15.2 |
-| 17–19 | 128 | 1 | 32 | 17 or 18 | 1088–1216 | 1.381–1.389; 16.1–16.5 | 1.052–1.358; 15.7–16.0 |
-| 20–23 | 64 | 2 | 13, 12, 12, 11 | 9–12 | 504–528 | 1.342–1.403; 16.1–17.5 | 1.308–1.386; 15.9–17.1 |
-| 24–27 | 128 | 1 | 16 | 9 | 768–864 | 1.323–1.343; 17.8–18.4 | 1.253–1.278; 17.5–18.1 |
-| 28–47 | 64 | 2 | 9 at 28, 5 at 47 | 5–9 | 470–552 | 1.288–1.499; 17.6–23.1 | 1.251–1.479; 17.4–22.9 |
-| 48–56 | 128 | 1 | 8 | 6 | 768–896 | 1.231–1.319; 22.0–24.6 | 1.208–1.26; 23.7–24.4 |
-| 57–64 | 128 | 3 | 4 | 4 | 456–512 | 1.109–1.125; 27.1–27.7 | 1.081–1.096; 27.1–27.5 |
-| 65–97 | 128 | 1 | 4 | 4 | 520–776 | 1.627–2.014; 27.8–32.6 | 0.989–1.081; 28.1–32.4 |
-| 98–128 | 128 | 3 | 2 | 2 | 392–512 | 1.476–1.501; 38.1–39.5 | 0.851–1.453; 37.6–39.0 |
+| 1–2 | 64, chunk 32 | 1 | 64 | 33 | 128, 256 | 0.936, 0.962; 10.7, 11.0 | 0.933, 0.975; 10.6, 10.8 |
+| 3 | 64 | 2 | 43 | 33 or 34 | 258 | 1.044; 11.2 | 1.047; 11.0 |
+| 4–5 | 32 | 1 | 32 | 22 | 256, 320 | 0.869, 0.939; 13.6, 13.8 | 0.87, 0.939; 13.4, 13.7 |
+| 6–15 | 64 | 2 | 21, 18, 16, 14, 13, 12, 11, 10, 9, 9 | 17 at 6–7, 9–12 at 8–15 | 252–270 | 1.01–1.162; 12.2–15.3 | 1.002–1.191; 12.0–14.8 |
+| 16 | 64 | 2 | 16 | 11 or 12 | 512 | 1.083; 15.4 | 1.06; 15.2 |
+| 17–19 | 128 | 1 | 32 | 17 or 18 | 1088–1216 | 1.381–1.389; 16.1–16.5 | 1.056–1.373; 15.6–15.9 |
+| 20–23 | 64 | 2 | 13, 12, 12, 11 | 9–12 | 504–528 | 1.342–1.403; 16.1–17.5 | 1.326–1.397; 15.8–17.0 |
+| 24–27 | 128 | 1 | 16 | 9 | 768–864 | 1.323–1.343; 17.8–18.4 | 1.27–1.291; 17.4–17.9 |
+| 28–47 | 64 | 2 | 9 at 28, 5 at 47 | 5–9 | 470–552 | 1.288–1.499; 17.6–23.1 | 1.26–1.479; 17.3–22.9 |
+| 48–56 | 128 | 1 | 8 | 6 | 768–896 | 1.231–1.319; 22.0–24.6 | 1.215–1.269; 23.3–24.3 |
+| 57–64 | 128 | 3 | 4 | 4 | 456–512 | 1.109–1.125; 27.1–27.7 | 1.091–1.107; 26.9–27.4 |
+| 65–97 | 128 | 1 | 4 | 4 | 520–776 | 1.627–2.014; 27.8–32.6 | 0.998–1.072; 28.2–32.1 |
+| 98–128 | 128 | 3 | 2 | 2 | 392–512 | 1.476–1.501; 38.1–39.5 | 0.86–1.449; 37.5–40.0 |
 
 **`kernel_2.py`.** A program is (request, segment) with the 16 query heads as the rows of one tile; a step loads 32
 tokens of both KV heads as one 64-row K tile and one V tile and masks to −inf the half where a query head meets the
@@ -167,12 +168,12 @@ from batch 56 *(field, E4)*:
 
 | Batch | Tiles a segment (tokens) | `num_warps` | `NUM_SEG` | Producer programs | Stored sizes | Stored speedup | Stored time, µs | Batches under 1.05 |
 |---|---|---|---|---|---|---|---|---|
-| 1–7 | 2 (64) | 2 | 512 | 512–3584 | 7 | 1.204–1.324 | 13.1–20.5 | none |
-| 8–15 | 4 (128) | 2 | 256 | 2048–3840 | 8 | 1.127–1.236 | 22.0–33.5 | none |
-| 16–23 | 8 (256) | 2 | 128 | 2048–2944 | 8 | 1.081–1.161 | 35.5–44.5 | none |
-| 24–43 | 8 (256) | 1 | 128 | 3072–5504 | 18 | 1.022–1.232 | 43.2–67.0 | 26, 39, 40 |
-| 44–55 | 12 (384) | 1 | 128, 86 needed | 5632–7040 | 10 | 1.044–1.156 | 67.0–83.3 | 52, 53, 55 |
-| 56–98 | 16 (512) | 1 | 64 | 3584–6272 | 26 | 1.031–1.173 | 81.9–138.0 | 60, 63, 71, 74, 76, 78, 80, 81, 83, 89, 98 |
+| 1–7 | 2 (64) | 2 | 512 | 512–3584 | 7 | 1.204–1.324 | 13.0–20.7 | none |
+| 8–15 | 4 (128) | 2 | 256 | 2048–3840 | 8 | 1.136–1.229 | 22.2–33.0 | none |
+| 16–23 | 8 (256) | 2 | 128 | 2048–2944 | 8 | 1.109–1.173 | 36.2–45.0 | none |
+| 24–43 | 8 (256) | 1 | 128 | 3072–5504 | 18 | 1.031–1.255 | 43.9–66.2 | 39, 40 |
+| 44–55 | 12 (384) | 1 | 128, 86 needed | 5632–7040 | 10 | 1.065–1.157 | 66.5–81.1 | none |
+| 56–98 | 16 (512) | 1 | 64 | 3584–6272 | 26 | 1.034–1.198 | 79.5–139.0 | 71, 74, 78, 80, 81, 83, 89, 98 |
 
 **What is taken from the call, what is written in** (read from the sources; not timed):
 
@@ -274,10 +275,10 @@ Nothing was timed for this page; values are stored with each kernel, one run eac
 
 | Kernel | Range | Under 1 | 1.00 to under 1.05 |
 |---|---|---|---|
-| 8 tokens, no window | 0.984–2.94 | batch 1 | none (1.054 at 2) |
+| 8 tokens, no window | 0.987–2.961 | batch 1 | 2 |
 | 8 tokens, window 2047 | 0.869–2.014 | batch 1, 2, 4, 5 | 3, 8 |
-| 7 tokens, window 2047 | 0.851–1.479 | 1, 2, 4, 5, 91, 95–122 | 8, 9, 86–90, 92–94 |
-| 1 token, no window | 1.022–1.324 | none | 17 sizes from batch 26 |
+| 7 tokens, window 2047 | 0.86–1.479 | 1, 2, 4, 5, 89, 91, 93, 98–122 | 3, 8, 9, 79, 86–88, 90, 92, 94–97 |
+| 1 token, no window | 1.031–1.324 | none | 10 sizes from batch 39 |
 
 Cards timed Triton kernels of this op and shape on their graph timers (not recorded as these texts). With up to 8
 tokens under the window the attention map read 10.5, 15.2 and 27.5 µs at batch 1, 16 and 64
@@ -293,7 +294,7 @@ in `kernel_2.py`; any port; a second GPU.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] 8 query tokens in every request, no window, baseline aiter's Triton `unified_attention`: 128 sizes, batch 1–128; 0.984 at batch 1 (16.1 µs), 1.054 at 2, 1.171–2.94 at 3–128, the highest at batch 54; times 16.1–351.0 µs, per table row as in § Mechanism, 102.0 / 121.0 at batch 39 / 40, 142.0 / 114.0 at 47 / 48, 127.0 / 176.0 at 56 / 57, 248.0 / 337.0 at 111 / 112; the accuracy check stored with every size reads passed (16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, scale 0.125, contexts drawn from 8 to 32,768 tokens)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] 8 query tokens in every request, no window, baseline aiter's Triton `unified_attention`: 128 sizes, batch 1–128; 0.987 at batch 1 (16.3 µs), 1.048 at 2, 1.183–2.961 at 3–128, the highest at batch 54; times 16.3–352.0 µs, per table row as in § Mechanism, 102.0 / 122.0 at batch 39 / 40, 142.0 / 113.0 at 47 / 48, 128.0 / 176.0 at 56 / 57, 252.0 / 337.0 at 111 / 112; the accuracy check stored with every size reads passed (16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, scale 0.125, contexts drawn from 8 to 32,768 tokens)
 - E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] 8 query tokens in every request, window 2047, the baseline of E1: 128 sizes, batch 1–128; 4 under 1 (0.936, 0.962, 0.869, 0.939 at batch 1, 2, 4, 5), 2 from 1.00 to under 1.05 (1.044 at 3, 1.01 at 8), 1.071–2.014 at the other 122, the highest at batch 68; 1.749–1.818 at 86–97 and 1.476–1.501 at 98–128; times 10.7–39.5 µs, per table row as in § Mechanism, 13.2 / 13.7 at batch 8 / 9, 15.4 / 16.1 at 16 / 17, 19.4 at 32 and 33, 27.6 / 27.8 at 64 / 65, 29.5 / 31.0 at 85 / 86, 32.6 / 38.4 at 97 / 98; the accuracy check stored with every size reads passed (the shape and inputs of E1)
-- E3 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] 7 query tokens in every request, window 2047, the baseline of E1: 128 sizes, batch 1–128; 33 under 1 (0.93, 0.976, 0.865, 0.936 at batch 1, 2, 4, 5; 0.999, 0.996, 0.999, 0.989 at 91, 95, 96, 97; 0.851–0.898 at 98–122, the lowest 0.851 at batch 98 and 101, 37.7 and 38.2 µs), 10 from 1.00 to under 1.05 (1.004 at 8, 1.0 at 9, 1.003–1.017 at 86–90 and 92–94), 1.052–1.479 at the other 85, the highest at batch 36; 1.192–1.453 at 123–128; times 10.6–39.0 µs, per table row as in § Mechanism, 13.3 / 13.2 at batch 9 / 10, 15.7 / 16.0 at 17 / 18, 19.4 / 19.9 at 34 / 35, 28.9 / 30.6 at 85 / 86, 32.4 / 37.7 at 97 / 98, 38.8 / 38.6 at 122 / 123; the accuracy check stored with every size reads passed (the shape of E1, contexts drawn from 7 to 32,768 tokens)
-- E4 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] one query token a request, no window, baseline aiter's `paged_attention_v1`: 77 sizes, batch 1–98; 1.204–1.324 at batch 1–7, 1.127–1.236 at 8–15, 1.081–1.161 at 16–23, 1.022–1.232 at 24–43, 1.044–1.156 at 44–55, 1.031–1.173 at 56–98; 17 from 1.00 to under 1.05 and none under 1 (the lowest 1.022 at batch 40, 60.7 µs); times 13.1–138.0 µs, per table row as in § Mechanism, and batch: speedup (µs) 27: 1.05 (43.6), 28: 1.131 (48.5), 29: 1.066 (45.1), 31: 1.076 (49.5), 32: 1.232 (56.6), 33: 1.1 (53.1), 47: 1.064 (76.7), 48: 1.156 (75.1), 50: 1.057 (70.8), 63: 1.046 (85.6), 64: 1.173 (99.0), 65: 1.066 (88.5); the accuracy check stored with every size reads passed (16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, scale 0.125, contexts drawn from 1 to 32,768 tokens)
+- E3 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] 7 query tokens in every request, window 2047, the baseline of E1: 128 sizes, batch 1–128; 32 under 1 (0.933, 0.975, 0.87, 0.939 at batch 1, 2, 4, 5; 0.999, 0.998, 0.998 at 89, 91, 93; 0.86–0.886 at 98–122, the lowest 0.86 at batch 101, 105 and 113, 37.9, 38.3 and 38.7 µs), 13 from 1.00 to under 1.05 (1.047 at 3, 1.015 at 8, 1.002 at 9, 1.049 at 79, 1.0–1.016 at 86–88, 90, 92 and 94–97), 1.053–1.479 at the other 83, the highest at batch 36; 1.183–1.449 at 123–128; times 10.6–40.0 µs, per table row as in § Mechanism, 13.2 / 13.3 at batch 9 / 10, 15.6 / 15.9 at 17 / 18, 19.5 / 19.8 at 34 / 35, 29.5 / 30.8 at 85 / 86, 32.1 / 37.5 at 97 / 98, 38.9 / 38.9 at 122 / 123; the accuracy check stored with every size reads passed (the shape of E1, contexts drawn from 7 to 32,768 tokens)
+- E4 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the clock's settings are not stored with the values] one query token a request, no window, baseline aiter's `paged_attention_v1`: 77 sizes, batch 1–98; 1.204–1.324 at batch 1–7, 1.136–1.229 at 8–15, 1.109–1.173 at 16–23, 1.031–1.255 at 24–43, 1.065–1.157 at 44–55, 1.034–1.198 at 56–98; 10 from 1.00 to under 1.05 and none under 1 (the lowest 1.031 at batch 40, 60.4 µs); times 13.0–139.0 µs, per table row as in § Mechanism, and batch: speedup (µs) 27: 1.068 (44.5), 28: 1.165 (49.6), 29: 1.088 (45.6), 31: 1.084 (50.6), 32: 1.255 (55.3), 33: 1.117 (53.0), 47: 1.073 (76.8), 48: 1.157 (73.2), 50: 1.081 (69.5), 63: 1.074 (82.6), 64: 1.198 (96.0), 65: 1.073 (87.8); the accuracy check stored with every size reads passed (16 query heads on 2 KV heads, head dim 64, 16-token blocks, a 65,536-block pool, 2048-block tables, scale 0.125, contexts drawn from 1 to 32,768 tokens)

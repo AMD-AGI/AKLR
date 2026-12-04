@@ -45,9 +45,11 @@ Both are one launch with no workspace. A FlyDSL bmm of the second shape is the k
   `../patterns/launch_floor_small_m.md` E1): read `b` as the caller stores it. Keep kernel-argument preload
   (`amdgpu-kernarg-preload-count` 6; not timed on these two) and the workgroup decode to masks and divisions by
   constants (`../gemm/schedule_and_locality.md` §2).
-- **On a profiled clock the margin reads smaller:** the kernel reads the clock's floor, about 4 µs; 1.14× at m 8 on a
-  tracer against 1.51× back to back at N 128 × K 512 (`../pitfalls/profiled_timer_floor.md` E5). Time an empty kernel
-  beside both arms, and time back to back. The second table of § Result is at that floor.
+- **On a profiled clock the margin reads smaller:** the kernel read the earlier tracer's floor, about 4 µs; 1.14× at
+  m 8 on it against 1.51× back to back at N 128 × K 512 (`../pitfalls/profiled_timer_floor.md` E5). The ruler's timer,
+  since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
+  (the same page, E9). Time an empty kernel beside both arms, and time back to back. The second table of § Result,
+  timed on the earlier tracer, is at its floor.
 - **Whole K in LDS does not scale with K or the tile.** LDS a workgroup is K × 128 B + rows × K × 2 B (first) and
   (tile rows + tile columns) × K × 2 B (second): the first layout at K 512 passes 160 KiB above 96 rows, the second's
   32 × 32 tile needs 256 KiB at K 2048 (estimated). Count LDS against the workgroups a CU must hold
@@ -268,14 +270,15 @@ N 128 × K 512, `b` stored (N, K), batch 12, against aiter's CK batched bf16 GEM
 | Kernel, µs | 4.33 | 4.33 | 4.33 | 4.34 | 4.35 | 4.35 | 4.35 | 4.35 | 4.34 | 4.35 | 4.35 | 4.36 | 4.36 |
 | aiter CK / kernel | 1.12 | 1.13 | 1.14 | 1.18 | 1.18 | 1.20 | 1.21 | 1.22 | 1.23 | 2.21 | 2.23 | 2.24 | 2.25 |
 
-The second kernel reads 4.33–4.36 µs at every m (the clock's floor, `../pitfalls/profiled_timer_floor.md`; no empty kernel
-was timed in these runs), so these ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
+The second kernel reads 4.33–4.36 µs at every m (the earlier tracer's floor of about 4 µs, `../pitfalls/profiled_timer_floor.md`;
+no empty kernel was timed in these runs; the ruler's timer since it signals only the timed kernels no longer holds a kernel
+there), so these ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
 at m 8, 64 and 112 (the same page, E5). The first kernel's outputs are bitwise equal to `torch.bmm`'s; the second's
 differ from its baseline's by at most 0.25, SNR 82 dB or more *(field, E1, E2)*. Stored with the kernels, one later
-run each: `kernel_1.py` 1.303–1.524 and `kernel_2.py` 1.112–2.265 at 13 sizes each, none under 1.05 *(field, E3)*.
+run each: `kernel_1.py` 1.303–1.534 and `kernel_2.py` 1.104–2.24 at 13 sizes each, none under 1.05 *(field, E3)*.
 
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), FlyDSL 0.5.0, N=1, paired readings of the library's graph timer (the call replayed in a CUDA graph, the cache flushed before each call), 8 rounds after one discarded, kernel and baseline in one process on one GPU] N 512 × K 128, `b` stored (K, N), batch 96, m 8 / 12 / 16 / 24 / 32 / 40 / 48 / 56 / 60 / 64 / 80 / 96 / 112, µs: `torch.bmm` 6.10 / 6.16 / 6.15 / 6.73 / 6.57 / 7.28 / 7.08 / 8.46 / 8.56 / 8.07 / 8.90 / 9.82 / 9.63; kernel 4.27 / 4.20 / 4.44 / 4.54 / 4.92 / 4.92 / 5.24 / 5.82 / 5.70 / 5.76 / 6.27 / 6.93 / 7.19; ratio 1.34–1.50; outputs bitwise equal to `torch.bmm`'s at every size (FlyDSL bf16 bmm against `torch.bmm`)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.5.0, aiter 0.1.30, N=1, the ruler of E1] N 128 × K 512, `b` stored (N, K), batch 12, m 8 / 12 / 16 / 24 / 32 / 40 / 48 / 56 / 60 / 64 / 80 / 96 / 112, µs: aiter's CK batched bf16 GEMM 4.86 / 4.89 / 4.93 / 5.09 / 5.14 / 5.20 / 5.26 / 5.32 / 5.33 / 9.59 / 9.71 / 9.77 / 9.81; kernel 4.33 / 4.33 / 4.33 / 4.34 / 4.35 / 4.35 / 4.35 / 4.35 / 4.34 / 4.35 / 4.35 / 4.36 / 4.36; ratio 1.12–1.23 at m 8–60, 2.21–2.25 at m 64–112; outputs within 0.25 of the baseline's, SNR 81.8 dB or more (FlyDSL bf16 bmm against aiter's CK batched GEMM)
-- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 2 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 8: 1.303 (4.57); 12: 1.356 (4.51); 16: 1.342 (4.52); 24: 1.459 (4.56); 32: 1.343 (4.91); 40: 1.46 (4.96); 48: 1.365 (5.2); 56: 1.486 (5.65); 60: 1.524 (5.62); 64: 1.398 (5.77); 80: 1.392 (6.38); 96: 1.361 (7.19); 112: 1.305 (7.37); `kernel_2.py`, m: speedup (µs): 8: 1.112 (4.34); 12: 1.127 (4.33); 16: 1.129 (4.33); 24: 1.168 (4.33); 32: 1.179 (4.33); 40: 1.199 (4.32); 48: 1.206 (4.33); 56: 1.218 (4.34); 60: 1.22 (4.33); 64: 2.208 (4.34); 80: 2.246 (4.33); 96: 2.241 (4.36); 112: 2.265 (4.33); the accuracy check stored with every size reads passed
+- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 2 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 8: 1.372 (4.37); 12: 1.413 (4.38); 16: 1.372 (4.5); 24: 1.454 (4.65); 32: 1.354 (4.91); 40: 1.452 (5.02); 48: 1.361 (5.24); 56: 1.506 (5.65); 60: 1.534 (5.58); 64: 1.416 (5.69); 80: 1.378 (6.45); 96: 1.346 (7.29); 112: 1.303 (7.42); `kernel_2.py`, m: speedup (µs): 8: 1.104 (4.43); 12: 1.107 (4.46); 16: 1.114 (4.45); 24: 1.152 (4.44); 32: 1.159 (4.42); 40: 1.179 (4.43); 48: 1.186 (4.42); 56: 1.197 (4.44); 60: 1.196 (4.45); 64: 2.158 (4.44); 80: 2.24 (4.42); 96: 2.199 (4.45); 112: 2.209 (4.45); the accuracy check stored with every size reads passed

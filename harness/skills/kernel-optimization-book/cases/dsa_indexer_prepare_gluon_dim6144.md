@@ -9,8 +9,8 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the key-only preparation on aiter, as stored with each kernel", value: "39 values at 30 token counts, 0.889–2.873; under 1.05 at 9216, 10240, 11264 tokens", gpu: MI355X, workload: "hidden states (tokens, 6144) bf16, key projection (128, 6144), a cache of ceil(tokens / 64) pages", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the query-and-key preparation on aiter, as stored with each kernel", value: "73 values at 64 token counts, 1.823–5.005", gpu: MI355X, workload: "the key-only operands and a query latent (tokens, 2048) bf16, query projection (4096, 2048), head-weight projection (32, 6144)", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the key-only preparation on aiter, as stored with each kernel", value: "39 values at 30 token counts, 0.885–2.873; under 1.05 at 9216, 10240, 11264 tokens", gpu: MI355X, workload: "hidden states (tokens, 6144) bf16, key projection (128, 6144), a cache of ceil(tokens / 64) pages", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the query-and-key preparation on aiter, as stored with each kernel", value: "73 values at 64 token counts, 1.843–5.005", gpu: MI355X, workload: "the key-only operands and a query latent (tokens, 2048) bf16, query projection (4096, 2048), head-weight projection (32, 6144)", date: "2026-12"}
 ---
 
 # DSA indexer preparation in Gluon: query heads, head weights and index keys (model dim 6144, 32 heads of 128)
@@ -59,24 +59,27 @@ Of the other 36 kernels only the host entry was read (launched functions, grids,
 
 ## Counter-signals
 
-- **Keys alone, 9216 / 10240 / 11264 tokens: 0.889, 0.963, 1.019.** `kernel_2.py` stores these *(field, E1)*; its time
-  steps from 34.6 µs at 8192 to 60.0 at 9216 and back to 48.6 at 12288. Only here does the projection launch exceed 256
+- **Keys alone, 9216 / 10240 / 11264 tokens: 0.885, 0.987, 0.995.** `kernel_2.py` stores these *(field, E1)*; its time
+  steps from 34.0 µs at 8192 to 60.2 at 9216 and back to 46.3 at 12288. Only here does the projection launch exceed 256
   programs (288, 320, 352 four-wave programs; 192–256 elsewhere, § Code 6). Estimated: 96 KiB LDS a program allows one
   per CU ([gemm/grid_pricing](../gemm/grid_pricing.md) §1, counted there on FlyDSL kernels), so these grids need a
   second dispatch round. The 128-row tile the kernel takes from 12288 would give 144, 160 and 176 programs; no run
   changed the tile here. The 1.05 bar is that of [triton/tuning](../triton/tuning.md) §1.
-- **Keys alone, 16384 tokens: the one-launch form is not the fast one.** 1.114 at 62.9 µs, against 1.265–1.333 at
-  48.6–53.5 µs for the two-launch sizes 12288–15360 *(field, E1)*. Split count and tile differ too; no run compares
+- **Keys alone, 16384 tokens: the one-launch form is not the fast one.** 1.12 at 62.0 µs, against 1.265–1.383 at
+  46.3–52.3 µs for the two-launch sizes 12288–15360 *(field, E1)*. Split count and tile differ too; no run compares
   one launch with two at one size.
-- **Second op, 7168 (1.823, 156.0 µs) and 5120 (2.021, 113.0 µs)** *(field, E2)*. 7168 is the only size with three
+- **Second op, 7168 (1.843, 148.0 µs) and 5120 (1.954, 111.0 µs)** *(field, E2)*. 7168 is the only size with three
   launches: `kernel_5.py` keys its paths on literal counts and 7168 falls to the remaining arm.
 - **Second op, 56–384 and 400–512 tokens: a kernel run below its tuned size.** The 56–384 kernel is the source of a
   256-token kernel: 20.9 µs at 56 tokens where the 64-token kernels store 12.0 and 14.1, 2.269–2.886 over its sizes,
   lowest at 232 *(field, E2)*. 400–512 run `kernel_4.py` off its table: 33.9–35.3 µs, against 33.2 at 1024.
-- **Two kernels at a size are one run each, not a ranking**: 2.873 vs 2.271 (keys, 256 tokens), 4.31 vs 3.687
+- **Two kernels at a size are one run each, not a ranking**: 2.873 vs 2.346 (keys, 256 tokens), 4.31 vs 3.687
   (second op, 64) *(field, E1, E2)*.
-- **Keys alone, 1–64 tokens: time does not move with size**, 8.68–9.2 µs, two launches each *(field, E1)*. With the
-  timer of [triton/tuning](../triton/tuning.md) §1 (about 4 µs a launch) the ratio there counts launches (estimated).
+- **Keys alone, 1–64 tokens: time does not move with size**, 8.6–9.2 µs, two launches each *(field, E1)*. With the
+  timer of [triton/tuning](../triton/tuning.md) §1 (about 4 µs a launch on the earlier tracer, which the stored
+  values were taken on) the ratio there counts launches (estimated). The ruler's timer since it signals only the timed
+  kernels reads an empty kernel at about 2.2 µs (`../pitfalls/profiled_timer_floor.md` E9) and no longer holds such
+  sizes at that floor.
 - **Cache past 2^31 − 2 bytes (> 254,200 pages) not exercised; two files would drop stores there.** Stored sizes have 1
   to 256 pages. `kernel_5.py` stores with `buffer_store` at 32-bit offsets and no host check; `kernel_1.py` takes the
   buffer path up to 2^32 bytes. Out-of-range buffer stores drop silently
@@ -244,13 +247,13 @@ configuration: [triton/tuning](../triton/tuning.md) §6, §14.
 
 | Tokens | K splits | Row tile | Projection programs × waves | Stored speedup |
 |---|---|---|---|---|
-| 5120 | 3 | 64 | 240 × 4 | 1.634 |
-| 6144 | 4 | 128 | 192 × 8 | 1.628 |
-| 7168, 8192 | 2 | 64 | 224, 256 × 4 | 1.337, 1.385 |
-| 9216, 10240, 11264 | 2 | 64 | 288, 320, 352 × 4 | 0.889, 0.963, 1.019 |
-| 12288 | 2 | 128 | 192 × 8 | 1.333 |
-| 13312–15360 | 2 | 128 | 208–240 × 4 | 1.265–1.31 |
-| 16384 | none | 64 | one launch, 256 × 4 | 1.114 |
+| 5120 | 3 | 64 | 240 × 4 | 1.62 |
+| 6144 | 4 | 128 | 192 × 8 | 1.694 |
+| 7168, 8192 | 2 | 64 | 224, 256 × 4 | 1.331, 1.41 |
+| 9216, 10240, 11264 | 2 | 64 | 288, 320, 352 × 4 | 0.885, 0.987, 0.995 |
+| 12288 | 2 | 128 | 192 × 8 | 1.383 |
+| 13312–15360 | 2 | 128 | 208–240 × 4 | 1.265–1.307 |
+| 16384 | none | 64 | one launch, 256 × 4 | 1.12 |
 
 ### 7. Key and gate projections on one hidden-state tile, through an LDS ring
 
@@ -271,7 +274,7 @@ weight; one async group per K step; a slot refilled after its relaxed reads and 
 
 `kernel_5.py`, `_query_lookahead` (one slot of the head's weight tile, refilled as soon as it is in registers; two
 slots each of two 128-row tiles) and `_finish_query_tile` (round, turn, transform, quantize, store `q_fp8`). The same
-pairing in an MoE gate-up: `cases/fp8_moe_gluon_dim7168` §4.
+pairing in an MoE gate-up: [cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md) §4.
 
 ```python
             b = gl.amd.cdna4.async_copy.load_shared_relaxed(bs, db)
@@ -286,12 +289,12 @@ pairing in an MoE gate-up: `cases/fp8_moe_gluon_dim7168` §4.
 ## Result
 
 Stored with each kernel, one run each; the ruler's settings are not stored and nothing was repeated here
-*(field, E1, E2)*. Keys alone: 2.393–2.548 at 1–64 tokens (8.68–9.2 µs), 2.271–2.873 at 128 and 256, 1.715–2.856 at
-1024–4096, and from 5120 tokens 1.114–1.634 but for 0.889, 0.963 and 1.019 at 9216–11264. Query heads, head weights
+*(field, E1, E2)*. Keys alone: 2.415–2.562 at 1–64 tokens (8.6–9.2 µs), 2.299–2.873 at 128 and 256, 1.742–2.849 at
+1024–4096, and from 5120 tokens 1.12–1.694 but for 0.885, 0.987 and 0.995 at 9216–11264. Query heads, head weights
 and keys: 4.485–5.005 at 1–16 tokens (9.35–10.6 µs), 3.116–4.591 at 32–256 in their own kernels, 2.269–2.886 at the
-31 sizes of the 56–384 kernel, 2.081–2.203 at 400–512, 2.27–2.953 at 1024–4096, 1.823–2.308 from 5120.
+31 sizes of the 56–384 kernel, 2.081–2.203 at 400–512, 2.27–2.953 at 1024–4096, 1.843–2.254 from 5120.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton version not recorded (each kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time stored with each of the 20 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] keys alone, model dim 6144, rotary tables of 131072 rows, a cache of ceil(tokens / 64) pages, LayerNorm epsilon 1e-6; tokens: speedup (µs); the nine sizes with two kernels, the one whose docstring says TP8 first, then the TP4 one: 1: 2.484 (8.84), 2.422 (8.68); 2: 2.393 (9.04), 2.427 (8.94); 4: 2.443 (9.2), 2.415 (8.84); 8: 2.45 (8.91), 2.454 (8.89); 16: 2.447 (9.02), 2.424 (8.84); 32: 2.548 (9.05), 2.506 (8.82); 64: 2.537 (8.83), 2.535 (9.01); 128: 2.604 (8.76), 2.299 (9.88); 256: 2.873 (8.87), 2.271 (11.3); one kernel a size: 12: 2.454 (8.73); 24: 2.51 (8.74); 40: 2.472 (8.84); 48: 2.461 (8.88); 56: 2.533 (8.77); 1024: 2.856 (10.8); 2048: 2.258 (14.8); 3072: 2.063 (18.8); 4096: 1.715 (23.0); 5120: 1.634 (28.0); 6144: 1.628 (28.1); 7168: 1.337 (36.2); 8192: 1.385 (34.6); 9216: 0.889 (60.0); 10240: 0.963 (61.7); 11264: 1.019 (62.2); 12288: 1.333 (48.6); 13312: 1.289 (50.2); 14336: 1.265 (53.5); 15360: 1.31 (52.1); 16384: 1.114 (62.9); the accuracy check stored with each of the 39 values reads passed (DSA indexer key preparation, GLM-5.2)
-- E2 [2026-12, gfx950 (MI355X), Triton version not recorded (each kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time stored with each of the 21 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] query heads, head weights and keys, model dim 6144, q LoRA rank 2048, 32 heads, rotary tables of 131072 rows, a cache of ceil(tokens / 64) pages, LayerNorm epsilon 1e-6; tokens: speedup (µs); the nine sizes with two kernels, the one whose docstring says TP8 first, then the TP4 one: 1: 5.005 (9.35), 4.819 (9.54); 2: 4.953 (9.43), 5.005 (9.86); 4: 4.92 (9.65), 4.988 (9.45); 8: 4.833 (9.81), 4.864 (9.91); 16: 4.621 (10.3), 4.485 (10.6); 32: 4.184 (11.9), 4.591 (10.7); 64: 3.687 (14.1), 4.31 (12.0); 128: 3.732 (14.9), 3.43 (16.0); 256: 3.402 (17.8), 3.116 (19.7); one kernel a size: 56: 2.531 (20.9); 72: 2.423 (21.7); 80: 2.469 (21.1); 88: 2.37 (22.1); 96: 2.491 (21.1); 104: 2.372 (22.5); 112: 2.395 (22.2); 120: 2.365 (22.7); 136: 2.39 (23.1); 144: 2.454 (22.5); 152: 2.387 (23.2); 160: 2.45 (22.6); 168: 2.384 (23.2); 176: 2.471 (22.6); 184: 2.513 (23.4); 192: 2.606 (23.0); 200: 2.35 (24.5); 208: 2.368 (24.3); 216: 2.305 (25.0); 224: 2.316 (25.0); 232: 2.269 (25.7); 240: 2.31 (25.4); 248: 2.37 (25.8); 272: 2.886 (25.9); 288: 2.868 (26.1); 304: 2.451 (29.4); 320: 2.389 (30.1); 336: 2.472 (30.3); 352: 2.482 (30.5); 368: 2.464 (31.0); 384: 2.398 (31.8); 400: 2.203 (33.9); 416: 2.137 (34.7); 432: 2.173 (34.0); 448: 2.146 (34.8); 464: 2.081 (34.6); 480: 2.129 (35.3); 496: 2.172 (34.9); 512: 2.135 (34.8); 1024: 2.953 (33.2); 2048: 2.606 (49.4); 3072: 2.289 (69.4); 4096: 2.27 (82.5); 5120: 2.021 (113.0); 6144: 2.308 (112.0); 7168: 1.823 (156.0); 8192: 2.188 (144.0); 9216: 2.106 (167.0); 10240: 2.063 (184.0); 11264: 2.182 (194.0); 12288: 2.075 (216.0); 13312: 2.194 (229.0); 14336: 2.087 (254.0); 15360: 2.054 (262.0); 16384: 2.122 (275.0); the accuracy check stored with each of the 73 values reads passed (DSA indexer query and key preparation, GLM-5.2)
+- E1 [2026-12, gfx950 (MI355X), Triton version not recorded (each kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time stored with each of the 20 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] keys alone, model dim 6144, rotary tables of 131072 rows, a cache of ceil(tokens / 64) pages, LayerNorm epsilon 1e-6; tokens: speedup (µs); the nine sizes with two kernels, the one whose docstring says TP8 first, then the TP4 one: 1: 2.42 (8.72), 2.422 (8.68); 2: 2.464 (8.64), 2.478 (8.6); 4: 2.443 (9.2), 2.415 (8.84); 8: 2.45 (8.91), 2.454 (8.89); 16: 2.447 (9.02), 2.424 (8.84); 32: 2.548 (9.05), 2.562 (9.01); 64: 2.537 (8.83), 2.535 (9.01); 128: 2.604 (8.76), 2.299 (9.88); 256: 2.873 (8.87), 2.346 (11.2); one kernel a size: 12: 2.454 (8.73); 24: 2.51 (8.74); 40: 2.472 (8.84); 48: 2.461 (8.88); 56: 2.533 (8.77); 1024: 2.849 (11.1); 2048: 2.322 (15.1); 3072: 2.126 (18.8); 4096: 1.742 (23.2); 5120: 1.62 (28.2); 6144: 1.694 (27.5); 7168: 1.331 (35.8); 8192: 1.41 (34.0); 9216: 0.885 (60.2); 10240: 0.987 (58.3); 11264: 0.995 (62.2); 12288: 1.383 (46.3); 13312: 1.301 (49.8); 14336: 1.265 (52.3); 15360: 1.307 (52.1); 16384: 1.12 (62.0); the accuracy check stored with each of the 39 values reads passed (DSA indexer key preparation, GLM-5.2)
+- E2 [2026-12, gfx950 (MI355X), Triton version not recorded (each kernel states that it requires 3.8 or later), N=1, the speedup over the baseline and the kernel time stored with each of the 21 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] query heads, head weights and keys, model dim 6144, q LoRA rank 2048, 32 heads, rotary tables of 131072 rows, a cache of ceil(tokens / 64) pages, LayerNorm epsilon 1e-6; tokens: speedup (µs); the nine sizes with two kernels, the one whose docstring says TP8 first, then the TP4 one: 1: 5.005 (9.35), 4.819 (9.54); 2: 4.953 (9.43), 5.005 (9.86); 4: 4.92 (9.65), 4.988 (9.45); 8: 4.833 (9.81), 4.864 (9.91); 16: 4.621 (10.3), 4.485 (10.6); 32: 4.184 (11.9), 4.591 (10.7); 64: 3.687 (14.1), 4.31 (12.0); 128: 3.542 (15.1), 3.43 (16.0); 256: 3.402 (17.8), 3.116 (19.7); one kernel a size: 56: 2.531 (20.9); 72: 2.423 (21.7); 80: 2.469 (21.1); 88: 2.37 (22.1); 96: 2.491 (21.1); 104: 2.372 (22.5); 112: 2.395 (22.2); 120: 2.365 (22.7); 136: 2.39 (23.1); 144: 2.454 (22.5); 152: 2.387 (23.2); 160: 2.45 (22.6); 168: 2.384 (23.2); 176: 2.471 (22.6); 184: 2.513 (23.4); 192: 2.606 (23.0); 200: 2.35 (24.5); 208: 2.368 (24.3); 216: 2.305 (25.0); 224: 2.316 (25.0); 232: 2.269 (25.7); 240: 2.31 (25.4); 248: 2.37 (25.8); 272: 2.886 (25.9); 288: 2.868 (26.1); 304: 2.451 (29.4); 320: 2.389 (30.1); 336: 2.472 (30.3); 352: 2.482 (30.5); 368: 2.464 (31.0); 384: 2.398 (31.8); 400: 2.203 (33.9); 416: 2.137 (34.7); 432: 2.173 (34.0); 448: 2.146 (34.8); 464: 2.081 (34.6); 480: 2.129 (35.3); 496: 2.172 (34.9); 512: 2.135 (34.8); 1024: 2.953 (33.2); 2048: 2.606 (49.4); 3072: 2.289 (69.4); 4096: 2.27 (82.5); 5120: 1.954 (111.0); 6144: 2.254 (109.0); 7168: 1.843 (148.0); 8192: 2.135 (140.0); 9216: 2.089 (170.0); 10240: 2.017 (189.0); 11264: 2.096 (200.0); 12288: 2.004 (214.0); 13312: 2.159 (231.0); 14336: 2.049 (258.0); 15360: 2.006 (267.0); 16384: 2.031 (272.0); the accuracy check stored with each of the 73 values reads passed (DSA indexer query and key preparation, GLM-5.2)

@@ -5,6 +5,7 @@ and public source in `sources`, and lints clean. CPU only."""
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -291,6 +292,15 @@ def test_the_length_of_a_page_is_the_length_of_its_text(tmp_path, monkeypatch):
     assert ["split it" in message for message in warnings()] == [True]
 
 
+def test_a_case_page_keeps_its_text_short(tmp_path, monkeypatch):
+    page = _case()
+    room = book_lint.CASE_MAX_LINES - page.split("\n---\n", 1)[1].count("\n")
+    check = _book(tmp_path, monkeypatch, {"cases/a.md": page + "A line.\n" * room})
+    assert not check("cases/a.md")  # at the limit
+    (tmp_path / "cases/a.md").write_text(page + "A line.\n" * (room + 1))
+    assert ["a case page keeps" in message for message in check("cases/a.md")] == [True]
+
+
 @pytest.mark.parametrize(
     ("code", "pin", "expected"),
     [
@@ -393,7 +403,8 @@ def test_a_cited_evidence_line_of_another_page_has_to_exist(tmp_path, monkeypatc
         "Kept (`../gemm/fold.md` §2, its E2 and E3).\n\n"  # both exist
         "Level at 256 (`../gemm/fold.md` E2, E7).\n\n"  # line 3 of the text: E7 does not
         "The card timed it (`../gemm/fold.md` § Cost and risk, E1–E3 there).\n\n"  # line 5: E1 does not, said once
-        "Its E8M0 scale; its E9 names no page; `other.md` E4 is no page of the book.\n"
+        "Its E8M0 scale; its E9 names no page; `other.md` E4 is no page of the book.\n\n"
+        "```\n# e.g. `../gemm/fold.md` E9\n```\n\n<!-- `../gemm/fold.md` E8 -->\n"  # an example, not a citation
     )
     pages = {"gemm/fold.md": card, "cases/a.md": _case().replace("## Result\n", "## Result\n\n" + cites)}
     _book(tmp_path, monkeypatch, pages)
@@ -690,6 +701,21 @@ def test_the_query_tool_sends_a_reader_to_a_page_counter_signals():
     }
     assert advise.counter_leads(page) == (3, ["Weak at m 8", "What to try"])
     assert advise.counter_leads({"path": "cases/y.md", "text": "# t\n## Result\n"}) == (0, [])
+
+
+def test_the_query_tool_reads_the_ops_a_page_is_about():
+    sys.path.insert(0, str(BOOK / "analysis"))
+    import advise
+
+    # the contracts the mapping declares, and those of the kernels it maps as whole kernels
+    per_row = next(
+        page for page in advise.case_pages() if page["stem"] == "a8w8_per_row_scales_n6288_k7168_m8_8192"
+    )
+    assert advise.page_ops(per_row) == frozenset({"gemm_a8w8"})
+    sweep = next(page for page in advise.case_pages() if page["stem"] == "a8w8_n4096_k_sweep")
+    assert "gemm_a8w8_blockwise_scaled" in advise.page_ops(sweep) and "gemm_a8w8" not in advise.page_ops(
+        sweep
+    )
 
 
 def test_the_query_tool_names_the_fastest_arm_where_one_arm_was_raced_against_several():
@@ -1353,6 +1379,31 @@ def test_the_cases_index_names_the_toolchain_a_case_pins():
     assert book_index._toolchain({"triton": "3.8.0", "hip": "7.15"}) == "Triton 3.8.0, HIP 7.15"
 
 
+def test_the_book_lints_clean_and_its_indexes_are_current(capsys):
+    assert book_lint.main(["--errors-only"]) == 0, capsys.readouterr().out
+    assert book_index.main(["--check"]) == 0, capsys.readouterr().out
+
+
+def test_a_copy_of_the_book_lints_like_the_book(tmp_path, monkeypatch, capsys):
+    copy = tmp_path / "copy"
+    shutil.copytree(BOOK, copy, ignore=shutil.ignore_patterns("*.png", "__pycache__"))
+    for name in ("SKILL_ROOT", "REPO_ROOT", "HOME_ROOT", "CHECK_HOST_REPOSITORY"):
+        monkeypatch.setattr(book_lint, name, getattr(book_lint, name))  # main() rebinds them
+    assert (
+        book_lint.main(["--errors-only", "--skill-root", str(copy), "--repo-root", str(BOOK.parents[2])]) == 0
+    ), capsys.readouterr().out
+    page = copy / "gemm" / "small_m.md"
+    text = page.read_text()
+    page.write_text(text + f"\nSee [the rules](../../{NAME}-kernel-rules/SKILL.md).\n")
+    assert book_lint.main(["--errors-only", "--skill-root", str(copy), str(page)]) == 1
+    assert "names the repository" in capsys.readouterr().out
+    # a link to a neighbouring skill resolves where the book sits in its repository, and is refused
+    page.write_text(text + "\nSee [reading a result](../../read-validation/SKILL.md).\n")
+    root = ["--skill-root", str(copy), "--repo-root", str(BOOK.parents[2])]
+    assert book_lint.main(["--errors-only", *root, str(page)]) == 1
+    assert "link leaves the book" in capsys.readouterr().out
+
+
 def test_a_cited_test_case_is_one_the_book_lists_as_frozen(tmp_path, monkeypatch):
     (tmp_path / "maintenance").mkdir()
     (tmp_path / "maintenance/frozen_checks.txt").write_text(
@@ -1364,6 +1415,17 @@ def test_a_cited_test_case_is_one_the_book_lists_as_frozen(tmp_path, monkeypatch
         "- E1 [2026-11, gfx950] 1.2 against 1.0, check: checks/gemm__fold__02/check_3.py"
     )
     assert cited.group(1) not in book_lint.frozen_checks()
+
+
+def test_every_test_case_the_book_cites_is_listed_as_frozen():
+    listed = book_lint.frozen_checks()
+    cited = {
+        match.group(1)
+        for page in BOOK.rglob("*.md")
+        for match in book_lint.CHECK_RE.finditer(page.read_text())
+        if "<" not in match.group(1)
+    }
+    assert cited and cited <= listed
 
 
 def test_a_campaign_recorded_under_the_skills_earlier_name_counts_as_todays(tmp_path):

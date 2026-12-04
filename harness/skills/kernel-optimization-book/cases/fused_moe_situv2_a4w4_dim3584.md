@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with SiTUv2 on MXFP4 activations (4-bit weights and activations), hidden 3584, 896 experts, top-16, inter 384, 1–255 tokens — aiter's two FlyDSL stages behind a head launch that sorts the routes, quantizes each token once and zeroes `out`, the head folded into stage 1 up to 16 tokens; builds by token range; 1.026–1.169 over aiter"
+title: "MXFP4 fused MoE with SiTUv2 on MXFP4 activations (4-bit weights and activations), hidden 3584, 896 experts, top-16, inter 384, 1–255 tokens — aiter's two FlyDSL stages behind a head launch that sorts the routes, quantizes each token once and zeroes `out`, the head folded into stage 1 up to 16 tokens; builds by token range; 1.028–1.16 over aiter"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]
@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's fused MoE with MXFP4 activations, as stored with each kernel, one run per kernel; the best stored value per token count", value: "1.035–1.169 at the 9 counts from 1 to 16 tokens, 1.026–1.064 at the 13 from 18 to 60, 1.054–1.086 at the 23 from 64 to 155, 1.046–1.061 at the 20 from 160 to 255; 19 of the 65 token counts under 1.05, the lowest 1.026 at 25 tokens, none under 1", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's a16w4 shuffle with gate and up rows not interleaved, SiTUv2 (beta 4.0, linear beta 25.0), MXFP4 activations, hidden 3584, 896 experts, top-16, inter 384; 65 token counts from 1 to 255", date: "2026-12"}
-  - {metric: "speedup over the same baseline, as stored with the kernel that plans per token count and folds only at 8 and 10 tokens, one run", value: "1.063, 1.005, 1.022, 1.017, 1.044, 1.046, 1.061 at 8, 10, 16, 20, 30, 40, 60 tokens, where the kernel that plans by token range stored 1.125, 1.067, 1.068, 1.05, 1.059, 1.058, 1.064", gpu: MI355X, workload: "the same layer; 8, 10, 16, 20, 30, 40, 60 tokens", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE with MXFP4 activations, as stored with each kernel, one run per kernel; the best stored value per token count", value: "1.064–1.16 at the 9 counts from 1 to 16 tokens, 1.028–1.06 at the 13 from 18 to 60, 1.054–1.086 at the 23 from 64 to 155, 1.046–1.061 at the 20 from 160 to 255; 21 of the 65 token counts under 1.05, the lowest 1.028 at 20 tokens, none under 1", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's a16w4 shuffle with gate and up rows not interleaved, SiTUv2 (beta 4.0, linear beta 25.0), MXFP4 activations, hidden 3584, 896 experts, top-16, inter 384; 65 token counts from 1 to 255", date: "2026-12"}
+  - {metric: "speedup over the same baseline, as stored with the kernel that plans per token count and folds only at 8 and 10 tokens, one run", value: "1.091, 1.02, 1.035, 1.028, 1.047, 1.039, 1.06 at 8, 10, 16, 20, 30, 40, 60 tokens, where the kernel that plans by token range stored 1.114, 1.078, 1.078, 1.028, 1.046, 1.047, 1.06", gpu: MI355X, workload: "the same layer; 8, 10, 16, 20, 30, 40, 60 tokens", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE with SiTUv2 on MXFP4 activations (hidden 3584, 896 experts, top-16, inter 384)
@@ -28,7 +28,7 @@ SGLang's whole layer in Gluon: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_late
 | `kernel_1/` (22 files, entry `kernel.py`) | FlyDSL driver over aiter copies: builds by token range, head folded into stage 1 up to 16 tokens on a 16-row tile, a head launch above; 1–63 tokens (20 stored sizes) |
 | `kernel_2/` (22 files) | `kernel_1/`'s driver with two more ranges, to 159 and 255 tokens; 64–255 tokens (43 stored sizes) |
 | `kernel_3/` (22 files) | plan per token count; folded at 8, 10, 14, 16, 18 only, 32-row stage-1 tiles, relaxed histogram adds, two weight tiles issued before the quantize, a guarded second stage-2 pass at 18; stored at 14, 16, 18 |
-| `kernel_4/` (22 files) | plan per token count, fold at 8 and 10 only, 32-row stage-1 tiles; stored at 7 sizes 8–60, each lower than `kernel_1/`'s text |
+| `kernel_4/` (22 files) | plan per token count, fold at 8 and 10 only, 32-row stage-1 tiles; stored at 7 sizes 8–60, lower than `kernel_1/`'s text at 8, 10, 16, 40, within 0.001 of it at 20, 30, 60 |
 
 Read `kernel.py` in each folder: the four differ there. `kernel_4/` and `kernel_3/` also differ from `kernel_1/` in
 the stage-1 builder `mixed_moe_gemm_2stage_common.py`, `moe_kernels.py` and `stages.py`; `kernel_3/` further in the
@@ -53,14 +53,14 @@ stage-2 files `mxmoe_dispatcher.py`, `mxmoe_gemm_v2.py` and `mxfp4_kname.py` (§
 
 All speedups and times are stored, one run per kernel, the ruler's settings not stored *(field, E1, E2)*.
 
-- **19 token counts under 1.05** (best stored value per count, then the µs the kernel must lose for 1.05, estimated
-  as stored speedup × time / 1.05; times above 100 µs are stored to 1 µs): 15: 1.035, 1.2 µs; 18: 1.039, 1.0; 25:
-  1.026, 2.7; 35: 1.032, 2.6; 36: 1.033, 2.4; 45: 1.036, 2.3; 46: 1.047, 0.5; 55: 1.047, 0.6; 56: 1.045, 0.9; and
-  1.046–1.049 at 165, 170, 205, 210, 220, 225, 230, 235, 245, 250, 0.3–1.1 µs.
+- **21 token counts under 1.05** (best stored value per count, then the µs the kernel must lose for 1.05, estimated
+  as stored speedup × time / 1.05; times above 100 µs are stored to 1 µs): 18: 1.039, 1.0 µs; 20: 1.028, 2.2; 25:
+  1.03, 2.2; 30: 1.047, 0.4; 35: 1.03, 2.8; 36: 1.029, 3.0; 40: 1.047, 0.5; 45: 1.033, 2.8; 46: 1.047, 0.5; 55: 1.044,
+  1.1; 56: 1.041, 1.7; and 1.046–1.049 at 165, 170, 205, 210, 220, 225, 230, 235, 245, 250, 0.3–1.1 µs.
 - **160–255: time the ten again first.** The same text's other kernel stored 1.055–1.061 at 160, 180, 200, 240, 255
-  between them; at 20–46 the two kernels of `kernel_1/`'s text differ the same way (1.05–1.059 vs 1.026–1.047). Gains
+  between them; at 20–46 the two kernels of `kernel_1/`'s text do not differ that way (1.028–1.047 vs 1.029–1.047). Gains
   of 2–5% are small enough to differ by GPU (`../moe/few_tokens.md` §2).
-- **25–56 tokens: three launches; try the head folded into stage 1 past 16 tokens** in `kernel_3/`'s form (32-row tiles,
+- **20–56 tokens: three launches; try the head folded into stage 1 past 16 tokens** in `kernel_3/`'s form (32-row tiles,
   one thread a token; § Mechanism), not timed: no stored size ran folded above 18 tokens, and that form stored 1.029 and
   1.039 at 16 and 18. On the fp8 × MXFP4 form of this layer the fold against a prelude kernel read 1.198, 1.095, 1.069
   at 4, 8, 16 tokens and 1.038 at 32 (a fold that stops at 32 tokens; not on this kernel), the sort chain repeated per
@@ -70,19 +70,21 @@ All speedups and times are stored, one run per kernel, the ruler's settings not 
 - **25–56 tokens: a tile change has a few percent at most to win** (estimated): the op index prices a call as touched
   experts' weight bytes / 6.5 TB/s + 4.2 µs a launch, 2.19 MB an expert in its row for this layer's fp8 form
   (`../moe/INDEX.md` § Bottleneck by regime); with 325 experts touched at 25 tokens and 569 at 56 under uniform routing,
-  that is 122–204 µs, and the stored 119.0–197.0 µs are 96–98% of it (6.26–6.33 TB/s at 45–56, against a read-only
-  stream's 6.54–6.64 in the index). A launch is 4.2 µs, where 1.05 needs 0.5–2.7.
+  that is 122–204 µs, and the stored 117.0–194.0 µs are 94–96% of it (6.36–6.46 TB/s at 45–56, against a read-only
+  stream's 6.54–6.64 in the index). A launch read 4.2 µs on the ruler's earlier tracer that stored these, where 1.05
+  needs 0.4–3.0; the ruler's timer since it signals only the timed kernels reads an empty one at about 2.2 µs, more
+  with the grid (`../moe/grouped_sorted_tokens.md` §7).
 - **Stage tiles differ from aiter's tuned table** (copy in `kernel_3/`, `kernel_4/`): stage 2 is the 128-column tile at
   17–47 where the table names 256; stage 1 is 32 × 64 × 256 at 33–64 where it names 32 × 32 × 256, `w4` at 129–159 where
-  it names `w3`. So 25 differs in stage 2, 35–46 in both, 55 and 56 in stage 1, 165–250 in neither (what the installed
+  it names `w3`. So 20–30 differ in stage 2, 35–46 in both, 55 and 56 in stage 1, 165–250 in neither (what the installed
   baseline picks was not read; no arm without the head or on the table's tiles was timed).
-- **15 tokens** is folded, two launches (10–16 row), no named cause; the same row stored 1.067 at 10 and 1.068 at 16
-  in the other run. **18** is `kernel_3/` alone, folded. At 15 and 25–56 the other files run `kernel_1/`'s builds or
+- **15 tokens** is folded, two launches (10–16 row), and stores 1.067, over 1.05; the same row stored 1.078 at 10 and
+  16 in the other run. **18** is `kernel_3/` alone, folded. At 20–56 the other files run `kernel_1/`'s builds or
   the table's rows as they are.
-- **Plan per token count stored lower than plan by range at every shared size** (§ Result). At 16 tokens:
-  88.5 µs (`kernel_4/`, three launches), 87.7 (`kernel_3/`, folded, 32-row tile), 84.0 (`kernel_1/`, folded, 16-row
-  tile); the 0.8 µs between the first two is about the 0.7 µs the baseline differs between the runs, so the stored
-  times do not say whether the fold costs more or less than the head launch there (the two files' comments disagree).
+- **Plan per token count stored lower than plan by range at 8, 10, 16, 40 tokens, within 0.001 at 20, 30, 60** (§ Result). At 16 tokens:
+  86.3 µs (`kernel_4/`, three launches), 87.7 (`kernel_3/`, folded, 32-row tile), 83.3 (`kernel_1/`, folded, 16-row
+  tile); the first is 1.4 µs under the second and the baseline 0.9 µs apart between the runs, so on one run each the
+  stored times do not say whether the fold costs more or less than the head launch there (the two files' comments disagree).
 - **The head stops at 255 tokens** (one thread a token, 8-bit packed counts; § Code 2); `run` raises past 63 in
   `kernel_1/`, 255 in `kernel_2/`. The folded builds need every route in one workgroup: ≤ 16 tokens.
 - **The stage-1 builder is rebuilt by editing its source text** (regex on two loads, an insert after an anchor, match
@@ -174,7 +176,7 @@ Whole kernels under `sources/fused_moe_situv2_a4w4_dim3584/kernel_1/` to `kernel
 
 `_MENU` (line 768) and `_bucket` (line 777): (last token count, folded, stage-1 kernel, stage-2 kernel); `kernel_2/`
 adds `(159, …)` and `(255, …)` rows (its line 775). Not this: a plan per token count (`kernel_4/`), which stored lower
-at every shared size. Per-size configuration: `../moe/grouped_host_autotune.md` §5.
+or within 0.001 at every shared size. Per-size configuration: `../moe/grouped_host_autotune.md` §5.
 
 ```python
     (9, True, "flydsl_moe1_afp4_wfp4_bf16_t16x64x256_w3_kw2_fp4_sbm32", _NT2_16),
@@ -266,30 +268,30 @@ Stored per kernel, one run each *(field, E1, E2)*; full values in E1 and E2.
 
 | Text | Design at these sizes | Tokens | Sizes | Stored speedup | Kernel, µs |
 |---|---|---|---|---|---|
-| `kernel_1/` | folded, 16-row tiles | 1–16 | 8 | 1.035–1.169 | 16.8–84.0 |
-| | head launch, 128-column stage 2 | 20–46 | 8 | 1.026–1.059 | 104.0–175.0 |
-| | head launch, 256-column stage 2 | 50–60 | 4 | 1.045–1.064 | 186.0–207.0 |
+| `kernel_1/` | folded, 16-row tiles | 1–16 | 8 | 1.064–1.16 | 16.8–83.3 |
+| | head launch, 128-column stage 2 | 20–46 | 8 | 1.028–1.047 | 103.0–173.0 |
+| | head launch, 256-column stage 2 | 50–60 | 4 | 1.041–1.06 | 182.0–207.0 |
 | `kernel_2/` | head launch | 64–155 | 23 | 1.054–1.086 | 209.0–278.0 |
 | | head launch, `w3` stage 1 | 160–255 | 20 | 1.046–1.061 | 283.0–305.0 |
 | `kernel_3/` | folded, 32-row stage-1 tiles | 14, 16, 18 | 3 | 1.082, 1.029, 1.039 | 77.0, 87.7, 93.6 |
-| `kernel_4/` | folded | 8, 10 | 2 | 1.063, 1.005 | 52.6, 62.2 |
-| | head launch | 16–60 | 5 | 1.017–1.061 | 88.5–214.0 |
+| `kernel_4/` | folded | 8, 10 | 2 | 1.091, 1.02 | 51.2, 60.4 |
+| | head launch | 16–60 | 5 | 1.028–1.06 | 86.3–207.0 |
 
 Plan per token count (`kernel_4/`) against plan by range (`kernel_1/`'s text) at the sizes both store:
 
 | Tokens | 8 | 10 | 16 | 20 | 30 | 40 | 60 |
 |---|---|---|---|---|---|---|---|
-| `kernel_1/`'s text, µs | 48.8 | 58.1 | 84.0 | 104.0 | 129.0 | 157.0 | 207.0 |
-| `kernel_4/`, µs | 52.6 | 62.2 | 88.5 | 108.0 | 135.0 | 164.0 | 214.0 |
-| `kernel_1/`'s text, speedup | 1.125 | 1.067 | 1.068 | 1.05 | 1.059 | 1.058 | 1.064 |
-| `kernel_4/`, speedup | 1.063 | 1.005 | 1.022 | 1.017 | 1.044 | 1.046 | 1.061 |
+| `kernel_1/`'s text, µs | 48.7 | 57.5 | 83.3 | 103.0 | 131.0 | 159.0 | 207.0 |
+| `kernel_4/`, µs | 51.2 | 60.4 | 86.3 | 105.0 | 131.0 | 161.0 | 207.0 |
+| `kernel_1/`'s text, speedup | 1.114 | 1.078 | 1.078 | 1.028 | 1.046 | 1.047 | 1.06 |
+| `kernel_4/`, speedup | 1.091 | 1.02 | 1.035 | 1.028 | 1.047 | 1.039 | 1.06 |
 
-From 20 tokens `kernel_4/` stored 4.0–7.0 µs more, but its baseline also ran 0.6–6.9 µs higher (estimated), so the
-runs are not on one ruler; at 8–16 tokens, where `kernel_1/` folds on 16-row tiles, its times are 3.8–4.5 µs lower.
-The baseline at 16 tokens: 90.2, 89.7, 90.4 µs in the three runs that stored it (estimated). Not timed: head, fold
+From 20 tokens `kernel_4/` stored 0–2.0 µs more, but its baseline also ran 0–2.1 µs higher (estimated), so the
+runs are not on one ruler; at 8–16 tokens, where `kernel_1/` folds on 16-row tiles, its times are 2.5–3.0 µs lower.
+The baseline at 16 tokens: 90.2, 89.8, 89.3 µs in the three runs that stored it (estimated). Not timed: head, fold
 and scale gather as separate arms; the baseline's own launches; 256 tokens and more; any port; a second GPU.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 3584, 896 experts, top-16, inter 384, beta 4.0, linear beta 25.0, baseline aiter's fused MoE with SiTUv2 on MXFP4 activations; five kernels on three texts, 66 values: the range-plan text for 1–63 tokens, tokens: speedup (µs), 1: 1.12 (16.8); 4: 1.075 (31.3); 5: 1.101 (35.0); 6: 1.169 (43.3); 15: 1.035 (82.7); 25: 1.026 (119.0); 35: 1.032 (150.0); 36: 1.033 (151.0); 45: 1.036 (174.0); 46: 1.047 (175.0); 50: 1.056 (186.0); 55: 1.047 (196.0); 56: 1.045 (197.0) in one kernel and 8: 1.125 (48.8); 10: 1.067 (58.1); 16: 1.068 (84.0); 20: 1.05 (104.0); 30: 1.059 (129.0); 40: 1.058 (157.0); 60: 1.064 (207.0) in a second; the range-plan text for 64–255 tokens, 64: 1.054 (210.0); 70: 1.08 (221.0); 75: 1.083 (223.0); 80: 1.086 (231.0); 100: 1.076 (252.0); 120: 1.066 (267.0); 127: 1.085 (266.0); 128: 1.066 (272.0); 160: 1.058 (287.0); 180: 1.055 (297.0); 200: 1.057 (298.0); 240: 1.056 (304.0); 255: 1.061 (305.0) in one kernel and 30 sizes from 65 to 250 in a second, 1.046–1.084 (209.0–296.0 µs), of which ten are under 1.05: 165: 1.048 (286.0); 170: 1.049 (283.0); 205: 1.046 (290.0); 210: 1.049 (292.0); 220: 1.047 (293.0); 225: 1.046 (294.0); 230: 1.049 (293.0); 235: 1.049 (295.0); 245: 1.048 (295.0); 250: 1.049 (296.0); the text folded at 8, 10, 14, 16 and 18 tokens, 14: 1.082 (77.0); 16: 1.029 (87.7); 18: 1.039 (93.6); the accuracy check stored with every size reads passed (MXFP4 fused MoE with SiTUv2 on MXFP4 activations)
-- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the kernel that plans per token count and folds at 8 and 10 tokens only, the shape and baseline of E1, tokens: speedup (µs), 8: 1.063 (52.6); 10: 1.005 (62.2); 16: 1.022 (88.5); 20: 1.017 (108.0); 30: 1.044 (135.0); 40: 1.046 (164.0); 60: 1.061 (214.0); the accuracy check stored with every size reads passed (MXFP4 fused MoE with SiTUv2 on MXFP4 activations)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden 3584, 896 experts, top-16, inter 384, beta 4.0, linear beta 25.0, baseline aiter's fused MoE with SiTUv2 on MXFP4 activations; five kernels on three texts, 66 values: the range-plan text for 1–63 tokens, tokens: speedup (µs), 1: 1.125 (16.8); 4: 1.064 (31.1); 5: 1.103 (34.4); 6: 1.16 (42.8); 15: 1.067 (80.9); 25: 1.03 (117.0); 35: 1.03 (147.0); 36: 1.029 (149.0); 45: 1.033 (170.0); 46: 1.047 (173.0); 50: 1.056 (182.0); 55: 1.044 (194.0); 56: 1.041 (193.0) in one kernel and 8: 1.114 (48.7); 10: 1.078 (57.5); 16: 1.078 (83.3); 20: 1.028 (103.0); 30: 1.046 (131.0); 40: 1.047 (159.0); 60: 1.06 (207.0) in a second; the range-plan text for 64–255 tokens, 64: 1.054 (210.0); 70: 1.08 (221.0); 75: 1.083 (223.0); 80: 1.086 (231.0); 100: 1.076 (252.0); 120: 1.066 (267.0); 127: 1.085 (266.0); 128: 1.066 (272.0); 160: 1.058 (287.0); 180: 1.055 (297.0); 200: 1.057 (298.0); 240: 1.056 (304.0); 255: 1.061 (305.0) in one kernel and 30 sizes from 65 to 250 in a second, 1.046–1.084 (209.0–296.0 µs), of which ten are under 1.05: 165: 1.048 (286.0); 170: 1.049 (283.0); 205: 1.046 (290.0); 210: 1.049 (292.0); 220: 1.047 (293.0); 225: 1.046 (294.0); 230: 1.049 (293.0); 235: 1.049 (295.0); 245: 1.048 (295.0); 250: 1.049 (296.0); the text folded at 8, 10, 14, 16 and 18 tokens, 14: 1.082 (77.0); 16: 1.029 (87.7); 18: 1.039 (93.6); the accuracy check stored with every size reads passed (MXFP4 fused MoE with SiTUv2 on MXFP4 activations)
+- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] the kernel that plans per token count and folds at 8 and 10 tokens only, the shape and baseline of E1, tokens: speedup (µs), 8: 1.091 (51.2); 10: 1.02 (60.4); 16: 1.035 (86.3); 20: 1.028 (105.0); 30: 1.047 (131.0); 40: 1.039 (161.0); 60: 1.06 (207.0); the accuracy check stored with every size reads passed (MXFP4 fused MoE with SiTUv2 on MXFP4 activations)
