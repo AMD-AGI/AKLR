@@ -1,15 +1,16 @@
 ---
-title: "bf16 GEMM, N 4096 × K 8192 at m 1–8 and its twin N 8192 × K 4096 at m 1–16 — whole-K column strips whose waves read one LDS ring that DMA refills; the ring barrier waits `lgkmcnt(0)` as well as `vmcnt`, or the refill overwrites a slot still being read"
+title: "bf16 GEMM, N 4096 × K 8192 at m 1–8 and its twin N 8192 × K 4096 at m 1–16, and N 2304 × K 8192 at m 7–3073 on the same source — whole-K column strips whose waves read one LDS ring that DMA refills; the ring barrier waits `lgkmcnt(0)` as well as `vmcnt`, or the refill overwrites a slot still being read"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
-regimes: ["M 1-8 (N 4096 × K 8192)", "M 1-16 (N 8192 × K 4096)"]
+regimes: ["M 1-8 (N 4096 × K 8192)", "M 1-16 (N 8192 × K 4096)", "M 7-3073 (N 2304 × K 8192)"]
 accuracy: bitwise
 gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=2000
 measured:
   - {metric: "calls with a wrong output, and calls whose two back-to-back runs of one input differ in bits, of 2000 beside a second process running matmuls on the same GPU", value: "m 2: 10 wrong and 26 differing with `vmcnt`-only waits, 0 and 0 with `lgkmcnt(0)` added; m 1 and 4: 0 and 0 in both builds; m 8: 0 and 0 with `lgkmcnt(0)`", gpu: MI355X, workload: "N 4096 × K 8192, m 1, 2, 4, 8, eager calls with a fresh `a` each call", date: "2026-11"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.032–1.723 over 129 sizes, 9 under 1.05 (m 385–420 and 2480–2560): 1.52–1.723 at m 7–16, 1.278–1.681 at m 21–96, 1.169–1.253 at m 98–128, 1.16–1.223 at m 133–192, 1.218–1.363 at m 196–256, 1.08–1.229 at m 259–384, 1.032–1.17 at m 385–512, 1.09–1.238 at m 1024–2160, 1.046–1.1 at m 2480–3073; kernel time 8.37–104 µs", gpu: MI355X, workload: "N 2304 × K 8192, the same source with a per-m table of its own, m 7–3073 (129 sizes)", date: "2026-12"}
 ---
 
 # bf16 GEMM at small m, N 4096 × K 8192 and N 8192 × K 4096: the ring barrier waits for the LDS reads too
@@ -21,6 +22,17 @@ about the wait in front of that barrier. [gemm/datapath](../gemm/datapath.md) §
 measurement, on FlyDSL 0.5.0, of both kernels and with times; `../gemm/correctness.md` §4 lists it among the rules
 for waits and barriers, and `../flydsl/gemm.md` § datapath §4 says how the wait is written in FlyDSL.
 
+The kernels this page describes are written whole under `sources/bf16_ring_refill_barrier/` from the delivered files
+(CONTRIBUTING.md § Code), changed only where a comment, a message or an identifier named the repository they were
+delivered in or the kernel's own entry there.
+
+| File under `sources/bf16_ring_refill_barrier/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | FlyDSL, N 4096 × K 8192, m 1–248 (9 sizes) | 1,297 |
+| `kernel_2.py` | FlyDSL, N 8192 × K 4096, m 2–176 (13 sizes) | 1,297 |
+| `kernel_3.py` | FlyDSL, N 4096 × K 8192, m 581–896 (24 sizes), all on the four-wave AGPR builder; its two other builders, which no stored size runs, still hold the `vmcnt`-only barrier of § Code 1's "Not this" | 1,302 |
+| `kernel_4.py` | FlyDSL, N 2304 × K 8192, m 7–3073 (129 sizes): the same source, its table using all three builders: a 9-column ring strip to m 16, split-8 tiles with reducer workgroups to m 192, the four-wave AGPR builder to m 1024 and, in turn with plain tiles, above | 1,267 |
+
 ## Applies when
 
 - `a` (m, k) and `b` (n, k) bf16, row-major and not preshuffled, `out = a @ b.T`, no bias, bf16 `out`, with
@@ -28,6 +40,10 @@ for waits and barriers, and `../flydsl/gemm.md` § datapath §4 says how the wai
 - m is on the ring builder's rows of the kernel's per-m table: m ≤ 8 for N 4096 × K 8192, m ≤ 16 for
   N 8192 × K 4096. Of the sizes the kernels are written for, m 1, 4 and 8 are on those rows in the first and m 2, 8
   and 16 in the second; their other sizes, m 72 and up, run tile builders that this page does not describe.
+- `kernel_4.py` is delivered for a third shape, N 2304 × K 8192, at m 7–3073: 129 stored sizes at 1.032–1.723
+  over aiter's tuned bf16 GEMM, nine under 1.05, one run *(field, E4)*. Only m 7, 8, 14 and 16 run the ring builder;
+  the others run tiles, among them 64 sizes at m 98–512 that store 1.032–1.363. § N 2304 × K 8192 has its structure and stored
+  values per m, and what a move to another N or K has to re-derive.
 - More widely: any loop in which the waves of a workgroup read a ring slot and a DMA issued after the next barrier
   refills that slot (`../gemm/datapath.md` §4).
 - Both kernels are held to `bitwise` accuracy: two runs on the same inputs must give the same bytes. They use no
@@ -66,6 +82,11 @@ for waits and barriers, and `../flydsl/gemm.md` § datapath §4 says how the wai
   before each loop `s_barrier` *(field, E2, E3)*. In the same probe, at m 128, `lgkmcnt(0)` followed by a bare
   `s_barrier`, the arm nearest to this page's wait, read 8.096 µs against 7.935 for a bare barrier without the spare
   slot, which does not cover the hazard, one number each *(field, E2)*; the spare-slot build was not kept.
+- **`kernel_4.py` at m 193–256 has 128-row tiles and K split 8, and each lost at m 256 on another shape.** At
+  N 896 × K 7168, `../gemm/small_m.md` §5 measured a 128×64 tile 44% slower and K split 8 24% slower than the
+  fastest kernel there on its own table (K split 4), while `kernel_4.py` runs 128×144 tiles with K split 8 and
+  stores 1.218–1.363 over aiter's kernel at m 196–256 on N 2304 × K 8192 *(field, E4)*: the two results are of
+  different shapes and structures, and neither was timed against the other.
 
 ## Mechanism
 
@@ -109,7 +130,8 @@ The rows of the two tables; a row covers every m above the row before it, up to 
 | | 16 | 4 | 128 (1) | 32 | 8 | 16 (512) | 2 | 1 |
 
 The source has two more builders with a ring and a barrier each: the tile builder of the larger sizes, and one that
-no row of these two tables selects. All three barriers wait `vmcnt(N) lgkmcnt(0)`.
+no row of these two tables selects. All three barriers wait `vmcnt(N) lgkmcnt(0)` in `kernel_1.py`, `kernel_2.py` and `kernel_4.py`; in `kernel_3.py`
+only the four-wave builder's does (read from the sources).
 
 ## Code
 
@@ -169,8 +191,64 @@ different bits. The second process ran back-to-back bf16 8192 × 8192 matmuls on
 This measurement has no time for this path. The measurement on FlyDSL 0.5.0, of both kernels beside a second process
 and with their times with and without the wait, is in `../gemm/datapath.md` §4.
 
+## N 2304 × K 8192 at m 7–3073: the same source, with every builder in use
+
+A third delivery of this source (`kernel_4.py`) differs from the N 4096 × K 8192 kernel in N, in its per-m table
+and in a strip fixed at 9 rows of B, so that the ring builder launches 256 workgroups. Its table selects all three
+builders, among them the one "that no row of these two tables selects" above, and its 129 stored sizes span
+m 7–3073. Read from the source and the values stored with the kernel, one run, the ruler's settings not stored
+*(field, E4)*; not timed for this page. `run` builds one kernel per m, from the first row of `_CONFIGS` at or above
+`a.shape[0]`; N and K are the module constants `_N` and `_K`. Every K split is folded in a fixed order with flags
+that are this launch's dispatch id and queue pointer in a `torch.empty` workspace. The workgroup counts are the
+source's expressions evaluated for every m of a row; an MI355X has 256 CUs.
+
+| m (row of the table) | Builder and row | Stored speedup | Kernel, µs |
+|---|---|---|---|
+| 7–16 (≤ 16) | the ring builder of this page: 4 waves, K 512 a stage (4 slices a wave), 16 stages, 4 slots, K-start step 3, 9 columns a workgroup, 256 workgroups | 1.52–1.723 | 8.37–9.85 |
+| 21–96 (17–96) | tiles of 32–96 rows × 96 columns on 2, 3 or 4 waves, K split 8 ways; 192 producer workgroups, then 144–240 reducer workgroups | 1.278–1.681 | 10.7–14.6 |
+| 98–128 (97–128) | tiles 64×144 on 3 waves, a 4-slot ring, split 8; 256 producers (2 row blocks × 16 column blocks × 8 splits), then 192 reducers | 1.169–1.253 | 15.1–16.2 |
+| 133–160; 161–192 (129–192) | tiles 160×96 on 4 waves and 192×96 on 8, 4 slots, split 8; 192 producers, then 180 and 216 reducers | 1.16–1.222; 1.164–1.223 | 17.7–19.5 |
+| 196–256 (193–256) | the four-wave builder with every accumulator pinned to an AGPR: tiles 128×144, 4 slots, split 8, each split folding an eighth of the tile; 256 workgroups (2 × 16 × 8), no reducers | 1.218–1.363 | 19.6–20.5 |
+| 259–384; 385–512 (257–512) | the same builder, 192×144 and 256×144, 3 slots, split 8; 256 workgroups | 1.08–1.229; 1.032–1.17 | 24.3–30.8 |
+| 1024 (513–1024) | the same builder, 128×288, split 4 | 1.156 | 44.3 |
+| 1026–1339 (1025–1344) | tiles 160×256 split 4, 128×192 and 192×128 split 2 | 1.106–1.19 | 48.4–55.5 |
+| 1480–1691; 2048 (1345–1691, 1793–2048) | the four-wave builder, 96 or 128 rows × 288, split 2, the last split folds | 1.118–1.238; 1.2 | 61.0–72.4 |
+| 2054–2160 (2049–2240) | tiles 224×192, split 2 | 1.09–1.1 | 77.9–80.2 |
+| 2480–2560; 3072, 3073 (2241–3073) | one tile a workgroup, 192×128 and 224×128, no K split | 1.046–1.067; 1.1, 1.075 | 93.3–104 |
+
+- **m 17–192: producers, then reducers** (`_build`). K is split 8 ways across workgroups, 1024 K a split in 16
+  stages of 64, on a one-dimensional grid of 336–448 workgroups. The producers come first, at most 256 by an
+  assert; each stores its fp32 partials and one flag per 16×16 fragment. The reducers poll the 8 flags of each of
+  their fragments (one a wave to m 80, two from m 81), add the 8 partials in split order and store bf16.
+- **m 193–512: every split folds** (`_build_big`). The 256 workgroups, as many as the CUs and the most the builder's
+  assert allows, are 4 waves each. A wave stores its 18, 27 or 36 accumulators; the split raises its flag, polls
+  until the 8 flags of its tile are raised, then adds the 8 partials over an eighth of the tile and stores bf16.
+- **A poll that runs out stores NaN.** A poll is at most 65,536 rounds of `s_sleep 1` and a read of the flags. If
+  they are not all raised by then, the reducer or the split stores NaN in place of every sum of its share; a
+  comment in `_build` counts on the accuracy check to catch it.
+- Nine stored sizes are under 1.05, none under 1: m 385, 400, 406, 416 and 420 (1.032–1.048), the first sizes of the
+  256-row split-8 row, and m 2480, 2488, 2496 and 2560 (1.046–1.048) on the unsplit tiles.
+- The four-wave builder emits its MFMAs in program order and places the stage's DMA issues and the next K step's
+  LDS reads at fixed fractions of the stage's MFMAs (the pairs (0.2, 1.8) and (0.3, 0.9) of its rows;
+  `../gemm/mainloop.md` §3).
+- The module docstring gives that builder m 193..512, 1024 and 1345..2048; the table gives it every m of 513–1024
+  as well, and gives m 1692–1792 to a plain 192×192 split-2 tile.
+- All three ring barriers wait `vmcnt(N) lgkmcnt(0)`, as in the kernels above. An m above 3073 runs the last row,
+  256×288 tiles with no split, which no stored size timed.
+- **What is written in for this shape.** `_N`, `_K`, the strip's 9 columns and the rows of `_CONFIGS`, whose tiles
+  are 96 columns wide in rows `32`–`96`, `160` and `192`, 144 in rows `128`, `256`, `384` and `512`, and 288 in
+  row `1024` (2304 = 24 × 96 = 16 × 144 = 8 × 288). `_build` and the ring builder assert that the width divides N
+  and that K divides into whole stages; `_build_big` asserts the second and not the first.
+- **Moved to N 1536 × K 7168** (the source's expressions evaluated on a CPU for the rows to `1024`; nothing built
+  or timed): K passes every assert (at split 8, 7168 / 8 = 896 is 14 stages of 64) and the 96-wide rows pass
+  theirs. The ring builder and row `128` fail the assert on N. Rows `256`–`1024` raise nothing:
+  `N_BLOCKS = n // BN` rounds down, the launch covers 1440 columns and the last 96 columns of `out` are never
+  stored. A width of 96 in the 144-wide rows passes every assert and gives 16 × 2 × 8 = 256 workgroups at
+  m 193–512; it is a candidate, not built, checked or timed.
+
 ## Evidence
 
 - E1 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=2000 calls per m and build under contention, 300 per m alone; eager calls, a fresh A each call, each input run twice back to back and compared bit for bit, the output against fp32 `a @ bᵀ` (wrong: non-finite or relative max error > 2e-2); contention: a second process running back-to-back bf16 8192 × 8192 matmuls on its own stream on the same GPU] the N 4096 × K 8192 kernel under contention, m=2: with `vmcnt`-only waits 10 of 2000 wrong (worst relative error 8.7e-2) and 26 of 2000 with different bits; with `lgkmcnt(0)` added to the waits of both ring barriers, 0 and 0; m=1 and 4: 0 and 0 in both builds; m=8 with `lgkmcnt(0)`: 0 and 0; alone, with `vmcnt`-only waits, m 1, 2, 4, 8: 0 wrong of 300 each (bf16 GEMM n4096 k8192)
 - E2 [2026-11, gfx950, FlyDSL 0.3.2, N=3, a probe on the per-kernel CUDA-graph timer, the canonical kernel timed alongside in one process in alternating order over 4–6 rounds, medians; then the run's bench harness twice] loop barrier as a bare `s_barrier` with one spare ring slot per operand (rb1s1) against `gpu.barrier()`: m=128 7.945 / 7.908 / 7.909 against 8.007 / 7.955 / 7.962 µs, second bench 7.937 / 7.933 against 8.002 / 7.997; m=64 6.423 / 6.429 against 6.436 / 6.438; m=32 5.389 against 5.384; m=16 5.174 against 5.170; without the spare slot (hazard not covered) m=128 7.935; `lgkmcnt(0)` then a bare `s_barrier` 8.096; ISA of rb1s1 at m=128: at most 3 LDS ops in flight at each loop barrier, all from the most recent tile; not kept (it failed the run's gate) (bf16 GEMM N=6144, K=1536, 16 waves at m=128)
 - E3 [2026-11, gfx950, FlyDSL 0.3.2, N=1, compile-only probe (`COMPILE_ONLY=1 ARCH=gfx950`, `examples/01-vectorAdd.py` plus an LDS store, `fx.gpu.barrier()` and an LDS read), its IR and ISA dumps; and the ISA of a GEMM build in a tuning run] after convert-gpu-to-rocdl: `llvm.fence syncscope("workgroup") release`, `rocdl.s.barrier`, `llvm.fence syncscope("workgroup") acquire`; final ISA: `global_store_dwordx4` (line 89), then `ds_write_b32`, `s_waitcnt lgkmcnt(0)`, `s_barrier` (lines 96-98), with no `vmcnt` wait in between; the tuning run's record: "The ISA showed that `gpu.barrier()` emits waits on outstanding memory ops, including `lgkmcnt(0)`, before each loop `s_barrier`" (bf16 GEMM N=6144, K=1536)
+- E4 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's tuned bf16 GEMM and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] N 2304 × K 8192, 129 stored sizes at m 7–3073: 1.032–1.723, 9 below 1.05 (m 385, 400, 406, 416, 420, 2480, 2488, 2496, 2560) and none below 1; per row of the kernel's table as in § N 2304 × K 8192; m: speedup (µs): 7: 1.707 (8.39); 8: 1.723 (8.37); 14: 1.59 (9.42); 16: 1.52 (9.85); 21: 1.673 (10.8); 24: 1.68 (10.7); 28: 1.681 (10.8); 32: 1.677 (10.9); 35: 1.541 (11.2); 40: 1.532 (11.4); 42: 1.538 (11.4); 48: 1.526 (11.6); 49: 1.317 (11.9); 56: 1.305 (12.1); 64: 1.278 (12.3); 70: 1.523 (12.7); 72: 1.599 (12.9); 77: 1.605 (12.9); 80: 1.612 (12.9); 84: 1.487 (14.1); 88: 1.475 (14.3); 91: 1.463 (14.5); 96: 1.474 (14.6); 98: 1.253 (15.1); 104: 1.252 (15.3); 105: 1.247 (15.3); 112: 1.24 (15.5); 120: 1.207 (15.6); 126: 1.169 (16.2); 128: 1.174 (16.2); 133: 1.199 (17.7); 136: 1.197 (17.8); 140: 1.199 (17.8); 144: 1.193 (18.0); 147: 1.222 (18.1); 152: 1.215 (18.2); 154: 1.22 (18.3); 160: 1.16 (18.3); 161: 1.214 (19.1); 168: 1.217 (19.2); 176: 1.214 (19.4); 182: 1.218 (19.5); 184: 1.217 (19.5); 189: 1.223 (19.4); 192: 1.164 (19.3); 196: 1.218 (20.5); 200: 1.223 (20.5); 203: 1.234 (20.3); 208: 1.26 (20.0); 210: 1.263 (19.9); 216: 1.289 (19.6); 217: 1.286 (19.7); 224: 1.242 (20.0); 232: 1.346 (19.8); 238: 1.348 (19.6); 240: 1.352 (19.6); 245: 1.363 (19.6); 248: 1.328 (20.0); 252: 1.32 (20.1); 256: 1.282 (20.1); 259: 1.08 (25.4); 272: 1.135 (24.4); 273: 1.088 (25.3); 288: 1.124 (24.8); 294: 1.152 (24.4); 304: 1.16 (24.3); 308: 1.159 (24.4); 320: 1.112 (24.6); 322: 1.229 (24.5); 336: 1.226 (24.8); 352: 1.229 (25.0); 357: 1.222 (25.3); 368: 1.225 (25.3); 371: 1.219 (25.4); 384: 1.176 (25.6); 385: 1.032 (29.6); 400: 1.036 (29.7); 406: 1.034 (30.0); 416: 1.048 (29.8); 420: 1.042 (30.0); 432: 1.057 (29.9); 434: 1.05 (30.2); 448: 1.078 (30.2); 464: 1.17 (30.1); 480: 1.159 (30.3); 496: 1.159 (30.3); 512: 1.102 (30.8); 1024: 1.156 (44.3); 1026: 1.106 (48.4); 1032: 1.107 (48.5); 1080: 1.157 (49.5); 1120: 1.166 (50.6); 1128: 1.178 (50.6); 1136: 1.175 (50.6); 1144: 1.19 (50.7); 1152: 1.182 (50.6); 1240: 1.164 (54.0); 1248: 1.15 (54.4); 1256: 1.172 (54.4); 1264: 1.178 (54.5); 1272: 1.149 (54.8); 1280: 1.156 (54.7); 1339: 1.153 (55.5); 1480: 1.238 (61.0); 1488: 1.219 (61.7); 1496: 1.216 (61.9); 1504: 1.216 (62.0); 1512: 1.225 (62.4); 1520: 1.209 (62.8); 1528: 1.209 (63.0); 1536: 1.209 (62.8); 1691: 1.118 (67.8); 2048: 1.2 (72.4); 2054: 1.09 (80.2); 2152: 1.1 (77.9); 2160: 1.093 (78.3); 2480: 1.047 (93.9); 2488: 1.048 (93.9); 2496: 1.048 (94.5); 2504: 1.055 (93.8); 2512: 1.063 (93.4); 2520: 1.067 (93.3); 2528: 1.062 (93.3); 2536: 1.064 (93.6); 2544: 1.062 (93.4); 2552: 1.057 (94.5); 2560: 1.046 (94.2); 3072: 1.1 (104.0); 3073: 1.075 (104.0); the accuracy check stored with every size reads passed
