@@ -20,6 +20,7 @@ def test_complete_runs_pair_every_concurrency():
     assert comparison["status"] == "ok" and comparison["complete"] is True
     assert comparison["matched"] == comparison["expected"] == 7
     assert math.isclose(comparison["tput_geomean_ratio"], 1.1)
+    assert math.isclose(comparison["intvty_geomean_ratio"], 1.1)
     assert math.isclose(comparison["rows"][0]["intvty_ratio"], 1.1)
 
 
@@ -115,6 +116,8 @@ def test_report_writes_group_pages_and_an_index(tmp_path):
     assert "← AKLR Dashboard" in index and "← AKLR 看板" in index
     assert "mi355x · sglang · TP8" in index and "1.100×" in index
     assert '<td class="delta good">1.100×</td>' in index and "8k1k (ISL 8192 / OSL 1024)" in index
+    assert index.count('<td class="delta good">1.100×</td>') == 2 * 2
+    assert "P90 tok/s/user geomean" in index and "P90 tok/s/user 几何平均" in index
     assert "<td>8k1k</td><td>1</td>" in page
     assert page.count('<td class="delta good">+10.0%</td>') == 2 * 2 * 7
     assert "<svg" not in index + page
