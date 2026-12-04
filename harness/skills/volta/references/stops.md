@@ -54,7 +54,8 @@ lowered yet.
 
 ## After the run (rules)
 
-`equal-writes`, `uninitialized-read` and `unknown` are `_rules.py`'s own classes, described in
+`uninitialized-read` and `unknown` are `_rules.py`'s own classes; `exempted by` (proved) and `aborted, exempted by`
+(unchecked) come from the exemptions applied after the rules (`_exemptions.py`); all are described in
 `aklr/plugins/README.md`. `undecided: volta omitted N more conflicts` exists because the CLI prints the
 first three findings of a check and a count of the rest (`cli/output.rs:43-51`): AKLR cannot classify
 what it cannot read.

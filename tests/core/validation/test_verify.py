@@ -13,6 +13,7 @@ from aklr.core.contract.op import OpContract
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation import ValidationScope, VerifyReport, VerifyValidator
 from aklr.core.validation.report import PlatformRecord
+from aklr.core.validation.validators import escape
 from aklr.core.validation.validators.verify import Extraction
 from tests.op_case import OpCase
 
@@ -204,6 +205,11 @@ def _details(report: VerifyReport) -> dict[str, str]:
     return {verdict.rule: verdict.detail for verdict in record.verdicts}
 
 
+def _exemptions(report: VerifyReport) -> dict[str, str]:
+    (record,) = report.path_records
+    return {verdict.rule: verdict.exemption for verdict in record.verdicts}
+
+
 def test_a_run_volta_verifies_proves_every_rule(tmp_path, volta):
     report = _verify(tmp_path, _Extractor(tmp_path, _log()))
     assert report.status == "passed"
@@ -225,16 +231,18 @@ def test_two_lds_accesses_without_an_order_reject_the_race_rule_alone(tmp_path, 
     )
 
 
-def test_a_load_to_lds_two_waves_repeat_is_unchecked_and_not_a_race(tmp_path, volta):
+def test_a_load_to_lds_two_waves_repeat_is_a_race_its_exemption_proves(tmp_path, volta):
     report = _verify(tmp_path, _Extractor(tmp_path, _log({"memory-conflict freedom": _DUPLICATE_LOAD})))
     assert report.status == "passed"
-    assert _statuses(report)["lds_race"] == "unchecked"
+    assert _statuses(report)["lds_race"] == "proved"
+    assert _exemptions(report)["lds_race"] == "duplicate_dma_load"
     assert _details(report)["lds_race"] == (
-        "equal-writes, assumed: volta cannot show two unordered writes store one value;"
-        " one DMA load issued more than once (ptx_verifier#48): WriteWrite conflict at Shared 0x0"
+        "exempted by duplicate_dma_load: WriteWrite conflict at Shared 0x0"
         " between `line 90: buffer_load_dword v4, s[4:7], 0 offen lds` (async op 0)"
         " and `line 90: buffer_load_dword v4, s[4:7], 0 offen lds` (async op 1)"
     )
+    markdown = "\n".join(line for block in report.markdown_blocks() for line in block.lines())
+    assert f"| {escape('VR1 lds_race')} | {escape('duplicate_dma_load')} | 1 |" in markdown
 
 
 def test_an_lds_race_the_run_stopped_at_rejects_even_beside_a_duplicate_load(tmp_path, volta):
@@ -267,14 +275,16 @@ def test_duplicate_loads_volta_lists_only_some_of_are_unchecked_and_say_so(tmp_p
     assert _details(report)["lds_race"].startswith("undecided: volta omitted 2 more conflicts after")
 
 
-def test_lanes_of_one_triton_store_volta_cannot_prove_equal_are_unchecked(tmp_path, volta):
+def test_lanes_of_one_triton_store_its_exemption_covers_are_unchecked_when_the_run_stopped_there(
+    tmp_path, volta
+):
     log = _log({"memory-conflict freedom": _DUPLICATE_STORE}, _STORE_RACE)
     report = _verify(tmp_path, _Extractor(tmp_path, log), _schema(language="triton"))
     assert report.status == "passed"
     assert _statuses(report)["lds_race"] == "unchecked"
+    assert _exemptions(report)["lds_race"] == "triton_layout_store"
     assert _details(report)["lds_race"] == (
-        "equal-writes, assumed: volta cannot show two unordered writes store one value;"
-        " one Triton store several lanes or waves repeat (ptx_verifier#41): WriteWrite conflict at Shared 0x0"
+        "aborted, exempted by triton_layout_store: WriteWrite conflict at Shared 0x0"
         " between `line 440: ds_write_b32 v21, v19` (async op 3)"
         " and `line 440: ds_write_b32 v21, v19` (async op 3); the run aborted at "
         + _STORE_RACE.partition("aborted at ")[2]
@@ -291,18 +301,15 @@ def test_lanes_of_one_triton_store_volta_cannot_prove_equal_are_unchecked(tmp_pa
     ],
     ids=["b128", "write2-b64", "write2st64-b32", "b16-d16-hi"],
 )
-def test_lanes_of_one_triton_store_of_any_width_are_unchecked(tmp_path, volta, store):
+def test_lanes_of_one_triton_store_of_any_width_are_proved_by_its_exemption(tmp_path, volta, store):
     log = _log({"memory-conflict freedom": _DUPLICATE_STORE.replace("ds_write_b32 v21, v19", store)})
     report = _verify(tmp_path, _Extractor(tmp_path, log), _schema(language="triton"))
     assert report.status == "passed"
-    assert _statuses(report)["lds_race"] == "unchecked"
-    assert _details(report)["lds_race"].startswith(
-        "equal-writes, assumed: volta cannot show two unordered writes store one value;"
-        " one Triton store several lanes or waves repeat (ptx_verifier#41):"
-    )
+    assert _statuses(report)["lds_race"] == "proved"
+    assert _details(report)["lds_race"].startswith("exempted by triton_layout_store: WriteWrite conflict")
 
 
-def test_two_waves_storing_one_word_at_one_triton_instruction_are_unchecked(tmp_path, volta):
+def test_two_waves_storing_one_word_at_one_triton_instruction_are_proved_by_its_exemption(tmp_path, volta):
     two_waves = _DUPLICATE_STORE.replace("e10 async op 3", "e10 async op 4")
     report = _verify(
         tmp_path,
@@ -310,10 +317,9 @@ def test_two_waves_storing_one_word_at_one_triton_instruction_are_unchecked(tmp_
         _schema(language="triton"),
     )
     assert report.status == "passed"
-    assert _statuses(report)["lds_race"] == "unchecked"
+    assert _statuses(report)["lds_race"] == "proved"
     assert _details(report)["lds_race"] == (
-        "equal-writes, assumed: volta cannot show two unordered writes store one value;"
-        " one Triton store several lanes or waves repeat (ptx_verifier#41): WriteWrite conflict at Shared 0x0"
+        "exempted by triton_layout_store: WriteWrite conflict at Shared 0x0"
         " between `line 440: ds_write_b32 v21, v19` (async op 3)"
         " and `line 440: ds_write_b32 v21, v19` (async op 4)"
     )
@@ -363,15 +369,16 @@ def test_two_waves_of_one_triton_store_volta_lists_only_some_of_and_stops_at_are
     )
 
 
-def test_a_triton_duplicate_load_beside_a_duplicate_store_is_unchecked_and_names_both(tmp_path, volta):
+def test_a_triton_duplicate_load_beside_a_duplicate_store_is_proved_and_names_both_exemptions(
+    tmp_path, volta
+):
     failed = {"memory-conflict freedom": _DUPLICATE_STORE + _DUPLICATE_LOAD}
     report = _verify(tmp_path, _Extractor(tmp_path, _log(failed)), _schema(language="triton"))
     assert report.status == "passed"
-    assert _statuses(report)["lds_race"] == "unchecked"
+    assert _statuses(report)["lds_race"] == "proved"
+    assert _exemptions(report)["lds_race"] == "triton_layout_store, duplicate_dma_load"
     assert _details(report)["lds_race"].startswith(
-        "equal-writes, assumed: volta cannot show two unordered writes store one value;"
-        " one Triton store several lanes or waves repeat (ptx_verifier#41),"
-        " one DMA load issued more than once (ptx_verifier#48): WriteWrite conflict at Shared 0x0"
+        "exempted by triton_layout_store, duplicate_dma_load: WriteWrite conflict at Shared 0x0"
     )
 
 
@@ -380,8 +387,7 @@ def test_a_triton_store_race_the_run_stopped_at_with_no_conflict_listed_is_unche
     assert report.status == "passed"
     assert _statuses(report)["lds_race"] == "unchecked"
     assert _details(report)["lds_race"] == (
-        "equal-writes, assumed: volta cannot show two unordered writes store one value;"
-        " one Triton store several lanes or waves repeat (ptx_verifier#41): the run aborted at "
+        "aborted, exempted by triton_layout_store: the run aborted at "
         + _STORE_RACE.partition("aborted at ")[2]
     )
 
