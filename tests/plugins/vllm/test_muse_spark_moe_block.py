@@ -405,6 +405,26 @@ def test_the_ranks_agree_on_the_rows_the_first_call_is_checked_on(op, peers, the
     assert (checked is not x) is own and torch.equal(layer.pooled[0], checked)
 
 
+def test_rows_that_are_not_finite_are_not_checked_on(op, peers):
+    """A capture's warm-up rows vLLM's all-reduce did not write can hold the same NaN or Inf on every rank: the
+    first call is checked on rows of the check's own, which a correct kernel passes."""
+    layer, x = moe(), rows()
+    x[0, 0] = float("nan")
+    assert api.block(layer, x).shape == (8, HIDDEN)
+    assert len(op.calls) == 2 and op.calls[-1][0][0] is not x
+
+
+def test_a_row_count_first_reached_in_a_capture_is_not_served_unchecked(op, monkeypatch):
+    """On a device whose group another row count's eager call set up, a row count first reached inside a capture
+    stays with vLLM in that graph: its first call's check runs eagerly, and graph replays never reach it."""
+    layer = moe()
+    assert api.block(layer, rows(16)).shape == (16, HIDDEN)
+    calls = len(op.calls)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert api.block(layer, rows()) is FallbackReason.NOT_WARMED
+    assert len(op.calls) == calls and len(op.setups) == 1
+
+
 def test_a_path_of_vllms_that_answers_zeros_for_rows_that_are_not_proves_nothing(op):
     """A collective that only mimics its work answers zeros: zeros against zeros is no check, and the rows stay
     with vLLM."""

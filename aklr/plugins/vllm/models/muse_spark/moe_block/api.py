@@ -195,6 +195,10 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
     if capturing and all(d != device for d, _ in _GROUPS):
         _once("first reached inside a graph capture: the peer memory is set up outside one")
         return FallbackReason.NOT_WARMED
+    if capturing and _CHECK and (device, n) not in _CHECKED:
+        # the first call's check runs eagerly; graph replays never reach it
+        _once("a row count first reached inside a graph capture: its check runs outside one")
+        return FallbackReason.NOT_WARMED
     from vllm.distributed import get_tp_group
 
     tp = get_tp_group()
@@ -229,7 +233,7 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
 
 def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, cpu_group) -> bool:
     """Whether the kernel's out is vLLM's on this rank, at a row count's first eager call: on the call's rows
-    (``ours`` the kernel's out for them) where every rank holds the same rows and they are not all zeros, else on
+    (``ours`` the kernel's out for them) where every rank holds the same rows, finite and not all zeros, else on
     rows of the check's own, the same on every rank. A graph capture's warm-up hands rows vLLM's all-reduce did not
     write (``torch.empty_like``): zeros, which every path maps to zeros, or whatever the memory held, which differs
     by rank while the kernel shares the ranks' pooled columns. The ranks agree on which rows before any of them
@@ -254,10 +258,10 @@ def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, cpu_group) ->
 
 
 def _alike(rows: torch.Tensor, cpu_group) -> bool:
-    """Whether every rank of ``cpu_group`` (None: this rank alone) holds these rows and they are not all zeros,
-    the same answer on every rank; every rank calls it at the same point."""
+    """Whether every rank of ``cpu_group`` (None: this rank alone) holds these rows and they are finite and not all
+    zeros, the same answer on every rank; every rank calls it at the same point."""
     data = rows.contiguous().view(torch.uint8).cpu().numpy().tobytes()
-    mine = (bool(rows.any()), hashlib.sha256(data).digest())
+    mine = (bool(rows.any()) and bool(torch.isfinite(rows).all()), hashlib.sha256(data).digest())
     if cpu_group is None:
         return mine[0]
     theirs = [None] * dist.get_world_size(cpu_group)
