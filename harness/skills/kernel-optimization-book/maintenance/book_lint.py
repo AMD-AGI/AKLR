@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import json
 import re
 import sys
 from collections.abc import Iterable
@@ -49,6 +50,7 @@ PINNED_TRITON = "3.8.0"
 SKILL_MD_MAX_LINES = 150  # forge-loop inlines SKILL.md into every round's prompt
 SKILL_MD_MAX_BYTES = 12_000  # of the body it inlines; the front matter is stripped
 CARD_MAX_LINES = 600
+CASE_MAX_LINES = 300  # a run reads its case page first: what to try, not every measured size
 
 # Not knowledge pages: the ISA chapters, code snapshots, review notes and the scripts.
 SKIP_PARTS = ("gfx950/cdna4/", "gfx942/cdna3/", "reference/", "maintenance/", "analysis/")
@@ -164,11 +166,13 @@ def _frozen_checks(listing: Path) -> frozenset[str]:
 
 
 # The tools that compute an op's floor and nearest measurements from its schema run on the host repository's
-# contracts: they import it and name its kernels. Pages do not.
+# contracts: they import it and name its kernels. So does the tool that writes the whole kernels of the case pages
+# from its kernel definitions. Pages do not.
 RUNS_ON_HOST_REPOSITORY = (
     "analysis/roofline.py",
     "analysis/advise.py",
     "maintenance/book_case_kernels.py",
+    "maintenance/book_sources.py",
 )
 UNVERIFIED_HEADING = "unverified records"
 # This is a public repository: a page names no file of one machine, wherever it appears.
@@ -506,15 +510,17 @@ def check_phase(page: Page) -> Iterable[Issue]:
 
 def check_front(page: Page) -> Iterable[Issue]:
     kind, front = page.kind, page.front or {}
-    triton_page = _pins_triton(page)
+    pin = _pin(page)
     for field in REQUIRED_FIELDS[kind]:
-        if triton_page and field == "flydsl":
-            field = "triton"
+        if field == "flydsl":
+            field = pin
         if front.get(field) in (None, "", []):
-            or_triton = (
-                ", or `triton` for a Triton or Gluon kernel" if kind == "case" and field == "flydsl" else ""
+            others = (
+                ", or `triton` for a Triton or Gluon kernel, or `hip` for a HIP kernel"
+                if kind == "case" and field == "flydsl"
+                else ""
             )
-            yield Issue("error", page.rel, 1, f"front matter lacks `{field}`{or_triton} (kind {kind})")
+            yield Issue("error", page.rel, 1, f"front matter lacks `{field}`{others} (kind {kind})")
     triton = str(front.get("triton") or "")
     if triton and triton != PINNED_TRITON:
         yield Issue(
@@ -569,12 +575,16 @@ def check_front(page: Page) -> Iterable[Issue]:
                 yield Issue("error", page.rel, 1, f"measured[{i}] lacks {', '.join(missing)}")
 
 
-def _pins_triton(page: Page) -> bool:
-    """The page gives `triton` where others give `flydsl`: a page under triton/, or a case of a Triton kernel."""
+def _pin(page: Page) -> str:
+    """The field in which the page gives the version it was checked against: `flydsl`; `triton` for a page under
+    triton/ or a case of Triton or Gluon kernels alone; `hip` for a case of HIP kernels alone. A case of kernels in
+    several languages gives each."""
     front = page.front or {}
-    return page.rel.startswith("triton/") or (
-        page.kind == "case" and bool(front.get("triton")) and not front.get("flydsl")
-    )
+    if page.rel.startswith("triton/"):
+        return "triton"
+    if page.kind == "case" and not front.get("flydsl"):
+        return next((field for field in ("triton", "hip") if front.get(field)), "flydsl")
+    return "flydsl"
 
 
 def _sources(page: Page) -> list[str]:
@@ -723,6 +733,118 @@ def check_code_entries(page: Page) -> Iterable[Issue]:
         end = entries[index + 1][0] if index + 1 < len(entries) else stop
         if not FENCE_RE.search(page.body, start, end):
             yield Issue("error", page.rel, line, f"entry {number} of `## Code` shows no fenced code")
+
+
+WHOLE_KERNEL_RE = re.compile(r"`(kernel_\w+(?:\.py|/))`")
+TABLE_ROW_RE = re.compile(r"^\|([^|\n]*)\|([^|\n]*)\|", re.MULTILINE)
+
+
+def whole_kernel_rows(text: str) -> dict[str, str]:
+    """The whole kernels a case page's tables name in their first column (`kernel_1.py`, or `kernel_2/` for a kernel
+    of several files), each with the second column of its first row: what the file is."""
+    rows: dict[str, str] = {}
+    for first, second in TABLE_ROW_RE.findall(text):
+        for name in WHOLE_KERNEL_RE.findall(first):
+            rows.setdefault(name.rstrip("/"), second.strip())
+    return rows
+
+
+@functools.cache
+def _mapped_kernels(book: Path, stamp: tuple) -> dict[str, tuple[str, ...]]:
+    """The mapped pages and their entries; `stamp` makes an edited mapping be read again."""
+    found: dict[str, tuple[str, ...]] = {}
+    for path in sorted((book / "analysis" / "cases").glob("*.json")):
+        try:
+            record = json.loads(path.read_text("utf-8"))
+            entries = record.get("sources")
+        except (ValueError, AttributeError) as error:
+            raise SystemExit(f"analysis/cases/{path.name} is not a JSON object: {error}") from None
+        if entries is not None:
+            found[path.stem] = tuple(sorted(entries))
+    return found
+
+
+def mapped_kernels(book: Path) -> dict[str, tuple[str, ...]]:
+    """Per case page, the entries of `cases/sources/<page>/` that `maintenance/book_sources.py` writes from the
+    kernel definitions they come from: the `sources` of `analysis/cases/<page>.json`. Those folders are generated:
+    git ignores them, and they may not be on disk."""
+    files = sorted((book / "analysis" / "cases").glob("*.json"))
+    stamp = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files)
+    return _mapped_kernels(book, stamp) if stamp else {}
+
+
+def committed_folders(book: Path) -> frozenset[str]:
+    """The folders of `cases/sources/` that are committed, by page: the ones its `.gitignore` excepts (`!/<page>/`).
+    Any other folder there was written by `maintenance/book_sources.py` and is no part of the book."""
+    ignore = book / CASES_FOLDER / "sources" / ".gitignore"
+    lines = ignore.read_text("utf-8").splitlines() if ignore.is_file() else []
+    return frozenset(line[2:].strip("/") for line in lines if line.startswith("!/"))
+
+
+def carried_kernels(page: Path) -> list[str]:
+    """The whole kernels a case page carries under `sources/<page>/`, by name (`kernel_1.py`, or `kernel_2` for a
+    folder): the entries the page's `analysis/cases/<page>.json` maps under `sources`, and the entries of its
+    folder when that folder is a committed one (a page may have both: kernels delivered nowhere, committed, beside
+    delivered ones, mapped). A folder left on disk by an earlier mapping counts for nothing."""
+    book = page.parent.parent
+    mapped = list(mapped_kernels(book).get(page.stem) or ())
+    folder = page.parent / "sources" / page.stem
+    if not folder.is_dir() or page.stem not in committed_folders(book):
+        return mapped
+    committed = sorted(p.name for p in folder.iterdir() if not p.name.startswith((".", "__")))
+    return mapped + [name for name in committed if name not in mapped]
+
+
+def check_whole_kernels(page: Page) -> Iterable[Issue]:
+    """A case page says of every whole kernel it carries under `cases/sources/<page>/` what it is, in a table: the
+    query tool prints those rows for a task of the op, and a run starts from one of the files. What a page carries
+    is what `carried_kernels` says: the check needs no generated file on disk."""
+    carried = carried_kernels(page.path)
+    mapped = page.path.stem in mapped_kernels(page.path.parent.parent)
+    where = (
+        "mapped for this page in `analysis/cases/<page>.json`"
+        if mapped
+        else f"under `sources/{page.path.stem}/`"
+    )
+    rows = whole_kernel_rows(page.body)
+    book = page.path.parent.parent
+    if mapped and page.path.stem in committed_folders(book):
+        ignore = (book / CASES_FOLDER / "sources" / ".gitignore").read_text("utf-8").splitlines()
+        for name in mapped_kernels(book)[page.path.stem]:
+            if not any(line.strip("/") == f"{page.path.stem}/{name}" for line in ignore):
+                yield Issue(
+                    "error",
+                    page.rel,
+                    page.body_line,
+                    f"`sources/{page.path.stem}/{name}` is written on demand into a committed folder: name it in "
+                    f"`cases/sources/.gitignore` (`/{page.path.stem}/{name}`) so that the written copy is not committed",
+                )
+    for name in carried:
+        if name not in rows:
+            yield Issue(
+                "error",
+                page.rel,
+                page.body_line,
+                f"`sources/{page.path.stem}/{name}` has no row in a table of this page: name it in the first "
+                "column and say in the second what it is (CONTRIBUTING.md § Code)",
+            )
+    for name, what in rows.items():
+        if name in carried and not re.search(r"[A-Za-z]{3}", what):
+            yield Issue(
+                "error",
+                page.rel,
+                page.body_line,
+                f"the row of `{name}` says `{what}` in its second column: say there what the file is "
+                "(CONTRIBUTING.md § Code)",
+            )
+    for name in rows:
+        if name not in carried:
+            yield Issue(
+                "error",
+                page.rel,
+                page.body_line,
+                f"a table names `{name}`, which is not {where} (CONTRIBUTING.md § Code)",
+            )
 
 
 def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
@@ -901,6 +1023,89 @@ def duplicate_levers(paths: Iterable[Path]) -> list[Issue]:
     return issues
 
 
+def unrouted_cases(paths: Iterable[Path]) -> list[Issue]:
+    """A reader reaches a case page from an op's index or a language's entry page: a case that none of them links is
+    found only by its file name. The generated list of every case, `cases/INDEX.md`, does not count; nor does a
+    path in a comment, in fenced code or in a sentence that is no link."""
+    pages = [read_page(path) for path in paths]
+    linked: set[str] = set()
+    for page in pages:
+        route = page.rel.endswith(("/INDEX.md", "/SKILL.md"))
+        if route and not page.rel.startswith(("cases/", "patterns/", "pitfalls/")):
+            linked.update(linked_cases(page))
+    return [
+        Issue(
+            "error",
+            page.rel,
+            1,
+            "no op index (`<op>/INDEX.md`) and no language entry page (`<language>/SKILL.md`) links this case: "
+            "add its row to the index of its op",
+        )
+        for page in pages
+        if page.kind == "case" and page.rel not in linked
+    ]
+
+
+CITED_IDS = r"E\d+\b(?:(?:, | and |–)E?\d+\b)*"
+CITED_PAGE = r"[\w./-]+\.md"
+CITED_RES = (
+    re.compile(rf"\bits (?P<ids>{CITED_IDS})"),
+    re.compile(rf"\b(?P<ids>{CITED_IDS}) there\b"),
+    re.compile(rf"(?P<page>{CITED_PAGE})[`)]*(?:,? §[^,;()]{{0,80}},)?,? (?P<ids>{CITED_IDS})"),
+)
+
+
+def _cited_ids(text: str) -> list[str]:
+    """`E1–E3, E8 and E10` as its identifiers."""
+    numbers: list[int] = []
+    for part in re.split(r", | and ", text):
+        found = [int(number) for number in re.findall(r"\d+", part)]
+        numbers += range(found[0], found[1] + 1) if "–" in part and len(found) == 2 else found
+    return [f"E{number}" for number in numbers]
+
+
+def dead_citations(paths: Iterable[Path]) -> list[Issue]:
+    """An evidence line of another page cited by its number (`card.md` E12; `card.md` §2, its E12; E12 there) has
+    to be a line that page has: renumbering a page's evidence leaves the citations of it pointing at nothing, or at
+    another measurement. The page meant is the one the citation follows, else the last one named before it in its
+    paragraph; a citation that names no page of the book is not checked."""
+    pages = {path.resolve(): read_page(path) for path in paths}
+    lines = {
+        path: frozenset(re.findall(r"^- (E\d+) \[", page.text, re.MULTILINE)) for path, page in pages.items()
+    }
+
+    def named(page: Page, target: str) -> Path | None:
+        for base in (page.path.parent, SKILL_ROOT):
+            if (base / target).resolve() in lines:
+                return (base / target).resolve()
+        return None
+
+    issues: dict[tuple[str, int], Issue] = {}  # one per citation, whichever forms of it match
+    for page in pages.values():
+        for pattern in CITED_RES:
+            for match in pattern.finditer(page.body):
+                if "page" in pattern.groupindex:
+                    target = named(page, match.group("page"))
+                else:
+                    paragraph = page.body[max(page.body.rfind("\n\n", 0, match.start()), 0) : match.start()]
+                    found = (named(page, name) for name in reversed(re.findall(CITED_PAGE, paragraph)))
+                    target = next((path for path in found if path), None)
+                missing = [
+                    ident for ident in _cited_ids(match.group("ids")) if target and ident not in lines[target]
+                ]
+                if missing:
+                    issues.setdefault(
+                        (page.rel, match.start("ids")),
+                        Issue(
+                            "error",
+                            page.rel,
+                            _line_of(page, match.start("ids")),
+                            f"`{match.group(0)}`: {pages[target].rel} has no evidence line {', '.join(missing)}",
+                        ),
+                    )
+    return list(issues.values())
+
+
 def check_local_traces(page: Page) -> Iterable[Issue]:
     """Every line, front matter and code included, that names a file of one machine."""
     for line_no, line in enumerate(page.text.splitlines(), 1):
@@ -997,6 +1202,7 @@ def lint_page(page: Page) -> list[Issue]:
         issues += check_cases(page)
         if kind == "case":
             issues += check_code_entries(page)
+            issues += check_whole_kernels(page)
     elif kind in LEGACY_KINDS or kind in ("upstream", "untyped"):
         if kind == "untyped":
             issues.append(
@@ -1041,13 +1247,25 @@ def lint_page(page: Page) -> list[Issue]:
     return issues
 
 
+def generated_folders() -> tuple[str, ...]:
+    """The folders of whole kernels that `maintenance/book_sources.py` writes or wrote, as paths from the skill's
+    root: those of the mapped pages, and any folder on disk that is not a committed one. No part of the committed
+    book, so the lint reads none of their files."""
+    sources = SKILL_ROOT / CASES_FOLDER / "sources"
+    on_disk = {path.name for path in sources.iterdir() if path.is_dir()} if sources.is_dir() else set()
+    written = (set(mapped_kernels(SKILL_ROOT)) | on_disk) - committed_folders(SKILL_ROOT)
+    return tuple(f"{CASES_FOLDER}/sources/{page}/" for page in sorted(written))
+
+
 def is_page(path: Path) -> bool:
-    """A knowledge page of this skill: a Markdown file outside the scripts, snapshots and review notes."""
+    """A knowledge page of this skill: a Markdown file outside the scripts, snapshots, review notes and generated
+    folders."""
     path = path.resolve()
     if path.suffix != ".md":
         return False
     rel = path.relative_to(SKILL_ROOT).as_posix() if path.is_relative_to(SKILL_ROOT) else path.as_posix()
     skipped = any(part in rel for part in SKIP_PARTS) or rel.endswith(".review.md")
+    skipped = skipped or rel.startswith(generated_folders())
     return not skipped and not rel.startswith("checks/")  # the test cases' notes are not pages of the book
 
 
@@ -1059,7 +1277,14 @@ TOOL = "maintenance/book_lint.py"  # holds the patterns themselves
 
 
 def other_files() -> list[Path]:
-    """The skill's text files that are not pages: scripts, evidence sidecars, ISA snapshots, review notes."""
+    """The skill's text files that are not pages: scripts, evidence sidecars, ISA snapshots, review notes, and the
+    whole kernels that are committed. Not the files of a generated folder."""
+    generated = generated_folders() + tuple(
+        f"{CASES_FOLDER}/sources/{page}/{name}"
+        for page, names in sorted(mapped_kernels(SKILL_ROOT).items())
+        if page in committed_folders(SKILL_ROOT)
+        for name in names
+    )  # and what is written on demand into a committed folder
     return [
         path
         for path in sorted(SKILL_ROOT.rglob("*"))
@@ -1067,6 +1292,7 @@ def other_files() -> list[Path]:
         and path.suffix in (".md", ".py", ".tsv")
         and not is_page(path)
         and path.relative_to(SKILL_ROOT).as_posix() != TOOL
+        and not path.relative_to(SKILL_ROOT).as_posix().startswith(generated)
     ]
 
 
@@ -1096,8 +1322,8 @@ def stale(paths: Iterable[Path], version: str) -> list[str]:
     out = []
     for path in paths:
         page = read_page(path.resolve())
-        if page.kind in ("upstream", "entry", "guide", "index") or _pins_triton(page):
-            continue  # not pinned to FlyDSL: no knowledge page, or one that pins `triton`
+        if page.kind in ("upstream", "entry", "guide", "index") or _pin(page) != "flydsl":
+            continue  # not pinned to FlyDSL: no knowledge page, or one that pins `triton` or `hip`
         pinned = str((page.front or {}).get("flydsl") or "none")
         if pinned != version:
             out.append(f"{page.rel}: flydsl {pinned}")
