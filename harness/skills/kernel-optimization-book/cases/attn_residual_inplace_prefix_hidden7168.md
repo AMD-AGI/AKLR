@@ -281,8 +281,9 @@ vLLM's Triton time over the kernel's, as stored with each kernel, one run per ke
 `kernel_5.py` against `kernel_1.py` at 8, 10, 16 tokens, µs *(field, E1)*: 4.09–4.35 against 4.42–4.5 with 1–2 rows,
 4.26–4.31 against 4.45–4.48 with 3 rows and no addend; 4.72–4.8 against 4.41–4.43 with 4 rows and no
 addend; 6.86–9.89 against
-5.26–5.67 with 7–8 rows. Not timed: any port, the bf16 files at 126–399 tokens but `kernel_1.py` at 130–240, the
-helper and walk thresholds as separate arms.
+5.26–5.67 with 7–8 rows. Not timed: any port, the bf16 files at 126–399 tokens but `kernel_1.py` at 130–240 (since
+the 2026-12 re-measure `kernel_5.py`'s text stores 1.347–1.81 there with 1–2 rows and no addend, in definitions this
+page does not count), the helper and walk thresholds as separate arms.
 
 ## Evidence
 
