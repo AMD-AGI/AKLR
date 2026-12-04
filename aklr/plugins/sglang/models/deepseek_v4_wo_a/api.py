@@ -14,21 +14,29 @@ __all__ = ["deepseek_v4_wo_a_mxfp8"]
 def deepseek_v4_wo_a_mxfp8(o, wo_a, quantized=None, scales=None, *, storage="row_major"): ...
 
 
+def _row_stride_specialized(o):
+    # Triton compiles the kernel per class of the row stride, a multiple of 16 or not; one class keeps a graph
+    # capture on the binary its warm-up compiled
+    return o.stride(0) % 16 == 0
+
+
 @sglang_route(
     "sglang.srt.models.deepseek_common.amd.deepseek_v4_hip.wo_a_fp8_grid_matmul", versions=("0.5.23",)
 )
 def _wo_a_fp8_grid_matmul(o, wo_a, fp8_grid, emit_fp8=False):
     """V4.1's wo_a on gfx950 when wo_b takes MXFP8 activations, returned as sglang's Mxfp8Activation;
-    the bf16 and fp8-grid outputs, a process without sglang's fork of the GEMM, and deterministic
-    inference (the op's K split depends on the row count) stay on sglang."""
+    the bf16 and fp8-grid outputs, a row stride off a multiple of 16, a process without sglang's fork of the
+    GEMM, and batch-invariant or deterministic inference (the op's K split depends on the row count) stay on
+    sglang."""
     from sglang.srt.models.deepseek_common.amd import deepseek_v4_gfx95_dense as dense
-    from sglang.srt.runtime_context import get_exec
+    from sglang.srt.models.deepseek_common.amd.deepseek_v4_hip import wo_a_split_k_allowed
 
     if (
         fp8_grid
         or not emit_fp8
+        or not wo_a_split_k_allowed()
+        or not _row_stride_specialized(o)
         or dense._wo_a_fp8_grid_gemm is None
-        or get_exec().deterministic.enable_deterministic_inference
     ):
         return FallbackReason.OUT_OF_CONTRACT
     out = deepseek_v4_wo_a_mxfp8(o, wo_a, storage="strided_rows")
@@ -74,6 +82,7 @@ def _apply_wo_a_bf16_matmul(
         or wo_a.dtype != torch.bfloat16
         or o.stride(2) != 1
         or o.stride(1) != 4096
+        or not _row_stride_specialized(o)
         or not wo_a.is_contiguous()
         or not wo_a_split_k_allowed()
     ):
