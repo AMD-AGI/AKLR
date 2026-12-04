@@ -195,13 +195,25 @@ class Qwen2MoeMxfp4MoeReference(OpReference):
 
 class Qwen2MoeMxfp4RouterExpertsReference(OpReference):
     def reference(
-        self, *, hidden_states, router_weight, shared_gate_weight, w1, w1_scale, w2, w2_scale, topk, **_
+        self,
+        *,
+        hidden_states,
+        router_weight,
+        shared_gate_weight,
+        w1,
+        w1_scale,
+        w2,
+        w2_scale,
+        topk,
+        intermediate_pad=0,
+        **_,
     ):
         """The router's experts (_logits, _routed) and the shared one in the slot after them
         weighed by sigmoid(hidden_states shared_gate_weight^T), each on its MXFP4 weights
         dequantized per 32 values, both linears' inputs quantized to MXFP4 per 1 x 32 as
-        fused_moe@1.0's reference does (silu(gate) * up rounded to bf16 first). Rounding points:
-        the router's logits, the experts' inputs."""
+        fused_moe@1.0's reference does (silu(gate) * up rounded to bf16 first), over the
+        intermediate size without its trailing intermediate_pad. Rounding points: the router's
+        logits, the experts' inputs."""
         x = hidden_states.float()
         # e2m1's 8 magnitudes, ascending: byte i holds code i in its low nibble
         codes = torch.arange(16, dtype=torch.uint8, device=x.device)
@@ -211,11 +223,14 @@ class Qwen2MoeMxfp4RouterExpertsReference(OpReference):
         ids = torch.cat([ids, torch.full_like(ids[:, :1], router_weight.shape[0])], dim=-1)
         weights = torch.cat([weights, shared_weight[:, None]], dim=-1)
         x_mxfp4 = quantize(x)
+        width = w2.shape[-1] * 2 - intermediate_pad  # w2 holds two fp4 values a byte
         out = torch.zeros_like(x)
         for e in ids.unique().tolist():
             tokens, slots = (ids == e).nonzero(as_tuple=True)
             gate, up = (x_mxfp4[tokens] @ mxfp4_weight(w1[e], w1_scale[e]).T).chunk(2, dim=-1)
-            gated = (torch.nn.functional.silu(gate) * up).to(hidden_states.dtype).float()
-            expert = quantize(gated) @ mxfp4_weight(w2[e], w2_scale[e]).T
+            gated = (
+                (torch.nn.functional.silu(gate[:, :width]) * up[:, :width]).to(hidden_states.dtype).float()
+            )
+            expert = quantize(gated) @ mxfp4_weight(w2[e], w2_scale[e])[:, :width].T
             out.index_add_(0, tokens, weights[tokens, slots, None] * expert)
         return {"out": out.to(hidden_states.dtype)}

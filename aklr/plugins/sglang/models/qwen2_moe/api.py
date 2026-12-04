@@ -78,6 +78,7 @@ def qwen2_moe_mxfp4_router_experts(
     w2,
     w2_scale,
     topk=10,
+    intermediate_pad=0,
 ): ...
 
 
@@ -146,6 +147,8 @@ def _forward_router_experts(self, hidden_states, *, defer_finalize=False):
             w2=experts.w2_weight,
             w2_scale=experts.w2_weight_scale,
             topk=topk,
+            # sglang's loader pads the intermediate size to aiter's alignment and hands aiter the width
+            intermediate_pad=getattr(experts, "intermediate_pad", 0) or 0,
         )
     expert_args = {
         "hidden_states": hidden_states,
