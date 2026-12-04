@@ -11,7 +11,7 @@ basis: "measured N=2 for the kernels of § Result, one run on each of two GPUs; 
 measured:
   - {metric: "baseline time / kernel time per size, the baseline what SGLang runs for the layer on aiter; 8 paired rounds on the graph timer with the cache flushed; one run on each of two GPUs, the first GPU's values", value: "the Gluon kernel for 8193–15360 tokens: 1.2915–1.3599; a FlyDSL kernel built for intermediate dim 512 with that dim set to 256: 0.7932–0.8939 (§ Result)", gpu: MI355X, workload: "model dim 7168, 256 routed experts and the shared one, intermediate dim 256", date: "2026-12"}
   - {metric: "baseline time / kernel time per size, as in the entry above", value: "the FlyDSL kernel built for this shape: 1.384–1.4892; the Gluon kernel for intermediate dim 256 stopped at its shape assert before any launch", gpu: MI355X, workload: "model dim 7168, 256 routed experts and the shared one, intermediate dim 512, a shape with no delivered kernel", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.116–5.518 over the 27 sizes (§ Result)", gpu: MI355X, workload: "model dim 7168, 256 routed experts and the shared one, intermediate dim 256, the 27 token counts of the 16 kernels", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.144–5.518 over the 27 sizes (§ Result)", gpu: MI355X, workload: "model dim 7168, 256 routed experts and the shared one, intermediate dim 256, the 27 token counts of the 16 kernels", date: "2026-12"}
 ---
 
 # DeepSeek-V2 MoE layer in Gluon with fp8 experts (model dim 7168, 256 routed experts in 8 groups, a shared expert)
@@ -50,7 +50,7 @@ other thirteen Gluon kernels only the host entry was read.
 
 ## Counter-signals
 
-- **2048, 1024 and 64 tokens are the lowest stored (1.116, 1.159, 1.177)** *(field, E4)*, one run each; 16 and 32
+- **2048, 1024 and 64 tokens are the lowest stored (1.144, 1.159, 1.177)** *(field, E4)*, one run each; 16 and 32
   tokens store 1.238 and 1.203. Only `kernel_1.py` was timed again: 1.2915–1.3599 where it stores 1.273–1.372
   *(field, E1, E4)*. Not timed: the fifteen other kernels on this ruler, any change to the per-count picks.
 - **Intermediate dim 512 (or another model dim): port, do not unassert.** Every host entry asserts model dim 7168,
@@ -240,7 +240,7 @@ groups. Explained in [triton/moe](../triton/moe.md) §9 and [triton/gluon/memory
 ## Result
 
 Stored with the sixteen kernels *(field, E4)*: 5.518, 4.027, 2.58, 1.754 at 1, 2, 4, 8 tokens; 1.177–1.4 at 16–256;
-1.116–1.425 from 1024 to 16384.
+1.144–1.425 from 1024 to 16384.
 
 Timed for this page *(field, E1, E2)*: baseline time / kernel time over 8 paired rounds of the graph timer, cache
 flushed, all kernels and the baseline in one process on the same tensors, one run on each of two GPUs (the first

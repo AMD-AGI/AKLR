@@ -9,8 +9,8 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over the baseline's chain of calls, as stored with each kernel, one run per kernel", value: "1.112 (one sequence of 5120 tokens) to 1.882 (five of 1024)", gpu: MI355X, workload: "Qwen3.5, fp8 group-quantized output: 8 query heads on 1 fp8 KV head of dim 256, 1024–16384 tokens in sequences of equal length with no cached prefix", date: "2026-12"}
-  - {metric: "speedup over the baseline's chain of calls, as stored with each kernel, one run per kernel", value: "1.088 to 1.83 at the same two sizes", gpu: MI355X, workload: "Qwen3.5, bf16 output: the same shape and sizes", date: "2026-12"}
+  - {metric: "speedup over the baseline's chain of calls, as stored with each kernel, one run per kernel", value: "1.112 (one sequence of 5120 tokens) to 1.927 (five of 1024)", gpu: MI355X, workload: "Qwen3.5, fp8 group-quantized output: 8 query heads on 1 fp8 KV head of dim 256, 1024–16384 tokens in sequences of equal length with no cached prefix", date: "2026-12"}
+  - {metric: "speedup over the baseline's chain of calls, as stored with each kernel, one run per kernel", value: "1.088 to 1.817 at the same two sizes", gpu: MI355X, workload: "Qwen3.5, bf16 output: the same shape and sizes", date: "2026-12"}
 ---
 
 # Qwen3.5 gated attention in Gluon with many query tokens per sequence (8 query heads on 1 fp8 KV head)
@@ -185,7 +185,7 @@ divides by 448. Rounding points: [triton/numerics](../triton/numerics.md) §2.
 ## Result
 
 Stored speedups (baseline time over the kernel's; per size in E1, E2) *(field, E1, E2)*: fp8 output 1.112 (one
-sequence of 5120 tokens) to 1.882 (five of 1024), bf16 output 1.088 to 1.83 at the same two sizes. Four-wave
+sequence of 5120 tokens) to 1.927 (five of 1024), bf16 output 1.088 to 1.817 at the same two sizes. Four-wave
 profile, fp8 output: 56.0 µs at one sequence of 1024 to 228.0 µs at 16; the speedup rises to five sequences and is
 1.495–1.54 from 13. Not timed: either profile at the other's lengths; the pool path; any port; a second run.
 
