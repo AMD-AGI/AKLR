@@ -453,6 +453,40 @@ def test_a_tail_first_reached_inside_a_capture_is_vllms(vllm, op, monkeypatch):
     assert "back" in names(vllm) and op.asked == [] and op.calls == [] and op.setups == []
 
 
+def test_rows_of_another_kernel_first_reached_inside_a_capture_are_vllms(vllm, op, monkeypatch, caplog):
+    """Two kernels serve the op's row counts, each with a group of its own. A row count of the second first reached
+    inside a capture, once the first's group is set up on the device, keeps vLLM's tail in that graph: its group is
+    set up outside one, at an eager call of its rows, and the op enters the graphs captured after that call's
+    check."""
+    caplog.set_level(logging.DEBUG, logger=api.__name__)
+    second = f"{op.package}_rows"
+    runtime = types.ModuleType(f"{second}.runtime")
+    runtime.setup = sys.modules[f"{op.package}.runtime"].setup
+    monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
+    first_serving = op.serving
+
+    def serving(*args, **kwargs):
+        served = first_serving(*args, **kwargs)
+        return SimpleNamespace(misc={"module_name": f"{second}.kernel"}) if args[0].shape[0] > 8 else served
+
+    monkeypatch.setattr(op, "serving", serving)
+    LAYER(layer(vllm)[0], None, before())
+    assert len(op.setups) == 1 and len(op.calls) == 1
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    decoder, _ = layer(vllm, 16)
+    vllm.calls.clear()
+    LAYER(decoder, None, before(16))
+    assert names(vllm) == [*FRONT, "back", "norm_residual_then_norm", "feed_forward"]
+    assert len(op.setups) == 1 and len(op.calls) == 1
+    assert "16 rows first reached inside a graph capture" in caplog.text
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    LAYER(decoder, None, before(16))
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    vllm.calls.clear()
+    LAYER(decoder, None, before(16))
+    assert names(vllm) == [*FRONT, "feed_forward"] and len(op.setups) == 2 and len(op.calls) == 3
+
+
 def test_a_group_the_ranks_could_not_set_up_keeps_every_tail_with_vllm(vllm, op, monkeypatch):
     asked = []
     failing = types.ModuleType(f"{op.package}.runtime")

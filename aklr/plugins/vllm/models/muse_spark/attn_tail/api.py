@@ -232,6 +232,10 @@ def _tail(layer, vllm_model, stream, attn_output, gate):
     if reason is not None:
         _once(f"the dispatcher's verdict at {n} rows: {reason.value}")
         return _vllm_tail(layer, vllm_model, stream, attn_output, gate)
+    if capturing and (device, package) not in _GROUPS:
+        # the row counts of another kernel than the one whose group is set up: each kernel has a group of its own
+        _once(f"{n} rows first reached inside a graph capture: their kernel's group is set up outside one")
+        return _vllm_tail(layer, vllm_model, stream, attn_output, gate)
     group = ranks.group(device, package, _GROUPS, _WHAT, _ID)
     if group is None:
         _once("the peer memory could not be set up")
