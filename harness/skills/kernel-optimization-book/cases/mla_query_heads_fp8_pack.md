@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.4.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over vLLM's torch `repeat` along the heads followed by a contiguous copy of the first 128, as stored with the kernel, one run", value: "2.16 at 5 tokens rising to 9.117 at 480; 2.16, 2.253 and 2.476 at 5, 10 and 15 tokens are the lowest; kernel time 4.45–11.2 µs", gpu: MI355X, workload: "fp8 query (tokens × 96 × 576) tiled to 128 heads, the 96 token counts 5, 10, … 480", date: "2026-12"}
-  - {metric: "speedup over SGLang's torch concatenation, cast to fp8 and tiling of the heads, as stored with the kernel, one run", value: "4.743 at 8 tokens, 5.047 at 16, 5.448 at 24, rising to 7.266 at 96, then 6.947–7.182 at 112–384; kernel time 4.34–19.5 µs", gpu: MI355X, workload: "bf16 latent (rows × 1 × 512) and rotated (rows × 1 × 64) values of 96 heads a token, strided rows, packed to fp8 (tokens × 128 × 576); 23 token counts from 8 to 384", date: "2026-12"}
+  - {metric: "speedup over vLLM's torch `repeat` along the heads followed by a contiguous copy of the first 128, as stored with the kernel, one run", value: "2.161 at 5 tokens rising to 9.059 at 475 (9.019 at 480); 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens are the lowest; kernel time 4.42–12.0 µs", gpu: MI355X, workload: "fp8 query (tokens × 96 × 576) tiled to 128 heads, the 96 token counts 5, 10, … 480", date: "2026-12"}
+  - {metric: "speedup over SGLang's torch concatenation, cast to fp8 and tiling of the heads, as stored with the kernel, one run", value: "4.556 at 8 tokens, 4.826 at 16, 5.258 at 24, rising to 7.259 at 96, then 6.959–7.188 at 112–384; kernel time 4.63–19.5 µs", gpu: MI355X, workload: "bf16 latent (rows × 1 × 512) and rotated (rows × 1 × 64) values of 96 heads a token, strided rows, packed to fp8 (tokens × 128 × 576); 23 token counts from 8 to 384", date: "2026-12"}
 ---
 
 # The MLA query padded to an fp8 kernel's head count (96 heads tiled to 128, as bytes or with the cast to fp8)
@@ -53,10 +53,10 @@ The kernels this page describes are written whole under `sources/mla_query_heads
 
 ## Counter-signals
 
-- **Few tokens sit near what a profiled clock reads for an empty kernel.** The kernels store 4.45 µs at 5 tokens
-  and 4.34 µs at 8 *(field, E1, E2)*; a clock that profiles the queue reads about 4 µs for an empty kernel
+- **Few tokens sit near what a profiled clock reads for an empty kernel.** The kernels store 4.42 µs at 5 tokens
+  and 4.63 µs at 8 *(field, E1, E2)*; a clock that profiles the queue reads about 4 µs for an empty kernel
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)), and which ruler the stored values were
-  taken on is not stored with them. At those sizes the stored speedups, 2.16 and 4.743, may be the baseline's
+  taken on is not stored with them. At those sizes the stored speedups, 2.161 and 4.556, may be the baseline's
   launches over a floor.
 - **The baselines allocate inside the timed call.** They are torch calls that each write a new tensor: the
   repeat and the contiguous slice, and before them, for the cast, the concatenation and the cast. The kernels
@@ -66,7 +66,7 @@ The kernels this page describes are written whole under `sources/mla_query_heads
   `functools.cache`; `kernel_2/` keeps a `flyc.compile` object. A speedup timed in graph replays leaves that host
   time out ([pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md)).
 - **One wave per output row in `kernel_2/`.** Its grid is tokens × 128 workgroups of 64 threads: 1,024 at 8
-  tokens and 49,152 at 384 (computed from the launch). The stored time grows from 14.1 µs at 256 tokens to 19.5 µs
+  tokens and 49,152 at 384 (computed from the launch). The stored time grows from 14.2 µs at 256 tokens to 19.5 µs
   at 384 *(field, E2)*. A workgroup that packs several rows was not built or timed.
 - **32-bit offsets in `kernel_1.py`.** One descriptor spans each tensor, and the entry asserts the output under
   2³¹ bytes. `kernel_2/` bases a descriptor at every row from a 64-bit address and has no such limit.
@@ -80,13 +80,13 @@ The sizes with the speedup and kernel time stored with each *(field, E1, E2)*; o
 
 | Kernel | Tokens | Stored speedup | Kernel, µs | Workgroups (computed) |
 |---|---|---|---|---|
-| `kernel_1.py` | 5, 10, 15 | 2.16, 2.253, 2.476 | 4.45, 4.49, 4.5 | 68, 135, 203 |
-| | 20–80 | 2.6–4.788 | 4.52–5.0 | 270–1,080 |
-| | 85–240 | 4.932–7.891 | 5.0–7.3 | 1,148–3,240 |
-| | 245–480 | 8.058–9.117 | 7.03–11.2 | 3,308–6,480 |
-| `kernel_2/` | 8, 16, 24 | 4.743, 5.047, 5.448 | 4.34, 4.39, 4.49 | 1,024, 2,048, 3,072 |
-| | 32–96 | 5.886–7.266 | 4.54–6.95 | 4,096–12,288 |
-| | 112–384 | 6.947–7.182 | 7.64–19.5 | 14,336–49,152 |
+| `kernel_1.py` | 5, 10, 15 | 2.161, 2.278, 2.497 | 4.42, 4.45, 4.46 | 68, 135, 203 |
+| | 20–80 | 2.617–4.837 | 4.51–4.96 | 270–1,080 |
+| | 85–240 | 4.855–7.93 | 5.08–7.09 | 1,148–3,240 |
+| | 245–480 | 7.93–9.059 | 7.1–12.0 | 3,308–6,480 |
+| `kernel_2/` | 8, 16, 24 | 4.556, 4.826, 5.258 | 4.63, 4.7, 4.74 | 1,024, 2,048, 3,072 |
+| | 32–96 | 5.619–7.259 | 4.82–7.0 | 4,096–12,288 |
+| | 112–384 | 6.959–7.188 | 7.73–19.5 | 14,336–49,152 |
 
 **`kernel_1.py`: one thread per 16 bytes of the source** (§ Code 1). A workgroup is 256 threads; thread g of the
 launch owns 16-byte pack g of `q`, 36 packs a head and 3,456 a token. It loads the pack once and stores it at head
@@ -219,11 +219,11 @@ is held byte for byte.
 
 Nothing was timed for this page. What is stored with the kernels, against the baselines of § Applies when:
 
-- `kernel_1.py` *(field, E1)*: 2.16, 2.253 and 2.476 at 5, 10 and 15 tokens, 2.6–4.788 at 20–80, 4.932–7.891
-  at 85–240 and 8.058–9.117 at 245–480; the kernel's time is 4.45–5.0 µs up to 80 tokens and reaches 11.2 µs at
-  480.
-- `kernel_2/` *(field, E2)*: 4.743, 5.047 and 5.448 at 8, 16 and 24 tokens, 5.886–7.266 at 32–96 and 6.947–7.182
-  at 112–384; the kernel's time is 4.34 µs at 8 tokens, 8.49 µs at 128, 14.1 µs at 256 and 19.5 µs at 384.
+- `kernel_1.py` *(field, E1)*: 2.161, 2.278 and 2.497 at 5, 10 and 15 tokens, 2.617–4.837 at 20–80, 4.855–7.93
+  at 85–240 and 7.93–9.059 at 245–480; the kernel's time is 4.42–4.96 µs up to 80 tokens and reaches 11.3 µs at
+  480 (12.0 at 470).
+- `kernel_2/` *(field, E2)*: 4.556, 4.826 and 5.258 at 8, 16 and 24 tokens, 5.619–7.259 at 32–96 and 6.959–7.188
+  at 112–384; the kernel's time is 4.63 µs at 8 tokens, 8.43 µs at 128, 14.2 µs at 256 and 19.5 µs at 384.
 
 No stored size is under 1.05. Not timed: either kernel back to back or against an empty kernel, the baselines
 with a kept output buffer, a workgroup of several rows in `kernel_2/`, cache bits on the loads or stores (both
@@ -231,5 +231,5 @@ kernels pass none), and any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] fp8 query (tokens × 96 × 576) tiled to 128 heads, baseline vLLM's torch repeat and contiguous slice; 96 sizes, tokens 5 to 480 in steps of 5: 2.16 (4.45 µs) at 5, 2.278 (4.45) at 10, 2.497 (4.46) at 15, 4.837 (4.96) at 80, 4.855 (5.08) at 85, 7.93 (7.09) at 240, 7.93 (7.1) at 245, 9.019 (11.3) at 480, the highest; none below 1.05; the accuracy check stored with every size reads passed (byte copy of the query's heads)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] fp8 query (tokens × 96 × 576) tiled to 128 heads, baseline vLLM's torch repeat and contiguous slice; 96 sizes, tokens 5 to 480 in steps of 5: 2.161 (4.42 µs) at 5, 2.278 (4.45) at 10, 2.497 (4.46) at 15, 4.837 (4.96) at 80, 4.855 (5.08) at 85, 7.93 (7.09) at 240, 7.93 (7.1) at 245, 8.375 (12.0) at 470, 9.059 (11.2) at 475, the highest, 9.019 (11.3) at 480; none below 1.05; the accuracy check stored with every size reads passed (byte copy of the query's heads)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.0 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] bf16 latent and rotated values of 96 heads a token, strided rows, packed to fp8 (tokens × 128 × 576), baseline SGLang's torch concatenation, cast and tiling; 23 sizes, tokens: speedup (µs): 8: 4.556 (4.63); 16: 4.826 (4.7); 24: 5.258 (4.74); 32: 5.619 (4.82); 40: 6.141 (4.88); 48: 6.573 (4.98); 56: 7.032 (5.06); 64: 7.16 (5.37); 80: 7.157 (6.23); 96: 7.259 (7.0); 112: 7.128 (7.73); 128: 7.107 (8.43); 144: 6.959 (9.23); 160: 6.981 (9.94); 176: 7.04 (10.7); 192: 6.963 (11.4); 208: 6.967 (12.1); 224: 7.049 (12.7); 240: 7.021 (13.5); 256: 7.016 (14.2); 320: 7.15 (16.8); 352: 7.177 (18.2); 384: 7.188 (19.5); none below 1.05; the accuracy check stored with every size reads passed (query concatenation, cast to fp8 and head tiling)

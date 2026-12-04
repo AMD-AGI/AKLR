@@ -44,13 +44,13 @@ Q2-R router, Q2-E experts, Q2-RE router + experts, then the token count (`Q2-RE/
 
 - **The thinnest margins: router at 8 tokens (1.074), experts at 128 (1.076), router + experts at 32 (1.063)**
   *(field, E2)*.
-- **`kernel_5.py` at 96 tokens stores 1.043 (251 µs), its only size under 1.05, none under 1** *(field, E8)*. To try,
+- **`kernel_5.py` at 96 tokens stores 1.1 (241 µs); none of its 13 sizes is under 1.05** *(field, E8)*. To try,
   neither timed at 96: the 64-row entry of the text stored for 32, 64 and 144 tokens, which its `run` takes for every
   count but 32, unpadded, in 6 launches (196 µs at 64 tokens, 259 at 144) *(field, E8)*; a 96-row entry in
   `_TUNING` (line 16). Every count up to 128 runs the 128-row build: at 96, 32 copies of token 95 add routes, so the
-  experts run 128 × 11 = 1408 routes for 1056 real ones; 211 and 214 µs at 72 and 80 tokens, 251–256 µs at 88–120
+  experts run 128 × 11 = 1408 routes for 1056 real ones; 213 and 215 µs at 72 and 80 tokens, 241–254 µs at 88–120
   (gate-up workers by bands on the routing's job count, not stored). Baseline, estimated as stored speedup × stored
-  time, 262 µs at 96: 1.05 needs about 249 µs.
+  time, 265 µs at 96: 1.05 needs about 252 µs, which the stored 241 µs meets.
 - **Router at 2232 and 4096 tokens: ties and repeat runs untested** (the 20-repeat run with ties covered 8–256 only
   *(field, E1)*; both passed the ruler's accuracy check). Whether the 8–256 split sums round once is untested.
 - **The measured router + experts kernels target the former float64 reference**; later ones hold no fp64.
@@ -174,8 +174,8 @@ read only; port to this shape from them. Stored, one run each, baseline as in §
 
 | Tokens | Kernels | Stored speedup (time, µs) | Launches | Design, as far as the host entry shows |
 |---|---|---|---|---|
-| 1, 2, 4, 8, 16 | one per count; every entry accepts all five | 2.914 (13.0), 2.956 (13.0), 2.728 (14.5), 2.235 (18.4), 1.668 (27.3) | 3 | that of `kernel_4.py`: a router launch that also quantizes the input, a gate-up of tokens + tokens × 11 routes × column tiles programs, a down that writes `out` |
-| 32, 64 | one | 1.301 (51.4), 1.365 (67.3) | 5 | the grouped 32-token form in five launches: router partials with the preparation, selection, gate-up over 16-row jobs, down, ordered reduce |
+| 1, 2, 4, 8, 16 | one per count; every entry accepts all five | 2.834 (13.4), 2.854 (13.5), 2.728 (14.5), 2.235 (18.4), 1.668 (27.3) | 3 | that of `kernel_4.py`: a router launch that also quantizes the input, a gate-up of tokens + tokens × 11 routes × column tiles programs, a down that writes `out` |
+| 32, 64 | one | 1.333 (50.8), 1.338 (68.3) | 5 | the grouped 32-token form in five launches: router partials with the preparation, selection, gate-up over 16-row jobs, down, ordered reduce |
 | 128, 256 | one for both counts, one for 128, one for 256 | 1.157 (88.4), 1.157 (109.0); 1.186 (86.1); 1.32 (96.0) | 5 | the same five stages over a job list |
 | 1024, 2048, 4096, 5120, 8192, 10240, 16384 | two, for the same seven counts | 1.095 (142.0), 1.176 (167.0), 1.264 (229.0), 1.339 (245.0), 1.387 (329.0), 1.402 (396.0), 1.563 (534.0); 1.095 (142.0), 1.179 (165.0), 1.283 (228.0), 1.342 (243.0), 1.386 (326.0), 1.404 (392.0), 1.583 (521.0) | 5 up to 2048 tokens, 7 above | a router GEMM, a selection that also quantizes, per-expert prefixes; gate-up and down in one launch up to 2048 tokens, or a route scatter, gate-up, down above; the shared expert's down with the ordered sum |
 
