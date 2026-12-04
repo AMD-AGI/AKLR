@@ -130,7 +130,10 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
         except RuntimeError as error:
             down = f"server not ready: {error}"
         while host["weights_mapped"]:  # a server has loaded them, or will not
-            host["weights_mapped"].pop().close()
+            try:
+                host["weights_mapped"].pop().close()
+            except BufferError:  # a read its budget left behind still holds this one
+                pass
         for workload, conc in points:
             name = f"{workload['id']}/c{conc}"
             point = {
@@ -234,8 +237,16 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, FetchError, OSError, ValueError, KeyError, TypeError) as error:
         return fail(f"{type(error).__name__}: {error}")
     try:
-        size, seconds, host["weights_mapped"] = read_into_page_cache(Path(host["model_path"]))
-        print(f"read {size / 2**30:.1f} GiB of weights into the page cache in {seconds:.0f} s", flush=True)
+        # as long as a server gets to become ready: past that the read is no help to it
+        budget = plan["recipe"]["runtime"]["ready_timeout_s"]
+        size, seconds, host["weights_mapped"] = read_into_page_cache(
+            Path(host["model_path"]), budget_s=budget
+        )
+        stopped = f", stopped at its {budget} s" if seconds >= budget else ""
+        print(
+            f"read {size / 2**30:.1f} GiB of weights into the page cache in {seconds:.0f} s{stopped}",
+            flush=True,
+        )
     except OSError as error:  # the server reads them itself
         print(f"weights not read into the page cache: {error}", flush=True)
     for mode in MODES:

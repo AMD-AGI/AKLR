@@ -87,7 +87,13 @@ def vllm_tp(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300)
     envs = types.ModuleType("vllm.envs")
-    envs.__getattr__ = lambda name: {"VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS": tp.step_seconds}[name]
+
+    def setting(name):
+        if name == "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS":
+            return tp.step_seconds
+        raise AttributeError(name)
+
+    envs.__getattr__ = setting
     vllm = types.ModuleType("vllm")
     vllm.envs = envs
     distributed = types.ModuleType("vllm.distributed")

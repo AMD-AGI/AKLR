@@ -183,6 +183,15 @@ def test_every_file_of_a_snapshot_is_read_through_its_links(tmp_path):
         mapping.close()
 
 
+def test_the_read_of_a_snapshot_stops_at_its_budget(tmp_path):
+    """Past its budget the read returns what it has, here nothing, and leaves the rest to the server."""
+    (tmp_path / "model.safetensors").write_bytes(b"x" * 1024)
+    size, seconds, mappings = read_into_page_cache(tmp_path, readers=2, budget_s=0)
+    assert size == 0 and seconds < 5
+    for mapping in mappings:
+        mapping.close()
+
+
 def test_manual_runs_need_an_allowlisted_reviewer(tmp_path):
     allowlist = tmp_path / "allowlist.yaml"
     allowlist.write_text("reviewers: [alice]\n")

@@ -231,6 +231,12 @@ jobs:
           export TMPDIR=$state
           out=$REPORTS/$E2E_GROUP
           mkdir -p "$out"
+          # The pod's memory, a line every 15 s (safe_gpu_job.py), beside the group's server logs: a link, made
+          # before the install and the sweep, so the reports hold the record whatever ends this script.
+          for _ in 1 2 3 4 5; do
+            ln -f "$(dirname "$REPORTS")/memory.log" "$out/memory.log" 2> /dev/null && break
+            sleep 1
+          done
           base64 -d <<< "$E2E_PLAN" > "$state/plan.json"
           base64 -d <<< "$E2E_EXECUTION" > "$state/execution.json"
           git config --global --add safe.directory '*'
@@ -244,8 +250,6 @@ jobs:
           code=0
           (cd benchmarks/perf && python3 -m e2e_perf sweep --in-container --plan "$state/plan.json" \
             --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
-          # The pod's memory, a line every 15 s (safe_gpu_job.py), beside the group's server logs.
-          cp "$(dirname "$REPORTS")/memory.log" "$out/memory.log" 2> /dev/null || true
           # The reports return through the pod's log, which the node rotates past about 10 MiB: past
           # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.
           for cap in 2097152 524288 131072 0; do
