@@ -55,7 +55,7 @@ PY
 python -m kernelforge.cli forge-loop --help > /dev/null
 python "$B/aklr/harness/scripts/forge_task" prepare --help > /dev/null
 mkdir -p "$B/review_guide"
-cp "$B/aklr/harness/skills/kb/flydsl/guides.md" "$B/review_guide/"
+cp "$B/aklr/harness/skills/kernel-optimization-book/flydsl/guides.md" "$B/review_guide/"
 curl -sSfL https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-code-cleanup/SKILL.md \
   -o "$B/review_guide/flydsl_code_cleanup.md"
 echo "== bootstrap ok"

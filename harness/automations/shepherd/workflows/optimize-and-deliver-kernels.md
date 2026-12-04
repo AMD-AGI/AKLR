@@ -151,7 +151,7 @@ safe-outputs:
     max: 8
     base-branch: main
     # Also what shepherd.py holds a batch's change to: a campaign that changed another path is rejected.
-    allowed-files: ["aklr/plugins/aiter/provider/**", "harness/skills/kb/**"]
+    allowed-files: ["aklr/plugins/aiter/provider/**", "harness/skills/kernel-optimization-book/**"]
   jobs:
     answer-request:
       description: >-
@@ -597,7 +597,7 @@ agent's claim, checked against the other fields):
 
 - `stage: validated` (export check, validate and stress passed in a clone without model access), and
   every one of its `changed_files` under the paths a pull request may change
-  (`aklr/plugins/aiter/provider/**`, `harness/skills/kb/**`): deliver it.
+  (`aklr/plugins/aiter/provider/**`, `harness/skills/kernel-optimization-book/**`): deliver it.
   1. `git fetch -q https://github.com/<repository>.git <main_sha> && git checkout -q -b shepherd/<campaign id> <main_sha>`,
      then `git fetch -q /tmp/gh-aw/agent/<batch>/<campaign id>/change.bundle HEAD && git merge -q --ff-only FETCH_HEAD`.
      Never run anything from it.

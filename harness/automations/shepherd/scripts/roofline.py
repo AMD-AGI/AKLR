@@ -94,7 +94,7 @@ class Cost(NamedTuple):
 
 @dataclass(frozen=True)
 class Roofline:
-    """The ceilings of one GPU; the defaults are MI355X's, measured on it (harness/skills/kb)."""
+    """The ceilings of one GPU; the defaults are MI355X's, measured on it (harness/skills/kernel-optimization-book)."""
 
     # Matrix-core FLOP/s by operand dtype. Measured: bf16 2.44-2.47e15 and fp8 4.90-4.95e15
     # (triton/attention.md); fp16 as bf16, int8 as fp8 and fp4 at twice fp8 follow the spec's ratios, unmeasured.
