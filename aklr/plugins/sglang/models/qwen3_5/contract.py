@@ -551,9 +551,13 @@ _REPLAY_CONSTRAINTS = (
 # The ring keeps each FP32 record as a BF16 high part and the BF16 rest (sglang's commit sums them).
 # Kernel and reference sum in different orders, so a value near a BF16 rounding boundary may round its
 # high part one ulp apart (2**-8 of it, within the relative bound) and its low part by that ulp:
-# at the drawn magnitudes (|update| up to ~16, |key| <= 1) at most 2**-4 and 2**-8. These bounds alone
-# would pass a low part of zeros: the reference's check also compares each record's high + low sum.
-_RING_D_HIGH = ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=2**-7)
+# at the drawn magnitudes (|update| up to ~16, |key| <= 1) at most 2**-4 and 2**-8. An update also
+# carries its value channel, SiLU's output rounded to BF16: where that rounding falls on a boundary,
+# two correct kernels' channels are one BF16 ulp apart (up to 2**-5 below 8), and so is that one
+# element of the update, however small the element itself came out; the absolute part of the high
+# bound allows that step. These bounds alone would pass a low part of zeros: the reference's check
+# also compares each record's high + low sum.
+_RING_D_HIGH = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=2**-7)
 _RING_D_LOW = ToleranceBound(absolute_tolerance=2**-3, relative_tolerance=0)
 _RING_K_HIGH = ToleranceBound(absolute_tolerance=1e-4, relative_tolerance=2**-7)
 _RING_K_LOW = ToleranceBound(absolute_tolerance=2**-6, relative_tolerance=0)
