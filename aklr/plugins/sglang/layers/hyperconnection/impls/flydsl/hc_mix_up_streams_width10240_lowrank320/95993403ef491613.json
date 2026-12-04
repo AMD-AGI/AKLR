@@ -1,0 +1,1390 @@
+{
+  "schema_version": 5,
+  "name": "hc_mix_up_streams_width10240_lowrank320",
+  "contract_id": "hc_mix_up@1.0",
+  "description": "hc_mix given t = silu((x @ w_down.T) / hc_count): out[:, j] = mean over s of sigmoid((t @ w_up.T)[:, s * hidden_size + j]) * x[:, s * hidden_size + j].",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams the sublayer reads."
+    },
+    "t": {
+      "shape": [
+        "n_tokens",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's low-rank activation, silu((x @ w_down.T) / hc_count)."
+    },
+    "w_up": {
+      "shape": [
+        "streams_width",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 320
+      },
+      "description": "The gate's up projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sublayer's input: the gated mean of the streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 17
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 19
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 22
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 23
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 26
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 27
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 29
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 31
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 33
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 34
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 37
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 38
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 39
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 41
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 43
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 44
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 46
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 47
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 49
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 51
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 52
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 53
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 54
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 55
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 57
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 58
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 59
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 61
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 62
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 63
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 65
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 66
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 67
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 68
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 69
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 71
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 73
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 74
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 75
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 76
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 77
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 78
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 79
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 81
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 82
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 83
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 85
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 86
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 87
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 88
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 89
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 91
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 92
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 93
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 94
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 95
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 97
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 98
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 99
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 101
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 102
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 103
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 104
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 105
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 106
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 107
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 108
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 109
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 111
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 113
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 114
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 115
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 116
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 117
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 119
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 121
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 122
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 123
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 124
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 125
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 126
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 127
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 129
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 131
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 133
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 134
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 136
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 137
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 138
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 139
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 141
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 142
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 143
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 146
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 147
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 148
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 149
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 151
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 152
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 153
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 154
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 157
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 158
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 159
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 161
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 162
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 164
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 165
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 166
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 167
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 169
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 170
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 171
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 172
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 173
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 174
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 175
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 176
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 177
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 178
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 179
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 181
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 182
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 183
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 184
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 185
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 186
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 187
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 188
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 189
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 190
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 191
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 193
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 194
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 195
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 196
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 197
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 198
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 199
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 201
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 202
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 203
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 204
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 205
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 206
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 207
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 208
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 209
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 210
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 211
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 212
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 213
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 214
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 215
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 216
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 217
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 218
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 219
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 221
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 222
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 223
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 225
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 226
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 227
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 228
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 229
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 230
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 231
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 232
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 233
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 234
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 235
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 236
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 237
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 238
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 239
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 241
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 242
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 243
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 244
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 245
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 246
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 247
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 248
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 249
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 250
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 251
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 252
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 253
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 254
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 255
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "AKLR",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual HC mix given the gate's down projection, BF16 gfx950, decode/verify-sized rows, one launch:\nout[m, j] = mean_s sigmoid(gate[m, s*HS + j]) * x[m, s*HS + j], gate = t @ w_up.T, where t = silu((x @ w_down.T) / HC)\nin BF16 comes with x (the write-back before computed it with the norm).\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T as _T\n\n_MFMA_M = 16\n_LDS_ROW_PAD = 8\n_PREFETCH = 10\n_XCDS = 8  # gfx950: XCDs a launch's workgroups are dealt to round-robin\n_T_ROW_PAD = 16  # T row pitch R + 16 bf16 = 42 x 16 B: a b128 phase's 16 lanes cover all 16 four-bank groups\n_NEG_LOG2E = -1.4426950408889634\n_PRELOAD = 16  # cap on kernel arguments preloaded into user SGPRs: the 4 pointers and M all fit\n\n\ndef _load(tensor, offset, width, dtype):\n    if width == 8:\n        kind = fx.rocdl.BufferCopy128b()\n    elif width == 4 and dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy128b()\n    elif dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy32b()\n    else:\n        kind = fx.rocdl.BufferCopy16b()\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    frag = fx.make_rmem_tensor(width, dtype)\n    fx.copy(fx.make_copy_atom(kind, dtype), view, frag)\n    return fx.Vector(frag.load())\n\n\ndef _store(tensor, offset, value, dtype):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(1, 1))\n    atom = fx.make_copy_atom(\n        fx.rocdl.BufferCopy32b() if dtype == fx.Float32 else fx.rocdl.BufferCopy16b(), dtype\n    )\n    frag = fx.make_rmem_tensor(1, dtype)\n    frag.store(fx.Vector.from_elements([value], dtype))\n    fx.copy(atom, frag, view)\n\n\ndef _mfma(av, bv, acc):\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_bf16(\n            acc.ir_value().type, [av.ir_value(), bv.ir_value(), acc.ir_value(), 0, 0, 0]\n        )\n    )\n\n\ndef _gated(xv, g):\n    \"\"\"xv * sigmoid(g) as xv * rcp(1 + 2^(-g log2 e)) on the bare v_exp_f32 and v_rcp_f32.\"\"\"\n    e = fx.Float32(rocdl.exp2(_T.f32, (g * fx.Float32(_NEG_LOG2E)).ir_value()))\n    return xv * fx.Float32(rocdl.rcp(_T.f32, fx.Float32(1.0) + e))\n\n\ndef _lds_ptr(base_i32, elem_ty, align, byte_offset):\n    ptr_ty = fx.PointerType.get(elem_ty, fx.AddressSpace.Shared, align)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, align)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _load_x_tile(x, tid, row0, jbase, M, N, HS, per, xvec, threads):\n    \"\"\"The workgroup's x tile in 16-byte loads: rows >= M read past x's end through the descriptor (zeros).\"\"\"\n    xv = []\n    for v0 in range_constexpr(0, xvec, threads):\n        v = fx.Int32(v0) + tid\n        rl = v // (4 * per)\n        sq = v % (4 * per)\n        grow = row0 + rl\n        go = grow * N + (sq // per) * HS + jbase + (sq % per) * 8\n        xv.append(_load(x, (grow < M).select(go, M * N), 8, fx.BFloat16))\n    return xv\n\n\ndef _stage_x_tile(xv, tid, xbase, spare_rel, per, xvec, threads):\n    \"\"\"The x tile into LDS, 16 bytes of pad per row; the tail lanes of a partial pass write the spare slot.\"\"\"\n    for jj in range_constexpr(len(xv)):\n        v = fx.Int32(jj * threads) + tid\n        xoff = (v + v // (4 * per)) * fx.Int32(16)\n        if const_expr((jj + 1) * threads > xvec):\n            xoff = (v < xvec).select(xoff, spare_rel)\n        fx.ptr_store(xv[jj].ir_value(), _lds_ptr(xbase, fx.BFloat16.ir_type, 16, xoff))\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\n@flyc.kernel\ndef _up_mix(\n    A: fx.Tensor,\n    W: fx.Tensor,\n    X: fx.Tensor,\n    O: fx.Tensor,\n    M: fx.Int32,\n    MT: fx.Constexpr[int],\n    N: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    WAVES: fx.Constexpr[int],\n):\n    \"\"\"T[M,R] against w_up[N,R] (raw), then the HC gate, the product with x and the stream mean.\"\"\"\n    HS = N // 4\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    bx = fx.Int32(gpu.block_id(\"x\"))\n    nbx = N // (16 * WAVES)\n    if const_expr(nbx % _XCDS == 0):\n        # XCD bx % _XCDS takes nbx / _XCDS adjacent column blocks: neighbours share x and out lines in its L2\n        bx = (bx % _XCDS) * (nbx // _XCDS) + bx // _XCDS\n    nt = bx * WAVES + tid // 64\n    row0 = fx.Int32(gpu.block_id(\"y\")) * (MT * _MFMA_M)\n    a = fx.rocdl.make_buffer_tensor(A, max_size=False)\n    w = fx.rocdl.make_buffer_tensor(W, max_size=False)\n    x = fx.rocdl.make_buffer_tensor(X, max_size=False)\n    out = fx.rocdl.make_buffer_tensor(O, max_size=False)\n    c = lane % 16\n    j = nt * 4 + c // 4\n    wrow = ((c % 4) * HS + j) * R + lane // 16 * 8\n    steps = R // 32\n    rows = MT * _MFMA_M\n    rpad = R + _T_ROW_PAD\n    threads = 64 * WAVES\n    xw = 4 * WAVES  # hidden units of the workgroup, per stream\n    xp = 4 * xw + _LDS_ROW_PAD  # x row pitch: the pad keeps the epilogue's column reads conflict-free\n    t_words = rows * rpad // 2\n    x_words = rows * xp // 2\n    lds = fx.SharedAllocator().allocate(_shared(t_words + x_words + 4)).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    xbase = base + fx.Int32(t_words * 4)\n    spare = fx.Int32((t_words + x_words) * 4)  # 16-byte slot: tail lanes store here rather than branch\n    # a long k-loop hides x: load it last and stage it after the k-loop, so the first barrier waits on T alone\n    x_late = WAVES == 8 and MT >= 4\n    jbase = bx * xw\n    per = xw // 8\n    xvec = rows * 4 * per\n    if const_expr(not x_late):\n        xvals = _load_x_tile(x, tid, row0, jbase, M, N, HS, per, xvec, threads)\n    chunks = rows * (R // 8)\n    vals = []\n    for c0 in range_constexpr(0, chunks, threads):\n        ch = fx.Int32(c0) + fx.Int32(tid)\n        # chunks of rows >= M read past T's end through the descriptor: zeros\n        gch = row0 * (R // 8) + ch\n        vals.append(_load(a, (gch < M * fx.Int32(R // 8)).select(gch * 8, M * fx.Int32(R)), 8, fx.BFloat16))\n    bvs = []\n    for ki in range_constexpr(min(_PREFETCH, steps)):\n        bvs.append(_load(w, wrow + ki * 32, 8, fx.BFloat16))\n    if const_expr(x_late):\n        xvals = _load_x_tile(x, tid, row0, jbase, M, N, HS, per, xvec, threads)\n    else:\n        _stage_x_tile(xvals, tid, xbase, spare - fx.Int32(t_words * 4), per, xvec, threads)\n    for jj in range_constexpr(len(vals)):\n        ch = fx.Int32(jj * threads) + fx.Int32(tid)\n        toff = (ch + (_T_ROW_PAD // 8) * (ch // (R // 8))) * fx.Int32(16)\n        if const_expr((jj + 1) * threads > chunks):\n            toff = (ch < chunks).select(toff, spare)\n        fx.ptr_store(vals[jj].ir_value(), _lds_ptr(base, fx.BFloat16.ir_type, 16, toff))\n    gpu.barrier()\n    row_a = lane % 16\n    accs = [fx.Vector.filled(4, 0.0, fx.Float32)] * MT\n    for g in range_constexpr(0, steps, _PREFETCH):\n        if const_expr(g > 0):\n            bvs = []\n            for ki in range_constexpr(g, min(g + _PREFETCH, steps)):\n                bvs.append(_load(w, wrow + ki * 32, 8, fx.BFloat16))\n        for jj in range_constexpr(len(bvs)):\n            ki = g + jj\n            for t in range_constexpr(MT):\n                row = t * _MFMA_M + row_a\n                av = fx.Vector(\n                    fx.ptr_load(\n                        _lds_ptr(\n                            base,\n                            fx.BFloat16.ir_type,\n                            16,\n                            fx.Int32(row * rpad + ki * 32 + lane // 16 * 8) * fx.Int32(2),\n                        ),\n                        result_type=fx.Vector.make_type(8, fx.BFloat16),\n                    )\n                )\n                # w_up is the A operand: accs[t][s] = gate[row0 + 16t + lane % 16, s*HS + nt*4 + lane // 16]\n                accs[t] = _mfma(bvs[jj], av, accs[t])\n    if const_expr(x_late):\n        _stage_x_tile(xvals, tid, xbase, spare - fx.Int32(t_words * 4), per, xvec, threads)\n        gpu.barrier()\n    jq = lane // 16\n    jl = (tid // 64) * 4 + jq\n    xs = []\n    for t in range_constexpr(MT):\n        for s in range_constexpr(4):\n            xoff = ((t * _MFMA_M + row_a) * xp + s * xw + jl) * 2\n            xptr = _lds_ptr(xbase, fx.BFloat16.ir_type, 2, xoff)\n            xs.append(fx.BFloat16(fx.ptr_load(xptr, result_type=fx.BFloat16.ir_type)).to(fx.Float32))\n    rowl = row0 + row_a\n    obase = rowl * HS + nt * 4 + jq\n    for t in range_constexpr(MT):\n        v = [_gated(xs[4 * t + s], accs[t][s]) for s in range_constexpr(4)]\n        val = (v[0] + v[1]) + (v[2] + v[3])\n        # rows >= M store past out's end through the descriptor: dropped\n        _store(\n            out,\n            (rowl + t * _MFMA_M < M).select(obase + t * _MFMA_M * HS, M * HS),\n            (val * fx.Float32(0.25)).to(fx.BFloat16),\n            fx.BFloat16,\n        )\n\n\n@flyc.jit\ndef _launch(\n    Tt: fx.Tensor,\n    U: fx.Tensor,\n    X: fx.Tensor,\n    O: fx.Tensor,\n    M: fx.Int32,\n    MT_U: fx.Constexpr[int],\n    MG_U: fx.Constexpr[int],\n    K: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    W: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    _up_mix(Tt, U, X, O, M, MT_U, K, R, W).launch(grid=(K // (16 * W), MG_U), block=(64 * W,), stream=stream)\n\n\n# (max M, waves per workgroup, 16-row tiles per workgroup), measured on MI355X with cold weights\n_CONFIGS = ((16, 4, 1), (32, 8, 1), (48, 4, 3), (64, 4, 4), (96, 8, 2), (128, 8, 3), (192, 8, 4), (256, 8, 6))\n\n\ndef run(*, x, t, w_up, out, hc_count):\n    \"\"\"out[M, HS] = the gated-residual mix of x [M, HC*HS] (HC = 4) given t [M, L], w_up [HC*HS, L] as nn.Linear holds it.\"\"\"\n    _run(x, t, w_up, out, None)\n\n\n@functools.cache\ndef _compiled(m, k, r, mt_u, mg_u, w):\n    \"\"\"One shape's launcher, compiled once: static layouts leave bare pointers and M as kernel arguments,\n    all preloaded into user SGPRs, so a wave issues its first load without a kernarg s_load.\"\"\"\n    dev = torch.cuda.current_device()\n    shapes = ((m, r), (k, r), (m, k), (m, k // 4))\n    args = [\n        flyc.from_torch_tensor(torch.empty(s, dtype=torch.bfloat16, device=dev), assumed_align=16)\n        for s in shapes\n    ]\n    return flyc.compile[{\"llvm_options\": {\"amdgpu-kernarg-preload-count\": _PRELOAD}}](\n        _launch, *args, m, mt_u, mg_u, k, r, w, fx.Stream(torch.cuda.current_stream(dev))\n    )\n\n\ndef _run(x, t, w_up, out, cfg):\n    m, k = x.shape\n    r = t.shape[1]\n    if m == 0:\n        return\n    _, w, up_mt = cfg or next((c for c in _CONFIGS if m <= c[0]), _CONFIGS[-1])\n    mt = -(-m // _MFMA_M)\n    mt_u = min(mt, up_mt)\n    mg_u = -(-mt // mt_u)\n    fn = _compiled(m, k, r, mt_u, mg_u, w)\n    fn(t, w_up, x, out, m, mt_u, mg_u, k, r, w, fx.Stream(torch.cuda.current_stream(x.device)))\n"
+      }
+    ]
+  }
+}
