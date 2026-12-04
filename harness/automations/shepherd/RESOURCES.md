@@ -1,15 +1,19 @@
 ---
-# What a shepherd batch runs on and what guards it. The values here are the defaults and the names that exist;
-# the sections below say how each is chosen and where it comes from. scripts/shepherd.py reads this front
-# matter and enforces `limits`, `request` and `publication`; the workflow's agent reads the whole file and
-# chooses the `workload` values each time it creates a batch. A request never changes this file; a change to
-# it is reviewed by its code owners. Never write host names, usernames or credentials here.
+# What a shepherd batch runs on and what guards it. The values here are the ones in force; the sections below
+# say where each comes from. scripts/shepherd.py reads this front matter: it makes every batch's workload
+# from `workload` and `runtime`, and enforces `limits`, `request` and `publication`. No agent chooses any of
+# them. A request never changes this file; a change to it is reviewed by its code owners. Never write host
+# names, usernames or credentials here.
 
 mode: run  # run: create batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested.
 execution:
   state_dir: /var/tmp/shepherd/state  # The request records, on the runner's local disk. Only shepherd.py writes them.
-  work_dir: /var/tmp/shepherd/work  # `inbox/<run>/`, which a step of the agent's job copies to where the agent reads.
-workload:  # What `workload_create` takes for a batch. See "The workload" below.
+  work_dir: /var/tmp/shepherd/work  # `inbox/<run>/` and what a batch returned, `batches/<batch>/`: a step of the agent's job copies both to where the agent reads.
+workload:  # What a batch's SaFE workload is made of. See "The workload" below.
+  url: https://global.primus-safe.amd.com  # SaFE's REST API.
+  ca_urls:  # AMD's own CA, which signed SaFE's certificate.
+    - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt
+    - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt
   kind: Deployment
   priority: 1  # CI's medium, a pull request's: main's GPU runs, at high, go first.
   workspace_id: crusoe-hyperloom-cicd
@@ -18,6 +22,8 @@ workload:  # What `workload_create` takes for a batch. See "The workload" below.
   overhead_minutes: 240  # A batch's time beside its longest loop: install, prepare, finalize, checks.
   queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
   model_secret: shepherd-model  # The ID of the SaFE general secret a batch mounts for its model access. Empty: no batch is created.
+  low_utilization_exempt: true  # Keeps the workspace's low-utilization policy from stopping a batch while it installs or its agents think. The key's owner needs the workspace's low-util-exempt grant.
+  poll_seconds: 60  # How often the batch's job looks at its workload.
 runtime:  # What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave.
   hyperloom_sha: 7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd  # KernelForge: Hyperloom's AKLR branch.
   claude_version: 2.1.317
@@ -39,100 +45,91 @@ publication:
 
 # A batch's resources
 
-A batch is one Primus-SaFE workload: a whole GPU node, one campaign per card. The foreman
-(`workflows/optimize-and-deliver-kernels.md`) creates it with the SaFE tool `workload_create`, and this file
-is what it creates it from. The front matter holds every value with its default; a section below says, value
-by value, when the default is right, how to choose another, and where to read it. `safe --help` lists the
-SaFE tools and `safe <tool> --help` a tool's arguments.
+A batch is one Primus-SaFE workload: a whole GPU node, one campaign per card. The `batch` job of the playbook
+(`workflows/optimize-and-deliver-kernels.md`) creates it with `scripts/shepherd.py batch`, over SaFE's REST
+API (`scripts/safe.py`), from the specs its run's agent asked for and the values of the front matter above.
+No agent chooses any of them, and none reaches SaFE: the job is the only one that holds the SaFE key. This
+file says where each value of the workload comes from; a change to it is a change to the front matter.
 
 ## The workload
 
-| `workload_create` | Value |
+| Field of `POST /api/v1/workloads` | Value |
 |---|---|
-| `display_name` | `shp-<batch>`, the batch as the inbox names it (`next_batch`, `<issue>-b<n>`) |
-| `kind`, `priority` | `workload.kind`, `workload.priority`: never others |
-| `workspace_id` | [Workspace](#workspace) |
+| `workloadId`, `displayName` | `shp-<batch>`, the batch being `<issue>-b<n>`. SaFE refuses a second workload of that name: a batch is never two |
+| `groupVersionKind`, `priority` | `workload.kind`, `workload.priority` |
+| `workspaceId` | `workload.workspace_id`, see [Workspace](#workspace) |
 | `images` | one, the [image](#image) |
-| `resources` | one entry, the [resources](#resources) |
+| `resources` | one entry, `workload.resources`, see [Resources](#resources) |
 | `timeout` | seconds, from the [time limit](#time-limit) |
+| `lowUtilizationExempt` | `workload.low_utilization_exempt`, see [Idle GPUs](#idle-gpus) |
 | `secrets` | `[{"id": "<workload.model_secret>", "type": "general"}]`, see [Model access](#model-access) |
-| `entry_points` | one, the [entry point](#entry-point) in base64 |
+| `entryPoints` | one, the [entry point](#entry-point) in base64 |
 | `env` | the [environment](#environment) |
+| `useWorkspaceStorage` | `false`: a batch keeps nothing on the workspace's storage |
 
-Nothing else is set. SaFE answers with the workload's ID: that ID is the batch's name from then on.
+Nothing else is set. The job looks at the workload every `workload.poll_seconds` until its worker has ended,
+SaFE has ended it, the request was stopped or its time is over; then it unpacks what the worker returned to
+`<execution.work_dir>/batches/<batch>/` and deletes the workload. A step that runs whatever became of the job
+deletes a workload it left.
 
 ## Workspace
 
-The default, `workload.workspace_id`, is the workspace AKLR's GPU CI runs in. Use it unless it cannot take the
-batch now and another can:
-
-1. `safe workspace_list` gives the workspaces the key may use; `safe workspace_get` one's flavor, scopes and
-   quota.
-2. A workspace fits when its flavor's GPU is the one the kernels are for (MI355X, `gfx950`; `safe flavor_get`)
-   and a whole node of it is free (`safe flavor_avail`, or `safe node_list` with `workspace_id` and
-   `available`).
-3. No workspace has a free node: create the batch in the default one. SaFE queues it, and
-   `workload.queue_minutes` is the wait a batch is given.
-
-A workspace SaFE refuses (`workload_create` says why) is not retried in that pass: say so in `message`.
+`workload.workspace_id` is the workspace AKLR's GPU CI runs in. Every batch is created there. When it has no
+free node SaFE queues the workload, and `workload.queue_minutes` is the wait a batch is given on top of its
+own time. A workload SaFE refuses ends the batch with SaFE's reason, which its request's owner reads.
 
 ## Image
 
-`stack.json` at the batch's main commit, key `workload.image_key`: `git show <main_sha>:stack.json`. Read it
-every time: it is the image AKLR's GPU CI tests that commit in, pinned by digest, and it changes with main.
-Never a tag without a digest, and never an image from anywhere else.
+`stack.json` at the batch's main commit, key `workload.image_key`, read every time: it is the image AKLR's
+GPU CI tests that commit in, pinned by digest, and it changes with main. A value without a digest is refused,
+and no image comes from anywhere else.
 
 ## Resources
 
-The default, `workload.resources`, is a whole node of the default workspace's flavor, as AKLR's GPU CI asks
-for it (`RESOURCES` in `.github/scripts/safe_gpu_job.py`). In another workspace, ask for a whole node of its
-flavor: every GPU (`safe flavor_get`), and CPU, memory and storage in the default's proportion per GPU, never
-above what `safe flavor_avail` shows free on one node. A batch never takes part of a node shared with
-another workload, and never more than one node. Its campaigns are at most its GPUs.
+`workload.resources` is a whole node of the workspace's flavor, as AKLR's GPU CI asks for it (`RESOURCES` in
+`.github/scripts/safe_gpu_job.py`). A batch never takes part of a node shared with another workload, and
+never more than one node. Its campaigns are at most its GPUs (`limits.campaigns_per_batch`).
 
 ## Time limit
 
 The worker's own limit, `TIMEOUT_MINUTES`, is the batch's longest `loop_hours` in minutes plus
 `workload.overhead_minutes`, and at most `limits.batch_hours`. SaFE's `timeout` counts from the moment the
 workload is created, the wait for a node included: `(TIMEOUT_MINUTES + workload.queue_minutes) * 60`
-seconds. `SAFE_DEADLINE` is that moment in epoch seconds: `$(( $(date +%s) + timeout ))`, taken right before
-the workload is created.
+seconds. `SAFE_DEADLINE` is that moment in epoch seconds. The job that waits gives up 15 minutes after it,
+and the workflow's `jobs.batch.timeout-minutes` is above the longest of these
+(`harness/tests/shepherd/test_shepherd.py` holds it there).
+
+## Idle GPUs
+
+A workspace with a low-utilization policy stops a workload whose GPUs idle, and a batch's do while it
+installs and while its agents think. `workload.low_utilization_exempt: true` asks SaFE to exempt the batch,
+which needs the key's owner to hold the workspace's `workload/low-util-exempt` grant. Set it to `false`
+where the owner has none: SaFE may then stop an idle batch, which ends with SaFE's phase and message.
 
 ## Model access
 
-A batch calls the model itself. Its key never passes through the foreman: it is in a SaFE general secret
+A batch calls the model itself. Its key never passes through a workflow: it is in a SaFE general secret
 whose ID is `workload.model_secret`, with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, which SaFE
-mounts in the pod under `/etc/secrets/<ID>/`. `safe secret_list` shows whether the secret exists (names
-only). When `workload.model_secret` is empty or SaFE has no such secret, create no batch: `status:
-needs-owner`, and say what is missing.
+mounts in the pod under `/etc/secrets/<ID>/`. While `workload.model_secret` is empty no batch is taken.
 
 ## Entry point
 
-The pod runs the batch's worker from this repository at the workflow's commit, `<commit>` (the inbox's
-`commit`), which need not be the main commit the campaigns start from:
+The pod runs the batch's worker from this repository at the workflow's commit, which need not be the main
+commit the campaigns start from:
 
 ```sh
 d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 https://github.com/<repository>.git <commit> && git -C "$d" checkout -q FETCH_HEAD && exec bash "$d/harness/automations/shepherd/scripts/campaign-runner/entrypoint.sh"
 ```
 
-`entry_points` takes it in base64 (`base64 -w0`), as one line, with nothing added.
-
 ## Environment
 
 | Name | Value |
 |---|---|
-| `MAIN_SHA` | the inbox's `main_sha`: the commit the campaigns start from |
+| `MAIN_SHA` | the commit the campaigns start from: main's when the agent asked for the batch |
 | `SHEPHERD_BATCH` | the batch, `<issue>-b<n>` |
-| `SHEPHERD_SPECS` | the campaigns' specs, a JSON list, in base64 (`base64 -w0 specs.json`). The pod names campaign `<n>` of the list `<batch>-c<n>` and gives it card `<n>` |
+| `SHEPHERD_SPECS` | the campaigns' specs, a JSON list, in base64. The pod names campaign `<n>` of the list `<batch>-c<n>` and gives it card `<n>` |
 | `SHEPHERD_MODEL_SECRET` | `workload.model_secret` |
 | `TIMEOUT_MINUTES`, `SAFE_DEADLINE` | the [time limit](#time-limit) |
 | `HYPERLOOM_SHA`, `CLAUDE_VERSION`, `EFFORT` | `runtime.hyperloom_sha`, `runtime.claude_version`, `runtime.effort` |
 
 No other name, and no key or token under any name.
-
-## What SaFE's tools cannot set
-
-`workload_create` has no argument for the workspace's low-utilization exemption, which the REST API has. A
-workspace with a low-utilization policy may stop a batch while it installs or its agent thinks, the GPUs
-idle. A batch SaFE stopped that way is told from its phase and `message`: say so, do not create it again
-in that workspace.
