@@ -1,0 +1,165 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n3584_k512",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 3584,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 512,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 28,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 4,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 10240
+      }
+    },
+    {
+      "axes": {
+        "m": 12288
+      }
+    },
+    {
+      "axes": {
+        "m": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"kv_b_proj of GLM-5.2's block-fp8 MLA attention (GLM-5.2-FP8, TP8: kv_lora\n512 -> 8 heads x (192 + 256)) in prefill on the MHA path (M = 10240, 12288, 16384 tokens) on\ngfx950: fp8 activations at 1 x 128 scales times aiter's 16 x 16 shuffled fp8 weight at 128 x 128\nscales, bf16 out.\n\nA 4-wave program owns a 64 x 256 tile (128 x 128 when N is not a multiple of 256). Each K128\ngroup of a is staged in LDS and multiplied with the group's shuffled weight, read straight into\nregisters, by 32 x 32 x 64 fp8 MFMAs; each group's partial is scaled by its activation and\nweight scales and added in fp32, and the bf16 tile is stored with streaming stores.\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n@triton.constexpr_function\ndef _transpose_linear(layout):\n    return gl.DistributedLinearLayout(reg_bases=[[b[1], b[0]] for b in layout.reg_bases], lane_bases=[[b[1], b[0]] for b in layout.lane_bases], warp_bases=[[b[1], b[0]] for b in layout.warp_bases], block_bases=[[b[1], b[0]] for b in layout.block_bases], shape=[layout.shape[1], layout.shape[0]])\n\n@gluon.jit\ndef _packed_gemm(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr, WPM: gl.constexpr):\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [32, 32, 64], True, [WPM, 4 // WPM])\n    ar: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    br: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    la: gl.constexpr = gl.BlockedLayout([1, 16], [8, 8], [4, 1], [1, 0])\n    lb: gl.constexpr = _transpose_linear(gl.to_linear_layout(br, [128, BN]))\n    tm: gl.constexpr = gl.cdiv(M, BM)\n    tn: gl.constexpr = gl.cdiv(N, BN)\n    pid = gl.program_id(0)\n    pm = pid // (4 * tn) * 4 + pid % 4\n    pn = pid % (4 * tn) // 4\n    if tm % 4 != 0:\n        tail: gl.constexpr = tm % 4\n        full: gl.constexpr = tm // 4 * 4 * tn\n        pm = gl.where(pid < full, pm, tm // 4 * 4 + (pid - full) % tail)\n        pn = gl.where(pid < full, pn, (pid - full) // tail)\n    mi = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, la))\n    ka = gl.arange(0, 128, gl.SliceLayout(0, la))\n    ni = pn * BN + gl.arange(0, BN, gl.SliceLayout(1, lb))\n    kb = gl.arange(0, 128, gl.SliceLayout(0, lb))\n    om = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    on = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, mma))\n    ash: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(ar, [BM, 128], gl.float8e4nv)\n    a_smem = gl.allocate_shared_memory(X.dtype.element_ty, [BM, 128], ash)\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    for group in range(K // 128):\n        if M % BM == 0:\n            sa = gl.amd.cdna4.buffer_load(XS, om * XSM + group * XSK)\n        else:\n            sa = gl.amd.cdna4.buffer_load(XS, om * XSM + group * XSK, om < M, 0.0)\n        sw0 = gl.load(WS + pn * (BN // 128) * WSN + group * WSK)\n        if BN == 256:\n            sw1 = gl.load(WS + (pn * 2 + 1) * WSN + group * WSK)\n            sw = gl.where(on % 256 < 128, sw0, sw1)\n        aoff = mi[:, None] * XM + (group * 128 + ka[None, :]) * XK\n        if M % BM == 0:\n            a = gl.amd.cdna4.buffer_load(X, aoff)\n        else:\n            a = gl.amd.cdna4.buffer_load(X, aoff, mi[:, None] < M, 0.0)\n        a_smem.store(a)\n        wk = group * 128 + kb\n        woff = ni[:, None] // 16 * K * 16 + wk[None, :] // 16 * 256 + ni[:, None] % 16 * 16 + wk[None, :] % 16\n        if N % BN == 0:\n            b = gl.amd.cdna4.buffer_load(W, woff)\n        else:\n            b = gl.amd.cdna4.buffer_load(W, woff, ni[:, None] < N, 0.0)\n        b = gl.convert_layout(gl.permute(b, (1, 0)), br)\n        a = a_smem.load(ar)\n        partial = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', gl.zeros((BM, BN), gl.float32, mma))\n        if BN == 256:\n            acc += partial * sa[:, None] * sw[None, :]\n        else:\n            acc += partial * sa[:, None] * sw0\n    sl: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    c = gl.convert_layout(acc.to(gl.bfloat16), sl)\n    rm = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, sl))\n    rn = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, sl))\n    if M % BM == 0 and N % BN == 0:\n        gl.amd.cdna4.buffer_store(c, Y, rm[:, None] * N + rn[None, :], cache='.cs')\n    else:\n        gl.amd.cdna4.buffer_store(c, Y, rm[:, None] * N + rn[None, :], (rm[:, None] < M) & (rn[None, :] < N), cache='.cs')\n\ndef fp8_a8w8_block_scaled_gemm(x, x_scales, weight, weight_scales, *, out: torch.Tensor, group_n=128, group_k=128, block_m=32, precision_config=None):\n    m, k = x.shape\n    n = weight.shape[0]\n    assert group_n == group_k == 128 and k % 128 == 0 and (n % 16 == 0)\n    tile_n = 256 if n % 256 == 0 else 128\n    tile_m = 64 if tile_n == 256 or m < 10240 else 128\n    wpm = 1 if tile_m == 64 else 2\n    _packed_gemm[triton.cdiv(m, tile_m) * triton.cdiv(n, tile_n),](x, x_scales, weight, weight_scales, out, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), tile_m, tile_n, wpm, num_warps=4)\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (3584, 512) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      }
+    ]
+  }
+}
