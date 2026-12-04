@@ -1,0 +1,16 @@
+{
+  "contracts": [
+    "fused_moe"
+  ],
+  "kernels": [
+    "fused_moe_swiglu_*_model_dim6144_n_experts128_topk4_*"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_model_dim6144_n_experts128_topk4_inter_dim384/2b4c73a8e9539fd6.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_model_dim6144_n_experts128_topk4_inter_dim768/849f0d9039a24c9f.json"
+    }
+  }
+}
