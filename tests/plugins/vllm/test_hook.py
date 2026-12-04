@@ -1987,3 +1987,23 @@ def test_a_fail_stop_set_up_inside_inference_mode_goes_on_outside_it(step_watche
         health[0] = 1
     with pytest.raises(RuntimeError, match=r"TP ranks \[0\] gave up an in-kernel wait"):
         after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+
+
+@pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])
+def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
+    step_watches, monkeypatch, step_seconds, waits
+):
+    """kimi_k3_layer_post's launch waits in the kernel on every other rank, and a wait that gives up stops the
+    engine. A TP rank late to a step delays vLLM's own layers as long, and stops the server only at vLLM's timeout
+    on the step: from the watch on the group's waits give up no sooner, and never sooner than the kernel's own
+    timeout. A group that keeps no such wait (kimi_k3_kda_pre's state: its waits are one card's) is left as it is."""
+    vllm = ModuleType("vllm")
+    vllm.envs = ModuleType("vllm.envs")
+    vllm.envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = step_seconds
+    for module in (vllm, vllm.envs):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    health = torch.zeros(4, dtype=torch.int32)
+    group, one_cards = SimpleNamespace(health=health, wait_seconds=10), SimpleNamespace(health=health)
+    layer_fail_stop.watch(group, None, 0, 1)
+    layer_fail_stop.watch(one_cards, None, 0, 1)
+    assert group.wait_seconds == waits and vars(one_cards) == {"health": health}
