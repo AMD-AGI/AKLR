@@ -253,6 +253,7 @@ models:
 | `served_model_name` | 客户端请求的模型名 |端口 |
 | `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` 和 `AKLR_
 | `aiter` | 可选：`image`（默认）使用镜像自带的 AITER；`stack` 在其上安装 `stack.json` 中的 AITER |
+| `image` | 可选：服务镜像，`name:tag@sha256:...`，用于该框架 `stack.json` 镜像跑不了的模型；默认用该镜像 |
 | `launch.command` | 服务启动参数；`${E2E_MODEL_PATH}`、`${E2E_PORT}` 会被替换为 snapshot 路径和空闲AITER_PLUGIN` 由 sweep 按模式设置 |
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |
 | `notes` | 命令来源及所做的修改 |

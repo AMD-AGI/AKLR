@@ -253,6 +253,7 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `gpus` | GPUs the server uses; must equal the single tensor-parallel size in the command (`--tp`, `--tp-size`, `--tensor-parallel-size` or `-tp`) and not exceed `gpu_count` |
 | `served_model_name` | Model name the client requests |
 | `aiter` | Optional: `image` (default) serves on the image's AITER; `stack` installs `stack.json`'s AITER over it |
+| `image` | Optional: the serving image, `name:tag@sha256:...`, for a model the framework's `stack.json` image cannot serve; by default that image |
 | `launch.command` | Server argv; `${E2E_MODEL_PATH}` and `${E2E_PORT}` are replaced with the snapshot path and a free port |
 | `launch.env` | Server environment. The sweep sets `AKLR_DISABLE`, `AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` and `AKLR_AITER_PLUGIN` per mode |
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |

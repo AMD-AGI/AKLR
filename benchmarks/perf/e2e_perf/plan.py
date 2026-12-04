@@ -82,7 +82,8 @@ def build(args: argparse.Namespace) -> dict:
         }
         try:
             recipe = load_recipe(group)
-            image = ci_image.run_image(group["framework"]["id"])
+            # the recipe's own image for a model the stack image cannot serve, else the framework's CI image
+            image = recipe.get("image") or ci_image.run_image(group["framework"]["id"])
             item["run_key"] = run_key(
                 args.commit,
                 args.gpu_runner,
