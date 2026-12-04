@@ -103,6 +103,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's latent-MoE front shrunk: 4 tokens choosing 4 of 32 experts
+    PointSpec(
+        contract_id="kimi_k3_latent_moe_front@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256, "n_experts": 32, "latent_size": 64, "topk": 4},
+        dtypes={
+            "x": "bfloat16",
+            "gate_weight": "bfloat16",
+            "correction_bias": "float32",
+            "down_weight": "bfloat16",
+            "logits": "float32",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "latent": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
     # them for aiter
     PointSpec(
