@@ -180,10 +180,9 @@ class FastKeyFnGenerator(ClosureGenerator):
                 value = fill_expr("X if P else L", X=value, P=presence, L=lo)
             self.body += fill_statements("A = X", A=axis, X=value)
             a = self.contract.axes[axis]
-            # no workload holds an any_size axis's value, nor an open top's value
-            # between open_above and open_top: its bounds and the constraints
-            # reading it are checked here, on the call's own value
-            if a.any_size or a.open_above is not None:
+            # no workload holds an any_size axis's value: its bounds and the
+            # constraints reading it are checked here
+            if a.any_size:
                 self.body += self._decline_unless(
                     fill_expr(
                         "L <= A <= H and A % M == 0",
@@ -194,15 +193,10 @@ class FastKeyFnGenerator(ClosureGenerator):
                     )
                 )
         self.body += self.derived_axis_statements()
-        unmatched = {n for n, a in self.contract.axes.items() if a.any_size or a.open_above is not None}
-        unmatched |= {
-            n
-            for n, a in self.contract.axes.items()
-            if a.kind == "derived" and expr.parse(str(a.expr)).symbols & unmatched
-        }
+        any_size = {n for n, a in self.contract.axes.items() if a.any_size}
         for text in self.contract.constraints:
             constraint = expr.parse(text)
-            if constraint.symbols & unmatched:
+            if constraint.symbols & any_size:
                 self.body += self._decline_unless(expr.to_ast(constraint, self.symbol))
 
     def _emit_outputs(self) -> None:  # structure: allow S4 a generate() step

@@ -35,9 +35,6 @@ class FastKeyCodec:
     packed_tensors: frozenset[str]
     # the key's indices of any_size axes, which match_key leaves out
     any_size_indices: tuple[int, ...]
-    # (index, open_above, open_top) of each axis with an open top: match_key maps a
-    # value in (open_above, open_top] to open_top
-    open_tops: tuple[tuple[int, int, int], ...] = ()
 
     @classmethod
     def from_contract(cls, contract: OpContract) -> FastKeyCodec:
@@ -50,11 +47,6 @@ class FastKeyCodec:
             "_layout_variant_idx",
         )
         any_size_indices = tuple(i for i, n in enumerate(contract.domain.axes) if contract.axes[n].any_size)
-        open_tops = tuple(
-            (i, a.open_above, a.open_top)
-            for i, a in enumerate(contract.axes[n] for n in contract.domain.axes)
-            if a.open_above is not None
-        )
         dtype_names, primary_storage_dtypes, packed_tensors = {}, {}, set()
         for t in tensors:
             dtypes = contract.dtypes_of(t)
@@ -74,19 +66,14 @@ class FastKeyCodec:
             MappingProxyType(primary_storage_dtypes),
             frozenset(packed_tensors),
             any_size_indices,
-            open_tops,
         )
 
     def match_key(self, key: FastKey) -> FastKey:
         """``key`` as kernels are matched: each any_size axis ``None``, so a schema
-        serving one value of it serves every value; an open top's value in
-        (open_above, open_top] its open_top, so the schema serving open_top serves it."""
+        serving one value of it serves every value."""
         values = list(key)
         for i in self.any_size_indices:
             values[i] = None
-        for i, above, top in self.open_tops:
-            if above < values[i] <= top:
-                values[i] = top
         return tuple(values)
 
     def to_fast_key(self, point: PointSpec) -> FastKey:
