@@ -108,8 +108,10 @@ When `OUT % BLOCK ≠ 0` and `OUT % BLOCK ≤ BLOCK / 2`, the back half of the l
 - **Is the boundary tile on the makespan?** One that finishes early saves nothing. Turbo's fp8 wgrad keeps its M-side
   boundary body only below 8 rounds ("pays off shallow, not deep", FP8:3921-3925; `_WGRAD_AFF_ROUNDS`, FP8:4660).
   Measure at the deployed depth.
-- **A second launch costs a fixed ~4.2 µs** (4.15–4.32 µs whatever its size; +37% on an 11.0 µs GEMM)
-  *(field, E47)*: it pays only where it saves more (`../gemm/grid_pricing.md` §1–§2, `../gemm/small_m.md` §1).
+- **A second launch cost a fixed ~4.2 µs on the earlier timer** (4.15–4.32 µs whatever its size; +37% on an
+  11.0 µs GEMM) *(field, E47)*; the timer since it signals only the timed kernels reads a one-workgroup empty kernel
+  at about 2.2 µs, more for a larger grid (`../pitfalls/profiled_timer_floor.md` E9, E10). A second launch pays only
+  where it saves more (`../gemm/grid_pricing.md` §1–§2, `../gemm/small_m.md` §1).
 
 ## 5. Tail bodies: compute the hit rate first
 Carry cost of a body variant: `../gemm/grid_pricing.md` §8. The group dimension makes the hit rate depend on the

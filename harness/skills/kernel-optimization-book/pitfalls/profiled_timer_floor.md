@@ -1,7 +1,7 @@
 ---
-title: "Timing a kernel under profiling puts a floor of about 4 µs under short kernels"
+title: "Timing a kernel under profiling puts a floor of about 4 µs under short kernels (about 2.2 µs on a tracer that signals only the timed kernels)"
 kind: pitfall
-scope: [rulers that profile the GPU queue on MI355X (Kineto and CUDA events with queue profiling forced, a rocprofiler-sdk kernel tracer), any kernel or baseline shorter than about 4.4 µs back to back]
+scope: [rulers that profile the GPU queue on MI355X (Kineto and CUDA events with queue profiling forced, a rocprofiler-sdk kernel tracer that signals every packet), any kernel or baseline shorter than about 4.4 µs back to back; the tracer signalling only the timed kernels, about 2.2 µs and more by the grid]
 gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=3
@@ -49,8 +49,10 @@ sources:
 A candidate and its baseline that differ a lot read about the same, or much closer than they run, on a ruler that
 profiles the GPU queue. On MI355X an empty kernel (a one-element `zero_`) reads 1.69 µs replayed back to back in a
 CUDA graph with CUDA events, 3.93 µs on the same ruler with `GPU_FORCE_QUEUE_PROFILING=1`, and 4.29 µs on a kernel
-tracer built on rocprofiler-sdk that flushes the cache before each call *(field, E6)*. A kernel shorter than that
-floor reads at it; under about 10 µs back to back, an arm's profiled reading is not its cost. The excess fades with
+tracer built on rocprofiler-sdk that flushes the cache before each call and signals every packet, the flush's too
+*(field, E6)*; signalling only the timed kernels, that tracer reads a one-workgroup empty kernel at about 2.2 µs, more
+for a larger grid (§ Unverified records). A kernel shorter than a ruler's floor reads at it; under about 10 µs back
+to back, an arm's profiled reading is not its cost. The excess fades with
 length: a 16 MiB fp32 `zero_` (4.11 µs back to back) reads +35% forced and +43% on the tracer, at 64 MiB (10.09 µs)
 no difference forced and +9% on the tracer *(field, E6)*.
 
@@ -106,13 +108,13 @@ gap. What a deployment's graph pays per call is the back-to-back time.
 
 ## Unverified records
 
-These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not act
-on them without measuring.
+No test case covers these records; time an empty kernel on your own timer before acting on them.
 
-- A kernel tracer built on rocprofiler-sdk that gives a completion signal only to the timed kernels, not to the
-  cache flush before them, read a one-workgroup empty kernel at 2.22–2.29 µs behind the flush where it runs 1.76 µs
-  back to back. With the flush signalled as well, the kernel read 4.36 µs, its start stamped at the flush's end
-  *(field, E9)*.
+- The kernel tracer of § Symptom, once it gives a completion signal only to the timed kernels, not to the cache
+  flush before them, read a one-workgroup empty kernel at 2.22–2.29 µs behind the flush where it runs 1.76 µs back to
+  back *(field, E9)*. The floor rises with the grid: an empty kernel of 256 workgroups read 2.44 µs against 1.92 back
+  to back, one of 4096 workgroups 3.24 against 2.56 *(field, E10)*. With the flush signalled as well, the kernel read
+  4.36 µs, its start stamped at the flush's end *(field, E9)*.
 
 ## Evidence
 
@@ -121,3 +123,4 @@ on them without measuring.
 - E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed three ways: a kernel tracer built on rocprofiler-sdk with the cache flushed before each call; 100 back-to-back calls in one graph replayed between CUDA events, no flush, in a process without and in one with GPU_FORCE_QUEUE_PROFILING=1; run again on a second GPU] one-element `zero_` 1.69 µs back to back, 3.93 µs with queue profiling forced, 4.29 µs on the tracer; `zero_` of 16/64/128/256 MiB fp32 4.11/10.09/17.91/33.35 µs back to back, tracer over back to back 1.430/1.089/1.024/1.001 (5.88/10.99/18.34/33.38 µs; the last no difference), forced over back to back 1.354/1.002/1.001/1.000 (5.58 µs at 16 MiB; the last three no difference) (`zero_` of 1 element to 256 MiB fp32) check: checks/pitfalls__profiled_timer_floor__00_symptom/check_1.py
 - E8 [2026-11, gfx950 (MI355X), torch 2.11.0, Triton 3.8.0, N=3, four rulers on the same kernels against 200 back-to-back calls in one CUDA graph replayed between CUDA events in a process with no profiler: Kineto kernel durations of one replay of a 40-call graph with GPU_FORCE_QUEUE_PROFILING=1; the back-to-back timing with GPU_FORCE_QUEUE_PROFILING=1; a kernel tracer built on rocprofiler-sdk over graph replays with the cache flushed before each call, and the same without the flush; run again on a second GPU] one-element `zero_` 1.576 µs back to back, 3.979 Kineto, 3.998 forced, 4.466 tracer with flush, 4.072 without; 256-workgroup spin 2.381 and 3.369 µs back to back read 4.239/4.249 Kineto, 4.291/4.297 forced, 4.584/4.596 with flush, 4.368/4.368 without; profiled over back to back, Kineto / forced / with flush / without: 4.410 µs 1.016 / 1.008 / 1.061 / 1.012; 5.352 µs 1.024 / 1.002 / 1.031 / 0.999; 6.341 µs 1.037 / 1.003 / 1.043 / 1.010; 7.278 µs 1.032 / 1.001 / 1.045 / 1.011; 9.695 µs 1.026 / 1.001 / 1.039 / 1.008; 21.602 µs 1.031 / 1.000 / 1.023 / 1.003 (22.116 µs with flush); gaps under 2% no difference; 1-workgroup spin 1.956 µs reads 4.456 µs with flush, 9.357 µs reads 9.567 µs, 1.022; control: the same arm twice on the tracer, 1.000 (Triton spin kernel, 256 or 1 workgroup × 256 lanes, 300–6000 dependent FMAs; one-element `zero_`) check: checks/pitfalls__profiled_timer_floor__04_scope/check_1.py
 - E9 [2026-12, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, Triton 3.8.0, N=2 GPUs × 3 readings of a kernel tracer built on rocprofiler-sdk that gives a completion signal only to the timed kernels, the cache flushed before each call, against N=3 GPUs of back-to-back graph replay with CUDA events; N=3 GPUs of a copy of the tracer giving chosen packets a completion signal] one-workgroup empty kernel 1.76 µs back to back, 2.22–2.29 µs on the tracer; flush and kernel both signalled: the kernel reads 4.36 µs, starting at the flush's end time; only the kernel signalled: 2.12–2.24 µs
+- E10 [2026-12, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, Triton 3.8.0, N=3 GPUs, medians; a spin kernel (0 iterations: an empty kernel) replayed 1024 times back to back, read with 1 kernel in 16 signalled and by CUDA events with no packet signalled, and the same kernel as the only signalled one behind a 1 GiB read, 128 times, on the tracer of E9 signalling only the timed kernels] one workgroup, 0–60 iterations: 1.72–1.76, 1.67–1.72, 2.20–2.24 µs; 256 workgroups, 0 iterations: 1.92, 1.85, 2.44; 4096 workgroups, 0 iterations: 2.56, 2.56, 3.24

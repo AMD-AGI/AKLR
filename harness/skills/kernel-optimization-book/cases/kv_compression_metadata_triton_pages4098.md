@@ -48,9 +48,10 @@ The kernels this page describes are written whole under `sources/kv_compression_
 ## Counter-signals
 
 - **Up to about 200 rows the stored time is the launch.** 1–48 rows store 4.55–4.67 µs and 60–204 rows
-  4.6–5.08 µs *(field, E1)*, where a timer that reads about 4 µs for the shortest kernel puts one launch
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the 11.249–12.829 there is the
-  baseline's time over a floor. The speedup falls as the kernel's own time appears, to 6.517 at 768 rows
+  4.6–5.08 µs *(field, E1)*, where the earlier tracer the values were stored on, reading about 4 µs for the
+  shortest kernel, puts one launch ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the
+  11.249–12.829 there is the baseline's time over a floor. The tracer since it signals only the timed kernels no
+  longer holds such sizes at about 4 µs (its floor about 2.2 µs and more by the grid, E9, E10 there). The speedup falls as the kernel's own time appears, to 6.517 at 768 rows
   (9.85 µs), the lowest stored.
 - **The ninth program of a row writes 4 columns.** 8196 columns in blocks of 1024 are 8 full blocks and 4
   columns; the grid is rows × 9, 6912 programs at 768 rows. A width that is a multiple of the block wastes

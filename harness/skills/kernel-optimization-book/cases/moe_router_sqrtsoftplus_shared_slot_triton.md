@@ -52,10 +52,11 @@ The kernels this page describes are written whole under `sources/moe_router_sqrt
 
 ## Counter-signals
 
-- **At 128 experts the stored time is the launch.** All 28 sizes store 4.4–4.68 µs *(field, E1)*, where a timer
-  that reads about 4 µs for the shortest kernel puts one launch
+- **At 128 experts the stored time is the launch.** All 28 sizes store 4.4–4.68 µs *(field, E1)*, where the
+  earlier tracer the values were stored on, reading about 4 µs for the shortest kernel, puts one launch
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the 1.943–2.048 is what one launch
-  against the baseline's two calls reads on such a timer. Nothing above 320 tokens is stored at 128 experts.
+  against the baseline's two calls reads on such a timer. The tracer since it signals only the timed kernels no
+  longer holds such sizes at about 4 µs (its floor about 2.2 µs and more by the grid, E9, E10 there). Nothing above 320 tokens is stored at 128 experts.
 - **At 384 experts the speedup falls with the token count**, from 2.447–2.841 up to 2048 tokens to 1.7–2.043 at
   4157–8171 and 1.542 at 24455, the lowest stored *(field, E2)*. The grid is one one-wave program per token, 24455
   at that size, each running the whole unrolled merge.

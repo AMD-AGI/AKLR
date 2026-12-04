@@ -74,11 +74,12 @@ MI355X over all the library's kernels). "The bar": these runs counted a size as 
   report both times.
 - **Equal sizes are not equal workloads:** one GDN source stored 1.444 and 1.370 on two 16384-token inputs split
   differently *(field, E37)*. Compare on one input distribution.
-- **The trivial-launch slope under the ruler is about 4 µs** (Kineto) *(field, E35)*; see
-  [../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md). A call's empirical budget (an estimate,
-  not a proven bound) is its launch count times that, the baseline's likewise, so where both sit on it launch counts
-  set the ratio (one size tested): a GDN decode against a five-launch baseline stored 2.47 against 5/2
-  *(field, E36)*. Read both sides' times, not only their ratio.
+- **The trivial-launch slope under the ruler was about 4 µs** (Kineto) *(field, E35)*; the kernel tracer since it
+  signals only the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, more for a larger grid
+  ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9, E10). A call's empirical budget (an
+  estimate, not a proven bound) is its launch count times the floor of the timer that judges it, the baseline's
+  likewise, so where both sit on it launch counts set the ratio (one size tested): a GDN decode against a five-launch
+  baseline stored 2.47 against 5/2 on the ruler *(field, E36)*. Read both sides' times, not only their ratio.
 
 How far the number moves with no change to the kernel:
 
@@ -207,8 +208,8 @@ grids of a multi-wave program per CU or more: smaller grids were over-predicted 
 ## 5. What did not move the ratio, on the sizes measured
 
 One change on one size, 4 runs per arm: not equivalence proofs. The m = 16 GEMM, the 2-token GDN decode and the
-8-token router sit near their launch floor (§1): "no loss", not "no effect"; re-test above the floor before dropping a
-knob.
+8-token router sat near the ruler's launch floor of about 4 µs (§1; the kernel tracer since it signals only the timed
+kernels no longer holds such sizes there): "no loss", not "no effect"; re-test above the floor before dropping a knob.
 
 | Change | Size (kernel) | B/A | Call µs, A → B |
 |---|---|---|---|
@@ -378,12 +379,13 @@ Four budgets suggest the bottleneck, not strict bounds: MFMA time (FLOP ÷ the r
 waves, 1024) for a small grid, an estimate *(field, E26)*), stream time (unique bytes ÷ about 4.5 TB/s at 64 MB, 6.0 at 1 GiB,
 6.6–6.8 with `nt` loads *(field, E22, E34)*; below 64 MB a plain read under the ruler's timer was slower, 1.04–1.11 TB/s
 at 4.5 MiB *(field, E44)*, while whole GEMM calls read 15.7–25 MB in about 6 µs *(field, E36)*), the bytes-in-flight
-latency floor (§4), and about 4 µs per launch (§1) *(field, E35)*. The matrix cores ran bf16 `mfma` at 2447–2468
-TFLOP/s, e4m3 `mfma_scaled` at 4899–4934 and e2m1 at 9382–9591 in the 16 × 16 shape; 32 × 32 within 1% for bf16 and fp8
+latency floor (§4), and the timer's floor per launch (§1: about 4 µs on the ruler's timer *(field, E35)*, about 2.2 µs
+and more by the grid on the kernel tracer since it signals only the timed kernels). The matrix cores ran bf16 `mfma`
+at 2447–2468 TFLOP/s, e4m3 `mfma_scaled` at 4899–4934 and e2m1 at 9382–9591 in the 16 × 16 shape; 32 × 32 within 1% for bf16 and fp8
 *(field, E26)* ([gluon/mfma.md](gluon/mfma.md) §1).
 
-The m = 16 fp8 GEMM's MFMA (0.16 µs) and stream (1.05 µs) budgets (estimated) are far under its 4.21–4.33 µs: the launch floor is
-94–96% of it; the stream floor is 76–78% of the MM64-FP4 layer at 256 tokens; at the m = 4096 fp8 GEMM no floor
+The m = 16 fp8 GEMM's MFMA (0.16 µs) and stream (1.05 µs) budgets (estimated) are far under its 4.21–4.33 µs on the
+ruler's timer: that timer's launch floor (about 4 µs) is 94–96% of it; the stream floor is 76–78% of the MM64-FP4 layer at 256 tokens; at the m = 4096 fp8 GEMM no floor
 dominates *(field, E36, E45)*. Tune a floor-bound size in its launch count (§1), a stream-bound one in its bytes and
 hints (§11), a latency-bound one per §3, §4, §10, a compute-bound one from its tile and MFMA shape ([gemm.md](gemm.md)
 §3, [gluon/mfma.md](gluon/mfma.md) §4; untested here).

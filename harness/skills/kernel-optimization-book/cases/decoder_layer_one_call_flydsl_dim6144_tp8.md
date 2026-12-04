@@ -277,14 +277,15 @@ Stored speedups over the baseline of § Applies when, per size in E1 *(field, E1
 forms at 48.7–133.0 µs, 2.207–3.265 for the NextN entry, 1.454–1.666 for the embedding, 1.431–1.521 for the head.
 No size is under 1.05.
 
-What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph and 3.93–4.29 µs on
-rulers that profile the queue ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md);
-[patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)); the stored values' ruler is not stored. One
-launch for each of the baseline's fifteen calls of a MoE layer is about 25 µs back to back (estimated), a fifth of
-the 119 µs between the baseline's about 168 µs and the kernel's 48.7 µs at 1 row (estimated from the stored speedup
-and time); calls that launch more than one kernel make it more (an fp8 linear is a quantization and a GEMM). How
-the gap divides between launches, hand-offs and work was not timed; nor a stage alone, a busy GPU, SGLang's path
-with registered buffers and without the extra norm, more than 8 rows, any port.
+What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph, 3.93–4.29 µs on rulers
+that profile the queue, and about 2.2 µs (one workgroup) on the kernel tracer since it signals only the timed kernels
+([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9;
+[patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)); the stored values were timed before it did, the
+ruler's settings not stored. One launch for each of the baseline's fifteen calls of a MoE layer is about 25 µs back to
+back (estimated), a fifth of the 119 µs between the baseline's about 168 µs and the kernel's 48.7 µs at 1 row
+(estimated from the stored speedup and time); calls that launch more than one kernel make it more (an fp8 linear is a
+quantization and a GEMM). How the gap divides between launches, hand-offs and work was not timed; nor a stage alone, a
+busy GPU, SGLang's path with registered buffers and without the extra norm, more than 8 rows, any port.
 
 ## Unverified records
 

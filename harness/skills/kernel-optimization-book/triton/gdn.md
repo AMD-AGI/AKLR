@@ -19,8 +19,9 @@ Drawn from 44 Gluon kernels of the library ([kernels/kernel_library.md](kernels/
 GatedDeltaNet layers of Qwen3.5 and Qwen3-Next: 18 one-token-per-sequence kernels ("decode") update a 128 × 128 fp32
 state per value head on the VALU; 26 chunked kernels ("prefill") run the recurrence on the matrix cores. "The 2-row
 kernel" is Qwen3.5's decode kernel for 2 rows; prefill designs carry the labels of §8. A speedup is the ruler's stored
-value ([tuning.md](tuning.md) §1) against sglang's own path (§1); call times are on the ruler's timer, which reads every
-kernel at about 4 µs or more ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)).
+value ([tuning.md](tuning.md) §1) against sglang's own path (§1); call times are on the ruler's timer, which read every
+kernel at about 4 µs or more; the kernel tracer since it signals only the timed kernels no longer holds kernels there
+(about 2.2 µs for a one-workgroup empty kernel, [profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9).
 
 ## Route here when
 
@@ -76,7 +77,7 @@ time than whole-head tiles at 2 rows and 11.6–11.9% more at 16 *(field, E5)*; 
 rows *(field, E25)*. Both families switch to whole heads, with the epilogue fused, where rows × value heads reaches
 128: Qwen3.5 at 8 rows, Qwen3-Next at 16. Qwen3.5's tile is 8 × rows value rows at 1, 2 and 4 rows: 256 recurrence
 CTAs, one per CU, a derived target ([tuning.md](tuning.md) §6; at 2 rows 128–512 CTAs all took 8.60–8.71 µs, near the
-timer's per-launch floor *(field, E5)*):
+ruler's timer's floor of about 4 µs a launch *(field, E5)*):
 
 | rows | output | recurrence CTA | CTAs | VGPRs | speedup |
 |---|---|---|---|---|---|
@@ -135,8 +136,9 @@ read the same channels.
   gfx950 `gl.barrier()` also orders the CTA's global accesses; the barriers Triton's Membar pass inserts cover LDS
   only (S16). Forced inline history retirement at 32 rows in the Qwen3-Next template (two owners per channel) left
   `delta_state` wrong on 10 of 10 inputs and was at most 1.5% faster *(field, E5)*.
-- A boundary costs a graph replay 1.77–1.84 µs but adds 4.04–4.08 µs to the ruler's timer *(field, E10)*
-  ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md); [authoring.md](authoring.md) §7).
+- A boundary costs a graph replay 1.77–1.84 µs but added 4.04–4.08 µs to the ruler's timer *(field, E10)*; the
+  kernel tracer since it signals only the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, more for
+  a larger grid ([profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9, E10; [authoring.md](authoring.md) §7).
 
 ## 4. One token per step: recompute shared inputs, keep reductions inside a wave
 
@@ -393,8 +395,9 @@ GDN kernel was timed either way ([gluon/layouts.md](gluon/layouts.md) §8; the D
 ## 13. What the measurements say
 
 - Each speedup describes a whole design, not one knob. Decode ratios are highest at small row counts, where one or
-  two launches replace a five-call baseline: launch floors are 96–97% of both sides' time at 2 rows, where the ratio
-  is the launch ratio 5/2, and 80% at 16 rows *(field, E27)*; at 256 rows both sides stream the state near a read
+  two launches replace a five-call baseline: the ruler's timer's launch floors (about 4 µs each) are 96–97% of both
+  sides' time at 2 rows, where the ratio is the launch ratio 5/2, and 80% at 16 rows *(field, E27)*; the kernel tracer
+  since it signals only the timed kernels no longer holds such sizes there; at 256 rows both sides stream the state near a read
   stream's rate (1.30–1.31) *(field, E5)*.
 - Single runs at the 2-row decode size spread 1.9–2.0% *(field, E9)*: A/B with matched controls ([tuning.md](tuning.md) §2).
   Ablations: one token per step §2–§5, chunks §8, §9, §12.
