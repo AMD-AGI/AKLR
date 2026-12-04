@@ -82,7 +82,7 @@ workload. The next run's `handover` copies that folder beside the agent's inbox.
     "issue": 438, "rev": 7, "why": ["harvest"], "status": "queued", "alert": null,
     "playbook": "optimize-and-deliver-kernels",
     "stopped": false, "text": "<the frozen text>", "limits": {}, "plan": null, "refused": [],
-    "batches": [{"name": "shp-438-b1", "batch": "438-b1", "state": "returned", "phase": "Running",
+    "batches": [{"name": "shp-438-b1-47359014611-1", "batch": "438-b1", "state": "returned", "phase": "Running",
       "ended": "the worker ended", "stage": "campaigns", "files": "438-b1", "campaigns": [
       {"id": "438-b1-c0", "target": {"schema": "<path>", "points": null}, "stage": "validated",
        "outcome": null, "proposed": null, "pr": null, "pr_state": null}]}],

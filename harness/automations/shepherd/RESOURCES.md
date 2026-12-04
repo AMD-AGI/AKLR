@@ -55,7 +55,7 @@ file says where each value of the workload comes from; a change to it is a chang
 
 | Field of `POST /api/v1/workloads` | Value |
 |---|---|
-| `workloadId`, `displayName` | `shp-<batch>`, the batch being `<issue>-b<n>`. SaFE refuses a second workload of that name: a batch is never two |
+| `workloadId`, `displayName` | `shp-<batch>-<run>-<attempt>`, the batch being `<issue>-b<n>` and the run the workflow run that creates it. SaFE refuses a second workload of that name: a batch is never two. It creates nothing for an ID it has had, so the name is never an earlier one, even of a request whose record was lost |
 | `groupVersionKind`, `priority` | `workload.kind`, `workload.priority` |
 | `workspaceId` | `workload.workspace_id`, see [Workspace](#workspace) |
 | `images` | one, the [image](#image) |
