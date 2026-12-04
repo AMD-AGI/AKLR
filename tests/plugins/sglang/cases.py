@@ -178,6 +178,62 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"native": "triton"},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4's sparse decode shrunk: 16 heads (64 under DP attention), one 64-slot window and one 64-slot
+    # top-k list per token, sglang's padded V4 pages; then the same with the inverse RoPE
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 1,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": None,
+            "positions": None,
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": False, "has_positions": False},
+        layout_variant_name="padded_pages",
+    ),
+    PointSpec(
+        contract_id="dsv4_sparse_decode@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_heads": 16,
+            "n_pages": 2,
+            "page_size": 64,
+            "n_indices": 64,
+            "n_extra_pages": 4,
+            "extra_page_size": 64,
+            "n_extra_indices": 64,
+            "n_positions": 32,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "uint8",
+            "indices": "int32",
+            "extra_kv_cache": "uint8",
+            "extra_indices": "int32",
+            "attn_sink": "float32",
+            "freqs": "float32",
+            "positions": "int64",
+            "output": "bfloat16",
+        },
+        attrs={"has_freqs": True, "has_positions": True},
+        layout_variant_name="padded_pages",
+    ),
     # GLM-5.2's DSA indexer shrunk: 16 heads (32 on GLM-5.2) and narrow projections, its
     # 128-value heads and keys, 64-value RoPE part and one index-K page as sglang holds them on
     # aiter
