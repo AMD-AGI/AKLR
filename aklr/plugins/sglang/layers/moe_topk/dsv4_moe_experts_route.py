@@ -10,9 +10,15 @@ aiter alone. This route takes the call on SGLang's side instead: ``AiterRunnerCo
 expert weights, routing and tokens to the same op, and returns what it returns.
 
 Only the plain DeepSeek-V4.1 call is taken: MXFP4 experts with gate and up rows interleaved, a
-clamped SwiGLU, bf16 tokens aiter quantizes to MXFP8, every expert on this rank, no bias, no
-activation scale from a dispatcher, and no output buffer of a peer's arena. Expert parallelism,
-MORI's EP fields, SiTUv2 and gpt-oss's separated gate stay on sglang.
+clamped SwiGLU, bf16 tokens aiter quantizes to MXFP8, no bias, no activation scale from a
+dispatcher, and no output buffer of a peer's arena. Either every expert is on this rank, or, under
+expert parallelism over four ranks with SGLang's standard dispatcher, the target's 96 of 384 routed
+experts, which the call names by SGLang's expert mask and the op takes with it. SGLang fuses the
+shared expert only without expert parallelism (``shared_experts_fusion_disable_reason`` of
+``DeepseekV4ForCausalLM``), so each rank's call holds the routed experts alone, top 6 of the global
+ids. MORI's EP fields (a dispatcher's activation scale, the rows it received), other
+expert-parallel sizes, DSpark's draft experts under expert parallelism, SiTUv2 and gpt-oss's
+separated gate stay on sglang.
 
 SGLang pads each rank's intermediate size up to a multiple of 128 for the fp4 kernels (``fp8.py``,
 ``layer.intermediate_pad``) and zeroes both the padded weights and their scales, then tells aiter
@@ -91,6 +97,10 @@ def _interleaved(config) -> bool:
 # DSpark's draft, each with the shared expert fused in. Another model's MoE reaches this runner too,
 # and its call is for its own kernels to measure, not this route's.
 _SHAPES = frozenset({(5120, 385, 7), (5120, 129, 4)})
+# Under expert parallelism over four ranks: the target's 96 local routed experts top 6, masked out of
+# the 384 global ones; the shared expert stays apart.
+_EP_SHAPES = frozenset({(5120, 96, 6)})
+_EP_GLOBAL_EXPERTS = 384
 
 
 def _falls_back(self, runner_input, quant_info, hooks) -> bool:
@@ -104,9 +114,19 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
         if hidden.dim() == 2 and w1.dim() == 3 and runner_input.topk_ids.dim() == 2
         else None
     )
+    mask = quant_info.expert_mask
+    if mask is None:
+        if shape not in _SHAPES:
+            return True
+    elif (
+        shape not in _EP_SHAPES
+        or mask.dtype != torch.int32
+        or mask.dim() != 1
+        or mask.numel() != _EP_GLOBAL_EXPERTS
+    ):
+        return True
     return (
-        shape not in _SHAPES
-        or hooks is not None
+        hooks is not None
         or self.config.no_combine
         or self.config.activation != "silu"
         or runner_input.quant_type != AiterQuantType.PER_1X32
@@ -116,7 +136,6 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
         # the call's own tensors: a plain rank-local call, bf16 rows aiter quantizes itself
         or hidden.dtype != torch.bfloat16
         or hidden.shape[0] == 0
-        or quant_info.expert_mask is not None
         or quant_info.b13 is not None
         or quant_info.b2 is not None
         or quant_info.a13_scale is not None
@@ -134,8 +153,9 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
 
 @sglang_route("sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run", versions=("0.5.23", "1.0.0"))
 def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None):
-    """DeepSeek-V4.1's MoE experts as one ``fused_moe`` op call, returned as an
-    ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""
+    """DeepSeek-V4.1's MoE experts as one ``fused_moe`` op call, rank-local or under expert
+    parallelism, returned as an ``AiterRunnerOutput``; every other call of sglang's aiter runner stays
+    on sglang."""
     from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
 
     if _aside.get() or _deterministic():
@@ -156,6 +176,8 @@ def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None)
         "swiglu_limit": quant_info.swiglu_limit,
         "gate_mode": "interleave",
     }
+    if quant_info.expert_mask is not None:
+        arguments["expert_mask"] = quant_info.expert_mask
     reason = fused_moe.fallback_reason(**arguments)
     if reason is not None:
         return reason
