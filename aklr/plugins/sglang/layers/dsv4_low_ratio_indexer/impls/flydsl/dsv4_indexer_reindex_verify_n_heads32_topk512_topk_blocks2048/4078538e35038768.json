@@ -1,13 +1,13 @@
 {
   "schema_version": 5,
-  "name": "dsv4_indexer_source_verify_n_heads32_table_columns16388_topk512_topk_blocks2048",
-  "contract_id": "dsv4_indexer_source_verify@1.0",
-  "description": "DeepSeek-V4.1's candidate-source indexer layer at a DSpark target verify on a page-8 index-K pool. Rows come in sequences of rows_per_seq consecutive verify rows; every row of a sequence reads the page_table row of its first row, and row i of a sequence sees L - (rows_per_seq - 1 - i) keys, L = seq_lens at its last row (the other rows' seq_lens are not read). Key t of a row is slot t % 64 of pool page page_table[first row, t // 64]. q, a key and their scales are e2m1 (low nibble first) times 2^(e - 127) per 32 dims. logit[r, t] = sum_h weights[r, h] * relu(q[r, h] . key[t]). raw_indices: each row's topk best keys (all its keys when it has at most topk), page_indices their slots page * 64 + t % 64, valid entries first in any order, -1 after. candidate_ids: the topk_blocks 8-key blocks of the row with the highest maximum logit, its newest block always among them (every block when it has at most topk_blocks), in any order, -1 after; candidate_lens = min(blocks, topk_blocks) * 8.",
-  "op_type": "dsv4_indexer_source",
+  "name": "dsv4_indexer_reindex_verify_n_heads32_topk512_topk_blocks2048",
+  "contract_id": "dsv4_indexer_reindex_verify@1.0",
+  "description": "DeepSeek-V4.1's candidate-consumer indexer layer at a DSpark target verify on a page-8 index-K pool: the top-k among the candidate blocks the candidate-source layer published, as SGLang's page-8 candidate table holds them. Column c of row r's compact row (c < cand_lens[r]) is key cand_ids[r, c // 8] * 8 + c % 8, read from slot c % 8 of the pool's 8-slot page cand_pages[r, c // 8] (8-slot page p: slots 8 (p % 8) .. 8 (p % 8) + 7 of 64-slot page p // 8). q, a key and their scales are e2m1 (low nibble first) times 2^(e - 127) per 32 dims. logit[r, t] = sum_h weights[r, h] * relu(q[r, h] . key[t]). The topk best columns of the compact row (all of them when it has at most topk), each mapped to its key t; a key at or past seq_lens[r] is dropped. raw_indices: the kept keys, page_indices their slots page_table[r, t // 64] * 64 + t % 64, valid entries first in any order, -1 after.",
+  "op_type": "dsv4_low_ratio_indexer",
   "axes": {
     "n_rows": {
       "type": "var",
-      "description": "Verify rows: rows_per_seq a sequence."
+      "description": "Verify rows, each scored on its own candidate blocks."
     },
     "n_heads": {
       "type": "const",
@@ -18,10 +18,9 @@
       "type": "var",
       "description": "64-slot pages of the index-K pool."
     },
-    "table_columns": {
-      "type": "const",
-      "value": 16388,
-      "description": "Page-table columns of SGLang's row-group workspace: (context pages, bucketed to 64) + 4."
+    "page_columns": {
+      "type": "var",
+      "description": "Columns of the rows' page table (the batch's longest row in 64-slot pages, or more)."
     },
     "topk": {
       "type": "const",
@@ -31,12 +30,10 @@
     "topk_blocks": {
       "type": "const",
       "value": 2048,
-      "description": "Candidate blocks published per row."
+      "description": "Candidate blocks of a row: the compact row's width / 8."
     }
   },
-  "attrs": {
-    "rows_per_seq": 6
-  },
+  "attrs": {},
   "inputs": {
     "q_fp4": {
       "shape": [
@@ -109,10 +106,51 @@
       },
       "description": "The pool's E8M0 exponents, 256 a page: slot 8s + t, chunk c at byte 32 s + 8 c + t."
     },
+    "cand_ids": {
+      "shape": [
+        "n_rows",
+        "topk_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "8 * page_columns - 1",
+        "distinct": true
+      },
+      "description": "Each row's candidate 8-key blocks, the newest (partial) one last among the valid ones."
+    },
+    "cand_pages": {
+      "shape": [
+        "n_rows",
+        "topk_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "8 * n_pages - 1",
+        "distinct": false
+      },
+      "description": "The pool's 8-slot page of each candidate block."
+    },
+    "cand_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 16384,
+        "distinct": false
+      },
+      "description": "The reachable columns of each row's compact row."
+    },
     "page_table": {
       "shape": [
         "n_rows",
-        "table_columns"
+        "page_columns"
       ],
       "dtype": "int32",
       "distribution": {
@@ -121,7 +159,7 @@
         "hi": "n_pages - 1",
         "distinct": true
       },
-      "description": "Each row's pool pages; a sequence's rows read its first row's."
+      "description": "Each row's 64-slot pool pages."
     },
     "seq_lens": {
       "shape": [
@@ -130,11 +168,11 @@
       "dtype": "int32",
       "distribution": {
         "kind": "int_range",
-        "lo": 6,
-        "hi": 1048576,
+        "lo": "64 * page_columns",
+        "hi": "64 * page_columns",
         "distinct": false
       },
-      "description": "Keys of each row; read at a sequence's last row only."
+      "description": "Keys of each row."
     }
   },
   "outputs": {
@@ -153,148 +191,154 @@
       ],
       "dtype": "int32",
       "description": "Each row's selected keys, -1 padded."
-    },
-    "candidate_ids": {
-      "shape": [
-        "n_rows",
-        "topk_blocks"
-      ],
-      "dtype": "int32",
-      "description": "Each row's candidate 8-key blocks, -1 padded."
-    },
-    "candidate_lens": {
-      "shape": [
-        "n_rows"
-      ],
-      "dtype": "int32",
-      "description": "Each row's candidate width: min(blocks, topk_blocks) * 8."
     }
   },
   "workloads": [
     {
       "axes": {
         "n_rows": 6,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 12,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 18,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 24,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 30,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 36,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 42,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 48,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 60,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 72,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 84,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 96,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 108,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 120,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 132,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 144,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 156,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 168,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 180,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 192,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     },
     {
       "axes": {
         "n_rows": 240,
-        "n_pages": 16388
+        "n_pages": 16388,
+        "page_columns": 2048
       }
     }
   ],
@@ -319,14 +363,15 @@
     ],
     "requires": {
       "flydsl": ">=0.4.0",
-      "triton": ">=3.8"
+      "triton": ">=3.8",
+      "aiter": ">=0.1.21"
     },
     "author": "Hyperloom KernelForge (dsv41_indexer_decode)",
     "entry_point": "kernel.py::run",
     "sources": [
       {
         "path": "candidates.py",
-        "content": "\"\"\"Triton launches around the row-group logits kernel: each verify row's key bound from its sequence's\nnewest row, the gather of a row's candidate blocks into one compact row, and the map of the compact\nrow's top-k back to positions and pool slots (SGLang's ``candidate_blocks_hip`` kernels, with the page\ntable read at a sequence's first row).\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _row_lens_kernel(seq_lens_ptr, row_lens_ptr, rows, ROWS_PER_SEQ: tl.constexpr, BLOCK: tl.constexpr):\n    \"\"\"row_lens[r] = seq_lens[last row of r's sequence] - (ROWS_PER_SEQ - 1 - r % ROWS_PER_SEQ).\"\"\"\n    r = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)\n    mask = r < rows\n    last = (r // ROWS_PER_SEQ) * ROWS_PER_SEQ + ROWS_PER_SEQ - 1\n    newest = tl.load(seq_lens_ptr + last, mask=mask, other=0)\n    tl.store(row_lens_ptr + r, newest - (ROWS_PER_SEQ - 1 - r % ROWS_PER_SEQ), mask=mask)\n\n\n@triton.jit\ndef _gather_candidate_blocks_kernel(\n    logits_ptr,\n    seq_lens_ptr,\n    ids_ptr,\n    out_ptr,\n    logits_stride,\n    width,\n    ids_stride,\n    out_stride,\n    BLOCK_SIZE: tl.constexpr,\n    BLOCKS_PER_PROGRAM: tl.constexpr,\n):\n    \"\"\"out[row, j * BLOCK_SIZE + t] = logits[row, ids[row, j] * BLOCK_SIZE + t] for the reachable\n    positions of the kept blocks, -inf elsewhere (an id of -1, or a position past the row's bound in its\n    newest block). width is a whole number of blocks: a mask uniform within each block keeps the load\n    one vector.\"\"\"\n    row = tl.program_id(0)\n    j0 = tl.program_id(1) * BLOCKS_PER_PROGRAM\n    length = tl.load(seq_lens_ptr + row)\n    j = j0 + tl.arange(0, BLOCKS_PER_PROGRAM)\n    ids = tl.load(ids_ptr + row * ids_stride + j)\n    t = tl.arange(0, BLOCK_SIZE)[None, :]\n    cols = ids[:, None] * BLOCK_SIZE + t\n    vals = tl.load(\n        logits_ptr + row * logits_stride + cols,\n        mask=((ids >= 0) & (ids < width // BLOCK_SIZE))[:, None],\n        other=float(\"-inf\"),\n    )\n    vals = tl.where(cols < length, vals, float(\"-inf\"))\n    tl.store(out_ptr + row * out_stride + j[:, None] * BLOCK_SIZE + t, vals)\n\n\n@triton.jit\ndef _map_compact_selection_kernel(\n    compact_pos_ptr,\n    ids_ptr,\n    seq_lens_ptr,\n    page_table_ptr,\n    page_indices_ptr,\n    raw_indices_ptr,\n    ids_stride,\n    pt_stride,\n    out_stride,\n    n_pages,\n    BLOCK_SIZE: tl.constexpr,\n    PAGE_SIZE: tl.constexpr,\n    TOPK: tl.constexpr,\n    BLOCK: tl.constexpr,\n    ROWS_PER_SEQ: tl.constexpr,\n):\n    \"\"\"Compact position c -> position ids[c // BLOCK_SIZE] * BLOCK_SIZE + c % BLOCK_SIZE -> slot through\n    the page table row of the sequence's first row; reachable selections packed first, -1 after.\"\"\"\n    row = tl.program_id(0)\n    j = tl.arange(0, BLOCK)\n    in_k = j < TOPK\n    length = tl.load(seq_lens_ptr + row)\n    c = tl.load(compact_pos_ptr + row * TOPK + j, mask=in_k, other=-1)\n    valid = c >= 0\n    cc = tl.where(valid, c, 0)\n    blk = tl.load(ids_ptr + row * ids_stride + cc // BLOCK_SIZE)\n    real = blk * BLOCK_SIZE + cc % BLOCK_SIZE\n    valid = valid & (blk >= 0) & (real < length)\n    table_row = (row // ROWS_PER_SEQ) * ROWS_PER_SEQ\n    page = tl.load(\n        page_table_ptr + table_row.to(tl.int64) * pt_stride + tl.minimum(real // PAGE_SIZE, n_pages - 1),\n        mask=valid,\n        other=0,\n    )\n    slot = page * PAGE_SIZE + real % PAGE_SIZE\n    v = valid.to(tl.int32)\n    count = tl.sum(v, axis=0)\n    wpos = tl.cumsum(v, axis=0) - 1\n    # the packed entries and the padding never share an address\n    tl.store(page_indices_ptr + row * out_stride + j, -1, mask=in_k & (j >= count))\n    tl.store(page_indices_ptr + row * out_stride + wpos, slot, mask=valid)\n    tl.store(raw_indices_ptr + row * out_stride + j, -1, mask=in_k & (j >= count))\n    tl.store(raw_indices_ptr + row * out_stride + wpos, real, mask=valid)\n"
+        "content": "\"\"\"Triton launches around the row-group logits kernel: each verify row's key bound from its sequence's\nnewest row, the gather of a row's candidate blocks into one compact row, the map of a compact row's\ntop-k back to positions and pool slots (SGLang's ``candidate_blocks_hip`` kernels, with the page table\nread at a sequence's first row), and the pool slots of a full row's top-k positions.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _row_lens_kernel(seq_lens_ptr, row_lens_ptr, rows, ROWS_PER_SEQ: tl.constexpr, BLOCK: tl.constexpr):\n    \"\"\"row_lens[r] = seq_lens[last row of r's sequence] - (ROWS_PER_SEQ - 1 - r % ROWS_PER_SEQ).\"\"\"\n    r = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)\n    mask = r < rows\n    last = (r // ROWS_PER_SEQ) * ROWS_PER_SEQ + ROWS_PER_SEQ - 1\n    newest = tl.load(seq_lens_ptr + last, mask=mask, other=0)\n    tl.store(row_lens_ptr + r, newest - (ROWS_PER_SEQ - 1 - r % ROWS_PER_SEQ), mask=mask)\n\n\n@triton.jit\ndef _gather_candidate_blocks_kernel(\n    logits_ptr,\n    seq_lens_ptr,\n    ids_ptr,\n    out_ptr,\n    logits_stride,\n    width,\n    ids_stride,\n    out_stride,\n    BLOCK_SIZE: tl.constexpr,\n    BLOCKS_PER_PROGRAM: tl.constexpr,\n):\n    \"\"\"out[row, j * BLOCK_SIZE + t] = logits[row, ids[row, j] * BLOCK_SIZE + t] for the reachable\n    positions of the kept blocks, -inf elsewhere (an id of -1, or a position past the row's bound in its\n    newest block). width is a whole number of blocks: a mask uniform within each block keeps the load\n    one vector.\"\"\"\n    row = tl.program_id(0)\n    j0 = tl.program_id(1) * BLOCKS_PER_PROGRAM\n    length = tl.load(seq_lens_ptr + row)\n    j = j0 + tl.arange(0, BLOCKS_PER_PROGRAM)\n    ids = tl.load(ids_ptr + row * ids_stride + j)\n    t = tl.arange(0, BLOCK_SIZE)[None, :]\n    cols = ids[:, None] * BLOCK_SIZE + t\n    vals = tl.load(\n        logits_ptr + row * logits_stride + cols,\n        mask=((ids >= 0) & (ids < width // BLOCK_SIZE))[:, None],\n        other=float(\"-inf\"),\n    )\n    vals = tl.where(cols < length, vals, float(\"-inf\"))\n    tl.store(out_ptr + row * out_stride + j[:, None] * BLOCK_SIZE + t, vals)\n\n\n@triton.jit\ndef _map_compact_selection_kernel(\n    compact_pos_ptr,\n    ids_ptr,\n    seq_lens_ptr,\n    page_table_ptr,\n    page_indices_ptr,\n    raw_indices_ptr,\n    ids_stride,\n    pt_stride,\n    out_stride,\n    n_pages,\n    BLOCK_SIZE: tl.constexpr,\n    PAGE_SIZE: tl.constexpr,\n    TOPK: tl.constexpr,\n    BLOCK: tl.constexpr,\n    ROWS_PER_SEQ: tl.constexpr,\n):\n    \"\"\"Compact position c -> position ids[c // BLOCK_SIZE] * BLOCK_SIZE + c % BLOCK_SIZE -> slot through\n    the page table row of the sequence's first row; reachable selections packed first, -1 after.\"\"\"\n    row = tl.program_id(0)\n    j = tl.arange(0, BLOCK)\n    in_k = j < TOPK\n    length = tl.load(seq_lens_ptr + row)\n    c = tl.load(compact_pos_ptr + row * TOPK + j, mask=in_k, other=-1)\n    valid = c >= 0\n    cc = tl.where(valid, c, 0)\n    blk = tl.load(ids_ptr + row * ids_stride + cc // BLOCK_SIZE)\n    real = blk * BLOCK_SIZE + cc % BLOCK_SIZE\n    valid = valid & (blk >= 0) & (real < length)\n    table_row = (row // ROWS_PER_SEQ) * ROWS_PER_SEQ\n    page = tl.load(\n        page_table_ptr + table_row.to(tl.int64) * pt_stride + tl.minimum(real // PAGE_SIZE, n_pages - 1),\n        mask=valid,\n        other=0,\n    )\n    slot = page * PAGE_SIZE + real % PAGE_SIZE\n    v = valid.to(tl.int32)\n    count = tl.sum(v, axis=0)\n    wpos = tl.cumsum(v, axis=0) - 1\n    # the packed entries and the padding never share an address\n    tl.store(page_indices_ptr + row * out_stride + j, -1, mask=in_k & (j >= count))\n    tl.store(page_indices_ptr + row * out_stride + wpos, slot, mask=valid)\n    tl.store(raw_indices_ptr + row * out_stride + j, -1, mask=in_k & (j >= count))\n    tl.store(raw_indices_ptr + row * out_stride + wpos, real, mask=valid)\n\n\n@triton.jit\ndef _position_slots_kernel(\n    raw_ptr,\n    page_table_ptr,\n    page_indices_ptr,\n    raw_stride,\n    pt_stride,\n    out_stride,\n    n_pages,\n    PAGE_SIZE: tl.constexpr,\n    TOPK: tl.constexpr,\n    BLOCK: tl.constexpr,\n    ROWS_PER_SEQ: tl.constexpr,\n):\n    \"\"\"page_indices[row, j] = the pool slot of position raw[row, j] through the page table row of the\n    sequence's first row, -1 where raw is -1.\"\"\"\n    row = tl.program_id(0)\n    j = tl.arange(0, BLOCK)\n    in_k = j < TOPK\n    raw = tl.load(raw_ptr + row * raw_stride + j, mask=in_k, other=-1)\n    valid = raw >= 0\n    table_row = (row // ROWS_PER_SEQ) * ROWS_PER_SEQ\n    page = tl.load(\n        page_table_ptr + table_row.to(tl.int64) * pt_stride + tl.minimum(raw // PAGE_SIZE, n_pages - 1),\n        mask=valid,\n        other=0,\n    )\n    tl.store(\n        page_indices_ptr + row * out_stride + j,\n        tl.where(valid, page * PAGE_SIZE + raw % PAGE_SIZE, -1),\n        mask=in_k,\n    )\n"
       },
       {
         "path": "common.py",
@@ -338,7 +383,7 @@
       },
       {
         "path": "kernel.py",
-        "content": "\"\"\"DeepSeek-V4.1's candidate-source indexer layer at a DSpark verify step on gfx950, as five launches.\n\n1. Each row's key bound from its sequence's newest row (one Triton launch).\n2. The FP4 row-group logits kernel (FlyDSL, ``rowgroup.py``): a wave scores a sequence's verify rows off\n   every key it loads from the page-8 pool, and the same launch writes each row's 8-key block maxima\n   beside the logits plane (the newest block +inf), the blocks with a reachable key, the compact\n   candidate width and the compact row's zero page table.\n3. Level one: the candidate blocks are the top-k of the block maxima (SGLang's top-k v2), so the logits\n   plane is not read again for them.\n4. The kept blocks' logits gathered into one compact row (Triton); every top-k position lies in a kept\n   block, so level two runs on the compact row, not the whole context.\n5. The compact row's top-k (SGLang's top-k v2) mapped back to positions and to pool slots through the\n   page table row of the sequence's first row (Triton).\n\"\"\"\n\nimport dataclasses\nimport functools\n\nimport torch\nimport triton\nfrom sglang.kernels.ops.attention.dsv4.topk import plan_topk_v2, topk_transform_paged_v2\n\nfrom .candidates import _gather_candidate_blocks_kernel, _map_compact_selection_kernel, _row_lens_kernel\nfrom .rowgroup import block_max_stride, flydsl_pa_mqa_logits_fp4_rowgroup, make_fp4_mqa_plan\n\n_POOL_PAGE = 64  # slots of a page-table entry\n_PAGE8 = 8  # slots of the kernel's pages, and of a candidate block\n_PAGE8_PAYLOAD = _PAGE8 * 128 // 2\n_PAGE8_SCALES = _PAGE8 * 128 // 32\n_CAND_BLOCKS = 2048\n_GATHER_BLOCKS_PER_PROGRAM = 128\n# block-maxima launches of this many sequences keep the length-balanced work assignment\n_STATIC_WORK_BM_SEQS = 24\n# block-maxima launches stream the plane out nontemporally from rows this many candidate caps long\n_BM_OUT_NT_SPAN = 16\n\n\n@functools.cache\ndef _plan_for(n_rows, rows_per_seq, heads, table_columns, device_index):\n    \"\"\"The row-group launch of n_rows verify rows, rows_per_seq a sequence, over a table of\n    table_columns 64-slot pages, with the block maxima and the selection's lengths.\"\"\"\n    n_seqs = n_rows // rows_per_seq\n    max_seq_len = table_columns * _POOL_PAGE\n    with torch.cuda.device(device_index):\n        plan = make_fp4_mqa_plan(\n            num_seqs=n_seqs,\n            max_qlen=rows_per_seq,\n            num_rows=n_rows,\n            heads=heads,\n            page_size=_PAGE8,\n            max_seq_len=max_seq_len,\n            pages_per_block=_POOL_PAGE // _PAGE8,\n        )\n    tile_rows = plan.tile_m // heads\n    if plan.rows_per_wave == tile_rows == 1:\n        raise ValueError(f\"no block-maxima launch for {n_rows} rows of {rows_per_seq}\")\n    # a sequence in one M tile: the static split, with nothing waiting on the lengths\n    static_work = -(-rows_per_seq // tile_rows) == 1 and n_seqs < _STATIC_WORK_BM_SEQS\n    out_nt = plan.out_nt or -(-max_seq_len // _PAGE8) >= _BM_OUT_NT_SPAN * _CAND_BLOCKS\n    plan = dataclasses.replace(plan, static_work=static_work, out_nt=out_nt)\n    return plan, block_max_stride(max_seq_len)\n\n\ndef run(\n    *,\n    q_fp4,\n    q_scale,\n    weights,\n    k_payload,\n    k_scale,\n    page_table,\n    seq_lens,\n    rows_per_seq,\n    page_indices,\n    raw_indices,\n    candidate_ids,\n    candidate_lens,\n):\n    \"\"\"Write the verify rows' top-k positions and slots, and the candidate blocks they publish.\"\"\"\n    n_rows, heads = q_fp4.shape[0], q_fp4.shape[1]\n    table_columns = page_table.shape[1]\n    topk = page_indices.shape[1]\n    device = q_fp4.device\n    plan, bm_stride = _plan_for(n_rows, rows_per_seq, heads, table_columns, device.index)\n    max_seq_len = table_columns * _POOL_PAGE\n    n_blocks = -(-max_seq_len // _PAGE8)\n\n    row_lens = torch.empty(n_rows, dtype=torch.int32, device=device)\n    _row_lens_kernel[(triton.cdiv(n_rows, 1024),)](\n        seq_lens, row_lens, n_rows, ROWS_PER_SEQ=rows_per_seq, BLOCK=1024\n    )\n\n    logits = torch.empty((n_rows, max_seq_len), dtype=torch.float32, device=device)\n    # the block maxima, then the selection's block_lens, compact_lens and compact page table\n    bm_buf = torch.empty(n_rows * (bm_stride + 3), dtype=torch.int32, device=device)\n    block_max = bm_buf[: n_rows * bm_stride].view(torch.float32).view(n_rows, bm_stride)\n    lens = bm_buf[n_rows * bm_stride :].view(3, n_rows)\n    flydsl_pa_mqa_logits_fp4_rowgroup(\n        plan,\n        q_fp4.view(n_rows, heads, q_fp4.shape[2]),\n        q_scale.view(n_rows, -1),\n        k_payload.view(-1, _PAGE8_PAYLOAD),\n        k_scale.view(-1, _PAGE8_SCALES),\n        page_table[::rows_per_seq],\n        weights,\n        None,\n        row_lens,\n        weight_scale=1.0,\n        out=logits,\n        uniform_rows=rows_per_seq,\n        block_max_out=block_max,\n        cand_lens=row_lens,\n    )\n    block_lens, compact_lens, compact_page_table = lens[0], lens[1], lens[2].view(n_rows, 1)\n\n    # level one: the best blocks by maximum, the newest one +inf\n    topk_transform_paged_v2(\n        block_max[:, :n_blocks], block_lens, None, candidate_ids, 1, plan_topk_v2(block_lens), None\n    )\n\n    compact_width = candidate_ids.shape[1] * _PAGE8\n    compact = torch.empty((n_rows, compact_width), dtype=torch.float32, device=device)\n    _gather_candidate_blocks_kernel[(n_rows, candidate_ids.shape[1] // _GATHER_BLOCKS_PER_PROGRAM)](\n        logits,\n        row_lens,\n        candidate_ids,\n        compact,\n        logits.stride(0),\n        max_seq_len,\n        candidate_ids.stride(0),\n        compact.stride(0),\n        BLOCK_SIZE=_PAGE8,\n        BLOCKS_PER_PROGRAM=_GATHER_BLOCKS_PER_PROGRAM,\n    )\n    compact_pos = torch.empty((n_rows, topk), dtype=torch.int32, device=device)\n    # a compact page as wide as the row: each compact position maps to itself\n    topk_transform_paged_v2(\n        compact,\n        compact_lens,\n        compact_page_table,\n        compact_pos,\n        triton.next_power_of_2(compact_width),\n        plan_topk_v2(compact_lens),\n        None,\n    )\n    _map_compact_selection_kernel[(n_rows,)](\n        compact_pos,\n        candidate_ids,\n        row_lens,\n        page_table,\n        page_indices,\n        raw_indices,\n        candidate_ids.stride(0),\n        page_table.stride(0),\n        page_indices.stride(0),\n        table_columns,\n        BLOCK_SIZE=_PAGE8,\n        PAGE_SIZE=_POOL_PAGE,\n        TOPK=topk,\n        BLOCK=triton.next_power_of_2(topk),\n        ROWS_PER_SEQ=rows_per_seq,\n    )\n    candidate_lens.copy_(compact_lens)\n"
+        "content": "\"\"\"DeepSeek-V4.1's candidate-consumer indexer layer at a DSpark verify step on gfx950, on the candidate\nblocks the candidate-source layer published, as three launches.\n\n1. The FP4 row-group logits kernel (FlyDSL, ``rowgroup.py``) with each verify row its own sequence and\n   its kept blocks, one 8-slot pool page each, as its table: the compact row's logits, never the whole\n   context.\n2. The compact row's top-k (aiter's decode top-k).\n3. The compact columns mapped back to positions (block id * 8 + slot) and to pool slots through the\n   row's page table, the reachable ones packed first (Triton).\n\"\"\"\n\nimport dataclasses\nimport functools\n\nimport torch\nimport triton\nfrom aiter.ops.topk import top_k_per_row_decode\n\nfrom .candidates import _map_compact_selection_kernel\nfrom .rowgroup import flydsl_pa_mqa_logits_fp4_rowgroup, make_fp4_mqa_plan\n\n_POOL_PAGE = 64  # slots of a page-table entry\n_PAGE8 = 8  # slots of the kernel's pages, and of a candidate block\n_PAGE8_PAYLOAD = _PAGE8 * 128 // 2\n_PAGE8_SCALES = _PAGE8 * 128 // 32\n\n\n@functools.cache\ndef _plan_for(n_rows, heads, width, device_index):\n    \"\"\"The row-group launch of n_rows one-row sequences over per-row tables of 8-slot pages, width\n    keys at most.\"\"\"\n    with torch.cuda.device(device_index):\n        plan = make_fp4_mqa_plan(\n            num_seqs=n_rows,\n            max_qlen=1,\n            num_rows=n_rows,\n            heads=heads,\n            page_size=_PAGE8,\n            max_seq_len=width,\n            pages_per_block=1,\n        )\n    # the static split but where a wave holds one row alone: there a row's runs stop at its own\n    # candidates only with the length-balanced split\n    if not plan.rows_per_wave == plan.tile_m // heads == 1:\n        plan = dataclasses.replace(plan, static_work=True)\n    return plan\n\n\ndef run(\n    *,\n    q_fp4,\n    q_scale,\n    weights,\n    k_payload,\n    k_scale,\n    cand_ids,\n    cand_pages,\n    cand_lens,\n    page_table,\n    seq_lens,\n    page_indices,\n    raw_indices,\n):\n    \"\"\"Write the verify rows' top-k positions and slots within their candidate blocks.\"\"\"\n    n_rows, heads = q_fp4.shape[0], q_fp4.shape[1]\n    topk = page_indices.shape[1]\n    width = cand_ids.shape[1] * _PAGE8\n    device = q_fp4.device\n    plan = _plan_for(n_rows, heads, width, device.index)\n\n    compact = torch.empty((n_rows, width), dtype=torch.float32, device=device)\n    query_start_loc = torch.arange(n_rows + 1, dtype=torch.int32, device=device)\n    flydsl_pa_mqa_logits_fp4_rowgroup(\n        plan,\n        q_fp4.view(n_rows, heads, q_fp4.shape[2]),\n        q_scale.view(n_rows, -1),\n        k_payload.view(-1, _PAGE8_PAYLOAD),\n        k_scale.view(-1, _PAGE8_SCALES),\n        cand_pages,\n        weights,\n        query_start_loc,\n        cand_lens,\n        weight_scale=1.0,\n        out=compact,\n    )\n    compact_pos = torch.empty((n_rows, topk), dtype=torch.int32, device=device)\n    top_k_per_row_decode(\n        compact, 1, cand_lens, compact_pos, n_rows, compact.stride(0), compact.stride(1), k=topk\n    )\n    _map_compact_selection_kernel[(n_rows,)](\n        compact_pos,\n        cand_ids,\n        seq_lens,\n        page_table,\n        page_indices,\n        raw_indices,\n        cand_ids.stride(0),\n        page_table.stride(0),\n        page_indices.stride(0),\n        page_table.shape[1],\n        BLOCK_SIZE=_PAGE8,\n        PAGE_SIZE=_POOL_PAGE,\n        TOPK=topk,\n        BLOCK=triton.next_power_of_2(topk),\n        ROWS_PER_SEQ=1,\n    )\n"
       },
       {
         "path": "launch.py",
