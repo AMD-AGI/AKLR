@@ -85,10 +85,7 @@ def test_env_and_specs(tmp_path):
         "MODEL=claude-opus-5-5",
         f"SCHEMA_PATH={SCHEMA}",
         "NAME=name",
-        "GOAL_KIND=speedup",
-        "GOAL_VALUE=1.2",
     ]
-    assert "GOAL_VALUE=''" in run("env", spec(tmp_path, goal={"kind": "entry_bar"}))
     (tmp_path / "specs.json").write_text(json.dumps([{"id": "a"}, {"id": "b"}]))
     assert run("specs", tmp_path / "specs.json", tmp_path).split() == ["a", "b"]
     assert json.loads((tmp_path / "b.json").read_text()) == {"id": "b"}
@@ -129,26 +126,6 @@ def test_the_result_is_the_stage_the_files_show(tmp_path):
     assert result()["stage"] == "validated"
     steps(("prepare", 0), ("agent", 0), ("export-check", 0), ("validate", 1), ("stress", 0))
     assert (result()["stage"], result()["checks"]["validate"]) == ("finalize", 1)
-
-
-def test_the_loops_state_says_what_it_kept_and_whether_the_goal_is_met(tmp_path):
-    workspace = tmp_path / "workspace"
-    experiments = workspace / "forge_experiments"
-    experiments.mkdir(parents=True)
-    # No loop yet: nothing kept, no Point measured, the goal not met.
-    assert json.loads(run("loop", spec(tmp_path), workspace)) == {"kept": 0, "cases": {}, "goal_met": False}
-    (experiments / "run_state.json").write_text(
-        json.dumps({"baseline_case_times": {"m=1": 10.0, "m=512": 8.0}, "best_case_times": {"m=1": 8.0, "m=512": 5.0}})
-    )
-    events = [{"type": "iteration_result", "iter": 1, "decision": "KEEP"}, {"type": "iteration_result", "iter": 2, "decision": "REVERT"}]
-    (experiments / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n")
-    state = json.loads(run("loop", spec(tmp_path), workspace))
-    assert state["kept"] == 1 and state["cases"] == {"m=1": 1.25, "m=512": 1.6}
-    # A speedup goal is met on every Point or not at all; the other kinds never stop the loop early.
-    assert state["goal_met"] is True
-    assert json.loads(run("loop", spec(tmp_path, goal={"kind": "speedup", "value": 1.5}), workspace))["goal_met"] is False
-    assert json.loads(run("loop", spec(tmp_path, goal={"kind": "roofline", "value": 0.8}), workspace))["goal_met"] is False
-    assert json.loads(run("loop", spec(tmp_path, goal={"kind": "entry_bar"}), workspace))["goal_met"] is False
 
 
 # The pod's entry and what comes back from it.

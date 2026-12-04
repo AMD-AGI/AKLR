@@ -1,10 +1,9 @@
 ---
 # What a shepherd batch runs on and what guards it. The values here are the defaults and the names that exist;
 # the sections below say how each is chosen and where it comes from. scripts/shepherd.py reads this front
-# matter and enforces `limits`, `request` and `publication`; scripts/batch_workload.py computes a batch's
-# workload from `workload` and `runtime`, and the workflow's agent chooses only the workspace, as the text
-# below says. A request never changes this file; a change to it is reviewed by its code owners. Never write
-# host names, usernames or credentials here.
+# matter and enforces `limits`, `request` and `publication`; the workflow's agent reads the whole file and
+# chooses the `workload` values each time it creates a batch. A request never changes this file; a change to
+# it is reviewed by its code owners. Never write host names, usernames or credentials here.
 
 mode: run  # run: create batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested.
 execution:
@@ -13,7 +12,7 @@ execution:
 workload:  # What `workload_create` takes for a batch. See "The workload" below.
   kind: Deployment
   priority: 1  # CI's medium, a pull request's: main's GPU runs, at high, go first.
-  workspace_id: crusoe-hyperloom-dev  # DEBUG: for this branch's test runs (owner, 2026-12-04): its nodes are not preempted, and it does not queue behind CI. crusoe-hyperloom-cicd, the workspace AKLR's GPU CI runs in, otherwise.
+  workspace_id: crusoe-hyperloom-cicd
   image_key: aiter_image  # The key of stack.json, at the batch's main commit, that holds the image.
   resources: {replica: 1, gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # A whole node, as AKLR's GPU CI asks (.github/scripts/safe_gpu_job.py).
   overhead_minutes: 240  # A batch's time beside its longest loop: install, prepare, finalize, checks.
@@ -41,16 +40,12 @@ publication:
 # A batch's resources
 
 A batch is one Primus-SaFE workload: a whole GPU node, one campaign per card. The foreman
-(`workflows/optimize-and-deliver-kernels.md`) creates it with the SaFE tool `workload_create`, with the
-arguments its tool `batch_workload` (`scripts/batch_workload.py`) computes from this file: the front matter
-holds every value with its default, and the sections below say where each comes from. The agent chooses one
-thing, the [workspace](#workspace), and with another workspace than the default the node's
-[resources](#resources); everything else it passes as computed. `safe --help` lists the SaFE tools and
-`safe <tool> --help` a tool's arguments.
+(`workflows/optimize-and-deliver-kernels.md`) creates it with the SaFE tool `workload_create`, and this file
+is what it creates it from. The front matter holds every value with its default; a section below says, value
+by value, when the default is right, how to choose another, and where to read it. `safe --help` lists the
+SaFE tools and `safe <tool> --help` a tool's arguments.
 
 ## The workload
-
-What `batch_workload` prints as `workload_create`:
 
 | `workload_create` | Value |
 |---|---|
@@ -83,26 +78,25 @@ A workspace SaFE refuses (`workload_create` says why) is not retried in that pas
 
 ## Image
 
-`stack.json` at the batch's main commit, key `workload.image_key`, which a step of the workflow fetches for the
-tool each run: it is the image AKLR's GPU CI tests that commit in, pinned by digest, and it changes with main.
+`stack.json` at the batch's main commit, key `workload.image_key`: `git show <main_sha>:stack.json`. Read it
+every time: it is the image AKLR's GPU CI tests that commit in, pinned by digest, and it changes with main.
 Never a tag without a digest, and never an image from anywhere else.
 
 ## Resources
 
 The default, `workload.resources`, is a whole node of the default workspace's flavor, as AKLR's GPU CI asks
-for it (`RESOURCES` in `.github/scripts/safe_gpu_job.py`). In another workspace, give the tool `resources`: a
-whole node of its flavor, every GPU (`safe flavor_get`), and CPU, memory and storage in the default's
-proportion per GPU, never above what `safe flavor_avail` shows free on one node. A batch never takes part of
-a node shared with another workload, and never more than one node (the tool refuses a `replica` other than
-1). Its campaigns are at most its GPUs (the tool refuses fewer `gpu` than campaigns).
+for it (`RESOURCES` in `.github/scripts/safe_gpu_job.py`). In another workspace, ask for a whole node of its
+flavor: every GPU (`safe flavor_get`), and CPU, memory and storage in the default's proportion per GPU, never
+above what `safe flavor_avail` shows free on one node. A batch never takes part of a node shared with
+another workload, and never more than one node. Its campaigns are at most its GPUs.
 
 ## Time limit
 
 The worker's own limit, `TIMEOUT_MINUTES`, is the batch's longest `loop_hours` in minutes plus
 `workload.overhead_minutes`, and at most `limits.batch_hours`. SaFE's `timeout` counts from the moment the
 workload is created, the wait for a node included: `(TIMEOUT_MINUTES + workload.queue_minutes) * 60`
-seconds. `SAFE_DEADLINE` is that moment in epoch seconds, taken when the tool computes the workload: create
-the workload right after.
+seconds. `SAFE_DEADLINE` is that moment in epoch seconds: `$(( $(date +%s) + timeout ))`, taken right before
+the workload is created.
 
 ## Model access
 
@@ -121,7 +115,7 @@ The pod runs the batch's worker from this repository at the workflow's commit, `
 d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 https://github.com/<repository>.git <commit> && git -C "$d" checkout -q FETCH_HEAD && exec bash "$d/harness/automations/shepherd/scripts/campaign-runner/entrypoint.sh"
 ```
 
-`entry_points` takes it in base64, as one line, with nothing added.
+`entry_points` takes it in base64 (`base64 -w0`), as one line, with nothing added.
 
 ## Environment
 
@@ -129,7 +123,7 @@ d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 https://
 |---|---|
 | `MAIN_SHA` | the inbox's `main_sha`: the commit the campaigns start from |
 | `SHEPHERD_BATCH` | the batch, `<issue>-b<n>` |
-| `SHEPHERD_SPECS` | the campaigns' specs, a JSON list, in base64. The pod names campaign `<n>` of the list `<batch>-c<n>` and gives it card `<n>` |
+| `SHEPHERD_SPECS` | the campaigns' specs, a JSON list, in base64 (`base64 -w0 specs.json`). The pod names campaign `<n>` of the list `<batch>-c<n>` and gives it card `<n>` |
 | `SHEPHERD_MODEL_SECRET` | `workload.model_secret` |
 | `TIMEOUT_MINUTES`, `SAFE_DEADLINE` | the [time limit](#time-limit) |
 | `HYPERLOOM_SHA`, `CLAUDE_VERSION`, `EFFORT` | `runtime.hyperloom_sha`, `runtime.claude_version`, `runtime.effort` |

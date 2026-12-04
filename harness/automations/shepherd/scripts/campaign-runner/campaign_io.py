@@ -5,9 +5,6 @@ it runs in the pod before anything is installed.
 base64), each named `<SHEPHERD_BATCH>-c<n>` and given card `<n>`: its place in the batch.
 `campaign_io.py specs <specs.json> <dir>` writes each campaign's spec to `<dir>/<id>.json` and prints the IDs.
 `campaign_io.py env <spec.json>` prints the spec's fields as shell assignments.
-`campaign_io.py loop <spec.json> <workspace>` prints what the loop's own state says: `kept`, the rounds it
-kept; `cases`, each Point's speedup so far (its anchor time over its best); `goal_met`, whether a `speedup`
-goal holds on every Point (the only goal the script stops a loop for: the others take the loop's whole time).
 `campaign_io.py schema <spec.json> <AKLR clone> <dir>` writes the schema file the campaign optimizes under
 `<dir>`, at a path shaped like AKLR's, and prints it: the target's Points only (`target.points`, a list of
 workload axes; null takes them all), without measurements; for `mode: reoptimize`, emptied of its kernel,
@@ -74,29 +71,6 @@ def schema_file(spec, clone, out):
     return path
 
 
-def loop_state(spec, workspace):
-    experiments = Path(workspace) / "forge_experiments"
-    state = (
-        json.loads((experiments / "run_state.json").read_text())
-        if (experiments / "run_state.json").is_file()
-        else {}
-    )
-    anchor, best = state.get("baseline_case_times") or {}, state.get("best_case_times") or {}
-    cases = {case: round(anchor[case] / best[case], 4) for case in anchor if anchor[case] and best.get(case)}
-    kept = 0
-    if (experiments / "events.jsonl").is_file():
-        for line in (experiments / "events.jsonl").read_text().splitlines():
-            if not line.strip():
-                continue
-            event = json.loads(line)
-            if event.get("type") == "iteration_result" and "KEEP" in str(event.get("decision") or "").upper():
-                kept += 1
-    goal = spec.get("goal") or {}
-    met = goal.get("kind") == "speedup" and goal.get("value") is not None and bool(cases)
-    met = met and all(speedup >= float(goal["value"]) for speedup in cases.values())
-    return {"kept": kept, "cases": cases, "goal_met": met}
-
-
 def result(spec, run, clone, base):
     run, task = Path(run), Path(run) / "task"
     steps = []
@@ -137,9 +111,6 @@ def result(spec, run, clone, base):
         "changed_files": files,
         "checks": checks,
         "baseline": json.loads(baseline.read_text()) if baseline.is_file() else None,
-        "loop": loop_state(spec, task / "workspace"),
-        "stress_gate_tail": tail(run / "stress_gate.log", 2000),
-        "finalize_log_tail": tail(run / "finalize.log", 2000),
         "publish": tail(task / "publish.txt", 2000),
         "validate_tail": tail(run / "validate.log"),
         "stress_tail": stress,
@@ -219,12 +190,8 @@ def main(argv):
             "MODEL": spec["model"],
             "SCHEMA_PATH": target,
             "NAME": target.parts[-2],
-            "GOAL_KIND": (spec.get("goal") or {}).get("kind", "entry_bar"),
-            "GOAL_VALUE": (spec.get("goal") or {}).get("value", ""),
         }
         print("\n".join(f"{name}={shlex.quote(str(value))}" for name, value in values.items()))
-    elif command == "loop":
-        print(json.dumps(loop_state(spec, args[1])))
     elif command == "schema":
         print(schema_file(spec, args[1], args[2]))
     elif command == "result":
