@@ -189,14 +189,14 @@ safe-outputs:
           # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
           run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
         - id: app
-          uses: actions/create-github-app-token@v3.3.0
+          uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
           with:
             client-id: ${{ vars.SHEPHERD_APP_ID }}
             private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
             owner: ${{ github.repository_owner }}
             repositories: ${{ github.event.repository.name }}
             permission-contents: read
-        - uses: actions/checkout@v7.0.1
+        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
           with:
             persist-credentials: false
         - name: Record the answers
@@ -236,7 +236,7 @@ jobs:
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       # Comments on issues and labels pull requests as the shepherd's App.
       - id: app
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -245,7 +245,7 @@ jobs:
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Take the event and look at the requests
@@ -291,14 +291,14 @@ jobs:
         # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - id: app
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Rewrite the progress comments and status labels
@@ -308,7 +308,7 @@ jobs:
       - name: Keep the request records with the run
         # As in optimize-and-deliver-kernels.md: the records live on one runner's disk, and this copy restores them by hand.
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json

@@ -146,6 +146,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AKLR_BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
         run: bash .github/scripts/select_lint_range.sh
+      # The shepherd-workflows hook runs it, at the version the shepherd's locks were compiled with.
+      - name: Install gh-aw
+        uses: github/gh-aw/actions/setup-cli@v1.2.2
+        with:
+          version: v1.2.2
       - name: Run pre-commit
         id: precommit
         uses: pre-commit/action@v3.0.1
