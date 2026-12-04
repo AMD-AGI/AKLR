@@ -85,8 +85,8 @@ speedup there (§ Counter-signals; one run each).
   CU, and the time steps from 4.45 to 5.76 µs (1.29×), the baseline's, estimated as above, from 4.79 to 6.16 µs
   (1.29×), so 512 stores 1.07; 2048 tokens store 16.7 µs (1.072), 4096 30.2 µs (1.049). Moved bytes, two bf16
   reads and two writes of tokens × 6144, are 25.2 MB at 512 tokens, 100.7 MB at 2048 and 201.3 MB at 4096: an
-  estimated 4.4, 6.0 and 6.7 TB/s. To try at 4096 tokens, none timed there: the next row's loads in flight, 8 rows
-  per workgroup on 512 workgroups, the grid-stride loop that `kernel_1.py` runs from 1024 rows (§ Code 1); the weight
+  estimated 4.4, 6.0 and 6.7 TB/s. To try at 4096 tokens, none timed there: the next row's loads in flight, 16 rows
+  per workgroup on 256 workgroups, the grid-stride loop that `kernel_1.py` runs from 1024 rows (§ Code 1); the weight
   loaded before `x` and `residual`, 2.7% faster at 1024 tokens only and slower at 16384
   ([hip/memory_bound](../hip/memory_bound.md) §2).
 - **One launch on a timer that reads about 4 µs for a trivial kernel; the weak sizes may read its floor.** The
