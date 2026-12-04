@@ -68,9 +68,11 @@ class Dsv4SparseDecodeBaseline(OpBaseline):
         freqs=None,
         positions=None,
         output=None,
+        kv_cache_layout="row_major",
     ):
         """The call as DeepseekV4HipRadixBackend makes it: q as [tokens, 1, heads, 512], each index list as
-        [tokens, 1, width], inv_rope = (freqs, positions) when the model passes it."""
+        [tokens, 1, width], inv_rope = (freqs, positions) when the model passes it. kv_cache_layout only names
+        how the pools are stored; they go to sglang's call as they are."""
         from sglang.srt.layers.attention.hip_flash_mla import aiter_sparse_decode_fwd
 
         n_tokens, n_heads, dim = q.shape
