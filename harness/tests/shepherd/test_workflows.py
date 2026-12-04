@@ -51,6 +51,16 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
     ]  # fmt: skip
     # Its tools are commands: a batch's output goes from the pod's log to a file, never through the model.
     assert front["tools"]["cli-proxy"] is True
+    assert front["tools"]["github"]["mode"] == "gh-proxy"
+    # A batch's workload is computed, on the runner, from a copy of the manual the agent cannot write; the
+    # agent's choice is the workspace alone.
+    tool = front["mcp-scripts"]["batch_workload"]
+    assert {name for name, field in tool["inputs"].items() if field.get("required")} == {"batch", "specs"}
+    assert set(tool["inputs"]) == {"batch", "specs", "workspace_id", "resources"}
+    assert "$RUNNER_TEMP/shepherd-tool" in tool["run"] and "GITHUB_WORKSPACE" not in tool["run"]
+    assert "batch_workload.py" in front["steps"][1]["run"] and "stack.json" in front["steps"][1]["run"]
+    # A pass reads much: gh-aw's default credit caps are not the shepherd's.
+    assert front["max-ai-credits"] >= 2000 and front["max-daily-ai-credits"] >= 10000
     # The sandbox itself reaches neither SaFE nor the request records.
     assert not any("primus-safe" in host for host in front["network"]["allowed"])
     assert "sandbox" not in front
@@ -84,7 +94,7 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
     # The agent is handed what is still as its gate saw it, and is not started when that is nothing.
     hand = front["steps"][0]["run"]
     assert "shepherd.py handover" in hand and "--to /tmp/gh-aw/agent/shepherd" in hand
-    assert '"type":"noop"' in hand
+    assert '"type":"noop"' in hand and "${GH_AW_SAFE_OUTPUTS:?" in hand
     # No job on the runner runs what an agent left in its checkout: each empties it before it checks out.
     doctor = yaml.safe_load((LOCKS / "diagnose-shepherd-stops.lock.yml").read_text())["jobs"]
     jobs = [lock[name] for name in ("gate", "agent", "detection", "answer_request", "progress")]

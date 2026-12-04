@@ -16,6 +16,9 @@ dst=.github/workflows
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"; rm -f "$src"/*.lock.yml' EXIT
 
+# --approve: gh-aw's safe update compares a lock with the one in git beside its source, which is never there
+# (the locks live in .github/workflows), so every secret and action would be warned of as new each time. The
+# manifest's changes are seen in the lock's diff at review instead.
 gh aw compile --approve --no-check-update "$src"/*.md
 mv "$src"/*.lock.yml "$tmp/"
 

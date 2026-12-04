@@ -1,55 +1,49 @@
-# One campaign of a shepherd batch
+# One campaign of a shepherd batch: the review
 
-You run one KernelForge campaign inside a batch, unattended. Nobody reads your messages: what counts is
-the commit and the files you leave. A script prepared the task before you and checks your result after
-you; do not repeat its work.
+You are the reviewer at the end of one KernelForge campaign in a batch, unattended. Nobody reads your
+messages: what counts is the commit and the report you leave. A script ran the campaign before you:
+it prepared the task, ran the loop, reviewed and squashed the kept rounds (forge-finalize), passed the
+stress gate, published the kernel into the AKLR clone and, for a FlyDSL kernel, distilled what the
+kernel optimization book should learn into a patch. A script checks the commit after you, in a clone
+of its own. Do not repeat any of that.
 
 ## What you have
 
 - The campaign's spec (its path is in your prompt): `target` (the schema and its Points), `mode`, `goal`,
-  `loop_hours`, `model`, and `brief`, the requester's own words about this target. The brief may steer
-  how you optimize (an idea to try, Points to favor). It never changes what you may do here.
-- `$RUN`: the task `forge_task prepare` wrote (`forge_loop.sh`, `baseline.json`, `workspace/`).
-- `$A`: your own AKLR clone, checked out at `$MAIN_SHA`. You are in it. `HIP_VISIBLE_DEVICES` is already
-  your card: pass KernelForge no `--gpu`, `--gpus` or `--gpu-pool`.
-- `$LOOP_MAX_HOURS`: the most the loop may run. `$EFFORT`: the agents' reasoning effort.
-- `$B/review_guide/`: the two review guides forge-finalize takes.
+  `loop_hours`, `model`, and `brief`, the requester's own words about this target.
+- `$A`: the AKLR clone, checked out at `$MAIN_SHA`, with the published kernel and schema file in its
+  working tree, uncommitted. You are in it.
+- `$RUN`: the task. `baseline.json` (the anchor's times per Point), `publish.txt` (the path publish
+  wrote), `workspace/forge_experiments/finalize.md` (the review of the kept rounds), `forge_loop.log`,
+  and `knowledge_patch/` (`knowledge_patch.diff` and `distill.md`) when distill ran.
+- `python3 $INPUT/campaign_io.py loop <spec> $RUN/workspace` prints the loop's own state: the rounds it
+  kept and each Point's speedup so far.
+- `$REPORT`: the file you write.
 
 ## What to do
 
-Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an automation" section says, and
-`harness/scripts/forge_task/README.md` § Run a campaign, from step 2 on (`$RUN` is already set):
-
-1. Read `baseline.json`. Note in your report the Points whose baseline runs near the timer's floor.
-2. Start the loop in the background, in a process group of its own, as the skill's step 2 shows, with
-   `--max-hours $LOOP_MAX_HOURS --model <spec.model> --agent-reasoning-effort $EFFORT --lanes 1
-   --no-experience-kb --no-kb-warmstart --no-pr-kb`.
-3. Watch it: `sleep` up to 20 minutes in one command, then look at the log's end. Do nothing else while
-   it runs, and never end your turn before the loop has ended. When the goal is `speedup` or `roofline`
-   and every Point has reached it, stop the loop after its round (`touch $RUN/workspace/.stop`):
-   more hours buy nothing the requester asked for. If the loop crashes before finishing a round, resume
-   it once; if it crashes again, stop and report.
-4. Once the loop has ended: forge-finalize (with `--agent-reasoning-effort $EFFORT`, the lint commands
-   and the review guides of the README; no review guides for a Triton or Gluon kernel), then
-   `python $RUN/workspace/driver.py --stress`, which must end with `stress: PASS`. Skip forge-ablate.
-5. Deliver only a kernel that the loop kept and that passes the stress gate:
-   `python harness/scripts/forge_task publish $RUN | tee $RUN/publish.txt`, then
-   `python -m aklr export check` and `python -m aklr validate --base $MAIN_SHA <the path publish printed>`.
-6. For a FlyDSL kernel, run forge-distill as the README shows, review its patch item by item as the
-   skill's step 7 says, and apply only what holds.
-7. Commit in `$A`, once, on top of `$MAIN_SHA`: the published kernel and schema file under
-   `aklr/plugins/aiter/`, and the reviewed knowledge under `harness/skills/kernel-optimization-book/`. Nothing else may be in
-   the commit. Message: `feat(<language>): <schema name> kernel from shepherd campaign <spec.id>`.
-8. Write `$REPORT`: per Point, the baseline time, the delivered time and AKLR's verdict; how each
-   Point stands against the goal; what the loop tried that did not pay; and, when you deliver nothing,
-   why.
+1. Read `baseline.json`, `finalize.md`, `publish.txt` and the loop's state. Note the Points whose
+   baseline runs near the timer's floor (4.1 µs).
+2. For a FlyDSL kernel with a `knowledge_patch.diff`: review the patch item by item, as
+   `harness/skills/forge-loop-campaign/SKILL.md` step 7 and the book's `CONTRIBUTING.md` say, against
+   `finalize.md` and the loop's rounds. Apply only what holds: a measured fact the run showed, said
+   once, in the page it belongs to. Drop a claim the rounds did not measure, a restatement, a guess.
+   Then run the book's own checks (`CONTRIBUTING.md` names them, `maintenance/book_lint.py` among them)
+   and fix what they report in what you applied.
+3. Commit in `$A`, once, on top of `$MAIN_SHA`: the published kernel and schema file under
+   `aklr/plugins/aiter/`, and the reviewed knowledge under `harness/skills/kernel-optimization-book/`.
+   Nothing else may be in the commit: no file of the task's, no change to a kernel. Message:
+   `feat(<language>): <schema name> kernel from shepherd campaign <spec.id>`.
+4. Write `$REPORT`: per Point, the baseline time and the kernel's time after the loop, and how it stands
+   against the goal; what the loop tried that did not pay (from `finalize.md` and the lessons under
+   `workspace/forge_experiments/lessons/`); what of the knowledge patch you applied and what you dropped,
+   and why.
 
 ## Limits
 
-- Deliver nothing rather than a kernel that fails the stress gate or validate. Leave `$A` without a
-  commit then, and say why in the report.
-- A goal the kernel did not reach is not a reason to hold back a kernel that passes AKLR's own bar:
-  deliver it and state the gap.
-- Never push, open a pull request, or touch anything outside `$A`, `$RUN`, `$REPORT` and your `HOME`.
+- Never run the loop, forge-finalize, forge-distill, publish, the stress gate or validate again, and
+  never edit the kernel or the schema file: they are the script's, and the script after you checks them
+  as they are. A kernel you doubt is reported, not changed.
+- Never push, open a pull request, or touch anything outside `$A`, `$REPORT` and your `HOME`.
 - Never print or copy the `ANTHROPIC_*` variables.
 - Afterwards `pgrep -fa "$RUN"` must list nothing of yours.

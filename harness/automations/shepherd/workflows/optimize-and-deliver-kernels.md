@@ -39,6 +39,11 @@ inlined-imports: true
 # sandbox and a route to SaFE and the model gateway, which a GitHub-hosted runner has not.
 runs-on: aklr-shepherd
 timeout-minutes: 55
+# What a pass may spend of the model, in gh-aw's AI Credits (its ledger of tokens): a pass that harvests
+# several batches reads much. The day's cap takes the schedule's 48 passes and the issue events; gh-aw's
+# defaults, 1000 a run and 5000 a day, would stop the shepherd before noon.
+max-ai-credits: 2000
+max-daily-ai-credits: 20000
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}
 engine:
@@ -91,9 +96,25 @@ steps:
       echo "$handed"
       chmod -R a+rX /tmp/gh-aw/agent/shepherd
       if jq -e '.requests == []' <<< "$handed" > /dev/null; then
-        outputs=${GH_AW_SAFE_OUTPUTS:-$RUNNER_TEMP/gh-aw/safeoutputs/outputs.jsonl}
-        mkdir -p "$(dirname "$outputs")"
-        echo '{"type":"noop","message":"Every request of this pass was answered or changed while the run waited."}' >> "$outputs"
+        # gh-aw's agent job sets it; a guess in its place would write a noop the run never reads.
+        : "${GH_AW_SAFE_OUTPUTS:?gh-aw sets the safe outputs file for the agent's job}"
+        mkdir -p "$(dirname "$GH_AW_SAFE_OUTPUTS")"
+        echo '{"type":"noop","message":"Every request of this pass was answered or changed while the run waited."}' >> "$GH_AW_SAFE_OUTPUTS"
+      fi
+  - name: Lay out the batch tool where the agent cannot write
+    # The `batch_workload` MCP script (below) runs on the runner, outside the sandbox, from this copy: the
+    # agent's sandbox writes the checkout, so nothing the tool runs or reads is taken from there. stack.json
+    # is main's at the inbox's main_sha, the image AKLR's GPU CI tests that commit in.
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: |
+      tool=$RUNNER_TEMP/shepherd-tool
+      mkdir -p "$tool"
+      cp harness/automations/shepherd/RESOURCES.md harness/automations/shepherd/scripts/batch_workload.py "$tool/"
+      if [[ -f /tmp/gh-aw/agent/shepherd/inbox.json ]]; then
+        cp /tmp/gh-aw/agent/shepherd/inbox.json "$tool/"
+        gh api "repos/$GITHUB_REPOSITORY/contents/stack.json?ref=$(jq -r .main_sha "$tool/inbox.json")" \
+          -H 'Accept: application/vnd.github.raw' > "$tool/stack.json"
       fi
   - name: Fetch the CA that signed SaFE's certificate
     # AMD's own: the MCP gateway trusts it for the SaFE server alone.
@@ -129,6 +150,45 @@ mcp-servers:
       - workload_create
       - workload_delete
 
+# What a batch's workload is, computed: the agent chooses only the workspace, and in another workspace than the
+# default the node's resources with it. It runs on the runner, from the copy the step above laid out, and reads
+# nothing of the agent's but its arguments. Read-only, as gh-aw asks of these: SaFE is still the agent's to call.
+mcp-scripts:
+  batch_workload:
+    description: >-
+      The arguments of `safe workload_create` for the batch you launch, computed from RESOURCES.md and the
+      inbox: the name, the image, the resources, the time limit, the secret, the entry point and the
+      environment. Pass `workload_create` to `safe workload_create` unchanged; `timeout_minutes` goes in
+      your `batch` answer. Give `workspace_id`, and `resources` with it, only when RESOURCES.md's Workspace
+      section has you choose another workspace than the default. What the manual refuses, it refuses, and
+      says why.
+    inputs:
+      batch:
+        type: string
+        required: true
+        description: The request's `next_batch`, `<issue>-b<n>`.
+      specs:
+        type: string
+        required: true
+        description: The batch's specs, the JSON list as Launch writes it.
+      workspace_id:
+        type: string
+        required: false
+        description: Another workspace than the manual's default, when the Workspace section says so.
+      resources:
+        type: string
+        required: false
+        description: 'JSON object, one node of that workspace''s flavor: {"replica": 1, "gpu": "8", ...}.'
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    run: |
+      tool=$RUNNER_TEMP/shepherd-tool
+      specs=$(mktemp) && printf '%s' "$INPUT_SPECS" > "$specs"
+      python3 -I "$tool/batch_workload.py" --config "$tool/RESOURCES.md" --stack "$tool/stack.json" \
+        --main-sha "$(jq -r .main_sha "$tool/inbox.json")" --commit "$(jq -r .commit "$tool/inbox.json")" \
+        --repository "$GITHUB_REPOSITORY" --batch "$INPUT_BATCH" --specs "$specs" \
+        ${INPUT_WORKSPACE_ID:+--workspace-id "$INPUT_WORKSPACE_ID"} ${INPUT_RESOURCES:+--resources "$INPUT_RESOURCES"}
+
 tools:
   # Each MCP server is a command on the agent's PATH: a batch's output goes from `safe workload_pod_logs` to a
   # file, never through the model.
@@ -136,6 +196,8 @@ tools:
   bash: [":*"]
   edit:
   github:
+    # `gh`, authenticated outside the sandbox, in place of a GitHub MCP server: gh-aw's own recommendation.
+    mode: gh-proxy
     toolsets: [repos, issues, pull_requests, actions]
 
 safe-outputs:
@@ -230,14 +292,14 @@ safe-outputs:
           # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
           run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
         - id: app
-          uses: actions/create-github-app-token@v2
+          uses: actions/create-github-app-token@v3
           with:
-            app-id: ${{ vars.SHEPHERD_APP_ID }}
+            client-id: ${{ vars.SHEPHERD_APP_ID }}
             private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
             owner: ${{ github.repository_owner }}
             repositories: ${{ github.event.repository.name }}
             permission-contents: read
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@v7
           with:
             persist-credentials: false
         - name: Record the answers
@@ -278,16 +340,16 @@ jobs:
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       # Comments on issues and labels pull requests as the shepherd's App.
       - id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.SHEPHERD_APP_ID }}
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Read the members
@@ -384,14 +446,14 @@ jobs:
         # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.SHEPHERD_APP_ID }}
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Rewrite the progress comments and status labels
@@ -402,7 +464,7 @@ jobs:
         # The records live on one runner's disk: this copy restores them by hand. Public, as every artifact of
         # this repository's runs is, and as the issue and its progress comment already are.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
@@ -468,9 +530,10 @@ issue and labeling it `shepherd` again.
 
 The pass calls the five sections below (`harness/automations/shepherd/INTERFACE.md` has the inbox,
 the answer and what the script decides). You never optimize here: a batch does, one campaign per card,
-where an agent follows `harness/skills/forge-loop-campaign/SKILL.md` between a script that prepares
-the task and a script that checks the result (`harness/automations/shepherd/scripts/campaign-runner/`). Your
-part is the request's meaning and the batch's machine.
+where a script runs the campaign of `harness/skills/forge-loop-campaign/SKILL.md` end to end (prepare,
+the loop, finalize, the stress gate, publish, distill, the checks) and an agent only reviews the knowledge
+patch, commits and reports (`harness/automations/shepherd/scripts/campaign-runner/`). Your part is the
+request's meaning and the batch's machine.
 
 Run the scripts at the repository root, with `python3 -I`: `S=harness/automations/shepherd/scripts`.
 `safe --help` lists SaFE's tools and `safe <tool> --help` a tool's arguments. Send what a tool prints to a
@@ -537,15 +600,17 @@ reached `max_running_batches`.
    `backend` is the schema's language unless the text says otherwise, `loop_hours` the request's or the
    default. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
    script refuses is a workload you created for nothing.
-5. Create the batch's workload as `harness/automations/shepherd/RESOURCES.md` says, value by value: the
-   workspace, the image, the resources, the time limit, the entry point and the environment. The batch is
-   the request's `next_batch`, the workflow's commit is the inbox's `commit`, the repository
-   ${{ github.repository }}. First `safe workload_list`: a workload already named `shp-<next_batch>` is a
-   pass's that was lost. Take it as the batch when `safe workload_get` shows it carries these specs,
-   otherwise delete it. Then one `safe workload_create`, and `safe workload_get` on the ID it answered
-   with to see SaFE holds it.
-6. Answer `batch`: `{"workload": "<the ID>", "timeout_minutes": <TIMEOUT_MINUTES>, "campaigns": <the
-   specs>}`, the specs as the workload carries them.
+5. Choose the workspace as `harness/automations/shepherd/RESOURCES.md` § Workspace says: the default
+   unless it cannot take the batch now and another can. Then call the tool `batch_workload` with `batch`
+   = the request's `next_batch` and `specs` = the file's content; `workspace_id` and `resources` only for
+   another workspace than the default. It computes the workload from the manual and the inbox, and refuses
+   what the manual refuses: fix the specs, never the values. First `safe workload_list`: a workload already
+   named `shp-<next_batch>` is a pass's that was lost. Take it as the batch when `safe workload_get` shows
+   it carries these specs, otherwise delete it. Then one `safe workload_create` with the tool's
+   `workload_create`, every argument as computed, and `safe workload_get` on the ID it answered with to
+   see SaFE holds it.
+6. Answer `batch`: `{"workload": "<the ID>", "timeout_minutes": <the tool's timeout_minutes>, "campaigns":
+   <the specs>}`, the specs as the workload carries them.
 7. SaFE refused the workload: no `batch`; give SaFE's reason in `message`, and `status: needs-owner`
    when the next pass would be refused alike.
 8. Nothing to launch and nothing running: `status: idle` for a standing request (it wakes when
@@ -609,8 +674,9 @@ agent's claim, checked against the other fields):
      goal was missed, end it with `(below the requested <goal>)`.
   4. Outcome `delivered`, or `delivered-below-goal` when it passes AKLR's bar and misses the
      requester's goal. `summary`: the lowest and highest measured speedup.
-- `stage: loop` (the loop ran and nothing was committed): outcome `no-gain`, `summary` from the
-  result: the best measured, and why nothing was kept.
+- `stage: loop` (the loop ran and nothing was delivered): outcome `no-gain`, `summary` from the
+  result: the best measured (`loop.cases`), and why nothing came of it: no round kept (`loop.kept`), the
+  stress gate failed (`stress_gate_tail`), or finalize or publish failed (`steps`).
 - Any other stage is the script's to settle from what you report in `batches`: give it no outcome.
 
 A pull request that merged or closed (`why: pr-changed`): update `plan.items`; a closed, unmerged
