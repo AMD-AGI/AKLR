@@ -1068,7 +1068,7 @@ def dead_citations(paths: Iterable[Path]) -> list[Issue]:
     """An evidence line of another page cited by its number (`card.md` E12; `card.md` §2, its E12; E12 there) has
     to be a line that page has: renumbering a page's evidence leaves the citations of it pointing at nothing, or at
     another measurement. The page meant is the one the citation follows, else the last one named before it in its
-    paragraph; a citation that names no page of the book is not checked."""
+    paragraph; a citation that names no page of the book is not checked, nor one in fenced code or a comment."""
     pages = {path.resolve(): read_page(path) for path in paths}
     lines = {
         path: frozenset(re.findall(r"^- (E\d+) \[", page.text, re.MULTILINE)) for path, page in pages.items()
@@ -1082,12 +1082,13 @@ def dead_citations(paths: Iterable[Path]) -> list[Issue]:
 
     issues: dict[tuple[str, int], Issue] = {}  # one per citation, whichever forms of it match
     for page in pages.values():
+        prose = _prose(page.body)  # offsets stay those of the body
         for pattern in CITED_RES:
-            for match in pattern.finditer(page.body):
+            for match in pattern.finditer(prose):
                 if "page" in pattern.groupindex:
                     target = named(page, match.group("page"))
                 else:
-                    paragraph = page.body[max(page.body.rfind("\n\n", 0, match.start()), 0) : match.start()]
+                    paragraph = prose[max(prose.rfind("\n\n", 0, match.start()), 0) : match.start()]
                     found = (named(page, name) for name in reversed(re.findall(CITED_PAGE, paragraph)))
                     target = next((path for path in found if path), None)
                 missing = [

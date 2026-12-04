@@ -61,13 +61,14 @@ The tool prints, for the op and workloads of the task's schema:
 ## The book over a run
 
 **The first candidate is a kernel a case carries.** When part 2 lists whole kernels of the task's op
-(`cases/sources/<page>/`), run the nearest on its workloads before writing your own: as it is where its page says sizes
-come from the call, else changed as the page lists. A file marked the task's own kernel is run once, for the ruler.
-Continue in its language: a FlyDSL rewrite of a delivered Gluon kernel timed slower (`cases/fp8_moe_gluon_dim3072.md`).
+(`cases/sources/<page>/`), read its page's `## Counter-signals` (hazards too), then run the nearest before writing
+your own: as it is where the page says sizes come from the call, else changed as it lists. A file marked the task's
+own kernel is run once, for the ruler. Keep its language unless the task fixes another: a FlyDSL rewrite of a
+delivered Gluon kernel timed slower (`cases/fp8_moe_gluon_dim3072.md`).
 
 **While rounds still gain a lot:** read the cases `advise.py` lists (when a structure applies, why it is fast, what
-lost), port the other kernels they describe and aiter's own (part 3), time them side by side; each round opens the
-page's `## Counter-signals` again and its `KB:` line names what it takes from there (§ How to look things up).
+lost), port the other kernels they describe and aiter's own (part 3), time them side by side; each round rereads
+the page's `## Counter-signals` (its `KB:` line: § How to look things up).
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
@@ -89,8 +90,8 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 - Before opening a page, write down the diagnosis so far (the regime and the trace or counter that shows it), the
   plan, and the one question whose answer would change the plan. Then read one page and one section, not a folder,
   note what changed in the plan, and leave the round's lines as the loop asks: `KB: matched <page> §<n>` or
-  `KB: no-match <question>`; while rounds gain a lot, one reads `KB: matched <case page> § Counter-signals — next:
-  <size>, <what to try>`, read that round. The no-match lines are what this skill is missing.
+  `KB: no-match <question>`; while rounds gain a lot, write one as `KB: matched <case page> § Counter-signals — next:
+  <size>, <what to try>`, from the page read that round. The no-match lines are what this skill is missing.
 - Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by time alone.
 - Every case is listed in [cases/INDEX.md](cases/INDEX.md), the traps by op in [pitfalls/INDEX.md](pitfalls/INDEX.md).
 
@@ -137,13 +138,13 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 - **Structure before parameters.** Try fusion, pipelining and layout changes before knob tuning; tune last.
 - **Reuse the mechanism, re-derive the number.** Constants in the cited kernels (tile and preload tables,
   wait counts, adoption margins, cache thresholds) were tuned on specific shapes.
-- Numbers marked *(field)* are measured values: use them for direction and order of magnitude, not as
-  targets. *(field, E1)* points to the line under the page's `## Evidence` that gives the conditions.
+- Numbers marked *(field)* are measured values: use them for direction and order of magnitude, not as targets.
 - **Judge each size against the baseline**, never the mean over sizes.
 - **A wait on another workgroup has a way out.** A launch's workgroups need not all be resident (a stream limited
   to part of the CUs, another kernel holding CUs): bound the wait, and on timeout hand the share to the last to
   arrive (`attention/split_kv.md` §2).
 - **Scratch holds nothing until this call writes it.** `torch.empty` is undefined bytes: zero or stamp a workspace
-  in the call before any read; a counter kept across calls needs calls that never overlap (`gemm/small_m.md` §4).
+  in the call before any read; a counter kept across calls needs calls that never overlap and a launch tag: an
+  aborted launch leaves it non-zero (`gemm/wait_free_fold.md` § Cost and risk).
 - **A caller may capture the call into a CUDA graph.** Then launch code does not synchronize, read back to the host
   or time anything: choose the configuration from the shape, with a table raced offline (`gemm/autotune.md` §6).

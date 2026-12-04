@@ -59,6 +59,7 @@ repos:
         additional_dependencies: [pyyaml==6.0.3]
         files: ^harness/skills/kernel-optimization-book/
         pass_filenames: false
+        always_run: true  # a commit that only deletes pages passes no file to the hook
       - id: kernel-optimization-book-indexes
         name: check the generated indexes and sources of the kernel optimization book
         entry: env PYTHONPATH=harness/skills/kernel-optimization-book/maintenance python -m book_index --check
@@ -66,6 +67,7 @@ repos:
         additional_dependencies: [pyyaml==6.0.3]
         files: ^harness/skills/kernel-optimization-book/
         pass_filenames: false
+        always_run: true
       - id: validation-no-comments
         name: no comments or docstrings in aklr/core/validation and the tests scope lint
         entry: python3 scripts/lint/check_no_comments.py

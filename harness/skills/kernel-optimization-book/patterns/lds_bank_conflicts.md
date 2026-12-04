@@ -28,8 +28,9 @@ sources:
    distance does: check the `ds_*` rows and `SQ_LDS_BANK_CONFLICT` before changing the distance (`gemm/datapath.md`
    §3, §4).
 2. **Layout.** On gfx950 `b64`/`b128` reads see 64 banks, bank = `(byte_addr / 4) mod 64`, but `ds_read_b32` and all
-   LDS writes conflict as on 32 banks: a lane stride of `s` dwords is a `gcd(s, 32)`-way conflict, so a 128-byte row
-   stride and its multiples cost 32-way in a HIP microbenchmark (`gemm/datapath.md` §3; `../hardware/gfx950/memory_and_sync.md` §4.2;
+   LDS writes conflict as on 32 banks: on `b32` accesses a lane stride of `s` dwords is a `gcd(s, 32)`-way conflict,
+   so a 128-byte row stride and its multiples cost 32-way in a HIP microbenchmark; `ds_write_b64` serves 16 lanes a
+   pass, so there it is `gcd(s, 32)/2`-way (a 4-dword stride 2-way, 32 and 64 dwords alike) (`gemm/datapath.md` §3; `../hardware/gfx950/memory_and_sync.md` §4.2;
    `../flydsl/kernels/flydsl_authoring_method.md`). An XOR inside a vector scrambles its lanes.
 3. **Not LDS:** `lgkmcnt` also counts scalar loads; keep `s_load`s out of that window (`gemm/datapath.md` §4).
 4. **Co-resident wave mapping.** With 8 waves, waves w and w + 4 share a SIMD, so the `wave_id → (wave_m, wave_n)`

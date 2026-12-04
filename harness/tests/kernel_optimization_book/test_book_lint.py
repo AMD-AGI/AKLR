@@ -403,7 +403,8 @@ def test_a_cited_evidence_line_of_another_page_has_to_exist(tmp_path, monkeypatc
         "Kept (`../gemm/fold.md` §2, its E2 and E3).\n\n"  # both exist
         "Level at 256 (`../gemm/fold.md` E2, E7).\n\n"  # line 3 of the text: E7 does not
         "The card timed it (`../gemm/fold.md` § Cost and risk, E1–E3 there).\n\n"  # line 5: E1 does not, said once
-        "Its E8M0 scale; its E9 names no page; `other.md` E4 is no page of the book.\n"
+        "Its E8M0 scale; its E9 names no page; `other.md` E4 is no page of the book.\n\n"
+        "```\n# e.g. `../gemm/fold.md` E9\n```\n\n<!-- `../gemm/fold.md` E8 -->\n"  # an example, not a citation
     )
     pages = {"gemm/fold.md": card, "cases/a.md": _case().replace("## Result\n", "## Result\n\n" + cites)}
     _book(tmp_path, monkeypatch, pages)
