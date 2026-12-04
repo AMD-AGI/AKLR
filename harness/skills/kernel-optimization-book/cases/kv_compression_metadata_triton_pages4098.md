@@ -60,7 +60,7 @@ The kernels this page describes are written whole under `sources/kv_compression_
 - **Offsets are not widened.** `b * MAX_PAGES + cols // PAGE` and `b * width + cols` are formed from the program
   id and constexprs with no cast to 64 bits; rows × width is 6,294,528 at the largest stored size. A port to a
   larger table has to hold that product against 2³¹; the router kernel of
-  `cases/moe_router_sqrtsoftplus_shared_slot_triton` §2 widens its
+  [cases/moe_router_sqrtsoftplus_shared_slot_triton](moe_router_sqrtsoftplus_shared_slot_triton.md) §2 widens its
   row offsets.
 - **int64 inputs were not delivered.** The op allows int32 or int64 lengths, positions and slots; the stored
   sizes pass int32.

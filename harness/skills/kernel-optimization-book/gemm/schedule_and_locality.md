@@ -17,6 +17,8 @@ sources:
   - cases/a8w8_row_major_a_scale.md
   - cases/a8w8_shuffled_b_n6144_n2048.md
   - cases/a8w8_small_n_large_k.md
+  - cases/attn_residual_inplace_prefix_hidden7168.md
+  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/bf16_glm52_narrow_n.md
   - cases/bf16_hip_weight_stream_wide_n.md
   - cases/bf16_k4096_splitk_hgemm.md
@@ -26,14 +28,22 @@ sources:
   - cases/bf16_narrow_n_k7168_m_bands.md
   - cases/bf16_small_m_column_strip.md
   - cases/bmm_bf16_one_launch.md
+  - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md
+  - cases/fused_moe_situv2_a4w4_dim3584.md
+  - cases/fused_moe_top1_shuffled_16x16_dim4096.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
+  - cases/kda_chain_verify_hip.md
+  - cases/kda_chunked_flydsl.md
   - cases/mhc_fused_post_pre.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # Wave placement, XCD order, scheduling and epilogue in a GEMM

@@ -30,12 +30,15 @@ sources:
   - cases/bf16_ring_refill_barrier.md
   - cases/bmm_bf16_one_launch.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # The GEMM main loop

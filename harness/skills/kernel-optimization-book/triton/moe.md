@@ -7,29 +7,38 @@ regimes: ["tokens 1-16", "tokens 32-256", "tokens 1024-16384", sorted-tokens]
 gens: [gfx950]
 triton: 3.8.0
 sources:
+  - cases/dsa_indexer_prepare_gluon_dim6144.md
   - cases/fp8_moe_gluon_dim3072.md
+  - cases/fp8_moe_gluon_dim6144.md
+  - cases/fp8_moe_gluon_dim6144_experts160.md
+  - cases/fp8_moe_gluon_dim7168.md
   - cases/moe_router_experts_gluon_dim4096.md
+  - cases/mxfp4_latent_moe_gluon_dim7168.md
   - cases/mxfp4_moe_gluon_dim3072.md
+  - cases/mxfp4_moe_gluon_dim4096.md
   - cases/mxfp4_moe_gluon_dim6144.md
 ---
 
 # Whole MoE layers in Gluon (gfx950)
 
-How Gluon kernels compute a rank's router-and-expert portion of a SGLang MoE layer call in a few launches, and which design to copy at which
-token count: the Triton side of [../moe/INDEX.md](../moe/INDEX.md), whose measured MoE-kernel numbers are from FlyDSL unless it explicitly names another language or a vendor-library comparison; the numbers here
-are these Gluon kernels' on MI355X. Two timers recur. *The ruler's timer* is the per-call time of the ruler ([tuning.md](tuning.md) §1), the times of a call's kernels summed over flushed CUDA-graph replays, read here with Kineto, which holds every short kernel at that timer's floor (§2); *replay time* is the time of a bare graph replay. The page covers 65 kernels of the library (154 Triton and Gluon kernels for gfx950: [kernels/kernel_library.md](kernels/kernel_library.md) §1), called implementations here because each is a host function that launches a few Gluon kernels, and quotes each one's speedup, the ruler's stored value for one size against SGLang's path on aiter *(field, E1)*. Per implementation:
-[kernels/kernel_library.md](kernels/kernel_library.md) §7–§10. m is a call's token count, a route one (token, expert) pair. An implementation is named by its layer and its token count: DS256 and DS512 are DeepSeek on a rank of that intermediate dimension; MM256-FP8, MM64-FP8, MM256-FP4 and MM64-FP4 MiniMax on a rank that holds that many of its experts, with FP8 or MXFP4 weights; Q2-RE, Q2-R and Q2-E Qwen2's router+experts, router and experts. DS256/m2 is the DS256 implementation at m = 2; a range, as in DS256/m8–m16, names one implementation built for several token counts.
+How Gluon kernels compute a rank's router-and-expert portion of a SGLang MoE layer call in a few launches, and which
+design to copy at which token count: the Triton side of [../moe/INDEX.md](../moe/INDEX.md), whose MoE-kernel numbers
+are FlyDSL's unless it names another language. The numbers here are these Gluon kernels' on MI355X. *The ruler's
+timer* is the ruler's per-call time ([tuning.md](tuning.md) §1), which holds every short kernel at its floor
+([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)); *replay time* is a bare graph replay's.
+The page covers 65 implementations of the library, each a host function that launches a few Gluon kernels
+([kernels/kernel_library.md](kernels/kernel_library.md) §1, §7–§10), and quotes each one's speedup, the ruler's
+stored value for one size against SGLang's path on aiter *(field, E1)*. m is a call's token count, a route one
+(token, expert) pair. DS256 and DS512 are DeepSeek on a rank of that intermediate dimension; MM256-FP8, MM64-FP8,
+MM256-FP4 and MM64-FP4 MiniMax on a rank that holds that many of its experts, with FP8 or MXFP4 weights; Q2-RE, Q2-R
+and Q2-E Qwen2's router+experts, router and experts. DS256/m2 is DS256 at m = 2; DS256/m8–m16 is one implementation
+built for several token counts.
 
 ## Route here when
 
-- You write or tune a fused replacement for an SGLang MoE layer: DeepSeek-V2 with MXFP4 experts, MiniMax-M2 with FP8
-  or MXFP4 experts, or Qwen2-MoE's router and FP8 experts.
-- You decide a MoE call's launches per token count and where top-k, sort, activation, combine and shared expert go.
-- You write expert GEMMs as a grouped GEMM: per-route or per-expert jobs at few tokens (§4), sorted, padded expert segments at many (§6, §7, §9), low-precision weights and scales (§7, §8).
-- You port a `../moe/` mechanism to Gluon, or need the Gluon form of atomic tickets, a device-side job list or a
-  recomputed top-k (preshuffled MXFP4 weights and shuffled E8M0 scales: [gluon/mfma.md](gluon/mfma.md) §7,
-  [gluon/memory.md](gluon/memory.md) §13).
-- A constant change in one of these kernels fails to compile or crashes, or a knob you expected to matter does nothing.
+- You write a fused Gluon replacement for an SGLang MoE layer, decide its launches per token count (§2), write its
+  expert GEMMs as a grouped GEMM (§4, §6, §7, §9), or port a `../moe/` mechanism (tickets, job lists, recomputed top-k).
+- A constant change in one of these kernels fails to compile or crashes, or a knob does nothing (§12).
 
 ## 1. The layers and what they replace
 
@@ -45,126 +54,131 @@ are these Gluon kernels' on MI355X. Two timers recur. *The ruler's timer* is the
 | | | the router alone (Q2-R) | 8, 16, 64, 128, 256, 2232, 4096 | 7 | 2 |
 | | | the FP8 experts alone (Q2-E) | 8, 64, 128 | 3 | 3, 5 |
 
-- **Terms.** A route's *slot* is its place 0 … k−1 in its token's top-k, the reference's order (the kernels' `rank`;
-  DeepSeek's shared expert is slot 8, Qwen2's slot 10); an expert's global *id* indexes the router; its local `w1` index (W13 below)
-  is `id - expert_offset` on an expert-parallel rank, otherwise `id`; a route's place in the sorted buffer is its *row*; a *rank* is an expert-parallel rank.
-- **Shapes and weights.** DeepSeek (model dim 6144): 256 routed experts, top-8 by sigmoid(bf16 logit) + correction bias,
-  each route weighed by its unbiased sigmoid, renormalized over the 8, times `routed_scaling_factor` 2.5 (the bias only
-  selects); the shared expert, id 256, is a ninth route at weight 1; MXFP4 weights, fp32 activations in the reference
-  (quantizing them to MXFP4 moves `out` by rel L2 0.21 *(field, E4)*). MiniMax (3072): 256 experts, fp32 router weight,
-  top-8 by sigmoid + bias, weighed by the unbiased sigmoids renormalized to sum 1 (no factor, no shared expert). Qwen2
-  (4096): 512 experts, top-10 by bf16 logit, the lower id first on a tie, weighed by the softmax of the 10 chosen
-  logits; the shared expert, id 512, by sigmoid(hidden · `shared_gate_weight`); fp8 weights, 128 × 128 block scales.
-- **The 64-expert ranks** (MM64-FP8, MM64-FP4) are an expert-parallel rank holding 64 of MiniMax's 256 experts; `out` is the rank's
-  share: top-k over all 256, weights normalized over
-  all 8 routes, the routes outside `expert_offset` … `expert_offset` + 63 adding nothing (a token keeps about 2;
-  estimated, uniform routing). MM64-FP4/m1–m2 compacts a token's local routes with a scan, MM64-FP8/m32–m64 flags them beside each weight for
-  a masked load in its combine, MM64-FP4/m8–m16 runs one program per local expert. `expert_offset` is 192 in every
-  timed workload, but every accuracy input set except one runs 0: a kernel must be right for every offset its caller
-  can pass, so take it from the call's arguments ([authoring.md](authoring.md) §5).
-- **Qwen2 splits the layer over three ops**: the router and experts in one, the router alone, and the experts
-  alone; at 8 tokens a call is the router's 2 launches plus the experts' 3.
-- **What they beat.** Each baseline reconstructs SGLang's aiter path; MiniMax's explicitly does not replay SGLang's process-wide small-batch sort patch. DeepSeek and MiniMax: a
-  router GEMM (MiniMax's on fp32 activations), a top-k kernel, the shared-expert append (DeepSeek) and aiter's
-  `fused_moe`, which sorts and runs its two stages. Qwen2: when `router_weight.shape == (512, 4096)` and the imported SGLang `smallm_router_supported(hidden_states)` accepts the call, its gfx950 small-M router appends
-  the gated shared expert itself; otherwise the gate, `fused_topk` and the append; then SGLang's gfx950 small-M MoE kernel
-  where it accepts the call, else `fused_moe`. Not covered, and left on SGLang's path: all-to-all
-  backends, EPLB, deterministic inference.
-- **One implementation per token count or a few neighbours.** The configuration is a Python function of m (a constexpr in 335 of 471
-  launches): each token count compiles its own binaries on its first call *(field, E11)* ([tuning.md](tuning.md) §14). Most
-  implementations keep branches for other token counts (§12); Qwen2's experts-only Q2-E/m8, Q2-E/m64 and Q2-E/m128 assert their one token count.
-- **All 65 are held to an output bound, not to bitwise equality**: runs may differ, accuracy is each output bound's job (the MoE `out` uses SQNR; Qwen2's router weights use a tolerance bound and its ids must match exactly) ([numerics.md](numerics.md) §1,
-  §8); the kernels let atomic order place routes and sum values in a fixed order (§6, §10).
+- **Terms.** A route's *slot* is its place 0 … k−1 in its token's top-k (the kernels' `rank`; DeepSeek's shared
+  expert is slot 8, Qwen2's slot 10); an expert's global *id* indexes the router, its local `w1` (W13) index is
+  `id - expert_offset`; a route's place in the sorted buffer is its *row*; a *rank* is an expert-parallel rank.
+- **Shapes and weights.** DeepSeek (model dim 6144): 256 routed experts, top-8 by sigmoid(bf16 logit) + correction
+  bias, each route weighed by its unbiased sigmoid, renormalized over the 8, times `routed_scaling_factor` 2.5 (the
+  bias only selects); the shared expert, id 256, is a ninth route at weight 1; MXFP4 weights, fp32 activations in the
+  reference (quantizing them to MXFP4 moves `out` by rel L2 0.21 *(field, E4)*). MiniMax (3072): 256 experts, fp32
+  router weight, top-8 by sigmoid + bias, weighed by the unbiased sigmoids renormalized to sum 1 (no factor, no shared
+  expert). Qwen2 (4096): 512 experts, top-10 by bf16 logit, the lower id first on a tie, weighed by the softmax of the
+  10 chosen logits; the shared expert, id 512, by sigmoid(hidden · `shared_gate_weight`); fp8 weights, 128 × 128
+  block scales.
+- **The 64-expert ranks** (MM64-FP8, MM64-FP4) hold 64 of MiniMax's 256 experts; `out` is the rank's share: top-k
+  over all 256, weights normalized over all 8 routes, the routes outside `expert_offset` … `expert_offset` + 63 adding
+  nothing. `expert_offset` is 192 in every timed workload but 0 in most accuracy inputs: take it from the call's
+  arguments ([authoring.md](authoring.md) §5).
+- **What they beat.** Each baseline reconstructs SGLang's aiter path (MiniMax's does not replay SGLang's
+  process-wide small-batch sort patch): a router GEMM, a top-k kernel, the
+  shared-expert append and aiter's `fused_moe`; for Qwen2 SGLang's gfx950 small-M router and MoE kernels where they
+  accept the call. Not covered: all-to-all backends, EPLB, deterministic inference.
+- **One implementation per token count or a few neighbours.** The configuration is a Python function of m (a
+  constexpr in 335 of 471 launches): each token count compiles its own binaries on its first call *(field, E11)*
+  ([tuning.md](tuning.md) §14). Q2-E/m8, Q2-E/m64 and Q2-E/m128 assert their one token count; the others keep
+  branches for other counts (§12).
+- **All 65 are held to an output bound, not to bitwise equality** (the MoE `out` uses SQNR; Qwen2's router weights a
+  tolerance bound, its ids must match exactly; [numerics.md](numerics.md) §1, §8); atomics place routes, sums run in
+  a fixed order (§6, §10).
 
 ## 2. Pick the decomposition by token count
 
-Gluon has no grid-barrier primitive (`gl.barrier()` synchronizes one CTA, S24), and no kernel of the library uses cooperative launch (`launch_cooperative_grid`, S23; none of its 154 kernels, nor of the 280 after its growth). Ending a launch is not an unconditional dependency rule: on toy Gluon kernels (256 experts, H=6144, m=1,2,16; one GPU run, 9 rotated rounds per size), two launches for logits before top-k took 0.26–0.51× the replay time of a last-arriving program doing top-k, and 0.15–0.48× a cooperative counter-barrier launch. For counts before rows, a last arriver scanning 256 counts beat two launches at m=1,2: two launches took 1.16× its replay time and 1.48–1.50× on the ruler's timer, with all 1000 calls bitwise equal per size. At m=16 the two timers disagreed (two launches: 0.89× replay, 1.28× the ruler's timer). Intermediate rows before down and routes before combine were not measured *(field, E12)*. Under the cooperative flag, a bounded counter barrier completed over 256/512/1024 one-wave workgroups (all 1000 eager and replayed calls per size; one run), and over 256 workgroups of 1024 threads (0.20–0.22 ms; N=2); 4096 of those large workgroups were refused. No plain-launch comparison established that the flag caused co-residency, nor was preservation of the cooperative graph-node attribute checked; the tested barrier took 2.1–6.8× two-launch replay time *(field, E4, E12)*. The decompositions below are observations of the measured implementations:
+Gluon has no grid barrier (`gl.barrier()` synchronizes one CTA, S24) and no kernel of the library uses cooperative
+launch (S23). Ending a launch need not be the cost: on toy kernels (256 experts, H 6144) two launches for logits
+before top-k took 0.26–0.51× the replay time of a last-arriving program doing top-k, while for counts before rows a
+last arriver scanning 256 counts beat two launches at m = 1, 2 (two launches 1.16× its replay time; at m = 16 the two timers disagreed); one run. A
+cooperative
+counter barrier took 2.1–6.8× the two-launch replay time *(field, E12)*. The decompositions below are what the
+measured implementations do:
 
 | Tokens | One program does | Launch sequence of one implementation *(field, E11)* | Speedups over the baseline, DeepSeek and MiniMax |
 |---|---|---|---|
-| ≤ 16 | one route × one column tile (× one K split), no sort; at 8–16 tokens MM64-FP4/m8–m16 and MM64-FP8/m1–m16 (64-expert ranks) and DS512/m16 (DeepSeek, 16) run one local expert × one column tile over all its tokens instead (§4.1) | DS256/m2, 2 tokens: router and quantization (304 programs: a full-K router program per expert, the rest MXFP4 quantization) → selection and gate-up (2306: M = 2 selection + 2304 gate-up programs; the routed-route ones recompute their expert, §4.1) → activation and requantization (72) → down (768: down and weighted combine) | 1.097–4.115 over 30 sizes *(field, E1)* |
-| 32–256 | one expert job × one column tile: 16–128-row bodies in the DeepSeek/MiniMax and Qwen2 experts-only implementations; Q2-RE/m32 at 32 tokens uses 4-row routed jobs and 16-row shared-expert jobs | DS256/m256, 256 tokens: router projection → selection (top-8, relaxed atomic tickets, hidden quantization) → gate-up over expert tiles (each program derives its job, §4.2) → down over expert tiles → reduce (fixed-order combine) | 1.030–1.275 over 20 sizes *(field, E1)* |
-| ≥ 1024 | one tile of a sorted, padded expert segment (all 32 sizes sort before the gate-up; no unsorted design was measured *(field, E11)*) × one column tile: nominally 64 or 128 rows (MiniMax; MM256-FP8/m1024–m16384 can execute a 32- or 64-row tail body at run time), or a height of 16–256 rows picked per tile at run time (DeepSeek, §7) | MM256-FP4/m16384, 16384 tokens: router projection (also zeroes counters, fills sentinels) → selection (top-8 + tickets) → scatter (rows + hidden quantization) → gate-up → down → combine | 1.152–1.785 over 32 sizes *(field, E1)* |
+| ≤ 16 | one route × one column tile (× one K split), no sort; at 8–16 tokens some run one local expert × one column tile over all its tokens (§4.1) | DS256/m2: router and quantization → selection and gate-up (the routed programs recompute their expert, §4.1) → activation and requantization → down and weighted combine | 1.097–4.115 over 30 sizes *(field, E1)* |
+| 32–256 | one expert job × one column tile, 16–128-row bodies | DS256/m256: router → selection (top-8, atomic tickets) → gate-up (jobs derived, §4.2) → down → fixed-order reduce | 1.030–1.275 over 20 sizes *(field, E1)* |
+| ≥ 1024 | one tile of a sorted, padded expert segment × one column tile: 64 or 128 rows (MiniMax), or 16–256 rows picked per tile at run time (DeepSeek, §7); all 32 sizes sort before the gate-up *(field, E11)* | MM256-FP4/m16384: router → selection (top-8 + tickets) → scatter (rows + hidden quantization) → gate-up → down → combine | 1.152–1.785 over 32 sizes *(field, E1)* |
 
-In routes per expert, r = m·k/E: a source census computed r for 89 MoE sizes from their token count, top-k and routed-expert count and traced their gate-up launches and grids, without classifying the job forms, so it sets no r boundary between per-route, grouped and sorted designs, nor one for other E or k *(field, E15)*.
+These token counts set no boundary in routes per expert r = m·k/E, neither between the designs nor for another E or
+top-k: a census of 89 sizes did
+not classify the job forms *(field, E15)*.
 
-The token count for a given r is N = r·E/k; this converts the coordinate, not a measured threshold, to another E, top-k or routing distribution, and how many experts a call touches depends on the routing distribution (below).
-
-- **≤ 16 tokens: candidate fusions, not a guaranteed combined speedup.** In a toy top-4-of-32 MoE (H 256, I 128) at m = 2 and 16 each fusion alone, against the pipeline with none, saved 3.30–4.64 µs on the ruler's timer (top-k 3.30–4.19, SwiGLU 4.04–4.64, combine 4.19–4.43); all three took 0.667–0.751× the replay time of none and 0.426–0.462× on the ruler's timer (4 runs); what the top-k and the combine saved in the same runs as the last of the three, the other two in both arms, is in §4 and §9; the single fusions' replay times were not recorded, requantization was not in the toy and full-K ownership was not varied. Synthetic fp8 VALU shapes (256 experts, top-8; H6144 with intermediate dimension 256, H3072 with 512; m = 1, 2, 8, 16; one run, 16 rotated rounds per size) put SwiGLU and 1×128 requantization in a full-K gate-up epilogue (§8): against a full-K gate-up with a separate activation launch it saved 1.76–2.76 µs replayed and 3.05–3.73 µs on the ruler's timer, but it lost to the unfused K-split design, and all three fusions took 1.08–2.30× that design's replay time. At H6144/m16 one fp8 code flipped at a rounding boundary (relative L2 1.122e-5 against the reference, above 1e-5); it passed only against a reference using its own activation. A/A controls of the K-split design showed replay bias at some sizes, the full-K comparison had none, and MXFP4 MFMA kernels were not timed this way *(field, E4, E13)*. Gate-up recomputation (§4.1) and down+combine (§9) need their own comparisons. Narrow column bands give one token about a thousand one-wave programs (DS256/m1: 1153).
-- **32–256 tokens: group routes per expert.** Take a relaxed atomic ticket per route in the selection launch and either open a job every 16 (or BM, the tile height) tickets there, or let each GEMM program derive its job from the counts (§6, §4.2; neither form timed); sum the routes in a separate fixed-order launch *(field, E4)*. Uniform top-8-of-256 routing touches about 40 % of the experts at 16 tokens, 64 % at 32, 87 % at 64, 98 % from 128 (estimated for uniform routing: 1 − (31/32)^m). With routing simulated from the workload's router distribution, MM256-FP4/m64's 64-token call touched 77.2% of the experts on average (74.6% at the least), not 86.9%, and read those 495 MB at 4.87–5.00 TB/s, the baseline at 3.88–3.90 *(field, E19)*.
-- **≥ 1024 tokens: a sorted grouped GEMM.** Counting sort into tile-padded segments (DeepSeek: variable-height tails, tallest first), a down GEMM that reuses one operand across tiles, a fixed-order combine (§6, §7, §9, §10); none timed against another design.
-- **What a launch costs.** The ruler's timer read each kernel at about 4 µs or more under Kineto, a bare graph replay about 1.8 µs per extra kernel *(field, E11)* (the floor of the ruler's timer: [../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md), [authoring.md](authoring.md) §7). The FlyDSL trade: `../moe/few_tokens.md` §1–2.
-- **Price the size before you design.** At 2 tokens DS256/m2 touches about 17 experts, 42 MB of weights and scales, a 6–7 µs read (estimated from the layouts and the 1 GiB stream rates, 6.0 TB/s plain and 6.8 TB/s with the `nt` bit a load's `.cg` sets), yet the call took 19.06–19.61 µs in 4 kernel launches, 4.76–4.90 µs per launch on average (4 runs of 2 measurements each; whole-call time on the ruler's timer) *(field, E11)* against the separately measured 4.03–4.07 µs launch floor (3 runs) *(field, E10)*: the per-launch reading fits a launch or latency cost but does not isolate it; fusion is a candidate to measure on the whole call, not a guaranteed speedup. At 256 tokens DS512/m256 reads all experts' weights, about 1.29 GB, in 225.5–236.8 µs, MM64-FP4/m128–m256 its 64 experts', about 481 MB, in 103.6–105.4 µs (4 runs) *(field, E11)*: about 80–95% and 67–77% of the cited 6.0–6.8 TB/s stream rate (estimated), little left over a stream the baseline pays too. At thousands of tokens price each stage: MM256-FP4/m8192 takes 505.7–518.6 µs at 8192 tokens (4 runs) *(field, E11)*. An earlier batch of runs read 225.8, 102.9 and 515.6 µs for DS512/m256, MM64-FP4/m128–m256 and MM256-FP4/m8192 *(field, E11)*. At the rates of [tuning.md](tuning.md) §13 MM256-FP4/m8192's expert GEMMs (0.62 TFLOP) need about 66 µs, its fp32 router (12.9 GFLOP) 82 µs on fp32 MFMAs or 16 µs as three bf16 MFMAs (§5.1), its 642 MB of weights and scales 94–107 µs, and the 403 MB of bf16 route rows its down writes and its combine reads 118–134 µs (all estimated): the fp32 router and that round trip each exceed the expert GEMMs' MFMA floor.
+- **≤ 16 tokens: fusions are candidates, measure the whole call.** In a toy top-4-of-32 MoE each fusion alone (top-k
+  recomputed in the consumers, SwiGLU in the gate-up epilogue, down+combine) saved 3.30–4.64 µs on the ruler's timer,
+  all three together took 0.667–0.751× the replay time of none *(field, E4)*. On synthetic fp8 VALU shapes (256
+  experts, top-8, m = 1–16) SwiGLU and 1×128 requantization in a full-K gate-up epilogue saved 1.76–2.76 µs replayed
+  against a separate activation launch but lost to the unfused K-split design, and all three fusions took 1.08–2.30×
+  that design's replay time (one run; MXFP4 MFMA kernels not timed this way) *(field, E13)*.
+- **32–256 tokens: group routes per expert.** Take a relaxed atomic ticket per route in the selection launch and
+  either open a job every 16 (or BM) tickets there or let each GEMM program derive its job from the counts (§6,
+  §4.2); sum the routes in a separate fixed-order launch *(field, E4)*. Uniform top-8-of-256 routing touches about
+  64 % of the experts at 32 tokens and 98 % from 128 (estimated, 1 − (31/32)^m).
+- **≥ 1024 tokens: a sorted grouped GEMM.** Counting sort into tile-padded segments (DeepSeek: variable-height tails,
+  tallest first), a down GEMM that reuses one operand across tiles, a fixed-order combine (§6, §7, §9, §10).
+- **Price the size before you design.** A launch costs about 4 µs on the ruler's timer, about 1.8 µs per extra
+  kernel replayed *(field, E11)* ([authoring.md](authoring.md) §7; FlyDSL: `../moe/few_tokens.md` §1–2). DS256/m2 at
+  2 tokens reads about 42 MB, a 6–7 µs stream (estimated), yet takes 19.06–19.61 µs in 4 launches *(field, E11)*
+  against a 4.03–4.07 µs launch floor *(field, E10)*, which fits a launch or latency cost but does not isolate it. At 256 tokens DS512/m256 reads about 1.29 GB in 225.5–236.8 µs, about 80–95 % of the
+  stream rate (estimated), little left over a stream the baseline pays too *(field, E11)*. At thousands of tokens
+  price each stage: at MM256-FP4/m8192 the fp32 router (82 µs on fp32 MFMAs, 16 µs as three bf16 MFMAs, §5.1) and the
+  403 MB bf16 route-row round trip (118–134 µs) each exceed the expert GEMMs' 66 µs MFMA floor (all estimated at the
+  rates of [tuning.md](tuning.md) §13).
 
 ## 3. Put independent work in one grid
 
-When two phases read only call inputs, they can share a program-id-role grid; the scalar role test is uniform.
-A toy router GEMV (64 programs, 2 rows, K2048) beside a 4-program elementwise phase gave equal outputs in 4 runs; one grid took 0.495–0.506× the time of two launches on the ruler's timer in all four, but 0.755–0.835× the replay time in three and 1.154× (9.360 against 8.110 µs) in the fourth: a gain on the ruler's timer but not in every replay run *(field, E10)*. No DeepSeek or MiniMax kernel is named as a quantizer alone
-*(field, E11)*. In DS256/m1 (1 token) 192 one-wave programs each compute a 16 × 16 router tile over one K split of 512
-(16 expert tiles × 12 splits) beside 24 programs that quantize the token to MXFP4
-([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §2).
-
-- Other role splits: programs `< M` select and publish the routes while the rest run the gate-up (DS256/m2); one CTA
-  sorts in LDS while the others quantize (Q2-E/m128; Q2-E/m64 splits its roles by program id too); the router programs of
-  an early launch also zero the counters and fill the sentinels a later launch reads (MM256-FP4/m16384: each router program
-  initializes a 256-entry stripe after its tile; DS256/m256: router program 0).
-- One binary serves every role, so a cheap role shares that binary's resource allocation: in a tested mixed-role kernel the binary used 256 VGPRs where the streaming role alone used 16, yet its streaming role took 0.966–0.974× the standalone stream's time (the heavy role not executed) *(field, E3, E10)*; HIP streams held to 2 waves per SIMD by 256 VGPRs were not slower at 32–64 B per thread reading and writing 512 MiB, but took 1.09× the time at 32 B over 128 MiB, 1.26× read-only at 32 B and 1.46× at 16 B per thread (latency- or compute-bound cheap roles not measured) *(field, E26)*.
+When two phases read only call inputs, they can share a program-id-role grid; the scalar role test is uniform. A toy
+router GEMV beside an elementwise phase in one grid took 0.495–0.506× the time of two launches on the ruler's timer,
+but not in every replay run (1.154× in one) *(field, E10)*. DS256/m1 runs its router tiles beside 24 programs that
+quantize the token to MXFP4 ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §2); others select
+beside the gate-up (DS256/m2), sort in one CTA beside quantizing ones (Q2-E/m128), or zero counters and fill
+sentinels in the router launch (MM256-FP4/m16384).
+- One binary serves every role, so a cheap role gets the heavy role's register allocation: a streaming role compiled
+  at 256 VGPRs instead of 16 still took 0.966–0.974× the standalone stream's time, the heavy role not executed
+  (latency- or compute-bound cheap roles not measured) *(field, E3, E10)*.
 - DeepSeek quantizes the token twice, once per exponent rule (routed, shared): [numerics.md](numerics.md) §3.
 
 ## 4. Drop a launch by recomputing its result
 
-Recomputing a small decision is a candidate, not an unconditional rule. In the toy MoE of §2 (32 experts, top-4), with SwiGLU in the gate-up epilogue and down+combine fused in both arms, it saved 2.89–3.40 µs at m=2 and 3.22–3.87 µs at m=16 on the ruler's timer, and 1.24–1.80 µs replayed at m=2 (4 runs; alone, against no fusion: §2). In the synthetic fp8 VALU shapes (256 experts, top-8; H6144 with intermediate dimension 256, H3072 with 512; m = 1, 2, 8, 16; one run, 16 rotated rounds per size), recomputation in every gate-up, down and combine consumer was slower on both timers. Recomputing only in the gate-up, which publishes ids and weights in that launch, helped at H6144 m = 1 and 8 (replay savings 2.87 and 2.45 µs, the ruler's timer 2.06 and 2.44 µs; the A/A confidence intervals of both include zero); the apparent replay savings at m = 2 matched the bias of A/A controls in both shapes, H3072/m1 also had replay bias, m = 16 was slower in both shapes, and at H3072/m8 the two timers disagreed in sign. These are paired confidence intervals within one run, not 16 independent experiments; deriving GEMM jobs from counts (§4.2) was not timed *(field, E10, E13)*.
+Recomputing a small decision is a candidate, not a rule: in the toy MoE of §2, with the other two fusions in both arms,
+recomputing top-k saved 2.89–3.87 µs on the ruler's timer *(field, E10)*; on the synthetic fp8 shapes recomputing in every consumer was slower on both
+timers, and only in the gate-up it helped at two sizes within A/A noise *(field, E13)*.
 
 ### 4.1 Top-k in every gate-up program (≤ 16 tokens)
 
-At 1 token DS256/m1 runs 1153 programs in its selection and gate-up launch: program 0 publishes `Ids`/`Weights` for the down launch, the
-1024 routed-route programs (8 routes × 4 K splits × 32 column tiles) each recompute their route's expert, the 128
-shared-expert ones take id 256. A recomputing program sums the router's 12 fp32 split partials in split order,
-rounds once to bf16 (the reference's rounding point, §5), adds the bias to the sigmoid and runs slot + 1 elections
-([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §3).
+At 1 token DS256/m1 runs 1153 programs in its selection and gate-up launch: program 0 publishes `Ids`/`Weights` for
+the down launch, the 1024 routed-route programs (8 routes × 4 K splits × 32 column tiles) each recompute their
+route's expert, the 128 shared-expert ones take id 256. A recomputing program sums the router's 12 fp32 split
+partials in split order, rounds once to bf16 (the reference's rounding point, §5), adds the bias to the sigmoid and
+runs slot + 1 elections ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §3; the ballot
+election `_elect_rank` is §5.3, a written-out one [gluon/wave_ops.md](gluon/wave_ops.md) §6.2).
 
-`_elect_rank`, which that entry calls and does not show, is the ballot election of §5.3. Such an election written
-out is in [gluon/wave_ops.md](gluon/wave_ops.md) §6.2: the Qwen2-MoE router's winner pick (a compare ballot,
-`s_ff1_i32_b64`, `v_readlane_b32`), not this kernel's helper, whose second ballot, the fallback for an empty first
-one, that section names.
-
-- **Cost and order.** A program pays slot + 1 rounds. At 1 token DS256/m1 maps job j to slot `7 - j`, so the costliest
-  selections start first (`route = gl.where(job < 8, 7 - job, 8)`); DS256/m2 at 2 tokens and MM256-FP4/m4–m16 at 4–16
-  run slot 0 first, equal-slot routes adjacent. No source says why; no measurement compares them.
-- **Where.** The DeepSeek and MiniMax implementations at 1–16 tokens, and the Qwen2 router+experts ones at 1–4 tokens, whose W13
-  programs replay the top-k pops on the 512 router keys. Variants at 8–16 tokens: the MiniMax MXFP4 64-expert
-  rank runs one program per local expert that keeps the tokens for which fewer than 8 experts beat it, the FP8
-  one adds a selection launch and runs one gate-up program per local expert; DS512/m16 at 16 builds
-  per-expert token bitmasks with `buffer_atomic_or` in a selection launch.
-- **Measured.** All 15 DeepSeek and MiniMax sizes above 2.0 over the baseline, at 1–8 tokens, belong to implementations that recompute the routing inside the gate-up launch *(field, E1)*. None runs the same design with a separate selection launch; on a toy top-4/32 MoE with its other two fusions (§2) in both arms, dropping it saved 2.89–3.40 µs at 2 tokens and 3.22–3.87 at 16 on the ruler's timer, 1.24–1.80 replayed at 2 (4 runs; top-8 of 256 and deriving jobs from counts not tested) *(field, E10)*.
+- **Cost and order.** A program pays slot + 1 rounds; DS256/m1 maps job j to slot `7 - j` so the costliest start
+  first. No measurement compares orders.
+- **Where.** DeepSeek and MiniMax at 1–16 tokens, Qwen2 router+experts at 1–4. At 8–16 tokens MM64-FP4 runs one
+  program per local expert that keeps the tokens for which fewer than 8 experts beat it; MM64-FP8 and DS512/m16 add a
+  selection launch.
+- **Measured.** All 15 DeepSeek and MiniMax sizes above 2.0 over the baseline, at 1–8 tokens, recompute the routing
+  inside the gate-up launch *(field, E1)*; none runs the same design with a separate selection launch.
 
 ### 4.2 GEMM programs that derive their own job
 
-At 16–256 tokens five implementations skip the job-list launch: each gate-up program finds its tile from the per-expert counts.
-DS256/m256 (256 tokens) scans the counts ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §4);
-`PAD` (m rounded up to the tile height `TM`) is an expert's region (§6).
-
-Two prefix sums share one `gl.associative_scan` by bit packing, guarded by `gl.static_assert` on the ranges ahead of
-that entry's excerpt, and after it `v_readfirstlane_b32` in inline assembly makes the result wave-uniform. The
-descriptor holds live rows − 1 in bits 0–4,
-the tile `e · PAD/TM + chunk` in bits 5–16, its first activation row from bit 17; the column-0 program stores it for the
-down launch. The others: wave ballots and popcounts over per-expert token bitmasks (DS512/m16 at 16 tokens),
-a DPP prefix in inline assembly (DS256/m128), a scan and `gl.min` (MM64-FP4/m128–m256), a
-persistent W13 grid (MM64-FP8/m128–m256 at 256); MM256-FP8/m32–m64 reads its overflow tiles at 32 tokens, and every tile at 64, from a
-list its selection launch writes. These implementations measured 1.030–1.194 over the baseline *(field, E1)*, but no measurement compares
-deriving the job with a job list the selection launch writes, and ratios across sizes cannot stand in for that (§11). Lookup forms and the
+At 16–256 tokens five implementations skip the job-list launch: each gate-up program finds its tile from the
+per-expert counts. DS256/m256 scans the counts ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md)
+§4); `PAD` (m rounded up to the tile height `TM`) is an expert's region (§6). Two prefix sums share one
+`gl.associative_scan` by bit packing (ranges guarded by `gl.static_assert`), and `v_readfirstlane_b32` in inline
+assembly makes the result wave-uniform. Other forms: ballots and popcounts over token bitmasks (DS512/m16), a DPP
+prefix (DS256/m128). They measured 1.030–1.194 over
+the baseline *(field, E1)*; nothing compares deriving the job with a written job list. Lookup forms and the
 `readfirstlane` rule: [../moe/grouped_group_mapping.md](../moe/grouped_group_mapping.md) §5, §6.
 
 ### 4.3 The global prefix in every scatter program
 
-A route's row needs the exclusive prefix of every expert's padded count: each program of MM256-FP4/m16384's scatter launch reloads
-all count chunks, pads, scans and adds the earlier chunks' counts; program 0 stores `Total`
-([cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §1).
+A route's row needs the exclusive prefix of every expert's padded count: each program of MM256-FP4/m16384's scatter
+launch reloads all count chunks, pads, scans and adds the earlier chunks' counts; program 0 stores `Total`
+([cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §1). So an atomic-ticket sort costs two
+launches (selection, scatter), not three.
 
 Both `convert_layout`s are needed: `gl.associative_scan` on the `SliceLayout` that `gl.sum` returns fails to lower in
 Triton 3.8.0 ("error: TODO: unsupported scan layout") *(field, E9)*; scan a 1-D `BlockedLayout`
-([debugging.md](debugging.md) §4). An atomic-ticket sort thus costs two launches (selection, scatter), not three.
-The FlyDSL analog repeats the full M×9 route scan, expert histogram and padded-block prefix in every stage-1 workgroup; each live workgroup then ranks only its own expert’s items and retains its 16-row block: `../moe/few_tokens.md` §2.
+([debugging.md](debugging.md) §4). The FlyDSL analog: `../moe/few_tokens.md` §2.
 
 ## 5. Router GEMV and top-k
 
@@ -173,175 +187,144 @@ The FlyDSL analog repeats the full M×9 route scan, expert histogram and padded-
 | The reference's routing | What the kernels compute | Where |
 |---|---|---|
 | DeepSeek: logits in bf16 (what SGLang's gate returns on ROCm), sigmoid, plus an fp32 bias | bf16 MFMA tiles (16×16×32) write fp32 split-K partials; the consumer sums them in split order and rounds once to bf16 | DS256/m1 |
-| | at 2 tokens a full-K dot per expert with `gl.dot_fma`, both tokens sharing the weight load (read from the source); the router kernel compiles to 48 `v_dot2c_f32_bf16` and no MFMA *(field, E8)* | DS256/m2 |
+| | at 2 tokens a full-K dot per expert with `gl.dot_fma`, both tokens sharing the weight load; 48 `v_dot2c_f32_bf16`, no MFMA *(field, E8)* | DS256/m2 |
 | Qwen2: bf16 logits, top-10 by logit, the lower id on a tie | the same split-order sum and one bf16 rounding | Q2-R/m256 |
-| | router+experts: float64 products (f64 VALU and no f64 MFMA at 1–4 tokens, `v_mfma_f64_16x16x4_f64` at 32 *(field, E8)*), rounded once to bf16 with a midpoint fix against double rounding ([cases/moe_router_experts_gluon_dim4096](../cases/moe_router_experts_gluon_dim4096.md) §1; on 512 crafted near-midpoint logits f64 → f32 → bf16 erred on 260, Q2-RE/m1's helper on none *(field, E4)*) | Q2-RE/m1, Q2-RE/m32 |
-| MiniMax: fp32 router weight, fp32 logits | fp32 multiply and `gl.sum` at 1–16 tokens (read from the source; MM256-FP8/m1–m16's key-preparing router, 1–16 tokens, compiles to no MFMA); the fp32 weight split into three bf16 terms on bf16 MFMAs (the bf16 hidden makes each product exact; the split read from the sources: [cases/fp8_moe_gluon_dim3072](../cases/fp8_moe_gluon_dim3072.md) §2): the routers of the MM64-FP4 implementations at 2048–16384 tokens (MM64-FP4/m2048, MM64-FP4/m4096, MM64-FP4/m6144, MM64-FP4/m8192, MM64-FP4/m16384: 1.318–1.735 over the baseline) and of MM256-FP8/m1024–m16384 and MM64-FP8/m1024–m16384 run bf16 MFMAs and no fp32 MFMA; or fp32 MFMA: MM256-FP8/m32–m64's router (32–64 tokens) `v_mfma_f32_16x16x4_f32`, MM256-FP4/m16384's `v_mfma_f32_32x32x2_f32`, the MM256-FP4 routers at 1024–16384 tokens 16×16×4 (MM256-FP4/m1024, MM256-FP4/m2048–m4096) or 32×32×2 (MM256-FP4/m6144, MM256-FP4/m8192, MM256-FP4/m16384: 1.261–1.423 for the five) *(field, E1, E8)*; much else differs between these implementations: no ablation. On 13 of these router branches, each with a random and a cancellation input, the logits' error against fp64 was no larger than an fp32 computation's in L2 on 25 of the 26 inputs (MM256-FP4/m6144's cancellation input 1.00009×) and in max abs on 23 of 26; on two more inputs with a nonzero residual, MM64-FP4/m6144's and MM64-FP4/m8192's fp64 correction ran and both errors were 0 *(field, E20)*. | MM256-FP8/m1–m16, MM256-FP8/m256; MM256-FP8/m32–m64, MM256-FP4/m16384 |
+| | router+experts: float64 products, rounded once to bf16 with a midpoint fix against double rounding ([cases/moe_router_experts_gluon_dim4096](../cases/moe_router_experts_gluon_dim4096.md) §1; on 512 crafted near-midpoint logits f64 → f32 → bf16 erred on 260, the helper on none *(field, E4)*) | Q2-RE/m1, Q2-RE/m32 |
+| MiniMax: fp32 router weight, fp32 logits | fp32 multiply and `gl.sum` at 1–16 tokens; at many tokens either the fp32 weight split into three bf16 terms on bf16 MFMAs (exact products with the bf16 hidden; [cases/fp8_moe_gluon_dim3072](../cases/fp8_moe_gluon_dim3072.md) §2: MM64-FP4 at 2048–16384 tokens, MM256-FP8/m1024–m16384, MM64-FP8/m1024–m16384) or fp32 MFMA (MM256-FP8/m32–m64, the MM256-FP4 routers at 1024–16384 tokens) *(field, E1, E8)* | MM256-FP8/m1–m16, MM256-FP8/m256; MM256-FP8/m32–m64, MM256-FP4/m16384 |
 
-Check the reference's rounding points first ([numerics.md](numerics.md) §5), then compare each output against its
-bound. On the Qwen2 router, whose ids must match exactly, Q2-R/m256 at m = 256 (one input set): swapping only token 0's first two ids, every other
-id and `topk_weights` bitwise unchanged, failed the accuracy check on `topk_ids` (violation fraction 2/2560)
-while the unchanged implementation passed twice; in three earlier runs on the same input, sending ties to the higher id (174 of
-256 rows changed) or rounding the split partials to bf16 before the sum (66 rows) failed, and split-K 4 → 2 changed no
-id and passed *(field, E3, E18)*. Keep the ids and their order; this does not show that every change to logit rounding
-fails, and replacing a single id was not tested.
+Check the reference's rounding points first ([numerics.md](numerics.md) §5). Qwen2's ids must match exactly, in
+order: on one input set, swapping token 0's first two ids, sending ties to the higher id or rounding the split partials to bf16 before
+the sum each failed the accuracy check; split-K 4 → 2 passed *(field, E3, E18)*.
 
-Skipping a rounding step need not fail or help: DS512/m8 (DeepSeek-V2, 8 tokens) ranking the unrounded logits passed
-the accuracy check twice and changed no token's experts, with no resolved change in error; a gated-attention kernel at 32 rows
-keeping the attention in fp32 before the gate also passed twice, while its scales' relative L2 against a float64
-reference without that rounding rose from 0.003233 to 0.003269, a paired difference too small to resolve *(field, E18)*.
+Skipping a rounding step need not fail: DS512/m8 ranking the unrounded logits passed twice and changed no token's
+experts *(field, E18)*. But a wrong expert costs more than a skipped rounding: at DS256/m1, on four inputs with near
+or exact ties, replacing slot 7's expert moved `out` 6.21–112.2 times as far as removing the activation product's
+bf16 rounding *(field, E21)*.
 
-At DS256/m1 (1 token), on four saved inputs with near or exact ties, replacing only slot 7's expert in both gate-up and down moved `out` 6.21, 112.2, 6.13 and 9.47 times as far (L2) as removing only the bf16 rounding of the activation product; against the reference, the two total errors differed by 1.22, 3.03, 1.23 and 1.28× *(field, E21)*: on these inputs a wrong expert cost more than a skipped rounding.
-
-**Three bf16 terms are a candidate, not a preference rule at many tokens.** Eight fixed register-MFMA probes
-(grid 1536, 3072 iterations) give estimated fp32/router-to-MXFP4-expert matrix-core time ratios of 1.244–1.263,
-and three-bf16 ratios of 0.244–0.246, for K=3072, 256 experts, top-8 and intermediate dimension 512. These omit memory and weight
-splitting costs, are not router or expert GEMM latencies and do not establish performance at other token counts
-*(field, E17)*; four earlier runs on the same shapes gave 1.255–1.284 and 0.2386–0.2452 *(field, E2)*.
-
-At K=3072, (M,E)=(1024,64),(4096,64),(16384,64),(1024,256),(4096,256),(8192,256), M tokens and E experts of a synthetic router (written M16384/E64 below: an expert count, not an evidence id or a layer label of §1), each synthetic logits arm
-was selected independently from a bounded search (BK32, stages1, fp-fusion on; BM/BN64/128/256, warps4/8,
-BN≤E, BM·BN≤16384; 6 candidates/arm at E64, 12 at E256), not a global optimum. On random input (seed 1201),
-three-bf16 logits kernels took 0.457–0.512× the two fp32-MFMA baselines' time, including W splitting each call
-but excluding sigmoid, bias, top-8, normalization and expert GEMMs (N=1 run/size, 32 balanced AB/BA pairs).
-Across eight sizes × eight seeds × three input modes × three arms, 217 of 576 accuracy comparisons failed the exact-id
-check against the fp32 top-8 (all 192 near-tie inputs, 25 random or dynamic ones). At M16384/E64, random seed 705, both fp32
-arms passed while split failed, despite lower split logit error (max abs 4.165e-6 vs 1.149e-5 against fp64).
-Lower logit error does not guarantee unchanged routing ids. M8192/E64 and M16384/E256 had no id-exact
-split tuning candidate on seed 1201: their accuracy inputs were all checked, but they were not timed.
-Finite-sample noninferiority held for dynamic at M1024/4096,E64 and random/dynamic at M1024,E256; dynamic
-speed was not measured, so these accuracy results are not joint speed/accuracy recommendations. Small M,
-AITER, complete-router and whole-MoE performance remain unmeasured *(field, E17)*.
+**Three bf16 terms are a candidate, not a rule at many tokens.** On synthetic routers at K 3072 (M 1024–16384, 64 or
+256 experts), three-bf16 logits kernels took 0.457–0.512× the fp32-MFMA baselines' time including the W split (logits only, a
+bounded tuning search, one run), but
+217 of 576 accuracy comparisons failed the exact-id check against the fp32 top-8 (all 192 near-tie inputs), one at a
+lower logit error than fp32's: lower logit error does not guarantee unchanged ids *(field, E17)*.
 
 ### 5.2 Size the router grid for bytes in flight
 
-At up to 256 tokens the router streams a 3–4 MB weight (estimated), and a streaming probe approximately tracked bytes in
-flight across its main 256–8192-program matrix; it also measured 64/96/128-program controls and 192-program
-held-out arms, where matching nominal bytes did not reproduce the larger-grid rate *(field, E10)* ([tuning.md](tuning.md) §4;
-inferred for a router). One design splits K over small MFMA tiles whose fp32 partials every consumer sums in split
-order: DS256/m1's 192 one-wave tiles at 1 token, 1024 one-wave programs in DS256/m128 and DS256/m256 at 128–256 tokens, MiniMax's 512
-CTAs at 128–256 (MM256-FP4/m128, MM256-FP4/m256, MM256-FP8/m256, MM64-FP8/m128–m256), the Qwen2 router's 256 CTAs from 8 to 256 tokens (Q2-R/m8 at 8: 1 × 8 splits × 32
-expert tiles of one wave; Q2-R/m256 at 256: 8 token tiles × 8 expert tiles × 4 splits of four waves). The other gives
-each expert (each token block and expert in MM256-FP8/m1–m16, MM256-FP4/m2, MM64-FP4/m8–m16 above 1 token) one full-K program that writes a finished
-probability or ordered key, sparing every top-k consumer of §4.1 the split sum (DS256/m2 and the MiniMax implementations at 1–16 tokens: MM256-FP8/m1–m16,
-MM64-FP8/m1–m16, MM256-FP4/m1, MM256-FP4/m2, MM64-FP4/m1–m2, MM64-FP4/m4, MM64-FP4/m8–m16) *(field, E11)*. No measurement compares the two router forms. Among half, as-written and double splits, the as-written
-256 four-wave CTAs were fastest or tied on three Qwen2 routers: Q2-R/m256 half 1.33–1.34× call time, double
-1.02–1.04× (N=8 runs); Q2-R/m128 1.22×/1.03×; Q2-R/m64 1.04×/0.99× (double tied; N=1 each).
-Bytes in flight alone did not size Q2-R/m256: 128 CTAs four K tiles ahead (nominal bytes equal to 256 CTAs two ahead)
-took 1.26×, and 512 CTAs one ahead 1.03× (N=1, 4 alternated rounds). At 256 CTAs one tile ahead took 1.12–1.14×
-(N=6), four ahead 0.97× (N=1); the setting as written is not best across all look-ahead settings *(field, E10, E14)*.
-Not speed knobs here: the
-`amdgpu-sched-strategy` attribute, `amdgpu-ieee false` (accuracy unchanged) and, at 8 tokens (Q2-R/m8), its register
-path for the hidden tile in place of async staging through LDS (it also changes the weight-load form) *(field, E6)*. At
-1024 tokens and up K is split fewer ways or not at all (DeepSeek full-K, Qwen2 2 splits at 2232 tokens and none at 4096).
+At up to 256 tokens the router streams a 3–4 MB weight (estimated); a streaming probe roughly tracked bytes in flight
+over 256–8192 programs, but matching nominal bytes did not reproduce the larger-grid rate at 96–192 programs
+*(field, E10)* ([tuning.md](tuning.md) §4). Two forms, not compared: K split over small MFMA tiles whose fp32
+partials every consumer sums in split order (DS256/m1, Qwen2's router), or one full-K program per expert that writes
+a finished probability or ordered key, sparing every §4.1 consumer the split sum (DS256/m2, MiniMax at 1–16 tokens)
+*(field, E11)*. On Qwen2 routers the as-written 256 four-wave CTAs were fastest or tied against half and
+double splits (Q2-R/m256 half 1.33–1.34× call time, double 1.02–1.04×), but bytes in flight alone did not size it:
+128 CTAs four K tiles ahead took 1.26×, and 256 CTAs four ahead 0.97× (N=1), so the as-written look-ahead is not
+best everywhere *(field, E10, E14)*. At 1024 tokens and up K is split fewer ways or not at
+all.
 
 ### 5.3 Top-k with cross-lane operations
 
-For the measured top-8 of 256 (4 scores/lane, 16384 tokens), one wave/token took 12.96–13.18 µs over 3 runs,
-four waves 37.68–38.32 µs, the same ids, no scratch, 0 and 31 `s_barrier`; 512 experts at 8 per lane and one CTA serving four tokens were not tested *(field, E11)*. Four waves on one token synchronize each round: MM256-FP4/m2048–m4096's four-wave selector compiles to
-41 `s_barrier`, 25 LDS writes and 25 reads, the one-wave-per-token selectors of MM256-FP4/m16384 and MM64-FP4/m4096 (MM64-FP4/m4096's CTA serves 4
-tokens) to no `s_barrier` (LDS not counted) *(field, E8)*; no measurement times it. Gluon 3.8.0 has no ballot, lane-read or
-DPP builtin, so the kernels write them in inline assembly ([gluon/wave_ops.md](gluon/wave_ops.md) §6).
+Give a token one wave: for top-8 of 256 over 16384 tokens one wave per token took 12.96–13.18 µs, four waves
+37.68–38.32 µs, same ids (512 experts, or four tokens a CTA, not tested) *(field, E11)*; four waves synchronize each round (41 `s_barrier` *(field, E8)*). Gluon 3.8.0 has no ballot, lane-read or DPP builtin, so the
+kernels write them in inline assembly ([gluon/wave_ops.md](gluon/wave_ops.md) §6).
 
 | Design | One round | Where |
 |---|---|---|
-| Election by ballot | `gl.max` over the wave; `v_cmp_*_e64` writes the lanes holding the maximum to an SGPR pair, `s_ff1_i32_b64` takes the first, `v_readlane_b32` broadcasts its id; lanes hold consecutive ids, so the lowest id wins a tie | DS256/m1 (`_elect_rank`, which the entry of §4.1 calls) |
-| Keyed min, no inline asm | with retired experts' scores at −inf (as its caller sets them), `gl.max` of the scores, then `gl.min(where(available, where(score == max, e, e + 256), 512)) & 255`: the lowest available id holding the maximum (0 wrong of 4000 tie-heavy rows; unmasked retired maxima untested *(field, E11)*) | DS512/m16 |
-| Per-lane sorted queues | sort each lane's keys once (a 5-compare network on 4 keys, or two 4-deep queues on 8); a round compares only the queue heads and pops the winner's queue | MM256-FP8/m32–m64 and MM256-FP8/m1–m16; Q2-R/m256, whose ballot winner goes into lane `slot` with `v_writelane_b32` |
-| Order-preserving integer keys | the score's bits made monotonic, −0 folded into 0, the inverted expert id in the low bits: one `gl.max` returns the score and the lowest id | Q2-RE/m1 (16-bit bf16 key above a 9-bit id: [cases/moe_router_experts_gluon_dim4096](../cases/moe_router_experts_gluon_dim4096.md) §2). Two reductions per round instead: MM256-FP8/m1–m16 keys the fp32 score alone (NaN to the largest key) and takes the lowest id with a second `gl.min`; MM256-FP8/m32–m64 packs the inverted id into 64 bits but at 256 experts still reduces the head scores with `gl.max`, then the ids with `gl.min` |
-| Packed float64 keys | for finite scores, the same order inside a double's mantissa in [1, 2), so one float compare decides (`v_max_f64` in inline assembly in MM64-FP8/m128–m256); MM256-FP4/m2 maps NaNs to NaN-valued keys outside that interval | MM256-FP4/m2, MM64-FP8/m128–m256 |
-| Packed uint64 keys, partitioned reduce | keys 4 per lane in a [4, 16] layout (a wave's four 16-lane rows); a round pre-reduces each lane's 4 in registers, runs a 16-lane `gl.reduce` whose combine compares the scores as floats and the ids on a tie, gathers the 4 row roots from lane 15 of each row and finishes 4-way; the winner's key becomes a tombstone | MM256-FP4/m16384; MM64-FP4/m4096 on (value, index) pairs |
-| Rank counting, no rounds | one program per candidate expert counts, per token, the experts that beat it (higher score, or equal score and lower id); a count below k selects it and names its slot | MM64-FP8/m1–m16, exact at 8 and 16 tokens; MM64-FP4/m8–m16 returns a token bitmask: measured M2 keeps 8 via its id tie rule, M8 counts only strictly higher scores and a tied 8th/9th selects 9; M16 not run *(field, E11)* |
+| Election by ballot | `gl.max` over the wave; `v_cmp_*_e64` ballots the lanes holding the maximum, `s_ff1_i32_b64` takes the first, `v_readlane_b32` broadcasts its id: the lowest id wins a tie | DS256/m1 (`_elect_rank`, which the entry of §4.1 calls) |
+| Keyed min, no inline asm | with retired experts' scores at −inf, `gl.max` of the scores, then `gl.min(where(available, where(score == max, e, e + 256), 512)) & 255`: the lowest available id holding the maximum (0 wrong of 4000 tie-heavy rows *(field, E11)*) | DS512/m16 |
+| Per-lane sorted queues | sort each lane's keys once (a 5-compare network on 4 keys); a round compares only the queue heads and pops the winner's queue | MM256-FP8/m32–m64, MM256-FP8/m1–m16, Q2-R/m256 |
+| Order-preserving integer keys | the score's bits made monotonic, −0 folded into 0, the inverted expert id in the low bits: one `gl.max` returns the score and the lowest id | Q2-RE/m1 (16-bit bf16 key above a 9-bit id: [cases/moe_router_experts_gluon_dim4096](../cases/moe_router_experts_gluon_dim4096.md) §2) |
+| Packed float64 keys | for finite scores, the same order inside a double's mantissa in [1, 2), so one float compare decides (`v_max_f64`) | MM256-FP4/m2, MM64-FP8/m128–m256 |
+| Packed uint64 keys, partitioned reduce | keys 4 per lane in a [4, 16] layout; a round pre-reduces each lane's 4 in registers, runs a 16-lane `gl.reduce`, finishes 4-way on the row roots; the winner's key becomes a tombstone | MM256-FP4/m16384; MM64-FP4/m4096 on (value, index) pairs |
+| Rank counting, no rounds | one program per candidate expert counts, per token, the experts that beat it (higher score, or equal score and lower id); a count below k selects it and names its slot | MM64-FP8/m1–m16; MM64-FP4/m8–m16 returns a token bitmask, but its M8 branch counts only strictly higher scores, so a tied 8th/9th selects 9 *(field, E11)* |
 
-No measurement compares designs. Election runs slot + 1 argmax rounds (from the code); over 16384 one-wave programs DS256/m2's
-took 9.7–10.7 µs at slots 0–4 and 11.3–11.4, 12.8–13.0 and 14.3–14.4 µs at slots 5, 6, 7 in 3 runs, not linear in the
-slot (R² 0.724–0.774) *(field, E11)*; the queue and rank-counting costs are estimated from the code, and the counting
-that was timed ran in a test kernel, not in MM64-FP8/m1–m16. The selecting program also
-renormalizes weights and, in the ticket designs, takes each route's ticket (§6), in the same launch. Traps:
+No measurement compares designs. The selecting program also renormalizes weights and, in the ticket designs, takes
+each route's ticket (§6). Traps:
 
 - **One call, one tie rule.** Every §4.1 design selects at least twice per call: the program that publishes
-  `Ids`/`Weights` and each gate-up program that recomputes its expert (DS256/m1: the publishing selection and `_expert_at_rank_peeled`, code in
-  [cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §3;
-  MM256-FP8/m1–m16: a `gl.min` round and per-lane queues; MM64-FP4/m4 both in one launch). The copies share the score
-  (split-order sum, bf16 rounding) and the lower-id rule.
-  Keep the copies consistent: at DS256/m1 (1 token), changing only the gate-up copy's bf16 rounding or its tie rule made producer and consumer disagree on a slot's expert on 12 of 13 inputs, and changing both alike restored agreement on 36 of 36; summing the 12 split partials in reverse order changed no id, weight or output on four saved inputs, which did not exercise that order *(field, E21)*. In the accuracy check, the copy without the bf16 rounding failed and the copy with the higher-id tie rule passed *(field, E18)*.
-- **Read the winner from fixed lanes.** `gl.reduce` combines lane pairs in a butterfly; with a non-commutative combine
-  (NaN scores) lanes disagree on the winner (on NaN rows only, in a test), so MM64-FP4/m4 reads it from lanes 60–63 with
-  `ds_bpermute_b32`. Tested MM256-FP8/m1–m16 and MM256-FP4/m2 keys fold ±0 and 8 fp32 NaN payloads to one score field each; Q2-RE/m1 folds ±0 but gives 7 bf16 NaN patterns 7 keys *(field, E11)*.
+  `Ids`/`Weights` and each gate-up program that recomputes its expert (DS256/m1: code in
+  [cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §3). The copies must share the score
+  (split-order sum, bf16 rounding) and the lower-id rule: at DS256/m1 changing only the gate-up copy's rounding or tie
+  rule made producer and consumer disagree on a slot's expert on 12 of 13 inputs *(field, E21)*; the accuracy check
+  caught only the rounding change *(field, E18)*.
+- **Read the winner from fixed lanes.** `gl.reduce` combines lane pairs in a butterfly; with a non-commutative
+  combine (NaN scores) lanes disagree on the winner, so MM64-FP4/m4 reads it from lanes 60–63 with `ds_bpermute_b32`.
+  MM256-FP8/m1–m16 and MM256-FP4/m2 fold ±0 and the NaN payloads to one key each; Q2-RE/m1 gives 7 bf16 NaN
+  patterns 7 keys *(field, E11)*.
 
 ## 6. Sorting and bucketing (32 tokens and up)
 
-- **Tickets.** In the selection launch each route takes `ticket = gl.atomic_add(Counts + …, 1, sem="relaxed")` and stores `ticket << 8 | expert`; the scatter launch turns prefix (§4.3) plus ticket into its row of `Sorted`, and segments are padded to the tile height so a tile never mixes experts (MM256-FP4/m16384, its selection kernel, then its scatter kernel:
-  [cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §2).
-
-  The 8-bit field holds ids 0–255, MiniMax's 256 experts, and in an int32 record the ticket must stay below 2^23. With
-  more ids widen it as the DeepSeek and Qwen2 job words do (`expert | live << 9 | block << 17`, decoded `& 511`, DS512/m256;
-  `expert | count << 16`, `& 1023`, Q2-E/m64), and bound every field with `gl.static_assert` as DS256/m256 does.
-- **Pass `sem="relaxed"`.** The consumers run in a later launch. The default `acq_rel` makes the AMD lowering add
-  cache invalidates and L2 write-backs around the atomics (S23).
-- **Which atomic you get.** Under Gluon `gl.atomic_add` compiles to `global_atomic_add`: `gluon_to_ttgir` has no
-  buffer-op conversion (S23). `gl.amd.cdna4.buffer_atomic_add` takes a uint32 or uint64 counter, `buffer_atomic_or`,
-  `and`, `xor` int32 or int64 (DS512/m16's masks are int32): a mismatch fails at trace time, `xchg` later *(field, E9)*.
-- **One atomic per distinct element.** Copies that the layout makes (redundant lanes) are predicated off (S23): MM256-FP4/m16384's
-  `[8]` `ids` in a 64-lane layout take 8 tickets *(field, E4)*. Copies you build yourself are distinct elements: MM256-FP4/m64
-  widens its 8 winners to an `(8, 8)` tensor with `+ replica[:, None] * 0` to fill a wave, and masks all but one copy
-  with `owner = replica[:, None] == 0`, or each copy takes a ticket.
-- **Job queues (32–256).** Each expert owns a fixed region of the sorted buffer, as long as the routes it can receive:
-  `PAD`, m rounded up to the tile (DS256/m256), or the routes rounded up to 16 (MM256-FP4/m64). A route's
-  row is `expert · stride + ticket`, written in the selection launch with no scan; a second relaxed atomic opens a job
-  every 16th (or BM-th) ticket of an expert and writes it to the job list (MM256-FP4/m64).
-- **Persistence is rare.** Q2-E/m64 at 64 tokens loops its W13 programs over a device-counted list on a 3072-program grid
-  (complete 16-program route tiles assigned in 256-program cohorts); its down stage uses a separate
-  4096-program grid; MM64-FP8/m128–m256 at 256 runs
-  a persistent W13 kernel on a 48 × 96 grid, the only kernel named persistent at the 96 sizes *(field, E11)*.
-- **Sorts without global atomics.** The MiniMax MXFP4 64-expert rank at ≥ 1024 tokens gives lane j the 64-bit mask of the
-  routes in its stripe whose expert is j with seven wave ballots
-  ([cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §3), then popcounts (MM64-FP4/m1024); the FP8 64-expert rank
-  packs four 8-bit counters per word. Both fix the row order; Qwen2's LDS atomics at 64 and 128 tokens
-  (`atomic_scatter_add` in LDS, one CTA) do not (Q2-E/m64). No measurement compares them with a ticket sort.
+- **Tickets.** In the selection launch each route takes `ticket = gl.atomic_add(Counts + …, 1, sem="relaxed")` and
+  stores `ticket << 8 | expert`; the scatter launch turns prefix (§4.3) plus ticket into its row of `Sorted`, and
+  segments are padded to the tile height so a tile never mixes experts (MM256-FP4/m16384:
+  [cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §2). The 8-bit field holds ids 0–255, and in an
+  int32 record the ticket must stay below 2^23; with more ids widen it as the DeepSeek and Qwen2 job words do
+  (`expert | live << 9 | block << 17`, decoded `& 511`, DS512/m256; `expert | count << 16`, `& 1023`, Q2-E/m64), and
+  bound every field with `gl.static_assert`.
+- **Pass `sem="relaxed"`.** The consumers run in a later launch; the default `acq_rel` adds cache invalidates and L2
+  write-backs around the atomics (S23).
+- **Which atomic you get.** Under Gluon `gl.atomic_add` compiles to `global_atomic_add` (no buffer-op conversion,
+  S23). `gl.amd.cdna4.buffer_atomic_add` takes a uint32 or uint64 counter, `buffer_atomic_or`, `and`, `xor` int32 or
+  int64: a mismatch fails at trace time, `xchg` later *(field, E9)*.
+- **One atomic per distinct element.** Copies the layout makes are predicated off (S23; `[8]` `ids` in a 64-lane
+  layout take 8 tickets *(field, E4)*). Copies you build yourself are distinct elements: MM256-FP4/m64 widens its 8
+  winners to `(8, 8)` with `+ replica[:, None] * 0` and masks all but one copy with `owner = replica[:, None] == 0`, or
+  each copy takes a ticket.
+- **Job queues (32–256).** Each expert owns a fixed region of the sorted buffer, as long as the routes it can
+  receive. A route's row is `expert · stride + ticket`,
+  written in the selection launch with no scan; a second relaxed atomic opens a job every 16th (or BM-th) ticket.
+- **Sorts without global atomics** fix the row order: wave ballots and popcounts (MM64-FP4/m1024,
+  [cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §3), or four 8-bit counters per word (the FP8
+  64-expert rank). None compared with a ticket sort.
 - **Graph capture.** Grids depend on shapes only (same grids on two routings at all 82 sizes *(field, E11)*): a
-  worst-case tile bound on the host (MiniMax `cdiv(min(routes · bm, routes + E · (bm − 1)), bm) · bm`; DeepSeek `A +
-  (8m − A) // block_m` with `A = min(256, 8m)`, the most experts that can hold a partial tile) and an exit on a
-  device-written total (what else breaks capture: [authoring.md](authoring.md) §8). Scratch is `torch.empty`, filled
-  by an earlier launch of the call: no implementation uses `torch.zeros` or a fill, one kernel more at the floor of the ruler's timer (§2).
-  In FlyDSL: [../moe/grouped_group_mapping.md](../moe/grouped_group_mapping.md) §3, §4.
-- **Ticket order is not deterministic.** Use tickets only to place rows whose result does not depend on the row, and sum
-  a token's routes in slot order (§10): tickets differed in 19 of 20 runs, the slot-order sum kept one bit pattern
-  *(field, E4)*. An output bound allows run-to-run differences, a bitwise requirement would not ([numerics.md](numerics.md) §1, §8).
+  worst-case tile bound on the host (MiniMax `cdiv(min(routes · bm, routes + E · (bm − 1)), bm) · bm`; DeepSeek
+  `A + (8m − A) // block_m` with `A = min(256, 8m)`) and an exit on a device-written total
+  ([authoring.md](authoring.md) §8). Scratch is `torch.empty`, filled by an earlier launch of the call: a
+  `torch.zeros` would be one kernel more at the timer's floor. In FlyDSL:
+  [../moe/grouped_group_mapping.md](../moe/grouped_group_mapping.md) §3, §4.
+- **Ticket order is not deterministic.** Use tickets only to place rows whose result does not depend on the row, and
+  sum a token's routes in slot order (§10): tickets differed in 19 of 20 runs, the slot-order sum kept one bit pattern
+  *(field, E4)* ([numerics.md](numerics.md) §1, §8).
 
 ## 7. Gate-up GEMM
 
 A gate-up program loads its expert's preshuffled weight words straight into the MFMA operand layout
-(`assert_trivial=True` compiles for DS512/m1–m2: no data moves between lanes *(field, E9)*; S24) and issues `mfma_scaled`.
-Its E8M0 scale words go through LDS (DS512/m1–m2's gate-up; MM256-FP4/m16384's activation scales, preloaded per tile and gathered per K
-step), are shifted out of their word per element and converted to the scale layout (DS256/m2), or load in the scale
-layout directly (DS512/m1–m2's down). At ≥ 1024 tokens the activation tile the CTA's waves share goes through padded LDS (MM256-FP4/m16384).
-Writing those loads, the `shuffled_16x16` offsets and the scale layout: [gluon/mfma.md](gluon/mfma.md) §7,
-[gluon/memory.md](gluon/memory.md) §13, [gluon/layouts.md](gluon/layouts.md) §6.3. Particular to MoE:
+(`assert_trivial=True` compiles for DS512/m1–m2: no data moves between lanes *(field, E9)*; S24) and issues `mfma_scaled`; the E8M0
+scales go through LDS or load in the scale layout directly. Writing those loads: [gluon/mfma.md](gluon/mfma.md) §7, [gluon/memory.md](gluon/memory.md) §13,
+[gluon/layouts.md](gluon/layouts.md) §6.3. Particular to MoE:
 
-- **Instruction per weight format** ([gluon/mfma.md](gluon/mfma.md) §2.1–§2.3). MXFP4: `mfma_scaled` on e2m1 with both
-  scales, 16×16×128 and no 32×32×64 in the 14 DeepSeek and MiniMax MXFP4 implementations whose token counts are all ≤ 16
-  *(field, E8)*. FP8 at 128 × 128 block scales (MiniMax): `mfma_scaled(a, None, "e4m3", b, None, "e4m3", zeros)` per
-  128-K group, the fp32 scales applied after each group (MM256-FP8/m1–m16's 4–16-token gate-ups; the dense GEMMs' form,
-  [gemm.md](gemm.md) §2). On a rank-3 layout (routes or K splits batched over warps), which `mfma_scaled` aborts on, the
-  kernels run the fold on plain fp8 `mfma` [16, 16, 32] (`v_mfma_f32_16x16x32_fp8_fp8`, half the MACs per cycle)
-  *(field, E2)*, compiled into MM256-FP8/m1–m16's down+combine and one of its W13 projections and MM256-FP8/m32–m64's split W13 projection.
-  One MM64-FP8/m32–m64 down variant also uses plain fp8 MFMA, but its path, taken at m = 64, has a rank-2
-  layout and is not evidence of a rank-3 requirement *(field, E8)*. Q2-E/m8 (Qwen2 experts, m = 8) casts both MFMA operands to bf16 in
-  its gate-up and down kernels; all 254 finite e4m3 codes, both NaNs and signed zero convert to
-  bf16 exactly (on the CPU) *(field, E15)*; the kernels were not run for this.
+- **Instruction per weight format** ([gluon/mfma.md](gluon/mfma.md) §2.1–§2.3). MXFP4: `mfma_scaled` on e2m1 with
+  both scales, 16×16×128 at ≤ 16 tokens *(field, E8)*. FP8 at 128 × 128 block scales:
+  `mfma_scaled(a, None, "e4m3", b, None, "e4m3", zeros)` per 128-K group, the fp32 scales applied after each group
+  ([gemm.md](gemm.md) §2). On a rank-3 layout (routes or K splits batched over warps), which `mfma_scaled` aborts on,
+  use plain fp8 `mfma` [16, 16, 32] (`v_mfma_f32_16x16x32_fp8_fp8`, half the MACs per cycle) *(field, E2)*
+  (MM256-FP8/m1–m16, MM256-FP8/m32–m64). Q2-E/m8 casts both operands to bf16; every e4m3 code converts exactly
+  (checked on the CPU) *(field, E15)*.
 - **Gate and up in one column tile.** A BN-column tile holds BN/2 gate rows and the matching BN/2 up rows
   (`n = column * (BN // 2) + n % (BN // 2) + n // (BN // 2) * (N // 2)`), so the epilogue applies SwiGLU (§8).
-- **Few rows on a 16-row instruction.** For one token, replicate it over the 16 rows and store row 0 (DS256/m2); fold K
-  into the rows (MM256-FP4/m1: with a K fold of 4, row partition p and column block p read the same K chunk and the diagonal
-  blocks are summed); put the routes' experts side by side along N and keep the diagonal (§9); or swap A and B so
-  the weights fill M (Q2-E/m8). In a Gluon fp16 loop with random padding rows the 4-row instruction ran 1.155× the useful MACs of 16 padded rows *(field, E11)*; in HIP loops it ran 1.08–1.09× with random padding rows, through a higher clock (estimated), but 0.91× with zero padding rows and 0.79× as one dependent chain at one wave per SIMD *(field, E27)*. Q2-RE/m32 at 32 tokens runs routed tasks of at most 4 rows on `instr_shape=[4, 64, 64]` (`v_mfma_f32_4x4x4_16b_f16`), the shared expert on 16×16×32. Register maps: [gluon/mfma.md](gluon/mfma.md) §8, §4.
-- **Gate-up grid at 1–2 tokens: not simply wider.** DS256/m2 sums split-K partials in its activation launch. At m=2, splits 4→1 (2306→578 one-wave programs) took 1.079× call time; 4→8 (4610) 1.050×. At m=1, DS256/m1 1153→577 took 1.020×, →2305 1.028×; DS512/m1–m2 1728→864 took 1.035×; MM256-FP8/m1–m16 column tile 8→16 (385→193 four-wave programs) 1.031× (one run, 4 alternated rounds per arm; scratch and reducing launches changed with the split, every arm accurate) *(field, E14)*. An earlier DS256/m2 comparison of 4 → 2 splits (2306 → 1154 programs) took 1.004× (speedup 2.183 → 2.175; paired 95% confidence interval of the reciprocal ratio 0.991–1.001), unresolved *(field, E11)*. These sizes set neither a widest-grid rule nor a bytes-in-flight sizing for MoE; the bytes in flight were counted only up to the expert-selection loads *(field, E14)*.
-- **Tile height at run time (DeepSeek).** A descriptor carries the live row count and the program branches to a body compiled for 16, 32, 64 or 128 rows; the job list puts full tiles first, then the tails by height, tallest first (DS512/m256). DS256/m1024–m3072 pairs two bodies instead of padding to the next height: 65–96 rows as 64 + 16 or 32 at 1024 tokens, 129–192 as 128 + 16, 32 or 64 at 3072. MM256-FP4/m128 and MM256-FP4/m256 (128–256 tokens) drop to 16- or 32-row bodies for short tails, MM256-FP8/m1024–m16384 runs a 128-row tile with an empty second half as 64 rows from 4096 tokens; the other MiniMax or Qwen2 gate-ups do not select a different compiled tile height from their live rows. MM64-FP4/m4096, MM64-FP4/m2048, MM64-FP4/m8192, MM64-FP4/m16384 and MM64-FP4/m6144 still branch on `live == 64` to select an unmasked full-tile path versus a masked tail path at the same 64-row height. No measurement compares variable and padded heights. Over 100 calls on one fixed input DS512/m256's tile stayed in its 16-row body with one bit pattern, and on tiles of 15–17 and 31–33 live rows the neighbouring body sizes gave the same bits; DS512/m4096 (4096 tokens), checked the same way in a run of its own, stayed in its 128-row body with one bit pattern and gave the same bits at those live rows *(field, E22)*.
-- **The weights' cache policy is per size.** Dropping `.cg` from DS256/m2 at m=2 changed call time by +0.1% to +1.0% over four runs *(field, E7)* and by +0.2% over three sessions on the rocprofiler-sdk timer *(field, E23)*, less than one run of the ruler resolves at this size (§11). Dropping it from MM64-FP4/m256 cost 1.7–4.0% and adding it to DS512/m256 0.2–0.8%, each slower in every pair of five runs *(field, E7, E16, E23)*. DS512/m256 leaves `.cg` off its 128-row gate-up tiles above 128 tokens, at 256 the shared expert's two tiles (256 rows; a routed expert's about 8, estimated), whose weight address has no row-tile term, so both read the same columns; a cache hit on the second is inferred (a toy in which two programs read each block ran 4 % faster without `.cg` *(field, E7)*). Put `.cg` (`cache_modifier=".cg"` on `gl.load`, `cache=".cg"` on `buffer_load`; it sets `nt`) on weights the call reads once; leave it off weights that a program on another XCD re-reads in the same pass, and settle other re-reads per size ([gluon/memory.md](gluon/memory.md) §6); in a read-only probe `.cg` cost 4.8–6.5% when the adjacent program id (another XCD) re-read each block and showed no consistent sign when the re-reader shared the XCD *(field, E24)*. In one run over 12 sizes of seven implementations, `.cg` won at seven of ten predominantly read-once sizes (1.6–9.6%; six had every pair favorable in call time and in speedup, MM256-FP8/m2 only the aggregate direction), with no consistent effect at three m=1 sizes and no measured loss. It lost at both re-read sizes: DS512/m256 (above) and MM256-FP4/m16384 (17%, N=1). Reuse was classified from the schedule and measured routing, not cache-hit counters; the reuse side covers only two sizes *(field, E16)*. Store hints are unmeasured here: DS256/m1024–m3072 writes cross-launch partials `.wt` and its output `.cs` at 2048 and 3072 tokens, the Qwen2 routers their partials `.wt`, Q2-R/m8 through `gl.store`, which, unlike `buffer_store`, waits after each `.wt` store *(field, E9)*.
-- **Program order.** DS256/m8–m16's down at 8–16 tokens makes a column tile's program ids congruent mod 8, so with round-robin dispatch they share an XCD on any stream (the absolute XCD index rotates on a non-default stream). MM256-FP8/m256 walks its job list in 8 contiguous stripes; MM256-FP8/m1024–m16384 keeps an M tile's N tiles on one XCD. All placement here is derived from the formulas; none was measured on MoE kernels: [gluon/memory.md](gluon/memory.md) §14.
-- **`waves_per_eu` did not change the time where measured.** The gate-up of MM256-FP4/m8192 and MM256-FP4/m16384 (MiniMax MXFP4, 256 experts) sets 3 above 3072 tokens; removing MM256-FP4/m8192's at 8192 tokens left the speedup at 1.44 (1.441 → 1.440) *(field, E7)*; 146 VGPRs with it, 150 without, no spills *(field, E9)* ([tuning.md](tuning.md) §8, [debugging.md](debugging.md) §2).
-- **A size's constants are coupled.** Changing MM256-FP4/m1's K fold from 4 to 1 alone at 1 token crashed every run of the ruler *(field, E7)*: LLVM's code generation dies with SIGSEGV on a K fold of 1 with 4 warps, a 128-wide K tile and the `amdgpu-sched-strategy=iterative-ilp` attribute the implementation sets at m ≤ 2; a K fold of 1 compiles with 1 warp, with a 256-wide K tile, or without that attribute *(field, E9)*. Change constants together, from a combination that compiles elsewhere (here the same source's 16-token branch) ([debugging.md](debugging.md) §6).
+- **Few rows on a 16-row instruction.** Replicate one token over the 16 rows and store row 0 (DS256/m2); fold K into
+  the rows (MM256-FP4/m1); put the routes' experts side by side along N and
+  keep the diagonal (§9); or swap A and B so the weights fill M (Q2-E/m8). The 4-row instruction ran 1.155× the useful MACs
+  of 16 padded rows in a Gluon loop with random padding rows *(field, E11)*. Q2-RE/m32 runs routed tasks of at most 4 rows on `instr_shape=[4, 64, 64]`. Register maps:
+  [gluon/mfma.md](gluon/mfma.md) §8, §4.
+- **Gate-up grid at 1–2 tokens: not simply wider.** Fewer or more K splits than as written were slower at every
+  size tried (DS256/m2 splits 4 → 1 1.079× call time, 4 → 8 1.050×; one run, scratch and reducing launches changing
+  with the split) *(field, E14)*, and DS256/m2's 4 → 2 was unresolved (1.004×) *(field, E11)*: no widest-grid rule.
+- **Tile height at run time (DeepSeek).** A descriptor carries the live row count and the program branches to a body
+  compiled for 16, 32, 64 or 128 rows; full tiles first, then the tails tallest first (DS512/m256). Not compared with
+  padded heights.
+- **The weights' cache policy is per size.** Put `.cg` (`cache_modifier=".cg"` on `gl.load`, `cache=".cg"` on
+  `buffer_load`; it sets `nt`) on weights the call reads once: it won at seven of ten read-once sizes (1.6–9.6 %)
+  with no measured loss, in one run, reuse classified from the schedule, not cache counters *(field, E16)*, and dropping it from MM64-FP4/m256 cost 1.7–4.0 % *(field, E7, E16, E23)*.
+  Leave it off weights a program on another XCD re-reads in the same pass: it lost at both re-read sizes (DS512/m256
+  0.2–0.8 %, MM256-FP4/m16384 17 %, N=1) *(field, E7, E16, E23)* ([gluon/memory.md](gluon/memory.md) §6). Store hints are unmeasured;
+  `gl.store` waits after each `.wt` store, `buffer_store` does not *(field, E9)*.
+- **Program order** (XCD placement of a column tile's programs) was not measured on MoE kernels:
+  [gluon/memory.md](gluon/memory.md) §14.
+- **`waves_per_eu` did not change the time where measured**: removing MM256-FP4/m8192's 3 left the speedup at 1.44
+  *(field, E7)* ([tuning.md](tuning.md) §8, [debugging.md](debugging.md) §2).
+- **A size's constants are coupled.** Changing MM256-FP4/m1's K fold from 4 to 1 alone crashed every run *(field, E7)*:
+  LLVM dies with SIGSEGV on a K fold of 1 with 4 warps, a 128-wide K tile and `amdgpu-sched-strategy=iterative-ilp`
+  *(field, E9)*. Change constants together, from a combination that compiles elsewhere (here the same source's
+  16-token branch) ([debugging.md](debugging.md) §6).
 
 ## 8. Activation and requantization
 
@@ -354,56 +337,55 @@ Writing those loads, the `shuffled_16x16` offsets and the scale layout: [gluon/m
 MM64-FP4/m4096's epilogue rounds the accumulator and the SwiGLU product to bf16 and quantizes groups of 32 to MXFP4
 ([cases/mxfp4_moe_gluon_dim3072](../cases/mxfp4_moe_gluon_dim3072.md) §4).
 
-- **Take the activation from the reference.** These layers split `x @ W13ᵀ` into gate (columns `[0, I)`, I the intermediate dimension)
-  and up (the rest) and compute `silu(gate) · up`, SwiGLU on this page. Other fused MoE ops also have 'gelu', 'situv2',
-  gpt-oss's 'swiglu' (`gate · sigmoid(1.702 · gate) · (up + 1)`) and silu on an interleaved `w1` (`w1`
-  alternating 16-row gate and up tiles); these two first clamp gate to ≤ L and up to [−L, L], L = `swiglu_limit`.
-- Write the consumer's operand format: MM256-FP4/m2048–m4096 stores the quantized activation in the weights' 16 × 16 shuffle and its
-  scales in the shuffled E8M0 map (at 4096 tokens padding rows get code 127, at 2048 they stay unwritten), so the down
-  GEMM loads A like B, where row-major words cost LDS *(field, E9)* ([gluon/mfma.md](gluon/mfma.md) §7).
-- The MXFP4 and fp8 encoders (exponent rule, NaN guard, `v_cvt_scalef32_pk_fp4_f32` packing, saturation) and the
-  little room the MXFP4 bound leaves beyond the activation quantization: [numerics.md](numerics.md) §1–§3. FlyDSL's
+- **Take the activation from the reference.** These layers split `x @ W13ᵀ` into gate (columns `[0, I)`) and up and
+  compute `silu(gate) · up` (SwiGLU here). Other fused MoE ops also have 'gelu', 'situv2', gpt-oss's 'swiglu'
+  (`gate · sigmoid(1.702 · gate) · (up + 1)`) and silu on an interleaved `w1` (16-row gate and up tiles alternating);
+  these two first clamp gate to ≤ L and up to [−L, L], L = `swiglu_limit`.
+- Write the consumer's operand format: MM256-FP4/m2048–m4096 stores the quantized activation in the weights' 16 × 16
+  shuffle and its scales in the shuffled E8M0 map, so the down GEMM loads A like B, where row-major words cost LDS
+  *(field, E9)* ([gluon/mfma.md](gluon/mfma.md) §7).
+- The MXFP4 and fp8 encoders and the little room the MXFP4 bound leaves: [numerics.md](numerics.md) §1–§3. FlyDSL's
   GLU-in-epilogue numbers: [../moe/grouped_lowprec.md](../moe/grouped_lowprec.md) §10.
-- Most DeepSeek launches (86 of 100 sites, all three of DS512/m8's) pass `enable_fp_fusion=False`, MiniMax and Qwen2
-  only MM256-FP4/m4–m16's down (16 tokens); on at 8 tokens, DS512/m8's code is unchanged: 1.147 → 1.146, accuracy passed *(field, E7)*.
+- Most DeepSeek launches pass `enable_fp_fusion=False`; turning it on at DS512/m8 left the code unchanged
+  *(field, E7)*.
 
 ## 9. Down GEMM
 
-- **≤ 16 tokens: down+combine is a candidate, not a uniform win.** In the toy top-4/32 MoE at m = 2 and 16, with the top-k recomputed and SwiGLU in the gate-up epilogue in both arms, fusing down and combine saved 2.94–3.73 µs on the ruler's timer (4 runs; its replay saving not recorded and its output alone not compared; alone, and all fusions, against none: §2) *(field, E10)*. In the synthetic fp8 VALU shapes at m = 1, 2, 8, 16 (one run, 16 rotated rounds per size; slot order as the reference sums), it added 0.25–8.18 µs of replay time on average (savings −8.18 to −0.25 µs); at H6144/m2 the confidence interval crossed zero and some small differences fell within the bias of A/A controls, at H3072/m8 and m16 it was slower on the ruler's timer too, and at none of the sizes did all fusions together reach 0.85× the unfused time *(field, E13)*. Neither shows how MXFP4 MFMA kernels fare. The source form in DS512/m1–m2 puts routes in MFMA A rows and experts' column slices side by side in B, keeps the diagonal blocks and sums them weighted in slot order, without partials or atomics
-  ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §5).
-
-  DS256/m2 puts all 9 routes (shared expert included) into one 16 × 256 MFMA tile per program; MiniMax FP8 (256 experts)
-  gives each of 8 waves one route (`AMDMFMALayout(..., warps_per_cta=[8, 1, 1])`, MM256-FP8/m1–m16) on plain fp8 `mfma` (§7).
-- **≥ 1024 tokens: operand reuse across tiles (no gain where ablated).** MM256-FP4/m16384 holds a 64-row activation tile in
-  registers across a strip of column tiles; DeepSeek loads one expert's weight panel and scales
-  once and streams activation tiles through it. DS256/m1024–m3072's schedule leaves that off at 2048
-  tokens, which measured 1.329 over the baseline against 1.402 at 1024 and 1.407 at 3072 *(field, E1)*; turning it on changed the time by
-  −0.04 % to −0.5 % in 3 runs *(field, E3)*: no gain (activation-tile reuse not ablated). Atomics against a
-  fixed-order reduce, on FlyDSL kernels: [../moe/grouped_sorted_tokens.md](../moe/grouped_sorted_tokens.md) §6.
+- **≤ 16 tokens: down+combine is a candidate, not a uniform win.** In the toy MoE, with the other two fusions in both
+  arms, it saved 2.94–3.73 µs on the ruler's timer (replay not recorded) *(field, E10)*; on the synthetic fp8 shapes
+  it added 0.25–8.18 µs of replay time *(field, E13)*; neither shows how MXFP4 MFMA kernels fare. The
+  source form in DS512/m1–m2 puts routes in MFMA A rows and experts' column slices side by side in B, keeps the
+  diagonal blocks and sums them weighted in slot order, without partials or atomics
+  ([cases/mxfp4_moe_gluon_dim6144](../cases/mxfp4_moe_gluon_dim6144.md) §5); MM256-FP8/m1–m16 gives each of 8 waves
+  one route (`warps_per_cta=[8, 1, 1]`) on plain fp8 `mfma` (§7).
+- **≥ 1024 tokens: operand reuse across tiles (no gain where ablated).** MM256-FP4/m16384 holds a 64-row activation
+  tile in registers across a strip of column tiles; DeepSeek loads one expert's weight panel and scales once and
+  streams activation tiles through it. Turning DS256/m1024–m3072's weight reuse on at 2048 tokens changed the time by
+  −0.04 % to −0.5 % *(field, E3)*. Atomics against a fixed-order reduce, on FlyDSL kernels:
+  [../moe/grouped_sorted_tokens.md](../moe/grouped_sorted_tokens.md) §6.
 
 ## 10. Combine and the shared expert
 
 - **Combine in slot order.** `out[t] = Σ_slot w[t, slot] · down[route]`, slot 0 to 7, from bf16 route rows
-  (MM256-FP4/m16384). The route rows are a `routes × H` bf16 scratch the down writes and the combine reads: 805 MB
-  each way at 16384 tokens for MiniMax MXFP4 with 256 experts (estimated from its `torch.empty` shape). Other implementations
-  reorder it: the MM64-FP4 ones at ≥ 1024 tokens store the down rows in sorted order, read through an inverse
-  map kept in the ids buffer (MM64-FP4/m4096); MM256-FP4/m6144 writes them by sorted row in 256-column chunks, read through a position
-  map; DeepSeek at ≥ 1024 tokens stores dense expert-sorted rows and points each route's record at its row (DS512/m1024). No
-  measurement compares the hand-offs. Designs at ≤ 16 tokens fuse the combine into the down (§9); MM64-FP8/m1–m16 and DS512/m16 keep a launch for it.
-- **No float atomics** in the 65 implementations *(field, E8)*: integer counters, cursors, job indices, bitmasks, LDS markers.
-  Q2-E/m64 and Q2-E/m128 reorder rows across calls, yet they and 29 global-ticket implementations repeat outputs *(field, E11)*.
+  (MM256-FP4/m16384), a `routes × H` scratch the down writes and the combine reads (805 MB each way at 16384 tokens,
+  estimated). Other implementations store the rows in sorted order and read them through a map; none compared. At ≤ 16 tokens the combine is fused into the down (§9) except in
+  MM64-FP8/m1–m16 and DS512/m16.
+- **No float atomics** in the 65 implementations *(field, E8)*: integer counters, cursors, job indices, bitmasks,
+  LDS markers. Q2-E/m64 and Q2-E/m128 reorder rows across calls, yet they and 29 global-ticket implementations repeat
+  outputs *(field, E11)*.
 - **DeepSeek's shared expert (id 256, weight 1)** changes the plan by size: at ≤ 16 tokens it is the token's ninth
-  route; at 32–256 tokens its jobs run first, its down result is stored straight into `out`, and the reduce adds the
-  8 routed partials on top of it (DS256/m256); at ≥ 1024 tokens the shared expert's down epilogue gathers the 8 routed
-  partials of each token and writes `out`, so there is no combine launch (DS256/m4096–m4192).
+  route; at 32–256 its jobs run first, its down result goes straight into `out` and the reduce adds the 8 routed
+  partials on top (DS256/m256); at ≥ 1024 its down epilogue gathers the 8 routed partials and writes `out`, with no
+  combine launch (DS256/m4096–m4192).
 - **Qwen2's shared expert (id 512)** is weighted by `sigmoid(hidden · shared_gate_weight)`; its dot products come
-  from the shared expert's own gate-up programs (slot 10, tile 0), which add one partial dot per K group (Q2-E/m8).
+  from its own gate-up programs (slot 10, tile 0), one partial dot per K group (Q2-E/m8).
 
 ## 11. What the measurements say
 
-The ablations of these implementations use matched copies and alternating original/candidate measurements on one MI355X
-with the ruler ([tuning.md](tuning.md) §1); their run counts and rounds are stated per result, and the probes state their own.
-Runs of an unchanged implementation against itself spread 0.9–2.5 % (Q2-R/m256) and 0.9–3.2 % (DS256/m2) as (max − min)/mean over 3 runs in four sessions *(field, E5)*, and 1.8 % and 3.05 % over 14 runs on the rocprofiler-sdk timer *(field, E25)*: a difference of about 1 % at these sizes is not resolved by one run of the ruler. The speedups below are per size, from one run of the ruler, against SGLang's path on aiter; a later run re-measured 57 of the 96 sizes and moved them by −6.3% to +7.0% (median 0.9%) *(field, E1)*:
+Runs of an unchanged implementation against itself spread 0.9–3.2 % ((max − min)/mean over 3 runs) *(field, E5)*: a
+difference of about 1 % at these sizes is not resolved by one run of the ruler ([tuning.md](tuning.md) §1). The
+speedups below are per size, from one run of the ruler, against SGLang's path on aiter; a later run moved 57 of the
+96 sizes by −6.3 % to +7.0 % *(field, E1)*:
 
 | Scenario | ≤ 16 tokens | 32–256 | ≥ 1024 |
 |---|---|---|---|
@@ -417,24 +399,36 @@ Runs of an unchanged implementation against itself spread 0.9–2.5 % (Q2-R/m256
 | Q2-R (Qwen2 router) | 1.074 (8) – 1.219 (16) *(field, E1)* | 1.295 (64) – 1.967 (256) | 1.226 (4096) – 1.416 (2232) |
 | Q2-E (Qwen2 experts) | 1.208 (8) *(field, E1)* | 1.076 (128) – 1.171 (64) | — |
 
-Each value belongs to the whole implementation at that size, and repeat runs of unchanged sources move a ratio by
-2 % at the median, 6 % at p90 *(field, E1)* ([tuning.md](tuning.md) §1): such gaps say nothing about designs. In every
+Each value belongs to the whole implementation at that size; gaps between sizes say nothing about designs. In every
 DeepSeek and MiniMax scenario the smallest ratio sits at 32–256 tokens, where both sides stream nearly every expert
-(§2), the largest at 1–2 tokens, where the baseline runs 8–11 device operations to these implementations' 3–4 *(field, E11)* (the links
-inferred). MM256-FP4/m8192 (8192 tokens, 1.423) and MM256-FP4/m16384 (16384, 1.389) share their kernel source but for the docstring, as do MM64-FP4/m8192
-(8192, 1.735) and MM64-FP4/m16384 (16384, 1.619) *(field, E1)*.
+(§2), the largest at 1–2 tokens, where the baseline runs 8–11 device operations to these implementations' 3–4
+*(field, E11)* (the link inferred).
 
 ## 12. Traps when changing one constant or branch
 
-What broke, or silently would, when one constant or branch of these implementations is changed alone; each is a condition to check in a kernel of your own.
-
-- **Dead branches.** An implementation grown from a multi-size source keeps paths its token count never takes (DS256/m1 a 2-token projection and a non-peeled top-k, Q2-R/m256 configurations for 64 and 128 rows). Only the branch its constexprs select was compiled and checked: follow your token count's constexpr branch before you copy or change a constant; an edit in another branch changes nothing at your size.
-- **Scenario constants are baked in, and the entry function checks few of them.** A call with another scenario then computes the wrong thing without an error. DeepSeek multiplies the routed weights by 2.5 in device code, DS256/m8–m16 sums 12 router splits in its top-k; the MM256-FP8 and MM256-FP4 implementations ignore `expert_offset` (right while the rank holds all 256); the MM64-FP4 ones at ≥ 1024 tokens read an expert from 6 bits (`descriptor & 63`); Qwen2's router+experts entry function ignores `topk` and `out_dtype`; Q2-R/m128's `(256,)` router grid with `split = 8 if rows == 64 else 4` holds for 64, 128 and 256 rows only. Re-derive them for another scenario.
-- **Write every token's row at a 64-expert rank.** About 10 % of tokens have no route to a held expert (estimated, uniform routing: C(192, 8)/C(256, 8)); their `out` row is zero and must still be written: an accuracy check whose outputs start as NaN catches a skipped row ([authoring.md](authoring.md) §8), and an MM64-FP4/m1024 copy that skipped them failed *(field, E4)*. The combines as written loop over all 8 slots of every token and add nothing for a non-local route (MM64-FP4/m1024; MM64-FP8/m32–m64).
-- **Buffer ops stop at 2 GiB from one base.** MM256-FP4/m6144, MM256-FP4/m8192 and MM256-FP4/m16384 have host extent guards for their router/scale-buffer paths (MM256-FP4/m16384: three `… < 2**31` tests); their data/output buffer choices also depend on policy flags fixed per token count. MM256-FP4/m2048–m4096 guards in device code and MM256-FP4/m1024 by token count. These are not a universal guard for every buffer base. Route-row scratch is routes × H: a larger token count or H would cross it (a buffer load read 0 past 2 GiB on a generic tensor *(field, E4)*; memory.md §3).
-- **A written launch list can be short.** DS256/m4's own description lists two launches; a trace of the call at 4 tokens shows three (a padded down follows), and 4 other descriptions differ from the trace *(field, E11)*: count a call's launches from a trace or the host function, not from a description.
-- **A worst-case grid may reach descriptor or sorted-row entries that no route fills; a device-total exit can prevent some descriptor reads.** Initialize the sentinels (out-of-range route ids the consumer masks: MM256-FP4/m16384 fills `Sorted` with the route count; MM256-FP4/m64 with its capacity) in an earlier launch of the same call, also the tails no route fills (without its fill MM256-FP4/m64 crashed *(field, E4)*).
-- **Scratch aliasing: source order, not a GPU safety proof.** DS256/m4096–m4192 aliases router logits with the activation buffer and quantized input with partials; in its host code each aliased buffer is written, read and overwritten in launch order, read from the source *(field, E15)*; no GPU run tested the aliasing.
+- **Dead branches.** An implementation grown from a multi-size source keeps paths its token count never takes
+  (DS256/m1 a 2-token projection, Q2-R/m256 configurations for 64 and 128 rows); only the branch its constexprs
+  select was compiled and checked. Follow your token count's branch before you copy or change a constant.
+- **Scenario constants are baked in, and the entry function checks few of them**, so another scenario computes the
+  wrong thing without an error: DeepSeek multiplies the routed weights by 2.5 in device code; MM256-FP8 and MM256-FP4
+  ignore `expert_offset`; the MM64-FP4 ones at ≥ 1024 tokens read an expert from 6 bits (`descriptor & 63`); Qwen2's
+  router+experts ignores `topk` and `out_dtype`; Q2-R/m128's `split = 8 if rows == 64 else 4` holds for 64, 128 and
+  256 rows only. Re-derive them for another scenario.
+- **Write every token's row at a 64-expert rank.** About 10 % of tokens have no route to a held expert (estimated,
+  uniform routing); their `out` row is zero and must still be written: an MM64-FP4/m1024 copy that skipped them failed
+  *(field, E4)*, and an accuracy check whose outputs start as NaN catches it ([authoring.md](authoring.md) §8).
+- **Buffer ops stop at 2 GiB from one base** (a buffer load read 0 past 2 GiB *(field, E4)*; memory.md §3).
+  MM256-FP4/m6144, MM256-FP4/m8192 and MM256-FP4/m16384 guard their router/scale paths on the host,
+  MM256-FP4/m2048–m4096 in device code, not a guard for every buffer base; route-row
+  scratch is routes × H, so a larger token count or H would cross it.
+- **A written launch list can be short.** DS256/m4's description lists two launches, a trace shows three
+  *(field, E11)*: count launches from a trace or the host function.
+- **A worst-case grid reaches entries no route fills.** Initialize the sentinels (MM256-FP4/m16384 fills `Sorted`
+  with the route count) and the tails in an earlier launch of the same call: without its fill MM256-FP4/m64 crashed
+  *(field, E4)*.
+- **Scratch aliasing is source order, not a tested property.** DS256/m4096–m4192 aliases router logits with the
+  activation buffer and quantized input with partials, each written, read and overwritten in launch order
+  *(field, E15)*.
 
 ## Evidence
 
@@ -445,7 +439,6 @@ Triton paths are `triton-lang/triton@c01b677` (tag v3.8.0). "The ruler" and "the
 - E3 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, the ruler, one GPU, A/B 4 alternated rounds per arm; the ruler's timer (Kineto) on a test kernel] Q2-R/m256 at 256 tokens: ties sent to the higher id fail the accuracy check (ids differ in 174 of 256 rows, 176 rows hold ties), fp32 split partials rounded to bf16 before the sum fail (66 rows), split-K 4 → 2 passes with no id changed, identical in the 3 runs; DS256/m1024–m3072 at 2048 tokens with the weight-resident down on (its down group 1 → 2: one expert's weight panel held across two 128-row activation tiles): 234.6 → 234.2, 230.8 → 229.6, 235.9 → 235.8 µs (−0.17 %, −0.52 %, −0.04 %), 12 alternated pairs B/A 0.974–1.006, speedup 1.311–1.321 off and 1.309–1.326 on, the 1024- and 3072-token controls within 1 %; a two-role test kernel at 256 VGPRs launched without heavy work: a flushed 128 MiB fp32 read and write stream 44.03, 44.00, 43.93 µs in it against 45.56, 45.19, 45.35 µs alone (0.967–0.974×) (test kernel)
 - E4 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 (the toy MoE N=4), test kernels and copies of the implementations' code on one GPU] DeepSeek's reference with both GEMMs' activations MXFP4-quantized moves `out` by rel L2 0.2103, max abs 31.19; a MM256-FP4/m64-form copy at 32, 128 and 256 tokens puts each route in a job of up to 16 rows of one expert, and over 20 runs at 256 tokens the tickets differ in 19 while the slot-order combine keeps one bit pattern (a float `atomic_add` in arrival order gives 20); 1000 programs of 8 ids in a 64-lane layout leave every counter at 1000; 512 crafted near-midpoint logits: f64 → f32 → bf16 wrong on 260, with the midpoint fix on 0; those 512 and 512 random values through Q2-RE/m1's helper alone: f64 → f32 → bf16 wrong on 260 of the 1024, the helper on 0; an MM64-FP4/m1024 copy storing only the rows with a local route: 239616 non-finite mismatches in `out`; a MM256-FP4/m64 copy without its fill of `Sorted`: the copy crashes, exit −6; under `launch_cooperative_grid` a counter barrier over 256 workgroups of 1024 threads finished in 0.2 ms, every program seeing every store; 4096 workgroups were refused (`hipErrorCooperativeLaunchTooLarge`); on a 2.5 GiB tensor `buffer_load` read the data at byte 2^31 − 64 and 0 at 2^31 + 64 with no fault, `gl.load` both; a toy decode MoE (32 experts, top-4, H 256, I 128, every gate-up program owning full K, no requantization) at 2 and 16 tokens against no fusion, 4 runs: each fusion alone, the other two off, saves on the ruler's timer (Kineto) top-k recomputed in the gate-up, down and combine programs 3.30–4.19 µs, SwiGLU in the gate-up epilogue 4.04–4.64 µs, down and combine in one program 4.19–4.43 µs (their replay times not recorded); the three together give call-time ratios of 0.667–0.751 replayed and 0.426–0.462 on the ruler's timer, rel L2 against no fusion 4.5e-8 and 5.1e-8; in the same runs, each taken as the last of the three with the other two on in both arms, top-k 2.89–3.87 µs and down and combine 2.94–3.73 µs (test kernels)
 - E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=4 sessions, the ruler, one GPU, the implementation against itself and an identical copy] first session: Q2-R/m256 at 256 tokens 1.93, 1.92, 1.94; DS256/m2 at 2 tokens 2.18, 2.19, 2.17; second, (max − min)/mean of the first 3 runs: Q2-R/m256 0.91 %, DS256/m2 0.94 %; over all 8 runs (A and the copy) 0.95 % and 1.27 %; third and fourth, first 3 runs: Q2-R/m256 0.98 % and 2.46 %, DS256/m2 2.39 % and 3.17 %
-- E6 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 sessions, 4 alternated rounds per arm, the ruler, one GPU] Qwen2 router Q2-R/m256 at 256 tokens: K split 4 → 2 (grid 256 → 128 CTAs) 1.923 → 1.449 and 1.927 → 1.441, its time 9.93 → 13.21 and 9.906 → 13.29 µs; split 4 → 8 (512 CTAs) 1.931 → 1.874 and 1.915 → 1.864 (9.91 → 10.22 and 9.971 → 10.25 µs, all 4 B runs slower in the second); look-ahead 2 → 1 1.925 → 1.696 and 1.917 → 1.699 (9.93 → 11.26 and 10.01 → 11.28 µs); `amdgpu-sched-strategy` removed from both launches 1.927 → 1.922 and 1.923 → 1.917; `amdgpu-ieee false` removed from the routing launch 1.935 → 1.924 and 1.921 → 1.928; Qwen2 router Q2-R/m8 at 8 tokens, the hidden loaded into registers (its register branch) instead of async to LDS 1.179 → 1.197 and 1.169 → 1.172; accuracy passed in every run
 - E7 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 sessions (the `.cg` A/Bs three runs in the second), 4 alternated rounds per arm, the ruler, one GPU] first session: DS256/m2 at 2 tokens, `.cg` → none on the weight loads 2.164 → 2.170 (18.98 → 19.05 µs); MM64-FP4/m128–m256 at 256 tokens `.cg` → none 1.180 → 1.156, all 4 pairs (102.93 → 104.65 µs), its unchanged 128-token size 1.183 → 1.185; DS512/m256 at 256 tokens `.cg` added on the 128-row gate-up tiles 1.043 → 1.033, all 4 pairs (225.81 → 227.67 µs); DS512/m8 at 8 tokens `enable_fp_fusion=False` → `True` on all 3 launches 1.150 → 1.150 (56.63 → 56.66 µs), accuracy passed; MM256-FP4/m1 at 1 token K fold 4 → 1 alone: every changed run crashed (exit −11), unchanged runs 3.50–3.59; MM256-FP4/m8192 at 8192 tokens gate-up `waves_per_eu` 3 → 0 1.442 → 1.443 (515.56 → 514.69 µs); second session, three runs: DS256/m2 without `.cg` 2.171 → 2.171 (19.30 → 19.32 µs, pairs both ways), 2.205 → 2.180 and 2.217 → 2.195 (×1.009 and ×1.010, every pair slower); MM64-FP4/m128–m256 without `.cg` 1.189 → 1.150, 1.181 → 1.145, 1.180 → 1.144 (×1.029–1.035); DS512/m256 with `.cg` 1.040 → 1.034, 1.039 → 1.033, 1.032 → 1.027 (×1.005–1.007), each slower in all 4 pairs; a toy kernel whose 64 KiB blocks are each read by two adjacent programs 39.44–39.95 µs unhinted against 41.35–41.74 µs with `.cg`, one read of each block 27.17–27.93 against 24.19–25.39 µs; DS512/m8 1.147 → 1.146 (B/A 0.9994), accuracy passed in all 8 runs, its 3 launches compiled for gfx950 with and without the switch giving the same code (633, 1554 and 440 instructions); MM256-FP4/m8192 1.441 → 1.440 (510.9 → 511.8 µs); the K-fold crash in 4 of 4 changed runs, the unchanged implementation 3.535–3.570
 - E8 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, every Triton implementation run once on the ruler on its own Triton cache, each compiled kernel's `.amdgcn` parsed; DS256/m2's router also compiled at its host code's launch constexprs] DS256/m2's router kernel 48 `v_dot2c_f32_bf16`, no MFMA; Qwen2 router+experts f64 VALU ops (`v_fma`, `v_mul`, `v_add_f64`) 23 in Q2-RE/m1 (1 token), 38 in Q2-RE/m2 (2), 69 in Q2-RE/m4 (4), no `v_mfma_f64`; Q2-RE/m32 (32), its router and shared-gate kernel, 64 `v_mfma_f64_16x16x4_f64`; MM256-FP8/m1–m16's key-preparing router (5 variants, 1–16 tokens) no MFMA, MM256-FP8/m32–m64's router (32–64) `v_mfma_f32_16x16x4_f32`, MM256-FP4/m16384's router (16384) only `v_mfma_f32_32x32x2_f32`; the MFMA-bearing router kernels of MM64-FP4/m2048, MM64-FP4/m4096, MM64-FP4/m6144, MM64-FP4/m8192, MM64-FP4/m16384, MM256-FP8/m1024–m16384, MM64-FP8/m1024–m16384 `v_mfma_f32_16x16x32_bf16` and no fp32 MFMA, of MM256-FP4/m1024, MM256-FP4/m2048–m4096 `v_mfma_f32_16x16x4_f32`, of MM256-FP4/m6144, MM256-FP4/m8192, MM256-FP4/m16384 `v_mfma_f32_32x32x2_f32`; MM256-FP4/m2048–m4096's selector (both variants 4 warps) 41 `s_barrier`, 25 `ds_write*`, 25 `ds_read*`; MM256-FP4/m16384's selector (1 warp) and MM64-FP4/m4096's (4 warps) no `s_barrier`; the 14 DeepSeek-V2 and MiniMax-M2 MXFP4 implementations whose token counts are all ≤ 16 contain `v_mfma_scale_f32_16x16x128_f8f6f4` and no `v_mfma_scale_f32_32x32x64_f8f6f4`; `v_mfma_f32_16x16x32_fp8_fp8` in MM256-FP8/m1–m16's down+combine (12 or 24 per variant) and one of its W13 projections (24), MM256-FP8/m32–m64's split W13 projection (24), one MM64-FP8/m32–m64 down variant (48); the 65 MoE implementations' kernels hold no float atomic, their atomic instructions `global_atomic_add` 57, `ds_add_rtn_u32` 27, `buffer_atomic_add` 8, `ds_wrxchg_rtn_b32` 4, `buffer_atomic_or` 1 (the 65 MoE implementations)
 - E9 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, compile only: `triton.compile` for gfx950 without a GPU, each size's constexprs and launch options; rechecked in later compiles] MM256-FP4/m1's gate-up at 1 token: K fold 4 compiles (160 VGPRs, 24 scaled MFMAs); K fold 1 with 4 warps and K tile 128 kills the compiling process with SIGSEGV (with 16 or 4 rows, transposed or not); K fold 1 compiles with 1 warp (K tile 128 or 256), with 4 warps and K tile 256, or without `llvm_fn_attrs` (29 VGPRs, 24 scaled MFMAs), and every crashing variant carried the `iterative-ilp` attribute MM256-FP4/m1 passes at m ≤ 2; MM256-FP4/m8192's gate-up at 8192 tokens 146 VGPRs with `waves_per_eu` 3 and 150 without, no spills (two compiles); `gl.atomic_add` gives one `global_atomic_add`, no buffer atomic; `gl.amd.cdna4.buffer_atomic_add` on uint32 or uint64 and `buffer_atomic_or`, `and`, `xor` on int32 or int64 compile, all 10 dtype mismatches raise at trace time, `buffer_atomic_xchg` on int32 or int64 traces and then fails in LLVM translation (no `llvm.amdgcn.raw.ptr.buffer.atomic.exch`); `gl.associative_scan` on the `SliceLayout` of MM256-FP4/m16384's scatter prefix (§4.3) fails to lower ("TODO: unsupported scan layout") and compiles after a `convert_layout` to a 1-D blocked layout, equal to `torch.cumsum`; DS512/m1–m2's expert kernel at 2 tokens compiles with `assert_trivial` on both operand conversions, row-major words raise; shuffled MXFP4 words become the [16, 16, 128] A operand with no instruction and no LDS, row-major ones take 8 `ds_write_b128`, 8 `ds_read_b128` and 8192 B of LDS; a `.wt` `gl.store` is followed by a wait after each of 4 stores, a `.wt` `buffer_store` by none
@@ -458,14 +451,7 @@ Triton paths are `triton-lang/triton@c01b677` (tag v3.8.0). "The ruler" and "the
 - E16 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler, 4 alternated rounds per arm, 12 sizes of seven implementations, A/A controls at four sizes; reuse classified from the schedule and the measured routing, not from cache counters] `.cg` on the weight loads against none: read once at MM64-FP8/m1–m16 1, 4, 8, 16 tokens, DS256/m1 1, MM256-FP8/m1–m16 1, 2, MM64-FP4/m128–m256 128, 256 and DS256/m1024–m3072 2048, re-read at DS512/m256 256 and MM256-FP4/m16384 16384; `.cg` faster in every pair in call time and in speedup at six read-once sizes (MM64-FP8/m1–m16 at 4, 8, 16, MM64-FP4/m128–m256 at 128, 256, DS256/m1024–m3072 at 2048; 1.6–9.6%), MM256-FP8/m1–m16 at 2 tokens in aggregate only, no consistent effect at the three 1-token sizes; without `.cg` faster in every pair at both re-read sizes (DS512/m256 1.012 → 1.009, 0.2–0.5%; MM256-FP4/m16384 17%); A/A offsets within 0.37%; every arm accurate
 - E17 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 per size over eight sessions, graph-replay events after a 1 GiB flush and a 90 s ramp, 32 balanced AB/BA pairs per size, A/A controls; register-MFMA probes, grid 1536, 3072 iterations] synthetic router logits at K 3072, (M, E) = (1024, 64), (4096, 64), (16384, 64), (1024, 256), (4096, 256), (8192, 256), each arm's tiling from a bounded search: the three-bf16-term kernel took 0.457–0.512× the time of the two fp32-MFMA kernels (random input, seed 1201, W split in each call; sigmoid, bias, top-8 and the expert GEMMs excluded); 18 A/A controls within ±log(1.02); against the exact-id check on the fp32 top-8 over 8 sizes × 8 seeds × 3 input modes × 3 arms, 217 of 576 comparisons failed, all 192 near-tie inputs among them; at M16384/E64, random seed 705, both fp32 arms passed and the split failed with lower logit error (max abs 4.165e-6 against 1.149e-5, against fp64); M8192/E64 and M16384/E256 had no correct split candidate on seed 1201 and were not timed; probes: estimated matrix-core time of the fp32 router over the MXFP4 expert GEMMs 1.244–1.263, of the three-bf16 split 0.244–0.246 (K 3072, 256 experts, top-8, intermediate dimension 512) (toy kernels)
 - E18 [2026-11, gfx950 (MI355X), Triton not recorded (MI355X image), N=1, the ruler with its accuracy check (the unchanged implementations twice), one input set per size, copies of the implementations with one change; the selection copies also run directly] Q2-R/m256 at 256 tokens with token 0's first two ids swapped, everything else bitwise equal: a mismatch on `topk_ids` (violation fraction 2/2560), the unchanged implementation passed twice; DS512/m8 at 8 tokens ranking the unrounded logits: passed twice, no token's experts changed, error change unresolved; a gated-attention kernel at 32 rows with the attention kept in fp32 before the gate: passed twice, its scales' relative L2 against the float64 reference without that rounding 0.0032334 → 0.0032690; DS256/m1 at 1 token, the gate-up copy without the bf16 rounding of the summed logits: 6 of 16 tokens took another expert, the accuracy check failed; with the higher id winning ties: 4 tokens, the accuracy check passed
-- E19 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, the ruler twice per run; routing simulated from the workload's router distribution and bias with random normal hidden states] MiniMax MXFP4, 256 experts, at 64 tokens: experts touched per call 77.19% on average, 74.61% at the least (uniform-routing estimate 86.9%), 495.3 MB of expert weights; call 99.09–101.7 µs against the baseline's 127.0–127.8 µs (speedup 1.249–1.285), so 4.87–5.00 TB/s against 3.88–3.90 TB/s for those bytes
-- E20 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the router prefix (logits) of 13 MiniMax router branches at legal sizes run on the GPU, a random and a cancellation input each (seed 0), plus two inputs with a nonzero fp64 residual; error against fp64 on the same input, compared with an fp32 GPU computation] the routers' logit error no larger than fp32's in L2 on 25 of the 26 inputs of the 13 branches (the exception MM256-FP4/m6144's cancellation input, 1.0000934×) and in max abs on 23 of 26 (the exceptions the cancellation inputs of MM256-FP4/m2048–m4096, MM256-FP4/m6144 and MM256-FP4/m8192); on the two residual inputs the conditional fp64 correction of MM64-FP4/m6144 and MM64-FP4/m8192 ran, logits of 2^-23 equal to fp64, the routers' and the fp32 computation's errors both 0
 - E21 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, copies of DS256/m1's selection and expert code run directly at 1 token on natural and saved inputs, frozen reference ids and slot weights] four saved inputs with near or exact ties: replacing only slot 7's expert (by an unselected one) in both gate-up and down moved `out` 6.21, 112.2, 6.13 and 9.47 times as far in L2 as removing only the bf16 rounding of the activation product, total errors against the reference 1.22, 3.03, 1.23 and 1.28×; changing only the gate-up copy's bf16 rounding or tie rule: producer and consumer disagreed on a slot's expert on 12 of 13 natural inputs, both sides changed alike: agreement on 36 of 36; the 12 split partials summed in reverse order on four saved inputs: ids, weights and outputs unchanged
-- E22 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, 100 synchronized calls on one fixed input; bodies forced at 15, 16, 17, 31, 32 and 33 live rows] DS512/m256 at 256 tokens: the observed tile ran its 16-row body in all 100 calls with one route-partial hash; forcing the body sizes changed no bit of its up-projection codes, scales or down partials; the same check, in a run of its own, on DS512/m4096 at 4096 tokens: the observed tile ran its 128-row body in all 100 calls with one route-partial hash, and forcing the body sizes changed no bit of its up-projection codes, scales or down partials
 - E23 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 sessions × 10 rounds, the ruler's timer (rocprofiler-sdk), 1 GiB read before each call, an unchanged copy A2/A −0.04 to +0.11%] time of a copy with one source line changed over the unchanged implementation: `.cg` removed from DS256/m2's weight loads at 2 tokens +0.20%; removed from MM64-FP4/m128–m256's at 256 tokens +3.76% (sessions +3.59 to +4.03%, slower in 30 of 30 rounds); added to DS512/m256's 128-row gate-up tiles at 256 tokens +0.29%; outputs bitwise equal
-- E24 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 runs × 20 rounds, CUDA events around one call after a 1 GiB read, arm order rotated] a read-only Gluon kernel, each program summing one 32 KiB block, `.cg` (all loads `nt`) over none, time: every block read once 0.892–0.945; re-read by the adjacent program id (another XCD) 1.048–1.065; by the id 8 apart (the same XCD) 0.973–1.021 (test kernels)
-- E25 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=14 runs per implementation, the ruler (rocprofiler-sdk), each run a new process, the implementation against itself] speedup: Q2-R/m256 at 256 tokens 1.972–2.008, (max − min)/mean 1.81 %; DS256/m2 at 2 tokens 2.169–2.236, 3.05 %, its time 18.9–19.3 µs and the baseline's 41.8–42.5 µs
-- E26 [2026-11, gfx950 (MI355X), HIP 7.15, N=1 run, 9 rounds × 5 launches per arm, hipEvent after a 512 MiB flush read, arm order rotated] HIP stream kernels compiled alone (occupancy 8) and with a never-taken branch writing v255 (256 VGPRs, occupancy 2), time at 256 VGPRs over alone: `y = 2x + 1` over 512 MiB 0.972 at 32 B and 0.962 at 64 B per thread, 1.461 at 16 B; 1.089 at 32 B over 128 MiB; a read-only sum at 32 B 1.256 (test kernels)
-- E27 [2026-11, gfx950 (MI355X), HIP 7.15, N=1 run, 9 rounds × 5 launches per arm, arms alternated, hipEvent; clock estimated from `s_memtime` against the 100 MHz wall clock] MFMA-only loops with the same useful MACs, `v_mfma_f32_16x16x32_f16` on rows padded to 16 over `v_mfma_f32_4x4x4_16b_f16`, time: random padding rows 1.082–1.092 (4 chains, or one chain at 2 waves per SIMD), the 4-row at about 2140–2170 MHz against 1910–2000 MHz; zero padding rows 0.906; one chain at 1 wave per SIMD 0.788 (test kernels)
 - S23 triton-lang/triton@c01b677:third_party/amd/backend/compiler.py:327 `gluon_to_ttgir`: no buffer-op conversion and no pipeliner (to :348; `make_ttgir` converts at :306); `launch_cooperative_grid: bool = False` (:95), launched with `hipModuleLaunchCooperativeKernel` (third_party/amd/backend/driver.c:674-677); triton-lang/triton@c01b677:third_party/amd/lib/TritonAMDGPUToLLVM/LoadStoreOpToLLVM.cpp:2278 the redundant-thread predicate of an atomic, ANDed into its mask at :2338; `acq_rel`, the default of `atomic_add` (python/triton/language/core.py:2731), makes the backend insert buffer invalidates and L2 write-backs (:2354)
 - S24 triton-lang/triton@c01b677:python/triton/experimental/gluon/language/_semantic.py:245 `convert_layout(..., assert_trivial=True)` raises unless the conversion is trivial; triton-lang/triton@c01b677:python/triton/experimental/gluon/language/_core.py:703 `gl.barrier()` synchronizes the threads of one CTA; a cluster only with `cluster=True` and `num_ctas > 1` (:712-714), which the HIP backend rejects on gfx950 (third_party/amd/backend/compiler.py:162-163)

@@ -19,7 +19,7 @@ MLA multiplies each head's query by the key half of its KV up-projection before 
 the value half after it. With that projection in fp8 at one scale per tensor, SGLang quantizes each activation to fp8
 per 128-wide group and runs an fp8 batched GEMM. Here: six Gluon kernels for the value absorption and one for the
 query absorption fused with RoPE and the KV-pool write (GLM-5.2, 8 or 16 heads a rank). With a bf16 weight see
-[cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md) and `cases/bmm_bf16_output_gate_gluon`.
+[cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md) and [cases/bmm_bf16_output_gate_gluon](bmm_bf16_output_gate_gluon.md).
 
 | File under `sources/mla_absorb_fp8_weight_gluon/` | Kernel | Lines |
 |---|---|---|

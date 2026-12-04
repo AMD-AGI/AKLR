@@ -1242,7 +1242,11 @@ def lint_page(page: Page) -> list[Issue]:
     else:
         issues.append(Issue("error", page.rel, 1, f"unknown kind `{kind}`; see CONTRIBUTING.md"))
     lines = page.body.count("\n")  # the text: `sources` grows with the case pages that cite a page
-    if lines > CARD_MAX_LINES and kind != "upstream":
+    if kind == "case" and lines > CASE_MAX_LINES:
+        issues.append(
+            Issue("error", page.rel, 1, f"{lines} lines of text; a case page keeps ≤ {CASE_MAX_LINES}")
+        )
+    elif lines > CARD_MAX_LINES and kind != "upstream":
         issues.append(Issue("warn", page.rel, 1, f"{lines} lines of text; split it (> {CARD_MAX_LINES})"))
     return issues
 
@@ -1379,6 +1383,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(stale(paths, args.stale)))
         return 0
     issues = lint_paths(paths) + duplicate_levers(knowledge_pages())
+    if not args.paths:
+        issues += unrouted_cases(paths) + dead_citations(paths)
     if not args.paths and CHECK_HOST_REPOSITORY:
         issues += lint_other_files()
     errors = [i for i in issues if i.level == "error"]

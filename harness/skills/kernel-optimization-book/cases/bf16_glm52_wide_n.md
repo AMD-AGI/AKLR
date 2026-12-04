@@ -64,7 +64,7 @@ FlyDSL kernel is not carried) and N 6144 × K 2048 (output projection) also have
   - **What runs** (read from the source): one launch of 256 workgroups, K split only over a workgroup's four waves. m 36–60: K tiles of 256,
     4-slot ring, 128 strips of 48 columns, two workgroups a strip on 32-row tiles (18 and 21 live rows at m 36, 42).
     m 66–96: K tiles of 128, 5 slots, 48-row tiles (33–42 live at m 66–84).
-  - **The stored time steps with the table row** (`delivered_kernel_under_bar` § Likely causes, cause
+  - **The stored time steps with the table row** (`../patterns/delivered_kernel_under_bar.md` § Likely causes, cause
     2): 11.1 µs at m 30 (one 32-row tile), 12.9–13.8 at m 36–60, 15.4–16.6 at m 66–96. The baseline (estimated,
     speedup × time) moves less at m 36 and 66 (+0.2, +1.0 µs against the kernel's +1.8, +1.6) and more at m 54 and 90
     (+3.0, +1.2), which is why m 54 stores 1.243 and m 90, 96 1.093–1.095.

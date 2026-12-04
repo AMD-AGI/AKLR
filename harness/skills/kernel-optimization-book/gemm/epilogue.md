@@ -23,6 +23,7 @@ sources:
   - cases/fp8_paged_mqa_logits.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # The GEMM epilogue

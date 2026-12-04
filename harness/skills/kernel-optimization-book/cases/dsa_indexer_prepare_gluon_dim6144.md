@@ -271,7 +271,7 @@ weight; one async group per K step; a slot refilled after its relaxed reads and 
 
 `kernel_5.py`, `_query_lookahead` (one slot of the head's weight tile, refilled as soon as it is in registers; two
 slots each of two 128-row tiles) and `_finish_query_tile` (round, turn, transform, quantize, store `q_fp8`). The same
-pairing in an MoE gate-up: `cases/fp8_moe_gluon_dim7168` §4.
+pairing in an MoE gate-up: [cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md) §4.
 
 ```python
             b = gl.amd.cdna4.async_copy.load_shared_relaxed(bs, db)

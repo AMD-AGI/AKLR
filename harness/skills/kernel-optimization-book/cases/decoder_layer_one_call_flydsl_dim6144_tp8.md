@@ -162,7 +162,7 @@ and applies w_vc and the quantization. The MoE has no sort and no route list (as
 [cases/fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md) at 1–2 tokens): every workgroup of UG or M2
 computes every row's top 8; to 4 rows each (row, slot) streams its expert (an expert chosen by several rows once
 at 1, 2, 4 rows), from 5 rows the distinct experts are indexed in LDS by ballots. MoE with fp8 experts as its own
-op at dim 7168: `cases/fp8_moe_gluon_dim7168`.
+op at dim 7168: [cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md).
 
 **Between the GPUs** (§ Code 3). Each rank's uncached buffer per kind is exported by `hipIpcGetMemHandle`, the
 handles exchanged through `torch.distributed`. Peer stores and own loads carry system scope (`sc0 sc1`); no fence,
@@ -170,7 +170,7 @@ no acquire; two halves by the tag's parity ([communication/ep_dispatch_combine](
 §2). The attention's sum is a reduce-scatter (O): task t's 32 columns belong to rank t mod 8, which adds the 8 bf16 partials in rank order and
 stores bf16(`hidden_states` + sum) into each rank's stream region ("a quarter of an all-to-all's bytes"). The MLP's
 sum is an all-to-all (DN, M3, D3): each rank stores its bf16 values into all 8 buffers and adds its 8 slots in rank
-order. An owner-rank sum like this: `cases/mxfp4_latent_moe_gluon_dim7168` (its
+order. An owner-rank sum like this: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_gluon_dim7168.md) (its
 Mechanism, The tail); collectives in general: [communication/INDEX](../communication/INDEX.md).
 
 **The three small ops**, 256 workgroups each: the head's 1210 16-row tiles in five rounds, bf16 sums gathered into

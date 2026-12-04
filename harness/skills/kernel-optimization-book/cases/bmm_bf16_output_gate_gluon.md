@@ -19,7 +19,7 @@ measured:
 One Gluon kernel for the step that turns an MLA layer's absorbed attention output into the input of its output
 projection: one launch, no scratch, no atomic, a schedule per row count from 1 to 256. The same multiply without the
 gate in FlyDSL: [cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md); the layer's gated causal attention:
-`cases/mla_causal_output_gate_gluon`. Nothing was timed for this page.
+[cases/mla_causal_output_gate_gluon](mla_causal_output_gate_gluon.md). Nothing was timed for this page.
 
 | File under `sources/bmm_bf16_output_gate_gluon/` | Kernel | Lines |
 |---|---|---|

@@ -56,7 +56,7 @@ and the launch that adds them in fixed order rounds, normalizes and stores. Rela
   ([patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md), cause 4): this family pays it at every size.
   Untried: the norm in the GEMM's launch, folded by the last split ([gemm/wait_free_fold](../gemm/wait_free_fold.md);
   a separate merge took 0.03–0.65 of such a fold's costliest form in toys, [triton/authoring](../triton/authoring.md)
-  §7; `ops_in_one_launch`); split count: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
+  §7; `../patterns/ops_in_one_launch.md`); split count: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
 - **bf16 weakest: 1.074 at 64 tokens and 1.078 at 16**, each on one of the two kernels there (the other 1.106 and
   1.158); the rest 1.082–1.158, none under 1.05 *(field, E1)*. No cause is visible in the sources read.
 - **fp8 36–64 tokens: 1.679–1.713** *(field, E2)*. The 64-row producer computes and stores all 64 rows whatever the

@@ -44,7 +44,7 @@ At 512 tokens and more with 257 experts start from `kernel_5/` or `kernel_6/`, n
 - Accuracy `bounded`: SQNR ≥ 10 dB on the whole output against a bf16 reference; atomics allowed. Model: GLM-5.2's
   MXFP4 MoE (inter 256 and 512 are its 2048 split 8 and 4 ways, 65 and 33 experts 64 or 32 routed plus the shared).
 - Yardstick: aiter's `fused_moe` per token count, a count won from 1.03 (the book's entry page and
-  `delivered_kernel_under_bar` count from 1.05, so 1.03 to under 1.05 is named); where two kernels of
+  `../patterns/delivered_kernel_under_bar.md` count from 1.05, so 1.03 to under 1.05 is named); where two kernels of
   a layer cover a count, the faster is the other's yardstick. By § Result *(field, E1, E4, E5, E6, E7, E8)*:
 
   | Layer | At or above 1.03 | Below 1.03, or not measured |

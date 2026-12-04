@@ -37,7 +37,9 @@ one launch a call, no atomic, fixed-order sums. Related: the recurrence that rea
 - **Baseline.** aiter's `causal_conv1d_split_qkv` Triton tile kernel as vLLM calls it (`block_m=8`), with vLLM's
   per-step chunk schedule built outside the timed call.
 - **Accuracy.** Bitwise run to run; outputs within 2⁻⁹ abs + 2⁻⁶ rel of an fp32 reference, `conv_state` equal.
-- **Toolchain.** FlyDSL 0.3.4+ and aiter 0.1.21+ (its `buffer_ops`).
+- **Toolchain.** FlyDSL 0.3.4+ and aiter 0.1.21+ (its `buffer_ops`). Without aiter, the FlyDSL wheel's own buffer
+  access is `fx.rocdl.raw_ptr_buffer_load` / `raw_ptr_buffer_store` or `fx.rocdl.make_buffer_tensor`: the wheel ships
+  no `buffer_ops` ([version notes](../flydsl/language/version_notes.md) § Spelling that differs by version).
 
 ## Counter-signals
 

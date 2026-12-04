@@ -36,6 +36,7 @@ sources:
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
   - cases/mhc_fused_post_pre.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # LDS, global feed and prefetch in a GEMM
