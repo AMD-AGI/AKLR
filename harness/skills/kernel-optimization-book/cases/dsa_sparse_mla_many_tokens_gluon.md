@@ -46,7 +46,7 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 ## Counter-signals
 
 - **No size is under 1.05; the lowest are at the most tokens: 16384 tokens 1.333 (16 heads) and 1.344 (8), 12288
-  1.375 and 1.39; against tilelang 2.811 at 16384.** The ratio falls from 1.64 to 1.333 over 5120–16384 tokens at 16
+  1.375 and 1.39; against tilelang 2.811 at 16384, not at its most tokens (32768).** The ratio falls from 1.64 to 1.333 over 5120–16384 tokens at 16
   heads, 1.625 to 1.344 at 8 *(field, E1, E2)*.
 - **16 heads at 3072 and 4096 tokens: the delivered kernels stored more time than `kernel_1.py`'s text.** `kernel_2/` stored 214 µs at 3072 and its
   sibling 317 µs at 4096; the text of `kernel_1.py`, delivered there against tilelang, stored 195 and 287 µs *(field,
