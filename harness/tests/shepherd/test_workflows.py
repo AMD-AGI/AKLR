@@ -1,6 +1,7 @@
 """The workflows' sources are under the shepherd; .github/workflows holds only what gh-aw compiled from them."""
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -31,6 +32,37 @@ def test_a_lock_needs_no_source_in_dot_github(source):
     assert ".github/workflows/" + source.name not in (LOCKS / f"{source.stem}.lock.yml").read_text()
 
 
+@pytest.mark.parametrize("source", SOURCES, ids=lambda path: path.stem)
+def test_the_model_gateway_is_declared_to_gh_aws_api_proxy(source):
+    front = yaml.safe_load(source.read_text().split("---")[1])
+    # A literal URL: gh-aw splits it into the proxy's host and path when it compiles, and cannot split a variable.
+    assert front["engine"]["env"] == {
+        "ANTHROPIC_API_KEY": "${{ secrets.SHEPHERD_LLM_API_KEY }}",
+        "ANTHROPIC_BASE_URL": "https://llm-api.amd.com/Anthropic",
+    }
+    # The header the gateway reads its key from is the proxy's target's, not a variable of the proxy's own.
+    assert front["sandbox"]["agent"]["targets"] == {"anthropic": {"auth-header": "Ocp-Apim-Subscription-Key"}}
+    lock = yaml.safe_load((LOCKS / f"{source.stem}.lock.yml").read_text())["jobs"]
+    for name in ("agent", "detection"):
+        runs = "\n".join(step.get("run", "") for step in lock[name]["steps"])
+        assert "--anthropic-api-base-path /Anthropic" in runs
+        assert (
+            r"\"anthropic\":{\"host\":\"llm-api.amd.com\",\"authHeader\":\"Ocp-Apim-Subscription-Key\"}"
+            in runs
+        )
+        assert "SHEPHERD_LLM_BASE_URL" not in json.dumps(lock[name])
+
+
+@pytest.mark.parametrize("source", SOURCES, ids=lambda path: path.stem)
+def test_a_step_written_by_hand_uses_an_action_at_the_version_gh_aw_does(source):
+    # A lock's jobs share runners: an action the source names follows the version gh-aw pins for its own steps.
+    lock = (LOCKS / f"{source.stem}.lock.yml").read_text()
+    pins = {}
+    for action, sha in re.findall(r"uses: (\S+)@([0-9a-f]{40})", lock):
+        pins.setdefault(action, set()).add(sha)
+    assert pins and not {action: shas for action, shas in pins.items() if len(shas) > 1}
+
+
 def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_answers_through_a_safe_output():
     front = yaml.safe_load(
         (SHEPHERD / "workflows/optimize-and-deliver-kernels.md").read_text().split("---")[1]
@@ -51,9 +83,12 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
     ]  # fmt: skip
     # Its tools are commands: a batch's output goes from the pod's log to a file, never through the model.
     assert front["tools"]["cli-proxy"] is True
-    # The sandbox itself reaches neither SaFE nor the request records.
+    # What a pass reads of GitHub is in its inbox: the agent has no GitHub tool and no token that reads beyond the code.
+    assert front["tools"]["github"] is False and front["permissions"] == {"contents": "read"}
+    # The source opens the sandbox's firewall to no SaFE host (gh-aw adds the MCP server's by itself, and the
+    # sandbox holds no key for it), and the sandbox mounts nothing: not the request records.
     assert not any("primus-safe" in host for host in front["network"]["allowed"])
-    assert "sandbox" not in front
+    assert "mounts" not in front["sandbox"]["agent"]
     # It answers through a safe output: the job that records runs after gh-aw's threat detection.
     answer = front["safe-outputs"]["jobs"]["answer-request"]
     assert {name for name, field in answer["inputs"].items() if field.get("required")} == {
@@ -75,7 +110,9 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
     for name in ("gate", "answer_request", "progress", "detection"):
         assert "SHEPHERD_SAFE_API_KEY" not in json.dumps(lock[name])
     # A batch's model access is a SaFE secret's: no job hands the model's key to a script.
-    assert "SHEPHERD_LLM_API_KEY" not in json.dumps([lock[name] for name in ("gate", "answer_request", "progress")])
+    assert "SHEPHERD_LLM_API_KEY" not in json.dumps(
+        [lock[name] for name in ("gate", "answer_request", "progress")]
+    )
     # The inbox reaches the agent on the runner: the repository's artifacts are public.
     assert "shepherd-inbox" not in json.dumps(lock)
     manual = (SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0]
@@ -97,6 +134,15 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
     assert lock["progress"]["if"] == "always() && needs.agent.result != 'skipped'"
     # The agent's step may use its whole time and still leave the job the minutes to set up and upload its output.
     assert lock["agent"]["timeout-minutes"] >= front["timeout-minutes"] + 15
+    assert lock["agent"]["permissions"] == {"contents": "read"}
+    # The detection has taken half of gh-aw's ten minutes: one that times out holds back every answer of the pass.
+    assert lock["detection"]["timeout-minutes"] >= 20
+    # A failed run is the doctor's to report, in one place: gh-aw opens no issue of its own for it.
+    assert front["safe-outputs"]["report-failure-as-issue"] is False
+    assert (
+        'GH_AW_FAILURE_REPORT_AS_ISSUE: "false"'
+        in (LOCKS / "optimize-and-deliver-kernels.lock.yml").read_text()
+    )
     # Closing an issue that is not a request starts no job: `names` filters only the labeled events.
     assert "contains(github.event.issue.labels.*.name, 'shepherd')" in lock["pre_activation"]["if"]
     # The scripts the agent runs are standard library only: its sandbox reaches no package index.

@@ -105,8 +105,9 @@ Give the repository: the `aklr-shepherd` self-hosted runner (below); the secrets
 `SHEPHERD_APP_PRIVATE_KEY`; the variables
 `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed on the repository with issues, pull requests and
 contents write), `SHEPHERD_ALLOWED_USERS` (a JSON list such as `["alice", "bob"]`),
-`SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the
-schedule, which is what looks at a batch again).
+`SHEPHERD_LLM_MODEL` and `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the
+schedule, which is what looks at a batch again). The model gateway's URL is not a variable: each workflow's
+source names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it compiles.
 
 Give SaFE, in that workspace, a general secret with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`,
 and put its ID in `RESOURCES.md` as `workload.model_secret`: a batch's model access is that secret, mounted
@@ -116,8 +117,10 @@ in its pod, and no batch is created while the value is empty.
 
 ## The runner
 
-One self-hosted runner carries the label `aklr-shepherd`, and nothing else: every job of both workflows runs on
-it. gh-aw takes the runner's machine as its own: it writes under `/tmp/gh-aw`, before the agent starts it
+One self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
+shepherd's or calls a model runs on it (gate, agent, detection, answer_request, progress). gh-aw's own jobs do
+not: pre_activation, activation and conclusion run on GitHub's `ubuntu-slim`, and safe_outputs, which opens the
+pull requests, on `ubuntu-latest`. gh-aw takes the runner's machine as its own: it writes under `/tmp/gh-aw`, before the agent starts it
 rewrites and checks every Git checkout under `/tmp`, and it starts its sandbox with Docker. So the runner is a
 container with its own `/tmp` and its own Docker. Its image is not in this repository: whoever runs the runner
 keeps it. It is `ghcr.io/actions/actions-runner` with `gh`, `jq`, `python3-yaml` and `iptables` added, and an
