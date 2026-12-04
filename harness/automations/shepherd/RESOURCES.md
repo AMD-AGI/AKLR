@@ -12,7 +12,7 @@ execution:
 workload:  # What `workload_create` takes for a batch. See "The workload" below.
   kind: Deployment
   priority: 1  # CI's medium, a pull request's: main's GPU runs, at high, go first.
-  workspace_id: crusoe-hyperloom-cicd
+  workspace_id: crusoe-hyperloom-dev  # DEBUG: for this branch's test runs (owner, 2026-12-04): its nodes are not preempted, and it does not queue behind CI. crusoe-hyperloom-cicd, the workspace AKLR's GPU CI runs in, otherwise.
   image_key: aiter_image  # The key of stack.json, at the batch's main commit, that holds the image.
   resources: {replica: 1, gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # A whole node, as AKLR's GPU CI asks (.github/scripts/safe_gpu_job.py).
   overhead_minutes: 240  # A batch's time beside its longest loop: install, prepare, finalize, checks.
