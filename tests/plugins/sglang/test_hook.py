@@ -21,10 +21,12 @@ from aklr.core.platform.env import ENV_DISABLE, ENV_SGLANG_PLUGIN, ENV_TRACE
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 
-# at collection, as the plugin does at start-up: importing an api module declares its routes
+# at collection, as the plugin does at start-up: importing an api module, or a speculative step's, declares its routes
 for package in op_packages():
     if package.startswith("aklr.plugins.sglang."):
         importlib.import_module(f"{package}.api")
+for step in ("dspark_step_logits", "dspark_verify_logits", "dsv41_glue"):
+    importlib.import_module(f"aklr.plugins.sglang.speculative.{step}")
 DECLARED = hook.routes()  # before any test declares its own
 
 
