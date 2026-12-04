@@ -36,10 +36,8 @@ engine:
   id: claude
   env:
     ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
-    ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
-    # As in optimize-and-deliver-kernels.md: the gateway's path and its key header.
-    ANTHROPIC_API_BASE_PATH: /Anthropic
-    AWF_ANTHROPIC_AUTH_HEADER: Ocp-Apim-Subscription-Key
+    # As in optimize-and-deliver-kernels.md: the model gateway, written out.
+    ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
 
 ambient-folders: [harness]
 
@@ -73,6 +71,11 @@ steps:
 
 sandbox:
   agent:
+    id: awf
+    # As in optimize-and-deliver-kernels.md: the header the gateway reads its key from.
+    targets:
+      anthropic:
+        auth-header: Ocp-Apim-Subscription-Key
     mounts:
       # What batches returned, to read. The request records (state_dir) are not mounted.
       - /var/tmp/shepherd/work:/var/tmp/shepherd/work:ro

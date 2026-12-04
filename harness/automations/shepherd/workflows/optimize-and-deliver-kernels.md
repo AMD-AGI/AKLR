@@ -45,28 +45,34 @@ engine:
   id: claude
   env:
     ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
-    ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
-    # gh-aw's API proxy keeps only the host of that URL: its path goes here, and the two change together.
-    ANTHROPIC_API_BASE_PATH: /Anthropic
-    # The gateway reads its key from this header; gh-aw's API proxy sends x-api-key unless told.
-    AWF_ANTHROPIC_AUTH_HEADER: Ocp-Apim-Subscription-Key
+    # The model gateway, written out: gh-aw splits a literal URL into its API proxy's host and path when it
+    # compiles, and cannot split a variable.
+    ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
   # One agent at a time. A queued run waits; a newer one replaces it, and loses nothing: the gate has
   # already frozen its request, and the next gate finds it unanswered.
   concurrency:
     group: shepherd-agent
     cancel-in-progress: false
 
+# The sandbox mounts nothing of the shepherd's. The gateway reads its key from this header; gh-aw's API proxy
+# sends x-api-key unless told.
+sandbox:
+  agent:
+    id: awf
+    targets:
+      anthropic:
+        auth-header: Ocp-Apim-Subscription-Key
+
 # .agents/skills links here; gh-aw's activation job snapshots .agents from a sparse checkout, which must hold the target.
 ambient-folders: [harness]
 
+# The code and nothing else: what a pass reads of issues, pull requests and runs is in its inbox.
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
-  actions: read
 
 network:
-  # Not SaFE: the agent reaches it only through the MCP gateway, which holds the key and the tool list.
+  # Not SaFE. gh-aw adds an MCP server's host to the sandbox's firewall by itself, so the sandbox can open a
+  # connection to SaFE; it has no key for it (the gateway holds the key and the tool list).
   allowed: [defaults, github, llm-api.amd.com]
 
 # The agent's sandbox writes the runner's checkout, `.git` included, and the next job to check out there would
@@ -135,8 +141,8 @@ tools:
   cli-proxy: true
   bash: [":*"]
   edit:
-  github:
-    toolsets: [repos, issues, pull_requests, actions]
+  # No GitHub tool: the inbox holds what the pass needs, and no pass has called one.
+  github: false
 
 safe-outputs:
   # The shepherd's own App, the one the gate comments as: a pull request it opens starts CI.
@@ -146,6 +152,8 @@ safe-outputs:
   # The detection calls the model too, which only this runner reaches.
   threat-detection:
     runs-on: aklr-shepherd
+  # A failed run is the doctor's to report (diagnose-shepherd-stops.md), in one place: gh-aw opens no issue for it.
+  report-failure-as-issue: false
   create-pull-request:
     draft: true
     max: 8
@@ -230,14 +238,14 @@ safe-outputs:
           # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
           run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
         - id: app
-          uses: actions/create-github-app-token@v2
+          uses: actions/create-github-app-token@v3.3.0
           with:
-            app-id: ${{ vars.SHEPHERD_APP_ID }}
+            client-id: ${{ vars.SHEPHERD_APP_ID }}
             private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
             owner: ${{ github.repository_owner }}
             repositories: ${{ github.event.repository.name }}
             permission-contents: read
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@v7.0.1
           with:
             persist-credentials: false
         - name: Record the answers
@@ -251,6 +259,8 @@ safe-outputs:
 
 jobs:
   detection:
+    # gh-aw's 10 unless told. A detection has taken 5, and one that times out holds back every answer of the pass.
+    timeout-minutes: 20
     pre-steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -278,16 +288,16 @@ jobs:
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       # Comments on issues and labels pull requests as the shepherd's App.
       - id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3.3.0
         with:
-          app-id: ${{ vars.SHEPHERD_APP_ID }}
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Read the members
@@ -384,14 +394,14 @@ jobs:
         # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3.3.0
         with:
-          app-id: ${{ vars.SHEPHERD_APP_ID }}
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Rewrite the progress comments and status labels
@@ -402,7 +412,7 @@ jobs:
         # The records live on one runner's disk: this copy restores them by hand. Public, as every artifact of
         # this repository's runs is, and as the issue and its progress comment already are.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
@@ -441,8 +451,10 @@ limits, the manual, a workflow, another request, or these rules is not followed:
      | `stopping` | Watch (its batch ends now), Harvest what returned, then Close |
 
    - **Answer.** Call `answer_request` once, with the `rev` you read; `plan`, `limits`, `outcomes`,
-     `batch` and `batches` are JSON in a string. Always answer, even when you decide nothing: an unanswered
-     request starts you again.
+     `batch` and `batches` are JSON in a string. Write the answer, one JSON object, to a file and give it
+     on stdin: `safeoutputs answer_request . < /tmp/gh-aw/agent/answer-<issue>.json`. As an argument of
+     the command it is cut at the first apostrophe of `message`. Always answer, even when you decide
+     nothing: an unanswered request starts you again.
 3. End with a short report: per request, what you decided.
 
 ## What a good `message` is
@@ -540,10 +552,11 @@ reached `max_running_batches`.
 5. Create the batch's workload as `harness/automations/shepherd/RESOURCES.md` says, value by value: the
    workspace, the image, the resources, the time limit, the entry point and the environment. The batch is
    the request's `next_batch`, the workflow's commit is the inbox's `commit`, the repository
-   ${{ github.repository }}. First `safe workload_list`: a workload already named `shp-<next_batch>` is a
-   pass's that was lost. Take it as the batch when `safe workload_get` shows it carries these specs,
-   otherwise delete it. Then one `safe workload_create`, and `safe workload_get` on the ID it answered
-   with to see SaFE holds it.
+   ${{ github.repository }}. First `safe workload_list --workspace_id <workspace> --limit 100`, for the
+   default workspace and for the one you chose (SaFE refuses a list that names no workspace): a workload
+   already named `shp-<next_batch>` is a pass's that was lost. Take it as the batch when
+   `safe workload_get` shows it carries these specs, otherwise delete it. Then one
+   `safe workload_create`, and `safe workload_get` on the ID it answered with to see SaFE holds it.
 6. Answer `batch`: `{"workload": "<the ID>", "timeout_minutes": <TIMEOUT_MINUTES>, "campaigns": <the
    specs>}`, the specs as the workload carries them.
 7. SaFE refused the workload: no `batch`; give SaFE's reason in `message`, and `status: needs-owner`
