@@ -134,7 +134,7 @@ One table per place the value passes. Launches: baseline → kernel. Stored valu
 | Case | Launches | Where the value is | Stored | Watch for | Case page |
 |---|---|---|---|---|---|
 | KDA chain verify: conv → gated delta rule over 2–8 drafts → ring writes | 1 → 1; 2 → 1 | q, k of all tokens in LDS, v in registers | 1.128–1.393 vs one launch, 1.642–3.526 vs two *(field, E3)* | every global load before the first global store | `../cases/kda_chain_verify_hip.md` § Mechanism, § Counter-signals |
-| MLA absorption on fp8 weight: quant → fp8 GEMM; → RoPE → KV write | 1 → 1; query 1 → 2 | codes formed in the program; query codes and scales via LDS | 1.082–1.361; query 1.176 *(field, E2)* | query kernel storing fp8 itself not built | `../cases/mla_absorb_fp8_weight_gluon.md` § Mechanism, § Counter-signals |
+| MLA absorption on fp8 weight: quant → fp8 GEMM; → RoPE → KV write | 1 → 1; query 1 → 2 | codes formed in the program; query codes and scales via LDS | 1.054–1.361; query 1.149 *(field, E2)* | query kernel storing fp8 itself not built | `../cases/mla_absorb_fp8_weight_gluon.md` § Mechanism, § Counter-signals |
 
 **In the producer's epilogue:**
 
@@ -162,14 +162,14 @@ One table per place the value passes. Launches: baseline → kernel. Stored valu
 
 | Case | Launches | Where the value is | Stored | Watch for | Case page |
 |---|---|---|---|---|---|
-| MLA qkv_a → q and KV RMS norms | bf16 2 → 2; fp8 4 → 2–3 | fp32 K-split partials; the adding launch normalizes | bf16 1.074–1.158; fp8 1.679–2.512 *(field, E2)* | "bf16 saves no launch" | `../cases/mla_qkv_a_norm_gluon_hidden6144.md` § Mechanism, § Counter-signals |
+| MLA qkv_a → q and KV RMS norms | bf16 2 → 2; fp8 4 → 2–3 | fp32 K-split partials; the adding launch normalizes | bf16 1.07–1.158; fp8 1.675–2.503 *(field, E2)* | "bf16 saves no launch" | `../cases/mla_qkv_a_norm_gluon_hidden6144.md` § Mechanism, § Counter-signals |
 | mHC post + pre, hidden 4096 | 2 | 34 fp32 partials per (token, slice); norm from the Gram | 1.100–1.510 *(field, E10)* | clamp the Gram form at 0 before rsqrt (NaN otherwise) | `../cases/mhc_fused_post_pre.md` § Mechanism, § Counter-signals |
 | mHC boundary partials | 1 + caller's reduce | partials in the caller's layout | 1.052–1.166 without the post, 1.124–1.497 with it *(field, E2)* | time the slice width with the reducing launch | `../cases/mhc_boundary_partials_triton_hidden5120.md` § Counter-signals, § Unverified records |
 | Gated attention, one token: norm, RoPE, KV → split-KV → gate → fp8 | 6 → 4 | split records in scratch; merge applies the gate | Qwen3.5 fp8 out 1.116–2.128, bf16 out 1.239–2.522; Qwen3-Next 1.234–3.762 *(field, E2)* | producer and merge agree on which records exist | `../cases/gated_attention_gluon.md` § Mechanism, § Counter-signals |
-| MXFP4 MoE with RMSNorm per route | 2 → 3 (5 above 512) | gather launch normalizes and quantizes into the gate-up layout | 1.067–2.226 *(field, E1)* | no launch timed alone | `../cases/mxfp4_moe_norm_per_route_dim4096.md` § Mechanism |
+| MXFP4 MoE with RMSNorm per route | 2 → 3 (5 above 512) | gather launch normalizes and quantizes into the gate-up layout | 1.057–2.234 *(field, E1)* | no launch timed alone | `../cases/mxfp4_moe_norm_per_route_dim4096.md` § Mechanism |
 | fp8 MoE layer, router to combine; dim 7168 | 3 to 10 by tokens | logits, rows, activations in scratch; shared launches | 1.754–5.518 (1–8 tokens), 1.177–1.4 (16–256), 1.116–1.425 (from 1024) *(field, E2)* | at dim 3072 per-stage FlyDSL kernels took 1.160–1.726× the Gluon time *(field, E15)*; which difference costs it was not measured | `../cases/fp8_moe_gluon_dim7168.md` § Mechanism; `../cases/fp8_moe_gluon_dim3072.md` § Counter-signals |
 | MoE router + experts; dim 4096 | 4–7 | logits and activation in scratch; gate-up replays top-k | 1.063–1.172 *(field, E14)* | delivered kernel is a later 3-launch one, untimed there | `../cases/moe_router_experts_gluon_dim4096.md` § Mechanism, § Result |
-| MXFP4 MoE, bf16 activations, top-4 | 4 | each route's outputs as fp32 | inter 384 1.124–1.243; inter 768 0.908–0.997 *(field, E1)* | stage 2 adding into `out` not timed | `../cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md` § Counter-signals, § Mechanism |
+| MXFP4 MoE, bf16 activations, top-4 | 4 | each route's outputs as fp32 | inter 384 1.124–1.243; inter 768 0.899–0.994 *(field, E1)* | stage 2 adding into `out` not timed | `../cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md` § Counter-signals, § Mechanism |
 | KDA conv + SiLU → recurrence | 1 + 4 | convolved q, k, v as tensors | conv alone 2.245–5.43 *(field, E1)* | conv in the recurrence's first launch not timed | `../cases/kda_conv_bf16_proj1536_width4.md` § Result; `../cases/kda_chunked_flydsl.md` § Mechanism |
 | MLA long sequence: fp8 cast → attention → merge | 3+; 1 for short | one fp8 buffer for q, k, v | — | short sequences leave CU lists empty | `../cases/mla_varlen_many_query_rows.md` § Counter-signals, § Mechanism |
 
