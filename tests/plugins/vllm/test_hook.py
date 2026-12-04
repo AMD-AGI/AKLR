@@ -23,7 +23,7 @@ from packaging.version import Version
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
-from aklr.core.platform.env import ENV_AITER_PLUGIN, ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
@@ -210,7 +210,7 @@ def test_in_a_block_vllm_runs_on_its_own_no_route_is_entered_or_traced(fake, mon
     """A route that hands a whole step to vLLM opens ``standing_aside``: a hooked call made in the block on this
     thread is vLLM's own at once, its route not entered and no decision traced, whatever the trace is set to. The
     routes are asked again after the block, a nested one and one that raises, and on another thread meanwhile."""
-    monkeypatch.setenv(ENV_TRACE, "plugin")
+    monkeypatch.setenv("AKLR_TRACE", "plugin")
     entered, elsewhere = [], []
 
     def route(x):
@@ -236,10 +236,10 @@ def test_in_a_block_vllm_runs_on_its_own_no_route_is_entered_or_traced(fake, mon
 
 
 @pytest.mark.parametrize(
-    ("mode", "is_traced"), [("0", False), ("op", False), ("plugin", True), ("all", True)]
+    ("mode", "is_traced"), [("", False), ("0", False), ("op", False), ("plugin", True), ("all", True)]
 )
 def test_trace_names_the_route_and_its_result_once(fake, monkeypatch, caplog, mode, is_traced):
-    monkeypatch.setenv(ENV_TRACE, mode)
+    monkeypatch.setenv("AKLR_TRACE", mode)
     route = fake.declare(lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED)
     hook.install()
     assert [caller(x) for x in (1, 1, 0, 0)] == ["aklr(1)", "aklr(1)", "aiter(0)", "aiter(0)"]
@@ -466,9 +466,9 @@ def worker(monkeypatch, fake):
     ("env", "hooked"),
     [
         ({}, False),
-        ({ENV_VLLM_PLUGIN: "0"}, False),
-        ({ENV_VLLM_PLUGIN: "1"}, True),
-        ({ENV_VLLM_PLUGIN: "1", ENV_DISABLE: "1"}, False),
+        ({"AKLR_VLLM_PLUGIN": "0"}, False),
+        ({"AKLR_VLLM_PLUGIN": "1"}, True),
+        ({"AKLR_VLLM_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
     ],
     ids=["unset", "0", "1", "1_but_disabled"],
 )
@@ -530,8 +530,8 @@ def test_aklr_leaves_aiters_providers_once_kimi_k3s_graphs_are_captured(
     aiter = ModuleType("aiter")
     aiter.plugin = SimpleNamespace(status=lambda: {"enabled": tuple(enabled)}, configure=configure)
     monkeypatch.setitem(sys.modules, "aiter", aiter)
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "1")
     plugin.register()
     assert enabled == ["aklr", "another"]
     serving = Worker()
@@ -548,7 +548,7 @@ def test_no_warmup_where_no_route_hooked(monkeypatch, worker, fake):
     """On a vLLM no route was tested on, AKLR leaves vLLM's model runner alone."""
     Worker, calls = worker
     fake.declare(lambda x: f"aklr({x})", versions=(UNTESTED,))
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
     plugin.register()
     Worker().init_device()
     assert Worker().compile_or_warm_up_model() == 1.25
@@ -559,7 +559,7 @@ def test_no_warmup_where_no_route_hooked(monkeypatch, worker, fake):
 def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch, worker, fake):
     """A new start after ``uninstall`` installs the routes and saves the native callable of then."""
     Worker, _ = worker
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
     route = fake.declare(lambda x: f"aklr({x})")
     native = fake.module.callee
     plugin.register()
@@ -584,15 +584,15 @@ def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch,
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "true")
-    with pytest.raises(SystemExit, match=ENV_VLLM_PLUGIN):
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "true")
+    with pytest.raises(SystemExit, match="AKLR_VLLM_PLUGIN"):
         plugin.register()
 
 
 def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
     """AKLR_AITER_PLUGIN=capture is the sglang plugin's (its decode graph captures): vLLM's plugin neither
     enables AKLR for every call nor leaves it off silently."""
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "capture")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "capture")
     aiter_plugin.configure(source="framework", enable=["other"])
     with pytest.raises(SystemExit, match="no capture-only mode"):
         plugin.register()
@@ -931,14 +931,21 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
         "not_a_count",
     ],
 )
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(environ, rows):
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(
+    environ, rows, monkeypatch
+):
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
     requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
     ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
     behind vLLM's own KDA attention. Two variables of the server's environment move the two limits, so that
     served arms of one build tell what each launch is worth at ten rows; a value that is no count of rows takes
     every step back to vLLM, with the reason."""
-    assert served_rows(environ) == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
+    for name in ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    env.reset_cache()
+    assert served_rows() == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
 
 
 @pytest.mark.parametrize(
