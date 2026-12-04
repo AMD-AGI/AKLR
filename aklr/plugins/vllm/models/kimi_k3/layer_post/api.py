@@ -135,12 +135,10 @@ import inspect
 import json
 import logging
 import math
-import os
 import pkgutil
 import sys
 import threading
 import weakref
-from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 import torch
@@ -148,6 +146,7 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.semantics import torch_dtypes
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.aside import vllms_own
 from aklr.plugins.vllm.hook import original, vllm_route
@@ -285,7 +284,7 @@ _FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS =
 )
 # The two limits of the server's environment (``served_rows``): the most rows of a verify step the route takes,
 # and the most rows of one whose KDA layers run their attention on kimi_k3_kda_pre
-_MAX_ROWS, _KDA_MAX_ROWS = "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"
+_KDA_MAX_ROWS = "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"
 _SEEN: set[str] = set()
 # the graph whose capture window vLLM last prepared on this thread: ``piecewise`` is its tokens where it is a
 # PIECEWISE graph (``_prepare_inputs_to_capture``)
@@ -398,7 +397,7 @@ def _schema_rows(op_package: str) -> frozenset[int]:
     )
 
 
-def served_rows(environ: Mapping[str, str] = os.environ) -> tuple[frozenset[int], frozenset[int]] | str:
+def served_rows() -> tuple[frozenset[int], frozenset[int]] | str:
     """(The rows of the verify steps the route takes, the rows of those whose KDA layers run their attention on
     kimi_k3_kda_pre), or why it takes none.
 
@@ -413,8 +412,11 @@ def served_rows(environ: Mapping[str, str] = os.environ) -> tuple[frozenset[int]
     kimi_k3_kda_pre (unset: a one-request step's; 0: none). A value that is no count of rows is the reason."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
     limits = []
-    for name, default in ((_MAX_ROWS, max(post, default=0)), (_KDA_MAX_ROWS, min(post, default=0))):
-        value = environ.get(name, "")
+    for name, default in (
+        ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", max(post, default=0)),
+        (_KDA_MAX_ROWS, min(post, default=0)),
+    ):
+        value = getattr(env, name)
         if value and not value.isdecimal():
             return f"{name}={value!r} is not a count of rows"
         limits.append(int(value) if value else default)
