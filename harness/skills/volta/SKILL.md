@@ -30,8 +30,8 @@ Citations in the references are `file:line` in ptx_verifier at the pin, `886c9fd
    stopped: `launch:`, `extract:` or `requires:` (AKLR never ran Volta), `unsupported:` (Volta refused
    before running: the ISA's text, the launch file, or an instruction it does not lower), `aborted:`
    (Volta ran and stopped at an instruction), `crashed:` or `timeout:` (`_volta.py`'s limits), and
-   `equal-writes`, `undecided`, `uninitialized-read` or `unknown` (the run ended and a rule declined to
-   judge). stops.md maps each message to its owner.
+   `aborted, exempted by`, `undecided`, `uninitialized-read` or `unknown` (the run ended and a rule declined to
+   judge); `exempted by` is an unchecked path whose conflicts an exemption covers (`_exemptions.py`). stops.md maps each message to its owner.
 2. **Test the ISA alone first.** Parsing and lowering read only the ISA: `volta solve <isa.s> -k <kernel>`
    with no launch file prints the parse or lowering error when the ISA is outside Volta's instruction set,
    and otherwise aborts at its first argument read. Lowering stops at the first instruction it does not

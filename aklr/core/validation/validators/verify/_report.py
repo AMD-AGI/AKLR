@@ -77,6 +77,16 @@ class VerifyReport(ValidatorReport, name="verify"):
                 Paragraph("unchecked, neither passed nor failed:"),
                 Table(("rule", "why", "paths"), rows),
             ]
+        exempted = Counter((v.rule, v.exemption) for _, v in verdicts if v.exemption)
+        if exempted:
+            rows = tuple(
+                (self.rule_label(rule), escape(exemption), str(n))
+                for (rule, exemption), n in exempted.most_common()
+            )
+            blocks += [
+                Paragraph("exempted, a conflict Volta found that an exemption covers:"),
+                Table(("rule", "exemption", "paths"), rows),
+            ]
         open_rows = tuple(
             (
                 schema_short_name(r.schema_path),

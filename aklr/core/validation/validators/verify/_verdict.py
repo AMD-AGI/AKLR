@@ -18,6 +18,7 @@ class Verdict:
     rule: str
     status: VerdictStatus
     detail: str = ""
+    exemption: str = ""
 
     @property
     def reason(self) -> str:

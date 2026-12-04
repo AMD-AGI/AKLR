@@ -48,13 +48,14 @@ lowered yet.
 | `... has a pending load` | A register read before the `s_waitcnt` that completes it. | The kernel: VR3 rejects. |
 | `LDS access at A is misaligned or outside the N-byte allocation` | N is the fixed group segment plus `dynamic_shared_bytes`. | The kernel (VR4), after checking the launch's dynamic LDS size. |
 | `LDS read at A of a word no wave has written` | | VR5 lists it, never rejects. |
-| `LDS race at A: wave W lanes ... both write it` | Two lanes of one instruction store one LDS word with values Volta cannot show equal (`A/eval/lds.rs:37`). | Volta (ptx_verifier#41); VR1 rejects it for hand-written languages and lists it for Triton. |
+| `LDS race at A: wave W lanes ... both write it` | Two lanes of one instruction store one LDS word with values Volta cannot show equal (`A/eval/lds.rs:37`). | Volta (ptx_verifier#41); VR1 marks it `aborted, exempted by duplicate_ds_write` (unchecked) for every language, unless a listed conflict is not exempted (`rejected`) or Volta omits more (`undecided`). |
 | `unsupported buffer resource: swizzling enabled` or `ADD_TID_ENABLE set` | `A/eval/buffer.rs:31-56`. | Volta |
 | `lane L converts to fp8 an f32 that is symbolic or needs rounding` | Only exact fp8 conversions are modelled. | Volta |
 
 ## After the run (rules)
 
-`equal-writes`, `uninitialized-read` and `unknown` are `_rules.py`'s own classes, described in
+`uninitialized-read` and `unknown` are `_rules.py`'s own classes; `exempted by` and `aborted, exempted by`
+(unchecked) come from the exemptions applied after the rules (`_exemptions.py`); all are described in
 `aklr/plugins/README.md`. `undecided: volta omitted N more conflicts` exists because the CLI prints the
 first three findings of a check and a count of the rest (`cli/output.rs:43-51`): AKLR cannot classify
 what it cannot read.

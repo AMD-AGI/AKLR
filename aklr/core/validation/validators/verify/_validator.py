@@ -18,6 +18,7 @@ from aklr.core.contract.spec import axes_text
 from aklr.core.platform.device import physical_device
 from aklr.core.validation.validators.report._finding import Finding, FindingCode
 from aklr.core.validation.validators.validator import Validator
+from aklr.core.validation.validators.verify._exemptions import exempted
 from aklr.core.validation.validators.verify._extraction import Extraction
 from aklr.core.validation.validators.verify._report import PathRecord, VerifyReport
 from aklr.core.validation.validators.verify._rules import ISA_RULES
@@ -88,10 +89,7 @@ class VerifyValidator(Validator, name="verify"):
                 schema_path=extraction.schema_path,
                 workload=WorkloadKey(axes=extraction.axes),
                 kernel=extraction.kernel,
-                verdicts=tuple(
-                    rule.judge(extraction, run, schemas[extraction.schema_path].kernel.language)
-                    for rule in ISA_RULES
-                ),
+                verdicts=tuple(exempted(rule, rule.judge(extraction, run), run) for rule in ISA_RULES),
             )
 
         with (

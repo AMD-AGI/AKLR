@@ -13,21 +13,36 @@ if TYPE_CHECKING:
     from aklr.core.validation.validators.verify._extraction import Extraction
     from aklr.core.validation.validators.verify._volta import VoltaCheck, VoltaRun
 
-__all__ = ["ISA_RULES", "IsaRule"]
+__all__ = ["ISA_RULES", "IsaRule", "conflict_text"]
+
+_CONFLICT: Final = re.compile(
+    r"MemoryConflict \{ kind: (\w+), location: ByteLocation \{ space: (\w+), addr: (\d+) \}"
+)
+
+
+def conflict_text(text: str, events: tuple[str, ...], sources: tuple[str, ...]) -> str:
+    conflict = _CONFLICT.match(text)
+    if conflict is None or len(events) != 2:
+        return text
+    tags = [f" ({source})" if events[0] == events[1] else "" for source in sources]
+    return (
+        f"{conflict[1]} conflict at {conflict[2]} 0x{int(conflict[3]):x}"
+        f" between `{events[0]}`{tags[0]} and `{events[1]}`{tags[1]}"
+    )
 
 
 class IsaRule:
     number: ClassVar[int]
     name: ClassVar[str]
 
-    def judge(self, extraction: Extraction, run: VoltaRun | None, language: str) -> Verdict:
+    def judge(self, extraction: Extraction, run: VoltaRun | None) -> Verdict:
         if run is None:
             return self.concluded("unchecked", extraction.failure)
         if run.failure:
             return self.concluded("unchecked", run.failure)
-        return self.verdict(run, language)
+        return self.verdict(run)
 
-    def verdict(self, run: VoltaRun, language: str) -> Verdict:
+    def verdict(self, run: VoltaRun) -> Verdict:
         raise NotImplementedError
 
     def concluded(self, status: str, detail: str = "") -> Verdict:
@@ -37,23 +52,23 @@ class IsaRule:
 class _GraphRule(IsaRule):
     check: ClassVar[str]
 
-    def verdict(self, run: VoltaRun, language: str) -> Verdict:
+    def verdict(self, run: VoltaRun) -> Verdict:
         check = run.checks.get(self.check)
         if check is None:
             raise RuntimeError(f"volta did not run its check of {self.check}")
         aborted = f"; the run aborted at {run.abort}" if run.abort else ""
         status, witness = "", ""
         if check.status == "FAIL":
-            status, witness = self.rejection(check, language) if check.witnesses else ("rejected", "")
+            status, witness = self.rejection(check) if check.witnesses else ("rejected", "")
             witness = witness or f"volta failed {self.check} without a witness"
             if status == "rejected":
                 return self.concluded(status, witness + aborted)
-        stopped = self.stopped(run, language)
+        stopped = self.stopped(run)
         if stopped:
             return self.concluded("rejected", stopped)
         if status:
             return self.concluded(status, witness + aborted)
-        incomplete = self.incomplete(run, language)
+        incomplete = self.incomplete(run)
         if incomplete:
             return self.concluded("unchecked", incomplete)
         if check.status == "UNKNOWN":
@@ -61,13 +76,13 @@ class _GraphRule(IsaRule):
             return self.concluded("unchecked", f"unknown: {reasons}")
         return self.concluded("proved")
 
-    def rejection(self, check: VoltaCheck, language: str) -> tuple[str, str]:
+    def rejection(self, check: VoltaCheck) -> tuple[str, str]:
         raise NotImplementedError
 
-    def stopped(self, run: VoltaRun, language: str) -> str:
+    def stopped(self, run: VoltaRun) -> str:
         return ""
 
-    def incomplete(self, run: VoltaRun, language: str) -> str:
+    def incomplete(self, run: VoltaRun) -> str:
         return run.incomplete
 
 
@@ -76,62 +91,11 @@ class _LdsRaceRule(_GraphRule):
     name = "lds_race"
     check = "memory-conflict freedom"
 
-    _LAYOUT_STORES: ClassVar[frozenset[str]] = frozenset({"triton"})
-    _CONFLICT: ClassVar[re.Pattern[str]] = re.compile(
-        r"MemoryConflict \{ kind: (\w+), location: ByteLocation \{ space: (\w+), addr: (\d+) \}"
-    )
-    _DMA_LOAD: ClassVar[re.Pattern[str]] = re.compile(r"line \d+: buffer_load_\w+ .* lds$")
-    _STORE: ClassVar[re.Pattern[str]] = re.compile(r"line \d+: ds_write(?:2(?:st64)?)?_b\d+(?:_d16_hi)? ")
-    _KINDS: ClassVar[dict[str, str]] = {
-        "load": "one DMA load issued more than once (ptx_verifier#48)",
-        "store": "one Triton store several lanes or waves repeat (ptx_verifier#41)",
-    }
-    _ASSUMED: ClassVar[str] = "equal-writes, assumed: volta cannot show two unordered writes store one value"
+    def rejection(self, check: VoltaCheck) -> tuple[str, str]:
+        return "rejected", conflict_text(*check.witnesses[0])
 
-    def rejection(self, check: VoltaCheck, language: str) -> tuple[str, str]:
-        kinds = [self._equal_writes(listed, language) for listed in check.witnesses]
-        if not all(kinds):
-            text, events, sources = check.witnesses[kinds.index("")]
-            return "rejected", self._witness(text, events, sources)
-        witness = self._witness(*check.witnesses[0])
-        if check.omitted:
-            return "unchecked", f"undecided: volta omitted {check.omitted} more conflicts after {witness}"
-        listed = ", ".join(self._KINDS[kind] for kind in dict.fromkeys(kinds))
-        return "unchecked", f"{self._ASSUMED}; {listed}: {witness}"
-
-    def stopped(self, run: VoltaRun, language: str) -> str:
-        if language in self._LAYOUT_STORES or not self._lane_race(run):
-            return ""
-        return run.abort
-
-    def incomplete(self, run: VoltaRun, language: str) -> str:
-        if language in self._LAYOUT_STORES and self._lane_race(run):
-            return f"{self._ASSUMED}; {self._KINDS['store']}: the run aborted at {run.abort}"
-        return run.incomplete
-
-    def _lane_race(self, run: VoltaRun) -> bool:
-        return re.search(r": LDS race at ", run.abort) is not None
-
-    def _witness(self, text: str, events: tuple[str, ...], sources: tuple[str, ...]) -> str:
-        conflict = self._CONFLICT.match(text)
-        if conflict is None or len(events) != 2:
-            return text
-        tags = [f" ({source})" if events[0] == events[1] else "" for source in sources]
-        return (
-            f"{conflict[1]} conflict at {conflict[2]} 0x{int(conflict[3]):x}"
-            f" between `{events[0]}`{tags[0]} and `{events[1]}`{tags[1]}"
-        )
-
-    def _equal_writes(self, listed: tuple[str, tuple[str, ...], tuple[str, ...]], language: str) -> str:
-        text, events, _ = listed
-        conflict = self._CONFLICT.match(text)
-        if conflict is None or conflict[1] != "WriteWrite" or len(events) != 2 or events[0] != events[1]:
-            return ""
-        if self._DMA_LOAD.match(events[0]):
-            return "load"
-        if language in self._LAYOUT_STORES and self._STORE.match(events[0]):
-            return "store"
-        return ""
+    def stopped(self, run: VoltaRun) -> str:
+        return run.abort if re.search(r": LDS race at ", run.abort) else ""
 
 
 class _BarrierEpochRule(_GraphRule):
@@ -144,7 +108,7 @@ class _BarrierEpochRule(_GraphRule):
         r" next: GenerationId\((\d+)\)"
     )
 
-    def rejection(self, check: VoltaCheck, language: str) -> tuple[str, str]:
+    def rejection(self, check: VoltaCheck) -> tuple[str, str]:
         text, events, _ = check.witnesses[0]
         violation = self._VIOLATION.match(text)
         if violation is not None:
@@ -154,12 +118,12 @@ class _BarrierEpochRule(_GraphRule):
             )
         return "rejected", text + (": " + ", ".join(f"`{e}`" for e in events) if events else "")
 
-    def stopped(self, run: VoltaRun, language: str) -> str:
+    def stopped(self, run: VoltaRun) -> str:
         return run.deadlock
 
 
 class _AbortRule(IsaRule):
-    def verdict(self, run: VoltaRun, language: str) -> Verdict:
+    def verdict(self, run: VoltaRun) -> Verdict:
         if run.abort and self.is_defect(run):
             return self.concluded("rejected", run.abort)
         if run.incomplete:
@@ -199,7 +163,7 @@ class _LdsUninitializedReadRule(IsaRule):
     number = 5
     name = "lds_uninitialized_read"
 
-    def verdict(self, run: VoltaRun, language: str) -> Verdict:
+    def verdict(self, run: VoltaRun) -> Verdict:
         if re.search(r": LDS read at 0x[0-9a-f]+ of a word no wave has written$", run.abort):
             return self.concluded("unchecked", f"uninitialized-read: {run.abort}")
         if run.incomplete:
