@@ -113,7 +113,8 @@ checks, or not at all when it is done.
     "playbook": "optimize-and-deliver-kernels",
     "stopped": false, "text": "<the frozen text>", "limits": {}, "plan": null, "refused": [],
     "batches": [{"name": "shp-438-b1-47359014611-1", "batch": "438-b1", "state": "returned", "phase": "Running",
-      "ended": "the worker ended", "stage": "campaigns", "files": "438-b1", "campaigns": [
+      "ended": "the worker ended", "stage": "campaigns", "main_sha": "<the commit it started on>",
+      "files": "438-b1", "campaigns": [
       {"id": "438-b1-c0", "target": {"schema": "<path>", "points": null}, "stage": "validated",
        "outcome": null, "proposed": null, "pr": null, "pr_state": null, "pr_checks": null}]},
       {"name": "shp-438-b2-47359014611-1", "batch": "438-b2", "state": "live", "phase": "Running", "...": "..."}],

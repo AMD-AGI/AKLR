@@ -982,6 +982,8 @@ class Shepherd:
                     "phase": batch.get("phase"),
                     "ended": batch.get("ended"),
                     "stage": batch.get("stage"),
+                    # The commit it started on: what it returns is delivered on it, wherever `main` is by then.
+                    "main_sha": batch["main_sha"],
                     # Its files, in a folder of this name beside the inbox.
                     "files": batch["batch"]
                     if returned and (self.work / "batches" / batch["batch"]).is_dir()

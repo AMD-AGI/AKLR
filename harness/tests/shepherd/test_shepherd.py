@@ -944,6 +944,8 @@ def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorde
     # The agent was given the batch's files beside its inbox.
     (returned,) = request["batches"]
     assert (request["why"], returned["state"], returned["files"]) == (["harvest"], "returned", "5-b1")
+    # The commit the batch started on, which its changes are delivered on: `main` may have moved since.
+    assert returned["main_sha"] == MAIN
     assert json.loads((shepherd.state.parent / "handed/5-b1/batch.json").read_text()) == {
         "stage": "campaigns"
     }

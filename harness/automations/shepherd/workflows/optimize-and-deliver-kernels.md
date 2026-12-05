@@ -503,11 +503,14 @@ agent's claim, checked against the other fields):
 - `stage: validated` (export check, validate and stress passed in a clone without model access), and
   every one of its `changed_files` under the paths a pull request may change
   (`aklr/plugins/aiter/provider/**`, `harness/skills/kernel-optimization-book/**`): deliver it.
-  1. `git fetch -q https://github.com/<repository>.git <main_sha> && git checkout -q -b shepherd/<campaign id> <main_sha>`,
+  1. With `<batch sha>` the batch's own `main_sha` in the inbox, the commit it started on, not the inbox's
+     `main_sha`, which may be newer:
+     `git fetch -q https://github.com/<repository>.git <batch sha> && git checkout -q -b shepherd/<campaign id> <batch sha>`,
      then `git fetch -q /tmp/gh-aw/agent/shepherd/<files>/<campaign id>/change.bundle HEAD && git merge -q --ff-only FETCH_HEAD`.
-     Never run anything from it.
+     Never rebase or cherry-pick it onto a newer `main`: the pull request shows only the campaign's change,
+     and its CI checks it against `main` as it is. Never run anything from it.
   2. Write the body as `harness/skills/open-pr/SKILL.md` says for a kernel, from `result.json`'s
-     validate output; the evidence was measured in the batch on `main_sha`: name it as the base. State
+     validate output; the evidence was measured in the batch on `<batch sha>`: name it as the base. State
      the goal and, per Point, whether it was reached. Add the lines `shepherd-campaign: <campaign id>`
      and `Refs #<issue>`.
   3. Request `create_pull_request` (draft). Title: `feat(<language>): <schema name> kernel`; when the
