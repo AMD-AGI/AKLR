@@ -1,0 +1,218 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v4_hc_sinkhorn_hc_mult4_n_mix24_n_slices80",
+  "contract_id": "deepseek_v4_hc_sinkhorn@1.0",
+  "description": "mix = sum_s part_mix[s], sq = sum_s part_sq[s]; r = 1 / sqrt(sq / k + rms_eps); pre = sigmoid(mix[:, :hc] * r * hc_scale[0] + hc_base[:hc]) + hc_eps; post = 2 * sigmoid(mix[:, hc:2hc] * r * hc_scale[1] + hc_base[hc:2hc]); c = mix[:, 2hc:] * r * hc_scale[2] + hc_base[2hc:] as [hc, hc]; comb = softmax(c) over its last axis + hc_eps, divided by its column sums + hc_eps; then sinkhorn_iters - 1 times its row sums + hc_eps, then its column sums + hc_eps, divide it. fp32.",
+  "op_type": "deepseek_v4_hc_sinkhorn",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call."
+    },
+    "hc_mult": {
+      "type": "const",
+      "value": 4,
+      "description": "Residual copies: 4."
+    },
+    "n_mix": {
+      "type": "const",
+      "value": 24,
+      "description": "Mixing statistics per row: (2 + hc_mult) * hc_mult."
+    },
+    "n_slices": {
+      "type": "const",
+      "value": 80,
+      "description": "Partials per row, by hidden slice."
+    }
+  },
+  "attrs": {
+    "sinkhorn_iters": 20
+  },
+  "inputs": {
+    "part_mix": {
+      "shape": [
+        "n_slices",
+        "n_tokens",
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per slice s: the mixing statistics of its columns of every copy."
+    },
+    "part_sq": {
+      "shape": [
+        "n_slices",
+        "n_tokens"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 4,
+        "log2_hi": 10
+      },
+      "description": "Per slice s: the sum of squares of its columns of every copy."
+    },
+    "hc_scale": {
+      "shape": [3],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "The scales of pre, post and comb's statistics."
+    },
+    "hc_base": {
+      "shape": [
+        "n_mix"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The biases of pre, post and comb."
+    },
+    "rms_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the copies' mean square."
+    },
+    "hc_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to pre and to the sinkhorn's sums."
+    },
+    "k": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Columns sq sums over: hc_mult * hidden_size."
+    }
+  },
+  "outputs": {
+    "pre": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "Each copy's collapse weight."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "Each copy's post weight."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        "hc_mult",
+        "hc_mult"
+      ],
+      "dtype": "float32",
+      "description": "The copies' mix, [j, k] mixing copy j into copy k."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      },
+      "accuracy": "passed",
+      "speedup": 1.524,
+      "microseconds": 22.5
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      },
+      "accuracy": "passed",
+      "speedup": 2.072,
+      "microseconds": 23.2
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      },
+      "accuracy": "passed",
+      "speedup": 2.572,
+      "microseconds": 24.0
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      },
+      "accuracy": "passed",
+      "speedup": 2.364,
+      "microseconds": 37.3
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "rms_eps": 9.999999974752427e-07,
+        "hc_eps": 9.999999974752427e-07,
+        "k": 20480
+      },
+      "accuracy": "passed",
+      "speedup": 2.934,
+      "microseconds": 38.7
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "limou102",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"DeepSeek-V4's mHC mixing coefficients from the boundary's split-K partials: R rows a program, one thread a row.\n\nThe partials' [SG, R, 32] tiles (each slice's rows are one contiguous run of R * n_mix floats) are summed in registers\nover the slices, SG of them a step; the sums round-trip a scratch buffer so that each thread then holds its row's\n24 statistics, and the sigmoids and the 4 x 4 sinkhorn run on them in registers, every row and column sum one\nreciprocal and four multiplies. sglang's kernel runs a row a program, its 4 x 4 tile spread over four warps, each\nnormalisation a cross-lane reduction and four divides; at prefill rows the launch is latency-bound there.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"m\"])\ndef _sinkhorn_kernel(\n    part_mix_ptr, part_sq_ptr, scratch_ptr, scale_ptr, base_ptr, pre_ptr, post_ptr, comb_ptr, m, inv_k, rms_eps,\n    hc_eps, MIX: tl.constexpr, NUM_SLICES: tl.constexpr, R: tl.constexpr, SG: tl.constexpr, ITERS: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    rows = (pid * R + tl.arange(0, R)).to(tl.int64)\n    rmask = rows < m\n    cols = tl.arange(0, 32)\n    cmask = rmask[:, None] & (cols < MIX)[None, :]\n    g = tl.arange(0, SG)\n    acc3 = tl.zeros([SG, R, 32], dtype=tl.float32)\n    sq2 = tl.zeros([SG, R], dtype=tl.float32)\n    for first in tl.static_range(0, NUM_SLICES, SG):\n        s = first + g\n        smask = s < NUM_SLICES\n        acc3 += tl.load(\n            part_mix_ptr + ((s[:, None] * m + rows[None, :]) * MIX)[:, :, None] + cols[None, None, :],\n            mask=cmask[None, :, :] & smask[:, None, None],\n            other=0.0,\n        )\n        sq2 += tl.load(part_sq_ptr + s[:, None] * m + rows[None, :], mask=rmask[None, :] & smask[:, None], other=0.0)\n    acc = tl.sum(acc3, axis=0)\n    sq = tl.sum(sq2, axis=0)\n    sp = scratch_ptr + rows * 32\n    tl.store(sp[:, None] + cols[None, :], acc, mask=rmask[:, None])\n    tl.debug_barrier()\n    rsqrt = 1.0 / tl.sqrt(sq * inv_k + rms_eps)\n    s0 = tl.load(scale_ptr + 0)\n    s1 = tl.load(scale_ptr + 1)\n    s2 = tl.load(scale_ptr + 2)\n    p0 = tl.sigmoid(tl.load(sp + 0, mask=rmask, other=0.0) * rsqrt * s0 + tl.load(base_ptr + 0)) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 0, p0, mask=rmask)\n    p1 = tl.sigmoid(tl.load(sp + 1, mask=rmask, other=0.0) * rsqrt * s0 + tl.load(base_ptr + 1)) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 1, p1, mask=rmask)\n    p2 = tl.sigmoid(tl.load(sp + 2, mask=rmask, other=0.0) * rsqrt * s0 + tl.load(base_ptr + 2)) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 2, p2, mask=rmask)\n    p3 = tl.sigmoid(tl.load(sp + 3, mask=rmask, other=0.0) * rsqrt * s0 + tl.load(base_ptr + 3)) + hc_eps\n    tl.store(pre_ptr + rows * 4 + 3, p3, mask=rmask)\n    q0 = 2.0 * tl.sigmoid(tl.load(sp + 4, mask=rmask, other=0.0) * rsqrt * s1 + tl.load(base_ptr + 4))\n    tl.store(post_ptr + rows * 4 + 0, q0, mask=rmask)\n    q1 = 2.0 * tl.sigmoid(tl.load(sp + 5, mask=rmask, other=0.0) * rsqrt * s1 + tl.load(base_ptr + 5))\n    tl.store(post_ptr + rows * 4 + 1, q1, mask=rmask)\n    q2 = 2.0 * tl.sigmoid(tl.load(sp + 6, mask=rmask, other=0.0) * rsqrt * s1 + tl.load(base_ptr + 6))\n    tl.store(post_ptr + rows * 4 + 2, q2, mask=rmask)\n    q3 = 2.0 * tl.sigmoid(tl.load(sp + 7, mask=rmask, other=0.0) * rsqrt * s1 + tl.load(base_ptr + 7))\n    tl.store(post_ptr + rows * 4 + 3, q3, mask=rmask)\n    c00 = tl.load(sp + 8, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 8)\n    c01 = tl.load(sp + 9, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 9)\n    c02 = tl.load(sp + 10, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 10)\n    c03 = tl.load(sp + 11, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 11)\n    c10 = tl.load(sp + 12, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 12)\n    c11 = tl.load(sp + 13, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 13)\n    c12 = tl.load(sp + 14, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 14)\n    c13 = tl.load(sp + 15, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 15)\n    c20 = tl.load(sp + 16, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 16)\n    c21 = tl.load(sp + 17, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 17)\n    c22 = tl.load(sp + 18, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 18)\n    c23 = tl.load(sp + 19, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 19)\n    c30 = tl.load(sp + 20, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 20)\n    c31 = tl.load(sp + 21, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 21)\n    c32 = tl.load(sp + 22, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 22)\n    c33 = tl.load(sp + 23, mask=rmask, other=0.0) * rsqrt * s2 + tl.load(base_ptr + 23)\n    # softmax over each row, then the column normalisation that closes the first iteration\n    mx = tl.maximum(tl.maximum(c00, c01), tl.maximum(c02, c03))\n    c00 = tl.exp(c00 - mx)\n    c01 = tl.exp(c01 - mx)\n    c02 = tl.exp(c02 - mx)\n    c03 = tl.exp(c03 - mx)\n    t = 1.0 / (c00 + c01 + c02 + c03)\n    c00 = c00 * t + hc_eps\n    c01 = c01 * t + hc_eps\n    c02 = c02 * t + hc_eps\n    c03 = c03 * t + hc_eps\n    mx = tl.maximum(tl.maximum(c10, c11), tl.maximum(c12, c13))\n    c10 = tl.exp(c10 - mx)\n    c11 = tl.exp(c11 - mx)\n    c12 = tl.exp(c12 - mx)\n    c13 = tl.exp(c13 - mx)\n    t = 1.0 / (c10 + c11 + c12 + c13)\n    c10 = c10 * t + hc_eps\n    c11 = c11 * t + hc_eps\n    c12 = c12 * t + hc_eps\n    c13 = c13 * t + hc_eps\n    mx = tl.maximum(tl.maximum(c20, c21), tl.maximum(c22, c23))\n    c20 = tl.exp(c20 - mx)\n    c21 = tl.exp(c21 - mx)\n    c22 = tl.exp(c22 - mx)\n    c23 = tl.exp(c23 - mx)\n    t = 1.0 / (c20 + c21 + c22 + c23)\n    c20 = c20 * t + hc_eps\n    c21 = c21 * t + hc_eps\n    c22 = c22 * t + hc_eps\n    c23 = c23 * t + hc_eps\n    mx = tl.maximum(tl.maximum(c30, c31), tl.maximum(c32, c33))\n    c30 = tl.exp(c30 - mx)\n    c31 = tl.exp(c31 - mx)\n    c32 = tl.exp(c32 - mx)\n    c33 = tl.exp(c33 - mx)\n    t = 1.0 / (c30 + c31 + c32 + c33)\n    c30 = c30 * t + hc_eps\n    c31 = c31 * t + hc_eps\n    c32 = c32 * t + hc_eps\n    c33 = c33 * t + hc_eps\n    t = 1.0 / (c00 + c10 + c20 + c30 + hc_eps)\n    c00 = c00 * t\n    c10 = c10 * t\n    c20 = c20 * t\n    c30 = c30 * t\n    t = 1.0 / (c01 + c11 + c21 + c31 + hc_eps)\n    c01 = c01 * t\n    c11 = c11 * t\n    c21 = c21 * t\n    c31 = c31 * t\n    t = 1.0 / (c02 + c12 + c22 + c32 + hc_eps)\n    c02 = c02 * t\n    c12 = c12 * t\n    c22 = c22 * t\n    c32 = c32 * t\n    t = 1.0 / (c03 + c13 + c23 + c33 + hc_eps)\n    c03 = c03 * t\n    c13 = c13 * t\n    c23 = c23 * t\n    c33 = c33 * t\n    for _ in tl.static_range(ITERS - 1):\n        t = 1.0 / (c00 + c01 + c02 + c03 + hc_eps)\n        c00 = c00 * t\n        c01 = c01 * t\n        c02 = c02 * t\n        c03 = c03 * t\n        t = 1.0 / (c10 + c11 + c12 + c13 + hc_eps)\n        c10 = c10 * t\n        c11 = c11 * t\n        c12 = c12 * t\n        c13 = c13 * t\n        t = 1.0 / (c20 + c21 + c22 + c23 + hc_eps)\n        c20 = c20 * t\n        c21 = c21 * t\n        c22 = c22 * t\n        c23 = c23 * t\n        t = 1.0 / (c30 + c31 + c32 + c33 + hc_eps)\n        c30 = c30 * t\n        c31 = c31 * t\n        c32 = c32 * t\n        c33 = c33 * t\n        t = 1.0 / (c00 + c10 + c20 + c30 + hc_eps)\n        c00 = c00 * t\n        c10 = c10 * t\n        c20 = c20 * t\n        c30 = c30 * t\n        t = 1.0 / (c01 + c11 + c21 + c31 + hc_eps)\n        c01 = c01 * t\n        c11 = c11 * t\n        c21 = c21 * t\n        c31 = c31 * t\n        t = 1.0 / (c02 + c12 + c22 + c32 + hc_eps)\n        c02 = c02 * t\n        c12 = c12 * t\n        c22 = c22 * t\n        c32 = c32 * t\n        t = 1.0 / (c03 + c13 + c23 + c33 + hc_eps)\n        c03 = c03 * t\n        c13 = c13 * t\n        c23 = c23 * t\n        c33 = c33 * t\n    tl.store(comb_ptr + rows * 16 + 0, c00, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 1, c01, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 2, c02, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 3, c03, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 4, c10, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 5, c11, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 6, c12, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 7, c13, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 8, c20, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 9, c21, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 10, c22, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 11, c23, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 12, c30, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 13, c31, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 14, c32, mask=rmask)\n    tl.store(comb_ptr + rows * 16 + 15, c33, mask=rmask)\n\n\n# (R, SG, num_warps) by rows, measured on MI355X (80 slices) against sglang's 1-row kernel: 4096 rows 15.8 vs 31.5 us,\n# 8192 rows 19.8 vs 55.1 us, 16384 rows 27.8 vs 103.5 us\ndef _config(m):\n    return (32, 2, 1) if m > 8192 else (32, 4, 2)\n\n\ndef run(*, part_mix, part_sq, hc_scale, hc_base, rms_eps, hc_eps, k, sinkhorn_iters, pre, post, comb):\n    ns, m, mix = part_mix.shape\n    r, sg, warps = _config(m)\n    scratch = torch.empty((m, 32), dtype=torch.float32, device=part_mix.device)\n    _sinkhorn_kernel[(triton.cdiv(m, r),)](\n        part_mix, part_sq, scratch, hc_scale, hc_base, pre, post, comb, m, 1.0 / k, rms_eps, hc_eps,\n        MIX=mix, NUM_SLICES=ns, R=r, SG=sg, ITERS=sinkhorn_iters, num_warps=warps,\n    )\n"
+      }
+    ]
+  }
+}

@@ -10,160 +10,89 @@ sources:
   - https://github.com/ROCm/aiter/issues/5322
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/kernels/mega_moe/
   - xiaobochen-amd/aiter@40ae5ad7f (branch kyle/megamoe-ep8-campaign-20260910)
+  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
+  - cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md
 ---
 
 # EP dispatch and combine at a few tokens per GPU
 
 ## Route here when
 
-- Choosing expert parallelism (EP) or tensor parallelism (TP) for a MoE layer at a few tokens per GPU (decode
-  batch sizes, for instance).
+- Choosing expert (EP) or tensor parallelism (TP) for a MoE layer at a few tokens per GPU (decode).
 - An EP MoE layer is slower than its GEMMs explain.
-- Writing or changing a dispatch between GPUs. `MegaMoEV2`'s stage 1 runs producers and consumers in one launch
-  (workgroups wait on flags that other workgroups of the launch write; whether those waits are bounded was not
-  checked), and fused EP MoE kernels in FlyDSL taken from `MegaMoEV2` (dispatch, both GEMMs and combine in one
-  launch per GPU; eight GPUs, 48 experts per GPU, hidden size 7168, top-6, intermediate size 3072) still wait
-  that way inside one launch: the owner workgroup waits for the count of finished producer workgroups to reach
-  the producer count, and the rest wait at its gate. Such a wait hangs or reads garbage when the launch's
-  workgroups are not all resident (`../gemm/correctness.md` §4), so a new kernel bounds it with hand-off
-  (`../attention/split_kv.md` §2, Bounded wait) or uses a separate launch or a last-arriver count on an atomic
-  counter; either way what carries over from §2 is the layout (fixed regions, parity halves) and where the
-  acquire goes.
+- Writing a dispatch between GPUs. **Trap:** `MegaMoEV2`'s stage 1, and the fused EP MoE kernels taken
+  from it, wait inside one launch on flags other workgroups write (whether bounded was not checked); such a wait hangs or reads garbage when not all
+  workgroups are resident (`../gemm/correctness.md` §4). Bound it with hand-off (`../attention/split_kv.md` §2, Bounded
+  wait), or use a separate launch or a last-arriver count; what carries over from §2 is the layout and where the acquire
+  goes. Three such kernels whole:
+  [cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8](../cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md).
 
-The kernels themselves (files, entry points, tuning tables) are in `../flydsl/kernels/flydsl_kernel_library.md`;
-the MoE GEMMs in `../moe/INDEX.md`.
+Kernel files: `../flydsl/kernels/flydsl_kernel_library.md`; MoE GEMMs: `../moe/INDEX.md`.
 
 ## Where this holds
 
-- One node of eight MI355X; GLM-5.2 (hidden size 6144, 256 routed experts, top-8, one shared expert, MXFP4 weights)
-  served by sglang with TP8 attention; EAGLE speculative decoding (5 steps, 6 draft tokens) at a simulated acceptance
-  length of 3.61, so a speculative cycle (five draft forwards and one verify) gives each request about 3.61 output
-  tokens. A verify forward runs 75 MoE layers (from the reproduction's report), and the draft's MoE layer
-  runs five times per cycle, likely through `MegaMoEV2` too.
-- 14 concurrent requests: a verify forward has 84 tokens, and attention holds all of them on every GPU. Under EP8,
-  sglang reduce-scatters attention's output before each MoE layer, so `MegaMoEV2` gets about 84 / 8 ≈ 11 of them per
-  GPU (read from sglang `b96766116`, S10; not checked at run time). Under TP8 every GPU's MoE gets all 84.
-- With 32 prompts of fixed length, concurrency 14 runs as about 14 + 14 + 4 requests, so E1's and E2's gaps mix 14
-  requests in flight with a tail of 4; 8 and 16 divide the 32 evenly. That third wave is likely the issue's "cliff" at
-  14 between 8 and 16 (estimated). TP8 was not measured at 8 or 16.
-- Not measured: other concurrencies, calls of many tokens per GPU (a long prompt's prefill), DP attention, EP
-  across nodes, and dispatch kernels other than
-  `MegaMoEV2`'s.
+- One node of eight MI355X; GLM-5.2 (hidden 6144, 256 routed experts, top-8, one shared expert, MXFP4) on sglang with
+  TP8 attention and EAGLE (acceptance 3.61); 75 MoE layers per verify forward.
+- 14 concurrent requests: a verify forward has 84 tokens; under EP8 `MegaMoEV2` gets about 11 per GPU after the
+  reduce-scatter (S10; not checked at run time), under TP8 all 84.
+- Not measured: other concurrencies, prefill token counts, DP attention, EP across nodes, other dispatch kernels.
 
 ## 1. What EP costs against TP
 
-- **The layouts differ by more than the all-to-all.** TP splits every expert across the GPUs along its intermediate
-  dimension: each GPU computes its slice of every route, and an allreduce joins the slices. EP gives each GPU whole
-  experts: a token's activations go to the GPUs that hold its experts (dispatch) and the results come back
-  (combine). Both hold the same routed-expert bytes per GPU. In the measurements below the EP8 arm also:
-  - reduce-scattered attention's output before each MoE layer and all-gathered it before the next attention, in
-    place of TP's allreduce fused with RMSNorm (S10);
-  - ran the shared expert unfused (`--disable-shared-experts-fusion`), most likely on the same stream before
-    `MegaMoEV2`: the two-stream path needs `alt_stream`, which ROCm creates only with
-    `SGLANG_ROCM_USE_MULTI_STREAM`, not set in E1's or E8's launch (S11);
-  - kept the shared expert whole on every GPU (S15): each GPU reads all of it in every layer, eight times TP8's
-    share. How much of the gap that is was not measured.
-- *(field, E1)* EP8 with `MegaMoEV2` served 20.7% fewer output tokens per second than TP8/EP1, with a 29.1% longer
-  time per output token (TPOT). *(field, E2)* Reproduced at 22.5% and 30.9%: 2.22 ms per output token, about 8 ms
-  per cycle (estimated).
-- **The GEMM shapes were not the difference.** *(field, E3)* On one GPU, aiter's FlyDSL two-stage MoE kernel (the
-  `mixed_moe_gemm_2stage` family that TP8's arm runs, here with FP4 activations and the bench's own tiles; not
-  `MegaMoEV2`'s fused FP8 × FP4 stage 1) took 8112 µs in the EP8 shape (32 whole experts per GPU) and 7946 µs in the
-  TP8 shape (256 experts, intermediate split eight ways): 2.1% apart, EP8 the slower. Each time is 75 layers at the
-  draft's token count plus 75 at the verify's, not one cycle's MoE. How `MegaMoEV2`'s own GEMMs compare was not
-  measured.
-- **Most of the gap is not in an isolated timing of the dispatch.** Before §2's changes, the reproduction's report
-  put the dispatch timed on its own at about 30–40 µs per layer, about 2.6 ms over 75 layers (estimated), against a gap of about 8 ms per cycle. The two commits of §2 brought
-  EP8's TPOT to 8.27 ms *(field, E11)*, about 3.9 ms per cycle behind TP8 (estimated; the two arms were timed in
-  different sessions). Only r4's dispatch was timed on its own: about 18 µs per layer less, about 1.4 ms per cycle
-  (estimated from E9), of the 1.5–2 ms that r4 gained end to end (estimated from its 4.72%). The token count of
-  these operator timings was not recorded.
-- **`MegaMoEV2`'s time grows far slower than its tokens.** *(field, E4)* The whole operator (dispatch, both GEMMs,
-  combine) took 2.2× as long at 96 tokens per GPU as at 1, for 96× the tokens. The experts its GEMMs read grow only
-  from about 7 to all 32 per GPU (estimated, uniform routing), and a fixed per-launch cost weighs at 1 token
-  (inferred). The dispatch's own growth was not measured, nor whether EP's layout wins at larger batches.
-- **What is left in EP8's cycle after §2.** *(field, E11)* Cutting GEMM1's K from 24 steps to 2 raised EP8 from 1167
-  to 1308 tok/s (TPOT 8.27 → 7.29 ms), about 3.5 ms per cycle (estimated), against about 4.5 ms to read the 29.4 GB of
-  weights removed at 6.49 TB/s (estimated): most of GEMM1's weight read is not overlapped with anything. The probe
-  would speed TP8 too; it sizes GEMM1 within EP8's cycle and does not explain the remaining gap.
+- **The layouts differ by more than the all-to-all.** EP8 also reduce-scatters and all-gathers around each MoE layer
+  instead of TP's allreduce fused with RMSNorm (S10), runs the shared expert unfused on the same stream unless
+  `SGLANG_ROCM_USE_MULTI_STREAM` is set (S11), and keeps the whole shared expert on every GPU (S15).
+- EP8 with `MegaMoEV2` served 20.7–22.5% fewer output tok/s than TP8/EP1 *(field, E1)* *(field, E2)*.
+- **The GEMM shapes were not the difference**: aiter's two-stage MoE kernel on one GPU, EP8 shape 2.1% slower
+  *(field, E3)*; `MegaMoEV2`'s own GEMMs were not compared.
+- **Most of the gap is not in an isolated timing of the dispatch**: the dispatch was about 2.6 ms of an ~8 ms per-cycle
+  gap (estimated). After §2 EP8 was still about 3.9 ms per cycle behind (estimated, arms timed in different
+  sessions) *(field, E11)*.
+- **`MegaMoEV2`'s time grows far slower than its tokens** (2.2× from 1 to 96) *(field, E4)*.
+- **What is left after §2**: a probe cutting GEMM1's K from 24 steps to 2 gained about 3.5 ms per cycle (estimated)
+  *(field, E11)*, against about 4.5 ms to read those weights (estimated): most of GEMM1's weight read overlaps nothing.
 
 ## 2. What the dispatch protocol pays for
 
-Four states of the code, read at the commits named:
-
 | State | Layout for GLM-5.2's decode | Barrier between the GPUs at each launch | Consumer's system-scope acquire |
 |---|---|---|---|
-| Baseline `dbd8bf5` (its stage 1 is the measured `70f50bb10`'s, line for line) | compact | yes | per tile, in every wave, on the compact path |
-| Tuning run, r3 `a40fd4980` | direct fixed slots | yes | per wave, after the workgroup barrier |
-| Tuning run, r4 `40ae5ad7f` | direct fixed slots, two parity halves | compact layout only | once per workgroup, before the workgroup barrier |
-| aiter main `790fae18f` | compact (fixed slots only at eight GPUs with 48 experts per GPU, S4) | none on the compact path GLM-5.2 takes; the fixed-slot path only (S4); how main's compact path avoids overwriting a peer's rows was not read | not read here |
+| Baseline `dbd8bf5` | compact | yes | per tile, in every wave |
+| r3 `a40fd4980` | direct fixed slots | yes | per wave, after the workgroup barrier |
+| r4 `40ae5ad7f` | direct fixed slots, two parity halves | compact layout only | once per workgroup, before the workgroup barrier |
+| aiter main `790fae18f` | compact (fixed slots only at 8 GPUs × 48 experts, S4) | fixed-slot path only (S4) | not read |
 
-The tuning run's branch continues past r4; the numbers here stop at r4. Neither r3 nor r4 is upstream. The baseline is
-not an ancestor of the fork the issue measured: the two share `mega_moe_stage1.py`, but sglang `b96766116` calls
-the fork's `MegaMoEV2.set_weights`, which the baseline lacks.
+r3 and r4 are not upstream.
 
-- **A packed layout waits for every GPU's counts.** In the compact layout a GPU knows where its rows go in a peer's
-  buffer only once every GPU's counts are in. With a fixed region per expert, a producer claims a row with one
-  system-scope atomic on the destination's counter (S5) and writes without waiting for the counts; at the baseline
-  it still waits at the launch barrier below. `MegaMoEV2` uses fixed slots only when at most 255 tokens per GPU are
-  reserved (S1; the reserve is a power of two, so 128 or fewer), and its direct fixed-slot dispatch only at eight
-  GPUs with 48 experts per GPU (S2). GLM-5.2's decode reserved 256 tokens per GPU (E1's launch) and has 32 experts
-  per GPU, so it ran the compact layout.
-  - *(field, E8)* The commit that opened the direct fixed-slot path to GLM-5.2 gained 4.87% in output throughput. It
-    also retuned the 64- and 128-token configurations (stage-1 tile rows, `num_dispatch_cu`, stage-2 tiles) and how
-    producers split the destinations; the share of each was not measured. At the ~11 tokens per GPU of a verify
-    forward the configuration bucket is 8 (84 tokens pick 64; S16), so the retuned 64- and 128-token configurations
-    were likely not selected in E8's serving run.
-  - The same commit fixed defects of the direct path that do not depend on the expert count: the capacity check
-    used the compact layout's row count; `group_done`, the count of this GPU's finished producer workgroups, had one
-    element while each launch's reset writes one per GPU; and the consumers took only an agent-scope acquire (S6).
-    It allowed fixed slots above 255 reserved tokens at eight GPUs and up to 64 experts per GPU, while experts × GPUs
-    × tokens per GPU × row bytes ≤ 512 MiB, a bound that trades buffer size against handshakes (S17).
-  - Cost: fixed slots reserve room for the worst case on every destination, twice with the parity halves below
-    (for GLM-5.2's decode about 384 MiB per half, estimated); at token counts far above the 256 reserved per GPU
-    there (a long prompt's prefill) it does not fit.
-- **A barrier between the eight GPUs opens every launch.** At each stage-1 launch one owner workgroup posts its
-  epoch to every peer and spins until theirs arrive, and the launch's other workgroups wait at its gate (S3), so that
-  the launch does not overwrite rows a peer is still reading from the previous one. Two parity halves remove the
-  need: a launch writes the half its parity selects (S7), and the cross-GPU completion count (`count_done`) already
-  keeps the GPUs within one launch of each other, so the half being written is never the one being read (S8).
-  Without that bound, dropping the barrier is a data race.
-- **A system-scope acquire per wave.** r4 also moved the consumer's system-scope acquire from once per wave to once
-  per workgroup: 2048 to 256 per layer for 256 workgroups of 8 waves (estimated from the configuration). The fixed
-  slots are complete once the plan has landed, so the thread that waits for the plan's flag issues the acquire, and
-  the workgroup barrier after it releases every wave (S9). The order is the point: wait, acquire, then barrier. One
-  wave issuing it after the barrier leaves the other waves free to read stale lines; every wave issuing it is the
-  per-wave cost again.
-  - *(field, E9)* With the barrier gone and the acquire per workgroup, the dispatch went from 37.4 to 19.4 µs per
-    layer and output throughput rose 4.72%. The two were measured together.
-- *(field, E10)* With both commits EP8 trailed TP8 by 15% instead of 22.5%.
+- **A packed layout waits for every GPU's counts.** With a fixed region per expert a producer claims a row with one
+  system-scope atomic on the destination's counter (S5) and writes without waiting. `MegaMoEV2` uses fixed slots only
+  at ≤ 255 reserved tokens per GPU (S1) and direct dispatch only at 8 GPUs × 48 experts (S2), so GLM-5.2 (256 reserved,
+  32 experts per GPU) ran compact. Opening the direct path gained 4.87% *(field, E8)*, together with retuned
+  configurations (share of each not measured); the same commit fixed direct-path defects (capacity check, a one-element `group_done`, agent-scope
+  acquire, S6) and bounded fixed slots by buffer bytes (S17). Cost: worst-case room on every destination, twice with
+  parity halves (about 384 MiB per half here, estimated); it does not fit at prefill token counts.
+- **A barrier between the eight GPUs opens every launch** (S3), so a launch does not overwrite rows a peer still reads.
+  Two parity halves remove it: a launch writes the half its parity selects (S7), and `count_done` already keeps the
+  GPUs within one launch of each other (S8). Without that bound, dropping the barrier is a data race.
+- **A system-scope acquire per wave**: issue it once per workgroup, in order **wait for the plan's flag, acquire, then
+  the workgroup barrier** (S9). After the barrier from one wave leaves the others reading stale lines; in every wave it
+  is the per-wave cost again. With the barrier gone and the acquire per workgroup the dispatch went from 37.4 to 19.4 µs
+  per layer, +4.72% throughput *(field, E9)*; with both commits EP8 trailed TP8 by 15% instead of 22.5% *(field, E10)*.
 
 ## 3. Changes that did not move it
 
-- **More CUs for the dispatch.** *(field, E5)* The best `num_dispatch_cu` from the fork's
-  `tune_mega_moe_v2.py --sweep dispatch-cu` (not in the baseline aiter) was 1.1% faster than the default. The
-  dispatching workgroups and GEMM1's share one launch (S12), and the dispatching ones join GEMM1 when they are done
-  (S13): more dispatch CUs shorten only the dispatch phase.
-- **Launch geometry from the tuning table.** `MegaMoEV2` does not read the EP8 table's dispatch rules: its dispatch
-  runs inside stage 1 on `num_dispatch_cu` workgroups (S12), and only the standalone
-  `FlyDSLDispatchCombineIntraNodeOp.dispatch()` looks the rules up (S14). *(field, E6)* Six (block count, warps per
-  block) rules added for hidden size 6144 gave stage-1 times within 0.31% of each other, no different from no rule
-  and inside the 0.64% noise of that timing.
-- **Chunking the dispatch payload.** *(field, E7)* `payload_chunk_rows`, which only the compact layout has, made
-  stage 1 65% slower; why was not analyzed.
+- **More CUs for the dispatch**: 1.1% at best *(field, E5)*; dispatch workgroups share the launch with GEMM1 and join it
+  when done (S12, S13).
+- **Launch geometry from the tuning table**: `MegaMoEV2` does not read it; only the standalone
+  `FlyDSLDispatchCombineIntraNodeOp.dispatch()` does (S14). Six added rules changed nothing *(field, E6)*.
+- **Chunking the payload** (`payload_chunk_rows`): stage 1 65% slower *(field, E7)*.
 
 ## 4. Measuring it
 
-- Time the operator at the tokens per GPU it gets in the deployment: about 11 per verify forward under EP8 above,
-  not the 84 that attention sees (estimated, S10). The token count picks the configuration bucket (11 tokens pick 8,
-  84 pick 64; S16), the time grows 2.2×
-  from 1 to 96 tokens (§1), and the best `num_dispatch_cu` was not the same at every token count (E5). The operator
-  timings here (E5–E7, E9) did not record the token count; the noise figure is from 84.
-- Judge EP against TP end to end, at the deployment's concurrency. An operator's gain is diluted by its share of
-  the step: *(field, E12)* `MegaMoEV2` 4.6–11.5% faster on its own gave 2.7% and 3.5% more output tokens at
-  concurrency 8 and 16.
-- A collective's time in a trace includes waiting for the other GPUs:
-  `../pitfalls/nograph_trace_inflates_collectives.md`.
+- Time the operator at the tokens per GPU it gets in the deployment (about 11 per verify forward under EP8, not 84): the
+  count picks the configuration bucket (S16), and the best `num_dispatch_cu` changed with it (E5).
+- Judge EP against TP end to end at the deployment's concurrency: `MegaMoEV2` 4.6–11.5% faster alone gave 2.7–3.5% more
+  output tokens at concurrency 8 and 16 *(field, E12)*.
+- A collective's traced time includes waiting for peers: `../pitfalls/nograph_trace_inflates_collectives.md`.
 
 ## Evidence
 

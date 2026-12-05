@@ -1,0 +1,13 @@
+{
+  "contracts": [
+    "dsv4_compression_metadata"
+  ],
+  "kernels": [
+    "dsv4_compression_metadata_max_pages4098_c128_width8196"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/layers/dsv4_compression_metadata/impls/triton/dsv4_compression_metadata_max_pages4098_c128_width8196/edb76462d2fa648f.json"
+    }
+  }
+}

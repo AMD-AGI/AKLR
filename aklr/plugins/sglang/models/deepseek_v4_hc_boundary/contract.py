@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""DeepSeek-V4's mHC sublayer boundary at decode rows on HIP, as sglang's ``_hc_boundary_partials`` runs it
+"""DeepSeek-V4's mHC sublayer boundary on HIP, as sglang's ``_hc_boundary_partials`` runs it
 (``kernels/ops/layernorm/mhc_boundary_hip.py``): the pending hc_post of the sublayer output onto the residual
 copies (with post), the collapse of the copies by the previous pre, and the split-K partials of the mixing
 statistics the following norm launch reduces."""

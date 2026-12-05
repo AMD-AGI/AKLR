@@ -8,8 +8,9 @@ __all__ = ["HcBoundaryBaseline"]
 
 class HcBoundaryBaseline(OpBaseline):
     def baseline(self, *, residual, pre_prev, hc_fn, x=None, post=None, comb=None, **_):
-        """What sglang 0.5.23 runs on HIP below its prefill rows: _hc_boundary_partials' Triton kernel, one
-        64-column slice per program (the wide 32-row tile where it applies)."""
+        """What sglang 0.5.23 runs on HIP: _hc_boundary_partials as sglang calls it, which picks its regime by the
+        row count: the Triton kernel, one 64-column slice per program (the wide 32-row tile where it applies), and
+        from 1024 rows the gfx950 prefill kernel where it takes the call."""
         import torch
         from sglang.kernels.ops.layernorm.mhc_boundary_hip import _hc_boundary_partials
 
@@ -25,7 +26,6 @@ class HcBoundaryBaseline(OpBaseline):
             residual_out,
             y,
             hc_mult=residual.shape[1],
-            prefill=False,
         )
         out = {"y": y, "part_mix": part_mix, "part_sq": part_sq}
         if x is not None:

@@ -37,8 +37,8 @@ __all__ = ["ENV_VERIFY_LOGITS"]
 
 _LOGGER = logging.getLogger(__name__)
 
-# "1": a verify graph keeps its shards. Off by default: no spec needs this step, and its own
-# end-to-end gain is under the 2% docs/acceptance_criteria.md asks of a route
+# "0": every verify graph gathers its logits, as SGLang's. On by default: DeepSeek-V4.1's glue
+# (``dsv41_glue``) turns the fused accept tail on on SGLang's forward too
 ENV_VERIFY_LOGITS = "AKLR_SGLANG_DSPARK_VERIFY_LOGITS"
 _VERSIONS = ("0.5.23",)
 _LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
@@ -207,7 +207,7 @@ def _epilogue_init(
         deferred_commit=deferred_commit,
         post_fold=post_fold,
     )
-    if switched_on(ENV_VERIFY_LOGITS, default="0"):
+    if switched_on(ENV_VERIFY_LOGITS):
         _STATE.__init__()
         _STATE.epilogue = self
     return result
