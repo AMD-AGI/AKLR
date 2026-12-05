@@ -57,13 +57,16 @@ def test_under_keeps_the_schemas_inside_or_outside_a_directory(tmp_path: Path) -
 
 def test_requiring_keeps_the_schemas_whose_kernel_names_a_library(tmp_path: Path) -> None:
     """A CI job of one sglang's image validates the schemas that require sglang; the others are its
-    sibling job's."""
+    sibling job's. A schema is read as the UTF-8 it is, whatever the locale: its sources' text need not
+    be ASCII."""
 
     def schema(name: str, requires: dict[str, str] | None) -> Path:
         path = tmp_path / f"aklr/plugins/sglang/{name}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        kernel = {"language": "triton"} if requires is None else {"language": "triton", "requires": requires}
-        path.write_text(json.dumps({"kernel": kernel}))
+        kernel: dict[str, object] = {"language": "triton", "sources": [{"content": "# 4 × 128 rows"}]}
+        if requires is not None:
+            kernel["requires"] = requires
+        path.write_bytes(json.dumps({"kernel": kernel}, ensure_ascii=False).encode())
         return path
 
     newer = schema("a", {"triton": ">=3.8", "sglang": ">=0.5.24"})

@@ -195,7 +195,8 @@ class ValidationScope:
 
 def _kernel_requires(path: Path) -> dict[str, str]:
     try:
-        data = json.loads(Path(path).read_text())
+        # bytes: a schema is UTF-8 whatever the locale, and its sources' text need not be ASCII
+        data = json.loads(Path(path).read_bytes())
     except (OSError, ValueError):
         return {}
     kernel = data.get("kernel") if isinstance(data, dict) else None
