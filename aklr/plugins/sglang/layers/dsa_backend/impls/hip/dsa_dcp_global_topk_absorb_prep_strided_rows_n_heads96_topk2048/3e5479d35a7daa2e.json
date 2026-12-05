@@ -797,7 +797,8 @@
       }
     ],
     "requires": {
-      "hip": ">=7.0"
+      "hip": ">=7.0",
+      "sglang": ">=0.5.24"
     },
     "author": "kyle-256",
     "entry_point": "kernel.hip::run",

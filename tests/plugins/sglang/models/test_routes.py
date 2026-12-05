@@ -12,6 +12,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.dsa_backend import api as dsa_backend
+from aklr.plugins.sglang.layers.dsa_indexer import api as dsa_indexer
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -24,6 +25,7 @@ SPARSE_PREPARE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_ab
 DCP_PARTIAL = ROUTES["sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial"]
 GLOBAL_TOPK = ROUTES["sglang.kernels.ops.attention.dsa.dcp_topk_hip.dcp_global_slots_hip"]
 POOL_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
+NOPE_PROLOGUE = ROUTES["sglang.srt.layers.attention.dsa.indexer_prologue_hip.RocmNoPEPrologue.forward"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -411,13 +413,64 @@ def test_a_global_top_k_the_route_does_not_fuse_leaves_the_decode_to_its_absorbi
     assert calls["dsa_dcp_decode_absorb_prep"]["slots"] is decode[1]
 
 
-def test_inputs_made_from_another_top_k_are_not_the_decodes(monkeypatch):
-    """A decode handed other slots than the top-k the fused op wrote runs its absorbing prep on those."""
+@pytest.mark.parametrize("other", ["top_k", "rope_parts", "nope_buffer"])
+def test_inputs_made_from_another_top_k_or_other_queries_are_not_the_decodes(monkeypatch, other):
+    """A decode handed other slots than the top-k the fused op wrote, or other RoPE parts than the ones it
+    read, runs its absorbing prep on its own; one handed another tensor than the buffer its prepare left has
+    that buffer filled late and runs the unabsorbing prep on what it was handed."""
     layer, batch, prepare, decode, calls = indexing_layer(monkeypatch)
     q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
-    other = decode[1].clone()
-    decoded((q_pe, k_pe, absorbed), (decode[0], other, decode[2]))
-    assert calls["dsa_dcp_decode_absorb_prep"]["slots"] is other
+    slots = decode[1].clone() if other == "top_k" else decode[1]
+    q_rope = q_pe.clone() if other == "rope_parts" else q_pe
+    q_nope = torch.zeros_like(absorbed) if other == "nope_buffer" else absorbed
+    decoded((q_rope, k_pe, q_nope), (decode[0], slots, decode[2]))
+    if other == "nope_buffer":
+        assert "dsa_dcp_decode_absorb_prep" not in calls
+        assert calls["dsa_dcp_decode_prep"]["q_nope"].data_ptr() == q_nope.data_ptr()
+        return
+    asked = calls["dsa_dcp_decode_absorb_prep"]
+    assert asked["slots"] is slots and asked["q_rope"].data_ptr() == q_rope.data_ptr()
+    assert "dsa_dcp_decode_prep" not in calls
+
+
+def test_a_sparse_layers_offer_ends_with_an_indexer_that_raises(monkeypatch):
+    """However the indexer ends, the prepare withdraws the queries it offered the global top-k's route and
+    the write it resolved for the indexer's prologue: neither is a later call's."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    calls.clear()
+
+    def indexer(*args):
+        raise RuntimeError("the indexer failed")
+
+    vars(layer).update(_run_or_reuse_indexer=indexer)
+    with pytest.raises(RuntimeError, match="the indexer failed"):
+        prepared(layer, batch, prepare)
+    assert vars(layer.indexer) == {"_aklr_kv_write": None}
+    assert GLOBAL_TOPK(**top_k_call(decode[1])) is FallbackReason.OUT_OF_CONTRACT
+    assert "dsa_dcp_global_topk_absorb_prep" not in calls
+
+
+@pytest.mark.parametrize("capturing", [False, True], ids=["eager", "inside_a_capture"])
+def test_a_replica_written_in_place_has_its_key_rows_copied_again(monkeypatch, capturing):
+    """The op reads a copy of the replica's rows, 512 first. Once the replica is written in place the copy
+    is made again; inside a capture, where none can be made, the absorption is sglang's torch.bmm on the
+    replica as it is and the decode's prep the unabsorbing op."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    decoded(prepared(layer, batch, prepare)[:3], decode)
+    assert torch.equal(calls["dsa_dcp_decode_absorb_prep"]["w_kc"], layer.w_kc_qrep.transpose(1, 2))
+    calls.clear()
+    layer.w_kc_qrep.mul_(2)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    decoded((q_pe, k_pe, absorbed), decode)
+    if not capturing:
+        assert torch.equal(calls["dsa_dcp_decode_absorb_prep"]["w_kc"], layer.w_kc_qrep.transpose(1, 2))
+        return
+    assert "dsa_dcp_decode_absorb_prep" not in calls and "dsa_dcp_decode_prep" in calls
+    queries = torch.as_strided(q_pe, (5, 16, 128), q_pe.stride(), q_pe.storage_offset() - 128)
+    assert torch.equal(absorbed, torch.bmm(queries.transpose(0, 1), layer.w_kc_qrep).transpose(0, 1))
 
 
 def fp8_ds_mla_pool(monkeypatch):
@@ -478,3 +531,130 @@ def test_a_sparse_layers_prepare_resolves_its_kv_write_while_the_indexer_runs_an
     stored = calls["store_mla"]
     assert stored[0] is layer.attn_mqa_for_dcp_decode and stored[1] is batch.out_cache_loc
     assert stored[2] is k_nope and stored[3] is k_pe and "indexer" in calls
+
+
+class TailOp:
+    """An indexer tail op stand-in: what it answers before the GEMMs (``reason``) and after them (``result``),
+    its name noted in ``asked`` at each."""
+
+    def __init__(self, name, asked, result):
+        self.name, self.asked, self.reason, self.result, self.operands = name, asked, None, result, None
+
+    def fallback_reason(self, **operands):
+        self.asked.append(f"{self.name}?")
+        return self.reason
+
+    def __call__(self, **operands):
+        self.asked.append(self.name)
+        self.operands = operands
+        return self.result
+
+
+def nope_prologue(monkeypatch, shards=(8, 3)):
+    """Kimi-K3.1's NoPE indexer prologue of sglang 0.5.24 on five tokens, index-K sharded as ``shards`` (world,
+    rank), with the MLA KV write fp8_ds_mla_pool's layer resolved on DCP rank 3 of 8 offered on its indexer:
+    the call, the two tail ops, the pool with its write and what its store op was asked, and the order the
+    tail ops were asked in."""
+    pool, write, stored = fp8_ds_mla_pool(monkeypatch)
+    asked = []
+    tail = (torch.zeros(5, 4, 128, dtype=torch.float8_e4m3fn), torch.zeros(5, 4))
+    ops = SimpleNamespace(
+        fused=TailOp("fused", asked, tail), plain=TailOp("plain", asked, tail), asked=asked, stored=stored
+    )
+    monkeypatch.setattr(dsa_indexer, "dsa_indexer_nope_tail_kv_store", ops.fused)
+    monkeypatch.setattr(dsa_indexer, "dsa_indexer_nope_tail", ops.plain)
+    layer_norm = type("LayerNorm", (), {})
+    k_norm = layer_norm()
+    vars(k_norm).update(
+        elementwise_affine=True,
+        use_bias=True,
+        weight=torch.ones(128),
+        bias=torch.zeros(128),
+        variance_epsilon=1e-6,
+    )
+    indexer_module = SimpleNamespace(
+        _index_k_dcp=lambda: shards,
+        _is_in_piecewise_or_breakable_cuda_graph=lambda: False,
+        is_cp_active=lambda batch: False,
+        _use_aiter=True,
+        _use_aiter_preshuffle=True,
+        _is_fp8_fnuz=False,
+    )
+    index_pool = SimpleNamespace(
+        index_page_size=64,
+        get_index_k_with_scale_buffer=lambda layer_id: torch.zeros(2, 64 * 132, dtype=torch.uint8),
+    )
+    stand_ins = {
+        "sglang.srt.layers.attention.dsa": SimpleNamespace(dsa_indexer=indexer_module),
+        "sglang.srt.layers.layernorm": SimpleNamespace(LayerNorm=layer_norm),
+        "sglang.srt.model_executor.forward_context": SimpleNamespace(get_token_to_kv_pool=lambda: index_pool),
+    }
+    for name, stand_in in stand_ins.items():
+        monkeypatch.setitem(sys.modules, name, stand_in)
+    indexer = SimpleNamespace(
+        k_norm=k_norm,
+        fp4_index_k=False,
+        head_dim=128,
+        block_size=128,
+        scale_fmt="ue8m0",
+        softmax_scale=128**-0.5,
+        n_heads=4,
+        wk=SimpleNamespace(quant_method=SimpleNamespace(apply=lambda layer, hidden: "key_gate")),
+        wq_b=lambda q_lora: (torch.zeros(5, 4 * 128, dtype=torch.bfloat16),),
+        _aklr_kv_write=dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)),
+    )
+    batch = SimpleNamespace(out_cache_loc=write[1], attn_cp_metadata=None)
+    hidden, q_lora = torch.zeros(5, 16, dtype=torch.bfloat16), torch.zeros(5, 8, dtype=torch.bfloat16)
+    call = (SimpleNamespace(k_gate_weight="k gate weight"), indexer, hidden, q_lora, batch, 7, None)
+    return call, ops, pool, write
+
+
+def test_a_nope_indexers_tail_makes_the_layers_kv_write_its_prepare_resolved_in_its_launch(monkeypatch):
+    """Where the write shards the indexer's slots as the index-K store does, the tail op that makes it too is
+    asked before the GEMMs and run after them with the write's key parts and buffer; the pool then skips
+    that write, once."""
+    call, ops, pool, write = nope_prologue(monkeypatch)
+    q_fp8, head_weights = NOPE_PROLOGUE(*call)
+    assert ops.asked == ["fused?", "fused"]
+    assert (q_fp8.shape, head_weights.shape) == ((5, 4, 128), (5, 4, 1))
+    fused = ops.fused.operands
+    assert fused["key_gate"] == "key_gate" and fused["query"].shape == (5, 4, 128)
+    assert fused["out_cache_loc"].data_ptr() == write[1].data_ptr()
+    assert (fused["cp_world_size"], fused["rank"], fused["storage"]) == (8, 3, "strided_rows")
+    assert (
+        fused["k_nope"].data_ptr() == write[2].data_ptr()
+        and fused["k_rope"].data_ptr() == write[3].data_ptr()
+    )
+    assert fused["kv_buffer"].data_ptr() == write[0].data_ptr()
+    assert POOL_WRITE(pool, *write) is None and not ops.stored
+    POOL_WRITE(pool, *write)
+    assert len(ops.stored) == 1
+
+
+@pytest.mark.parametrize(
+    ("declines", "asked"),
+    [
+        ("other_shards", ["plain?", "plain"]),
+        ("other_slots", ["plain?", "plain"]),
+        ("before_the_gemms", ["fused?", "plain?", "plain"]),
+        ("after_the_gemms", ["fused?", "fused", "plain"]),
+    ],
+)
+def test_a_kv_write_the_nope_indexers_tail_does_not_make_stays_the_pools(monkeypatch, declines, asked):
+    """A write sharded another way or at other slots than the index-K store's is not asked for; one the fused
+    op declines, before the GEMMs or after them, leaves the plain tail to run. The pool's route then makes
+    the write itself."""
+    call, ops, pool, write = nope_prologue(
+        monkeypatch, shards=(4, 3) if declines == "other_shards" else (8, 3)
+    )
+    if declines == "other_slots":
+        call[4].out_cache_loc = write[1].clone()
+    if declines == "before_the_gemms":
+        ops.fused.reason = FallbackReason.NO_WORKLOAD
+    if declines == "after_the_gemms":
+        ops.fused.result = FallbackReason.NOT_WARMED
+    q_fp8, head_weights = NOPE_PROLOGUE(*call)
+    assert ops.asked == asked and head_weights.shape == (5, 4, 1)
+    assert "k_nope" not in ops.plain.operands
+    POOL_WRITE(pool, *write)
+    assert len(ops.stored) == 1

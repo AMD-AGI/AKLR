@@ -222,7 +222,8 @@ def dsa_dcp_decode_absorb_prep(
 # The forward modes in which this process has seen the absorbed queries forward_absorb_rocm_prepare returned
 # arrive at forward_triton_dcp_partial as they left: where the absorption can wait for the decode's prep.
 _ABSORB_SEEN: set = set()
-# a DCP replica's key rows, 512 first, per replica: the kernel reads 128 values a row
+# a DCP replica's key rows, 512 first, per replica, with the replica's version when they were copied: the kernel
+# reads 128 values a row
 _KEY_ROWS = WeakTensorKeyDictionary()
 
 
@@ -253,14 +254,21 @@ def offer_absorb(layer, queries=None, q_rope=None, replica=None) -> None:
 
 
 def _key_rows(replica):
-    """The replica's rows turned 512 first: a copy made at the first call outside a CUDA graph capture."""
+    """The replica's rows turned 512 first: a copy made at the first call outside a CUDA graph capture, and
+    again once the replica was written in place since (its version moved; an inference tensor has none, and
+    its writes are not seen). None where the copy is missing or stale inside a capture."""
     import torch
 
     if replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
         return None
-    rows = _KEY_ROWS.get(replica)
-    if rows is None and not torch.cuda.is_current_stream_capturing():
-        rows = _KEY_ROWS[replica] = replica.transpose(1, 2).contiguous()
+    version = None if replica.is_inference() else replica._version
+    kept = _KEY_ROWS.get(replica)
+    if kept is not None and kept[0] == version:
+        return kept[1]
+    if torch.cuda.is_current_stream_capturing():
+        return None
+    rows = replica.transpose(1, 2).contiguous()
+    _KEY_ROWS[replica] = (version, rows)
     return rows
 
 
@@ -310,8 +318,11 @@ def _absorb_prep(queries, replica, q_rope, **operands):
     )
 
 
+# eager: where Dynamo compiles the caller, sglang's own code would read the buffer a prepare left unfilled
 @sglang_route(
-    "sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial", versions=("0.5.24.dev809",)
+    "sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial",
+    versions=("0.5.24.dev809",),
+    eager=True,
 )
 def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1, layer):
     """forward_triton_dcp_partial on gfx950's sparse MLA decode kernel: the op prepares the attention's inputs
@@ -357,14 +368,17 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
         rank=get_parallel().attn_dcp_rank,
     )
     out = FallbackReason.OUT_OF_CONTRACT
-    # the global top-k's route made these inputs from this very top-k and the layer's queries
+    # the global top-k's route made these inputs from this very top-k, the queries whose absorption this call
+    # is owed and this call's RoPE parts
     if (
         prepped is not None
-        and prepped[0].data_ptr() == page_table_1.data_ptr()
-        and prepped[0].shape == page_table_1.shape
+        and owed is not None
+        and _same(prepped[0], page_table_1)
+        and _same(prepped[6], owed[0])
+        and _same(prepped[7], q_rope)
         and prepped[3].shape == operands["q_fp8"].shape
     ):
-        out = prepped[1:]
+        out = prepped[1:6]
     elif owed is not None:
         out = _absorb_prep(*owed, **operands)
         if isinstance(out, FallbackReason):
@@ -498,6 +512,11 @@ def kv_store_done(write) -> None:
     pool._aklr_kv_stored = (dst_buffer, cache_k_nope)
 
 
+def _same(a, b) -> bool:
+    """Whether a and b are one tensor's values: the same address, shape and strides."""
+    return a.data_ptr() == b.data_ptr() and a.shape == b.shape and a.stride() == b.stride()
+
+
 def _token_rows(t, n_tokens):
     """t as [tokens, 1, width], a view whose rows are any distance apart: sglang passes [tokens, width] or
     [tokens, 1, width], columns of a wider projection; None for other shapes."""
@@ -578,5 +597,6 @@ def _dcp_global_slots_hip(gathered, positions, global_lens, page_table, out, spa
     )
     if isinstance(done, FallbackReason):
         return done
-    layer._aklr_prepped = prepped
+    # with the queries they were made of, for forward_triton_dcp_partial's route to know its own
+    layer._aklr_prepped = (*prepped, queries, q_rope)
     return out
