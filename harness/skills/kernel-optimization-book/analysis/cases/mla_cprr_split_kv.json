@@ -1,0 +1,27 @@
+{
+  "contracts": [
+    "mla_decode_fwd_cprr"
+  ],
+  "kernels": [
+    "mla_decode_fwd_cprr_query_length5_n_heads128",
+    "mla_decode_fwd_cprr_query_length6_n_heads128",
+    "mla_decode_fwd_cprr_query_length8_n_heads128"
+  ],
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/760afd9a0bbebc3b.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/a1a453e220a07e7a.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length6_n_heads128/eab5df29aa3e87a2.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/85558b9910ac41d6.json"
+    },
+    "kernel_5": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/6121e591609b148b.json"
+    }
+  }
+}

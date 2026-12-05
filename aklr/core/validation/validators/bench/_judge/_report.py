@@ -84,11 +84,13 @@ class BenchReport(ValidatorReport, name="bench"):
                     "-" if c is None else f"{c.speedup:.3f}",
                     "-" if c is None else f"{statistics.median(c.candidate_ms):.4f}",
                     "-" if c is None else f"{statistics.median(c.opponent_ms):.4f}",
+                    r.inputs_cell(),
                 )
             )
         profile = (
             f"protocol {self.protocol}: {p.num_trials} trials, each checked, then timed once per participant"
-            f" in a {p.graph_budget_ms:g} ms graph; the ratio is their geometric mean;"
+            f" in a {p.graph_budget_ms:g} ms graph, on a serving trace's call each where it has some;"
+            f" the ratio is their geometric mean;"
             f" Hard Entry {self.bars[Threshold.HARD_ENTRY]}, Soft Entry {self.bars[Threshold.SOFT_ENTRY]},"
             f" Retain {self.bars[Threshold.RETAIN]}"
         )
@@ -104,6 +106,7 @@ class BenchReport(ValidatorReport, name="bench"):
                     "speedup",
                     "candidate ms",
                     "opponent ms",
+                    "inputs",
                 ),
                 tuple(rows),
             ),
