@@ -17,10 +17,15 @@ __all__ = ["kimi_k3_kda_core"]
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
-# the op's answer for a step's shape (None: it serves), by (device, rows, requests, window): asked before the
-# in-projection runs, on a stand-in for its rows, so that a declined step runs it once (vLLM's own path runs it)
+# the op's answer for a step's Point (None: it serves), by (device, rows, requests, window, heads, a slot's rows):
+# asked before the in-projection runs, on a stand-in for its rows, so that a declined step runs it once (vLLM's own
+# path runs it). The answers the layer's own tensors give (_UNKEPT: their strides and addresses, OUT_OF_CONTRACT) or
+# a capture gives (NOT_WARMED) are not kept: another layer, or a later call, is asked again
 _SERVES: dict[tuple, FallbackReason | None] = {}
+_UNKEPT = (FallbackReason.OUT_OF_CONTRACT, FallbackReason.NOT_WARMED)
 _TAPS = 4  # Kimi-K3's short_conv_kernel_size: the contract's width
+# the kernel reads a slot's states 16 bytes at a time and takes the slots' pitch, in bf16 words, as an int32
+_SLOT_ALIGN, _MAX_PITCH = 16, 2**31 - 1
 
 
 def _once(reason: str) -> None:
@@ -124,6 +129,10 @@ def _layer(attn, window):
         return states
     if states.shape[1] != heads * (3 * (window + 2) + 2 * dim):
         return f"a slot of {states.shape[1]} rows: not a convolution state of {window + 2} inputs and {heads} heads"
+    pitch = states.stride(0)
+    if pitch * states.element_size() % _SLOT_ALIGN or pitch > _MAX_PITCH:
+        return (f"slots {pitch} bf16 words apart: the kernel takes slots {_SLOT_ALIGN} bytes aligned, fewer than "
+                "2**31 words apart")  # fmt: skip
     return states
 
 
@@ -163,17 +172,17 @@ def _proj_width(attn) -> int:
 
 
 def _serve_reason(attn, states, n_tokens, n_seqs, window, slots, accepted) -> FallbackReason | None:
-    """None if the op serves this step's shape, else its reason: asked once a shape, on a stand-in for the
-    in-projection's rows."""
+    """None if the op serves this step's shape, else its reason: asked on a stand-in for the in-projection's rows,
+    once a Point where the answer is the Point's (the dtypes are the route's checks')."""
     device = attn.A_log.device
-    key = (device, n_tokens, n_seqs, window)
+    key = (device, n_tokens, n_seqs, window, attn.local_num_heads, states.shape[1])
     if key in _SERVES:
         return _SERVES[key]
     dtype = attn.f_b_proj.weight.dtype  # the model's: the in-projection's rows and the output are
     stand_in = torch.empty((n_tokens, _proj_width(attn)), dtype=dtype, device=device)
     core = torch.empty((n_tokens, attn.local_num_heads * attn.head_dim), dtype=dtype, device=device)
     reason = kimi_k3_kda_core.fallback_reason(**_op_args(attn, stand_in, states, slots, accepted), core=core)
-    if reason is not FallbackReason.NOT_WARMED:  # a capture's answer before any eager call: asked again later
+    if reason not in _UNKEPT:
         _SERVES[key] = reason
     return reason
 
