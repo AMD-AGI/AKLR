@@ -2151,3 +2151,19 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     layer_fail_stop.watch(group, None, 0, 1)
     layer_fail_stop.watch(one_cards, None, 0, 1)
     assert group.wait_seconds == waits and vars(one_cards) == {"health": health}
+
+
+def test_the_layer_kernels_fail_stop_checks_the_failed_word_of_every_group_it_watches(step_watches):
+    """The route sets up and watches one group state a kernel package it serves (kimi_k3_layer_post's and
+    kimi_k3_kda_pre's: a package a kernel's sources), however many, some from a later step than the first launch's:
+    a wait that gave up in the last group watched stops the engine as one in the first does."""
+    healths = [torch.zeros(4, dtype=torch.int32) for _ in range(12)]
+    for health in healths[:3]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    for health in healths[3:]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    healths[-1][0] = 1
+    with pytest.raises(RuntimeError, match=r"TP ranks \[0\] gave up an in-kernel wait"):
+        after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
