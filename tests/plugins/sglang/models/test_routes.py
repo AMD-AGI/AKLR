@@ -119,3 +119,61 @@ def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch,
     QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
     (call,) = calls
     assert call["intermediate_pad"] == pad and call["topk"] == 10
+
+
+def _mxfp4_block(monkeypatch):
+    module = ModuleType("sglang.srt.runtime_context")
+    module.get_parallel = lambda: SimpleNamespace(moe_ep_size=1)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    for check in ("runtime_falls_back", "topk_falls_back", "experts_fall_back"):
+        monkeypatch.setattr(qwen2_moe.moe_blocks, check, lambda *args, **kwargs: False)
+    weight = torch.zeros(1)
+    experts = SimpleNamespace(
+        scheme=type("QuarkW4A4MXFp4MoE", (), {})(),
+        w13_weight=weight,
+        w13_weight_scale=weight,
+        w2_weight=weight,
+        w2_weight_scale=weight,
+        intermediate_pad=128,
+    )
+    return SimpleNamespace(
+        experts=experts,
+        topk=SimpleNamespace(topk_config=SimpleNamespace(top_k=10)),
+        gate=SimpleNamespace(weight=weight),
+        shared_expert_gate=SimpleNamespace(weight=weight),
+        num_fused_shared_experts=1,
+    )
+
+
+@pytest.mark.parametrize(
+    ("verify", "prefill", "served"),
+    [
+        ("out", None, "verify"),
+        (FallbackReason.NO_WORKLOAD, "out", "prefill"),
+        (FallbackReason.NO_WORKLOAD, FallbackReason.OUT_OF_CONTRACT, FallbackReason.NO_WORKLOAD),
+    ],
+    ids=["verify_serves", "prefill_serves", "neither"],
+)
+def test_mxfp4_router_experts_take_a_prefill_chunk_the_verify_op_does_not(
+    monkeypatch, verify, prefill, served
+):
+    """A token count no verify schema lists (a prefill chunk) goes to the prefill op with the same arguments; when
+    neither op serves, the route returns the verify op's reason and sglang runs the block."""
+    block = _mxfp4_block(monkeypatch)
+    calls = []
+
+    def op(name, result):
+        def call(**kwargs):
+            calls.append((name, kwargs))
+            return result
+
+        return call
+
+    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts", op("verify", verify))
+    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts_prefill", op("prefill", prefill))
+    out = QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
+    assert out == (
+        served if isinstance(served, FallbackReason) else {"verify": verify, "prefill": prefill}[served]
+    )
+    assert [name for name, _ in calls] == (["verify"] if served == "verify" else ["verify", "prefill"])
+    assert all(kwargs == calls[0][1] for _, kwargs in calls)
