@@ -1,0 +1,16 @@
+{
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_n3072_k1536/a53b42ca528a06fb.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_n3072_k1536/a27c4f99b94cc9f9.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_n3072_k1536/4a159c69e56742a3.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_n7168_k2048/06755ba3ee5eb085.json"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "contracts": [
+    "topk_transform_paged",
+    "dsa_topk_transform"
+  ],
+  "kernels": [
+    "topk_transform_paged_page_size64_has_page_tables_topk*",
+    "dsa_topk_transform_topk2048"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/topk/impls/flydsl/topk_transform_paged_page_size64_has_page_tables_topk512/bbad5819a71e690e.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/hip/dsa_topk_transform_topk2048/1a5994b58e0a84ae.json"
+    }
+  }
+}
