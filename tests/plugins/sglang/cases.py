@@ -1505,6 +1505,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"sinkhorn_iters": 20},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4's mHC boundary at decode rows with the norm after it, emitting MXFP8 operands
+    PointSpec(
+        contract_id="deepseek_v4_hc_boundary_norm_mxfp8@1.0",
+        axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24},
+        dtypes={
+            "x": "bfloat16",
+            "residual": "bfloat16",
+            "post": "float32",
+            "comb": "float32",
+            "pre_prev": "float32",
+            "hc_fn": "float32",
+            "hc_scale": "float32",
+            "hc_base": "float32",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "y": "bfloat16",
+            "pre_out": "float32",
+            "post_out": "float32",
+            "comb_out": "float32",
+            "x_fp8": "float8_e4m3fn",
+            "x_scale": "uint8",
+            "norm": "bfloat16",
+        },
+        attrs={"sinkhorn_iters": 20},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
         contract_id="deepseek_v4_wo_a_mxfp8@1.0",
