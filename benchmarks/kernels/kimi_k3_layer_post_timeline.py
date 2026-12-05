@@ -45,6 +45,8 @@ its first launch says whether the change left the output as it was (equal):
     oproj_branches  o_proj traced in each of the four branches of the workgroups (the sources: once, ahead)
     h0_8            the shared experts' activation on workgroups 8 .., which are the route's from 9 rows (the
                     sources: 28 ..)
+    down_loop       the routed down's batch loop with a select of every INTER word an unpicked token reads and
+                    each batch's operands copied around the loop (the sources: layer.OPT_DOWN_LEAN)
 
 A tile of 10 of the 7168-wide rows in LDS (one pass of the router, the latent down projection and the shared
 gate | up over their weights at 10 rows, where 8 rows a tile make two) is no such build: with gemv.XTILE_BYTES
@@ -106,6 +108,7 @@ VARIANTS = {
         ),
     ),
     "h0_8": (("layer.py", "H0 = NA // 2\n", "H0 = 8\n"),),
+    "down_loop": (("layer.py", "    | OPT_BATCH\n    | OPT_DOWN_LEAN\n)\n", "    | OPT_BATCH\n)\n"),),
 }
 BAND = 16
 ROOT = pathlib.Path(__file__).resolve().parents[2]
