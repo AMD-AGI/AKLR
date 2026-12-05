@@ -12,6 +12,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
+from aklr.plugins.sglang.models.kimi_k3 import api as kimi_k3
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -21,6 +22,7 @@ ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
 QWEN2_ROUTER_EXPERTS = ROUTES["sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
+MLA_OUTPUT_GATE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -119,3 +121,19 @@ def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch,
     QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
     (call,) = calls
     assert call["intermediate_pad"] == pad and call["topk"] == 10
+
+
+class MlaAttention:
+    """A Kimi-K3 MLA attention stand-in: the gate input and gate stream sglang's forward sets on it."""
+
+
+def test_an_mla_attention_gates_once_by_the_gate_its_front_handed():
+    """The output gate the layer's MLA front handed with its query is the gate the attention's o_proj wrapper takes:
+    that tensor, once. A second call, another gate input or another attention gets sglang's g_proj."""
+    attention, other, gate = MlaAttention(), MlaAttention(), torch.ones(8, 16)
+    kimi_k3.hand_mla_front(attention, torch.zeros(8, 3, 5), gate)
+    assert MLA_OUTPUT_GATE(other, gate) is FallbackReason.OUT_OF_CONTRACT
+    assert MLA_OUTPUT_GATE(attention, gate) is gate
+    assert MLA_OUTPUT_GATE(attention, gate) is FallbackReason.OUT_OF_CONTRACT
+    kimi_k3.hand_mla_front(attention, torch.zeros(8, 3, 5), gate)
+    assert MLA_OUTPUT_GATE(attention, torch.ones(8, 16)) is FallbackReason.OUT_OF_CONTRACT
