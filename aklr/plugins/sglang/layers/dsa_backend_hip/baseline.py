@@ -7,6 +7,7 @@ built here as a torch extension, so a sglang without it (CI's release) runs the 
 tests/plugins/sglang/test_sparse_mla_prefill_baseline.py holds the copy to sglang's own kernel bit for bit."""
 
 import functools
+import hashlib
 from pathlib import Path
 
 import torch
@@ -31,8 +32,11 @@ def _op():
     arch = DeviceTarget.current().arch
     if arch is None:
         raise RuntimeError("sparse_mla_prefill_gfx950: no GPU arch to build for")
-    root = get_build_cache_path() / "baselines" / _LIBRARY
-    hip_extension.load_library(_LIBRARY, {"sparse_mla_prefill_gfx950.hip": _SOURCE.read_text()}, root, arch)
+    source = _SOURCE.read_text()
+    # a root per text of the copy: load_library keys a root's build by toolchain and arch alone, and would
+    # load the library of an earlier text
+    root = get_build_cache_path() / "baselines" / _LIBRARY / hashlib.sha256(source.encode()).hexdigest()[:16]
+    hip_extension.load_library(_LIBRARY, {"sparse_mla_prefill_gfx950.hip": source}, root, arch)
     return getattr(torch.ops, _LIBRARY).run.default
 
 

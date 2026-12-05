@@ -3,7 +3,8 @@
 
 """The route of the DSA backend's tilelang sparse MLA (DeepseekSparseAttnBackend._forward_tilelang, sglang 0.5.23):
 which op each call goes to (a decode's to dsa_sparse_mla_decode, an extend's to dsa_sparse_mla_prefill, a speculative
-step's to sparse_mla_verify), each against tilelang, on stand-ins of sglang's modules and of its backend."""
+step's to sparse_mla_verify), each against tilelang, on stand-ins of sglang's modules and of its backend; and the
+route of sglang 0.5.24's own gfx950 sparse MLA prefill (sparse_mla_prefill_gfx950) to dsa_sparse_mla_fp8_ds_prefill."""
 
 import pkgutil
 import sys
@@ -15,11 +16,13 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.dsa_backend import api as dsa_api
+from aklr.plugins.sglang.layers.dsa_backend_hip import api as hip_api
 from aklr.plugins.sglang.layers.sparse_mla import api
 
 HEADS, WIDTH, LATENT, TOPK, SLOTS = 2, 576, 512, 64, 128
 TARGET = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang"
 TRITON_DECODE = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_triton_decode"
+HIP_PREFILL = "sglang.kernels.ops.attention.dsa.sparse_mla_prefill_gfx950.sparse_mla_prefill_gfx950"
 ROUTES = {declared.target: declared.route for declared in hook.routes()}
 
 
@@ -177,3 +180,79 @@ def test_the_triton_decode_route_reads_attn_dcp_size(sglang, monkeypatch):
     assert triton_decode(Backend([1, 1], 9000), *args).shape == (2, HEADS, LATENT)
     assert triton_decode(Backend([1, 1], 9000, attn_dcp_size=2), *args) is (FallbackReason.OUT_OF_CONTRACT)
     assert len(decode.calls) == 1
+
+
+def hip_prefill_call(**changes):
+    """sparse_mla_prefill_gfx950's call on three tokens: q_nope and q_rope the views of one [tokens, heads, 576]
+    query, the fp8_ds pool's 656-byte rows, and the indices as the indexer hands them, [tokens, 1, topk]."""
+    q = torch.randn(3, HEADS, WIDTH, dtype=torch.bfloat16)
+    return {
+        "q_nope": q[..., :LATENT],
+        "q_rope": q[..., LATENT:],
+        "kv": torch.zeros(SLOTS, 1, 656, dtype=torch.uint8),
+        "indices": torch.zeros(3, 1, TOPK, dtype=torch.int32),
+        "sm_scale": 0.0625,
+        **changes,
+    }
+
+
+@pytest.fixture
+def hip_prefill(monkeypatch):
+    """dsa_sparse_mla_fp8_ds_prefill, recording its calls and returning ``result``."""
+    output, lse = torch.ones(3, HEADS, LATENT, dtype=torch.bfloat16), torch.ones(3, HEADS)
+    op = Op(result=(output, lse))
+    monkeypatch.setattr(hip_api, "dsa_sparse_mla_fp8_ds_prefill", op)
+    return op
+
+
+@pytest.mark.parametrize("return_lse", [False, True])
+@pytest.mark.parametrize("squeezed", [False, True], ids=["indices_3d", "indices_2d"])
+def test_a_gfx950_sparse_mla_prefill_is_one_op_on_the_whole_query(hip_prefill, return_lse, squeezed):
+    """The op takes the one query q_nope and q_rope are views of, the pool as [slots, 656] bytes and the
+    indices as [tokens, topk]; its output goes back as sglang's [1, tokens, heads, 512], with the LSE when
+    asked."""
+    call = hip_prefill_call()
+    if squeezed:
+        call["indices"] = call["indices"].squeeze(1)
+    returned = ROUTES[HIP_PREFILL](**call, return_lse=return_lse)
+    (op,) = hip_prefill.calls
+    assert op["q"].shape == (3, HEADS, WIDTH) and op["q"].data_ptr() == call["q_nope"].data_ptr()
+    assert op["kv_cache"].shape == (SLOTS, 656) and op["kv_cache"].data_ptr() == call["kv"].data_ptr()
+    assert op["indices"].shape == (3, TOPK) and op["indices"].data_ptr() == call["indices"].data_ptr()
+    assert op["sm_scale"] == 0.0625
+    output, lse = hip_prefill.result
+    if return_lse:
+        assert returned[0].shape == (1, 3, HEADS, LATENT) and returned[1] is lse
+    else:
+        assert returned.shape == (1, 3, HEADS, LATENT) and returned.data_ptr() == output.data_ptr()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"d_v": 256},
+        {"q_rope": torch.zeros(3, HEADS, WIDTH - LATENT, dtype=torch.bfloat16)},
+        {"q_rope": torch.zeros(3, HEADS, WIDTH - LATENT)},
+        {"q_nope": torch.zeros(3, HEADS, LATENT, dtype=torch.bfloat16)},
+        {"indices": torch.zeros(3, 1, TOPK, dtype=torch.int64)},
+        {"indices": torch.zeros(3, 2 * TOPK, dtype=torch.int32)[:, ::2]},
+    ],
+    ids=[
+        "value_width",
+        "rope_of_another_tensor",
+        "fp32_rope",
+        "dense_nope",
+        "int64_indices",
+        "strided_indices",
+    ],
+)
+def test_a_gfx950_sparse_mla_prefill_the_op_would_copy_for_stays_on_sglang(hip_prefill, changes):
+    """Another value width, queries that are not the two views of one dense query, and indices other than
+    dense int32 stay on sglang, the op not asked."""
+    assert ROUTES[HIP_PREFILL](**hip_prefill_call(**changes)) is FallbackReason.OUT_OF_CONTRACT
+    assert hip_prefill.calls == []
+
+
+def test_a_gfx950_sparse_mla_prefill_the_op_declines_stays_on_sglang(hip_prefill):
+    hip_prefill.result = FallbackReason.NO_WORKLOAD
+    assert ROUTES[HIP_PREFILL](**hip_prefill_call(), return_lse=True) is FallbackReason.NO_WORKLOAD

@@ -24,6 +24,7 @@ moe_sorting, then the copy of sglang's gateup, down and reduce kernels in _k3_a8
 here as a torch extension, so a sglang without them (CI's release) runs the baseline too."""
 
 import functools
+import hashlib
 from pathlib import Path
 
 import torch
@@ -245,10 +246,12 @@ def _k3_a8w4_ops():
     arch = DeviceTarget.current().arch
     if arch is None:
         raise RuntimeError("k3_a8w4_gfx950: no GPU arch to build for")
-    root = get_build_cache_path() / "baselines" / _K3_A8W4_LIBRARY
-    hip_extension.load_library(
-        _K3_A8W4_LIBRARY, {"k3_a8w4_gfx950.hip": _K3_A8W4_SOURCE.read_text()}, root, arch
-    )
+    source = _K3_A8W4_SOURCE.read_text()
+    # a root per text of the copy: load_library keys a root's build by toolchain and arch alone, and would
+    # load the library of an earlier text
+    digest = hashlib.sha256(source.encode()).hexdigest()[:16]
+    root = get_build_cache_path() / "baselines" / _K3_A8W4_LIBRARY / digest
+    hip_extension.load_library(_K3_A8W4_LIBRARY, {"k3_a8w4_gfx950.hip": source}, root, arch)
     return getattr(torch.ops, _K3_A8W4_LIBRARY)
 
 
@@ -287,6 +290,12 @@ class KimiK3RoutedMoeMxfp8Baseline(OpBaseline):
         if hidden % 512 or inter_dim not in (384, 512) or top_k != 16 or num_experts > 1024:
             raise NotImplementedError(
                 "sglang's k3_a8w4_moe: a hidden size a multiple of 512, inter 384 or 512, top-16, 1024 experts at most"
+            )
+        # the only layout k3_a8w4_moe reads is aiter's gate-up-interleaved preshuffle, its scales 2-D; the
+        # row-major variant's are 3-D
+        if w1_scale.dim() != 2 or w2_scale.dim() != 2:
+            raise NotImplementedError(
+                "sglang's k3_a8w4_moe: gate-up-interleaved weights and their 2-D scales, not row-major ones"
             )
         from aiter.fused_moe import moe_sorting
 
