@@ -22,7 +22,7 @@ workload:  # What a batch's SaFE workload is made of. See "The workload" below.
   overhead_minutes: 240  # A batch's time beside its longest loop: install, prepare, finalize, checks.
   queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
   model_secret: shepherd-model  # The ID of the SaFE general secret a batch mounts for its model access. Empty: no batch is created.
-  low_utilization_exempt: true  # Keeps the workspace's low-utilization policy from stopping a batch while it installs or its agents think. The key's owner needs the workspace's low-util-exempt grant.
+  low_utilization_exempt: false  # DEBUG: no exemption is asked of the development workspace, where the key's owner has no grant (owner, 2026-12-05). true otherwise: it keeps the workspace's low-utilization policy from stopping a batch while it installs or its agents think, and the key's owner needs the workspace's low-util-exempt grant.
   poll_seconds: 60  # How often the batch's job looks at its workload.
 runtime:  # What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave.
   hyperloom_sha: 7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd  # KernelForge: Hyperloom's AKLR branch.
