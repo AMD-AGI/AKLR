@@ -15,6 +15,8 @@ __all__ = [
     "KimiK3MlaPrefillGateReference",
     "KimiK3MlaVcOutputGateReference",
     "KimiK3MlaVerifyQReference",
+    "KimiK3MoeFrontGemmReference",
+    "KimiK3MoeFrontSplitReference",
 ]
 
 
@@ -61,6 +63,12 @@ class KimiK3LatentMoeReference(OpReference):
                 0, tokens, weights[tokens, slots, None] * (mxfp8(h) @ mxfp4_weight(w2[e], w2_scale[e]).T)
             )
         return {"latent": latent.to(hidden_states.dtype), "shared": shared.to(hidden_states.dtype)}
+
+
+class KimiK3MoeFrontGemmReference(OpReference):
+    def reference(self, *, x, weight, **_):
+        """out = x @ weight.T, the bf16 values decoded exactly and each dot product summed in float32."""
+        return {"out": x.float() @ weight.float().T}
 
 
 class KimiK3MlaVcOutputGateReference(OpReference):
@@ -111,3 +119,76 @@ class KimiK3MlaVerifyQReference(OpReference):
             "q": f"{int(differ.sum())} of {differ.numel()} bytes differ, the first at {first}: "
             f"{int(got[first]):#04x}, expected {int(want[first]):#04x}"
         }
+
+
+class KimiK3MoeFrontSplitReference(OpReference):
+    def reference(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_act,
+        routed_input,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        **_,
+    ):
+        """shared_act, routed_input, topk_weights and topk_ids. Rounding points: the SiTU in float32 to
+        bf16, the latent to bf16, the routing as kimi_k3_routing."""
+        from aklr.plugins.sglang.layers.moe_topk.reference import kimi_k3_routing
+
+        si, latent_dim = shared_act.shape[-1], routed_input.shape[-1]
+        n_routed = correction_bias.shape[0]
+        gate, up, logits, latent = front.float().split((si, si, n_routed, latent_dim), dim=-1)
+        beta, linear_beta = float(beta), float(linear_beta)
+        act = (
+            beta
+            * torch.tanh(gate / beta)
+            * torch.sigmoid(gate)
+            * (linear_beta * torch.tanh(up / linear_beta))
+        )
+        weights, ids = kimi_k3_routing(
+            logits, correction_bias, topk_ids.shape[-1], renormalize, routed_scaling_factor
+        )
+        return {
+            "shared_act": act.to(shared_act.dtype),
+            "routed_input": latent.to(routed_input.dtype),
+            "topk_weights": weights,
+            "topk_ids": ids.to(topk_ids.dtype),
+        }
+
+
+class KimiK3MoeFrontSharedReference(OpReference):
+    def reference(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_w2,
+        shared_out,
+        routed_input,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        **_,
+    ):
+        """kimi_k3_moe_front_split's outputs with shared_out in place of the SiTU product: the product
+        rounded to bf16, times shared_w2's rows summed in float32, rounded to bf16."""
+        split = KimiK3MoeFrontSplitReference().reference(
+            front=front,
+            correction_bias=correction_bias,
+            shared_act=shared_w2.new_empty((front.shape[0], shared_w2.shape[1])),
+            routed_input=routed_input,
+            topk_ids=topk_ids,
+            renormalize=renormalize,
+            beta=beta,
+            linear_beta=linear_beta,
+            routed_scaling_factor=routed_scaling_factor,
+        )
+        down = split.pop("shared_act").float() @ shared_w2.float().t()
+        return {"shared_out": down.to(shared_w2.dtype), **split}

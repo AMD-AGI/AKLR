@@ -5,7 +5,7 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["DeepseekV4RouterReference"]
+__all__ = ["DeepseekV4RouterReference", "KimiK3RouterReference", "kimi_k3_routing"]
 
 
 class DeepseekV4RouterReference(OpReference):
@@ -92,3 +92,68 @@ def _aiter_topk_order(biased, topk):
     # earlier slot of its sorted list, first on equal values
     order = values.reshape(n_rows, -1).sort(dim=-1, descending=True, stable=True).indices[:, :topk]
     return ids.reshape(n_rows, -1).gather(-1, order)
+
+
+# aiter's wave64 traversal rank of a lane (route_radix4's kAiterTieLaneRank)
+_AITER_TIE_LANE_RANK = (
+    56, 57, 58, 59, 63, 62, 61, 60, 52, 53, 54, 55, 51, 50, 49, 48, 40, 41, 42, 43, 47, 46,
+    45, 44, 36, 37, 38, 39, 35, 34, 33, 32, 24, 25, 26, 27, 31, 30, 29, 28, 20, 21, 22, 23,
+    19, 18, 17, 16, 8, 9, 10, 11, 15, 14, 13, 12, 4, 5, 6, 7, 3, 2, 1, 0,
+)  # fmt: skip
+
+
+def _tie_priority(n_experts, device):
+    """route_radix4's tie_priority: where each expert falls in aiter's traversal (groups of four experts on a
+    lane, 224 groups cyclically over 64 lanes)."""
+    expert = torch.arange(n_experts, device=device)
+    group, sub = expert // 4, expert % 4
+    lane, bank = group % 64, group // 64
+    rank = torch.tensor(_AITER_TIE_LANE_RANK, device=device)[lane]
+    group_rank = torch.where(rank < 32, rank * 3 + bank, 96 + (rank - 32) * 4 + bank)
+    return group_rank * 4 + sub
+
+
+def _sortable(x):
+    """route_radix4's ranking key as an int64: float order, -0 as +0, a NaN below everything."""
+    u = x.contiguous().view(torch.int32).long() & 0xFFFFFFFF
+    u = torch.where(u == 0x80000000, torch.zeros_like(u), u)
+    key = torch.where(u >= 0x80000000, 0xFFFFFFFF - u, u + 0x80000000)
+    return torch.where(x.isnan(), torch.zeros_like(key), key)
+
+
+def kimi_k3_routing(logits, correction_bias, topk, renormalize, routed_scaling_factor):
+    """(weights, ids) of Kimi-K3's router as route_radix4 ranks: the sigmoid and the ranking value
+    sigmoid + bias in float32, experts of equal ranking value by aiter's traversal (the tie
+    priority, lower first), a NaN below every number; the weights the winners' sigmoids times
+    routed_scaling_factor, divided by their float32 sum when renormalize and the sum is positive."""
+    logits = logits.float()
+    n_tokens, n_experts = logits.shape
+    sig = torch.sigmoid(logits)
+    key = _sortable(sig + correction_bias.float())
+    # descending by key, then ascending by tie priority: priorities are distinct below 2**20
+    priority = _tie_priority(n_experts, logits.device)
+    order = (key * (1 << 20) + ((1 << 20) - 1 - priority)).argsort(dim=-1, descending=True)
+    ids = order[:, :topk]
+    weights = sig.gather(-1, ids)
+    scale = torch.full((n_tokens, 1), float(routed_scaling_factor), dtype=torch.float32, device=logits.device)
+    if renormalize:
+        total = weights.sum(dim=-1, keepdim=True)
+        scale = scale / torch.where(total > 0, total, torch.ones_like(total))
+    return weights * scale, ids
+
+
+class KimiK3RouterReference(OpReference):
+    def reference(
+        self, *, router_logits, correction_bias, topk_ids, renormalize, routed_scaling_factor=1.0, **_
+    ):
+        """topk_weights and topk_ids (kimi_k3_routing). Rounding points of the op: the sigmoid and
+        the ranking value sigmoid + bias are float32; the weights' sum is float32, its order the
+        kernel's."""
+        weights, ids = kimi_k3_routing(
+            router_logits.reshape(router_logits.shape[0], -1),
+            correction_bias,
+            topk_ids.shape[-1],
+            renormalize,
+            routed_scaling_factor,
+        )
+        return {"topk_weights": weights, "topk_ids": ids.to(topk_ids.dtype)}

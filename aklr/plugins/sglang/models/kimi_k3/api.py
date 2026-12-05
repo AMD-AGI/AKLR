@@ -15,6 +15,9 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_MLA_PREFILL_GATE,
     KIMI_K3_MLA_VC_OUTPUT_GATE,
     KIMI_K3_MLA_VERIFY_Q,
+    KIMI_K3_MOE_FRONT_GEMM,
+    KIMI_K3_MOE_FRONT_SHARED,
+    KIMI_K3_MOE_FRONT_SPLIT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +38,9 @@ __all__ = [
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
     "kimi_k3_mla_verify_q",
+    "kimi_k3_moe_front_gemm",
+    "kimi_k3_moe_front_shared",
+    "kimi_k3_moe_front_split",
 ]
 
 
@@ -60,6 +66,33 @@ def kimi_k3_mla_vc_output_gate(latent, vc_weight, gate, output=None): ...
 
 @api(KIMI_K3_MLA_VERIFY_Q)
 def kimi_k3_mla_verify_q(q_nope, q_pe, q, storage="row_major"): ...
+
+
+@api(KIMI_K3_MOE_FRONT_GEMM)
+def kimi_k3_moe_front_gemm(x, weight, out_dtype=None, out=None): ...
+
+
+# KimiK3MoE._fused_front off an fp32 front calls _k3_bf16_gemm(hidden_states, _front_w, out_dtype=torch.float32)
+@sglang_route("sglang.srt.models.kimi_k3._k3_bf16_gemm", versions=("0.5.24.dev809",))
+def _k3_bf16_gemm(x, weight, out=None, out_dtype=None):
+    """Kimi-K3.1's MoE front to fp32: the op at the row counts a kernel of AKLR's serves, each measured against
+    what _k3_bf16_gemm runs there (aiter's FlyDSL tile where aiter's table tunes the shape, torch.mm elsewhere);
+    any other row count falls back to sglang's own. A bf16 output, an output given (the shared experts' down)
+    and the cutedsl backend stay sglang's."""
+    import torch
+
+    if (
+        out is not None
+        or out_dtype != torch.float32
+        or x.dtype != torch.bfloat16
+        or weight.dtype != torch.bfloat16
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    from sglang.srt.layers.quantization.unquant import get_bf16_gemm_backend
+
+    if get_bf16_gemm_backend().is_cutedsl():
+        return FallbackReason.OUT_OF_CONTRACT
+    return kimi_k3_moe_front_gemm(x=x, weight=weight, out_dtype=torch.float32)
 
 
 @api(KIMI_K3_MLA_PREFILL_GATE)
@@ -529,3 +562,145 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
         or attn._gate_hidden_states is None
         or attn.o_proj.weight.dtype != torch.bfloat16
     )
+
+
+@api(KIMI_K3_MOE_FRONT_SPLIT)
+def kimi_k3_moe_front_split(
+    front,
+    correction_bias,
+    shared_act,
+    routed_input,
+    topk_weights,
+    topk_ids,
+    renormalize,
+    beta=4.0,
+    linear_beta=25.0,
+    routed_scaling_factor=1.0,
+): ...
+
+
+@api(KIMI_K3_MOE_FRONT_SHARED)
+def kimi_k3_moe_front_shared(
+    front,
+    correction_bias,
+    shared_w2,
+    routed_input,
+    topk_weights,
+    topk_ids,
+    renormalize,
+    beta=4.0,
+    linear_beta=25.0,
+    routed_scaling_factor=1.0,
+    shared_out=None,
+): ...
+
+
+# the rows kimi_k3_moe_front_shared is asked for: its kernel holds every token's SiTU product in one block's
+# LDS, and past these rows sglang's GEMM streams the weight as fast, so the split alone, then sglang's down
+# projection
+_FRONT_SHARED_MAX_TOKENS = 32
+
+
+@sglang_route(
+    "sglang.srt.models.kimi_k3_amd.moe.KimiK3MoEHipMixin._forward_shared_casting_routed",
+    versions=("0.5.24.dev809",),
+)
+def _forward_shared_casting_routed(self, gate_up, shared_output, routed_input):
+    """Kimi-K3.1's decode MoE between its fp32 front GEMM and its experts on sglang 0.5.24: the SiTU, the
+    routed input's cast and the routing as one op on the front output gate_up and routed_input are columns
+    of, with the shared down projection in the same op up to 32 tokens (kimi_k3_moe_front_shared) and
+    sglang's own after the split past them or where that op declines; the routing is staged for the
+    route_radix4 call that _forward_routed makes next on the same router columns (layers.moe_topk), which
+    returns it. A layer sglang would not route through route_radix4 stays with sglang."""
+    import torch
+    from sglang.kernels.ops.moe import moe_route_radix4
+    from sglang.srt.layers.moe import topk as sglang_topk
+    from sglang.srt.models import kimi_k3
+
+    from aklr.plugins.sglang.layers.moe_topk import api as moe_topk_api
+
+    if moe_blocks.runtime_falls_back():
+        return FallbackReason.OUT_OF_CONTRACT
+    front = _front_output(gate_up, routed_input)
+    shared = self.shared_experts
+    config = self.topk.topk_config
+    if (
+        front is None
+        or self._route_quant_fuse_eligible
+        or _topk_falls_back(self.topk)
+        or type(shared.act_fn).__name__ != "SituAndMul"
+        or shared.act_fn.linear_beta is None
+        or front.shape[1] != gate_up.shape[1] + self.experts.num_experts + routed_input.shape[1]
+        # where biased_grouped_topk_gpu routes the call through route_radix4
+        or not (sglang_topk._use_aiter and sglang_topk.envs.SGLANG_K3_RADIX4_TOPK.get())
+        or config.correction_bias.dtype != torch.float32
+        or not moe_route_radix4.available()
+        or not moe_route_radix4.covered(
+            _router_columns(front, gate_up.shape[1], self.experts.num_experts),
+            config.correction_bias,
+            config.top_k,
+            config.num_expert_group,
+            config.topk_group,
+        )
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rows, si = gate_up.shape[0], gate_up.shape[1] // 2
+    call = {
+        "front": front,
+        "correction_bias": config.correction_bias,
+        "routed_input": torch.empty(routed_input.shape, dtype=shared_output.dtype, device=front.device),
+        "topk_weights": torch.empty((rows, config.top_k), dtype=torch.float32, device=front.device),
+        "topk_ids": torch.empty((rows, config.top_k), dtype=torch.int32, device=front.device),
+        "renormalize": bool(config.renormalize),
+        "beta": float(shared.act_fn.beta),
+        "linear_beta": float(shared.act_fn.linear_beta),
+        "routed_scaling_factor": 1.0
+        if config.routed_scaling_factor is None
+        else float(config.routed_scaling_factor),
+    }
+    down = shared.down_proj.weight
+    out = FallbackReason.OUT_OF_CONTRACT
+    if rows <= _FRONT_SHARED_MAX_TOKENS and shared_output.is_contiguous():
+        out = kimi_k3_moe_front_shared(shared_w2=down, shared_out=shared_output, **call)
+    if isinstance(out, FallbackReason):
+        out = kimi_k3_moe_front_split(
+            shared_act=torch.empty((rows, si), dtype=shared_output.dtype, device=front.device), **call
+        )
+        if isinstance(out, FallbackReason):
+            return out
+        kimi_k3._k3_bf16_gemm(out[0], down, out=shared_output)
+    _, routed, weights, ids = out
+    moe_topk_api.stage_kimi_k3_routing(
+        _router_columns(front, gate_up.shape[1], self.experts.num_experts),
+        config.correction_bias,
+        weights,
+        ids,
+        call["renormalize"],
+        call["routed_scaling_factor"],
+    )
+    return routed
+
+
+def _front_output(gate_up, routed_input):
+    """The fused front output [rows, front cols] fp32 gate_up and routed_input are the first and last columns
+    of (torch.split's views, the router columns between them), dense rows; None for anything else."""
+    import torch
+
+    if not (
+        gate_up.dtype == routed_input.dtype == torch.float32
+        and gate_up.dim() == routed_input.dim() == 2
+        and gate_up.shape[0] == routed_input.shape[0]
+        and gate_up.stride(1) == routed_input.stride(1) == 1
+        and gate_up.stride(0) == routed_input.stride(0)
+        and gate_up.untyped_storage().data_ptr() == routed_input.untyped_storage().data_ptr()
+    ):
+        return None
+    cols = routed_input.storage_offset() + routed_input.shape[1] - gate_up.storage_offset()
+    if cols != gate_up.stride(0):
+        return None
+    return gate_up.as_strided((gate_up.shape[0], cols), (cols, 1), gate_up.storage_offset())
+
+
+def _router_columns(front, gate_up_cols, n_routed):
+    """The router logits' columns of the front output, as _fused_front's split views them."""
+    return front[:, gate_up_cols : gate_up_cols + n_routed]
