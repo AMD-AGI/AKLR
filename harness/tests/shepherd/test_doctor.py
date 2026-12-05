@@ -12,9 +12,9 @@ def test_the_doctor_only_proposes_and_reaches_nothing_that_spends():
         (REPOSITORY / "harness/automations/shepherd/workflows/diagnose-stops.md").read_text().split("---")[1]
     )
     assert front["safe-outputs"]["create-pull-request"]["draft"] is True
-    # It reads what batches returned, and reaches neither SaFE nor the request records.
+    # It reads what batches returned, and reaches neither spur's cluster nor the request records.
     assert front["sandbox"]["agent"]["mounts"] == ["/var/tmp/shepherd/work:/var/tmp/shepherd/work:ro"]
-    assert not any("primus-safe" in host for host in front["network"]["allowed"])
+    assert "SPUR" not in str(front)
     # The shepherd's workflows are sources under harness/: .github/ holds their locks, which only a compile writes.
     assert not any(
         path.startswith(".github") for path in front["safe-outputs"]["create-pull-request"]["allowed-files"]

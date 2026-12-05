@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# A shepherd batch: one Primus-SaFE workload, one campaign per card.
+# A shepherd batch: one spur job, one campaign per card.
 # entrypoint.sh runs it: $INPUT holds this folder's files and specs.json (the campaigns' specs, see
 # ../../workflows/optimize-and-deliver-kernels.md). $OUTPUT gets
 # batch.json and, per campaign, <id>/result.json, <id>/change.bundle (when it delivers) and <id>/log_tail.txt.
-# Env: MAIN_SHA, HYPERLOOM_SHA, CLAUDE_VERSION, EFFORT, SAFE_DEADLINE (epoch seconds SaFE ends
-# the workload at, its wait for a node included), TIMEOUT_MINUTES (the step's own limit),
+# Env: MAIN_SHA, HYPERLOOM_SHA, CLAUDE_VERSION, EFFORT, TIMEOUT_MINUTES (the step's own limit),
 # and the ANTHROPIC_* variables. The script always exits 0: what happened is in $OUTPUT.
 set -uo pipefail
-# Whichever ends the step first, less the time the pod needs to return $OUTPUT.
-DEADLINE=$(( $(date +%s) + ${TIMEOUT_MINUTES%.*} * 60 ))
-(( SAFE_DEADLINE < DEADLINE )) && DEADLINE=$SAFE_DEADLINE
-DEADLINE=$(( DEADLINE - 300 ))
+# When the step ends, less the time the container needs to return $OUTPUT.
+DEADLINE=$(( $(date +%s) + ${TIMEOUT_MINUTES%.*} * 60 - 300 ))
 export B=/root/shepherd
 mkdir -p "$B/runs" "$B/specs" "$OUTPUT"
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -31,7 +28,7 @@ fi
 grep '^flydsl ' "$B/bootstrap.log"
 echo '{"stage": "campaigns"}' > "$OUTPUT/batch.json"
 export PATH=$B/home/.local/bin:$PATH AITER_USE_SYSTEM_TRITON=1 AITER_JIT_DIR=$B/aiter-jit GPU_ARCHS=gfx950
-# Claude Code refuses to run unattended as root unless told it is in a sandbox; a pod is one.
+# Claude Code refuses to run unattended as root unless told it is in a sandbox; the container is one.
 export IS_SANDBOX=1
 # shellcheck disable=SC1091
 source "$B/venv/bin/activate"

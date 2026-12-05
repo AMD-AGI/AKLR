@@ -4,7 +4,7 @@ description: >-
   A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman
   (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what
   the last batch returned, delivers what passes as draft pull requests and asks for the next batch. A batch is a
-  Primus-SaFE workload in which a KernelForge forge-loop campaign optimizes each target: this run's `batch` job
+  job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: this run's `batch` job
   creates it from the specs the agent asked for, waits until it is over and keeps what it returned.
 
 # Only a dispatch starts a run, and the foreman's is the shepherd App's, which no role matches: `bots` lets it.
@@ -31,7 +31,7 @@ concurrency:
 # The lock carries the prompt below. A run would otherwise read it from .github/workflows/<name>.md.
 inlined-imports: true
 
-# The request records live on this runner's disk. It has Docker for the sandbox and a route to SaFE and the
+# The request records live on this runner's disk. It has Docker for the sandbox and a route to spur's login node and the
 # model gateway, which a GitHub-hosted runner has not.
 runs-on: aklr-shepherd
 timeout-minutes: 55
@@ -62,7 +62,7 @@ permissions:
   contents: read
 
 network:
-  # Not SaFE: only the `batch` job reaches it, outside the sandbox.
+  # Not spur's cluster: only the `batch` job reaches it, outside the sandbox.
   allowed: [defaults, github, llm-api.amd.com]
 
 # The agent's sandbox writes the runner's checkout, `.git` included, and the next job to check out there would
@@ -195,8 +195,8 @@ safe-outputs:
             persist-credentials: false
         - name: Record the answers
           # Against the commit and the request this run's gate gave the agent, which the gate recorded: never
-          # the agent's word. No SaFE key and no model key: a batch's workload is the `batch` job's, and its
-          # model access a SaFE secret's.
+          # the agent's word. No spur key and no model key: a batch's spur job is the `batch` job's, and its
+          # model access a secret of the cluster's.
           timeout-minutes: 15
           env:
             GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -246,7 +246,7 @@ jobs:
           persist-credentials: false
       - name: Look at the request
         # The request as a member froze it, never the dispatch's word for it: its pull requests, the agent's
-        # inbox. No model call, and no SaFE.
+        # inbox. No model call, and no spur.
         id: observe
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -262,12 +262,12 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 -I "$SHEPHERD" progress --config "$POLICY"
   batch:
-    # After the answers are recorded: the batch this run's agent asked for, from its workload's creation to its
+    # After the answers are recorded: the batch this run's agent asked for, from its spur job's creation to its
     # delete. The job stays with it until its worker ended, the request was stopped or its time is over, and
     # keeps what it returned on the runner for the run the foreman starts next.
     needs: [agent, detection, answer_request]
     runs-on: aklr-shepherd
-    # Above a batch's longest time on SaFE: RESOURCES.md's `batch_hours` and `queue_minutes`, and a margin.
+    # Above a batch's longest time on spur: RESOURCES.md's `batch_hours` and `queue_minutes`, and a margin.
     timeout-minutes: 540
     permissions:
       contents: read
@@ -295,17 +295,21 @@ jobs:
         with:
           persist-credentials: false
       - name: Run the batch
-        # The only steps that hold SaFE's key, and no agent runs in this job.
+        # The only steps that hold the key of spur's login node, and no agent runs in this job.
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SPUR_HOST: ${{ vars.SHEPHERD_SPUR_HOST }}
+          SHEPHERD_SPUR_KNOWN_HOSTS: ${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}
+          SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
         run: python3 -I "$SHEPHERD" batch --config "$POLICY" --issue "$ISSUE"
-      - name: Delete a workload the job left
-        # Whatever became of the step above, a cancelled run's included: a workload left alive holds a node.
+      - name: Delete a spur job the job left
+        # Whatever became of the step above, a cancelled run's included: a spur job left alive holds a node.
         if: always()
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SPUR_HOST: ${{ vars.SHEPHERD_SPUR_HOST }}
+          SHEPHERD_SPUR_KNOWN_HOSTS: ${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}
+          SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
         run: python3 -I "$SHEPHERD" release --config "$POLICY" --issue "$ISSUE"
   progress:
     # Whatever became of the agent, of the detection and of the batch: the owner sees where the request stands.
@@ -402,7 +406,7 @@ issue and labeling it `shepherd` again.
 
 ## Never
 
-- Reach SaFE or any machine, or say what a batch runs on: a batch is its campaigns' specs and nothing else.
+- Reach spur or any machine, or say what a batch runs on: a batch is its campaigns' specs and nothing else.
 - Read, print or ask for a key or a secret's value. Write outside your checkout and `/tmp/gh-aw/agent`.
 - Run code a batch returned. Its files are data: read them, and `git fetch` a bundle only as the
   Harvest says.
@@ -474,13 +478,14 @@ reached `max_running_batches`. When that leaves targets unrun, say which and why
    ```json
    {"target": {"schema": "<path>", "points": null}, "mode": "new", "backend": "flydsl",
     "loop_hours": "<a number: the request's, or the inbox's default>",
+    "max_rounds": "<a whole number, only when the text limits the loop's rounds: leave the field out otherwise>",
     "model": "<the request's, or the first of the inbox's models>",
     "goal": {"kind": "speedup", "value": 1.1},
     "brief": "the requester's own words about this target or how to optimize it, at most 2000 characters"}
    ```
 
    `backend` is the schema's language unless the text says otherwise, `loop_hours` the request's or the
-   default. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
+   default; `max_rounds` ends a loop after that many rounds though it has hours left. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
    script refuses runs nothing, and stops the request for its owner.
 5. Answer `batch`: `{"campaigns": <the specs>}`, and nothing else in it. The script names the batch
    (the request's `next_batch`), sets its time limit from the longest `loop_hours`, and this run's job

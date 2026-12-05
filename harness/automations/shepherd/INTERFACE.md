@@ -9,7 +9,7 @@ Two workflows' agents decide, and `scripts/shepherd.py` owns the rest.
   for, what its last batch returned is worth, and what runs next.
 - **`shepherd.py`** owns who may ask, freezing the text, the record of every batch, the limits, the batch's
   machine, the progress comment, the status label, pull request records and stopping. A batch is a
-  Primus-SaFE workload, and SaFE is the script's alone: the playbook's `batch` job creates the workload from
+  job on a spur cluster, and spur is the script's alone: the playbook's `batch` job submits the job from
   the specs the agent asked for ([`RESOURCES.md`](RESOURCES.md)), waits for it, keeps what it returned and
   deletes it.
 
@@ -47,31 +47,31 @@ started a workflow for nor answered is handed to the next event's foreman.
 
 ## What a batch returns
 
-The workload's entry point checks out the workflow's commit and runs `scripts/campaign-runner/entrypoint.sh`, which
-installs nothing itself: it puts the folder at `$INPUT` with `specs.json` (from the workload's
-`SHEPHERD_SPECS`), takes the model's key from the workload's SaFE secret, and runs `run_campaigns.sh`. That leaves
+The job's entry point checks out the workflow's commit and runs `scripts/campaign-runner/entrypoint.sh`, which
+installs nothing itself: it puts the folder at `$INPUT` with `specs.json` (from the job's
+`SHEPHERD_SPECS`), takes the model's key from the secret the cluster mounts, and runs `run_campaigns.sh`. That leaves
 `$OUTPUT/batch.json` (`{"stage": "campaigns"}` once its setup passed) and `$OUTPUT/<campaign id>/result.json`
 with at least `stage` (`started`, `prepare`, `loop`, `finalize`, `validated`) and `changed_files`.
 
-A pod has no way to hand over a file, so `$OUTPUT` rides its log, which is all the `batch` job reads of it:
+A container has no way to hand over a file, so `$OUTPUT` rides its job's log, which is all the `batch` job reads of it:
 
 | Line | |
 |---|---|
 | `step \| ...` | what `run_campaigns.sh` printed |
 | `SHEPHERD_DATA <base64>` | `$OUTPUT` as a tar.gz, in order |
 | `SHEPHERD_DONE <exit code> <lines> <sha256>` | the output is whole: that many `SHEPHERD_DATA` lines, with this checksum |
-| `SHEPHERD_ERROR <text>` | the pod could not start the batch or return its output |
+| `SHEPHERD_ERROR <text>` | the container could not start the batch or return its output |
 
 The job rebuilds `$OUTPUT` from the log (`campaign_io.py unpack`, which refuses one whose lines or checksum
 do not match) into `<execution.work_dir>/batches/<batch>/` on the runner, kept three days, and deletes the
-workload. The next run's `handover` copies that folder beside the agent's inbox.
+spur job. The next run's `handover` copies that folder beside the agent's inbox.
 
 ## Inbox: `/tmp/gh-aw/agent/shepherd/inbox.json`
 
 ```json
 {
   "main_sha": "<the base branch's commit this pass plans against>",
-  "commit": "<the workflow's commit: what a batch's pod checks out>",
+  "commit": "<the workflow's commit: what a batch's container checks out>",
   "mode": "run",
   "running_batches": 1,
   "limits": {"campaigns_per_batch": 8, "attempts_per_target": 2, "...": "RESOURCES.md's limits",
@@ -96,7 +96,7 @@ The foreman's inbox lists every request that needs work; a playbook's, its run's
 whose agent last had the request, null before the first and for a request the foreman does itself. A
 batch's `state` is `live` while its job waits
 for it, `returned` once it is over and until an agent was handed it, `ended` after. `ended` says how it
-ended, `phase` is what SaFE last said of it, and `files` names the folder beside the inbox that holds what
+ended, `phase` is what spur last said of it, and `files` names the folder beside the inbox that holds what
 it returned, null when it returned nothing. `next_batch` names the batch a `batch` in the answer becomes.
 
 ## The foreman's answer
@@ -144,7 +144,7 @@ progress comment say why (`refused`).
   sees the pull request, whose body must hold the line `shepherd-campaign: <id>`.
 - `batch`: the specs of the batch to run next, and nothing else: `{"campaigns": [...]}`. The script checks
   every spec field and the counts against `RESOURCES.md`, names the batch and its campaigns, and sets its
-  time limit; the run's `batch` job then creates its workload. What the script refuses is shown in the
+  time limit; the run's `batch` job then submits its job. What the script refuses is shown in the
   progress comment and never changes the limits.
 
 ## What the scripts decide, not the agent

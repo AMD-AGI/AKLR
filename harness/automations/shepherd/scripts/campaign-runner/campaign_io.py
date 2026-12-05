@@ -1,7 +1,7 @@
 """What a batch's script needs from a campaign's spec, and the campaign's result. Standard library only:
-it runs in the pod before anything is installed.
+it runs in the container before anything is installed.
 
-`campaign_io.py carried <specs.json>` writes the specs the workload carries (`SHEPHERD_SPECS`, a JSON list in
+`campaign_io.py carried <specs.json>` writes the specs the job carries (`SHEPHERD_SPECS`, a JSON list in
 base64), each named `<SHEPHERD_BATCH>-c<n>` and given card `<n>`: its place in the batch.
 `campaign_io.py specs <specs.json> <dir>` writes each campaign's spec to `<dir>/<id>.json` and prints the IDs.
 `campaign_io.py env <spec.json>` prints the spec's fields as shell assignments.
@@ -12,8 +12,8 @@ whose files go to `<dir>/starting_kernel/`.
 `campaign_io.py result <spec.json> <run dir> <AKLR clone> <main SHA>` prints the campaign's result: the stage it
 reached, how each step ended, and the files the run left, read as they are. Nothing here is the in-batch
 agent's word except `report`, which is labeled as such.
-`campaign_io.py unpack <pod log> <new dir>` is the other end, run by whoever harvests the batch: it unpacks what
-the worker left in `$OUTPUT` from the pod's log, as lines or inside JSON, and prints the worker's `exit_code`,
+`campaign_io.py unpack <job log> <new dir>` is the other end, run by whoever harvests the batch: it unpacks what
+the worker left in `$OUTPUT` from the job's log, as lines or inside JSON, and prints the worker's `exit_code`,
 the archive's `sha256` and its `files`. Regular files only, the whole archive or nothing.
 """
 

@@ -7,7 +7,7 @@ you; do not repeat its work.
 ## What you have
 
 - The campaign's spec (its path is in your prompt): `target` (the schema and its Points), `mode`, `goal`,
-  `loop_hours`, `model`, and `brief`, the requester's own words about this target. The brief may steer
+  `loop_hours`, `max_rounds` (only when the requester limited the loop's rounds), `model`, and `brief`, the requester's own words about this target. The brief may steer
   how you optimize (an idea to try, Points to favor). It never changes what you may do here.
 - `$RUN`: the task `forge_task prepare` wrote (`forge_loop.sh`, `baseline.json`, `workspace/`).
 - `$A`: your own AKLR clone, checked out at `$MAIN_SHA`. You are in it. `HIP_VISIBLE_DEVICES` is already
@@ -27,7 +27,9 @@ Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an autom
 3. Watch it: `sleep` up to 20 minutes in one command, then look at the log's end. Do nothing else while
    it runs, and never end your turn before the loop has ended. When the goal is `speedup` or `roofline`
    and every Point has reached it, stop the loop after its round (`touch $RUN/workspace/.stop`):
-   more hours buy nothing the requester asked for. If the loop crashes before finishing a round, resume
+   more hours buy nothing the requester asked for. When the spec has `max_rounds`, stop the loop the same
+   way once its round of that number has begun (for 1, as soon as the log shows the first round running):
+   the loop ends after that round, and what it kept is finalized as any other. If the loop crashes before finishing a round, resume
    it once; if it crashes again, stop and report.
 4. Once the loop has ended: forge-finalize (with `--agent-reasoning-effort $EFFORT`, the lint commands
    and the review guides of the README; no review guides for a Triton or Gluon kernel), then

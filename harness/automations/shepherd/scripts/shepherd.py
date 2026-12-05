@@ -4,9 +4,9 @@ A request is an issue a member labeled `shepherd`, frozen as the event carried i
 `<execution.state_dir>/requests/<issue>.json`; only this script writes it. Two workflows' agents read it, each
 as an inbox the workflow hands over: the foreman's (workflows/foreman.md), which starts the workflow a request
 needs and does itself a request no workflow does, and a playbook's (workflows/optimize-and-deliver-kernels.md).
-Both answer through the `answer_request` safe output (INTERFACE.md has the formats). A batch is a Primus-SaFE workload,
-and SaFE is this script's alone, in the playbook's `batch` job: it creates the workload from the specs the
-agent asked for, waits for it, keeps what it returned and deletes it. Every command takes
+Both answer through the `answer_request` safe output (INTERFACE.md has the formats). A batch is a job on a spur
+cluster, and the cluster is this script's alone, in the playbook's `batch` job: it submits the job from the specs
+the agent asked for, waits for it, keeps what it returned and deletes it. Every command takes
 `--config <RESOURCES.md>`, whose front matter is the configuration.
 
 `shepherd.py enter --event-name <name> --actor <login> --members <JSON list of logins> [--event <payload>]
@@ -25,15 +25,16 @@ the agent has nothing to do.
 `shepherd.py record --answers <gh-aw's agent output>` checks each `answer_request` item against its request
 and the limits and records it: its verdicts on what a batch returned, the specs of the next batch. An answer
 counts only for a request that run's agent was handed, and the foreman's only for one no playbook has.
-`shepherd.py batch --issue <n>` is the run's batch job: it creates the workload of the batch this run's agent
+`shepherd.py batch --issue <n>` is the run's batch job: it submits the job of the batch this run's agent
 asked for, waits until its worker ended, the request stopped or its time is over, unpacks what it returned
-to `<execution.work_dir>/batches/<batch>/`, deletes the workload and records what the campaigns came to.
-`shepherd.py release --issue <n>` runs after it whatever happened: a workload the job left is deleted.
+to `<execution.work_dir>/batches/<batch>/`, deletes the job and records what the campaigns came to.
+`shepherd.py release --issue <n>` runs after it whatever happened: a spur job it left is deleted.
 `shepherd.py progress` rewrites each request's one comment and sets its `shepherd:<status>` label, and ends
 this run's passes.
 
 Environment: `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` (a pass is its run's), `GITHUB_SHA` (observe, batch),
-`GITHUB_RUN_ATTEMPT` (batch); `SHEPHERD_SAFE_API_KEY` (batch, release); `gh` needs a token that may write
+`GITHUB_RUN_ATTEMPT` (batch); `SHEPHERD_SPUR_HOST`, `SHEPHERD_SPUR_SSH_KEY`,
+`SHEPHERD_SPUR_KNOWN_HOSTS` (batch, release); `gh` needs a token that may write
 issues and pull requests.
 Exit 2: error.
 """
@@ -57,11 +58,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent  # harness/automations/shepherd
-# What a batch's pod runs, and the files that ride along with it.
+# What a batch's container runs, and the files that ride along with it.
 WORKER = HERE / "campaign-runner"
 sys.path[:0] = [str(HERE), str(WORKER)]  # -I imports no sibling module otherwise
 import campaign_io  # noqa: E402
-from safe import Safe  # noqa: E402
+from spur import Spur  # noqa: E402
 
 # The workflow whose agent asks for batches: its `allowed-files` are the paths a campaign may change.
 WORKFLOW = ROOT / "workflows/optimize-and-deliver-kernels.md"
@@ -83,17 +84,17 @@ RAN = ("loop", "finalize", "validated")
 # Outcomes that use up one of a target's attempts.
 COUNTED = ("delivered", "delivered-below-goal", "no-gain", "rejected")
 DELIVERED = ("delivered", "delivered-below-goal")
-SPEC_FIELDS = {"target", "mode", "backend", "loop_hours", "model", "goal", "brief"}
+SPEC_FIELDS = {"target", "mode", "backend", "loop_hours", "max_rounds", "model", "goal", "brief"}
 GOALS = {"entry_bar": False, "speedup": True, "roofline": True}
 # Passes a playbook's agent may leave a request unanswered before its owner is asked.
 UNANSWERED = 3
 # How long a run holds a request, when it never ends its pass: longer than its agent, detection and answer take.
 PASS = timedelta(minutes=120)
-# What the pod prints last (scripts/campaign-runner/entrypoint.sh).
+# What the container prints last (scripts/campaign-runner/entrypoint.sh).
 DONE, ERROR = re.compile(r"SHEPHERD_DONE (\d+) (\d+) ([0-9a-f]{64})"), re.compile(r"SHEPHERD_ERROR (.*)")
-# SaFE's phases of a workload that will not run again.
+# The phases of a job that is over (scripts/spur.py).
 OVER = ("Failed", "Stopped", "Succeeded")
-# What the pod runs: the batch's worker from this repository at the workflow's commit.
+# What the container runs: the batch's worker from this repository at the workflow's commit.
 ENTRY = (
     'd=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 '
     'https://github.com/{repository}.git {commit} && git -C "$d" checkout -q FETCH_HEAD && '
@@ -133,8 +134,8 @@ class Shepherd:
         self.work = Path(config["execution"]["work_dir"])
         self.limits = config["limits"]
         self.ranges = config["request"]
-        self.workload = config["workload"]
-        self.queue_minutes = int(self.workload["queue_minutes"])
+        self.job = config["job"]
+        self.queue_minutes = int(self.job["queue_minutes"])
 
     @contextmanager
     def locked(self):
@@ -286,16 +287,20 @@ class Shepherd:
     def live(record):
         return [batch for batch in record["batches"] if not batch.get("ended_at")]
 
-    def running(self):
-        """Batches that hold or are about to hold a node, over all requests."""
-        return sum(len(self.live(record)) + bool(record.get("asked")) for record in self.records())
+    def running(self, but=None):
+        """Batches that hold or are about to hold a node, over all requests but the request `but`."""
+        return sum(
+            len(self.live(record)) + bool(record.get("asked"))
+            for record in self.records()
+            if record["issue"] != but
+        )
 
     def batches_left(self, record):
         asked = record["limits"].get("max_batches", self.ranges["max_batches"]["default"])
         return max(0, int(asked) - (len(record["batches"]) - record["batches_base"]))
 
     def deadline(self, batch):
-        """When the batch's workload is over whatever it did: its limit, its wait for a node, and a margin."""
+        """When the batch's job is over whatever it did: its limit, its wait for a node, and a margin."""
         return datetime.fromisoformat(batch["submitted_at"]) + timedelta(
             minutes=batch["timeout_minutes"] + self.queue_minutes + 15
         )
@@ -312,14 +317,15 @@ class Shepherd:
             return "the request has a batch running"
         if self.batches_left(record) < 1:
             return "the request has used its batches"
-        if self.running() >= self.limits["max_running_batches"]:
+        # Its own is none by now: the batch job holds the request's asked batch, not yet a node.
+        if self.running(record["issue"]) >= self.limits["max_running_batches"]:
             return f"{self.limits['max_running_batches']} batches are running already"
-        if not self.workload.get("model_secret"):
-            return "workload.model_secret is empty: a batch has no model access"
+        if not self.job.get("model_secret"):
+            return "job.model_secret is empty: a batch has no model access"
         return None
 
     def ended(self, record, batch, why, returned):
-        """The batch's workload is over: what its campaigns came to, from the files it returned (or none)."""
+        """The batch's job is over: what its campaigns came to, from the files it returned (or none)."""
         batch["ended"], batch["ended_at"] = clipped(why, 300) or "the batch ended", stamp()
 
         def read(path):
@@ -369,57 +375,52 @@ class Shepherd:
             self.due(record, "harvest")
 
     def payload(self, batch):
-        """The batch's workload, as SaFE's REST API takes it (RESOURCES.md says where each value is from)."""
-        workload, runtime = self.workload, self.config["runtime"]
+        """The batch's job, as spur's gate takes it (RESOURCES.md says where each value is from)."""
+        job, runtime = self.job, self.config["runtime"]
         # The image AKLR's GPU CI tests the batch's main commit in, pinned by digest.
         stack = gh(
             "api", "-H", "Accept: application/vnd.github.raw",
             f"repos/{self.repository}/contents/stack.json?ref={batch['main_sha']}",
         )  # fmt: skip
-        image = json.loads(stack).get(workload["image_key"])
+        image = json.loads(stack).get(job["image_key"])
         if not isinstance(image, str) or "@sha256:" not in image:
-            raise ValueError(f"stack.json's {workload['image_key']} is not an image pinned by digest")
-        # SaFE counts from the moment the workload is created, the wait for a node included; the pod limits the worker.
-        seconds = (batch["timeout_minutes"] + self.queue_minutes) * 60
+            raise ValueError(f"stack.json's {job['image_key']} is not an image pinned by digest")
         specs = [
             {name: value for name, value in campaign["spec"].items() if name not in ("id", "card")}
             for campaign in batch["campaigns"]
         ]
-        entry = ENTRY.format(repository=self.repository, commit=os.environ["GITHUB_SHA"])
         return {
-            "workloadId": batch["name"],
-            "displayName": batch["name"],
-            "workspaceId": workload["workspace_id"],
-            "groupVersionKind": {"kind": workload["kind"], "version": "v1"},
-            "resources": [dict(workload["resources"])],
-            "images": [image],
-            "useWorkspaceStorage": False,
-            "entryPoints": [base64.b64encode(entry.encode()).decode()],
-            "priority": workload["priority"],
-            "timeout": seconds,
-            # A batch leaves the GPUs idle while it installs and while its agents think.
-            "lowUtilizationExempt": bool(workload["low_utilization_exempt"]),
-            # The model's access is SaFE's to mount: the workload carries no key.
-            "secrets": [{"id": workload["model_secret"], "type": "general"}],
+            "name": batch["name"],
+            "account": job["account"],
+            "qos": job["qos"],
+            "partition": job["partition"],
+            "resources": dict(job["resources"]),
+            "image": image,
+            "entry": ENTRY.format(repository=self.repository, commit=os.environ["GITHUB_SHA"]),
+            # spur counts a job's time from its start; the container limits the worker, and returns its output after.
+            "minutes": batch["timeout_minutes"] + 10,
+            # Past the wait this script gives it, nobody waits for the job: spur cancels one still pending then.
+            "pending_minutes": self.queue_minutes + 15,
+            # The model's access is the cluster's to mount: the job carries no key.
+            "model_secret": job["model_secret"],
             "env": {
                 "MAIN_SHA": batch["main_sha"],
                 "REPOSITORY": self.repository,
                 "SHEPHERD_BATCH": batch["batch"],
                 "SHEPHERD_SPECS": base64.b64encode(json.dumps(specs).encode()).decode(),
-                "SHEPHERD_MODEL_SECRET": workload["model_secret"],
+                "SHEPHERD_MODEL_SECRET": job["model_secret"],
                 "TIMEOUT_MINUTES": str(batch["timeout_minutes"]),
-                "SAFE_DEADLINE": str(int(now().timestamp()) + seconds),
                 "HYPERLOOM_SHA": str(runtime["hyperloom_sha"]),
                 "CLAUDE_VERSION": str(runtime["claude_version"]),
                 "EFFORT": str(runtime["effort"]),
             },
         }
 
-    def safe(self):
-        return Safe(self.workload["url"], self.workload.get("ca_urls"))
+    def spur(self):
+        return Spur()
 
     def batch(self, issue):
-        """The run's batch job: the workload of the batch this run's agent asked for, from its creation to its delete."""
+        """The run's batch job: the spur job of the batch this run's agent asked for, from its creation to its delete."""
         with self.locked():
             record = self.load(issue)
             asked = (record or {}).get("asked")
@@ -440,8 +441,8 @@ class Shepherd:
             if not re.fullmatch(r"[0-9]+", attempt):
                 raise ValueError("GITHUB_RUN_ATTEMPT is not a number")
             batch = {
-                # SaFE answers 200 to an ID it has had and creates nothing, and a request whose record is
-                # gone counts its batches from one again: the run and its attempt make the name a new one.
+                # The gate refuses a name it has, and a request whose record is gone counts its batches
+                # from one again: the run and its attempt make the name a new one.
                 "name": f"shp-{asked['batch']}-{self.run}-{attempt}",
                 "batch": asked["batch"],
                 "run": self.run,
@@ -454,27 +455,27 @@ class Shepherd:
             name = batch["name"]
             record["batches"].append(batch)
             self.refresh(record)
-            # Recorded before it exists: a job lost right after the create leaves no workload nobody knows of.
+            # Recorded before it exists: a batch job lost right after the create leaves no spur job nobody knows of.
             self.save(record)
             try:
-                safe = self.safe()
-                safe.create(self.payload(batch))
+                spur = self.spur()
+                spur.create(self.payload(batch))
             except (ValueError, RuntimeError, OSError, KeyError, subprocess.CalledProcessError) as error:
-                self.ended(record, batch, f"its workload was not created: {error}", None)
+                self.ended(record, batch, f"its job was not submitted: {error}", None)
                 self.refresh(record)
                 self.save(record)
                 self.publish()
                 return {"batch": batch["batch"], "ended": batch["ended"]}
             self.publish()
-        why, lines = self.watch(safe, issue, name)
+        why, lines = self.watch(spur, issue, name)
         returned = None
         if lines:
             try:
-                returned = self.collect(safe, name, batch["batch"], lines)
+                returned = self.collect(spur, name, batch["batch"], lines)
             except (ValueError, OSError) as error:
                 why = f"its output could not be read: {error}"
         try:
-            safe.delete(name)
+            spur.delete(name)
         except RuntimeError as error:
             why = f"{why}; {error}"
         with self.locked():
@@ -486,11 +487,11 @@ class Shepherd:
             self.publish()
         return {"batch": batch["batch"], "ended": batch["ended"], "stage": batch["stage"]}
 
-    def watch(self, safe, issue, name):
-        """Looks at the workload until it is over: why, and how many lines of its log hold its output."""
+    def watch(self, spur, issue, name):
+        """Looks at the job until it is over: why, and how many lines of its log hold its output."""
         while True:
-            state = safe.state(name)
-            tail = safe.log(name, state, 50) if state else []
+            state = spur.state(name)
+            tail = spur.log(name, state, 50) if state else []
             with self.locked():
                 record = self.load(issue)
                 batch = next(batch for batch in record["batches"] if batch["name"] == name)
@@ -499,7 +500,7 @@ class Shepherd:
                 )
                 started = bool(state) and state.get("phase") == "Running" and not batch.get("started_at")
                 if started or clipped(phase, 200) != batch.get("phase"):
-                    # Shown in the progress comment: why a batch still waits is SaFE's to say.
+                    # Shown in the progress comment: why a batch still waits is spur's to say.
                     batch["phase"] = clipped(phase, 200)
                     if started:
                         batch["started_at"] = stamp()
@@ -508,7 +509,7 @@ class Shepherd:
             if record.get("stopped_at"):
                 return "the request was stopped", 0
             if state is None:
-                return "SaFE has no such workload", 0
+                return "spur has no such job", 0
             done = [found for line in tail if (found := DONE.search(line))]
             if done:
                 return "the worker ended", int(done[-1].group(2)) + 4000
@@ -516,26 +517,24 @@ class Shepherd:
             if error:
                 return error[-1].group(1), 0
             if state.get("phase") in OVER:
-                return f"SaFE ended the workload: {phase}", 0
-            if batch.get("started_at") and state.get("phase") != "Running":
-                # SaFE keeps the workload and queues it for another node, where the worker starts from nothing.
-                return f"its pod stopped running and a new one would start the batch over: {phase}", 0
+                # Its node was lost, its time limit passed or it was cancelled: a job is never started over.
+                return f"spur ended the job: {phase}", 0
             if now() > self.deadline(batch):
-                return "the workload outlived its time limit", 0
-            pause(int(self.workload["poll_seconds"]))
+                return "the job outlived its time limit", 0
+            pause(int(self.job["poll_seconds"]))
 
-    def collect(self, safe, name, batch, lines):
-        """What the worker left in `$OUTPUT`, from the pod's log to `<work_dir>/batches/<batch>/`."""
+    def collect(self, spur, name, batch, lines):
+        """What the worker left in `$OUTPUT`, from the job's log to `<work_dir>/batches/<batch>/`."""
         target = self.work / "batches" / batch
         shutil.rmtree(target, ignore_errors=True)
         with tempfile.NamedTemporaryFile("w", suffix=".log") as log:
-            log.write("\n".join(safe.log(name, safe.state(name) or {}, lines)))
+            log.write("\n".join(spur.log(name, spur.state(name) or {}, lines)))
             log.flush()
             campaign_io.unpack(log.name, target)
         return target
 
     def release(self, issue):
-        """After the batch job, whatever became of it: a workload it left holds a node."""
+        """After the batch job, whatever became of it: a spur job it left holds a node."""
         with self.locked():
             record = self.load(issue)
             left = [
@@ -547,7 +546,7 @@ class Shepherd:
             return {"released": None}
         why = "its job ended before the batch did"
         try:
-            self.safe().delete(left[0])
+            self.spur().delete(left[0])
         except RuntimeError as error:
             why = f"{why}; {error}"
         with self.locked():
@@ -597,7 +596,7 @@ class Shepherd:
                     asked = campaign.get("proposed_at")
                     if asked and not campaign.get("outcome"):
                         if now() > datetime.fromisoformat(asked) + timedelta(hours=1):
-                            # The batch's files went with its workload: the request cannot be made again.
+                            # The batch's files went with its job: the request cannot be made again.
                             campaign.update(outcome="infra-failed", summary="its pull request never appeared")
                             changed = True
                     continue
@@ -628,7 +627,7 @@ class Shepherd:
             changed = False
             for batch in self.live(record):
                 if now() > self.deadline(batch):
-                    # Its job would have ended it: the job was lost, and SaFE's own limit has ended the workload.
+                    # Its job would have ended it: the job was lost, and spur's own limits have ended the batch's.
                     self.ended(
                         record, batch, "the job that waited for the batch ended without its result", None
                     )
@@ -763,7 +762,7 @@ class Shepherd:
     def write_inbox(self, main_sha, due):
         inbox = {
             "main_sha": main_sha,
-            # The workflow's own commit: what a batch's pod runs is fetched at it.
+            # The workflow's own commit: what a batch's container runs is fetched at it.
             "commit": os.environ["GITHUB_SHA"],
             "mode": self.config["mode"],
             "limits": {**self.limits, "request": self.ranges},
@@ -866,6 +865,10 @@ class Shepherd:
             or not 0 < hours <= self.ranges["loop_hours"]["max"]
         ):
             raise ValueError(f"loop_hours is above 0 and at most {self.ranges['loop_hours']['max']}")
+        # The loop is over after this many rounds though it has hours left: only a request that says so has one.
+        rounds = given.get("max_rounds")
+        if rounds is not None and (isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1):
+            raise ValueError("max_rounds is a whole number of rounds, 1 or more")
         goal = given.get("goal", {"kind": "entry_bar"})
         if not isinstance(goal, dict) or goal.get("kind") not in GOALS or goal.keys() - {"kind", "value"}:
             raise ValueError(f"a goal's kind is one of {sorted(GOALS)}")
@@ -892,6 +895,7 @@ class Shepherd:
             "mode": mode,
             "backend": backend,
             "loop_hours": hours,
+            **({"max_rounds": rounds} if rounds is not None else {}),
             "model": model,
             "goal": goal,
             "brief": brief,
@@ -922,14 +926,14 @@ class Shepherd:
             raise ValueError("a batch runs a target once")
         name = f"{record['issue']}-b{len(record['batches']) + 1}"
         # The worker's own limit: its longest loop and what a batch takes beside it.
-        minutes = max(spec["loop_hours"] for spec in specs) * 60 + self.workload["overhead_minutes"]
+        minutes = max(spec["loop_hours"] for spec in specs) * 60 + self.job["overhead_minutes"]
         record["asked"] = {
             "run": self.run,
             "at": stamp(),
             "batch": name,
             "main_sha": main_sha,
             "timeout_minutes": int(min(minutes, self.limits["batch_hours"] * 60)),
-            # As the pod names them (scripts/campaign-runner/campaign_io.py): a campaign's place in the batch.
+            # As the container names them (scripts/campaign-runner/campaign_io.py): a campaign's place in the batch.
             "campaigns": [
                 {"id": f"{name}-c{card}", "spec": {"id": f"{name}-c{card}", "card": card, **spec}}
                 for card, spec in enumerate(specs)
@@ -1143,7 +1147,7 @@ class Shepherd:
         minutes = 0
         for batch in record["batches"]:
             if not batch.get("started_at") and not batch.get("ended_at") and batch.get("phase"):
-                lines += ["", f"`{batch['name']}` waits for a node. SaFE says: {batch['phase']}"]
+                lines += ["", f"`{batch['name']}` waits for a node. spur says: {batch['phase']}"]
             if batch.get("started_at"):
                 end = datetime.fromisoformat(batch["ended_at"]) if batch.get("ended_at") else now()
                 minutes += (end - datetime.fromisoformat(batch["started_at"])).total_seconds() / 60

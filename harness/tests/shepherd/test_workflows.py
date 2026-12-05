@@ -89,18 +89,18 @@ def test_no_job_on_the_shepherds_runner_runs_what_an_agent_left_in_its_checkout(
             assert names.index("Start from an empty workspace") < min(checkouts), name
 
 
-def test_safes_key_is_the_batch_jobs_alone_and_no_script_is_handed_the_models():
+def test_spurs_key_is_the_batch_jobs_alone_and_no_script_is_handed_the_models():
     for path in SOURCES:
         front, _ = source(path.stem)
-        # No agent has a tool of SaFE's or a route to it, and no sandbox mounts the request records.
+        # No agent has a tool of spur's or a route to its cluster, and no sandbox mounts the request records.
         assert "mcp-servers" not in front
-        assert not any("primus-safe" in host for host in front["network"]["allowed"])
+        assert "SPUR" not in json.dumps(front["network"])
         assert "state" not in json.dumps(front["sandbox"]["agent"].get("mounts", []))
         for name, job in compiled(path.stem)["jobs"].items():
-            holds = "SHEPHERD_SAFE_API_KEY" in json.dumps(job)
+            holds = "SHEPHERD_SPUR_SSH_KEY" in json.dumps(job)
             assert holds == ((path.stem, name) == (PLAYBOOK, "batch")), (path.stem, name)
     jobs = compiled(PLAYBOOK)["jobs"]
-    # A batch's model access is a SaFE secret's: no job hands the model's key to a script.
+    # A batch's model access is a secret of the cluster's: no job hands the model's key to a script.
     scripted = [jobs[name] for name in ("gate", "answer_request", "batch", "progress")]
     scripted += [compiled(FOREMAN)["jobs"][name] for name in ("gate", "answer_request", "progress")]
     assert "SHEPHERD_LLM_API_KEY" not in json.dumps(scripted)
@@ -218,8 +218,13 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_its_batch_is_a_jo
     assert "needs.detection.outputs.detection_success == 'true'" in batch["if"]
     run, release = batch["steps"][-2:]
     assert '"$SHEPHERD" batch' in run["run"] and '"$SHEPHERD" release' in release["run"]
-    # A workload is deleted whatever became of the job that waited for it.
+    # A spur job is deleted whatever became of the job that waited for it.
     assert release["if"] == "always()" and "if" not in run
+    # Both reach the login node the repository names, with its host keys: a key is never sent to another host.
+    for step in (run, release):
+        assert step["env"]["SHEPHERD_SPUR_SSH_KEY"] == "${{ secrets.SHEPHERD_SPUR_SSH_KEY }}"
+        assert step["env"]["SHEPHERD_SPUR_HOST"] == "${{ vars.SHEPHERD_SPUR_HOST }}"
+        assert step["env"]["SHEPHERD_SPUR_KNOWN_HOSTS"] == "${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}"
     # The inbox reaches the agent on the runner, with what the batch returned: the repository's artifacts are public.
     assert "shepherd-inbox" not in json.dumps(jobs)
     manual = (SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0]

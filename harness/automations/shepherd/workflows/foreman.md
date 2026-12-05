@@ -72,7 +72,7 @@ permissions:
   actions: read
 
 network:
-  # `python`: the package index, for the tests of what an ordinary task changed. Not SaFE.
+  # `python`: the package index, for the tests of what an ordinary task changed. Not spur's cluster.
   allowed: [defaults, github, python, llm-api.amd.com]
 
 # The agent's sandbox writes the runner's checkout, `.git` included, and the next job to check out there would
@@ -244,7 +244,7 @@ jobs:
       - name: Take the event and look at the requests
         # Who caused the event is held to the members; a member's label freezes the issue's text from the
         # event's own copy, a close stops the request, a dispatch takes its issue as it stands. Then the
-        # requests' pull requests and the agent's inbox. No model call, and no SaFE.
+        # requests' pull requests and the agent's inbox. No model call, and no spur.
         id: enter
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -382,6 +382,6 @@ and runs, and about 40 minutes for the whole pass.
 - Start a workflow for an issue that is not in the inbox, a workflow other than the two above, or a
   workflow for a request you answer.
 - Answer a request that has a `playbook`, or do any of a playbook's work: no kernel is optimized here.
-- Reach SaFE or any machine. Read, print or ask for a key or a secret's value.
+- Reach spur or any machine. Read, print or ask for a key or a secret's value.
 - Write outside your checkout and `/tmp/gh-aw/agent`; push; comment on an issue (`message` is the
   channel); edit, approve, ready or merge a pull request; change a file under `.github/workflows/`.

@@ -48,7 +48,7 @@ permissions:
   actions: read
 
 network:
-  # Not SaFE: the doctor submits nothing.
+  # Not spur's cluster: the doctor submits nothing.
   allowed: [defaults, github, python, llm-api.amd.com]
 
 # As in optimize-and-deliver-kernels.md: an agent's sandbox writes the runner's checkout, so the agent's job and

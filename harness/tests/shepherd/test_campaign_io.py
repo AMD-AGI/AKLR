@@ -128,14 +128,14 @@ def test_the_result_is_the_stage_the_files_show(tmp_path):
     assert (result()["stage"], result()["checks"]["validate"]) == ("finalize", 1)
 
 
-# The pod's entry and what comes back from it.
+# The container's entry and what comes back from it.
 
 POD = SCRIPT.parent / "entrypoint.sh"
 SPECS = [{"target": {"schema": SCHEMA, "points": None}, "model": "claude-opus-5-5"}]
 
 
 def pod_log(tmp_path, worker, minutes="1", secret=True):
-    """What a batch's pod prints for `worker` in place of run_campaigns.sh: the workload's entry point, run here."""
+    """What a batch's container prints for `worker` in place of run_campaigns.sh: the job's entry point, run here."""
     import base64
     import os
     import shutil
@@ -158,7 +158,6 @@ def pod_log(tmp_path, worker, minutes="1", secret=True):
             ["bash", str(folder / "entrypoint.sh")],
             env={
                 **os.environ,
-                "SHEPHERD_ONCE": "1",
                 "SHEPHERD_SECRETS": str(secrets),
                 "SHEPHERD_MODEL_SECRET": "model-access",
                 "SHEPHERD_BATCH": "5-b1",
@@ -171,7 +170,8 @@ def pod_log(tmp_path, worker, minutes="1", secret=True):
             text=True,
             timeout=60,
         )
-    assert result.returncode == 0, result.stderr
+    # The container ends once it has printed, and its job with it: an error ends it with 1.
+    assert result.returncode == int("SHEPHERD_ERROR" in printed.read_text()), result.stderr
     assert "model-key" not in printed.read_text()
     return printed.read_text()
 
