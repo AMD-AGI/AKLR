@@ -549,13 +549,13 @@ class Shepherd:
             }
             record["batches"].append(batch)
             # Recorded before it exists: a job lost right after the create leaves no batch nobody knows of.
-            self.save(record)
+            self.save(record, bump=not self.flying(record))
             try:
                 spur.create(self.payload(record, batch))
             except (ValueError, RuntimeError, OSError, KeyError, subprocess.CalledProcessError) as error:
                 self.ended(record, batch, f"its job was not submitted: {error}", None)
                 over = "a batch was not submitted"
-            self.save(record)
+            self.save(record, bump=not self.flying(record))
         live = self.live(record)
         if record.get("stopped_at") or (
             record["status"] in STOPPED and not (record.get("node") or {}).get("lost")
@@ -654,7 +654,7 @@ class Shepherd:
                                 batch["phase"] = clipped(
                                     " ".join(filter(None, [state.get("phase"), state.get("message")])), 200
                                 )
-                            self.save(record)
+                            self.save(record, bump=not self.flying(record))
             else:
                 node["lost"] = lost
                 self.ask_doctor(
@@ -736,7 +736,8 @@ class Shepherd:
             record["status"] = "needs-owner"
             record["alert"] = f"{record.get('alert') or 'The request was stopped.'}\nThe doctor: {said}"
         record["todo"] = [why for why in record["todo"] if why != "stopped"]
-        self.save(record)
+        # An agent that reviews an earlier batch meanwhile answers the `rev` it was handed.
+        self.save(record, bump=not self.flying(record))
         self.publish()
         return {
             "issue": int(issue),
@@ -1206,7 +1207,10 @@ class Shepherd:
                 ):
                     campaign.update(outcome="infra-failed", summary="harvested and left without a verdict")
         status = given.get("status")
-        if status in ("idle", "needs-owner", "queued"):
+        if status == "queued" and record["status"] in STOPPED:
+            # A stop is lifted by the doctor's verdict or by a member, not by the agent that read it.
+            refused.append("status 'queued': the request is stopped")
+        elif status in ("idle", "needs-owner", "queued"):
             record["status"] = status
         elif status == "done" or record.get("stopped_at"):
             if self.queued(record):

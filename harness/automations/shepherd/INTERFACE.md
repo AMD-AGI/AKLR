@@ -54,8 +54,8 @@ judges batch N so runs beside batch N+1. What the node's job decides without an 
 Both gates write their run's inbox on the runner, and a step of the agent's job (`shepherd.py handover`)
 writes to `/tmp/gh-aw/agent/shepherd/` the requests of it as they are then. A request another run's agent
 has is left out, and with none left the model is not started. From then until the run ends the request is
-that run's pass: a gate still records what it finds and marks it to do, without changing the `rev` the
-agent answers. An answer counts only for a request that run's agent was handed. A foreman's run that ends
+that run's pass: a gate, the node's job and the doctor's verdict still record what they find and mark it to
+do, without changing the `rev` the agent answers. The agent's `queued` does not lift a stop. An answer counts only for a request that run's agent was handed. A foreman's run that ends
 lets go of every request it was handed: the workflow it started takes the request, and one it neither
 started a workflow for nor answered is handed to the next event's foreman.
 

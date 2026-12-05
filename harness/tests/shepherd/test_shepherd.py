@@ -598,6 +598,35 @@ def test_what_the_doctor_cannot_lift_and_what_it_left_unsaid_is_the_owners(sheph
     assert record["status"] == "needs-owner" and "without a verdict" in record["alert"]
 
 
+@pytest.mark.parametrize("verdict", ["needs-owner", "retry"])
+def test_the_doctors_verdict_does_not_void_the_answer_of_an_agent_that_reviews_an_earlier_batch(
+    shepherd, verdict
+):
+    shepherd.label("optimize")
+    campaigns = [{"target": {"schema": schema, "points": None}, "mode": "new"} for schema in (SCHEMA, OTHER)]
+    batches = [{"campaigns": [spec]} for spec in campaigns]
+    shepherd.answer(plan={"items": []}, limits={"max_batches": 2}, batch=batches)
+    shepherd.batch(["loop"])
+    shepherd.spur.script += [lambda: shepherd.returns([], batch="5-b2", stage="bootstrap")]
+    shepherd.run("node", "--issue", "5")
+    assert shepherd.record()["status"] == "needs-doctor" and shepherd.record()["todo"] == [
+        "harvest",
+        "stopped",
+    ]
+    # The playbook's agent reviews the first batch while the doctor looks at the second.
+    shepherd.run("observe", "--issue", "5")
+    (request,) = shepherd.handed()
+    shepherd.run("verdict", "--issue", "5", "--verdict", verdict, "--message", "why")
+    outcome = {"campaign": "5-b1-c0", "outcome": "no-gain", "summary": "slower"}
+    answer = {"type": "answer_request", "issue": "5", "rev": str(request["rev"]), "message": "m"}
+    # What the agent read was a stopped request: it is not the agent's to lift.
+    shepherd.answers({**answer, "outcomes": json.dumps([outcome]), "status": "queued"})
+    record = shepherd.record()
+    assert record["batches"][0]["campaigns"][0]["outcome"] == "no-gain" and "pass" not in record
+    assert record["refused"] == (["status 'queued': the request is stopped"] if verdict != "retry" else [])
+    assert record["status"] == "needs-owner" and record["doctored"] == (verdict == "retry")
+
+
 def test_a_foreman_that_only_started_the_doctor_does_not_hold_the_request(shepherd, monkeypatch):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
