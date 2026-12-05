@@ -90,6 +90,15 @@
   "workloads": [
     {
       "axes": {
+        "n_tokens": 512,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 1024,
         "n_slots": 262144
       },
@@ -117,7 +126,97 @@
     },
     {
       "axes": {
+        "n_tokens": 2560,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3072,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3584,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 4096,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4608,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5120,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5632,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6144,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6656,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7168,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7680,
         "n_slots": 262144
       },
       "scalars": {
@@ -144,7 +243,277 @@
     },
     {
       "axes": {
+        "n_tokens": 8704,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9216,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9728,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10240,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10752,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11264,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11776,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12288,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12800,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13312,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13824,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14336,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14848,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15360,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15872,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 16384,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16896,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 17408,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 17920,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18432,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18944,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 19456,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 19968,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20480,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20992,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 21504,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 22016,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 22528,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 23040,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 23552,
+        "n_slots": 262144
+      },
+      "scalars": {
+        "sm_scale": 0.07216878235340118
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24064,
         "n_slots": 262144
       },
       "scalars": {
