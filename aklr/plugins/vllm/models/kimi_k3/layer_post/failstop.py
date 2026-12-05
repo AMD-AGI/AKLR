@@ -10,7 +10,12 @@ group, and where any rank's word was set every rank raises at the same step, whi
 raised alone would leave the others waiting in the next collective for ever.
 
 A failure is seen within about ``CHECK_EVERY`` steps: tokens of the failed steps can reach the client before the
-engine stops, as with vLLM's own."""
+engine stops, as with vLLM's own.
+
+A launch that waits on the other ranks gives up after its group's ``wait_seconds`` (the kernel's own: 10 s). A rank
+that is late to a step by more is no failure of the kernels: vLLM's own layers wait for it as long, and vLLM stops
+the server only once the step has run for ``VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS``. So a watched group's waits last
+that long (``watch``), and a late rank delays the step as it delays vLLM's."""
 
 from __future__ import annotations
 
@@ -30,14 +35,25 @@ _WATCHES: list[_FailStop] = []
 def watch(group: Any, cpu_group: Any, rank: int, world: int) -> None:
     """Watch ``group``'s FAILED word (the first of its ``health`` words) after every step from now on
     (``after_step`` among the plugin's step watches). Every rank of ``cpu_group`` (``world`` ranks, this one
-    ``rank``) calls it at the same step."""
+    ``rank``) calls it at the same step, before the group's first launch: a group whose launches wait on the other
+    ranks (it keeps ``wait_seconds``) has them wait as long as vLLM lets a step run from now on, where that is
+    longer."""
     from aklr.plugins import vllm as plugin
 
+    if hasattr(group, "wait_seconds"):
+        group.wait_seconds = max(group.wait_seconds, _step_seconds())
     if not _WATCHES:
         _WATCHES.append(_FailStop(cpu_group, rank, world))
     _WATCHES[0].words.append(group.health[:1])
     if after_step not in plugin.AFTER_STEP:
         plugin.AFTER_STEP.append(after_step)
+
+
+def _step_seconds() -> int:
+    """How long vLLM lets a worker's step run before it stops the server."""
+    from vllm import envs
+
+    return int(envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS)
 
 
 def unwatch() -> None:

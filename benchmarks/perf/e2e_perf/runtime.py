@@ -27,7 +27,16 @@ from perf_utils.server import (
 
 from e2e_perf import client
 from e2e_perf.model_config import PLUGIN_SWITCHES
-from e2e_perf.utils import SCHEMA, begin_attempt, metrics_of, read_json, snapshot, utc_now, write_json
+from e2e_perf.utils import (
+    SCHEMA,
+    begin_attempt,
+    metrics_of,
+    read_into_page_cache,
+    read_json,
+    snapshot,
+    utc_now,
+    write_json,
+)
 
 MODES = ("disabled", "enabled")
 
@@ -120,6 +129,11 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
             wait_ready(base_url, server, runtime["ready_timeout_s"], runtime["poll_s"])
         except RuntimeError as error:
             down = f"server not ready: {error}"
+        while host["weights_mapped"]:  # a server has loaded them, or will not
+            try:
+                host["weights_mapped"].pop().close()
+            except BufferError:  # a read its budget left behind still holds this one
+                pass
         for workload, conc in points:
             name = f"{workload['id']}/c{conc}"
             point = {
@@ -215,12 +229,26 @@ def main(argv: list[str] | None = None) -> int:
             )
             / "inferencex-e2e",
             "image_env": image_env,
+            "weights_mapped": [],
         }
         run.update(
             execution=execution, hardware=hardware, server_packages=server_packages(plan["framework"]["id"])
         )
     except (RuntimeError, FetchError, OSError, ValueError, KeyError, TypeError) as error:
         return fail(f"{type(error).__name__}: {error}")
+    try:
+        # as long as a server gets to become ready: past that the read is no help to it
+        budget = plan["recipe"]["runtime"]["ready_timeout_s"]
+        size, seconds, host["weights_mapped"] = read_into_page_cache(
+            Path(host["model_path"]), budget_s=budget
+        )
+        stopped = f", stopped at its {budget} s" if seconds >= budget else ""
+        print(
+            f"read {size / 2**30:.1f} GiB of weights into the page cache in {seconds:.0f} s{stopped}",
+            flush=True,
+        )
+    except OSError as error:  # the server reads them itself
+        print(f"weights not read into the page cache: {error}", flush=True)
     for mode in MODES:
         try:
             run_mode(plan, mode, host, out / "attempts" / attempt_id / mode, results["modes"][mode], save)

@@ -6,8 +6,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import mmap
+import threading
 import time
 import uuid
+import zlib
+from collections import deque
 from pathlib import Path
 
 SCHEMA = 1
@@ -54,6 +58,65 @@ def snapshot(weights: dict, hub: Path) -> Path:
     if not path.is_dir():
         raise RuntimeError(f"model snapshot {path} not found; prefill the HF hub cache")
     return path
+
+
+def read_into_page_cache(
+    directory: Path, readers: int = 32, budget_s: float | None = None
+) -> tuple[int, float, list[mmap.mmap]]:
+    """Read every file under ``directory`` once, ``readers`` files at a time: (bytes read, seconds, the files'
+    mappings, to keep until a server has loaded them). The read stops ``budget_s`` after it began: what it has not
+    read by then, a file a stalled mount holds included, is the server's to load.
+
+    A server loads a cold checkpoint a few shards at a time: Kimi-K3's 1.5 TB took SGLang's loader 6,642 s from the
+    shared hub, which left its first mode not ready after 7,200 s, and 76 s once the pages were cached. Whole files
+    read side by side take the mount's full throughput.
+
+    Each 16 MiB is then read again through a mapping of its file, which stays open. A node whose memory is full of
+    other page cache evicts first what was only read from a descriptor: on such a node 37% of that snapshot was gone
+    8 minutes after it was read, and the loader read those shards cold. With 650 GiB more read after them, 48% was
+    left of files read that way and 95% of files read this way, at the same rate (4.4 GiB/s over 12 files, 11.5
+    over 30)."""
+    began = time.monotonic()
+    deadline = None if budget_s is None else began + budget_s
+    files = deque(path for path in sorted(directory.rglob("*")) if path.is_file())
+    sizes: list[int] = []
+    mappings: list[mmap.mmap] = []
+    errors: list[OSError] = []
+
+    def late() -> bool:
+        return deadline is not None and time.monotonic() >= deadline
+
+    def read(path: Path) -> None:
+        buffer, total = bytearray(16 << 20), 0
+        with path.open("rb", buffering=0) as file:
+            if not path.stat().st_size:
+                return
+            mapping = mmap.mmap(file.fileno(), 0, prot=mmap.PROT_READ)
+            mappings.append(mapping)
+            with memoryview(mapping) as view:
+                while not late() and (count := file.readinto(buffer)):
+                    zlib.crc32(view[total : total + count])  # reads the pages, with the GIL released
+                    total += count
+        sizes.append(total)
+
+    def reader() -> None:
+        while not late() and not errors:
+            try:
+                read(files.popleft())
+            except IndexError:
+                return
+            except OSError as error:
+                errors.append(error)
+
+    # daemon threads: one held in a read by a stalled mount keeps neither this call nor the process's exit
+    threads = [threading.Thread(target=reader, daemon=True) for _ in range(readers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(None if deadline is None else max(deadline + 1 - time.monotonic(), 0))
+    if errors:
+        raise errors[0]
+    return sum(sizes), time.monotonic() - began, list(mappings)
 
 
 def positive(value) -> bool:

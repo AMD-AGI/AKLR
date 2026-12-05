@@ -231,6 +231,12 @@ jobs:
           export TMPDIR=$state
           out=$REPORTS/$E2E_GROUP
           mkdir -p "$out"
+          # The pod's memory, a line every 15 s (safe_gpu_job.py), beside the group's server logs: a link, made
+          # before the install and the sweep, so the reports hold the record whatever ends this script.
+          for _ in 1 2 3 4 5; do
+            ln -f "$(dirname "$REPORTS")/memory.log" "$out/memory.log" 2> /dev/null && break
+            sleep 1
+          done
           base64 -d <<< "$E2E_PLAN" > "$state/plan.json"
           base64 -d <<< "$E2E_EXECUTION" > "$state/execution.json"
           git config --global --add safe.directory '*'

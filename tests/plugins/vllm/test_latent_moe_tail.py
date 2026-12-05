@@ -85,17 +85,28 @@ class KeyedOp(Op):
 
 @pytest.fixture
 def vllm_tp(monkeypatch):
-    """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; no graph is being
-    captured; vLLM's own tail, which the first call of a row bucket is checked against, agreeing with the op; and no
-    step watch registered."""
+    """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; its executor's
+    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's own tail, which the
+    first call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1)
+    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300)
+    envs = types.ModuleType("vllm.envs")
+
+    def setting(name):
+        if name == "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS":
+            return tp.step_seconds
+        raise AttributeError(name)
+
+    envs.__getattr__ = setting
+    vllm = types.ModuleType("vllm")
+    vllm.envs = envs
     distributed = types.ModuleType("vllm.distributed")
     distributed.get_tp_group = lambda: tp
     distributed.get_pp_group = lambda: SimpleNamespace(world_size=tp.stages)
     distributed.get_tensor_model_parallel_rank = lambda: tp.rank_in_group
     distributed.get_tensor_model_parallel_world_size = lambda: tp.world_size
-    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "vllm.envs", envs)
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
     vllms_tail = lambda self, fused_output, shared_output, trunc_size: torch.ones(
         fused_output.shape[0], HIDDEN
@@ -107,14 +118,19 @@ def vllm_tp(monkeypatch):
 
 @pytest.fixture
 def op(monkeypatch, vllm_tp):
-    """The op, and the setups its kernel's runtime was asked for (``setups``)."""
+    """The op, the setups its kernel's runtime was asked for (``setups``) and the groups they made (``groups``)."""
     fake = Op()
-    fake.setups = []
+    fake.setups, fake.groups = [], []
 
     def setup(cpu_group, rank, world, device):
         fake.setups.append((rank, world, device))
-        # a group state as the route reads it: its CPU group, and what the fail-stop's watch copies its word with
-        return SimpleNamespace(cpu_group=cpu_group, hip=None, failed_word=0, peer_table=torch.zeros(1))
+        # a group state as the route reads it: its CPU group, its waits' timeout as the runtime makes it (10 s), and
+        # what the fail-stop's watch copies its word with
+        group = SimpleNamespace(
+            cpu_group=cpu_group, wait_seconds=10, hip=None, failed_word=0, peer_table=torch.zeros(1)
+        )
+        fake.groups.append(group)
+        return group
 
     runtime = types.ModuleType(f"{fake.package}.runtime")
     runtime.setup = setup
@@ -260,6 +276,16 @@ def test_a_supported_call_hands_vllms_operands_over(op):
     assert args[3] is run.routed_output_transform.norm.weight
     assert kwargs == {"tp_size": TP, "eps": run.routed_output_transform.norm.variance_epsilon}
     assert op.setups == [(0, TP, fused.device)] and plugin.AFTER_STEP == [failstop.after_step]
+
+
+@pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])
+def test_the_kernels_waits_last_as_long_as_vllm_lets_a_step_run(vllm_tp, op, step_seconds, waits):
+    """A TP rank late to the layer delays vLLM's own tail, and stops the server only at vLLM's timeout on the step:
+    the kernel's waits give up no sooner, and never sooner than its runtime's own timeout."""
+    vllm_tp.step_seconds = step_seconds
+    TAIL(runner(), *outputs(10), None)
+    (group,) = op.groups
+    assert group.wait_seconds == waits
 
 
 @pytest.mark.parametrize("rank", [0, 3, 7])
