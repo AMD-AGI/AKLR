@@ -65,7 +65,8 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
     # a token has a slot of its own
     constraints=("topk <= n_slots", "n_tokens <= n_slots"),
     inputs={
-        # sglang hands its kernel q_nope and q_rope as views of this one tensor, which it reads in place
+        # without decode context parallelism sglang hands its kernel q_nope and q_rope as views of this one
+        # tensor, which it reads in place; with it, as two tensors, which the route copies into this one
         "q": TensorSpec(
             description=(
                 "Each token's query per head: 512 values in the latent's basis (q_nope times W_UK), then its 64 "
