@@ -6,9 +6,13 @@
 from __future__ import annotations
 
 from aklr.core.runtime.dispatch import api
-from aklr.plugins.sglang.monokernels.kimik3.contract import KIMIK3_KDA_FRONT, KIMIK3_POST_ATTN
+from aklr.plugins.sglang.monokernels.kimik3.contract import (
+    KIMIK3_KDA_FRONT,
+    KIMIK3_MLA_FRONT,
+    KIMIK3_POST_ATTN,
+)
 
-__all__ = ["kimik3_kda_front", "kimik3_post_attn"]
+__all__ = ["kimik3_kda_front", "kimik3_mla_front", "kimik3_post_attn"]
 
 
 @api(KIMIK3_POST_ATTN)
@@ -69,4 +73,28 @@ def kimik3_kda_front(
     scale=128**-0.5,
     lower_bound=-5.0,
     core=None,
+): ...
+
+
+@api(KIMIK3_MLA_FRONT)
+def kimik3_mla_front(
+    prefix,
+    bank,  # a starting block's row written in place
+    res_proj_weight,
+    res_norm_weight,
+    in_norm_weight,
+    qkv_a_weight,
+    q_a_norm_weight,
+    kv_a_norm_weight,
+    q_b_weight,
+    kc_weight,
+    g_weight,
+    n_blocks=8,
+    write_bank=False,
+    tp_size=1,
+    eps=1e-5,
+    q_packed=None,
+    k_nope8=None,
+    k_pe8=None,
+    gate=None,
 ): ...
