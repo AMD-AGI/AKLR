@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "dsv4_sparse_decode_padded_pages_n_heads64_page_size256_n_indices128_extra_page_size64_n_extra_indices512",
+  "name": "dsv4_sparse_decode_padded_pages_n_heads64_page_size256_n_indices128_extra_page_size128_n_extra_indices512",
   "contract_id": "dsv4_sparse_decode@1.0",
   "description": "DeepSeek-V4's sparse decode attention as sglang's aiter_sparse_decode_fwd runs it on gfx950 for the decode, target_verify and draft steps on the V4 KV pool: each head of each token attends the slots its sliding-window list names in the SWA pool and the slots its compressed list names in the compressed pool (-1: none), keys and values the slots' 512 decoded values (448 fp8 codes times their ue8m0 scale, then 64 bf16 RoPE values), scores q . key * sm_scale, the head's sink in the softmax's denominator only; with freqs the last 64 values of each head are then rotated back by the token's position (the inverse RoPE sglang folds into the call).",
   "op_type": "sparse_mla",
@@ -34,7 +34,7 @@
     },
     "extra_page_size": {
       "type": "const",
-      "value": 64,
+      "value": 128,
       "description": "Slots per page of the compressed pool."
     },
     "n_extra_indices": {
@@ -145,8 +145,8 @@
     {
       "axes": {
         "n_tokens": 6,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -155,8 +155,8 @@
     {
       "axes": {
         "n_tokens": 12,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -165,8 +165,8 @@
     {
       "axes": {
         "n_tokens": 18,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -175,8 +175,8 @@
     {
       "axes": {
         "n_tokens": 24,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -185,8 +185,8 @@
     {
       "axes": {
         "n_tokens": 30,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -195,8 +195,8 @@
     {
       "axes": {
         "n_tokens": 36,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -205,8 +205,8 @@
     {
       "axes": {
         "n_tokens": 42,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -215,8 +215,8 @@
     {
       "axes": {
         "n_tokens": 48,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -225,8 +225,8 @@
     {
       "axes": {
         "n_tokens": 60,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -235,8 +235,8 @@
     {
       "axes": {
         "n_tokens": 72,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -245,8 +245,8 @@
     {
       "axes": {
         "n_tokens": 84,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -255,8 +255,8 @@
     {
       "axes": {
         "n_tokens": 96,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -265,8 +265,8 @@
     {
       "axes": {
         "n_tokens": 108,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -275,8 +275,8 @@
     {
       "axes": {
         "n_tokens": 120,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -285,8 +285,8 @@
     {
       "axes": {
         "n_tokens": 132,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -295,8 +295,8 @@
     {
       "axes": {
         "n_tokens": 144,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -305,8 +305,8 @@
     {
       "axes": {
         "n_tokens": 156,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -315,8 +315,8 @@
     {
       "axes": {
         "n_tokens": 168,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -325,8 +325,8 @@
     {
       "axes": {
         "n_tokens": 180,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -335,8 +335,8 @@
     {
       "axes": {
         "n_tokens": 192,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
@@ -345,8 +345,8 @@
     {
       "axes": {
         "n_tokens": 240,
-        "n_pages": 10543,
-        "n_extra_pages": 105428
+        "n_pages": 1165,
+        "n_extra_pages": 349693
       },
       "scalars": {
         "sm_scale": 0.04419417306780815
