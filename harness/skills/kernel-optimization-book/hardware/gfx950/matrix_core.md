@@ -7,6 +7,8 @@ regimes: [any]
 gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=3 (one-wave inline-asm probes compared bit for bit against a host reference, and graph-timed inline-asm loops, every check run again on a second GPU) for the statements marked with an E line; the rest is source-semantics, read from the CDNA4 ISA guide
+sources:
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
 ---
 
 # Matrix cores (MFMA) in the CDNA4 ISA

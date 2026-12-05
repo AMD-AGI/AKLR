@@ -169,7 +169,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.067,
+      "microseconds": 252.0
     },
     {
       "axes": {
@@ -177,7 +180,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.08,
+      "microseconds": 248.0
     },
     {
       "axes": {
@@ -185,7 +191,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.08,
+      "microseconds": 250.0
     },
     {
       "axes": {
@@ -193,7 +202,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.078,
+      "microseconds": 251.0
     },
     {
       "axes": {
@@ -201,7 +213,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.088,
+      "microseconds": 249.0
     },
     {
       "axes": {
@@ -209,7 +224,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.091,
+      "microseconds": 250.0
     },
     {
       "axes": {
@@ -217,7 +235,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.095,
+      "microseconds": 250.0
     },
     {
       "axes": {
@@ -225,7 +246,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.082,
+      "microseconds": 255.0
     },
     {
       "axes": {
@@ -233,7 +257,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.099,
+      "microseconds": 252.0
     },
     {
       "axes": {
@@ -241,7 +268,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.095,
+      "microseconds": 253.0
     }
   ],
   "layout_variants": {
