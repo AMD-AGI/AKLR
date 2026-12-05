@@ -105,6 +105,7 @@ A step here is an `around` route with no op behind it: it changes when SGLang's 
   - A setup it does not take runs SGLang's code, decided at the first captured graph; a graph that cannot follow the ones before it stops the start rather than serve logits nobody gathered.
 - `speculative/dsv41_glue.py` (DeepSeek-V4.1-Flash's DSpark step glue on SGLang's forward, SGLang 0.5.23): the DeepSeek-V4.1 monokernel's spec installs its glue (`monokernels/deepseek_v41/glue/`) only under `--enable-amd-monokernel`, though every piece wraps an SGLang function SGLang's own forward calls just the same. The step installs it, and its prewarm, once a process when SGLang builds DeepSeek-V4.1-Flash (`is_dsv41_flash`: the config keys the monokernel spec checks); with the fused accept tail the verify logits step above takes the server's verify graphs too. `AKLR_SGLANG_DSV41_GLUE=0` turns it off; `SGLANG_AMD_MONO_DSV41_GLUE=0` and each piece's own switch still apply.
   - The same step turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`), which SGLang keeps off by default and reads at every call; a value the server sets stays. `AKLR_SGLANG_DSV41_DSPARK_FOLDS=0` leaves them to the server.
+  - It also keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading); `AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE=0` leaves it to the server.
 
 ## DeepSeek-V4.1's routes with no op behind them
 

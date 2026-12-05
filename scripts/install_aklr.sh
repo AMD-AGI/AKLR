@@ -47,6 +47,45 @@ commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
 assert commit == os.environ["STACK_AITER"], commit
 print("amd-aiter", version("amd-aiter"), "at", installed, "; flydsl", version("flydsl"))
 PY
+  # stack.json's AITER comes without built modules and builds each at its first call, on as many jobs as the
+  # cgroup's free memory holds. A server builds most while it loads; module_deepgemm_opus it first calls at
+  # concurrency 8, when Kimi-K3 on vLLM has pinned the pod's memory: one job, 1,207 s inside a step, past vLLM's
+  # step timeout (13.6 s once that server had gone). Built here, while the memory is free; both modes import it.
+  python3 - <<'PY'
+import sys
+import time
+
+from aiter.jit import core
+
+for name in ("module_deepgemm_opus",):
+    start = time.monotonic()
+    try:
+        try:
+            core.get_module(name)
+        except ModuleNotFoundError:
+            args = core.get_args_of_build(name)
+            core.build_module(
+                md_name=name,
+                srcs=args["srcs"],
+                flags_extra_cc=args["flags_extra_cc"],
+                flags_extra_hip=args["flags_extra_hip"],
+                flags_extra_hip_per_source=args.get("flags_extra_hip_per_source", {}),
+                blob_gen_cmd=args["blob_gen_cmd"],
+                extra_include=args["extra_include"],
+                extra_ldflags=args["extra_ldflags"],
+                verbose=args["verbose"],
+                is_python_module=args["is_python_module"],
+                is_standalone=args["is_standalone"],
+                torch_exclude=args["torch_exclude"],
+                third_party=args.get("third_party", []),
+                hipify=args.get("hipify", False),
+            )
+            core.get_module(name)
+    except Exception as exc:
+        print(f"WARNING: AITER's {name} is not built; a server builds it at its first call: {exc!r}", file=sys.stderr)
+    else:
+        print(f"AITER's {name} is built ({time.monotonic() - start:.0f} s)")
+PY
   # SGLang v0.5.23 tells AITER gate_mode "separated" for SiTU while it holds the MoE's w13 gate/up-interleaved under
   # AITER_SITUV2_A8W4. Its image's AITER reads that layout whatever gate_mode says; stack.json's reads the layout
   # gate_mode names (ROCm/aiter#6464), so the call computes wrong there. SGLang passes INTERLEAVE since

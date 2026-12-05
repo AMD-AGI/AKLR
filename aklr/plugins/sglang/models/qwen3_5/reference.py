@@ -12,6 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from aklr.core.contract.reference import OpReference
+from aklr.core.contract.semantics import SqnrBound
 
 __all__ = [
     "MROPE_SECTION",
@@ -22,6 +23,7 @@ __all__ = [
     "GdnDecodeReference",
     "GdnPrefillGroupFp8QuantReference",
     "GdnPrefillReference",
+    "GdnReplayVerifyTokenFp8QuantReference",
     "GdnVerifyGroupFp8QuantReference",
     "GdnVerifyReference",
     "GdnVerifyTokenFp8QuantReference",
@@ -348,6 +350,174 @@ class GdnVerifyReference(OpReference):
             "conv_state": conv_state,
             "inter_ssm": inter_ssm,
             "inter_conv": inter_conv,
+        }
+
+
+def _split(x, dtype):
+    """FP32 ``x`` as a high part in ``dtype`` and the low part (the rest) in ``dtype``."""
+    high = x.to(dtype)
+    return high, (x - high.float()).to(dtype)
+
+
+# A ring record's high + low sum, over the positions a call writes, against the reference's. The two
+# BF16 parts hold the FP32 record to 2**-16 of it (105 dB, whichever way the high part rounds), and
+# sglang's commit folds their sum into the checkpoint; a record whose low part is not written keeps
+# BF16 alone, 55.7 dB at any size, which the parts' own bounds pass. Another correct kernel's sums
+# differ by its FP32 summation order (above 100 dB) and, where its SiLU rounds a channel to the
+# next BF16 value, by that step in one key or value (about 80 dB when it falls on a single request).
+_RING_RECORD_SNR = SqnrBound(min_sqnr_db=70.0)
+
+
+class GdnReplayVerifyTokenFp8QuantReference(OpReference):
+    def check(self, outputs, expected, schema):
+        """``OpReference.check``, and each written ring record's high + low sum (updates, keys)
+        against the reference's under ``_RING_RECORD_SNR``: the parts' own bounds allow a high
+        part one BF16 ulp from the reference's with the low part making up for it, and so cannot
+        tell a low part that was never written."""
+        failures = super().check(outputs, expected, schema)
+        written = expected["ring_written"]
+        for high, low in (("ring_d", "ring_d_lo"), ("ring_k", "ring_k_lo")):
+            rows = written[:, None, :, None].expand_as(expected[high])
+            actual = outputs[high].float() + outputs[low].float()
+            wanted = expected[high].float() + expected[low].float()
+            is_within, detail = _RING_RECORD_SNR.compare(actual[rows], wanted[rows])
+            if not is_within:
+                failures[f"{high} + {low}"] = detail
+        return failures
+
+    def reference(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        replay_indices,
+        inter_indices,
+        inter_conv,
+        ring_d,
+        ring_d_lo,
+        ring_k,
+        ring_k_lo,
+        ring_g,
+        write_pos,
+        cache_base,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale,
+        eps=1e-6,
+        draft_tokens=4,
+        **_,
+    ):
+        """A draft chain per request against the ReplaySSM ring, in FP32 between the rounding points.
+
+        The request's checkpoint (its delta_state slot, unchanged) is first advanced over the
+        ring's committed history: write_pos records from cache_base on, each decaying the state
+        by exp(g) and adding d k^T, d and k being the sum of their high and low parts. Then each
+        draft token applies the gated delta rule as the decode reference does (conv, SiLU and
+        L2 norms with their BF16 rounding points), with an unrounded FP32 state; its update
+        u = beta (v - e^g h k) and the normalized key are written to the ring at position
+        (cache_base + write_pos + t) mod ring_len while write_pos + t < ring_len, split into
+        high and low BF16 parts, and its g in FP32. The core rounds to BF16, is gated
+        RMS-normalized with norm_weight and sigmoid of the row's Z, rounded to BF16 and
+        quantized per row to E4M3FN. A request whose cache index is -1 is padding: zero
+        core, no state, window or ring change. ``ring_written`` holds the (ring row, position)
+        pairs written, for ``check``.
+        """
+        slots, heads, value_dim, key_dim = delta_state.shape
+        channels = conv_state.shape[1]
+        key_heads = (channels - heads * value_dim) // (2 * key_dim)
+        ring_len = ring_g.shape[-1]
+        rows = projected_qkvz.shape[0]
+        indices = cache_indices.tolist()
+        live = [i for i in indices if i != -1]
+        # a padding request names no row of its own (sglang zero-fills its request slot)
+        live_rings = [r for r, i in zip(replay_indices.tolist(), indices) if i != -1]
+        live_windows = [r for r, i in zip(inter_indices.tolist(), indices) if i != -1]
+        if (
+            rows != draft_tokens * len(indices)
+            or len(set(live)) != len(live)
+            or any(i < -1 or i >= slots for i in indices)
+            or len(set(live_rings)) != len(live_rings)
+            or len(set(live_windows)) != len(live_windows)
+            or heads % key_heads
+        ):
+            raise ValueError("invalid state-slot metadata")
+        conv_result, window_result = conv_state.clone(), inter_conv.clone()
+        d_full = ring_d.float() + ring_d_lo.float()
+        k_full = ring_k.float() + ring_k_lo.float()
+        d_hi, d_lo, k_hi, k_lo, g_out = (
+            ring_d.clone(),
+            ring_d_lo.clone(),
+            ring_k.clone(),
+            ring_k_lo.clone(),
+            ring_g.clone(),
+        )
+        core = torch.zeros((rows, heads, value_dim), dtype=torch.float32, device=projected_qkvz.device)
+        written = torch.zeros((ring_g.shape[0], ring_len), dtype=torch.bool, device=ring_g.device)
+        ratio, width = heads // key_heads, key_heads * key_dim
+        for request, (slot, ridx, wrow) in enumerate(
+            zip(indices, replay_indices.tolist(), inter_indices.tolist(), strict=True)
+        ):
+            if slot == -1:
+                continue
+            first = request * draft_tokens
+            window = torch.cat(
+                (conv_state[slot], projected_qkvz[first : first + draft_tokens, :channels].T), 1
+            )
+            window_result[wrow] = window[:, 1:]
+            conv_result[slot] = window[:, -3:]
+            state = delta_state[slot].float()
+            wp, base = int(write_pos[ridx]), int(cache_base[ridx])
+            for c in range(wp):
+                p = (base + c) % ring_len
+                kc = k_full[ridx, :, p].repeat_interleave(ratio, 0)
+                state = state * torch.exp(ring_g[ridx, :, p].float())[:, None, None]
+                state = state + d_full[ridx, :, p][:, :, None] * kc[:, None, :]
+            for step in range(draft_tokens):
+                row = first + step
+                taps = (window[:, step : step + 4].float() * conv_weight.float()).to(torch.bfloat16).float()
+                conv = ((taps[:, 0] + taps[:, 1]) + taps[:, 2]) + taps[:, 3]
+                activated = F.silu(conv).to(torch.bfloat16).float()
+                q = activated[:width].reshape(key_heads, key_dim)
+                k = activated[width : 2 * width].reshape(key_heads, key_dim)
+                q = q / torch.sqrt(q.square().sum(-1, keepdim=True) + 1e-6) * scale
+                k = k / torch.sqrt(k.square().sum(-1, keepdim=True) + 1e-6)
+                qh, kh = q.repeat_interleave(ratio, 0), k.repeat_interleave(ratio, 0)
+                v = activated[2 * width :].reshape(heads, value_dim)
+                b, a = projected_ba[row].float().split(heads)
+                g = -torch.exp(a_log.float()) * F.softplus(a + dt_bias.float())
+                state = state * torch.exp(g)[:, None, None]
+                update = (v - (state * kh[:, None, :]).sum(dim=-1)) * b.sigmoid()[:, None]
+                state = state + update[:, :, None] * kh[:, None, :]
+                core[row] = (state * qh[:, None, :]).sum(dim=-1).to(torch.bfloat16).float()
+                if wp + step < ring_len:
+                    p = (base + wp + step) % ring_len
+                    d_hi[ridx, :, p], d_lo[ridx, :, p] = _split(update, ring_d.dtype)
+                    k_hi[ridx, :, p], k_lo[ridx, :, p] = _split(k, ring_k.dtype)
+                    g_out[ridx, :, p] = g
+                    written[ridx, p] = True
+        gate = (
+            projected_qkvz[:, channels : channels + heads * value_dim].reshape(rows, heads, value_dim).float()
+        )
+        normalized = core * torch.rsqrt(core.square().mean(-1, keepdim=True) + eps)
+        normalized = (normalized * norm_weight.float() * gate.sigmoid()).to(torch.bfloat16)
+        values, scales = _fp8_rows(normalized, 1)
+        return {
+            "values": values,
+            "scales": scales,
+            "conv_state": conv_result,
+            "inter_conv": window_result,
+            "ring_d": d_hi,
+            "ring_d_lo": d_lo,
+            "ring_k": k_hi,
+            "ring_k_lo": k_lo,
+            "ring_g": g_out,
+            # for check: the (ring row, position) pairs this call writes
+            "ring_written": written,
         }
 
 

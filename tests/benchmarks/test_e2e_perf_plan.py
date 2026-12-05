@@ -12,7 +12,7 @@ import yaml
 from e2e_perf import launcher, plan, registry
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
-from e2e_perf.utils import read_json
+from e2e_perf.utils import read_into_page_cache, read_json
 from perf_utils import image as ci_image
 from perf_utils.gh import ConfigError, load_reviewers
 
@@ -220,6 +220,32 @@ def test_only_the_enabled_mode_puts_aklr_among_aiters_providers():
         "AKLR_SGLANG_PLUGIN": "0",
         "AKLR_AITER_PLUGIN": "0",
     }
+
+
+def test_every_file_of_a_snapshot_is_read_through_its_links(tmp_path):
+    """A hub snapshot's files are links into its blobs; an empty file and one past the read buffer count too. Every
+    file with bytes comes back mapped, for the caller to keep until a server has loaded it."""
+    blobs, snapshot = tmp_path / "blobs", tmp_path / "snapshots" / "rev"
+    (snapshot / "assets").mkdir(parents=True)
+    blobs.mkdir()
+    sizes = {"model-00001.safetensors": (16 << 20) + 5, "assets/logo.png": 7, "config.json": 0}
+    for number, (name, size) in enumerate(sizes.items()):
+        (blobs / str(number)).write_bytes(b"x" * size)
+        (snapshot / name).symlink_to(blobs / str(number))
+    size, seconds, mappings = read_into_page_cache(snapshot, readers=2)
+    assert size == sum(sizes.values()) and seconds >= 0
+    assert sorted(len(mapping) for mapping in mappings) == [7, (16 << 20) + 5]
+    for mapping in mappings:
+        mapping.close()
+
+
+def test_the_read_of_a_snapshot_stops_at_its_budget(tmp_path):
+    """Past its budget the read returns what it has, here nothing, and leaves the rest to the server."""
+    (tmp_path / "model.safetensors").write_bytes(b"x" * 1024)
+    size, seconds, mappings = read_into_page_cache(tmp_path, readers=2, budget_s=0)
+    assert size == 0 and seconds < 5
+    for mapping in mappings:
+        mapping.close()
 
 
 def test_manual_runs_need_an_allowlisted_reviewer(tmp_path):
