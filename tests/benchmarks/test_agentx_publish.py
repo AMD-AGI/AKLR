@@ -182,14 +182,14 @@ def test_the_site_workflow_deploys_only_after_main_runs():
     site = workflow("site.yaml")
     run = site[True]["workflow_run"]
     assert (run["workflows"], run["types"], run["branches"]) == (
-        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-rerender"],
+        ["AKLR-agentx-ci", "AKLR-CI", "AKLR-e2e-perf-ci", "AKLR-site-render"],
         ["completed"],
         ["main"],
     )
     assert workflow("agentx-ci.yaml")["name"] == "AKLR-agentx-ci"
     assert workflow("e2e-perf-ci.yaml")["name"] == "AKLR-e2e-perf-ci"
     assert workflow("ci.yaml")["name"] == "AKLR-CI"
-    assert workflow("site-rerender.yaml")["name"] == "AKLR-site-rerender"
+    assert workflow("site-render.yaml")["name"] == "AKLR-site-render"
     build, deploy = site["jobs"]["build"], site["jobs"]["deploy"]
     assert "github.event.workflow_run.event" in build["if"]
     assert build["permissions"] == {"contents": "read"}

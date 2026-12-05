@@ -25,7 +25,8 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
 - The run's artifacts `validation-report-<job>-<attempt>` for each of the three jobs, and
   `validation-check-sglang-test-<attempt>` and `validation-check-vllm-test-<attempt>` (`aklr/plugins/aiter` built and checked
   in each image, no timing, no `schemas/`): `report.md` (one row per Point: verdict,
-  what it was timed against, ratio, speedup and both medians; then the demotions, the schemas
+  what it was timed against, ratio, speedup, both medians, and its inputs: drawn, or the serving
+  trace calls it was measured on and each one's ratio (`assets/traces/`); then the demotions, the schemas
   skipped for a `kernel.requires` the image misses, and the findings), `report.json` and `schemas/`
   (the schemas with the measured fields).
 - Nothing else is kept: the job deletes its GPU workload and that workload's files when it ends.

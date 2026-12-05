@@ -25,6 +25,15 @@ aiter, 0.18× and 0.68× at 2732 and 16384 tokens *(field, E2)*: its launcher ru
 [pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md); the launch path that avoids it is in
 [flydsl/gemm](../flydsl/gemm.md) § autotune §6 and [flydsl/moe](../flydsl/moe.md) § grouped_host_autotune §2.
 
+The kernels this page describes are written whole under `sources/biased_topk_eager_host_time/` from the delivered
+files (CONTRIBUTING.md § Code), changed only where a comment, a message or an identifier named the repository they
+were delivered in or the kernel's own entry there.
+
+| File under `sources/biased_topk_eager_host_time/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | FlyDSL, 896 experts, top-16, renormalized; 893–16384 tokens (4 sizes) | 1,216 |
+| `kernel_2.py` | FlyDSL, 896 experts, top-16, renormalized; 8–112 tokens (13 sizes) | 979 |
+
 ## Applies when
 
 - **Op.** aiter's `biased_grouped_topk` with every expert group kept, so that the grouping selects nothing: per
@@ -178,8 +187,13 @@ at both token counts *(field, E2)*. In the same run both were checked against a
 float64 reference (ids exact, weights within 1e-4): the kernel passed at both token counts and aiter failed at 16384
 (§ Counter-signals).
 
+**Stored with the carried kernels**, one later run each, the ruler's settings not stored *(field, E3)*: `kernel_1.py`
+1.323–2.588 at its 4 sizes, none under 1.05; `kernel_2.py` 1.062–1.093 at its 13 sizes, none under 1.05. These are
+over the baseline of that run; the values above are this page's own runs.
+
 ## Evidence
 
 - E1 [2026-11, gfx950, FlyDSL 0.3.2 (the pin of baseline aiter dbd8bf5), N=1, lower-bound speedup over aiter's `biased_grouped_topk` per size, one run] the router kernel at n_tokens 893, 2732, 9397, 16384: 2.984, 3.725, 6.718, 8.533
 - E2 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=30 rounds (flush row) and 50 calls in one window (replay and eager rows), kernel and baseline in one process, CUDA-event time per call, medians; rows: one eager call after a 1 GiB write and a GPU spin (GPU time); graph replays without a flush; eager calls back to back with nothing queued (host-bound); both checked against a float64 reference (ids exact, weights 1e-4): the kernel passed at both n_tokens, aiter failed at 16384 (ids differing in 8.8e-5 of entries, weights in 7.6e-6)] the router kernel against aiter's `biased_grouped_topk`, kernel / aiter at n_tokens 2732: flush 7.16 / 20.04 µs (2.80×), replay 5.83 / 16.57 (2.84×), eager 85.79 / 15.49 (0.18×); at n_tokens 16384: flush 15.42 / 71.60 (4.64×), replay 9.45 / 67.04 (7.10×), eager 96.13 / 65.48 (0.68×) (FlyDSL top-k, 896 experts, top 16)
+- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 2 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, n_tokens: speedup (µs): 893: 1.323 (4.33); 2732: 1.452 (4.55); 9397: 1.888 (7.28); 16384: 2.588 (7.65); `kernel_2.py`, n_tokens: speedup (µs): 8: 1.068 (4.52); 12: 1.062 (4.52); 16: 1.072 (4.56); 24: 1.082 (4.51); 32: 1.078 (4.5); 40: 1.064 (4.6); 48: 1.077 (4.52); 56: 1.082 (4.5); 60: 1.087 (4.45); 64: 1.078 (4.5); 80: 1.093 (4.5); 96: 1.079 (4.49); 112: 1.078 (4.51); the accuracy check stored with every size reads passed
 - S1 ROCm/FlyDSL@dd8373349:python/flydsl/compiler/jit_function.py:1358 `JitFunction.__call__`: the globals-drift check, `sig.bind`, `_build_full_cache_key`, then the call-state cache (:1377-1400); `CompileCallable.__call__` with no arguments returns the function itself (:1715-1717); `CompiledFunction` at :1613

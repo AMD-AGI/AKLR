@@ -14,11 +14,13 @@ from aklr.core.contract.semantics import (
     IntRangeDistribution,
     LecunNormalDistribution,
     LogUniformDistribution,
+    Preshuffle,
     SqnrBound,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -29,6 +31,7 @@ from aklr.core.contract.spec import (
 from aklr.plugins.sglang.layers.dsa_indexer.baseline import (
     DsaIndexerKeyPrepareBaseline,
     DsaIndexerPrepareBaseline,
+    DsaIndexerPrepareFp8Baseline,
 )
 from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     FP8_MAX,
@@ -37,6 +40,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     ROPE_DIM,
     SCALE_FLOOR,
     DsaIndexerKeyPrepareReference,
+    DsaIndexerPrepareFp8Reference,
     DsaIndexerPrepareReference,
 )
 
@@ -44,6 +48,7 @@ __all__ = [
     "CONTRACTS",
     "DSA_INDEXER_KEY_PREPARE",
     "DSA_INDEXER_PREPARE",
+    "DSA_INDEXER_PREPARE_FP8",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -268,4 +273,94 @@ DSA_INDEXER_KEY_PREPARE = OpContract(
     baseline=DsaIndexerKeyPrepareBaseline(),
 )
 
-CONTRACTS = (DSA_INDEXER_PREPARE, DSA_INDEXER_KEY_PREPARE)
+# The fp8 checkpoints' wq_b and wk: fp8 at a dequant scale per 128 x 128 block (sglang's
+# block-fp8 linears), their inputs quantized per 128-wide group. It keeps the bounds above.
+_BLOCK_SCALE = LogUniformDistribution(log2_lo=-3, log2_hi=0)
+# The index-K cache's bytes that the kernels' 32-bit offsets address: larger pools stay on sglang.
+_CACHE_BYTES = 2**31
+
+
+def _shuffled_facts(shuffled: bool) -> tuple[LayoutFact, ...]:
+    return tuple(
+        LayoutFact(location="tensor_attr", name=f"{w}.is_shuffled", expected_value=shuffled)
+        for w in ("wq_b", "wk")
+    )
+
+
+_PREPARE_INPUTS = DSA_INDEXER_PREPARE.inputs
+
+DSA_INDEXER_PREPARE_FP8 = OpContract(
+    contract_id="dsa_indexer_prepare_fp8@1.0",
+    description=(
+        "dsa_indexer_prepare@1.0 on the fp8 checkpoints (Indexer.forward_cuda's standard path on "
+        "HIP, the Hadamard-rotated index-K format): wq_b and wk are fp8 at wq_b_scale and "
+        "wk_scale per 128 x 128 block, and q_lora and x are quantized per 128-wide group to fp8 "
+        "at max(amax, 1e-10) / 448 before they are projected by them; weights_proj stays bf16. "
+        "Each query head is a head of q_lora wq_b^T, rounded to bf16, turned and transformed as "
+        "the key, and quantized to q_fp8 at its own scale as the key is; its head weight is "
+        "bf16(bf16(x weights_proj^T) * n_heads^-0.5) times that scale times "
+        f"{HEAD_DIM}^-0.5. {_KEY_TEXT}"
+    ),
+    op_type="dsa_indexer",
+    axes={
+        **_KEY_AXES,
+        "model_dim": axis(
+            "The hidden states' width: wk's and weights_proj's input.", 128, 16384, multiple_of=128
+        ),
+        "q_lora_rank": axis("q_lora's width: wq_b's input.", 128, 16384, multiple_of=128),
+        "n_heads": axis("Indexer heads.", 1, 128),
+        "index_cols": derived_axis("wq_b's rows: the heads side by side.", f"n_heads * {HEAD_DIM}"),
+        "model_groups": derived_axis("128-wide groups of model_dim.", "model_dim // 128"),
+        "q_groups": derived_axis("128-wide groups of q_lora_rank.", "q_lora_rank // 128"),
+    },
+    constraints=(*_KEY_CONSTRAINTS, f"n_pages * {PAGE_SIZE * (HEAD_DIM + 4)} < {_CACHE_BYTES}"),
+    inputs={
+        **{n: s for n, s in _PREPARE_INPUTS.items() if n != "k_norm_eps"},
+        "wq_b": TensorSpec(
+            description="wq_b: the query heads' projection in fp8, each head's rows in turn.",
+            shape=("index_cols", "q_lora_rank"),
+            dtype=_FP8,
+            distribution=LecunNormalDistribution(fan_in="q_lora_rank"),
+            lifetime="weight",
+        ),
+        "wk": TensorSpec(
+            description="wk: the key's projection in fp8.",
+            shape=(HEAD_DIM, "model_dim"),
+            dtype=_FP8,
+            distribution=LecunNormalDistribution(fan_in="model_dim"),
+            lifetime="weight",
+        ),
+        "wq_b_scale": TensorSpec(
+            description="wq_b's dequant scale per 128 x 128 block (its weight_scale_inv): a row per head.",
+            shape=("n_heads", "q_groups"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            distribution=_BLOCK_SCALE,
+            lifetime="weight",
+        ),
+        "wk_scale": TensorSpec(
+            description="wk's dequant scale per 128 x 128 block (its weight_scale_inv).",
+            shape=(1, "model_groups"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            distribution=_BLOCK_SCALE,
+            lifetime="weight",
+        ),
+        "k_norm_eps": _PREPARE_INPUTS["k_norm_eps"],
+    },
+    outputs=DSA_INDEXER_PREPARE.outputs,
+    # row-major, or as sglang holds block-fp8 weights for aiter's preshuffled GEMM on gfx950:
+    # shuffle_weight's 16 x 16 tiles, the scales as the checkpoint stores them. The baseline
+    # shuffles row-major weights once, as sglang's loading does, where that GEMM reads them.
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_shuffled_facts(False)),
+            "shuffled_16x16": LayoutVariant(
+                layouts={"wq_b": Preshuffle(tile=(16, 16)), "wk": Preshuffle(tile=(16, 16))},
+                detect_facts=_shuffled_facts(True),
+            ),
+        }
+    ),
+    reference=DsaIndexerPrepareFp8Reference(),
+    baseline=DsaIndexerPrepareFp8Baseline(),
+)
+
+CONTRACTS = (DSA_INDEXER_PREPARE, DSA_INDEXER_KEY_PREPARE, DSA_INDEXER_PREPARE_FP8)

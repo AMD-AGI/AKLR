@@ -90,6 +90,9 @@ def test_the_brief_states_the_operator_and_points_at_aklrs_rules(aklr_root: Path
     assert f"{aklr_root}/aklr/plugins/aiter/README.md" in brief
     assert "bitwise" in brief
     assert "faster than the baseline on average" in brief
+    book = f"{aklr_root}/harness/skills/kernel-optimization-book"
+    assert f"python {book}/analysis/advise.py {run.schema_json}" in brief
+    assert "nearest whole kernel written in flydsl" in brief
 
 
 def test_the_start_anchor_is_said_in_the_brief(aklr_root: Path, tmp_path: Path):
