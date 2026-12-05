@@ -514,6 +514,28 @@ def test_a_kv_write_resolved_is_not_made_and_once_another_launch_makes_it_the_po
     assert len(asked) == 2
 
 
+@pytest.mark.parametrize("other", ["slots", "rope_part", "rank"])
+def test_a_write_other_than_the_one_another_launch_made_is_the_pools(monkeypatch, other):
+    """The pool skips only the write another launch made: one at other slots, of another RoPE part or sharded
+    for another rank is the store op's, though its buffer and its NoPE part are that write's."""
+    pool, write, asked = fp8_ds_mla_pool(monkeypatch)
+    dsa_backend.kv_store_done(dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)))
+    buffer, loc, k_nope, k_rope = write
+    if other == "rank":
+        parallel = SimpleNamespace(attn_dcp_rank=4, attn_dcp_size=8)
+        monkeypatch.setitem(
+            sys.modules, "sglang.srt.runtime_context", SimpleNamespace(get_parallel=lambda: parallel)
+        )
+    POOL_WRITE(
+        pool,
+        buffer,
+        loc.clone() if other == "slots" else loc,
+        k_nope,
+        k_rope.clone() if other == "rope_part" else k_rope,
+    )
+    assert len(asked) == 1
+
+
 def test_a_write_that_is_not_the_pool_routes_resolves_to_nothing(monkeypatch):
     pool, write, asked = fp8_ds_mla_pool(monkeypatch)
     pool.kv_scale_ue8m0 = False

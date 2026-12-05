@@ -477,11 +477,10 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
     made, self._aklr_kv_stored = getattr(self, "_aklr_kv_stored", None), None
     if (
         made is not None
-        and made[0].data_ptr() == dst_buffer.data_ptr()
-        and made[1].data_ptr() == cache_k_nope.data_ptr()
-        and made[1].numel() == cache_k_nope.numel()
+        and all(_same(made[name], operands[name]) for name in ("kv_buffer", "loc", "k_nope", "k_rope"))
+        and all(made[name] == operands[name] for name in ("cp_world_size", "rank", "storage"))
     ):
-        # this write went with an earlier launch (kv_store_done)
+        # this write went with an earlier launch (kv_store_done): the same buffer, slots, key parts and shards
         return None
     out = dsa_kv_store_fp8(**operands)
     # _write_mla_kv_buffer returns nothing
@@ -507,9 +506,9 @@ def kv_store_operands(store):
 
 def kv_store_done(write) -> None:
     """Note on its pool that ``write`` (kv_store_operands' result) was made by another launch: the route skips
-    sglang's next call of that same write."""
-    _, pool, dst_buffer, cache_k_nope = write
-    pool._aklr_kv_stored = (dst_buffer, cache_k_nope)
+    sglang's next call when it is that same write (its buffer, slots, key parts and shards)."""
+    operands, pool, _, _ = write
+    pool._aklr_kv_stored = operands
 
 
 def _same(a, b) -> bool:
