@@ -40,15 +40,20 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
 def _falls_back(self, hidden_states, defer_f_b) -> bool:
     """Whether the call takes another branch of forward_qkvbfg_fused (sglang 0.5.23): the low-rank gate, no
     merged [f_a | b] weight, the merged in-projection below its token limit, the [f_a | b] side stream during a
-    graph capture, or a decode that defers f_b to the fused KDA kernel; or whether the projections are not the
-    plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b])."""
+    graph capture, or a decode that defers f_b to the fused KDA kernel; whether the projections are not the
+    plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b]); or whether the server runs
+    batch-invariant or deterministic inference, which the op's K split, chosen by the row count, would break."""
+    from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
     from sglang.srt.model_executor.runner import get_is_capture_mode
+    from sglang.srt.runtime_context import get_exec
 
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
     proj = getattr(self, "fused_qkvg_proj", None)
     return (
-        defer_f_b
+        is_batch_invariant_mode_enabled()
+        or get_exec().deterministic.enable_deterministic_inference
+        or defer_f_b
         or not self.use_full_rank_gate
         or getattr(self, "_bfa_w", None) is None
         or getattr(self, "_qkvgbfa_sizes", None) is not None
