@@ -14,17 +14,25 @@ applies the inverse RoPE in its own epilogue. Measured on MI355X at DSv4.1's dec
 
 With 64 heads (DP attention) and a compressed list (the SWA + ratio-4 top-k layers), the call is first offered
 to dsv4_sparse_decode@1.0, whose kernel serves the decode row counts its schemas list (a per-row-count split,
-heads-per-program and combine plan); a call it does not serve continues as above.
+heads-per-program and combine plan); a call it does not serve continues as above. sglang hands both pools over as
+the fp8 view of its uint8 pages (kv_cache_dtype fp8_e4m3): the op gets them as uint8, the same bytes. Under
+AKLR_TRACE a call the route cannot offer the op is traced as the op's out_of_contract, with the missed guard named
+once per process.
 """
 
 from __future__ import annotations
 
-from aklr.core.runtime.dispatch import FallbackReason
+import logging
+
+from aklr.core.runtime.dispatch import FallbackReason, trace
 from aklr.plugins.sglang.hook import sglang_route
 
 # the model's inverse-RoPE frequencies, a buffer that outlives every step, by the address it keeps
 _COS_SIN: dict[int, object] = {}
 _BLOCK_K = 64
+_LOGGER = logging.getLogger(__name__)
+# the op guards whose miss AKLR_TRACE already named in this process
+_GUARDS_TRACED: set[str] = set()
 
 
 def _splits_topk(heads: int, n: int) -> int | None:
@@ -59,35 +67,82 @@ def _cos_sin(freqs_real):
     return table
 
 
+def _op_guard(q, k_cache, indices, extra_k_cache, extra_indices) -> str | None:
+    """The first of dsv4_sparse_decode@1.0's call conditions this call misses, None if it meets them all. The
+    pools may come as sglang's fp8 view of its uint8 pages (kv_cache_dtype fp8_e4m3): any 1-byte dtype."""
+    import torch
+
+    if q.dtype != torch.bfloat16:
+        return "q not bf16"
+    if not q.is_contiguous():
+        return "q not contiguous"
+    if k_cache.element_size() != 1:
+        return "k_cache not 1-byte"
+    if extra_k_cache.dim() != 4 or extra_k_cache.shape[2] != 1 or extra_k_cache.shape[-1] != 584:
+        return "extra_k_cache not (pages, page_size, 1, 584)"
+    if extra_k_cache.element_size() != 1:
+        return "extra_k_cache not 1-byte"
+    if extra_indices is None:
+        return "no extra_indices"
+    if indices.dtype != torch.int32 or not indices.is_contiguous():
+        return "indices not contiguous int32"
+    if extra_indices.dtype != torch.int32 or not extra_indices.is_contiguous():
+        return "extra_indices not contiguous int32"
+    return None
+
+
+def _trace_guard(guard, q, k_cache, indices, extra_k_cache, extra_indices) -> None:
+    """Under AKLR_TRACE, the op's fallback as the op layer names it, and once per guard the guard with the
+    call's tensors."""
+    tracer = trace()
+    if tracer is None:
+        return
+    if tracer.is_op:
+        from aklr.plugins.sglang.layers.sparse_mla.contract import DSV4_SPARSE_DECODE
+
+        tracer.op(DSV4_SPARSE_DECODE, None, FallbackReason.OUT_OF_CONTRACT)
+    if guard in _GUARDS_TRACED:
+        return
+    _GUARDS_TRACED.add(guard)
+    tensors = {
+        "q": q,
+        "k_cache": k_cache,
+        "indices": indices,
+        "extra_k_cache": extra_k_cache,
+        "extra_indices": extra_indices,
+    }
+    _LOGGER.warning(
+        "[aklr route] dsv4_decode_route: dsv4_sparse_decode@1.0 not called: %s (%s)",
+        guard,
+        "; ".join(
+            f"{name} -" if t is None else f"{name} {tuple(t.shape)} {t.dtype} stride {t.stride()}"
+            for name, t in tensors.items()
+        ),
+    )
+
+
 def _sparse_decode_op(q, k_cache, indices, attn_sink, softmax_scale, extra_k_cache, extra_indices, inv_rope):
     """The call as one dsv4_sparse_decode@1.0 call, [n, heads, 512]; a FallbackReason where the op does not
-    take it (the op's dispatch then names Points it has no schema for)."""
+    take it (the op's dispatch then names Points it has no schema for; a guard missed here is traced as
+    out_of_contract with no Point)."""
     import torch
 
     from aklr.plugins.sglang.layers.sparse_mla.api import dsv4_sparse_decode
 
+    guard = _op_guard(q, k_cache, indices, extra_k_cache, extra_indices)
+    if guard is not None:
+        _trace_guard(guard, q, k_cache, indices, extra_k_cache, extra_indices)
+        return FallbackReason.OUT_OF_CONTRACT
     b, s, heads, d = q.shape
     n = b * s
-    if (
-        q.dtype != torch.bfloat16
-        or not q.is_contiguous()
-        or extra_k_cache.dim() != 4
-        or extra_k_cache.shape[2] != 1
-        or extra_k_cache.shape[-1] != 584
-        or k_cache.dtype != torch.uint8
-        or extra_k_cache.dtype != torch.uint8
-        or not indices.is_contiguous()
-        or not extra_indices.is_contiguous()
-    ):
-        return FallbackReason.OUT_OF_CONTRACT
     rope = {}
     if inv_rope is not None:
         rope = {"freqs": inv_rope[0], "positions": inv_rope[1].reshape(-1)[:n]}
     return dsv4_sparse_decode(
         q=q.view(n, heads, d),
-        kv_cache=k_cache,
+        kv_cache=k_cache.view(torch.uint8),
         indices=indices.view(n, -1),
-        extra_kv_cache=extra_k_cache,
+        extra_kv_cache=extra_k_cache.view(torch.uint8),
         extra_indices=extra_indices.view(n, -1),
         attn_sink=attn_sink,
         sm_scale=softmax_scale,
