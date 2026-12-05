@@ -6,6 +6,13 @@ full CUDA graphs."""
 
 from aklr.plugins.vllm.models.kimi_k3 import (
     attn_res,
+    dcp_topk_merge,
+    dsa_back,
+    dsa_mid,
+    dsa_pre,
+    dsa_prologue,
+    fp4_indexer_decode_prep,
+    indexer_decode_meta,
     kda_decode,
     kda_pre,
     kda_prefill,
@@ -14,4 +21,19 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     layer_post,
 )
 
-__all__ = ["attn_res", "kda_decode", "kda_pre", "kda_prefill", "latent_moe", "latent_moe_front", "layer_post"]
+__all__ = [
+    "attn_res",
+    "dcp_topk_merge",
+    "dsa_back",
+    "dsa_mid",
+    "dsa_pre",
+    "dsa_prologue",
+    "fp4_indexer_decode_prep",
+    "indexer_decode_meta",
+    "kda_decode",
+    "kda_pre",
+    "kda_prefill",
+    "latent_moe",
+    "latent_moe_front",
+    "layer_post",
+]

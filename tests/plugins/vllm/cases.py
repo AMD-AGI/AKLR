@@ -210,6 +210,207 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's DCP top-k merge shrunk, a one-rank group (the generic tests draw one rank's inputs; the CPU tests of
+    # the op run its eight ranks): 4 rows of 64 candidates over 4 pages of 64 tokens
+    PointSpec(
+        contract_id="kimi_k3_dcp_topk_merge@1.0",
+        axes={"n_rows": 4, "topk": 64, "n_pages": 4, "n_offsets": 5},
+        dtypes={
+            "scores": "float32",
+            "local_idx": "int32",
+            "block_table": "int32",
+            "slots": "int32",
+            "indptr": "int32",
+        },
+        attrs={"dcp_size": 1, "page_size": 64},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's DSA back shrunk, a one-rank group (as the merge above): 4 rows of 64 candidates over 4 pages of 64
+    # tokens in a cache of 1024 KV rows, a request a row
+    PointSpec(
+        contract_id="kimi_k3_dsa_back@1.0",
+        axes={"n_rows": 4, "topk": 64, "n_pages": 4, "n_records": 1024, "n_seqs": 4, "n_starts": 5},
+        dtypes={
+            "scores": "float32",
+            "local_idx": "int32",
+            "block_table": "int32",
+            "q": "bfloat16",
+            "kv_latent": "float8_e4m3fn",
+            "kv_scale": "float32",
+            "kv_rope": "bfloat16",
+            "w_uv_t": "bfloat16",
+            "gate": "bfloat16",
+            "seq_lens": "int32",
+            "query_start_loc": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"dcp_size": 1, "page_size": 64},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's DSA mid shrunk, a one-rank group (as the back above): 4 rows of two requests, a top-k of 64 keys
+    # over tables of 3 pages in an index cache of 8
+    PointSpec(
+        contract_id="kimi_k3_dsa_mid@1.0",
+        axes={
+            "n_rows": 4,
+            "n_seqs": 2,
+            "n_keys": 4,
+            "n_heads": 12,
+            "topk": 64,
+            "n_pages": 8,
+            "n_table_pages": 3,
+        },
+        dtypes={
+            "q_c": "bfloat16",
+            "q_b_weight": "bfloat16",
+            "w_uk": "bfloat16",
+            "wq_weight": "bfloat16",
+            "keys": "bfloat16",
+            "slots": "int64",
+            "weights": "bfloat16",
+            "cache": "uint8",
+            "block_table": "int32",
+            "row_ends": "int32",
+            "q_lat": "bfloat16",
+            "q_payload": "uint8",
+            "q_scales": "int32",
+            "indices": "int32",
+            "scores": "float32",
+        },
+        attrs={"dcp_size": 1},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3.1's indexer before a decode step's scores at its 32 heads and top 2048: three keys of four rows (a
+    # graph-padded row stores none), the index cache five pages of vLLM's merged cache
+    PointSpec(
+        contract_id="kimi_k3_fp4_indexer_decode_prep@1.0",
+        axes={"n_rows": 4, "n_keys": 3, "n_heads": 32, "topk": 2048, "n_pages": 5},
+        dtypes={
+            "q": "bfloat16",
+            "keys": "bfloat16",
+            "slots": "int64",
+            "weights": "bfloat16",
+            "cache": "uint8",
+            "indices": "int32",
+            "q_payload": "uint8",
+            "q_scales": "uint8",
+            "q_weights": "float32",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's whole indexer of a decode step shrunk: two sequences of two rows, each row all 128 keys of its
+    # sequence's two pages (its top-k: every key in order), the index cache eight pages of vLLM's merged cache
+    PointSpec(
+        contract_id="kimi_k3_fp4_indexer_decode@1.0",
+        axes={
+            "n_rows": 4,
+            "n_seqs": 2,
+            "n_keys": 4,
+            "n_heads": 16,
+            "topk": 128,
+            "n_pages": 8,
+            "n_table_pages": 2,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "keys": "bfloat16",
+            "slots": "int64",
+            "weights": "bfloat16",
+            "cache": "uint8",
+            "block_table": "int32",
+            "row_ends": "int32",
+            "indices": "int32",
+            "scores": "float32",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's DSA decode prologue at its row of the extended qkv_a projection: three KV slots of four rows (a
+    # graph-padded row stores no record), KV blocks of 96 tokens of vLLM's packed block row
+    PointSpec(
+        contract_id="kimi_k3_dsa_prologue@1.0",
+        axes={
+            "n_rows": 4,
+            "q_lora_rank": 1536,
+            "qkv_cols": 2272,
+            "n_kv_slots": 3,
+            "n_blocks": 2,
+            "block_size": 96,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "kv_norm_weight": "bfloat16",
+            "key_norm_weight": "bfloat16",
+            "key_norm_bias": "bfloat16",
+            "kv_cache": "uint8",
+            "kv_slots": "int64",
+            "q_c": "bfloat16",
+            "kv_c": "bfloat16",
+            "index_key": "bfloat16",
+            "index_weights": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's DSA layer head shrunk: a layer reading two of three bank rows, the extended qkv_a projection of
+    # 8 index heads, three KV slots of four rows (a graph-padded row stores no record), KV blocks of 96 tokens of
+    # vLLM's packed block row
+    PointSpec(
+        contract_id="kimi_k3_dsa_pre@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "n_bank_rows": 3,
+            "q_lora_rank": 512,
+            "qkv_rows": 1224,
+            "gate_dim": 128,
+            "n_kv_slots": 3,
+            "n_kv_blocks": 2,
+            "kv_block_size": 96,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "delta": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "qkv_weight": "bfloat16",
+            "gate_weight": "bfloat16",
+            "q_norm_weight": "bfloat16",
+            "kv_norm_weight": "bfloat16",
+            "key_norm_weight": "bfloat16",
+            "key_norm_bias": "bfloat16",
+            "kv_cache": "uint8",
+            "kv_slots": "int64",
+            "q_c": "bfloat16",
+            "kv_c": "bfloat16",
+            "index_key": "bfloat16",
+            "index_weights": "bfloat16",
+            "gate": "bfloat16",
+        },
+        attrs={"n_blocks": 2, "write_bank": False},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1's indexer metadata of a decode step shrunk: three live requests of five tokens, a padding row and
+    # two padding tokens, and lengths an earlier step left staged past them
+    PointSpec(
+        contract_id="kimi_k3_indexer_decode_meta@1.0",
+        axes={"n_live": 3, "table_width": 20, "n_reqs": 4, "n_tokens": 17, "n_staged": 23},
+        dtypes={
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "expanded_block_table": "int32",
+            "staged_seq_lens": "int32",
+            "staged_global_seq_lens": "int32",
+            "staged_decode_lens": "int32",
+            "staged_per_req_decode_lens": "int32",
+        },
+        attrs={"window": 5},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's MoE layer from o_proj on shrunk, a one-rank group: three bank rows, the best 16 of 32 experts in
     # vLLM's layout for aiter's a4w4
     PointSpec(
