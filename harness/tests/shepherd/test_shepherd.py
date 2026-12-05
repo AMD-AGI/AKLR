@@ -840,6 +840,45 @@ def test_a_request_that_held_nodes_for_its_hours_gets_no_other(shepherd):
     assert len(spur.nodes) == 1 and record["batches"][0]["ended"] == "the request's node time is used up"
 
 
+def test_a_login_node_not_reached_for_some_looks_does_not_end_the_job_that_waits(shepherd, monkeypatch):
+    import sys
+
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    spur, unreached = shepherd.spur, sys.modules["spur"].Unreached
+    state, down = spur.state, []
+
+    def flaky(name):
+        if down:
+            raise unreached("`state` ended with 255 at spur's gate: ssh: Could not resolve hostname")
+        return state(name)
+
+    monkeypatch.setattr(spur, "state", flaky)
+    take, asked = spur.node, []
+
+    def node(*payload):
+        asked.append(payload)
+        if len(asked) == 1:
+            raise unreached("`node` ended with 255 at spur's gate")
+        return take(*payload)
+
+    # Not reached as the job asks for the node: it asks again at its next look.
+    monkeypatch.setattr(spur, "node", node)
+    spur.script += [lambda: None]
+    spur.script += [lambda: setattr(spur, "node_phase", "Running"), lambda: down.append(1)]
+    # Ten minutes without the login node: the batch runs on, and the job looks again.
+    spur.script += [lambda: None] * 10 + [down.clear, lambda: shepherd.returns(["loop"])]
+    (ended,) = shepherd.run("node", "--issue", "5")["batches"]
+    assert ended["ended"] == "the worker ended" and shepherd.record()["status"] == "queued"
+    assert len(spur.nodes) == 1 and len(asked) > 1
+    # A login node gone for longer is someone's to look at: the job fails, and its run starts the doctor.
+    shepherd.label("optimize more")
+    shepherd.asks(OTHER)
+    down.append(1)
+    shepherd.run("node", "--issue", "5", code=2)
+    assert not shepherd.record()["batches"][1].get("ended_at")
+
+
 def test_a_node_lost_to_a_fault_is_the_doctors_and_its_batches_go_on_when_the_doctor_says(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)

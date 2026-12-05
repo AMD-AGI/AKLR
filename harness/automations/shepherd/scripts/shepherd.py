@@ -71,7 +71,7 @@ ROOT = HERE.parent  # harness/automations/shepherd
 WORKER = HERE / "campaign-runner"
 sys.path[:0] = [str(HERE), str(WORKER)]  # -I imports no sibling module otherwise
 import campaign_io  # noqa: E402
-from spur import Spur  # noqa: E402
+from spur import Spur, Unreached  # noqa: E402
 
 # The workflow whose agent asks for batches: its `allowed-files` are the paths a campaign may change.
 WORKFLOW = ROOT / "workflows/optimize-and-deliver-kernels.md"
@@ -110,6 +110,8 @@ OVER = ("Failed", "Stopped", "Succeeded")
 EXPECTED = ("TIMEOUT", "COMPLETED", "no node")
 # A request's live batches nobody looked at for this long have lost the job that waits for them.
 UNWATCHED = timedelta(minutes=90)
+# How long the node's job goes on looking while ssh does not reach the login node, before it fails.
+UNREACHED = timedelta(minutes=15)
 # A job of the node's that looked this short a while ago is taken to still look.
 LOOKING = timedelta(minutes=5)
 # What the container runs: the batch's worker from this repository at the workflow's commit.
@@ -502,18 +504,30 @@ class Shepherd:
                 ],
             }
 
+        unreached = None
         while True:
             # A look holds the records for its few calls to spur, never for the wait between two.
             with self.locked():
                 record = self.load(issue)
                 if record is None:
                     return result("no request")
-                over = self.look(record, spur)
-                record["watched_at"] = stamp()
-                self.refresh(record)
-                # An agent that has the request answers the `rev` it was handed: what ended meanwhile stays to do.
-                self.save(record, bump=bool(over) and not self.flying(record))
-                self.publish()
+                try:
+                    over = self.look(record, spur)
+                except Unreached as error:
+                    # The batches run on without the login node: nothing of this look is kept, and the next
+                    # one finds them. One gone for long fails the job, whose run starts the doctor.
+                    unreached = unreached or now()
+                    if now() > unreached + UNREACHED:
+                        raise
+                    print(f"the login node was not reached: {error}", file=sys.stderr)
+                    over = None
+                else:
+                    unreached = None
+                    record["watched_at"] = stamp()
+                    self.refresh(record)
+                    # An agent that has the request answers the `rev` it was handed: what ended meanwhile stays to do.
+                    self.save(record, bump=bool(over) and not self.flying(record))
+                    self.publish()
             if over:
                 return result(over)
             if now() > until:
@@ -637,6 +651,9 @@ class Shepherd:
                 else:
                     try:
                         taken = spur.node(key, self.node_payload())
+                    except Unreached:
+                        # Nothing was asked of spur: the next look asks.
+                        raise
                     except (ValueError, RuntimeError, OSError) as error:
                         node["lost"] = clipped(f"spur did not take its node: {error}", 300)
                         self.ask_doctor(

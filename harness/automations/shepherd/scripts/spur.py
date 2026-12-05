@@ -21,6 +21,10 @@ NAME, WORD = re.compile(r"shp-[0-9a-z-]{1,80}"), re.compile(r"[0-9a-z-]+")
 GATE = ("python3", ".shepherd/spur_gate.py")
 
 
+class Unreached(RuntimeError):
+    """ssh did not reach the login node: nothing was asked of the gate, and what runs on the cluster runs on."""
+
+
 class Spur:
     def __init__(self, host=None, key=None, known_hosts=None):
         # From the job's environment, never from a file of the runner's: nothing an agent's sandbox mounts holds them.
@@ -76,8 +80,10 @@ class Spur:
             if done.returncode == 2:
                 raise ValueError(f"spur's gate refused `{asked}`: {reason}")
             # 255 is ssh's own: the login node was not reached, and the command may be asked again.
-            if done.returncode != 255 or retry == 3:
+            if done.returncode != 255:
                 raise RuntimeError(f"`{asked}` ended with {done.returncode} at spur's gate: {reason}")
+            if retry == 3:
+                raise Unreached(f"`{asked}` ended with 255 at spur's gate: {reason}")
             time.sleep(2**retry)
 
     def state(self, name):

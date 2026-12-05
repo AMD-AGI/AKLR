@@ -50,6 +50,7 @@ judges batch N so runs beside batch N+1. What the node's job decides without an 
 | the request held nodes for `limits.node_hours` | ends its batches, `needs-owner` |
 | nothing queued, and the request idle, done or stopped | gives the node up; a closed or stopped request's folder on the cluster too |
 | the request is closed or stopped, a node or folder of it is left, and no job of the node's looks at it | a foreman's or a playbook's run starts the node's job as it ends (`leftovers`, `after`), which gives them up |
+| ssh does not reach the login node | looks again at its next poll, for up to 15 minutes; then the job fails and its run starts the doctor |
 | nothing looked at the queued batches for 90 minutes (a gate sees this) | `needs-doctor`: the job that waits was lost |
 
 Both gates write their run's inbox on the runner, and a step of the agent's job (`shepherd.py handover`)
