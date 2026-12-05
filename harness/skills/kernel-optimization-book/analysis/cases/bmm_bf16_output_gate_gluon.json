@@ -1,0 +1,18 @@
+{
+  "contracts": [
+    "kimi_k3_mla_vc_output_gate",
+    "mla_v_absorb"
+  ],
+  "kernels": [
+    "kimi_k3_mla_vc_output_gate_n_heads12_v_head_dim128",
+    "mla_v_absorb_n_heads12_v_head_dim128"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_mla_vc_output_gate_n_heads12_v_head_dim128/9ed7c10c5b16a293.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/sglang/models/forward_mla_rocm/impls/flydsl/mla_v_absorb_n_heads12_v_head_dim128/26c7f9fc7b58a974.json"
+    }
+  }
+}

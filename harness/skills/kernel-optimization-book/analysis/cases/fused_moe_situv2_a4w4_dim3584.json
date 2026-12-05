@@ -1,0 +1,22 @@
+{
+  "contracts": [
+    "situv2_a4w4_moe"
+  ],
+  "kernels": [
+    "situv2_a4w4_moe_a16w4_shuffled_model_dim3584_n_experts896_topk16_inter_dim384"
+  ],
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/aiter/provider/situv2_a4w4_moe/impls/flydsl/situv2_a4w4_moe_a16w4_shuffled_model_dim3584_n_experts896_topk16_inter_dim384/0f73a85f752ab583.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/aiter/provider/situv2_a4w4_moe/impls/flydsl/situv2_a4w4_moe_a16w4_shuffled_model_dim3584_n_experts896_topk16_inter_dim384/330f63632e21fc83.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/aiter/provider/situv2_a4w4_moe/impls/flydsl/situv2_a4w4_moe_a16w4_shuffled_model_dim3584_n_experts896_topk16_inter_dim384/82bc1d2e4bc611d7.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/aiter/provider/situv2_a4w4_moe/impls/flydsl/situv2_a4w4_moe_a16w4_shuffled_model_dim3584_n_experts896_topk16_inter_dim384/f8de5671c6c7caf5.json"
+    }
+  }
+}

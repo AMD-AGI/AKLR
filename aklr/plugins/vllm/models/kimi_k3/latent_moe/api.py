@@ -13,9 +13,10 @@ where it shares bytes with another operand.
 
 The kernel keeps its group's state in its own sources (their ``runtime.py``): the route sets it up through the
 module of the kernel the dispatcher serves the call with, before that kernel's first call, and watches its FAILED
-word after every step (``failstop``). A rank whose in-kernel wait gives up (after ``runtime.WAIT_SECONDS``, 10 s)
-fails the whole group, and the step's check stops vLLM before that step's output leaves it; a TP rank that reaches
-the layer more than 10 s after the others (a long host stall) is such a failure. ``AKLR_DISABLE=
+word after every step (``failstop``). A rank whose in-kernel wait gives up fails the whole group, and the step's
+check stops vLLM before that step's output leaves it. The wait lasts as long as vLLM lets a step run
+(``_step_seconds``): a TP rank that reaches the layer late, its host or its GPU stalled, delays the step as it
+delays vLLM's own tail, and stops the server only where vLLM's executor would. ``AKLR_DISABLE=
 kimi_k3_latent_moe_tail@1.0`` hands every call to vLLM's tail."""
 
 from __future__ import annotations
@@ -128,10 +129,21 @@ def _out_of_contract(runner, fused_output, shared_output, trunc_size) -> list[st
     return [name for name, bad in checks if bad]
 
 
+def _step_seconds() -> int:
+    """How long vLLM lets a step run: its executor's timeout on a worker's execute_model."""
+    from vllm import envs
+
+    return int(envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS)
+
+
 def _group(device: torch.device, package: str):
     """The group state on ``device`` of the kernel in ``package``, set up through that kernel's runtime over vLLM's TP
     group by the first call that gets here (every rank's, outside a capture), its fail-stop watched after every step;
-    None where the ranks agreed it cannot be."""
+    None where the ranks agreed it cannot be.
+
+    The kernel's waits give up no sooner than vLLM gives up on the step. The runtime's own 10 s stopped a server
+    over one step of 10 rows that took 79 s (the daily run 47055950171, concurrency 2: every later request failed);
+    a 5-row step of the same server, then on vLLM's tail, had taken 176 s and the server had gone on."""
     key = (device, package)
     if key not in _GROUPS:
         from vllm.distributed import get_tp_group
@@ -140,6 +152,7 @@ def _group(device: torch.device, package: str):
         tp = get_tp_group()
         group = runtime.setup(tp.cpu_group, tp.rank_in_group, tp.world_size, device)
         if group is not None:
+            group.wait_seconds = max(group.wait_seconds, _step_seconds())
             failstop.watch(group)
         _GROUPS[key] = group
     return _GROUPS[key]

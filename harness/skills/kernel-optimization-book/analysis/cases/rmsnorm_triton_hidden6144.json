@@ -1,0 +1,21 @@
+{
+  "contracts": [
+    "rmsnorm",
+    "rmsnorm_with_add"
+  ],
+  "kernels": [
+    "rmsnorm_hidden_size6144",
+    "rmsnorm_with_add_hidden_size6144"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_with_add_hidden_size6144/0046204096bd8978.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/aiter/provider/rms_norm/impls/hip/rmsnorm_with_add_hidden_size6144/bb5f3a4cc2f335b7.json"
+    }
+  }
+}

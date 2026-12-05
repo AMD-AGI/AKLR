@@ -1,0 +1,24 @@
+{
+  "contracts": [
+    "flash_mla_with_kvcache",
+    "mla_decode_fwd"
+  ],
+  "kernels": [
+    "flash_mla_with_kvcache_fp8_e4m3_*_query_length1_n_heads96_page_size1",
+    "mla_decode_fwd_n_heads96"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/10a36b3ddccd7285.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/b08408f7911f7a58.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/5acfffd9e01abf4a.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/fec0a2b561fcab55.json"
+    }
+  }
+}

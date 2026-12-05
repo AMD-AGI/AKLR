@@ -192,13 +192,9 @@ runs every listed Point on streams limited to 16 and to 64 CUs, and beside a sec
 stream. Each output must equal the output of the call alone: the same bytes under `bitwise`, within a few ulps
 under `bounded`. A call not finished after 60 s counts as hung.
 
-This gate holds for a contract without mutable inputs. The driver gives every call the same input tensors and
-compares the outputs only. With a mutable input (`kda_conv`'s `conv_state`, a KV cache) each stressed call starts
-from the state the calls before it left, the second call on the other stream writes that same state, and the state
-a call leaves is never compared. There a correct kernel can differ from its call alone, or race with its twin, and
-`stress: PASS` says nothing about the state. Until the driver gives each call its own copy of the mutable inputs
-and compares them too, run the conditions yourself on such a contract, with the mutable inputs cloned for every
-call, and compare them as well as the outputs.
+With a mutable input (`kda_conv`'s `conv_state`, a KV cache), the driver puts it back to what the call alone
+started from before every stressed call, gives the second call on the other stream its own copy, and compares the
+state each call leaves as it compares the outputs.
 
 - In a forge_task workspace: `HIP_VISIBLE_DEVICES=0 python $RUN/workspace/driver.py --stress` must end with
   `stress: PASS` (`harness/scripts/forge_task/README.md`, step 5 and § When something goes wrong).

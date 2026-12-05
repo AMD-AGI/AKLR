@@ -12,9 +12,6 @@ from aklr.core.platform.env import RuntimeEnv
 from aklr.core.runtime.dispatch import register_sglang_plugin
 from aklr.plugins.sglang import hook, monokernels
 
-# declares its steps around SGLang's speculative decoding
-from aklr.plugins.sglang.speculative import dspark_step_logits, dspark_verify_logits  # noqa: F401
-
 __all__ = ["register"]
 
 
@@ -48,5 +45,11 @@ def _register() -> None:
         for package in op_packages():
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
+        # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
+        from aklr.plugins.sglang.speculative import (  # noqa: F401
+            dspark_step_logits,
+            dspark_verify_logits,
+            dsv41_glue,
+        )
     if layer_routes or capture_only:
         hook.install()
