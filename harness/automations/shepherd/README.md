@@ -162,7 +162,9 @@ that host, and the user is one made for the shepherd where the cluster has one. 
 model access is the folder's two files, mounted read-only in its container; no batch is created while
 `job.model_secret` is empty or the cluster has no such folder. The home directory has to be the same on the
 login nodes and the GPU nodes: a job's folder and its log are there. A change to `spur_gate.py` is copied to
-the cluster again by a person: no workflow writes it.
+the cluster again by a person: no workflow writes it. A node that takes jobs and never starts them is named in
+`~/.shepherd/exclude` there (`node-180,node-[7-9]`, as `spur submit -x` takes it): no job is given it, and no
+host name enters this repository.
 
 `mode: observe` in `RESOURCES.md` plans and reports without creating anything.
 

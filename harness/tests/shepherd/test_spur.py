@@ -196,6 +196,21 @@ def test_a_jobs_phase_is_its_queues_or_its_historys(cluster, state, reason, phas
     assert cluster.spur.state("shp-5-b1-900-1") == phase
 
 
+def test_nodes_the_clusters_user_names_are_left_out_of_every_job(cluster):
+    cluster.spur.create(job())
+    assert "-x" not in next(iter(cluster.jobs().values()))["arguments"]
+    # A node that takes jobs and never starts them: whoever keeps the gate names it there, not the repository.
+    (cluster.home / ".shepherd/exclude").write_text("node-180,node-[7-9]\n")
+    cluster.spur.create(job("shp-5-b2-901-1"))
+    arguments = cluster.jobs()["101"]["arguments"]
+    assert arguments[arguments.index("-x") + 1] == "node-180,node-[7-9]"
+    # What spur would read as anything but nodes submits no job.
+    (cluster.home / ".shepherd/exclude").write_text("node-180 --wrap evil\n")
+    with pytest.raises(ValueError, match="exclude"):
+        cluster.spur.create(job("shp-5-b3-902-1"))
+    assert len(cluster.jobs()) == 2
+
+
 @pytest.mark.parametrize(
     ("change", "why"),
     [

@@ -16,7 +16,8 @@ this program by its path, `python3 .shepherd/spur_gate.py <command>`, and the co
 A job is a folder, `~/.shepherd/batches/<name>/`: `job.sh` (what spur runs on the node: the image, with the
 node's GPUs, the folder's `env` and `entry.sh`, and the model's secret mounted read-only), `job.id` and
 `job.log`. The model's secret is a folder a person keeps, `~/.shepherd/secrets/<model_secret>/`, with the files
-`ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`: no file of a job holds a key. Whatever is not one of the four
+`ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`: no file of a job holds a key. `~/.shepherd/exclude`, when a person
+keeps one, is the nodes no job is given (`spur submit -x`): one that takes jobs and never starts them. Whatever is not one of the four
 commands, well formed, ends with 2 and does nothing.
 """
 
@@ -37,6 +38,7 @@ ASKED = ["python3", ".shepherd/spur_gate.py"]
 NAME = re.compile(r"shp-[0-9a-z-]{1,80}")
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,80}")
 IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}")
+NODES = re.compile(r"[A-Za-z0-9][A-Za-z0-9,\[\]-]{0,400}")
 VARIABLE = re.compile(r"[A-Z][A-Z0-9_]*")
 # spur's states of a job that waits or runs; any other is over.
 PHASES = {"PENDING": "Pending", "CONFIGURING": "Running", "RUNNING": "Running", "COMPLETING": "Running"}
@@ -120,6 +122,13 @@ def create(folder, payload):
             f"the cluster has no secret {model_secret} with ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL"
         )
 
+    try:
+        excluded = (ROOT / "exclude").read_text().strip()
+    except OSError:
+        excluded = ""
+    if excluded and not NODES.fullmatch(excluded):
+        raise Refused("the cluster's exclude file is not a list of nodes")
+
     folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         folder.mkdir(mode=0o700)
@@ -139,7 +148,7 @@ def create(folder, payload):
         submitted = run(
             "spur", "submit", "--parsable", "-A", account, "-q", qos, "-p", partition, "-N", "1",
             "-c", str(cpus), "--mem", memory, f"--gpus-per-node={gpus}", "-t", f"{minutes // 60}:{minutes % 60:02d}:00",
-            "--deadline", last_start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "--deadline", last_start.strftime("%Y-%m-%dT%H:%M:%SZ"), *(("-x", excluded) if excluded else ()),
             "-J", folder.name, "--export=NONE", "--chdir", str(folder), "--output", str(folder / "job.log"),
             "--wrap", wrap,
         )  # fmt: skip
