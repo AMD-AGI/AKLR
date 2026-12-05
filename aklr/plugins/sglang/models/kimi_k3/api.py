@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import weakref
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
@@ -31,12 +32,41 @@ def _once(reason: str) -> None:
 
 
 __all__ = [
+    "hand_mla_front",
     "kimi_k3_latent_moe",
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
     "kimi_k3_mla_verify_q",
     "latent_moe_falls_back",
+    "mla_front_verify_reason",
 ]
+
+# what the Kimi-K3 monokernel's MLA front (kimik3_mla_front) computed for an MLA attention's next absorbed core, by
+# the attention module: the query as the fp8 verify kernel reads it, and the output gate's projection
+_HANDED_QUERY: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+_HANDED_GATE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def hand_mla_front(attn, q_packed, gate) -> None:
+    """kimik3_mla_front's outputs for ``attn``'s next forward_absorb_rocm_core: its DCP target verify reads
+    ``q_packed`` (float8_e4m3fn, at the kernel's head count) as it is, and the o_proj wrapper gates by ``gate``
+    (``_compute_output_gate`` below): neither packs nor projects its own. The attention's gate input is set as its
+    forward sets it, with no gate stream: the gate is there already."""
+    _HANDED_QUERY[attn] = q_packed
+    _HANDED_GATE[attn] = gate
+    attn._gate_hidden_states = gate
+    attn._gate_pending_stream = None
+
+
+def mla_front_verify_reason(attn, forward_batch) -> str | None:
+    """Why ``attn``'s absorbed core would not read a query hand_mla_front left in this step: an sglang whose
+    backend the packed query is not run on, or a step forward_absorb_rocm_core's DCP target verify does not take
+    (``_dcp_verify_core_taken``); else None."""
+    if not _packed_query_route_installed():
+        return f"the packed verify query runs on sglang {', '.join(_PACKED_QUERY_VERSIONS)}"
+    if not _dcp_verify_core_taken(attn, forward_batch, None, None, None):
+        return "not a DCP target verify the route takes"
+    return None
 
 
 @api(KIMI_K3_LATENT_MOE)
@@ -208,7 +238,15 @@ def _forward_absorb_rocm_core(
     """The absorbed MLA core of a Kimi-K3 layer. On a plain attention backend (its last branch):
     sglang's attention, then the value absorption and the output gate as one op in place of
     rocm_absorb_v_bmm and the o_proj wrapper's gate, then o_proj. A DCP target verify on the aiter
-    backend (its second branch): the query packed for the fp8 kernel by one op, the rest sglang's."""
+    backend (its second branch): the query packed for the fp8 kernel by one op, the rest sglang's; or
+    the query the layer's MLA front handed over (hand_mla_front) as it is."""
+    handed = _HANDED_QUERY.pop(self, None)
+    if handed is not None:
+        if not _dcp_verify_core_taken(self, forward_batch, topk_indices, llama_4_scaling, q_nope_unabsorbed):
+            raise RuntimeError(
+                "Kimi-K3 MLA front: its query reached a core other than the DCP target verify's"
+            )
+        return _dcp_verify_core(self, q_pe, k_pe, q_nope_out, k_nope, forward_batch, q_packed=handed)
     if _dcp_verify_core_taken(self, forward_batch, topk_indices, llama_4_scaling, q_nope_unabsorbed):
         return _dcp_verify_core(self, q_pe, k_pe, q_nope_out, k_nope, forward_batch)
     if _absorb_core_falls_back(self, forward_batch, llama_4_scaling, q_nope_unabsorbed):
@@ -289,25 +327,31 @@ def _packed_query_route_installed() -> bool:
     return sglang_version_matches(sglang_version(), _PACKED_QUERY_VERSIONS)
 
 
-def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
+def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch, q_packed=None):
     """forward_absorb_rocm_core's aiter DCP branch for a target verify: the query as the fp8
     kernel reads it (float8_e4m3fn, at the kernel's head count) from one op, where sglang
     concatenates it in bf16 and the backend casts and pads it, and which
     _forward_verify_asm_cprr below hands to the kernel as it is; no verify window, which the
     asm cp round-robin kernel does not read; then sglang's steps as it runs them, the partials
-    going to the all-to-all's pack as the backend returns them (it takes any strides)."""
+    going to the all-to-all's pack as the backend returns them (it takes any strides).
+    ``q_packed``: that query already, which the layer's MLA front computed (q_nope_out and q_pe are
+    then not read)."""
     import torch
-    from sglang.srt.layers.dcp import cp_lse_ag_out_rs_mla, dcp_a2a_lse_reduce
-    from sglang.srt.mem_cache.memory_pool import KVWriteLoc
-    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
-    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla, forward_mla_rocm
     from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha import (
         resolve_attn_backend,
     )
-    from sglang.srt.runtime_context import get_parallel
 
-    tokens, heads = q_nope_out.shape[0], q_nope_out.shape[1]
+    heads = attn.num_local_heads * attn.dcp_size
     kernel_heads = resolve_attn_backend(forward_batch).forward_metadata.cprr_kernel_heads or heads
+    if q_packed is not None:
+        width = attn.kv_lora_rank + attn.qk_rope_head_dim
+        if tuple(q_packed.shape[1:]) != (kernel_heads, width) or q_packed.dtype != torch.float8_e4m3fn:
+            raise RuntimeError(
+                f"Kimi-K3 MLA front: its query {tuple(q_packed.shape)} {q_packed.dtype}, the verify kernel reads "
+                f"[tokens, {kernel_heads}, {width}] float8_e4m3fn"
+            )
+        return _dcp_verify_tail(attn, q_packed, k_pe, k_nope, forward_batch)
+    tokens = q_nope_out.shape[0]
 
     def decline(reason: str) -> None:
         _once(
@@ -327,6 +371,18 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
     if isinstance(q, FallbackReason):
         decline(q.value)
         return q
+    return _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch)
+
+
+def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
+    """The DCP target verify from its packed query on, sglang's steps: the KV write, the kernel, the heads'
+    exchange and merge, the value absorption, o_proj."""
+    from sglang.srt.layers.dcp import cp_lse_ag_out_rs_mla, dcp_a2a_lse_reduce
+    from sglang.srt.mem_cache.memory_pool import KVWriteLoc
+    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
+    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla, forward_mla_rocm
+    from sglang.srt.runtime_context import get_parallel
+
     get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe)
     attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
     attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
@@ -530,3 +586,15 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
         or attn._gate_hidden_states is None
         or attn.o_proj.weight.dtype != torch.bfloat16
     )
+
+
+@sglang_route(
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate", versions=("0.5.22", "0.5.23")
+)
+def _compute_output_gate(self, hidden_states):
+    """The output gate's projection: the one the layer's MLA front computed (hand_mla_front), else sglang's g_proj on
+    ``hidden_states``."""
+    gate = _HANDED_GATE.pop(self, None)
+    if gate is None or gate is not hidden_states:
+        return FallbackReason.OUT_OF_CONTRACT
+    return gate
