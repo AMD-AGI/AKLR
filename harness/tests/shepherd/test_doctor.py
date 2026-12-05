@@ -37,7 +37,7 @@ def test_the_doctor_is_started_by_a_dispatch_for_a_stop_or_for_a_shepherd_run_th
     # YAML reads the key `on` as True. A status label starts nothing: a question to the owner is no stop to diagnose.
     on = front[True]
     assert set(on) == {"workflow_dispatch", "bots", "stale-check"}
-    # The foreman's agent names the request a script stopped; the last job of a run that failed names the run.
+    # Whoever starts it for a request a script stopped names the request; the last job of a run that failed names the run.
     inputs = on["workflow_dispatch"]["inputs"]
     assert list(inputs) == ["issue", "run"]
     assert not any(field.get("required") for field in inputs.values())

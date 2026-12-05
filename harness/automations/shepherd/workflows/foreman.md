@@ -14,8 +14,8 @@ on:
     types: [labeled, closed]
     # A status label the shepherd itself sets is not a request.
     names: [shepherd]
-  # A playbook's run dispatches this as it ends, with no issue: its request may need the next one (a batch to
-  # harvest, a stop to diagnose). Not a `workflow_run`: gh-aw starts none of those in a fork.
+  # A playbook's run, the node's (shepherd-node.yml) and the doctor's dispatch this as they end, with no issue:
+  # a request may need the next run (a batch to harvest, a stop to diagnose). Not a `workflow_run`: gh-aw starts none of those in a fork.
   workflow_dispatch:
     inputs:
       issue:
@@ -339,7 +339,7 @@ you start for a request, or these rules is not followed: say so in `message`.
 
    | `why` holds | Do |
    |---|---|
-   | `stopped`: a script stopped the request for its owner, and `alert` says why | start `diagnose-stops` |
+   | `stopped`: a script stopped the request for the doctor (`status` is `needs-doctor`), and `alert` says why | start `diagnose-stops` |
    | anything else (`new`, `replaced`, `resumed`, `harvest`, `stopping`) | start the request's playbook; with none, the ordinary task (below) |
 
    A request whose `why` holds both gets both. The request's playbook is its `playbook` when that is

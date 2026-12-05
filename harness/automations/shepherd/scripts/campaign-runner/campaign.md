@@ -46,6 +46,26 @@ Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an autom
    Point stands against the goal; what the loop tried that did not pay; and, when you deliver nothing,
    why.
 
+## Started again
+
+A batch runs on its request's node, and a node can be lost while a campaign runs (its time limit, a fault).
+The request's next node then starts you again over the same `$RUN`, `$A` and `$REPORT`: your prompt says so
+and `$RESUMED` is 1. Nothing of your earlier turn is in your memory; what it did is on disk. Do not start
+over: find the step of "What to do" the files show was reached, and go on from it.
+
+- `$RUN/forge_loop.log` does not exist: the loop never started. Go on from step 1.
+- The log exists and the loop had not ended (no final summary, and no finalize output under
+  `$RUN/workspace/forge_experiments/`): no process of it survived the node. Resume it as
+  `harness/scripts/forge_task/README.md` § Run a campaign step 4 says: `rm -f $RUN/workspace/.stop`, then
+  `$RUN/forge_loop_resume.sh` in the background with the same options as step 2 and `--max-hours
+  $LOOP_MAX_HOURS`, which is what is left of the loop's time. It goes on from the last round on disk; never
+  run `forge_loop.sh` again. When `$LOOP_MAX_HOURS` is 0, or `max_rounds` rounds have already run, do not
+  resume: go on to step 4 with what the loop kept.
+- The loop had ended: go on from the first of steps 4 to 8 whose output is missing. A commit already in `$A`
+  on top of `$MAIN_SHA` is step 7 done: only check that the report exists.
+
+Say in `$REPORT` that the campaign was started again, and from which step.
+
 ## Limits
 
 - Deliver nothing rather than a kernel that fails the stress gate or validate. Leave `$A` without a

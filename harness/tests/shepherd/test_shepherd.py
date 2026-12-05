@@ -36,11 +36,14 @@ def pod_log(files, code=0):
 
 
 class FakeSpur:
-    """spur as the batch's job sees it: `script` is what happens to the job between two looks."""
+    """spur's gate as the node's job sees it: `script` is what happens on the cluster between two looks.
+
+    `node_phase` is the request's node: None (it never had one), `Pending`, `Running`, or how spur ended it.
+    """
 
     def __init__(self):
         self.jobs, self.logs, self.script, self.deleted, self.refuses = {}, {}, [], [], None
-        self.had = set()
+        self.had, self.nodes, self.node_phase, self.released, self.dropped = set(), [], None, [], []
 
     def create(self, payload):
         if self.refuses:
@@ -48,16 +51,27 @@ class FakeSpur:
         name = payload["name"]
         # The gate refuses a name it has.
         if name in self.had:
-            raise ValueError(f"the job {name} exists")
+            raise ValueError(f"the batch {name} exists")
         self.had.add(name)
-        self.jobs[name] = {
-            "phase": "Pending",
-            "message": "no free node",
-            "payload": payload,
-        }
+        self.jobs[name] = {"payload": payload}
 
     def state(self, name):
-        return self.jobs.get(name)
+        job = self.jobs.get(name)
+        if job is None:
+            return None
+        if job.get("phase"):
+            # How its container ended.
+            return {"phase": job["phase"], "message": job.get("message", "")}
+        if self.node_phase is None:
+            return {"phase": "Lost", "message": "no node"}
+        if self.node_phase == "Pending":
+            return {"phase": "Pending", "message": "no free node"}
+        if self.node_phase != "Running":
+            return {"phase": "Lost", "message": self.node_phase}
+        first = next(other for other, kept in self.jobs.items() if not kept.get("phase"))
+        if first == name:
+            return {"phase": "Running", "message": "", "host": f"node-{len(self.nodes)}"}
+        return {"phase": "Pending", "message": f"waits for {first}"}
 
     def log(self, name, state, lines):
         return self.logs.get(name, [])[-lines:]
@@ -65,6 +79,22 @@ class FakeSpur:
     def delete(self, name):
         if self.jobs.pop(name, None) is not None:
             self.deleted.append(name)
+
+    def node(self, request, payload):
+        if self.node_phase in ("Pending", "Running"):
+            return {"job": str(100 + len(self.nodes)), "new": False}
+        self.nodes.append({"request": request, **payload})
+        self.node_phase = "Pending"
+        return {"job": str(100 + len(self.nodes)), "new": True}
+
+    def release(self, request):
+        self.released.append(request)
+        if self.node_phase in ("Pending", "Running"):
+            self.node_phase = "CANCELLED"
+
+    def drop(self, request):
+        self.dropped.append(request)
+        self.node_phase = None
 
 
 @pytest.fixture
@@ -196,15 +226,15 @@ def shepherd(tmp_path, monkeypatch, capsys):
             files = {"batch.json": {"stage": stage}}
             for card, reached in enumerate(stages):
                 files[f"{batch}-c{card}/result.json"] = {"stage": reached, "changed_files": list(changed)}
-            spur.jobs[self.job(batch)].update(phase="Running", message="")
+            spur.node_phase = "Running"
             spur.logs[self.job(batch)] = pod_log(files)
 
         def batch(self, stages=None, **returned):
-            """The run's batch job, to its end. With `stages`, the container returns them after two looks."""
+            """A run of the node's job, to its end. With `stages`, the container returns them after two looks."""
             if stages is not None:
-                spur.script += [lambda: spur.jobs[self.job()].update(phase="Running", message="")]
+                spur.script += [lambda: setattr(spur, "node_phase", "Running")]
                 spur.script += [lambda: self.returns(stages, **returned)]
-            return self.run("batch", "--issue", "5")
+            return self.run("node", "--issue", "5")
 
         def later(self, **delta):
             clock[0] += timedelta(**delta)
@@ -273,8 +303,9 @@ def test_a_members_dispatch_takes_the_issue_as_if_labeled_now_and_nobodys_event_
         shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")["due"]
         is True
     )
+    # So is a pull request that closed: its request's agent plans by it.
+    assert shepherd.run("enter", "--event-name", "pull_request", "--actor", "mallory")["due"] is True
     # The foreman has no other entry: no workflow starts it by ending.
-    shepherd.run("enter", "--event-name", "pull_request", "--actor", "alice", code=2)
     shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]", code=2)
     # A pull request is not a request.
     shepherd.issues["6"] = {"number": 6, "body": "x", "user": {"login": "bob"}, "pull_request": {}}
@@ -287,8 +318,9 @@ def test_a_new_request_is_due_and_its_inbox_carries_the_text_and_the_limits(shep
     (request,) = inbox["requests"]
     assert (inbox["main_sha"], request["why"], request["text"]) == (MAIN, ["new"], "optimize kimi-k3's GEMMs")
     # The commit the workflow runs at: where a batch's container fetches its worker, which need not be main's.
-    assert inbox["commit"] == "c" * 40 and inbox["running_batches"] == 0
+    assert inbox["commit"] == "c" * 40 and inbox["requests_with_a_node"] == 0
     assert (request["batches_left"], request["playbook"], request["next_batch"]) == (1, None, "5-b1")
+    assert request["node"] == {"jobs": 0, "host": None, "lost": None}
     assert inbox["limits"]["campaigns_per_batch"] == 8
 
 
@@ -333,9 +365,9 @@ def test_the_specs_the_agent_asks_for_become_the_runs_batch_with_the_scripts_tim
     shepherd.label(f"optimize {SCHEMA} and {OTHER}")
     shepherd.asks(SCHEMA, OTHER, loop_hours=1, goal={"kind": "speedup", "value": 1.1}, brief="try split-K")
     record = shepherd.record()
-    # Nothing exists on spur yet: the batch is the run's batch job's to create.
+    # Nothing exists on spur yet: the batch is the node's job's to queue.
     assert not record["batches"] and not shepherd.spur.jobs and record["status"] == "running"
-    assert shepherd.batch(["validated", "loop"])["batch"] == "5-b1"
+    assert [ended["batch"] for ended in shepherd.batch(["validated", "loop"])["batches"]] == ["5-b1"]
     record = shepherd.record()
     (batch,) = record["batches"]
     # The longest loop and the manual's overhead: never the agent's number.
@@ -349,54 +381,56 @@ def test_the_specs_the_agent_asks_for_become_the_runs_batch_with_the_scripts_tim
     ]
 
 
-def test_the_batchs_job_is_made_from_the_manual_and_carries_no_key(shepherd, monkeypatch):
+def test_the_batch_and_its_node_are_made_from_the_manual_and_carry_no_key(shepherd, monkeypatch):
     monkeypatch.setenv("SHEPHERD_SPUR_SSH_KEY", "spur-key-0123456789")
     shepherd.label("optimize")
     shepherd.asks(SCHEMA, loop_hours=2, brief="the requester's words")
     shepherd.spur.script += [lambda: None]
-    # The job as the first look finds it.
+    # The batch as the first look finds it.
     seen = []
     shepherd.spur.script[0] = lambda: (
         seen.append(dict(shepherd.spur.jobs["shp-5-b1-900-1"]["payload"])) or shepherd.returns(["loop"])
     )
-    shepherd.run("batch", "--issue", "5")
+    shepherd.run("node", "--issue", "5")
     (payload,) = seen
     import yaml
 
     manual = yaml.safe_load((ROOT / "RESOURCES.md").read_text().split("\n---\n")[0])
     job = manual["job"]
-    assert (payload["name"], payload["image"]) == ("shp-5-b1-900-1", IMAGE)
-    assert (payload["account"], payload["qos"], payload["partition"]) == (
-        job["account"],
-        job["qos"],
-        job["partition"],
-    )
-    # A whole node.
-    assert payload["resources"] == job["resources"] and payload["resources"]["gpus"].endswith(":8")
-    # spur counts a job's time from its start: the worker's own limit and a margin to return its output.
-    assert payload["minutes"] == 2 * 60 + 240 + 10
-    # A job that still waits when nobody waits for it any more is spur's to cancel.
-    assert payload["pending_minutes"] == job["queue_minutes"] + 15
-    # The model's access is a secret of the cluster's the container mounts: the job names it and holds no key.
+    assert (payload["name"], payload["request"], payload["image"]) == ("shp-5-b1-900-1", "shp-r5", IMAGE)
+    # The model's access is a secret of the cluster's the container mounts: the batch names it and holds no key.
     assert payload["model_secret"] == "shepherd-model"
     env = payload["env"]
+    # The container limits its own worker: the longest loop and the manual's overhead.
     assert (env["MAIN_SHA"], env["SHEPHERD_BATCH"], env["TIMEOUT_MINUTES"]) == (MAIN, "5-b1", "360")
     # The campaigns start from a commit of the repository the workflow runs in, a fork included.
-    assert env["REPOSITORY"] == "o/r"
+    assert env["REPOSITORY"] == "o/r" and env["SHEPHERD_IMAGE"] == IMAGE
     assert env["SHEPHERD_MODEL_SECRET"] == "shepherd-model" and set(env) == {
-        "MAIN_SHA", "REPOSITORY", "SHEPHERD_BATCH", "SHEPHERD_SPECS", "SHEPHERD_MODEL_SECRET", "TIMEOUT_MINUTES",
-        "HYPERLOOM_SHA", "CLAUDE_VERSION", "EFFORT",
+        "MAIN_SHA", "REPOSITORY", "SHEPHERD_BATCH", "SHEPHERD_SPECS", "SHEPHERD_MODEL_SECRET", "SHEPHERD_IMAGE",
+        "TIMEOUT_MINUTES", "HYPERLOOM_SHA", "CLAUDE_VERSION", "EFFORT",
     }  # fmt: skip
     (spec,) = json.loads(base64.b64decode(env["SHEPHERD_SPECS"]))
     assert spec["brief"] == "the requester's words" and "id" not in spec
     assert "c" * 40 in payload["entry"]
-    assert "KEY" not in json.dumps(sorted(env)) and "spur-key" not in json.dumps(payload)
+    # The request's node: a whole one, for spur's own limit, which is not the batch's.
+    (node,) = shepherd.spur.nodes
+    assert (node["request"], node["account"], node["qos"], node["partition"]) == (
+        "shp-r5",
+        job["account"],
+        job["qos"],
+        job["partition"],
+    )
+    assert node["resources"] == job["resources"] and node["resources"]["gpus"].endswith(":8")
+    assert (node["minutes"], node["idle_minutes"]) == (job["node_minutes"], job["idle_minutes"])
+    # A node that still waits when nobody counts on it any more is spur's to cancel.
+    assert node["pending_minutes"] == job["queue_minutes"] + 15
+    assert "KEY" not in json.dumps(sorted(env)) and "spur-key" not in json.dumps([payload, node])
 
 
 def test_the_batch_job_waits_for_the_worker_keeps_what_it_returned_and_deletes_the_job(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA, OTHER, THIRD)
-    ended = shepherd.batch(["validated", "loop", "started"])
+    (ended,) = shepherd.batch(["validated", "loop", "started"])["batches"]
     assert ended["ended"] == "the worker ended" and shepherd.spur.deleted == ["shp-5-b1-900-1"]
     record = shepherd.record()
     (batch,) = record["batches"]
@@ -413,7 +447,8 @@ def test_the_batch_job_waits_for_the_worker_keeps_what_it_returned_and_deletes_t
     assert (record["status"], record["todo"]) == ("queued", ["harvest"])
     # The owner saw it wait and run: the comment was rewritten as the job's phase changed.
     bodies = [part for call in shepherd.calls for part in call if part.startswith("body=")]
-    assert any("waits for a node. spur says: Pending no free node" in body for body in bodies)
+    assert any("waits. spur says: Pending no free node" in body for body in bodies)
+    assert any("Node: `node-1`, number 1 of the request" in body for body in bodies)
 
 
 def test_a_spec_may_end_its_loop_after_a_number_of_rounds_and_says_nothing_of_it_otherwise(shepherd):
@@ -423,7 +458,7 @@ def test_a_spec_may_end_its_loop_after_a_number_of_rounds_and_says_nothing_of_it
         {"target": {"schema": OTHER, "points": None}, "mode": "new"},
     ]
     shepherd.answer(plan={"items": []}, batch={"campaigns": campaigns})
-    limited, whole = (campaign["spec"] for campaign in shepherd.record()["asked"]["campaigns"])
+    limited, whole = (campaign["spec"] for campaign in shepherd.record()["asked"]["batches"][0]["campaigns"])
     # The campaign's agent reads it in its spec and stops the loop after that round. Without it the loop
     # runs its hours: the spec holds no round count.
     assert limited["max_rounds"] == 1 and "max_rounds" not in whole
@@ -447,8 +482,8 @@ def test_specs_outside_the_limits_are_refused_and_no_batch_is_created(shepherd, 
     shepherd.label("optimize")
     shepherd.asks(SCHEMA, **spec)
     record = shepherd.record()
-    assert "asked" not in record and why in record["refused"][0] and record["status"] == "needs-owner"
-    assert shepherd.batch() == {"batch": None} and not shepherd.spur.jobs
+    assert "asked" not in record and why in record["refused"][0] and record["status"] == "needs-doctor"
+    assert shepherd.batch()["batches"] == [] and not shepherd.spur.jobs
 
 
 @pytest.mark.parametrize(
@@ -471,7 +506,7 @@ def test_a_batch_is_its_campaigns_specs_and_nothing_of_its_machine(shepherd, ask
     assert "asked" not in shepherd.record() and why in shepherd.record()["refused"][0]
 
 
-def test_record_refuses_a_stale_answer_a_missing_schema_and_a_second_batch(shepherd):
+def test_record_refuses_a_stale_answer_a_missing_schema_and_a_third_batch(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe", "--issue", "5")
     shepherd.answers({"type": "answer_request", "issue": "5", "rev": "0", "message": "stale"})
@@ -479,39 +514,88 @@ def test_record_refuses_a_stale_answer_a_missing_schema_and_a_second_batch(sheph
     shepherd.missing.add(OTHER)
     shepherd.asks(OTHER)
     assert "asked" not in shepherd.record() and "not on main" in shepherd.record()["refused"][0]
+
+    def ask(schema):
+        shepherd.answer(
+            limits={"max_batches": 5},
+            batch={"campaigns": [{"target": {"schema": schema, "points": None}, "mode": "new"}]},
+        )
+
     shepherd.label("optimize more")
-    shepherd.asks(SCHEMA)
-    shepherd.spur.script += [lambda: None] * 3
-    # While the first batch runs (its job is in another run), a second is refused: one at a time.
-    first = shepherd.record()["asked"]
+    ask(SCHEMA)
+    # While the first batch waits or runs, one more is taken behind it on the node, and no third.
     shepherd.label("optimize even more")
-    shepherd.asks(SCHEMA)
+    ask(THIRD)
+    assert [batch["batch"] for batch in shepherd.record()["asked"]["batches"]] == ["5-b1", "5-b2"]
+    # The playbook's run starts the node's job as it ends: nothing looks at the request yet.
+    assert shepherd.run("after", "--issue", "5")["node"] is True
+    first = shepherd.record()["asked"]
+    shepherd.label("optimize still more")
+    ask(SCHEMA)
     record = shepherd.record()
-    assert record["asked"] == first and "has a batch" in record["refused"][0]
+    assert record["asked"] == first and "2 batches queued" in record["refused"][0]
 
 
-def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shepherd):
+def test_a_batch_whose_bootstrap_failed_is_the_doctors_first_and_costs_no_attempt(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA, OTHER)
     shepherd.batch([], stage="bootstrap")
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and "started no optimization loop" in record["alert"]
-    # The owner reads where it ended: its install, not a campaign.
+    assert record["status"] == "needs-doctor" and "started no optimization loop" in record["alert"]
+    # Whoever reads it sees where it ended: its install, not a campaign.
     assert "shp-5-b1-900-1" in record["alert"] and "in its bootstrap" in record["alert"]
     assert record["todo"] == ["stopped"]
     assert [c["outcome"] for c in record["batches"][0]["campaigns"]] == ["infra-failed"] * 2
-    # The foreman is told once, to start the doctor; the playbook has nothing to do until the owner answers.
-    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
-    (request,) = shepherd.handed(playbook=None)
-    assert request["why"] == ["stopped"] and "no optimization loop" in request["alert"]
-    assert shepherd.record()["todo"] == [] and shepherd.run("observe", "--issue", "5")["due"] is False
-    # The member labels it again: it goes on, with a batch to spend and both attempts left.
-    shepherd.label("optimize")
+    # The run of the node's job starts the doctor itself, once: the foreman is not asked to.
+    assert shepherd.run("after", "--issue", "5") == {"node": False, "doctor": True, "foreman": False}
+    assert shepherd.run("after", "--issue", "5")["doctor"] is False
+    # Nothing is the playbook's while the doctor looks, and the request holds no node.
+    assert shepherd.run("observe", "--issue", "5")["due"] is False
+    assert shepherd.spur.released == ["shp-r5"] or shepherd.run("node", "--issue", "5")
+    assert shepherd.spur.released == ["shp-r5"]
+    # The doctor found a flake: the request goes on, with a batch to spend and both attempts left.
+    said = shepherd.run(
+        "verdict", "--issue", "5", "--verdict", "retry", "--message", "a download failed once"
+    )
+    assert (said["status"], said["node"], said["foreman"]) == ("queued", False, True)
     request = shepherd.asks(SCHEMA)
     assert request["why"] == ["resumed"] and request["next_batch"] == "5-b2"
+    assert request["doctor"] == "a download failed once"
     # What the failed batch returned is still there to read.
     assert [(batch["state"], batch["files"]) for batch in request["batches"]] == [("returned", "5-b1")]
-    assert shepherd.record()["asked"]["batch"] == "5-b2"
+    assert shepherd.record()["asked"]["batches"][0]["batch"] == "5-b2"
+
+
+def test_what_the_doctor_cannot_lift_and_what_it_left_unsaid_is_the_owners(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    shepherd.batch([], stage="bootstrap")
+    said = shepherd.run(
+        "verdict", "--issue", "5", "--verdict", "needs-owner", "--message", "the image lacks torch"
+    )
+    record = shepherd.record()
+    assert said["status"] == record["status"] == "needs-owner" and record["todo"] == []
+    assert (
+        "no optimization loop" in record["alert"] and "The doctor: the image lacks torch" in record["alert"]
+    )
+    # A verdict counts once, and only for a request that waits for the doctor.
+    assert shepherd.run("verdict", "--issue", "5", "--verdict", "retry")["verdict"] is None
+    # The owner labels the issue again; the doctor lifts two stops, and the third is the owner's at once.
+    shepherd.label("optimize")
+    for count in (1, 2):
+        shepherd.answer(plan={"items": []})
+        assert shepherd.record()["status"] == "needs-doctor"
+        shepherd.run("verdict", "--issue", "5", "--verdict", "retry")
+        assert shepherd.record()["doctored"] == count
+    shepherd.answer(plan={"items": []})
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "already retried this request 2 times" in record["alert"]
+    # A doctor whose run ended without a word leaves nothing at needs-doctor.
+    shepherd.label("optimize")
+    shepherd.answer(plan={"items": []})
+    shepherd.run("verdict", "--issue", "5", "--verdict", "default")
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "without a verdict" in record["alert"]
 
 
 def test_a_foreman_that_only_started_the_doctor_does_not_hold_the_request(shepherd, monkeypatch):
@@ -586,10 +670,12 @@ def test_a_foreman_holds_a_request_while_its_run_lasts_and_no_longer(shepherd, m
     "happens, why",
     [
         (
-            lambda spur: spur.jobs["shp-5-b1-900-1"].update(phase="Failed", message="NODE_FAIL"),
-            "spur ended the job: Failed NODE_FAIL",
+            lambda spur: spur.jobs["shp-5-b1-900-1"].update(
+                phase="Failed", message="its container ended with 137"
+            ),
+            "its container ended without its output: Failed its container ended with 137",
         ),
-        (lambda spur: spur.jobs.clear(), "spur has no such job"),
+        (lambda spur: spur.jobs.clear(), "spur has no such batch"),
         (
             lambda spur: spur.logs.update({"shp-5-b1-900-1": ["SHEPHERD_ERROR the secret is not mounted"]}),
             "the secret is not mounted",
@@ -603,46 +689,154 @@ def test_a_foreman_holds_a_request_while_its_run_lasts_and_no_longer(shepherd, m
     ],
     ids=["failed", "gone", "error", "cut"],
 )
-def test_a_job_that_ends_without_its_output_ends_the_batch_with_the_reason(shepherd, happens, why):
+def test_a_batch_that_ends_without_its_output_is_ended_with_the_reason(shepherd, happens, why):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
+    shepherd.spur.script += [lambda: setattr(shepherd.spur, "node_phase", "Running")]
     shepherd.spur.script += [lambda: happens(shepherd.spur)]
     shepherd.batch()
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and why in record["alert"] and not shepherd.spur.jobs
+    assert record["status"] == "needs-doctor" and why in record["alert"] and not shepherd.spur.jobs
     assert record["batches"][0]["campaigns"][0]["outcome"] == "infra-failed"
 
 
-def test_a_job_spur_does_not_take_is_no_batch_and_the_owner_reads_why(shepherd):
+def test_a_batch_spur_does_not_take_is_no_batch_and_the_doctor_reads_why(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
-    shepherd.spur.refuses = "`create shp-5-b1-900-1` ended with 1 at spur's gate: QOSMaxSubmitJobPerUserLimit"
+    shepherd.spur.refuses = "`create shp-5-b1-900-1` ended with 1 at spur's gate: the cluster has no secret"
     shepherd.batch()
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and "QOSMaxSubmitJobPerUserLimit" in record["alert"]
-    assert record["todo"] == ["stopped"]
+    assert record["status"] == "needs-doctor" and "the cluster has no secret" in record["alert"]
+    assert record["todo"] == ["stopped"] and not shepherd.spur.nodes
 
 
-def test_a_job_past_its_time_limit_is_ended_by_the_job_that_waits_for_it(shepherd):
-    shepherd.label("optimize")
-    shepherd.asks(SCHEMA)
-    shepherd.spur.script += [lambda: shepherd.later(hours=8)]
-    assert "outlived its time limit" in shepherd.batch()["ended"]
-    assert shepherd.spur.deleted == ["shp-5-b1-900-1"]
-
-
-def test_a_job_that_ends_without_a_word_after_it_ran_ends_the_batch(shepherd):
-    shepherd.label("optimize")
-    shepherd.asks(SCHEMA)
-    jobs = shepherd.spur.jobs
-    shepherd.spur.script += [lambda: jobs["shp-5-b1-900-1"].update(phase="Running", message="")]
-    # Its node was lost, or spur's time limit ended it: the job is over and its log has no output.
-    shepherd.spur.script += [lambda: jobs["shp-5-b1-900-1"].update(phase="Failed", message="TIMEOUT")]
-    ended = shepherd.batch()["ended"]
-    assert ended == "spur ended the job: Failed TIMEOUT"
-    assert shepherd.spur.deleted == ["shp-5-b1-900-1"]
+def test_a_request_holds_one_node_for_its_batches_and_the_next_runs_while_the_last_is_judged(shepherd):
+    shepherd.label("optimize, two batches")
+    one = {"campaigns": [{"target": {"schema": SCHEMA, "points": None}, "mode": "new"}]}
+    two = {"campaigns": [{"target": {"schema": OTHER, "points": None}, "mode": "new"}]}
+    three = {"campaigns": [{"target": {"schema": THIRD, "points": None}, "mode": "new"}]}
+    # The agent's first answer asks for two: the second waits on the node behind the first.
+    shepherd.answer(limits={"max_batches": 3}, plan={"items": []}, batch=[one, two])
+    assert [batch["batch"] for batch in shepherd.record()["asked"]["batches"]] == ["5-b1", "5-b2"]
+    # The playbook's run starts the node's job as it ends: nothing looks at the request yet.
+    assert shepherd.run("after", "--issue", "5")["node"] is True
+    shepherd.spur.script += [lambda: setattr(shepherd.spur, "node_phase", "Running")]
+    shepherd.spur.script += [lambda: shepherd.returns(["loop"])]
+    ended = shepherd.run("node", "--issue", "5")
+    # The run of the node's job ends with the first batch: its agent is started, and the job again for the second.
+    assert (ended["over"], [batch["batch"] for batch in ended["batches"]]) == ("a batch is over", ["5-b1"])
+    assert shepherd.run("after", "--issue", "5", "--node") == {"node": True, "doctor": False, "foreman": True}
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and "TIMEOUT" in record["alert"]
+    assert len(shepherd.spur.nodes) == 1 and record["node"]["jobs"] == 1 and record["status"] == "running"
+    assert shepherd.spur.state("shp-5-b2-900-1")["phase"] == "Running"
+    # While the second runs, the agent judges the first and asks for a third: the node never waits for the agent.
+    request = shepherd.answer(outcomes=[{"campaign": "5-b1-c0", "outcome": "no-gain"}], batch=three)
+    assert (request["batches_left"], request["next_batch"]) == (1, "5-b3")
+    # The job that looks at the node queues the third at its next look: the playbook's run starts no second
+    # one, unless nothing has looked for a while.
+    assert shepherd.run("after", "--issue", "5")["node"] is False
+    shepherd.later(minutes=10)
+    assert shepherd.run("after", "--issue", "5")["node"] is True
+    assert request["node"] == {"jobs": 1, "host": "node-1", "lost": None}
+    assert [(batch["batch"], batch["state"]) for batch in request["batches"]] == [
+        ("5-b1", "returned"),
+        ("5-b2", "live"),
+    ]
+    # The second ends while a later agent has the request: that agent's answer still counts, and the batch
+    # it was not handed is the next agent's to judge.
+    shepherd.run("observe", "--issue", "5")
+    shepherd.handed()
+    shepherd.returns(["loop"], batch="5-b2")
+    shepherd.run("node", "--issue", "5")
+    record = shepherd.record()
+    assert [batch["batch"] for batch in record["batches"]] == ["5-b1", "5-b2", "5-b3"]
+    assert "harvest" in record["todo"] and not record["batches"][1].get("harvested_at")
+    # Still one node: the third was queued on it by the same look.
+    assert len(shepherd.spur.nodes) == 1 and shepherd.spur.state("shp-5-b3-900-1")["phase"] == "Running"
+
+
+def test_a_node_whose_time_limit_ended_it_is_asked_for_again_and_its_batch_goes_on(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    spur = shepherd.spur
+    spur.script += [lambda: setattr(spur, "node_phase", "Running")]
+    # spur's own limit of the job: the batch has no output, and its files are on the cluster's shared home.
+    spur.script += [lambda: setattr(spur, "node_phase", "TIMEOUT")]
+    spur.script += [lambda: None, lambda: setattr(spur, "node_phase", "Running")]
+    spur.script += [lambda: shepherd.returns(["validated"])]
+    (ended,) = shepherd.run("node", "--issue", "5")["batches"]
+    assert ended["ended"] == "the worker ended"
+    record = shepherd.record()
+    # No agent's run and no new batch: the same batch, on the request's second node.
+    assert len(spur.nodes) == 2 and record["node"]["jobs"] == 2 and len(record["batches"]) == 1
+    assert record["status"] == "queued" and record["todo"] == ["harvest"] and not record.get("alert")
+    # The agent reads that the batch changed nodes.
+    shepherd.run("observe", "--issue", "5")
+    assert shepherd.handed()[0]["node"]["jobs"] == 2
+
+
+def test_a_request_that_held_nodes_for_its_hours_gets_no_other(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    spur = shepherd.spur
+    spur.script += [lambda: setattr(spur, "node_phase", "Running")]
+    shepherd.run("node", "--issue", "5")
+    shepherd.later(hours=49)
+    spur.node_phase = "TIMEOUT"
+    shepherd.run("node", "--issue", "5")
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "limits.node_hours" in record["alert"]
+    assert len(spur.nodes) == 1 and record["batches"][0]["ended"] == "the request's node time is used up"
+
+
+def test_a_node_lost_to_a_fault_is_the_doctors_and_its_batches_go_on_when_the_doctor_says(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    spur = shepherd.spur
+    spur.script += [lambda: setattr(spur, "node_phase", "Running")]
+    spur.script += [lambda: setattr(spur, "node_phase", "NODE_FAIL")]
+    assert shepherd.run("node", "--issue", "5") == {"over": "the node was lost", "batches": []}
+    record = shepherd.record()
+    assert record["status"] == "needs-doctor" and "NODE_FAIL" in record["alert"]
+    assert record["node"]["lost"] == "NODE_FAIL" and not record["batches"][0].get("ended_at")
+    assert shepherd.run("after", "--issue", "5") == {"node": False, "doctor": True, "foreman": False}
+    # Until the doctor has spoken nothing is asked of spur: the batch stays where it is.
+    assert shepherd.run("node", "--issue", "5")["over"] is None and len(spur.nodes) == 1 and not spur.deleted
+    said = shepherd.run("verdict", "--issue", "5", "--verdict", "retry", "--message", "the node failed")
+    assert (said["status"], said["node"]) == ("running", True)
+    spur.script += [lambda: setattr(spur, "node_phase", "Running"), lambda: shepherd.returns(["loop"])]
+    (ended,) = shepherd.run("node", "--issue", "5")["batches"]
+    assert ended["ended"] == "the worker ended" and len(spur.nodes) == 2
+    assert shepherd.record()["node"]["lost"] is None
+
+
+def test_a_pull_request_that_closed_or_failed_its_ci_starts_the_agent_while_the_node_runs(shepherd):
+    shepherd.label("optimize, two batches")
+    shepherd.answer(
+        limits={"max_batches": 2},
+        plan={"items": []},
+        batch={"campaigns": [{"target": {"schema": SCHEMA, "points": None}, "mode": "new"}]},
+    )
+    shepherd.batch(["validated"])
+    shepherd.answer(
+        outcomes=[{"campaign": "5-b1-c0", "outcome": "delivered"}],
+        batch={"campaigns": [{"target": {"schema": OTHER, "points": None}, "mode": "new"}]},
+    )
+    pull = {"number": 12, "state": "OPEN", "isDraft": True, "url": "u", "body": "shepherd-campaign: 5-b1-c0"}
+    shepherd.pulls.append(pull | {"statusCheckRollup": [{"conclusion": ""}]})
+    # The second batch runs; the first one's pull request fails its CI: the wait is over for the agent to see it.
+    shepherd.spur.script += [lambda: shepherd.pulls[0].update(statusCheckRollup=[{"conclusion": "FAILURE"}])]
+    assert shepherd.run("node", "--issue", "5") == {"over": "a pull request changed", "batches": []}
+    assert shepherd.run("after", "--issue", "5", "--node") == {"node": True, "doctor": False, "foreman": True}
+    shepherd.run("observe", "--issue", "5")
+    (request,) = shepherd.handed()
+    assert request["why"] == ["pulls"]
+    assert request["batches"][0]["campaigns"][0]["pr_checks"] == "failing"
+    shepherd.run("progress")
+    # Told once: the same failure does not end the next wait. Its owner closing it does.
+    shepherd.answer()
+    shepherd.spur.script += [lambda: None, lambda: shepherd.pulls[0].update(state="CLOSED")]
+    assert shepherd.run("node", "--issue", "5")["over"] == "a pull request changed"
 
 
 def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorded_by_its_marker(shepherd):
@@ -680,15 +874,17 @@ def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorde
     )  # fmt: skip
     record["closed_at"] = None
     (shepherd.state / "requests/5.json").write_text(json.dumps(record))
-    # A pull request that changed is recorded and shown by the next gate: no agent is started for it.
+    # A pull request that appeared is recorded and shown by the next gate: no agent is started for it.
     assert shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice")["due"] is False
     first = shepherd.record()["batches"][0]["campaigns"][0]
     assert (first["pr"], first["outcome"], first["pr_state"]) == (451, "delivered-below-goal", "OPEN")
     # By the labels' own endpoint: `gh pr edit` first reads fields of the pull request GitHub no longer has.
     assert ("api", "repos/o/r/issues/451/labels", "-f", "labels[]=ci:gpu") in shepherd.calls
     assert not [call for call in shepherd.calls if call[:2] == ("pr", "edit")]
+    # One its owner merged or closed is the agent's to plan by.
     shepherd.pulls[0]["state"] = "MERGED"
-    assert shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice")["due"] is False
+    merged = shepherd.run("enter", "--event-name", "pull_request", "--actor", "alice")
+    assert merged == {"due": True, "requests": {"5": ["pulls"]}}
     shepherd.calls.clear()
     shepherd.run("progress")
     comment = next(call for call in shepherd.calls if call[0] == "api")
@@ -731,20 +927,17 @@ def test_two_batches_in_a_row_that_delivered_nothing_ask_the_owner_before_a_thir
         outcomes=[{"campaign": "5-b1-c0", "outcome": "no-gain"}],
         batch={"campaigns": [{"target": {"schema": OTHER, "points": None}, "mode": "new"}]},
     )
-    assert shepherd.record()["asked"]["batch"] == "5-b2"
+    assert shepherd.record()["asked"]["batches"][0]["batch"] == "5-b2"
     shepherd.spur.script += [lambda: shepherd.returns(["loop"], batch="5-b2")]
-    shepherd.run("batch", "--issue", "5")
+    shepherd.run("node", "--issue", "5")
     shepherd.answer(
         outcomes=[{"campaign": "5-b2-c0", "outcome": "no-gain"}],
         batch={"campaigns": [{"target": {"schema": THIRD, "points": None}, "mode": "new"}]},
     )
     record = shepherd.record()
     assert record["status"] == "needs-owner" and "delivered nothing" in record["alert"]
-    assert (
-        "asked" not in record
-        and "delivered nothing" in record["refused"][0]
-        and record["todo"] == ["stopped"]
-    )
+    # The owner's to lift, not the doctor's: nothing failed.
+    assert "asked" not in record and "delivered nothing" in record["refused"][0] and record["todo"] == []
 
 
 def test_closing_the_issue_ends_its_batch_and_the_agent_writes_the_summary_once_it_is_over(shepherd):
@@ -752,8 +945,10 @@ def test_closing_the_issue_ends_its_batch_and_the_agent_writes_the_summary_once_
     shepherd.asks(SCHEMA)
     # The owner closes the issue while the batch's job waits: nothing is the agent's until the batch is over.
     shepherd.spur.script += [lambda: shepherd.label("optimize", action="closed")]
-    assert shepherd.batch()["ended"] == "the request was stopped"
+    assert shepherd.batch()["batches"][0]["ended"] == "the request was stopped"
     assert shepherd.spur.deleted == ["shp-5-b1-900-1"] and shepherd.record()["todo"] == []
+    # Its node is given up with what the batch wrote on the cluster.
+    assert shepherd.spur.dropped == ["shp-r5"] and "node" not in shepherd.record()
     assert (
         shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")["due"]
         is True
@@ -771,60 +966,69 @@ def test_a_stop_before_the_batch_job_starts_creates_no_job(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
     shepherd.label("optimize", action="closed")
-    assert shepherd.batch()["batch"] is None and not shepherd.spur.jobs
+    assert shepherd.batch()["batches"] == [] and not shepherd.spur.jobs and not shepherd.spur.nodes
     assert "asked" not in shepherd.record() and not shepherd.record()["batches"]
 
 
-def test_a_batch_whose_job_died_is_ended_by_a_gate_once_its_time_is_over(shepherd, monkeypatch):
+def test_batches_the_nodes_job_no_longer_looks_at_are_the_doctors_and_go_on_where_they_are(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
-    # The batch's job creates the spur job and is lost with its runner.
+    # The node's job queues the batch and is lost with its runner: nothing starts the next run of it.
     shepherd.spur.script += [lambda: (_ for _ in ()).throw(KeyboardInterrupt())]
     with pytest.raises(KeyboardInterrupt):
-        shepherd.run("batch", "--issue", "5")
-    assert shepherd.record()["status"] == "running"
+        shepherd.run("node", "--issue", "5")
     shepherd.run("observe")
     assert shepherd.record()["status"] == "running"
-    shepherd.later(hours=8)
+    shepherd.later(hours=2)
     shepherd.run("observe")
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and "ended without its result" in record["alert"]
+    assert (
+        record["status"] == "needs-doctor" and "was lost" in record["alert"] and record["todo"] == ["stopped"]
+    )
+    # The batch is still on its node: the doctor lets the request go on, and the next run of the job finds it.
+    assert not shepherd.spur.deleted and shepherd.run("verdict", "--issue", "5", "--verdict", "retry")["node"]
+    assert shepherd.batch(["loop"])["batches"][0]["ended"] == "the worker ended"
+
+
+def test_specs_no_job_ever_queued_are_the_doctors_too(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    shepherd.run("progress")
+    assert shepherd.record()["status"] == "running"
+    shepherd.later(hours=2)
+    shepherd.run("observe")
+    record = shepherd.record()
+    assert record["status"] == "needs-doctor" and "asked" in record and not record["batches"]
+
+
+def test_a_run_of_the_nodes_job_that_failed_starts_the_doctor_and_not_itself_again(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    shepherd.spur.script += [lambda: (_ for _ in ()).throw(KeyboardInterrupt())]
+    with pytest.raises(KeyboardInterrupt):
+        shepherd.run("node", "--issue", "5")
+    assert shepherd.run("after", "--issue", "5", "--node", "--failed") == {
+        "node": False,
+        "doctor": True,
+        "foreman": False,
+    }
+    record = shepherd.record()
+    assert record["status"] == "needs-doctor" and "workflow run 900" in record["alert"]
+    # The batch stays queued on its node while the doctor looks.
+    assert not record["batches"][0].get("ended_at") and not shepherd.spur.deleted
 
 
 def test_a_jobs_name_is_one_spur_never_had_though_the_requests_record_is_gone(shepherd, monkeypatch):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
-    assert shepherd.batch(["loop"])["ended"] == "the worker ended"
+    assert shepherd.batch(["loop"])["batches"][0]["ended"] == "the worker ended"
     # The records are one runner's disk's: without its record a request counts its batches from one again.
     (shepherd.state / "requests/5.json").unlink()
     monkeypatch.setenv("GITHUB_RUN_ID", "901")
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
-    assert shepherd.batch(["loop"])["ended"] == "the worker ended"
+    assert shepherd.batch(["loop"])["batches"][0]["ended"] == "the worker ended"
     assert shepherd.spur.deleted == ["shp-5-b1-900-1", "shp-5-b1-901-1"]
-
-
-def test_the_runs_cleanup_deletes_a_job_its_batch_job_left(shepherd):
-    shepherd.label("optimize")
-    shepherd.asks(SCHEMA)
-    shepherd.spur.script += [lambda: (_ for _ in ()).throw(KeyboardInterrupt())]
-    with pytest.raises(KeyboardInterrupt):
-        shepherd.run("batch", "--issue", "5")
-    assert shepherd.run("release", "--issue", "5") == {"released": "shp-5-b1-900-1"}
-    assert shepherd.spur.deleted == ["shp-5-b1-900-1"] and shepherd.record()["batches"][0]["ended_at"]
-    # After a batch that ended by itself there is nothing to release.
-    assert shepherd.run("release", "--issue", "5") == {"released": None}
-
-
-def test_specs_whose_batch_job_never_ran_are_dropped_when_the_run_ends_and_the_owner_is_told(shepherd):
-    shepherd.label("optimize")
-    shepherd.asks(SCHEMA)
-    shepherd.run("progress")
-    record = shepherd.record()
-    assert (
-        "asked" not in record and record["status"] == "needs-owner" and "was not created" in record["alert"]
-    )
-    assert not record["batches"] and record["todo"] == ["stopped"]
 
 
 def test_a_request_three_agents_left_unanswered_stops_starting_the_agent(shepherd, monkeypatch):
@@ -845,7 +1049,7 @@ def test_a_request_three_agents_left_unanswered_stops_starting_the_agent(shepher
     assert shepherd.handed() == []
     record = shepherd.record()
     assert (
-        record["status"] == "needs-owner"
+        record["status"] == "needs-doctor"
         and "unanswered 3 times" in record["alert"]
         and record["todo"] == ["stopped"]
     )
@@ -859,19 +1063,19 @@ def test_an_idle_request_goes_on_when_its_owner_labels_it_again(shepherd):
     assert (shepherd.record()["status"], shepherd.record()["todo"]) == ("queued", ["resumed"])
 
 
-def test_an_answer_that_leaves_the_request_waiting_for_nothing_asks_its_owner(shepherd):
+def test_an_answer_that_leaves_the_request_waiting_for_nothing_stops_it(shepherd):
     shepherd.label("optimize")
     # Neither a batch nor a status: no event would come for the request again.
     shepherd.answer(plan={"items": []})
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and "left nothing running" in record["alert"]
+    assert record["status"] == "needs-doctor" and "left nothing running" in record["alert"]
     assert record["todo"] == ["stopped"]
     shepherd.label("optimize")
     assert (shepherd.record()["status"], shepherd.record()["todo"]) == ("queued", ["resumed"])
     # A batch the limits refused leaves it the same way, and its owner reads which limit.
     shepherd.asks(SCHEMA, loop_hours=60)
     record = shepherd.record()
-    assert record["status"] == "needs-owner" and "loop_hours" in record["alert"] and "asked" not in record
+    assert record["status"] == "needs-doctor" and "loop_hours" in record["alert"] and "asked" not in record
 
 
 def test_the_request_may_choose_its_limits_within_the_manuals(shepherd):
@@ -941,7 +1145,7 @@ def test_an_answer_of_the_wrong_shape_changes_nothing_of_the_request(shepherd):
         ("outcomes", '{"campaign": "5-b1-c0"}'),
         ("limits", "3"),
         ("plan", "[]"),
-        ("batch", "[]"),
+        ("batch", "3"),
     ):
         shepherd.answers(
             {
@@ -991,16 +1195,18 @@ def test_the_manuals_front_matter_holds_what_a_batchs_job_is_made_of():
 
     front = yaml.safe_load((ROOT / "RESOURCES.md").read_text().split("\n---\n")[0])
     job = front["job"]
-    assert set(job) == {"account", "qos", "partition", "image_key", "resources", "overhead_minutes",
-                        "queue_minutes", "model_secret", "poll_seconds"}  # fmt: skip
+    assert set(job) == {"account", "qos", "partition", "image_key", "resources", "overhead_minutes", "queue_minutes",
+                        "node_minutes", "idle_minutes", "watch_minutes", "model_secret", "poll_seconds"}  # fmt: skip
     assert set(job["resources"]) == {"cpus", "memory", "gpus"}
     # Never a host name, a user's or a credential: the login node is the job's environment's.
     assert "@" not in json.dumps(job) and ".com" not in json.dumps(job)
-    # The association the jobs run under gives its user one node at a time: a second batch would only wait.
-    assert front["limits"]["max_running_batches"] == 1
-    # A batch's longest time fits the job that waits for it (the workflow's `jobs.batch.timeout-minutes`).
-    workflow = (ROOT / "workflows/optimize-and-deliver-kernels.md").read_text().split("---")[1]
-    batch = yaml.safe_load(workflow)["jobs"]["batch"]["timeout-minutes"]
-    assert batch >= front["limits"]["batch_hours"] * 60 + job["queue_minutes"] + 30
+    limits = front["limits"]
+    # The association the jobs run under gives its user one node at a time: a second request would only wait.
+    assert limits["max_nodes"] == 1 and limits["queued_batches"] == 2
+    # spur ends no job later than the queue's own limit, and a batch fits one node's time.
+    assert job["node_minutes"] <= 48 * 60 and job["node_minutes"] >= limits["batch_hours"] * 60 + 30
+    # One run of the node's job fits the job's own limit (.github/workflows/shepherd-node.yml).
+    node = yaml.safe_load((ROOT.parents[2] / ".github/workflows/shepherd-node.yml").read_text())
+    assert node["jobs"]["node"]["timeout-minutes"] >= job["watch_minutes"] + 30
     # The key is the batch job's environment's: no file of the shepherd's holds one.
     assert not (ROOT / "policy.yaml").exists()

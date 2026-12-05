@@ -9,6 +9,11 @@ base64), each named `<SHEPHERD_BATCH>-c<n>` and given card `<n>`: its place in t
 `<dir>`, at a path shaped like AKLR's, and prints it: the target's Points only (`target.points`, a list of
 workload axes; null takes them all), without measurements; for `mode: reoptimize`, emptied of its kernel,
 whose files go to `<dir>/starting_kernel/`.
+`campaign_io.py begin <run dir> <AKLR clone>` prints, as shell assignments, where a campaign goes on: `FROM` is
+`prepare` (from the start), `agent`, `checks` (the agent ended) or `done`. A batch runs once unless its node
+was lost; then its request's next node runs it again over the same folders, and `RESUMED=1` says the agent
+was started before, `USED_MINUTES` how long it had worked by the last file its task shows. It records each
+start of the agent in `<run dir>/agent.json`.
 `campaign_io.py result <spec.json> <run dir> <AKLR clone> <main SHA>` prints the campaign's result: the stage it
 reached, how each step ended, and the files the run left, read as they are. Nothing here is the in-batch
 agent's word except `report`, which is labeled as such.
@@ -29,6 +34,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 # In the order a campaign passes them. A campaign's `stage` is the last one it passed.
@@ -71,11 +77,44 @@ def schema_file(spec, clone, out):
     return path
 
 
+def stages(run):
+    path = Path(run) / "stages.jsonl"
+    return (
+        [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
+    )
+
+
+def begin(run, clone, now):
+    run = Path(run)
+    steps = stages(run)
+    state = {"FROM": "agent", "RESUMED": 0, "USED_MINUTES": 0}
+    if (run / "done").exists():
+        return state | {"FROM": "done"}
+    prepared = any(step["stage"] == "prepare" and step.get("exit_code") == 0 for step in steps)
+    record = run / "agent.json"
+    if not prepared or not (Path(clone) / ".git").exists():
+        # The campaign from its start: the agent follows the prepare in this same run, with no call between.
+        record.write_text(json.dumps({"starts": [now], "used_seconds": 0}))
+        return state | {"FROM": "prepare"}
+    if any(step["stage"] == "agent" for step in steps):
+        return state | {"FROM": "checks"}
+    kept = json.loads(record.read_text()) if record.is_file() else {"starts": [], "used_seconds": 0}
+    if kept["starts"] and (run / "task/forge_loop.log").is_file():
+        # The loop was started: it is gone on with, never started over.
+        # What the agent's last start used: until the last file its task shows, not until its node was noticed gone.
+        written = [path.stat().st_mtime for path in (run / "task").rglob("*") if path.is_file()]
+        last = int(max(written, default=0))
+        kept["used_seconds"] += max(0, last - max(kept["starts"][-1], kept.get("counted", 0)))
+        kept["counted"] = max(last, kept.get("counted", 0))
+        state |= {"RESUMED": 1, "USED_MINUTES": kept["used_seconds"] // 60}
+    kept["starts"].append(now)
+    record.write_text(json.dumps(kept))
+    return state
+
+
 def result(spec, run, clone, base):
     run, task = Path(run), Path(run) / "task"
-    steps = []
-    if (run / "stages.jsonl").is_file():
-        steps = [json.loads(line) for line in (run / "stages.jsonl").read_text().splitlines() if line.strip()]
+    steps = stages(run)
     ended = {step["stage"]: step.get("exit_code") for step in steps}
     loop_log = tail(task / "forge_loop.log")
     finalize = tail(task / "workspace/forge_experiments/finalize.md")
@@ -172,6 +211,10 @@ def main(argv):
         return 0
     if command == "unpack":
         print(json.dumps(unpack(*args[:2])))
+        return 0
+    if command == "begin":
+        state = begin(args[0], args[1], int(time.time()))
+        print("\n".join(f"{name}={value}" for name, value in state.items()))
         return 0
     if command == "specs":
         specs, out = json.loads(Path(args[0]).read_text()), Path(args[1])

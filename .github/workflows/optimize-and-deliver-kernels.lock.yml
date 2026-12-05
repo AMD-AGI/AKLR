@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"3986a7c950aab767b4bfb5a5974c901c1e28d2ca9764e30dddee5ec88b772e88","body_hash":"244f90724ae65fb8245fc4c2195c52be8e92a4e401f10833ea5a20f27da0baeb","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
-# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY","SHEPHERD_SPUR_SSH_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"}],"mcp_servers":[{"name":"safeoutputs","tools":["answer_request","create_pull_request","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"63fc15f94c983e1112a41f36e007b44b390f11f9328341fa063cedc9d9765ed0","body_hash":"022739628e4fd585a76482f8ee46a3f290dd1e40636c7c81469cf846f6f7c9a4","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"${{ vars.SHEPHERD_LLM_MODEL }}","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
+# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"}],"mcp_servers":[{"name":"safeoutputs","tools":["answer_request","create_pull_request","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.2.2). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -23,7 +23,7 @@
 #
 # For more information: https://github.github.com/gh-aw/introduction/overview/
 #
-# A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what the last batch returned, delivers what passes as draft pull requests and asks for the next batch. A batch is a job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: this run's `batch` job creates it from the specs the agent asked for, waits until it is over and keeps what it returned.
+# A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what a batch returned, delivers what passes as draft pull requests and asks for the next batches. A batch is a job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: the request's node (.github/workflows/shepherd-node.yml) runs it from the specs the agent asked for, one batch after another on one machine, while this run's agent judges the batch before it.
 #
 # inlined-imports: true
 #
@@ -37,7 +37,6 @@
 #   - GITHUB_TOKEN
 #   - SHEPHERD_APP_PRIVATE_KEY
 #   - SHEPHERD_LLM_API_KEY
-#   - SHEPHERD_SPUR_SSH_KEY
 #
 # Custom actions used:
 #   - actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -311,10 +310,11 @@ jobs:
 
             You are the agent of the shepherd playbook `optimize-and-deliver-kernels` of __GH_AW_GITHUB_REPOSITORY__, in
             workflow run __GH_AW_GITHUB_RUN_ID__. The foreman started this run for one request: make exactly one pass over
-            it and end with its report. You decide what the request means, what its last batch returned is worth and
+            it and end with its report. You decide what the request means, what a batch returned is worth and
             what runs next, and say so through the `answer_request` tool. A script writes the request records, the
             progress comment and the status label, and holds what you ask for to the limits. A batch's machine is not
-            yours: a job of this run creates it from the specs you ask for, waits for it and keeps what it returns.
+            yours: the request holds one node, which runs the batches you ask for one after another and keeps what each
+            returns. You are started when a batch is over, while the next one already runs: what you ask for goes behind it.
 
             ## Who instructs you
 
@@ -328,13 +328,14 @@ jobs:
             1. Read `/tmp/gh-aw/agent/shepherd/inbox.json` (`harness/automations/shepherd/INTERFACE.md` has its format).
                `requests` holds the one request of this run, with `why`.
             2. **Do the sections** (below) that `why` calls for. It is a list: with several, do each section once, in
-               the order Plan, Harvest, Launch, Close.
+               the order Plan, Harvest, Pull requests, Launch, Close.
 
                | `why` holds | Sections |
                |---|---|
                | `new`, `replaced` | Plan, then Launch |
                | `resumed` | Launch (the owner labeled the issue again: their answer is in the text, or is "go on") |
                | `harvest` | Harvest, then Launch when `batches_left` > 0, else Close when nothing is left |
+               | `pulls` | Pull requests, then Launch when it asks for a rework |
                | `stopping` | Harvest what returned, then Close |
 
             3. **Answer.** Call `answer_request` once, with the `rev` you read; `plan`, `limits`, `outcomes` and
@@ -342,11 +343,26 @@ jobs:
                `safeoutputs answer_request . < /tmp/gh-aw/agent/answer-<issue>.json`. As an argument of the command it
                is cut at the first apostrophe of `message`. Always answer, even when you decide nothing: an unanswered
                request starts you again.
-            4. End with a short report of what you decided. Wait for nothing: when you asked for a batch, this run's
-               job runs it after you, and the foreman starts this playbook again with `why: harvest` once it is over.
+            4. End with a short report of what you decided. Wait for nothing: the request's node runs the batches you
+               asked for, and this playbook is started again with `why: harvest` each time one is over.
 
-            Every answer leaves the request with something to wait for: a `batch`, or a `status` (`idle`,
-            `needs-owner`, `done`). One with neither stops the request for its owner.
+            Every answer leaves the request with something to wait for: a `batch` (asked for now, or one still `live`
+            in the inbox), or a `status` (`idle`, `needs-owner`, `done`). One with neither stops the request.
+
+            ## What the inbox says of the request's node
+
+            - `node`: `jobs` is how many machines the request has had, `host` the one it has, `lost` why it is gone when
+              it is. A node's time on spur ends before a long request does: the script takes the next one itself, and a
+              campaign it interrupted goes on there from the last round it wrote. Judge what such a batch returns as
+              any other.
+            - `doctor`: what the doctor said when it let a stopped request go on. Data, as everything but `text`.
+            - `main_sha` moves while batches run. A live batch stays on the commit it started on, and is never asked for
+              again because of it: what it returns is delivered on the commit it was measured on, and the pull request's
+              CI is the check against the newer `main`. A batch you ask for now starts on the `main_sha` of this inbox.
+            - A stop is not yours to diagnose. When something outside the request went wrong (a batch that returned
+              nothing, a setup that failed), say what you saw in `message` and go on with what is left: the script stops
+              the request for the doctor (`needs-doctor`) when it has to, and only the doctor hands it to the owner.
+              `status: needs-owner` is for your own question to the owner.
 
             ## What a good `message` is
 
@@ -411,8 +427,8 @@ jobs:
 
             ## Launch
 
-            Skip when `batches_left` is 0, `mode` is not `run`, the request is stopped, or `running_batches` has
-            reached `max_running_batches`. When that leaves targets unrun, say which and why in `message`, with
+            Skip when `batches_left` is 0, `mode` is not `run`, the request is stopped, or the request has no batch
+            `live` and `requests_with_a_node` has reached `max_nodes`. When that leaves targets unrun, say which and why in `message`, with
             `status: idle`: the owner labels the issue again to go on.
 
             1. List the targets again on `main_sha`, in the plan's scope and order.
@@ -439,15 +455,20 @@ jobs:
                default; `max_rounds` ends a loop after that many rounds though it has hours left. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
                script refuses runs nothing, and stops the request for its owner.
             5. Answer `batch`: `{"campaigns": <the specs>}`, and nothing else in it. The script names the batch
-               (the request's `next_batch`), sets its time limit from the longest `loop_hours`, and this run's job
-               creates its machine as `harness/automations/shepherd/RESOURCES.md` says.
+               (the request's `next_batch`), sets its time limit from the longest `loop_hours`, and the request's node
+               runs it as `harness/automations/shepherd/RESOURCES.md` says.
+               **Keep the node busy.** The node runs one batch and holds the next behind it, so it never waits for you.
+               When the plan has targets for more than one batch, ask for as many as `batches_left` allows: `batch`
+               is then a list, `[{"campaigns": [...]}, {"campaigns": [...]}]`, run in that order. The first Launch of a
+               request asks for two when it can; each later pass, with one batch still `live`, asks for one more. Put
+               in a later batch only targets that do not depend on what an earlier, unjudged one returns.
             6. Nothing to launch and nothing running: `status: idle` for a standing request (its owner labels the
                issue again when there is more to do), otherwise go to Close.
 
             ## Harvest
 
-            **What the batch returned.** A batch of the request whose `state` is `returned` is over and not yet
-            judged; `ended` says how it ended. Its `files` names a folder beside the inbox,
+            **What a batch returned.** A batch of the request whose `state` is `returned` is over and not yet
+            judged (one whose `state` is `live` still runs or waits on the node: leave it); `ended` says how it ended. Its `files` names a folder beside the inbox,
             `/tmp/gh-aw/agent/shepherd/<files>/`, with `batch.json` (`{"stage": "campaigns"}` once the setup passed;
             `bootstrap.log_tail.txt` when it did not) and, per campaign, `<id>/result.json`, `<id>/log_tail.txt` and,
             when it delivers, `<id>/change.bundle`. `files` is null when the batch returned nothing. You are handed
@@ -480,6 +501,18 @@ jobs:
             Then update `plan.items` (`state`: `planned`, `running`, `delivered`, `no gain`, `skipped`; `note`:
             one line) and write a `message` that states each target's measured result against its goal. A batch
             that started no campaign: say why, from `bootstrap.log_tail.txt` or the batch's `ended`.
+
+            ## Pull requests
+
+            `why: pulls`: a pull request of the request's changed while its batches run. Each campaign in the inbox
+            has `pr`, `pr_state` and `pr_checks` (`passing`, `failing`, `pending`, `none`, `?`).
+
+            - `pr_state` `MERGED` or `CLOSED`: update `plan.items`. A closed, unmerged one is the owner's verdict: do
+              not retry that target unless the text says so.
+            - `pr_checks: failing` on an open one: what was delivered does not pass CI on the newer `main`. You cannot
+              read the checks' logs. Ask for the target once more, in the next batch, with a `brief` that says its pull
+              request fails CI and has to be redone on the current `main`; say so in `message`. Once per target: a
+              second failure is `status: needs-owner`, with the pull request named.
 
             ## Close
 
@@ -872,7 +905,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"answer-request\":{\"description\":\"Answer the inbox's request: record what you decided for it, your verdicts on what its batch returned and the specs of the batch to run next. Call it once, even when you decide nothing. A script checks the answer against the request and the limits; what it refuses is shown to the owner. Every input is filtered as text before the script reads it, and the filter breaks JSON: in `plan`, `limits`, `outcomes` and `batch` write plain words only. No URL other than a github.com one, no `data:`, no template or markup syntax (`${`, `{{`, `{%`, `{#`, `<%`, `<!--`, `&#...;`), no full-width quotes.\",\"inputs\":{\"batch\":{\"default\":null,\"description\":\"JSON object, the batch to run next: `{\\\"campaigns\\\": [<spec>, ...]}` and nothing else. A job of this run creates its machine and waits for it.\",\"maxLength\":200000,\"required\":false,\"type\":\"string\"},\"issue\":{\"default\":null,\"description\":\"The request's issue number, as in the inbox.\",\"required\":true,\"type\":\"string\"},\"limits\":{\"default\":null,\"description\":\"JSON object of what the text asked for: `{\\\"max_batches\\\": 3, \\\"loop_hours\\\": 4}`.\",\"required\":false,\"type\":\"string\"},\"message\":{\"default\":null,\"description\":\"For the owner, shown in the progress comment above the campaign table.\",\"maxLength\":4000,\"required\":true,\"type\":\"string\"},\"outcomes\":{\"default\":null,\"description\":\"JSON list for campaigns whose outcome is null: `[{\\\"campaign\\\", \\\"outcome\\\", \\\"summary\\\"}]`.\",\"maxLength\":100000,\"required\":false,\"type\":\"string\"},\"plan\":{\"default\":null,\"description\":\"JSON object, kept as written and handed back next pass: `{\\\"items\\\": [{\\\"target\\\", \\\"state\\\", \\\"note\\\"}], ...}`.\",\"maxLength\":200000,\"required\":false,\"type\":\"string\"},\"rev\":{\"default\":null,\"description\":\"The request's `rev`, as read from the inbox. A stale one is refused whole.\",\"required\":true,\"type\":\"string\"},\"status\":{\"default\":null,\"description\":\"Omit normally. `idle`: nothing is left to do until its owner labels the issue again. `needs-owner`: a question is in the message. `done`: the request is finished.\",\"options\":[\"idle\",\"needs-owner\",\"done\"],\"required\":false,\"type\":\"choice\"}},\"output\":\"The answer is queued; a script records it after this run's checks.\",\"supports_dependencies\":false},\"create_pull_request\":{\"allowed_files\":[\"aklr/plugins/aiter/provider/**\",\"harness/skills/kernel-optimization-book/**\"],\"base_branch\":\"main\",\"draft\":true,\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"answer-request\":{\"description\":\"Answer the inbox's request: record what you decided for it, your verdicts on what its batches returned and the specs of the batches to run next. Call it once, even when you decide nothing. A script checks the answer against the request and the limits; what it refuses is shown to the owner. Every input is filtered as text before the script reads it, and the filter breaks JSON: in `plan`, `limits`, `outcomes` and `batch` write plain words only. No URL other than a github.com one, no `data:`, no template or markup syntax (`${`, `{{`, `{%`, `{#`, `<%`, `<!--`, `&#...;`), no full-width quotes.\",\"inputs\":{\"batch\":{\"default\":null,\"description\":\"JSON, the batches to run next, in their order: one object `{\\\"campaigns\\\": [<spec>, ...]}` and nothing else in it, or a list of such objects. The request's node runs them one after another.\",\"maxLength\":200000,\"required\":false,\"type\":\"string\"},\"issue\":{\"default\":null,\"description\":\"The request's issue number, as in the inbox.\",\"required\":true,\"type\":\"string\"},\"limits\":{\"default\":null,\"description\":\"JSON object of what the text asked for: `{\\\"max_batches\\\": 3, \\\"loop_hours\\\": 4}`.\",\"required\":false,\"type\":\"string\"},\"message\":{\"default\":null,\"description\":\"For the owner, shown in the progress comment above the campaign table.\",\"maxLength\":4000,\"required\":true,\"type\":\"string\"},\"outcomes\":{\"default\":null,\"description\":\"JSON list for campaigns whose outcome is null: `[{\\\"campaign\\\", \\\"outcome\\\", \\\"summary\\\"}]`.\",\"maxLength\":100000,\"required\":false,\"type\":\"string\"},\"plan\":{\"default\":null,\"description\":\"JSON object, kept as written and handed back next pass: `{\\\"items\\\": [{\\\"target\\\", \\\"state\\\", \\\"note\\\"}], ...}`.\",\"maxLength\":200000,\"required\":false,\"type\":\"string\"},\"rev\":{\"default\":null,\"description\":\"The request's `rev`, as read from the inbox. A stale one is refused whole.\",\"required\":true,\"type\":\"string\"},\"status\":{\"default\":null,\"description\":\"Omit normally. `idle`: nothing is left to do until its owner labels the issue again. `needs-owner`: a question is in the message. `done`: the request is finished.\",\"options\":[\"idle\",\"needs-owner\",\"done\"],\"required\":false,\"type\":\"choice\"}},\"output\":\"The answer is queued; a script records it after this run's checks.\",\"supports_dependencies\":false},\"create_pull_request\":{\"allowed_files\":[\"aklr/plugins/aiter/provider/**\",\"harness/skills/kernel-optimization-book/**\"],\"base_branch\":\"main\",\"draft\":true,\"max\":8,\"max_patch_files\":100,\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"request-review\"},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
         with:
           script: |
             const path = require('path');
@@ -891,12 +924,12 @@ jobs:
               "repo_params": {},
               "dynamic_tools": [
                 {
-                  "description": "Answer the inbox's request: record what you decided for it, your verdicts on what its batch returned and the specs of the batch to run next. Call it once, even when you decide nothing. A script checks the answer against the request and the limits; what it refuses is shown to the owner. Every input is filtered as text before the script reads it, and the filter breaks JSON: in `plan`, `limits`, `outcomes` and `batch` write plain words only. No URL other than a github.com one, no `data:`, no template or markup syntax (`${`, `{{`, `{%`, `{#`, `\u003c%`, `\u003c!--`, `\u0026#...;`), no full-width quotes.",
+                  "description": "Answer the inbox's request: record what you decided for it, your verdicts on what its batches returned and the specs of the batches to run next. Call it once, even when you decide nothing. A script checks the answer against the request and the limits; what it refuses is shown to the owner. Every input is filtered as text before the script reads it, and the filter breaks JSON: in `plan`, `limits`, `outcomes` and `batch` write plain words only. No URL other than a github.com one, no `data:`, no template or markup syntax (`${`, `{{`, `{%`, `{#`, `\u003c%`, `\u003c!--`, `\u0026#...;`), no full-width quotes.",
                   "inputSchema": {
                     "additionalProperties": false,
                     "properties": {
                       "batch": {
-                        "description": "JSON object, the batch to run next: `{\"campaigns\": [\u003cspec\u003e, ...]}` and nothing else. A job of this run creates its machine and waits for it.",
+                        "description": "JSON, the batches to run next, in their order: one object `{\"campaigns\": [\u003cspec\u003e, ...]}` and nothing else in it, or a list of such objects. The request's node runs them one after another.",
                         "maxLength": 200000,
                         "type": "string"
                       },
@@ -1661,70 +1694,12 @@ jobs:
           SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
         timeout-minutes: 15
 
-  batch:
-    name: batch
-    needs:
-      - agent
-      - answer_request
-      - detection
-    if: "${{ needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' }}"
-    runs-on: aklr-shepherd
-    # Permissions for the batch job (workflow permissions default to none).
-    permissions:
-      contents: read
-    timeout-minutes: 540
-    env:
-      ISSUE: ${{ inputs.issue }}
-      POLICY: harness/automations/shepherd/RESOURCES.md
-      PYTHONDONTWRITEBYTECODE: 1
-      SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
-    steps:
-      - name: Configure GH_HOST for enterprise compatibility
-        id: ghes-host-config
-        shell: bash
-        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
-          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
-          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
-          GH_HOST="${GITHUB_SERVER_URL#https://}"
-          GH_HOST="${GH_HOST#http://}"
-          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          owner: ${{ github.repository_owner }}
-          permission-contents: read
-          permission-issues: write
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          repositories: ${{ github.event.repository.name }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Run the batch
-        run: python3 -I "$SHEPHERD" batch --config "$POLICY" --issue "$ISSUE"
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          SHEPHERD_SPUR_HOST: ${{ vars.SHEPHERD_SPUR_HOST }}
-          SHEPHERD_SPUR_KNOWN_HOSTS: ${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}
-          SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
-      - name: Delete a spur job the job left
-        if: always()
-        run: python3 -I "$SHEPHERD" release --config "$POLICY" --issue "$ISSUE"
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          SHEPHERD_SPUR_HOST: ${{ vars.SHEPHERD_SPUR_HOST }}
-          SHEPHERD_SPUR_KNOWN_HOSTS: ${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}
-          SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
-
   conclusion:
     name: conclusion
     needs:
       - activation
       - agent
       - answer_request
-      - batch
       - detection
       - gate
       - progress
@@ -1746,9 +1721,9 @@ jobs:
       cancel-in-progress: false
       queue: max
     env:
-      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"answer_request\":\"answer_request\",\"batch\":\"batch\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"gate\":\"gate\",\"pre_activation\":\"pre_activation\",\"progress\":\"progress\",\"safe_outputs\":\"safe_outputs\"}"
-      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"answer_request\":{\"result\":\"${{ needs.answer_request.result }}\"},\"batch\":{\"result\":\"${{ needs.batch.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"gate\":{\"result\":\"${{ needs.gate.result }}\"},\"progress\":{\"result\":\"${{ needs.progress.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
-      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"answer_request\":true,\"batch\":true,\"conclusion\":true,\"detection\":true,\"gate\":true,\"pre_activation\":true,\"progress\":true,\"safe_outputs\":true}"
+      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"answer_request\":\"answer_request\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"gate\":\"gate\",\"pre_activation\":\"pre_activation\",\"progress\":\"progress\",\"safe_outputs\":\"safe_outputs\"}"
+      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"answer_request\":{\"result\":\"${{ needs.answer_request.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"gate\":{\"result\":\"${{ needs.gate.result }}\"},\"progress\":{\"result\":\"${{ needs.progress.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
+      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"answer_request\":true,\"conclusion\":true,\"detection\":true,\"gate\":true,\"pre_activation\":true,\"progress\":true,\"safe_outputs\":true}"
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
       incomplete_count: ${{ steps.report_incomplete.outputs.incomplete_count }}
@@ -2210,7 +2185,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           WORKFLOW_NAME: "optimize-and-deliver-kernels"
-          WORKFLOW_DESCRIPTION: "A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what the last batch returned, delivers what passes as draft pull requests and asks for the next batch. A batch is a job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: this run's `batch` job creates it from the specs the agent asked for, waits until it is over and keeps what it returned."
+          WORKFLOW_DESCRIPTION: "A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what a batch returned, delivers what passes as draft pull requests and asks for the next batches. A batch is a job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: the request's node (.github/workflows/shepherd-node.yml) runs it from the specs the agent asked for, one batch after another on one machine, while this run's agent judges the batch before it."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
           GH_AW_DETECTION_SKIP_PROMPT_SUMMARY: "true"
@@ -2282,7 +2257,7 @@ jobs:
           RUNNER_TEMP: ${{ runner.temp }}
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
           WORKFLOW_NAME: "optimize-and-deliver-kernels"
-          WORKFLOW_DESCRIPTION: "A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what the last batch returned, delivers what passes as draft pull requests and asks for the next batch. A batch is a job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: this run's `batch` job creates it from the specs the agent asked for, waits until it is over and keeps what it returned."
+          WORKFLOW_DESCRIPTION: "A shepherd playbook (harness/automations/shepherd): one run works on one request, the one the foreman (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what a batch returned, delivers what passes as draft pull requests and asks for the next batches. A batch is a job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: the request's node (.github/workflows/shepherd-node.yml) runs it from the specs the agent asked for, one batch after another on one machine, while this run's agent judges the batch before it."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
         run: |
@@ -2543,7 +2518,6 @@ jobs:
       - activation
       - agent
       - answer_request
-      - batch
       - detection
       - gate
       - safe_outputs
@@ -2593,14 +2567,18 @@ jobs:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
-      - name: Start the doctor for a failed run, then the foreman
+      - name: Start what comes next
         if: always()
         run: |
           [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
+          after=$(python3 -I "$SHEPHERD" after --config "$POLICY" --issue "$ISSUE") && echo "$after"
+          ! jq -e .doctor <<< "$after" > /dev/null || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
+          ! jq -e .node <<< "$after" > /dev/null || gh workflow run shepherd-node.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
           gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main
         env:
           FAILED: ${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUE: ${{ inputs.issue }}
 
   safe_outputs:
     name: safe_outputs

@@ -8,19 +8,20 @@ workflow's agent turns it into targets, their batches run on GPU nodes, and what
 pull requests. A request no workflow does (a question, a review, a change to the code or the documents) is an
 ordinary task: the foreman does it itself. One comment on the issue shows the agent's answer and where every
 campaign stands, with its pull request; a `shepherd:<status>` label says whether it is `queued`, `running`,
-`idle`, `done`, or waits for its owner (`needs-owner`).
+`idle`, `done`, stopped for the doctor to look at (`needs-doctor`), or waits for its owner (`needs-owner`).
 
 ## The parts
 
 | | |
 |---|---|
-| [`workflows/foreman.md`](workflows/foreman.md) | The entry. Its gate takes every event (a `shepherd` label, a closed issue, a playbook's run that ended); its agent, the foreman, chooses the workflow each request needs now and starts it, and does none of that workflow's work. A request no workflow does it does itself: a draft pull request for what it changed, and an answer to its owner. |
-| [`workflows/optimize-and-deliver-kernels.md`](workflows/optimize-and-deliver-kernels.md) | A playbook, the one there is: a workflow the foreman starts for one request. Its agent's prompt has four sections, Plan, Launch, Harvest and Close: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. Its `batch` job runs the batch the agent asked for. |
-| [`workflows/diagnose-stops.md`](workflows/diagnose-stops.md) | The doctor, which the foreman starts too: why a script stopped a request or a run failed, and a draft pull request when the shepherd's own files are the cause. |
+| [`workflows/foreman.md`](workflows/foreman.md) | The entry. Its gate takes every event (a `shepherd` label, a closed issue, a run of the playbook's, the node's or the doctor's that ended); its agent, the foreman, chooses the workflow each request needs now and starts it, and does none of that workflow's work. A request no workflow does it does itself: a draft pull request for what it changed, and an answer to its owner. |
+| [`workflows/optimize-and-deliver-kernels.md`](workflows/optimize-and-deliver-kernels.md) | A playbook, the one there is: a workflow the foreman starts for one request. Its agent's prompt has four sections, Plan, Launch, Harvest and Close: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. Its run is over in minutes: it waits for no batch. |
+| [`.github/workflows/shepherd-node.yml`](../../../.github/workflows/shepherd-node.yml) | The node's workflow, written by hand, with no agent: it holds a request's node on spur, queues the batches the agent asked for, takes the next node when one's time ends, and starts the playbook again each time a batch is over. The only workflow with the key of spur's login node. |
+| [`workflows/diagnose-stops.md`](workflows/diagnose-stops.md) | The doctor: why a script stopped a request or a run failed, a draft pull request when the shepherd's own files are the cause, and its verdict on the request: it goes on, or it is its owner's. |
 | [`INTERFACE.md`](INTERFACE.md) | Where the agents and the scripts meet: how a request moves, the inbox, the foreman's tools, the `answer_request` safe output, what a batch returns, what the scripts decide. |
 | [`RESOURCES.md`](RESOURCES.md) | The resource manual. Its front matter holds every value: what a batch's job is made of, the guards, and the ranges a request chooses within; the scripts read it. Its text says where each value of a job comes from. The paths a pull request may change are the playbook's `allowed-files`. |
-| [`scripts/shepherd.py`](scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, the record of every batch, limits, a batch's job from its creation to its delete, the progress comment, labels, pull request records. |
-| [`scripts/spur.py`](scripts/spur.py), [`spur_gate.py`](scripts/spur_gate.py) | A batch's job on a spur cluster, over SSH, for the one job that holds the key; and the one program that key runs on the login node. |
+| [`scripts/shepherd.py`](scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, the record of every batch, limits, a request's node and its batches' jobs, the progress comment, labels, pull request records. |
+| [`scripts/spur.py`](scripts/spur.py), [`spur_gate.py`](scripts/spur_gate.py) | A request's node and its batches on a spur cluster, over SSH, for the one job that holds the key; and the one program that key runs on the login node. |
 | [`scripts/targets.py`](scripts/targets.py), [`roofline.py`](scripts/roofline.py), [`model_calls.py`](scripts/model_calls.py) | What the agent lists targets with: the schemas a request can mean, their roofline, the models' calls. |
 | [`scripts/compile_workflows.sh`](scripts/compile_workflows.sh) | Compiles `workflows/` into `.github/workflows/`, the foreman after the workflows it starts. |
 | [`scripts/campaign-runner/`](scripts/campaign-runner) | What a batch runs on its GPU node: the container's entry (`entrypoint.sh`), the worker script, and the files beside it. |
@@ -38,8 +39,8 @@ A new kind of work is a new playbook: a workflow under `workflows/` that a dispa
 ## How a run goes
 
 The runtime is [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw). The sources are in
-[`workflows/`](workflows); `.github/workflows/` holds only the `.lock.yml` gh-aw compiles from each, and both
-are committed. After changing a source, frontmatter or prompt:
+[`workflows/`](workflows); `.github/workflows/` holds the `.lock.yml` gh-aw compiles from each, and both
+are committed. The node's workflow is the one written by hand: no agent runs in it. After changing a source, frontmatter or prompt:
 
 ```sh
 harness/automations/shepherd/scripts/compile_workflows.sh          # compiles, and moves the locks to .github/workflows/
@@ -52,14 +53,15 @@ false` drops the lock's own check that it is its source's, which `--check` repla
 prompt in the lock, so a change to the prompt needs a compile too. A pre-commit hook runs `gh aw lint` on a
 changed source: a step written by hand names its action by commit.
 
-Three workflows, each a run of its own. Nothing runs on a timer: the foreman's runs start on a `shepherd`
-issue's events and when a playbook's run ends, by a dispatch from the run's last step.
+Four workflows, each a run of its own. Nothing runs on a timer: the foreman's runs start on a `shepherd`
+issue's events and when another workflow's run ends, by a dispatch from that run's last step.
 
 | Workflow | Starts when | Its agent |
 |---|---|---|
-| `foreman` | a member labels an issue `shepherd` or closes it; a playbook's run ended and dispatched it; a member dispatches it | chooses the workflow each request needs now, and starts it; does an ordinary task itself |
-| `optimize-and-deliver-kernels` | the foreman starts it for a request | plans, judges what the last batch returned, opens pull requests, asks for the next batch |
-| `diagnose-stops` | the foreman starts it for a request a script stopped; a shepherd run failed | finds the cause, and fixes it when it is the shepherd's own |
+| `foreman` | a member labels an issue `shepherd` or closes it; a run of another workflow ended and dispatched it; a member dispatches it | chooses the workflow each request needs now, and starts it; does an ordinary task itself |
+| `optimize-and-deliver-kernels` | the foreman starts it for a request | plans, judges what a batch returned, opens pull requests, asks for the next batches |
+| `shepherd-node` | a playbook's run recorded batches to run; its own last run, while batches are queued; the doctor let a request go on | none: a script holds the request's node and runs its batches |
+| `diagnose-stops` | the run that left a request stopped starts it for the request, or the foreman does; a shepherd run failed | finds the cause, fixes it when it is the shepherd's own, and says whether the request goes on |
 
 The playbook's jobs:
 
@@ -68,8 +70,17 @@ The playbook's jobs:
 | gate | no | the App token | Looks at the run's request as a member froze it: records its pull requests, writes the inbox, rewrites the comment and label. Decides whether the agent has anything to do. |
 | agent | yes | nothing | What the text asks for, what the last batch returned is worth, the next batch's specs. Answers through the `answer_request` safe output; asks for draft pull requests through safe outputs. |
 | answer_request | no | nothing | gh-aw's safe-output job for the agent's answers, when the agent finished and its threat detection found nothing: checks each against the request and `RESOURCES.md`, and records it. |
-| batch | no | the App token, the SSH key of spur's login node | Submits the spur job of the batch the answer asked for, waits until it is over (hours), keeps what it returned on the runner, deletes the job. |
-| progress | no | the App token | Rewrites the comment and label again; uploads the request records as the run's artifact. |
+| progress | no | the App token | Rewrites the comment and label again; uploads the request records as the run's artifact; starts what comes next: the node's workflow for the batches the answer asked for, the doctor for a stop, the foreman. |
+
+A request holds one node for all its batches. The node's workflow asks spur for it when the first batch is
+queued, and the batches run on it one after another: the second starts when the first is over, with no wait in
+spur's queue and no second install. Each time a batch is over the playbook is started again, and its agent
+judges that batch while the node runs the next, so the agent asks for up to `limits.queued_batches` ahead.
+One run of the node's workflow looks at the node for `job.watch_minutes` and then starts the next. When spur
+ends the node at its time limit (`job.node_minutes`) the script takes another by itself and the batches go on:
+one that had finished is not run again, and an interrupted campaign goes on from the last round its loop
+wrote. A node lost any other way stops the request for the doctor. The node ends itself when nothing has been
+queued for it for `job.idle_minutes`, and spur ends it at its limit, whatever became of the workflows.
 
 The foreman's gate does what only it may: it holds whoever caused the event to the members and freezes or
 stops the issue's request. Its agent holds no key. It has a shell, the checkout and GitHub's read tools, and
@@ -79,32 +90,37 @@ a person's), and answers a request it did itself through `answer_request`, which
 request a playbook has. Its `answer_request` and `progress` jobs do what the playbook's do.
 
 An agent's sandbox mounts nothing of the shepherd's: a step hands it its run's inbox at
-`/tmp/gh-aw/agent/shepherd/`, with what the request's last batch returned. No agent reaches spur's cluster: its SSH
-key is the `batch` job's alone, where no model runs. Every job on the runner starts from an empty workspace,
+`/tmp/gh-aw/agent/shepherd/`, with what the request's batches returned. No agent reaches spur's cluster: its SSH
+key is the node's workflow's alone, where no model runs. Every job on the runner starts from an empty workspace,
 since an agent's sandbox writes the runner's checkout, `.git` included. The request records
 (`/var/tmp/shepherd/state/requests/<issue>.json`) are written by `shepherd.py` alone.
 
-A batch is one spur job the `batch` job submits as [`RESOURCES.md`](RESOURCES.md) says: one whole node, one
+A batch is one container on its request's node, as [`RESOURCES.md`](RESOURCES.md) says: the whole node, one
 campaign per card, in the image `stack.json` names. Its container starts bare: the entry point checks out the
-workflow's commit, and what a batch needs (Claude Code, Hyperloom) is installed at start. Inside it
+workflow's commit, and what a batch needs (Claude Code, Hyperloom) is installed by the request's first batch
+into the request's folder on the cluster, which the later ones find. Inside it
 ([`scripts/campaign-runner/`](scripts/campaign-runner)) a script installs and checks the
 environment once, then per campaign: a script runs `forge_task prepare`, an agent follows
 `harness/skills/forge-loop-campaign/SKILL.md` from the loop to the commit, and a script checks the result
 in a fresh clone with no model access (`aklr export check`, `aklr validate`, the stress gate). What the batch leaves rides the
-job's log, which the job unpacks before it deletes the spur job ([`INTERFACE.md`](INTERFACE.md)). When the
-run ends, the foreman starts the playbook again, and that run's agent judges what returned.
+job's log, which the node's job unpacks ([`INTERFACE.md`](INTERFACE.md)). The foreman then starts the
+playbook again, and that run's agent judges what returned.
 The pull request's GPU CI is the independent check.
 
 ## When it stops
 
-The foreman starts [`workflows/diagnose-stops.md`](workflows/diagnose-stops.md) when a
-script stopped a request for its owner, and the last step of a shepherd run that failed starts it too, for that run. A question the agent
-asks its owner is no stop, and starts nothing. The doctor reads the progress comment,
+A stop nobody asked for goes to the doctor first, never straight to the owner. The script marks the request
+`needs-doctor`, and [`workflows/diagnose-stops.md`](workflows/diagnose-stops.md) is started for it by the run
+that found the stop, or by the foreman; the last step of a shepherd run that failed starts it too, for that
+run. A question the agent asks its owner is no stop, and starts nothing. The doctor reads the progress comment,
 the batches' returns and the failed jobs' logs, and tells a stop that belongs to the request or the moment
 from one the next request would hit too. For the second kind it opens one draft pull request, titled
 `[shepherd-doctor]`, that changes the shepherd (anything under this folder, its tests, its workflows); a cause
-anywhere else it reports in a comment. It never touches the request: the owner labels the issue `shepherd`
-again once the fix is merged.
+anywhere else it reports in a comment. Of the request it says one thing, through its `doctor_verdict` safe
+output: `retry`, and the request goes on from where it stopped (queued batches run, on a new node when theirs
+was lost); or `needs-owner`, and the owner labels the issue `shepherd` again once the cause is gone. A doctor
+that fails or says nothing leaves the request to its owner, and so does a request the doctor already let go
+on `limits.doctor_retries` times.
 
 ## Who can ask, and what
 
@@ -120,12 +136,15 @@ again once the fix is merged.
   are the requester's; what it cannot give is said in the comment.
 - There is no money budget in the manual. Without one stated, a request gets what its goal needs within
   the defaults: one batch, or three for "keep going", after which its owner is asked. What always
-  holds: a batch's time limit, two attempts per target, the count of running batches, and the stops
-  below.
-- shepherd stops by itself and asks (`needs-owner`) when a batch started no optimization loop, when two
-  batches in a row delivered nothing, when a batch could not be taken, and when a goal is provably out of
-  reach. A request at `needs-owner` or `idle` goes on when a member labels its issue `shepherd` again.
-- Closing the issue stops the request: its batch is deleted and the comment gets the final summary.
+  holds: a batch's time limit, two attempts per target, one node for a request and `limits.node_hours` of
+  it, and the stops below.
+- shepherd stops by itself (`needs-doctor`, then `needs-owner` when the doctor cannot lift it) when a batch
+  started no optimization loop, when a node was lost, when a batch could not be taken; and asks its owner
+  (`needs-owner`) when a goal is provably out of reach, when two batches in a row delivered nothing or when
+  its node time is used up. A request at
+  `needs-doctor`, `needs-owner` or `idle` goes on when a member labels its issue `shepherd` again.
+- Closing the issue stops the request: its batches are deleted, its node and what it wrote on the cluster are
+  given up, and the comment gets the final summary.
   Open pull requests stay. Merging is always a person's.
 
 ## Enable it
@@ -171,10 +190,12 @@ host name enters this repository.
 ## The runner
 
 A self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
-shepherd's or calls a model runs on it (gate, agent, detection, answer_request, batch, progress). A `batch`
-job holds a runner for as long as its batch runs, hours: with one runner nothing else of the shepherd's runs
-meanwhile, not even the gate that stops a request when its issue is closed. More runners with the label on
-the same host remove that wait: each is the container below again, under its own name and Docker volume,
+shepherd's or calls a model runs on it (gate, agent, detection, answer_request, progress, and the node's
+workflow's two jobs). The node's job holds a runner while it looks at a request's node, `job.watch_minutes` a
+run and one run after another for as long as batches are queued: with one runner nothing else of the
+shepherd's runs meanwhile, not the agent that judges a batch, not even the gate that stops a request when
+its issue is closed. So there are at least two runners with the label, one more than `limits.max_nodes`, on
+the same host: each is the container below again, under its own name and Docker volume,
 with the same `/var/tmp/shepherd` mounted, which is all the jobs share (the records' lock holds across the
 containers of one host). gh-aw's own jobs do
 not: pre_activation, activation and conclusion run on GitHub's `ubuntu-slim`, and safe_outputs, which opens the

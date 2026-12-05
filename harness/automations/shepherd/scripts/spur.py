@@ -1,14 +1,12 @@
-"""A batch's job on a spur cluster, reached over SSH at its login node.
+"""A request's node and its batches on a spur cluster, reached over SSH at its login node.
 
-Only `shepherd.py batch` and `shepherd.py release` use it, in the one job that holds the SSH key: no agent
-reaches the cluster. Every call here is one of the commands of `spur_gate.py`, the program a person installed
-on the login node (see that file), asked for by its path: where the login node honors the key's forced command
-the key is good for nothing else there. A job's name is its batch's,
-`shp-<issue>-b<n>-<run>-<attempt>`: `create` refuses a name the gate has, so a batch is never two jobs.
-`state` is None once the gate has none, and `{"phase", "message"}` otherwise: `Pending` (the message is why
-it waits), `Running`, `Succeeded`, `Stopped` (cancelled) or `Failed` (the message is spur's state). `log` is
-the end of the job's log. `delete` cancels the job and removes what the gate kept of it. The key is never
-an argument and never part of an error.
+Only `shepherd.py node` uses it, in the one job that holds the SSH key: no agent reaches the cluster. Every
+call here is one of the commands of `spur_gate.py`, the program a person installed on the login node (see that
+file, which says what each command does and what a batch's phases are), asked for by its path: where the login
+node honors the key's forced command the key is good for nothing else there. A batch's name is
+`shp-<issue>-b<n>-<run>-<attempt>` and its request's `shp-r<issue>`: `create` refuses a name the gate has, so
+a batch is never queued twice. `state` is None once the gate has none. The key is never an argument and never
+part of an error.
 """
 
 import json
@@ -87,6 +85,16 @@ class Spur:
 
     def create(self, payload):
         self.gate("create", payload["name"], payload=payload)
+
+    def node(self, request, payload):
+        """`{"job", "new"}`: the request's node, submitted now unless spur still has its last one."""
+        return self.gate("node", request, payload=payload)
+
+    def release(self, request):
+        self.gate("release", request)
+
+    def drop(self, request):
+        self.gate("drop", request)
 
     def log(self, name, state, lines):
         return (self.gate("log", name, str(int(lines))) or {}).get("logs") or []

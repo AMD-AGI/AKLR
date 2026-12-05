@@ -46,7 +46,7 @@ def test_a_download_that_succeeds_is_asked_for_once(tmp_path):
 def test_every_download_of_the_bootstrap_is_retried():
     text = (RUNNER / "bootstrap.sh").read_text()
     remote = re.compile(r"https://|pip install|claude -p|git .*\b(clone|fetch)\b")
-    retried_functions = set(re.findall(r"^retry (\w+)$", text, re.M))
+    retried_functions = set(re.findall(r"^\s*retry (\w+)$", text, re.M))
     found = 0
     for line in map(str.strip, text.splitlines()):
         if line.startswith("#") or not remote.search(line):

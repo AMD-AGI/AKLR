@@ -128,6 +128,51 @@ def test_the_result_is_the_stage_the_files_show(tmp_path):
     assert (result()["stage"], result()["checks"]["validate"]) == ("finalize", 1)
 
 
+def test_a_campaign_goes_on_from_the_step_its_last_node_left_it_in(tmp_path):
+    import os
+
+    root, _ = clone(tmp_path)
+    run_dir = tmp_path / "run"
+    (run_dir / "task").mkdir(parents=True)
+
+    def begin():
+        return dict(line.split("=") for line in run("begin", run_dir, root).split())
+
+    def steps(*ended):
+        lines = [json.dumps({"stage": name, "exit_code": code}) for name, code in ended]
+        (run_dir / "stages.jsonl").write_text("\n".join(lines))
+
+    assert begin() == {"FROM": "prepare", "RESUMED": "0", "USED_MINUTES": "0"}
+    # A prepare that failed, or whose clone is gone, is done over.
+    steps(("prepare", 2))
+    assert begin()["FROM"] == "prepare"
+    steps(("prepare", 0))
+    assert run("begin", run_dir, tmp_path / "no-clone").split()[0] == "FROM=prepare"
+    assert begin() == {"FROM": "agent", "RESUMED": "0", "USED_MINUTES": "0"}
+    # One call a start of the campaign: the one that says `prepare` is also the agent's first start. A node lost
+    # before the loop wrote anything starts the agent as new.
+    (run_dir / "agent.json").unlink()
+    (run_dir / "stages.jsonl").unlink()
+    assert begin()["FROM"] == "prepare"
+    steps(("prepare", 0))
+    assert begin() == {"FROM": "agent", "RESUMED": "0", "USED_MINUTES": "0"}
+    (run_dir / "agent.json").unlink()
+    (run_dir / "stages.jsonl").unlink()
+    assert begin()["FROM"] == "prepare"
+    steps(("prepare", 0))
+    # The node was lost ten minutes into the loop: the agent is started again, and told what its loop has used.
+    started = json.loads((run_dir / "agent.json").read_text())["starts"][-1]
+    (run_dir / "task/forge_loop.log").write_text("round 1 kept\n")
+    os.utime(run_dir / "task/forge_loop.log", (started + 600, started + 600))
+    assert begin() == {"FROM": "agent", "RESUMED": "1", "USED_MINUTES": "10"}
+    # Lost again at once: what the first node used still counts.
+    assert begin() == {"FROM": "agent", "RESUMED": "1", "USED_MINUTES": "10"}
+    steps(("prepare", 0), ("agent", 0))
+    assert begin()["FROM"] == "checks"
+    (run_dir / "done").touch()
+    assert begin()["FROM"] == "done"
+
+
 # The container's entry and what comes back from it.
 
 POD = SCRIPT.parent / "entrypoint.sh"
@@ -239,3 +284,10 @@ def test_unpack_refuses_links_a_broken_archive_and_an_unfinished_worker(tmp_path
     (tmp_path / "log.txt").write_text("\n".join(lines[:1]))
     run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
     assert not (tmp_path / "got").exists()
+
+
+def test_the_pods_git_reads_a_folder_an_earlier_container_gave_to_the_clusters_user(tmp_path):
+    # A container is root, and the folders the last one made in the request's are the cluster's user's: git refuses
+    # a repository that is another user's unless told, in every HOME a campaign is given.
+    log = pod_log(tmp_path, "HOME=$(mktemp -d) git config --get-all safe.directory")
+    assert "step | *" in log.splitlines()
