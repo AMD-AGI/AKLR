@@ -282,6 +282,41 @@ def test_the_up_projection_op_runs_between_vllms_all_reduces(vllm_tp, op, monkey
     assert kwargs == {"eps": run.routed_output_transform.norm.variance_epsilon, "storage": "strided_rows"}
 
 
+def shared_rows(width=HIDDEN, pitch=HIDDEN, n=40):
+    """The routed partial and a shared output of ``width`` columns, its rows ``pitch`` apart, of ``n`` rows (no
+    storage: only their shapes and strides are read)."""
+    fused = torch.empty(n, LATENT, dtype=BF16, device="meta")
+    return fused, torch.empty_strided((n, width), (pitch, 1), dtype=BF16, device="meta")
+
+
+@pytest.mark.parametrize(
+    ("rank", "width", "pitch"),
+    [(0, HIDDEN // 2, HIDDEN), (TP - 1, HIDDEN // 2, HIDDEN), (0, HIDDEN, 2**26), (TP - 1, HIDDEN, 2**31)],
+    ids=["narrow_rank0", "narrow_last_rank", "rows_past_32_bit_offsets", "pitch_past_int32"],
+)
+def test_shared_outputs_the_up_projection_cannot_take_go_back_on_every_rank_before_any_all_reduce(
+    vllm_tp, op, monkeypatch, rank, width, pitch
+):
+    """Every rank reads the same shapes and pitch: a shared output narrower than the TP group's columns (the last
+    rank's would be past its end), or whose rows the kernel's 32-bit offsets or int32 pitch cannot reach, goes back to
+    vLLM on every rank before any rank takes its columns, reduces or asks the dispatcher."""
+    vllm_tp.rank_in_group = rank
+    up = UpProj()
+    monkeypatch.setattr(api, "kimi_k3_latent_up_proj", up)
+    reduced = []
+    sys.modules["vllm.distributed"].tensor_model_parallel_all_reduce = lambda t: reduced.append(t) or t
+    assert TAIL(runner(), *shared_rows(width, pitch), None) is FallbackReason.OUT_OF_CONTRACT
+    assert reduced == [] and up.asked == [] and up.calls == [] and op.asked == []
+
+
+def test_the_pitch_of_vllms_shared_output_reaches_the_up_projection_op(vllm_tp, op, monkeypatch):
+    """vLLM's shared output, its rows hidden_size apart, at the most rows the op's kernel builds take (256)."""
+    up = UpProj(FallbackReason.NO_WORKLOAD)
+    monkeypatch.setattr(api, "kimi_k3_latent_up_proj", up)
+    assert TAIL(runner(), *shared_rows(n=256), None) is FallbackReason.NO_WORKLOAD
+    assert len(up.asked) == 1
+
+
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):
     """Only the last stage's step output leaves its workers, so a wait that gave up in an earlier stage would reach
     the scheduler unchecked: under pipeline parallelism vLLM keeps its tail."""

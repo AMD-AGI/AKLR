@@ -51,6 +51,9 @@ _CHECKED: dict[tuple[torch.device, int], bool] = {}
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # the dispatcher declines an operand whose address is not a multiple of this (its fast key's MIN_PTR_ALIGN_BYTES)
 _ALIGN = 16
+# kimi_k3_latent_up_proj's kernel takes the shared rows' pitch as an int32 and reaches them through 32-bit byte
+# offsets, the stores of absent rows at 2**31 - 64: the rows' bytes stay at or below that
+_MAX_PITCH, _SPAN_BYTES = 2**31 - 1, 2**31 - 64
 
 
 @api(KIMI_K3_LATENT_MOE_TAIL)
@@ -227,11 +230,21 @@ def _up_proj(runner, fused_output, shared_output, trunc_size):
     """A call of rows the tail op does not take: vLLM's two all-reduces stay vLLM's, the latent norm and the
     up-projection into this rank's columns between them are ``kimi_k3_latent_up_proj``'s (no rank waits for another
     in it, so each rank decides alone). Its dispatcher is asked before the first all-reduce, on the routed partial,
-    whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is."""
-    _, rank = _tp()
+    whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is. Before that,
+    and before any rank takes its columns, what every rank reads alike (the shapes, the shared rows' pitch) hands
+    back a shared output that is not the TP group's columns, or whose rows the kernel's 32-bit offsets cannot
+    reach."""
+    world, rank = _tp()
     norm = runner.routed_output_transform.norm
     up = _up_shard(runner, rank)
-    shard = up.shape[0]
+    shard, rows = up.shape[0], len(shared_output)
+    width, pitch = shared_output.shape[-1], shared_output.stride(0)
+    if width != world * shard:
+        _once(f"a shared output of {width} columns, not {world} ranks' {shard}")
+        return FallbackReason.OUT_OF_CONTRACT
+    if pitch > _MAX_PITCH or ((rows - 1) * pitch + shard) * shared_output.element_size() > _SPAN_BYTES:
+        _once(f"shared rows {pitch} apart: {rows} of them past the up-projection kernel's 32-bit offsets")
+        return FallbackReason.OUT_OF_CONTRACT
     hidden_shard = shared_output.narrow(-1, rank * shard, shard)
     kwargs = {"eps": float(norm.variance_epsilon), "storage": "strided_rows"}
     served = kimi_k3_latent_up_proj.serving(fused_output, norm.weight, up, hidden_shard, **kwargs)
