@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n4608_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4608,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 decode projection on AMD CDNA4.\n\nOne folded-MFMA kernel covers M=1/2/4/8. Each wave owns a disjoint K\npartition, selects matching folds, and exchanges only FP32 output partials.\nThe policy table controls scheduling; the masked fallback handles other strides\nand shapes. Inputs are never cached, and BF16 rounding occurs only at the store.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n# M: (K-partition waves, panel K, traversal window, coprime step, waves/EU).\n# There are 576 eight-output tiles. Every window/step pair is a permutation.\n_QKV_POLICY = {\n    1: (4, 256, 576, 73, 2),\n    2: (4, 256, 576, 73, 2),\n    4: (4, 256, 576, 73, 2),\n    8: (4, 256, 64, 41, 0),\n}\n\n\n@gluon.jit\ndef _folded_offsets(ROWS: gl.constexpr, K: gl.constexpr, BK: gl.constexpr,\n                    R: gl.constexpr, WAVES: gl.constexpr, STRIPE: gl.constexpr):\n    \"\"\"[wave, row*4+fold, k] -> disjoint, STRIPE-wide physical K stripes.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, R, 64 // R], [WAVES, 1, 1], [1, 2, 0])\n    wave = gl.arange(0, WAVES, gl.SliceLayout(1, gl.SliceLayout(2, layout)))\n    row = gl.arange(0, ROWS * 4, gl.SliceLayout(0, gl.SliceLayout(2, layout)))\n    k = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, layout)))\n    # Preserve the addition tree so the compiler can form wide loads.\n    stripe = k // STRIPE * 4 * STRIPE + k % STRIPE\n    return (row[None, :, None] // 4 * K + wave[:, None, None] * (K // WAVES)\n            + row[None, :, None] % 4 * STRIPE + stripe[None, None, :])\n\n\n@gluon.jit\ndef _reduce_projection(acc, M: gl.constexpr, R: gl.constexpr, WAVES: gl.constexpr):\n    \"\"\"[waves, 8*4, M*4] -> [8, M], with fold selection before LDS exchange.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 4], [1, R, 64 // R], [WAVES, 1, 1], [1, 2, 0])\n    packed = gl.convert_layout(acc, layout, assert_trivial=True)\n    even, odd = gl.split(packed.reshape((WAVES * 32, M, 2, 2)))\n    c0, c2 = gl.split(even)\n    c1, c3 = gl.split(odd)\n    row = gl.arange(0, WAVES * 32, gl.SliceLayout(1, c0.type.layout))[:, None]\n    # Selection, not multiplication by zero: discarded products may be NaN/Inf.\n    lo = gl.where(row % 2 == 0, c0, c1)\n    hi = gl.where(row % 2 == 0, c2, c3)\n    diagonal = gl.where(row % 4 < 2, lo, hi)\n    partial = gl.sum(diagonal.reshape((WAVES, 8, 4, M)), 2)\n    values = partial.permute((1, 2, 0))\n    # The shared store/load pair supplies CTA synchronization. Only 8*M*WAVES\n    # FP32 values cross waves, with the wave axis contiguous in shared memory.\n    shared = gl.allocate_shared_memory(\n        gl.float32, (8, M, WAVES), gl.SwizzledSharedLayout(1, 1, 1, [2, 0, 1]), values)\n    owners: gl.constexpr = gl.BlockedLayout(\n        [1, 1, WAVES], [8, 8, 1], [WAVES, 1, 1], [0, 2, 1])\n    return gl.sum(shared.load(owners), 2)\n\n\n@gluon.jit\ndef _qkv_projection(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n                    WAVES: gl.constexpr, BK: gl.constexpr,\n                    WINDOW: gl.constexpr, STEP: gl.constexpr):\n    R: gl.constexpr = 16 if M <= 4 else 32\n    STRIPE: gl.constexpr = 8\n    gl.static_assert(M == 1 or M == 2 or M == 4 or M == 8)\n    gl.static_assert(N == 4608 and K == 4096)\n    gl.static_assert((N // 8) % WINDOW == 0)\n    gl.static_assert(BK % STRIPE == 0 and K % (WAVES * 4 * BK) == 0)\n    pid = (gl.program_id(0) * 2 + gl.program_id(1)).to(gl.uint32)\n    if WINDOW == N // 8:\n        tile = (pid * STEP) % WINDOW\n    else:\n        tile = pid // WINDOW * WINDOW + (pid * STEP) % WINDOW\n    W += tile * 8 * K\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[R, R, 64 // R * 8], transposed=True,\n        warps_per_cta=[WAVES, 1, 1])\n    wo = _folded_offsets(8, K, BK, R, WAVES, STRIPE)\n    xo = _folded_offsets(M, K, BK, R, WAVES, STRIPE)\n    acc = gl.zeros((WAVES, 32, M * 4), gl.float32, mma)\n    for panel in range(K // (WAVES * 4 * BK)):\n        w = gl.load(W + wo + panel * BK * 4)\n        x = gl.load(X + xo + panel * BK * 4)\n        a = gl.convert_layout(w, gl.DotOperandLayout(0, mma, 8))\n        b = gl.convert_layout(x.permute((0, 2, 1)), gl.DotOperandLayout(1, mma, 8))\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    total = _reduce_projection(acc, M, R, WAVES)\n    ni = tile * 8 + gl.arange(0, 8, gl.SliceLayout(1, total.type.layout))\n    mi = gl.arange(0, M, gl.SliceLayout(0, total.type.layout))\n    offset = (ni[:, None] + mi[None, :] * N).to(gl.uint32)\n    if M == 8:\n        gl.store(Y + offset, total, cache_modifier=\".wt\")\n    else:\n        gl.amd.cdna4.buffer_store(total.to(gl.bfloat16), Y, offset)\n\n\n@gluon.jit\ndef _strided_gemm(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n                  XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr):\n    \"\"\"General positive strides: masked dimensions and 64-bit addresses.\"\"\"\n    BM: gl.constexpr = 16\n    BN: gl.constexpr = 64\n    BK: gl.constexpr = 128\n    pn, pm = gl.program_id(0), gl.program_id(1)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 4])\n    la: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [1, 4], [1, 0])\n    lb: gl.constexpr = gl.BlockedLayout([8, 1], [16, 4], [1, 4], [0, 1])\n    rm = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, la))\n    ka = gl.arange(0, BK, gl.SliceLayout(0, la))\n    rn = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, lb))\n    kb = gl.arange(0, BK, gl.SliceLayout(1, lb))\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    for i in range(gl.cdiv(K, BK)):\n        off = i * BK\n        a = gl.load(X + rm[:, None].to(gl.int64) * XM + (off + ka[None, :]).to(gl.int64) * XK,\n                    (rm[:, None] < M) & (off + ka[None, :] < K), 0)\n        b = gl.load(W + rn[None, :].to(gl.int64) * WN + (off + kb[:, None]).to(gl.int64) * WK,\n                    (rn[None, :] < N) & (off + kb[:, None] < K), 0)\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8))\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    om = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    on = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, mma))\n    gl.store(Y + om[:, None].to(gl.int64) * N + on[None, :], acc,\n             (om[:, None] < M) & (on[None, :] < N))\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> torch.Tensor:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    qkv = (m in _QKV_POLICY and n == 4608 and k == 4096\n           and x.stride() == (k, 1) and weight.stride() == (k, 1))\n    if qkv:\n        waves, panel, window, step, occupancy = _QKV_POLICY[m]\n        _qkv_projection[(n // 16, 2)](\n            x, weight, out, m, n, k, waves, panel, window, step,\n            num_warps=waves, waves_per_eu=occupancy,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"iterative-ilp\"]] if occupancy else [])\n    else:\n        _strided_gemm[(triton.cdiv(n, 64), triton.cdiv(m, 16))](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(), num_warps=4)\n    return out\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}
