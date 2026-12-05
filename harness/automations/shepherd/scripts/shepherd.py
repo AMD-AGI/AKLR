@@ -358,10 +358,11 @@ class Shepherd:
             return
         if not any(campaign.get("stage") in RAN for campaign in batch["campaigns"]):
             # Nothing reached its loop: the environment, not the targets. Another batch would fail alike.
+            where = " in its bootstrap" if batch["stage"] == "bootstrap" else ""
             self.ask_owner(
                 record,
-                f"Batch `{batch['name']}` started no optimization loop ({batch['ended']}). Nothing more is "
-                "created until a member labels the issue `shepherd` again.",
+                f"Batch `{batch['name']}` started no optimization loop ({batch['ended']}{where}). Nothing "
+                "more is created until a member labels the issue `shepherd` again.",
             )
         else:
             # The next run's agent judges what returned, and asks for the next batch or closes.
