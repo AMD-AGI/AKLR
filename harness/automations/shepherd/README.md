@@ -143,7 +143,9 @@ source names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it wh
 Give SaFE a general secret with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, bound to that
 workspace, and put its ID in `RESOURCES.md` as `workload.model_secret`: a batch's model access is that secret,
 mounted in its pod, and no batch is created while the value is empty or the secret is not bound to the
-workspace. `workload.low_utilization_exempt` needs the
+workspace. SaFE's API takes each value in Base64 and mounts a value that is not as an empty file. To bind
+the secret to one more workspace, `PATCH /api/v1/secrets/<ID>` with `workspaceIds` alone, the whole list: the
+keys and their values stay. `workload.low_utilization_exempt` needs the
 SaFE key's owner to hold the workspace's `workload/low-util-exempt` grant; set it to `false` otherwise.
 
 `mode: observe` in `RESOURCES.md` plans and reports without creating anything.

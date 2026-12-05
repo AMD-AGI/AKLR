@@ -45,7 +45,8 @@ cd "$work" || fail "no work directory"
   wait $!; code=$?
   kill -s KILL -- -$! 2> /dev/null
   exit $code
-) 2>&1 | cut -c1-2000 | sed -u 's/^/step | /'
+# Read by the shell, which buffers nothing: a line is in the pod's log when the worker prints it, cut at 2000.
+) 2>&1 | while IFS= read -r line || [[ -n $line ]]; do printf 'step | %s\n' "${line:0:2000}"; done
 code=${PIPESTATUS[0]}
 
 tar -czf "$work/returned.tgz" -C "$OUTPUT" . || fail "the output could not be packed"
