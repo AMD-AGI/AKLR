@@ -595,12 +595,9 @@ KIMI_K3_MOE_FRONT_SHARED = OpContract(
     ),
     op_type="kimi_k3",
     axes={
-        # the kernel holds every token's SiTU product in one block's LDS; past these rows sglang's GEMM
-        # streams the weight as fast and the split alone is served
-        "n_tokens": axis("Tokens in this call.", 1, 32, is_var=True),
         **{
             name: _SPLIT.axes[name]
-            for name in ("shared_inter_dim", "n_routed", "latent_dim", "front_cols", "topk")
+            for name in ("n_tokens", "shared_inter_dim", "n_routed", "latent_dim", "front_cols", "topk")
         },
         "model_dim": axis("The down projection's outputs: the hidden size.", 16, 65536, multiple_of=16),
     },

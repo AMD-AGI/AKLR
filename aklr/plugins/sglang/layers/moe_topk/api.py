@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.moe_topk import (
@@ -126,6 +128,8 @@ def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
     covered() holds) as the op, returned as sglang returns it: (weights, ids)."""
     import torch
 
+    # taken before any check: a call this route declines empties the stage too
+    staged = _take_staged(scores, bias, renormalize, routed_scaling_factor)
     if not (
         scores.dim() == 2
         and scores.dtype == torch.float32
@@ -135,7 +139,6 @@ def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
     ):
         return FallbackReason.OUT_OF_CONTRACT
     rows = scores.shape[0]
-    staged = _take_staged(scores, bias)
     if staged is not None:
         return staged
     arguments = {
@@ -155,26 +158,49 @@ def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
     return out
 
 
-# the one routing kimi_k3_moe_front_split computed for the route_radix4 call that follows it: (the router
-# columns' address, the bias's address, rows), (weights, ids)
-_STAGED: list = []
+# the one routing kimi_k3_moe_front_split computed for the route_radix4 call that follows it on its thread:
+# (what identifies it, the router columns, (weights, ids)). The columns are held so that no other tensor takes
+# their address while the routing is staged.
+_STAGED = threading.local()
 
 
-def stage_kimi_k3_routing(router_logits, correction_bias, topk_weights, topk_ids) -> None:
-    """Hand the routing of router_logits by correction_bias to the next route_radix4 call: the layer's
-    kimi_k3_moe_front_split computed it in the launch of its SiTU."""
-    _STAGED[:] = [
-        (
-            (router_logits.data_ptr(), correction_bias.data_ptr(), router_logits.shape[0]),
-            (topk_weights, topk_ids),
-        )
-    ]
+def stage_kimi_k3_routing(
+    router_logits, correction_bias, topk_weights, topk_ids, renormalize, routed_scaling_factor
+) -> None:
+    """Hand the routing of router_logits by correction_bias, its weights renormalized and scaled as given, to
+    the next route_radix4 call of this thread: the layer's kimi_k3_moe_front_split computed it in the launch
+    of its SiTU."""
+    _STAGED.routing = (
+        _routing_identity(router_logits, correction_bias, renormalize, routed_scaling_factor),
+        router_logits,
+        (topk_weights, topk_ids),
+    )
 
 
-def _take_staged(scores, bias):
-    """The staged routing when it is these scores' by this bias, else None; either way the stage is
-    emptied, so that a routing is never returned to a later call."""
-    staged, _STAGED[:] = _STAGED[:], []
-    if staged and staged[0][0] == (scores.data_ptr(), bias.data_ptr(), scores.shape[0]):
-        return staged[0][1]
+def _take_staged(scores, bias, renormalize, routed_scaling_factor):
+    """The staged routing when it is these scores' by this bias with this normalization and scale, on the
+    stream it was computed on, else None; either way the stage is emptied, so that a routing is never
+    returned to a later call."""
+    staged, _STAGED.routing = getattr(_STAGED, "routing", None), None
+    if staged is None or routed_scaling_factor is None:
+        return None
+    identity, _, routing = staged
+    if identity == _routing_identity(scores, bias, renormalize, routed_scaling_factor):
+        return routing
     return None
+
+
+def _routing_identity(scores, bias, renormalize, routed_scaling_factor):
+    """The scores and the bias by address, the weights' normalization and scale, and the stream the call is
+    on: a call on another stream could read the weights and ids before they are written."""
+    import torch
+
+    stream = torch.cuda.current_stream(scores.device).cuda_stream if scores.is_cuda else None
+    return (
+        scores.data_ptr(),
+        bias.data_ptr(),
+        tuple(scores.shape),
+        bool(renormalize),
+        float(routed_scaling_factor),
+        stream,
+    )

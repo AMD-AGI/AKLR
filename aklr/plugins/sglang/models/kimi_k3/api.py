@@ -595,7 +595,9 @@ def kimi_k3_moe_front_shared(
 ): ...
 
 
-# the rows kimi_k3_moe_front_shared takes: past them the split alone, then sglang's down projection
+# the rows kimi_k3_moe_front_shared is asked for: its kernel holds every token's SiTU product in one block's
+# LDS, and past these rows sglang's GEMM streams the weight as fast, so the split alone, then sglang's down
+# projection
 _FRONT_SHARED_MAX_TOKENS = 32
 
 
@@ -617,6 +619,8 @@ def _forward_shared_casting_routed(self, gate_up, shared_output, routed_input):
 
     from aklr.plugins.sglang.layers.moe_topk import api as moe_topk_api
 
+    if moe_blocks.runtime_falls_back():
+        return FallbackReason.OUT_OF_CONTRACT
     front = _front_output(gate_up, routed_input)
     shared = self.shared_experts
     config = self.topk.topk_config
@@ -671,6 +675,8 @@ def _forward_shared_casting_routed(self, gate_up, shared_output, routed_input):
         config.correction_bias,
         weights,
         ids,
+        call["renormalize"],
+        call["routed_scaling_factor"],
     )
     return routed
 
