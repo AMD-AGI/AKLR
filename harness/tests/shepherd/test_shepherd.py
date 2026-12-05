@@ -467,7 +467,9 @@ def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shep
     shepherd.batch([], stage="bootstrap")
     record = shepherd.record()
     assert record["status"] == "needs-owner" and "started no optimization loop" in record["alert"]
-    assert "shp-5-b1-900-1" in record["alert"] and record["todo"] == ["stopped"]
+    # The owner reads where it ended: its install, not a campaign.
+    assert "shp-5-b1-900-1" in record["alert"] and "in its bootstrap" in record["alert"]
+    assert record["todo"] == ["stopped"]
     assert [c["outcome"] for c in record["batches"][0]["campaigns"]] == ["infra-failed"] * 2
     # The foreman is told once, to start the doctor; the playbook has nothing to do until the owner answers.
     shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
