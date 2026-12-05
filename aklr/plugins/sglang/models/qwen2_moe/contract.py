@@ -59,6 +59,7 @@ __all__ = [
     "QWEN2_MOE_FP8_ROUTER_EXPERTS",
     "QWEN2_MOE_MXFP4_MOE",
     "QWEN2_MOE_MXFP4_ROUTER_EXPERTS",
+    "QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL",
     "QWEN2_MOE_ROUTER",
 ]
 
@@ -516,10 +517,29 @@ QWEN2_MOE_MXFP4_ROUTER_EXPERTS = OpContract(
     baseline=Qwen2MoeMxfp4RouterExpertsBaseline(),
 )
 
+# Prefill chunks come in any token count, so one measured schema serves them all: the same op with n_tokens any_size,
+# from the chunks whose expert GEMMs take whole tiles of rows on (the verify schemas list their token counts)
+QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL = QWEN2_MOE_MXFP4_ROUTER_EXPERTS.model_copy(
+    update={
+        "contract_id": "qwen2_moe_mxfp4_router_experts_prefill@1.0",
+        "axes": {
+            **QWEN2_MOE_MXFP4_ROUTER_EXPERTS.axes,
+            "n_tokens": axis(
+                "Tokens of a prefill chunk; one schema serves every count.",
+                2048,
+                16384,
+                is_var=True,
+                any_size=True,
+            ),
+        },
+    }
+)
+
 CONTRACTS = (
     QWEN2_MOE_ROUTER,
     QWEN2_MOE_FP8_EXPERTS,
     QWEN2_MOE_FP8_ROUTER_EXPERTS,
     QWEN2_MOE_MXFP4_MOE,
     QWEN2_MOE_MXFP4_ROUTER_EXPERTS,
+    QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL,
 )
