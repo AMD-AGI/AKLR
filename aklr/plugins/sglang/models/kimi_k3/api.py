@@ -549,7 +549,7 @@ _FORWARD_MLA_ROCM = "sglang.srt.models.deepseek_common.attention_forward_methods
     around=True,
 )
 def _forward_absorb_rocm_prepare(
-    prepare,
+    orig,
     self,
     positions,
     hidden_states,
@@ -565,12 +565,12 @@ def _forward_absorb_rocm_prepare(
     forward mode is sglang's whole, for that route to learn that what prepare returns reaches it."""
     module = sys.modules[_FORWARD_MLA_ROCM]
     if not _absorb_waits(module, self, forward_batch):
-        return prepare(
+        return orig(
             self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
         )
     layer, mode = self.attn_mqa_for_dcp_decode, forward_batch.forward_mode
     if not absorb_seen(mode):
-        state = prepare(
+        state = orig(
             self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
         )
         if state[2] is not None:
