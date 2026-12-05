@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "13fecdce7427a2cd26798c05ff2fc6ca1bdc2c95",
- "generated_at": "2026-12-05T03:19:44Z",
+ "commit": "2fe8d511986855c3dd7efbfd181bcc1142ef9a2c",
+ "generated_at": "2026-12-05T09:16:04Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -61793,15 +61793,15 @@
     "has_bias": "false"
    },
    "measured": {
-    "run_id": "47338275731",
-    "measured_at": "2026-12-04T21:04:11Z",
-    "commit": "43c6b8b47640940fb3b18544e4a43a1308d3af47",
+    "run_id": "47467732093",
+    "measured_at": "2026-12-05T09:15:00Z",
+    "commit": "0deb2054d5c00293e75a10b9fbee4b7fcce2b1f3",
     "hardware": "MI355X"
    },
    "group": "aiter.provider.gemm",
    "status": "partial",
-   "served": 2051,
-   "geomean": 1.2585945303468762,
+   "served": 2055,
+   "geomean": 1.2584766245868486,
    "points": [
     {
      "dims": {
@@ -89706,13 +89706,15 @@
       "k": "7168",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "gemm_n6288_k7168",
+     "language": "flydsl",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/3df9ed5b6b85a461.json",
+     "speedup": 1.098,
+     "microseconds": 15.3,
+     "requires": {
+      "flydsl": ">=0.3.2"
+     },
      "candidates": 2
     },
     {
@@ -89722,13 +89724,15 @@
       "k": "7168",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "gemm_n6288_k7168",
+     "language": "flydsl",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/3df9ed5b6b85a461.json",
+     "speedup": 1.086,
+     "microseconds": 16.1,
+     "requires": {
+      "flydsl": ">=0.3.2"
+     },
      "candidates": 1
     },
     {
@@ -89741,9 +89745,9 @@
      "reason": "served",
      "kernel": "gemm_n6288_k7168",
      "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/8032702002252f25.json",
-     "speedup": 1.077,
-     "microseconds": 16.7,
+     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/3df9ed5b6b85a461.json",
+     "speedup": 1.097,
+     "microseconds": 16.6,
      "requires": {
       "flydsl": ">=0.3.2"
      },
@@ -89774,13 +89778,15 @@
       "k": "7168",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "gemm_n6288_k7168",
+     "language": "flydsl",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/3df9ed5b6b85a461.json",
+     "speedup": 1.234,
+     "microseconds": 82.0,
+     "requires": {
+      "flydsl": ">=0.3.2"
+     },
      "candidates": 1
     },
     {
@@ -89790,13 +89796,15 @@
       "k": "7168",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "gemm_n6288_k7168",
+     "language": "flydsl",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/3df9ed5b6b85a461.json",
+     "speedup": 1.381,
+     "microseconds": 186.0,
+     "requires": {
+      "flydsl": ">=0.3.2"
+     },
      "candidates": 1
     },
     {
@@ -89806,7 +89814,7 @@
       "k": "7168",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_measured",
+     "reason": "not_qualified",
      "kernel": null,
      "language": null,
      "path": null,
@@ -217526,11 +217534,16 @@
     "tp_size": "8",
     "layout": "a16w4_shuffled"
    },
-   "measured": null,
+   "measured": {
+    "run_id": "47467732093",
+    "measured_at": "2026-12-05T09:15:00Z",
+    "commit": "0deb2054d5c00293e75a10b9fbee4b7fcce2b1f3",
+    "hardware": "MI355X"
+   },
    "group": "vllm.models.kimi_k3.layer_post",
-   "status": "not-measured",
-   "served": 0,
-   "geomean": null,
+   "status": "ok",
+   "served": 30,
+   "geomean": 2.1213480168308014,
    "points": [
     {
      "dims": {
@@ -217538,13 +217551,16 @@
       "n_blocks": "8",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/1a7bbe02ca08cc86.json",
+     "speedup": 2.34,
+     "microseconds": 80.2,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217553,13 +217569,16 @@
       "n_blocks": "8",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/1a7bbe02ca08cc86.json",
+     "speedup": 1.95,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217568,13 +217587,16 @@
       "n_blocks": "1",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks1_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks1_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/0d6845aded8bb4f5.json",
+     "speedup": 2.307,
+     "microseconds": 78.3,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217583,13 +217605,16 @@
       "n_blocks": "1",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks1_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks1_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/0d6845aded8bb4f5.json",
+     "speedup": 1.922,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217598,13 +217623,16 @@
       "n_blocks": "2",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks2_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks2_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/272a735f16d208bb.json",
+     "speedup": 2.242,
+     "microseconds": 79.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217613,13 +217641,16 @@
       "n_blocks": "2",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks2_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks2_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/272a735f16d208bb.json",
+     "speedup": 1.934,
+     "microseconds": 108.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217628,13 +217659,16 @@
       "n_blocks": "2",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks2_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks2_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/3cf23bdc95ced768.json",
+     "speedup": 2.284,
+     "microseconds": 79.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217643,13 +217677,16 @@
       "n_blocks": "2",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks2_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks2_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/3cf23bdc95ced768.json",
+     "speedup": 1.926,
+     "microseconds": 108.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217658,13 +217695,16 @@
       "n_blocks": "3",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks3_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks3_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9408dfdff600901d.json",
+     "speedup": 2.319,
+     "microseconds": 77.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217673,13 +217713,16 @@
       "n_blocks": "3",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks3_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks3_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/9408dfdff600901d.json",
+     "speedup": 1.945,
+     "microseconds": 109.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217688,13 +217731,16 @@
       "n_blocks": "3",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks3_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks3_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/ab7133d05d9a3710.json",
+     "speedup": 2.294,
+     "microseconds": 78.1,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217703,13 +217749,16 @@
       "n_blocks": "3",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks3_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks3_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/ab7133d05d9a3710.json",
+     "speedup": 1.91,
+     "microseconds": 111.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217718,13 +217767,16 @@
       "n_blocks": "4",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks4_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks4_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/e5ead0dbc59e3204.json",
+     "speedup": 2.351,
+     "microseconds": 77.8,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217733,13 +217785,16 @@
       "n_blocks": "4",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks4_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks4_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/e5ead0dbc59e3204.json",
+     "speedup": 1.975,
+     "microseconds": 108.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217748,13 +217803,16 @@
       "n_blocks": "4",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks4_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks4_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/6b4d2a7414280527.json",
+     "speedup": 2.324,
+     "microseconds": 77.9,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217763,13 +217821,16 @@
       "n_blocks": "4",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks4_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks4_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/6b4d2a7414280527.json",
+     "speedup": 1.926,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217778,13 +217839,16 @@
       "n_blocks": "5",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks5_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks5_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/b2e1acc48efa7284.json",
+     "speedup": 2.347,
+     "microseconds": 78.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217793,13 +217857,16 @@
       "n_blocks": "5",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks5_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks5_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/b2e1acc48efa7284.json",
+     "speedup": 1.948,
+     "microseconds": 109.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217808,13 +217875,16 @@
       "n_blocks": "5",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks5_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks5_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/ebdeedeffaba6d01.json",
+     "speedup": 2.319,
+     "microseconds": 78.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217823,13 +217893,16 @@
       "n_blocks": "5",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks5_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks5_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/ebdeedeffaba6d01.json",
+     "speedup": 1.958,
+     "microseconds": 108.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217838,13 +217911,16 @@
       "n_blocks": "6",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks6_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks6_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/c40a7421fd050884.json",
+     "speedup": 2.339,
+     "microseconds": 77.6,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217853,13 +217929,16 @@
       "n_blocks": "6",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks6_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks6_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/c40a7421fd050884.json",
+     "speedup": 1.928,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217868,13 +217947,16 @@
       "n_blocks": "6",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks6_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks6_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/d7aae0b4cfa06d76.json",
+     "speedup": 2.322,
+     "microseconds": 78.5,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217883,13 +217965,16 @@
       "n_blocks": "6",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks6_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks6_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/d7aae0b4cfa06d76.json",
+     "speedup": 1.969,
+     "microseconds": 107.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217898,13 +217983,16 @@
       "n_blocks": "7",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks7_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks7_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/7e7baa478d5c6566.json",
+     "speedup": 2.35,
+     "microseconds": 77.5,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217913,13 +218001,16 @@
       "n_blocks": "7",
       "new_block": "false"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks7_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks7_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/7e7baa478d5c6566.json",
+     "speedup": 1.92,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217928,13 +218019,16 @@
       "n_blocks": "7",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks7_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks7_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/36a4a367007fdf44.json",
+     "speedup": 2.351,
+     "microseconds": 78.2,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217943,13 +218037,16 @@
       "n_blocks": "7",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_blocks7_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_blocks7_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/36a4a367007fdf44.json",
+     "speedup": 1.905,
+     "microseconds": 111.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217958,13 +218055,16 @@
       "n_blocks": "8",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/2ad0f7dde9d65209.json",
+     "speedup": 2.35,
+     "microseconds": 79.2,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     },
     {
@@ -217973,13 +218073,16 @@
       "n_blocks": "8",
       "new_block": "true"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "kimi_k3_layer_post_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/kimi_k3/layer_post/impls/flydsl/kimi_k3_layer_post_new_a16w4_shuffled_model_dim7168_o_cols1536_n_bank_rows8_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/2ad0f7dde9d65209.json",
+     "speedup": 1.951,
+     "microseconds": 110.0,
+     "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+     },
      "candidates": 1
     }
    ]
