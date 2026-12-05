@@ -14,7 +14,10 @@ rounds it, the roundings every correct kernel makes:
 A kernel that sums a projection in another order still rounds a few values to the next bf16,
 and wherever a row's amax then crosses a power of two times 448, its fp8 scale is twice or half
 the reference's and its fp8 values half or twice. The outputs are therefore bounded by SQNR,
-not per value."""
+not per value.
+
+With block-fp8 wq_b and wk (DsaIndexerPrepareFp8Reference), their projections take q_lora and
+x in fp8 per 128-wide group, as sglang's block-fp8 linears do (_block_fp8_project)."""
 
 import torch
 
@@ -27,6 +30,7 @@ __all__ = [
     "ROPE_DIM",
     "SCALE_FLOOR",
     "DsaIndexerKeyPrepareReference",
+    "DsaIndexerPrepareFp8Reference",
     "DsaIndexerPrepareReference",
     "fp8_scales",
     "k_norm",
@@ -59,6 +63,18 @@ def _bf16(t):
 def _project(a, w):
     """a w^T, rounded to bf16."""
     return _bf16(a @ w.mT)
+
+
+def _block_fp8_project(a, w, w_scale):
+    """a w^T with ``a`` [tokens, k] quantized per 128-wide group of k as aiter's per-1x128
+    quantization does it (fp8 e4m3fn codes at max(amax, 1e-10) / 448, the codes a * (1 /
+    scale) in float32), times the fp8 ``w`` and its scale per 128 x 128 block ``w_scale``,
+    rounded to bf16."""
+    groups = a.float().unflatten(-1, (-1, 128))
+    scale = groups.abs().amax(-1, keepdim=True).clamp(min=1e-10) * (1.0 / FP8_MAX)
+    codes = (groups * (1.0 / scale)).clamp(-FP8_MAX, FP8_MAX).to(torch.float8_e4m3fn).float()
+    blocks = w_scale.float().repeat_interleave(128, 0)[: w.shape[0]].repeat_interleave(128, 1)
+    return _bf16((codes * scale).flatten(-2) @ (w.float() * blocks).mT)
 
 
 def _hadamard(v):
@@ -106,10 +122,10 @@ def k_norm(k, weight, bias, eps):
     return _bf16((k - mean) / torch.sqrt(variance + eps) * weight.float() + bias.float())
 
 
-def _keys(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin):
-    """(keys [n_tokens, HEAD_DIM], their scales [n_tokens]): the turned, transformed bf16
-    keys in float32, and their fp8 scales."""
-    k = k_norm(_project(x.float(), wk.float()), k_norm_weight, k_norm_bias, k_norm_eps)
+def _keys(k, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin):
+    """(keys [n_tokens, HEAD_DIM], their scales [n_tokens]) from the projected bf16 keys ``k``:
+    the normalized, turned, transformed bf16 keys in float32, and their fp8 scales."""
+    k = k_norm(k, k_norm_weight, k_norm_bias, k_norm_eps)
     k = rope_hadamard(k, cos, sin)
     return k, fp8_scales(k)
 
@@ -172,6 +188,35 @@ class _IndexKCacheReference(OpReference):
         return super().check({**outputs, "index_k_cache": cache}, expected, schema)
 
 
+def _prepared(
+    q,
+    k,
+    x,
+    weights_proj,
+    k_norm_weight,
+    k_norm_bias,
+    cos_cache,
+    sin_cache,
+    positions,
+    out_cache_loc,
+    index_k_cache,
+    k_norm_eps,
+):
+    """The op's results from the projected bf16 query heads ``q`` and keys ``k``."""
+    n_heads = weights_proj.shape[0]
+    cos, sin = _rotary(positions, cos_cache, sin_cache)
+    keys, key_scales = _keys(k, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin)
+    q = rope_hadamard(q.reshape(-1, n_heads, HEAD_DIM), cos[:, None], sin[:, None])
+    q_scales = fp8_scales(q)
+    gate = _bf16(_project(x.float(), weights_proj.float()) * n_heads**-0.5)
+    return {
+        "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
+        "head_weights": gate * q_scales * HEAD_DIM**-0.5,
+        "index_k_cache": stored_index_cache(index_k_cache, out_cache_loc, keys, key_scales),
+        "written_slots": out_cache_loc,
+    }
+
+
 class DsaIndexerPrepareReference(_IndexKCacheReference):
     def reference(
         self,
@@ -194,19 +239,59 @@ class DsaIndexerPrepareReference(_IndexKCacheReference):
         """Each query head bf16(q_lora wq_b^T), turned and transformed as the key, over its
         scale; head_weights bf16(bf16(x weights_proj^T) * n_heads^-0.5) * that scale *
         HEAD_DIM^-0.5; the keys stored at their slots, and the slots, for check."""
-        n_heads = weights_proj.shape[0]
-        cos, sin = _rotary(positions, cos_cache, sin_cache)
-        keys, key_scales = _keys(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin)
-        q = _project(q_lora.float(), wq_b.float()).reshape(-1, n_heads, HEAD_DIM)
-        q = rope_hadamard(q, cos[:, None], sin[:, None])
-        q_scales = fp8_scales(q)
-        gate = _bf16(_project(x.float(), weights_proj.float()) * n_heads**-0.5)
-        return {
-            "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
-            "head_weights": gate * q_scales * HEAD_DIM**-0.5,
-            "index_k_cache": stored_index_cache(index_k_cache, out_cache_loc, keys, key_scales),
-            "written_slots": out_cache_loc,
-        }
+        return _prepared(
+            _project(q_lora.float(), wq_b.float()),
+            _project(x.float(), wk.float()),
+            x,
+            weights_proj,
+            k_norm_weight,
+            k_norm_bias,
+            cos_cache,
+            sin_cache,
+            positions,
+            out_cache_loc,
+            index_k_cache,
+            k_norm_eps,
+        )
+
+
+class DsaIndexerPrepareFp8Reference(_IndexKCacheReference):
+    def reference(
+        self,
+        *,
+        x,
+        q_lora,
+        wq_b,
+        wk,
+        weights_proj,
+        k_norm_weight,
+        k_norm_bias,
+        cos_cache,
+        sin_cache,
+        positions,
+        out_cache_loc,
+        index_k_cache,
+        k_norm_eps,
+        wq_b_scale,
+        wk_scale,
+        **_,
+    ):
+        """DsaIndexerPrepareReference's results, the query heads and keys projected by the
+        block-fp8 wq_b and wk from q_lora and x quantized per 128-wide group."""
+        return _prepared(
+            _block_fp8_project(q_lora, wq_b, wq_b_scale),
+            _block_fp8_project(x, wk, wk_scale),
+            x,
+            weights_proj,
+            k_norm_weight,
+            k_norm_bias,
+            cos_cache,
+            sin_cache,
+            positions,
+            out_cache_loc,
+            index_k_cache,
+            k_norm_eps,
+        )
 
 
 class DsaIndexerKeyPrepareReference(_IndexKCacheReference):
@@ -227,7 +312,9 @@ class DsaIndexerKeyPrepareReference(_IndexKCacheReference):
     ):
         """Nothing, the keys stored at their slots, and the slots, for check."""
         cos, sin = _rotary(positions, cos_cache, sin_cache)
-        keys, key_scales = _keys(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin)
+        keys, key_scales = _keys(
+            _project(x.float(), wk.float()), k_norm_weight, k_norm_bias, k_norm_eps, cos, sin
+        )
         cache = stored_index_cache(index_k_cache, out_cache_loc, keys, key_scales)
         return {
             "no_values": torch.zeros(0, device=cache.device),

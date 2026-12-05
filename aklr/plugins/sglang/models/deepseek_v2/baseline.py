@@ -38,19 +38,17 @@ def _route(
     topk_group,
     renormalize,
     routed_scaling_factor,
-    *,
-    preserve_fp32_bias=False,
 ):
     """BF16-rounded router logits, then aiter's grouped top-k: (weights, ids).
 
-    The FP8 daily path preserves FP32 checkpoint bias and promotes the rounded logits;
-    the legacy path reads a cached bias copy in the logits' dtype.
+    An fp32 bias routes on the logits promoted to fp32, as sglang since #44797; a bias in
+    another dtype, the copy sglang 0.5.23 caches, routes in the logits' dtype.
     """
     from aiter import biased_grouped_topk
     from aiter.tuned_gemm import tgemm
 
     logits = tgemm.mm(hidden_states, router_weight, None, otype=hidden_states.dtype)
-    if preserve_fp32_bias and correction_bias.dtype == torch.float32:
+    if correction_bias.dtype == torch.float32:
         logits = logits.float()
     shape, device = (hidden_states.shape[0], topk), hidden_states.device
     weights = torch.empty(shape, dtype=torch.float32, device=device)
@@ -88,8 +86,9 @@ class DeepseekV2Mxfp4MoeBaseline(OpBaseline):
         out_dtype=None,
         out=None,
     ):
-        """forward_normal on one rank: _route's top-k, sglang's shared-slot append and aiter's
-        fused_moe on the MXFP4 experts at sglang's sorting dispatch policy."""
+        """forward_normal on one rank: _route's top-k on the bias as sglang hands it to aiter (a bf16
+        copy on 0.5.23, fp32 since #44797), sglang's shared-slot append and aiter's fused_moe on the
+        MXFP4 experts at sglang's sorting dispatch policy."""
         _check_aiter_path()
         from aiter import ActivationType, QuantType
         from aiter.fused_moe import fused_moe
@@ -163,7 +162,6 @@ class DeepseekV2Fp8MoeBaseline(OpBaseline):
             topk_group,
             renormalize,
             routed_scaling_factor,
-            preserve_fp32_bias=True,
         )
         ids, weights = fused_append_shared_experts(ids, weights, 1, 1.0, router_weight.shape[0])
         return {

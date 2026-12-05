@@ -1,0 +1,22 @@
+{
+  "contracts": [
+    "gemm"
+  ],
+  "kernels": [
+    "gemm_n1536_k7168"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/3710ec19de2ec868.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/033eae1b7b36c5ae.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/748c8196724951da.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/17eecb89414d56ed.json"
+    }
+  }
+}

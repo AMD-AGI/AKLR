@@ -1,0 +1,2159 @@
+{
+  "schema_version": 5,
+  "name": "hc_mix_streams_width10240_lowrank320",
+  "contract_id": "hc_mix@1.0",
+  "description": "x holds the normalized streams [n_tokens, hc_count * hidden_size], stream s at columns s * hidden_size onward. gate = silu((x @ w_down.T) / hc_count) @ w_up.T; out[:, j] = mean over s of sigmoid(gate[:, s * hidden_size + j]) * x[:, s * hidden_size + j].",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams the sublayer reads."
+    },
+    "w_down": {
+      "shape": [
+        "lowrank",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The gate's down projection, as nn.Linear holds it."
+    },
+    "w_up": {
+      "shape": [
+        "streams_width",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 320
+      },
+      "description": "The gate's up projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sublayer's input: the gated mean of the streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      },
+      "accuracy": "passed",
+      "speedup": 3.507,
+      "microseconds": 10.4
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      },
+      "accuracy": "passed",
+      "speedup": 4.112,
+      "microseconds": 10.7
+    },
+    {
+      "axes": {
+        "n_tokens": 3
+      },
+      "accuracy": "passed",
+      "speedup": 4.014,
+      "microseconds": 11.0
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      },
+      "accuracy": "passed",
+      "speedup": 3.939,
+      "microseconds": 11.2
+    },
+    {
+      "axes": {
+        "n_tokens": 5
+      },
+      "accuracy": "passed",
+      "speedup": 3.983,
+      "microseconds": 11.0
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      },
+      "accuracy": "passed",
+      "speedup": 3.979,
+      "microseconds": 11.0
+    },
+    {
+      "axes": {
+        "n_tokens": 7
+      },
+      "accuracy": "passed",
+      "speedup": 3.967,
+      "microseconds": 11.2
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      },
+      "accuracy": "passed",
+      "speedup": 4.008,
+      "microseconds": 11.2
+    },
+    {
+      "axes": {
+        "n_tokens": 9
+      },
+      "accuracy": "passed",
+      "speedup": 3.974,
+      "microseconds": 11.2
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      },
+      "accuracy": "passed",
+      "speedup": 3.942,
+      "microseconds": 11.3
+    },
+    {
+      "axes": {
+        "n_tokens": 11
+      },
+      "accuracy": "passed",
+      "speedup": 3.926,
+      "microseconds": 11.2
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      },
+      "accuracy": "passed",
+      "speedup": 3.917,
+      "microseconds": 11.4
+    },
+    {
+      "axes": {
+        "n_tokens": 13
+      },
+      "accuracy": "passed",
+      "speedup": 3.818,
+      "microseconds": 11.6
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      },
+      "accuracy": "passed",
+      "speedup": 3.784,
+      "microseconds": 11.7
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      },
+      "accuracy": "passed",
+      "speedup": 3.8,
+      "microseconds": 11.7
+    },
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "accuracy": "passed",
+      "speedup": 3.813,
+      "microseconds": 11.8
+    },
+    {
+      "axes": {
+        "n_tokens": 17
+      },
+      "accuracy": "passed",
+      "speedup": 2.78,
+      "microseconds": 13.6
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      },
+      "accuracy": "passed",
+      "speedup": 2.758,
+      "microseconds": 13.7
+    },
+    {
+      "axes": {
+        "n_tokens": 19
+      },
+      "accuracy": "passed",
+      "speedup": 2.727,
+      "microseconds": 13.9
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      },
+      "accuracy": "passed",
+      "speedup": 2.7,
+      "microseconds": 14.1
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      },
+      "accuracy": "passed",
+      "speedup": 2.729,
+      "microseconds": 13.9
+    },
+    {
+      "axes": {
+        "n_tokens": 22
+      },
+      "accuracy": "passed",
+      "speedup": 2.73,
+      "microseconds": 13.9
+    },
+    {
+      "axes": {
+        "n_tokens": 23
+      },
+      "accuracy": "passed",
+      "speedup": 2.731,
+      "microseconds": 14.0
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      },
+      "accuracy": "passed",
+      "speedup": 2.713,
+      "microseconds": 14.0
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      },
+      "accuracy": "passed",
+      "speedup": 2.718,
+      "microseconds": 14.0
+    },
+    {
+      "axes": {
+        "n_tokens": 26
+      },
+      "accuracy": "passed",
+      "speedup": 2.719,
+      "microseconds": 14.1
+    },
+    {
+      "axes": {
+        "n_tokens": 27
+      },
+      "accuracy": "passed",
+      "speedup": 2.723,
+      "microseconds": 14.2
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "accuracy": "passed",
+      "speedup": 2.711,
+      "microseconds": 14.2
+    },
+    {
+      "axes": {
+        "n_tokens": 29
+      },
+      "accuracy": "passed",
+      "speedup": 2.722,
+      "microseconds": 14.2
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "accuracy": "passed",
+      "speedup": 2.719,
+      "microseconds": 14.2
+    },
+    {
+      "axes": {
+        "n_tokens": 31
+      },
+      "accuracy": "passed",
+      "speedup": 2.721,
+      "microseconds": 14.3
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "accuracy": "passed",
+      "speedup": 2.722,
+      "microseconds": 14.2
+    },
+    {
+      "axes": {
+        "n_tokens": 33
+      },
+      "accuracy": "passed",
+      "speedup": 2.709,
+      "microseconds": 14.5
+    },
+    {
+      "axes": {
+        "n_tokens": 34
+      },
+      "accuracy": "passed",
+      "speedup": 2.7,
+      "microseconds": 14.6
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "accuracy": "passed",
+      "speedup": 2.694,
+      "microseconds": 14.6
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      },
+      "accuracy": "passed",
+      "speedup": 2.666,
+      "microseconds": 14.7
+    },
+    {
+      "axes": {
+        "n_tokens": 37
+      },
+      "accuracy": "passed",
+      "speedup": 2.669,
+      "microseconds": 14.7
+    },
+    {
+      "axes": {
+        "n_tokens": 38
+      },
+      "accuracy": "passed",
+      "speedup": 2.662,
+      "microseconds": 14.8
+    },
+    {
+      "axes": {
+        "n_tokens": 39
+      },
+      "accuracy": "passed",
+      "speedup": 2.656,
+      "microseconds": 14.8
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "accuracy": "passed",
+      "speedup": 2.648,
+      "microseconds": 14.8
+    },
+    {
+      "axes": {
+        "n_tokens": 41
+      },
+      "accuracy": "passed",
+      "speedup": 2.644,
+      "microseconds": 14.8
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "accuracy": "passed",
+      "speedup": 2.652,
+      "microseconds": 14.8
+    },
+    {
+      "axes": {
+        "n_tokens": 43
+      },
+      "accuracy": "passed",
+      "speedup": 2.648,
+      "microseconds": 14.9
+    },
+    {
+      "axes": {
+        "n_tokens": 44
+      },
+      "accuracy": "passed",
+      "speedup": 2.646,
+      "microseconds": 14.9
+    },
+    {
+      "axes": {
+        "n_tokens": 45
+      },
+      "accuracy": "passed",
+      "speedup": 2.63,
+      "microseconds": 14.9
+    },
+    {
+      "axes": {
+        "n_tokens": 46
+      },
+      "accuracy": "passed",
+      "speedup": 2.628,
+      "microseconds": 15.0
+    },
+    {
+      "axes": {
+        "n_tokens": 47
+      },
+      "accuracy": "passed",
+      "speedup": 2.623,
+      "microseconds": 15.0
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      },
+      "accuracy": "passed",
+      "speedup": 2.61,
+      "microseconds": 15.1
+    },
+    {
+      "axes": {
+        "n_tokens": 49
+      },
+      "accuracy": "passed",
+      "speedup": 2.503,
+      "microseconds": 15.2
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      },
+      "accuracy": "passed",
+      "speedup": 2.862,
+      "microseconds": 15.3
+    },
+    {
+      "axes": {
+        "n_tokens": 51
+      },
+      "accuracy": "passed",
+      "speedup": 2.853,
+      "microseconds": 15.3
+    },
+    {
+      "axes": {
+        "n_tokens": 52
+      },
+      "accuracy": "passed",
+      "speedup": 2.837,
+      "microseconds": 15.5
+    },
+    {
+      "axes": {
+        "n_tokens": 53
+      },
+      "accuracy": "passed",
+      "speedup": 2.831,
+      "microseconds": 15.5
+    },
+    {
+      "axes": {
+        "n_tokens": 54
+      },
+      "accuracy": "passed",
+      "speedup": 2.825,
+      "microseconds": 15.5
+    },
+    {
+      "axes": {
+        "n_tokens": 55
+      },
+      "accuracy": "passed",
+      "speedup": 2.82,
+      "microseconds": 15.6
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      },
+      "accuracy": "passed",
+      "speedup": 2.825,
+      "microseconds": 15.6
+    },
+    {
+      "axes": {
+        "n_tokens": 57
+      },
+      "accuracy": "passed",
+      "speedup": 2.807,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 58
+      },
+      "accuracy": "passed",
+      "speedup": 2.807,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 59
+      },
+      "accuracy": "passed",
+      "speedup": 2.815,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      },
+      "accuracy": "passed",
+      "speedup": 2.813,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 61
+      },
+      "accuracy": "passed",
+      "speedup": 2.809,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 62
+      },
+      "accuracy": "passed",
+      "speedup": 2.807,
+      "microseconds": 15.7
+    },
+    {
+      "axes": {
+        "n_tokens": 63
+      },
+      "accuracy": "passed",
+      "speedup": 2.802,
+      "microseconds": 15.8
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "accuracy": "passed",
+      "speedup": 2.801,
+      "microseconds": 15.8
+    },
+    {
+      "axes": {
+        "n_tokens": 65
+      },
+      "accuracy": "passed",
+      "speedup": 2.082,
+      "microseconds": 18.9
+    },
+    {
+      "axes": {
+        "n_tokens": 66
+      },
+      "accuracy": "passed",
+      "speedup": 2.082,
+      "microseconds": 18.9
+    },
+    {
+      "axes": {
+        "n_tokens": 67
+      },
+      "accuracy": "passed",
+      "speedup": 2.078,
+      "microseconds": 19.0
+    },
+    {
+      "axes": {
+        "n_tokens": 68
+      },
+      "accuracy": "passed",
+      "speedup": 2.076,
+      "microseconds": 19.1
+    },
+    {
+      "axes": {
+        "n_tokens": 69
+      },
+      "accuracy": "passed",
+      "speedup": 2.067,
+      "microseconds": 19.1
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      },
+      "accuracy": "passed",
+      "speedup": 2.064,
+      "microseconds": 19.1
+    },
+    {
+      "axes": {
+        "n_tokens": 71
+      },
+      "accuracy": "passed",
+      "speedup": 2.056,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      },
+      "accuracy": "passed",
+      "speedup": 2.055,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "n_tokens": 73
+      },
+      "accuracy": "passed",
+      "speedup": 2.051,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "n_tokens": 74
+      },
+      "accuracy": "passed",
+      "speedup": 2.056,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "n_tokens": 75
+      },
+      "accuracy": "passed",
+      "speedup": 2.06,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "n_tokens": 76
+      },
+      "accuracy": "passed",
+      "speedup": 2.066,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "n_tokens": 77
+      },
+      "accuracy": "passed",
+      "speedup": 2.055,
+      "microseconds": 19.3
+    },
+    {
+      "axes": {
+        "n_tokens": 78
+      },
+      "accuracy": "passed",
+      "speedup": 2.061,
+      "microseconds": 19.3
+    },
+    {
+      "axes": {
+        "n_tokens": 79
+      },
+      "accuracy": "passed",
+      "speedup": 2.064,
+      "microseconds": 19.3
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      },
+      "accuracy": "passed",
+      "speedup": 2.054,
+      "microseconds": 19.3
+    },
+    {
+      "axes": {
+        "n_tokens": 81
+      },
+      "accuracy": "passed",
+      "speedup": 1.988,
+      "microseconds": 20.0
+    },
+    {
+      "axes": {
+        "n_tokens": 82
+      },
+      "accuracy": "passed",
+      "speedup": 1.981,
+      "microseconds": 20.0
+    },
+    {
+      "axes": {
+        "n_tokens": 83
+      },
+      "accuracy": "passed",
+      "speedup": 1.974,
+      "microseconds": 20.0
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      },
+      "accuracy": "passed",
+      "speedup": 1.962,
+      "microseconds": 20.2
+    },
+    {
+      "axes": {
+        "n_tokens": 85
+      },
+      "accuracy": "passed",
+      "speedup": 1.964,
+      "microseconds": 20.2
+    },
+    {
+      "axes": {
+        "n_tokens": 86
+      },
+      "accuracy": "passed",
+      "speedup": 1.958,
+      "microseconds": 20.2
+    },
+    {
+      "axes": {
+        "n_tokens": 87
+      },
+      "accuracy": "passed",
+      "speedup": 1.958,
+      "microseconds": 20.2
+    },
+    {
+      "axes": {
+        "n_tokens": 88
+      },
+      "accuracy": "passed",
+      "speedup": 1.951,
+      "microseconds": 20.3
+    },
+    {
+      "axes": {
+        "n_tokens": 89
+      },
+      "accuracy": "passed",
+      "speedup": 1.947,
+      "microseconds": 20.3
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      },
+      "accuracy": "passed",
+      "speedup": 1.938,
+      "microseconds": 20.4
+    },
+    {
+      "axes": {
+        "n_tokens": 91
+      },
+      "accuracy": "passed",
+      "speedup": 1.951,
+      "microseconds": 20.3
+    },
+    {
+      "axes": {
+        "n_tokens": 92
+      },
+      "accuracy": "passed",
+      "speedup": 1.943,
+      "microseconds": 20.4
+    },
+    {
+      "axes": {
+        "n_tokens": 93
+      },
+      "accuracy": "passed",
+      "speedup": 1.945,
+      "microseconds": 20.4
+    },
+    {
+      "axes": {
+        "n_tokens": 94
+      },
+      "accuracy": "passed",
+      "speedup": 1.939,
+      "microseconds": 20.5
+    },
+    {
+      "axes": {
+        "n_tokens": 95
+      },
+      "accuracy": "passed",
+      "speedup": 1.933,
+      "microseconds": 20.5
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      },
+      "accuracy": "passed",
+      "speedup": 1.932,
+      "microseconds": 20.5
+    },
+    {
+      "axes": {
+        "n_tokens": 97
+      },
+      "accuracy": "passed",
+      "speedup": 2.908,
+      "microseconds": 21.5
+    },
+    {
+      "axes": {
+        "n_tokens": 98
+      },
+      "accuracy": "passed",
+      "speedup": 1.868,
+      "microseconds": 21.6
+    },
+    {
+      "axes": {
+        "n_tokens": 99
+      },
+      "accuracy": "passed",
+      "speedup": 1.884,
+      "microseconds": 21.6
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      },
+      "accuracy": "passed",
+      "speedup": 1.858,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 101
+      },
+      "accuracy": "passed",
+      "speedup": 1.875,
+      "microseconds": 21.7
+    },
+    {
+      "axes": {
+        "n_tokens": 102
+      },
+      "accuracy": "passed",
+      "speedup": 1.854,
+      "microseconds": 22.0
+    },
+    {
+      "axes": {
+        "n_tokens": 103
+      },
+      "accuracy": "passed",
+      "speedup": 1.863,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 104
+      },
+      "accuracy": "passed",
+      "speedup": 1.864,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 105
+      },
+      "accuracy": "passed",
+      "speedup": 1.856,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 106
+      },
+      "accuracy": "passed",
+      "speedup": 1.857,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 107
+      },
+      "accuracy": "passed",
+      "speedup": 1.854,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 108
+      },
+      "accuracy": "passed",
+      "speedup": 1.843,
+      "microseconds": 22.1
+    },
+    {
+      "axes": {
+        "n_tokens": 109
+      },
+      "accuracy": "passed",
+      "speedup": 1.839,
+      "microseconds": 22.1
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      },
+      "accuracy": "passed",
+      "speedup": 1.84,
+      "microseconds": 22.1
+    },
+    {
+      "axes": {
+        "n_tokens": 111
+      },
+      "accuracy": "passed",
+      "speedup": 1.84,
+      "microseconds": 22.1
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      },
+      "accuracy": "passed",
+      "speedup": 1.844,
+      "microseconds": 22.0
+    },
+    {
+      "axes": {
+        "n_tokens": 113
+      },
+      "accuracy": "passed",
+      "speedup": 1.811,
+      "microseconds": 22.3
+    },
+    {
+      "axes": {
+        "n_tokens": 114
+      },
+      "accuracy": "passed",
+      "speedup": 1.807,
+      "microseconds": 22.4
+    },
+    {
+      "axes": {
+        "n_tokens": 115
+      },
+      "accuracy": "passed",
+      "speedup": 1.806,
+      "microseconds": 22.4
+    },
+    {
+      "axes": {
+        "n_tokens": 116
+      },
+      "accuracy": "passed",
+      "speedup": 1.799,
+      "microseconds": 22.6
+    },
+    {
+      "axes": {
+        "n_tokens": 117
+      },
+      "accuracy": "passed",
+      "speedup": 1.793,
+      "microseconds": 22.6
+    },
+    {
+      "axes": {
+        "n_tokens": 118
+      },
+      "accuracy": "passed",
+      "speedup": 1.796,
+      "microseconds": 22.5
+    },
+    {
+      "axes": {
+        "n_tokens": 119
+      },
+      "accuracy": "passed",
+      "speedup": 1.795,
+      "microseconds": 22.6
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "accuracy": "passed",
+      "speedup": 1.793,
+      "microseconds": 22.6
+    },
+    {
+      "axes": {
+        "n_tokens": 121
+      },
+      "accuracy": "passed",
+      "speedup": 1.79,
+      "microseconds": 22.7
+    },
+    {
+      "axes": {
+        "n_tokens": 122
+      },
+      "accuracy": "passed",
+      "speedup": 1.786,
+      "microseconds": 22.7
+    },
+    {
+      "axes": {
+        "n_tokens": 123
+      },
+      "accuracy": "passed",
+      "speedup": 1.79,
+      "microseconds": 22.7
+    },
+    {
+      "axes": {
+        "n_tokens": 124
+      },
+      "accuracy": "passed",
+      "speedup": 1.794,
+      "microseconds": 22.7
+    },
+    {
+      "axes": {
+        "n_tokens": 125
+      },
+      "accuracy": "passed",
+      "speedup": 1.791,
+      "microseconds": 22.7
+    },
+    {
+      "axes": {
+        "n_tokens": 126
+      },
+      "accuracy": "passed",
+      "speedup": 1.788,
+      "microseconds": 22.8
+    },
+    {
+      "axes": {
+        "n_tokens": 127
+      },
+      "accuracy": "passed",
+      "speedup": 1.783,
+      "microseconds": 22.8
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      },
+      "accuracy": "passed",
+      "speedup": 1.784,
+      "microseconds": 22.8
+    },
+    {
+      "axes": {
+        "n_tokens": 129
+      },
+      "accuracy": "passed",
+      "speedup": 1.382,
+      "microseconds": 29.8
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      },
+      "accuracy": "passed",
+      "speedup": 1.336,
+      "microseconds": 29.8
+    },
+    {
+      "axes": {
+        "n_tokens": 131
+      },
+      "accuracy": "passed",
+      "speedup": 1.323,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      },
+      "accuracy": "passed",
+      "speedup": 1.328,
+      "microseconds": 30.0
+    },
+    {
+      "axes": {
+        "n_tokens": 133
+      },
+      "accuracy": "passed",
+      "speedup": 1.327,
+      "microseconds": 30.0
+    },
+    {
+      "axes": {
+        "n_tokens": 134
+      },
+      "accuracy": "passed",
+      "speedup": 1.326,
+      "microseconds": 30.0
+    },
+    {
+      "axes": {
+        "n_tokens": 135
+      },
+      "accuracy": "passed",
+      "speedup": 1.32,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 136
+      },
+      "accuracy": "passed",
+      "speedup": 1.321,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 137
+      },
+      "accuracy": "passed",
+      "speedup": 1.322,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 138
+      },
+      "accuracy": "passed",
+      "speedup": 1.318,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 139
+      },
+      "accuracy": "passed",
+      "speedup": 1.317,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      },
+      "accuracy": "passed",
+      "speedup": 1.318,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 141
+      },
+      "accuracy": "passed",
+      "speedup": 1.32,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 142
+      },
+      "accuracy": "passed",
+      "speedup": 1.321,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 143
+      },
+      "accuracy": "passed",
+      "speedup": 1.321,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      },
+      "accuracy": "passed",
+      "speedup": 1.32,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 145
+      },
+      "accuracy": "passed",
+      "speedup": 1.35,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 146
+      },
+      "accuracy": "passed",
+      "speedup": 1.348,
+      "microseconds": 30.3
+    },
+    {
+      "axes": {
+        "n_tokens": 147
+      },
+      "accuracy": "passed",
+      "speedup": 1.34,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 148
+      },
+      "accuracy": "passed",
+      "speedup": 1.335,
+      "microseconds": 30.4
+    },
+    {
+      "axes": {
+        "n_tokens": 149
+      },
+      "accuracy": "passed",
+      "speedup": 1.33,
+      "microseconds": 30.5
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      },
+      "accuracy": "passed",
+      "speedup": 1.334,
+      "microseconds": 30.5
+    },
+    {
+      "axes": {
+        "n_tokens": 151
+      },
+      "accuracy": "passed",
+      "speedup": 1.349,
+      "microseconds": 30.4
+    },
+    {
+      "axes": {
+        "n_tokens": 152
+      },
+      "accuracy": "passed",
+      "speedup": 1.333,
+      "microseconds": 30.5
+    },
+    {
+      "axes": {
+        "n_tokens": 153
+      },
+      "accuracy": "passed",
+      "speedup": 1.325,
+      "microseconds": 30.6
+    },
+    {
+      "axes": {
+        "n_tokens": 154
+      },
+      "accuracy": "passed",
+      "speedup": 1.332,
+      "microseconds": 30.5
+    },
+    {
+      "axes": {
+        "n_tokens": 155
+      },
+      "accuracy": "passed",
+      "speedup": 1.327,
+      "microseconds": 30.5
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      },
+      "accuracy": "passed",
+      "speedup": 1.326,
+      "microseconds": 30.6
+    },
+    {
+      "axes": {
+        "n_tokens": 157
+      },
+      "accuracy": "passed",
+      "speedup": 1.328,
+      "microseconds": 30.6
+    },
+    {
+      "axes": {
+        "n_tokens": 158
+      },
+      "accuracy": "passed",
+      "speedup": 1.325,
+      "microseconds": 30.7
+    },
+    {
+      "axes": {
+        "n_tokens": 159
+      },
+      "accuracy": "passed",
+      "speedup": 1.329,
+      "microseconds": 30.7
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      },
+      "accuracy": "passed",
+      "speedup": 1.327,
+      "microseconds": 30.7
+    },
+    {
+      "axes": {
+        "n_tokens": 161
+      },
+      "accuracy": "passed",
+      "speedup": 1.319,
+      "microseconds": 31.0
+    },
+    {
+      "axes": {
+        "n_tokens": 162
+      },
+      "accuracy": "passed",
+      "speedup": 1.32,
+      "microseconds": 31.0
+    },
+    {
+      "axes": {
+        "n_tokens": 163
+      },
+      "accuracy": "passed",
+      "speedup": 1.316,
+      "microseconds": 30.9
+    },
+    {
+      "axes": {
+        "n_tokens": 164
+      },
+      "accuracy": "passed",
+      "speedup": 1.317,
+      "microseconds": 31.0
+    },
+    {
+      "axes": {
+        "n_tokens": 165
+      },
+      "accuracy": "passed",
+      "speedup": 1.316,
+      "microseconds": 31.0
+    },
+    {
+      "axes": {
+        "n_tokens": 166
+      },
+      "accuracy": "passed",
+      "speedup": 1.312,
+      "microseconds": 31.1
+    },
+    {
+      "axes": {
+        "n_tokens": 167
+      },
+      "accuracy": "passed",
+      "speedup": 1.311,
+      "microseconds": 31.3
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      },
+      "accuracy": "passed",
+      "speedup": 1.309,
+      "microseconds": 31.2
+    },
+    {
+      "axes": {
+        "n_tokens": 169
+      },
+      "accuracy": "passed",
+      "speedup": 1.31,
+      "microseconds": 31.2
+    },
+    {
+      "axes": {
+        "n_tokens": 170
+      },
+      "accuracy": "passed",
+      "speedup": 1.304,
+      "microseconds": 31.3
+    },
+    {
+      "axes": {
+        "n_tokens": 171
+      },
+      "accuracy": "passed",
+      "speedup": 1.3,
+      "microseconds": 31.4
+    },
+    {
+      "axes": {
+        "n_tokens": 172
+      },
+      "accuracy": "passed",
+      "speedup": 1.294,
+      "microseconds": 31.5
+    },
+    {
+      "axes": {
+        "n_tokens": 173
+      },
+      "accuracy": "passed",
+      "speedup": 1.301,
+      "microseconds": 31.4
+    },
+    {
+      "axes": {
+        "n_tokens": 174
+      },
+      "accuracy": "passed",
+      "speedup": 1.295,
+      "microseconds": 31.5
+    },
+    {
+      "axes": {
+        "n_tokens": 175
+      },
+      "accuracy": "passed",
+      "speedup": 1.292,
+      "microseconds": 31.7
+    },
+    {
+      "axes": {
+        "n_tokens": 176
+      },
+      "accuracy": "passed",
+      "speedup": 1.289,
+      "microseconds": 31.7
+    },
+    {
+      "axes": {
+        "n_tokens": 177
+      },
+      "accuracy": "passed",
+      "speedup": 1.241,
+      "microseconds": 31.8
+    },
+    {
+      "axes": {
+        "n_tokens": 178
+      },
+      "accuracy": "passed",
+      "speedup": 1.287,
+      "microseconds": 31.8
+    },
+    {
+      "axes": {
+        "n_tokens": 179
+      },
+      "accuracy": "passed",
+      "speedup": 1.282,
+      "microseconds": 31.8
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      },
+      "accuracy": "passed",
+      "speedup": 1.275,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 181
+      },
+      "accuracy": "passed",
+      "speedup": 1.271,
+      "microseconds": 32.0
+    },
+    {
+      "axes": {
+        "n_tokens": 182
+      },
+      "accuracy": "passed",
+      "speedup": 1.282,
+      "microseconds": 31.9
+    },
+    {
+      "axes": {
+        "n_tokens": 183
+      },
+      "accuracy": "passed",
+      "speedup": 1.279,
+      "microseconds": 31.9
+    },
+    {
+      "axes": {
+        "n_tokens": 184
+      },
+      "accuracy": "passed",
+      "speedup": 1.272,
+      "microseconds": 32.0
+    },
+    {
+      "axes": {
+        "n_tokens": 185
+      },
+      "accuracy": "passed",
+      "speedup": 1.277,
+      "microseconds": 32.0
+    },
+    {
+      "axes": {
+        "n_tokens": 186
+      },
+      "accuracy": "passed",
+      "speedup": 1.278,
+      "microseconds": 32.0
+    },
+    {
+      "axes": {
+        "n_tokens": 187
+      },
+      "accuracy": "passed",
+      "speedup": 1.273,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 188
+      },
+      "accuracy": "passed",
+      "speedup": 1.273,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 189
+      },
+      "accuracy": "passed",
+      "speedup": 1.276,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 190
+      },
+      "accuracy": "passed",
+      "speedup": 1.269,
+      "microseconds": 32.2
+    },
+    {
+      "axes": {
+        "n_tokens": 191
+      },
+      "accuracy": "passed",
+      "speedup": 1.276,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      },
+      "accuracy": "passed",
+      "speedup": 1.272,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 193
+      },
+      "accuracy": "passed",
+      "speedup": 1.155,
+      "microseconds": 35.4
+    },
+    {
+      "axes": {
+        "n_tokens": 194
+      },
+      "accuracy": "passed",
+      "speedup": 1.175,
+      "microseconds": 35.4
+    },
+    {
+      "axes": {
+        "n_tokens": 195
+      },
+      "accuracy": "passed",
+      "speedup": 1.172,
+      "microseconds": 35.5
+    },
+    {
+      "axes": {
+        "n_tokens": 196
+      },
+      "accuracy": "passed",
+      "speedup": 1.167,
+      "microseconds": 35.6
+    },
+    {
+      "axes": {
+        "n_tokens": 197
+      },
+      "accuracy": "passed",
+      "speedup": 1.17,
+      "microseconds": 35.5
+    },
+    {
+      "axes": {
+        "n_tokens": 198
+      },
+      "accuracy": "passed",
+      "speedup": 1.173,
+      "microseconds": 35.5
+    },
+    {
+      "axes": {
+        "n_tokens": 199
+      },
+      "accuracy": "passed",
+      "speedup": 1.167,
+      "microseconds": 35.7
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      },
+      "accuracy": "passed",
+      "speedup": 1.168,
+      "microseconds": 35.7
+    },
+    {
+      "axes": {
+        "n_tokens": 201
+      },
+      "accuracy": "passed",
+      "speedup": 1.167,
+      "microseconds": 35.7
+    },
+    {
+      "axes": {
+        "n_tokens": 202
+      },
+      "accuracy": "passed",
+      "speedup": 1.165,
+      "microseconds": 35.8
+    },
+    {
+      "axes": {
+        "n_tokens": 203
+      },
+      "accuracy": "passed",
+      "speedup": 1.165,
+      "microseconds": 35.7
+    },
+    {
+      "axes": {
+        "n_tokens": 204
+      },
+      "accuracy": "passed",
+      "speedup": 1.15,
+      "microseconds": 36.2
+    },
+    {
+      "axes": {
+        "n_tokens": 205
+      },
+      "accuracy": "passed",
+      "speedup": 1.167,
+      "microseconds": 35.7
+    },
+    {
+      "axes": {
+        "n_tokens": 206
+      },
+      "accuracy": "passed",
+      "speedup": 1.184,
+      "microseconds": 35.8
+    },
+    {
+      "axes": {
+        "n_tokens": 207
+      },
+      "accuracy": "passed",
+      "speedup": 1.184,
+      "microseconds": 35.9
+    },
+    {
+      "axes": {
+        "n_tokens": 208
+      },
+      "accuracy": "passed",
+      "speedup": 1.187,
+      "microseconds": 35.9
+    },
+    {
+      "axes": {
+        "n_tokens": 209
+      },
+      "accuracy": "passed",
+      "speedup": 1.197,
+      "microseconds": 36.0
+    },
+    {
+      "axes": {
+        "n_tokens": 210
+      },
+      "accuracy": "passed",
+      "speedup": 1.139,
+      "microseconds": 36.1
+    },
+    {
+      "axes": {
+        "n_tokens": 211
+      },
+      "accuracy": "passed",
+      "speedup": 1.135,
+      "microseconds": 36.2
+    },
+    {
+      "axes": {
+        "n_tokens": 212
+      },
+      "accuracy": "passed",
+      "speedup": 1.124,
+      "microseconds": 36.5
+    },
+    {
+      "axes": {
+        "n_tokens": 213
+      },
+      "accuracy": "passed",
+      "speedup": 1.133,
+      "microseconds": 36.3
+    },
+    {
+      "axes": {
+        "n_tokens": 214
+      },
+      "accuracy": "passed",
+      "speedup": 1.133,
+      "microseconds": 36.3
+    },
+    {
+      "axes": {
+        "n_tokens": 215
+      },
+      "accuracy": "passed",
+      "speedup": 1.126,
+      "microseconds": 36.5
+    },
+    {
+      "axes": {
+        "n_tokens": 216
+      },
+      "accuracy": "passed",
+      "speedup": 1.134,
+      "microseconds": 36.3
+    },
+    {
+      "axes": {
+        "n_tokens": 217
+      },
+      "accuracy": "passed",
+      "speedup": 1.129,
+      "microseconds": 36.4
+    },
+    {
+      "axes": {
+        "n_tokens": 218
+      },
+      "accuracy": "passed",
+      "speedup": 1.13,
+      "microseconds": 36.4
+    },
+    {
+      "axes": {
+        "n_tokens": 219
+      },
+      "accuracy": "passed",
+      "speedup": 1.13,
+      "microseconds": 36.4
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      },
+      "accuracy": "passed",
+      "speedup": 1.124,
+      "microseconds": 36.6
+    },
+    {
+      "axes": {
+        "n_tokens": 221
+      },
+      "accuracy": "passed",
+      "speedup": 1.128,
+      "microseconds": 36.4
+    },
+    {
+      "axes": {
+        "n_tokens": 222
+      },
+      "accuracy": "passed",
+      "speedup": 1.131,
+      "microseconds": 36.5
+    },
+    {
+      "axes": {
+        "n_tokens": 223
+      },
+      "accuracy": "passed",
+      "speedup": 1.127,
+      "microseconds": 36.6
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      },
+      "accuracy": "passed",
+      "speedup": 1.128,
+      "microseconds": 36.6
+    },
+    {
+      "axes": {
+        "n_tokens": 225
+      },
+      "accuracy": "passed",
+      "speedup": 1.113,
+      "microseconds": 36.8
+    },
+    {
+      "axes": {
+        "n_tokens": 226
+      },
+      "accuracy": "passed",
+      "speedup": 1.114,
+      "microseconds": 36.8
+    },
+    {
+      "axes": {
+        "n_tokens": 227
+      },
+      "accuracy": "passed",
+      "speedup": 1.118,
+      "microseconds": 36.8
+    },
+    {
+      "axes": {
+        "n_tokens": 228
+      },
+      "accuracy": "passed",
+      "speedup": 1.116,
+      "microseconds": 36.9
+    },
+    {
+      "axes": {
+        "n_tokens": 229
+      },
+      "accuracy": "passed",
+      "speedup": 1.112,
+      "microseconds": 36.9
+    },
+    {
+      "axes": {
+        "n_tokens": 230
+      },
+      "accuracy": "passed",
+      "speedup": 1.114,
+      "microseconds": 36.8
+    },
+    {
+      "axes": {
+        "n_tokens": 231
+      },
+      "accuracy": "passed",
+      "speedup": 1.114,
+      "microseconds": 36.9
+    },
+    {
+      "axes": {
+        "n_tokens": 232
+      },
+      "accuracy": "passed",
+      "speedup": 1.115,
+      "microseconds": 36.8
+    },
+    {
+      "axes": {
+        "n_tokens": 233
+      },
+      "accuracy": "passed",
+      "speedup": 1.106,
+      "microseconds": 37.1
+    },
+    {
+      "axes": {
+        "n_tokens": 234
+      },
+      "accuracy": "passed",
+      "speedup": 1.104,
+      "microseconds": 37.2
+    },
+    {
+      "axes": {
+        "n_tokens": 235
+      },
+      "accuracy": "passed",
+      "speedup": 1.109,
+      "microseconds": 37.1
+    },
+    {
+      "axes": {
+        "n_tokens": 236
+      },
+      "accuracy": "passed",
+      "speedup": 1.103,
+      "microseconds": 37.2
+    },
+    {
+      "axes": {
+        "n_tokens": 237
+      },
+      "accuracy": "passed",
+      "speedup": 1.107,
+      "microseconds": 37.1
+    },
+    {
+      "axes": {
+        "n_tokens": 238
+      },
+      "accuracy": "passed",
+      "speedup": 1.105,
+      "microseconds": 37.2
+    },
+    {
+      "axes": {
+        "n_tokens": 239
+      },
+      "accuracy": "passed",
+      "speedup": 1.105,
+      "microseconds": 37.2
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      },
+      "accuracy": "passed",
+      "speedup": 1.103,
+      "microseconds": 37.2
+    },
+    {
+      "axes": {
+        "n_tokens": 241
+      },
+      "accuracy": "passed",
+      "speedup": 1.114,
+      "microseconds": 37.1
+    },
+    {
+      "axes": {
+        "n_tokens": 242
+      },
+      "accuracy": "passed",
+      "speedup": 1.1,
+      "microseconds": 37.3
+    },
+    {
+      "axes": {
+        "n_tokens": 243
+      },
+      "accuracy": "passed",
+      "speedup": 1.1,
+      "microseconds": 37.4
+    },
+    {
+      "axes": {
+        "n_tokens": 244
+      },
+      "accuracy": "passed",
+      "speedup": 1.084,
+      "microseconds": 38.0
+    },
+    {
+      "axes": {
+        "n_tokens": 245
+      },
+      "accuracy": "passed",
+      "speedup": 1.1,
+      "microseconds": 37.7
+    },
+    {
+      "axes": {
+        "n_tokens": 246
+      },
+      "accuracy": "passed",
+      "speedup": 1.086,
+      "microseconds": 37.8
+    },
+    {
+      "axes": {
+        "n_tokens": 247
+      },
+      "accuracy": "passed",
+      "speedup": 1.091,
+      "microseconds": 37.7
+    },
+    {
+      "axes": {
+        "n_tokens": 248
+      },
+      "accuracy": "passed",
+      "speedup": 1.093,
+      "microseconds": 37.7
+    },
+    {
+      "axes": {
+        "n_tokens": 249
+      },
+      "accuracy": "passed",
+      "speedup": 1.094,
+      "microseconds": 37.7
+    },
+    {
+      "axes": {
+        "n_tokens": 250
+      },
+      "accuracy": "passed",
+      "speedup": 1.09,
+      "microseconds": 37.7
+    },
+    {
+      "axes": {
+        "n_tokens": 251
+      },
+      "accuracy": "passed",
+      "speedup": 1.092,
+      "microseconds": 37.7
+    },
+    {
+      "axes": {
+        "n_tokens": 252
+      },
+      "accuracy": "passed",
+      "speedup": 1.087,
+      "microseconds": 37.9
+    },
+    {
+      "axes": {
+        "n_tokens": 253
+      },
+      "accuracy": "passed",
+      "speedup": 1.083,
+      "microseconds": 38.0
+    },
+    {
+      "axes": {
+        "n_tokens": 254
+      },
+      "accuracy": "passed",
+      "speedup": 1.091,
+      "microseconds": 37.8
+    },
+    {
+      "axes": {
+        "n_tokens": 255
+      },
+      "accuracy": "passed",
+      "speedup": 1.068,
+      "microseconds": 38.6
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      },
+      "accuracy": "passed",
+      "speedup": 1.089,
+      "microseconds": 37.9
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual HC mix, BF16 gfx950, decode/verify-sized rows (M <= 256), two or three launches.\n\nout[m, j] = mean_s sigmoid(gate[m, s*HS + j]) * x[m, s*HS + j], where\ngate = silu((x @ w_down.T) / HC) @ w_up.T, the SiLU result rounded to BF16 (as sglang's mix).\nThe weights are read as the model holds them (row-major nn.Linear); nothing is repacked.\n\n1. ``_down``: split-K MFMA (16x16x32 BF16) of x against w_down. A workgroup owns NTW 16-column\n   tiles of R (each A fragment feeds NTW MFMAs), up to 4 16-row tiles (block z picks the row group)\n   and one K split; its 4 waves take contiguous K runs, load all of their A and B fragments before\n   the MFMAs, and are summed through LDS into the split's partial.\n   - FOLD (small M): each split publishes its partial with device-coherent stores and counts in on its\n     tile's launch-tagged counter (dispatch id and queue address; a word left by another launch is\n     reset, so the per-call workspace needs no zeroing). The split that arrives last sums every\n     split's plane in split order, applies SiLU and writes T: no workgroup waits for another.\n   - otherwise: each split writes a plane P[s, M, R] and ``_reduce_silu`` sums them in split order.\n   Either way the sum is in a fixed order: bitwise reproducible.\n2. ``_up_mix``: T against w_up. Lane c of a wave's 16 columns reads w_up row (c % 4) * HS + j0 + c // 4,\n   so the four streams of one hidden unit sit in four adjacent lanes and the gate, the product with x\n   and the stream mean finish in two xor shuffles. A workgroup stages its rows of T and its x tile\n   (16-byte loads) in LDS once; block y picks the row group of up to 128 rows.\n\nM is a runtime argument and the tile counts compile-time buckets; rows past M read zero through the\nbuffer descriptors and are not stored.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import const_expr, gpu, math, range_constexpr, rocdl\nfrom flydsl.expr.typing import T as _T\n\n_MFMA_M = 16\n_LDS_ROW_PAD = 8\n_PREFETCH = 10\n_REDUCE_THREADS = 256\n_DOWN_WAVES = 4\n_SC01 = 17  # sc0 | sc1: device-coherent access past the non-coherent caches\n_CNT_LINE = 128  # bytes per tile counter: one cache line each\n_TAG_MUL = 0x9E3779B97F4A7C15  # odd: mixes the queue address into the dispatch id\n_TAG_MASK = (1 << 55) - 1\n_HOIST = 5\n_UP_MT = 8\n\n\ndef _load(tensor, offset, width, dtype):\n    if width == 8:\n        kind = fx.rocdl.BufferCopy128b()\n    elif width == 4 and dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy128b()\n    elif dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy32b()\n    else:\n        kind = fx.rocdl.BufferCopy16b()\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    frag = fx.make_rmem_tensor(width, dtype)\n    fx.copy(fx.make_copy_atom(kind, dtype), view, frag)\n    return fx.Vector(frag.load())\n\n\ndef _store(tensor, offset, value, dtype):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(1, 1))\n    atom = fx.make_copy_atom(\n        fx.rocdl.BufferCopy32b() if dtype == fx.Float32 else fx.rocdl.BufferCopy16b(), dtype\n    )\n    frag = fx.make_rmem_tensor(1, dtype)\n    frag.store(fx.Vector.from_elements([value], dtype))\n    fx.copy(atom, frag, view)\n\n\ndef _mfma(av, bv, acc):\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_bf16(\n            acc.ir_value().type, [av.ir_value(), bv.ir_value(), acc.ir_value(), 0, 0, 0]\n        )\n    )\n\n\ndef _lds_ptr(base_i32, elem_ty, align, byte_offset):\n    ptr_ty = fx.PointerType.get(elem_ty, fx.AddressSpace.Shared, align)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, align)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(_T.i32, v).result\n        return std_arith.ExtSIOp(_T.i32, v).result\n    return std_arith.IndexCastOp(_T.i32, v).result\n\n\ndef _rsrc(tensor):\n    buf = rocdl.make_buffer_tensor(tensor, max_size=False)\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(fx.get_iter(buf)))\n\n\ndef _bstore(data, rsrc, byte_off, aux=0):\n    rocdl_d.RawPtrBufferStoreOp(\n        fx.arith.unwrap(data),\n        rsrc,\n        _as_i32(byte_off),\n        fx.arith.constant(0),\n        aux=ir.IntegerAttr.get(_T.i32, aux),\n    )\n\n\ndef _bload(res_ty, rsrc, byte_off, aux=0):\n    return rocdl_d.RawPtrBufferLoadOp(\n        res_ty, rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=ir.IntegerAttr.get(_T.i32, aux)\n    ).result\n\n\ndef _gep(base_ptr, byte_offset):\n    base_ptr = fx.arith.unwrap(base_ptr)\n    i8 = ir.IntegerType.get_signless(8)\n    return llvm.GEPOp(base_ptr.type, base_ptr, [fx.arith.unwrap(byte_offset)], [-(2**31)], i8, None).result\n\n\ndef _i64c(v):\n    return std_arith.ConstantOp(_T.i64, ir.IntegerAttr.get(_T.i64, v)).result\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\n@flyc.kernel\ndef _down(\n    A: fx.Tensor,\n    W: fx.Tensor,\n    WS: fx.Tensor,\n    Tt: fx.Tensor,\n    M: fx.Int32,\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    K: fx.Constexpr[int],\n    SPLIT: fx.Constexpr[int],\n    PLANE_BYTES: fx.Constexpr[int],\n    FOLD: fx.Constexpr[bool],\n):\n    \"\"\"x[M,K] against w_down[R,K] -> P[SPLIT,M,R] FP32 partials. A workgroup: NTW 16-column tiles of R,\n    MT 16-row tiles (block z picks the row group), one K split; its 4 waves take contiguous K runs whose\n    A and B fragments are all loaded before the MFMAs (in chunks of _HOIST steps), then are summed in LDS.\"\"\"\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    ng = fx.Int32(gpu.block_id(\"x\"))\n    sp = fx.Int32(gpu.block_id(\"y\"))\n    mg = fx.Int32(gpu.block_id(\"z\"))\n    a = fx.rocdl.make_buffer_tensor(A, max_size=False)\n    w = fx.rocdl.make_buffer_tensor(W, max_size=False)\n    steps = K // 32 // (SPLIT * _DOWN_WAVES)\n    k0 = (sp * _DOWN_WAVES + wave) * steps\n    koff = lane // 16 * 8\n    wrows = [(ng * (16 * NTW) + n * 16 + lane % 16) * K + koff for n in range_constexpr(NTW)]\n    arows = []\n    for t in range_constexpr(MT):\n        row = mg * (16 * MT) + t * _MFMA_M + lane % 16\n        arows.append((row < M).select(row * K + koff, M * K))\n    accs = [fx.Vector.filled(4, 0.0, fx.Float32)] * (MT * NTW)\n    for g in range_constexpr(0, steps, _HOIST):\n        cnt = min(_HOIST, steps - g)\n        bvs = []\n        avs = []\n        for j in range_constexpr(cnt):\n            kk = k0 + g + j\n            for n in range_constexpr(NTW):\n                bvs.append(_load(w, wrows[n] + kk * 32, 8, fx.BFloat16))\n            for t in range_constexpr(MT):\n                avs.append(_load(a, arows[t] + kk * 32, 8, fx.BFloat16))\n        for j in range_constexpr(cnt):\n            for t in range_constexpr(MT):\n                for n in range_constexpr(NTW):\n                    accs[t * NTW + n] = _mfma(avs[j * MT + t], bvs[j * NTW + n], accs[t * NTW + n])\n    tiles = MT * NTW\n    lds = fx.SharedAllocator().allocate(_shared(_DOWN_WAVES * tiles * 4 * 64)).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    for q in range_constexpr(tiles):\n        for i in range_constexpr(4):\n            off = ((wave * tiles + q) * 4 + i) * 64 + lane\n            fx.ptr_store(accs[q][i], _lds_ptr(base, fx.Float32.ir_type, 4, fx.Int32(off) * fx.Int32(4)))\n    gpu.barrier()\n    # thread (wave=i, lane) sums element i of its lane in every tile: this split's partial\n    parts = []\n    for q in range_constexpr(tiles):\n        acc = fx.Float32(0.0)\n        for wv in range_constexpr(_DOWN_WAVES):\n            off = ((wv * tiles + q) * 4) * 64 + wave * 64 + lane\n            acc = acc + fx.Float32(\n                fx.ptr_load(\n                    _lds_ptr(base, fx.Float32.ir_type, 4, fx.Int32(off) * fx.Int32(4)),\n                    result_type=fx.Float32.ir_type,\n                )\n            )\n        parts.append(acc)\n    if const_expr(not FOLD):\n        # the plain partial plane P[s, M, R] (WS), summed by _reduce_silu\n        p_out = fx.rocdl.make_buffer_tensor(WS, max_size=False)\n        for q in range_constexpr(tiles):\n            t, n = q // NTW, q % NTW\n            row = mg * (16 * MT) + t * _MFMA_M + lane // 16 * 4 + wave\n            col = ng * (16 * NTW) + n * 16 + lane % 16\n            if row < M:\n                _store(p_out, (sp * M + row) * R + col, parts[q], fx.Float32)\n        return\n    # publish it (device-coherent), count in on the tile's launch-tagged counter; the split that arrives last\n    # sums every split's plane in split order (the same bits whichever split folds), applies SiLU, writes T\n    tile_id = ng * fx.Int32(MG) + mg\n    ws = _rsrc(WS)\n    plane = (tile_id * SPLIT + sp) * (tiles * 256)\n    for q in range_constexpr(tiles):\n        _bstore(parts[q], ws, (plane + q * 256 + tid) * 4, _SC01)\n    rocdl.s_waitcnt(vmcnt=0)\n    gpu.barrier()\n    flag = _lds_ptr(base, fx.Int32.ir_type, 4, fx.Int32(0))\n    if tid == fx.Int32(0):\n        did = llvm.call_intrinsic(_T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n        qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n        qpi = llvm.PtrToIntOp(_T.i64, qp).result\n        tag = std_arith.AndIOp(\n            std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL - (1 << 64))).result).result,\n            _i64c(_TAG_MASK),\n        ).result\n        tag_base = std_arith.ShLIOp(tag, _i64c(8)).result\n        cnt_off = std_arith.ExtSIOp(_T.i64, _as_i32(tile_id * _CNT_LINE + PLANE_BYTES)).result\n        cptr = _gep(fx.to_llvm_ptr(fx.get_iter(WS)), cnt_off)\n        cur = llvm.LoadOp(\n            _T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n        ).result\n        stale = std_arith.CmpIOp(\n            std_arith.CmpIPredicate.ne, std_arith.ShRUIOp(cur, _i64c(8)).result, tag\n        ).result\n        # a word from another launch is reset to this launch's tag with count 0; one already tagged is left alone\n        expect = std_arith.SelectOp(stale, cur, _i64c(-1)).result\n        llvm.cmpxchg(\n            cptr,\n            expect,\n            tag_base,\n            llvm.AtomicOrdering.monotonic,\n            llvm.AtomicOrdering.monotonic,\n            syncscope=\"agent\",\n            alignment=8,\n        )\n        old = llvm.atomicrmw(\n            llvm.AtomicBinOp.add,\n            cptr,\n            _i64c(1),\n            llvm.AtomicOrdering.monotonic,\n            syncscope=\"agent\",\n            alignment=8,\n        )\n        last = std_arith.CmpIOp(\n            std_arith.CmpIPredicate.eq, old, std_arith.OrIOp(tag_base, _i64c(SPLIT - 1)).result\n        ).result\n        fx.ptr_store(fx.Int32(std_arith.ExtUIOp(_T.i32, last).result), flag)\n    gpu.barrier()\n    is_last = fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type))\n    if is_last == fx.Int32(1):\n        t_out = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n        for q in range_constexpr(tiles):\n            tot = fx.Float32(0.0)\n            for so in range_constexpr(SPLIT):\n                v = _bload(_T.f32, ws, ((tile_id * SPLIT + so) * (tiles * 256) + q * 256 + tid) * 4, _SC01)\n                tot = tot + fx.Float32(v)\n            vv = tot * fx.Float32(0.25)\n            vv = vv / (fx.Float32(1.0) + math.exp(-vv))\n            t, n = q // NTW, q % NTW\n            row = mg * (16 * MT) + t * _MFMA_M + lane // 16 * 4 + wave\n            col = ng * (16 * NTW) + n * 16 + lane % 16\n            if row < M:\n                _store(t_out, row * R + col, vv.to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.kernel\ndef _reduce_silu(P: fx.Tensor, Tt: fx.Tensor, M: fx.Int32, R: fx.Constexpr[int], SPLIT: fx.Constexpr[int]):\n    \"\"\"T[M,R] = bf16(silu(sum_s P[s] / 4)), the partials added in split order.\"\"\"\n    i = fx.Int32(gpu.block_id(\"x\")) * _REDUCE_THREADS + fx.Int32(gpu.thread_id(\"x\"))\n    p = fx.rocdl.make_buffer_tensor(P, max_size=False)\n    t = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n    acc = fx.Float32(0.0)\n    for s in range_constexpr(SPLIT):\n        acc = acc + _load(p, fx.Int32(s) * M * fx.Int32(R) + i, 1, fx.Float32)[0]\n    v = acc * fx.Float32(0.25)\n    v = v / (fx.Float32(1.0) + math.exp(-v))\n    if i < M * fx.Int32(R):\n        _store(t, i, v.to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.kernel\ndef _up_mix(\n    A: fx.Tensor,\n    W: fx.Tensor,\n    X: fx.Tensor,\n    O: fx.Tensor,\n    M: fx.Int32,\n    MT: fx.Constexpr[int],\n    N: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    WAVES: fx.Constexpr[int],\n):\n    \"\"\"T[M,R] against w_up[N,R] (raw), then the HC gate, the product with x and the stream mean.\"\"\"\n    HS = N // 4\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    nt = fx.Int32(gpu.block_id(\"x\")) * WAVES + tid // 64\n    row0 = fx.Int32(gpu.block_id(\"y\")) * (MT * _MFMA_M)\n    a = fx.rocdl.make_buffer_tensor(A, max_size=False)\n    w = fx.rocdl.make_buffer_tensor(W, max_size=False)\n    x = fx.rocdl.make_buffer_tensor(X, max_size=False)\n    out = fx.rocdl.make_buffer_tensor(O, max_size=False)\n    c = lane % 16\n    j = nt * 4 + c // 4\n    wrow = ((c % 4) * HS + j) * R + lane // 16 * 8\n    steps = R // 32\n    bvs = []\n    for ki in range_constexpr(min(_PREFETCH, steps)):\n        bvs.append(_load(w, wrow + ki * 32, 8, fx.BFloat16))\n    rows = MT * _MFMA_M\n    rpad = R + _LDS_ROW_PAD\n    threads = 64 * WAVES\n    xw = 4 * WAVES  # hidden units of the workgroup, per stream\n    t_words = rows * rpad // 2\n    lds = fx.SharedAllocator().allocate(_shared(t_words + rows * 4 * xw // 2)).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    xbase = base + fx.Int32(t_words * 4)\n    # the workgroup's x tile [rows, 4 streams, xw] in 16-byte vectors, staged beside T\n    jbase = fx.Int32(gpu.block_id(\"x\")) * xw\n    per = xw // 8\n    xvec = rows * 4 * per\n    xvals = []\n    for v0 in range_constexpr(0, xvec, threads):\n        v = fx.Int32(v0) + tid\n        rl = v // (4 * per)\n        sq = v % (4 * per)\n        grow = row0 + rl\n        go = grow * N + (sq // per) * HS + jbase + (sq % per) * 8\n        xvals.append(_load(x, (grow < M).select(go, M * N), 8, fx.BFloat16))\n    for jj in range_constexpr(len(xvals)):\n        v = fx.Int32(jj * threads) + tid\n        ptr = _lds_ptr(xbase, fx.BFloat16.ir_type, 16, v * fx.Int32(16))\n        if const_expr((jj + 1) * threads <= xvec):  # noqa: SIM114\n            fx.ptr_store(xvals[jj].ir_value(), ptr)\n        elif v < xvec:\n            fx.ptr_store(xvals[jj].ir_value(), ptr)\n    chunks = rows * (R // 8)\n    vals = []\n    for c0 in range_constexpr(0, chunks, threads):\n        ch = fx.Int32(c0) + fx.Int32(tid)\n        # chunks of rows >= M read past T's end through the descriptor: zeros\n        gch = row0 * (R // 8) + ch\n        vals.append(_load(a, (gch < M * fx.Int32(R // 8)).select(gch * 8, M * fx.Int32(R)), 8, fx.BFloat16))\n    for jj in range_constexpr(len(vals)):\n        ch = fx.Int32(jj * threads) + fx.Int32(tid)\n        ptr = _lds_ptr(base, fx.BFloat16.ir_type, 16, (ch + ch // (R // 8)) * fx.Int32(16))\n        if const_expr((jj + 1) * threads <= chunks):  # noqa: SIM114\n            fx.ptr_store(vals[jj].ir_value(), ptr)\n        elif ch < chunks:\n            fx.ptr_store(vals[jj].ir_value(), ptr)\n    gpu.barrier()\n    row_a = lane % 16\n    accs = [fx.Vector.filled(4, 0.0, fx.Float32)] * MT\n    for g in range_constexpr(0, steps, _PREFETCH):\n        if const_expr(g > 0):\n            bvs = []\n            for ki in range_constexpr(g, min(g + _PREFETCH, steps)):\n                bvs.append(_load(w, wrow + ki * 32, 8, fx.BFloat16))\n        for jj in range_constexpr(len(bvs)):\n            ki = g + jj\n            for t in range_constexpr(MT):\n                row = t * _MFMA_M + row_a\n                av = fx.Vector(\n                    fx.ptr_load(\n                        _lds_ptr(\n                            base,\n                            fx.BFloat16.ir_type,\n                            16,\n                            fx.Int32(row * rpad + ki * 32 + lane // 16 * 8) * fx.Int32(2),\n                        ),\n                        result_type=fx.Vector.make_type(8, fx.BFloat16),\n                    )\n                )\n                accs[t] = _mfma(av, bvs[jj], accs[t])\n    jl = (tid // 64) * 4 + c // 4\n    for t in range_constexpr(MT):\n        for i in range_constexpr(4):\n            row = row0 + t * _MFMA_M + lane // 16 * 4 + i\n            lrow = t * _MFMA_M + lane // 16 * 4 + i\n            xv = fx.BFloat16(\n                fx.ptr_load(\n                    _lds_ptr(\n                        xbase, fx.BFloat16.ir_type, 2, fx.Int32(lrow * 4 * xw + (c % 4) * xw) * 2 + jl * 2\n                    ),\n                    result_type=fx.BFloat16.ir_type,\n                )\n            ).to(fx.Float32)\n            value = xv / (fx.Float32(1.0) + math.exp(-accs[t][i]))\n            for shift in range_constexpr(2):\n                peer = gpu.shuffle(value, fx.Int32(1 << shift), fx.Int32(64), mode=\"xor\")\n                value = value + fx.Float32(peer)\n            if (row < M) & (lane % 4 == 0):\n                _store(out, row * HS + j, (value * fx.Float32(0.25)).to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.jit\ndef _launch(\n    X: fx.Tensor,\n    D: fx.Tensor,\n    U: fx.Tensor,\n    WS: fx.Tensor,\n    Tt: fx.Tensor,\n    O: fx.Tensor,\n    M: fx.Int32,\n    MT_D: fx.Constexpr[int],\n    MG_D: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    MT_U: fx.Constexpr[int],\n    MG_U: fx.Constexpr[int],\n    K: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    W: fx.Constexpr[int],\n    PLANE_BYTES: fx.Constexpr[int],\n    FOLD: fx.Constexpr[bool],\n    stream: fx.Stream,\n):\n    _down(X, D, WS, Tt, M, MT_D, MG_D, NTW, R, K, S, PLANE_BYTES, FOLD).launch(\n        grid=(R // (16 * NTW), S, MG_D), block=(64 * _DOWN_WAVES,), stream=stream\n    )\n    if const_expr(not FOLD):\n        _reduce_silu(WS, Tt, M, R, S).launch(\n            grid=((MG_D * MT_D * 16 * R + _REDUCE_THREADS - 1) // _REDUCE_THREADS,),\n            block=(_REDUCE_THREADS,),\n            stream=stream,\n        )\n    _up_mix(Tt, U, X, O, M, MT_U, K, R, W).launch(grid=(K // (16 * W), MG_U), block=(64 * W,), stream=stream)\n\n\n# (max M, 16-column tiles of R per down workgroup, K splits, up waves, fold the splits in the down launch),\n# measured on MI355X with cold weights: the in-launch fold pays at small M, a separate reduce above\n_CONFIGS = (\n    (16, 2, 20, 4, True),\n    (32, 2, 20, 2, True),\n    (64, 2, 20, 4, False),\n    (128, 4, 20, 4, False),\n    (192, 4, 16, 4, False),\n    (256, 4, 20, 4, False),\n)\n\n\ndef run(*, x, w_down, w_up, out, hc_count):\n    \"\"\"out[M, HS] = the gated-residual mix of x [M, HC*HS] (HC = 4), weights as the model holds them.\"\"\"\n    m, k = x.shape\n    r = w_down.shape[0]\n    if m == 0:\n        return\n    mt = -(-m // _MFMA_M)\n    mt_d = min(mt, 4)\n    mg_d = -(-mt // mt_d)\n    ntw, s, waves, fold = next((c[1:] for c in _CONFIGS if m <= c[0]), _CONFIGS[-1][1:])\n    mt_u = min(mt, _UP_MT)\n    mg_u = -(-mt // mt_u)\n    ng = r // (16 * ntw)\n    if fold:\n        plane_bytes = ng * mg_d * s * mt_d * ntw * 256 * 4\n        # the split planes, then one 128-byte launch-tagged counter per tile: written before read, never zeroed\n        ws = torch.empty(plane_bytes + ng * mg_d * _CNT_LINE, device=x.device, dtype=torch.uint8)\n    else:\n        plane_bytes = 0\n        ws = torch.empty((s, m, r), device=x.device, dtype=torch.float32)\n    t = torch.empty((m, r), device=x.device, dtype=x.dtype)\n    _launch(\n        x,\n        w_down,\n        w_up,\n        ws,\n        t,\n        out,\n        m,\n        mt_d,\n        mg_d,\n        ntw,\n        mt_u,\n        mg_u,\n        k,\n        r,\n        s,\n        waves,\n        plane_bytes,\n        fold,\n        torch.cuda.current_stream(x.device),\n    )\n"
+      }
+    ]
+  }
+}
