@@ -603,6 +603,23 @@ def test_a_workload_past_its_time_limit_is_ended_by_the_job_that_waits_for_it(sh
     assert shepherd.safe.deleted == ["shp-5-b1-900-1"]
 
 
+def test_a_workload_that_loses_its_node_after_it_ran_ends_the_batch_and_is_not_started_over(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    workloads = shepherd.safe.workloads
+    shepherd.safe.script += [lambda: workloads["shp-5-b1-900-1"].update(phase="Running", message="")]
+    shepherd.safe.script += [
+        lambda: workloads["shp-5-b1-900-1"].update(
+            phase="NotReady", message="In queue - waiting for scale-up"
+        )
+    ]
+    ended = shepherd.batch()["ended"]
+    assert "stopped running" in ended and "NotReady In queue - waiting for scale-up" in ended
+    assert shepherd.safe.deleted == ["shp-5-b1-900-1"]
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "stopped running" in record["alert"]
+
+
 def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorded_by_its_marker(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA, OTHER, THIRD)

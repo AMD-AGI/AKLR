@@ -68,9 +68,10 @@ file says where each value of the workload comes from; a change to it is a chang
 | `useWorkspaceStorage` | `false`: a batch keeps nothing on the workspace's storage |
 
 Nothing else is set. The job looks at the workload every `workload.poll_seconds` until its worker has ended,
-SaFE has ended it, the request was stopped or its time is over; then it unpacks what the worker returned to
-`<execution.work_dir>/batches/<batch>/` and deletes the workload. A step that runs whatever became of the job
-deletes a workload it left.
+SaFE has ended it, its pod has stopped running after it ran (a node taken back: SaFE would queue the
+workload again and the worker would start over), the request was stopped or its time is over; then it
+unpacks what the worker returned to `<execution.work_dir>/batches/<batch>/` and deletes the workload. A step
+that runs whatever became of the job deletes a workload it left.
 
 ## Workspace
 

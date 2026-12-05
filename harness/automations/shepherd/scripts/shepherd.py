@@ -516,6 +516,9 @@ class Shepherd:
                 return error[-1].group(1), 0
             if state.get("phase") in OVER:
                 return f"SaFE ended the workload: {phase}", 0
+            if batch.get("started_at") and state.get("phase") != "Running":
+                # SaFE keeps the workload and queues it for another node, where the worker starts from nothing.
+                return f"its pod stopped running and a new one would start the batch over: {phase}", 0
             if now() > self.deadline(batch):
                 return "the workload outlived its time limit", 0
             pause(int(self.workload["poll_seconds"]))
