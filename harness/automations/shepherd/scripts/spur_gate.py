@@ -311,7 +311,8 @@ def delete(folder):
     if (state(folder) or {}).get("phase") == "Running" and (folder / "started").exists():
         # The node ends its container and records how: only then is its folder nobody's.
         (folder / "cancel").touch()
-        for wait in (2, 5, 5, 10, 10, 15, 15):
+        # Minutes, not seconds: before it ends, the container hands its folders on the shared home over.
+        for wait in (2, 5, 5, 10, 10, 15, 15, 30, 30, 30, 30, 30):
             if (folder / "exit").exists() or (state(folder) or {}).get("phase") != "Running":
                 break
             time.sleep(wait)
