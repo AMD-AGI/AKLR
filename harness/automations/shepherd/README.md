@@ -197,7 +197,8 @@ shepherd's runs meanwhile, not the agent that judges a batch, not even the gate 
 its issue is closed. So there are at least two runners with the label, one more than `limits.max_nodes`, on
 the same host: each is the container below again, under its own name and Docker volume,
 with the same `/var/tmp/shepherd` mounted, which is all the jobs share (the records' lock holds across the
-containers of one host). gh-aw's own jobs do
+containers of one host). The runner resolves and reaches the login node (`SHEPHERD_SPUR_HOST`): when ssh
+does not, the node's job looks again at its next poll, and fails after 15 minutes without it. gh-aw's own jobs do
 not: pre_activation, activation and conclusion run on GitHub's `ubuntu-slim`, and safe_outputs, which opens the
 pull requests, on `ubuntu-latest`. gh-aw takes the runner's machine as its own: it writes under `/tmp/gh-aw`, before the agent starts it
 rewrites and checks every Git checkout under `/tmp`, and it starts its sandbox with Docker. So the runner is a
