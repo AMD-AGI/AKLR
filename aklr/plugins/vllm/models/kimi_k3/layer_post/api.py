@@ -14,11 +14,12 @@ o_proj's input (``_to_o_proj``) at a two-request step, as a layer's that is not 
 Kimi-K3.1's DSA layers: the two models have the same layers otherwise, and the same kernels serve both): from five
 rows to ten the two launches together grow by more than vLLM's own ops do, so the layer launch alone is tried there
 (``served_rows``, with the two limits of the server's environment that move which steps are taken and where the KDA
-launch runs). A KDA layer whose in-projection vLLM quantizes (Kimi-K3's daily recipe: fp8 per channel, the rows it
-reads fp8 per token) is not ``kimi_k3_kda_pre``'s at any step, which computes it in bf16: the route decides layer by
-layer when it plans a model, and such a layer runs vLLM's own attention up to o_proj's input, then
-``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's own forward,
-untouched.
+launch runs). A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM
+(Kimi-K3's daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
+launch on that in-projection (``in_projection``). One whose in-projection neither op takes is no KDA launch's at
+any step: the route decides layer by layer when it plans a model, and such a layer runs vLLM's own attention up to
+o_proj's input, then ``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's
+own forward, untouched.
 
 The route is ``KimiLinearModel.forward``, not a layer's: with amd_kernels' fused all-reduce on (the Kimi-K3.1
 image's default without the specialized decode), vLLM's loop takes a layer's output for a TP partial, in the next
@@ -123,7 +124,8 @@ packages of the kernels the dispatcher serves the layers with, at the first step
 capture, tells the layer kernel's group where each step begins (``_step``: its launches' tags are the step's
 epoch and their slot in it), and watches the kernels' FAILED words after every step from their first launch on
 (``failstop``), until a failed check: a route that launches no kernel has no watch after a step.
-``AKLR_DISABLE=kimi_k3_layer_post@1.0`` (or ``kimi_k3_kda_pre@1.0``) hands every step to vLLM."""
+``AKLR_DISABLE=kimi_k3_layer_post@1.0`` (or ``kimi_k3_kda_pre@1.0``, ``kimi_k3_kda_pre_fp8@1.0``) hands every step
+to vLLM."""
 
 from __future__ import annotations
 
@@ -151,8 +153,8 @@ from aklr.core.contract.semantics import torch_dtypes
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.aside import vllms_own
 from aklr.plugins.vllm.hook import original, vllm_route
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop
 from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
 
@@ -163,6 +165,7 @@ __all__ = [
     "declined_rule",
     "forget",
     "graph_route",
+    "in_projection",
     "kimi_k3_layer_post",
     "layer_check",
     "moe_bounds",
@@ -302,6 +305,13 @@ _EXPERTS: dict[tuple[int, int], tuple[torch.Tensor, ...]] = {}
 # is being captured: the state tensor it was agreed for (a weak reference: a re-bound cache is another tensor on
 # every rank at once) and the verdict
 _VERDICTS: dict[tuple[int, int, bool, bool], tuple[Any, _Verdict]] = {}
+# vLLM 0.34.0's fp8_per_channel linear method (per-token fp8 rows, the weight's scale a row) and the GEMM it runs on
+# with aiter where aiter's table has the shape, which holds the weight in shuffle_weight's 16 x 16 tiles: the
+# in-projection kimi_k3_kda_pre_fp8 takes (``in_projection``)
+_FP8_METHOD, _FP8_GEMM = "Fp8PtpcOnlineLinearMethod", "AiterPreshuffledPerTokenFp8ScaledMMLinearKernel"
+# each fp8 in-projection's operands by its linear: (the weight and scales they are of, the operands: a view of the
+# weight marked shuffled, and the scales)
+_FP8_IN: dict[int, tuple[torch.Tensor, torch.Tensor, dict]] = {}
 # the kernels' group state by (device, kernel package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
 # the first-step check's agreed verdict by device
@@ -343,11 +353,11 @@ def kimi_k3_layer_post(
 
 
 class Plan(NamedTuple):
-    """A model's layers as the route runs them: the KDA layers kimi_k3_kda_pre runs at the steps that run it
-    (every other layer runs vLLM's attention ops), the one epsilon of every norm, the gate's floor, the first KDA
-    layer's name (its metadata is the step's), what the layers that are not KDA have for attention (Kimi-K3.1's
-    DSA, Kimi-K3's MLA), and the KDA layers whose attention is vLLM's own at every step with what of their
-    in-projection kimi_k3_kda_pre does not take."""
+    """A model's layers as the route runs them: the KDA layers the KDA launch runs at the steps that run it
+    (kimi_k3_kda_pre, or kimi_k3_kda_pre_fp8 on an fp8 in-projection; every other layer runs vLLM's attention
+    ops), the one epsilon of every norm, the gate's floor, the first KDA layer's name (its metadata is the step's),
+    what the layers that are not KDA have for attention (Kimi-K3.1's DSA, Kimi-K3's MLA), and the KDA layers whose
+    attention is vLLM's own at every step with what of their in-projection neither KDA op takes."""
 
     kda: frozenset[int]
     eps: float
@@ -461,6 +471,7 @@ def step_reason(metadata: Any, rows: int) -> str | None:
 def _plan(model) -> Plan | str:
     """``model``'s plan, or why the route runs none of its steps: what the kernels are built for that the ops'
     contracts do not see, read from vLLM's config and the loaded layers (the same on every rank)."""
+    from vllm import envs
     from vllm.distributed import get_dcp_group, get_pp_group, get_tp_group
     from vllm.model_executor.layers.mamba.mamba_utils import is_conv_state_dim_first
 
@@ -502,12 +513,14 @@ def _plan(model) -> Plan | str:
                 return (
                     f"layer {i}: writes bank row {layer.block_write_idx} of {layer.prev_valid_blocks} written"
                 )
-            in_dtype = getattr(getattr(attn.in_proj_qkvgfab, "weight", None), "dtype", None)
-            if in_dtype != torch.bfloat16:
-                # vLLM quantizes this layer's in-projection (Kimi-K3's recipe: fp8 per channel, the rows it
-                # reads fp8 per token), which kimi_k3_kda_pre does not compute: the attention stays vLLM's
+            operands = in_projection(attn)
+            if not isinstance(operands, str) and "in_scale" in operands and envs.VLLM_BATCH_INVARIANT:
+                # vLLM's batch-invariant mode runs the fp8 linear on its dequantized weight in bf16
+                operands = "float8_e4m3fn in VLLM_BATCH_INVARIANT's bf16 product"
+            if isinstance(operands, str):
+                # an in-projection neither KDA op computes: the attention stays vLLM's
                 own_kda.add(i)
-                quantized.add(str(in_dtype).removeprefix("torch."))
+                quantized.add(operands)
                 continue
             if attn.conv_size != 4 or attn.head_dim != _HEAD_DIM or attn.gate_lower_bound is None:
                 return f"layer {i}: KDA of another convolution width or head, or without the gate's floor"
@@ -526,7 +539,7 @@ def _plan(model) -> Plan | str:
         model.layers[min(kda | own_kda)].self_attn.prefix,
         other,
         frozenset(own_kda),
-        ", ".join(sorted(quantized)),
+        "; ".join(sorted(quantized)),
     )
 
 
@@ -604,10 +617,54 @@ def _dtype_name(tensor: torch.Tensor) -> str:
     return str(tensor.dtype).removeprefix("torch.")
 
 
+def in_projection(attn) -> dict | str:
+    """The in-projection operands of a KDA layer's attention ``attn`` (vLLM's ``in_proj_qkvgfab``), else why neither
+    KDA op takes it: kimi_k3_kda_pre's ``in_weight``, the bf16 weight vLLM holds; or kimi_k3_kda_pre_fp8's, vLLM's
+    fp8_per_channel linear on aiter's preshuffled per-token GEMM (Kimi-K3's daily recipe): ``in_weight``, a view
+    of the float8_e4m3fn weight vLLM holds for that GEMM in shuffle_weight's 16 x 16 tiles, marked so
+    (``is_shuffled``, which vLLM's own tensor does not say), and ``in_scale``, its float32 scale a row. Nothing is
+    copied, and vLLM's tensors are left as they are."""
+    linear = attn.in_proj_qkvgfab
+    weight = getattr(linear, "weight", None)
+    if getattr(weight, "dtype", None) == torch.bfloat16:
+        return {"in_weight": weight}
+    kind = _dtype_name(weight) if isinstance(weight, torch.Tensor) else "no weight"
+    method = getattr(linear, "quant_method", None)
+    gemm = type(getattr(method, "fp8_linear", None)).__name__
+    if kind != "float8_e4m3fn" or type(method).__name__ != _FP8_METHOD or gemm != _FP8_GEMM:
+        return (
+            f"{kind} by {type(method).__name__} on {gemm}, not fp8_per_channel's {_FP8_METHOD} on {_FP8_GEMM}"
+        )
+    scale = getattr(linear, "weight_scale", None)
+    rows = weight.shape[0]
+    if (
+        not isinstance(scale, torch.Tensor)
+        or scale.dtype != torch.float32
+        or tuple(scale.shape) != (rows, 1)
+        or getattr(linear, "input_scale", None) is not None
+    ):
+        shape = tuple(scale.shape) if isinstance(scale, torch.Tensor) else None
+        return f"float8_e4m3fn with scales {shape}, not a float32 one a row and no input scale"
+    kept = _FP8_IN.get(id(linear))
+    if kept is None or kept[0] is not weight or kept[1] is not scale:
+        view = weight.detach()
+        view.is_shuffled = True
+        kept = _FP8_IN[id(linear)] = (weight, scale, {"in_weight": view, "in_scale": scale})
+    return kept[2]
+
+
+def _kda_op(call: dict) -> tuple:
+    """The KDA op of a call (``_kda_call``) and its contract: kimi_k3_kda_pre_fp8's on an fp8 in-projection."""
+    if "in_scale" in call:
+        return kimi_k3_kda_pre_fp8, KIMI_K3_KDA_PRE_FP8
+    return kimi_k3_kda_pre, KIMI_K3_KDA_PRE
+
+
 def _kda_call(layer, plan: Plan, metadata, prefix, delta, bank, core, memo: dict) -> dict:
-    """``kimi_k3_kda_pre``'s arguments for KDA layer ``layer`` in a step of metadata ``metadata``: the layer's
-    weights as views, its two states as the pool's rows vLLM binds them in (``pooled_states``, which the step's
-    verdict found them to be), the requests' slots dense."""
+    """The KDA op's arguments for KDA layer ``layer`` in a step of metadata ``metadata`` (``_kda_op``: on an fp8
+    in-projection kimi_k3_kda_pre_fp8's): the layer's weights as views, its in-projection's operands
+    (``in_projection``, which the plan found it to have), its two states as the pool's rows vLLM binds them in
+    (``pooled_states``, which the step's verdict found them to be), the requests' slots dense."""
     attn = layer.self_attn
     requests = metadata.num_spec_decodes
     window = metadata.spec_state_indices_tensor.size(-1)
@@ -619,7 +676,7 @@ def _kda_call(layer, plan: Plan, metadata, prefix, delta, bank, core, memo: dict
         res_proj_weight=layer.self_attention_res_proj.weight.view(hidden),
         res_norm_weight=layer.self_attention_res_norm.weight,
         in_norm_weight=layer.input_layernorm.weight,
-        in_weight=attn.in_proj_qkvgfab.weight,
+        **in_projection(attn),
         fb_weight=attn.f_b_proj.weight,
         conv_weight=attn.conv1d.weight.view(-1, 4),
         states=pooled_states(*attn.kv_cache),
@@ -758,9 +815,10 @@ def step_verdict(
     serves them all; the fallback line of the declined call, else ""; the packages of the kernels it serves them
     with). The calls are the step's own but for the tensors the loop makes (the stream, the bank, the launches'
     outputs), which stand in at their shapes: the dispatcher reads no value. Without ``kda_pre`` (a step whose
-    KDA layers run vLLM's own attention) the calls are kimi_k3_layer_post's alone: no call of kimi_k3_kda_pre
-    is asked about, and the layers' states are vLLM's to read. So at any step for a KDA layer whose attention is
-    vLLM's own at every step (``Plan.own_kda``).
+    KDA layers run vLLM's own attention) the calls are kimi_k3_layer_post's alone: no call of a KDA op
+    (kimi_k3_kda_pre, kimi_k3_kda_pre_fp8 on an fp8 in-projection: ``_kda_op``) is asked about, and the layers'
+    states are vLLM's to read. So at any step for a KDA layer whose attention is vLLM's own at every step
+    (``Plan.own_kda``).
 
     vLLM binds a KDA layer its two states as views of one pool, a slot's convolution state right before its
     recurrent states, and AKLR's dispatch key declines a call whose written tensor shares its bytes' range with
@@ -782,14 +840,16 @@ def step_verdict(
                 return FallbackReason.OUT_OF_CONTRACT, f"layer {i}: no metadata of the step", ()
             pooled = pooled_states(*layer.self_attn.kv_cache)
             if isinstance(pooled, str):
+                op = _kda_op(in_projection(layer.self_attn))[0]
                 return (
                     FallbackReason.OUT_OF_CONTRACT,
-                    f"kimi_k3_kda_pre would not serve layer {i}: its two states are not the rows of one pool: "
+                    f"{op.__name__} would not serve layer {i}: its two states are not the rows of one pool: "
                     f"{pooled}",
                     (),
                 )
             call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
-            asked.append((kimi_k3_kda_pre, KIMI_K3_KDA_PRE, call, kimi_k3_kda_pre.serving(**call)))
+            op, contract = _kda_op(call)
+            asked.append((op, contract, call, op.serving(**call)))
         for op, contract, call, served in asked:
             if isinstance(served, FallbackReason):
                 return served, _would_not_serve(op, contract, i, call, served), ()
@@ -1403,7 +1463,7 @@ def _attention(
         core = prefix.new_empty(prefix.size(0), layer.self_attn.o_proj.weight.shape[1])
         metadata = metadata_by_layer[layer.self_attn.prefix]
         call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
-        _served(kimi_k3_kda_pre, KIMI_K3_KDA_PRE, i, call)
+        _served(*_kda_op(call), i, call)
     else:
         # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
         mixed = _apply_attn_res(
@@ -2160,19 +2220,21 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
         _SERVED.add((rows, capturing))
         fronts = []
         if plan.kda or not plan.own_kda:
+            # the KDA ops the plan's layers take (``_kda_op``), by their in-projections
+            ops = sorted({_kda_op(in_projection(self.layers[i].self_attn))[0].__name__ for i in plan.kda})
             fronts.append(
                 f"{len(plan.kda)} of them after "
                 + (
-                    "kimi_k3_kda_pre"
+                    " and ".join(ops) or "kimi_k3_kda_pre"
                     if kda_pre
-                    else "vLLM's own KDA attention (kimi_k3_kda_pre runs in the steps of "
+                    else "vLLM's own KDA attention (the KDA launch runs in the steps of "
                     f"{sorted(_rows()[1]) or 'no count of'} rows: {_KDA_MAX_ROWS})"
                 )
             )
         if plan.own_kda:
             fronts.append(
                 f"{len(plan.own_kda)} {'after' if fronts else 'of them after'} vLLM's own KDA attention (an "
-                f"in-projection kimi_k3_kda_pre does not take: {plan.own_kda_why})"
+                f"in-projection neither KDA op takes: {plan.own_kda_why})"
             )
         _once(
             f"{step_text}: {self.end_layer - 1} layers on kimi_k3_layer_post, {', '.join(fronts)}",
