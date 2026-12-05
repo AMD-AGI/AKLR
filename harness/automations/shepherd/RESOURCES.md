@@ -129,6 +129,7 @@ d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 https://
 | Name | Value |
 |---|---|
 | `MAIN_SHA` | the commit the campaigns start from: main's when the agent asked for the batch |
+| `REPOSITORY` | the repository the workflow runs in, `<owner>/<name>`: the pod clones it for that commit |
 | `SHEPHERD_BATCH` | the batch, `<issue>-b<n>` |
 | `SHEPHERD_SPECS` | the campaigns' specs, a JSON list, in base64. The pod names campaign `<n>` of the list `<batch>-c<n>` and gives it card `<n>` |
 | `SHEPHERD_MODEL_SECRET` | `workload.model_secret` |

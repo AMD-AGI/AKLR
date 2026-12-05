@@ -2,8 +2,8 @@
 # Once per batch, before any campaign and any model spend: installs what a campaign needs and checks that
 # it works. Exit non-zero: the batch ends at stage `bootstrap` and starts no campaign. Every download and
 # the model's first answer go through `retry` (retry.sh): a remote that fails once does not end the batch.
-# Env: B (the batch's directory), MAIN_SHA, HYPERLOOM_SHA, CLAUDE_VERSION, MODEL, CARDS (how many
-# cards the batch uses), and the ANTHROPIC_* variables.
+# Env: B (the batch's directory), REPOSITORY (the batch's, `<owner>/<name>`), MAIN_SHA, HYPERLOOM_SHA,
+# CLAUDE_VERSION, MODEL, CARDS (how many cards the batch uses), and the ANTHROPIC_* variables.
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "$0")/retry.sh"
@@ -18,8 +18,8 @@ claude --version
 model_answers() { timeout 120 claude -p "reply ok" --model "$MODEL" | grep -qi ok; }
 retry model_answers
 
-echo "== AKLR at $MAIN_SHA, KernelForge at $HYPERLOOM_SHA"
-clone_aklr() { rm -rf "$B/aklr" && git clone -q https://github.com/AMD-AGI/AKLR.git "$B/aklr"; }
+echo "== $REPOSITORY at $MAIN_SHA, KernelForge at $HYPERLOOM_SHA"
+clone_aklr() { rm -rf "$B/aklr" && git clone -q "https://github.com/$REPOSITORY.git" "$B/aklr"; }
 retry clone_aklr
 git -C "$B/aklr" checkout -q "$MAIN_SHA"
 # The baseline AITER GPU CI installs for this commit.

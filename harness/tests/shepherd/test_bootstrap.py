@@ -55,3 +55,17 @@ def test_every_download_of_the_bootstrap_is_retried():
         function = re.match(r"(\w+)\(\) \{", line)
         assert line.startswith("retry ") or (function and function.group(1) in retried_functions), line
     assert found >= 8
+
+
+def test_the_bootstrap_clones_the_repository_the_batch_names(tmp_path):
+    text = (RUNNER / "bootstrap.sh").read_text()
+    (clone,) = re.findall(r"^clone_aklr\(\) \{.*\}$", text, re.M)
+    done = subprocess.run(
+        ["bash", "-euc", f'git() {{ echo "$@"; }}; {clone}; clone_aklr'],
+        env={**os.environ, "B": str(tmp_path), "REPOSITORY": "someone/fork"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert "https://github.com/someone/fork.git" in done.stdout

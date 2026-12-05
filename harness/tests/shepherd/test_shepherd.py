@@ -374,6 +374,8 @@ def test_the_batchs_workload_is_made_from_the_manual_and_carries_no_key(shepherd
     assert payload["secrets"] == [{"id": "shepherd-model", "type": "general"}]
     env = payload["env"]
     assert (env["MAIN_SHA"], env["SHEPHERD_BATCH"], env["TIMEOUT_MINUTES"]) == (MAIN, "5-b1", "360")
+    # The campaigns start from a commit of the repository the workflow runs in, a fork included.
+    assert env["REPOSITORY"] == "o/r"
     (spec,) = json.loads(base64.b64decode(env["SHEPHERD_SPECS"]))
     assert spec["brief"] == "the requester's words" and "id" not in spec
     assert "c" * 40 in base64.b64decode(payload["entryPoints"][0]).decode()

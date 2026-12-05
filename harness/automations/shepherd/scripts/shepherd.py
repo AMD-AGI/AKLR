@@ -403,6 +403,7 @@ class Shepherd:
             "secrets": [{"id": workload["model_secret"], "type": "general"}],
             "env": {
                 "MAIN_SHA": batch["main_sha"],
+                "REPOSITORY": self.repository,
                 "SHEPHERD_BATCH": batch["batch"],
                 "SHEPHERD_SPECS": base64.b64encode(json.dumps(specs).encode()).decode(),
                 "SHEPHERD_MODEL_SECRET": workload["model_secret"],
