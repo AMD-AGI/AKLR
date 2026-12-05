@@ -32,8 +32,10 @@ export ANTHROPIC_CUSTOM_HEADERS="Ocp-Apim-Subscription-Key: $key"
 export ANTHROPIC_SMALL_FAST_MODEL=$model ANTHROPIC_DEFAULT_HAIKU_MODEL=$model
 
 # The request's folder outlives this container, and the last one gave what it made there to the cluster's user
-# (below): git refuses a repository of another user's unless told, whatever HOME a campaign has.
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
+# (below): git refuses a repository of another user's unless told. In the system's configuration, which every
+# HOME a campaign has reads: a variable does not reach the git a local clone starts for its source.
+git config --system --get-all safe.directory 2> /dev/null | grep -qxF '*' ||
+  git config --system --add safe.directory '*' || fail "git's system configuration could not be written"
 
 cd "$work" || fail "no work directory"
 (

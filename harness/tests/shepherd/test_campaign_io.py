@@ -209,6 +209,8 @@ def pod_log(tmp_path, worker, minutes="1", secret=True):
                 "SHEPHERD_SPECS": base64.b64encode(json.dumps(SPECS).encode()).decode(),
                 "TIMEOUT_MINUTES": minutes,
                 "POD_LOG": str(printed),
+                # The container is root and writes git's system configuration: here, a file of the test's.
+                "GIT_CONFIG_SYSTEM": str(tmp_path / "gitconfig"),
             },
             stdout=log,
             stderr=subprocess.PIPE,
@@ -288,6 +290,12 @@ def test_unpack_refuses_links_a_broken_archive_and_an_unfinished_worker(tmp_path
 
 def test_the_pods_git_reads_a_folder_an_earlier_container_gave_to_the_clusters_user(tmp_path):
     # A container is root, and the folders the last one made in the request's are the cluster's user's: git refuses
-    # a repository that is another user's unless told, in every HOME a campaign is given.
-    log = pod_log(tmp_path, "HOME=$(mktemp -d) git config --get-all safe.directory")
+    # a repository that is another user's unless told. Told in the system's configuration: every HOME a campaign
+    # is given reads it, and so does the git a local clone starts for its source, which is handed no variable.
+    log = pod_log(
+        tmp_path, "env -u GIT_CONFIG_COUNT HOME=$(mktemp -d) git config --system --get-all safe.directory"
+    )
     assert "step | *" in log.splitlines()
+    # Once, however many containers the system's configuration outlives.
+    pod_log(tmp_path, "true")
+    assert (tmp_path / "gitconfig").read_text().count("directory") == 1
