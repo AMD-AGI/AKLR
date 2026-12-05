@@ -75,7 +75,16 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 A monokernel runs a model's whole decode step as a few launches per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/`:
 
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
+- `kimik3/`: Kimi-K3 MXFP4 at TP8 on SGLang 0.5.23, two AKLR layer ops: a KDA layer's attention up to o_proj, and every MoE layer from o_proj on;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
+
+Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`):
+
+- Start: add `--enable-amd-monokernel` to the server's command and set `SGLANG_PLUGINS=aklr` (the image ships sgl-amd-mono). AKLR does not pass the flag, and the daily e2e recipe does not have it.
+- Runs: DSpark's verify steps of one request (8 rows: `--speculative-dspark-block-size 7`), TP8 (decode context parallelism accepted: the recipe's `--dcp-size 8`), the aiter backend, `SGLANG_AITER_K3_OPT=1`, SiTU experts of MXFP4 weights on MXFP8 activations (`AITER_SITUV2_A8W4=1`). Each layer with the latent MoE is one launch a rank from o_proj on (`kimik3_post_attn`); a KDA layer's attention up to o_proj is one launch (`kimik3_kda_front`) where the step is a chain verify in ReplaySSM ring mode (`--enable-linear-replayssm-spec`) and the stream entering the layer is written. The full-attention layers' attention, layer 0, the embedding, the final read, the head, the draft model, prefill and every other step (two requests and more) run SGLang's code, with AKLR's routes on it.
+- Needs `kimik3_post_attn` served for every layer variant (the bank rows a layer reads, and whether it started a block: 15 schema files an op), else start-up stops and says so. A layer whose `kimik3_kda_front` is not served, or a step that is not a chain verify as that op runs one, keeps SGLang's attention inside the step; each rank logs which once (`Kimi-K3 monokernel: kimik3_kda_front ...`).
+- The kernels have no measurement yet, so AKLR serves them only with `AKLR_MIN_SPEEDUP=0`, or with `AKLR_MEASURED_DIR` on the files a `validate` run measured.
+- The kernels are sgl-amd-mono's Kimi-K3 launches at `219f40be9` (Apache-2.0) ported as AKLR ops, not vendored: their sources are in the schema files, each naming its origin and its changes (the routed experts' inputs in MXFP8, SGLang 0.5.23's two in-projection weights and state pools, the epoch moved on by the launch). On FlyDSL 0.5 (the stack's AITER) their launches go through the launch cache of AKLR's builder (`aklr/core/jit/flydsl_cache.py`), which traces a launch at its first call only.
 
 Rules:
 
