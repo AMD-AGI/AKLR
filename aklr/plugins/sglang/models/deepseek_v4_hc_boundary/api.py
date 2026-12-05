@@ -52,18 +52,19 @@ def deepseek_v4_hc_boundary_post(
 def _hc_boundary_partials(
     x, residual, post_in, comb_in, pre_prev, hc_fn, residual_out, y, *, hc_mult, prefill=None
 ):
-    """DeepSeek-V4's mHC boundary below sglang's prefill rows, with the previous pre's collapse, as one op call into
-    sglang's residual_out and y; the partials are sliced by ``slice_width``, which the norm launch that
-    reduces them reads back from their shape. The gfx950 prefill kernel's rows and the boundary without a collapse stay on sglang."""
+    """DeepSeek-V4's mHC boundary, with the previous pre's collapse, as one op call into sglang's residual_out and
+    y; the partials are sliced by ``slice_width``, which the norm launch that reduces them reads back from their
+    shape. The boundary without a collapse, and the prefill regime a caller forces, stay on sglang.
+
+    From 1024 rows sglang runs a gfx950 prefill kernel instead of its Triton one; the op takes those rows too where
+    its schemas measured ahead of that kernel (the baseline is sglang's own regime choice)."""
     import torch
-    from sglang.kernels.ops.layernorm import mhc_boundary_hip as hip
     from sglang.srt.runtime_context import get_exec
 
     m, _, h = residual.shape
     has_post = x is not None
     if (
         prefill
-        or (prefill is None and hip._hc_boundary_use_prefill(m, has_post, pre_prev is not None, x))
         # slice_width turns on the row count, and the norm that reduces the partials reads their
         # shape: the same request in another batch would reduce over another grouping
         or get_exec().deterministic.enable_deterministic_inference

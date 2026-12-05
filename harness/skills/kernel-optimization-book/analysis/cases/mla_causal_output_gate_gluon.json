@@ -1,0 +1,13 @@
+{
+  "contracts": [
+    "kimi_k3_mla_prefill_gate"
+  ],
+  "kernels": [
+    "kimi_k3_mla_prefill_gate_*n_heads12"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_mla_prefill_gate_max_seq_len1024_n_heads12/0f06ecd772ca90fc.json"
+    }
+  }
+}

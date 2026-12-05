@@ -1,0 +1,1681 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_latent_moe_front_hidden_size7168_n_experts896_latent_size3584_topk16",
+  "contract_id": "kimi_k3_latent_moe_front@1.0",
+  "description": "logits = float32(x @ gate_weight.T); s = 1 / (1 + 2^(float32(-log2(e) * logits))); each token's topk experts are those of the largest s + correction_bias, the largest first, equal ones by aiter's rank: topk_ids, and topk_weights their s times routed_scaling_factor / their sum (in slot order). latent = bf16(x @ down_weight.T). (vLLM's gate, aiter's biased top-k of one group and the routed experts' down projection: what its stock latent-MoE path hands aiter's fused MoE.)",
+  "op_type": "latent_moe_front",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Width of the model's hidden rows."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 896,
+      "description": "Routed experts the gate scores."
+    },
+    "latent_size": {
+      "type": "const",
+      "value": 3584,
+      "description": "Width of the routed experts' latent rows."
+    },
+    "topk": {
+      "type": "const",
+      "value": 16,
+      "description": "Experts chosen per token."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's input rows (vLLM's hidden_states)."
+    },
+    "gate_weight": {
+      "shape": [
+        "n_experts",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 7168
+      },
+      "description": "The router's gate (vLLM's gate.weight), an expert a row."
+    },
+    "correction_bias": {
+      "shape": [
+        "n_experts"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 65536
+      },
+      "description": "Per-expert bias added to the scores for the choice only (e_score_correction_bias)."
+    },
+    "down_weight": {
+      "shape": [
+        "latent_size",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 7168
+      },
+      "description": "The routed experts' down projection (routed_expert_down_proj), in the checkpoint's rows."
+    },
+    "routed_scaling_factor": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every weight."
+    }
+  },
+  "outputs": {
+    "logits": {
+      "shape": [
+        "n_tokens",
+        "n_experts"
+      ],
+      "dtype": "float32",
+      "description": "The gate's logits, as GateLinear returns them."
+    },
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "float32",
+      "description": "The chosen experts' unbiased scores, renormalized and scaled."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Chosen experts, by descending biased score."
+    },
+    "latent": {
+      "shape": [
+        "n_tokens",
+        "latent_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The routed experts' latent rows, as routed_input_transform returns them."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.697,
+      "microseconds": 16.4
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.693,
+      "microseconds": 16.4
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.711,
+      "microseconds": 16.4
+    },
+    {
+      "axes": {
+        "n_tokens": 34
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.635,
+      "microseconds": 16.9
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.657,
+      "microseconds": 16.8
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.657,
+      "microseconds": 16.9
+    },
+    {
+      "axes": {
+        "n_tokens": 38
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.65,
+      "microseconds": 16.9
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.646,
+      "microseconds": 17.2
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.654,
+      "microseconds": 17.1
+    },
+    {
+      "axes": {
+        "n_tokens": 44
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.655,
+      "microseconds": 17.4
+    },
+    {
+      "axes": {
+        "n_tokens": 45
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.661,
+      "microseconds": 17.4
+    },
+    {
+      "axes": {
+        "n_tokens": 46
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.654,
+      "microseconds": 17.6
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.645,
+      "microseconds": 17.6
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.596,
+      "microseconds": 17.9
+    },
+    {
+      "axes": {
+        "n_tokens": 52
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.609,
+      "microseconds": 17.8
+    },
+    {
+      "axes": {
+        "n_tokens": 54
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.565,
+      "microseconds": 18.3
+    },
+    {
+      "axes": {
+        "n_tokens": 55
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.584,
+      "microseconds": 18.3
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.608,
+      "microseconds": 17.9
+    },
+    {
+      "axes": {
+        "n_tokens": 58
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.599,
+      "microseconds": 18.1
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.576,
+      "microseconds": 18.8
+    },
+    {
+      "axes": {
+        "n_tokens": 62
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.57,
+      "microseconds": 19.0
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.578,
+      "microseconds": 19.1
+    },
+    {
+      "axes": {
+        "n_tokens": 65
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.713,
+      "microseconds": 19.4
+    },
+    {
+      "axes": {
+        "n_tokens": 66
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.712,
+      "microseconds": 19.4
+    },
+    {
+      "axes": {
+        "n_tokens": 68
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.693,
+      "microseconds": 19.8
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.67,
+      "microseconds": 20.0
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.673,
+      "microseconds": 20.0
+    },
+    {
+      "axes": {
+        "n_tokens": 74
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.674,
+      "microseconds": 19.9
+    },
+    {
+      "axes": {
+        "n_tokens": 75
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.679,
+      "microseconds": 19.9
+    },
+    {
+      "axes": {
+        "n_tokens": 76
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.674,
+      "microseconds": 20.0
+    },
+    {
+      "axes": {
+        "n_tokens": 78
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.682,
+      "microseconds": 20.3
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.775,
+      "microseconds": 20.6
+    },
+    {
+      "axes": {
+        "n_tokens": 82
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.651,
+      "microseconds": 20.7
+    },
+    {
+      "axes": {
+        "n_tokens": 84
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.648,
+      "microseconds": 20.8
+    },
+    {
+      "axes": {
+        "n_tokens": 85
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.648,
+      "microseconds": 20.8
+    },
+    {
+      "axes": {
+        "n_tokens": 86
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.636,
+      "microseconds": 20.9
+    },
+    {
+      "axes": {
+        "n_tokens": 88
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.623,
+      "microseconds": 21.1
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.621,
+      "microseconds": 21.2
+    },
+    {
+      "axes": {
+        "n_tokens": 92
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.631,
+      "microseconds": 21.3
+    },
+    {
+      "axes": {
+        "n_tokens": 94
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.622,
+      "microseconds": 21.5
+    },
+    {
+      "axes": {
+        "n_tokens": 95
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.633,
+      "microseconds": 21.5
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.594,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 98
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.716,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.71,
+      "microseconds": 22.1
+    },
+    {
+      "axes": {
+        "n_tokens": 102
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.703,
+      "microseconds": 22.4
+    },
+    {
+      "axes": {
+        "n_tokens": 104
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.71,
+      "microseconds": 22.4
+    },
+    {
+      "axes": {
+        "n_tokens": 105
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.702,
+      "microseconds": 22.3
+    },
+    {
+      "axes": {
+        "n_tokens": 106
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.711,
+      "microseconds": 22.5
+    },
+    {
+      "axes": {
+        "n_tokens": 108
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.707,
+      "microseconds": 22.5
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.704,
+      "microseconds": 22.6
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.701,
+      "microseconds": 22.7
+    },
+    {
+      "axes": {
+        "n_tokens": 114
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.616,
+      "microseconds": 23.0
+    },
+    {
+      "axes": {
+        "n_tokens": 115
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.62,
+      "microseconds": 22.9
+    },
+    {
+      "axes": {
+        "n_tokens": 116
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.675,
+      "microseconds": 23.1
+    },
+    {
+      "axes": {
+        "n_tokens": 118
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.672,
+      "microseconds": 23.1
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.669,
+      "microseconds": 23.3
+    },
+    {
+      "axes": {
+        "n_tokens": 122
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.661,
+      "microseconds": 23.6
+    },
+    {
+      "axes": {
+        "n_tokens": 124
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.664,
+      "microseconds": 23.7
+    },
+    {
+      "axes": {
+        "n_tokens": 125
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.663,
+      "microseconds": 23.6
+    },
+    {
+      "axes": {
+        "n_tokens": 126
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.659,
+      "microseconds": 23.8
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.656,
+      "microseconds": 23.9
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.822,
+      "microseconds": 25.5
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.822,
+      "microseconds": 25.7
+    },
+    {
+      "axes": {
+        "n_tokens": 134
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.813,
+      "microseconds": 25.8
+    },
+    {
+      "axes": {
+        "n_tokens": 135
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.819,
+      "microseconds": 25.8
+    },
+    {
+      "axes": {
+        "n_tokens": 136
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.806,
+      "microseconds": 26.0
+    },
+    {
+      "axes": {
+        "n_tokens": 138
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.815,
+      "microseconds": 26.0
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.803,
+      "microseconds": 26.2
+    },
+    {
+      "axes": {
+        "n_tokens": 142
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.792,
+      "microseconds": 26.4
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.801,
+      "microseconds": 26.3
+    },
+    {
+      "axes": {
+        "n_tokens": 145
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.745,
+      "microseconds": 26.5
+    },
+    {
+      "axes": {
+        "n_tokens": 146
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.756,
+      "microseconds": 26.5
+    },
+    {
+      "axes": {
+        "n_tokens": 148
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.734,
+      "microseconds": 26.9
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.757,
+      "microseconds": 26.9
+    },
+    {
+      "axes": {
+        "n_tokens": 152
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.765,
+      "microseconds": 26.8
+    },
+    {
+      "axes": {
+        "n_tokens": 154
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.745,
+      "microseconds": 27.3
+    },
+    {
+      "axes": {
+        "n_tokens": 155
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.721,
+      "microseconds": 27.9
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.741,
+      "microseconds": 27.5
+    },
+    {
+      "axes": {
+        "n_tokens": 158
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.717,
+      "microseconds": 28.1
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.706,
+      "microseconds": 28.1
+    },
+    {
+      "axes": {
+        "n_tokens": 162
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.705,
+      "microseconds": 28.3
+    },
+    {
+      "axes": {
+        "n_tokens": 164
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.697,
+      "microseconds": 28.7
+    },
+    {
+      "axes": {
+        "n_tokens": 165
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.711,
+      "microseconds": 28.3
+    },
+    {
+      "axes": {
+        "n_tokens": 166
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.681,
+      "microseconds": 29.0
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.693,
+      "microseconds": 28.8
+    },
+    {
+      "axes": {
+        "n_tokens": 170
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.686,
+      "microseconds": 29.3
+    },
+    {
+      "axes": {
+        "n_tokens": 172
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.688,
+      "microseconds": 29.1
+    },
+    {
+      "axes": {
+        "n_tokens": 174
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.688,
+      "microseconds": 29.3
+    },
+    {
+      "axes": {
+        "n_tokens": 175
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.688,
+      "microseconds": 29.1
+    },
+    {
+      "axes": {
+        "n_tokens": 176
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.677,
+      "microseconds": 29.5
+    },
+    {
+      "axes": {
+        "n_tokens": 178
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.673,
+      "microseconds": 29.5
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.688,
+      "microseconds": 29.3
+    },
+    {
+      "axes": {
+        "n_tokens": 182
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.702,
+      "microseconds": 29.4
+    },
+    {
+      "axes": {
+        "n_tokens": 184
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.669,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 185
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.669,
+      "microseconds": 30.2
+    },
+    {
+      "axes": {
+        "n_tokens": 186
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.688,
+      "microseconds": 29.9
+    },
+    {
+      "axes": {
+        "n_tokens": 188
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.694,
+      "microseconds": 29.9
+    },
+    {
+      "axes": {
+        "n_tokens": 190
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.68,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.661,
+      "microseconds": 30.6
+    },
+    {
+      "axes": {
+        "n_tokens": 194
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.56,
+      "microseconds": 31.0
+    },
+    {
+      "axes": {
+        "n_tokens": 195
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.557,
+      "microseconds": 31.1
+    },
+    {
+      "axes": {
+        "n_tokens": 196
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.568,
+      "microseconds": 31.0
+    },
+    {
+      "axes": {
+        "n_tokens": 198
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.558,
+      "microseconds": 31.1
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.559,
+      "microseconds": 31.3
+    },
+    {
+      "axes": {
+        "n_tokens": 202
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.55,
+      "microseconds": 31.6
+    },
+    {
+      "axes": {
+        "n_tokens": 204
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.54,
+      "microseconds": 31.8
+    },
+    {
+      "axes": {
+        "n_tokens": 205
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.55,
+      "microseconds": 31.7
+    },
+    {
+      "axes": {
+        "n_tokens": 206
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.564,
+      "microseconds": 31.4
+    },
+    {
+      "axes": {
+        "n_tokens": 208
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.552,
+      "microseconds": 31.5
+    },
+    {
+      "axes": {
+        "n_tokens": 210
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.553,
+      "microseconds": 31.6
+    },
+    {
+      "axes": {
+        "n_tokens": 212
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.546,
+      "microseconds": 31.9
+    },
+    {
+      "axes": {
+        "n_tokens": 214
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.536,
+      "microseconds": 32.2
+    },
+    {
+      "axes": {
+        "n_tokens": 215
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.546,
+      "microseconds": 31.9
+    },
+    {
+      "axes": {
+        "n_tokens": 216
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.542,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 218
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.541,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.579,
+      "microseconds": 32.5
+    },
+    {
+      "axes": {
+        "n_tokens": 222
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.571,
+      "microseconds": 32.5
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.576,
+      "microseconds": 32.6
+    },
+    {
+      "axes": {
+        "n_tokens": 225
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.431,
+      "microseconds": 34.1
+    },
+    {
+      "axes": {
+        "n_tokens": 226
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.444,
+      "microseconds": 34.0
+    },
+    {
+      "axes": {
+        "n_tokens": 228
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.431,
+      "microseconds": 34.4
+    },
+    {
+      "axes": {
+        "n_tokens": 230
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.425,
+      "microseconds": 34.5
+    },
+    {
+      "axes": {
+        "n_tokens": 232
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.412,
+      "microseconds": 35.1
+    },
+    {
+      "axes": {
+        "n_tokens": 234
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.402,
+      "microseconds": 35.4
+    },
+    {
+      "axes": {
+        "n_tokens": 235
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.395,
+      "microseconds": 35.3
+    },
+    {
+      "axes": {
+        "n_tokens": 236
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.395,
+      "microseconds": 35.5
+    },
+    {
+      "axes": {
+        "n_tokens": 238
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.406,
+      "microseconds": 35.1
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.398,
+      "microseconds": 35.5
+    },
+    {
+      "axes": {
+        "n_tokens": 242
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.399,
+      "microseconds": 35.4
+    },
+    {
+      "axes": {
+        "n_tokens": 244
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.377,
+      "microseconds": 36.1
+    },
+    {
+      "axes": {
+        "n_tokens": 245
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.394,
+      "microseconds": 35.8
+    },
+    {
+      "axes": {
+        "n_tokens": 246
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.426,
+      "microseconds": 36.2
+    },
+    {
+      "axes": {
+        "n_tokens": 248
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.428,
+      "microseconds": 36.1
+    },
+    {
+      "axes": {
+        "n_tokens": 250
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.416,
+      "microseconds": 36.5
+    },
+    {
+      "axes": {
+        "n_tokens": 252
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.409,
+      "microseconds": 36.6
+    },
+    {
+      "axes": {
+        "n_tokens": 254
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.406,
+      "microseconds": 36.8
+    },
+    {
+      "axes": {
+        "n_tokens": 255
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.416,
+      "microseconds": 36.7
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      },
+      "scalars": {
+        "routed_scaling_factor": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.421,
+      "microseconds": 36.6
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2",
+      "aiter": ">=0.1.21"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"Kimi-K3's latent-MoE front in one FlyDSL launch: the router's logits and top 16 and the latent down projection\nof 1 to 256 tokens (layout.py has the tiles, the items and the orders of the sums).\n\n224 producer workgroups of 8 waves, one a CU, all resident and each 35 K blocks of 64 long: 112 run a router slice\n(64 columns, 14 blocks) and then a 21-block item of a down tile, 112 a 35-block item of a down tile. Waves 0-3 run the\nMFMAs (16x16x32 bf16, 2 x 2 over rows and columns) on LDS rings that waves 4-7 fill with buffer_load ... lds, some the\ntokens' rows, the others the weights, so each stream's wait counts only its own loads (a wave's loads complete in issue\norder) and the weight ring runs further ahead than the token ring. A router slice's partials go out token major with\na flag after its 14 blocks. A down item's float32 plane goes out at the end; the item counts itself on the tile's\nlaunch-tagged counter (reset at the start), waits (bounded) for the tile's 4 planes and folds one quarter of the tile\nin K order into bf16. An item whose wait runs out marks the tile gone and leaves; the last arrival folds every\nquarter when it sees the mark (a quarter folded twice is the same bits).\n\n32 consumer workgroups (a wave a token) wait for the 112 router flags while the down projection runs, add each\ntoken's 8 router partials (bit for bit, the slices in order) into its logits, score them as aiter's register kernel\ndoes and pick 16: aiter's rank among equal scores, weights renormalized x scale. A wait that runs out (MAX_POLLS)\nfails its tokens visibly: NaN logits and weights and ids of -1.\n\nThe workspace is a stream's own, zeroed when made (``_workspace``): a stream runs its launches one after another, so\nthe counters, gone marks and flags hold 0 or a tag of the stream's earlier launches, never this launch's.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom aiter.ops.flydsl.kernels import buffer_ops as bo\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import arith, const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import Int64, T, Vector\n\nfrom . import layout\nfrom .scratch import alloc_zeroed\n\nTOPK = layout.TOPK\nMAX_ROWS = layout.MAX_ROWS\n_SC01 = 17  # sc0 | sc1: device-coherent access past the non-coherent caches\nWAIT_BOUND = 20000  # s_memrealtime ticks (100 MHz: 200 us) an item waits for its tile's other planes\nMAX_POLLS = 1 << 20  # consumer flag polls (about a second) before it gives up: NaN outputs rather than a hung GPU\n_TAG_MUL = 0x9E3779B97F4A7C15\n_TAG_MASK = (1 << 54) - 1\n_NAN = float(\"nan\")\n_NEG_LOG2_E = -1.44269504088896340736\n_INT_MIN = -(2**31)\n_OOB = 0x7FFFFFF0  # a buffer offset past every tensor: the store is dropped\n\n\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(T.i32, v).result\n        return std_arith.ExtSIOp(T.i32, v).result\n    return std_arith.IndexCastOp(T.i32, v).result\n\n\ndef _rsrc(tensor, num_records_bytes):\n    buf = rocdl.make_buffer_tensor(tensor, max_size=False, num_records_bytes=num_records_bytes)\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(fx.get_iter(buf)))\n\n\ndef _aux(v):\n    return ir.IntegerAttr.get(T.i32, v)\n\n\ndef _bload(res_ty, rsrc, byte_off, aux=0):\n    return rocdl_d.RawPtrBufferLoadOp(\n        res_ty, rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=_aux(aux)\n    ).result\n\n\ndef _bstore(data, rsrc, byte_off, aux=0):\n    rocdl_d.RawPtrBufferStoreOp(\n        fx.arith.unwrap(data), rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=_aux(aux)\n    )\n\n\ndef _lds_ptr(addr_i64):\n    v = fx.arith.unwrap(addr_i64)\n    return llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), v).result\n\n\ndef _gep(base_ptr, byte_offset=None, static_byte_offset=0):\n    base_ptr = fx.arith.unwrap(base_ptr)\n    i8 = ir.IntegerType.get_signless(8)\n    if byte_offset is None:\n        return llvm.GEPOp(base_ptr.type, base_ptr, [], [int(static_byte_offset)], i8, None).result\n    off = fx.arith.unwrap(byte_offset)\n    return llvm.GEPOp(base_ptr.type, base_ptr, [off], [-(2**31)], i8, None).result\n\n\ndef _i64c(v):\n    return std_arith.ConstantOp(T.i64, ir.IntegerAttr.get(T.i64, v)).result\n\n\ndef _smax(a, b):\n    return fx.Int32(std_arith.MaxSIOp(fx.arith.unwrap(a), fx.arith.unwrap(b)).result)\n\n\ndef _smin(a, b):\n    return fx.Int32(std_arith.MinSIOp(fx.arith.unwrap(a), fx.arith.unwrap(b)).result)\n\n\ndef _bits(value):\n    return fx.Int32(std_arith.BitcastOp(T.i32, fx.arith.unwrap(value)).result)\n\n\ndef _float(bits):\n    return fx.Float32(std_arith.BitcastOp(T.f32, fx.arith.unwrap(bits)).result)\n\n\n_REDUCTION = ((0xB1, 0xF), (0x4E, 0xF), (0x141, 0xF), (0x140, 0xF), (0x142, 0xA), (0x143, 0xC))\n\n\ndef _wave(combine, value):\n    for control, rows in _REDUCTION:\n        v = fx.arith.unwrap(value)\n        value = combine(value, fx.Int32(rocdl_d.update_dpp(T.i32, v, v, control, rows, 0xF, False)))\n    return fx.Int32(rocdl.readlane(T.i32, fx.arith.unwrap(value), fx.arith.unwrap(fx.Int32(63))))\n\n\ndef _ballot(condition):\n    return fx.Int64(rocdl.ballot(T.i64, fx.arith.unwrap(condition)))\n\n\ndef _asm(text):\n    llvm.InlineAsmOp(None, [], text, \"\", has_side_effects=True)\n\n\n@functools.cache\ndef _build(m):\n    \"\"\"The launcher for m tokens and its workspace in dwords.\"\"\"\n    p = layout.plan(m)\n    K = layout.HIDDEN\n    BM, MS = p.bm, p.ms\n    MSW = MS // 2\n    SX, SW = p.sx, p.sw\n    DX, DW = SX - 1, SW - 1\n    NB = layout.STEPS\n    NBG = layout.G_BLOCKS\n    BK = layout.BK\n    XSTAGE = BM * BK * 2\n    WSTAGE = layout.BN * BK * 2\n    W_BASE = p.x_ring\n    STATUS = p.lds_bytes\n    LDS_ELEMS = (p.lds_bytes + 256) // 2\n    NXW = p.nxw\n    NWW = layout.CWAVES - p.nxw\n    F_ALL = layout.NF * MS  # fragments of a down tile\n    F_ROUNDS = -(-F_ALL // (4 * layout.WAVES))\n    WNF = layout.NF // 2  # a compute wave's column fragments\n    THREADS = layout.THREADS\n    AREA, MAX_CANDIDATES, SLOTS = p.area, layout.MAX_CANDIDATES, layout.SLOTS\n    QUADS, THREAD_QUADS = layout.QUADS, layout.thread_quads()\n    X_COUNTS = tuple(tuple([len(u)] * NB) for u in p.x_of)\n    W_COUNTS = tuple(tuple([len(u)] * NB) for u in p.w_of)\n    assert all(sum(c[b + 1 : b + DX + 1]) <= 63 for c in X_COUNTS for b in range(NB))\n    assert all(sum(c[b + 1 : b + DW + 1]) <= 63 for c in W_COUNTS for b in range(NB))\n    POLL_SLEEP = 8\n    FLAG_AT = NBG + (2 if BM >= 128 else 0)  # the block before which the router flag goes out\n    BOUND = WAIT_BOUND  # in the closure: a build's cache key holds it\n    POLLS = MAX_POLLS\n    WS_BYTES = p.workspace_bytes\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.BFloat16, LDS_ELEMS, 16]\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def latent_moe_front(\n        X: fx.Tensor,\n        WG: fx.Tensor,\n        WD: fx.Tensor,\n        BIAS: fx.Tensor,\n        LOGITS: fx.Tensor,\n        TW: fx.Tensor,\n        TI: fx.Tensor,\n        LATENT: fx.Tensor,\n        W: Int64,\n        scale: fx.Float32,\n    ):\n        bf16x8 = fx.Vector.make_type(8, fx.BFloat16)\n        x_rsrc = _rsrc(X, m * K * 2)\n        wg_rsrc = _rsrc(WG, layout.EXPERTS * K * 2)\n        wd_rsrc = _rsrc(WD, layout.LATENT * K * 2)\n        bias_rsrc = _rsrc(BIAS, layout.EXPERTS * 4)\n        logits_rsrc = _rsrc(LOGITS, m * layout.EXPERTS * 4)\n        tw_rsrc = _rsrc(TW, m * TOPK * 4)\n        ti_rsrc = _rsrc(TI, m * TOPK * 4)\n        latent_rsrc = _rsrc(LATENT, m * layout.LATENT * 2)\n        w_rsrc = bo.create_buffer_resource_from_addr(W, num_records_bytes=WS_BYTES)\n        lds = fx.SharedAllocator().allocate(SharedStorage)\n        lds_ptr = lds.buf.peek().ptr\n        lds_i64 = fx.Int64(fx.ptrtoint(lds_ptr))\n        status_lds = [_gep(_lds_ptr(lds_i64), static_byte_offset=STATUS + 4 * i) for i in range(4)]\n\n        tid = fx.thread_idx.x\n        wid = tid // 64\n        lane = tid % 64\n        lin = fx.block_idx.x\n        wid_s = fx.Int32(rocdl.readfirstlane(T.i32, _as_i32(wid)))\n\n        did = llvm.call_intrinsic(T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n        qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n        qpi = llvm.PtrToIntOp(T.i64, qp).result\n        # the dispatch id plus the queue's hash, 54 bits shifted up and made odd (never the zeroed workspace's 0):\n        # a queue's dispatches count up, a replayed graph's too, so two launches of one queue share a tag only 2^54\n        # dispatches apart\n        tag = std_arith.OrIOp(\n            std_arith.ShLIOp(\n                std_arith.AndIOp(\n                    std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL - (1 << 64))).result).result,\n                    _i64c(_TAG_MASK),\n                ).result,\n                _i64c(1),\n            ).result,\n            _i64c(1),\n        ).result\n        tag_base = std_arith.ShLIOp(tag, _i64c(8)).result\n        wptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), fx.arith.unwrap(W)).result\n        tag_low = fx.Int32(std_arith.TruncIOp(T.i32, tag).result)\n        tag_high = fx.Int32(std_arith.TruncIOp(T.i32, std_arith.ShRUIOp(tag, _i64c(32)).result).result)\n\n        def now():\n            rocdl.sched_barrier(0)\n            t = llvm.call_intrinsic(T.i64, \"llvm.amdgcn.s.memrealtime\", [], [], [])\n            rocdl.sched_barrier(0)\n            return t\n\n        def lds_changed():\n            llvm.InlineAsmOp(None, [], \"s_nop 0\", \"~{memory}\", has_side_effects=True)\n\n        def load_counter(cptr):\n            return llvm.LoadOp(\n                T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n            ).result\n\n        def reset_stale(cptr):\n            \"\"\"This launch's tag with count 0 in a counter word another launch left (a word that already holds the\n            tag is left alone).\"\"\"\n            cur = load_counter(cptr)\n            stale = std_arith.CmpIOp(\n                std_arith.CmpIPredicate.ne, std_arith.ShRUIOp(cur, _i64c(8)).result, tag\n            ).result\n            expect = std_arith.SelectOp(stale, cur, _i64c(-1)).result\n            llvm.cmpxchg(\n                cptr,\n                expect,\n                tag_base,\n                llvm.AtomicOrdering.monotonic,\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n                alignment=8,\n            )\n\n        def arrive(cptr):\n            return llvm.atomicrmw(\n                llvm.AtomicBinOp.add,\n                cptr,\n                _i64c(1),\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n                alignment=8,\n            )\n\n        def is_word(word, low_byte):\n            return std_arith.CmpIOp(\n                std_arith.CmpIPredicate.eq, word, std_arith.OrIOp(tag_base, _i64c(low_byte)).result\n            ).result\n\n        def producer(kind):\n            \"\"\"kind 0: router slice lin (14 blocks) then down item 2 + lin % 2 of tile lin // 2 (21 blocks); kind 1:\n            down item (lin - 112) % 2 of tile (lin - 112) // 2 (35 blocks).\"\"\"\n            if const_expr(kind == 0):\n                i_g = fx.Int32(lin)\n                g_tile = i_g // layout.GATE_SLICES\n                g_slice = i_g % layout.GATE_SLICES\n                d_tile = i_g // 2\n                item = fx.Int32(2) + i_g % 2\n                kb_gate = g_slice * layout.G_BLOCKS\n                kb_down = fx.Int32(layout.ITEMS[2][0]) + (item - 2) * layout.ITEMS[2][1]\n            else:\n                j_d = fx.Int32(lin) - layout.GATE_WGS\n                d_tile = j_d // 2\n                item = j_d % 2\n                kb_down = item * layout.ITEMS[1][0]\n            lr = lane // 8\n            lc = lane % 8\n            swz = fx.Int32((lc ^ lr) * 16)\n            cptr = _gep(wptr, std_arith.ExtSIOp(T.i64, _as_i32(layout.counter_byte(p, d_tile))).result)\n            if tid == fx.Int32(0):\n                reset_stale(cptr)\n                rocdl.s_waitcnt(vmcnt=0)\n\n            def is_gate_block(b):\n                return kind == 0 and b < NBG\n\n            def k_byte(b):\n                \"\"\"The byte in a row of block ``b``'s K block.\"\"\"\n                if const_expr(is_gate_block(b)):\n                    return (kb_gate + b) * (BK * 2)\n                if const_expr(kind == 0):\n                    return (kb_down + (b - NBG)) * (BK * 2)\n                return (kb_down + b) * (BK * 2)\n\n            def dma(rsrc, lds_byte, goff, pol):\n                llvm.InlineAsmOp(\n                    None,\n                    [_lds_ptr(lds_i64 + lds_byte), _as_i32(goff), rsrc],\n                    f\"s_mov_b32 m0, $0\\n\\tbuffer_load_dwordx4 $1, $2, 0 offen {pol} lds\",\n                    \"s,v,s\",\n                    has_side_effects=True,\n                )\n\n            def x_issue(units, b):\n                for c in range_constexpr(len(units)):\n                    u = units[c]\n                    row = fx.Int32(8 * u) + fx.Int32(lr)\n                    if const_expr(8 * u + 8 > m):\n                        row = arith.select(row < fx.Int32(m), row, fx.Int32(0))\n                    goff = row * (K * 2) + k_byte(b) + swz\n                    dma(x_rsrc, fx.Int64((b % SX) * XSTAGE + u * 1024), goff, \"sc0\")\n\n            def w_issue(units, b):\n                for c in range_constexpr(len(units)):\n                    u = units[c]\n                    if const_expr(is_gate_block(b)):\n                        grow = g_tile * layout.BN + fx.Int32(8 * u) + fx.Int32(lr)\n                        rsrc = wg_rsrc\n                    else:\n                        grow = d_tile * layout.BN + fx.Int32(8 * u) + fx.Int32(lr)\n                        rsrc = wd_rsrc\n                    goff = grow * (K * 2) + k_byte(b) + swz\n                    dma(rsrc, fx.Int64(W_BASE + (b % SW) * WSTAGE + u * 1024), goff, \"sc0 nt\")\n\n            def dma_role(units, counts, issue, depth):\n                \"\"\"A DMA wave, every block unrolled: its loads of the first ``depth`` blocks, then a barrier a block\n                (and the router's between its slice and its down item), refilling the slot of the block before once\n                its own loads of the block computed next are in.\"\"\"\n                for b in range_constexpr(depth):\n                    issue(units, b)\n                for b in range_constexpr(NB):\n                    after = sum(counts[b + 1 : min(b + depth, NB)])\n                    _asm(f\"s_waitcnt vmcnt({after})\\n\\ts_barrier\")\n                    if const_expr(b + depth < NB):\n                        issue(units, b + depth)\n                    if const_expr(kind == 0 and b == FLAG_AT - 1):\n                        _asm(\"s_barrier\")\n\n            wr = wid // 2\n            wc = wid % 2\n            frag_r = lane % 16\n            frag_k = lane // 16\n\n            def lds_frag(base_byte, slot, slot_bytes, row, ch):\n                col_bytes = (ch * 16) ^ (row % 8 * 16)\n                off = (fx.Int64(slot) * slot_bytes + fx.Int64(row) * (BK * 2) + fx.Int64(col_bytes) + base_byte) // 2\n                return fx.ptr_load(lds_ptr + off, result_type=bf16x8)\n\n            def compute_block(xs, ws, acc):\n                out = list(acc)\n                for kk in range_constexpr(2):\n                    ch = kk * 4 + frag_k\n                    a = [lds_frag(0, xs, XSTAGE, (wr + 2 * i) * 16 + frag_r, ch) for i in range_constexpr(MSW)]\n                    b = [lds_frag(W_BASE, ws, WSTAGE, (wc * WNF + jj) * 16 + frag_r, ch) for jj in range_constexpr(WNF)]\n                    for i in range_constexpr(MSW):\n                        for jj in range_constexpr(WNF):\n                            f = i * WNF + jj\n                            out[f] = rocdl.mfma_f32_16x16x32_bf16(T.vec(4, T.f32), [a[i], b[jj], out[f], 0, 0, 0])\n                return out\n\n            def phase(first, count, acc_in=None):\n                acc0 = acc_in if acc_in is not None else [arith.constant_vector(0.0, T.vec(4, T.f32))] * (MSW * WNF)\n                init = [arith.constant(first % SX, index=True), arith.constant(first % SW, index=True)] + list(acc0)\n                for _, state in range(0, count, 1, init=init):\n                    xs = fx.Index(state[0])\n                    ws = fx.Index(state[1])\n                    _asm(\"s_waitcnt lgkmcnt(0)\\n\\ts_barrier\")\n                    new = compute_block(xs, ws, state[2:])\n                    results = yield [(xs + 1) % SX, (ws + 1) % SW] + new\n                return results[2:]\n\n            def compute_role():\n                if const_expr(kind == 0):\n                    gate = phase(0, NBG)\n                    # the router partials, token major, past the caches: the consumers add them\n                    for i in range_constexpr(MSW):\n                        for jj in range_constexpr(WNF):\n                            expert = g_tile * layout.BN + fx.Int32((wc * WNF + jj) * 16 + lane % 16)\n                            for e in range_constexpr(4):\n                                row = fx.Int32((wr + 2 * i) * 16 + lane // 16 * 4 + e)\n                                where = arith.select(\n                                    row < fx.Int32(m), layout.gate_byte(p, g_slice, row, expert), fx.Int32(_OOB)\n                                )\n                                _bstore(Vector(gate[i * WNF + jj])[e], w_rsrc, where, _SC01)\n                    # the stores drain while the down item starts; the flag goes out before block FLAG_AT\n                    down = phase(NBG, FLAG_AT - NBG) if const_expr(FLAG_AT > NBG) else None\n                    rocdl.s_waitcnt(vmcnt=0)\n                    _asm(\"s_barrier\")\n                    if tid == fx.Int32(0):\n                        _bstore(\n                            Vector.from_elements([tag_low, tag_high], fx.Int32), w_rsrc, layout.flag_byte(p, i_g), _SC01\n                        )\n                    down = phase(FLAG_AT, NB - FLAG_AT, down)\n                else:\n                    down = phase(0, NB)\n                for i in range_constexpr(MSW):\n                    for jj in range_constexpr(WNF):\n                        f = (wr + 2 * i) * layout.NF + wc * WNF + jj\n                        _bstore(\n                            down[i * WNF + jj],\n                            w_rsrc,\n                            layout.plane_byte(p, item, d_tile, fx.Int32(f), fx.Int32(lane)),\n                            _SC01,\n                        )\n\n            if wid_s < fx.Int32(layout.CWAVES):\n                compute_role()\n            else:\n                for i in range_constexpr(NXW):\n                    if wid_s == fx.Int32(layout.CWAVES + i):\n                        dma_role(p.x_of[i], X_COUNTS[i], x_issue, DX)\n                for i in range_constexpr(NWW):\n                    if wid_s == fx.Int32(layout.CWAVES + NXW + i):\n                        dma_role(p.w_of[i], W_COUNTS[i], w_issue, DW)\n\n            # every wave's partials acknowledged, then the tile's counter\n            rocdl.s_waitcnt(vmcnt=0)\n            gpu.barrier()\n            n_items = len(layout.ITEMS)\n            if tid == fx.Int32(0):\n                old = arrive(cptr)\n                llvm.StoreOp(std_arith.ExtUIOp(T.i32, is_word(old, n_items - 1)).result, status_lds[0], alignment=4)\n            gpu.barrier()\n            is_last = fx.Int32(llvm.LoadOp(T.i32, status_lds[0], alignment=4).result)\n\n            if wid_s == fx.Int32(0):\n                seen = fx.Int32(1)\n                if is_last == fx.Int32(0):\n                    t_begin = fx.Int64(now())\n                    state = fx.Int32(0)\n                    while state == fx.Int32(0):\n                        word = load_counter(cptr)\n                        full = fx.Int32(std_arith.ExtUIOp(T.i32, is_word(word, n_items)).result)\n                        late = arith.select((fx.Int64(now()) - t_begin) > fx.Int64(BOUND), fx.Int32(1), fx.Int32(0))\n                        state = arith.select(full != fx.Int32(0), fx.Int32(1), arith.select(late != fx.Int32(0), fx.Int32(2), fx.Int32(0)))\n                        llvm.InlineAsmOp(None, [], \"s_sleep 1\", \"~{memory}\", has_side_effects=True)\n                    seen = arith.select(state == fx.Int32(1), fx.Int32(1), fx.Int32(0))\n                if lane == fx.Int32(0):\n                    llvm.StoreOp(fx.arith.unwrap(seen), status_lds[1], alignment=4)\n            gpu.barrier()\n            seen = fx.Int32(llvm.LoadOp(T.i32, status_lds[1], alignment=4).result)\n\n            def fold(share):\n                \"\"\"Down fragments share, share + 4, ...: the 4 items in K order, rounded to bf16, rows below m.\"\"\"\n                idx = [fx.Int32(share) + (wid_s + 8 * r) * 4 for r in range_constexpr(F_ROUNDS)]\n                ok = [i < fx.Int32(F_ALL) for i in idx]\n                ic = [arith.select(ok[r], idx[r], fx.Int32(0)) for r in range_constexpr(F_ROUNDS)]\n                parts = [\n                    [\n                        Vector(_bload(T.f32x4, w_rsrc, layout.plane_byte(p, fx.Int32(it), d_tile, ic[r], fx.Int32(lane)), _SC01))\n                        for it in range_constexpr(n_items)\n                    ]\n                    for r in range_constexpr(F_ROUNDS)\n                ]\n                for r in range_constexpr(F_ROUNDS):\n                    tot = parts[r][0]\n                    for it in range_constexpr(1, n_items):\n                        tot = tot + parts[r][it]\n                    cast = tot.to(fx.BFloat16)\n                    rf = ic[r] // layout.NF\n                    col = d_tile * layout.BN + (ic[r] % layout.NF) * 16 + fx.Int32(lane % 16)\n                    for e in range_constexpr(4):\n                        row = rf * 16 + fx.Int32(lane // 16 * 4 + e)\n                        where = arith.select(\n                            ok[r] & (row < fx.Int32(m)), (row * layout.LATENT + col) * 2, fx.Int32(_OOB)\n                        )\n                        _bstore(cast[e], latent_rsrc, where)\n\n            def fold_all():\n                for so in range_constexpr(n_items):\n                    fold(so)\n\n            gone_off = layout.gone_byte(p, d_tile)\n            if seen != fx.Int32(0):\n                fold(item)\n                if is_last != fx.Int32(0):\n                    # a producer that gave up waiting marked the tile before it looked a last time\n                    if tid == fx.Int32(0):\n                        g = Vector(_bload(T.vec(2, T.i32), w_rsrc, gone_off, _SC01))\n                        marked = arith.select(\n                            (fx.Int32(g[0]) == tag_low) & (fx.Int32(g[1]) == tag_high), fx.Int32(1), fx.Int32(0)\n                        )\n                        llvm.StoreOp(fx.arith.unwrap(marked), status_lds[3], alignment=4)\n                    gpu.barrier()\n                    if fx.Int32(llvm.LoadOp(T.i32, status_lds[3], alignment=4).result) != fx.Int32(0):\n                        fold_all()\n            else:\n                if tid == fx.Int32(0):\n                    _bstore(Vector.from_elements([tag_low, tag_high], fx.Int32), w_rsrc, gone_off, _SC01)\n                rocdl.s_waitcnt(vmcnt=0)\n                gpu.barrier()\n                if tid == fx.Int32(0):\n                    llvm.StoreOp(\n                        std_arith.ExtUIOp(T.i32, is_word(load_counter(cptr), n_items)).result, status_lds[2], alignment=4\n                    )\n                gpu.barrier()\n                if fx.Int32(llvm.LoadOp(T.i32, status_lds[2], alignment=4).result) != fx.Int32(0):\n                    fold(item)\n\n        def consumer():\n            token = (fx.Int32(lin) - layout.PRODUCERS) * layout.WAVES + wid_s\n            row = _smin(token, fx.Int32(m - 1))\n            area = wid_s * fx.Int32(AREA.size)\n\n            def lds_at(byte):\n                return _gep(_lds_ptr(lds_i64), std_arith.ExtSIOp(T.i64, _as_i32(byte + area)).result)\n\n            quads, held = [], []\n            for j in range_constexpr(THREAD_QUADS):\n                quad = fx.Int32(lane) + fx.Int32(64 * j)\n                if const_expr(64 * (j + 1) <= QUADS):\n                    quads.append(quad)\n                    held.append(None)\n                else:\n                    has = quad < fx.Int32(QUADS)\n                    quads.append(arith.select(has, quad, fx.Int32(0)))\n                    held.append(has)\n            biases = [Vector(_bload(T.f32x4, bias_rsrc, quad * 16)) for quad in quads]\n            # a router slice's partials are in memory once its flag holds this launch's tag: wave 0 polls the 112\n            # flags, four a lane, at most POLLS times, and tells the workgroup's other waves (at the barrier) whether\n            # the wait ran out\n            flag_lanes = layout.GATE_WGS // 4\n            if wid_s == fx.Int32(0):\n                pending, polls = fx.Int32(1), fx.Int32(0)\n                while (pending != 0) & (polls < fx.Int32(POLLS)):\n                    pairs = [\n                        Vector(_bload(T.vec(4, T.i32), w_rsrc, layout.flag_byte(p, lane * 4 + 2 * h), _SC01))\n                        for h in range_constexpr(2)\n                    ]\n                    tagged = None\n                    for pair in pairs:\n                        for e in range_constexpr(4):\n                            one = fx.Int32(pair[e]) == (tag_low if e % 2 == 0 else tag_high)\n                            tagged = one if tagged is None else tagged & one\n                    tagged = tagged | (lane >= fx.Int32(flag_lanes))\n                    pending = arith.select(_ballot(tagged) == fx.Int64(-1), fx.Int32(0), fx.Int32(1))\n                    llvm.InlineAsmOp(None, [], f\"s_sleep {POLL_SLEEP}\", \"~{memory}\", has_side_effects=True)\n                    polls = polls + fx.Int32(1)\n                if lane == fx.Int32(0):\n                    llvm.StoreOp(fx.arith.unwrap(pending), status_lds[0], alignment=4)\n            gpu.barrier()\n            failed = fx.Int32(llvm.LoadOp(T.i32, status_lds[0], alignment=4).result) != fx.Int32(0)\n\n            words = [\n                [\n                    Vector(_bload(T.vec(4, T.i32), w_rsrc, layout.gate_byte(p, part, row, quad * 4), _SC01))\n                    for part in range_constexpr(layout.GATE_SLICES)\n                ]\n                for quad in quads\n            ]\n            for j in range_constexpr(THREAD_QUADS):\n                keys4, scores4, logits4 = [], [], []\n                for e in range_constexpr(4):\n                    # the 8 slices in order\n                    logit = None\n                    for k_slice in range_constexpr(layout.GATE_SLICES):\n                        value = _float(fx.Int32(words[j][k_slice][e]))\n                        logit = value if logit is None else logit + value\n                    logits4.append(logit)\n                    y = (logit.to(fx.Float64) * fx.Float64(_NEG_LOG2_E)).to(fx.Float32)\n                    y = arith.select(y > fx.Float32(-126.0), y, fx.Float32(-126.0))\n                    grown = fx.Float32(1.0) + fx.Float32(rocdl_d.exp2(T.f32, fx.arith.unwrap(y)))\n                    sig = fx.Float32(rocdl.rcp(T.f32, fx.arith.unwrap(grown)))\n                    bits = _bits(sig + fx.Float32(biases[j][e]))\n                    keys4.append(bits ^ ((bits >> 31) & fx.Int32(0x7FFFFFFF)))\n                    scores4.append(_bits(sig))\n\n                def keep(j=j, keys4=keys4, scores4=scores4, logits4=logits4):\n                    if token < fx.Int32(m):\n                        _bstore(\n                            Vector.from_elements(\n                                [arith.select(failed, fx.Float32(_NAN), v) for v in logits4], fx.Float32\n                            ),\n                            logits_rsrc,\n                            (token * layout.EXPERTS + quads[j] * 4) * 4,\n                        )\n                    llvm.StoreOp(\n                        fx.arith.unwrap(Vector.from_elements(keys4, fx.Int32)),\n                        lds_at(quads[j] * 16 + AREA.keys),\n                        alignment=16,\n                    )\n                    llvm.StoreOp(\n                        fx.arith.unwrap(Vector.from_elements(scores4, fx.Int32)),\n                        lds_at(quads[j] * 16 + AREA.scores),\n                        alignment=16,\n                    )\n\n                if const_expr(held[j] is None):\n                    keep()\n                else:\n                    if held[j]:\n                        keep()\n            lds_changed()\n            if token < fx.Int32(m):\n                pick(token, lds_at, failed)\n\n        def pick(token, lds_at, failed):\n            keys, experts, ranks = [], [], []\n            for slot in range_constexpr(SLOTS):\n                expert = layout.pick_expert(slot, lane)\n                keys.append(fx.Int32(llvm.LoadOp(T.i32, lds_at(expert * 4 + AREA.keys), alignment=4).result))\n                experts.append(fx.Int32(expert))\n                ranks.append(fx.Int32(layout.tie_rank(fx.Int32(expert))))\n\n            def picked_at(slot):\n                return lds_at(slot * 4 + AREA.picked)\n\n            best = keys[0]\n            for slot in range_constexpr(1, SLOTS):\n                best = _smax(best, keys[slot])\n            ordered = best ^ fx.Int32(_INT_MIN)\n            pivot = fx.Int32(0)\n            for bit in range_constexpr(31, -1, -1):\n                trial = pivot | fx.Int32(_INT_MIN if bit == 31 else 1 << bit)\n                above = _ballot(arith.cmpi(arith.CmpIPredicate.uge, ordered, trial))\n                pivot = arith.select(fx.math.ctpop(above) >= fx.Int64(TOPK), trial, pivot)\n            floor = pivot ^ fx.Int32(_INT_MIN)\n            is_candidate = [keys[slot] >= floor for slot in range_constexpr(SLOTS)]\n            own_count = fx.Int32(0)\n            for slot in range_constexpr(SLOTS):\n                own_count = own_count + arith.select(is_candidate[slot], fx.Int32(1), fx.Int32(0))\n            lanes_below = (fx.Int64(1) << fx.Int64(lane)) - fx.Int64(1)\n            place = fx.Int32(0)\n            candidates = fx.Int64(0)\n            for bit in range_constexpr(SLOTS.bit_length()):\n                have = _ballot(((own_count >> bit) & fx.Int32(1)) != fx.Int32(0))\n                place = place + (fx.Int32(fx.math.ctpop(have & lanes_below)) << bit)\n                candidates = candidates + (fx.math.ctpop(have) << fx.Int64(bit))\n            candidates = fx.Int32(candidates)\n\n            def rounds():\n                \"\"\"Any number of candidates (a plateau of equal scores): the best score left, 16 times.\"\"\"\n                # a taken expert is left out by its flag, not by its key: every key, the least too, may tie\n                taken = [fx.Int32(0)] * SLOTS\n                for r in range_constexpr(TOPK):\n                    # the wave's best score left, then of the experts that have it the one aiter ranks first\n                    best = fx.Int32(_INT_MIN)\n                    for slot in range_constexpr(SLOTS):\n                        best = _smax(best, arith.select(taken[slot] != fx.Int32(0), fx.Int32(_INT_MIN), keys[slot]))\n                    top = _wave(_smax, best)\n                    rank = fx.Int32(1 << layout.RANK_BITS)\n                    for slot in range_constexpr(SLOTS):\n                        rank = arith.select(\n                            (keys[slot] == top) & (taken[slot] == fx.Int32(0)), _smin(rank, ranks[slot]), rank\n                        )\n                    first = _wave(_smin, rank)\n                    # the winner's id from the lane that holds it, and its place taken\n                    winner = fx.Int32(0)\n                    holds = fx.Int32(0)\n                    for slot in range_constexpr(SLOTS):\n                        is_winner = ranks[slot] == first\n                        winner = arith.select(is_winner, experts[slot], winner)\n                        holds = arith.select(is_winner, fx.Int32(1), holds)\n                        taken[slot] = arith.select(is_winner, fx.Int32(1), taken[slot])\n                    if holds != fx.Int32(0):\n                        llvm.StoreOp(fx.arith.unwrap(winner), picked_at(r), alignment=4)\n\n            def ranked():\n                i2 = T.vec(2, T.i32)\n\n                def entry_ptr(index):\n                    return lds_at(index * layout.ENTRY_BYTES + AREA.entries)\n\n                position = place\n                for slot in range_constexpr(SLOTS):\n                    where = arith.select(is_candidate[slot], position, lane + fx.Int32(MAX_CANDIDATES + TOPK))\n                    entry = Vector.from_elements(\n                        [keys[slot], (ranks[slot] << layout.ID_BITS) | experts[slot]], fx.Int32\n                    )\n                    llvm.StoreOp(fx.arith.unwrap(entry), entry_ptr(where), alignment=8)\n                    position = position + arith.select(is_candidate[slot], fx.Int32(1), fx.Int32(0))\n                last = Vector.from_elements([fx.Int32(_INT_MIN), fx.Int32(0x7FFFFFFF)], fx.Int32)\n                llvm.StoreOp(fx.arith.unwrap(last), entry_ptr(candidates + lane % TOPK), alignment=8)\n                lds_changed()\n                mine = Vector(llvm.LoadOp(i2, entry_ptr(lane), alignment=8).result)\n                my_key, my_order = fx.Int32(mine[0]), fx.Int32(mine[1])\n                chunks = arith.index_cast(T.index, _as_i32((candidates + fx.Int32(TOPK - 1)) // TOPK))\n                for chunk, state in range(0, chunks, 1, init=[fx.Int32(0), fx.Int32(0)]):\n                    first_entry, ahead = fx.Int32(state[0]), fx.Int32(state[1])\n                    for e in range_constexpr(TOPK):\n                        other = Vector(llvm.LoadOp(i2, entry_ptr(first_entry + e), alignment=8).result)\n                        key, order = fx.Int32(other[0]), fx.Int32(other[1])\n                        is_ahead = (key > my_key) | ((key == my_key) & (order < my_order))\n                        ahead = ahead + arith.select(is_ahead, fx.Int32(1), fx.Int32(0))\n                    counted = yield [first_entry + fx.Int32(TOPK), ahead]\n                ahead = fx.Int32(counted[1])\n                if (lane < candidates) & (ahead < fx.Int32(TOPK)):\n                    llvm.StoreOp(\n                        fx.arith.unwrap(my_order & fx.Int32((1 << layout.ID_BITS) - 1)),\n                        picked_at(ahead),\n                        alignment=4,\n                    )\n\n            if candidates > fx.Int32(MAX_CANDIDATES):\n                rounds()\n            if candidates <= fx.Int32(MAX_CANDIDATES):\n                ranked()\n            lds_changed()\n            own_ids = fx.Int32(llvm.LoadOp(T.i32, picked_at(lane % TOPK), alignment=4).result)\n            own = _float(fx.Int32(llvm.LoadOp(T.i32, lds_at(own_ids * 4 + AREA.scores), alignment=4).result))\n            total = None\n            for r in range_constexpr(TOPK):\n                value = _float(\n                    fx.Int32(rocdl.readlane(T.i32, fx.arith.unwrap(_bits(own)), fx.arith.unwrap(fx.Int32(r))))\n                )\n                total = value if total is None else total + value\n            weight = arith.select(total > fx.Float32(0.0), own * (scale / total), fx.Float32(0.0))\n            weight = arith.select(failed, fx.Float32(_NAN), weight)\n            own_ids = arith.select(failed, fx.Int32(-1), own_ids)\n            if lane < fx.Int32(TOPK):\n                _bstore(weight, tw_rsrc, (token * TOPK + lane) * 4)\n                _bstore(own_ids, ti_rsrc, (token * TOPK + lane) * 4)\n\n        if lin < fx.Int32(layout.GATE_WGS):\n            producer(0)\n        if (lin >= fx.Int32(layout.GATE_WGS)) & (lin < fx.Int32(layout.PRODUCERS)):\n            producer(1)\n        if lin >= fx.Int32(layout.PRODUCERS):\n            if (fx.Int32(lin) - layout.PRODUCERS) * layout.WAVES < fx.Int32(m):\n                consumer()\n\n    @flyc.jit\n    def launch(\n        X: fx.Tensor,\n        WG: fx.Tensor,\n        WD: fx.Tensor,\n        BIAS: fx.Tensor,\n        LOGITS: fx.Tensor,\n        TW: fx.Tensor,\n        TI: fx.Tensor,\n        LATENT: fx.Tensor,\n        W: Int64,\n        scale: fx.Float32,\n        stream: fx.Stream,\n    ):\n        latent_moe_front(X, WG, WD, BIAS, LOGITS, TW, TI, LATENT, W, scale).launch(\n            grid=(p.grid, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return launch, WS_BYTES // 4\n\n\n@functools.cache\ndef _workspace(device_index, stream):\n    \"\"\"The workspace of launches on ``stream`` (its handle) of the current device, for every row count: zeroed when\n    made, never freed. Launches on two streams may overlap, a stream's never; a graph replays the workspace of the\n    stream it was captured on.\"\"\"\n    return alloc_zeroed(layout.workspace_bytes())\n\n\ndef run(\n    *,\n    x,\n    gate_weight,\n    correction_bias,\n    down_weight,\n    topk_weights,\n    topk_ids,\n    routed_scaling_factor,\n    logits,\n    latent,\n):\n    m = x.shape[0]\n    outputs = (logits, topk_weights, topk_ids, latent)\n    if not (\n        x.shape[1] == layout.HIDDEN\n        and (gate_weight.shape[0], down_weight.shape[0]) == (layout.EXPERTS, layout.LATENT)\n        and topk_ids.shape[1] == TOPK\n        and 1 <= m <= layout.MAX_ROWS\n        and all(t.dtype == torch.bfloat16 for t in (x, gate_weight, down_weight))\n        and all(t.is_contiguous() for t in (x, gate_weight, down_weight, correction_bias, *outputs))\n    ):\n        raise NotImplementedError(\n            \"FlyDSL latent-MoE front: needs Kimi-K3's sizes, bf16 contiguous operands, top 16, 1 to 256 tokens\"\n        )\n    launch, _ = _build(m)\n    with torch.cuda.device(x.device):\n        stream = torch.cuda.current_stream()\n        ws = _workspace(x.device.index, stream.cuda_stream)\n    launch(\n        x,\n        gate_weight,\n        down_weight,\n        correction_bias,\n        logits,\n        topk_weights,\n        topk_ids,\n        latent,\n        ws,\n        float(routed_scaling_factor),\n        stream=fx.Stream(stream),\n    )\n"
+      },
+      {
+        "path": "layout.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"Where the latent-MoE front's one launch puts everything: plain integers for kernel.py.\n\nTiles of 64 columns, K blocks of 64. The router (14 tiles) is split 8 ways over K (14 blocks a slice); the down\nprojection (56 tiles) 4 ways, in items of 35, 35, 21 and 21 blocks. 224 producer workgroups each run 35 blocks, so all\nare resident at once and equally busy: 112 run a router slice and then a 21-block down item, 112 a 35-block down item.\nA router slice's partials go out token major with a flag as soon as its 14 blocks are in, so the 32 consumer\nworkgroups (a wave a token) add each token's 8 partials into its logits and pick 16 while the down projection runs.\nThe 4 items of a down tile each fold one quarter of the tile's fragments, in K order, into bf16.\n\nThe workspace starts with its tagged words (the tiles' counters and gone marks, the router flags), at the same place\nfor every row count, then the partials: a stream's workspace, made zeroed for the most rows, serves every count, and\nits tagged words hold 0 or a tag of the stream's earlier launches.\"\"\"\n\nfrom __future__ import annotations\n\nimport dataclasses\nimport functools\n\nHIDDEN, EXPERTS, LATENT, TOPK = 7168, 896, 3584, 16\nWAVES = 8  # 4 compute waves (2 x 2 over rows x columns) and 4 DMA waves\nCWAVES = 4\nTHREADS = WAVES * 64\nBN = 64\nNF = BN // 16  # 4 column fragments a tile\nBK = 64\nKB = HIDDEN // BK  # 112 K blocks\nGATE_TILES, DOWN_TILES = EXPERTS // BN, LATENT // BN  # 14, 56\nGATE_SLICES = 8\nG_BLOCKS = KB // GATE_SLICES  # 14\nITEMS = ((0, 35), (35, 35), (70, 21), (91, 21))  # a down tile's items: (first K block, blocks), in K order\nSTEPS = 35  # blocks every producer runs\nUNITS = BN * BK * 2 // 1024  # 8 DMA instructions (8 rows x 128 B) a weight block\nGATE_WGS = GATE_TILES * GATE_SLICES  # 112: a router slice, then down item 2 or 3 of tile i // 2\nDOWN_WGS = DOWN_TILES * 2  # 112: down item 0 or 1\nPRODUCERS = GATE_WGS + DOWN_WGS\nGRID = 256\nCONSUMER_WGS = GRID - PRODUCERS  # 32: a wave a token\nCOUNTER_BYTES = 128\nTAGGED_BYTES = 8\nTAGGED_WORDS_BYTES = 16384  # the workspace's counters, gone marks and flags, before the partials\nMAX_ROWS = 256\nLDS_LIMIT = 160 * 1024 - 256\nID_BITS = 10\nSLOTS = EXPERTS // 64\nQUADS = EXPERTS // 4\nMAX_CANDIDATES = 64\nENTRY_BYTES = 8\nRANK_BITS = 11\n\nassert G_BLOCKS + ITEMS[2][1] == STEPS == ITEMS[0][1] and sum(n for _, n in ITEMS) == KB and GATE_WGS == DOWN_WGS\n\n\n@dataclasses.dataclass(frozen=True)\nclass Area:\n    keys: int\n    scores: int\n    entries: int\n    picked: int\n    size: int\n\n\n@dataclasses.dataclass(frozen=True)\nclass Plan:\n    m: int\n    bm: int  # rows of a tile: a multiple of 32 (a compute wave has bm / 32 row fragments)\n    ms: int\n    x_units: int\n    nxw: int\n    x_of: tuple\n    w_of: tuple\n    sx: int\n    sw: int\n    gate: int  # router partials: slice, row, expert (float32), past the tagged words\n    planes: int  # down partials: item, tile, fragment, lane (16 B)\n    plane_bytes: int\n    counters: int\n    gone: int\n    flags: int  # a router flag per router slice\n    workspace_bytes: int\n    x_ring: int\n    w_ring: int\n    lds_bytes: int\n    area: Area\n    grid: int = GRID\n\n\ndef _stages(bm):\n    x_stage, w_stage = bm * BK * 2, BN * BK * 2\n    best = None\n    for sx in (4, 3, 2):\n        sw = min(10, (LDS_LIMIT - sx * x_stage) // w_stage)\n        if sw < 3:\n            continue\n        score = (sx >= 3, sw >= 6, min(sw, 8), sx)\n        if best is None or score > best[0]:\n            best = (score, sx, sw)\n    return best[1], best[2]\n\n\n@functools.cache\ndef plan(m: int) -> Plan:\n    if not 1 <= m <= MAX_ROWS:\n        raise NotImplementedError(f\"the latent-MoE front kernel takes 1 to {MAX_ROWS} tokens, not {m}\")\n    bm = max(32, 32 * -(-m // 32))\n    ms = bm // 16\n    x_units = -(-m // 8)\n    best = None\n    for nxw in (1, 2, 3):\n        cost = max(-(-x_units // nxw), -(-UNITS // (CWAVES - nxw)))\n        if best is None or cost < best[0]:\n            best = (cost, nxw)\n    nxw = best[1]\n    nww = CWAVES - nxw\n    x_of = tuple(tuple(range(i, x_units, nxw)) for i in range(nxw))\n    w_of = tuple(tuple(range(i, UNITS, nww)) for i in range(nww))\n    sx, sw = _stages(bm)\n    if bm <= 64:\n        sw = min(sw, 6)  # at few rows a deeper weight prologue only delays the start (16.3 against 17.2 us at 30 rows)\n    sw = min(sw, 1 + 63 // max(len(u) for u in w_of))  # a wave's loads in flight stay below 64\n    assert (sx - 1) * max(len(u) for u in x_of) <= 63\n    counters, gone, flags = 0, DOWN_TILES * COUNTER_BYTES, 2 * DOWN_TILES * COUNTER_BYTES\n    gate = TAGGED_WORDS_BYTES\n    assert flags + GATE_WGS * TAGGED_BYTES <= gate\n    gate_bytes = GATE_SLICES * bm * EXPERTS * 4\n    plane_bytes = DOWN_TILES * NF * ms * 1024\n    planes = gate + gate_bytes\n    workspace = planes + len(ITEMS) * plane_bytes\n    x_ring, w_ring = sx * bm * BK * 2, sw * BN * BK * 2\n    entries = 2 * EXPERTS * 4\n    picked = entries + (MAX_CANDIDATES + TOPK + 64) * ENTRY_BYTES\n    area = Area(keys=0, scores=EXPERTS * 4, entries=entries, picked=picked, size=picked + 64)\n    lds = max(x_ring + w_ring, WAVES * area.size)\n    assert lds <= LDS_LIMIT, (m, sx, sw, lds)\n    return Plan(\n        m=m, bm=bm, ms=ms, x_units=x_units, nxw=nxw, x_of=x_of, w_of=w_of, sx=sx, sw=sw, gate=gate,\n        planes=planes, plane_bytes=plane_bytes, counters=counters, gone=gone, flags=flags,\n        workspace_bytes=workspace, x_ring=x_ring, w_ring=w_ring, lds_bytes=lds, area=area,\n    )\n\n\ndef workspace_bytes() -> int:\n    \"\"\"Bytes of a workspace that serves every row count.\"\"\"\n    return plan(MAX_ROWS).workspace_bytes\n\n\ndef gate_byte(p: Plan, k_slice, row, expert):\n    return ((k_slice * p.bm + row) * EXPERTS + expert) * 4 + p.gate\n\n\ndef plane_byte(p: Plan, item, tile, frag, lane):\n    \"\"\"A lane's float32 x 4 of fragment ``frag`` (row fragment * 4 + column fragment) of down ``tile``'s item.\"\"\"\n    return item * p.plane_bytes + ((tile * (NF * p.ms) + frag) * 64 + lane) * 16 + p.planes\n\n\ndef counter_byte(p: Plan, tile):\n    return tile * COUNTER_BYTES + p.counters\n\n\ndef gone_byte(p: Plan, tile):\n    return tile * COUNTER_BYTES + p.gone\n\n\ndef flag_byte(p: Plan, index):\n    return index * TAGGED_BYTES + p.flags\n\n\ndef thread_quads() -> int:\n    return -(-QUADS // 64)\n\n\ndef pick_expert(slot: int, lane):\n    return lane + slot * 64\n\n\ndef tie_rank(expert):\n    \"\"\"aiter's rank among equal scores, the lower first (its register top-k's).\"\"\"\n    vec4 = expert >> 2\n    lane = vec4 & 63\n    low = (lane & 3) ^ (((lane >> 2) & 1) * 3)\n    middle = (((lane >> 2) ^ (lane >> 3)) & 1) << 2\n    lane_rank = ((lane ^ 63) & 0x38) | middle | low\n    return (lane_rank << 5) | ((vec4 >> 6) << 2) | (expert & 3)\n"
+      },
+      {
+        "path": "scratch.py",
+        "content": "\"\"\"Zeroed device memory, past every cache or not, through the HIP runtime torch loaded.\n\nFrom the glm53_moe_layer kernel's peer.py (AKLR at d7d216bd): ``alloc_uncached`` and what it calls, the zeroing\nmoved to a stream of its own under a relaxed capture mode (so that a first call inside a graph capture makes it, and\nno graph records it) and ordinary memory beside it (``alloc_zeroed``);\nthat file is adapted from sgl-project/sgl-amd-mono at ad6da9b (Apache-2.0): sgl_amd_mono/common/peer.py, itself\nfrom ROCm/ATOM at 97359d6 (MIT License, Copyright (C) 2026, Advanced Micro Devices, Inc.):\natom/mono/runtime/peer_memory.py.\n\"\"\"\n\nimport ctypes\nimport functools\nimport os\n\n_DEVICE_MALLOC_DEFAULT = 0x0\n_DEVICE_MALLOC_UNCACHED = 0x3\n_STREAM_NON_BLOCKING = 0x1\n_CAPTURE_MODE_RELAXED = 2  # hipStreamCaptureModeRelaxed\n_GRANULE = 2 << 20\n\n\n@functools.cache\ndef _hip():\n    \"\"\"The HIP runtime torch loaded, not a second copy.\"\"\"\n    for soname in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n        try:\n            lib = ctypes.CDLL(soname, mode=os.RTLD_NOLOAD | ctypes.RTLD_GLOBAL)\n            break\n        except OSError:\n            continue\n    else:\n        raise RuntimeError(\"torch has not loaded a HIP runtime (libamdhip64)\")\n    signatures = {\n        \"hipExtMallocWithFlags\": [ctypes.POINTER(ctypes.c_void_p), ctypes.c_size_t, ctypes.c_uint],\n        \"hipMemsetAsync\": [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p],\n        \"hipStreamCreateWithFlags\": [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint],\n        \"hipStreamSynchronize\": [ctypes.c_void_p],\n        \"hipStreamDestroy\": [ctypes.c_void_p],\n        \"hipThreadExchangeStreamCaptureMode\": [ctypes.POINTER(ctypes.c_int)],\n        \"hipGetErrorString\": [ctypes.c_int],\n    }\n    for name, args in signatures.items():\n        fn = getattr(lib, name)\n        fn.argtypes = args\n        fn.restype = ctypes.c_char_p if name == \"hipGetErrorString\" else ctypes.c_int\n    return lib\n\n\ndef _check(err: int, what: str) -> None:\n    if err:\n        raise RuntimeError(f\"{what}: {_hip().hipGetErrorString(err).decode()}\")\n\n\ndef alloc_uncached(nbytes: int) -> int:\n    \"\"\"``nbytes`` of zeroed memory of the current device past every cache, so that a store is seen by a load on\n    another XCD (whose L2 is its own); rounded up to whole 2 MiB granules. Never freed: on MI355X, pages a kernel\n    used uncached, once reused by ordinary allocations, gave later kernels stale cache lines.\"\"\"\n    return _alloc_zeroed(nbytes, _DEVICE_MALLOC_UNCACHED)\n\n\ndef alloc_zeroed(nbytes: int) -> int:\n    \"\"\"``nbytes`` of zeroed ordinary memory of the current device, rounded up to whole 2 MiB granules; never freed.\"\"\"\n    return _alloc_zeroed(nbytes, _DEVICE_MALLOC_DEFAULT)\n\n\ndef _alloc_zeroed(nbytes: int, flags: int) -> int:\n    \"\"\"Made and zeroed on a stream of its own, this thread's capture mode relaxed meanwhile, as torch's allocator\n    makes its memory: a stream being captured records none of it, and no graph's memory is reused for it.\"\"\"\n    hip, size = _hip(), -(-nbytes // _GRANULE) * _GRANULE\n    mode = ctypes.c_int(_CAPTURE_MODE_RELAXED)\n    _check(hip.hipThreadExchangeStreamCaptureMode(ctypes.byref(mode)), \"hipThreadExchangeStreamCaptureMode\")\n    try:\n        ptr, stream = ctypes.c_void_p(), ctypes.c_void_p()\n        _check(hip.hipExtMallocWithFlags(ctypes.byref(ptr), size, flags), \"hipExtMallocWithFlags\")\n        _check(hip.hipStreamCreateWithFlags(ctypes.byref(stream), _STREAM_NON_BLOCKING), \"hipStreamCreateWithFlags\")\n        try:\n            _check(hip.hipMemsetAsync(ptr, 0, size, stream), \"hipMemsetAsync\")\n            _check(hip.hipStreamSynchronize(stream), \"hipStreamSynchronize\")\n        finally:\n            _check(hip.hipStreamDestroy(stream), \"hipStreamDestroy\")\n    finally:\n        _check(hip.hipThreadExchangeStreamCaptureMode(ctypes.byref(mode)), \"hipThreadExchangeStreamCaptureMode\")\n    return int(ptr.value)\n"
+      }
+    ]
+  }
+}

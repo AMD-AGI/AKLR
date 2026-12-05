@@ -20,6 +20,8 @@ included, go here.
 | A trace gives the allreduce a large share of the step | `../pitfalls/nograph_trace_inflates_collectives.md` |
 | aiter's FlyDSL dispatch/combine and `MegaMoEV2` kernels: files, entry points, tuning tables | `../flydsl/kernels/flydsl_kernel_library.md` |
 | The MoE GEMMs on either side of the dispatch | `../moe/INDEX.md` |
+| A fused EP MoE as one call a GPU: quantization, fixed-slot dispatch, both GEMMs and the combine in one FlyDSL launch (8 GPUs, 48 experts each, hidden size 7168, top-6), its whole kernels and stored sizes; the persistent two-launch form at 1024–8192 tokens a GPU | `../cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md` |
+| A kernel that does a TP layer's all-reduces itself: two reductions over mapped peer buffers with tagged hand-offs, an RMS norm and a sharded up projection in one launch a rank (a latent MoE's tail, 8 ranks) | `../cases/mxfp4_latent_moe_gluon_dim7168.md`, § Mechanism, The tail, and its `kernel_5/` |
 
 ## Elsewhere
 

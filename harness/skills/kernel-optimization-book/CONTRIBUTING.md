@@ -41,7 +41,7 @@ One page answers one kind of question. A page of each kind has the front matter 
 | `technique` | How to do one thing (one `lever`), when it pays, when it does not, how to see it in the binary | title, lever, ops, dtypes, regimes, gens, flydsl, basis, sources; What it does, How to write it, When it applies, Counter-signals, How to confirm it took effect, Cost and risk, Evidence | the op's package (`gemm/`, `moe/`, `attention/`); one that several ops use goes to the package it was measured in, and the others link it |
 | `pattern` | What a symptom in a trace or counter means, and which techniques to try | title, signals, ops, gens, flydsl, basis; Symptom, Likely causes, Rule out first, Candidate techniques, Evidence | `patterns/` |
 | `op` | What an op family computes, where its time goes per regime, which kernels to start from | title, ops, dtypes, gens, flydsl, basis; What it computes, Bottleneck by regime, Techniques that apply, Kernels to start from | the op's package; a new op gets its folder with its first design page (MLA and DSA: `attention/`) |
-| `case` | How one kernel or kernel family got its speed, or what went wrong in it: the op, its shapes and dtypes, the GPU, the techniques it uses, its code, what was measured and under which conditions | title, ops, dtypes, regimes, accuracy, gens, flydsl (`triton` for a Triton or Gluon kernel), basis, measured; Applies when, Counter-signals, Mechanism, Result; `## Code` for the excerpts (§ Code) | `cases/`, named `<op>_<gist>.md` |
+| `case` | How one kernel or kernel family got its speed, or what went wrong in it: the op, its shapes and dtypes, the GPU, the techniques it uses, its code, what was measured and under which conditions | title, ops, dtypes, regimes, accuracy, gens, flydsl (`triton` for a Triton or Gluon kernel, `hip` for a HIP kernel: one for each language its whole kernels are written in), basis, measured; Applies when, Counter-signals, Mechanism, Result; `## Code` for the excerpts (§ Code) | `cases/`, named `<op>_<gist>.md` |
 | `pitfall` | A silent wrong result, a FlyDSL version trap or a measurement artifact | title, scope, gens, flydsl, basis; Symptom, Root cause, How to detect, Fix or workaround, Scope | `pitfalls/` |
 | `language-note` | What FlyDSL v0.3.2 does, read from its source: limits, compile errors, version differences | title, gens, flydsl, basis, sources | `flydsl/language/`; a correction of, or an addition to, one of FlyDSL's own skills is a bullet under that skill's section of `flydsl/guides.md` |
 | `topic` | One area of an op (a card of numbered sections, one lever or decision each), such as the GEMM main loop | title, ops, dtypes, regimes, gens, flydsl; Route here when | the op's package |
@@ -169,6 +169,16 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   goes wrong and, where it was measured, the number. Entries are numbered 1, 2, 3 … in page order, each with its
   excerpt in a fenced block, and a case page numbers no other heading, so `<case>.md` §3 can only mean entry 3. An
   excerpt only the case itself needs may sit in its Mechanism, under the statement it supports.
+- **A case a kernel can be ported from carries the whole kernel.** A delivered kernel is not copied into git:
+  `analysis/cases/<page>.json` names under `sources` the kernel definition each file of `cases/sources/<page>/` comes from
+  (`kernel_<n>.py`, or `kernel_<n>/` for a kernel of several files); `maintenance/book_sources.py` writes them, as
+  `analysis/advise.py` does for a page it lists (`SKILL.md` § The book over a run), in a folder git ignores; one
+  delivered nowhere may be committed there, in a folder `cases/sources/.gitignore` excepts by name (a delivered
+  kernel mapped beside it is named there again, so that its written copy stays out of git). The page's
+  table names each file in its first column and says in its second what it is (language, shape, sizes built for);
+  the lint checks rows against files. Where several files cover a size, a line under the table says which to run
+  first there and what that rests on. Its Mechanism says which sizes come from the call, which are written in and
+  what a port re-derives; its Result what was and was not timed.
 - **Every other page points to the entry**, after the sentence the code supports: a link, or the path alone in a
   code span, then the number (`[cases/<page>](../cases/<page>.md) §<n>`, `` `../cases/<page>.md` §<n> ``). The lint
   checks that the entry exists. An entry keeps its number while it is in the page: a new excerpt takes the next
@@ -183,10 +193,13 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
 1. Write the page in its folder (the table above), with the front matter and sections of its kind.
 2. A kernel the page learned from that has no public copy gets its case page first (§ Code), and the page links
    it. Link the page from where an agent looks for it: a row of `SKILL.md`'s task or symptom table, or the
-   package's `INDEX.md`. `patterns/`, `cases/` and `pitfalls/` need no link by hand:
-   `python maintenance/book_index.py` rebuilds their generated `INDEX.md`, and writes the case pages into the
-   `sources` of your page and of the pages a new case page cites. `python maintenance/book_lint.py <page>` then
-   reports no error. A case page of an op other than GEMM also gets a row in `analysis/case_kernels.json`: the
+   package's `INDEX.md`. `patterns/` and `pitfalls/` need no link by hand, and neither does the list of every case:
+   `python maintenance/book_index.py` rebuilds their generated `INDEX.md`. A case page also gets a row in the
+   index of its op (`gemm/INDEX.md`, `moe/INDEX.md`, `attention/INDEX.md`, § Kernels to start from) or in a
+   language's entry page: the lint of the whole book fails on a case none of them links. The index tool writes the
+   case pages into the `sources` of your page and of the pages a new case page cites.
+   `python maintenance/book_lint.py <page>` then
+   reports no error. A case page of an op other than GEMM also names, in its own `analysis/cases/<page>.json`, the
    contracts it was written for and patterns over the names of the kernel definitions it covers, so that
    `analysis/advise.py` can tell a task whether the page is about its op and shape
    (`python maintenance/book_case_kernels.py` lists the pages with no row).
@@ -208,22 +221,32 @@ this skill, its language folders included.
   timer. A place whose outcome changed (FLIP) means the page that cites the test case no longer says what a run
   shows. Read the page again, then either correct the statement or, when the new result is the right one, freeze
   it again from runs on two GPUs and update `maintenance/frozen_checks.txt`.
-- **Gaps**: the `Book: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
+- **Kernels delivered anew**: no check of a kernel change runs against the book, so a kernel can be rebuilt,
+  renamed or withdrawn without touching it. Afterwards `python maintenance/book_sources.py --check` names the
+  whole kernels whose definition is gone (writing follows a definition that only changed its file name), and
+  `python maintenance/book_case_kernels.py` the pages whose patterns match nothing (WRONG), whose excerpts are no
+  longer in the delivered kernels (STALE), whose stored numbers are no longer stored (DRIFT) and whose whole
+  kernels are in a language the page does not pin (PIN). Run both after kernels of a mapped op change, and read
+  the page again where they report; `python maintenance/book_case_kernels.py --stored <page>` prints the pairs
+  stored today with the page's whole kernels, as an evidence line of stored values writes them.
+- **Gaps**: the `KB: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
   up; `maintenance/book_gaps.py` collects them) are the next pages to write. Kernels, fixes and known traps
   without a `cases/` or `pitfalls/` page are the others.
 - **Size**: each `SKILL.md`, this skill's and a language folder's, stays at most 150 lines and 12,000 bytes,
-  because the optimization loop puts both into every round's prompt; a page whose text runs over 600 lines is split
-  (its front matter does not count: `sources` grows with the case pages that cite the page).
+  because the optimization loop puts both into every round's prompt; a page whose text runs over 600 lines is split,
+  and a case page's text stays at most 300 lines (front matter does not count: `sources` grows with the case pages
+  that cite the page).
 
 ## Scripts
 
 | Command | Does |
 |---|---|
-| `python maintenance/book_lint.py [page ...]` | checks front matter (the form of `sources`, and its case pages against the ones the text links and the ones that link the page), sections, the entries of a case's `## Code`, marks and evidence lines, forbidden headings, links, `§<n>` references, architecture names, duplicate levers, sizes, and that nothing cites the repository the book is kept in; exit 1 on an error; `--repo-root` for a copy of the skill |
+| `python maintenance/book_lint.py [page ...]` | checks front matter (the form of `sources`, and its case pages against the ones the text links and the ones that link the page), sections, the entries of a case's `## Code`, marks and evidence lines, forbidden headings, links, `§<n>` references, another page's evidence line cited by its number (whole book only), architecture names, duplicate levers, sizes, and that nothing cites the repository the book is kept in; exit 1 on an error; `--repo-root` for a copy of the skill |
 | `python maintenance/book_lint.py --stale <version>` | lists pages and evidence lines checked against another FlyDSL version |
 | `python analysis/advise.py <schema.json> [--times <json>]` | what the book has for a task's shapes: each workload's floor, the nearest delivered kernels, the comparisons measured near these shapes (`SKILL.md` § Start with the task's numbers) |
 | `python analysis/roofline.py <schema.json> [--times <json>]` | each workload's floor from the probed laws, and how near a kernel's times come to it |
-| `python maintenance/book_case_kernels.py [checkout]` | checks `analysis/case_kernels.json` (the contracts and kernel definitions each case page was written for) against the case pages and a checkout; exit 1 on a page, contract or pattern that matches nothing |
+| `python maintenance/book_case_kernels.py [checkout]` | checks the files `analysis/cases/<page>.json` (the contracts and kernel definitions each case page was written for) against the case pages and a checkout; exit 1 on a page, contract or pattern that matches nothing. Reports without failing: WEAK (`--weak`), the sizes stored under 1.05 whose best text no page carries; STALE, a page whose code excerpts are no longer in the delivered kernels; DRIFT, an Evidence line whose "speedup (kernel µs)" pairs cited as stored are no longer stored with the kernels the page covers |
+| `python maintenance/book_sources.py [page ...] [--check]` | writes the whole kernels of the named case pages (of every page when none is named) under `cases/sources/<page>/`, from the kernel definitions `analysis/cases/<page>.json` maps them to; `--check` writes nothing; exit 1 on a mapping file that cannot be read, a mapped definition that is missing, holds no source or no longer holds the text a `replace` pair changes, and a file that would be written with the name of the checkout or of a kernel definition in it. Writing is lenient: it follows a definition delivered anew under another file name, writes the entries that resolve and removes what else is in the page's folder. A copy of the book read with no checkout above it takes `cases/sources/` along: run the script with no page first |
 | `python maintenance/book_index.py [--check]` | rebuilds the generated `INDEX.md` of `patterns/`, `cases/` and `pitfalls/`, and writes the case pages into each page's `sources` |
 | `python maintenance/book_quote_check.py <sidecar.tsv>` | checks that each quote of an evidence sidecar is at the source line it names |
 | `python maintenance/book_numbers_guard.py <page> [--rev REV]` | lists the numbers an edit changed outside `## Evidence` and code |
