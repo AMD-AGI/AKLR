@@ -34,6 +34,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
+from aklr.plugins.vllm.models.kimi_k3.latent_up_proj import kimi_k3_latent_up_proj
 
 __all__ = ["kimi_k3_latent_moe_tail"]
 
@@ -192,9 +193,11 @@ def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
         _once(f"out of contract ({', '.join(failed)})")
         return FallbackReason.OUT_OF_CONTRACT
     device, n = fused_output.device, fused_output.shape[0]
-    if not 1 <= n <= _committed_rows():
-        _once(f"rows past the committed schemas' 1 to {_committed_rows()}")
+    if n < 1:
         return FallbackReason.NO_WORKLOAD
+    if n > _committed_rows():
+        _once(f"rows past the committed schemas' 1 to {_committed_rows()}: the norm and up-projection's op")
+        return _up_proj(self, fused_output, shared_output, trunc_size)
     world, rank = _tp()
     norm = self.routed_output_transform.norm
     args = _alike(fused_output, shared_output, _up_shard(self, rank), norm.weight)
@@ -218,6 +221,28 @@ def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
     if not _CHECKED.get(key, True):
         return FallbackReason.INACCURATE
     return _served(args, kwargs)
+
+
+def _up_proj(runner, fused_output, shared_output, trunc_size):
+    """A call of rows the tail op does not take: vLLM's two all-reduces stay vLLM's, the latent norm and the
+    up-projection into this rank's columns between them are ``kimi_k3_latent_up_proj``'s (no rank waits for another
+    in it, so each rank decides alone). Its dispatcher is asked before the first all-reduce, on the routed partial,
+    whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is."""
+    _, rank = _tp()
+    norm = runner.routed_output_transform.norm
+    up = _up_shard(runner, rank)
+    shard = up.shape[0]
+    hidden_shard = shared_output.narrow(-1, rank * shard, shard)
+    kwargs = {"eps": float(norm.variance_epsilon), "storage": "strided_rows"}
+    served = kimi_k3_latent_up_proj.serving(fused_output, norm.weight, up, hidden_shard, **kwargs)
+    if isinstance(served, FallbackReason):
+        return served
+    from vllm.distributed import tensor_model_parallel_all_reduce
+
+    latent = tensor_model_parallel_all_reduce(fused_output)
+    if isinstance(kimi_k3_latent_up_proj(latent, norm.weight, up, hidden_shard, **kwargs), FallbackReason):
+        hidden_shard.addmm_(norm(latent), up.t())  # past the first all-reduce: vLLM's own two steps
+    return runner._maybe_reduce_final_output(shared_output, trunc_size, output_is_reduced=False)
 
 
 def _alike(routed, shared, up_weight, norm_weight) -> tuple[torch.Tensor, ...]:

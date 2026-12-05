@@ -103,6 +103,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's latent norm and up-projection between the tail's all-reduces shrunk: a rank's columns of the
+    # shared output as vLLM hands them, a column slice
+    PointSpec(
+        contract_id="kimi_k3_latent_up_proj@1.0",
+        axes={"n_tokens": 4, "latent_size": 128, "hidden_shard": 16},
+        dtypes={
+            "latent": "bfloat16",
+            "norm_weight": "bfloat16",
+            "up_weight": "bfloat16",
+            "shared": "bfloat16",
+            "normed": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's latent-MoE front shrunk: 4 tokens choosing 4 of 32 experts
     PointSpec(
         contract_id="kimi_k3_latent_moe_front@1.0",
@@ -281,6 +296,26 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "core": "bfloat16",
         },
         attrs={"n_blocks": 2, "write_bank": True},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's KDA layer from its in-projection's rows to o_proj's input shrunk: two heads, two requests of three
+    # tokens (a convolution state of five rows: 2 * (3 * 5 + 256) rows a slot), the states in vLLM's pool
+    PointSpec(
+        contract_id="kimi_k3_kda_core@1.0",
+        axes={"n_seqs": 2, "slot_rows": 542, "n_tokens": 6, "n_heads": 2, "n_slots": 9},
+        dtypes={
+            "projected": "bfloat16",
+            "fb_weight": "bfloat16",
+            "conv_weight": "float32",
+            "states": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "onorm_weight": "bfloat16",
+            "state_indices": "int32",
+            "num_accepted_tokens": "int32",
+            "core": "bfloat16",
+        },
+        attrs={},
         layout_variant_name="strided_rows",
     ),
     # the MLA decode query's heads tiled: 12 heads of 32 bytes to 16
