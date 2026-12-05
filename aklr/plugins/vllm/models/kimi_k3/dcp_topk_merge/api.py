@@ -182,8 +182,8 @@ def gather_merge(scores, local_idx, token_pages, page_size, block_stride_rows):
     handed = dsa_back.merge_handed(scores, local_idx, token_pages, page_size, block_stride_rows, capturing)
     if handed is not None:
         return handed
-    # the launch on the stream the sparse MLA runs on, right before it, where that placement is asked for
-    # (AKLR_VLLM_DSA_ON_MAIN): the sparse backend's route makes it
+    # the launch on the stream the sparse MLA runs on, right before it, unless AKLR_VLLM_DSA_ON_MAIN leaves that
+    # placement out: the sparse backend's route makes it
     slots = kwargs["slots"].view(-1)
     if not dsa_back.merge_on_main(scores, slots, kwargs["indptr"], functools.partial(_served, args, kwargs)):
         _served(args, kwargs)
