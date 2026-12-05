@@ -115,6 +115,9 @@ safe-outputs:
     draft: true
     max: 8
     base-branch: main
+    # A change is on the commit its batch started on (`main_sha`), and `main` moves while a batch runs: the job
+    # that opens the pull request checks out one commit of `main` and fetches what lies between.
+    allow-full-history-fetch: true
     # Also what shepherd.py holds a batch's change to: a campaign that changed another path is rejected.
     allowed-files: ["aklr/plugins/aiter/provider/**", "harness/skills/kernel-optimization-book/**"]
   jobs:

@@ -238,6 +238,16 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_no_job_of_its_run
     front, _ = source(PLAYBOOK)
     allowed = front["safe-outputs"]["create-pull-request"]["allowed-files"]
     assert sorted(allowed) == ["aklr/plugins/aiter/provider/**", "harness/skills/kernel-optimization-book/**"]
+    # A change is delivered on the commit its batch measured it on: `main` may have moved since, and the job
+    # that opens the pull request, which checks out one commit of `main`, fetches the history between.
+    assert front["safe-outputs"]["create-pull-request"]["allow-full-history-fetch"] is True
+    handlers = compiled(PLAYBOOK)["jobs"]["safe_outputs"]["steps"]
+    config = next(
+        step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
+        for step in handlers
+        if "env" in step and "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step["env"]
+    )
+    assert json.loads(config)["create_pull_request"]["allow_full_history_fetch"] is True
     # Only a dispatch starts a run, for one request, and runs for other requests do not wait for it.
     assert set(front[True]) == {"workflow_dispatch", "bots", "stale-check"}
     assert "github.run_id" in front["concurrency"]["group"] and "concurrency" not in front["engine"]
