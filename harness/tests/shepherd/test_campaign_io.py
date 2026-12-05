@@ -151,24 +151,29 @@ def pod_log(tmp_path, worker, minutes="1", secret=True):
         (secrets / "model-access").mkdir(parents=True, exist_ok=True)
         (secrets / "model-access/ANTHROPIC_API_KEY").write_text("model-key\n")
         (secrets / "model-access/ANTHROPIC_BASE_URL").write_text("https://gateway/Anthropic\n")
-    result = subprocess.run(
-        ["bash", str(folder / "entrypoint.sh")],
-        env={
-            **os.environ,
-            "SHEPHERD_ONCE": "1",
-            "SHEPHERD_SECRETS": str(secrets),
-            "SHEPHERD_MODEL_SECRET": "model-access",
-            "SHEPHERD_BATCH": "5-b1",
-            "SHEPHERD_SPECS": base64.b64encode(json.dumps(SPECS).encode()).decode(),
-            "TIMEOUT_MINUTES": minutes,
-        },
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    # The log is a file a worker can read as POD_LOG while it runs.
+    printed = tmp_path / "pod.log"
+    with printed.open("w") as log:
+        result = subprocess.run(
+            ["bash", str(folder / "entrypoint.sh")],
+            env={
+                **os.environ,
+                "SHEPHERD_ONCE": "1",
+                "SHEPHERD_SECRETS": str(secrets),
+                "SHEPHERD_MODEL_SECRET": "model-access",
+                "SHEPHERD_BATCH": "5-b1",
+                "SHEPHERD_SPECS": base64.b64encode(json.dumps(SPECS).encode()).decode(),
+                "TIMEOUT_MINUTES": minutes,
+                "POD_LOG": str(printed),
+            },
+            stdout=log,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=60,
+        )
     assert result.returncode == 0, result.stderr
-    assert "model-key" not in result.stdout
-    return result.stdout
+    assert "model-key" not in printed.read_text()
+    return printed.read_text()
 
 
 def test_the_pod_gives_the_worker_its_folder_the_named_specs_and_the_model_from_the_mounted_secret(tmp_path):
@@ -180,14 +185,20 @@ def test_the_pod_gives_the_worker_its_folder_the_named_specs_and_the_model_from_
     output = [line[7:] for line in log.splitlines() if line.startswith("step | ")]
     # A campaign's name and card are its place in the batch: the same names the request's record gives them.
     assert [(s["id"], s["card"]) for s in json.loads(output[0])] == [("5-b1-c0", 0)]
-    assert output[1:] == ["rides along", "https://gateway/Anthropic claude-opus-5-5", "Ocp-Apim-Subscription-Key 9"]
+    assert output[1:] == [
+        "rides along",
+        "https://gateway/Anthropic claude-opus-5-5",
+        "Ocp-Apim-Subscription-Key 9",
+    ]
     assert [line.split()[1] for line in log.splitlines() if line.startswith("SHEPHERD_DONE ")] == ["3"]
 
 
 def test_a_pod_without_the_models_secret_says_so_and_runs_nothing(tmp_path):
     log = pod_log(tmp_path, "echo ran", secret=False)
     assert "step | " not in log and "SHEPHERD_DONE" not in log
-    assert [line for line in log.splitlines() if line.startswith("SHEPHERD_ERROR ") and "model-access" in line]
+    assert [
+        line for line in log.splitlines() if line.startswith("SHEPHERD_ERROR ") and "model-access" in line
+    ]
 
 
 def test_the_pod_stops_a_worker_at_its_limit(tmp_path):
@@ -195,8 +206,17 @@ def test_the_pod_stops_a_worker_at_its_limit(tmp_path):
     assert [line.split()[1] for line in log.splitlines() if line.startswith("SHEPHERD_DONE ")] == ["124"]
 
 
+def test_the_pod_prints_a_workers_line_while_the_worker_still_runs(tmp_path):
+    # What the batch's job and its owner read of a batch that is hours from its end.
+    log = pod_log(tmp_path, 'echo early; sleep 2; grep -q "^step | early" "$POD_LOG" && echo "seen in time"')
+    assert "step | seen in time" in log
+
+
 def test_unpack_returns_what_the_worker_left_in_its_output_from_the_pods_log(tmp_path):
-    log = pod_log(tmp_path, 'mkdir "$OUTPUT/d"; echo r > "$OUTPUT/d/report.md"; echo \'{"stage": 1}\' > "$OUTPUT/batch.json"')
+    log = pod_log(
+        tmp_path,
+        'mkdir "$OUTPUT/d"; echo r > "$OUTPUT/d/report.md"; echo \'{"stage": 1}\' > "$OUTPUT/batch.json"',
+    )
     # As a tool hands the log over: the lines inside JSON, or as they are.
     (tmp_path / "log.json").write_text(json.dumps({"logs": log.splitlines()}))
     out = json.loads(run("unpack", tmp_path / "log.json", tmp_path / "got"))
@@ -212,7 +232,9 @@ def test_unpack_refuses_links_a_broken_archive_and_an_unfinished_worker(tmp_path
     run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
     lines = pod_log(tmp_path, 'echo ok > "$OUTPUT/file"').splitlines()
     data = next(n for n, line in enumerate(lines) if line.startswith("SHEPHERD_DATA "))
-    (tmp_path / "log.txt").write_text("\n".join([*lines[:data], "SHEPHERD_DATA dGFtcGVyZWQ=", *lines[data + 1 :]]))
+    (tmp_path / "log.txt").write_text(
+        "\n".join([*lines[:data], "SHEPHERD_DATA dGFtcGVyZWQ=", *lines[data + 1 :]])
+    )
     run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
     (tmp_path / "log.txt").write_text("\n".join(lines[:1]))
     run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
