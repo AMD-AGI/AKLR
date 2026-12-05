@@ -6,7 +6,7 @@ description: >-
   the workflow that does it (a playbook, or the doctor). A request no workflow does is an ordinary task: the
   agent does it itself, opens a draft pull request for what it changed and answers its owner.
 
-# Every event but the push runs the default branch's copy of this workflow. Who counts is the logins in the
+# Every event runs the default branch's copy of this workflow. Who counts is the logins in the
 # repository variable SHEPHERD_ALLOWED_USERS, checked by the gate job; gh-aw's default `roles` (admin, maintainer,
 # write) only keeps outsiders' events from starting a run at all.
 on:
@@ -19,11 +19,6 @@ on:
     workflows: [optimize-and-deliver-kernels]
     types: [completed]
     branches: [main]
-  # DEBUG: a push to this branch starts a plain pass over every request (the other events run only main's
-  # copy). An issue enters the branch's test with a dispatch at this branch, its number as `issue`.
-  push:
-    branches: [zhenhuang12/shepherd-gh-aw]
-    paths: [.github/workflows/foreman.lock.yml, "harness/automations/shepherd/**"]
   workflow_dispatch:
     inputs:
       issue:
@@ -131,9 +126,6 @@ safe-outputs:
   dispatch-workflow:
     workflows: [optimize-and-deliver-kernels, diagnose-stops]
     max: 8
-    # A run starts a workflow at its own ref, and gh-aw allows only the default branch unless told.
-    # DEBUG: the branch, for a run a push to it started.
-    allowed-refs: [refs/heads/main, refs/heads/zhenhuang12/shepherd-gh-aw]
   # What an ordinary task changed, as a draft a person merges. Any path of the repository (owner, 2026-12-04):
   # a task is whatever a member asked for. gh-aw still asks for a review of a pull request that changes a
   # protected file (AGENTS.md, a dependency manifest, .github/), and lets none change a workflow's lock.

@@ -99,8 +99,7 @@ safe-outputs:
     draft: true
     max: 1
     # No title prefix: the title is a Conventional Commit (harness/skills/open-pr). gh-aw marks the body.
-    # DEBUG: this branch, since main has no shepherd files yet. `main` otherwise.
-    base-branch: zhenhuang12/shepherd-gh-aw
+    base-branch: main
     # All of the shepherd, its resource manual, its workflows' sources and the doctor's included (owner,
     # 2026-12-03): the pull request is a draft a person merges. Not .github/workflows: it holds the locks, which
     # only a compile writes, and gh-aw lets no pull request change a workflow file without `allow-workflows`.
