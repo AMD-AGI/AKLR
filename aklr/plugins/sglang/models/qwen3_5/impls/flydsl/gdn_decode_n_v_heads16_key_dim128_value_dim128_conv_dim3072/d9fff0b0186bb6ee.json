@@ -1,0 +1,2775 @@
+{
+  "schema_version": 5,
+  "name": "gdn_decode_n_v_heads16_key_dim128_value_dim128_conv_dim3072",
+  "contract_id": "gdn_decode@1.0",
+  "description": "Qwen3.5 GDN decode, one token per row, from contiguous Q/K/V/Z and B/A projections. A row whose cache index is -1 is padding: it reads and changes no state, and its core output is zero. Every other row uses its distinct slot: the causal width-four convolution of the slot's three-token history and the row's Q/K/V channels rounds each tap's product to BF16 and sums the four in FP32, oldest first; its SiLU is rounded to BF16, and the history shifts the row in. Q and K are L2-normalized in FP32 and Q is multiplied by scale; the gated delta rule with BF16 beta updates the slot's FP32 delta_state in [value,key] order, and the core output is rounded to BF16. The core is gated RMS-normalized with norm_weight and SiLU of the row's Z, then rounded to BF16. Unindexed state slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Decode rows: one token each, padding rows included."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "FP8 group and value-head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 3072,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 2048,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 4,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 5120,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 32,
+      "description": "B/A projection width."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live recurrent matrices, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each row's distinct state slot, or -1 for a padding row."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Gated normalized BF16 values."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 1
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2,
+        "n_slots": 3
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3,
+        "n_slots": 5
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4,
+        "n_slots": 7
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5,
+        "n_slots": 9
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6,
+        "n_slots": 11
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7,
+        "n_slots": 13
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_slots": 15
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9,
+        "n_slots": 17
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10,
+        "n_slots": 19
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11,
+        "n_slots": 21
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_slots": 23
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13,
+        "n_slots": 25
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14,
+        "n_slots": 27
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15,
+        "n_slots": 29
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "n_slots": 31
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 17,
+        "n_slots": 33
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18,
+        "n_slots": 35
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 19,
+        "n_slots": 37
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20,
+        "n_slots": 39
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 21,
+        "n_slots": 41
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 22,
+        "n_slots": 43
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 23,
+        "n_slots": 45
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_slots": 47
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25,
+        "n_slots": 49
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 26,
+        "n_slots": 51
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 27,
+        "n_slots": 53
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 28,
+        "n_slots": 55
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 29,
+        "n_slots": 57
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_slots": 59
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 31,
+        "n_slots": 61
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32,
+        "n_slots": 63
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 33,
+        "n_slots": 65
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 34,
+        "n_slots": 67
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35,
+        "n_slots": 69
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36,
+        "n_slots": 71
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 37,
+        "n_slots": 73
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 38,
+        "n_slots": 75
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 39,
+        "n_slots": 77
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_slots": 79
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 41,
+        "n_slots": 81
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42,
+        "n_slots": 83
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 43,
+        "n_slots": 85
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 44,
+        "n_slots": 87
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45,
+        "n_slots": 89
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 46,
+        "n_slots": 91
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 47,
+        "n_slots": 93
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_slots": 95
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 49,
+        "n_slots": 97
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50,
+        "n_slots": 99
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 51,
+        "n_slots": 101
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 52,
+        "n_slots": 103
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 53,
+        "n_slots": 105
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 54,
+        "n_slots": 107
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 55,
+        "n_slots": 109
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 56,
+        "n_slots": 111
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 57,
+        "n_slots": 113
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 58,
+        "n_slots": 115
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 59,
+        "n_slots": 117
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60,
+        "n_slots": 119
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 61,
+        "n_slots": 121
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 62,
+        "n_slots": 123
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 63,
+        "n_slots": 125
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_slots": 127
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 65,
+        "n_slots": 129
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 66,
+        "n_slots": 131
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 67,
+        "n_slots": 133
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 68,
+        "n_slots": 135
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 69,
+        "n_slots": 137
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70,
+        "n_slots": 139
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 71,
+        "n_slots": 141
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72,
+        "n_slots": 143
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 73,
+        "n_slots": 145
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 74,
+        "n_slots": 147
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 75,
+        "n_slots": 149
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 76,
+        "n_slots": 151
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 77,
+        "n_slots": 153
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 78,
+        "n_slots": 155
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 79,
+        "n_slots": 157
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80,
+        "n_slots": 159
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 81,
+        "n_slots": 161
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 82,
+        "n_slots": 163
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 83,
+        "n_slots": 165
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 84,
+        "n_slots": 167
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 85,
+        "n_slots": 169
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 86,
+        "n_slots": 171
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 87,
+        "n_slots": 173
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 88,
+        "n_slots": 175
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 89,
+        "n_slots": 177
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90,
+        "n_slots": 179
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 91,
+        "n_slots": 181
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 92,
+        "n_slots": 183
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 93,
+        "n_slots": 185
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 94,
+        "n_slots": 187
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 95,
+        "n_slots": 189
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96,
+        "n_slots": 191
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 97,
+        "n_slots": 193
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 98,
+        "n_slots": 195
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 99,
+        "n_slots": 197
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100,
+        "n_slots": 199
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 101,
+        "n_slots": 201
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 102,
+        "n_slots": 203
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 103,
+        "n_slots": 205
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 104,
+        "n_slots": 207
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 105,
+        "n_slots": 209
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 106,
+        "n_slots": 211
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 107,
+        "n_slots": 213
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 108,
+        "n_slots": 215
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 109,
+        "n_slots": 217
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110,
+        "n_slots": 219
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 111,
+        "n_slots": 221
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112,
+        "n_slots": 223
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 113,
+        "n_slots": 225
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 114,
+        "n_slots": 227
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 115,
+        "n_slots": 229
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 116,
+        "n_slots": 231
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 117,
+        "n_slots": 233
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 118,
+        "n_slots": 235
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 119,
+        "n_slots": 237
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120,
+        "n_slots": 239
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 121,
+        "n_slots": 241
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 122,
+        "n_slots": 243
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 123,
+        "n_slots": 245
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 124,
+        "n_slots": 247
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 125,
+        "n_slots": 249
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 126,
+        "n_slots": 251
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 127,
+        "n_slots": 253
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128,
+        "n_slots": 255
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 129,
+        "n_slots": 257
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130,
+        "n_slots": 259
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 131,
+        "n_slots": 261
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132,
+        "n_slots": 263
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 133,
+        "n_slots": 265
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 134,
+        "n_slots": 267
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135,
+        "n_slots": 269
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 136,
+        "n_slots": 271
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 137,
+        "n_slots": 273
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 138,
+        "n_slots": 275
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 139,
+        "n_slots": 277
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140,
+        "n_slots": 279
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 141,
+        "n_slots": 281
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 142,
+        "n_slots": 283
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 143,
+        "n_slots": 285
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144,
+        "n_slots": 287
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145,
+        "n_slots": 289
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 146,
+        "n_slots": 291
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 147,
+        "n_slots": 293
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 148,
+        "n_slots": 295
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 149,
+        "n_slots": 297
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150,
+        "n_slots": 299
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 151,
+        "n_slots": 301
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 152,
+        "n_slots": 303
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 153,
+        "n_slots": 305
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 154,
+        "n_slots": 307
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155,
+        "n_slots": 309
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156,
+        "n_slots": 311
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 157,
+        "n_slots": 313
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 158,
+        "n_slots": 315
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 159,
+        "n_slots": 317
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160,
+        "n_slots": 319
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 161,
+        "n_slots": 321
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 162,
+        "n_slots": 323
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 163,
+        "n_slots": 325
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 164,
+        "n_slots": 327
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 165,
+        "n_slots": 329
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 166,
+        "n_slots": 331
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 167,
+        "n_slots": 333
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168,
+        "n_slots": 335
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 169,
+        "n_slots": 337
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 170,
+        "n_slots": 339
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 171,
+        "n_slots": 341
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 172,
+        "n_slots": 343
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 173,
+        "n_slots": 345
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 174,
+        "n_slots": 347
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 175,
+        "n_slots": 349
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 176,
+        "n_slots": 351
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 177,
+        "n_slots": 353
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 178,
+        "n_slots": 355
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 179,
+        "n_slots": 357
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180,
+        "n_slots": 359
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 181,
+        "n_slots": 361
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 182,
+        "n_slots": 363
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 183,
+        "n_slots": 365
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 184,
+        "n_slots": 367
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 185,
+        "n_slots": 369
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 186,
+        "n_slots": 371
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 187,
+        "n_slots": 373
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 188,
+        "n_slots": 375
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 189,
+        "n_slots": 377
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 190,
+        "n_slots": 379
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 191,
+        "n_slots": 381
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192,
+        "n_slots": 383
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 193,
+        "n_slots": 385
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 194,
+        "n_slots": 387
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 195,
+        "n_slots": 389
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 196,
+        "n_slots": 391
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 197,
+        "n_slots": 393
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 198,
+        "n_slots": 395
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 199,
+        "n_slots": 397
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200,
+        "n_slots": 399
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 201,
+        "n_slots": 401
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 202,
+        "n_slots": 403
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 203,
+        "n_slots": 405
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 204,
+        "n_slots": 407
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 205,
+        "n_slots": 409
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 206,
+        "n_slots": 411
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 207,
+        "n_slots": 413
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 208,
+        "n_slots": 415
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 209,
+        "n_slots": 417
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 210,
+        "n_slots": 419
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 211,
+        "n_slots": 421
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 212,
+        "n_slots": 423
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 213,
+        "n_slots": 425
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 214,
+        "n_slots": 427
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 215,
+        "n_slots": 429
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 216,
+        "n_slots": 431
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 217,
+        "n_slots": 433
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 218,
+        "n_slots": 435
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 219,
+        "n_slots": 437
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220,
+        "n_slots": 439
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 221,
+        "n_slots": 441
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 222,
+        "n_slots": 443
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 223,
+        "n_slots": 445
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 224,
+        "n_slots": 447
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 225,
+        "n_slots": 449
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 226,
+        "n_slots": 451
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 227,
+        "n_slots": 453
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 228,
+        "n_slots": 455
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 229,
+        "n_slots": 457
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 230,
+        "n_slots": 459
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 231,
+        "n_slots": 461
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 232,
+        "n_slots": 463
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 233,
+        "n_slots": 465
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 234,
+        "n_slots": 467
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 235,
+        "n_slots": 469
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 236,
+        "n_slots": 471
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 237,
+        "n_slots": 473
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 238,
+        "n_slots": 475
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 239,
+        "n_slots": 477
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240,
+        "n_slots": 479
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 241,
+        "n_slots": 481
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 242,
+        "n_slots": 483
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 243,
+        "n_slots": 485
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 244,
+        "n_slots": 487
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 245,
+        "n_slots": 489
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 246,
+        "n_slots": 491
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 247,
+        "n_slots": 493
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 248,
+        "n_slots": 495
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 249,
+        "n_slots": 497
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 250,
+        "n_slots": 499
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 251,
+        "n_slots": 501
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 252,
+        "n_slots": 503
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 253,
+        "n_slots": 505
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 254,
+        "n_slots": 507
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 255,
+        "n_slots": 509
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256,
+        "n_slots": 511
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx1151",
+        "hardware": "RADEON 8060S GRAPHICS"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.5"
+    },
+    "author": "klin-amd",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"Qwen3.5 GDN decode in FlyDSL for gfx11 (wave32): the convolution, the gated delta rule and the gated RMSNorm of\nthe rows. Two layouts of the same arithmetic, picked by the number of rows.\n\nFew rows, one launch. A workgroup takes one (row, key head): the head's q and k channels and the value channels of\nits value heads (ratio of them), so every convolution channel has one owner, which reads its history and writes the\nshifted one. Its threads do three things, a barrier between them:\n\n1. Convolution, 8 channels a thread: each tap's product rounded to BF16, the four summed in FP32 oldest first, SiLU\n   rounded to BF16 into LDS, the history shifted in place. The first ratio threads also leave each value head's decay\n   and BF16 beta in LDS. The first band of state rows is already in flight behind the slot index.\n2. The walk over the state, lanes lanes to a row (lane j holding keys 4 j + 4 lanes i .. + 3), waves x 32 / lanes rows\n   a pass, passes passes: q and k are normalized from LDS (sums over a row's lanes by DPP), then per row\n   S_d = S decay, u = beta (v - S_d k), the row S_d + u k is written back and the output S_d q + u (k q) goes to LDS\n   rounded to BF16.\n3. Gated RMSNorm, 16 lanes a value head, 8 values a lane: the mean square over the head by DPP, then\n   core rsqrt(mean + eps) norm_weight silu(z) rounded to BF16.\n\nMany rows, three launches around an FP32 scratch block per (row, key head), so that a wave of the walk lives for one\nstate row a pass and the pool is read and rewritten by many short waves:\n\n1. Steps 1 above, the activations of v, the gates and the normalized q and k (with k q) going to the scratch.\n2. The walk, a workgroup per (row, value head, segment of rows): a wave holds whole rows, one 16-byte piece a lane,\n   takes q, k, v and the gates from the scratch and leaves the BF16 output there.\n3. Step 3 above from the scratch.\n\nEvery part of the block is whole 64-byte lines and a launch writes the whole of each line it writes: with lines that\nstep 1 wrote only in part, the walk after it took about 0.02 ms longer at 32 rows on gfx1151.\n\nA padding row (slot -1) skips the convolution and the walk and normalizes a zero core. Offsets into the two state\npools are 64-bit. BF16 rounding is done on the FP32 bits (nearest, ties to even), not left to the target's\nconversion.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.compiler import from_c_void_p\nfrom flydsl.expr import range_constexpr, rocdl\nfrom flydsl.expr.typing import BFloat16, Float32, Int32, Int64, T\nfrom flydsl.expr.typing import Vector as Vec\n\n_WAVE = 32\n_V = 128  # value_dim: rows of a value head's state, and the RMSNorm width\n_NL = 16  # lanes of a value head in the norm (one DPP row), 8 values each\n_LINE = 16  # FP32 elements of a 64-byte line\n_LOG2E = 1.4426950408889634\n_LN2 = 0.6931471805599453\n_L2_EPS = 1e-6  # q / sqrt(sum(q**2) + eps)\n_SOFTPLUS_MAX = 20.0  # torch's softplus threshold\n_DPP = (0xB1, 0x4E, 0x141, 0x140)  # quad_perm [1,0,3,2], quad_perm [2,3,0,1], row_half_mirror, row_mirror\n# one launch: (lanes a state row, waves a workgroup, passes) by value heads of a key head\n_BANDS = {1: (8, 8, 4), 4: (8, 32, 4)}\n_SPLIT_FROM = 6  # rows from which the three launches are used\n_WALK = (16, 1)  # three launches: (waves a walk workgroup, passes)\n\n\ndef _ld(p, off, ty=None):\n    if ty is None:\n        return fx.ptr_load(fx.add_offset(p, off))\n    return fx.ptr_load(fx.add_offset(p, off), ty)\n\n\ndef _st(val, p, off):\n    fx.ptr_store(val, fx.add_offset(p, off))\n\n\ndef _exp2f(x):\n    \"\"\"2^x by the bare v_exp_f32.\"\"\"\n    return Float32(rocdl.exp2(T.f32, fx.as_ir_value(Float32(x))))\n\n\ndef _rsqf(x):\n    \"\"\"1 / sqrt(x) by the bare v_rsq_f32.\"\"\"\n    return Float32(rocdl.rsq(T.f32, fx.as_ir_value(Float32(x))))\n\n\ndef _sigmoidf(x):\n    \"\"\"sigmoid in torch's form, 1 / (1 + exp(-x)), with the target's exp and division: the FP32 bits torch gives on\n    the same device, so the BF16 rounding of it lands where the reference's does. Never NaN.\"\"\"\n    return Float32(1.0) / (Float32(1.0) + fx.exp(Float32(0.0) - x))\n\n\ndef _siluf(x):\n    \"\"\"SiLU in torch's form, x / (1 + exp(-x)): as _sigmoidf, the reference's bits.\"\"\"\n    return x / (Float32(1.0) + fx.exp(Float32(0.0) - x))\n\n\ndef _rbf(x):\n    \"\"\"x rounded to the nearest BF16 (ties to even), still FP32: on its bits, half an ulp added and the low half\n    cleared.\"\"\"\n    b = Float32(x).bitcast(Int32)\n    b = (b + Int32(0x7FFF) + ((b >> Int32(16)) & Int32(1))) & Int32(-65536)\n    return b.bitcast(Float32)\n\n\ndef _row_sum(x, lanes):\n    \"\"\"x summed over the lanes lanes of a group (4, 8 or 16 aligned in a DPP row, or the wave's 32), in every one of\n    them.\"\"\"\n    for ctrl in _DPP[: min(lanes, 16).bit_length() - 1]:\n        x = x + Float32(rocdl.update_dpp(T.f32, fx.as_ir_value(x), fx.as_ir_value(x), ctrl, 0xF, 0xF, True))\n    if lanes == _WAVE:\n        x = Float32(rocdl.readlane(T.f32, fx.as_ir_value(x), 0)) + Float32(rocdl.readlane(T.f32, fx.as_ir_value(x), 16))\n    return x\n\n\ndef _floats(vecs):\n    return [Float32(Vec(v)[e]) for v in vecs for e in range(4)]\n\n\ndef _f32x4(vals):\n    return Vec.from_elements(vals, Float32)\n\n\ndef _channel(lc, h, n_k_heads, key_dim, rows):\n    \"\"\"The convolution channel of a key head's lc-th own channel: its q, its k, then its value heads' v.\"\"\"\n    return (lc < Int32(key_dim)).select(\n        h * key_dim + lc,\n        (lc < Int32(2 * key_dim)).select(\n            Int32((n_k_heads - 1) * key_dim) + h * key_dim + lc, Int32(2 * (n_k_heads - 1) * key_dim) + h * rows + lc\n        ),\n    )\n\n\ndef _conv_chunk(qkvz, conv, cw, tok, slot, g, proj, conv_dim):\n    \"\"\"Channels g .. g + 7 of row tok through the convolution: their activations (BF16 values in FP32), the history\n    of slot shifted in place.\"\"\"\n    x = Vec(_ld(qkvz, tok * proj + g, T.vec(8, T.bf16)))\n    hb = (Int64(slot) * Int64(conv_dim) + Int64(g)) * Int64(3)\n    hist = [Vec(_ld(conv, hb + Int64(8 * i), T.vec(8, T.bf16))) for i in range(3)]\n    wts = [Vec(_ld(cw, g * 4 + 8 * i, T.vec(8, T.bf16))) for i in range(4)]\n    xf = [Float32(x.to(Float32)[e]) for e in range(8)]\n    hf = [Float32(v.to(Float32)[e]) for v in hist for e in range(8)]\n    wf = [Float32(v.to(Float32)[e]) for v in wts for e in range(8)]\n    acts = []\n    for c in range(8):\n        taps = [_rbf(hf[3 * c + t] * wf[4 * c + t]) for t in range(3)] + [_rbf(xf[c] * wf[4 * c + 3])]\n        acts.append(_rbf(_siluf(((taps[0] + taps[1]) + taps[2]) + taps[3])))\n    old = [v[e] for v in hist for e in range(8)]\n    new = [(x[c // 3] if c % 3 == 2 else old[c + 1]) for c in range(24)]\n    for i in range(3):\n        _st(Vec.from_elements(new[8 * i : 8 * i + 8], BFloat16), conv, hb + Int64(8 * i))\n    return acts\n\n\ndef _gates(ba, alog, dtb, tok, vh, n_v_heads):\n    \"\"\"Value head vh of row tok: its decay and its beta rounded to BF16.\"\"\"\n    gb = tok * (2 * n_v_heads) + vh\n    b = Float32(Vec(_ld(ba, gb, T.vec(1, T.bf16))).to(Float32)[0])\n    a = Float32(Vec(_ld(ba, gb + n_v_heads, T.vec(1, T.bf16))).to(Float32)[0])\n    a = a + Float32(Vec(_ld(dtb, vh, T.vec(1, T.bf16))).to(Float32)[0])\n    rate = _exp2f(Float32(_ld(alog, vh)) * Float32(_LOG2E))\n    soft = (a > Float32(_SOFTPLUS_MAX)).select(a, fx.log2(Float32(1.0) + _exp2f(a * Float32(_LOG2E))) * Float32(_LN2))\n    return _exp2f(rate * soft * Float32(-_LOG2E)), _rbf(_sigmoidf(b))\n\n\ndef _normalized_qk(qf, kf, lanes, scale):\n    \"\"\"q / |q| scale, k / |k| and their dot product from the parts of q and k a lane holds, lanes lanes holding the\n    whole.\"\"\"\n    ssq = qf[0] * qf[0]\n    ssk = kf[0] * kf[0]\n    for e in range(1, len(qf)):\n        ssq = fx.fma(qf[e], qf[e], ssq)\n        ssk = fx.fma(kf[e], kf[e], ssk)\n    rq = _rsqf(_row_sum(ssq, lanes) + Float32(_L2_EPS))\n    rk = _rsqf(_row_sum(ssk, lanes) + Float32(_L2_EPS))\n    qn = [(q * rq) * scale for q in qf]\n    kn = [k * rk for k in kf]\n    kq = kn[0] * qn[0]\n    for e in range(1, len(qf)):\n        kq = fx.fma(kn[e], qn[e], kq)\n    return qn, kn, _row_sum(kq, lanes)\n\n\ndef _delta_row(pieces, dec, beta, v, qn, kn, kq, lanes):\n    \"\"\"One state row through the delta rule, from the pieces of it a lane holds: the pieces to write back and the\n    row's output rounded to BF16.\"\"\"\n    sd = [s * dec for s in _floats(pieces)]\n    skv = sd[0] * kn[0]\n    sqv = sd[0] * qn[0]\n    for e in range(1, len(sd)):\n        skv = fx.fma(sd[e], kn[e], skv)\n        sqv = fx.fma(sd[e], qn[e], sqv)\n    skv = _row_sum(skv, lanes)\n    sqv = _row_sum(sqv, lanes)\n    u = beta * (v - skv)\n    new = [_f32x4([fx.fma(u, kn[4 * i + e], sd[4 * i + e]) for e in range(4)]) for i in range(len(pieces))]\n    return new, _rbf(fx.fma(u, kq, sqv))\n\n\ndef _gated_norm(cf, z, w, eps):\n    \"\"\"A lane's 8 values of a value head (16 lanes): core rsqrt(mean(core^2) + eps) weight silu(z), as BF16.\"\"\"\n    z = Vec(z).to(Float32)\n    w = Vec(w).to(Float32)\n    ss = cf[0] * cf[0]\n    for e in range(1, 8):\n        ss = fx.fma(cf[e], cf[e], ss)\n    rs = _rsqf(_row_sum(ss, _NL) * Float32(1.0 / _V) + eps)\n    vals = [_rbf(((cf[e] * rs) * Float32(w[e])) * _siluf(Float32(z[e]))) for e in range(8)]\n    return Vec.from_elements(vals, Float32).to(BFloat16)\n\n\n@functools.cache\ndef _build(n_k_heads, ratio, key_dim, lanes, waves, passes):\n    \"\"\"The one launch.\"\"\"\n    HK, R, K, KL, W, P = n_k_heads, ratio, key_dim, lanes, waves, passes\n    HV = HK * R\n    CONV = 2 * HK * K + HV * _V\n    PROJ = CONV + HV * _V\n    ROWS = R * _V  # state rows of a workgroup\n    RPW = _WAVE // KL  # rows a wave holds in a pass\n    BAND = W * RPW  # rows of a pass\n    KP = K // (4 * KL)  # 16-byte pieces of a row one lane holds\n    THREADS = _WAVE * W\n    NCH = (2 * K + ROWS) // 8  # convolution chunks: q, k, then the value channels\n    if K % (4 * KL) or BAND * P != ROWS or max(NCH, _NL * R) > THREADS:\n        raise ValueError(f\"no band for key_dim {K}, ratio {R}: lanes {KL}, waves {W}, passes {P}\")\n\n    @fx.struct\n    class Shared:\n        act: fx.Array[Float32, 2 * K + ROWS, 16]  # activated q, k and v channels\n        core: fx.Array[Float32, ROWS, 16]  # the recurrence's output, BF16 values\n        dec: fx.Array[Float32, R, 16]  # each value head's decay\n        beta: fx.Array[Float32, R, 16]\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def gdn_decode(qkvz, ba, conv, state, sidx, cw, alog, dtb, nw, out, scale: fx.Float32, eps: fx.Float32):\n        bid = Int32(fx.block_idx.x)\n        tid = Int32(fx.thread_idx.x)\n        h = bid % HK\n        tok = bid // HK\n        wave = tid // _WAVE\n        lane = tid % _WAVE\n        j = lane % KL\n        rloc = wave * RPW + lane // KL  # this lane's row in a pass's band\n\n        slot = Int32(_ld(sidx, tok))\n        valid = slot >= Int32(0)\n        lds = fx.SharedAllocator().allocate(Shared).peek()\n        lact, lcore, ldec, lbeta = lds.act.ptr, lds.core.ptr, lds.dec.ptr, lds.beta.ptr\n\n        def band(p):\n            \"\"\"Pass p's row of this lane, the element offset of the lane's first piece of it, and its pieces.\"\"\"\n            row = Int32(p * BAND) + rloc\n            base = (Int64(slot) * Int64(HV * _V) + Int64(h * ROWS + row)) * Int64(K) + Int64(4 * j)\n            return row, base, [_ld(state, base + Int64(4 * KL * i), T.f32x4) for i in range(KP)]\n\n        if valid:\n            nxt = band(0)\n\n            if tid < Int32(NCH):\n                lc = tid * 8  # the chunk's first channel among this key head's own\n                acts = _conv_chunk(qkvz, conv, cw, tok, slot, _channel(lc, h, HK, K, ROWS), PROJ, CONV)\n                for i in range_constexpr(2):\n                    _st(_f32x4(acts[4 * i : 4 * i + 4]), lact, lc + 4 * i)\n\n            if tid < Int32(R):\n                dec, beta = _gates(ba, alog, dtb, tok, h * R + tid, HV)\n                _st(dec, ldec, tid)\n                _st(beta, lbeta, tid)\n            fx.gpu.barrier()\n\n            # q and k of the key head, normalized: each row's lanes hold the whole of them\n            qf = _floats([_ld(lact, Int32(4 * KL * i) + 4 * j, T.f32x4) for i in range(KP)])\n            kf = _floats([_ld(lact, Int32(K + 4 * KL * i) + 4 * j, T.f32x4) for i in range(KP)])\n            qn, kn, kq = _normalized_qk(qf, kf, KL, scale)\n\n            for p in range_constexpr(P):\n                row, base, pieces = nxt\n                if p + 1 < P:\n                    nxt = band(p + 1)\n                r = row // _V\n                new, core = _delta_row(\n                    pieces, Float32(_ld(ldec, r)), Float32(_ld(lbeta, r)), Float32(_ld(lact, row + 2 * K)), qn, kn, kq, KL\n                )\n                for i in range_constexpr(KP):\n                    _st(new[i], state, base + Int64(4 * KL * i))\n                if j == Int32(0):\n                    _st(core, lcore, row)\n            fx.gpu.barrier()\n\n        if tid < Int32(_NL * R):\n            r = tid // _NL\n            c8 = (tid % _NL) * 8\n            vh = h * R + r\n            cf = _floats([_ld(lcore, r * _V + c8 + 4 * i, T.f32x4) for i in range(2)])\n            cf = [valid.select(c, Float32(0.0)) for c in cf]  # a padding row's core is zero (its LDS was not written)\n            z = _ld(qkvz, tok * PROJ + CONV + vh * _V + c8, T.vec(8, T.bf16))\n            _st(_gated_norm(cf, z, _ld(nw, c8, T.vec(8, T.bf16)), eps), out, (tok * HV + vh) * _V + c8)\n\n    @flyc.jit\n    def launch(\n        qkvz,\n        ba,\n        conv,\n        state,\n        sidx,\n        cw,\n        alog,\n        dtb,\n        nw,\n        out,\n        scale: fx.Float32,\n        eps: fx.Float32,\n        n_tokens: fx.Int32,\n        stream: fx.Stream,\n    ):\n        gdn_decode(qkvz, ba, conv, state, sidx, cw, alog, dtb, nw, out, scale, eps).launch(\n            grid=(n_tokens * HK, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return launch\n\n\n@functools.cache\ndef _build_split(n_k_heads, ratio, key_dim, waves, passes):\n    \"\"\"The three launches, and the FP32 elements of a (row, key head)'s scratch block.\"\"\"\n    HK, R, K, W, P = n_k_heads, ratio, key_dim, waves, passes\n    HV = HK * R\n    CONV = 2 * HK * K + HV * _V\n    PROJ = CONV + HV * _V\n    ROWS = R * _V\n    KL = K // 4  # lanes of a state row in the walk: one 16-byte piece a lane\n    RPW = _WAVE // KL  # rows a wave holds in a pass\n    BAND = W * RPW\n    SEG = BAND * P  # rows of a walk workgroup\n    QP = K // (4 * _NL)  # 16-byte pieces of q one of 16 lanes holds\n    NQK = 2 * K // 8  # convolution chunks of q and k\n    NCH = NQK + ROWS // 8\n    PREP = -(-max(NCH, _NL, R) // _WAVE) * _WAVE\n    NORM = -(-_NL * R // _WAVE) * _WAVE\n    # the scratch block: q and k normalized, v, the core, then a line of the value heads' decays, one of their betas\n    # and one of k q. Every part is whole 64-byte lines and a launch writes the whole of each line it writes\n    S_K, S_V, S_CORE, S_GATE = K, 2 * K, 2 * K + ROWS, 2 * K + 2 * ROWS\n    BLOCK = S_GATE + 3 * _LINE\n    if K % (4 * _NL) or _WAVE % KL or _V % SEG or SEG % _LINE or R > _LINE:\n        raise ValueError(f\"no walk for key_dim {K}: waves {W}, passes {P}\")\n\n    @fx.struct\n    class Shared:\n        qk: fx.Array[Float32, 2 * K, 16]  # activated q and k channels\n\n    @flyc.kernel(known_block_size=[PREP, 1, 1])\n    def gdn_prep(qkvz, ba, conv, sidx, cw, alog, dtb, scr, scale: fx.Float32):\n        bid = Int32(fx.block_idx.x)\n        tid = Int32(fx.thread_idx.x)\n        h = bid % HK\n        tok = bid // HK\n        j = tid % _NL\n        sb = bid * BLOCK\n        slot = Int32(_ld(sidx, tok))\n        lqk = fx.SharedAllocator().allocate(Shared).peek().qk.ptr\n\n        if slot >= Int32(0):\n            if tid < Int32(NCH):\n                lc = tid * 8\n                acts = _conv_chunk(qkvz, conv, cw, tok, slot, _channel(lc, h, HK, K, ROWS), PROJ, CONV)\n                if tid < Int32(NQK):\n                    for i in range_constexpr(2):\n                        _st(_f32x4(acts[4 * i : 4 * i + 4]), lqk, lc + 4 * i)\n                if tid >= Int32(NQK):\n                    for i in range_constexpr(2):\n                        _st(_f32x4(acts[4 * i : 4 * i + 4]), scr, sb + lc + 4 * i)  # S_V + (lc - 2 K)\n\n            if tid < Int32(_LINE):  # the two lines of gates filled: the value heads' over and over\n                dec, beta = _gates(ba, alog, dtb, tok, h * R + tid % R, HV)\n                _st(dec, scr, sb + S_GATE + tid)\n                _st(beta, scr, sb + (S_GATE + _LINE) + tid)\n            fx.gpu.barrier()\n\n            qf = _floats([_ld(lqk, Int32(4 * _NL * i) + 4 * j, T.f32x4) for i in range(QP)])\n            kf = _floats([_ld(lqk, Int32(K + 4 * _NL * i) + 4 * j, T.f32x4) for i in range(QP)])\n            qn, kn, kq = _normalized_qk(qf, kf, _NL, scale)\n            if tid < Int32(_NL):\n                for i in range_constexpr(QP):\n                    _st(_f32x4(qn[4 * i : 4 * i + 4]), scr, sb + 4 * _NL * i + 4 * j)\n                    _st(_f32x4(kn[4 * i : 4 * i + 4]), scr, sb + (S_K + 4 * _NL * i) + 4 * j)\n            if tid < Int32(_LINE):\n                _st(kq, scr, sb + (S_GATE + 2 * _LINE) + tid)\n\n    @flyc.kernel(known_block_size=[_WAVE * W, 1, 1])\n    def gdn_walk(state, sidx, scr):\n        bid = Int32(fx.block_idx.x)\n        tid = Int32(fx.thread_idx.x)\n        seg = bid % (_V // SEG)\n        head = bid // (_V // SEG)\n        vh = head % HV\n        tok = head // HV\n        r = vh % R\n        wave = tid // _WAVE\n        lane = tid % _WAVE\n        j = lane % KL\n        rloc = wave * RPW + lane // KL\n        slot = Int32(_ld(sidx, tok))\n\n        if slot >= Int32(0):\n            sb = (tok * HK + vh // R) * BLOCK\n            qn = _floats([_ld(scr, sb + 4 * j, T.f32x4)])\n            kn = _floats([_ld(scr, sb + S_K + 4 * j, T.f32x4)])\n            dec = Float32(_ld(scr, sb + S_GATE + r))\n            beta = Float32(_ld(scr, sb + (S_GATE + _LINE) + r))\n            kq = Float32(_ld(scr, sb + (S_GATE + 2 * _LINE)))\n            for p in range_constexpr(P):\n                row = seg * SEG + Int32(p * BAND) + rloc\n                base = ((Int64(slot) * Int64(HV) + Int64(vh)) * Int64(_V) + Int64(row)) * Int64(K) + Int64(4 * j)\n                v = Float32(_ld(scr, sb + S_V + r * _V + row))\n                new, core = _delta_row([_ld(state, base, T.f32x4)], dec, beta, v, qn, kn, kq, KL)\n                _st(new[0], state, base)\n                if j == Int32(0):\n                    _st(core, scr, sb + S_CORE + r * _V + row)\n\n    @flyc.kernel(known_block_size=[NORM, 1, 1])\n    def gdn_norm(qkvz, sidx, nw, scr, out, eps: fx.Float32):\n        bid = Int32(fx.block_idx.x)\n        tid = Int32(fx.thread_idx.x)\n        h = bid % HK\n        tok = bid // HK\n        valid = Int32(_ld(sidx, tok)) >= Int32(0)\n        if tid < Int32(_NL * R):\n            r = tid // _NL\n            c8 = (tid % _NL) * 8\n            vh = h * R + r\n            cf = _floats([_ld(scr, bid * BLOCK + S_CORE + r * _V + c8 + 4 * i, T.f32x4) for i in range(2)])\n            cf = [valid.select(c, Float32(0.0)) for c in cf]  # a padding row's core is zero (never written)\n            z = _ld(qkvz, tok * PROJ + CONV + vh * _V + c8, T.vec(8, T.bf16))\n            _st(_gated_norm(cf, z, _ld(nw, c8, T.vec(8, T.bf16)), eps), out, (tok * HV + vh) * _V + c8)\n\n    @flyc.jit\n    def prep(qkvz, ba, conv, sidx, cw, alog, dtb, scr, scale: fx.Float32, n_tokens: fx.Int32, stream: fx.Stream):\n        gdn_prep(qkvz, ba, conv, sidx, cw, alog, dtb, scr, scale).launch(\n            grid=(n_tokens * HK, 1, 1), block=(PREP, 1, 1), stream=stream\n        )\n\n    @flyc.jit\n    def walk(state, sidx, scr, n_tokens: fx.Int32, stream: fx.Stream):\n        gdn_walk(state, sidx, scr).launch(\n            grid=(n_tokens * (HV * (_V // SEG)), 1, 1), block=(_WAVE * W, 1, 1), stream=stream\n        )\n\n    @flyc.jit\n    def norm(qkvz, sidx, nw, scr, out, eps: fx.Float32, n_tokens: fx.Int32, stream: fx.Stream):\n        gdn_norm(qkvz, sidx, nw, scr, out, eps).launch(grid=(n_tokens * HK, 1, 1), block=(NORM, 1, 1), stream=stream)\n\n    return prep, walk, norm, BLOCK\n\n\ndef _p(dtype, t):\n    return from_c_void_p(dtype, t.data_ptr(), assumed_align=16)\n\n\ndef run(*, projected_qkvz, projected_ba, conv_state, delta_state, cache_indices, conv_weight, a_log, dt_bias,\n        norm_weight, scale, eps, normalized):  # fmt: skip\n    \"\"\"The rows' decode steps: into normalized, the two state pools updated in place.\"\"\"\n    n_tokens = int(projected_qkvz.shape[0])\n    _, n_v_heads, value_dim, key_dim = delta_state.shape\n    n_k_heads = (conv_state.shape[1] - n_v_heads * value_dim) // (2 * key_dim)\n    ratio = n_v_heads // n_k_heads\n    assert value_dim == _V and conv_state.shape[2] == 3 and conv_weight.shape[1] == 4\n    device = projected_qkvz.device\n    stream = fx.Stream(torch.cuda.current_stream(device))\n    qkvz, ba, conv = _p(BFloat16, projected_qkvz), _p(BFloat16, projected_ba), _p(BFloat16, conv_state)\n    state, sidx = _p(Float32, delta_state), _p(Int32, cache_indices)\n    cw, alog, dtb = _p(BFloat16, conv_weight), _p(Float32, a_log), _p(BFloat16, dt_bias)\n    nw, out = _p(BFloat16, norm_weight), _p(BFloat16, normalized)\n    scale, eps = float(scale), float(eps)\n    if n_tokens < _SPLIT_FROM:\n        launch = _build(n_k_heads, ratio, key_dim, *_BANDS[ratio])\n        launch(qkvz, ba, conv, state, sidx, cw, alog, dtb, nw, out, scale, eps, n_tokens, stream)\n        return\n    prep, walk, norm, block = _build_split(n_k_heads, ratio, key_dim, *_WALK)\n    scratch = torch.empty(n_tokens * n_k_heads * block, dtype=torch.float32, device=device)\n    scr = _p(Float32, scratch)\n    prep(qkvz, ba, conv, sidx, cw, alog, dtb, scr, scale, n_tokens, stream)\n    walk(state, sidx, scr, n_tokens, stream)\n    norm(qkvz, sidx, nw, scr, out, eps, n_tokens, stream)\n"
+      }
+    ]
+  }
+}
