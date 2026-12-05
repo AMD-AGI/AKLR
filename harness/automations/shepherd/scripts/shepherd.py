@@ -601,7 +601,13 @@ class Shepherd:
                     campaign.update(pr=pull["number"], pr_url=pull["url"])
                     campaign["outcome"] = campaign.get("proposed") or "delivered"
                     if label:
-                        gh("pr", "edit", str(pull["number"]), "--repo", self.repository, "--add-label", label)
+                        # The labels' own endpoint: `gh pr edit` first reads fields GitHub no longer has.
+                        gh(
+                            "api",
+                            f"repos/{self.repository}/issues/{pull['number']}/labels",
+                            "-f",
+                            f"labels[]={label}",
+                        )
                     changed = True
                 if campaign.get("pr_state") != pull["state"]:
                     # Recorded and shown; the agent reads it with its next inbox, and is not started for it.
