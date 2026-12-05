@@ -49,9 +49,10 @@ _BYTES = IntRangeDistribution(lo=0, hi=255)
 _OP_TYPE = "dsv4_low_ratio_indexer"
 
 _TABLE_COLUMNS_DOC = (
-    "Page-table columns of SGLang's row-group workspace, one width for the server's life: "
-    "rowgroup_table_columns(--context-length, 1, 64) = (context pages, bucketed to 64) + 4; 16388 at "
-    "the default 1048576."
+    "Page-table columns of SGLang's row-group workspace, one width for the server's life: the larger of "
+    "rowgroup_table_columns(context_len, 1, 64) and the indexer page table's own width (64-slot pages of "
+    "req_to_token's row, context_len plus its headroom) bucketed to 64, each + 4; 16452 at the default "
+    "context_len 1048576 with DSpark on 256-token pages, 16388 without headroom."
 )
 _VERIFY_ROWS_DOC = (
     "Rows come in sequences of rows_per_seq consecutive verify rows; every row of a sequence reads the "

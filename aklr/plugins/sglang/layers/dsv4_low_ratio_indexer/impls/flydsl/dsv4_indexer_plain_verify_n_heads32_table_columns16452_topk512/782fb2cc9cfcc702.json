@@ -1,8 +1,8 @@
 {
   "schema_version": 5,
-  "name": "dsv4_indexer_source_verify_n_heads32_table_columns16388_topk512_topk_blocks2048",
-  "contract_id": "dsv4_indexer_source_verify@1.0",
-  "description": "DeepSeek-V4.1's candidate-source indexer layer at a DSpark target verify on a page-8 index-K pool. Rows come in sequences of rows_per_seq consecutive verify rows; every row of a sequence reads the page_table row of its first row, and row i of a sequence sees L - (rows_per_seq - 1 - i) keys, L = seq_lens at its last row (the other rows' seq_lens are not read). Key t of a row is slot t % 64 of pool page page_table[first row, t // 64]. q, a key and their scales are e2m1 (low nibble first) times 2^(e - 127) per 32 dims. logit[r, t] = sum_h weights[r, h] * relu(q[r, h] . key[t]). raw_indices: each row's topk best keys (all its keys when it has at most topk), page_indices their slots page * 64 + t % 64, valid entries first in any order, -1 after. candidate_ids: the topk_blocks 8-key blocks of the row with the highest maximum logit, its newest block always among them (every block when it has at most topk_blocks), in any order, -1 after; candidate_lens = min(blocks, topk_blocks) * 8.",
+  "name": "dsv4_indexer_plain_verify_n_heads32_table_columns16452_topk512",
+  "contract_id": "dsv4_indexer_plain_verify@1.0",
+  "description": "DeepSeek-V4.1's plain indexer layer (one that neither publishes nor reads candidate blocks, or any layer while every row fits the candidate cap) at a DSpark target verify on a page-8 index-K pool. Rows come in sequences of rows_per_seq consecutive verify rows; every row of a sequence reads the page_table row of its first row, and row i of a sequence sees L - (rows_per_seq - 1 - i) keys, L = seq_lens at its last row (the other rows' seq_lens are not read). Key t of a row is slot t % 64 of pool page page_table[first row, t // 64]. q, a key and their scales are e2m1 (low nibble first) times 2^(e - 127) per 32 dims. logit[r, t] = sum_h weights[r, h] * relu(q[r, h] . key[t]). raw_indices: each row's topk best keys (all its keys when it has at most topk), page_indices their slots page * 64 + t % 64, valid entries first in any order, -1 after.",
   "op_type": "dsv4_low_ratio_indexer",
   "axes": {
     "n_rows": {
@@ -20,18 +20,13 @@
     },
     "table_columns": {
       "type": "const",
-      "value": 16388,
-      "description": "Page-table columns of SGLang's row-group workspace, one width for the server's life: rowgroup_table_columns(--context-length, 1, 64) = (context pages, bucketed to 64) + 4; 16388 at the default 1048576."
+      "value": 16452,
+      "description": "Page-table columns of SGLang's row-group workspace, one width for the server's life: the larger of rowgroup_table_columns(context_len, 1, 64) and the indexer page table's own width (64-slot pages of req_to_token's row, context_len plus its headroom) bucketed to 64, each + 4; 16452 at the default context_len 1048576 with DSpark on 256-token pages, 16388 without headroom."
     },
     "topk": {
       "type": "const",
       "value": 512,
       "description": "Keys selected per row."
-    },
-    "topk_blocks": {
-      "type": "const",
-      "value": 2048,
-      "description": "Candidate blocks published per row."
     }
   },
   "attrs": {
@@ -131,7 +126,7 @@
       "distribution": {
         "kind": "int_range",
         "lo": 6,
-        "hi": 1048576,
+        "hi": 1052672,
         "distinct": false
       },
       "description": "Keys of each row; read at a sequence's last row only."
@@ -153,148 +148,133 @@
       ],
       "dtype": "int32",
       "description": "Each row's selected keys, -1 padded."
-    },
-    "candidate_ids": {
-      "shape": [
-        "n_rows",
-        "topk_blocks"
-      ],
-      "dtype": "int32",
-      "description": "Each row's candidate 8-key blocks, -1 padded."
-    },
-    "candidate_lens": {
-      "shape": [
-        "n_rows"
-      ],
-      "dtype": "int32",
-      "description": "Each row's candidate width: min(blocks, topk_blocks) * 8."
     }
   },
   "workloads": [
     {
       "axes": {
         "n_rows": 6,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 12,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 18,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 24,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 30,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 36,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 42,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 48,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 60,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 72,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 84,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 96,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 108,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 120,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 132,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 144,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 156,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 168,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 180,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 192,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     },
     {
       "axes": {
         "n_rows": 240,
-        "n_pages": 16388
+        "n_pages": 16452
       }
     }
   ],
@@ -339,7 +319,7 @@
       },
       {
         "path": "kernel.py",
-        "content": "\"\"\"DeepSeek-V4.1's candidate-source indexer layer at a DSpark verify step on gfx950, as five launches.\n\n1. Each row's key bound from its sequence's newest row (one Triton launch).\n2. The FP4 row-group logits kernel (FlyDSL, ``rowgroup.py``): a wave scores a sequence's verify rows off\n   every key it loads from the page-8 pool, and the same launch writes each row's 8-key block maxima\n   beside the logits plane (the newest block +inf), the blocks with a reachable key, the compact\n   candidate width and the compact row's zero page table.\n3. Level one: the candidate blocks are the top-k of the block maxima (aiter's decode top-k), so the\n   logits plane is not read again for them.\n4. The kept blocks' logits gathered into one compact row (Triton); every top-k position lies in a kept\n   block, so level two runs on the compact row, not the whole context.\n5. The compact row's top-k (aiter's decode top-k) mapped back to positions and to pool slots through\n   the page table row of the sequence's first row (Triton).\n\"\"\"\n\nimport dataclasses\nimport functools\n\nimport torch\nimport triton\nfrom aiter.ops.topk import top_k_per_row_decode\n\nfrom .candidates import _gather_candidate_blocks_kernel, _map_compact_selection_kernel, _row_lens_kernel\nfrom .rowgroup import block_max_stride, flydsl_pa_mqa_logits_fp4_rowgroup, make_fp4_mqa_plan\n\n_POOL_PAGE = 64  # slots of a page-table entry\n_PAGE8 = 8  # slots of the kernel's pages, and of a candidate block\n_PAGE8_PAYLOAD = _PAGE8 * 128 // 2\n_PAGE8_SCALES = _PAGE8 * 128 // 32\n_CAND_BLOCKS = 2048\n_GATHER_BLOCKS_PER_PROGRAM = 128\n# block-maxima launches of this many sequences keep the length-balanced work assignment\n_STATIC_WORK_BM_SEQS = 24\n# block-maxima launches stream the plane out nontemporally from rows this many candidate caps long\n_BM_OUT_NT_SPAN = 16\n\n\ndef _top_k(scores, lens, out):\n    \"\"\"out[r] = the out.shape[1] best columns of scores[r, :lens[r]] (all of them when lens[r] is at most\n    that), in any order, -1 after: aiter's decode top-k with one row a sequence.\"\"\"\n    top_k_per_row_decode(\n        scores, 1, lens, out, scores.shape[0], scores.stride(0), scores.stride(1), k=out.shape[1]\n    )\n\n\n@functools.cache\ndef _plan_for(n_rows, rows_per_seq, heads, table_columns, device_index):\n    \"\"\"The row-group launch of n_rows verify rows, rows_per_seq a sequence, over a table of\n    table_columns 64-slot pages, with the block maxima and the selection's lengths.\"\"\"\n    n_seqs = n_rows // rows_per_seq\n    max_seq_len = table_columns * _POOL_PAGE\n    with torch.cuda.device(device_index):\n        plan = make_fp4_mqa_plan(\n            num_seqs=n_seqs,\n            max_qlen=rows_per_seq,\n            num_rows=n_rows,\n            heads=heads,\n            page_size=_PAGE8,\n            max_seq_len=max_seq_len,\n            pages_per_block=_POOL_PAGE // _PAGE8,\n        )\n    tile_rows = plan.tile_m // heads\n    if plan.rows_per_wave == tile_rows == 1:\n        raise ValueError(f\"no block-maxima launch for {n_rows} rows of {rows_per_seq}\")\n    # a sequence in one M tile: the static split, with nothing waiting on the lengths\n    static_work = -(-rows_per_seq // tile_rows) == 1 and n_seqs < _STATIC_WORK_BM_SEQS\n    out_nt = plan.out_nt or -(-max_seq_len // _PAGE8) >= _BM_OUT_NT_SPAN * _CAND_BLOCKS\n    plan = dataclasses.replace(plan, static_work=static_work, out_nt=out_nt)\n    return plan, block_max_stride(max_seq_len)\n\n\ndef run(\n    *,\n    q_fp4,\n    q_scale,\n    weights,\n    k_payload,\n    k_scale,\n    page_table,\n    seq_lens,\n    rows_per_seq,\n    page_indices,\n    raw_indices,\n    candidate_ids,\n    candidate_lens,\n):\n    \"\"\"Write the verify rows' top-k positions and slots, and the candidate blocks they publish.\"\"\"\n    n_rows, heads = q_fp4.shape[0], q_fp4.shape[1]\n    table_columns = page_table.shape[1]\n    topk = page_indices.shape[1]\n    device = q_fp4.device\n    plan, bm_stride = _plan_for(n_rows, rows_per_seq, heads, table_columns, device.index)\n    max_seq_len = table_columns * _POOL_PAGE\n    n_blocks = -(-max_seq_len // _PAGE8)\n\n    row_lens = torch.empty(n_rows, dtype=torch.int32, device=device)\n    _row_lens_kernel[(triton.cdiv(n_rows, 1024),)](\n        seq_lens, row_lens, n_rows, ROWS_PER_SEQ=rows_per_seq, BLOCK=1024\n    )\n\n    logits = torch.empty((n_rows, max_seq_len), dtype=torch.float32, device=device)\n    # the block maxima, then the selection's block_lens, compact_lens and compact page table\n    bm_buf = torch.empty(n_rows * (bm_stride + 3), dtype=torch.int32, device=device)\n    block_max = bm_buf[: n_rows * bm_stride].view(torch.float32).view(n_rows, bm_stride)\n    lens = bm_buf[n_rows * bm_stride :].view(3, n_rows)\n    flydsl_pa_mqa_logits_fp4_rowgroup(\n        plan,\n        q_fp4.view(n_rows, heads, q_fp4.shape[2]),\n        q_scale.view(n_rows, -1),\n        k_payload.view(-1, _PAGE8_PAYLOAD),\n        k_scale.view(-1, _PAGE8_SCALES),\n        page_table[::rows_per_seq],\n        weights,\n        None,\n        row_lens,\n        weight_scale=1.0,\n        out=logits,\n        uniform_rows=rows_per_seq,\n        block_max_out=block_max,\n        cand_lens=row_lens,\n    )\n    # lens[2] is the compact row's zero page table SGLang's top-k reads: not needed here\n    block_lens, compact_lens = lens[0], lens[1]\n\n    # level one: the best blocks by maximum, the newest one +inf\n    _top_k(block_max[:, :n_blocks], block_lens, candidate_ids)\n\n    compact_width = candidate_ids.shape[1] * _PAGE8\n    compact = torch.empty((n_rows, compact_width), dtype=torch.float32, device=device)\n    _gather_candidate_blocks_kernel[(n_rows, candidate_ids.shape[1] // _GATHER_BLOCKS_PER_PROGRAM)](\n        logits,\n        row_lens,\n        candidate_ids,\n        compact,\n        logits.stride(0),\n        max_seq_len,\n        candidate_ids.stride(0),\n        compact.stride(0),\n        BLOCK_SIZE=_PAGE8,\n        BLOCKS_PER_PROGRAM=_GATHER_BLOCKS_PER_PROGRAM,\n    )\n    compact_pos = torch.empty((n_rows, topk), dtype=torch.int32, device=device)\n    _top_k(compact, compact_lens, compact_pos)\n    _map_compact_selection_kernel[(n_rows,)](\n        compact_pos,\n        candidate_ids,\n        row_lens,\n        page_table,\n        page_indices,\n        raw_indices,\n        candidate_ids.stride(0),\n        page_table.stride(0),\n        page_indices.stride(0),\n        table_columns,\n        BLOCK_SIZE=_PAGE8,\n        PAGE_SIZE=_POOL_PAGE,\n        TOPK=topk,\n        BLOCK=triton.next_power_of_2(topk),\n        ROWS_PER_SEQ=rows_per_seq,\n    )\n    candidate_lens.copy_(compact_lens)\n"
+        "content": "\"\"\"DeepSeek-V4.1's plain indexer layer at a DSpark verify step on gfx950, as four launches.\n\n1. Each row's key bound from its sequence's newest row (one Triton launch).\n2. The FP4 row-group logits kernel (FlyDSL, ``rowgroup.py``): a wave scores a sequence's verify rows off\n   every key it loads from the page-8 pool, over the whole context.\n3. Each row's top-k positions (aiter's decode top-k) straight into raw_indices.\n4. Those positions mapped to pool slots through the page table row of the sequence's first row (Triton).\n\"\"\"\n\nimport dataclasses\nimport functools\n\nimport torch\nimport triton\nfrom aiter.ops.topk import top_k_per_row_decode\n\nfrom .candidates import _position_slots_kernel, _row_lens_kernel\nfrom .rowgroup import flydsl_pa_mqa_logits_fp4_rowgroup, make_fp4_mqa_plan\n\n_POOL_PAGE = 64  # slots of a page-table entry\n_PAGE8 = 8  # slots of the kernel's pages\n_PAGE8_PAYLOAD = _PAGE8 * 128 // 2\n_PAGE8_SCALES = _PAGE8 * 128 // 32\n\n\n@functools.cache\ndef _plan_for(n_rows, rows_per_seq, heads, table_columns, device_index):\n    \"\"\"The row-group launch of n_rows verify rows, rows_per_seq a sequence, over a table of\n    table_columns 64-slot pages.\"\"\"\n    with torch.cuda.device(device_index):\n        plan = make_fp4_mqa_plan(\n            num_seqs=n_rows // rows_per_seq,\n            max_qlen=rows_per_seq,\n            num_rows=n_rows,\n            heads=heads,\n            page_size=_PAGE8,\n            max_seq_len=table_columns * _POOL_PAGE,\n            pages_per_block=_POOL_PAGE // _PAGE8,\n        )\n    # a sequence in one M tile: the static split, with nothing waiting on the lengths\n    if -(-rows_per_seq // (plan.tile_m // heads)) == 1:\n        plan = dataclasses.replace(plan, static_work=True)\n    return plan\n\n\ndef run(\n    *,\n    q_fp4,\n    q_scale,\n    weights,\n    k_payload,\n    k_scale,\n    page_table,\n    seq_lens,\n    rows_per_seq,\n    page_indices,\n    raw_indices,\n):\n    \"\"\"Write the verify rows' top-k positions and slots.\"\"\"\n    n_rows, heads = q_fp4.shape[0], q_fp4.shape[1]\n    table_columns = page_table.shape[1]\n    topk = page_indices.shape[1]\n    device = q_fp4.device\n    plan = _plan_for(n_rows, rows_per_seq, heads, table_columns, device.index)\n    max_seq_len = table_columns * _POOL_PAGE\n\n    row_lens = torch.empty(n_rows, dtype=torch.int32, device=device)\n    _row_lens_kernel[(triton.cdiv(n_rows, 1024),)](\n        seq_lens, row_lens, n_rows, ROWS_PER_SEQ=rows_per_seq, BLOCK=1024\n    )\n    logits = torch.empty((n_rows, max_seq_len), dtype=torch.float32, device=device)\n    flydsl_pa_mqa_logits_fp4_rowgroup(\n        plan,\n        q_fp4.view(n_rows, heads, q_fp4.shape[2]),\n        q_scale.view(n_rows, -1),\n        k_payload.view(-1, _PAGE8_PAYLOAD),\n        k_scale.view(-1, _PAGE8_SCALES),\n        page_table[::rows_per_seq],\n        weights,\n        None,\n        row_lens,\n        weight_scale=1.0,\n        out=logits,\n        uniform_rows=rows_per_seq,\n    )\n    top_k_per_row_decode(logits, 1, row_lens, raw_indices, n_rows, logits.stride(0), logits.stride(1), k=topk)\n    _position_slots_kernel[(n_rows,)](\n        raw_indices,\n        page_table,\n        page_indices,\n        raw_indices.stride(0),\n        page_table.stride(0),\n        page_indices.stride(0),\n        table_columns,\n        PAGE_SIZE=_POOL_PAGE,\n        TOPK=topk,\n        BLOCK=triton.next_power_of_2(topk),\n        ROWS_PER_SEQ=rows_per_seq,\n    )\n"
       },
       {
         "path": "launch.py",
