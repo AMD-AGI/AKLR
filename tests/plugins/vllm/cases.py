@@ -165,6 +165,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3.1's DSpark Markov chain shrunk, a one-rank group (the CPU tests of the op split it over ranks): 3
+    # requests of 3 draft steps over a 1024-token vocabulary of rank 64, 8 request slots and cache rows
+    PointSpec(
+        contract_id="kimi_k3_markov_gumbel_tp@1.0",
+        axes={
+            "n_rows": 3,
+            "n_steps": 3,
+            "vocab": 1024,
+            "rank_dim": 64,
+            "n_tokens": 16,
+            "n_slots": 8,
+            "n_cache_rows": 8,
+        },
+        dtypes={
+            "base": "bfloat16",
+            "w1": "bfloat16",
+            "w2": "bfloat16",
+            "input_ids": "int32",
+            "anchor_idx": "int64",
+            "idx_mapping": "int64",
+            "sample_pos": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "row_mapping": "int32",
+            "cache": "bfloat16",
+            "tokens": "int64",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA prefill shrunk to two heads: two sequences in vLLM's paged state cache
     PointSpec(
         contract_id="kimi_k3_kda_prefill@1.0",
