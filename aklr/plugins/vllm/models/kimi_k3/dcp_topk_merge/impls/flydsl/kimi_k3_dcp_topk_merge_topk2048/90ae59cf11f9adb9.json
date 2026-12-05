@@ -1,0 +1,612 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_dcp_topk_merge_topk2048",
+  "contract_id": "kimi_k3_dcp_topk_merge@1.0",
+  "description": "Every rank r of the DCP group calls the op once, with its own scores and local_idx (its local top-k candidates of each row) and its block_table. A score's key orders as the float does, NaN below -inf; a row's candidates are the ranks' planes side by side in rank order, its threshold the topk-th largest key of them. Rank r takes its live candidates (local_idx >= 0) whose key is above the threshold, and those equal to it while the room left (topk less the keys above it, less every lower rank's candidates equal to it, live or not) lasts, in position order; each as the KV row block_table[row, j // page_size] * block_stride + j % page_size of its local index j. slots holds them packed row after row, in position order, from its first element, and indptr[i] is the number of them in rows before i (vLLM's merge_dcp_scores). slots past indptr[n_rows] are unspecified.",
+  "op_type": "dcp_topk_merge",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Decode rows of the step, the same on every rank."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Candidates a rank holds per row, and the row's global top-k."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of a row's block table."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Entries of the row pointer: rows plus one."
+    }
+  },
+  "attrs": {
+    "dcp_size": 8,
+    "page_size": 1152
+  },
+  "inputs": {
+    "scores": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 3.32,
+        "log2_hi": 3.81
+      },
+      "description": "This rank's local top-k candidates' index scores of each row; a missing candidate scores -inf (in vLLM)."
+    },
+    "local_idx": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_pages * page_size - 1",
+        "distinct": false
+      },
+      "description": "Each candidate's token in this rank's share of the row's KV, -1 for none."
+    },
+    "block_table": {
+      "shape": [
+        "n_rows",
+        "n_pages"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 4095,
+        "distinct": false
+      },
+      "description": "Each row's physical KV page of each of its pages (vLLM's block table of the row's request)."
+    },
+    "block_stride": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "KV rows from one physical page to the next (vLLM's block_stride_rows)."
+    }
+  },
+  "outputs": {
+    "slots": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "This rank's KV rows of the rows' global top-k, packed over the rows from the start."
+    },
+    "indptr": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "description": "Row pointer of slots: indptr[0] = 0, indptr[i + 1] - indptr[i] the slots of row i."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_pages": 128,
+        "n_offsets": 6
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_pages": 128,
+        "n_offsets": 11
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_pages": 128,
+        "n_offsets": 16
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_pages": 128,
+        "n_offsets": 21
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_pages": 128,
+        "n_offsets": 26
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_pages": 128,
+        "n_offsets": 31
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35,
+        "n_pages": 128,
+        "n_offsets": 36
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_pages": 128,
+        "n_offsets": 41
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 45,
+        "n_pages": 128,
+        "n_offsets": 46
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 50,
+        "n_pages": 128,
+        "n_offsets": 51
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 55,
+        "n_pages": 128,
+        "n_offsets": 56
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_pages": 128,
+        "n_offsets": 61
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 65,
+        "n_pages": 128,
+        "n_offsets": 66
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70,
+        "n_pages": 128,
+        "n_offsets": 71
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 75,
+        "n_pages": 128,
+        "n_offsets": 76
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_pages": 128,
+        "n_offsets": 81
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 85,
+        "n_pages": 128,
+        "n_offsets": 86
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 90,
+        "n_pages": 128,
+        "n_offsets": 91
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 95,
+        "n_pages": 128,
+        "n_offsets": 96
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 100,
+        "n_pages": 128,
+        "n_offsets": 101
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 105,
+        "n_pages": 128,
+        "n_offsets": 106
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 110,
+        "n_pages": 128,
+        "n_offsets": 111
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 115,
+        "n_pages": 128,
+        "n_offsets": 116
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_pages": 128,
+        "n_offsets": 121
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 125,
+        "n_pages": 128,
+        "n_offsets": 126
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 130,
+        "n_pages": 128,
+        "n_offsets": 131
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 135,
+        "n_pages": 128,
+        "n_offsets": 136
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 140,
+        "n_pages": 128,
+        "n_offsets": 141
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 145,
+        "n_pages": 128,
+        "n_offsets": 146
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 150,
+        "n_pages": 128,
+        "n_offsets": 151
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 155,
+        "n_pages": 128,
+        "n_offsets": 156
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160,
+        "n_pages": 128,
+        "n_offsets": 161
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 165,
+        "n_pages": 128,
+        "n_offsets": 166
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 170,
+        "n_pages": 128,
+        "n_offsets": 171
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 175,
+        "n_pages": 128,
+        "n_offsets": 176
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 180,
+        "n_pages": 128,
+        "n_offsets": 181
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 185,
+        "n_pages": 128,
+        "n_offsets": 186
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 190,
+        "n_pages": 128,
+        "n_offsets": 191
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 195,
+        "n_pages": 128,
+        "n_offsets": 196
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 200,
+        "n_pages": 128,
+        "n_offsets": 201
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 205,
+        "n_pages": 128,
+        "n_offsets": 206
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 210,
+        "n_pages": 128,
+        "n_offsets": 211
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 215,
+        "n_pages": 128,
+        "n_offsets": 216
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 220,
+        "n_pages": 128,
+        "n_offsets": 221
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 225,
+        "n_pages": 128,
+        "n_offsets": 226
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 230,
+        "n_pages": 128,
+        "n_offsets": 231
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 235,
+        "n_pages": 128,
+        "n_offsets": 236
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_pages": 128,
+        "n_offsets": 241
+      },
+      "scalars": {
+        "block_stride": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# SPDX-FileCopyrightText: Copyright contributors to the amd-kernels project\n#\n# Adapted from amd-kernels (vLLM's Kimi-K3.1 image, amd-kernels 0.0.0+kk31.b22dee3)\n# Source: amd_kernels/collectives/dcp8_topk_gather_merge_top2048/kernel.py (its order-preserving score key, the\n# wave's DPP scan, the owned-slot compaction and the row chain of counts; Apache-2.0, itself following AITER's FlyDSL\n# DCP top-k merge, MIT)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3/dcp_topk_merge: a bound of each rank's top 512 keys by histogram\n# passes over the plane's own key range (no 10-bit cut), one push of the keys above it with a header, the receivers'\n# exact select of the topk-th of the union (a pass over the union's key range, the threshold's bin ranked by one\n# wave) with an exactness check, a full-plane fallback, mailboxes tagged by the launch's sequence (nothing zeroed),\n# 256-thread workgroups\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"Kimi-K3.1's DCP top-2048 merge under DCP 8 in one FlyDSL launch for gfx950: a workgroup of 256 threads a row, each\nrank's workgroup of a row exchanging with the other ranks' over every rank's peer buffer (``runtime``).\n\nA row of a rank holds 2048 candidates (8 a thread, in position order), each score as a 32-bit key that orders as the\nfloat does when compared unsigned (NaN 0, -inf 0x007FFFFF, the real scores above). Per row:\n\n    select   a bound lo of the rank's top real keys. The plane's smallest and largest real key come with the first\n             scan; a pass histograms each real key's distance from the smallest in 2048 bins, the 11 bits from the\n             range's highest set bit down, and finds the bin holding the 512th largest. With at least COARSE (384)\n             real keys above that bin lo is the bin's top (the served planes' case: a narrow range fills the bins\n             evenly, one pass); else a pass over the bin's keys, 11 bits lower, and a third if need be, where lo is\n             the 512th key itself; with 512 real keys or fewer the plane is complete and every real key goes\n    push     the real keys above lo (and, where lo is the 512th, as many of its ties as complete 512) to the 7 peers'\n             mailboxes, in any order (a fetch-and-add places them), with a header (keys pushed, real keys, -inf\n             keys, lo) and a lower bound and the largest of the pushed keys; the mailbox's tag word last\n    decide   from the 8 headers, the same on every rank: with fewer than 2048 real keys the threshold is -inf (the\n             room is 2048 less the real keys; the lower ranks' -inf keys come first); else the 2048th largest key T of\n             the union of the pushed keys: one pass over the union's range (the headers' bounds), and the bin holding\n             T, of at most RANKED (64) keys, ranked by one wave (a bin of more: a pass over it, 11 bits lower, and a\n             third if need be). T is the row's threshold exactly when every plane that pushed only part of its real\n             keys has its lo below T: every key at or above T is then in the union\n    fallback otherwise (a skewed row, fewer than 2048 keys at or above -inf): every rank pushes its whole plane and\n             every rank selects the 2048th of the 16384 keys, exactly (three passes of 11, 11 and 10 bits)\n    emit     this rank's live candidates above the threshold and its ties up to the room left after the lower ranks'\n             ties, compacted in position order, as KV rows; the row's count published with the launch's tag, each\n             row waiting on the lower rows' counts for its place in the CSR slots\n\nEvery rank decides from the same headers and keys, so all take the same path. A build is a rank's: its peers and\nits mailboxes' places are constants; the peers' bases are launch arguments, which the rare paths (the fallback, a\nfailed wait) read from the group's device table instead, so that their registers are free after the push.\n\nA hand-off is payload stores (system scope, to the peers' uncached buffers), s_waitcnt vmcnt(0) and a barrier, then\nthe header's tag word: the launch's sequence number plus one, from the state's control word, which the last\nworkgroup of the launch to end advances, so nothing is zeroed between calls. Mailboxes alternate between two slots\nby the launch's parity: a peer writes a slot again only two launches on, after this rank's push of the launch\nbetween, which follows every read of the first.\nA wait gives up after the group's timeout (``MergeGroup.wait_seconds``, ``runtime.WAIT_SECONDS`` unless the caller\nset it), records itself and sets the rank's sticky FAILED word; a wait ends at once once the group's FAILED word\n(``runtime.GROUP_FAILED``) is set in its rank's buffer; either sets that word in every rank's buffer.\n\"\"\"\n\nimport functools\nimport hashlib\nfrom pathlib import Path\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith, llvm, rocdl, vector\nfrom flydsl.expr import Array, Int32, const_expr, gpu, range_constexpr\nfrom flydsl.expr import math as fly_math\nfrom flydsl.expr import rocdl as fly_rocdl\nfrom flydsl.expr.typing import T\n\nfrom . import runtime\n\nWORLD = 8\nK = 2048  # a plane's candidates, and the row's top-k\nNT = 256  # threads a workgroup\nEPT = K // NT  # keys a thread\nNWAVES = NT // 64\nSEND = 512  # keys a rank pushes at most\n# a pass's bins stop the rank's select once this many real keys lie above the bin that holds its 512th: those keys\n# go (well past the ~256 of a plane's a row's top-2048 takes on average, so the union's threshold lies above them)\nCOARSE = 384\nNINF_KEY = 0x007FFFFF  # the key of -inf\nWINDOW = 11  # the bits of a key's distance from a pass's base that a pass bins\nBINS = 1 << WINDOW\nPER = BINS // NT  # the bins a thread reads back\nHIST = BINS + 64  # a histogram's bins, and a lane's spare bin for keys outside the pass\nRANKED = 64  # the keys of the threshold's bin one wave ranks at most\nUNION = WORLD * SEND\nMAX_ROWS = runtime.MAX_ROWS\n# a row's mailbox from one rank: the tag word, at byte 8 the pushed keys' lower bound and their largest, header words\n# 4..7 (keys pushed, real keys, -inf keys, the bound lo), then the keys from byte 32\nFAST_BYTES = 2176\nFULL_BYTES = 8320  # the fallback's: the tag word, then the plane's 2048 keys from byte 32\nENDS = 8\nPAYLOAD = 32\nFULL_BASE = 2 * MAX_ROWS * WORLD * FAST_BYTES\nPEER_END = FULL_BASE + 2 * MAX_ROWS * WORLD * FULL_BYTES\n# the state's words: control (the sequence number, the ticket), then each row's (count, tag) and (path, tag)\nCTL_SEQ, CTL_TICKET, COUNTS, PATHS = 0, 1, 16, 16 + 2 * MAX_ROWS\n# the path a row took (its path word): the -inf threshold from the headers, the union's select, the fallback\nPATH_HEADERS, PATH_UNION, PATH_FULL = 1, 2, 3\n# a rank's header in LDS: keys pushed, real keys, -inf keys, lo, the pushed keys' lower bound, their largest\nHDR = 8\n# the workgroup's LDS words: each select's four (its last pass's bin, k left, the bin's count, the window's shift);\n# the three fetch-and-add counters (the pushed keys', the pushed ties', the ranked bin's); the ranked threshold and\n# the keys equal to it the top-k needs; the fallback's threshold, keys equal to it needed, and lower ranks' keys\n# equal to it\nST_OWN, ST_UNION, ST_FULL, ST_PUSH, ST_TIES, ST_LIST = 0, 4, 8, 12, 13, 14\nST_T, ST_REM, ST_FT, ST_FREM, ST_FPRIOR = 15, 16, 17, 18, 19\nSTATE = 32\nassert max(ST_OWN, ST_UNION, ST_FULL) + 4 <= ST_PUSH < ST_TIES < ST_LIST < ST_T\n# a scan's four slots, each call site's own (a chain's three passes take twelve)\nSC_COUNT, SC_TOP, SC_BOT, SC_OWN, SC_UNION = 0, 4, 8, 12, 24\nSC_TIE, SC_FULL, SC_FTIE, SC_EMIT, SC_BASE = 36, 40, 52, 56, 60\n# gfx950 cache policy bits: SC1 device scope, SC0 | SC1 system scope (the peers); bit 31 a volatile access (a poll the\n# compiler keeps in its loop)\nCM_DEV, CM_SYS, VOLATILE = 16, 17, 1 << 31\nTICKS_PER_S = 100_000_000  # s_memrealtime runs at 100 MHz\n# a wait reads the group's FAILED word only once it has waited this long (no hot spot of every poll on one word)\nFAIL_CHECK_TICKS = 2_000\nREGIONS = (\"fast\", \"full\", \"count\")\n_RSRC_FLAGS = (7 << 12) | (4 << 15)  # a raw 32-bit-word buffer on CDNA\nDPP = (0x111, 0x112, 0x114, 0x118)  # row_shr 1, 2, 4, 8\nassert PEER_END <= runtime.GROUP_FAILED and PATHS + 2 * MAX_ROWS <= runtime.STATE_WORDS\nassert ST_FPRIOR < STATE and SC_BASE + NWAVES <= 64\n# the kernel's sources, in every build's key\n_SOURCES = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]\n\n\ndef _i32():\n    return ir.IntegerType.get_signless(32)\n\n\ndef _i64():\n    return ir.IntegerType.get_signless(64)\n\n\ndef _v(x):\n    return x if isinstance(x, ir.Value) else fx.as_ir_value(x)\n\n\ndef _const(value, ty):\n    return arith.ConstantOp(ty, value).result\n\n\ndef _rsrc(base, nbytes=0xFFFFFFFF):\n    \"\"\"A buffer resource at the 64-bit address ``base`` (wave-uniform) of ``nbytes`` bytes: a load past them reads 0,\n    a store past them is dropped.\"\"\"\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), _v(fx.Int64(base))).result\n    stride = _const(0, ir.IntegerType.get_signless(16))\n    records = (\n        arith.ExtUIOp(_i64(), _v(fx.Int32(nbytes))).result\n        if not isinstance(nbytes, int)\n        else _const(nbytes, _i64())\n    )\n    return rocdl.make_buffer_rsrc(\n        ir.Type.parse(\"!llvm.ptr<8>\"), ptr, stride, records, _const(_RSRC_FLAGS, _i32())\n    )\n\n\ndef _load(rsrc, offset, words=1, aux=0):\n    \"\"\"``words`` 32-bit words at byte ``offset``: an Int32, else a list of them.\"\"\"\n    ty = _i32() if words == 1 else ir.VectorType.get([words], _i32())\n    bits = aux - (1 << 32) if aux >= 1 << 31 else aux\n    val = rocdl.raw_ptr_buffer_load(\n        ty, rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=ir.IntegerAttr.get(_i32(), bits)\n    )\n    if words == 1:\n        return fx.Int32(val)\n    return [fx.Int32(vector.extract(val, [], [i])) for i in range(words)]\n\n\ndef _store(rsrc, offset, values, aux=0):\n    \"\"\"``values`` (an Int32 or a list of 2 or 4) at byte ``offset``.\"\"\"\n    if isinstance(values, list):\n        val = vector.from_elements(\n            ir.VectorType.get([len(values)], _i32()), [_v(fx.Int32(w)) for w in values]\n        )\n    else:\n        val = _v(fx.Int32(values))\n    rocdl.raw_ptr_buffer_store(val, rsrc, _v(fx.Int32(offset)), _const(0, _i32()),\n                               aux=ir.IntegerAttr.get(_i32(), aux))  # fmt: skip\n\n\ndef _now():\n    return fx.Int64(llvm.call_intrinsic(_i64(), \"llvm.amdgcn.s.memrealtime\", [], [], []))\n\n\ndef _uniform(x):\n    return fx.Int32(fly_rocdl.readfirstlane(_i32(), _v(fx.Int32(x))))\n\n\ndef _key(bits):\n    \"\"\"The score's key, ordered as the float when compared unsigned: NaN 0, -inf NINF_KEY.\"\"\"\n    ords = bits ^ ((bits >> fx.Int32(31)) & fx.Int32(0x7FFFFFFF))\n    nan = fx.Uint32(bits & fx.Int32(0x7FFFFFFF)) > 0x7F800000\n    return nan.select(fx.Int32(0), ords ^ fx.Int32(-(1 << 31)))\n\n\ndef _ugt(a, b):\n    return fx.Uint32(a) > fx.Uint32(b)\n\n\ndef _umax(a, b):\n    \"\"\"The larger of two keys.\"\"\"\n    return _ugt(a, b).select(a, b)\n\n\ndef _umin(a, b):\n    \"\"\"The smaller of two keys.\"\"\"\n    return _ugt(a, b).select(b, a)\n\n\ndef _one(flag):\n    return flag.select(fx.Int32(1), fx.Int32(0))\n\n\ndef _shr(x, n):\n    \"\"\"x's 32 bits moved right by n < 32, zeros moved in.\"\"\"\n    return fx.Int32(arith.ShRUIOp(_v(fx.Int32(x)), _v(fx.Int32(n))).result)\n\n\ndef _window(span):\n    \"\"\"The shift of the first window of a range of keys ``span`` apart: its WINDOW bits are those from span's highest\n    set bit down (the lowest WINDOW where span has fewer), so every distance 0..span has a bin of the BINS.\"\"\"\n    spare = fx.Int32(32 - WINDOW) - fx.Int32(fly_math.ctlz(_v(fx.Int32(span))))\n    return (spare > fx.Int32(0)).select(spare, fx.Int32(0))\n\n\ndef _below(sh):\n    \"\"\"The shift of the window under one at ``sh``: WINDOW bits lower, or the bits left.\"\"\"\n    return (sh > fx.Int32(WINDOW)).select(sh - fx.Int32(WINDOW), fx.Int32(0))\n\n\ndef _bin(key, hit, base, sh, within):\n    \"\"\"(whether a pass counts ``key``, its bin): the pass bins the bits from ``sh`` up of the key's distance from\n    ``base``; ``within`` None: every hit, all WINDOW bits (the first pass, whose window covers the range); else\n    (tv, shp), the bin of the pass above: the hits whose distance has tv's bits from shp up, the bits below shp.\"\"\"\n    v = key - base\n    if within is None:\n        return hit, _shr(v, sh) & fx.Int32(BINS - 1)\n    tv, shp = within\n    inside = hit & (_shr(v ^ tv, shp) == fx.Int32(0))\n    return inside, _shr(v, sh) & ((fx.Int32(1) << (shp - sh)) - fx.Int32(1))\n\n\ndef _few_above(k, count):\n    \"\"\"The rank's bound needs another pass: fewer than COARSE of its keys lie above the bin of its 512th.\"\"\"\n    return fx.Int32(SEND) - k < fx.Int32(COARSE)\n\n\ndef _crowded(k, count):\n    \"\"\"The union's threshold needs another pass: its bin holds more keys than one wave ranks.\"\"\"\n    return count > fx.Int32(RANKED)\n\n\ndef _to_the_key(k, count):\n    \"\"\"The fallback's passes go on to the key itself.\"\"\"\n    return k > fx.Int32(0)\n\n\ndef _barrier():\n    fly_rocdl.s_waitcnt(lgkmcnt=0)\n    gpu.barrier()\n\n\ndef _fast_off(slot, row, src):\n    return ((slot * MAX_ROWS + row) * WORLD + src) * FAST_BYTES\n\n\ndef _full_off(slot, row, src):\n    return FULL_BASE + ((slot * MAX_ROWS + row) * WORLD + src) * FULL_BYTES\n\n\ndef _make_storage():\n    @fx.struct\n    class Storage:\n        union: Array[Int32, UNION + 64, 16]\n        hist0: Array[Int32, HIST, 16]\n        hist1: Array[Int32, HIST, 16]\n        hdr: Array[Int32, WORLD * HDR, 16]\n        scan: Array[Int32, 64, 16]\n        state: Array[Int32, STATE, 16]\n        ranked: Array[Int32, 2 * RANKED, 16]\n\n    return Storage\n\n\n@functools.cache\ndef _make(page_size: int, wait_seconds: float, rank: int):\n    \"\"\"The launch of one build: the page size (a constant divisor: a multiply-high and shift), the wait timeout and\n    this rank (its peers' order and its mailboxes' places, fixed in the build) are all a build holds.\"\"\"\n    wait_ticks = int(wait_seconds * TICKS_PER_S)\n    keyed = (page_size, wait_ticks, rank, _SOURCES)\n    peers = [(rank + j) % WORLD for j in range(1, WORLD)]\n    mine = rank * SEND\n\n    @flyc.kernel(name=\"kimi_k3_dcp_topk_merge_top2048\", known_block_size=[NT, 1, 1])\n    def kernel(scores: fx.Int64, local_idx: fx.Int64, block_table: fx.Int64, slots: fx.Int64, indptr: fx.Int64,\n               state: fx.Int64, health: fx.Int64, peer_table: fx.Int64,\n               p0: fx.Int64, p1: fx.Int64, p2: fx.Int64, p3: fx.Int64, p4: fx.Int64, p5: fx.Int64, p6: fx.Int64,\n               p7: fx.Int64,\n               rows: fx.Int32, active: fx.Int32, scores_stride: fx.Int32, idx_stride: fx.Int32, bt_stride: fx.Int32,\n               block_stride: fx.Int32):  # fmt: skip\n        tid = fx.Int32(fx.thread_idx.x)\n        row = _uniform(fx.block_idx.x)\n        lane = tid % 64\n        warp = _uniform(tid // 64)\n        pools = [p0, p1, p2, p3, p4, p5, p6, p7]\n        storage = fx.SharedAllocator().allocate(_make_storage())\n        s_union = storage.union.peek().view(fx.make_layout(UNION + 64, 1))\n        s_h = [\n            storage.hist0.peek().view(fx.make_layout(HIST, 1)),\n            storage.hist1.peek().view(fx.make_layout(HIST, 1)),\n        ]\n        s_hdr = storage.hdr.peek().view(fx.make_layout(WORLD * HDR, 1))\n        s_scan = storage.scan.peek().view(fx.make_layout(64, 1))\n        s_state = storage.state.peek().view(fx.make_layout(STATE, 1))\n        s_ranked = storage.ranked.peek().view(fx.make_layout(2 * RANKED, 1))\n\n        st = _rsrc(state)\n        own = _rsrc(pools[rank])\n\n        def inclusive(val):\n            \"\"\"The wave's inclusive prefix sum of val, in lane order (a lane without a source in its row of 16 takes\n            0 from a row step).\"\"\"\n            raw = _v(val)\n            zero = _v(fx.Int32(0))\n            for op in DPP:\n                val = val + fx.Int32(fly_rocdl.update_dpp(_i32(), zero, raw, op, 0xF, 0xF, True))\n                raw = _v(val)\n            r16 = fly_rocdl.ds_bpermute(_i32(), _v(((lane & fx.Int32(0x30)) - 1) * fx.Int32(4)), _v(val))\n            val = (lane >= fx.Int32(16)).select(val + fx.Int32(r16), val)\n            r32 = fly_rocdl.ds_bpermute(\n                _i32(), _v(((lane & fx.Int32(0x30)) - fx.Int32(17)) * fx.Int32(4)), _v(val)\n            )\n            return (lane >= fx.Int32(32)).select(val + fx.Int32(r32), val)\n\n        def inclusive_umax(val):\n            \"\"\"The wave's inclusive prefix maximum of the keys val, in lane order (``inclusive``'s steps: a lane\n            without a source takes 0, below every key): lane 63 holds the wave's largest.\"\"\"\n            raw = _v(val)\n            zero = _v(fx.Int32(0))\n            for op in DPP:\n                val = _umax(val, fx.Int32(fly_rocdl.update_dpp(_i32(), zero, raw, op, 0xF, 0xF, True)))\n                raw = _v(val)\n            r16 = fly_rocdl.ds_bpermute(_i32(), _v(((lane & fx.Int32(0x30)) - 1) * fx.Int32(4)), _v(val))\n            val = (lane >= fx.Int32(16)).select(_umax(val, fx.Int32(r16)), val)\n            r32 = fly_rocdl.ds_bpermute(\n                _i32(), _v(((lane & fx.Int32(0x30)) - fx.Int32(17)) * fx.Int32(4)), _v(val)\n            )\n            return (lane >= fx.Int32(32)).select(_umax(val, fx.Int32(r32)), val)\n\n        def block_scan(val, base, scan):\n            \"\"\"(the sum of val over the lower threads, its sum over every thread); ``base`` a scan slot of this call\n            site's own.\"\"\"\n            inc = inclusive(val)\n            if lane == fx.Int32(63):\n                scan[base + warp] = inc\n            _barrier()\n            res = inc - val\n            tot = fx.Int32(0)\n            for w_ in range_constexpr(NWAVES):\n                t_ = scan[base + w_]\n                res = res + (warp > w_).select(t_, fx.Int32(0))\n                tot = tot + t_\n            return res, tot\n\n        def block_scan2(val, also, base, base2, scan):\n            \"\"\"``block_scan`` of val, and also's sum over every thread, in the one exchange: (the sum of val over the\n            lower threads, its sum over every thread, also's).\"\"\"\n            inc = inclusive(val)\n            inc2 = inclusive(also)\n            if lane == fx.Int32(63):\n                scan[base + warp] = inc\n                scan[base2 + warp] = inc2\n            _barrier()\n            res = inc - val\n            tot = fx.Int32(0)\n            tot2 = fx.Int32(0)\n            for w_ in range_constexpr(NWAVES):\n                t_ = scan[base + w_]\n                res = res + (warp > w_).select(t_, fx.Int32(0))\n                tot = tot + t_\n                tot2 = tot2 + scan[base2 + w_]\n            return res, tot, tot2\n\n        def places(count, word, stv):\n            \"\"\"Where this thread's ``count`` items go among every thread's, the waves in any order: the sum of the\n            counts of the wave's lower lanes, past the workgroup's count so far in the state word ``word``, which the\n            wave's last lane fetches and adds the wave's sum to (one lane's atomic: an add of every lane's count to\n            the one word would be scanned lane by lane).\"\"\"\n            inc = inclusive(count)\n            start = fx.Int32(0)\n            if lane == fx.Int32(63):\n                start = fx.atomic_add(fx.get_iter(stv) + fx.Int32(word), inc, syncscope=\"workgroup\")\n            return fx.Int32(fly_rocdl.ds_bpermute(_i32(), _v(fx.Int32(63 * 4)), _v(start))) + inc - count\n\n        def bin_pass(keys, base, sh, within, k, sb, sc, hist, stv, scan):\n            \"\"\"One pass of a select over every thread's ``keys`` ((key, hit) pairs): the keys ``_bin`` counts\n            histogrammed, and the bin of the k-th largest of them left in the four state words of ``stv`` from sb\n            (behind the pass's last barrier): the distance from base of the bin's lowest key, k less the keys of the\n            bins above it, the bin's count, and sh. Leaves its histogram zero; ``sc`` a scan slot of the call site's\n            own.\"\"\"\n            for key, hit in keys:\n                inside, digit = _bin(key, hit, base, sh, within)\n                fx.atomic_add(fx.get_iter(hist) + inside.select(digit, fx.Int32(BINS) + lane), fx.Int32(1),\n                              syncscope=\"workgroup\")  # fmt: skip\n            _barrier()\n            bins = [BINS - 1 - (tid * PER + i) for i in range(PER)]\n            vals = [hist[b] for b in bins]\n            tsum = vals[0]\n            for i in range_constexpr(1, PER):\n                tsum = tsum + vals[i]\n            above, _ = block_scan(tsum, sc, scan)\n            upper = fx.Int32(0) if within is None else within[0]\n            if (above < k) & (above + tsum >= k):\n                run = above\n                for i in range_constexpr(PER):\n                    if (run < k) & (run + vals[i] >= k):\n                        stv[sb + 0] = upper | (bins[i] << sh)\n                        stv[sb + 1] = k - run\n                        stv[sb + 2] = vals[i]\n                        stv[sb + 3] = sh\n                    run = run + vals[i]\n            for i in range_constexpr(PER):\n                hist[bins[i]] = 0\n            _barrier()\n\n        def find_kth(on, keys, base, sh1, k0, sb, sc, more, hists, stv, scan):\n            \"\"\"The k0-th largest of the hits of every thread's ``keys``, where ``on`` (the same on every thread),\n            by at most three passes, each over the bin the one before found, WINDOW bits lower: ``sh1`` the first\n            window's shift (``_window`` of the keys' range from ``base``); a pass is the last when its window ends\n            at bit 0 or ``more(k left, the bin's count)`` is false. Returns the last pass's state, read by every\n            thread alike: (the distance from base of the last bin's lowest key, k less the keys above that bin, its\n            count, the last window's shift). ``sb`` four words of ``stv`` and ``sc`` twelve slots of ``scan`` of the\n            call site's own. Leaves both histograms zero.\"\"\"\n            if on:\n                bin_pass(keys, base, sh1, None, k0, sb, sc, hists[0], stv, scan)\n            tv1, k1, c1 = stv[sb + 0], stv[sb + 1], stv[sb + 2]\n            if on & (sh1 != fx.Int32(0)) & more(k1, c1):\n                sh2 = _below(sh1)\n                bin_pass(keys, base, sh2, (tv1, sh1), k1, sb, sc + 4, hists[1], stv, scan)\n                tv2, k2, c2 = stv[sb + 0], stv[sb + 1], stv[sb + 2]\n                if (sh2 != fx.Int32(0)) & more(k2, c2):\n                    bin_pass(keys, base, fx.Int32(0), (tv2, sh2), k2, sb, sc + 8, hists[0], stv, scan)\n            return stv[sb + 0], stv[sb + 1], stv[sb + 2], stv[sb + 3]\n\n        def base_of(q):\n            \"\"\"Rank q's peer buffer from the device table (q static): for the rare paths, so that the launch's\n            arguments of the peers' bases die after the push.\"\"\"\n            pair = _load(_rsrc(peer_table), q * 8, 2)\n            lo32 = arith.ExtUIOp(_i64(), _v(_uniform(pair[0]))).result\n            hi32 = arith.ExtUIOp(_i64(), _v(_uniform(pair[1]))).result\n            return _rsrc(fx.Int64(arith.OrIOp(arith.ShLIOp(hi32, _const(32, _i64())).result, lo32).result))\n\n        def fail(why, region, offset, seen, tag):\n            \"\"\"A wait that gave up (why 1) records itself and sets this rank's FAILED word; it, or one that ended on\n            the group's FAILED word (why 2), sets that word in every rank's buffer, drained.\"\"\"\n            if why == fx.Int32(1):\n                hl = _rsrc(health)\n                record = (row + 1) * (runtime.RECORD_WORDS * 4)\n                clock = fx.Int32(arith.TruncIOp(_i32(), _v(_now())).result) & fx.Int32(0x7FFFFFFF)\n                _store(\n                    hl,\n                    record,\n                    [fx.Int32(1), fx.Int32(runtime.region_id(region)), fx.Int32(offset), tag],\n                    CM_SYS,\n                )\n                _store(hl, record + 16, [seen, row, clock, fx.Int32(0)], CM_SYS)\n                fly_rocdl.s_waitcnt(vmcnt=0)\n                _store(hl, runtime.FAILED * 4, fx.Int32(1), CM_SYS)\n            if why != fx.Int32(0):\n                for p in range_constexpr(WORLD):\n                    _store(base_of(p), runtime.GROUP_FAILED, fx.Int32(1), CM_SYS)\n                fly_rocdl.s_waitcnt(vmcnt=0)\n\n        def wait_word(rs, offset, want, region, words):\n            \"\"\"The ``words`` words at ``offset`` of ``rs`` once the last is ``want`` (or the wait gave up).\"\"\"\n            t0 = _now()\n            got = _load(rs, offset, words, CM_SYS | VOLATILE)\n            last = got if words == 1 else got[words - 1]\n            why = fx.Int32(0)\n            while (last != want) & (why == fx.Int32(0)):\n                fly_rocdl.s_sleep(1)\n                got = _load(rs, offset, words, CM_SYS | VOLATILE)\n                last = got if words == 1 else got[words - 1]\n                waited = _now() - t0\n                gone = fx.Int32(0)\n                if waited > fx.Int64(FAIL_CHECK_TICKS):\n                    gone = _load(own, runtime.GROUP_FAILED, 1, CM_SYS | VOLATILE)\n                late = (waited > fx.Int64(wait_ticks)).select(fx.Int32(1), fx.Int32(0))\n                why = (gone != fx.Int32(0)).select(fx.Int32(2), late)\n            fail(why, region, offset, last, want)\n            return got\n\n        # a warm-up launch (active 0): nothing read or written\n        if row < active:\n            seq = _uniform(_load(st, CTL_SEQ * 4, 1, CM_DEV))\n            tag = seq + 1\n            slot = seq & 1\n\n            # this row's candidates: thread t holds positions 8t .. 8t + 7\n            srs = _rsrc(scores + fx.Int64(row * scores_stride) * 4)\n            irs = _rsrc(local_idx + fx.Int64(row * idx_stride) * 4)\n            bits = _load(srs, tid * (EPT * 4), 4) + _load(srs, tid * (EPT * 4) + 16, 4)\n            local = _load(irs, tid * (EPT * 4), 4) + _load(irs, tid * (EPT * 4) + 16, 4)\n            for b in range_constexpr(2):\n                for i in range_constexpr(EPT):\n                    s_h[b][tid * EPT + i] = 0\n            if tid < 64:\n                s_h[0][BINS + tid] = 0\n                s_h[1][BINS + tid] = 0\n            if tid == 0:\n                # the counters start at 0, and a select that does not run leaves zeros (a shift among them)\n                for w_ in range_constexpr(ST_T):\n                    s_state[w_] = fx.Int32(0)\n            u = [_key(bits[i]) for i in range_constexpr(EPT)]\n            real = [_ugt(u[i], fx.Int32(NINF_KEY)) for i in range_constexpr(EPT)]\n            n_real = fx.Int32(0)\n            n_ninf = fx.Int32(0)\n            # the thread's largest key, and its smallest real one: less NINF_KEY + 1 a real key stays below every\n            # other key (those wrap to the top)\n            top = u[0]\n            low = u[0] - fx.Int32(NINF_KEY + 1)\n            for i in range_constexpr(EPT):\n                n_real = n_real + _one(real[i])\n                n_ninf = n_ninf + _one(u[i] == fx.Int32(NINF_KEY))\n            for i in range_constexpr(1, EPT):\n                top = _umax(top, u[i])\n                low = _umin(low, u[i] - fx.Int32(NINF_KEY + 1))\n            # the first scan: the plane's real and -inf keys, its largest key and its smallest real key (the largest\n            # complement)\n            inc = inclusive((n_real << fx.Int32(16)) | n_ninf)\n            itop = inclusive_umax(top)\n            ibot = inclusive_umax(low ^ fx.Int32(-1))\n            if lane == fx.Int32(63):\n                s_scan[SC_COUNT + warp] = inc\n                s_scan[SC_TOP + warp] = itop\n                s_scan[SC_BOT + warp] = ibot\n            _barrier()\n            counts = fx.Int32(0)\n            kmax = fx.Int32(0)\n            kbot = fx.Int32(0)\n            for w_ in range_constexpr(NWAVES):\n                counts = counts + s_scan[SC_COUNT + w_]\n                kmax = _umax(kmax, s_scan[SC_TOP + w_])\n                kbot = _umax(kbot, s_scan[SC_BOT + w_])\n            kmin = (kbot ^ fx.Int32(-1)) + fx.Int32(NINF_KEY + 1)\n            real_p = counts >> fx.Int32(16)\n            ninf_p = counts & fx.Int32(0xFFFF)\n\n            # what this rank pushes: every real key above lo, the top of the bin of a pass that holds the 512th real\n            # key once at least COARSE keys lie above that bin, else (exact) the 512th real key and its ties\n            partial = real_p > fx.Int32(SEND)\n            tv_o, k_o, _, sh_o = find_kth(\n                partial, list(zip(u, real)), kmin, _window(kmax - kmin), fx.Int32(SEND), ST_OWN, SC_OWN, _few_above,\n                s_h, s_state, s_scan,\n            )\n            exact = partial & (sh_o == fx.Int32(0))\n            lo = partial.select(kmin + tv_o + ((fx.Int32(1) << sh_o) - fx.Int32(1)), fx.Int32(NINF_KEY))\n            n_push = partial.select(exact.select(fx.Int32(SEND), fx.Int32(SEND) - k_o), real_p)\n            # the pushed keys' places, in any order: the keys above lo from the mailbox's start (a key that does not\n            # go is stored into the lane's spare slot), zeros from the last pushed key on\n            gt = [real[i] & _ugt(u[i], lo) for i in range_constexpr(EPT)]\n            n_gt = fx.Int32(0)\n            for i in range_constexpr(EPT):\n                n_gt = n_gt + _one(gt[i])\n            run_gt = mine + places(n_gt, ST_PUSH, s_state)\n            spare = fx.Int32(UNION) + lane\n            for i in range_constexpr(EPT):\n                s_union[gt[i].select(run_gt, spare)] = u[i]\n                run_gt = run_gt + _one(gt[i])\n            for i in range_constexpr(2):\n                s_union[(tid * 2 + i >= n_push).select(mine + tid * 2 + i, spare)] = fx.Int32(0)\n            if exact:\n                # lo is the 512th key: as many of the keys equal to it as complete the 512, from the last place down\n                tie = [real[i] & (u[i] == lo) for i in range_constexpr(EPT)]\n                n_tie = fx.Int32(0)\n                for i in range_constexpr(EPT):\n                    n_tie = n_tie + _one(tie[i])\n                run_tie = places(n_tie, ST_TIES, s_state)\n                for i in range_constexpr(EPT):\n                    s_union[(tie[i] & (run_tie < k_o)).select(fx.Int32(mine + SEND - 1) - run_tie, spare)] = u[i]\n                    run_tie = run_tie + _one(tie[i])\n\n            # each live candidate's physical KV row, its loads in flight across the push\n            bts = _rsrc(block_table + fx.Int64(row * bt_stride) * 4)\n            live = [local[i] >= fx.Int32(0) for i in range_constexpr(EPT)]\n            kv = []\n            for i in range_constexpr(EPT):\n                j_ = live[i].select(local[i], fx.Int32(0))\n                pg = fx.Int32(arith.DivUIOp(_v(j_), _const(page_size, _i32())).result)\n                page = _load(bts, pg * 4)\n                kv.append(page * block_stride + (j_ - pg * fx.Int32(page_size)))\n            _barrier()\n\n            # push: the keys, the header and the pushed keys' ends, then (drained, every wave) the tag\n            pair = [s_union[mine + tid * 2], s_union[mine + tid * 2 + 1]]\n            header = [n_push, real_p, ninf_p, lo]\n            # the pushed keys' ends: the least key that can be among them (none of a plane without a real key: the\n            # highest key), and the plane's largest\n            least = partial.select(exact.select(lo, lo + fx.Int32(1)), kmin)\n            ends = [(real_p == fx.Int32(0)).select(fx.Int32(-1), least), kmax]\n            out = _fast_off(slot, row, rank)\n            for q in peers:\n                _store(_rsrc(pools[q]), out + PAYLOAD + tid * 8, pair, CM_SYS)\n            if tid == 0:\n                for q in peers:\n                    _store(_rsrc(pools[q]), out + ENDS, ends, CM_SYS)\n                    _store(_rsrc(pools[q]), out + 16, header, CM_SYS)\n            fly_rocdl.s_waitcnt(vmcnt=0)\n            _barrier()\n            if tid == 0:\n                for q in peers:\n                    _store(_rsrc(pools[q]), out, tag, CM_SYS)\n\n            # the peers' headers, each read once its tag word is the launch's\n            if tid < WORLD - 1:\n                qd = (fx.Int32(rank + 1) + tid) % WORLD\n                wait_word(own, _fast_off(slot, row, qd), tag, \"fast\", 1)\n                got = _load(own, _fast_off(slot, row, qd) + 16, 4, CM_SYS | VOLATILE)\n                got_ends = _load(own, _fast_off(slot, row, qd) + ENDS, 2, CM_SYS | VOLATILE)\n                for w_ in range_constexpr(4):\n                    s_hdr[qd * HDR + w_] = got[w_]\n                for w_ in range_constexpr(2):\n                    s_hdr[qd * HDR + 4 + w_] = got_ends[w_]\n            if tid == WORLD - 1:\n                for w_ in range_constexpr(4):\n                    s_hdr[rank * HDR + w_] = header[w_]\n                for w_ in range_constexpr(2):\n                    s_hdr[rank * HDR + 4 + w_] = ends[w_]\n            _barrier()\n            # the peers' pushed keys, two a thread a peer\n            pushed_by = {\n                q: _load(own, _fast_off(slot, row, q) + PAYLOAD + tid * 8, 2, CM_SYS | VOLATILE)\n                for q in peers\n            }\n            real_all = fx.Int32(0)\n            ninf_all = fx.Int32(0)\n            ninf_lower = fx.Int32(0)\n            union_all = fx.Int32(0)\n            u_lo = fx.Int32(-1)  # the union's range: the lowest of the planes' lower bounds, the largest key\n            u_hi = fx.Int32(0)\n            for p in range_constexpr(WORLD):\n                real_all = real_all + s_hdr[p * HDR + 1]\n                ninf_all = ninf_all + s_hdr[p * HDR + 2]\n                if const_expr(p < rank):\n                    ninf_lower = ninf_lower + s_hdr[p * HDR + 2]\n                union_all = union_all + s_hdr[p * HDR + 0]\n                p_lo = s_hdr[p * HDR + 4]\n                u_lo = _ugt(u_lo, p_lo).select(p_lo, u_lo)\n                u_hi = _umax(u_hi, s_hdr[p * HDR + 5])\n            by_headers = (real_all < fx.Int32(K)) & (real_all + ninf_all >= fx.Int32(K))\n            by_union = (real_all >= fx.Int32(K)) & (union_all >= fx.Int32(K))\n\n            # the union: two keys a thread of every plane (a rank's threads store every slot of its mailbox at\n            # each launch, an unused one 0, below every real key); its 2048th largest key in one pass over its range\n            # and a wave's ranking of that key's bin, a bin of more than RANKED keys by a pass over it (and a third:\n            # an exact key)\n            held = []\n            for q in range_constexpr(WORLD):\n                if const_expr(q == rank):\n                    pair_q = pair\n                else:\n                    pair_q = pushed_by[q]\n                held += [(q, x) for x in pair_q]\n            hits = [(x, _ugt(x, fx.Int32(NINF_KEY))) for _, x in held]\n            tv_u, k_u, c_u, sh_u = find_kth(\n                by_union, hits, u_lo, _window(u_hi - u_lo), fx.Int32(K), ST_UNION, SC_UNION, _crowded,\n                s_h, s_state, s_scan,\n            )\n            ranked = by_union & (sh_u != fx.Int32(0))\n            if ranked:\n                # the bin's keys (those within its width of its lowest key: real ones, the bin lying in the union's\n                # range) into LDS, in any order (their places fetched and added), then wave 0 a key a lane: the key\n                # with fewer than k_u of them above it and at least k_u at or above it is the threshold\n                bin_lo = u_lo + tv_u\n                inb = [_ugt(fx.Int32(1) << sh_u, x - bin_lo) for x, _ in hits]\n                n_inb = fx.Int32(0)\n                for i in range_constexpr(2 * WORLD):\n                    n_inb = n_inb + _one(inb[i])\n                at = places(n_inb, ST_LIST, s_state)\n                for i in range_constexpr(2 * WORLD):\n                    s_ranked[inb[i].select(at, fx.Int32(RANKED) + lane)] = hits[i][0]\n                    at = at + _one(inb[i])\n                _barrier()\n                if warp == fx.Int32(0):\n                    x_ = s_ranked[tid]\n                    n_above = fx.Int32(0)\n                    n_same = fx.Int32(0)\n                    j_ = fx.Int32(0)\n                    while j_ < c_u:\n                        y_ = s_ranked[j_]\n                        n_above = n_above + _one(_ugt(y_, x_))\n                        n_same = n_same + _one(y_ == x_)\n                        j_ = j_ + fx.Int32(1)\n                    if (tid < c_u) & (n_above < k_u) & (n_above + n_same >= k_u):\n                        s_state[ST_T] = x_\n                        s_state[ST_REM] = k_u - n_above\n                _barrier()\n            t_u = ranked.select(s_state[ST_T], u_lo + tv_u)\n            rem_u = ranked.select(s_state[ST_REM], k_u)\n            # T is the row's threshold when every plane that pushed part of its keys has its lo below it; the lower\n            # ranks' pushed keys equal to it come first (this thread's of them: summed with the emit's scan)\n            exact_u = fx.Int32(1)\n            for p in range_constexpr(WORLD):\n                whole = s_hdr[p * HDR + 1] <= fx.Int32(SEND)\n                exact_u = (whole | _ugt(t_u, s_hdr[p * HDR + 3])).select(exact_u, fx.Int32(0))\n            tied = fx.Int32(0)\n            for q, x in held:\n                if const_expr(q < rank):\n                    tied = tied + _one(x == t_u)\n            path = by_headers.select(\n                fx.Int32(PATH_HEADERS),\n                (by_union & (exact_u != fx.Int32(0))).select(fx.Int32(PATH_UNION), fx.Int32(PATH_FULL)),\n            )\n            full = path == fx.Int32(PATH_FULL)\n\n            if full:\n                # the fallback: every rank's whole plane to every peer, then the 2048th of the 16384 keys\n                whole_out = _full_off(slot, row, rank)\n                for q in peers:\n                    dst = base_of(q)\n                    _store(dst, whole_out + PAYLOAD + tid * (EPT * 4), u[0:4], CM_SYS)\n                    _store(dst, whole_out + PAYLOAD + tid * (EPT * 4) + 16, u[4:8], CM_SYS)\n                fly_rocdl.s_waitcnt(vmcnt=0)\n                _barrier()\n                if tid == 0:\n                    for q in peers:\n                        _store(base_of(q), whole_out, tag, CM_SYS)\n                if tid < WORLD - 1:\n                    wait_word(own, _full_off(slot, row, (fx.Int32(rank + 1) + tid) % WORLD), tag, \"full\", 1)\n                _barrier()\n                planes = []\n                for q in range_constexpr(WORLD):\n                    if const_expr(q == rank):\n                        planes.append(u)\n                    else:\n                        off = _full_off(slot, row, q) + PAYLOAD + tid * (EPT * 4)\n                        planes.append(\n                            _load(own, off, 4, CM_SYS | VOLATILE) + _load(own, off + 16, 4, CM_SYS | VOLATILE)\n                        )\n                # every key counts (-inf and NaN keys too): windows of 11, 11 and 10 bits of the key itself\n                every = [(x, x == x) for plane in planes for x in plane]\n                t_f, rem_f, _, _ = find_kth(\n                    full, every, fx.Int32(0), fx.Int32(32 - WINDOW), fx.Int32(K), ST_FULL, SC_FULL, _to_the_key,\n                    s_h, s_state, s_scan,\n                )\n                tied_f = fx.Int32(0)\n                for q in range_constexpr(rank):\n                    for x in planes[q]:\n                        tied_f = tied_f + _one(x == t_f)\n                _, prior_f = block_scan(tied_f, SC_FTIE, s_scan)\n                if tid == 0:\n                    s_state[ST_FT] = t_f\n                    s_state[ST_FREM] = rem_f\n                    s_state[ST_FPRIOR] = prior_f\n                _barrier()\n\n            # this rank's taken candidates, compacted in position order\n            thr = full.select(s_state[ST_FT], by_headers.select(fx.Int32(NINF_KEY), t_u))\n            g = [live[i] & _ugt(u[i], thr) for i in range_constexpr(EPT)]\n            e = [live[i] & (u[i] == thr) for i in range_constexpr(EPT)]\n            n_g = fx.Int32(0)\n            n_e = fx.Int32(0)\n            for i in range_constexpr(EPT):\n                n_g = n_g + _one(g[i])\n                n_e = n_e + _one(e[i])\n            ex, both, prior_u = block_scan2((n_g << fx.Int32(16)) | n_e, tied, SC_EMIT, SC_TIE, s_scan)\n            room = full.select(\n                s_state[ST_FREM] - s_state[ST_FPRIOR],\n                by_headers.select(fx.Int32(K) - real_all - ninf_lower, rem_u - prior_u),\n            )\n            room = (room < fx.Int32(0)).select(fx.Int32(0), room)\n            tot_e = both & fx.Int32(0xFFFF)\n            count = (both >> fx.Int32(16)) + (tot_e < room).select(tot_e, room)\n            ab = ex >> fx.Int32(16)\n            eb = ex & fx.Int32(0xFFFF)\n            offs, keeps = [], []\n            for i in range_constexpr(EPT):\n                keeps.append(g[i] | (e[i] & (eb < room)))\n                offs.append(ab + (eb < room).select(eb, room))\n                ab = ab + _one(g[i])\n                eb = eb + _one(e[i])\n\n            # the row's count and path with the launch's tag; the lower rows' counts give its place\n            if tid == 0:\n                _store(st, (COUNTS + 2 * row) * 4, [count, tag], CM_DEV)\n                _store(st, (PATHS + 2 * row) * 4, [path, tag], CM_DEV)\n            cnt = fx.Int32(0)\n            if tid < row:\n                pair_ = wait_word(st, (COUNTS + 2 * tid) * 4, tag, \"count\", 2)\n                cnt = pair_[0]\n            _, base = block_scan(cnt, SC_BASE, s_scan)\n            sl = _rsrc(slots, rows * (K * 4))\n            for i in range_constexpr(EPT):\n                _store(sl, keeps[i].select((base + offs[i]) * 4, fx.Int32(0x7FFFFFF0)), kv[i])\n            ip = _rsrc(indptr, (rows + 1) * 4)\n            if tid == 0:\n                _store(ip, (row + 1) * 4, base + count)\n                if row == fx.Int32(0):\n                    _store(ip, 0, fx.Int32(0))\n                # the next launch's sequence, once every workgroup has read this one's (the last to end advances it)\n                old = fx.Int32(llvm.AtomicRMWOp(llvm.AtomicBinOp.add, _ptr_i32(state + CTL_TICKET * 4),\n                                                _v(fx.Int32(1)), llvm.AtomicOrdering.monotonic, syncscope=\"agent\",\n                                                alignment=4).result)  # fmt: skip\n                if old == rows - 1:\n                    _store(st, CTL_TICKET * 4, fx.Int32(0), CM_DEV)\n                    _store(st, CTL_SEQ * 4, seq + 1, CM_DEV)\n\n    @flyc.jit\n    def launch(scores: fx.Int64, local_idx: fx.Int64, block_table: fx.Int64, slots: fx.Int64, indptr: fx.Int64,\n               state: fx.Int64, health: fx.Int64, peer_table: fx.Int64,\n               p0: fx.Int64, p1: fx.Int64, p2: fx.Int64, p3: fx.Int64, p4: fx.Int64, p5: fx.Int64, p6: fx.Int64,\n               p7: fx.Int64,\n               rows: fx.Int32, grid: fx.Int32, active: fx.Int32, scores_stride: fx.Int32, idx_stride: fx.Int32,\n               bt_stride: fx.Int32, block_stride: fx.Int32, stream: fx.Stream):  # fmt: skip\n        _ = keyed\n        kernel(scores, local_idx, block_table, slots, indptr, state, health, peer_table, p0, p1, p2, p3, p4, p5, p6,\n               p7, rows, active, scores_stride, idx_stride, bt_stride, block_stride).launch(\n            grid=(grid, 1, 1), block=(NT, 1, 1), stream=stream)  # fmt: skip\n\n    return launch\n\n\ndef _ptr_i32(addr):\n    \"\"\"The global int32 pointer at ``addr``.\"\"\"\n    ptr = fx.PointerType.get(T.i32, address_space=fx.AddressSpace.Global, alignment=4)\n    return fx.inttoptr(ptr, addr).llvm_ptr\n\n\ndef run(*, scores, local_idx, block_table, page_size, block_stride, dcp_size, slots, indptr):\n    \"\"\"slots and indptr of this rank; every rank of the group calls it with the same row count.\"\"\"\n    rows = scores.shape[0]\n    assert dcp_size == WORLD and scores.shape[1] == K and 1 <= rows <= MAX_ROWS\n    group = runtime.GROUPS.get(scores.device) or runtime.default_group(scores.device.index)\n    launch = _make(page_size, group.wait_seconds, group.rank)\n    stream = fx.Stream(torch._C._cuda_getCurrentRawStream(scores.device.index))\n    ptrs = (\n        scores.data_ptr(),\n        local_idx.data_ptr(),\n        block_table.data_ptr(),\n        slots.data_ptr(),\n        indptr.data_ptr(),\n        group.state.data_ptr(),\n        group.health.data_ptr(),\n        group.peer_table.data_ptr(),\n        *group.peer_bases,\n    )\n    strides = (scores.stride(0), local_idx.stride(0), block_table.stride(0), int(block_stride))\n    if launch not in group.warmed:\n        # the build's first launch compiles it: an empty one (no row active) on every rank, then every rank past it,\n        # so that no rank's first real launch waits on another's compile\n        launch(*ptrs, rows, 1, 0, *strides, stream)\n        group.warmed.add(launch)\n        runtime.every_rank_compiled(group, launch)\n    launch(*ptrs, rows, rows, rows, *strides, stream)\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/runtime/peer.py (PeerBuffer, tp_agree; itself adapted from\n# ROCm/ATOM at a526f0d, MIT License), as in vLLM 0.32.1rc1.dev276\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3/dcp_topk_merge (from its latent_moe copy): HIP's IPC calls made here\n# (as aiter's MIT-licensed UncachedIpcHeap makes them) instead of through aiter; one launch counter of the kernel in\n# place of the step epoch, the rows' count words and path words beside it\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"What the DCP top-k merge kernel keeps per rank between calls: an uncached buffer every rank of the group has\nmapped (``peer_table``, the ranks' base addresses) with the group's FAILED word at its end, the launch's control words\n(its sequence number and the ticket of its workgroups), each row's published count and path, and the health words.\n\nEvery launch reads the sequence number as its mailbox tag (plus one) and the last of its workgroups to end advances\nit, so every rank's sequence advances together as long as every rank launches the kernel the same number of times,\nwith the same rows: the caller declines alike on every rank, and nothing here is ever zeroed between calls.\n\nA rank whose in-kernel wait gives up (``WAIT_SECONDS``) records the wait in its health words, sets its FAILED word,\nand sets the group's (``GROUP_FAILED``) in every rank's buffer before it stores anything more; a wait that ends\nbecause the group's word is set (they all do, soon: so no rank hangs) sets it on every rank the same way. Both are\nsticky. So whatever data any rank reads from a wait that gave up, its own group word was set first: a rank's group\nword (``MergeGroup.failed_word``), read after its step's launches, says whether its step saw one.\n\nThe group is set up collectively, once a device: by the caller over its group (vLLM's route, over vLLM's DCP group,\nthrough ``setup`` before its first call), else by the kernel's first call over torch.distributed's default group\n(``default_group``).\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nimport os\nimport zlib\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\n__all__ = [\n    \"FAILED\",\n    \"GROUPS\",\n    \"GROUP_FAILED\",\n    \"HEALTH_WORDS\",\n    \"MAX_ROWS\",\n    \"PEER_BYTES\",\n    \"RECORD_WORDS\",\n    \"STATE_WORDS\",\n    \"WAIT_SECONDS\",\n    \"Hip\",\n    \"MergeGroup\",\n    \"default_group\",\n    \"every_rank_compiled\",\n    \"region_id\",\n    \"setup\",\n    \"tp_agree\",\n]\n\n_LOGGER = logging.getLogger(__name__)\n\n# rows a launch takes at most: a workgroup a row, every one resident at once (a wait spins on peers)\nMAX_ROWS = 256\n# a rank's peer buffer: two slots (the launch's parity) of every row's mailboxes from every rank, then the group word\nPEER_BYTES = 44 << 20\nRECORD_WORDS = 8  # a health record: given up, region, byte offset, tag, seen tag, workgroup, clock, 0\nFAILED = 0  # the health word set once a wait of this rank gave up\n# the byte offset in every rank's peer buffer of the group's FAILED word, past the kernel's mailbox regions: set on\n# every rank by any rank's wait that gives up or ends because it is set\nGROUP_FAILED = PEER_BYTES - 64\nHEALTH_WORDS = (MAX_ROWS + 1) * RECORD_WORDS  # FAILED's record, then one a row\n# the launch's control words: the sequence number and the workgroups' ticket (2 of 16), then each row's (count, tag)\n# and each row's (path, tag)\nSTATE_WORDS = 16 + 4 * MAX_ROWS\nWAIT_SECONDS = 10  # an in-kernel wait gives up after this long\n\n# each device's group state, the one ``setup`` made\nGROUPS: dict[torch.device, MergeGroup] = {}\n\n\ndef region_id(name: str) -> int:\n    \"\"\"A mailbox region's id in a health record: its name's CRC-32 (31 bits).\"\"\"\n    return zlib.crc32(name.encode()) & 0x7FFFFFFF\n\n\ndef tp_agree(ok: bool, group: Any) -> bool:\n    \"\"\"True when every rank of ``group`` (a CPU process group, or None for one rank) passed ``ok``; every rank must\n    call it at the same point.\"\"\"\n    if group is None:\n        return ok\n    flag = torch.tensor([int(ok)], dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)\n    return bool(flag.item())\n\n\nclass Hip:\n    \"\"\"The HIP runtime calls of uncached IPC memory, through the runtime torch has loaded.\"\"\"\n\n    HANDLE_BYTES = 64\n    UNCACHED = 0x3  # hipExtMallocWithFlags: hipDeviceMallocUncached\n    LAZY_PEER_ACCESS = 0x1  # hipIpcOpenMemHandle: hipIpcMemLazyEnablePeerAccess\n    _lib = None\n\n    class Handle(ctypes.Structure):\n        _fields_ = [(\"reserved\", ctypes.c_byte * 64)]\n\n    @classmethod\n    def lib(cls):\n        if cls._lib is None:\n            for name in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n                try:\n                    lib = ctypes.CDLL(name, mode=os.RTLD_NOLOAD)\n                    break\n                except OSError:\n                    continue\n            else:\n                raise RuntimeError(\"the HIP runtime is not loaded\")\n            void_p, uint = ctypes.c_void_p, ctypes.c_uint\n            for fn, args in (\n                (\"hipExtMallocWithFlags\", [ctypes.POINTER(void_p), ctypes.c_size_t, uint]),\n                (\"hipMemset\", [void_p, ctypes.c_int, ctypes.c_size_t]),\n                (\"hipMemcpyAsync\", [void_p, void_p, ctypes.c_size_t, ctypes.c_int, void_p]),\n                (\"hipDeviceSynchronize\", []),\n                (\"hipIpcGetMemHandle\", [ctypes.POINTER(cls.Handle), void_p]),\n                (\"hipIpcOpenMemHandle\", [ctypes.POINTER(void_p), cls.Handle, uint]),\n                (\"hipIpcCloseMemHandle\", [void_p]),\n                (\"hipFree\", [void_p]),\n            ):\n                getattr(lib, fn).restype = ctypes.c_int\n                getattr(lib, fn).argtypes = args\n            lib.hipGetErrorString.restype = ctypes.c_char_p\n            lib.hipGetErrorString.argtypes = [ctypes.c_int]\n            cls._lib = lib\n        return cls._lib\n\n    @classmethod\n    def check(cls, err: int, what: str) -> None:\n        if err:\n            raise RuntimeError(f\"{what}: {cls.lib().hipGetErrorString(err).decode(errors='replace')}\")\n\n    @staticmethod\n    def compute_units(device: torch.device) -> int:\n        return torch.cuda.get_device_properties(device).multi_processor_count\n\n    @classmethod\n    def alloc_uncached(cls, nbytes: int) -> int:\n        \"\"\"Zeroed uncached device memory on the current device, whole pages (IPC handles of uncached memory need\n        them); the zeros land before a peer can map it.\"\"\"\n        lib, ptr = cls.lib(), ctypes.c_void_p()\n        nbytes = -(-nbytes // 4096) * 4096\n        cls.check(lib.hipExtMallocWithFlags(ctypes.byref(ptr), nbytes, cls.UNCACHED), \"hipExtMallocWithFlags\")\n        cls.check(lib.hipMemset(ptr, 0, nbytes), \"hipMemset\")\n        cls.check(lib.hipDeviceSynchronize(), \"hipDeviceSynchronize\")\n        return int(ptr.value)\n\n    @classmethod\n    def copy_word(cls, host: torch.Tensor, address: int, stream: int) -> None:\n        \"\"\"The int32 at device ``address`` into ``host`` (one pinned int32), queued on ``stream``.\"\"\"\n        lib, d2h = cls.lib(), 2  # hipMemcpyDeviceToHost\n        err = lib.hipMemcpyAsync(ctypes.c_void_p(host.data_ptr()), ctypes.c_void_p(address), 4, d2h,\n                                 ctypes.c_void_p(stream))  # fmt: skip\n        cls.check(err, \"hipMemcpyAsync\")\n\n    @classmethod\n    def handle(cls, ptr: int) -> bytes:\n        h = cls.Handle()\n        cls.check(cls.lib().hipIpcGetMemHandle(ctypes.byref(h), ctypes.c_void_p(ptr)), \"hipIpcGetMemHandle\")\n        return bytes(h.reserved)\n\n    @classmethod\n    def open(cls, handle: bytes) -> int:\n        h, ptr = cls.Handle(), ctypes.c_void_p()\n        ctypes.memmove(ctypes.byref(h), handle, cls.HANDLE_BYTES)\n        cls.check(\n            cls.lib().hipIpcOpenMemHandle(ctypes.byref(ptr), h, cls.LAZY_PEER_ACCESS), \"hipIpcOpenMemHandle\"\n        )\n        return int(ptr.value)\n\n    @classmethod\n    def close(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipIpcCloseMemHandle(ctypes.c_void_p(ptr)), \"hipIpcCloseMemHandle\")\n\n    @classmethod\n    def free(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipFree(ctypes.c_void_p(ptr)), \"hipFree\")\n\n\ndef _all_gather_objects(obj: Any, group: Any) -> list[Any]:\n    \"\"\"``obj`` of every rank of ``group``, in group-rank order (CPU broadcasts).\"\"\"\n    ranks = dist.get_process_group_ranks(group)\n    objs = [[None] for _ in ranks]\n    objs[dist.get_rank(group)][0] = obj\n    for i, global_rank in enumerate(ranks):\n        dist.broadcast_object_list(objs[i], src=global_rank, group=group, device=\"cpu\")\n    return [o[0] for o in objs]\n\n\nclass MergeGroup:\n    \"\"\"One rank's state of the kernel's group, made by ``setup``: what its launches read and write.\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, world: int, peer_table: torch.Tensor, failed_word: int,\n                 hip: Any, peer_bases: Any = ()) -> None:  # fmt: skip\n        self.cpu_group, self.rank, self.world, self.hip = cpu_group, rank, world, hip\n        self.peer_table = peer_table\n        # the ranks' base addresses on the host, the launches' arguments (no device read to get them)\n        self.peer_bases = tuple(int(a) for a in peer_bases)\n        # this rank's group FAILED word, the address a step's check reads (``hip.copy_word``)\n        self.failed_word = failed_word\n        device = peer_table.device\n        self.state = torch.zeros(STATE_WORDS, dtype=torch.int32, device=device)\n        self.health = torch.zeros(HEALTH_WORDS, dtype=torch.int32, device=device)\n        # the kernel builds this group launches: its wait timeout (tests shorten it) and which are compiled\n        self.wait_seconds = WAIT_SECONDS\n        self.warmed: set[Any] = set()\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device, hip: Any = Hip) -> MergeGroup | None:\n    \"\"\"This rank's group state, made collectively: every rank of ``cpu_group`` (a CPU process group of the ``world``\n    ranks, ``rank`` this one's) must call it at the same point. None on every rank when any rank cannot take part\n    (a GPU with fewer CUs than rows, a failed allocation, export or mapping); an earlier group of the device is\n    kept. ``hip`` makes the HIP calls (``Hip``'s).\n\n    The ranks agree after each step that can fail on one rank alone, before any of them goes on to the next\n    collective: a rank that skipped one the others entered would leave them waiting in it for ever.\"\"\"\n    device = torch.device(device)\n    if device in GROUPS:\n        return GROUPS[device]\n    failure = None\n    try:\n        if hip.compute_units(device) < MAX_ROWS:\n            failure = RuntimeError(f\"a GPU of fewer than {MAX_ROWS} CUs\")\n    except Exception as e:  # every rank must still reach the agreement\n        failure = e\n    if not _agreed(failure, cpu_group, \"the GPU check\"):\n        return None\n    local = handle = None\n    try:\n        local = hip.alloc_uncached(PEER_BYTES)\n        handle = hip.handle(local) if world > 1 else None\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"allocating or exporting the peer buffer\"):\n        _release(hip, [], local)\n        return None\n    handles = _all_gather_objects(handle, cpu_group) if world > 1 else [None]\n    opened, group = [], None\n    try:\n        addresses = []\n        for peer, peer_handle in enumerate(handles):\n            if peer == rank:\n                addresses.append(local)\n            else:\n                opened.append(hip.open(peer_handle))\n                addresses.append(opened[-1])\n        table = torch.tensor(addresses, dtype=torch.int64, device=device)\n        group = MergeGroup(cpu_group, rank, world, table, local + GROUP_FAILED, hip, addresses)\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"mapping the peers' buffers\"):\n        _release(hip, opened, local)\n        return None\n    GROUPS[device] = group\n    return group\n\n\ndef _release(hip: Any, opened: list[int], local: int | None) -> None:\n    \"\"\"Unmap ``opened`` and free ``local`` after the ranks agreed to give up: a failure here is only logged, as no\n    rank waits on this one any more.\"\"\"\n    try:\n        for base in opened:\n            hip.close(base)\n        if local:\n            hip.free(local)\n    except Exception as e:\n        _LOGGER.warning(\"DCP top-k merge: releasing the peer memory failed (%r)\", e)\n\n\ndef _agreed(failure: BaseException | None, cpu_group: Any, what: str) -> bool:\n    \"\"\"Whether no rank's ``failure`` is set (every rank calls it at the same point); the warning where one is.\"\"\"\n    if tp_agree(failure is None, cpu_group):\n        return True\n    _LOGGER.warning(\"DCP top-k merge: %s failed on %s rank (%r); the kernel is off\",\n                    what, \"this\" if failure else \"another\", failure)  # fmt: skip\n    return False\n\n\n@functools.cache\ndef default_group(device_index: int) -> MergeGroup:\n    \"\"\"The group state of ``cuda:<device_index>`` over torch.distributed's default group, for a first call that no\n    caller set a group up for (validation's ranks, a process each in the default group, which calls the kernel's\n    Points in the same order on every rank): set up collectively, as ``setup``.\"\"\"\n    device = torch.device(\"cuda\", device_index)\n    group = setup(dist.group.WORLD, dist.get_rank(), dist.get_world_size(), device)\n    if group is None:\n        raise RuntimeError(\"DCP top-k merge: the group's peer memory could not be set up\")\n    return group\n\n\n@functools.cache\ndef every_rank_compiled(group: MergeGroup, launch: Any) -> None:\n    \"\"\"Every rank of ``group`` past its first launch of ``launch``, the empty one that compiled it: no rank's first\n    real launch then waits on another rank's compile (a barrier on the group's CPU group, once a build).\"\"\"\n    tp_agree(True, group.cpu_group)\n"
+      }
+    ]
+  }
+}
