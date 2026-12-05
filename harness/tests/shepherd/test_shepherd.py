@@ -849,9 +849,9 @@ def test_an_answer_that_leaves_the_request_waiting_for_nothing_asks_its_owner(sh
 
 
 def test_the_request_may_choose_its_limits_within_the_manuals(shepherd):
-    shepherd.label("keep going, 3 hours each")
-    shepherd.answer(limits={"max_batches": 500, "loop_hours": 3}, plan={"items": []})
-    assert shepherd.record()["limits"] == {"max_batches": 20, "loop_hours": 3}
+    shepherd.label("keep going, 4 hours each")
+    shepherd.answer(limits={"max_batches": 500, "loop_hours": 4}, plan={"items": []})
+    assert shepherd.record()["limits"] == {"max_batches": 20, "loop_hours": 4}
 
 
 def test_an_answer_that_cannot_be_read_is_shown_to_the_owner_and_the_others_still_count(shepherd):
