@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from e2e_perf import launcher, plan
+from e2e_perf import launcher, plan, registry
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache, read_json
+from perf_utils import image as ci_image
 from perf_utils.gh import ConfigError, load_reviewers
 
 COMMIT = "c" * 40
@@ -151,6 +152,61 @@ def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
         else:
             with pytest.raises(ConfigError, match="aiter must be one of image, stack"):
                 load_recipe(group, tmp_path)
+
+
+def test_kimi_k31_is_planned_on_its_recipes_image(tmp_path):
+    """stack.json's SGLang has no Kimi-K3.1: its recipe names the image it serves on; other models keep stack.json's."""
+    run_plan(tmp_path, "--models", "kimik31-fp4,kimik3-fp4", "--frameworks", "sglang")
+    k31 = read_json(tmp_path / "plan/models/kimik31-fp4/targets/mi355x/frameworks/sglang/plan.json")
+    assert k31["image"]["run"] == k31["recipe"]["image"] and k31["recipe"]["aiter"] == "stack"
+    k3 = read_json(tmp_path / "plan/models/kimik3-fp4/targets/mi355x/frameworks/sglang/plan.json")
+    assert k3["image"]["run"] == ci_image.run_image("sglang")
+
+
+@pytest.mark.parametrize(
+    "image, ok",
+    [
+        ("lmsysorg/sglang:dev@sha256:" + "a" * 64, True),
+        ("lmsysorg/sglang:dev", False),
+        ("sha256:" + "a" * 64, False),
+        ("lmsysorg/sglang:dev@@sha256:" + "a" * 64, False),
+    ],
+)
+def test_a_recipes_image_is_pinned_by_digest(tmp_path, image, ok):
+    group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik31-fp4")
+    path = recipe_path(group, tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({**read_json(recipe_path(group)), "image": image}))
+    if ok:
+        assert load_recipe(group, tmp_path)["image"] == image
+    else:
+        with pytest.raises(ConfigError, match="image must be pinned by digest"):
+            load_recipe(group, tmp_path)
+
+
+def test_an_image_the_registry_cannot_report_fails_only_its_groups(tmp_path, monkeypatch):
+    """K3.1's image missing from the registry: its group is recorded failed, the plan's other groups keep theirs."""
+    run_plan(tmp_path, "--models", "kimik31-fp4,kimik3-fp4", "--frameworks", "sglang")
+    plan_dir = tmp_path / "plan"
+    k31_image = read_json(plan_dir / "models/kimik31-fp4/targets/mi355x/frameworks/sglang/plan.json")[
+        "image"
+    ]["run"]
+
+    def inspection(image):
+        if image == k31_image:
+            raise RuntimeError("manifest unknown")
+        return {"Id": "sha256:" + "b" * 64}
+
+    monkeypatch.setattr(registry, "registry_inspection", inspection)
+    assert registry.main(["--plan", str(plan_dir)]) == 0
+    groups = {g["model"]["id"]: g for g in read_json(plan_dir / "manifest.json")["groups"]}
+    assert (
+        groups["kimik31-fp4"]["status"] == "resolve-failed"
+        and "manifest unknown" in groups["kimik31-fp4"]["error"]
+    )
+    assert groups["kimik3-fp4"]["status"] == "planned"
+    assert (plan_dir / "models/kimik3-fp4/targets/mi355x/frameworks/sglang/execution.json").is_file()
+    assert not (plan_dir / "models/kimik31-fp4/targets/mi355x/frameworks/sglang/execution.json").exists()
 
 
 def test_only_the_enabled_mode_puts_aklr_among_aiters_providers():

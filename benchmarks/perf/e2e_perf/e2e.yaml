@@ -99,6 +99,20 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [vllm, sglang]
+  kimik31-fp4:
+    display_name: Kimi-K3.1-Pro MXFP4
+    family: Kimi
+    weights:
+      repo: moonshotai/Kimi-K3.1-Pro
+      revision: 80aff651e9b2d2f5b9f70f92a0a7a77054418e16
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]
   qwen38next-fp4:
     display_name: Qwen3.8-Flash-Next MXFP4
     family: Qwen

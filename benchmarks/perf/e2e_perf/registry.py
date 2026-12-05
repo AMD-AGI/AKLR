@@ -21,20 +21,46 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python3 -m e2e_perf inspect-images", description=__doc__)
     parser.add_argument("--plan", type=Path, required=True, help="the plan directory, with manifest.json")
     args = parser.parse_args(argv)
-    inspections: dict[str, dict] = {}
     try:
-        for item in read_json(args.plan / "manifest.json")["groups"]:
-            if item["status"] != "planned":
-                continue
-            directory = args.plan / group_path(
-                item["model"]["id"], item["target"]["id"], item["framework"]["id"]
-            )
-            image = read_json(directory / "plan.json")["image"]["run"]
-            if image not in inspections:
-                inspections[image] = registry_inspection(image)
-                print(f"{image}: image ID {inspections[image]['Id']}")
-            write_json(directory / "execution.json", inspections[image])
-    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        manifest = read_json(args.plan / "manifest.json")
+    except (OSError, ValueError) as error:
         print(f"ERROR: {type(error).__name__}: {error}", file=sys.stderr)
         return 1
+    # an image the registry cannot report fails its own groups (in the manifest, as plan records a group it could
+    # not resolve), not the plan: the other groups' execution.json are written and their sweeps run
+    inspections: dict[str, dict | str] = {}
+    failed = False
+    for item in manifest["groups"]:
+        if item["status"] != "planned":
+            continue
+        directory = args.plan / group_path(item["model"]["id"], item["target"]["id"], item["framework"]["id"])
+        try:
+            image = read_json(directory / "plan.json")["image"]["run"]
+            if image not in inspections:
+                try:
+                    inspections[image] = registry_inspection(image)
+                    print(f"{image}: image ID {inspections[image]['Id']}")
+                except (
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    subprocess.TimeoutExpired,
+                ) as error:
+                    inspections[image] = f"{type(error).__name__}: {error}"[:1000]
+            inspection = inspections[image]
+            if isinstance(inspection, str):
+                raise RuntimeError(f"image {image}: {inspection}")
+            write_json(directory / "execution.json", inspection)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+            item.update(status="resolve-failed", error=f"{type(error).__name__}: {error}"[:1000])
+            print(
+                f"ERROR [{group_path(item['model']['id'], item['target']['id'], item['framework']['id'])}]: "
+                f"{item['error']}",
+                file=sys.stderr,
+            )
+            failed = True
+    if failed:
+        write_json(args.plan / "manifest.json", manifest)
     return 0

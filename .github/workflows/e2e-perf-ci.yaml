@@ -252,6 +252,11 @@ jobs:
             --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
           # The reports return through the pod's log, which the node rotates past about 10 MiB: past
           # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.
+          # A line past 4 KiB is a dump, and one of megabytes (sglang's scheduler watchdog prints one as it
+          # kills a hung server) would be all that a tail keeps: such lines keep their first 4 KiB.
+          find "$out" -name '*.log' -size +2097152c -print0 | while IFS= read -r -d '' log; do
+            cut -b 1-4096 "$log" > "$log.short" && mv "$log.short" "$log"
+          done
           for cap in 2097152 524288 131072 0; do
             find "$out" -name '*.log' -size +"$cap"c -print0 | while IFS= read -r -d '' log; do
               tail -c "$cap" "$log" > "$log.tail" && mv "$log.tail" "$log"
