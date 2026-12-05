@@ -16,13 +16,13 @@ workload:  # What a batch's SaFE workload is made of. See "The workload" below.
     - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt
   kind: Deployment
   priority: 1  # CI's medium, a pull request's: main's GPU runs, at high, go first.
-  workspace_id: crusoe-hyperloom-dev  # DEBUG: the development workspace, for this branch's test runs (owner, 2026-12-05). crusoe-hyperloom-cicd, the workspace AKLR's GPU CI runs in, otherwise.
+  workspace_id: crusoe-hyperloom-cicd
   image_key: aiter_image  # The key of stack.json, at the batch's main commit, that holds the image.
   resources: {replica: 1, gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # A whole node, as AKLR's GPU CI asks (.github/scripts/safe_gpu_job.py).
   overhead_minutes: 240  # A batch's time beside its longest loop: install, prepare, finalize, checks.
   queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
   model_secret: shepherd-model  # The ID of the SaFE general secret a batch mounts for its model access. Empty: no batch is created.
-  low_utilization_exempt: false  # DEBUG: no exemption is asked of the development workspace, where the key's owner has no grant (owner, 2026-12-05). true otherwise: it keeps the workspace's low-utilization policy from stopping a batch while it installs or its agents think, and the key's owner needs the workspace's low-util-exempt grant.
+  low_utilization_exempt: true  # Keeps the workspace's low-utilization policy from stopping a batch while it installs or its agents think. The key's owner needs the workspace's low-util-exempt grant.
   poll_seconds: 60  # How often the batch's job looks at its workload.
 runtime:  # What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave.
   hyperloom_sha: 7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd  # KernelForge: Hyperloom's AKLR branch.
@@ -35,7 +35,7 @@ limits:  # Physical guards, checked when a batch is recorded. There is no money 
   max_open_prs: 32  # Open shepherd pull requests over all requests.
   attempts_per_target: 2  # Per request: campaigns on one target that ran their loop.
 request:  # What a request may choose, and what it gets when it does not say.
-  loop_hours: {default: 0.5, max: 3}  # DEBUG: half an hour, and three at most, for this branch's test runs (owner, 2026-12-05). default: 2, max: 6 otherwise.
+  loop_hours: {default: 0.5, max: 6}  # DEBUG: half an hour, for this branch's test runs (owner, 2026-12-04). default: 2 otherwise.
   max_batches: {default: 1, keep_going: 3, max: 20}  # keep_going: for "keep optimizing" with no count; then the owner is asked.
   models: [claude-opus-5-5]  # The first is the default.
   backends: [flydsl, triton]  # Schema languages forge_task can drive.
