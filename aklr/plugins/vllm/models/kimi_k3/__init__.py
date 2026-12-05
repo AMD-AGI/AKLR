@@ -12,6 +12,16 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     latent_moe,
     latent_moe_front,
     layer_post,
+    markov_gumbel_tp,
 )
 
-__all__ = ["attn_res", "kda_decode", "kda_pre", "kda_prefill", "latent_moe", "latent_moe_front", "layer_post"]
+__all__ = [
+    "attn_res",
+    "kda_decode",
+    "kda_pre",
+    "kda_prefill",
+    "latent_moe",
+    "latent_moe_front",
+    "layer_post",
+    "markov_gumbel_tp",
+]
