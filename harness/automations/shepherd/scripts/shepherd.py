@@ -856,7 +856,24 @@ class Shepherd:
 
     def observe(self, main_sha, issue=None):
         records = [record for record in self.records() if not record.get("closed_at")]
-        pulls = self.pull_requests() if any(record["batches"] for record in records) else {}
+        # A request its agent closed in the answer that asked for a pull request: the pull request appears after.
+        awaited = [
+            record
+            for record in self.records()
+            if record.get("closed_at")
+            and any(
+                campaign.get("proposed") and not campaign.get("outcome")
+                for batch in record["batches"]
+                for campaign in batch["campaigns"]
+            )
+        ]
+        pulls = self.pull_requests() if any(record["batches"] for record in records + awaited) else {}
+        for record in awaited:
+            todo = record["todo"]
+            if self.observe_pulls(record, pulls):
+                # Recorded, labeled and shown; nothing of a closed request is anybody's to do.
+                record["todo"] = todo
+                self.save(record, bump=False)
         for record in records:
             changed = False
             asked = record.get("asked")

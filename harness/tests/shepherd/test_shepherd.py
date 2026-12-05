@@ -923,12 +923,15 @@ def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorde
         {"number": 451, "state": "OPEN", "isDraft": True, "url": "https://x/451", "statusCheckRollup": [],
          "body": "text\nshepherd-campaign: 5-b1-c0\nRefs #5"}
     )  # fmt: skip
+    # A pull request that appeared is recorded and shown by the next gate, of a request its agent closed in
+    # the same answer too: no agent is started for it.
+    assert shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice")["due"] is False
+    record = shepherd.record()
+    first = record["batches"][0]["campaigns"][0]
+    assert (first["pr"], first["outcome"], first["pr_state"]) == (451, "delivered-below-goal", "OPEN")
+    assert record["status"] == "done" and record["todo"] == []
     record["closed_at"] = None
     (shepherd.state / "requests/5.json").write_text(json.dumps(record))
-    # A pull request that appeared is recorded and shown by the next gate: no agent is started for it.
-    assert shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice")["due"] is False
-    first = shepherd.record()["batches"][0]["campaigns"][0]
-    assert (first["pr"], first["outcome"], first["pr_state"]) == (451, "delivered-below-goal", "OPEN")
     # By the labels' own endpoint: `gh pr edit` first reads fields of the pull request GitHub no longer has.
     assert ("api", "repos/o/r/issues/451/labels", "-f", "labels[]=ci:gpu") in shepherd.calls
     assert not [call for call in shepherd.calls if call[:2] == ("pr", "edit")]
