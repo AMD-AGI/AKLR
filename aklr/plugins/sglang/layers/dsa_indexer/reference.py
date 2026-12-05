@@ -30,6 +30,7 @@ __all__ = [
     "ROPE_DIM",
     "SCALE_FLOOR",
     "DsaIndexerKeyPrepareReference",
+    "DsaIndexerNopeTailKvStoreReference",
     "DsaIndexerNopeTailReference",
     "DsaIndexerPrepareFp8Reference",
     "DsaIndexerPrepareReference",
@@ -367,3 +368,23 @@ class DsaIndexerNopeTailReference(_IndexKCacheReference):
             "index_k_cache": stored_index_cache(index_k_cache, slots, k[owned], fp8_scales(k)[owned]),
             "written_slots": slots,
         }
+
+
+class DsaIndexerNopeTailKvStoreReference(DsaIndexerNopeTailReference):
+    def reference(self, *, k_nope, k_rope, kv_buffer, out_cache_loc, rank, cp_world_size, **tail):
+        """DsaIndexerNopeTailReference's entries, and kv_buffer with this rank's tokens' fp8_ds_mla rows
+        stored (dsa_backend's DsaKvStoreFp8Reference, the slots the tail's)."""
+        from aklr.plugins.sglang.layers.dsa_backend.reference import DsaKvStoreFp8Reference
+
+        stored = DsaKvStoreFp8Reference().reference(
+            k_nope=k_nope,
+            k_rope=k_rope,
+            loc=out_cache_loc,
+            kv_buffer=kv_buffer,
+            rank=rank,
+            cp_world_size=cp_world_size,
+        )
+        entries = super().reference(
+            out_cache_loc=out_cache_loc, rank=rank, cp_world_size=cp_world_size, **tail
+        )
+        return {**entries, "kv_buffer": stored["kv_buffer"]}

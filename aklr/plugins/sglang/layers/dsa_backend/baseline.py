@@ -6,12 +6,15 @@ its triton split-K sparse MLA decode; for forward_extend's sparse MLA prefill, t
 for the DSA indexer's decode top-k, sgl_kernel's."""
 
 import torch
+from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM
 
 __all__ = [
+    "DsaDcpDecodeAbsorbPrepBaseline",
     "DsaDcpDecodePrepBaseline",
+    "DsaDcpGlobalTopkAbsorbPrepBaseline",
     "DsaKvStoreFp8Baseline",
     "DsaSparseMlaDecodeBaseline",
     "DsaSparseMlaPrefillBaseline",
@@ -148,6 +151,67 @@ class DsaDcpDecodePrepBaseline(OpBaseline):
         }
 
 
+# w_kc's rows as sglang holds a DCP replica of them: (heads, 128, 512) contiguous, made once per weight
+_KEY_REPLICAS = WeakTensorKeyDictionary()
+
+
+class DsaDcpDecodeAbsorbPrepBaseline(DsaDcpDecodePrepBaseline):
+    def baseline(
+        self,
+        *,
+        slots,
+        q_nope,
+        w_kc,
+        q_rope,
+        cp_world_size=8,
+        storage="row_major",
+        rank=0,
+        local_slots=None,
+        lengths=None,
+        q_fp8=None,
+        q_scale=None,
+        q_rope_out=None,
+    ):
+        """What sglang 0.5.24 runs for a replicated-query DSA layer between q_b's GEMM and the attention
+        kernel: forward_absorb_rocm_prepare's torch.bmm of the queries' (heads, rows, 128) view and the
+        replica w_kc_qrep, a contiguous (heads, 128, 512) tensor, into the transposed view of a (rows,
+        heads, 512) buffer, then DsaDcpDecodePrepBaseline's two launches on that buffer. The contract's
+        w_kc is the replica's rows, 512 first: the replica is made from them once per weight, outside the
+        timed calls after the first."""
+        replica = _KEY_REPLICAS.get(w_kc)
+        if replica is None:
+            replica = _KEY_REPLICAS[w_kc] = w_kc.transpose(1, 2).contiguous()
+        heads = w_kc.shape[0]
+        rows = q_nope.shape[0] // heads
+        queries = q_nope.as_strided(
+            (rows, heads, q_nope.shape[-1]), (heads * q_nope.stride(0), q_nope.stride(0), 1)
+        )
+        absorbed = q_nope.new_empty((rows, heads, w_kc.shape[1]))
+        torch.bmm(queries.transpose(0, 1), replica, out=absorbed.transpose(0, 1))
+        # as sparse_mla_decode_gfx950 allocates its own
+        if q_fp8 is None:
+            q_fp8 = torch.empty(absorbed.shape, dtype=torch.float8_e4m3fn, device=absorbed.device)
+        if q_scale is None:
+            q_scale = torch.empty(
+                (rows, heads, absorbed.shape[-1] // 32), dtype=torch.uint8, device=absorbed.device
+            )
+        if q_rope_out is None:
+            q_rope_out = q_rope.new_empty((rows, heads, q_rope.shape[-1]))
+        return super().baseline(
+            slots=slots,
+            q_nope=absorbed.view(rows * heads, 1, -1),
+            q_rope=q_rope,
+            q_fp8=q_fp8,
+            q_scale=q_scale,
+            q_rope_out=q_rope_out,
+            cp_world_size=cp_world_size,
+            storage=storage,
+            rank=rank,
+            local_slots=local_slots,
+            lengths=lengths,
+        )
+
+
 class DsaKvStoreFp8Baseline(OpBaseline):
     def baseline(
         self, *, k_nope, k_rope, loc, kv_buffer, cp_world_size=8, storage="row_major", rank=0, no_values=None
@@ -173,3 +237,51 @@ class DsaKvStoreFp8Baseline(OpBaseline):
             if no_values is None
             else no_values
         }
+
+
+class DsaDcpGlobalTopkAbsorbPrepBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        gathered,
+        positions,
+        global_lens,
+        page_table,
+        q_nope,
+        w_kc,
+        q_rope,
+        span=512,
+        rank=0,
+        storage="row_major",
+        out=None,
+        local_slots=None,
+        lengths=None,
+        q_fp8=None,
+        q_scale=None,
+        q_rope_out=None,
+    ):
+        """sglang 0.5.24's dcp_global_slots_hip (a 1024-thread block a row), then DsaDcpDecodeAbsorbPrepBaseline's
+        three launches on its out."""
+        from sglang.kernels.ops.attention.dsa.dcp_topk_hip import dcp_global_slots_hip
+
+        if out is None:
+            out = torch.empty(positions.shape, dtype=torch.int32, device=positions.device)
+        world = gathered.shape[0] // positions.shape[0]
+        dcp_global_slots_hip(
+            gathered, positions, global_lens, page_table, out, span=span, world=world, rank=rank
+        )
+        prep = DsaDcpDecodeAbsorbPrepBaseline().baseline(
+            slots=out,
+            q_nope=q_nope,
+            w_kc=w_kc,
+            q_rope=q_rope,
+            cp_world_size=world,
+            storage=storage,
+            rank=rank,
+            local_slots=local_slots,
+            lengths=lengths,
+            q_fp8=q_fp8,
+            q_scale=q_scale,
+            q_rope_out=q_rope_out,
+        )
+        return {"out": out, **prep}

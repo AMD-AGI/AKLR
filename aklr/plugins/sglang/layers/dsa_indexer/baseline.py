@@ -18,6 +18,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE
 __all__ = [
     "DsaIndexerKeyPrepareBaseline",
     "DsaIndexerNopeTailBaseline",
+    "DsaIndexerNopeTailKvStoreBaseline",
     "DsaIndexerPrepareBaseline",
     "DsaIndexerPrepareFp8Baseline",
     "replicated_linear",
@@ -345,3 +346,35 @@ class DsaIndexerNopeTailBaseline(OpBaseline):
         _store(_float32_layer_norm(key, k_norm_weight, k_norm_bias, k_norm_eps), index_k_cache, slots)
         quantized, weights = indexer_q_quant_head_gate(query, gate, HEAD_DIM**-0.5, _SCALE_FMT)
         return {"q_fp8": quantized, "head_weights": weights.squeeze(-1)}
+
+
+class DsaIndexerNopeTailKvStoreBaseline(DsaIndexerNopeTailBaseline):
+    def baseline(
+        self,
+        *,
+        k_nope,
+        k_rope,
+        kv_buffer,
+        out_cache_loc,
+        rank=0,
+        cp_world_size=8,
+        storage="row_major",
+        **tail,
+    ):
+        """DsaIndexerNopeTailBaseline's launches, then the two sglang 0.5.24 runs for the layer's MLA KV
+        write once its attention backend is reached (dsa_backend's DsaKvStoreFp8Baseline)."""
+        from aklr.plugins.sglang.layers.dsa_backend.baseline import DsaKvStoreFp8Baseline
+
+        outputs = super().baseline(
+            out_cache_loc=out_cache_loc, rank=rank, cp_world_size=cp_world_size, **tail
+        )
+        DsaKvStoreFp8Baseline().baseline(
+            k_nope=k_nope,
+            k_rope=k_rope,
+            loc=out_cache_loc,
+            kv_buffer=kv_buffer,
+            cp_world_size=cp_world_size,
+            storage=storage,
+            rank=rank,
+        )
+        return outputs

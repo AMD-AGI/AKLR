@@ -5,9 +5,16 @@ from __future__ import annotations
 
 import functools
 import logging
+import sys
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
+from aklr.plugins.sglang.layers.dsa_backend.api import (
+    absorb_seen,
+    kv_store_operands,
+    leave_absorb,
+    offer_absorb,
+)
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
@@ -21,6 +28,8 @@ _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
 # the sglang releases whose aiter backend the packed verify query was run on
 _PACKED_QUERY_VERSIONS = ("0.5.23",)
+# sglang builds whose forward_absorb_rocm_prepare the absorption route restates
+_ABSORB_VERSIONS = ("0.5.24.dev809",)
 
 
 def _once(reason: str) -> None:
@@ -528,4 +537,128 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
         or not getattr(attn, "use_output_gate", False)
         or attn._gate_hidden_states is None
         or attn.o_proj.weight.dtype != torch.bfloat16
+    )
+
+
+_FORWARD_MLA_ROCM = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
+
+
+@sglang_route(
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_prepare",
+    versions=_ABSORB_VERSIONS,
+    around=True,
+)
+def _forward_absorb_rocm_prepare(
+    orig,
+    self,
+    positions,
+    hidden_states,
+    forward_batch,
+    zero_allocator,
+    llama_4_scaling=None,
+    prev_topk_indices=None,
+):
+    """forward_absorb_rocm_prepare of a sparse layer whose queries every DCP rank computes (decode and target
+    verify): its steps as sglang runs them but the last, the queries' absorption (torch.bmm on the replica
+    w_kc_qrep), which waits for the layer's decode: forward_triton_dcp_partial's route absorbs and quantizes
+    them in one launch (dsa_dcp_decode_absorb_prep), or runs that torch.bmm itself. The first such call of a
+    forward mode is sglang's whole, for that route to learn that what prepare returns reaches it."""
+    module = sys.modules[_FORWARD_MLA_ROCM]
+    if not _absorb_waits(module, self, forward_batch):
+        return orig(
+            self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
+        )
+    layer, mode = self.attn_mqa_for_dcp_decode, forward_batch.forward_mode
+    if not absorb_seen(mode):
+        state = orig(
+            self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
+        )
+        if state[2] is not None:
+            leave_absorb(layer, mode, state[2])
+        return state
+    q, latent_cache = (
+        module.get_attn_tp_context()
+        .fetch_qkv_latent()
+        .split([self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim], dim=-1)
+    )
+    q, k_nope = module.fused_qk_rmsnorm_bf16(
+        q,
+        self.q_a_layernorm.weight,
+        self.q_a_layernorm.variance_epsilon,
+        latent_cache[..., : self.kv_lora_rank],
+        self.kv_a_layernorm.weight,
+        self.kv_a_layernorm.variance_epsilon,
+    )
+    q_lora = q
+    k_nope = k_nope.unsqueeze(1)
+    q = module.a16w16_linear(q, self.q_b_proj_qrep_weight).view(
+        -1, self.num_local_heads * self.dcp_size, self.qk_head_dim
+    )
+    q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
+    # the queries before absorption, for the global top-k's route to absorb and quantize in its launch
+    offer_absorb(layer, q_nope, q_pe, self.w_kc_qrep)
+    # withdrawn however the indexer ends: an offer or a write left behind would be a later call's
+    try:
+        # The layer's KV write, which the attention backend makes of this key once it is reached: resolved here,
+        # for the indexer's prologue route to take into its tail's launch (it then tells the pool's route the
+        # write is made); not taken, it is the backend's as ever.
+        self.indexer._aklr_kv_write = kv_store_operands(
+            lambda: (
+                module.get_kv_layers()
+                .layer(layer.layer_id)
+                .store_mla(layer, forward_batch.out_cache_loc, k_nope, k_pe)
+            )
+        )
+        topk_indices = self._run_or_reuse_indexer(
+            hidden_states, q_lora, positions, forward_batch, prev_topk_indices
+        )
+    finally:
+        self.indexer._aklr_kv_write = None
+        offer_absorb(layer)
+    q_nope_out = q_nope.new_empty((q_nope.shape[0], q_nope.shape[1], self.w_kc_qrep.shape[-1]))
+    leave_absorb(layer, mode, q_nope_out, q_nope, self.w_kc_qrep)
+    return (
+        q_pe,
+        k_pe,
+        q_nope_out,
+        k_nope,
+        forward_batch,
+        zero_allocator,
+        positions,
+        topk_indices,
+        llama_4_scaling,
+        None,
+    )
+
+
+def _absorb_waits(module, attn, forward_batch) -> bool:
+    """Whether forward_absorb_rocm_prepare takes, for this call, the branches _forward_absorb_rocm_prepare
+    restates (the replicated bf16 queries of a sparse layer, aiter's fused q and kv norms on sglang's main
+    stream, the absorption its buffered torch.bmm) and core hands the queries on as they are."""
+    import torch
+    from sglang.srt.model_executor.runner import get_is_capture_mode
+
+    replica = attn.w_kc_qrep
+    return (
+        attn.is_dcp_q_replicate_phase(forward_batch)
+        and not attn.use_deep_gemm_bmm
+        and replica is not None
+        and attn.q_b_proj_qrep_weight is not None
+        and attn.__dict__.get("_mono_pre") is None
+        and attn.q_lora_rank is not None
+        and attn.use_dsa
+        # the q and kv norms: not forked to a side stream, not a quantized q_b's
+        and not (attn.alt_stream is not None and get_is_capture_mode())
+        and module._use_aiter
+        and not (
+            module._use_aiter_gfx95
+            and (attn.q_b_proj.weight.dtype == torch.uint8 or module._is_block_scale_fp8(attn.q_b_proj))
+        )
+        and not module.is_in_tc_piecewise_cuda_graph()
+        and replica.dtype == torch.bfloat16
+        and not attn._applies_rope_in_prepare(forward_batch)
+        and attn.is_dcp_mla_decode_phase(forward_batch)
+        # core's branch that hands q_nope_out to the backend untouched
+        and attn.current_attention_backend in module.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
+        and not (attn._skip_rope_for_dsa_tilelang_fused() and attn.rotary_emb is not None)
     )
