@@ -617,6 +617,8 @@ jobs:
           BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
           AITER_IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
           SGLANG_IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
+          SGLANG_K31_IMAGE: ${{ needs.code-lint.outputs.sglang_k31_image }}
+          AKLR_STACK_AITER: ${{ needs.code-lint.outputs.aiter }}
           VLLM_IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
         run: >-
           bash .github/scripts/publish_measurement.sh "$RUNNER_TEMP/validation-report-aiter"

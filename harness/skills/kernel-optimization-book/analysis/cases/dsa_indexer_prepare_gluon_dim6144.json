@@ -1,0 +1,27 @@
+{
+  "contracts": [
+    "dsa_indexer_prepare",
+    "dsa_indexer_key_prepare"
+  ],
+  "kernels": [
+    "dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32",
+    "dsa_indexer_key_prepare_model_dim6144"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_key_prepare_model_dim6144/f2432a0fb4ecca50.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_key_prepare_model_dim6144/a8208de82b4fdc4a.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32/867e4ef0a97535da.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32/80a22c76e14d4c3a.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_indexer/impls/triton/dsa_indexer_prepare_model_dim6144_q_lora_rank2048_n_heads32/304302ed9a4e3ff9.json"
+    }
+  }
+}

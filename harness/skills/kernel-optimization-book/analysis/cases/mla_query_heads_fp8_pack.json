@@ -1,0 +1,18 @@
+{
+  "contracts": [
+    "mla_query_heads",
+    "kimi_k3_mla_verify_q"
+  ],
+  "kernels": [
+    "mla_query_heads_n_heads96_head_dim576",
+    "kimi_k3_mla_verify_q_strided_rows_n_kernel_heads128"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/vllm/layers/mla_query_heads/impls/flydsl/mla_query_heads_n_heads96_head_dim576/95d13f120475be29.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/flydsl/kimi_k3_mla_verify_q_strided_rows_n_kernel_heads128/1f1710ec0b220754.json"
+    }
+  }
+}

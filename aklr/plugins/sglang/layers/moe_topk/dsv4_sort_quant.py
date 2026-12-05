@@ -6,9 +6,10 @@
 aiter's fused_moe runs, for DeepSeek-V4.1's A8W4 experts (hidden 5120, 384 + 1 fused shared experts,
 top 6 + 1), a sort (sglang's small-sort patch or aiter's own) and then aiter's
 fused_dynamic_mxfp8_quant_moe_sort: two launches. sglang's patch fuses the two only where hidden is a
-multiple of 2048 and the pairs are few. Here pid 0 sorts, the next CTAs zero moe_buf, and one CTA per
-token recomputes the expert histogram and its own pairs' sorted rows (no grid-wide barrier), quantizes
-its row and writes the e8m0 scale bytes of every one of its pairs at aiter's swizzled address.
+multiple of 2048 and the pairs are few. Here pid 0 sorts (every block's expert, then every expert's
+padding tail in one masked store), the next CTAs zero moe_buf, and one CTA per token recomputes the expert
+histogram and its own pairs' sorted rows (no grid-wide barrier), quantizes its row and writes the e8m0
+scale bytes of every one of its pairs at aiter's swizzled address.
 
 Output layouts are aiter's (as sglang's moe_sorting_small writes them):
   sorted_ids[i]        = (topk_slot << 24) | token   (padding: (topk << 24) | M)
@@ -44,7 +45,6 @@ def _dsv4_sort_quant_kernel(
     BLOCK_SIZE: tl.constexpr,
     P_POW2: tl.constexpr,
     E_POW2: tl.constexpr,
-    PAD_CHUNK: tl.constexpr,
     BUF_BLOCK: tl.constexpr,
     num_buf,
     N_COLS: tl.constexpr,
@@ -55,13 +55,11 @@ def _dsv4_sort_quant_kernel(
     P = M * TOPK
     offs_p = tl.arange(0, P_POW2)
     valid = offs_p < P
-    e = tl.load(topk_ids_ptr + offs_p, mask=valid, other=E_POW2 - 1)
     offs_e = tl.arange(0, E_POW2)
-    cnt = tl.where(offs_e < E_POW2 - 1, tl.histogram(e, E_POW2), 0)
-    blocks = (cnt + BLOCK_SIZE - 1) // BLOCK_SIZE
-    start_e = (tl.cumsum(blocks, 0) - blocks) * BLOCK_SIZE
 
     if pid == 0:
+        e = tl.load(topk_ids_ptr + offs_p, mask=valid, other=E_POW2 - 1)
+        cnt = tl.where(offs_e < E_POW2 - 1, tl.histogram(e, E_POW2), 0)
         # the expert of every block and the padding tail of every expert's region; the real pairs are
         # written by the token CTAs, which know their own sorted rows
         # on gfx950 masks and compares on tl.histogram's result come out wrong; a round trip through
@@ -71,22 +69,17 @@ def _dsv4_sort_quant_kernel(
         cnt = tl.load(scratch_ptr + offs_e)
         blocks = (cnt + BLOCK_SIZE - 1) // BLOCK_SIZE
         start_e = (tl.cumsum(blocks, 0) - blocks) * BLOCK_SIZE
-        tl.store(scratch_ptr + E_POW2 + offs_e, start_e)
         num_valid = tl.sum(blocks, 0) * BLOCK_SIZE
         start_block = start_e // BLOCK_SIZE
         for j in range(0, tl.max(blocks, 0)):
             tl.store(sorted_expert_ids_ptr + start_block + j, offs_e, mask=j < blocks)
-        tl.debug_barrier()
+        # every expert's padding tail [start + cnt, start + blocks * BLOCK_SIZE) in one masked store
         pad_val = (TOPK << 24) | M
-        for s in range(0, num_valid, PAD_CHUNK):
-            pos = s + tl.arange(0, PAD_CHUNK)
-            inside = pos < num_valid
-            ex = tl.load(sorted_expert_ids_ptr + pos // BLOCK_SIZE, mask=inside, other=0)
-            first = tl.load(scratch_ptr + E_POW2 + ex, mask=inside, other=0)
-            count = tl.load(scratch_ptr + ex, mask=inside, other=0)
-            pm = inside & (pos - first >= count)
-            tl.store(sorted_ids_ptr + pos, tl.full((PAD_CHUNK,), 0, tl.int32) + pad_val, mask=pm)
-            tl.store(sorted_weights_ptr + pos, tl.zeros((PAD_CHUNK,), tl.float32), mask=pm)
+        offs_j = tl.arange(0, BLOCK_SIZE)
+        pad_pos = (start_e + cnt)[:, None] + offs_j[None, :]
+        pad_m = (offs_j[None, :] < (blocks * BLOCK_SIZE - cnt)[:, None]) & (offs_e < E_POW2 - 1)[:, None]
+        tl.store(sorted_ids_ptr + pad_pos, tl.full((E_POW2, BLOCK_SIZE), 0, tl.int32) + pad_val, mask=pad_m)
+        tl.store(sorted_weights_ptr + pad_pos, tl.zeros((E_POW2, BLOCK_SIZE), tl.float32), mask=pad_m)
         tl.store(num_valid_ids_ptr + tl.arange(0, 2), tl.where(tl.arange(0, 2) == 0, num_valid, M))
     elif pid <= num_buf:
         offs = (pid - 1) * BUF_BLOCK + tl.arange(0, BUF_BLOCK)
@@ -96,6 +89,11 @@ def _dsv4_sort_quant_kernel(
             mask=offs < moe_buf_numel,
         )
     elif pid - num_buf - 1 < M:
+        # each token CTA recomputes the histogram: the moe_buf CTAs skip it
+        e = tl.load(topk_ids_ptr + offs_p, mask=valid, other=E_POW2 - 1)
+        cnt = tl.where(offs_e < E_POW2 - 1, tl.histogram(e, E_POW2), 0)
+        blocks = (cnt + BLOCK_SIZE - 1) // BLOCK_SIZE
+        start_e = (tl.cumsum(blocks, 0) - blocks) * BLOCK_SIZE
         t = pid - num_buf - 1
         offs_k = tl.arange(0, K_POW2)
         mk = offs_k < TOPK
@@ -153,7 +151,7 @@ def sort_quant(
     m, topk = topk_ids.shape
     p = m * topk
     n_cols = x.shape[-1]
-    buf_block = 4096
+    buf_block = 16384
     num_buf = triton.cdiv(max(moe_buf.numel(), 1), buf_block)
     grid = (1 + num_buf + m,)
     _dsv4_sort_quant_kernel[grid](
@@ -168,14 +166,13 @@ def sort_quant(
         x,
         qout,
         qscale,
-        torch.empty(2 * triton.next_power_of_2(num_experts + 1), dtype=torch.int32, device=x.device),
+        torch.empty(triton.next_power_of_2(num_experts + 1), dtype=torch.int32, device=x.device),
         m,
         TOPK=topk,
         K_POW2=triton.next_power_of_2(topk),
         BLOCK_SIZE=block_size,
         P_POW2=max(triton.next_power_of_2(p), 16),
         E_POW2=triton.next_power_of_2(num_experts + 1),
-        PAD_CHUNK=1024,
         BUF_BLOCK=buf_block,
         num_buf=num_buf,
         N_COLS=n_cols,

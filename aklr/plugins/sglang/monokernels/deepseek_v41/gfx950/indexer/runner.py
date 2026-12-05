@@ -128,6 +128,7 @@ class K2iRunner:
         page_out: torch.Tensor,  # int32 [rows, 512]: sparse_page_indices
         candidates=None,  # a REINDEX layer's: the producer's CandidateBlocks
         reindex_table_built=False,  # a later REINDEX layer of the step: table kept
+        cols=None,  # aklr: a FULL layer's bound on every row's columns (``spec._topk_cols``)
     ):
         """An index source's top-512 of each row (``kind`` in KINDS).
 
@@ -172,6 +173,9 @@ class K2iRunner:
                 topk_blocks=ip.TOPK_BLOCKS,
                 block_size=ip.BLOCK_ROWS,
             )
+        # aklr: the bounded width picks SGLang's one-launch top-k; rows keep their stride
+        if kind == "full" and cols is not None and cols < logits.shape[1]:
+            logits = logits[:, :cols]
         topk_transform_paged_hip(
             scores=logits,
             seq_lens=bounds,

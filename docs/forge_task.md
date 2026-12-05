@@ -44,7 +44,7 @@ Inside the ROCm container you run AKLR in:
   workloads into a schema file of its own, outside the clone, at a path shaped like AKLR's, e.g.
   `~/aklr-regimes/gemm/impls/flydsl/<name>/small_m.json`, and give it to `prepare` with `--schema-file`.
 - **One idle GPU per run** (`rocm-smi --showpids`): another process on the card makes every timing meaningless.
-- **Mind the dispatch floor.** AKLR's timer reads every dispatch at about 4.1 µs or more. A workload whose baseline
+- **Mind the dispatch floor.** AKLR's timer reads every dispatch at about 2.2 µs or more. A workload whose baseline
   runs near that reads as parity in CI, whatever the kernel does there.
 
 ## Run it

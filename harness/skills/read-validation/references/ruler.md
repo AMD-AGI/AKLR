@@ -15,7 +15,10 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
 
 - Every call is replayed in a CUDA graph and preceded by a 1 GiB cache flush inside the graph, so
   weights and activations come from HBM on every call. A timing is the kernel tracer's GPU time per
-  call in a 20 ms graph; a tracer fault is timed again once.
+  call in a 20 ms graph; a tracer fault is timed again once. The tracer times a kernel by a
+  completion signal on its packet, and a packet behind a signalled one completes no sooner than
+  about 4 µs after it. So the flushes carry no signal, and of a call's neighbouring kernels each
+  is timed in the replays the other is not: a call's time is the sum of its kernels' means.
 - Each trial's input set is timed once its check passes: the candidate and its opponent once each,
   in a seeded shuffled order (`bench_cudagraph` warms up and repeats the call itself). A trial's
   log ratio is `log(t_opponent / t_candidate)`.
@@ -70,10 +73,34 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   on every timed call, since each set brings its own weight, as a model's layers do. Measured on CI:
   a FlyDSL decode GEMM that re-packs `b` on a miss took 17.45 µs against the baseline's 7.12 µs at m = 4, and
   its stored 1.109 did not hold.
-- **The graph-node floor.** With the flush, a small kernel's node costs about 4 µs whatever its work:
-  add + RMSNorm at hidden 6144 took 3.9 – 4.5 µs from 1 to 256 tokens, for both kernels. A gain of
-  0.1 – 0.25 µs there is a fixed latency difference: 1.04 – 1.05 on one node, 1.023 – 1.025 on
-  another for the same sources.
+- **The dispatch floor.** A kernel reads about 2.2 µs or more whatever its work: a one-workgroup
+  empty kernel takes 1.7 – 1.8 µs replayed back to back, signalled or not, and reads 2.0 – 2.5 µs
+  behind the flush. The floor rises with the grid: 2.4 µs for an empty kernel of 256 workgroups,
+  3.2 µs for one of 4096, each 0.4 – 0.7 µs over back to back. About 0.2 µs of that is there with
+  no packet signalled (kernels replayed right behind a 1 GiB read take that much longer by CUDA
+  events than behind a 16 MiB one); the rest was not separated from the flush. Work that keeps a kernel under its grid's floor does not
+  show. Above it, a kernel up to 36 µs that reads no memory reads within 0.25 µs of its back-to-back
+  time (one of 53 µs read 0.5 µs less), and
+  one that reads memory reads it cold. A reading is not what the kernel adds to a graph, since one
+  kernel's teardown overlaps the next one's launch: an empty kernel reads 0.25 – 0.7 µs more than
+  it adds, three short kernels tried up to 0.35 µs less, and an add over 8M floats 6 µs less than
+  the graph behind the flush grows by, which also holds what the add does to the next flush.
+  Near the floor a gain is partly a fixed latency difference, which need not carry across nodes.
+  Timings taken before the tracer chose which packets to signal read every kernel at 4.2 µs or
+  more: the hip add + RMSNorm at hidden 6144 read 4.44 – 4.56 µs from 4 to 256 tokens then, and
+  reads 2.66 – 3.58 µs now. The measurements are in
+  [dispatch_floor.md](dispatch_floor.md).
+- **Which replays time a kernel.** Two timed kernels next to each other on a queue, as in a call
+  of two kernels or more, take turns over the replays to be signalled; a replay that does not time a
+  kernel counts it at its mean over those that do. The second of two is never read in the first
+  replay, and a graph of them needs two replays.
+- **Fork and join.** A kernel on a forked stream or behind a join reads more than alone: 3.9 – 4.0
+  against 2.7 µs on a forked stream, 8.5 – 8.8 against 8.0 µs behind the join; the cause was not
+  separated. The forked and joined call read 17.5 µs where a graph of such calls grows by
+  24 – 27 µs a call.
+- **Another profiler in the process.** rocprofiler-sdk's kernel-dispatch tracing signals every
+  kernel packet, and `torch.profiler` turns it on: an empty kernel read 3.3 – 3.5 µs inside
+  `torch.profiler.profile` against 2.1 µs outside. Keep such tools out of the timing process.
 - **Spike timings.** Under the former 32-round protocol, two candidate rounds at +35 % and +21 % over
   the median took a Point with a median ratio of 1.024 to a lower bound of 0.995. They come from the
   node: a CI run validating 88 schemas on 8 GPUs at once had spikes on both sides. With one timing
