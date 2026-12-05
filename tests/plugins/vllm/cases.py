@@ -103,6 +103,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's latent norm and up-projection between the tail's all-reduces shrunk: a rank's columns of the
+    # shared output as vLLM hands them, a column slice
+    PointSpec(
+        contract_id="kimi_k3_latent_up_proj@1.0",
+        axes={"n_tokens": 4, "latent_size": 128, "hidden_shard": 16},
+        dtypes={
+            "latent": "bfloat16",
+            "norm_weight": "bfloat16",
+            "up_weight": "bfloat16",
+            "shared": "bfloat16",
+            "normed": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's latent-MoE front shrunk: 4 tokens choosing 4 of 32 experts
     PointSpec(
         contract_id="kimi_k3_latent_moe_front@1.0",
