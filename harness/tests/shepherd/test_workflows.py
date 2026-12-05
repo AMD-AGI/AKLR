@@ -195,8 +195,14 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     # The agent's step may use its whole time and still leave the job the minutes to set up and upload its output.
     assert jobs["agent"]["timeout-minutes"] >= front["timeout-minutes"] + 15
     assert jobs["agent"]["permissions"] == {name: "read" for name in sorted(front["permissions"])}
-    # A run of the foreman's that failed starts the doctor for itself, and nothing when it did not.
-    assert starts(FOREMAN) == [f'[[ "$FAILED" != true ]] || {start(DOCTOR_LOCK)} -f run="$GITHUB_RUN_ID"']
+    # A run of the foreman's that failed starts the doctor for itself. A request that is over and left a node
+    # or a folder on the cluster has its node's job started, which gives them up.
+    assert starts(FOREMAN) == [
+        f'[[ "$FAILED" != true ]] || {start(DOCTOR_LOCK)} -f run="$GITHUB_RUN_ID"',
+        'for issue in $(python3 -I "$SHEPHERD" leftovers --config "$POLICY" | jq -r ".nodes[]"); do',
+        f'  {start(NODE_FILE)} -f issue="$issue"',
+        "done",
+    ]
 
 
 DOCTOR_LOCK, FOREMAN_LOCK, NODE_FILE = "diagnose-stops.lock.yml", "foreman.lock.yml", "shepherd-node.yml"

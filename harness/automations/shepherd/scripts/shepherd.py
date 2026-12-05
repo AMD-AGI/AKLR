@@ -707,14 +707,40 @@ class Shepherd:
         lost = bool((record.get("node") or {}).get("lost"))
         seen = record.get("watched_at")
         looked = not node and seen and now() < datetime.fromisoformat(seen) + LOOKING
+        left = not node and self.left(record)
+        if left:
+            record["watched_at"] = stamp()
+            self.save(record, bump=False)
         return {
-            # Batches that still run or wait, on a node the request has or is given next.
-            "node": bool(self.queued(record))
+            # Batches that still run or wait, on a node the request has or is given next. Or what a request
+            # that is over left on the cluster, for the node's job to drop.
+            "node": left
+            or bool(self.queued(record))
             and not (lost or failed or looked)
             and record["status"] not in STOPPED,
             "doctor": doctor,
             "foreman": bool(record["todo"]),
         }
+
+    def left(self, record):
+        """The request is over and its node or folder is still on the cluster, with no job looking at it."""
+        seen = record.get("watched_at")
+        return bool(
+            (record.get("closed_at") or record.get("stopped_at"))
+            and record.get("node")
+            and not self.queued(record)
+            and not (seen and now() < datetime.fromisoformat(seen) + LOOKING)
+        )
+
+    def leftovers(self):
+        """The requests whose node's job the foreman's run starts once more, to give up what they left."""
+        nodes = []
+        for record in self.records():
+            if self.left(record):
+                record["watched_at"] = stamp()
+                self.save(record, bump=False)
+                nodes.append(record["issue"])
+        return {"nodes": nodes}
 
     def verdict(self, issue, verdict, message):
         """The doctor's word on a request stopped for it: `retry` lets it go on, `needs-owner` hands it to its
@@ -1485,7 +1511,17 @@ def main(argv=None):
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("enter", "observe", "handover", "record", "node", "after", "verdict", "progress"):
+    for name in (
+        "enter",
+        "observe",
+        "handover",
+        "record",
+        "node",
+        "after",
+        "verdict",
+        "leftovers",
+        "progress",
+    ):
         command = sub.add_parser(name)
         command.add_argument("--config", required=True)
         if name == "enter":
@@ -1558,6 +1594,8 @@ def main(argv=None):
                     result = shepherd.after(args.issue, args.failed, args.node)
                 elif args.command == "verdict":
                     result = shepherd.verdict(args.issue, args.verdict, args.message)
+                elif args.command == "leftovers":
+                    result = shepherd.leftovers()
                 else:
                     result = shepherd.progress()
         print(json.dumps(result))

@@ -627,6 +627,28 @@ def test_the_doctors_verdict_does_not_void_the_answer_of_an_agent_that_reviews_a
     assert record["status"] == "needs-owner" and record["doctored"] == (verdict == "retry")
 
 
+def test_a_request_closed_while_it_waited_for_someone_has_its_folder_on_the_cluster_dropped(shepherd):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    shepherd.batch([], stage="bootstrap")
+    # The node was given up as the request stopped; what its batch wrote stays, for when it goes on.
+    assert shepherd.spur.released == ["shp-r5"] and not shepherd.spur.dropped
+    assert shepherd.run("leftovers") == {"nodes": []}
+    shepherd.label("optimize", action="closed")
+    # No job waits for the request any more: the foreman's run starts the node's job once, to drop the folder.
+    shepherd.later(minutes=6)
+    assert shepherd.run("leftovers") == {"nodes": [5]}
+    assert shepherd.run("leftovers") == {"nodes": []}
+    assert shepherd.run("after", "--issue", "5")["node"] is False
+    # A job that was started and dropped nothing is started again by a later run, a playbook's too.
+    shepherd.later(minutes=6)
+    assert shepherd.run("after", "--issue", "5")["node"] is True
+    shepherd.run("node", "--issue", "5")
+    assert shepherd.spur.dropped == ["shp-r5"] and "node" not in shepherd.record()
+    shepherd.later(minutes=6)
+    assert shepherd.run("leftovers") == {"nodes": []}
+
+
 def test_a_foreman_that_only_started_the_doctor_does_not_hold_the_request(shepherd, monkeypatch):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)

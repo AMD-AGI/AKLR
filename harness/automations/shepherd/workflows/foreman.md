@@ -307,13 +307,18 @@ jobs:
           if-no-files-found: ignore
       - name: Start the doctor for a failed run
         # The doctor (diagnose-stops.md) is started for this run when a job of it failed, this one included.
-        # Not by a `workflow_run`: gh-aw starts none of those in a fork.
+        # Not by a `workflow_run`: gh-aw starts none of those in a fork. Then the node's workflow
+        # (shepherd-node.yml) for a request that is over and left a node or a folder on the cluster: only that
+        # workflow reaches spur, and it gives them up.
         if: always()
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           FAILED: ${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}
         run: |
           [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
+          for issue in $(python3 -I "$SHEPHERD" leftovers --config "$POLICY" | jq -r ".nodes[]"); do
+            gh workflow run shepherd-node.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$issue"
+          done
 ---
 
 # Foreman
