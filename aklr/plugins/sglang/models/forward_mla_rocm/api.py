@@ -6,12 +6,13 @@ from __future__ import annotations
 import sys
 
 import torch
+from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.models.forward_mla_rocm.contract import MLA_V_ABSORB
+from aklr.plugins.sglang.models.forward_mla_rocm.contract import MLA_V_ABSORB, MLA_V_PROJECT
 
-__all__ = ["mla_v_absorb"]
+__all__ = ["mla_v_absorb", "mla_v_project"]
 
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
 
@@ -76,3 +77,40 @@ def _o_proj_input(module, attn, buf):
             return module.materialize_bpreshuffle_fp8_scale_tuple(out)
         return out
     return buf.flatten(1, 2)
+
+
+@api(MLA_V_PROJECT)
+def mla_v_project(attn_output, w_vc, output=None): ...
+
+
+# a DCP replica's value rows, v first, per replica: the kernel reads 512 latent values a row
+_VALUE_ROWS = WeakTensorKeyDictionary()
+
+
+@sglang_route(f"{_MODULE}.DeepseekMLARocmForwardMixin._dcp_project_partials", versions=("0.5.24.dev809",))
+def _dcp_project_partials(self, attn_output):
+    """_dcp_project_partials' torch.bmm as one op call, on the replica's rows turned v first: a copy made at the
+    op's first call with a replica, outside a CUDA graph capture (sglang runs a batch size once before capturing
+    it), and finished before it is kept, so every stream (a capture's too) reads it whole. The copy stays while
+    the replica does: heads x 512 x v bf16 a layer (12 MiB at 96 heads of 128), made in the graph warm-up, after
+    sglang sized its KV pool; the kernel reads the rows v first only. A replica that is not the contiguous bf16
+    (heads, 512, v) tensor sglang gathers stays sglang's."""
+    replica = self.w_vc_qrep
+    if replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = _VALUE_ROWS.get(replica)
+    if rows is None:
+        # the probe reads w_vc's shape, dtype and strides only: the replica viewed (heads, v, 512), no copy
+        reason = mla_v_project.fallback_reason(
+            attn_output=attn_output,
+            w_vc=replica.view(replica.shape[0], replica.shape[2], replica.shape[1]),
+        )
+        if reason is not None:
+            return reason
+        if torch.cuda.is_current_stream_capturing():
+            return FallbackReason.NOT_WARMED
+        rows = replica.transpose(1, 2).contiguous()
+        if rows.is_cuda:
+            torch.cuda.current_stream(rows.device).synchronize()
+        _VALUE_ROWS[replica] = rows
+    return mla_v_project(attn_output=attn_output, w_vc=rows)
