@@ -19,7 +19,8 @@ on:
     workflows: [optimize-and-deliver-kernels]
     types: [completed]
     branches: [main]
-  # DEBUG: a push to this branch starts a pass that takes issue 523 (the other events run only main's copy).
+  # DEBUG: a push to this branch starts a plain pass over every request (the other events run only main's
+  # copy). An issue enters the branch's test with a dispatch at this branch, its number as `issue`.
   push:
     branches: [zhenhuang12/shepherd-gh-aw]
     paths: [.github/workflows/foreman.lock.yml, "harness/automations/shepherd/**"]
@@ -256,8 +257,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMBERS: ${{ vars.SHEPHERD_ALLOWED_USERS }}
-          # DEBUG: `github.event_name == 'push' && '523'`.
-          ISSUE: ${{ inputs.issue || github.event_name == 'push' && '523' || '' }}
+          ISSUE: ${{ inputs.issue }}
         run: |
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           entered=$(python3 -I "$SHEPHERD" enter --config "$POLICY" --event "$GITHUB_EVENT_PATH" \
