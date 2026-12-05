@@ -401,7 +401,8 @@ jobs:
 
   # sglang-k31-test: Kimi-K3.1's sglang (stack.json's sglang_k31_image) with stack.json's AITER installed over
   # it, as Kimi-K3.1 is served. It times the sglang schemas whose kernel.requires names sglang (an op only that
-  # sglang has, timed against that sglang's code); sglang-test skips them on the version it lacks. The aiter
+  # sglang has, timed against that sglang's code); sglang-test skips them on the version it lacks, and skips
+  # the routes declared for this sglang, whose parameters are checked against their targets' here. The aiter
   # plugins are checked in sglang-test and vllm-test.
   sglang-k31-test:
     needs: code-lint
@@ -411,7 +412,7 @@ jobs:
     env:
       TIMEOUT_MINUTES: 150
       IMAGE: ${{ needs.code-lint.outputs.sglang_k31_image }}
-      TESTS: tests/core/platform
+      TESTS: tests/core/platform tests/plugins/sglang/test_hook.py::test_every_route_takes_its_targets_parameters
       PLUGINS: --under aklr/plugins/sglang --requires sglang
       AKLR_STACK_AITER: ${{ needs.code-lint.outputs.aiter }}
       CHECK_AITER: 'false'
