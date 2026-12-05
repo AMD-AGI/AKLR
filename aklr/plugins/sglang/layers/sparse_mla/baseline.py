@@ -3,14 +3,15 @@
 
 """What sglang 0.5.22 and 0.5.23 run on HIP for a speculative step's DSA sparse MLA: native
 "tilelang", DeepseekSparseAttnBackend._forward_tilelang's tilelang_sparse_fwd; native "triton",
-forward_extend's triton_sparse_mla_fwd."""
+forward_extend's triton_sparse_mla_fwd. And, for DeepSeek-V4's sparse decode, sglang 0.5.23's
+hip_flash_mla.aiter_sparse_decode_fwd."""
 
 from __future__ import annotations
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM
 
-__all__ = ["SparseMlaVerifyBaseline"]
+__all__ = ["Dsv4SparseDecodeBaseline", "SparseMlaVerifyBaseline"]
 
 
 class SparseMlaVerifyBaseline(OpBaseline):
@@ -47,3 +48,42 @@ class SparseMlaVerifyBaseline(OpBaseline):
             )
         # [1, tokens, heads, latent], as the backend returns it
         return {"output": attended.squeeze(0)}
+
+
+class Dsv4SparseDecodeBaseline(OpBaseline):
+    """What sglang 0.5.23 runs for DeepSeek-V4's sparse decode on gfx950 (SGLANG_HACK_FLASHMLA_BACKEND auto):
+    hip_flash_mla.aiter_sparse_decode_fwd, aiter's gluon pa_decode_sparse with skip_reduce and sglang's own
+    split combine (the inverse RoPE folded into it), or one split and a standalone inverse RoPE."""
+
+    def baseline(
+        self,
+        *,
+        q,
+        kv_cache,
+        indices,
+        extra_kv_cache,
+        extra_indices,
+        attn_sink,
+        sm_scale,
+        freqs=None,
+        positions=None,
+        output=None,
+        kv_cache_layout="row_major",
+    ):
+        """The call as DeepseekV4HipRadixBackend makes it: q as [tokens, 1, heads, 512], each index list as
+        [tokens, 1, width], inv_rope = (freqs, positions) when the model passes it. kv_cache_layout only names
+        how the pools are stored; they go to sglang's call as they are."""
+        from sglang.srt.layers.attention.hip_flash_mla import aiter_sparse_decode_fwd
+
+        n_tokens, n_heads, dim = q.shape
+        out, _ = aiter_sparse_decode_fwd(
+            q.view(n_tokens, 1, n_heads, dim),
+            kv_cache,
+            indices.view(n_tokens, 1, -1),
+            attn_sink,
+            sm_scale,
+            extra_k_cache=extra_kv_cache,
+            extra_indices_in_kvcache=extra_indices.view(n_tokens, 1, -1),
+            inv_rope=None if freqs is None else (freqs, positions),
+        )
+        return {"output": out.view(n_tokens, n_heads, dim)}
