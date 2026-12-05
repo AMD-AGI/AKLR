@@ -583,6 +583,7 @@ class Wide:
 
         cfg = self._cfg(b)
         half, scratch = 0, 0
+        layouts = []  # aklr: every variant's (peer, scratch) region offsets
         for pk in self.layers.values():
             v = self._variant(pk, b, L, captures)
             for cap in (
@@ -594,6 +595,15 @@ class Wide:
                     max(half, pl.peer_offsets[1]),
                     max(scratch, pl.scratch_bytes()),
                 )
+                layouts.append((pl.peer_offsets[0], pl.scratch_offsets[0]))
+        # aklr: the bucket's layers share its peer halves and scratch, never zeroed, and a consumer takes a word once
+        # it holds the launch's tag: every variant lays its regions out at the same places (a capture launch's own
+        # past them all), so one layer's plain words never lie where another polls a flag or a tagged pair
+        for offs in zip(*layouts):
+            common = set.intersection(*(set(o) for o in offs))
+            for o in offs:
+                assert all(o[n] == offs[0][n] for n in common), (b, o, offs[0])
+                assert all(o[n] >= max(o[c] for c in common) for n in set(o) - common), (b, o)
         from aklr.plugins.sglang.monokernels.common import guard
 
         self.half[b] = (

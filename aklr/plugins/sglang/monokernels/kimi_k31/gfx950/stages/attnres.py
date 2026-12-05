@@ -41,6 +41,12 @@ def scalars(nvb):
     return r + r * (r + 1) // 2
 
 
+# aklr: the bank's rows, a layer's valid blocks at most (wide.py's bank). A launch's exchange region ``xs`` is sized
+# for them whatever the layer's own count, so that every layer of a bucket lays its peer regions out at the same
+# places: one layer's plain pushes never lie where the next layer's launch polls a flag or a tagged pair.
+MAX_NVB = 8
+
+
 def red_words(nvb):
     return (WAVES + 1) * scalars(nvb)
 

@@ -67,6 +67,7 @@ from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import (
     PROJ,
     ROWS,
 )
+from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import PLAIN_END, check_plain  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.seam import (
     stage_gate,
     stage_mix,
@@ -119,7 +120,9 @@ def scratch_layout(key: AttnPostBuild) -> dict:
         "msq": NA * s,
         "xrdy": NA,
     }
-    return pair_layout(pairs.items())
+    lay = pair_layout(pairs.items(), start=PLAIN_END)  # aklr: pairs past every launch's plain rows
+    check_plain(lay, ())  # aklr:
+    return lay
 
 
 def scratch_bytes(key: AttnPostBuild) -> int:

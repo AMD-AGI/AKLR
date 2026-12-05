@@ -45,6 +45,7 @@ from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import gemv as gemv
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import moe as k2b
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import oproj as k2a
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import COLS, HIDDEN, NA
+from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import PLAIN_END, check_plain, plain  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.seam import (
     slice_loads,
     stage_gate,
@@ -242,9 +243,10 @@ def scratch_layout(key: K2Build) -> dict:
     b = k2b.scratch_layout(k2b.MoeBuild(tokens=s))
     lay = dict(a)
     for name, (o, n) in b.items():
-        lay[name] = ((end + 15) // 16 * 16 + o, n)
-    end = max(o + n for o, n in lay.values())
-    lay["xrow"] = ((end + 15) // 16 * 16, s * HIDDEN * 2)
+        # aklr: the plain rows stay where every launch has them, the pairs follow o_proj's
+        lay[name] = (o, n) if name in ("ln", "shp") else ((end + 15) // 16 * 16 + o - PLAIN_END, n)
+    lay["xrow"] = plain("xrow", s, HIDDEN * 2)  # aklr: at one place in every build of every launch
+    check_plain(lay, ("xrow", "ln", "shp"))  # aklr:
     return lay
 
 

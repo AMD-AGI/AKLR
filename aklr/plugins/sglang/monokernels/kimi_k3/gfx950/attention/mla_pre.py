@@ -53,6 +53,7 @@ from aklr.plugins.sglang.monokernels.common.plan import (
 from aklr.plugins.sglang.monokernels.common.sync import Mailbox, sreg
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import gemv
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import COLS, HIDDEN, LDS_PAD, NA, ROWS
+from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import PLAIN_END, check_plain, plain  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.seam import (
     f32_of,
     stage_gate,
@@ -137,11 +138,11 @@ def scratch_layout(key: MlaPreBuild) -> dict:
         "ss": (G_Q + G_KV) * s,  # a q / kv group's rows' sum of squares, a token
         "qrdy": S2_IQ0,  # a q_b group out (stage 3 polls its head's)
     }
-    lay = pair_layout(pairs.items())
-    end = max(o + n for o, n in lay.values())
-    lay["x"] = ((end + 15) // 16 * 16, s * HIDDEN * 2)
-    end = lay["x"][0] + lay["x"][1]
-    lay["lat"] = ((end + 15) // 16 * 16, s * LATW * 2)
+    lay = pair_layout(pairs.items(), start=PLAIN_END)  # aklr: pairs past every launch's plain rows
+    # the plain x and fused_qkv_a rows, at one place in every build of every launch (dims.PLAIN_ROWS)  # aklr:
+    lay["x"] = plain("mla_x", s, HIDDEN * 2)  # aklr:
+    lay["lat"] = plain("mla_lat", s, LATW * 2)  # aklr:
+    check_plain(lay, ("x", "lat"))  # aklr:
     return lay
 
 

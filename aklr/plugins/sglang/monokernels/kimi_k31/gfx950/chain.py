@@ -38,6 +38,7 @@ from aklr.plugins.sglang.monokernels.common.sync import sreg
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stamps import stamp, stamp_begin, stamp_flush
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages import coll
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.attnres import attnres_row, red_words, scalars
+from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.attnres import MAX_NVB  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.gemm_coll import (
     _arrive_all,
     _push_band_flag,
@@ -99,7 +100,8 @@ def plan(m, go, gf, nf, nvb=0):
     p = Plan()
     p.region("rs", TP * m * sl * 2)
     p.region("fl", TP * BLOCKS * 8)
-    p.region("xs", TP * m * scalars(nvb) * 8)
+    assert nvb <= MAX_NVB, nvb  # aklr:
+    p.region("xs", TP * m * scalars(MAX_NVB) * 8)  # aklr: every layer's at the bank's depth (attnres.MAX_NVB)
     p.region("ag", m * H * 2)
     p.region("agf", TP * m * 8)
     p.region("pdone", nb * ct * 8, peer=False)

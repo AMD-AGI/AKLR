@@ -52,6 +52,7 @@ from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.attention import kda as k1
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages import coll
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages import kda_wide as kdaw
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.attnres import attnres_row, red_words, scalars
+from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.attnres import MAX_NVB  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.gemm_coll import _arrive_all, dev_emit
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.tile import atomic_lin, bf16_emit, f32_emit
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages.tile_mma import DEPTH, RW, mma_tile
@@ -209,7 +210,8 @@ def plan(m, gu, gi, nin, nvb, kda=None, wide=True):
     p.region("lag", m * LAT * 2)
     p.region("lss", TP * m * 8)
     p.region("lagf", TP * m * 8)
-    p.region("xs", TP * m * scalars(nvb) * 8)
+    assert nvb <= MAX_NVB, nvb  # aklr:
+    p.region("xs", TP * m * scalars(MAX_NVB) * 8)  # aklr: every layer's at the bank's depth (attnres.MAX_NVB)
     p.region("ag", m * H * 2)
     p.region("agf", TP * m * 8)
     p.region("shs", m * SL * 4, peer=False)

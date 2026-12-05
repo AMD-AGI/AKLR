@@ -71,6 +71,7 @@ from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import (
     PROJ,
     ROWS,
 )
+from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import PLAIN_END, check_plain, plain  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.seam import (
     bf16r,
     f32_of,
@@ -149,10 +150,10 @@ def scratch_layout(key: KdaPreBuild) -> dict:
         "qk": s * NH * 2 * HD,
         "onrm": s * NH * NVCH,
     }
-    lay = pair_layout(pairs.items())
-    end = max(o + n for o, n in lay.values())
-    # the plain bf16 x rows (not pairs), 16 B aligned
-    lay["x"] = ((end + 15) // 16 * 16, s * HIDDEN * 2)
+    lay = pair_layout(pairs.items(), start=PLAIN_END)  # aklr: pairs past every launch's plain rows
+    # the plain bf16 x rows (not pairs), at one place in every build of every launch (dims.PLAIN_ROWS)  # aklr:
+    lay["x"] = plain("x", s, HIDDEN * 2)  # aklr:
+    check_plain(lay, ("x",))  # aklr:
     return lay
 
 

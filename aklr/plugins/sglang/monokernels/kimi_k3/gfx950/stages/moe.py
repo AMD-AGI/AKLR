@@ -106,6 +106,7 @@ from aklr.plugins.sglang.monokernels.common.sync import (
 )
 from aklr.plugins.sglang.monokernels.kimi_k3 import K2_ROWS  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import gemv as gemv
+from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import PLAIN_END, check_plain, plain  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stamps import (
     stamp,
     stamp_begin,
@@ -237,11 +238,11 @@ def scratch_layout(key: MoeBuild) -> dict:
         "lnrdy": LN_TASKS,
         "shrdy": UP_TASKS,
     }
-    lay = pair_layout(pairs.items())
-    end = max(o + n for o, n in lay.values())
-    lay["ln"] = ((end + 15) // 16 * 16, s * LAT * 2)
-    end = lay["ln"][0] + lay["ln"][1]
-    lay["shp"] = ((end + 15) // 16 * 16, s * UP_N * 2)
+    lay = pair_layout(pairs.items(), start=PLAIN_END)  # aklr: pairs past every launch's plain rows
+    # the plain latent RMSNorm and shared up rows, at one place in every build of every launch  # aklr:
+    lay["ln"] = plain("ln", s, LAT * 2)  # aklr:
+    lay["shp"] = plain("shp", s, UP_N * 2)  # aklr:
+    check_plain(lay, ("ln", "shp"))  # aklr:
     return lay
 
 
