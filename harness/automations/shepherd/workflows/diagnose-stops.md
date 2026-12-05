@@ -20,10 +20,6 @@ on:
     types: [completed]
     conclusion: [failure, timed_out]
     branches: [main]
-  # DEBUG: a push to this branch starts a diagnosis of issue 523 (a workflow_run event runs only main's copy).
-  push:
-    branches: [zhenhuang12/shepherd-gh-aw]
-    paths: [.github/workflows/diagnose-stops.lock.yml]
   bots: ["aklr-shepherd[bot]"]
   # As in optimize-and-deliver-kernels.md: scripts/compile_workflows.sh --check is the check.
   stale-check: false
@@ -127,7 +123,6 @@ Diagnose the one stop below and end with its report.
 
 - Event: `${{ github.event_name }}`
 - Request a script stopped for its owner (a `workflow_dispatch` event): #${{ github.event.inputs.issue }}
-- DEBUG: on a `push` event the request is #523
 - Shepherd run that failed (a `workflow_run` event): ${{ github.event.workflow_run.id }},
   ${{ github.event.workflow_run.html_url }}, at ${{ github.event.workflow_run.head_sha }}
 
