@@ -29,6 +29,17 @@ def _dense(t, *, copy: bool):
     return dense.copy_(t) if copy else dense
 
 
+def _int32_addressable(*views) -> bool:
+    """Whether the kernel can address the views: it takes each as a flat view over the elements its strides reach
+    and its strides in units of two bf16 elements, all as 32-bit values (vLLM's Kimi-K3.1 image keeps the conv
+    states in pages that reach past 2**31 elements)."""
+    for view in views:
+        extent = 1 + sum((size - 1) * abs(stride) for size, stride in zip(view.shape, view.stride()))
+        if extent >= 2**31 or any(abs(stride) // 2 >= 2**31 for stride in view.stride()):
+            return False
+    return True
+
+
 def _operands(x, conv_states, k_dim, cache_indices, has_initial_state, query_start_loc, *, copy: bool):
     """AKLR's operands over aiter's: x's rows (n_tokens, 3, proj), each slot's first width - 1 state
     rows (n_slots, width - 1, dim; vLLM's slot keeps more for speculative decoding) and dense index
@@ -88,6 +99,8 @@ def _select_causal_conv1d_split_qkv(args, kwargs):
     rows, state, indices, resumes, offsets = _operands(
         x, conv_states, k_dim, cache_indices, has_initial_state, query_start_loc, copy=False
     )
+    if not _int32_addressable(rows, state):
+        return None
     return offer(
         kimi_k3_kda_conv.serving(rows, weight, state, indices, resumes, offsets, storage="strided_rows"),
         _run_causal_conv1d_split_qkv,
