@@ -106,8 +106,11 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
             description="Each head's softmax-weighted sum of its keys' NoPE values.",
             shape=("n_tokens", "n_heads", 512),
             dtype=_BF16,
-            # a kernel may round q's NoPE part to fp8 per (head, 128), as aiter's FlyDSL sparse MLA does
-            error_bounds=SqnrBound(min_sqnr_db=20.0),
+            # What bounds the output is P, kept as fp16 with the key's value scale folded in (a weight within
+            # 2^-11), and the bf16 rounding of the row on both sides: sglang's own kernel, which rounds P to
+            # bf16, is about 55 dB from the reference; a kernel whose scores are the unrounded q's is 64 dB on
+            # these inputs, no token under 60 dB. A query rounded to one fp8 term is not within this.
+            error_bounds=SqnrBound(min_sqnr_db=50.0),
         ),
         "lse": TensorSpec(
             description="Natural log of each head's sum of exp(score).",
