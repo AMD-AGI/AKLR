@@ -139,6 +139,13 @@ def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):
     assert spec["recipe"]["aiter"] == "stack"
 
 
+def test_minimax_m31_flash_is_planned_at_tp8_on_the_stacks_aiter(tmp_path):
+    """M3.1 Flash's TP8 MXFP4 MoE reaches AKLR's kernels through aiter's provider, which the image's AITER lacks."""
+    run_plan(tmp_path, "--models", "minimaxm31flash-fp4")
+    spec = read_json(tmp_path / "plan/models/minimaxm31flash-fp4/targets/mi355x/frameworks/vllm/plan.json")
+    assert spec["recipe"]["aiter"] == "stack" and spec["recipe"]["gpus"] == 8
+
+
 def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
     group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik3-fp4")
     recipe = read_json(recipe_path(group))

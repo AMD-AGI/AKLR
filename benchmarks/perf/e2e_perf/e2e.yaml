@@ -55,6 +55,20 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [vllm]
+  minimaxm31flash-fp4:
+    display_name: MiniMax-M3.1-Flash MXFP4
+    family: MiniMax
+    weights:
+      repo: amd/MiniMax-M3.1-Flash-Quark-MXFP4
+      revision: 8543e8e665210c6866f1f8e6ef93a3b9ebe5718c
+    concurrency: [1, 2, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [vllm]
   # SGLang serves this model at TP4 and vLLM at TP2, and e2e.yaml carries concurrency per
   # model rather than per framework, so the two frameworks need an entry each
   dsv41flash-fp4:
