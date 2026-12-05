@@ -261,17 +261,16 @@ class Shepherd:
                 ("wrote the issue", event["issue"]["user"]["login"]),
             )
         elif name in ("workflow_dispatch", "push"):
-            change, who = None, (("started this run", actor),)
+            # With no issue it is nobody's, as the one a playbook's run sends when it ends: only what members
+            # froze is looked at.
+            change, who = None, ()
             if issue:
                 # As an issues event of now: dispatching it approves its text as it stands.
                 fetched = json.loads(gh("api", f"repos/{self.repository}/issues/{int(issue)}"))
                 if "pull_request" in fetched:
                     raise ValueError(f"#{issue} is not an issue")
                 event, change = {"issue": fetched, "sender": {"login": actor}}, self.freeze
-                who += (("wrote the issue", fetched["user"]["login"]),)
-        elif name == "workflow_run":
-            # Nobody's: only what members froze is looked at.
-            change, who = None, ()
+                who = (("started this run", actor), ("wrote the issue", fetched["user"]["login"]))
         else:
             raise ValueError(f"the foreman has no entry for a {name} event")
         for role, login in who:

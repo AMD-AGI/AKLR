@@ -5,21 +5,19 @@ description: >-
   or a shepherd run fails, finds the cause and, when the cause is in the shepherd's own files, opens
   one draft pull request that fixes it. It never touches the request.
 
-# The foreman (foreman.md) starts a run for a request a script stopped; a failed run of the shepherd's
-# starts one by itself, from the default branch's copy of this workflow. The foreman's dispatch is the
-# shepherd App's, which no role matches (gh-aw's default: admin, maintainer, write): `bots` lets it.
+# The foreman's agent (foreman.md) starts a run for a request a script stopped; the last job of a run of the
+# foreman's or of a playbook's that failed starts one for that run. Not a `workflow_run`: gh-aw starts none of
+# those in a fork. Both dispatches are the shepherd App's, which no role matches (gh-aw's default: admin,
+# maintainer, write): `bots` lets them.
 on:
   workflow_dispatch:
     inputs:
       issue:
         description: The issue of the request a script stopped for its owner.
-        required: true
         type: string
-  workflow_run:
-    workflows: [foreman, optimize-and-deliver-kernels]
-    types: [completed]
-    conclusion: [failure, timed_out]
-    branches: [main]
+      run:
+        description: The id of the shepherd run that failed. Its last job fills this; leave it empty for a request.
+        type: string
   bots: ["aklr-shepherd[bot]"]
   # As in optimize-and-deliver-kernels.md: scripts/compile_workflows.sh --check is the check.
   stale-check: false
@@ -120,10 +118,11 @@ You are the shepherd doctor of ${{ github.repository }}, in workflow run ${{ git
 
 Diagnose the one stop below and end with its report.
 
-- Event: `${{ github.event_name }}`
-- Request a script stopped for its owner (a `workflow_dispatch` event): #${{ github.event.inputs.issue }}
-- Shepherd run that failed (a `workflow_run` event): ${{ github.event.workflow_run.id }},
-  ${{ github.event.workflow_run.html_url }}, at ${{ github.event.workflow_run.head_sha }}
+Exactly one of the two is filled:
+
+- Request a script stopped for its owner: #${{ github.event.inputs.issue }}
+- Shepherd run that failed: ${{ github.event.inputs.run }}, at
+  ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.inputs.run }}
 
 A script stopped a shepherd request for its owner, or a shepherd run failed. You find out why, decide whether the
 next request would stop the same way, and if so change what the shepherd follows so it does not. You run

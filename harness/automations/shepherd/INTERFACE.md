@@ -22,8 +22,9 @@ Two workflows' agents decide, and `scripts/shepherd.py` owns the rest.
 | a script stopped the request for its owner | whichever job found the cause | `stopped`, with `alert` saying why |
 | the issue was closed and no batch of it is left | a gate | `stopping` |
 
-The foreman's gate runs on every event of a `shepherd` issue and when a playbook's run ends; nothing runs on
-a timer. When a request's `why` is not empty its agent starts and is handed the request: `stopped` goes to
+The foreman's gate runs on every event of a `shepherd` issue and when a playbook's run ends: the run's last step
+dispatches the foreman, with no issue, as the shepherd's App. Nothing runs on a timer, and nothing by a
+`workflow_run`, which gh-aw does not start in a fork. When a request's `why` is not empty its agent starts and is handed the request: `stopped` goes to
 the doctor, once, and anything else to the request's playbook, or to the foreman itself when no workflow
 does what the text asks. The playbook's run has its own gate, which
 looks at that one request; its agent answers; its `batch` job runs the batch the answer asked for, for
@@ -102,7 +103,8 @@ it returned, null when it returned nothing. `next_batch` names the batch a `batc
 ## The foreman's answer
 
 One tool for each workflow it may start, named after the workflow (`optimize_and_deliver_kernels`,
-`diagnose_stops`), whose one input is the request's `issue`. gh-aw dispatches the workflow as the
+`diagnose_stops`), which the foreman's agent gives the request's `issue` and nothing else (the doctor's other input, `run`, is
+for the last step of a run that failed). gh-aw dispatches the workflow as the
 shepherd's App. A workflow the foreman may start is listed in its `safe-outputs.dispatch-workflow`, takes
 the input `issue`, and lets the App start it (`on.bots`).
 

@@ -14,17 +14,14 @@ on:
     types: [labeled, closed]
     # A status label the shepherd itself sets is not a request.
     names: [shepherd]
-  # A playbook's run ended: its request may need the next one (a batch to harvest, a stop to diagnose).
-  workflow_run:
-    workflows: [optimize-and-deliver-kernels]
-    types: [completed]
-    branches: [main]
+  # A playbook's run dispatches this as it ends, with no issue: its request may need the next one (a batch to
+  # harvest, a stop to diagnose). Not a `workflow_run`: gh-aw starts none of those in a fork.
   workflow_dispatch:
     inputs:
       issue:
         description: An issue a member wrote, taken as if labeled shepherd now; empty runs a plain pass.
         type: string
-  # A playbook's run is the shepherd App's, which no role matches: `bots` lets its end start a run.
+  # A playbook's dispatch is the shepherd App's, which no role matches: `bots` lets it start a run.
   bots: ["aklr-shepherd[bot]"]
   # The lock's own check reads .github/workflows/<name>.md, which is not there: scripts/compile_workflows.sh --check
   # is the check that the lock is this file's.
@@ -266,10 +263,11 @@ jobs:
     # Whatever became of the agent and of the detection: the run no longer holds its requests, and the owner
     # reads what the agent answered. gh-aw holds every job after the agent to a clean detection unless it is
     # marked as one that only reports.
-    needs: [gate, agent, detection, answer_request]
+    needs: [activation, gate, agent, detection, answer_request, safe_outputs]
     detection-gate: status-only
-    # Only after an agent that ran: the gate has told the owner the rest, and a run with nothing due takes no runner.
-    if: always() && needs.agent.result != 'skipped'
+    # Only after an agent that ran or a job that failed: the gate has told the owner the rest, and a run with
+    # nothing due takes no runner.
+    if: always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
     timeout-minutes: 5
     permissions:
@@ -290,6 +288,8 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
+          # To start the workflow that follows this run, in the last step.
+          permission-actions: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -305,6 +305,15 @@ jobs:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
           if-no-files-found: ignore
+      - name: Start the doctor for a failed run
+        # The doctor (diagnose-stops.md) is started for this run when a job of it failed, this one included.
+        # Not by a `workflow_run`: gh-aw starts none of those in a fork.
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}
+        run: |
+          [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
 ---
 
 # Foreman

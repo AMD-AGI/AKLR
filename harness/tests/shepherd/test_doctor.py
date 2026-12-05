@@ -30,12 +30,16 @@ def test_the_doctor_starts_on_a_runner_where_no_batch_has_returned():
     assert any(f"mkdir -p {mount.split(':')[0]}" in step["run"] for step in front["steps"])
 
 
-def test_the_doctor_is_started_by_the_foreman_for_a_stop_and_by_a_shepherd_run_that_failed():
+def test_the_doctor_is_started_by_a_dispatch_for_a_stop_or_for_a_shepherd_run_that_failed():
     front = yaml.safe_load(
         (REPOSITORY / "harness/automations/shepherd/workflows/diagnose-stops.md").read_text().split("---")[1]
     )
     # YAML reads the key `on` as True. A status label starts nothing: a question to the owner is no stop to diagnose.
     on = front[True]
-    assert "issues" not in on and on["workflow_dispatch"]["inputs"]["issue"]["required"] is True
-    assert on["workflow_run"]["workflows"] == ["foreman", "optimize-and-deliver-kernels"]
-    assert on["workflow_run"]["conclusion"] == ["failure", "timed_out"]
+    assert set(on) == {"workflow_dispatch", "bots", "stale-check"}
+    # The foreman's agent names the request a script stopped; the last job of a run that failed names the run.
+    inputs = on["workflow_dispatch"]["inputs"]
+    assert list(inputs) == ["issue", "run"]
+    assert not any(field.get("required") for field in inputs.values())
+    prompt = (REPOSITORY / "harness/automations/shepherd/workflows/diagnose-stops.md").read_text()
+    assert "github.event.inputs.run" in prompt and "github.event.workflow_run" not in prompt

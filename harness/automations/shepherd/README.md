@@ -53,11 +53,11 @@ prompt in the lock, so a change to the prompt needs a compile too. A pre-commit 
 changed source: a step written by hand names its action by commit.
 
 Three workflows, each a run of its own. Nothing runs on a timer: the foreman's runs start on a `shepherd`
-issue's events and when a playbook's run ends.
+issue's events and when a playbook's run ends, by a dispatch from the run's last step.
 
 | Workflow | Starts when | Its agent |
 |---|---|---|
-| `foreman` | a member labels an issue `shepherd` or closes it; a playbook's run ended; a member dispatches it | chooses the workflow each request needs now, and starts it; does an ordinary task itself |
+| `foreman` | a member labels an issue `shepherd` or closes it; a playbook's run ended and dispatched it; a member dispatches it | chooses the workflow each request needs now, and starts it; does an ordinary task itself |
 | `optimize-and-deliver-kernels` | the foreman starts it for a request | plans, judges what the last batch returned, opens pull requests, asks for the next batch |
 | `diagnose-stops` | the foreman starts it for a request a script stopped; a shepherd run failed | finds the cause, and fixes it when it is the shepherd's own |
 
@@ -98,7 +98,7 @@ The pull request's GPU CI is the independent check.
 ## When it stops
 
 The foreman starts [`workflows/diagnose-stops.md`](workflows/diagnose-stops.md) when a
-script stopped a request for its owner, and a shepherd run that fails starts it too. A question the agent
+script stopped a request for its owner, and the last step of a shepherd run that failed starts it too, for that run. A question the agent
 asks its owner is no stop, and starts nothing. The doctor reads the progress comment,
 the batches' returns and the failed jobs' logs, and tells a stop that belongs to the request or the moment
 from one the next request would hit too. For the second kind it opens one draft pull request, titled

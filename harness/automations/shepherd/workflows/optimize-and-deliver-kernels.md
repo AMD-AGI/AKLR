@@ -314,10 +314,11 @@ jobs:
   progress:
     # Whatever became of the agent, of the detection and of the batch: the owner sees where the request stands.
     # gh-aw holds every job after the agent to a clean detection unless it is marked as one that only reports.
-    needs: [gate, agent, detection, answer_request, batch]
+    needs: [activation, gate, agent, detection, answer_request, safe_outputs, batch]
     detection-gate: status-only
-    # Only after an agent that ran: the gate has told the owner the rest, and a run with nothing due takes no runner.
-    if: always() && needs.agent.result != 'skipped'
+    # Only after an agent that ran or a job that failed: the gate has told the owner the rest, and a run with
+    # nothing due takes no runner.
+    if: always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
     timeout-minutes: 5
     permissions:
@@ -338,6 +339,8 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
+          # To start the workflow that follows this run, in the last step.
+          permission-actions: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -354,6 +357,17 @@ jobs:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
           if-no-files-found: ignore
+      - name: Start the doctor for a failed run, then the foreman
+        # After the request is let go: the foreman (foreman.md) looks at what the run left, a batch to harvest or
+        # a stop to diagnose. Before it the doctor (diagnose-stops.md) for this run, when a job of it failed, this
+        # one included. Not by a `workflow_run`: gh-aw starts none of those in a fork.
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}
+        run: |
+          [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
+          gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main
 ---
 
 # Optimize and deliver kernels

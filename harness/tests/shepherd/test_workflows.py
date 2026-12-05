@@ -139,18 +139,19 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     lock = (LOCKS / f"{FOREMAN}.lock.yml").read_text()
     for name in started:
         on = source(name)[0][True]
-        # A request is all a workflow is started with, and the foreman's dispatch is the shepherd App's.
-        (issue,) = on["workflow_dispatch"]["inputs"].items()
-        assert issue[0] == "issue" and issue[1]["required"] is True and issue[1]["type"] == "string"
+        # A request is what a workflow is started with, and the foreman's dispatch is the shepherd App's.
+        issue = on["workflow_dispatch"]["inputs"]["issue"]
+        assert issue["type"] == "string" and issue.get("required", False) is (name == PLAYBOOK)
+        assert set(on["workflow_dispatch"]["inputs"]) - {"issue"} == ({"run"} if name == DOCTOR else set())
         assert on["bots"] == [APP]
         # gh-aw gives the agent one tool a workflow, named after it: the prompt names the same.
         tool = name.replace("-", "_")
         assert f'"name": "{tool}"' in lock and f"`{tool}`" in prompt and f"`{name}`" in prompt
     on = front[True]
-    # Every event that changes a request or ends a playbook's run comes here; none comes on a timer.
+    # Every event that changes a request comes here, and a playbook's run dispatches it as it ends: none comes
+    # on a timer, and none by a `workflow_run`, which gh-aw does not start in a fork.
     assert on["issues"] == {"types": ["labeled", "closed"], "names": ["shepherd"]}
-    assert on["workflow_run"]["workflows"] == [PLAYBOOK] and on["workflow_run"]["types"] == ["completed"]
-    assert "schedule" not in on and "pull_request" not in on and on["bots"] == [APP]
+    assert set(on) == {"issues", "workflow_dispatch", "bots", "stale-check"} and on["bots"] == [APP]
     jobs = compiled(FOREMAN)
     # One issue's events run in the order they came, and none cancels another's gate.
     assert jobs["concurrency"].get("cancel-in-progress") is not True and jobs["concurrency"]["queue"] == "max"
@@ -172,12 +173,39 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
         record
     )
     # The run lets go of its requests and the owner reads the answer, whatever became of the agent.
-    assert jobs["progress"]["if"] == "always() && needs.agent.result != 'skipped'"
     assert {"agent", "answer_request"} <= set(jobs["progress"]["needs"])
     assert any('"$SHEPHERD" progress' in step.get("run", "") for step in jobs["progress"]["steps"])
     # The agent's step may use its whole time and still leave the job the minutes to set up and upload its output.
     assert jobs["agent"]["timeout-minutes"] >= front["timeout-minutes"] + 15
     assert jobs["agent"]["permissions"] == {name: "read" for name in sorted(front["permissions"])}
+    # A run of the foreman's that failed starts the doctor for itself, and nothing when it did not.
+    assert starts(FOREMAN) == [f'[[ "$FAILED" != true ]] || {STARTS_THE_DOCTOR}']
+
+
+STARTS_THE_DOCTOR = (
+    'gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"'
+)
+
+
+def starts(name):
+    """What the last step of a run starts, once the run has let go of its requests."""
+    jobs = compiled(name)["jobs"]
+    progress, last = jobs["progress"], jobs["progress"]["steps"][-1]
+    # After every job, whatever became of them, when the agent ran or a job failed: a gate that failed too.
+    assert set(jobs) - {"progress", "conclusion", "pre_activation"} == set(progress["needs"])
+    assert (
+        progress["if"]
+        == "always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))"
+    )
+    assert last["if"] == "always()" and last["env"] == {
+        "GH_TOKEN": "${{ steps.app.outputs.token }}",
+        "FAILED": "${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}",
+    }
+    # As the shepherd's App, whose token may start a run; the job holds no key of spur's or of the model's.
+    token = next(step for step in progress["steps"] if step.get("id") == "app")
+    assert token["with"]["permission-actions"] == "write"
+    assert not re.search(r"SPUR|LLM|ALLOWED_USERS", json.dumps(progress))
+    return last["run"].splitlines()
 
 
 def test_the_playbooks_agent_answers_through_a_safe_output_and_its_batch_is_a_job_of_the_run():
@@ -235,7 +263,6 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_its_batch_is_a_jo
     assert "shepherd.py handover" in hand and "--to /tmp/gh-aw/agent/shepherd" in hand
     assert f"--playbook {PLAYBOOK}" in hand and '"type":"noop"' in hand
     # The owner is told where the request stands whatever became of the agent, the detection and the batch.
-    assert jobs["progress"]["if"] == "always() && needs.agent.result != 'skipped'"
     assert {"batch", "answer_request"} <= set(jobs["progress"]["needs"])
     # The agent's step may use its whole time and still leave the job the minutes to set up and upload its output.
     assert jobs["agent"]["timeout-minutes"] >= front["timeout-minutes"] + 15
@@ -247,6 +274,12 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_its_batch_is_a_jo
     assert 'GH_AW_FAILURE_REPORT_AS_ISSUE: "false"' in (LOCKS / f"{PLAYBOOK}.lock.yml").read_text()
     # The scripts the agent runs are standard library only: its sandbox reaches no package index.
     assert "python" not in front["network"]["allowed"]
+    # Its last step starts the foreman, which looks at what the run left; and the doctor first when a job of the
+    # run failed, so a foreman that cannot be started hides no failure.
+    assert starts(PLAYBOOK) == [
+        f'[[ "$FAILED" != true ]] || {STARTS_THE_DOCTOR}',
+        'gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main',
+    ]
 
 
 @pytest.mark.skipif(

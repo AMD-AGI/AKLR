@@ -244,7 +244,8 @@ def test_a_record_of_another_format_is_not_a_request(shepherd):
     }
     (shepherd.state / "requests/5.json").write_text(json.dumps(old))
     assert (
-        shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")["due"] is False
+        shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")["due"]
+        is False
     )
     shepherd.label("optimize")
     assert (shepherd.record()["rev"], shepherd.record()["todo"], shepherd.record()["batches"]) == (
@@ -267,12 +268,14 @@ def test_a_members_dispatch_takes_the_issue_as_if_labeled_now_and_nobodys_event_
     assert "mallory" in refused["refused"] and not (shepherd.state / "requests").exists()
     shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice", "--issue", "5")
     assert shepherd.record()["frozen"]["by"] == "alice" and shepherd.record()["todo"] == ["new"]
-    # A playbook's run that ended is nobody's: what members froze is looked at.
+    # A dispatch with no issue, as a playbook's run sends when it ends, is nobody's: what members froze is looked at.
     assert (
-        shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")["due"] is True
+        shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")["due"]
+        is True
     )
-    # The foreman has no other entry.
+    # The foreman has no other entry: no workflow starts it by ending.
     shepherd.run("enter", "--event-name", "pull_request", "--actor", "alice", code=2)
+    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]", code=2)
     # A pull request is not a request.
     shepherd.issues["6"] = {"number": 6, "body": "x", "user": {"login": "bob"}, "pull_request": {}}
     shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice", "--issue", "6", code=2)
@@ -294,7 +297,7 @@ def test_the_foreman_is_handed_a_request_once_and_the_playbook_it_starts_takes_i
     assert [request["why"] for request in shepherd.handed(playbook=None)] == [["new"]]
     # Another foreman's run, minutes later: the request is the first one's to route.
     monkeypatch.setenv("GITHUB_RUN_ID", "901")
-    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
+    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
     assert shepherd.handed(playbook=None) == []
     # The playbook's run the first foreman started: its gate finds only its request, and its agent takes it.
     monkeypatch.setenv("GITHUB_RUN_ID", "902")
@@ -309,7 +312,7 @@ def test_the_foreman_is_handed_a_request_once_and_the_playbook_it_starts_takes_i
     monkeypatch.setenv("GITHUB_RUN_ID", "902")
     shepherd.run("progress")
     monkeypatch.setenv("GITHUB_RUN_ID", "904")
-    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
+    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
     assert [request["playbook"] for request in shepherd.handed(playbook=None)] == [PLAYBOOK]
 
 
@@ -498,7 +501,7 @@ def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shep
     assert record["todo"] == ["stopped"]
     assert [c["outcome"] for c in record["batches"][0]["campaigns"]] == ["infra-failed"] * 2
     # The foreman is told once, to start the doctor; the playbook has nothing to do until the owner answers.
-    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
+    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
     (request,) = shepherd.handed(playbook=None)
     assert request["why"] == ["stopped"] and "no optimization loop" in request["alert"]
     assert shepherd.record()["todo"] == [] and shepherd.run("observe", "--issue", "5")["due"] is False
@@ -515,7 +518,7 @@ def test_a_foreman_that_only_started_the_doctor_does_not_hold_the_request(shephe
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
     shepherd.batch([], stage="bootstrap")
-    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
+    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
     assert [request["why"] for request in shepherd.handed(playbook=None)] == [["stopped"]]
     # The owner labels the issue again minutes later: that event's foreman starts the playbook.
     monkeypatch.setenv("GITHUB_RUN_ID", "901")
@@ -568,14 +571,14 @@ def test_a_foreman_holds_a_request_while_its_run_lasts_and_no_longer(shepherd, m
     # It works on the request itself, for as long as an agent may: another run's foreman leaves it alone.
     shepherd.later(minutes=60)
     monkeypatch.setenv("GITHUB_RUN_ID", "901")
-    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
+    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
     assert shepherd.handed(playbook=None) == []
     # Its run ends with nothing started and nothing answered: the next event's foreman has the request.
     monkeypatch.setenv("GITHUB_RUN_ID", "900")
     shepherd.run("progress")
     assert "pass" not in shepherd.record()
     monkeypatch.setenv("GITHUB_RUN_ID", "903")
-    shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
+    shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")
     assert [request["why"] for request in shepherd.handed(playbook=None)] == [["new"]]
 
 
@@ -678,14 +681,14 @@ def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorde
     record["closed_at"] = None
     (shepherd.state / "requests/5.json").write_text(json.dumps(record))
     # A pull request that changed is recorded and shown by the next gate: no agent is started for it.
-    assert shepherd.run("enter", "--event-name", "workflow_run", "--actor", "alice")["due"] is False
+    assert shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice")["due"] is False
     first = shepherd.record()["batches"][0]["campaigns"][0]
     assert (first["pr"], first["outcome"], first["pr_state"]) == (451, "delivered-below-goal", "OPEN")
     # By the labels' own endpoint: `gh pr edit` first reads fields of the pull request GitHub no longer has.
     assert ("api", "repos/o/r/issues/451/labels", "-f", "labels[]=ci:gpu") in shepherd.calls
     assert not [call for call in shepherd.calls if call[:2] == ("pr", "edit")]
     shepherd.pulls[0]["state"] = "MERGED"
-    assert shepherd.run("enter", "--event-name", "workflow_run", "--actor", "alice")["due"] is False
+    assert shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "alice")["due"] is False
     shepherd.calls.clear()
     shepherd.run("progress")
     comment = next(call for call in shepherd.calls if call[0] == "api")
@@ -752,7 +755,8 @@ def test_closing_the_issue_ends_its_batch_and_the_agent_writes_the_summary_once_
     assert shepherd.batch()["ended"] == "the request was stopped"
     assert shepherd.spur.deleted == ["shp-5-b1-900-1"] and shepherd.record()["todo"] == []
     assert (
-        shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")["due"] is True
+        shepherd.run("enter", "--event-name", "workflow_dispatch", "--actor", "aklr-shepherd[bot]")["due"]
+        is True
     )
     request = shepherd.answer(
         status="done", batch={"campaigns": [{"target": {"schema": OTHER, "points": None}, "mode": "new"}]}
