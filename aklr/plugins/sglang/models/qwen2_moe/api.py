@@ -11,6 +11,7 @@ from aklr.plugins.sglang.models.qwen2_moe.contract import (
     QWEN2_MOE_FP8_ROUTER_EXPERTS,
     QWEN2_MOE_MXFP4_MOE,
     QWEN2_MOE_MXFP4_ROUTER_EXPERTS,
+    QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL,
     QWEN2_MOE_ROUTER,
 )
 
@@ -19,6 +20,7 @@ __all__ = [
     "qwen2_moe_fp8_router_experts",
     "qwen2_moe_mxfp4_moe",
     "qwen2_moe_mxfp4_router_experts",
+    "qwen2_moe_mxfp4_router_experts_prefill",
     "qwen2_moe_router",
 ]
 
@@ -70,6 +72,20 @@ def qwen2_moe_mxfp4_moe(
 
 @api(QWEN2_MOE_MXFP4_ROUTER_EXPERTS)
 def qwen2_moe_mxfp4_router_experts(
+    hidden_states,
+    router_weight,
+    shared_gate_weight,
+    w1,
+    w1_scale,
+    w2,
+    w2_scale,
+    topk=10,
+    intermediate_pad=0,
+): ...
+
+
+@api(QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL)
+def qwen2_moe_mxfp4_router_experts_prefill(
     hidden_states,
     router_weight,
     shared_gate_weight,
@@ -138,18 +154,24 @@ def _forward_router_experts(self, hidden_states, *, defer_finalize=False):
         return FallbackReason.OUT_OF_CONTRACT
     experts, topk = self.experts, self.topk.topk_config.top_k
     if moe_blocks.experts_format(experts) == "QuarkW4A4MXFp4MoE":
-        return qwen2_moe_mxfp4_router_experts(
-            hidden_states=hidden_states,
-            router_weight=self.gate.weight,
-            shared_gate_weight=self.shared_expert_gate.weight,
-            w1=experts.w13_weight,
-            w1_scale=experts.w13_weight_scale,
-            w2=experts.w2_weight,
-            w2_scale=experts.w2_weight_scale,
-            topk=topk,
+        mxfp4_args = {
+            "hidden_states": hidden_states,
+            "router_weight": self.gate.weight,
+            "shared_gate_weight": self.shared_expert_gate.weight,
+            "w1": experts.w13_weight,
+            "w1_scale": experts.w13_weight_scale,
+            "w2": experts.w2_weight,
+            "w2_scale": experts.w2_weight_scale,
+            "topk": topk,
             # sglang's loader pads the intermediate size to aiter's alignment and hands aiter the width
-            intermediate_pad=getattr(experts, "intermediate_pad", 0) or 0,
-        )
+            "intermediate_pad": getattr(experts, "intermediate_pad", 0) or 0,
+        }
+        # verify batches and prefill chunks are separate ops: the first lists its token counts, the second takes any
+        out = qwen2_moe_mxfp4_router_experts(**mxfp4_args)
+        if not isinstance(out, FallbackReason):
+            return out
+        prefill = qwen2_moe_mxfp4_router_experts_prefill(**mxfp4_args)
+        return out if isinstance(prefill, FallbackReason) else prefill
     expert_args = {
         "hidden_states": hidden_states,
         "shared_gate_weight": self.shared_expert_gate.weight,
