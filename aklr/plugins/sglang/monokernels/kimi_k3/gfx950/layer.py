@@ -104,7 +104,8 @@ OPT_OPROJ_ONE = 8192  # every o_proj CTA runs one copy of stage_oproj, before it
 OPT_OPROJ_ALL = 16384  # (with OPROJ_ONE) o_proj on all 256 CTAs, two tasks at most: an AttnRes CTA one
 # (with LN_FOLD, SENT_LATR) lnorm 4 columns a thread: one round to 16 rows, re-arm after LNRDY
 OPT_LN_WIDE = 32768
-# bit for bit, off in K2_OPT (a served arm sets them through SGLANG_AMD_MONO_K3_K2_OPT):
+# bit for bit, off in K2_OPT, which is Kimi-K3's word. aklr: Kimi-K3.1's has LN_WIDE above and all of these but
+# GATE_LOCAL on (kimi_k31.K2_MORE); SGLANG_AMD_MONO_K3_K2_OPT names the whole word of either:
 # every AttnRes CTA sums the slices' partials itself (seam.stage_gate_local): no gate CTA, no WGT hop
 OPT_GATE_LOCAL = 65536
 # the routed down's w2 codes as two raw dwords a slot (not three codes), split where multiplied

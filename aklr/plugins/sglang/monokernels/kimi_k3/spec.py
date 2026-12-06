@@ -81,8 +81,11 @@ logger = logging.getLogger(__name__)
 
 TP_SIZE = 8
 # K2's OPT_* bits (gfx950/layer.py: sentinel all-reduces, preloads, tagged x rows,
-# router partials, batched polls), each bit for bit the launch without it; unset
-# is layer.K2_OPT, all of them.
+# router partials, batched polls), the whole word where this is set.
+# aklr: unset, the word is layer.K2_OPT for this spec, as it was, and for Kimi-K3.1's that with its own bits on
+# (_build's k2_more). Whether a bit is bit for bit the launch without it is said at the bit, in layer.py: not every
+# bit is, and layer.K2_OPT is not all of them (was: "each bit for bit the launch without it; unset is
+# layer.K2_OPT, all of them").
 K2_OPT = os.environ.get("SGLANG_AMD_MONO_K3_K2_OPT")
 # The MLA (DSA) layers' projection front as one launch (gfx950/attention/mla_pre.py):
 # AttnRes, fused_qkv_a, the q / kv norms, q_b, g_proj and the indexer's wk,
@@ -292,8 +295,12 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     return reasons
 
 
-def _build(model, hf_config, ctx):
-    """Pack every covered layer and compile the widths, before graph capture."""
+def _build(model, hf_config, ctx, k2_more=None):  # aklr: k2_more
+    """Pack every covered layer and compile the widths, before graph capture.
+
+    aklr: ``k2_more``, given the layer module, returns the option bits the layer launch runs on top of
+    layer.K2_OPT where K2_OPT is unset. None for this spec, which SGLang calls with the three arguments: its word
+    is layer.K2_OPT, as it was. Kimi-K3.1's ``_build`` passes its own (kimi_k31.k2_more)."""
     from sglang.srt.runtime_context import get_parallel
 
     from aklr.plugins.sglang.monokernels.kimi_k3.gfx950 import k1 as k1_mod
@@ -308,7 +315,7 @@ def _build(model, hf_config, ctx):
     layers, batches = {}, {}
     for rows in ctx.widths:
         for i in _covered_layers(hf_config):
-            packed = _weights(backbone.layers[i], i, rows, runner)
+            packed = _weights(backbone.layers[i], i, rows, runner, k2_more)  # aklr: k2_more
             layers.setdefault(rows, {})[i] = packed
         # FlyDSL compiles a launcher on its first call, and the first real call
         # is inside a CUDA graph capture, where compiling aborts the process.
@@ -502,7 +509,7 @@ def _k2_blocks(layer) -> int:
     return layer.prev_valid_blocks + int(layer.is_block_write_layer)
 
 
-def _weights(layer, i: int, rows: int, runner) -> _Layer:
+def _weights(layer, i: int, rows: int, runner, k2_more=None) -> _Layer:  # aklr: k2_more
     """This layer's build key at one launch width. The weights themselves are
     read in place at launch, so nothing is packed or copied here."""
     from aklr.plugins.sglang.monokernels.kimi_k3.gfx950 import k1 as k1_mod
@@ -510,6 +517,7 @@ def _weights(layer, i: int, rows: int, runner) -> _Layer:
     from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.layer import K2Build
 
     moe = layer.mlp
+    more = 0 if k2_more is None else k2_more(k2)  # aklr: the building spec's bits on top of k2.K2_OPT
     return _Layer(
         # aklr: past MAX_ROWS (K2_ROWS: two requests) only the layer launch runs, on SGLang's attention
         k1=k1_mod.build(layer, i, rows) if _k1_wanted() and rows <= MAX_ROWS else None,
@@ -522,7 +530,7 @@ def _weights(layer, i: int, rows: int, runner) -> _Layer:
             out_eps=layer.post_attention_layernorm.variance_epsilon,
             ln_eps=moe.routed_expert_norm.variance_epsilon,
             reset=layer.is_block_write_layer,
-            opt=k2.K2_OPT if K2_OPT is None else int(K2_OPT),
+            opt=(k2.K2_OPT | more) if K2_OPT is None else int(K2_OPT),  # aklr: | more
             guint=_gu_interleaved(moe),
             fault_site=runner.fault_site,
             fault_after=runner.fault_after,

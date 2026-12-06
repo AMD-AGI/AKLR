@@ -38,3 +38,26 @@ ON_WITHOUT_FLAG = {
     "model_type": "kimi_k31",
     "reasons": "aklr.plugins.sglang.monokernels.kimi_k31.spec:without_flag_reasons",
 }
+
+# aklr: the option bits of Kimi-K3's layer launch (kimi_k3/gfx950/layer.py's names) that a Kimi-K3.1 server has on
+# and a Kimi-K3 server off: this spec's word is Kimi-K3's own, layer.K2_OPT, with these on. Each is bit for bit the
+# launch without it. OPT_GATE_LOCAL, the one other bit that is off in layer.K2_OPT, stays off: with it the launch
+# measured no shorter at 5 rows and 0.3 to 0.5 us longer at 10. SGLANG_AMD_MONO_K3_K2_OPT, where set, is the whole
+# word instead, as for Kimi-K3.
+K2_MORE = (
+    "OPT_LN_WIDE",
+    "OPT_DOWN_RAW",
+    "OPT_DOWN_TAIL",
+    "OPT_UG_TAIL",
+    "OPT_DOWN_LEAN",
+    "OPT_ROUTE_LEAN",
+)
+
+
+def k2_more(layer) -> int:
+    """aklr: ``K2_MORE``'s bits as ``layer`` (kimi_k3/gfx950/layer.py) numbers them. This spec's build hands
+    Kimi-K3's this function, and Kimi-K3's switches the bits on in the layer launch, on top of ``layer.K2_OPT``."""
+    bits = 0
+    for name in K2_MORE:
+        bits |= getattr(layer, name)
+    return bits

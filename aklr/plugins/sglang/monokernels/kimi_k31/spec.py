@@ -27,7 +27,12 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
     from sglang.srt.monokernels.spec import Feature, Numerics
 
 from aklr.plugins.sglang.monokernels.kimi_k3 import spec as k3
-from aklr.plugins.sglang.monokernels.kimi_k31 import wait_deadline_s, wide  # aklr: (wait_deadline_s)
+from aklr.plugins.sglang.monokernels.kimi_k31 import (  # aklr: K2_MORE, k2_more, wait_deadline_s
+    K2_MORE,
+    k2_more,
+    wait_deadline_s,
+    wide,
+)
 
 SGLANG_READS = {
     "kernels/plugin_kernels/amd/spec.py|srt/monokernels/spec.py": (
@@ -188,6 +193,21 @@ def _waits(ctx):
     return msgspec.structs.replace(ctx, deadline_s=seconds)
 
 
+def _say_k2_opt(narrow) -> None:
+    """aklr: one line on the option word the narrow steps' layer launches were built with, read back from their
+    build keys: Kimi-K3's with ``K2_MORE`` on, or the variable's."""
+    from aklr.plugins.sglang.monokernels.kimi_k3.gfx950 import layer as k2
+
+    words = sorted({packed.key.opt for layers in narrow._by_width.values() for packed in layers.values()})
+    if not words:
+        return
+    if k3.K2_OPT is not None:
+        said = "SGLANG_AMD_MONO_K3_K2_OPT"
+    else:
+        said = f"Kimi-K3's {k2.K2_OPT} and {', '.join(K2_MORE)}"
+    wide._say(f"the narrow steps' layer launch: options {', '.join(map(str, words))} ({said})")
+
+
 def _build(model, hf_config, ctx):
     """Kimi-K3's launches at the narrow widths, then the wide launches of every
     bucket, compiled by running each once (``warmup``) before graph capture."""
@@ -195,9 +215,11 @@ def _build(model, hf_config, ctx):
 
     ctx = _waits(ctx)  # aklr:
     narrow_widths = tuple(w for w in ctx.widths if _narrow(w))  # aklr: (w <= wide.NARROW)
+    # aklr: Kimi-K3's build with this spec's option bits for the layer launch on top of Kimi-K3's (k2_more)
     narrow = k3.SPEC.build(
-        model, hf_config, msgspec.structs.replace(ctx, widths=narrow_widths)
+        model, hf_config, msgspec.structs.replace(ctx, widths=narrow_widths), k2_more=k2_more
     )
+    _say_k2_opt(narrow)  # aklr:
     _dcp_reduce(model, ctx)  # aklr:
     if not any(not _narrow(w) for w in ctx.widths):  # aklr: (w > wide.NARROW)
         return narrow
