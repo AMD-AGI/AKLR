@@ -32,3 +32,11 @@ def test_shared_page_rows_rejects_out_of_range():
 def test_shared_page_rows_needs_enough_values():
     with pytest.raises(ValueError, match="distinct"):
         SharedPageRowsDistribution(lo=0, hi=9, group=4).sample((4, 11), DType.INT32, torch.Generator())
+
+
+def test_shared_page_rows_accepts_repeated_pages():
+    """A row's columns past its length are stale and unread: repeats there are in the domain."""
+    distribution = SharedPageRowsDistribution(lo=0, hi=99, group=4)
+    table = distribution.sample((4, 10), DType.INT32, torch.Generator().manual_seed(0))
+    table[:, 6:] = 0
+    assert distribution.contains(table, DType.INT32)
