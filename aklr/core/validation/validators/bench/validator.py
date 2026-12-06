@@ -13,8 +13,8 @@ from concurrent.futures import as_completed
 from typing import TYPE_CHECKING
 
 from aklr.core.contract.registry import ContractRegistry
+from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
-from aklr.core.platform.env import RuntimeEnv
 from aklr.core.validation import traces
 from aklr.core.validation._execution import Executor, ResourceRequest
 from aklr.core.validation.validators.bench._judge._report import BenchReport
@@ -48,9 +48,7 @@ class BenchValidator(Validator, name="bench"):
         self.profile = MeasurementProfile(num_trials=num_trials)
 
     def plan(self, scope: ValidationScope, target: DeviceTarget) -> list[SchemaPlan]:
-        return SchemaPlan.for_scope(
-            scope, target, RuntimeEnv().min_speedup, self.timed, self.profile.num_trials
-        )
+        return SchemaPlan.for_scope(scope, target, env.AKLR_MIN_SPEEDUP, self.timed, self.profile.num_trials)
 
     @staticmethod
     def _join_process_group() -> None:

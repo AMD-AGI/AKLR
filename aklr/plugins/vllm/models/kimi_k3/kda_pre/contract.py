@@ -14,7 +14,13 @@ slot's rows of bf16 words, the slots apart by more than their rows (``strided_ro
 both states. The reference, the baseline and the kernel take the two as typed views of it.
 
 A layer's place in the bank is a scenario (the rows written before it, whether it starts a block): a launch is
-built for it, and Kimi-K3.1's 68 KDA layers after the first are 15 of them."""
+built for it, and Kimi-K3.1's 68 KDA layers after the first are 15 of them.
+
+``kimi_k3_kda_pre_fp8`` is the layer as Kimi-K3's daily recipe has vLLM run it: the in-projection quantized online
+by vLLM's ``fp8_per_channel`` (``--quantization-config '{"targets": {"*in_proj_qkvgfab": "fp8_per_channel"}}'``),
+its weight float8_e4m3fn with a float32 scale an output row, held for aiter's preshuffled per-token GEMM in
+``shuffle_weight``'s 16 x 16 tiles, and the mixed rows quantized per token by the attention residual in front of
+it."""
 
 from __future__ import annotations
 
@@ -25,6 +31,7 @@ from aklr.core.contract.semantics import (
     IntRangeDistribution,
     LecunNormalDistribution,
     LogUniformDistribution,
+    Preshuffle,
     SqnrBound,
     StridedRows,
     ToleranceBound,
@@ -42,10 +49,14 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.baseline import KimiK3KdaPreBaseline
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.reference import HEAD_DIM, KimiK3KdaPreReference
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.baseline import KimiK3KdaPreBaseline, KimiK3KdaPreFp8Baseline
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.reference import (
+    HEAD_DIM,
+    KimiK3KdaPreFp8Reference,
+    KimiK3KdaPreReference,
+)
 
-__all__ = ["CONTRACTS", "KIMI_K3_KDA_PRE"]
+__all__ = ["CONTRACTS", "KIMI_K3_KDA_PRE", "KIMI_K3_KDA_PRE_FP8"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
@@ -294,4 +305,72 @@ KIMI_K3_KDA_PRE = OpContract(
     baseline=KimiK3KdaPreBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_KDA_PRE,)
+# The fp8 in-projection's bounds. The mixed rows x are quantized per token, by a scale from each row's |max|: a
+# kernel's x a bf16 step from the reference's (its own sums of the mix and the norm) moves an element's fp8 code
+# where it lies next to a rounding boundary (one in 16 to 32 of such elements), and where the step is the row's
+# |max|, the row's scale and with it most of the row's codes. In the reference's arithmetic at Kimi-K3's widths
+# (5 rows, the contract's inputs, 10 draws): 2e-4 of x's elements a step off, core 50 dB and the states 58 dB
+# and more; one row's |max| a step off, core 33.2 to 37.5 dB, the states 34.0 to 43.1 dB (over 10 rows 3 dB
+# more). Wrong kernels: x not quantized (the bf16 rows against the dequantized weight), core 28.6 to 29.8 dB, the
+# recurrent states 28.2 to 32.6 dB; quantized toward zero, core 21 to 23 dB.
+_FP8_CORE, _FP8_STATE = SqnrBound(min_sqnr_db=32.0), SqnrBound(min_sqnr_db=32.0)
+
+
+def _with_fp8_in_proj(contract: OpContract) -> OpContract:
+    """The contract whose in-projection is vLLM's fp8_per_channel linear (Kimi-K3's daily recipe)."""
+    inputs = {}
+    for name, spec in contract.inputs.items():
+        if name == "states":
+            inputs[name] = spec.model_copy(update={"error_bounds": ((None, _FP8_STATE),)})
+            continue
+        if name != "in_weight":
+            inputs[name] = spec
+            continue
+        inputs[name] = _tensor(
+            "in_proj_qkvgfab's weight on this rank as vLLM quantizes it, float8_e4m3fn, each row by its in_scale "
+            "(its padding rows zero): q, k, v, the output gate, f_a, b, padding rows.",
+            ("in_rows", "model_dim"),
+            DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+            weight=True,
+        )
+        inputs["in_scale"] = _tensor(
+            "in_weight's dequantization scale, a row's (vLLM's weight_scale, max |row| / 448).",
+            ("in_rows", 1),
+            _FP32,
+            # in_weight's rows are N(0, 1) codes: weights about LeCun normal, 2**-6.5 at model_dim 7168
+            LogUniformDistribution(log2_lo=-7, log2_hi=-6),
+            weight=True,
+        )
+
+    def shuffled(is_shuffled: bool) -> LayoutFact:
+        return LayoutFact(location="tensor_attr", name="in_weight.is_shuffled", expected_value=is_shuffled)
+
+    variants = contract.layout_variants.by_name
+    by_name = {
+        "row_major": LayoutVariant(detect_facts=(*variants["row_major"].detect_facts, shuffled(False))),
+        # vLLM's: the states its pool's rows, in_weight held for aiter's preshuffled GEMM
+        "strided_rows_shuffled_16x16": LayoutVariant(
+            layouts={**variants["strided_rows"].layouts, "in_weight": Preshuffle(tile=(16, 16))},
+            detect_facts=(*variants["strided_rows"].detect_facts, shuffled(True)),
+        ),
+    }
+    fields = {name: getattr(contract, name) for name in type(contract).model_fields}
+    fields.update(
+        contract_id="kimi_k3_kda_pre_fp8@1.0",
+        description=contract.description
+        + " The in-projection is vLLM's fp8_per_channel linear: x (bf16) is quantized per token, s = max(max |x|, "
+        "1e-10) * (1 / 448) in float32 and xq = float8_e4m3fn(clamp(x * (1 / s), -448, 448)), the reciprocal and "
+        "the product each rounded to float32; its row r is ((xq in_weight^T, the products summed in float32) * s) "
+        "* in_scale[r], each product rounded to float32, then rounded to bf16.",
+        inputs=inputs,
+        outputs={"core": contract.outputs["core"].model_copy(update={"error_bounds": ((None, _FP8_CORE),)})},
+        layout_variants=LayoutVariantsSpec(by_name=by_name),
+        reference=KimiK3KdaPreFp8Reference(),
+        baseline=KimiK3KdaPreFp8Baseline(),
+    )
+    return OpContract(**fields)
+
+
+KIMI_K3_KDA_PRE_FP8 = _with_fp8_in_proj(KIMI_K3_KDA_PRE)
+
+CONTRACTS = (KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8)
