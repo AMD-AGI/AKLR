@@ -15,8 +15,9 @@ The launch's mailbox tag is the epoch, which the launch moves on itself (``commo
 epoch it read and CTA 0 bumps it once all have), and the peer regions alternate with it: a rank that races
 into the next layer's reduce writes the other half. ``SGLANG_AMD_MONO_K31_DCP_ADVANCE=0`` has ``reduce`` bump
 it before each launch instead (a device op, which a captured graph replays): 7.9 against 6.5 us a reduce at 10
-rows. The first reduce of a process outside a graph capture also runs SGLang's own and stops the server if the
-two disagree: every rank makes that call, so the all-to-all it needs is whole.
+rows. At the first reduce of a process outside a graph capture the launch also runs on seeded partials and LSE
+beside SGLang's own reduce of them, and the server stops if the two disagree: every rank makes that call, so the
+all-to-all it needs is whole, and the call's own partials can be the zeros of a capture window's eager pass.
 
 A Kimi-K3.1 layer multiplies the reduce's result by its output gate in the next launch (the wrapper of its
 o_proj: ``kimi_k3_mla_output_gate`` on g_proj of the layer's input). ``install`` is given those layers and
@@ -63,6 +64,8 @@ PROJECT_ROWS_ENV = "SGLANG_AMD_MONO_K31_DCP_PROJECT_ROWS"
 # the worst head's relative L2 distance to SGLang's reduce at the first call: both round to bf16 once, from
 # f32 sums in rank order
 CHECK_REL = 0.01
+# the seed of the first reduce's check inputs, plus the rank
+CHECK_SEED = 3101
 
 
 def say(msg):
@@ -235,34 +238,50 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
                 comm_backend=comm_backend,
             )
         rows = cp_attn_out.shape[0]
-        out = cp_attn_out.new_empty((rows, local, dcp_combine.HEAD_DIM))
         gate = None if attn is None or not gate_on else _pending_gate(attn, rows, local * dcp_combine.HEAD_DIM)
-        if not advance:
-            step.add_(1)
-        dcp_combine.standalone(
-            mmax, heads, 1, bool(is_lse_base_on_e), advance, gate is not None, wv is not None
-        )(
-            cp_attn_out.data_ptr(),
-            cp_attn_lse.data_ptr(),
-            out.data_ptr(),
-            peers.addresses.data_ptr(),
-            rank,
-            epoch.data_ptr(),
-            0,
-            rows,
-            cp_attn_out.stride(0) * 2,
-            cp_attn_out.stride(1) * 2,
-            cp_attn_lse.stride(0) * 4,
-            cp_attn_lse.stride(1) * 4,
-            0 if gate is None else gate.data_ptr(),
-            0 if wv is None else wv.data_ptr(),
-            stream=torch.cuda.current_stream(),
-        )
+
+        def launch(partials, lse):
+            """The one-launch reduce of ``partials`` and ``lse`` (this rank's), with this call's gate and value rows."""
+            dst = partials.new_empty((rows, local, dcp_combine.HEAD_DIM))
+            if not advance:
+                step.add_(1)
+            dcp_combine.standalone(
+                mmax, heads, 1, bool(is_lse_base_on_e), advance, gate is not None, wv is not None
+            )(
+                partials.data_ptr(),
+                lse.data_ptr(),
+                dst.data_ptr(),
+                peers.addresses.data_ptr(),
+                rank,
+                epoch.data_ptr(),
+                0,
+                rows,
+                partials.stride(0) * 2,
+                partials.stride(1) * 2,
+                lse.stride(0) * 4,
+                lse.stride(1) * 4,
+                0 if gate is None else gate.data_ptr(),
+                0 if wv is None else wv.data_ptr(),
+                stream=torch.cuda.current_stream(),
+            )
+            return dst
+
+        out = launch(cp_attn_out, cp_attn_lse)
         if not checked and not torch.cuda.is_current_stream_capturing():
+            # The first eager call can be the eager pass of a graph capture's window, where SGLang's group
+            # collectives may hand back zeros without reducing, so the call's own partials can be zeros: the check
+            # runs on seeded partials and LSE of the call's shapes, each rank's its own, through the same launch and
+            # through SGLang's reduce (its a2a reduces on any pass).
             checked.append(True)
+            gen = torch.Generator(device=cp_attn_out.device).manual_seed(CHECK_SEED + rank)
+            partials = torch.randn(
+                cp_attn_out.shape, generator=gen, device=cp_attn_out.device, dtype=torch.float32
+            ).to(cp_attn_out.dtype)
+            lse = 4 * torch.randn(cp_attn_lse.shape, generator=gen, device=cp_attn_lse.device, dtype=torch.float32)
+            mine = launch(partials, lse)
             theirs = sglang_reduce(
-                cp_attn_out if wv is None else held[2](cp_attn_out),
-                cp_attn_lse,
+                partials if wv is None else held[2](partials),
+                lse,
                 cp_group,
                 is_lse_base_on_e=is_lse_base_on_e,
                 cuda_graph_buffers=cuda_graph_buffers,
@@ -271,12 +290,12 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
             if gate is not None:
                 # the wrapper's own fallback: both factors bf16, the product rounded once
                 theirs = theirs * torch.sigmoid(gate).view_as(theirs)
-            theirs, mine = theirs.float(), out.float()
+            theirs, mine = theirs.float(), mine.float()
             rel = ((mine - theirs).norm(dim=-1) / theirs.norm(dim=-1).clamp(min=1e-6)).max().item()
             say(
                 f"first reduce: {rows} rows{', the value projection in the launch' if wv is not None else ''}"
-                f"{', the output gate in the launch' if gate is not None else ''}, "
-                f"worst head rel_l2 to SGLang's {rel:.2e}"
+                f"{', the output gate in the launch' if gate is not None else ''}, on seeded partials and LSE: "
+                f"worst head rel_l2 to SGLang's {rel:.2e} (SGLang's out's norm {theirs.norm().item():.4g})"
             )
             if not rel < CHECK_REL:
                 raise RuntimeError(
