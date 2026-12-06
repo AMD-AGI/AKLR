@@ -26,9 +26,9 @@ def kernel_tracer():
     """Load AKLR's rocprofiler-sdk collector and graph node attribution fix."""
     from torch.utils.cpp_extension import ROCM_HOME, load
 
-    from aklr.core.platform.env import RuntimeEnv
+    from aklr.core.platform import env
 
-    build = RuntimeEnv().build_cache_path
+    build = env.AKLR_KERNEL_CACHE_DIR
     if build is not None:
         build = build / "kernel_tracer"
         build.mkdir(parents=True, exist_ok=True)
