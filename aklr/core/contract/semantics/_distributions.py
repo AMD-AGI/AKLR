@@ -250,6 +250,105 @@ class CausalTopkDistribution(Distribution):
         return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
 
 
+# rows per step of SparseTopkDistribution.sample, and the least entries its rows are drawn from
+_SPARSE_TOPK_ROWS = 256
+_SPARSE_TOPK_SPAN = 4096
+# every _SHORT_ROW_PERIOD-th row drawn (63, 127, ...) is a short context's: VisibleLengthDistribution draws its
+# length, 0 .. _SHORT_LENGTHS - 1 in turn, and SparseTopkDistribution starts it with the entries below that
+_SHORT_ROW_PERIOD = 64
+_SHORT_LENGTHS = 8
+
+
+class SparseTopkDistribution(Distribution):
+    """Top-k positions or blocks of sparse attention rows: any of [0, hi] in any order and number,
+    -1 for none. Drawn as long contexts' rows: distinct entries of one run in the lower half of
+    [0, hi] (the whole run, then -1, where it is shorter than a row), which any visible length of
+    the upper half makes valid; every 64th row (63, 127, ...) starts with the entries 0 to 7 in a
+    drawn order, some of which a short visible length makes valid. Then, past a row's first entry,
+    by row % 4: 1, two entries become -1; 2, two become ``hi``; 3, two repeat the first entry.
+    Bit-exact per seed (distinct keys)."""
+
+    kind: Literal["sparse_topk"] = "sparse_topk"
+    hi: str | int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        import torch
+
+        if not DTYPE_TRAITS[dtype].is_integral or torch_dtypes(dtype)[0] == torch.bool:
+            return False
+        limits = torch.iinfo(torch_dtypes(dtype)[0])
+        hi = self.constant_value("hi")
+        return limits.min <= -1 and (hi is None or hi <= limits.max)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        *batch, rows, k = shape
+        half = max(1, (self.hi + 1) // 2)
+        span = min(half, max(2 * k, _SPARSE_TOPK_SPAN))
+        width = min(k, span)
+        base = int(torch.randint(half - span + 1, (), generator=generator))
+        out = torch.full((math.prod(batch), rows, k), -1, dtype=torch.int64)
+        column = torch.arange(span)
+        for start in range(0, rows, _SPARSE_TOPK_ROWS):
+            stop = min(rows, start + _SPARSE_TOPK_ROWS)
+            # float draws tie, and a GPU topk orders tied draws differently call to call:
+            # the column in a key's low digits leaves no two keys of a row equal
+            draws = torch.randint(0, 2**62 // span, (out.shape[0], stop - start, span), generator=generator)
+            keys = draws.mul_(span).add_(column)
+            out[:, start:stop, :width] = keys.topk(width, dim=-1).indices + base
+        first = min(_SHORT_LENGTHS, k, self.hi + 1)
+        order = torch.randint(0, 2**62 // first, (out.shape[0], rows, first), generator=generator)
+        order = order.mul_(first).add_(torch.arange(first)).topk(first, dim=-1).indices
+        is_short = torch.arange(rows) % _SHORT_ROW_PERIOD == _SHORT_ROW_PERIOD - 1
+        out[..., :first] = torch.where(is_short[:, None], order, out[..., :first])
+        marks = min(2, width - 1)
+        if marks:
+            # two columns past the first, apart: 1 + c and 1 + (c + 1 + d) % (width - 1), d < width - 2
+            c = torch.randint(0, width - 1, (out.shape[0], rows), generator=generator)
+            d = torch.randint(0, max(1, width - 2), (out.shape[0], rows), generator=generator)
+            columns = torch.stack((1 + c, 1 + (c + 1 + d) % (width - 1)), dim=-1)[..., :marks]
+            mark = (torch.arange(rows) % 4)[:, None]
+            repeated = out[..., :1].expand(-1, -1, marks)
+            marked = torch.where(mark == 1, -1, torch.where(mark == 2, self.hi, repeated))
+            out.scatter_(-1, columns, torch.where(mark == 0, out.gather(-1, columns), marked))
+        return out.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        return bool(((tensor >= -1) & (tensor <= self.hi)).all())
+
+
+class VisibleLengthDistribution(Distribution):
+    """Each row's visible length of a context of at most ``hi`` positions: any of [0, hi]. Drawn as
+    long contexts', uniform in the upper half [hi - hi // 2, hi], but every 64th row (63, 127, ...)
+    short: 0, 1, ..., 7 in turn, never past ``hi``."""
+
+    kind: Literal["visible_length"] = "visible_length"
+    hi: str | int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        import torch
+
+        if not DTYPE_TRAITS[dtype].is_integral or torch_dtypes(dtype)[0] == torch.bool:
+            return False
+        hi = self.constant_value("hi")
+        return hi is None or hi <= torch.iinfo(torch_dtypes(dtype)[0]).max
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        lengths = torch.randint(self.hi - self.hi // 2, self.hi + 1, shape, generator=generator)
+        row = torch.arange(shape[-1])
+        short = (row // _SHORT_ROW_PERIOD % _SHORT_LENGTHS).clamp(max=self.hi)
+        lengths = torch.where(row % _SHORT_ROW_PERIOD == _SHORT_ROW_PERIOD - 1, short, lengths)
+        return lengths.to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        return bool(((tensor >= 0) & (tensor <= self.hi)).all())
+
+
 class ExpertMaskDistribution(Distribution):
     """One expert-parallel rank's mask: 1 for ``local_experts`` experts, 0 elsewhere;
     drawn as one block at a random multiple of ``local_experts``, as sglang assigns."""
@@ -579,6 +678,8 @@ DistributionUnion = Annotated[
     | LogUniformDistribution
     | IntRangeDistribution
     | CausalTopkDistribution
+    | SparseTopkDistribution
+    | VisibleLengthDistribution
     | ExpertMaskDistribution
     | CuSeqlensDistribution
     | BoundedCuSeqlensDistribution
