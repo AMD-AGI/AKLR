@@ -67,3 +67,17 @@ def test_accepts_signed_integers_that_hold_hi():
     assert SparseTopkDistribution(hi=1 << 20).accepts_dtype("int32")
     assert not SparseTopkDistribution(hi=1 << 40).accepts_dtype("int32")
     assert not SparseTopkDistribution(hi=7).accepts_dtype("bfloat16")
+
+
+def test_every_64th_row_starts_with_the_contexts_first_entries():
+    sampled = SparseTopkDistribution(hi=1023).sample((128, 64), "int32", torch.Generator().manual_seed(0))
+    for r in (63, 127):
+        head = sampled[r, :8].tolist()
+        # a drawn order of 0 .. 7, less the row's two repeats of its first entry
+        assert set(head) <= set(range(8)) and len(set(head)) >= 6
+    assert not set(sampled[62, :8].tolist()) <= set(range(8))
+
+
+def test_a_64th_row_of_a_small_table_starts_with_what_the_table_holds():
+    sampled = SparseTopkDistribution(hi=2).sample((64, 16), "int32", torch.Generator().manual_seed(0))
+    assert set(sampled[63, :3].tolist()) <= {0, 1, 2} and sampled[63].max() <= 2

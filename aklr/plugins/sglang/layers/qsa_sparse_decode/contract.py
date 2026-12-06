@@ -122,9 +122,9 @@ QSA_SPARSE_DECODE = OpContract(
                 "Each row's top-k positions or blocks (compress_ratio) of its request's context, in any order "
                 "and number, -1 for none. A decode or verify row holds its valid entries first; an MTP "
                 "draft-decode row holds its request's frozen selection, padded with -1, then the drafted tail. "
-                "Drawn as a long context's: distinct entries of the context's lower half, below the lengths "
-                "drawn; then two entries of three rows in four are made -1, the last of the context, or "
-                "repeats."
+                "Drawn as a long context's: distinct entries of the context's lower half, which the long "
+                "lengths drawn make valid (every 64th row, drawn short, starts with the entries 0 to 7); then "
+                "two entries of three rows in four are made -1, the last of the context, or repeats."
             ),
             shape=("n_rows", "topk"),
             dtype=_INT32,

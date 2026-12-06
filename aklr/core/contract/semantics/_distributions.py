@@ -253,14 +253,20 @@ class CausalTopkDistribution(Distribution):
 # rows per step of SparseTopkDistribution.sample, and the least entries its rows are drawn from
 _SPARSE_TOPK_ROWS = 256
 _SPARSE_TOPK_SPAN = 4096
+# every _SHORT_ROW_PERIOD-th row drawn (63, 127, ...) is a short context's: VisibleLengthDistribution draws its
+# length, 0 .. _SHORT_LENGTHS - 1 in turn, and SparseTopkDistribution starts it with the entries below that
+_SHORT_ROW_PERIOD = 64
+_SHORT_LENGTHS = 8
 
 
 class SparseTopkDistribution(Distribution):
     """Top-k positions or blocks of sparse attention rows: any of [0, hi] in any order and number,
     -1 for none. Drawn as long contexts' rows: distinct entries of one run in the lower half of
     [0, hi] (the whole run, then -1, where it is shorter than a row), which any visible length of
-    the upper half makes valid. Then, past a row's first entry, by row % 4: 1, two entries become
-    -1; 2, two become ``hi``; 3, two repeat the first entry. Bit-exact per seed (distinct keys)."""
+    the upper half makes valid; every 64th row (63, 127, ...) starts with the entries 0 to 7 in a
+    drawn order, some of which a short visible length makes valid. Then, past a row's first entry,
+    by row % 4: 1, two entries become -1; 2, two become ``hi``; 3, two repeat the first entry.
+    Bit-exact per seed (distinct keys)."""
 
     kind: Literal["sparse_topk"] = "sparse_topk"
     hi: str | int
@@ -292,6 +298,11 @@ class SparseTopkDistribution(Distribution):
             draws = torch.randint(0, 2**62 // span, (out.shape[0], stop - start, span), generator=generator)
             keys = draws.mul_(span).add_(column)
             out[:, start:stop, :width] = keys.topk(width, dim=-1).indices + base
+        first = min(_SHORT_LENGTHS, k, self.hi + 1)
+        order = torch.randint(0, 2**62 // first, (out.shape[0], rows, first), generator=generator)
+        order = order.mul_(first).add_(torch.arange(first)).topk(first, dim=-1).indices
+        is_short = torch.arange(rows) % _SHORT_ROW_PERIOD == _SHORT_ROW_PERIOD - 1
+        out[..., :first] = torch.where(is_short[:, None], order, out[..., :first])
         marks = min(2, width - 1)
         if marks:
             # two columns past the first, apart: 1 + c and 1 + (c + 1 + d) % (width - 1), d < width - 2
@@ -306,11 +317,6 @@ class SparseTopkDistribution(Distribution):
 
     def contains(self, tensor, dtype):
         return bool(((tensor >= -1) & (tensor <= self.hi)).all())
-
-
-# every _SHORT_ROW_PERIOD-th row of VisibleLengthDistribution.sample is short: 0 .. _SHORT_LENGTHS - 1 in turn
-_SHORT_ROW_PERIOD = 64
-_SHORT_LENGTHS = 8
 
 
 class VisibleLengthDistribution(Distribution):

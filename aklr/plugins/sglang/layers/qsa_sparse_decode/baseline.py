@@ -44,11 +44,18 @@ def _backend(device, rows, topk, compress_ratio):
 def _decode_positions(made, lengths):
     """seq_len - 1, the backend's decode_logical_positions (-1 for an empty row expands as the backend's 0
     does). The backend makes them once a step for every layer, so no timed call makes them: they are made when
-    a call brings lengths the call before did not (another tensor, or the same one written since), which a
-    timed call, repeating the inputs of the call that warmed it, does not."""
-    if made.get("lengths") is not lengths or made["version"] != lengths._version:
-        made.update(lengths=lengths, version=lengths._version, positions=lengths - 1)
-    return made["positions"]
+    a call brings lengths the call before did not (another tensor, or the same one written since, where torch
+    counts its writes), which a timed call, repeating the inputs of the call that warmed it, does not. A call
+    that meets new lengths inside a CUDA graph capture makes them in the graph and keeps none."""
+    import torch
+
+    version = None if lengths.is_inference() else lengths._version
+    if made.get("lengths") is lengths and made["version"] == version:
+        return made["positions"]
+    positions = lengths - 1
+    if not (lengths.is_cuda and torch.cuda.is_current_stream_capturing()):
+        made.update(lengths=lengths, version=version, positions=positions)
+    return positions
 
 
 class QsaSparseDecodeBaseline(OpBaseline):
