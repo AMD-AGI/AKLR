@@ -12,10 +12,13 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.dflash import api as dflash
+from aklr.plugins.sglang.models.dflash_mlp import api as dflash_mlp
+from aklr.plugins.sglang.models.dflash_mlp.contract import DFLASH_MLP_GATE_UP_SILU
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -1186,6 +1189,77 @@ def test_whether_a_step_skips_its_verify_logits_stays_sglangs_answer(caplog, bat
     lines, skips = new_lines(caplog, lambda: CAN_SKIP(lambda self, batch, info: sglangs, worker, step, info))
     assert skips is sglangs and len(lines) <= 1
     assert all(f"not plain greedy ({why})" in line for line in lines) and (not sglangs or not lines)
+
+
+# ----------------------------------------------- dflash_mlp_gate_up_silu: a DFLASH draft MLP before its down_proj
+
+DRAFT_MLP = ROUTES["sglang.srt.models.dflash.DFlashMLP.forward"]
+DRAFT_MLP_KEY = FastKeyFnGenerator(
+    FastKeyCodec.from_contract(DFLASH_MLP_GATE_UP_SILU), torch.device("cpu")
+).generate()
+
+
+@pytest.fixture
+def draft_mlp(monkeypatch):
+    """A DFLASH draft MLP as the route on DFlashMLP.forward reads it (SiluAndMul after an unbiased, unquantized
+    bf16 gate | up projection of 128 features to 2 x 16 rows on this rank, a down_proj that marks what it is
+    handed) and the op's stand-in, which takes five rows."""
+    names = {
+        "sglang.srt.layers.activation": "SiluAndMul",
+        "sglang.srt.layers.linear": "MergedColumnParallelLinear",
+        "sglang.srt.layers.quantization.unquant": "UnquantizedLinearMethod",
+    }
+    stubs = {}
+    for module_name, class_name in names.items():
+        module = ModuleType(module_name)
+        stubs[class_name] = type(class_name, (), {})
+        setattr(module, class_name, stubs[class_name])
+        monkeypatch.setitem(sys.modules, module_name, module)
+    context = ModuleType("sglang.srt.runtime_context")
+    context.get_forward = lambda: SimpleNamespace(sp_active=False)
+    monkeypatch.setitem(sys.modules, context.__name__, context)
+    calls = []
+
+    def op(**call):
+        calls.append(call)
+        return call["out"] if call["x"].shape[0] == 5 else FallbackReason.NO_WORKLOAD
+
+    monkeypatch.setattr(dflash_mlp, "dflash_mlp_gate_up_silu", op)
+    linear = stubs["MergedColumnParallelLinear"]()
+    vars(linear).update(
+        quant_method=stubs["UnquantizedLinearMethod"](),
+        bias=None,
+        gather_output=False,
+        weight=torch.nn.Parameter(torch.zeros(32, 128, dtype=BF16), requires_grad=False),
+    )
+    module = SimpleNamespace(
+        act_fn=stubs["SiluAndMul"](), gate_up_proj=linear, down_proj=lambda rows: (("down", rows), None)
+    )
+    return SimpleNamespace(module=module, calls=calls)
+
+
+def test_the_draft_mlp_hands_its_op_the_output_that_keys_the_call(draft_mlp, caplog):
+    """The contract's inter_size is in no input's shape (the weight has twice as many rows), so the route hands
+    the op the output: the dispatcher finds a key for the call as made, and without the output it finds none.
+    What the op fills goes to the module's own down_proj, and the first serve is logged with the sizes."""
+    rows = torch.zeros(5, 128, dtype=BF16)
+    marked, out = DRAFT_MLP(draft_mlp.module, rows)
+    (call,) = draft_mlp.calls
+    assert call["x"] is rows and call["weight"] is draft_mlp.module.gate_up_proj.weight
+    assert marked == "down" and out is call["out"] and tuple(out.shape) == (5, 16) and out.dtype == BF16
+    assert DRAFT_MLP_KEY(call) is not None
+    assert DRAFT_MLP_KEY({**call, "out": None}) is None
+    assert "aklr dflash mlp serves 5 rows" in caplog.text
+
+
+def test_rows_the_draft_mlp_op_declines_are_sglangs(draft_mlp, caplog):
+    """A row count the op has no kernel for goes back with the op's reason and a line saying so; a module that is
+    not the unbiased bf16 gate | up projection is sglang's without the op being asked."""
+    assert DRAFT_MLP(draft_mlp.module, torch.zeros(45, 128, dtype=BF16)) is FallbackReason.NO_WORKLOAD
+    assert "aklr dflash mlp stands aside at 45 rows: no_workload" in caplog.text
+    draft_mlp.module.gate_up_proj.bias = torch.zeros(32, dtype=BF16)
+    assert DRAFT_MLP(draft_mlp.module, torch.zeros(5, 128, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert len(draft_mlp.calls) == 1
 
 
 @pytest.mark.parametrize(

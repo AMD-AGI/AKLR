@@ -1279,6 +1279,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # a DFLASH draft MLP's gate_up and SiLU x up, shrunk: a row count off a tile
+    PointSpec(
+        contract_id="dflash_mlp_gate_up_silu@1.0",
+        axes={"n_tokens": 5, "hidden_size": 128, "inter_size": 16},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(

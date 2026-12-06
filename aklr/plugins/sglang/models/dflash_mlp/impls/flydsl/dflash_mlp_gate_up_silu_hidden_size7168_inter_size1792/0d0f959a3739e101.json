@@ -1,0 +1,136 @@
+{
+  "schema_version": 5,
+  "name": "dflash_mlp_gate_up_silu_hidden_size7168_inter_size1792",
+  "contract_id": "dflash_mlp_gate_up_silu@1.0",
+  "description": "A DFLASH draft MLP's gate_up projection and SiLU x up (DFlashMLP.forward before down_proj): silu(x . gate^T) * (x . up^T) of one rank's shard of the merged gate | up weight, unbiased bf16.",
+  "op_type": "dflash_mlp",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Draft rows in this call."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "The draft's hidden size (K)."
+    },
+    "inter_size": {
+      "type": "const",
+      "value": 1792,
+      "description": "The MLP's intermediate size on this rank."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 3584,
+      "description": "gate_up_proj's rows on this rank: gate then up."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The MLP's input rows (the convolved, normalized hidden states)."
+    },
+    "weight": {
+      "shape": [
+        "gate_up_rows",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "gate_up_proj's weight on this rank: inter_size gate rows, then inter_size up rows."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "inter_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "silu(x . gate^T) * (x . up^T), the down projection's input."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.3.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"A DFLASH draft MLP's gate_up GEMM and SiLU x up in one FlyDSL launch: out = silu(x . gate^T) * (x . up^T)\nfor one rank's merged [gate; up] weight (1792 + 1792 rows of K 7168), from AKLR's committed small-m GEMM of\nthe same weight shape (gemm_n3584_k7168, f3de6a469554a6d5): its main loop, a new pairing of the weight rows and\na new fold.\n\nA tile's weight rows are taken in (gate, up) pairs of the same output column, so the two products of a column\nsit next to each other in the tile's accumulators: the epilogue reads a pair, computes silu(gate) * up in\nfloat32 and stores one bf16 value. Below 15 rows one workgroup a tile of 7 pairs, its 4 waves splitting K. From\n15 rows the 4 K splits of a 32-pair tile each store their float32 partial plane to the call's scratch, then tag\ntheir slot with this launch (dispatch id and queue pointer, 64 bits); a workgroup that then sees all 4 slots\ntagged folds the planes in split order and runs the epilogue. Nobody waits: a stale slot never matches, and two\nworkgroups that both fold write the same bytes.\n\"\"\"\n\nimport functools\nimport types\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import arith, const_expr, range_constexpr, rocdl\nfrom flydsl.expr.typing import T, as_ir_value\n\nN_DIM = 3584  # gate_up rows: the GEMM's columns\nINTER = N_DIM // 2  # output columns\nK_DIM = 7168\nWARP = 64\nWAVES = 4\nMFMA_DIM = 16\nCHUNK_BYTES = 16  # one DMA lane, one split-K plane chunk\nXCDS = 8\nNUmUS = 256\n\n# m -> (K splits, BLOCK_K, pipeline stages), raced cold (L2 + MALL flushed).\nCONFIGS = types.MappingProxyType(\n    {\n        7: (1, 256, 8),\n        14: (1, 256, 8),\n        21: (4, 128, 4),\n        28: (4, 128, 4),\n        35: (4, 128, 4),\n        42: (4, 128, 4),\n    }\n)\n\n# rows a call takes: past 40 the one-workgroup fold loses to sglang's GEMM and act_and_mul in a graph replay\nMAX_M = 40\n\n# sc0 sc1: system coherent, past the CU's and the XCD's caches, for the planes and the launch tags\n_SYS = 1 | 16\n_OOB = 0x7FFFFFC0\nLOG2E = 1.4426950408889634\n\n\ndef _aux(v):\n    return ir.IntegerAttr.get(T.i32, v)\n\n\ndef _c32(v):\n    return arith.constant(v, type=T.i32)\n\n\ndef _f32c(v):\n    return std_arith.ConstantOp(T.f32, ir.FloatAttr.get(T.f32, v)).result\n\n\ndef _i64c(v):\n    return std_arith.ConstantOp(T.i64, ir.IntegerAttr.get(T.i64, v)).result\n\n\ndef _make_rsrc(addr_i64, num_records_i64):\n    base_ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr\"), as_ir_value(addr_i64)).result\n    return rocdl_d.MakeBufferRsrcOp(\n        ir.Type.parse(\"!llvm.ptr<8>\"),\n        base_ptr,\n        arith.constant(0, type=T.i16),\n        as_ir_value(num_records_i64),\n        _c32((7 << 12) | (4 << 15)),\n    ).result\n\n\ndef _i32(v):\n    return arith.index_cast(T.i32, v)\n\n\ndef _lds_ptr(addr_i64):\n    return llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), as_ir_value(addr_i64)).result\n\n\ndef _silu_mul(gate, up):\n    \"\"\"silu(gate) * up of two float32 scalars: gate / (1 + 2^(-gate log2 e)) * up.\"\"\"\n    neg = std_arith.MulFOp(gate, _f32c(-LOG2E)).result\n    e = llvm.call_intrinsic(T.f32, \"llvm.exp2.f32\", [neg], [], [])\n    den = std_arith.AddFOp(_f32c(1.0), e).result\n    return std_arith.MulFOp(std_arith.DivFOp(gate, den).result, up).result\n\n\n@functools.cache\ndef _compile(m: int):\n    key = min((c for c in CONFIGS if c >= m), default=max(CONFIGS))\n    KS, BLOCK_K, STAGES = CONFIGS[key]\n    SPLIT = KS > 1\n    BT = WAVES * WARP\n    KB16 = BLOCK_K * 2 // CHUNK_BYTES  # chunks per tile row\n    ROW_BYTES = BLOCK_K * 2\n    TILE_M = -(-m // MFMA_DIM) * MFMA_DIM\n    while (TILE_M * KB16) % BT:\n        TILE_M += MFMA_DIM\n    # Split-K waves own one MFMA column each over the whole stage K; otherwise the waves split K and\n    # the tile keeps N_DIM // NUmUS valid columns, one tile per CU.\n    NW = WAVES if SPLIT else 1\n    TILE_N = NW * MFMA_DIM\n    TNV = TILE_N if SPLIT else N_DIM // NUmUS\n    N_TILES = N_DIM // TNV\n    GRID = N_TILES * KS\n    assert N_DIM % TNV == 0 and N_TILES % XCDS == 0\n    assert (TILE_N * KB16) % BT == 0\n    # A DMA instructions whose rows all lie past m are not issued (uniform over waves)\n    A_CNT = min(TILE_M * KB16 // BT, -(-m * KB16 // BT))\n    B_CNT = TILE_N * KB16 // BT\n    WAIT = A_CNT + B_CNT\n    assert (STAGES - 2) * WAIT < 63\n    K_LOOPS = K_DIM // (KS * BLOCK_K)\n    assert K_LOOPS >= STAGES\n    KWK = WAVES // NW  # waves along K\n    K_SLICE = BLOCK_K // KWK\n    WK_STEPS = K_SLICE // 32\n    M_STEPS = TILE_M // MFMA_DIM\n    A_STAGE = TILE_M * ROW_BYTES\n    STAGE_BYTES = A_STAGE + TILE_N * ROW_BYTES\n    C_STRIDE = TILE_N + 4  # f32 per scratch row; the pad spreads rows over banks\n    LDS_BYTES = max(STAGES * STAGE_BYTES, KWK * TILE_M * C_STRIDE * 4)\n    assert LDS_BYTES <= 160 * 1024\n\n    # Split-K planes [KS][N tile][TILE_M][TILE_N] float32, then each tile's KS 64-bit launch tags.\n    VPRW = TILE_N // 8  # 8-column chunks a row: four (gate, up) pairs each\n    TILE_BYTES = TILE_M * TILE_N * 4\n    PLANE_BYTES = N_TILES * TILE_BYTES\n    FLAG_OFF = KS * PLANE_BYTES\n    WS_WORDS = (FLAG_OFF + N_TILES * KS * 8) // 4 if SPLIT else 0\n    OUT_VECS = TILE_M * VPRW\n    # the fold's decision word, after the scratch the stages and the partials use\n    DECIDE_OFF = LDS_BYTES\n    if SPLIT:\n        assert KS == 4 and LDS_BYTES + 16 <= 160 * 1024\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.BFloat16, LDS_BYTES // 2 + 8, 16]\n\n    @flyc.kernel(known_block_size=[BT, 1, 1])\n    def dflash_mlp_gate_up_silu_kernel(\n        C: fx.Pointer,\n        W: fx.Pointer,\n        A: fx.Pointer,\n        B: fx.Pointer,\n    ):\n        lds = fx.SharedAllocator().allocate(SharedStorage)\n        lds_base = fx.Int64(fx.ptrtoint(lds.buf.peek().ptr))\n\n        tid = fx.thread_idx.x\n        wid = tid // WARP\n        lane = tid % WARP\n        bid = fx.Index(fx.block_idx.x)\n        w_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(W)), fx.Int64(WS_WORDS * 4))\n        # Workgroup i runs on XCD i % XCDS: all K splits of an N tile share an XCD and its L2.\n        j = bid // XCDS\n        ks = j % KS\n        n_tile = (j // KS) * XCDS + bid % XCDS\n        k_base = ks * (K_DIM // KS * 2)\n        # the tile's first output column: its weight rows are gate and up rows of TNV // 2 columns, in pairs\n        n_out = n_tile * (TNV // 2)\n\n        def out_rsrc():\n            return _make_rsrc(fx.Int64(fx.ptrtoint(C)), fx.Int64(m * INTER * 2))\n\n        a_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(A)), fx.Int64(m * K_DIM * 2))\n        b_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(B)), fx.Int64(N_DIM * K_DIM * 2))\n\n        warp_off = rocdl.readfirstlane(T.i64, arith.index_cast(T.i64, fx.Index(wid) * (WARP * CHUNK_BYTES)))\n\n        # Per-thread global byte offsets (excluding the K offset) of each DMA chunk.\n        a_goff = []\n        for i in range_constexpr(A_CNT):\n            g = BT * i + tid\n            row = g // KB16\n            ch = (g % KB16) ^ (row % KB16)\n            a_goff.append(_i32(fx.Index(row) * (K_DIM * 2) + fx.Index(ch) * CHUNK_BYTES + k_base))\n\n        b_goff = []\n        for i in range_constexpr(B_CNT):\n            g = BT * i + tid\n            row = g // KB16\n            ch = (g % KB16) ^ (row % KB16)\n            # tile row 2p is gate row n_out + p, row 2p + 1 up row INTER + n_out + p\n            w_row = (fx.Index(row) % 2) * INTER + n_out + fx.Index(row) // 2\n            bo = _i32(w_row * (K_DIM * 2) + fx.Index(ch) * CHUNK_BYTES + k_base)\n            if const_expr(TNV < TILE_N):\n                bo = arith.select(\n                    arith.cmpi(arith.CmpIPredicate.ult, fx.Index(row), fx.Index(TNV)),\n                    bo,\n                    fx.Int32(_OOB - K_DIM * 2),\n                )\n            b_goff.append(bo)\n\n        def dma(rsrc, lds_ptr, goff, pol=\"sc0\"):\n            llvm.InlineAsmOp(\n                None,\n                [lds_ptr, goff, rsrc],\n                \"s_mov_b32 m0, $0\\n\\tbuffer_load_dwordx4 $1, $2, 0 offen \" + pol + \" lds\",\n                \"s,v,s\",\n                has_side_effects=True,\n            )\n\n        def stage_base_of(stage):\n            return lds_base + fx.Int64(arith.index_cast(T.i64, fx.Index(stage) * STAGE_BYTES))\n\n        def issue_list(kt, stage):\n            \"\"\"One emitter per DMA instruction of a stage (A first, then B).\"\"\"\n            k_off_bytes_i32 = kt * fx.Int32(BLOCK_K * 2)\n            stage_base = stage_base_of(stage)\n            a_base = _lds_ptr(stage_base + fx.Int64(warp_off))\n            b_base = _lds_ptr(stage_base + fx.Int64(A_STAGE) + fx.Int64(warp_off))\n\n            def em_a(i):\n                def f():\n                    p = llvm.GEPOp(a_base.type, a_base, [], [i * BT * CHUNK_BYTES], T.i8, None).result\n                    dma(a_rsrc, p, as_ir_value(a_goff[i] + k_off_bytes_i32))\n\n                return f\n\n            def em_b(i):\n                def f():\n                    p = llvm.GEPOp(b_base.type, b_base, [], [i * BT * CHUNK_BYTES], T.i8, None).result\n                    # B is read once per call: stream it (nt) instead of keeping it in cache\n                    dma(\n                        b_rsrc,\n                        p,\n                        as_ir_value(b_goff[i] + k_off_bytes_i32),\n                        pol=\"sc0 nt\",\n                    )\n\n                return f\n\n            return [em_a(i) for i in range(A_CNT)] + [em_b(i) for i in range(B_CNT)]\n\n        def issue_stage(kt, stage):\n            for f in issue_list(kt, stage):\n                f()\n\n        def barrier(vmcnt):\n            llvm.InlineAsmOp(\n                None,\n                [],\n                f\"s_waitcnt vmcnt({vmcnt})\\n\\ts_barrier\",\n                \"\",\n                has_side_effects=True,\n            )\n\n        # LDS read offsets (bytes, within a stage) for the MFMA operands.\n        lrow = lane % MFMA_DIM\n        lk = lane // MFMA_DIM\n        wk = wid % KWK\n        wn = wid // KWK\n        b_roff = []\n        a_roff = []\n        for kk in range_constexpr(WK_STEPS):\n            chunk = wk * (K_SLICE // 8) + kk * 4 + lk\n            r = wn * MFMA_DIM + lrow\n            b_roff.append(A_STAGE + r * ROW_BYTES + (chunk ^ (r % KB16)) * CHUNK_BYTES)\n            offs = []\n            for mi in range_constexpr(M_STEPS):\n                r = mi * MFMA_DIM + lrow\n                offs.append(r * ROW_BYTES + (chunk ^ (r % KB16)) * CHUNK_BYTES)\n            a_roff.append(offs)\n\n        vec8_bf16 = T.vec(8, T.bf16)\n        vec4_f32 = T.vec(4, T.f32)\n\n        def lds_load(addr_i64, ty, alignment=16):\n            return llvm.LoadOp(ty, _lds_ptr(addr_i64), alignment=alignment).result\n\n        def lds_at(base, off):\n            return base + fx.Int64(arith.index_cast(T.i64, fx.Index(off)))\n\n        def compute_stage(stage, accs):\n            stage_base = stage_base_of(stage)\n            new = list(accs)\n            for kk in range_constexpr(WK_STEPS):\n                bf = lds_load(lds_at(stage_base, b_roff[kk]), vec8_bf16)\n                afs = []\n                for mi in range_constexpr(M_STEPS):\n                    afs.append(lds_load(lds_at(stage_base, a_roff[kk][mi]), vec8_bf16))\n                rocdl.sched_barrier(0)\n                for mi in range_constexpr(M_STEPS):\n                    new[mi] = rocdl.mfma_f32_16x16x32_bf16(vec4_f32, [afs[mi], bf, new[mi], 0, 0, 0])\n            return new\n\n        def hot_loop_scheduler():\n            for _ in range_constexpr(WAIT):\n                rocdl.sched_vmem(1)\n            for _ in range_constexpr(WK_STEPS):\n                rocdl.sched_dsrd(1 + M_STEPS)\n                rocdl.sched_mfma(M_STEPS)\n            rocdl.sched_barrier(0)\n\n        accs = [arith.constant_vector(0.0, vec4_f32)] * M_STEPS\n\n        for s in range_constexpr(STAGES - 1):\n            issue_stage(fx.Int32(s), s)\n        rocdl.sched_barrier(0)\n\n        init_state = [fx.Int32(0), arith.constant(0, index=True)] + accs\n        for _, state in range(0, K_LOOPS - (STAGES - 1), 1, init=init_state):\n            k_off = state[0]\n            cur = fx.Index(state[1])\n            cs = state[2:]\n            nxt = (cur + 1) % STAGES\n            wr = (cur + STAGES - 1) % STAGES\n            barrier((STAGES - 2) * WAIT)\n            issue_stage(k_off + fx.Int32(STAGES - 1), wr)\n            cs_new = compute_stage(cur, cs)\n            hot_loop_scheduler()\n            results = yield [k_off + fx.Int32(1), nxt] + cs_new\n        cur = fx.Index(results[1])\n        accs = results[2:]\n        for s in range_constexpr(STAGES - 1):\n            barrier((STAGES - 2 - s) * WAIT)\n            accs = compute_stage(cur, accs)\n            cur = (cur + 1) % STAGES\n\n        # Per-wave f32 partials -> LDS scratch [wave][row][C_STRIDE].\n        barrier(0)\n        for mi in range_constexpr(M_STEPS):\n            val = as_ir_value(accs[mi])\n            for i in range_constexpr(4):\n                row = mi * MFMA_DIM + lk * 4 + i\n                off = ((wk * TILE_M + row) * C_STRIDE + wn * MFMA_DIM + lrow) * 4\n                v = llvm.ExtractElementOp(val, _c32(i)).result\n                llvm.StoreOp(v, _lds_ptr(lds_at(lds_base, off)), alignment=4)\n        barrier(0)\n\n        if const_expr(not SPLIT):\n            # Fixed-order sum over the K waves of the TNV valid columns, two at a time.\n            PPR = TNV // 2\n            assert TILE_M * PPR <= BT\n            orow = tid // PPR\n            pc = (tid % PPR) * 2\n            tot = None\n            for w in range_constexpr(KWK):\n                off = ((fx.Index(w * TILE_M) + fx.Index(orow)) * C_STRIDE + fx.Index(pc)) * 4\n                v = lds_load(lds_at(lds_base, off), T.vec(2, T.f32), alignment=8)\n                tot = v if tot is None else std_arith.AddFOp(tot, v).result\n            act = _silu_mul(\n                llvm.ExtractElementOp(tot, _c32(0)).result,\n                llvm.ExtractElementOp(tot, _c32(1)).result,\n            )\n            out = std_arith.TruncFOp(T.bf16, act).result\n            ok = arith.cmpi(arith.CmpIPredicate.ult, fx.Index(tid), fx.Index(TILE_M * PPR))\n            ok = arith.select(arith.cmpi(arith.CmpIPredicate.ult, fx.Index(orow), fx.Index(m)), ok, False)\n            c_off = _i32((fx.Index(orow) * INTER + n_out + fx.Index(tid % PPR)) * 2)\n            c_off = arith.select(ok, c_off, fx.Int32(_OOB))\n            rocdl_d.RawPtrBufferStoreOp(out, out_rsrc(), as_ir_value(c_off), _c32(0))\n\n        else:\n            # This split's partial plane, every row of the tile, past the L2s (system coherent).\n            for p in range_constexpr((OUT_VECS + BT - 1) // BT):\n                t = tid + p * BT\n                t_c = t % OUT_VECS\n                orow = t_c // VPRW\n                ocol = (t_c % VPRW) * 8\n                parts = [\n                    lds_load(lds_at(lds_base, (orow * C_STRIDE + ocol + h * 4) * 4), vec4_f32)\n                    for h in range(2)\n                ]\n                ok = arith.cmpi(arith.CmpIPredicate.ult, fx.Index(t), fx.Index(OUT_VECS))\n                p_off = _i32(\n                    ((ks * N_TILES + n_tile) * TILE_M + fx.Index(orow)) * (TILE_N * 4) + fx.Index(ocol) * 4\n                )\n                p_off = arith.select(ok, p_off, fx.Int32(_OOB))\n                for h in range_constexpr(2):\n                    rocdl_d.RawPtrBufferStoreOp(\n                        parts[h], w_rsrc, as_ir_value(p_off + fx.Int32(16 * h)), _c32(0), aux=_aux(_SYS)\n                    )\n            # Every lane's plane stores acknowledged before the slot is tagged.\n            barrier(0)\n            did = llvm.call_intrinsic(T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n            qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n            qpi = llvm.PtrToIntOp(T.i64, qp).result\n            qrot = std_arith.OrIOp(\n                std_arith.ShLIOp(qpi, _i64c(32)).result, std_arith.ShRUIOp(qpi, _i64c(32)).result\n            ).result\n            tag = std_arith.XOrIOp(did, qrot).result\n            tag_lo = std_arith.TruncIOp(T.i32, tag).result\n            tag_hi = std_arith.TruncIOp(T.i32, std_arith.ShRUIOp(tag, _i64c(32)).result).result\n            slots = _i32(fx.Index(FLAG_OFF) + n_tile * (KS * 8))\n            decide = _lds_ptr(lds_base + fx.Int64(DECIDE_OFF))\n            if tid < fx.Int32(1):\n                tagv = llvm.UndefOp(T.vec(2, T.i32)).result\n                tagv = llvm.InsertElementOp(tagv, tag_lo, _c32(0)).result\n                tagv = llvm.InsertElementOp(tagv, tag_hi, _c32(1)).result\n                rocdl_d.RawPtrBufferStoreOp(\n                    tagv, w_rsrc, as_ir_value(slots + _i32(ks * 8)), _c32(0), aux=_aux(_SYS)\n                )\n                fx.rocdl.s_waitcnt(vmcnt=0)\n                # two splits' tags a dwordx4 load (a buffer load takes at most four dwords)\n                seen = [\n                    rocdl_d.RawPtrBufferLoadOp(\n                        T.vec(4, T.i32),\n                        w_rsrc,\n                        as_ir_value(slots + fx.Int32(16 * c)),\n                        _c32(0),\n                        aux=_aux(_SYS),\n                    ).result\n                    for c in range(KS // 2)\n                ]\n                every = None\n                for sp in range_constexpr(KS):\n                    hit_lo = std_arith.CmpIOp(\n                        std_arith.CmpIPredicate.eq,\n                        llvm.ExtractElementOp(seen[sp // 2], _c32(2 * (sp % 2))).result,\n                        tag_lo,\n                    ).result\n                    hit_hi = std_arith.CmpIOp(\n                        std_arith.CmpIPredicate.eq,\n                        llvm.ExtractElementOp(seen[sp // 2], _c32(2 * (sp % 2) + 1)).result,\n                        tag_hi,\n                    ).result\n                    hit = std_arith.AndIOp(hit_lo, hit_hi).result\n                    every = hit if every is None else std_arith.AndIOp(every, hit).result\n                llvm.StoreOp(std_arith.ExtUIOp(T.i32, every).result, decide, alignment=4)\n            # One lane decided for the workgroup: two lanes reading the slots apart could see different tags.\n            llvm.InlineAsmOp(None, [], \"s_waitcnt lgkmcnt(0)\\n\\ts_barrier\", \"\", has_side_effects=True)\n            folds = fx.Int32(rocdl.readfirstlane(T.i32, llvm.LoadOp(T.i32, decide, alignment=4).result))\n            if folds != fx.Int32(0):\n                # The planes summed in split order, then four silu(gate) * up of each 8-column chunk.\n                for p in range_constexpr((OUT_VECS + BT - 1) // BT):\n                    t_f = tid + p * BT\n                    tc_f = t_f % OUT_VECS\n                    row_f = tc_f // VPRW\n                    ch_f = tc_f % VPRW\n                    ok_f = arith.cmpi(arith.CmpIPredicate.ult, fx.Index(t_f), fx.Index(OUT_VECS))\n                    ok_f = arith.select(\n                        arith.cmpi(arith.CmpIPredicate.ult, fx.Index(row_f), fx.Index(m)), ok_f, False\n                    )\n                    pl_f = _i32((n_tile * TILE_M + fx.Index(row_f)) * (TILE_N * 4) + fx.Index(ch_f) * 32)\n                    pl_f = arith.select(ok_f, pl_f, fx.Int32(_OOB - (KS - 1) * PLANE_BYTES - 16))\n                    hv_f = []\n                    for h in range_constexpr(2):\n                        sum_f = None\n                        for sp in range_constexpr(KS):\n                            ld_f = rocdl_d.RawPtrBufferLoadOp(\n                                vec4_f32,\n                                w_rsrc,\n                                as_ir_value(pl_f + fx.Int32(sp * PLANE_BYTES + 16 * h)),\n                                _c32(0),\n                                aux=_aux(_SYS),\n                            ).result\n                            sum_f = ld_f if sum_f is None else std_arith.AddFOp(sum_f, ld_f).result\n                        hv_f.append(sum_f)\n                    av_f = llvm.UndefOp(T.vec(4, T.f32)).result\n                    for q in range_constexpr(4):\n                        hh, ee = divmod(2 * q, 4)\n                        act_f = _silu_mul(\n                            llvm.ExtractElementOp(hv_f[hh], _c32(ee)).result,\n                            llvm.ExtractElementOp(hv_f[hh], _c32(ee + 1)).result,\n                        )\n                        av_f = llvm.InsertElementOp(av_f, act_f, _c32(q)).result\n                    out_f = std_arith.TruncFOp(T.vec(4, T.bf16), av_f).result\n                    st_f = _i32((fx.Index(row_f) * INTER + n_out + fx.Index(ch_f) * 4) * 2)\n                    st_f = arith.select(ok_f, st_f, fx.Int32(_OOB))\n                    rocdl_d.RawPtrBufferStoreOp(out_f, out_rsrc(), as_ir_value(st_f), _c32(0))\n\n    @flyc.jit\n    def launch(\n        C: fx.Pointer,\n        W: fx.Pointer,\n        A: fx.Pointer,\n        B: fx.Pointer,\n        stream: fx.Stream,\n    ):\n        dflash_mlp_gate_up_silu_kernel(C, W, A, B).launch(\n            grid=(GRID, 1, 1),\n            block=(BT, 1, 1),\n            stream=stream,\n        )\n\n    return launch, WS_WORDS\n\n\ndef _ptr(t):\n    return flyc.from_c_void_p(fx.Uint8, t.data_ptr())\n\n\ndef run(*, x, weight, out):\n    m = x.shape[0]\n    if not (\n        1 <= m <= MAX_M\n        and x.shape[1] == K_DIM\n        and tuple(weight.shape) == (N_DIM, K_DIM)\n        and tuple(out.shape) == (m, INTER)\n        and x.dtype == weight.dtype == out.dtype == torch.bfloat16\n        and x.is_contiguous()\n        and weight.is_contiguous()\n        and out.is_contiguous()\n    ):\n        raise NotImplementedError(\n            \"FlyDSL gate_up + SiLU x up: bf16 contiguous, K 7168, 3584 weight rows, 1-40 rows\"\n        )\n    launch, ws_words = _compile(m)\n    ws = torch.empty((ws_words,), dtype=torch.float32, device=x.device) if ws_words else out\n    stream = fx.Stream(torch.cuda.current_stream(x.device))\n    launch(_ptr(out), _ptr(ws), _ptr(x), _ptr(weight), stream)\n"
+      }
+    ]
+  }
+}
