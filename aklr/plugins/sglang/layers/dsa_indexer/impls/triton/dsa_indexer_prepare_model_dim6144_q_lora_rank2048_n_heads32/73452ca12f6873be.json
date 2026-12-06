@@ -212,8 +212,8 @@
         "k_norm_eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 4.92,
-      "microseconds": 9.65
+      "speedup": 4.733,
+      "microseconds": 7.86
     },
     {
       "axes": {
@@ -225,8 +225,8 @@
         "k_norm_eps": 9.999999974752427e-07
       },
       "accuracy": "passed",
-      "speedup": 4.621,
-      "microseconds": 10.3
+      "speedup": 4.398,
+      "microseconds": 8.66
     }
   ],
   "layout_variants": {

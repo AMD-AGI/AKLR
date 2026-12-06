@@ -1,0 +1,19 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k6144/7c5f0948637e5072.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k3072/99d0a4cc37d8d1d7.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k4096/02add52af772193d.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k4096/cdf7021145715e8d.json"
+    }
+  }
+}

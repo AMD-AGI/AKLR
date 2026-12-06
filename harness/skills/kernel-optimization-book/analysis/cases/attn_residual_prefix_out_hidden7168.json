@@ -1,0 +1,28 @@
+{
+  "contracts": [
+    "attn_res",
+    "add_attn_res"
+  ],
+  "kernels": [
+    "attn_res_*hidden_size7168_n_bank_rows8",
+    "add_attn_res_*hidden_size7168_n_bank_rows8"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_rows5_hidden_size7168_n_bank_rows8/ce3f81e48b021789.json",
+      "source": "aggregate.py"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/attn_res_hidden_size7168_n_bank_rows8/77f386f1b38a8cac.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/attn_res_hidden_size7168_n_bank_rows8/027192d3f6d36077.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_hidden_size7168_n_bank_rows8/cd697360ae8ad816.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/sglang/layers/attn_residual/impls/flydsl/add_attn_res_hidden_size7168_n_bank_rows8/f717f617fbde6f34.json"
+    }
+  }
+}

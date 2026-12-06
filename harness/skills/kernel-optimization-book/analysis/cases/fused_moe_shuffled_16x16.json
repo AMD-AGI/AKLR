@@ -1,0 +1,28 @@
+{
+  "contracts": [
+    "fused_moe"
+  ],
+  "kernels": [
+    "fused_moe_shuffled_16x16_model_dim6144_n_experts*_topk9_*"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_topk9_inter_dim2048/fa7e6f02d24a4982.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts65_topk9_inter_dim2048/d0d05b32522e5cb2.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts65_topk9_inter_dim2048/178877181ed5a81b.json"
+    },
+    "kernel_5": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/e33e2bc97ec165f1.json"
+    },
+    "kernel_6": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim512/3f488296c3d52d4c.json"
+    }
+  }
+}

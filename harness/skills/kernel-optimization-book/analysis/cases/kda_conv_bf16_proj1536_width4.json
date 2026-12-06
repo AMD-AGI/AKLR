@@ -1,0 +1,13 @@
+{
+  "contracts": [
+    "kimi_k3_kda_conv"
+  ],
+  "kernels": [
+    "kimi_k3_kda_conv_strided_rows_proj1536_width4"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/kda_conv/impls/flydsl/kimi_k3_kda_conv_strided_rows_proj1536_width4/1b25a99427d58cbd.json"
+    }
+  }
+}

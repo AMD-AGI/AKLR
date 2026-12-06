@@ -6,11 +6,10 @@
 
 ```python
 # GOOD: Tests observable behavior
-def test_disable_names_op_types(monkeypatch):
-    monkeypatch.setenv(ENV_DISABLE, "gemm,bmm")
-    env = RuntimeEnv()
-    assert env.disabled_op_types == {"gemm", "bmm"}
-    assert not env.is_all_disabled
+def test_disable_names_contracts(monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "gemm@1.0,bmm@1.0")
+    assert env.disabled_contracts() == {"gemm@1.0", "bmm@1.0"}
+    assert not env.all_disabled()
 ```
 
 Characteristics:
@@ -27,11 +26,11 @@ Characteristics:
 
 ```python
 # BAD: Tests implementation details
-def test_runtime_env_reads_aklr_disable(monkeypatch):
+def test_env_reads_aklr_disable(monkeypatch):
     names = []
     monkeypatch.setattr(os.environ, "get", lambda name, default=None: names.append(name))
-    RuntimeEnv()
-    assert ENV_DISABLE in names
+    env.AKLR_DISABLE
+    assert "AKLR_DISABLE" in names
 ```
 
 Red flags:
