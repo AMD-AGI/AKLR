@@ -28,7 +28,8 @@ def gib(value):
 
 
 def memory_usage():
-    """One line: the container's memory against its limit, the node's available memory, the largest processes."""
+    """One line: the container's memory against its limit, how long its tasks have stalled on memory and on the
+    CPU limit, the node's available memory, the largest processes."""
     cgroup = Path("/sys/fs/cgroup")
 
     def read(name):
@@ -40,12 +41,23 @@ def memory_usage():
     def table(name):
         return dict(line.split()[:2] for line in read(name).splitlines() if len(line.split()) >= 2)
 
+    def seconds(microseconds):
+        return f"{int(microseconds) / 1e6:.1f}" if microseconds and microseconds.isdigit() else "?"
+
     if (cgroup / "memory.current").exists():
-        stat, events = table("memory.stat"), table("memory.events")
+        stat, events, cpu = table("memory.stat"), table("memory.events"), table("cpu.stat")
+        # memory.pressure: "some ..." and "full avg10=... total=<microseconds>", since the container started
+        stalled = {
+            kind: dict(field.split("=", 1) for field in fields if "=" in field).get("total")
+            for kind, *fields in map(str.split, read("memory.pressure").splitlines())
+        }
         line = (
             f"cgroup {gib(read('memory.current'))}/{gib(read('memory.max'))} GiB (high {gib(read('memory.high'))}),"
             f" anon {gib(stat.get('anon'))}"
-            f" file {gib(stat.get('file'))} shmem {gib(stat.get('shmem'))}, oom_kill {events.get('oom_kill', '?')}"
+            f" file {gib(stat.get('file'))} shmem {gib(stat.get('shmem'))}, oom_kill {events.get('oom_kill', '?')},"
+            f" at max {events.get('max', '?')} times;"
+            f" stalled on memory {seconds(stalled.get('some'))} s (every task {seconds(stalled.get('full'))} s),"
+            f" on the CPU limit {seconds(cpu.get('throttled_usec'))} s"
         )
     else:
         cgroup = cgroup / "memory"

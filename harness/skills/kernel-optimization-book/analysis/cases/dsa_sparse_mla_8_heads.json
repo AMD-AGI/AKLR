@@ -1,0 +1,13 @@
+{
+  "contracts": [
+    "dsa_sparse_mla_decode"
+  ],
+  "kernels": [
+    "dsa_sparse_mla_decode_n_heads8_kv_dim576_topk2048"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/flydsl/dsa_sparse_mla_decode_n_heads8_kv_dim576_topk2048/6e2fcc9582a2ebc7.json"
+    }
+  }
+}

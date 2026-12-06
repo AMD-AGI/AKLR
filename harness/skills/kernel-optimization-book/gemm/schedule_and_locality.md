@@ -7,349 +7,229 @@ gens: [gfx950]
 dtypes: [bf16, fp8, mxfp4]
 regimes: [compute-bound, register-saturated]
 flydsl: 0.3.2
-basis: "measured N=3 (§2–§5: kernel time in a CUDA graph with the cache flushed, in-kernel s_memtime cycles for the §4 wait probe, or the assembled and scheduled ISA; every check an evidence line names run again on a second GPU); §1, §6, §7 and the Unverified records are field records, each with its N under Evidence"
+basis: "measured N=3 (§2–§5: graph timer with the cache flushed, in-kernel s_memtime cycles, or the scheduled ISA, run again on a second GPU); §1, §6, §7 and the Unverified records are field records, each with its N under Evidence"
 sources:
   - ROCm/FlyDSL@dd8373349:python/flydsl/expr/rocdl/__init__.py:142
   - ROCm/FlyDSL@dd8373349:python/flydsl/expr/rocdl/__init__.py:877
   - cases/a8w8_gluon_n3072_n7168.md
   - cases/a8w8_n4096_k_sweep.md
+  - cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md
+  - cases/a8w8_row_major_a_scale.md
+  - cases/a8w8_shuffled_b_n6144_n2048.md
   - cases/a8w8_small_n_large_k.md
+  - cases/attn_residual_inplace_prefix_hidden7168.md
+  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/bf16_glm52_narrow_n.md
+  - cases/bf16_hip_weight_stream_wide_n.md
   - cases/bf16_k4096_splitk_hgemm.md
   - cases/bf16_large_m_whole_k_tiles.md
+  - cases/bf16_n3648_k7168_tile_classes.md
   - cases/bf16_n6144_k16384_counter_fold.md
+  - cases/bf16_narrow_n_k7168_m_bands.md
   - cases/bf16_small_m_column_strip.md
   - cases/bmm_bf16_one_launch.md
+  - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md
+  - cases/fused_moe_situv2_a4w4_dim3584.md
+  - cases/fused_moe_top1_shuffled_16x16_dim4096.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
+  - cases/kda_chain_verify_hip.md
+  - cases/kda_chunked_flydsl.md
   - cases/mhc_fused_post_pre.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # Wave placement, XCD order, scheduling and epilogue in a GEMM
 
-> Each section here is a place where the obvious move measured in the wrong direction. Read the rule,
-> then check whether your kernel is in the regime it was measured in. "GH" is Primus-Turbo's
-> `primus_turbo/flydsl/utils/gemm_helper.py` at main `7615a5a2`.
->
-> Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
-> Use them for direction and order of magnitude, not as targets.
+> Each section is a place where the obvious move measured in the wrong direction: check whether your kernel is in
+> the regime it was measured in. "GH" is Primus-Turbo's `primus_turbo/flydsl/utils/gemm_helper.py` at main
+> `7615a5a2`. Use the marked numbers for direction and order of magnitude, not as targets.
 
 ## Route here when
 - A change that should be neutral (bit-identical output, same instructions and bytes: re-labelling waves, a new tile
-  swizzle, a relaxed fence) moved kernel time. A tile permutation alone does: on a bf16 128×128 GEMM in Triton, a
-  random bid → tile order took 1.37× the time at 2048 tiles and 1.51× at 8192 (32 groups of 2048×2048×2048), and the
-  8-XCD contiguous swizzle against the round-robin took 1.04× at 2048 tiles (8192×4096×4096), 1.05× at 256 tiles
-  (4096×1024×1024) and 0.96× on the 32 groups, gaps small enough to differ by GPU; at 128 tiles, fewer than the 256
-  CUs, neither moved it *(field, E46)*. Time every such change at your shape against a copy of the unchanged arm.
+  swizzle, a relaxed fence) moved kernel time. A tile permutation alone does: a random bid → tile order took 1.37×
+  at 2048 tiles and 1.51× at 8192; at 128 tiles, fewer than the 256 CUs, no order moved it *(field, E46)*. Time every
+  such change against a copy of the unchanged arm.
 - You are choosing a tile order across XCDs, or porting one kernel's order to another.
 - You are writing scheduling-group hints (`sched_group_barrier`) or `sched_barrier` fences.
 - You want to fuse work into the epilogue of a register-heavy GEMM.
 - Accumulators no longer fit, or buffer loads sit inside a `v_readfirstlane` loop.
 
-**Somewhere else if:** the grid, tile size, split-K or a boundary variant is the question →
-`grid_pricing.md`; the general order of operations → `workflow.md`.
+**Somewhere else if:** grid, tile size, split-K or a boundary variant → `grid_pricing.md`; the general order of
+operations → `workflow.md`.
 
 ## 1. Check which waves share a SIMD before reshaping the wave grid
 
-A workgroup's waves stripe across the CU's 4 SIMDs; with 8 waves, wave `w` and wave `w + 4` share a SIMD.
-On one grouped fp8 GEMM, letting that pair read the same LDS fragment of the heavier operand cost ~25% *(field, E1)*;
-on a bf16 LDS→MFMA kernel in HIP with the same 8-of-12 A-read split it cost < 0.1% *(field, E37)*.
-
-*(field, E1)* One 8-wave grouped fp8 GEMM kernel at 2 waves per SIMD with a 2(M)×4(N) wave grid. Writing
-the same `(wave_m, wave_n)` bijection three ways — identical tile split, LDS bytes, instruction counts:
-
-| What the co-resident pair shares | Result |
-|---|---|
-| `wave_n` only (same B fragment, the lighter side) | baseline |
-| neither | same as baseline |
-| `wave_m` only (same A fragment, 8 of the wave's 12 `ds_read`s) | **~25% slower** |
-
-*(field, E1)* Transposing the wave grid to 4(M)×2(N), the co-resident pair still sharing `wave_n`, cost ~16%
-on its own. Between the `wave_m`-sharing arm and the baseline, MFMA counters were identical
-and cache counters within 0.3%; only `SQ_WAIT_ANY / SQ_WAVE_CYCLES` moved (31.7% → 50.0%).
-
-So: any rewrite of the wave grid — new MFMA atom, different `n_tiles` split, changed boundary granularity
-— must state the `wave_id → (wave_m, wave_n)` mapping explicitly and recheck which waves co-reside. It is
-index algebra that cost a quarter of one kernel with only its wait counters moving; the cause is not established.
+A workgroup's waves stripe across the CU's 4 SIMDs; with 8 waves, `w` and `w + 4` share a SIMD. On one grouped fp8
+GEMM (2(M)×4(N) wave grid), writing the same `(wave_m, wave_n)` bijection so the co-resident pair shared the A
+fragment (8 of 12 `ds_read`s) cost ~25%, with only `SQ_WAIT_ANY / SQ_WAVE_CYCLES` moving; transposing the grid cost
+~16% *(field, E1)*. On a bf16 HIP kernel with the same split it cost < 0.1% *(field, E37)*. Any rewrite of the wave
+grid (new MFMA atom, `n_tiles` split, boundary granularity) must state the `wave_id → (wave_m, wave_n)` mapping and
+recheck which waves co-reside; the cause is not established.
 
 ## 2. Tile order across XCDs
 
-gfx950 has 8 XCDs of 32 CUs each, and L2 is per XCD: an operand that another XCD pulled in is not an L2
-hit. The hardware deals workgroup ids to the XCDs round-robin with one offset per launch: ids equal mod 8 share an
-XCD (one value of `(XCC_ID − id) mod 8` in every launch, 50 launches on 10 streams at grids of 4096 and 4099
-workgroups), but which physical XCD `block_id % 8` names changed between launches (offsets 0 and 6) *(field, E38)*.
-Remap by `block_id % 8`; never assume it equals `XCC_ID`. So a linear tile order spreads tiles that share a panel
-over all 8 L2s; the basic swizzle remaps `block_id → (xcd, local_id)` so a contiguous run of tiles lands on one XCD.
-The GEMM-specific rules:
+gfx950 has 8 XCDs of 32 CUs, L2 per XCD. Workgroup ids equal mod 8 share an XCD, but which physical XCD
+`block_id % 8` names changes between launches *(field, E38)*: remap by `block_id % 8`, never assume it equals
+`XCC_ID`. The basic swizzle remaps `block_id → (xcd, local_id)` so a contiguous run of tiles lands on one XCD.
 
 **Decide by what co-resident workgroups reuse.**
-- All tiles of a group read a **shared slice** (a grouped GEMM `C[g] = A[g]ᵀ · B[g]` with A[g] and B[g]
-  token-major): which order wins depends on how many rounds of 256 CUs the launch has. On a bf16 grouped GEMM of
-  that kind in Triton (128×128 tiles), at 4 groups of 144 tiles (N = K = 1536, 4096 tokens a group: 2.25 rounds)
-  8 contiguous XCD slices took 0.82–0.87× the round-robin's time at every GROUP_M from 1 to 8, and 0.88× best
-  against best (106.2 against 120.8 µs). At 8 groups of 256 tiles (N = K = 2048: 8 rounds) they took 0.92–0.95× at
-  GROUP_M 1–2 with 1024 tokens a group and at GROUP_M 2 with 4096, and showed no difference at GROUP_M 4, and at
-  GROUP_M 1 and 8 with 4096; at GROUP_M 8 with 1024 tokens the two arms were within the run-to-run spread. There each
-  order at its best GROUP_M (4 for both) showed no difference *(field, E39)*. Compare the best GROUP_M of each order,
-  with GROUP_M 1–8 in the sweep.
-- Each group of tiles streams **a slab of its own** larger than one XCD's L2: the XCD count of the cluster and
-  GROUP_M trade evenly. On a bf16 NT GEMM in Triton (256×128×64 tile), 8 XCDs with GROUP_M 4 against 4 XCDs with
-  GROUP_M 8 showed no difference at M = N = 8192 with K 1024–32768 (band slices of 2–64 MiB), at M = N = 4096,
-  K 8192 and at M 16384 × N 2048 × K 4096 *(field, E40)*. Settle the order and GROUP_M first; this trade is not
-  worth a sweep.
-- **Split-K: give each XCD a contiguous run of one split's tiles** when the splits run at once and the fold makes
-  splits wait for each other. On a bf16 GEMM N 2112 × K 7168 (192×192 tiles, split 4, distributed fold), the
-  round-robin (tile, split) deal took 1.21× and 1.19× the split-major order's time at 220 workgroups (M 893 and 960)
-  and tile-major runs 1.05× and 1.04×; at 132 workgroups (M 500) the round-robin took 1.03×, a gap small enough to
-  differ by GPU, and tile-major runs showed no difference; at 44 and 88 workgroups (M 128, 256) the three orders
-  showed no difference *(field, E48)*. The gain grows with the workgroups against 256 CUs. At M 128 and 256 the same
-  kernel took 2.3× and 1.4× the time of aiter's kernel, and 0.81–0.95× of it at M 500–960: below half a grid the
-  order is not where the time is. Race the order with the fold you ship (`small_m.md` §4).
+- **A shared slice per group** (grouped `C[g] = A[g]ᵀ · B[g]`, token-major): it depends on the rounds of 256 CUs. At
+  2.25 rounds 8 contiguous XCD slices took 0.82–0.87× the round-robin at every GROUP_M; at 8 rounds the two orders
+  at their best GROUP_M showed no difference *(field, E39)*. Compare each order's best GROUP_M, sweeping 1–8.
+- **A slab of its own** larger than one XCD's L2: XCD count and GROUP_M trade evenly (8 XCDs with GROUP_M 4 against 4 with
+  GROUP_M 8: no difference) *(field, E40)*; not worth a sweep.
+- **Split-K: give each XCD a contiguous run of one split's tiles** when the fold makes splits wait for each other:
+  the round-robin (tile, split) deal took 1.21× and 1.19× split-major at 220 workgroups, and nothing at 44–88; the gain grows
+  with workgroups against 256 CUs *(field, E48)*. Below half a grid the order is not where the time is. Race the order
+  with the fold you ship (`small_m.md` §4).
 
-Sweep `GROUP_M` densely (1, 2, 3, 4, 6, 8 and past 8) on every shape class you are scored on, and again after every
-tile change. On a bf16 NT GEMM in Triton (8-XCD clustering, 1D band, 256×128×64 tile unless stated) *(field, E47)*:
-- neighbouring values differed by up to 15.5% (8 took 1.155× the time of 6 at M 16384 × N 7168 × K 768), and 1 took
-  1.24× the time of 2 with a 128×256 tile at M 16384 × N 8448 × K 7168;
-- the best value was 6 (3 within 0.7%) at M 16384 × N 7168 × K 768, 2–4 at M 16384 × N 8448 × K 7168, 3 or 6 there
-  with a 128×256 tile, and 2–8 showed no difference at M 2732 × N 7168 × K 35840, where 1 took 1.045× the time of 4;
-- a value past 8 was never the best: 9 and 12 took 1.07–1.14× the time of 4 at M 16384 × N 8448 × K 7168, 1.020×
-  and 1.026× at M 2732 × N 7168 × K 35840 (small gaps, to be timed at your shape) and lost 2.8% to 6 at K 768.
+Sweep `GROUP_M` densely (1, 2, 3, 4, 6, 8 and past 8) per shape class and after every tile change: neighbouring
+values differed by up to 15.5%, the best ranged from 2 to 6 by shape, and past 8 was never best *(field, E47)*;
+2 against 4 changed sign with K *(field, E40)*. The best group size belongs to the kernel and tile, not the shape.
 
-GROUP_M 2 against 4 changed sign with K at M = N = 8192 on the same GEMM: 4 was 3.1% faster at K 4096 and took 0.88×
-the time of 2 at K 32768, 2 took 0.94× the time of 4 at K 16384, no difference at K 1024 *(field, E40)*. The best
-group size belongs to the kernel and the tile, not to the shape.
-
-**How Turbo orders tiles** (Primus-Turbo main `7615a5a2`, `primus_turbo/flydsl/utils/gemm_helper.py` = GH):
-- `xcd_remap_pid` (GH:1639) gives each XCD a contiguous slice of logical tiles, for any total. It is a
-  bijection, so it cannot change results.
+**How Turbo orders tiles** (GH):
+- `xcd_remap_pid` (GH:1639) gives each XCD a contiguous slice of logical tiles, for any total; a bijection.
 - `block_mn` (GH:1967) is a `GROUP_M` (1D) or `group_n` (2D) super-tile decode, also a bijection.
-- `xcd_band_remap_pid` (GH:2694) gives each XCD every `num_xcd`-th run of `band` tiles. That keeps reuse
-  inside a run while every XCD samples the whole tile range, which balances tiles of unequal cost.
-- **Race the XCD order; the band's L2 footprint alone does not decide it.** Turbo's dense fp8 NT table adds
-  round-robin candidates (`num_xcd = 1`) beside clustered ones once `GROUP_M · BLOCK_M · K` of the leading config
-  passes one XCD's L2 slice (4 MiB on gfx950, `_NT_BAND_L2_BYTES`, `gemm/gemm_fp8_kernel.py:3188-3198`); the MXFP4
-  kernel picks the widest power-of-two N band whose B slice fits one XCD's L2, and no band once a single N tile fills
-  it (`_mxfp4_l2_band`, `gemm/gemm_mxfp4_kernel.py:3131-3139`). On a bf16 NT GEMM in Triton (256×128×64 tile, band
-  slice = GROUP_M · 256 · K · 2 B), 8-XCD clustering with GROUP_M 4 took 0.93× the round-robin's time at
-  M = N = 8192 with an 8 MiB slice (K 4096), 0.85× at 32 MiB and 0.90× at 64 MiB, and showed no difference at 2 MiB
-  (K 1024); at M = N = 4096, K 8192 (512 tiles, 2 rounds of 256 CUs) it was 2.2% faster, a gain small enough to
-  differ by GPU. On a tall, narrow grid, M 16384 × N 2048 × K 4096 (16 tile columns, 8 MiB slice), clustering took
-  1.04× the round-robin's time at GROUP_M 4 and 1.05× at GROUP_M 2. With GROUP_M 2 at M = N = 8192 the winner
-  changed sign twice with K: clustering took 1.02× at K 1024 (small), 0.86× at K 16384 and 1.08× at K 32768
-  *(field, E40)*. When N has few tile columns, or outside M = N = 4096–8192, time both orders at every GROUP_M you
-  consider.
-- **Make each XCD's resident set a rectangle.** The dense fp8 TN whole loop sizes `(group_m, group_n)`
-  so the tiles one XCD holds pull the fewest operand bytes through its L2. It snaps the group height to a
-  divisor of 8, "which is what keeps its resident set a rectangle instead of a staircase" (`_tn4_band_group` and
-  `_tn_wave4_band`, `gemm_fp8_kernel.py:3280-3297`).
-- **A persistent loop strides by the grid, not by 1.** Then one dispatch round's tiles stay inside one
-  band and the workgroups co-resident on an XCD share a B tile from L2. On a persistent bf16 GEMM in Triton (256
-  workgroups, 8-XCD remap, GROUP_M 4, 256×128×64 tiles), a consecutive chunk of work ids per workgroup took 1.16× the
-  strided loop's time at 4 tiles per workgroup (K 4096), 1.09× at 8 (K 4096) and 1.08× at 16 (K 2048), and a
-  consecutive chunk of post-remap tiles 1.06× at 2, 1.17× at 4 and 1.14× at 8; neither differed at 1 tile per
-  workgroup or at K 1024 with 8 per workgroup. Against one tile per workgroup the strided loop showed no difference at
-  1–8 tiles per workgroup and was 3.3% faster at 16 (M 16384 × N 8192 × K 2048), a gain small enough to differ by
-  GPU *(field, E9)*.
-- **Keep the tile decode cheap.** It sits in front of the first load at occupancy 1. Use unsigned
-  division and modulo, make N a compile-time constant so divisions become multiplies, and when dividing
-  by a runtime value, use a fixed-point reciprocal that is proven exact over the reachable range.
+- `xcd_band_remap_pid` (GH:2694) gives each XCD every `num_xcd`-th run of `band` tiles: reuse inside a run while
+  every XCD samples the whole range, which balances tiles of unequal cost.
+- **Race the XCD order; the band's L2 footprint alone does not decide it.** Turbo's fp8 NT table adds round-robin
+  candidates once `GROUP_M · BLOCK_M · K` passes one XCD's 4 MiB L2 slice (`gemm/gemm_fp8_kernel.py:3188-3198`); the
+  MXFP4 kernel picks the widest power-of-two N band whose B slice fits (`gemm/gemm_mxfp4_kernel.py:3131-3139`). In a
+  Triton NT GEMM clustering took 0.85–0.93× the round-robin at 8–64 MiB slices (M = N = 8192), but 1.04× on a tall,
+  narrow grid (16 tile columns), and with GROUP_M 2 the winner changed sign twice with K *(field, E40)*. With few
+  tile columns, or outside M = N = 4096–8192, time both orders at every GROUP_M.
+- **Make each XCD's resident set a rectangle:** the fp8 TN whole loop snaps the group height to a divisor of 8
+  (`_tn4_band_group`, `_tn_wave4_band`, `gemm_fp8_kernel.py:3280-3297`).
+- **A persistent loop strides by the grid, not by 1**, so one round's tiles stay in one band: a consecutive chunk per
+  workgroup took up to 1.16× the strided loop's time, with no difference at 1 tile per workgroup *(field, E9)*.
+- **Keep the tile decode cheap:** it sits before the first load at occupancy 1. Unsigned division and modulo, N a
+  compile-time constant, and a fixed-point reciprocal proven exact over the reachable range for a runtime divisor.
 
-**2D bands:** compare `GM · GN` with the per-XCD concurrent window (resident workgroups per XCD: 32 at one
-workgroup per CU). A near-window 2D band did not beat the best 1D band by more than the run-to-run spread on a bf16
-NT GEMM in Triton (256×128×64 tile, 8-XCD clustering) *(field, E41)*: 4 × 6 against 1D GROUP_M 8 showed no
-difference at 4096 × 16384 × 2048, and was 2.1–2.5% faster at one of two window starts at 8192 × 8192 × 4096 and at
-both at 2048 × 20480 × 4096, where it tied GROUP_M 4 (small gains, to be timed at your shape). 4 × 8 and 2 × 16 never
-beat a 1D band: they took 1.02–1.05× the time of 1D GROUP_M 4 or 8 in 12 of 24 comparisons and tied in the rest.
-Moving where the window starts inside the band (by 0, 8, 16 or 24 tiles) moved 1D GROUP_M 4 by 3.0% at 4096 × 16384 ×
-2048 and 2D 4 × 8 by 2.4% at 2048 × 20480 × 4096, and neither elsewhere. Race 1D against 2D bands, with 1D GROUP_M 8
-in the race, and check a 2D-over-1D gap under 3% at several window starts.
+**2D bands:** compare `GM · GN` with the per-XCD concurrent window (32 resident workgroups at one per CU). No 2D band
+beat the best 1D band by more than 2.1–2.5%; 4 × 8 and 2 × 16 never beat one; moving the window start moved a band
+up to 3.0% *(field, E41)*. Race 1D (with GROUP_M 8) against 2D, and check a gap under 3% at several window starts.
 
 **Mechanics:**
-- One locality remap at a time — stacking two can defeat both; time a stack against each remap alone.
+- One locality remap at a time: stacking two can defeat both.
 - Persistent kernels remap the work id, not `block_idx`.
-- Prove the remap is a bijection over every grid you actually launch (a chunked launch can be narrower
-  than the deployment shape). `x*(G//8) + min(x, G%8) + block_id//8` with `x = block_id % 8` is a
-  permutation for any G, so it needs no divisibility gate.
+- Prove the remap a bijection over every grid launched. `x*(G//8) + min(x, G%8) + block_id//8` with
+  `x = block_id % 8` is a permutation for any G.
 
 In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §2.
 
 ## 3. Scheduling hints and fences
 
-`sched_barrier(mask)` (`llvm.amdgcn.sched.barrier`) takes the `sched_group_barrier` bit vocabulary — `0x001`
+`sched_barrier(mask)` (`llvm.amdgcn.sched.barrier`) takes the `sched_group_barrier` bits — `0x001`
 non-memory/non-side-effect (this **includes VALU**), `0x002` VALU, `0x004` SALU, `0x008` MFMA, `0x010` all VMEM,
 `0x020`/`0x040` VMEM read/write, `0x080` all DS, `0x100`/`0x200` DS read/write, `0x400` transcendental, `0x800`
 LDS DMA. A set bit means that class **may cross** the fence; `0` pins everything.
 
-Fences inside a fully unrolled epilogue can exist to stop the scheduler from hoisting work and
-lengthening live ranges. In one such epilogue the arithmetic, not only the memory operations, had to stay pinned
-(§ Unverified records):
-- On a bf16 GEMM N 3072 × K 512 (256×256 tile, 8 waves) whose epilogue only casts to bf16, stages C through LDS and
-  stores it, relaxing each C pass's `sched_barrier(0)` to `0x001` or to `0x004 | 0x008 | 0x080` (SALU, MFMA, DS may
-  cross; VALU and VMEM pinned) reordered instructions but left VGPRs (232–252) and spills (0) as they were, and made
-  no difference to time at M 2048–104093 (within 0.1%) *(field, E49)*. A relaxed mask is safe there, not faster:
-  keep `sched_barrier(0)` unless a race on the current code shows a gain, and expect a register cost where the region
-  holds VALU work the scheduler can hoist.
+Fences in a fully unrolled epilogue can exist to stop hoisting that lengthens live ranges; in one epilogue the
+arithmetic had to stay pinned (§ Unverified records). On a bf16 epilogue that only casts, stages C and stores,
+relaxing `sched_barrier(0)` to `0x001` or `0x004 | 0x008 | 0x080` changed neither registers, spills nor time
+*(field, E49)*: safe there, not faster. Keep `sched_barrier(0)` unless a race shows a gain.
 
-**LLVM also moves work across waits you place by hand; pin it with `sched_barrier(0)`.** Loads issued up front for
-latency sink behind the MFMAs unless fenced: on a split-K bf16 GEMM N 144 × K 7168, a fence after the up-front loads
-was 2.2% faster at 16 and 24 loads per wave (M 96, 112) and made no difference at 8–12 (M 16–64). MFMAs issued before
-an inline-asm `s_waitcnt` + `s_barrier` sink past it; on a bf16 GEMM N 1536 × K 7168 a fence in front was 2.1–4.1%
-faster at M 112–9397 (2.4% at M 112, where a tuned config had left it off) and made no difference at M 56–64; it was
-slower at no M *(field, E50)*. Every gain here is 2–5%, small enough to differ by GPU: time the fence at your own
-shape before relying on it.
+**LLVM moves work across waits you place by hand; pin it with `sched_barrier(0)`.** Up-front loads sink behind the
+MFMAs, and MFMAs sink past an inline-asm `s_waitcnt` + `s_barrier`; a fence was 2.1–4.1% faster where it mattered
+and slower nowhere *(field, E50)*. Time it at your shape.
 
-Gate any mask change on the ISA's `vgpr_spill_count` before benchmarking. Hint counts must come from the
-loop in front of you, and a table is not monotone in the tile. On aiter's FlyDSL preshuffle fp8 GEMM (tiles
-128×128×128 and 64×256×128, M 512–4096, N = K 2048–8192, no arm spilled) *(field, E42)*:
-- the table of the next smaller tile took 1.02–1.07× the time of no hints at 5 of 6 places and 0.93× at one
-  (M 4096, N = K 8192, 128×128);
-- the table of the next larger tile took 0.82–0.92× the time of no hints at 4 of 6, 1.02× at one (M 512,
-  N = K 8192, 64×256) and showed no difference at one;
-- the tile's own table took 0.83–0.94× the time of no hints at 4 of 6, no difference at one and 1.04× at M 4096,
-  N = K 8192, 64×256; the larger tile's table took 0.95–0.98× the own table's time at 3 of 6 places (small gaps).
-Race the tile's own table, no hints and a neighbour's table at your M.
+Gate any mask change on the ISA's `vgpr_spill_count` before timing. Hint counts must come from the loop in front of
+you: on aiter's FlyDSL preshuffle fp8 GEMM a neighbouring tile's table was faster or slower than none depending on
+the place, and the tile's own table won at 4 of 6 *(field, E42)*. Race the own table, no hints and a neighbour's.
 
-**Race LLVM's scheduler per tile:** `amdgpu-sched-strategy=iterative-ilp`
-(or `max-ilp`, `max-memory-clause`, `iterative-minreg`, `iterative-maxocc`); a misspelled name silently compiles the
-default (`iterative_ilp` gave the default's time, within 0.02%). On a bf16 GEMM N 2304 × K 1536 the default spilled
-9 VGPRs on a 448×192 2-stage tile at 256 VGPRs; `iterative-ilp` removed them and the default took 1.036× and 1.044×
-its time (M 6144, 9397), while `max-ilp` left 8 spills (1.04×) and `iterative-minreg` 47 (2.09×). On tiles that did
-not spill, `iterative-ilp` made no difference (64×128 at M 893, a persistent 256×288 tile at M 16384) or took 1.02×
-the default's time (144×192 at M 2732) *(field, E20)*. A strategy paid only where the default spilled, and by a gain
-small enough to differ by GPU: read `vgpr_spill_count` per strategy, then time it at your shape.
+**Race LLVM's scheduler per tile:** `amdgpu-sched-strategy=iterative-ilp` (or `max-ilp`, `max-memory-clause`,
+`iterative-minreg`, `iterative-maxocc`); a misspelled name silently compiles the default. It paid only where the
+default spilled (9 spills removed, default 1.036–1.044× slower; `iterative-minreg` 2.09×) *(field, E20)*. Read
+`vgpr_spill_count` per strategy, then time it.
 
-**A count mismatch is never reported.** A table that asks for more instructions of a class than the region holds
-compiles without a warning (`(mfma 1, vmem 3) × 4` over 4 loads asks for 12). Groups are filled in program order, but
-the result is not always the literal interleave. For 4 independent MFMAs and 4 global loads, compiled by hipcc
-(AMD clang 23, HIP 7.15) for gfx950 *(field, E51)*:
-- with no hints the order is `L L L L M M M M`;
-- `(mfma 1, vmem 1) × 4` gives `M L M L L M L M`, not `M L M L M L M L`;
-- `(mfma 1, vmem 3) × 4` front-loads the loads: `M L L L M L M M`;
-- `(mfma 1, vmem 2) × 2` gives `M L L M L L M M`: the groups pin the head and the leftover MFMAs follow;
-- the compiler prints no warning in any case.
-Read the scheduled ISA after changing a hint table.
+**A count mismatch is never reported.** A table asking for more instructions of a class than the region holds
+compiles silently, and groups fill in program order but not always as the literal interleave: `(mfma 1, vmem 1) × 4`
+over 4 MFMAs and 4 loads gave `M L M L L M L M` *(field, E51)*. Read the scheduled ISA after changing a table.
 
-**A hint table for a 2-stage loop interleaves each class with the MFMAs:** the LDS reads spread over all of
-them; the global loads one per MFMA from the first (more per MFMA when they outnumber the MFMAs); with a
-synchronous copy, the LDS writes that fill the next stage at the tail, after the last LDS read; and a
-tile-specific number of LDS reads and global loads ahead of the first MFMA.
+**A hint table for a 2-stage loop interleaves each class with the MFMAs:** LDS reads spread over all of them; global
+loads one per MFMA from the first; with a synchronous copy, the next stage's LDS writes at the tail after the last
+LDS read; and a tile-specific number of LDS reads and loads ahead of the first MFMA.
 
-**Kernels with hand-placed waits use none of this.** Turbo's dense kernels contain no
-`sched_group_barrier`. They use `sched_barrier(0)` around hand-written waits, `s_setprio` at two
-waves per SIMD, and `s_nop` issue pads inside whole-loop asm (`mainloop.md` §2–§3).
+**Kernels with hand-placed waits use none of this.** Turbo's dense kernels have no `sched_group_barrier`:
+`sched_barrier(0)` around hand-written waits, `s_setprio` at two waves per SIMD, `s_nop` pads in whole-loop asm
+(`mainloop.md` §2–§3).
 
-**Where each K step's fragment reads are fenced from its MFMAs by `sched_barrier(0)`** (aiter's `splitk_hgemm`
-loop), reading step kk+1's fragments before step kk's MFMAs made no difference on bf16 GEMMs N 7168 × K 768 at
-M 48–2732 (tiles 48×32 to 160×128) and N 2304 × K 1536 at M 893–2732, all within 1.4% *(field, E52)*. It costs
-12–14 VGPRs (90 → 102–104 on N 2304 × K 1536), and on tiles already at 256 VGPRs it spilled and took 3.8× the time of
-the spill-free build (448×192, M 9397) and 1.9× (256×288, M 16384) *(field, E20)*. Do not add it for speed; if you
-try it, gate on `vgpr_spill_count` = 0 and time it.
+**Reading step kk+1's fragments before step kk's MFMAs** (fenced by `sched_barrier(0)`, aiter's `splitk_hgemm`)
+made no difference (within 1.4%) *(field, E52)*, costs 12–14 VGPRs, and on tiles at 256 VGPRs spilled (1.9–3.8×)
+*(field, E20)*. Do not add it for speed.
 
 **In a 2-stage loop, put the stage barrier before the last K step's final MFMA groups and refill the freed stage
-under them.** On a bf16 GEMM N 3072 × K 512 (256×256 tile, 8 waves, BK 64: 8 K steps per tile), against a barrier
-after the last group with every refill behind it, that took 0.91× the time at M 35107 (1656 tiles) and 0.95× at
-M 104093 (4884 tiles), and was 2.9–3.6% faster at M 2048, 8192 and 342073 (96, 384 and 16044 tiles), a gain small
-enough to differ by GPU. Prefetching the next block's first fragments across the moved barrier made no difference
-at any M (−1.7% to +0.3%) *(field, E24)*. The gain comes from where the refills go, not from the prefetch.
+under them:** against a barrier after the last group with every refill behind it, 0.91–0.95× the time at M 35107
+and 104093 and 2.9–3.6% faster at M 2048, 8192 and 342073; prefetching the next block's first fragments across it added nothing
+*(field, E24)*. The gain is where the refills go.
 
 In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §3.
 
 ## 4. gfx950 has one memory counter for loads and stores
 
-`s_waitcnt vmcnt(N)` (N ≤ 63) and `s_waitcnt lgkmcnt(N)` (N ≤ 15) assemble for gfx950: `vmcnt(64)` and
-`lgkmcnt(16)` are rejected ("too large value"), so 15 is the encoding limit of the 4-bit field, not a tuning
-boundary, and `lgkmcnt(15)` assembles as the all-ones field. `s_waitcnt_vscnt`, `s_wait_loadcnt`, `s_wait_storecnt`
-and `s_wait_dscnt` do not assemble (the assembler reports "instruction not supported on this GPU" — they belong to
-later ISAs) *(field, E53)*. Stores in flight count in `vmcnt` and the counter is in order: a load issued after S
-stores and waited with `vmcnt(0)` waits until the stores drain (at 1 wave per CU that wait lasted as long as the
-stores' drain alone, within 2%), while a load issued before the stores and waited with `vmcnt(S)` returns at load
-latency. The store-first wait took 1.55× (S = 1) to 2.53× (S = 16) the load-first wait at 1 wave per CU, and
-1.09–2.16× at S = 4–48 with 4 or 8 waves per CU *(field, E53)*. Issue the operand load before the stores, or count
-the stores in the wait. Consequences:
-- What dripping C stores into the main loop costs depends on what else is in flight. In a 16-step load/wait probe,
-  1 store per step took 1.12–1.36× the time of issuing the stores after the loop at 1, 4 and 8 waves per CU, and
-  4 stores per step 1.29× and 1.27× at 1 and 8 waves per CU but 0.89× at 4 *(field, E53)*. On a bf16 persistent-walk
-  GEMM (N 3072, 256×256 tiles, K 256–4096: 4–64 K steps per tile, 3–12 tiles per workgroup), letting the previous
-  tile's C stores stay out of the next tile's entry wait, instead of draining them there, made no difference
-  (within 1.5%) *(field, E54)*. Time the placement of C stores on your kernel before acting on this.
-- Non-memory work (MFMA, VALU, SALU) occupies neither counter; in a GEMM loop the MFMAs are the bulk of
-  it, so they are the medium to hide a wait under.
+`s_waitcnt vmcnt(N)` takes N ≤ 63 and `lgkmcnt(N)` N ≤ 15 (encoding limits); `s_waitcnt_vscnt`, `s_wait_loadcnt`,
+`s_wait_storecnt` and `s_wait_dscnt` belong to later ISAs and do not assemble *(field, E53)*. **Stores in flight
+count in `vmcnt`, in order:** a load issued after S stores and waited with `vmcnt(0)` waits for the stores to drain
+(1.55× to 2.53× the load-first wait at 1 wave per CU) *(field, E53)*. Issue the operand load before the stores, or
+count the stores in the wait.
+- What dripping C stores into the main loop costs depends on what else is in flight: in a probe 1 store per step
+  cost 1.12–1.36×, 4 per step 1.27–1.29× at 1 and 8 waves per CU but 0.89× at 4; on a persistent-walk GEMM
+  keeping the previous tile's stores out of the next entry wait made no difference *(field, E53, E54)*. Time it on
+  your kernel.
+- MFMA, VALU and SALU occupy neither counter: the MFMAs are the medium to hide a wait under.
 
-**Write a wait as "what may still be in flight", not as a formula of the block shape.** At a phase
-barrier, leave outstanding only the fills that nothing reads before a later phase, and only the
-`ds_read`s whose consumers come after the barrier. Then race the pair; the depths measured on other whole loops are
-under § Unverified records.
+**Write a wait as "what may still be in flight", not as a formula of the block shape.** At a phase barrier leave
+outstanding only the fills nothing reads before a later phase, and only the `ds_read`s whose consumers come after
+the barrier; then race the pair. Depths measured on other whole loops: § Unverified records.
 
 ## 5. Hiding an LDS write when registers are nearly full
 
-The usual advice is to put independent work (the next global load, address math, an independent MFMA
-group) between a `ds_write` and the `lgkmcnt` wait that guards its read. In an occupancy-1 HIP probe loop, inserting
-the next step's 8 global loads into that gap won at every register count up to 512 of 512 while the build had no
-scratch, and lost only at the build that spilled 116 B (1.21×; at 68 B of scratch it still won) *(field, E55)*. Low
-headroom alone did not make the insertion lose; a spill can. Most of the win is the loads issuing earlier: below 300
-registers, 0.70–0.74× the time when they are consumed one step later and 0.87× when double-buffered.
+Putting independent work between a `ds_write` and the `lgkmcnt` wait that guards its read: in an occupancy-1 HIP
+probe, inserting the next step's 8 global loads won (0.70–0.90×) at every register count up to 512 while the build
+had no scratch, and lost (1.21×) only at the build that spilled 116 B *(field, E55)*. Low headroom alone did not make
+it lose; a spill can. Most of the win is the loads issuing earlier.
 
-*(field, E55)* Time of each placement over the `ds_write` issued right before the wait (loads after the LDS reads);
-a gap under 2% is no difference:
-
-| Registers used of 512 (load distance) | `ds_write` issued as soon as its data is ready | next step's loads inserted in the gap | `ds_write` moved into the previous MFMA stream |
-|---|---|---|---|
-| 100 (1 step) | no difference | 0.70 | no difference |
-| 296 (1 step) | no difference | 0.74 | no difference |
-| 128 (2 steps) | no difference | 0.87 | 0.978 |
-| 344 (2 steps) | no difference | 0.87 | 0.973 |
-| 477 (1 step) | 0.94 | 0.86 | 0.95 |
-| 512, no scratch (2 steps) | 1.07 | 0.90 | 0.92 |
-| 512 + 68 B scratch (1 step) | 1.39 | 0.73 | 0.62 |
-| 512 + 116 B scratch (2 steps) | 0.96 | 1.21 | 1.59 |
-
-Near a full register file, a placement edit's effect is decided by what the allocator does with it (a spill or not,
-where AGPR copies go), not by the headroom left: from 477 to 512 registers the early write went from 0.94× to 1.07×,
-and which arm spilled changed from arm to arm. Build each candidate and compare its register count, scratch bytes
-(`private_segment_fixed_size`) and instruction count with the base before timing it. In the probe the arms'
-instruction counts were within 8 of each other at ≤ 136 registers and moved between 2122–2248 and 2506–2638 at
-≥ 466, with times moving 5–65% unrelated to the count's sign: an instruction count that moves by more than ~1% means
-the edit changed allocation, and the timing measures that, not the latency hidden. Gaps of 2–5% in the table (0.96,
-0.973, 0.978) can differ by GPU. To hold registers live in a HIP probe, use scalar or vector struct members: hipcc
--O3 put a private array of ≥ 320 u32 in scratch even with the promote-alloca limit raised.
+Near a full register file a placement edit's effect is what the allocator does with it (a spill, where AGPR copies
+go): from 477 to 512 registers the early write went from 0.94× to 1.07×, and which arm spilled changed from arm to
+arm *(field, E55)*. Compare each candidate's register count, scratch bytes (`private_segment_fixed_size`) and
+instruction count with the base before timing: an instruction count moving by more than ~1% means the edit changed
+allocation, and the timing measures that. In a HIP probe hold registers live with struct members: hipcc -O3 put a
+private array of ≥ 320 u32 in scratch.
 
 ## 6. Epilogue fusion competes with the tile that made the GEMM fast
 
-The tile that wins the GEMM can leave one wave per SIMD. Then no other wave hides the epilogue's VALU work, and in a
-HIP probe every `v_*` the fusion added showed up in the tile time, unless it sat ahead of a wait on an in-flight read,
-where the first 256 per wave filled that wait at 0.16 of their issue time *(field, E43)*.
+The winning tile can leave one wave per SIMD. Then nothing hides the epilogue's VALU work: every added `v_*` showed
+in the tile time unless it sat ahead of a wait on an in-flight read *(field, E43)*. An exact GELU in the epilogue
+cost +70%; as independent vector chains about 1.1× the same math in a separate high-occupancy kernel
+*(field, E29, E30)*. The price moves with the added `v_*` per element and their kind, an extra operand's read width,
+a new input stream and whether it is prefetched, and peak live registers once the file is full *(field, E44)*.
 
-*(field, E29, E30)* At one wave per SIMD, an exact GELU added to the epilogue cost +70%; rewritten as independent
-vector chains it cost about 1.1× the same math in a separate high-occupancy kernel. The price depends on the
-extra `v_*` per element and their kind, the read width of any extra operand, whether the fusion adds a new input
-stream and whether it is prefetched or waited on in the epilogue, and, once the register file is full, the peak
-live registers the new work adds (all of them moved the price in a HIP probe *(field, E44)*).
-
-Before planning an epilogue fusion, read the kernel's occupancy. At one wave per SIMD, write element-wise
-math as independent vector chains, count the added `v_*` per element, and compare against a separate
-kernel. The count alone does not set the price: *(field, E33)* in the same epilogue an FP6 row pack, also written
-as parallel chains, cost 1.87× the GELU's time per added instruction on one shape and 2.17× on another.
+Read the occupancy before planning a fusion. At one wave per SIMD write element-wise math as independent vector
+chains, count the added `v_*` per element, and compare against a separate kernel; the count alone does not set the
+price (an FP6 row pack cost 1.87–2.17× the GELU's time per added instruction) *(field, E33)*.
 
 ## 7. Accumulators, descriptors and large operands
 
-- **Accumulators beyond the AGPR file.** A wide tile can need more than 256 accumulator dwords per lane.
-  Place them yourself (part AGPR, part VGPR). *(field, E31)* A 256×384 tile (384 dwords per lane: 256 in AGPRs,
-  128 in arch VGPRs by inline asm) ran at 500/512 registers with no spill. A path gate keyed on the tile shape
-  rather than the accumulator footprint can also miss AGPRs: a 128×512 tile (256 dwords) built that way had 613
-  `v_accvgpr_*` and 18 scratch spills. Check: count `v_accvgpr_read/write` and `scratch_` in the hot loop.
-- **Descriptor fields must be wave-uniform, and operands past 4 GiB need an i64 rebase.** See
-  `datapath.md` §8. Signature of a non-uniform descriptor: `v_readfirstlane_b32` plus an
-  `s_and_saveexec_b64` loop around the hot loop's `buffer_load`s.
+- **Accumulators beyond the AGPR file.** A wide tile can need more than 256 accumulator dwords per lane: place them
+  yourself, part AGPR, part VGPR (a 256×384 tile ran at 500/512 registers, no spill). A path gate keyed on the tile
+  shape rather than the accumulator footprint can miss AGPRs (613 `v_accvgpr_*`, 18 spills) *(field, E31)*. Count
+  `v_accvgpr_read/write` and `scratch_` in the hot loop.
+- **Descriptor fields must be wave-uniform, and operands past 4 GiB need an i64 rebase** (`datapath.md` §8).
+  Signature of a non-uniform descriptor: `v_readfirstlane_b32` plus an `s_and_saveexec_b64` loop around the hot
+  loop's `buffer_load`s.
 
 In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §7.
 
 ## Verify
-- The `wave_id → (wave_m, wave_n)` mapping and its co-resident pairs are written down for the kernel.
+- The `wave_id → (wave_m, wave_n)` mapping and its co-resident pairs are written down.
 - A remap is checked as a bijection over every launched grid width, with the exit on the raw id.
 - A fence change shows `vgpr_spill_count` unchanged before any timing.
 - An XCD/order change is judged on wall time and stall counters across all shape classes.
@@ -359,59 +239,37 @@ In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §7.
 
 ## Unverified records
 
-These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
-act on them without measuring.
+Recorded once, no test case; measure before acting.
 
-- §2. *(field, E5)* On grouped fp8 GEMMs, porting one kernel's winning band/XCD setting to another kernel made it
-  0.8% to 2.3% slower (the identity XCD order with GROUP_M = 4, recommended for grouped kernels in general, lost 5.7%).
-- §2. *(field, E34)* On a split-K bf16 GEMM N 6144 × K 16384 with the fold removed, XCDs that each ran half of K (two
-  K groups by XCD parity) made the main loop 3.5% faster than all of K at M = 256 (A 8 MiB). With a fold that
-  exchanged partials inside one XCD's L2 when a tile's splits shared it, one split per XCD lost (`small_m.md` §4).
-- §2. **Judge by wall time; explain with stall counters, not L2 hit rate.** *(field, E10)* An XCD order that was 3%
-  faster on a grouped fp8 GEMM under balanced routing (2.5% under heavy skew, 0.03% on the canonical distribution)
-  left `TCC_HIT`, `TCC_REQ` and `TCP_TCC_READ_REQ` unchanged; the gain showed in `MemUnitStalled` (12.4% → 10.7%),
-  which counts the TCP stalling its TA data interface (S1). Elsewhere hit rate rose sharply with no wall change. Read
-  `SQ_WAIT_ANY` and `MemUnitStalled` to explain a result. *(field, E11)* Differences of 1–2% on this axis flipped
-  sign between back-to-back sweeps; 10%-scale effects (14–16%, and 23–25% the other way) agreed with the shipped
-  heuristic. *(field, E12, E13)* That reading was on a grouped NN dgrad; a later band sweep on the same pass (8 XCDs
-  with GROUP_M = 4 against 4 XCDs with GROUP_M = 8: +0.79% at K = 2944, −1.91% at K = 5760 *(field, E2)*) improved
-  `MemUnitStalled` in both the winning and the losing cell, and only on a grouped NT forward did it agree with wall
-  time (the faster band, +1.7–2.6%, had 6.4% less `MemUnitStalled` at the same L2 hit rate). Decide by wall time.
-- §3. *(field, E14)* Relaxing an epilogue fence from `0` to `0x001` in a grouped MXFP4 GEMM's epilogue (fused dGLU and
-  dual MXFP4 quantization): VGPR 476 → 512, spills 0 → 30 — VALU intermediates hoisted across the fence.
-- §3. *(field, E15, E16, E17)* `0x004 | 0x008 | 0x080` in the same epilogue: no spills, unchanged VGPR, `s_nop`
-  79 → 53. Beside a barrier removal it added 0.16 to 0.6 points of the tuning run score; with a vector-sum rewrite in
-  the same region it added 55–56 instructions per shape and was net negative; on a dense MXFP4 GEMM's fused dGELU
-  epilogue any relaxation was 2.3% slower.
-- §3. *(field, E45)* On other split-K bf16 partial GEMMs (N 256, K 4096, 4 waves per workgroup) with 12–32 up-front
-  loads at M = 64 and 96, the fence after the loads ranged from −1.5% to +12%.
-- §3. *(field, E36)* On a fused-MoE fp8 × MXFP4 expert GEMM whose waits are placed by hand no scheduler strategy
-  paid: stage 2 ran 1–7% slower under `max-memory-clause`, `max-ilp` and `iterative-minreg`; on stage 1 `max-ilp` and
-  `iterative-ilp` took the registers from 240 to 280 and ran 15–19% slower in noisy runs.
-- §3. *(field, E23)* In aiter's `splitk_hgemm` loop, putting all of the next stage's DMAs in K step 0 lost up to 5% to
-  half in each of steps 0–1; thirds over steps 0–2 measured −2.4 to +1.7% by M.
-- §4. On Turbo's MXFP4 whole loop, the autotune race offers `(vmcnt, lgkmcnt)` of `(10, 9)` and `(16, 15)`, the
-  deeper pair only for K ≥ 8192 and adopted only at a 2% margin (`_wl_opts`, `_WL_MARGIN`,
-  `gemm_mxfp4_kernel.py:3208, 3274`). *(field, E32)* At K = 4096 on that loop, `(13, 12)` and `(16, 15)` read within
-  0.02% of `(10, 9)` on two shapes.
-- §4. The depth at which a wait stops being bitwise repeatable is per kernel: *(field, E25, E26)* a whole loop on a
-  grouped fp8 GEMM was fastest at `lgkmcnt` 12 on a score over balanced, moderate and heavy routing (15 within 0.1%)
-  and at 15 under capacity-collapsed routing, and stayed bitwise repeatable at 15 over 4500 launches. Prove any
-  deeper setting by repetition (`correctness.md` §3).
-- §4. *(field, E27)* The lgkm-side partial drain carried over between kernels and precisions (+0.3% on a grouped fp8
-  GEMM, +0.6–0.7% with two further drain edits). A one-`s_nop` pad after the barrier helped MXFP4 and was worth
-  0.00% on the grouped fp8 GEMM.
-- §5. *(field, E28)* Occupancy 1, 440/472 VGPR + 256 AGPR, fully unrolled epilogue, same gap three ways: the
-  `ds_write` issued earlier, as soon as its data is ready, +0.6%; the next stage's `buffer_load`s inserted into the
-  gap −2.0%; the `ds_write` moved into the previous MFMA stream −2.6%; the kept change moved the instruction count
-  5315 → 5307.
+- §2. Porting one kernel's winning band/XCD setting to another grouped fp8 GEMM made it 0.8–2.3% slower *(field, E5)*.
+- §2. With the fold removed, XCDs each running half of K made a split-K main loop 3.5% faster; with an in-L2 fold,
+  one split per XCD lost (`small_m.md` §4) *(field, E34)*.
+- §2. **Judge by wall time; explain with stall counters, not L2 hit rate.** A 3% faster XCD order left `TCC_HIT`,
+  `TCC_REQ` and `TCP_TCC_READ_REQ` unchanged and showed in `MemUnitStalled` (S1) *(field, E10)*; 1–2% differences
+  flipped sign between sweeps *(field, E11)*; `MemUnitStalled` improved in winning and losing cells alike,
+  and only on a grouped NT forward did it agree with wall time *(field, E2, E12, E13)*.
+- §3. Relaxing an MXFP4 epilogue fence from `0` to `0x001` took VGPRs 476 → 512 and spills 0 → 30 *(field, E14)*;
+  `0x004 | 0x008 | 0x080` did not spill; it added 0.16–0.6 points of a tuning run score beside a barrier removal, was
+  net negative with a vector-sum rewrite, and on a dense MXFP4 GEMM's epilogue any relaxation was 2.3% slower
+  *(field, E15, E16, E17)*.
+- §3. On other split-K partial GEMMs the fence after up-front loads ranged from −1.5% to +12% *(field, E45)*.
+- §3. On a fused-MoE expert GEMM with hand-placed waits no scheduler strategy paid (1–19% slower) *(field, E36)*.
+- §3. In `splitk_hgemm`, all of the next stage's DMAs in K step 0 lost up to 5% to half in each of steps 0–1
+  *(field, E23)*.
+- §4. Turbo's MXFP4 whole loop races `(vmcnt, lgkmcnt)` `(10, 9)` and `(16, 15)` (the deeper only for K ≥ 8192, at a
+  2% margin; `gemm_mxfp4_kernel.py:3208, 3274`); at K = 4096 they read within 0.02% *(field, E32)*.
+- §4. The depth at which a wait stops being bitwise repeatable is per kernel: a grouped fp8 whole loop stayed
+  repeatable at `lgkmcnt` 15 over 4500 launches *(field, E25, E26)*. Prove a deeper setting by repetition
+  (`correctness.md` §3).
+- §4. The lgkm-side partial drain carried over between kernels (+0.3%; +0.6–0.7% with two further
+  drain edits); a one-`s_nop` pad after the barrier did
+  not *(field, E27)*.
+- §5. At occupancy 1 near a full file, the early `ds_write` gained 0.6%, the inserted loads lost 2.0% and the
+  write moved into the MFMA stream lost 2.6% *(field, E28)*.
 
 ## Evidence
 
-A FlyDSL version is given only where the cited run, or another run in the same container and venv, printed it
-(`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own setup); otherwise
-`FlyDSL ?`. The Kimi-K3 bf16 GEMM tuning runs installed `flydsl==0.3.2`. The month is the run's: the step
-timestamps in each tuning run, records of the Kimi-K3 runs (2026-10-24…26).
+`FlyDSL ?` where the run did not print its version; the Kimi-K3 bf16 GEMM tuning runs installed `flydsl==0.3.2`.
 "Turbo" is Primus-Turbo.
 
 - E1 [2026-09, gfx950, FlyDSL 0.2.2, N=?, in-process paired A/B, 16 launches per window in both orders, against an inert control arm that read ±0.06–0.31%; output cross-check 0] the same `(wave_m, wave_n)` bijection written three ways on the shipped kernel (16-wide MFMA atom, 2(M)×4(N) waves): the co-resident pair sharing `wave_m` −26.5% (`shipm1`), sharing neither +0.19% against the inert arm (within its floor); the 4(M)×2(N) grid sharing `wave_n` −15.9% (`w4`); for `shipm1` the TCP/TCC request, L2 hit/miss and EA counters agreed within 0.3%, `SQ_INSTS_MFMA` and MFMA busy cycles were identical, and `SQ_WAIT_ANY/SQ_WAVE_CYCLES` went 31.7% → 50.0%; 8 of each wave's 12 `ds_read`s read A; also reported as −25.1 to −26.5% over the balanced and unbalanced cells (gpt-oss-20b grouped per-tensor fp8 GEMM forward (NT), Turbo `grouped_gemm_fp8_tensorwise_flydsl_kernel`, Down cells at B=24)

@@ -11,11 +11,8 @@ flydsl: 0.3.2
 
 # Attention gradients: dQ, dK and dV
 
-> This card is what measured dQ/dK/dV kernels taught: a KV-outer dK/dV body that emits dQ as split-K partials,
-> a Q-outer dq kernel, a delta (`dO·O`) kernel, and the reduce that folds the partials.
->
-> Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
-> Use them for direction and order of magnitude, not as targets.
+> What measured dQ/dK/dV kernels taught: a KV-outer dK/dV body that emits dQ as split-K partials, a Q-outer dq
+> kernel, a delta (`dO·O`) kernel, and the reduce that folds the partials.
 
 ## Route here when
 - You decide how dQ, dK and dV are accumulated, and whether the result must be bit-reproducible.
@@ -23,190 +20,145 @@ flydsl: 0.3.2
 - You consider fusing dq with dK/dV, fusing the delta kernel, or splitting a kernel.
 - A causal or windowed dQ/dK/dV kernel is slower than its FLOPs suggest.
 
-**Somewhere else if:** grid order, XCD placement, GQA merging → `grid_dispatch.md`;
-occupancy and spills → `registers_occupancy.md`; gates → `correctness.md`.
+**Somewhere else if:** grid order, XCD placement, GQA merging → `grid_dispatch.md`; occupancy and spills →
+`registers_occupancy.md`; gates → `correctness.md`.
 
 ## 1. Determinism by construction
-- One workgroup owns each output tile, and no float atomic touches an output.
-- Reductions across workgroups go through a split-K workspace (one slot per split) summed in fp32 in a
-  fixed order (ascending band). The kernel is then bitwise reproducible from run to run on any grid; a different
-  band or split partition gives different, still deterministic, bits.
-- Determinism also closes "relax it to drop MFMAs". Whether a non-deterministic path is acceptable is the
-  owner's decision, not a performance call (§3).
+- One workgroup owns each output tile; no float atomic touches an output.
+- Cross-workgroup reductions go through a split-K workspace (one slot per split) summed in fp32 in ascending band
+  order: bitwise reproducible on any grid (another partition gives other, still deterministic, bits).
+- Whether a non-deterministic path is acceptable is the owner's decision, not a performance call (§3).
 
 ## 2. The D/A law: workspace bytes are set by the register file
 Let `A` be the accumulator floats one workgroup holds.
-- KV-outer (workgroup holds dK/dV, dQ leaves as partials): `A = BLOCK_KV · D · 2`; partial elements
-  `(Skv / BLOCK_KV) · |dQ| / 2 = B·Sq·Skv·Hq·D² / A` (causal, |dQ| in elements; bf16 partials take 2 bytes each).
-- Q-outer (workgroup holds dQ, dK/dV leave as partials): `A = BLOCK_M · G · D` (G = GQA sharers covered);
-  partial elements are the same `B·Sq·Skv·Hq·D² / A`, and dK/dV partials usually need fp32, so ×2 the bytes.
-- So partial bytes per FLOP are `D / A`: no loop order removes them, KV-outer is the cheaper side, and at a
-  fixed register file they grow linearly with head dim.
-- Only three moves change `A`: a larger accumulator (the 512-register pool is the hardware limit), another
-  storage level (LDS is usually already spent: at D128 and `BLOCK_KV = 256` dV alone is 128 KB), or recomputation
-  (*(field, E1)* moving dV to a sibling workgroup made both compute S (GEMM1), estimated at +20% FLOPs; it read
-  0.97 ms slower, an estimated gross cost near 1.6 ms against a byte saving near 0.6 ms).
-- *(field, E2)* Measured on a fused body: the D128 compute phase took no more than 2× the D64 one (4.18 ms
-  against 2 × 2.12 ms); the D128 excess over 2× D64 sat in the dQ workspace path: partial store 1.82 vs 1.11 ms, reduce
-  0.63 vs 0.47 ms, 0.88 ms of a 0.96 ms gap.
+- KV-outer (dK/dV held, dQ leaves as partials): `A = BLOCK_KV · D · 2`; partial elements
+  `B·Sq·Skv·Hq·D² / A` (causal; bf16 partials, 2 bytes each).
+- Q-outer (dQ held, dK/dV leave): `A = BLOCK_M · G · D` (G = GQA sharers covered); the same element count, usually
+  in fp32, so ×2 the bytes.
+- Partial bytes per FLOP are `D / A`: no loop order removes them, KV-outer is the cheaper side, and at a fixed
+  register file they grow linearly with head dim.
+- Only three moves change `A`: a larger accumulator (512 registers is the limit), another storage level (LDS is
+  usually spent: at D128, `BLOCK_KV = 256`, dV alone is 128 KB), or recomputation (*(field, E1)* moving dV to a
+  sibling workgroup read 0.97 ms slower).
+- *(field, E2)* On a fused body the D128 compute phase took no more than 2× D64; 0.88 ms of the 0.96 ms excess was
+  the dQ workspace path (partial store and reduce).
 
 ## 3. Atomic dQ
-- **fp32 atomics on dQ lose by construction.** Each dQ element receives ~`Skv / (2·BLOCK_KV)` contributions (32 at Skv
-  = 8192, BLOCK_KV = 128). fp32 read-modify-write moves 2× the bytes of bf16 partials plus their fold, and the MFMA C
-  layout gives one lane 8 floats of one q row, so a wave touches 32 cache lines per instruction. *(field, E3)* 105.5 ms
-  against 6.34 ms, to replace a 1.229 ms split-K round trip. Packing a wave's lanes onto 4 cache lines measured
-  slower still, on a probe that kept the band-indexed workspace; a larger `BLOCK_KV` (fewer contributions) was 17%
-  (D128) and 65% (D64) slower.
-- **Packed bf16 atomics (`buffer_atomic_pk_add_bf16`) into a band-less dQ image** remove the workspace and
-  the fold. Costs and conditions:
-  - dQ is no longer bit-reproducible (dK/dV still are). *(field, E4)* ~1.1 dB lower dQ SNR. This changes
-    behaviour for every caller, so it needs the owner's consent; keep it behind an explicit
-    `deterministic=False` route with the split-K path as the deterministic one.
-  - The 64 lanes of one instruction must cover 256 contiguous bytes (two 128 B lines, four 64 B write
-    requests). *(field, E5)* Issued with the store's address layout, one instruction spread over 16 such 64 B
-    segments, and its atomics cost about 10× as much (10.5 ms against ~1.0–1.1 ms with coalesced addresses; whole
-    backward 13.3 ms).
-  - Issue it with the default cache policy (aux 0). *(field, E6)* With SC0 set it lost three of four updates:
-    *(field, E46)* with its result unused, the atomic compiled to the no-return form with sc0 set, so the returned
-    pre-op value overwrote the data VGPR (S2, S3) that the lane's next atomics reused. A returning atomic whose
-    result is consumed was exact with SC0.
-  - Price the exposed fold first. *(field, E7, E8)* D128: fold 0.414 ms = 12.9%, atomics together with the 256-row
-    band they made affordable +2.11%, and they made a
-    later +12.29% change possible; *(field, E9)* on another kernel the atomic path took D64 962.9 → 1023.8 and D128
-    863.5 → 1008.8 TF/s and cut the dQ workspace from 4.8 to 0.8 GiB. The atomics alone did not pay at
-    `BLOCK_KV = 128`: +0.79 ms against the exposed fold's 0.41 ms *(field, E8)*. Against a fold that is already
-    hidden (an idempotent store overlapped with the body), the atomics must beat the store they replace on their
-    own: measure both arms.
-- **dK/dV atomic epilogue loses.** The MFMA C layout spreads a wave's lanes over many lines, so each atomic
-  degrades to per-line read-modify-write. *(field, E10)* D128 0.419 → 0.554 ms (32% slower), D64 12% slower, in the same
-  kernel where coalesced dQ atomics won. Gate an atomic on "does one wave's address set coalesce", not on
-  dispatches saved.
+- **fp32 atomics on dQ lose by construction**: ~`Skv / (2·BLOCK_KV)` contributions per element, 2× the bytes of bf16
+  partials, and the MFMA C layout makes a wave touch 32 lines per instruction. *(field, E3)* 105.5 ms against 6.34 ms
+  to replace a 1.229 ms split-K round trip; packing lanes onto 4 lines (on a probe that kept the band-indexed
+  workspace) or a larger `BLOCK_KV` was slower still.
+- **Packed bf16 atomics (`buffer_atomic_pk_add_bf16`) into a band-less dQ image** remove the workspace and the fold:
+  - dQ is no longer bit-reproducible (dK/dV are), *(field, E4)* ~1.1 dB lower dQ SNR. Needs the owner's consent:
+    an explicit `deterministic=False` route beside the split-K path.
+  - The 64 lanes of one instruction must cover 256 contiguous bytes. *(field, E5)* With the store's address layout
+    the atomics cost about 10× as much.
+  - Use the default cache policy (aux 0). *(field, E6)* With SC0 it lost three of four updates: *(field, E46)* an
+    unused-result atomic compiled to the no-return form with sc0, so the returned pre-op value overwrote the data
+    VGPR the next atomics reused (S2, S3). A returning atomic whose result is consumed was exact with SC0.
+  - Price the exposed fold first. *(field, E7, E8)* D128: fold 12.9%; atomics plus the 256-row band they made
+    affordable +2.11%, enabling a later +12.29%; *(field, E9)* elsewhere D64 962.9 → 1023.8 and D128 863.5 → 1008.8
+    TF/s, workspace 4.8 → 0.8 GiB. At `BLOCK_KV = 128` the atomics alone lost (+0.79 ms against a 0.41 ms fold)
+    *(field, E8)*. Against an already hidden fold they must beat the store they replace: measure both.
+- **dK/dV atomic epilogue loses**: the C layout spreads a wave over many lines, so each atomic is a per-line
+  read-modify-write. *(field, E10)* D128 32% slower, D64 12%. Gate an atomic on whether one wave's addresses
+  coalesce, not on dispatches saved.
 
 ## 4. Pricing the workspace round trip
-- **Subtract in layers.** A "skip the partial store" probe also lets LLVM delete the GEMM that fed it; run
-  the traffic-only, store-and-consumer and next-stage arms together (`attribution.md` §5).
-- **Price bytes with an alias probe, not a roofline.** *(field, E11)* Aliasing all bands onto one slab saved
-  0.071 ms/GB against a roofline 0.161 ms/GB: the roofline overstated the gain 2.3×.
-- **Time an auxiliary kernel alone** (`measurement.md` §9). *(field, E12)* Widening a fold's tile
-  (+10.7–12.9% in the kernel) moved wall an estimated 0.07–0.14%.
-- **Re-price the fold after every body win.** *(field, E13)* Removing it (diagnostic) cut 4.9% (0.289 ms), and 5.84%
-  (0.333 ms) after the body got 4% faster with the same bytes.
-- **Each q-split carries a fixed cost.** *(field, E14)* Fixing three chunks, a 1/8 tail and a 1/4 tail both cost
-  8%: the tail was ≤ 0.1%, the rest was doubled dK/dV slots and per-band K/V staging.
-- **A workspace capacity cap is not free.** *(field, E15)* Capping at 3 GiB instead of 16 gave 876 against 990 TF/s
-  (D64) and cost D128 22%: grouping bands to fit the cap trades throughput for capacity. Check that a
-  tighter cap does not switch off pair folding (§5).
+- **Subtract in layers**: "skip the partial store" also lets LLVM delete the GEMM that fed it; run traffic-only,
+  store-and-consumer and next-stage arms together (`attribution.md` §5).
+- **Price bytes with an alias probe, not a roofline.** *(field, E11)* Aliasing all bands onto one slab saved 2.3×
+  less than the roofline said.
+- **Time an auxiliary kernel alone** (`measurement.md` §9). *(field, E12)* A fold +10.7–12.9% faster moved wall an
+  estimated 0.07–0.14%.
+- **Re-price the fold after every body win.** *(field, E13)* Its share went 4.9% → 5.84% after the body got 4%
+  faster.
+- **Each q-split carries a fixed cost** (doubled dK/dV slots, per-band K/V staging). *(field, E14)* Three chunks with a
+  1/8 or a 1/4 tail both cost 8%.
+- **A workspace capacity cap is not free.** *(field, E15)* 3 GiB instead of 16: 876 against 990 TF/s (D64), D128
+  −22%. Check that a tighter cap does not switch off pair folding (§5).
 
 ## 5. Workspace layout and residency
-- **Interleave bands by concurrent writer.** Descending q order makes many bands write the same q rows at
-  once; in `[band][B][Sq][Hq][D]` those writes land on as many DRAM pages. `[band/ILV][B][Sq][Hq][band%ILV][D]`
-  puts them on one page. D128 (64 concurrent bands) +1.3%, flat from ILV = 4 *(field, E16)*; D64 (8 bands, page
-  already full) flat *(field, E17)*. A head-major workspace `[band][B][Hq][Sq][D]` was −5.8% *(field, E16)*.
-- **Opposite cache policies on the two ends.** Read the partials non-temporal (they are dead after the
-  read; caching them evicts the body's Q/dO); write them cached when one store covers less than a 128 B
-  line (two 64 B stores merge in L2). Judge by DRAM transactions (UMC counters), not by rate. *(field, E18)*
-  NT writes added ~1.3 GB of DRAM traffic and were 0.45% slower; cached reads cost 0.1 J per pass with DRAM
-  traffic unchanged.
-- **MALL residency fades past 256 MiB; it is not a step.** *(field, E19)* Clamping the fold's read footprint:
-  268 MB 7.66 J, 1.07 GB 8.10 J, 4.29 GB 8.13 J. *(field, E47)* On a streaming-read kernel, footprints up to
-  256 MiB caused no DRAM traffic; past that the DRAM traffic per byte read rose smoothly, to half the full-miss
-  level at 512 MiB and 87% at 1 GiB, so a working set cut toward 512 MiB still saves DRAM traffic.
-- **Size every buffer slice under 4 GiB.** `num_records` is 32-bit; a larger slice silently drops the
-  out-of-range writes. *(field, E20)* An interleave sweep at ILV = 64 built an 8.6 GB slice and read a fake +18%.
-  See `../gemm/datapath.md` §8.
-- **Causal pair folding.** Under causal, band group `g` never writes the first `g/ng` of its slab, and group
-  `ng − g` needs exactly that many rows, so the two share one slab: `ng → ng/2 + 1` slabs, no extra bytes,
-  the minimum for this layout (`Sq · (ng + 1) / 2`). Remove the unpaired branch at compile time.
+- **Interleave bands by concurrent writer**: `[band/ILV][B][Sq][Hq][band%ILV][D]` puts the many bands writing the
+  same q rows on one DRAM page. D128 +1.3%, flat from ILV = 4 *(field, E16)*; D64 flat *(field, E17)*; head-major
+  `[band][B][Hq][Sq][D]` −5.8% *(field, E16)*.
+- **Opposite cache policies on the two ends**: read partials non-temporal (dead after the read), write them cached
+  when one store covers under 128 B (L2 merges them). Judge by DRAM transactions (UMC counters), not rate.
+  *(field, E18)* NT writes added ~1.3 GB of DRAM traffic, 0.45% slower; cached reads cost 0.1 J per pass.
+- **MALL residency fades past 256 MiB; it is not a step.** *(field, E19)* On the fold; *(field, E47)* on a streaming
+  read, no DRAM traffic up to 256 MiB, half the full-miss level at 512 MiB, 87% at 1 GiB: cutting toward 512 MiB
+  still saves traffic.
+- **Size every buffer slice under 4 GiB**: `num_records` is 32-bit, and a larger slice silently drops writes.
+  *(field, E20)* An 8.6 GB slice read a fake +18%. See `../gemm/datapath.md` §8.
+- **Causal pair folding.** Band group `g` never writes the first `g/ng` of its slab, which group `ng − g` needs, so
+  they share it: `ng → ng/2 + 1` slabs, no extra bytes. Remove the unpaired branch at compile time.
 - **Window: size the workspace as a ring** of `floor((BLOCK_KV + W + BLOCK_Q − 2) / BLOCK_KV) + 1` bands (band
-  interleave 1; S1), so that no two bands that write the same q block share a slot; `ceil(W / BLOCK_KV) + 1` is
-  enough only when BLOCK_KV and Skv − Sq are multiples of BLOCK_Q. It is a capacity lever, not a speed one.
-  *(field, E21)* 16 → 1.25 GiB, and the two kernels read 1.4% faster.
+  interleave 1; S1); `ceil(W / BLOCK_KV) + 1` suffices only when BLOCK_KV and Skv − Sq are multiples of BLOCK_Q. A
+  capacity lever: *(field, E21)* 16 → 1.25 GiB, 1.4% faster.
 
 ## 6. Reducing in the producer: the last-arriving workgroup
-- Folding the partials in the last dK/dV workgroup to finish a q tile, instead of in a trailing reduce kernel,
-  was correct but lost: *(field, E22)* on a D128 backward 1.5–1.8× the time of the separate fold (4.67–5.89
-  against 3.19 ms). The separate reduce wins on workgroup count: its thousands of small workgroups keep
-  thousands of reads in flight, where a few fat body workgroups in their epilogue keep tens.
-- If built, keep it deterministic: an integer counter (`global_atomic_add_u32`) with a release, no float atomics,
-  and the sum taken in ascending band order regardless of who arrives last.
-- `s_waitcnt` covers only the issuing wave. After a multi-wave store phase, the order is `s_waitcnt(0)` in
-  every wave → workgroup barrier → the one atomic announcement.
-- With few query rows per launch (as in decode) the same shape also serializes the reduce; see
-  `split_kv.md` §3.
+- Folding in the last dK/dV workgroup to finish a q tile was correct but lost: *(field, E22)* on a D128 backward
+  1.5–1.8× the time of the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
+- If built, keep it deterministic: an integer counter with a release, no float atomics, the sum in ascending band
+  order.
+- `s_waitcnt` covers only the issuing wave: `s_waitcnt(0)` in every wave → workgroup barrier → the one atomic
+  announcement.
+- With few query rows per launch the same shape serializes the reduce: `split_kv.md` §3.
 
 ## 7. Fusion
-- **Drop removable GEMMs first.** *(field, E23)* Removing a redundant GEMM and the global rho/R renormalization
-  from dq: +9.8% (accuracy cost ~0.2 dB).
-- **Fuse the delta `rowsum(dO·O)` into a kernel that already holds dO.** *(field, E24)* A FlyDSL delta kernel in
-  place of framework ops, measured together with an `s_setprio` change in dq: +5.3%, largest at long Sq;
-  *(field, E25)* fused into a Q-outer dq kernel: +1.13% for ~6 µs of extra O reads. The cross-lane sum's XOR masks
-  must be the lane distances between lanes holding the same q row (16 and 32 for a 16-row MFMA tile); a mask of
-  64 or more wraps onto the lane itself, doubles the value, and dropped dQ to 1.45 dB. Cast O and dO to
-  the input dtype before the fused kernel reads them.
+- **Drop removable GEMMs first.** *(field, E23)* A redundant GEMM and the global rho/R renormalization out of dq:
+  +9.8% (~0.2 dB).
+- **Fuse the delta `rowsum(dO·O)` into a kernel that already holds dO.** *(field, E24)* A FlyDSL delta kernel in place
+  of framework ops (with an `s_setprio` change): +5.3%; *(field, E25)* fused into a Q-outer dq: +1.13%. The
+  cross-lane sum's XOR masks must be the distances between lanes holding the same q row (16 and 32 for a 16-row MFMA
+  tile); 64 or more wraps onto the lane itself and dropped dQ to 1.45 dB. Cast O and dO to the input dtype first.
 - **dq + dK/dV fusion: the form decides.**
-  - Q-outer fusion reduces dK/dV over q, which takes float atomics (not deterministic) or a dK/dV partial
-    workspace, which §2 shows saves no bytes.
-  - A KV-outer single pass computes S, dP and the softmax once: 5 GEMM-equivalents instead of 7. It needs a
-    wide KV band per workgroup, because `A` sets the dQ partial bytes (§2): the working form used
-    `BLOCK_KV = 256` at D64 and 128 at D128, where the dK/dV accumulators cap it.
-    *(field, E26)* At `BLOCK_KV = 64` the same fusion was 1.95–2.55× slower. *(field, E27)* The wide form started below the split
-    pair (690–785 vs 840 TF/s) and passed it only after workspace and scheduling work (879, later ~964).
-  - The crossover is real: *(field, E28)* at 64k context, D128, fused 226.9–228.2 ms against 192.6–193.2 ms
-    split.
-  - Before calling a fused path slow, A/B its host heuristics (pipeline gate, band width, q-split).
-    *(field, E29)* A reported 3.7× loss (Hq=8) came back to parity, and, on sub-1024 D128 shapes, 1.31× and 1.30× to 1.05× and 0.98×, after fixing
-    two host constants.
-- **Splitting a kernel lost where measured.** *(field, E30)* dK/dV split into dV-only and dK-only kernels to reach
-  occupancy 3: −36%. *(field, E31)* Overlapping the reduce with the next band group's body: both
-  fought for DRAM, wall 226.7 → 237.4 ms.
-- **Price an auxiliary kernel by the main kernel's disturbed time.** An occupancy-1 body that fills the
-  machine has no idle slots, so a "hidden" kernel is paid for in the body's time; it wins only the exposed time
-  it removes beyond that tax.
-  - *(field, E32)* A delta kernel's per-call time beside the body spread over 25× (`measurement.md` §9); not
-    chunking it at all tied (+0.03%).
-  - *(field, E33)* Aligning chunks to whole fills still left the D128 body 18% slower and the co-resident reduce
-    3× slower: the binding term was the body's register headroom (498/512 → 18% tax; 449/512 → 3.6%). At the
-    3.6% tax the pipelined reduce still won: wall 85 µs shorter than with the reduce run after the body.
+  - Q-outer fusion reduces dK/dV over q: float atomics or a dK/dV workspace, which saves no bytes (§2).
+  - A KV-outer single pass computes S, dP and softmax once (5 GEMM-equivalents instead of 7) but needs a wide KV band
+    (`BLOCK_KV = 256` at D64, 128 at D128). *(field, E26)* At 64 it was 1.95–2.55× slower; *(field, E27)* the wide
+    form passed the split pair only after workspace and scheduling work.
+  - *(field, E28)* At 64k context, D128, fused took 226.9–228.2 ms against 192.6–193.2 ms split.
+  - Before calling a fused path slow, A/B its host heuristics (pipeline gate, band width, q-split). *(field, E29)* A
+    reported 3.7× loss (Hq=8) came back to parity after fixing two host constants.
+- **Splitting a kernel lost where measured.** *(field, E30)* dK/dV split into dV-only and dK-only for occupancy 3:
+  −36%. *(field, E31)* Overlapping the reduce with the next band group's body: both fought for DRAM, wall 226.7 →
+  237.4 ms.
+- **Price an auxiliary kernel by the main kernel's disturbed time**: an occupancy-1 body that fills the machine pays
+  for a "hidden" kernel in its own time.
+  - *(field, E32)* A delta kernel's per-call time beside the body spread over 25× (`measurement.md` §9).
+  - *(field, E33)* The binding term was the body's register headroom (498/512 → 18% tax; 449/512 → 3.6%), and at
+    3.6% the pipelined reduce still won.
   - Split a knob's effect into body and eviction by running it with and without the co-resident kernel.
-    *(field, E34)* A "ring depth regression" of 0.6 ms was 0.15 ms body and 0.46 ms evicted reduce.
-  - The co-residency tax scales with fold bytes divided by the body work beside them. *(field, E35)* Spreading the
-    same fold over 3 unequal body chunks instead of 2: 1.8% faster at D64 (1.9% slower at D128); slicing the burst 8
-    ways read 1.35% faster in one round, flat from 4 to 16 slices and worse from 32, but the next round found 8 slices
-    about as costly as a single-shot fold, and another tuning run read 8 slices +0.9%.
+    *(field, E34)* A 0.6 ms "ring depth regression" was 0.15 ms body and 0.46 ms evicted reduce.
+  - The tax scales with fold bytes over the body work beside them: 3 unequal chunks instead of 2 gained 1.8% at D64
+    and lost 1.9% at D128, and 8 slices read 1.35% faster in one round and no better in the next *(field, E35)*.
 
 ## 8. Causal and window masking in the q-loop
-- **Price diagonal blocks by time, not by visit share.** *(field, E36)* In a causal KV-outer body the diagonal
-  q-block was 6.06% of visits; skipping it in every wave (wrong results) bought only 0.37%.
+- **Price diagonal blocks by time, not visit share.** *(field, E36)* Skipping the 6.06%-of-visits diagonal block
+  (wrong results) bought only 0.37%.
 - **Audit the masked q-loop separately**; it is a second, more expensive copy of the body.
-  - *(field, E37)* Folding `-log2e · lse` into GEMM1's C-init in the masked loop too: 0.98% faster (masked loop
-    6338 → 5402 instructions, hazard `s_nop` 779 → 222 cycles per trip) from 6% of the trips.
-  - With `ROWS_PER_WAVE_KV == BLOCK_Q` on square shapes each wave of a diagonal block is entirely below,
-    on, or above the diagonal. Classify per wave: below needs no mask; on the diagonal skip the 16-tile
-    blocks with `nt > mt`; above publishes zeros. Waves wait for each other at the barrier, so the block
-    costs the slowest wave. *(field, E38)* Diagonal MFMAs 128 → 88, critical path 675 → 560, 0.59% faster,
-    bit-identical; *(field, E39)* the dq version 0.34% faster.
-  - Skip with a wave-uniform branch. A bf16 MFMA ignores EXEC (`mfma_layout.md` §2), so lane masks skip nothing.
-  - Write the arms as sequential wave-uniform branches, not nested ones (`registers_occupancy.md` §6).
-  - Count the values a branch must carry. *(field, E39)* In a fully unrolled dK/dV head loop the branch carried
-    40 values: spill 0 → 5, 0.17% slower. Check spill before counting saved work.
+  - *(field, E37)* Folding `-log2e · lse` into GEMM1's C-init in the masked loop too: 0.98% faster from 6% of trips.
+  - With `ROWS_PER_WAVE_KV == BLOCK_Q` on square shapes each wave of a diagonal block is wholly below, on or above
+    the diagonal: below needs no mask, on it skip 16-tile blocks with `nt > mt`, above publishes zeros; the block
+    costs its slowest wave. *(field, E38)* 0.59% faster, bit-identical; *(field, E39)* dq 0.34%.
+  - Skip with a wave-uniform branch: a bf16 MFMA ignores EXEC (`mfma_layout.md` §2).
+  - Write the arms as sequential wave-uniform branches, not nested (`registers_occupancy.md` §6), and count the
+    values a branch carries: *(field, E39)* 40 values spilled 5 and lost 0.17%.
 - **Sliding window.**
   - Bound the q-loop by the window under a compile-time guard so the full-causal binary is byte-identical.
-  - *(field, E40)* With that bound already in place, window-gated host configuration on the split pair
-    (q_split 4 → 1, retuned dq and dK/dV tiles and wave counts) and kernel changes took a windowed backward from
-    216 to 298 effective TF/s.
-  - Take the band from the window, `min(cap, pow2_floor(W))` with the cap set by the K/V staging, and scale the
-    waves with it. *(field, E41)* With the waves fixed, the full-causal band was the worst choice under a window:
-    6.6–9.0× slower than the split path, 1.04–1.41× one step narrower; a narrow band also let interleaved
-    waves share Q/dO reads. The round that took the band from the window, which also set flat_wg 256 and
-    windowed the reduce-pipeline gates, gained 17.79% *(field, E42)*.
-  - Keep out-of-window kv bands in the grid: their rows still owe zero dK/dV. Give their K/V read descriptor a zero
-    `num_records` so the hardware drops those loads. *(field, E44)* On a rectangular windowed backward that cut the
-    body 3.8% (wall 1.44%); dispatching the live bands first instead was 16% slower, because the dead bands' zero
-    stores had been covering the live bands' uneven trip counts. Keep q-split at 1.
+  - *(field, E40)* With that bound, window-gated host configuration (q_split 4 → 1, retuned tiles and waves) and
+    kernel changes took a windowed backward from 216 to 298 effective TF/s.
+  - Take the band from the window, `min(cap, pow2_floor(W))`, the cap set by K/V staging, and scale the waves with
+    it. *(field, E41)* With the waves fixed, the full-causal band was the worst under a window (6.6–9.0× slower than the split path);
+    *(field, E42)* the round that took the band from the window, together with flat_wg 256 and windowed
+    reduce-pipeline gates, gained 17.79%.
+  - Keep out-of-window kv bands in the grid (they owe zero dK/dV), with a zero `num_records` K/V descriptor so the
+    hardware drops the loads. *(field, E44)* On a rectangular windowed backward: body −3.8% (wall 1.44%); live bands first was 16% slower, the dead
+    bands' zero stores having covered uneven trip counts. Keep q-split at 1.
 
 ## 9. Head dim
-Retune per head dim. *(field, E43)* A GEMM2 prefetch-ring depth of 2 was the D128 setting and 1.9% slower at
-D64; band interleave paid at D128 only (§5); the D128 gap is the workspace (§2).
+Retune per head dim. *(field, E43)* A GEMM2 prefetch-ring depth of 2 was right at D128 and 1.9% slower at D64; band
+interleave paid at D128 only (§5); the D128 gap is the workspace (§2).
 
 ## Verify
 - dQ/dK/dV are bitwise identical over repeated runs, or the non-deterministic route is explicit and approved.
@@ -214,9 +166,10 @@ D64; band interleave paid at D128 only (§5); the D128 gap is the workspace (§2
 - The masked q-loop and the window bounds have their own ISA census and accuracy gate.
 
 ## Related
-`grid_dispatch.md` · `split_kv.md` · `registers_occupancy.md` ·
-`attribution.md` · `correctness.md` · `../gemm/datapath.md` §8 ·
-`../gemm/epilogue.md` §5 · `../gemm/attribution.md` §2 · `../hardware/gfx950/memory_and_sync.md`
+`grid_dispatch.md` · `split_kv.md` · `registers_occupancy.md` · `attribution.md` · `correctness.md` ·
+`../gemm/datapath.md` §8 · `../gemm/epilogue.md` §5 · `../gemm/attribution.md` §2 ·
+`../hardware/gfx950/memory_and_sync.md`
+
 
 ## Evidence
 

@@ -530,6 +530,48 @@ def test_stress_passes_one_answer_and_names_the_workload_that_differs(real_run, 
     assert out.strip().endswith("stress: FAIL")
 
 
+def test_stress_starts_each_call_from_the_state_the_call_alone_started_from(real_run, monkeypatch, capsys):
+    """A kernel that writes an input in place (a convolution's state, a KV cache) is stressed from the state its call
+    alone started from, and the state each stressed call leaves is compared as an output is."""
+    run, schema = real_run
+    driver = _import_driver(run)
+    calls = driver._calls("cpu")
+    monkeypatch.setattr(driver, "_calls", lambda device: calls)
+    outputs = driver._output_names()
+    call = next(iter(calls.values()))
+    state = next(
+        name
+        for name, value in call.items()
+        if name not in outputs and getattr(value, "is_floating_point", None) and value.is_floating_point()
+    )
+    monkeypatch.setattr(driver, "_mutable_input_names", lambda: [state])
+
+    class Stepper:  # one step from the state it finds, and the same outputs every call
+        @staticmethod
+        def run(**kw):
+            kw[state].add_(1)
+            for name in outputs:
+                kw[name].fill_(1)
+
+    monkeypatch.setattr(driver, "_load_candidate", lambda: Stepper)
+
+    def again(candidate, call, outputs):
+        candidate.run(**call)
+        return [call]
+
+    def twice(candidate, call, outputs):  # leaves the state two steps on
+        candidate.run(**call)
+        candidate.run(**call)
+        return [call]
+
+    monkeypatch.setattr(driver, "_stress_conditions", lambda: {"again": again})
+    assert driver._run_stress("cpu") == 0  # put back before the call: one step, as alone
+    assert capsys.readouterr().out.strip().endswith("stress: PASS")
+    monkeypatch.setattr(driver, "_stress_conditions", lambda: {"twice": twice})
+    assert driver._run_stress("cpu") == 1  # the same outputs, another state
+    assert f"differs from the call alone: {schema.workloads[0].case_id} twice" in capsys.readouterr().out
+
+
 def test_stress_compares_as_the_schemas_determinism_asks(run):
     """Bitwise wants every bit; bounded lets atomics reorder the last bits but not a new NaN or a wrong value."""
     torch = pytest.importorskip("torch")

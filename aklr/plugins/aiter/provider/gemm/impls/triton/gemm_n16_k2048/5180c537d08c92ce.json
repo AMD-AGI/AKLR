@@ -1,0 +1,116 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 128
+      },
+      "accuracy": "passed",
+      "speedup": 2.914,
+      "microseconds": 2.14
+    },
+    {
+      "axes": {
+        "m": 256
+      },
+      "accuracy": "passed",
+      "speedup": 2.255,
+      "microseconds": 2.74
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=16, K=2048 on gfx950, scheduled for M=128 and M=256: b is (n, k),\nproducts accumulate in FP32 and round to BF16 once.\n\nWave-local BF16 projections with diagonal K-partitioned MFMA tiles.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _diagonal_projection(X, W, O, M: gl.constexpr):\n    # Eight K partitions give M=128 enough independent 2x2 tiles. M=256\n    # uses 4x4 tiles and four partitions to reuse more of each input load.\n    GROUPS: gl.constexpr = 8 if M == 128 else 4\n    TILE: gl.constexpr = 16 // GROUPS\n    BATCHES: gl.constexpr = 2 if M == 128 else 4\n    CHUNK: gl.constexpr = 8\n    INNER: gl.constexpr = 2048 // (BATCHES * GROUPS)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[1, 1, 1],\n    )\n    al: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 16, 4], [1, 1, 1], [1, 2, 0]\n    )\n    bl: gl.constexpr = gl.BlockedLayout(\n        [1, 8, 1], [1, 4, 16], [1, 1, 1], [2, 1, 0]\n    )\n    pid = gl.program_id(0).to(gl.uint32)\n    if M == 128:\n        gl.assume(pid < M * 16 // (TILE * TILE))\n    row_base = (pid % (M // TILE)) * TILE\n    col_base = (pid // (M // TILE)) * TILE\n    # Keep the program's uniform row/column offsets in scalar base pointers.\n    # All per-lane offsets are then shared by the two input load sequences.\n    X += row_base * 2048\n    W += col_base * 2048\n\n    ab = gl.arange(0, BATCHES, gl.SliceLayout(1, gl.SliceLayout(2, al)))\n    ar = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, al)))\n    ak = gl.arange(0, INNER, gl.SliceLayout(0, gl.SliceLayout(1, al)))\n    a_inner = (\n        ab[:, None, None] * (2048 // BATCHES)\n        + (ak[None, None, :] // CHUNK) * (GROUPS * CHUNK)\n        + (ar[None, :, None] % GROUPS) * CHUNK\n        + ak[None, None, :] % CHUNK\n    )\n    a_offsets = (ar[None, :, None] // GROUPS) * 2048 + a_inner\n    bb = gl.arange(0, BATCHES, gl.SliceLayout(1, gl.SliceLayout(2, bl)))\n    bk = gl.arange(0, INNER, gl.SliceLayout(0, gl.SliceLayout(2, bl)))\n    bc = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(1, bl)))\n    b_inner = (\n        bb[:, None, None] * (2048 // BATCHES)\n        + (bk[None, :, None] // CHUNK) * (GROUPS * CHUNK)\n        + (bc[None, None, :] % GROUPS) * CHUNK\n        + bk[None, :, None] % CHUNK\n    )\n    b_offsets = (bc[None, None, :] // GROUPS) * 2048 + b_inner\n    a = gl.load(X + a_offsets)\n    b = gl.load(W + b_offsets)\n    a = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n    b = gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8))\n    # Independent accumulator chains hide MFMA dependency latency.\n    acc = gl.amd.cdna3.mfma(\n        a, b, gl.zeros((BATCHES, 16, 16), gl.float32, mma)\n    )\n\n    # This blocked layout is identical to the native MFMA register layout.\n    # First combine batches, then select matching row/column K partitions.\n    rl: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 4], [1, 16, 4], [1, 1, 1], [1, 2, 0]\n    )\n    acc = gl.convert_layout(acc, rl)\n    sums = gl.sum(acc, 0)\n    parts = gl.reshape(sums, (16, 4, 2, 2))\n    even, odd = gl.split(parts)\n    p0, p2 = gl.split(even)\n    p1, p3 = gl.split(odd)\n    dl: gl.constexpr = p0.type.layout\n    rr = gl.arange(0, 16, gl.SliceLayout(1, dl))\n    lo = gl.where((rr[:, None] & 1) == 0, p0, p1)\n    hi = gl.where((rr[:, None] & 1) == 0, p2, p3)\n    diagonal = gl.where((rr[:, None] & 2) == 0, lo, hi)\n    if GROUPS == 8:\n        # The third partition bit lives in a lane, not a register.\n        cc = gl.arange(0, 4, gl.SliceLayout(0, dl))\n        matching = ((rr[:, None] & 4) >> 2) == (cc[None, :] & 1)\n        partials = gl.where(matching, diagonal, 0.0)\n        diagonal = gl.sum(gl.reshape(partials, (16, TILE, 2)), 2)\n    result = gl.sum(gl.reshape(diagonal, (TILE, GROUPS, TILE)), 1)\n    ol: gl.constexpr = result.type.layout\n    rows = row_base + gl.arange(0, TILE, gl.SliceLayout(1, ol))\n    cols = col_base + gl.arange(0, TILE, gl.SliceLayout(0, ol))\n    offsets = rows[:, None] * 16 + cols[None, :]\n    gl.amd.cdna3.buffer_store(result.to(gl.bfloat16), O, offsets)\n\n\n@gluon.jit\ndef _packed_projection(\n    X, W, O,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr,\n    WN: gl.constexpr, WK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr,\n    BK: gl.constexpr, VECTOR: gl.constexpr,\n):\n    \"\"\"Masked, stride-aware packed BF16 fallback.\"\"\"\n    acc_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 2, 1]\n    )\n    a_load: gl.constexpr = gl.BlockedLayout(\n        [1, 1, VECTOR], [64, 1, 1], [1, 1, 1], [2, 0, 1]\n    )\n    b_load: gl.constexpr = gl.BlockedLayout(\n        [1, VECTOR, 1], [64, 1, 1], [1, 1, 1], [1, 0, 2]\n    )\n    pid = gl.program_id(0)\n    row_tile = pid % gl.cdiv(M, BM)\n    col_tile = pid // gl.cdiv(M, BM)\n    a_batch = gl.arange(0, BK // VECTOR, gl.SliceLayout(1, gl.SliceLayout(2, a_load)))\n    a_rows = row_tile * BM + gl.arange(0, BM, gl.SliceLayout(0, gl.SliceLayout(2, a_load)))\n    a_inner = gl.arange(0, VECTOR, gl.SliceLayout(0, gl.SliceLayout(1, a_load)))\n    a_k = a_batch[:, None, None] * VECTOR + a_inner[None, None, :]\n    a = gl.load(\n        X + a_rows[None, :, None] * XM + a_k * XK,\n        (a_rows[None, :, None] < M) & (a_k < K), other=0,\n    )\n    b_batch = gl.arange(0, BK // VECTOR, gl.SliceLayout(1, gl.SliceLayout(2, b_load)))\n    b_inner = gl.arange(0, VECTOR, gl.SliceLayout(0, gl.SliceLayout(2, b_load)))\n    b_cols = col_tile * BN + gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, b_load)))\n    b_k = b_batch[:, None, None] * VECTOR + b_inner[None, :, None]\n    b = gl.load(\n        W + b_cols[None, None, :] * WN + b_k * WK,\n        (b_cols[None, None, :] < N) & (b_k < K), other=0,\n    )\n    a = gl.convert_layout(a, gl.DotOperandLayout(0, acc_layout, 0))\n    b = gl.convert_layout(b, gl.DotOperandLayout(1, acc_layout, 0))\n    acc = gl.zeros((BK // VECTOR, BM, BN), gl.float32, acc_layout)\n    result = gl.sum(gl.dot_fma(a, b, acc), 0)\n    rows = row_tile * BM + gl.arange(0, BM, gl.SliceLayout(1, gl.SliceLayout(0, acc_layout)))\n    cols = col_tile * BN + gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(0, acc_layout)))\n    gl.store(\n        O + rows[:, None] * N + cols[None, :], result,\n        (rows[:, None] < M) & (cols[None, :] < N),\n    )\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    if (\n        m in (128, 256) and n == 16 and k == 2048\n        and x.stride() == (2048, 1) and weight.stride() == (2048, 1)\n    ):\n        tiles = m * 4 if m == 128 else m\n        _diagonal_projection[(tiles,)](x, weight, out, m, num_warps=1)\n    else:\n        bm = 2\n        bn, vector = (2, 16) if m >= 256 else (1, 8)\n        bk = max(vector, triton.next_power_of_2(k))\n        _packed_projection[(triton.cdiv(m, bm) * triton.cdiv(n, bn),)](\n            x, weight, out, m, n, k,\n            x.stride(0), x.stride(1), weight.stride(0), weight.stride(1),\n            bm, bn, bk, vector, num_warps=1,\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

@@ -99,27 +99,36 @@ class OpBench(Registrable):
 
         rank = dist.get_rank()
         schema = self.candidate.schema
-        with FindingCode.PLATFORM_FAULT.failing_every_rank("the schema's Reference or check"):
-            output_check = OutputCheck(schema, plan.key.axes)
+        sampler = self.sampler(plan)
+        checks: dict[str, OutputCheck] = {}
         draws = self.draws(plan)
         for trial in itertools.count():
             with FindingCode.PLATFORM_FAULT.failing_every_rank(f"trial {trial}: drawing the input sets"):
                 input_sets = next(draws, None)
             if input_sets is None:
                 return
+            sizes = sampler.sizes_of(trial)
+            if str(sizes) not in checks:
+                with FindingCode.PLATFORM_FAULT.failing_every_rank("the schema's Reference or check"):
+                    checks[str(sizes)] = OutputCheck(schema, plan.key.axes, sizes)
+            output_check = checks[str(sizes)]
             with FindingCode.PLATFORM_FAULT.failing_every_rank(f"trial {trial}: the Reference"):
                 reference_outputs = output_check.reference(input_sets, rank)
             inputs = input_sets[rank]
             del input_sets
             with FindingCode.CANDIDATE_RAISED.failing_every_rank(f"trial {trial}"):
-                output_check.verify(reference_outputs, self.candidate.bind(inputs, plan.key.axes)(), trial)
+                bound = self.candidate.bind(inputs, plan.key.axes, sizes)
+                output_check.verify(reference_outputs, bound(), trial)
             yield inputs
+
+    def sampler(self, plan: WorkloadPlan) -> InputSampler:
+        return InputSampler(self.candidate.schema, plan.key.axes, plan.trace_calls)
 
     def draws(self, plan: WorkloadPlan) -> Iterator[list[dict[str, Any]]]:
         import torch.distributed as dist
 
-        sampler = InputSampler(self.candidate.schema, plan.key.axes)
-        for trial in range(self.profile.num_trials):
+        sampler = self.sampler(plan)
+        for trial in range(sampler.num_trials(self.profile.num_trials)):
             yield sampler.draw_group(trial, dist.get_world_size(), self.device)
 
     def time(self, plan: WorkloadPlan, inputs: dict[str, Any], trial: int) -> tuple[float, float] | None:
@@ -127,13 +136,14 @@ class OpBench(Registrable):
 
         opponent = plan.opponent
         versus = f"the {opponent.label} {opponent.name}"
+        sizes = self.sampler(plan).sizes_of(trial)
         with FindingCode.PLATFORM_FAULT.failing_every_rank(f"binding {versus}"):
-            bound = opponent.bind(self, inputs, plan.key)
+            bound = opponent.bind(self, inputs, plan.key, sizes)
         if bound is None:
             return None
         with FindingCode.PLATFORM_FAULT.failing_every_rank(versus):
             bound()
-        participants = {"candidate": self.candidate.bind(inputs, plan.key.axes), "opponent": bound}
+        participants = {"candidate": self.candidate.bind(inputs, plan.key.axes, sizes), "opponent": bound}
         order = list(participants)
         random.Random(plan.key.seed(self.candidate.schema.name, plan.key.axes, f"timing {trial}")).shuffle(
             order

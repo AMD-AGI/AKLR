@@ -1,0 +1,22 @@
+{
+  "contracts": [
+    "muse_spark_moe"
+  ],
+  "kernels": [
+    "muse_spark_moe_shuffled_16x16_model_dim4096_topk8_n_experts32_inter_dim4096_global_experts257"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/vllm/models/muse_spark/impls/flydsl/muse_spark_moe_shuffled_16x16_model_dim4096_topk8_n_experts32_inter_dim4096_global_experts257/b904888a43feb91e.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/vllm/models/muse_spark/impls/flydsl/muse_spark_moe_shuffled_16x16_model_dim4096_topk8_n_experts32_inter_dim4096_global_experts257/1836fb4e5244b65c.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/vllm/models/muse_spark/impls/flydsl/muse_spark_moe_shuffled_16x16_model_dim4096_topk8_n_experts32_inter_dim4096_global_experts257/10241a519ac53f7a.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/vllm/models/muse_spark/impls/flydsl/muse_spark_moe_shuffled_16x16_model_dim4096_topk8_n_experts32_inter_dim4096_global_experts257/6bac09c72625bb0c.json"
+    }
+  }
+}
