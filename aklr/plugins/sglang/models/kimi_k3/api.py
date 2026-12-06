@@ -6,7 +6,7 @@ from __future__ import annotations
 import functools
 import logging
 
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
@@ -552,12 +552,10 @@ def _run_event_loop(orig, self):
     the captures only, for every model."""
     from aklr.plugins.aiter import provider as aiter_provider
 
-    env = RuntimeEnv()
     runner = getattr(getattr(self, "tp_worker", None), "model_runner", None)
     model = getattr(runner, "model", None)
     if (
-        env.is_aiter_plugin_enabled
-        and not env.is_aiter_plugin_capture_only
+        env.AKLR_AITER_PLUGIN == "1"
         and getattr(runner, "decode_cuda_graph_captured", False)
         and any(base.__name__ == "KimiK31ForConditionalGeneration" for base in type(model).__mro__)
     ):

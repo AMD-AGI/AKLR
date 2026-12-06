@@ -10,7 +10,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
-from aklr.core.platform.env import ENV_AITER_PLUGIN
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.sglang import hook
@@ -116,7 +116,8 @@ def test_a_kimi_k31_scheduler_loop_starts_with_aiter_no_longer_asking_aklr(
     aiter is not asking AKLR at that point (off, or the capture mode), or the decode runs eager (no decode
     graphs captured), there is nothing to stop."""
     assert SCHEDULER_LOOP.__module__ == kimi_k3.__name__
-    monkeypatch.setenv(ENV_AITER_PLUGIN, mode)
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", mode)
+    env.reset_cache()
     stopped = []
     monkeypatch.setattr(aiter_provider, "disable", lambda source: stopped.append(source) or True)
     runner = SimpleNamespace(model=type(model, (), {})(), decode_cuda_graph_captured=captured)
@@ -128,7 +129,8 @@ def test_a_kimi_k31_scheduler_loop_starts_with_aiter_no_longer_asking_aklr(
 def test_a_kimi_k31_decode_recapture_after_the_loop_asks_aklr_while_it_runs(monkeypatch):
     """A decode graph capture after the loop stopped aiter asking AKLR (a recapture, a role switch's) has
     aiter ask AKLR during the capture and stop again after it, also when the capture raises."""
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "1")
+    env.reset_cache()
     calls = []
     monkeypatch.setattr(aiter_provider, "disable", lambda source: calls.append("off") or True)
     monkeypatch.setattr(aiter_provider, "enable", lambda source: calls.append("on") or True)
