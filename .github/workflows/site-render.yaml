@@ -80,6 +80,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          # Full history: each group's history lists the PRs landed between its runs.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
