@@ -277,9 +277,9 @@ def _write_baseline(path: Path) -> int:
         "label": "AKLR baseline",
     }
     _aklr()
-    from aklr.core.platform.env import RuntimeEnv
+    from aklr.core.platform import env
 
-    serving = RuntimeEnv().min_speedup
+    serving = env.AKLR_MIN_SPEEDUP
     # At or below zero AKLR serves every workload it did not fail: there is no bar to mark.
     if serving > 0:
         payload["serving_speedup"] = serving
