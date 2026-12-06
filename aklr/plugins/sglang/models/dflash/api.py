@@ -146,7 +146,7 @@ def _applies_rope_in_prepare(self, forward_batch):
 
 @sglang_route(f"{_ATTN}.forward_absorb_rocm_core", versions=_VERSIONS, around=True)
 def _forward_absorb_rocm_core(
-    core,
+    orig,
     self,
     q_pe,
     k_pe,
@@ -175,10 +175,10 @@ def _forward_absorb_rocm_core(
     if packed is None and packs:
         packed = _packed(self, q_pe, k_pe, q_nope_out, k_nope, positions)
     if owed is not forward_batch:
-        return core(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
+        return orig(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
     if packed is None:
         q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
-        return core(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
+        return orig(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
     q, k, k_nope_fp8, k_rope_fp8 = packed
     module = sys.modules[_MODULE]
     kv_layer = module.get_kv_layers().layer(self.attn_mqa.layer_id)
@@ -209,7 +209,7 @@ _KEY_ROWS = WeakTensorKeyDictionary()
 
 @sglang_route(f"{_ATTN}.forward_absorb_rocm_prepare", versions=_VERSIONS, around=True)
 def _forward_absorb_rocm_prepare(
-    prepare,
+    orig,
     self,
     positions,
     hidden_states,
@@ -225,12 +225,12 @@ def _forward_absorb_rocm_prepare(
     forward mode is sglang's whole, for the core route to learn that what prepare returns reaches it."""
     module = sys.modules[_MODULE]
     if not _absorb_waits(module, self, forward_batch):
-        return prepare(
+        return orig(
             self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
         )
     mode = forward_batch.forward_mode
     if mode not in _ABSORB_SEEN:
-        state = prepare(
+        state = orig(
             self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
         )
         if state[2] is not None:
@@ -459,7 +459,7 @@ _WORKER = "sglang.srt.speculative.dflash_worker_v2"
     f"{_WORKER}.DFlashWorkerV2._update_target_mamba_state_after_verify", versions=_VERSIONS, around=True
 )
 def _update_target_mamba_state_after_verify(
-    update, self, *, batch, seq_lens_pre_verify, seq_lens_post_verify, commit_lens
+    orig, self, *, batch, seq_lens_pre_verify, seq_lens_post_verify, commit_lens
 ):
     """_update_target_mamba_state_after_verify where sglang computes the commit's step indices by torch
     calls (its fused kernel off, the batch tracking states, no megakernel commit): the indices from one op
@@ -480,7 +480,7 @@ def _update_target_mamba_state_after_verify(
             track_interval=sys.modules[_WORKER].mamba_track_grid(batch.tree_cache.page_size),
         )
     if isinstance(steps, FallbackReason):
-        return update(
+        return orig(
             self,
             batch=batch,
             seq_lens_pre_verify=seq_lens_pre_verify,
