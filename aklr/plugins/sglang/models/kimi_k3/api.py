@@ -35,6 +35,7 @@ __all__ = [
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
     "kimi_k3_mla_verify_q",
+    "latent_moe_falls_back",
 ]
 
 
@@ -71,7 +72,7 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
     """The front, routing, routed and shared experts as one op writing both partial sums into
     the buffer sglang all-reduces; then sglang's all-reduce, latent norm, up projection and
     tail add, as its single-collective branch runs them."""
-    if moe_blocks.runtime_falls_back() or _latent_moe_falls_back(self):
+    if moe_blocks.runtime_falls_back() or latent_moe_falls_back(self):
         return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.models import kimi_k3
 
@@ -104,7 +105,7 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
     return kimi_k3._add3(up, buf[latent_numel:].view(num_tokens, hidden_size), prefix_sum, prefetch_bc=True)
 
 
-def _latent_moe_falls_back(moe) -> bool:
+def latent_moe_falls_back(moe) -> bool:
     """Whether ``moe`` runs other than as kimi_k3_latent_moe takes it: the bf16 fused front of
     [shared gate_up | router | latent down], sigmoid routing with a bias over every expert, no
     scaling, SiTU 4 / 25 experts of MXFP4 weights on aiter's a8w4 path, a bf16 shared down
