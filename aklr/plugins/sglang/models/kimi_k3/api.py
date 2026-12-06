@@ -20,6 +20,7 @@ from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_LATENT_MOE,
     KIMI_K3_MLA_LATENT_GATE,
+    KIMI_K3_MLA_LATENT_GATE_INDEX,
     KIMI_K3_MLA_PREFILL_GATE,
     KIMI_K3_MLA_VC_OUTPUT_GATE,
     KIMI_K3_MLA_VERIFY_Q,
@@ -35,6 +36,8 @@ _ABSORB_VERSIONS = ("0.5.24.dev809",)
 _LATENT_GATE_VERSIONS = ("0.5.24.dev809",)
 # the most rows the latent | gate op has kernels for: a longer call stays sglang's, with no weight made for it
 _LATENT_GATE_ROWS = 256
+# the most rows the latent | gate | index op has kernels for; a longer call's indexer projects for itself
+_LATENT_GATE_INDEX_ROWS = 32
 
 
 def _once(reason: str) -> None:
@@ -47,6 +50,7 @@ def _once(reason: str) -> None:
 __all__ = [
     "kimi_k3_latent_moe",
     "kimi_k3_mla_latent_gate",
+    "kimi_k3_mla_latent_gate_index",
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
     "kimi_k3_mla_verify_q",
@@ -83,6 +87,10 @@ def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_s
 
 @api(KIMI_K3_MLA_LATENT_GATE)
 def kimi_k3_mla_latent_gate(hidden_states, weight, latent, gate): ...
+
+
+@api(KIMI_K3_MLA_LATENT_GATE_INDEX)
+def kimi_k3_mla_latent_gate_index(hidden_states, weight, latent, gate, index): ...
 
 
 @sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23"))
@@ -556,13 +564,25 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
 def _prepare_qkv_latent(self, hidden_states, forward_batch):
     """A gated MLA layer's latent projection and its output gate's, two linears of one input, as one op
     call on the two weights' rows in one tensor. The latent is returned; the gate waits on the layer for
-    _compute_output_gate, which sglang calls with the same input before o_proj."""
-    weight = _latent_gate_weight(self, hidden_states)
-    if weight is None:
+    _compute_output_gate, which sglang calls with the same input before o_proj. Where the layer's indexer
+    projects the same input through a merged [wk | weights_proj] weight (its NoPE prologue's), a call of
+    few rows makes that projection too, and it waits on the indexer for its prologue."""
+    weights = _latent_gate_weight(self, hidden_states)
+    if weights is None:
         return FallbackReason.OUT_OF_CONTRACT
+    weight, with_index = weights
     tokens, latent_dim = hidden_states.shape[0], self.fused_qkv_a_proj_with_mqa.weight.shape[0]
     latent = hidden_states.new_empty((tokens, latent_dim))
     gate = hidden_states.new_empty((tokens, weight.shape[0] - latent_dim))
+    if with_index is not None and tokens <= _LATENT_GATE_INDEX_ROWS:
+        index = hidden_states.new_empty((tokens, with_index.shape[0] - weight.shape[0]))
+        out = kimi_k3_mla_latent_gate_index(
+            hidden_states=hidden_states, weight=with_index, latent=latent, gate=gate, index=index
+        )
+        if not isinstance(out, FallbackReason):
+            self._aklr_gate = (hidden_states, gate)
+            self.indexer._aklr_key_gate = (hidden_states, index)
+            return latent
     out = kimi_k3_mla_latent_gate(hidden_states=hidden_states, weight=weight, latent=latent, gate=gate)
     if isinstance(out, FallbackReason):
         return out
@@ -707,8 +727,10 @@ def _compute_output_gate(self, hidden_states):
 
 def _latent_gate_weight(attn, hidden_states):
     """[fused_qkv_a_proj_with_mqa's rows | g_proj's] for a call in which both are plain bf16 linears of
-    ``hidden_states`` and the gate is g_proj's on sglang's main stream; None for any other call. The tensor
-    is made at the layer's first such call outside a graph capture and kept on the layer."""
+    ``hidden_states`` and the gate is g_proj's on sglang's main stream, and that tensor with the layer's
+    indexer's merged [wk | weights_proj] rows after them (None where it has none); None for any other call.
+    One tensor holds all the rows, the first of the pair its leading rows; it is made at the layer's first
+    such call outside a graph capture and kept on the layer."""
     import torch
     from sglang.srt.runtime_context import get_forward
 
@@ -729,19 +751,35 @@ def _latent_gate_weight(attn, hidden_states):
         or get_forward().sp_active
     ):
         return None
-    weight = getattr(attn, "_aklr_latent_gate_weight", None)
-    if weight is not None:
-        return weight
+    weights = getattr(attn, "_aklr_latent_gate_weight", None)
+    if weights is not None:
+        return weights
     if torch.cuda.is_current_stream_capturing():
         return None
     rows = [_plain_bf16_weight(getattr(attn, name, None)) for name in ("fused_qkv_a_proj_with_mqa", "g_proj")]
     if rows[0] is None or rows[1] is None or rows[0].shape[1] != rows[1].shape[1]:
         return None
-    weight = torch.cat(rows)
-    if weight.is_cuda:
+    n_rows = rows[0].shape[0] + rows[1].shape[0]
+    key_gate = _indexer_key_gate_weight(attn)
+    if key_gate is not None and key_gate.shape[1] == rows[0].shape[1]:
+        rows.append(key_gate)
+    every = torch.cat(rows)
+    if every.is_cuda:
         # filled before it is kept: every stream (a graph capture's too) reads the kept tensor
-        torch.cuda.current_stream(weight.device).synchronize()
-    attn._aklr_latent_gate_weight = weight
+        torch.cuda.current_stream(every.device).synchronize()
+    weights = attn._aklr_latent_gate_weight = (every[:n_rows], every if len(rows) == 3 else None)
+    return weights
+
+
+def _indexer_key_gate_weight(attn):
+    """The merged [wk | weights_proj] weight of the layer's indexer's NoPE prologue (bf16, the rows its
+    prologue multiplies the layer's input by); None for a layer without one."""
+    import torch
+
+    prologue = getattr(getattr(attn, "indexer", None), "rocm_nope_prologue", None)
+    weight = getattr(prologue, "k_gate_weight", None)
+    if not isinstance(weight, torch.Tensor) or weight.dtype != torch.bfloat16 or weight.dim() != 2:
+        return None
     return weight
 
 

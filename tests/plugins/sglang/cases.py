@@ -473,6 +473,20 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same with a sparse layer's indexer's key | head-gate projection: 16 more columns
+    PointSpec(
+        contract_id="kimi_k3_mla_latent_gate_index@1.0",
+        axes={"n_tokens": 5, "model_dim": 128, "latent_dim": 32, "gate_dim": 16, "index_dim": 16},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "weight": "bfloat16",
+            "latent": "bfloat16",
+            "gate": "bfloat16",
+            "index": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="kimi_k3_mla_prefill_gate@1.0",
         axes={"n_tokens": 1536, "n_offsets": 3, "n_heads": 2},

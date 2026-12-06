@@ -756,6 +756,45 @@ def test_a_gated_layers_latent_call_makes_its_gate_too_and_hands_it_over_for_tha
     assert PREPARE_LATENT(layer, hidden, "batch") is FallbackReason.OUT_OF_CONTRACT
 
 
+def test_a_sparse_layers_latent_call_of_few_rows_makes_its_indexers_projection_for_the_prologue(monkeypatch):
+    """A layer whose indexer's NoPE prologue projects the same input through its merged [wk | weights_proj]
+    weight: a latent call of up to 32 rows asks the three-output op with those rows after the layer's own, and
+    the prologue's route hands its tail what that call made, in place of sglang's merged GEMM, once and only
+    for that very input. Where the op declines, the two-output op is asked and the prologue runs sglang's
+    GEMM; a longer call asks the two-output op alone."""
+    call, ops, pool, write = nope_prologue(monkeypatch)
+    prologue, indexer, hidden = call[:3]
+    prologue.k_gate_weight = torch.randn(132, 16).to(torch.bfloat16)
+    indexer.rocm_nope_prologue = prologue
+    layer, hidden, two = gated_layer(monkeypatch, hidden, indexer=indexer)
+    three = []
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate_index", lambda **operands: three.append(operands))
+    latent = PREPARE_LATENT(layer, hidden, "batch")
+    (asked,) = three
+    assert not two and latent is asked["latent"] and asked["index"].shape == (5, 132)
+    own = torch.cat([layer.fused_qkv_a_proj_with_mqa.weight, layer.g_proj.weight])
+    assert torch.equal(asked["weight"], torch.cat([own, prologue.k_gate_weight]))
+    assert OUTPUT_GATE(layer, hidden) is asked["gate"]
+    NOPE_PROLOGUE(*call)
+    assert ops.fused.operands["key_gate"] is asked["index"]
+    NOPE_PROLOGUE(*call)
+    assert ops.plain.operands["key_gate"] == "key_gate"
+    PREPARE_LATENT(layer, hidden, "batch")
+    ops.plain.operands = None
+    NOPE_PROLOGUE(prologue, indexer, hidden.clone(), *call[3:])
+    assert len(three) == 2 and ops.plain.operands["key_gate"] == "key_gate"
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate_index", lambda **_: FallbackReason.NO_WORKLOAD)
+    assert PREPARE_LATENT(layer, hidden, "batch") is two[0]["latent"]
+    assert torch.equal(two[0]["weight"], own)
+    ops.plain.operands = None
+    NOPE_PROLOGUE(*call)
+    assert ops.plain.operands["key_gate"] == "key_gate"
+    longer = torch.zeros(40, 16, dtype=torch.bfloat16)
+    vars(layer).update(_gate_hidden_states=longer)
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate_index", lambda **_: pytest.fail("the op was asked"))
+    assert PREPARE_LATENT(layer, longer, "batch") is two[1]["latent"]
+
+
 @pytest.mark.parametrize(
     ("loaded", "pad"), [({}, 0), ({"intermediate_pad": None}, 0), ({"intermediate_pad": 128}, 128)]
 )

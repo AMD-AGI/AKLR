@@ -31,6 +31,7 @@ from aklr.core.contract.baseline import OpBaseline
 __all__ = [
     "KimiK3LatentMoeBaseline",
     "KimiK3MlaLatentGateBaseline",
+    "KimiK3MlaLatentGateIndexBaseline",
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
     "KimiK3MlaVerifyQBaseline",
@@ -180,6 +181,21 @@ class KimiK3MlaLatentGateBaseline(OpBaseline):
         return {
             "latent": method.apply(types.SimpleNamespace(weight=weight[:latent_dim]), hidden_states),
             "gate": method.apply(types.SimpleNamespace(weight=weight[latent_dim:]), hidden_states),
+        }
+
+
+class KimiK3MlaLatentGateIndexBaseline(OpBaseline):
+    def baseline(self, *, hidden_states, weight, latent, gate, index):
+        """UnquantizedLinearMethod.apply on the weight's three row ranges: the two modules' forwards, and
+        the indexer's NoPE prologue's call on its merged [wk | weights_proj] weight."""
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+        method, n1 = UnquantizedLinearMethod(), latent.shape[1]
+        n2 = n1 + gate.shape[1]
+        return {
+            "latent": method.apply(types.SimpleNamespace(weight=weight[:n1]), hidden_states),
+            "gate": method.apply(types.SimpleNamespace(weight=weight[n1:n2]), hidden_states),
+            "index": method.apply(types.SimpleNamespace(weight=weight[n2:]), hidden_states),
         }
 
 

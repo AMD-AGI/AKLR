@@ -424,15 +424,18 @@ def _nope_prologue_forward(self, indexer, x, q_lora, forward_batch, layer_id, ac
     """RocmNoPEPrologue.forward (Kimi-K3.1's NoPE indexer in decode and target verify) with what follows its
     GEMMs as the op: sglang's merged [wk | weights_proj] GEMM and wq_b, then k_norm, the index-K store at this
     rank's slots and the query heads' quantization and head gate in one call, with the layer's MLA KV write where
-    its prepare resolved one (dsa_indexer_nope_tail_kv_store; the pool's route then skips that write). sglang
-    keeps the monokernel's hand-over, an unmerged wk, the fused k_norm store, the FP4 index-K format and any other
-    store."""
+    its prepare resolved one (dsa_indexer_nope_tail_kv_store; the pool's route then skips that write). The merged
+    GEMM is not run where the layer's latent call made that projection of this input in its own launch
+    (kimi_k3_mla_latent_gate_index). sglang keeps the monokernel's hand-over, an unmerged wk, the fused k_norm
+    store, the FP4 index-K format and any other store."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer_module
     from sglang.srt.layers.layernorm import LayerNorm
 
     hidden = _hidden_bf16(x)
     k_norm = indexer.k_norm
+    # the layer's latent call's projection of this input (kimi_k3_mla_latent_gate_index), where it made one
+    kept, indexer._aklr_key_gate = getattr(indexer, "_aklr_key_gate", None), None
     # the layer's MLA KV write its prepare resolved (dsa_backend's kv_store_operands), where it offers one
     kv_write, indexer._aklr_kv_write = getattr(indexer, "_aklr_kv_write", None), None
     if (
@@ -497,8 +500,11 @@ def _nope_prologue_forward(self, indexer, x, q_lora, forward_batch, layer_id, ac
         return reason
     from types import SimpleNamespace
 
-    # sglang's merged GEMM: wk's unquantized route on the [wk | weights_proj] weight
-    key_gate = indexer.wk.quant_method.apply(SimpleNamespace(weight=self.k_gate_weight), hidden)
+    if kept is not None and kept[0] is hidden and kept[1].shape == (n_tokens, HEAD_DIM + n_heads):
+        key_gate = kept[1]
+    else:
+        # sglang's merged GEMM: wk's unquantized route on the [wk | weights_proj] weight
+        key_gate = indexer.wk.quant_method.apply(SimpleNamespace(weight=self.k_gate_weight), hidden)
     query = indexer.wq_b(q_lora)[0].view(-1, n_heads, HEAD_DIM)
     _invalidate(pool, layer_id)
     result = FallbackReason.OUT_OF_CONTRACT

@@ -12,6 +12,7 @@ from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight, mxfp8
 
 __all__ = [
     "KimiK3LatentMoeReference",
+    "KimiK3MlaLatentGateIndexReference",
     "KimiK3MlaLatentGateReference",
     "KimiK3MlaPrefillGateReference",
     "KimiK3MlaVcOutputGateReference",
@@ -80,6 +81,15 @@ class KimiK3MlaLatentGateReference(OpReference):
         both = (hidden_states.float() @ weight.float().T).to(hidden_states.dtype)
         latent_dim = latent.shape[1]
         return {"latent": both[:, :latent_dim], "gate": both[:, latent_dim:]}
+
+
+class KimiK3MlaLatentGateIndexReference(OpReference):
+    def reference(self, *, hidden_states, weight, latent, gate, **_):
+        """Rounding point: each product rounds once to bf16."""
+        every = (hidden_states.float() @ weight.float().T).to(hidden_states.dtype)
+        n1 = latent.shape[1]
+        n2 = n1 + gate.shape[1]
+        return {"latent": every[:, :n1], "gate": every[:, n1:n2], "index": every[:, n2:]}
 
 
 class KimiK3MlaPrefillGateReference(OpReference):
