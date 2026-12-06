@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.moe_topk import (
@@ -11,10 +13,14 @@ from aklr.plugins.sglang.layers.moe_topk import (
 )
 from aklr.plugins.sglang.layers.moe_topk.contract import (
     DEEPSEEK_V4_ROUTER,
+    KIMI_K3_ROUTER,
 )
 from aklr.plugins.sglang.models import moe_blocks
 
-__all__ = ["deepseek_v4_router"]
+__all__ = ["deepseek_v4_router", "kimi_k3_router", "stage_kimi_k3_routing", "staged_routing_taken"]
+
+# Kimi-K3's experts per token, the router op's topk
+_TOPK = 16
 
 
 @api(DEEPSEEK_V4_ROUTER)
@@ -101,4 +107,110 @@ def _falls_back(sglang_topk, config, num_token_non_padded) -> bool:
         or sglang_topk.has_per_rank_fused_shared_slots(n_shared)
         or sglang_topk.is_expert_remapping_enabled()
         or (num_token_non_padded is not None and sglang_topk._skip_hip_pad_mask)
+    )
+
+
+@api(KIMI_K3_ROUTER)
+def kimi_k3_router(
+    router_logits,
+    correction_bias,
+    topk_weights,
+    topk_ids,
+    renormalize,
+    storage="row_major",
+    routed_scaling_factor=1.0,
+): ...
+
+
+@sglang_route("sglang.kernels.ops.moe.moe_route_radix4.route_radix4", versions=("0.5.24.dev809",))
+def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
+    """route_radix4 (Kimi-K3's router on ROCm below 1024 tokens, which biased_grouped_topk_gpu calls once
+    covered() holds) as the op, returned as sglang returns it: (weights, ids)."""
+    import torch
+
+    # taken before any check: a call this route declines empties the stage too
+    staged = _take_staged(scores, bias, renormalize, routed_scaling_factor)
+    if not (
+        scores.dim() == 2
+        and scores.dtype == torch.float32
+        and bias.dtype == torch.float32
+        and scores.stride(1) == 1
+        and int(topk) == _TOPK
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = scores.shape[0]
+    if staged is not None:
+        _STAGED.taken = True
+        return staged
+    arguments = {
+        # the router columns of the front output: rows any distance apart, a heads dimension of one
+        "router_logits": scores.unsqueeze(1),
+        "correction_bias": bias,
+        "renormalize": bool(renormalize),
+        "routed_scaling_factor": float(routed_scaling_factor),
+        "storage": "row_major" if scores.is_contiguous() else "strided_rows",
+    }
+    shape = (rows, int(topk))
+    out = kimi_k3_router(
+        topk_weights=torch.empty(shape, dtype=torch.float32, device=scores.device),
+        topk_ids=torch.empty(shape, dtype=torch.int32, device=scores.device),
+        **arguments,
+    )
+    return out
+
+
+# the one routing kimi_k3_moe_front_split computed for the route_radix4 call that follows it on its thread:
+# (what identifies it, the router columns, (weights, ids)). The columns are held so that no other tensor takes
+# their address while the routing is staged. And whether route_radix4 returned the routing staged last.
+_STAGED = threading.local()
+
+
+def stage_kimi_k3_routing(
+    router_logits, correction_bias, topk_weights, topk_ids, renormalize, routed_scaling_factor
+) -> None:
+    """Hand the routing of router_logits by correction_bias, its weights renormalized and scaled as given, to
+    the next route_radix4 call of this thread: the layer's kimi_k3_moe_front_split computed it in the launch
+    of its SiTU, or its kimi_k3_moe_fused_front in the launch of the whole front, for logits no launch wrote."""
+    _STAGED.taken = False
+    _STAGED.routing = (
+        _routing_identity(router_logits, correction_bias, renormalize, routed_scaling_factor),
+        router_logits,
+        (topk_weights, topk_ids),
+    )
+
+
+def _take_staged(scores, bias, renormalize, routed_scaling_factor):
+    """The staged routing when it is these scores' by this bias with this normalization and scale, on the
+    stream it was computed on, else None; either way the stage is emptied, so that a routing is never
+    returned to a later call."""
+    staged, _STAGED.routing = getattr(_STAGED, "routing", None), None
+    if staged is None or routed_scaling_factor is None:
+        return None
+    identity, _, routing = staged
+    if identity == _routing_identity(scores, bias, renormalize, routed_scaling_factor):
+        return routing
+    return None
+
+
+def staged_routing_taken() -> bool:
+    """Whether route_radix4 returned the routing this thread staged last to the call it was staged for, asked
+    once: what a caller that staged a routing for logits no launch wrote (kimi_k3_moe_fused_front's) asks before
+    it goes on."""
+    taken, _STAGED.taken = getattr(_STAGED, "taken", False), False
+    return taken
+
+
+def _routing_identity(scores, bias, renormalize, routed_scaling_factor):
+    """The scores and the bias by address, the weights' normalization and scale, and the stream the call is
+    on: a call on another stream could read the weights and ids before they are written."""
+    import torch
+
+    stream = torch.cuda.current_stream(scores.device).cuda_stream if scores.is_cuda else None
+    return (
+        scores.data_ptr(),
+        bias.data_ptr(),
+        tuple(scores.shape),
+        bool(renormalize),
+        float(routed_scaling_factor),
+        stream,
     )
