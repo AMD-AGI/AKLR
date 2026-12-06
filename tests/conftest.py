@@ -11,7 +11,7 @@ import pytest
 import torch
 from torch.utils import cpp_extension
 
-from aklr.core.platform.env import ENV_KERNEL_CACHE_DIR
+from aklr.core.platform import env
 from aklr.core.runtime.builder import (
     BuilderRegistry,
     FlyDSLBuilder,
@@ -31,13 +31,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture(autouse=True)
-def aklr_env(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
-    """Every ``AKLR_*`` variable unset, ``AKLR_KERNEL_CACHE_DIR`` a fresh temporary directory, and the
-    process's trace read again from ``AKLR_TRACE``."""
+def aklr_env(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Every ``AKLR_*`` variable unset, ``AKLR_KERNEL_CACHE_DIR`` a fresh temporary directory, the
+    process's trace read again from ``AKLR_TRACE``, and ``env``'s cached values dropped before and
+    after the test."""
     for name in [n for n in os.environ if n.startswith("AKLR_")]:
         monkeypatch.delenv(name)
-    monkeypatch.setenv(ENV_KERNEL_CACHE_DIR, str(tmp_path_factory.mktemp("kernel_cache")))
+    monkeypatch.setenv("AKLR_KERNEL_CACHE_DIR", str(tmp_path_factory.mktemp("kernel_cache")))
     trace.cache_clear()
+    env.reset_cache()
+    yield
+    env.reset_cache()
 
 
 @pytest.fixture(params=OpCase.all(), ids=lambda case: case.contract_id)
@@ -100,7 +104,8 @@ def default_dispatchers(
 ) -> Iterator[DispatcherRegistry]:
     """``DispatcherRegistry.default()`` with every dispatcher closed (``NO_SCHEMA``), no
     recorder, building into ``committed_kernel_cache``."""
-    monkeypatch.setenv(ENV_KERNEL_CACHE_DIR, str(committed_kernel_cache))
+    monkeypatch.setenv("AKLR_KERNEL_CACHE_DIR", str(committed_kernel_cache))
+    env.reset_cache("AKLR_KERNEL_CACHE_DIR")
     registry = DispatcherRegistry.default()
     for dispatcher in registry.dispatchers().values():
         dispatcher.close(FallbackReason.NO_SCHEMA)
