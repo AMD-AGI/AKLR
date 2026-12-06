@@ -13,6 +13,7 @@ import ast
 import faulthandler
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import signal
@@ -31,7 +32,8 @@ LANGUAGE = "@LANGUAGE@"
 VALIDATE_DIR = Path("@VALIDATE_DIR@")
 WORKSPACE = Path(__file__).resolve().parent
 KERNEL = WORKSPACE / "kernel.py"
-# The package the candidate's sources are imported into, as AKLR imports a kernel's: a package made in memory.
+# The package the candidate's sources are imported into, a package made in memory, after the prefix AKLR's builder
+# gives a kernel of the language.
 CANDIDATE_PACKAGE = "forge_candidate"
 
 # Findings that mean a workload's output cannot be trusted; not_faster and regressed only grade speed.
@@ -275,9 +277,9 @@ def _write_baseline(path: Path) -> int:
         "label": "AKLR baseline",
     }
     _aklr()
-    from aklr.core.platform.env import RuntimeEnv
+    from aklr.core.platform import env
 
-    serving = RuntimeEnv().min_speedup
+    serving = env.AKLR_MIN_SPEEDUP
     # At or below zero AKLR serves every workload it did not fail: there is no bar to mark.
     if serving > 0:
         payload["serving_speedup"] = serving
@@ -362,14 +364,24 @@ def _calls(device: str) -> dict[str, dict]:
 
 
 def _load_candidate():
-    """``kernel.py`` imported as a module of a package over the workspace, as AKLR imports it, so that its relative
-    imports find the files beside it."""
-    for name in [n for n in sys.modules if f"{n}.".startswith(f"{CANDIDATE_PACKAGE}.")]:
+    """``kernel.py`` imported as AKLR's builder imports a kernel of the language: a module of a package over the
+    workspace, so that its relative imports find the files beside it, named with the builder's prefix and, for
+    FlyDSL, behind AKLR's launch cache. The candidate is then launched as validate and serving launch it: on
+    FlyDSL's own path a kernel of a few microseconds reads up to 6% off validate's time, either way."""
+    _aklr()
+    from aklr.core.runtime.builder.builder import KERNEL_PACKAGE_PREFIX
+
+    if LANGUAGE == "flydsl" and importlib.util.find_spec("flydsl") is not None:
+        from aklr.core.jit import flydsl_cache
+
+        flydsl_cache.install()
+    package_name = f"{KERNEL_PACKAGE_PREFIX}{LANGUAGE}_{CANDIDATE_PACKAGE}"
+    for name in [n for n in sys.modules if f"{n}.".startswith(f"{package_name}.")]:
         del sys.modules[name]
-    package = types.ModuleType(CANDIDATE_PACKAGE)
+    package = types.ModuleType(package_name)
     package.__path__ = [str(WORKSPACE)]
-    sys.modules[CANDIDATE_PACKAGE] = package
-    return importlib.import_module(f"{CANDIDATE_PACKAGE}.{KERNEL.stem}")
+    sys.modules[package_name] = package
+    return importlib.import_module(f"{package_name}.{KERNEL.stem}")
 
 
 def _run_profile() -> int:
@@ -427,6 +439,13 @@ def _output_names() -> list[str]:
     return list(registry.get(schema.contract_id).outputs)
 
 
+def _mutable_input_names() -> list[str]:
+    """The inputs the kernel writes in place (a convolution's state, a KV cache): the contract's mutable inputs."""
+    registry, *_ = _aklr()
+    schema = registry.parse_schema(_candidate_text()[0].encode(), str(SCHEMA_JSON))
+    return list(registry.get(schema.contract_id).mutable_inputs)
+
+
 def _cu_limited_stream(cus: int):
     """A stream whose kernels run on the first ``cus`` CUs only, made by the HIP runtime torch loaded: a second copy
     of the runtime makes streams torch cannot use."""
@@ -448,8 +467,11 @@ def _cu_limited_stream(cus: int):
 
 def _stress_conditions() -> dict:
     """Ways to call the candidate under contention, each returning the calls whose outputs it wrote: on a stream
-    limited to a few CUs, and beside a second call of its own on another stream, into outputs of its own."""
+    limited to a few CUs, and beside a second call of its own on another stream, into outputs and mutable inputs of
+    its own (the second call starts from a copy of the state the first one starts from)."""
     import torch
+
+    mutable = _mutable_input_names()
 
     def on(stream):
         def launch(candidate, call, outputs):
@@ -467,6 +489,7 @@ def _stress_conditions() -> dict:
 
     def beside_another(candidate, call, outputs):
         twin = {**call, **{name: torch.zeros_like(call[name]) for name in outputs}}
+        twin.update({name: call[name].clone() for name in mutable if name in call})
         for name in outputs:
             call[name].zero_()
         side.wait_stream(torch.cuda.current_stream())
@@ -514,21 +537,29 @@ def _run_stress(device: str = "cuda") -> int:
     """Every workload under each stress condition, against the candidate's own result alone, as the schema's
     determinism asks. AKLR's validate runs a kernel with the GPU to itself, so it passes a kernel that is right only
     while every workgroup of a launch is resident at once, and one whose concurrent calls share scratch memory. A call
-    that does not finish is reported as hung and ends the check: the device is still running it."""
+    that does not finish is reported as hung and ends the check: the device is still running it. A mutable input is
+    put back to what the call alone started from before every stressed call, and the state each call leaves in it is
+    compared as an output is."""
     candidate = _load_candidate()
     outputs = _output_names()
+    mutable = _mutable_input_names()
     determinism = _determinism()
     conditions = _stress_conditions()
     failed = []
     for case_id, call in _calls(device).items():
+        start = {name: call[name].clone() for name in mutable if name in call}
         candidate.run(**call)
         alone = {name: call[name].clone() for name in outputs if name in call}
+        left = {name: call[name].clone() for name in start}  # the state the call alone leaves
+        expected = {**alone, **left}
         # bounded integer outputs alone (the top-k slot selections): a full row's order is the kernel's choice
         is_row_order_free = determinism == "bounded" and not any(
             t.is_floating_point() for t in alone.values()
         )
         for label, launch in conditions.items():
             for _ in range(STRESS_TRIES):
+                for name, value in start.items():
+                    call[name].copy_(value)
                 try:
                     results = launch(candidate, call, alone)
                 except StressHang:
@@ -536,9 +567,9 @@ def _run_stress(device: str = "cuda") -> int:
                     print("stress: FAIL")
                     return 1
                 agree = (
-                    _agrees(r[name], alone[name], determinism, is_row_order_free)
+                    _agrees(r[name], expected[name], determinism, is_row_order_free and name in alone)
                     for r in results
-                    for name in alone
+                    for name in expected
                 )
                 if not all(agree):
                     failed.append(f"{case_id} {label}")

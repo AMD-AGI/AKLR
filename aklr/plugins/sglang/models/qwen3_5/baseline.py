@@ -32,6 +32,7 @@ __all__ = [
     "GdnDecodeGroupFp8QuantBaseline",
     "GdnPrefillBaseline",
     "GdnPrefillGroupFp8QuantBaseline",
+    "GdnReplayVerifyTokenFp8QuantBaseline",
 ]
 
 # sglang's aiter backend sizes its decode partitions for the served context
@@ -365,6 +366,351 @@ class GdnDecodeBaseline(OpBaseline):
                 eps,
             )
         }
+
+
+def _verify_core(
+    projected_qkvz,
+    projected_ba,
+    conv_state,
+    delta_state,
+    cache_indices,
+    inter_indices,
+    inter_ssm,
+    inter_conv,
+    conv_weight,
+    a_log,
+    dt_bias,
+    scale,
+    draft_tokens,
+):
+    """SGLang 0.5.23's ROCm chain verify up to its gated norm: unpack, the indexed conv update
+    writing the deduplicated window through its overlapping view, and the recurrence writing
+    each draft token's state (gdn_backend.forward_extend, TritonGDNKernel.target_verify), without
+    the index comparison select_verify_intermediate_state_indices launches for nothing. Returns
+    the core and Z."""
+    from sglang.kernels.ops.attention.linear.fused_sigmoid_gating_recurrent import (
+        fused_sigmoid_gating_delta_rule_update,
+    )
+    from sglang.kernels.ops.attention.triton_gdn_fused_proj import (
+        fused_qkvzba_split_reshape_cat_contiguous,
+    )
+    from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_update
+
+    _slots, heads, value_dim, key_dim = delta_state.shape
+    key_heads = (conv_state.shape[1] - heads * value_dim) // (2 * key_dim)
+    rows, sequences = projected_qkvz.shape[0], cache_indices.shape[0]
+    mixed, z, b, a = fused_qkvzba_split_reshape_cat_contiguous(
+        projected_qkvz, projected_ba, key_heads, heads, key_dim, value_dim
+    )
+    window_rows, channels, width = inter_conv.shape
+    window = inter_conv.as_strided(
+        (window_rows, draft_tokens, channels, width - draft_tokens + 1), (channels * width, 1, width, 1)
+    )
+    mixed = causal_conv1d_update(
+        mixed.view(sequences, draft_tokens, -1).transpose(1, 2),
+        conv_state,
+        conv_weight,
+        None,
+        "silu",
+        conv_state_indices=cache_indices,
+        intermediate_conv_window=window,
+        intermediate_state_indices=inter_indices,
+    )
+    mixed = mixed.transpose(1, 2).reshape(rows, -1)
+    q, k, v = mixed.split([key_heads * key_dim, key_heads * key_dim, heads * value_dim], dim=-1)
+    # sglang's backend sizes padding requests (-1) at zero tokens; this one runs them on a zero state
+    core = fused_sigmoid_gating_delta_rule_update(
+        A_log=a_log,
+        a=a,
+        dt_bias=dt_bias,
+        softplus_beta=1.0,
+        softplus_threshold=20.0,
+        q=q.view(1, rows, key_heads, key_dim),
+        k=k.view(1, rows, key_heads, key_dim),
+        v=v.view(1, rows, heads, value_dim),
+        b=b,
+        initial_state_source=delta_state,
+        initial_state_indices=cache_indices,
+        scale=scale,
+        use_qk_l2norm_in_kernel=True,
+        cu_seqlens=_verify_starts(sequences, draft_tokens, projected_qkvz.device),
+        disable_state_update=True,
+        intermediate_states_buffer=inter_ssm,
+        intermediate_state_indices=inter_indices,
+        cache_steps=draft_tokens,
+    )
+    return core.reshape(-1, value_dim), z.reshape(-1, value_dim)
+
+
+@functools.cache
+def _verify_starts(sequences, draft_tokens, device):
+    """The backend's query_start_loc: draft_tokens rows a request."""
+    import torch
+
+    return torch.arange(0, (sequences + 1) * draft_tokens, draft_tokens, dtype=torch.int32, device=device)
+
+
+def _verify_normalized(norm_weight, eps, core, z, rows, **quant):
+    from sglang.kernels.ops.attention.fla.layernorm_gated import _layer_norm_fwd
+
+    normed, _, _ = _layer_norm_fwd(
+        core, norm_weight, None, eps, z=z, is_rms_norm=True, activation="swish", **quant
+    )
+    return normed if quant else normed.reshape(rows, -1, core.shape[-1])
+
+
+class GdnVerifyGroupFp8QuantBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        inter_indices,
+        inter_ssm,
+        inter_conv,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale=128**-0.5,
+        eps=1e-6,
+        draft_tokens=4,
+        projection_storage="row_major",
+        values=None,
+        scales=None,
+    ):
+        """The verify above, gated RMSNorm (RMSNormGated), then the per-1x128 AITER quantization
+        that SGLang's block FP8 output projection applies to its BF16 input."""
+        import aiter
+
+        core, z = _verify_core(
+            projected_qkvz,
+            projected_ba,
+            conv_state,
+            delta_state,
+            cache_indices,
+            inter_indices,
+            inter_ssm,
+            inter_conv,
+            conv_weight,
+            a_log,
+            dt_bias,
+            scale,
+            draft_tokens,
+        )
+        rows = projected_qkvz.shape[0]
+        normed = _verify_normalized(norm_weight, eps, core, z, rows)
+        quantize = aiter.get_hip_quant(aiter.QuantType.per_1x128)
+        quantized = quantize(normed.reshape(rows, -1), quant_dtype=aiter.dtypes.fp8)
+        return dict(zip(("values", "scales"), quantized, strict=True))
+
+
+class GdnVerifyTokenFp8QuantBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        inter_indices,
+        inter_ssm,
+        inter_conv,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale=128**-0.5,
+        eps=1e-6,
+        draft_tokens=4,
+        projection_storage="row_major",
+        values=None,
+        scales=None,
+    ):
+        """The verify above, then the gated RMSNorm that quantizes each row to FP8 for a Quark
+        per-token FP8 out_proj (Qwen3_5GatedDeltaNet.forward's quant_heads path)."""
+        core, z = _verify_core(
+            projected_qkvz,
+            projected_ba,
+            conv_state,
+            delta_state,
+            cache_indices,
+            inter_indices,
+            inter_ssm,
+            inter_conv,
+            conv_weight,
+            a_log,
+            dt_bias,
+            scale,
+            draft_tokens,
+        )
+        heads = delta_state.shape[1]
+        quantized = _verify_normalized(norm_weight, eps, core, z, projected_qkvz.shape[0], quant_heads=heads)
+        return dict(zip(("values", "scales"), quantized, strict=True))
+
+
+class GdnVerifyBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        inter_indices,
+        inter_ssm,
+        inter_conv,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale=128**-0.5,
+        eps=1e-6,
+        draft_tokens=4,
+        projection_storage="row_major",
+        normalized=None,
+    ):
+        """The verify above up to the BF16 input of its output projection."""
+        core, z = _verify_core(
+            projected_qkvz,
+            projected_ba,
+            conv_state,
+            delta_state,
+            cache_indices,
+            inter_indices,
+            inter_ssm,
+            inter_conv,
+            conv_weight,
+            a_log,
+            dt_bias,
+            scale,
+            draft_tokens,
+        )
+        return {"normalized": _verify_normalized(norm_weight, eps, core, z, projected_qkvz.shape[0])}
+
+
+class GdnReplayVerifyTokenFp8QuantBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        replay_indices,
+        inter_indices,
+        inter_conv,
+        ring_d,
+        ring_d_lo,
+        ring_k,
+        ring_k_lo,
+        ring_g,
+        write_pos,
+        cache_base,
+        conv_weight,
+        a_log,
+        dt_bias,
+        norm_weight,
+        scale=128**-0.5,
+        eps=1e-6,
+        draft_tokens=4,
+        projection_storage="row_major",
+        values=None,
+        scales=None,
+    ):
+        """SGLang 0.5.23's verify of a Qwen3.8 (qwen4_exp) GDN layer under
+        --enable-linear-replayssm-spec with a BF16 checkpoint, from the projections to out_proj's
+        FP8 input: Qwen3_5GatedDeltaNet.fix_query_key_value_ordering (a head ratio aiter's fused
+        split does not take: B and A made contiguous, Q/K/V concatenated), the indexed conv
+        update writing the deduplicated window, the ReplaySSM circular verify kernel
+        (gdn_backend._replayssm_target_verify, its verify launch), Z's reshape copy, the
+        sigmoid-gated RMSNorm (RMSNormGated) and the per-token FP8 quantization Quark's FP8
+        out_proj applies to its BF16 input; without the index comparison
+        select_verify_intermediate_state_indices launches for nothing. No row is a flush row:
+        sglang's commit folds those before the next verify."""
+        from sglang.kernels.ops.attention.fla.layernorm_gated import _layer_norm_fwd
+        from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode import gdn_replayssm_spec_decode
+        from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_update
+        from sglang.srt.layers.quantization.fp8_utils import per_token_group_quant_fp8
+
+        _slots, heads, value_dim, key_dim = delta_state.shape
+        channels = conv_state.shape[1]
+        key_heads = (channels - heads * value_dim) // (2 * key_dim)
+        rows, sequences = projected_qkvz.shape[0], cache_indices.shape[0]
+        key_width, value_width = key_heads * key_dim, heads * value_dim
+        query, key, value, z = projected_qkvz.split([key_width, key_width, value_width, value_width], dim=-1)
+        b, a = projected_ba.split([heads, heads], dim=-1)
+        b, a = b.contiguous(), a.contiguous()
+        mixed = torch.cat((query, key, value), dim=-1)
+        window_rows, _, width = inter_conv.shape
+        window = inter_conv.as_strided(
+            (window_rows, draft_tokens, channels, width - draft_tokens + 1), (channels * width, 1, width, 1)
+        )
+        mixed = causal_conv1d_update(
+            mixed.view(sequences, draft_tokens, -1).transpose(1, 2),
+            conv_state,
+            conv_weight,
+            None,
+            "silu",
+            conv_state_indices=cache_indices,
+            intermediate_conv_window=window,
+            intermediate_state_indices=inter_indices,
+        )
+        mixed = mixed.transpose(1, 2).reshape(rows, -1)
+        q, k, v = torch.split(mixed, [key_width, key_width, value_width], dim=-1)
+        core = q.new_empty(rows, heads, value_dim)
+        gdn_replayssm_spec_decode(
+            q=q.reshape(rows, key_heads, key_dim),
+            k=k.reshape(rows, key_heads, key_dim),
+            v=v.reshape(rows, heads, value_dim),
+            a=a,
+            b=b,
+            A_log=a_log,
+            dt_bias=dt_bias,
+            checkpoint_state=delta_state,
+            d_cache=ring_d,
+            k_cache=ring_k,
+            g_cache=ring_g,
+            rawv_cache=ring_d_lo,
+            rawk_cache=ring_k_lo,
+            beta_cache=None,
+            out=core,
+            query_start_loc=_verify_starts(sequences, draft_tokens, projected_qkvz.device),
+            ssm_state_indices=cache_indices,
+            replay_indices=replay_indices,
+            write_pos=write_pos,
+            cache_base=cache_base,
+            is_flush=_no_flush(write_pos.shape[0], write_pos.device),
+            max_cache_len=ring_g.shape[-1],
+            max_spec_len=draft_tokens,
+            scale=scale,
+            use_qk_l2norm_in_kernel=True,
+            null_block_id=-1,
+            launch_mode="verify",
+        )
+        normed, _, _ = _layer_norm_fwd(
+            core.reshape(-1, value_dim),
+            norm_weight,
+            None,
+            eps,
+            z=z.reshape(-1, value_dim),
+            is_rms_norm=True,
+            activation="sigmoid",
+        )
+        quantized = per_token_group_quant_fp8(normed.reshape(rows, -1), group_size=value_width)
+        return dict(zip(("values", "scales"), quantized, strict=True))
+
+
+@functools.cache
+def _no_flush(rows, device):
+    """The cursors' flush flags as sglang holds them at a verify: none set."""
+    return torch.zeros(rows, dtype=torch.int8, device=device)
 
 
 @functools.cache

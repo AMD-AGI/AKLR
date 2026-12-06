@@ -239,11 +239,11 @@ def _fp4x2(weight):
     return view
 
 
-def _mxfp4_experts(hidden_states, weights, ids, w1, w1_scale, w2, w2_scale):
+def _mxfp4_experts(hidden_states, weights, ids, w1, w1_scale, w2, w2_scale, intermediate_pad=0):
     """FusedMoE with QuarkW4A4MXFp4MoE on aiter's runner (AiterRunnerCore.run): sglang's
     gfx950 small-M kernel where it serves (bf16 activations), else aiter's fused_moe at
     per_1x32 (MXFP4 activations) with the gate and up rows apart, at sglang's sorting
-    dispatch policy; the scales are uint8, as sglang holds them."""
+    dispatch policy and its intermediate_pad; the scales are uint8, as sglang holds them."""
     from aiter import ActivationType, QuantType
     from aiter.fused_moe import fused_moe
     from aiter.ops.flydsl.moe_common import GateMode
@@ -285,6 +285,7 @@ def _mxfp4_experts(hidden_states, weights, ids, w1, w1_scale, w2, w2_scale):
         w2_scale=w2_scale,
         gate_mode=GateMode.SEPARATED.value,
         moe_sorting_dispatch_policy=runner._MOE_SORTING_DISPATCH_POLICY,
+        intermediate_pad=intermediate_pad,
     )
 
 
@@ -333,6 +334,7 @@ class Qwen2MoeMxfp4RouterExpertsBaseline(OpBaseline):
         w2,
         w2_scale,
         topk=10,
+        intermediate_pad=0,
         out_dtype=None,
         out=None,
     ):
@@ -344,4 +346,8 @@ class Qwen2MoeMxfp4RouterExpertsBaseline(OpBaseline):
             weights, ids = _topk(hidden_states, router_weight, topk)
             routed = _with_shared(hidden_states, weights, ids, shared_gate_weight, router_weight.shape[0])
         weights, ids = routed
-        return {"out": _mxfp4_experts(hidden_states, weights, ids, w1, w1_scale, w2, w2_scale)}
+        return {
+            "out": _mxfp4_experts(
+                hidden_states, weights, ids, w1, w1_scale, w2, w2_scale, intermediate_pad=intermediate_pad
+            )
+        }

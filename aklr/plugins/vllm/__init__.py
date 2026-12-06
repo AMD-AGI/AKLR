@@ -6,12 +6,13 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import pkgutil
 from collections.abc import Callable
 from typing import Any
 
 from aklr.core.contract.locate import op_packages
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime import _vllm_hook_registry as _hooks
 from aklr.core.runtime.dispatch._vllm import _register_runtime_hook
 from aklr.plugins.vllm import hook
@@ -28,6 +29,10 @@ AFTER_STEP: list[Callable[[], Callable[[], None] | None]] = []
 # the checks of the step last executed, until its output is sampled
 _STEP_CHECKS: list[Callable[[], None]] = []
 _SAMPLE_TOKENS = "vllm.v1.worker.gpu_worker.Worker.sample_tokens"
+# vLLM's models whose steps past the captured CUDA graphs (prefill) are bound by the host: once the graphs of such a
+# model are captured, AKLR leaves aiter's providers (``_leave_aiter``)
+_HOST_BOUND_EAGER_STEPS = ("vllm.models.kimi_k3.",)
+_LOGGER = logging.getLogger(__name__)
 
 
 def register() -> None:
@@ -41,12 +46,15 @@ def register() -> None:
 
 def _register() -> None:
     # Validate switches before changing any framework bindings.
-    env = RuntimeEnv()
-    if env.is_aiter_plugin_enabled and not env.is_all_disabled:
+    aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    if aiter_plugin == "capture":
+        # the sglang plugin's: it enables AKLR around sglang's decode CUDA graph captures
+        raise ValueError("AKLR_AITER_PLUGIN=capture: the vllm plugin has no capture-only mode; use 1 or 0")
+    if aiter_plugin == "1" and not all_disabled:
         from aklr.plugins.aiter.provider import enable
 
         enable("AKLR vllm plugin, AKLR_AITER_PLUGIN=1")
-    enabled = not env.is_all_disabled and env.is_vllm_plugin_enabled
+    enabled = env.AKLR_VLLM_PLUGIN and not all_disabled
     _register_runtime_hook()
     registry = _hooks.HookRegistry.default()
     if enabled:
@@ -68,6 +76,18 @@ def _register() -> None:
                     source=__name__,
                 )
             )
+    if aiter_plugin == "1" and not all_disabled:
+        registry.register(
+            _hooks.HookSpec(
+                hook_id="vllm.plugin.captured",
+                target="vllm.v1.worker.gpu_worker.Worker.compile_or_warm_up_model",
+                hook=_leave_aiter,
+                hook_type=_hooks.HookType.AFTER,
+                phase="bootstrap",
+                order=0,
+                source=__name__,
+            )
+        )
     registry.apply("bootstrap")
 
 
@@ -83,6 +103,44 @@ def _install_routes(result, *args, **kwargs):
     # The runtime AFTER hook is inside this one, so initialization has completed.
     _install_once()
     return _hooks.KEEP_RESULT
+
+
+def _leave_aiter(result, *args, **kwargs):
+    """Once a worker's CUDA graphs are captured (vLLM's warm-up has returned): for a model whose eager steps are
+    bound by the host, AKLR leaves aiter's providers. The graphs keep the AKLR kernels they captured and vLLM's
+    routes stay; the steps vLLM runs eagerly then make aiter's calls without its ask of a provider and its record of
+    a decision at each. Kimi-K3 (vLLM 0.34.0, TP8): an eager step is some 1,300 aiter calls and takes 190 to 260 ms
+    of the host whatever its tokens; with AKLR among the providers it took 30 to 40 ms more, its kernels served or
+    not. A worker that captured no graph serves every step eagerly, and AKLR stays. So it does where vLLM runs the
+    model's large prefill batches sequence-parallel (Kimi-K3.1's image, ``VLLM_K3_SP_PREFILL``): those eager steps
+    are bound by the GPU, 435 against 492 ms with AKLR's kernels under aiter's calls."""
+    runner = getattr(args[0], "model_runner", None) if args else None
+    manager = getattr(runner, "cudagraph_manager", None)
+    model = type(getattr(runner, "model", None)).__module__
+    if (
+        manager is not None
+        and manager.captured_token_counts()
+        and model.startswith(_HOST_BOUND_EAGER_STEPS)
+        and not _sequence_parallel_prefill()
+    ):
+        from aklr.plugins.aiter.provider import disable
+
+        if disable("AKLR vllm plugin: the CUDA graphs are captured"):
+            # a warning, so that the line shows at any vLLM log level
+            _LOGGER.warning(
+                "aklr leaves aiter's providers: the CUDA graphs are captured, eager steps run aiter's own"
+            )
+    return _hooks.KEEP_RESULT
+
+
+def _sequence_parallel_prefill() -> bool:
+    """Whether this vLLM runs Kimi-K3's prefill batches of 4096 tokens and more sequence-parallel."""
+    try:
+        from vllm import envs
+
+        return bool(envs.VLLM_K3_SP_PREFILL)
+    except (ImportError, AttributeError):  # a vLLM without it: Kimi-K3's 0.34.0
+        return False
 
 
 def _execute(next_fn, *args, **kwargs):

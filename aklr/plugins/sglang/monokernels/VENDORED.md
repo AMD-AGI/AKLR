@@ -22,6 +22,16 @@ build, or whose first eager call disagrees with SGLang's, keeps SGLang's code an
 (`DSV4.1 glue <piece>: ...`); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's, and each piece has a
 switch of its own (the module's `ENV`).
 
+On top of that commit, `deepseek_v41/` carries sgl-amd-mono#221's items 3, 5, 6, 9 and 10 (its commits
+`3522b23`, `41b8726`, `fda56b7`, `96f9bd7`, `7c18544`; the PR was open at the time): the verify indexer's rows
+split across TP ranks (`gfx950/index_exchange`, `SGLANG_AMD_MONO_DSV41_INDEX_SPLIT`), every Engram layer's rows
+in one gather and a fused draft tail (`engram_rows.py`, `fused.py`; `_ENGRAM_ONE`, `_DRAFT_TAIL`), an index
+source's ratio-2 compressor in K1 (`gfx950/attention/compressor.py`; `_FUSED_COMPRESSOR`, `_IW_SPLIT`), Engram's
+wkv projection split over TP ranks (`spec._engram_kv`, `_ENGRAM_SPLIT`) and the draft's base logits from an
+MXFP8 lm_head copy (`draft_sampler._mxfp8_head`, `_DRAFT_HEAD_MXFP8`). Its items 1, 2 and 4 (the verify head in
+the static graph, on vocab shards) need SGLang hooks 0.5.23 does not have (sgl-project/sglang#53528) and are
+not carried. Six of its switches are on by default here (off upstream; table below).
+
 The files are kept as upstream formats them (ruff skips both directories, `pyproject.toml`), so
 `diff -r <sgl-amd-mono>/sgl_amd_mono/{common,deepseek_v41} .` shows AKLR's changes, each marked `aklr:`:
 
@@ -35,3 +45,11 @@ The files are kept as upstream formats them (ruff skips both directories, `pypro
 | `deepseek_v41/glue/accept.py` `_sample_len` | SGLang 0.5.23's `sample_simulated_acc_len` takes no generator (upstream follows a later SGLang, and fails on the call at the first simulated step): its two methods are drawn here on the seeded stream every rank shares |
 | `deepseek_v41/draft_sampler.py` `disagrees` | the loop keeps its first disagreement instead of returning on it: `draft_markov_block` enters the shard group's collectives, so every rank runs the same batch sizes and `_factory`'s `agree()` settles the verdict for the group |
 | `deepseek_v41/draft_sampler.py` `_shard_logits`, `disagrees`, `SGLANG_READS` | SGLang 0.5.23 keeps a draft step's logits whole and has no `sharded_accept`, so upstream's Markov kernels, which write the rank's shard, would stay off. The kernels write the shards of AKLR's step-logits routes (`speculative/dspark_step_logits.py` `megakernel_shards`), which gather them before a sampled accept; the start-up comparison with SGLang's block reads this rank's columns of SGLang's whole logits |
+| `deepseek_v41/gfx950/runner.py` `comp_on`, `iw_split_on`; `spec.py` `_engram_kv`, `_engram_rows`; `draft.py` `_draft_tail`; `draft_sampler.py` `_MXFP8_HEAD` | sgl-amd-mono#221's `SGLANG_AMD_MONO_DSV41_{FUSED_COMPRESSOR,IW_SPLIT,ENGRAM_SPLIT,ENGRAM_ONE,DRAFT_TAIL,DRAFT_HEAD_MXFP8}` are on by default (=0 turns each off); `INDEX_SPLIT` stays off: at concurrency 1 a step has too few rows to split |
+| `deepseek_v41/draft.py` `TAIL_KEY`; `gfx950/index_exchange/__init__.py` | the attribute the fused draft tail leaves on the draft model (`_aklr_draft_tail`) and the index exchange's HIP extension (`aklr_dsv41_index_exchange`) are AKLR's names, so that they do not meet sgl-amd-mono's own in one process or cache |
+| `deepseek_v41/draft_sampler.py` `_mxfp8_head`, `SGLANG_READS` | SGLang 0.5.23 has no `--speculative-dspark-lm-head-dtype`: the server argument is read with a default (bf16) and is not pinned |
+| `deepseek_v41/engram_rows.py` `_dequant_rows` | SGLang 0.5.23's `engram_gather` has no `_dequant_rows` (nor MXFP4 tables): the gather keeps its kernel's arithmetic (fp8 e4m3 times the E8M0 scale) in a local helper |
+| `deepseek_v41/spec.py` `_select`, `_select_rows`, `_topk_cols`; `gfx950/indexer/runner.py` `K2iRunner.select` | a FULL index layer of a step whose every context fits the candidate span (`low_ratio_decode_rows_fit_candidate_span`, which also picks the captured variant) hands SGLang's top-k its scores cut to 16384 columns, the most such a row can have: SGLang picks the launch from the scores' width, and K2i's logits span the whole page table, so every step took ROCm's two-launch split path (`topk_split_hist` + `topk_split_select`) where its one-block kernel serves. The same 512 columns a row, in another order (SGLang's top-k leaves rows unordered; the sparse attention sums them in that order); 6.7 -> 4.9 us a call at 6 rows. Steps past the span keep the full width |
+| `deepseek_v41/draft_sampler.py` `_mxfp8_weight` | the exponent of a block's E8M0 scale is at least -126: upstream gives an all-zero 32 x 32 block -128, which wraps to code 255, E8M0's NaN |
+| `deepseek_v41/fused.py` `post_combine_norm`, `prewarm_tail`; `draft.py` `_build` | the fused draft tail's verdict compares its streams and combine with SGLang's `hc_post` and `mhc_combine`, as `post_combine`'s does (upstream compares them with `_post_combine`, the kernel `post_combine` checks), and is made on seeded random rows when the draft is built, as `fused.prewarm` makes the target's (upstream makes it at the first eager call, a capture's warm-up) |
+| `deepseek_v41/gfx950/attention/compressor.py` `finish_loads` | the RoPE loads a row issues before it knows whether it completes take position max(pos - 1, 0): at position 0 upstream's index is negative, an unsigned buffer offset some 4 GiB past the table |

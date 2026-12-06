@@ -49,6 +49,14 @@ It checks the starting kernel with AKLR, records AKLR's baseline times and write
 schema starts from torch. Any other needs `--starting-kernel <kernel.py>`, or `--starting-kernel <dir>` for a kernel
 of several files: every `*.py` in the directory, `kernel.py` among them.
 
+Which kernel to start from: ask the book. `python harness/skills/kernel-optimization-book/analysis/advise.py <the
+schema's json>` lists, in its part 2, the case pages written for the op with the whole kernels they carry
+(`cases/sources/<page>/`), and in part 3 the kernels delivered for the op's other shapes. Pass the nearest as
+`--starting-kernel`, with `--kernel-backend` set to its language (`flydsl`, `triton` or `gluon`): the loop then starts
+from a kernel that already ran on this GPU. The starting kernel has to pass AKLR on every workload, so one written for
+another shape may need the sizes written into it changed first; its case page lists them. A HIP kernel cannot be a
+starting kernel: read it for its structure.
+
 **2. Optimize.** Hours, and the agents cost money from here: in the Kimi-K3 runs, about $10 an hour on a GEMM
 and $17 on a MoE. Run it inside `tmux`:
 
@@ -100,7 +108,7 @@ python -m kernelforge.cli forge-finalize --workspace $W --gpu 0 --model claude-o
 # The same answer, as the schema's determinism asks, on a stream limited to a few CUs and beside a second call of
 # its own: a kernel whose workgroups wait for each other does not give it, and validate cannot tell
 HIP_VISIBLE_DEVICES=0 python $W/driver.py --stress
-# What the book (its flydsl/ folder included) should learn from the run, as a patch for you to review
+# What the kernel optimization book (its flydsl/ folder included) should learn from the run, as a patch for you to review
 python -m kernelforge.cli forge-distill --workspace $W --model claude-opus-5-5 \
   --skill-dir $A/harness/skills/kernel-optimization-book --out $RUN/knowledge_patch \
   --reference $A --guide CONTRIBUTING.md \

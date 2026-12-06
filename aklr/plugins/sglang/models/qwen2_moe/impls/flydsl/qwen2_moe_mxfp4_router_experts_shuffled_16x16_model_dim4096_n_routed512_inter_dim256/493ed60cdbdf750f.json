@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256",
   "contract_id": "qwen2_moe_mxfp4_router_experts@1.0",
-  "description": "sglang's Qwen2MoeSparseMoeBlock._forward_router_experts on one rank of its TP group, with MXFP4 experts and the MXFP4 shared expert fused into them after the routed ones: the logits hidden_states router_weight^T, rounded to bf16, pick each token's topk experts by descending logit, a tie going to the lower expert id, weighed by the softmax of their logits (the softmax over every expert, renormalized over the chosen ones), and the shared expert by sigmoid(hidden_states shared_gate_weight^T); each expert down(silu(gate(x)) * up(x)) of its MXFP4 weights (fused_moe's: fp4 values at an e8m0 scale per 32), each of its two linears taking its input in MXFP4 as aiter's per_1x32 fused_moe quantizes it (each 1 x 32 block at an e8m0 scale); out is this rank's share of the block's output, which the TP group sums after the call",
+  "description": "sglang's Qwen2MoeSparseMoeBlock._forward_router_experts on one rank of its TP group, with MXFP4 experts and the MXFP4 shared expert fused into them after the routed ones: the logits hidden_states router_weight^T, rounded to bf16, pick each token's topk experts by descending logit, a tie going to the lower expert id, weighed by the softmax of their logits (the softmax over every expert, renormalized over the chosen ones), and the shared expert by sigmoid(hidden_states shared_gate_weight^T); each expert down(silu(gate(x)) * up(x)) of its MXFP4 weights (fused_moe's: fp4 values at an e8m0 scale per 32), each of its two linears taking its input in MXFP4 as aiter's per_1x32 fused_moe quantizes it (each 1 x 32 block at an e8m0 scale); out is this rank's share of the block's output, which the TP group sums after the call. The last intermediate_pad of each expert's gate rows, of its up rows and of its w2 columns are padding the op ignores: sglang's loader pads the intermediate size to aiter's alignment with them (zeros) and passes aiter that width, which aiter's kernels skip",
   "op_type": "qwen2_moe",
   "axes": {
     "n_tokens": {
@@ -27,7 +27,7 @@
     "inter_dim": {
       "type": "const",
       "value": 256,
-      "description": "Expert intermediate size on this rank."
+      "description": "Expert intermediate size on this rank as stored, its padding included."
     },
     "gate_up_rows": {
       "type": "const",
@@ -153,39 +153,39 @@
         "n_tokens": 12
       },
       "accuracy": "passed",
-      "speedup": 1.285,
-      "microseconds": 44.6
+      "speedup": 1.299,
+      "microseconds": 42.7
     },
     {
       "axes": {
         "n_tokens": 16
       },
       "accuracy": "passed",
-      "speedup": 1.119,
-      "microseconds": 58.6
+      "speedup": 1.133,
+      "microseconds": 57.2
     },
     {
       "axes": {
         "n_tokens": 20
       },
       "accuracy": "passed",
-      "speedup": 1.222,
-      "microseconds": 62.3
+      "speedup": 1.233,
+      "microseconds": 60.9
     },
     {
       "axes": {
         "n_tokens": 24
       },
       "accuracy": "passed",
-      "speedup": 1.296,
-      "microseconds": 67.5
+      "speedup": 1.307,
+      "microseconds": 65.4
     },
     {
       "axes": {
         "n_tokens": 28
       },
       "accuracy": "passed",
-      "speedup": 1.308,
+      "speedup": 1.315,
       "microseconds": 71.0
     },
     {
@@ -193,24 +193,24 @@
         "n_tokens": 32
       },
       "accuracy": "passed",
-      "speedup": 1.325,
-      "microseconds": 75.9
+      "speedup": 1.328,
+      "microseconds": 76.3
     },
     {
       "axes": {
         "n_tokens": 36
       },
       "accuracy": "passed",
-      "speedup": 1.215,
-      "microseconds": 91.1
+      "speedup": 1.244,
+      "microseconds": 89.6
     },
     {
       "axes": {
         "n_tokens": 40
       },
       "accuracy": "passed",
-      "speedup": 1.254,
-      "microseconds": 93.2
+      "speedup": 1.271,
+      "microseconds": 91.9
     }
   ],
   "layout_variants": {

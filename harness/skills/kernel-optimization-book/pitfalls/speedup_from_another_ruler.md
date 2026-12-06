@@ -1,105 +1,97 @@
 ---
-title: "A speedup measured by another harness does not predict the per-Point speedup AKLR CI writes"
+title: "A speedup measured by another harness does not predict the per-size speedup on the ruler that judges the kernel"
 kind: pitfall
-scope: [any kernel headed for AKLR, scores from agent optimization loops (KernelForge, AgentKernelArena), ad hoc timing probes]
+scope: [any kernel whose speedup is quoted from another ruler than the one that judges it, scores from agent tuning runs (AgentKernelArena and others), ad hoc timing probes]
 gens: [gfx950]
 flydsl: 0.3.2
-basis: single-observation
+basis: measured N=3, graph timer with the cache flushed before each call
 sources:
-  - "aklr/core/validation/stages/_bench/_report.py:85"
-  - "aklr/core/utils/testing.py:136"
+  - cases/a8w8_n4096_k_sweep.md
+  - cases/fp8_paged_mqa_logits.md
 ---
 
 # A speedup from another ruler
 
 ## Symptom
 
-The speedup in a PR description or a loop's summary and the per-Point `speedup` that CI writes into the schema
-disagree, in both directions, on the same device code. On the FlyDSL blockwise-scaled fp8 GEMMs of one PR (15
-kernels, 13 Points each):
+A submission's or tuning run's speedup and the per-size speedup on the ruler that judges the kernel disagree, in
+both directions, on the same device code. FlyDSL blockwise-scaled fp8 GEMMs of one submission (15 kernels, 13 sizes
+each), lower-bound speedup over aiter (`../gemm/measurement.md` §1):
 
-| Kernel | PR description, mean over its 13 cases *(field, E3)* | AKLR CI, per Point |
-|---|---|---|
-| `b_shuffled_row_major_a_scale_n512_k4096` | 1.7498× | 4.374× at m=1, 5.400× at m=32, 1.492× at m=4096 *(field, E1)* |
-| `b_shuffled_n4096_k1024` | 1.0377× | 0.807× (m=128) to 1.113× (m=4096); 7 of 13 Points below 1.0 *(field, E2)* |
-| `b_shuffled_n4096_k512` | 1.1744× | 0.989× to 1.508×; m=1 to m=256, 9 of 13 Points, below 1.03 *(field, E2)* |
+| Kernel | Speedup over aiter, m=1–4096 |
+|---|---|
+| N 512 × K 4096, `b` preshuffled, `a_scale` row-major | faster at all 13 sizes: 5.12–5.20× at m=2–32, 1.46× at m=4096 *(field, E5)* |
+| N 4096 × K 1024, `b` preshuffled | aiter faster at m=128 (0.807×) and m=4096 (0.727×); the kernel faster only at m=2048 (1.110×) *(field, E6)* |
+| N 4096 × K 512, `b` preshuffled | no difference at m=1–128, 1.490× at m=2048 *(field, E7)* |
 
-The descriptions give one number per kernel, 1.0377× to 1.7498× *(field, E3)*; CI's per-Point values for the 15
-kernels run from 0.807× to 5.400× (E1, E2). In all 15 the decorated kernel and launcher functions are textually
-identical to the PR's. In 14 nothing else that reaches the device changed: the output buffer is passed in rather
-than allocated, and `run` takes keywords (S1). In `n4096_k4096` the output row stride those functions capture also
-lost its padding.
+At m=4096 of both N 4096 kernels aiter's tuned table (aiter 0.1.30) dispatches a FlyDSL 256×256×128 tile, so the
+speedup there depends on the baseline's version: re-read it on the aiter you ship against.
 
-The same holds inside one optimization loop moved between machines. In a KernelForge run on a fused MoE resumed on
-another MI355X, two rounds scored 1.5287 and 1.5266 against a best of 1.4451 scored on the first machine (+5.8%,
-+5.6%); timed beside that best on the same card they were 1.0006 and 1.0013 faster, under the round's keep bar,
-and both were reverted *(field, E4)*.
+The cache flush alone moves the per-size speedup, either way: the N 512 × K 4096 kernel reads 4.21× flushed and
+2.96× warm at m=1, 2.94× and 3.71× at m=256 *(field, E8)*.
 
 ## Root cause
 
-The two numbers come from different rulers, and the description's number is a mean over shapes.
+Different rulers, and the description's number is a mean over shapes.
 
-- **AKLR CI's `speedup` for a Point** was, in these runs, the one-sided 95% Student-t lower bound of the mean log ratio of baseline
-  to candidate time over 32 rounds (S2); today it is the geometric mean of 3 trials' ratios
-  (`harness/skills/read-validation/references/ruler.md`). Each round's reading is the median of 10 graph replays of the per-call
-  GPU kernel time recorded by Kineto, every call preceded by a 1 GiB read that flushes L2 and MALL (S3); the arms
-  run in a seeded random order each round (S4).
-- **The baseline is the contract's baseline class**, here `GemmA8w8BlockwiseScaledBaseline`, which calls
-  aiter's `gemm_a8w8_blockscale_bpreshuffle`; for the `b_shuffled_row_major_a_scale` variant, the timed baseline
-  call also relayouts `a_scale` (S5).
-- **The CI of these runs used FlyDSL 0.3.2** (in the repository before this one): the GPU job installed the
-  checkout with `--no-deps` (S6), but that editable install ran the checkout's `setup.py`, which replaced the
-  image's FlyDSL (0.3.4.1 for one CI run, 0.3.1 for another) with its pin 0.3.2 (S7; read from
-  the workflow and `setup.py`, not checked in the runs' logs; `../pitfalls/measured_a_different_build.md`). The
-  PR's numbers were taken on FlyDSL 0.3.2 too.
-- **The PR's ruler** (AgentKernelArena) alternated baseline and candidate three times on one MI355X, took per-case
-  medians and averaged 13 cases (E3); its baseline call, cache state and input handling for these kernels are not
-  recorded. For another task of the same pipeline, the timing is described as one CUDA graph
-  captured over one set of input buffers and replayed.
-- Which of these differences makes the gap at each Point is not established.
-- **A loop's "vs best"** divides the round's score by a best scored earlier, on whatever card the loop ran then.
-  After a move to another card the ratio mixes two machines; the loop's keep decision, which times the round beside
-  the best on one card, does not.
+- **The lower-bound speedup for a size** (`../gemm/measurement.md` §1) pairs the arms in random order and flushes
+  L2 and MALL with a 1 GiB read before every call; the flush costs the N 512 × K 4096 GEMMs 13–23% of their time, and 1 GiB
+  empties the caches as fully as 4 GiB *(field, E9)*. Find out whether the other harness flushed.
+- **Its baseline** is aiter's `gemm_a8w8_blockscale_bpreshuffle`; for kernels whose `a_scale` is row-major the
+  timed baseline call also relayouts `a_scale`, and that is part of the kernel's lead: with the relayout outside
+  the timed call the N 512 × K 4096 kernel (flushed) is 4.31× at m=32 and 1.24× at m=4096, against 5.16× and 1.47× *(field, E8)*.
+- **Both rulers ran FlyDSL 0.3.2**, so the version does not make the gap (read from the install steps, not checked in the runs' logs;
+  `../pitfalls/measured_a_different_build.md`, S12).
+- **The description's ruler** (AgentKernelArena) alternated the arms three times on one MI355X and averaged
+  per-case medians over 13 cases (E3); its baseline call, cache state and input handling are not recorded. Which
+  difference makes the gap at each size is not established.
+- **A tuning run's "vs best"** divides by a best scored earlier, possibly on another card; its keep decision, which
+  times the candidate beside the best on one card, does not mix machines.
 
 ## How to detect
 
-- Read your result per Point from AKLR's ruler before you trust it: `bench_cudagraph` (S3), arms in random order,
-  against the contract's baseline. `python -m aklr validate --base origin/main` runs that ruler
-  locally; the local result does not count, CI decides (`aklr/plugins/aiter/README.md` § Workflow).
-- A number that is a mean over shapes says nothing about any one Point; compare Point by Point
-  (`../CONTRIBUTING.md` § Evidence).
-- Check that your probe and CI time the same build and the same baseline: `../pitfalls/measured_a_different_build.md` and
+- Read your result per size from the ruler that judges the kernel, against the baseline that ruler names.
+- A mean over shapes says nothing about any one size (`../CONTRIBUTING.md` § Evidence).
+- Check that both rulers time the same build and the same baseline: `../pitfalls/measured_a_different_build.md` and
   `../pitfalls/baseline_silently_wrong.md`.
 
 ## Fix or workaround
 
-- Report speedups per Point, from AKLR's ruler, against the faster of the kernel AKLR serves at that Point and
-  aiter (`../SKILL.md`, the table under "Stop: what a AKLR kernel cannot do").
-- After a loop moves to another machine, read its rounds by the same-card comparison it keeps on, not by "vs best",
-  and re-measure the best there before quoting any ratio.
-- Use another harness's number for direction only. How to build a ruler that resolves a given effect is in
-  `../gemm/measurement.md` §1–2 and §4; pricing the competitor and the operating point in §7.
+- Report speedups per size, from the ruler that judges the kernel, against the faster of the kernel in use at that
+  size and aiter, on the stack you ship. The sign changes by size: the N 4096 × K 1024 kernel ties aiter at m=16
+  (1.017×) and is 0.730× at m=4096, so aiter is the reference there *(field, E10)*.
+- Use another harness's number for direction only. Building a ruler for a given effect: `../gemm/measurement.md`
+  §1–2 and §4; pricing the competitor and the operating point: §7.
 
 ## Scope
 
-- Any kernel whose speedup was measured outside AKLR's bench; the cases above are FlyDSL fp8 blockwise-scaled
-  GEMMs on MI355X.
-- CI's per-Point values of `b_shuffled_row_major_a_scale_n512_k4096` at m=32 and m=4096 stayed within 4% over
-  four runs (E1), so that kernel's disagreement is not CI noise. Other Points moved more across the same four
-  runs, which also changed the image and the measurement profile: the 15 kernels' 195 Points by a median 6.4% and
-  up to 36%, and by up to 9.5% between the two runs on one image *(field, E1)*. A gap of a few percent at one Point
-  can be CI's own spread.
+- Any kernel whose speedup was measured on another ruler than the one that judges it; the cases above are FlyDSL
+  fp8 blockwise-scaled GEMMs on MI355X.
+- With image, toolchain and ruler fixed, the per-size speedup of these GEMMs against aiter repeated within 1.5% across three
+  fresh processes on one MI355X (median 0.35%) at 8 sizes, and a second GPU named the same winner at each *(field, E11)*. A gap over 5% at one
+  size is then the kernel's; one of 2–5% can differ by GPU, so time it at your own shape. A change of image,
+  toolchain or baseline version is not covered: re-read the speedup on the stack that judges the kernel.
+
+## Unverified records
+
+Recorded once; no test case covers them.
+
+- The description gave one mean per kernel over the 13 cases: 1.7498×, 1.0377× and 1.1744× *(field, E3)*; the
+  decorated kernel and launcher functions were textually identical under both rulers (in the N 4096 × K 4096
+  kernel the output row stride they capture lost its padding).
+- A tuning run resumed on another MI355X scored two candidates +5.8% and +5.6% over a best scored on the first
+  machine; beside that best on one card they were 1.0006 and 1.0013, under the keep bar, and were reverted
+  *(field, E4)*. After a move, read candidates by the same-card comparison and re-measure the best before quoting
+  a ratio.
 
 ## Evidence
 
-- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=4, AKLR CI bench (32 rounds, median of 10 graph replays per reading, cold L2, one-sided t lower bound; the earliest of the four runs predates measurement profile 17; their FlyDSL: the pin each run's `setup.py` installs (S7), not read from the runs' logs)] `b_shuffled_row_major_a_scale_n512_k4096` per Point in one CI run: m=1 4.374, m=2 5.234, m=4 5.315, m=8 5.285, m=16 5.354, m=32 5.400, m=64 4.662, m=128 4.328, m=256 2.999, m=512 3.070, m=1024 2.577, m=2048 1.863, m=4096 1.492; over four CI runs m=32 read 5.278 / 5.264 / 5.194 / 5.400 and m=4096 1.479 / 1.511 / 1.475 / 1.492; over the same four runs, the kernels' sources unchanged, the max/min of the 15 kernels' 195 Points had a median of 1.064 and a maximum of 1.363 (`b_shuffled_n4096_k4096` m=1, 1.666 to 2.271), and between the last two runs, on the same image, a median of 1.009 and a maximum of 1.095 (FlyDSL fp8 blockwise-scaled GEMMs, N=512 K=4096 and the other 14 kernels of the same PR)
-- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the same CI bench] `b_shuffled_n4096_k1024`: 0.980, 0.988, 1.057, 1.047, 1.044, 1.030, 0.955, 0.807, 0.868, 0.990, 0.919, 1.105, 1.113 at m=1…4096; `b_shuffled_n4096_k512`: 1.019, 0.993, 0.996, 0.997, 1.001, 0.994, 0.989, 0.992, 0.995, 1.065, 1.176, 1.508, 1.348; the 15 kernels' Points span 0.807–5.400 (FlyDSL fp8 blockwise-scaled GEMMs)
-- E3 [2026-10, gfx950, FlyDSL 0.3.2, N=3, AgentKernelArena: baseline and candidate alternating three times on one MI355X, per-case medians, mean over 13 cases] described speedups 1.7498 (aslogical n512_k4096), 1.0377 (asraw n4096_k1024), 1.1744 (asraw n4096_k512); 1.0377–1.7498 over the 15 a8w8 kernels (FlyDSL fp8 blockwise-scaled GEMMs)
-- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=3–5 pairs, KernelForge paired keep (round and best timed alternately on one card, AKLR graph timer)] after the run moved from one MI355X node to another, rounds 15 and 16 scored 1.5287 and 1.5266 against the best 1.4451 of round 13; paired against it: mean 1.0006 (n_tokens 893 1.0000, 2732 1.0013) and 1.0013 (893 1.0002, 2732 1.0024), lower bounds 1.0004 and 1.0007 under the keep bar 1.0011; both REVERT_PERF (fp8 × MXFP4 SiTUv2 fused MoE, EP8, 112 local experts, inter 3072, n_tokens 893 and 2732)
-- S1 the predecessor repository's `b_shuffled_row_major_a_scale_n512_k4096` schema file (2026-10): against the PR's version only `launch` takes `out` and `run` takes keyword arguments; the sources have not changed since main's kernels were imported unedited, and the four later commits to that schema file wrote measurements only
-- S2 aklr/core/validation/stages/_bench/_report.py:85: `speedup` is the graph ratio lower bound against the baseline, `ratio_lower_bound` at aklr/core/validation/stages/_measure.py:144, 32 rounds
-- S3 aklr/core/utils/testing.py:136: `bench_cudagraph`, the flush at :70-82, the median of 10 replays
-- S4 aklr/core/validation/stages/_measure.py:286: a seeded shuffle of the participants every round
-- S5 aklr/plugins/aiter/provider/gemm/baseline.py:58 `GemmA8w8BlockwiseScaledBaseline` relays out a row-major `a_scale` (`a_scale.T.contiguous().T`, :59) inside the timed call
-- S6 `pip install --no-build-isolation --no-deps -e .` in the image `AKLR_CI_IMAGE`
-- S7 setup.py, in the repository before this one: an editable install (`is_develop_mode`) without `AITER_TRITON_ONLY` runs `pip install flydsl==0.3.2` (`FLYDSL_VERSION`) whenever another FlyDSL version is installed; the parents of the four runs of E1 carry the same block and pin and install the checkout as S6 does
+- E3 [2026-10, gfx950, FlyDSL 0.3.2, N=3, AgentKernelArena: baseline and candidate alternating three times on one MI355X, per-case medians, mean over 13 cases] described speedups 1.7498 (N 512 × K 4096, `a_scale` row-major), 1.0377 (N 4096 × K 1024), 1.1744 (N 4096 × K 512); 1.0377–1.7498 over the 15 a8w8 kernels (FlyDSL fp8 blockwise-scaled GEMMs)
+- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=3–5 pairs, an agent tuning run's paired keep test (candidate and best timed alternately on one card, on the per-kernel CUDA-graph timer)] after the run moved from one MI355X node to another, two candidates scored 1.5287 and 1.5266 against the best 1.4451 scored before the move; paired against it: mean 1.0006 (n_tokens 893 1.0000, 2732 1.0013) and 1.0013 (893 1.0002, 2732 1.0024), lower bounds 1.0004 and 1.0007 under the keep bar 1.0011; both reverted (fp8 × MXFP4 SiTUv2 fused MoE, EP8, 112 local experts, inter 3072, n_tokens 893 and 2732)
+- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's, per size: m=1 4.228, m=2 5.202, m=4 5.123, m=8 5.153, m=16 5.123, m=32 5.150, m=64 4.640, m=128 4.236, m=256 2.962, m=512 3.057, m=1024 2.534, m=2048 1.825, m=4096 1.464; control (the kernel against itself) 0.9998 at m=32 (FlyDSL fp8 blockwise-scaled GEMM N 512 × K 4096, `b` preshuffled, `a_scale` row-major, against aiter's `gemm_a8w8_blockscale_bpreshuffle` with the `a_scale` relayout in the timed call, aiter 0.1.30; m=1–4096) check: checks/pitfalls__speedup_from_another_ruler__00_symptom/check_1.py
+- E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's, per size: m=1 0.978, m=2 0.992, m=4 1.015, m=8 1.016, m=16 1.015, m=32 1.015, m=64 0.957, m=128 0.807, m=256 0.863, m=512 1.006, m=1024 0.917, m=2048 1.110, m=4096 0.727; control 1.0002 at m=32 (FlyDSL fp8 blockwise-scaled GEMM N 4096 × K 1024, `b` preshuffled, against aiter 0.1.30; m=1–4096) check: checks/pitfalls__speedup_from_another_ruler__00_symptom/check_2.py
+- E7 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's, per size: m=1 0.989, m=2 0.999, m=4 1.005, m=8 1.001, m=16 1.002, m=32 0.998, m=64 0.998, m=128 0.990, m=256 1.024, m=512 1.065, m=1024 1.170, m=2048 1.490, m=4096 1.067; control 1.0001 at m=32 (FlyDSL fp8 blockwise-scaled GEMM N 4096 × K 512, `b` preshuffled, against aiter 0.1.30; m=1–4096) check: checks/pitfalls__speedup_from_another_ruler__00_symptom/check_3.py
+- E8 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] speedup over aiter flushed / warm (the flush before each call removed): N 512 × K 4096 m=1 4.213 / 2.958, m=32 5.161 / 4.527, m=256 2.945 / 3.711, m=4096 1.465 / 1.516; against aiter on an `a_scale` relaid before the timed call, flushed / warm: m=1 4.208 / 2.963, m=32 4.312 / 2.912, m=256 2.394 / 2.724, m=4096 1.241 / 1.198; N 4096 × K 1024 m=1 0.975 / 0.986, m=128 0.812 / 0.969, m=4096 0.735 / 0.843; N 4096 × K 512 m=1 0.990 / 0.991, m=2048 1.495 / 1.886; control 1.0001 (FlyDSL fp8 blockwise-scaled GEMMs, `b` preshuffled, against aiter 0.1.30, in one process) check: checks/pitfalls__speedup_from_another_ruler__00_symptom/check_4.py
+- E9 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] time with a 1 GiB flush over time with none: N 512 × K 4096 kernel 1.127 (m=32) and 1.227 (m=4096), aiter 1.227 and 1.206; sum reduction (int32 to int64) 1.044 (2 MiB), 1.190 (32 MiB), 0.984 (128 MiB), 0.999 (512 MiB); 4 GiB flush over 1 GiB flush 1.010, 1.003, 1.007, 1.006 at 2, 32, 128, 512 MiB; control 1.0003 (FlyDSL fp8 blockwise-scaled GEMM N 512 × K 4096, `a_scale` row-major, and aiter; a sum reduction over 2–512 MiB) check: checks/pitfalls__speedup_from_another_ruler__01_root_cause/check_1.py
+- E10 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] aiter time over the kernel's: N 512 × K 4096 m=1 4.226, m=32 5.143, m=1024 2.536, m=4096 1.461; N 4096 × K 1024 m=1 0.974, m=16 1.017, m=128 0.807, m=4096 0.730; N 4096 × K 512 m=1 0.993, m=256 1.026, m=2048 1.502; control 1.0003 (FlyDSL fp8 blockwise-scaled GEMMs, `b` preshuffled, against aiter 0.1.30) check: checks/pitfalls__speedup_from_another_ruler__03_fix_or_workaround/check_1.py
+- E11 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph timer, a 1 GiB read flushing L2 and MALL before each call, arms paired in random order over 16 rounds, run again on a second GPU] each process's 16-round lower bound of the speedup over aiter, min–max of three processes: N 512 × K 4096 m=1 4.247–4.309, m=32 5.095–5.114, m=256 2.938–2.943, m=4096 1.457–1.462; N 4096 × K 4096 m=1 2.162–2.175, m=4096 0.7932–0.7958; N 4096 × K 1024 m=128 0.8081–0.8097; N 4096 × K 512 m=1 0.9813–0.9881; paired over all runs: 4.270, 5.127, 2.949, 1.462, 2.172, 0.797, 0.813, 0.992; control 0.9999 (FlyDSL fp8 blockwise-scaled GEMMs, `b` preshuffled, against aiter 0.1.30) check: checks/pitfalls__speedup_from_another_ruler__04_scope/check_1.py

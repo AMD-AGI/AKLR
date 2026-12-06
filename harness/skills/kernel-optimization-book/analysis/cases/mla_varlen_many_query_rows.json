@@ -1,0 +1,30 @@
+{
+  "contracts": [
+    "mla_prefill_varlen_lse",
+    "mla_prefill_varlen"
+  ],
+  "kernels": [
+    "mla_prefill_varlen_lse_*n_heads12_qk_head_dim192_v_head_dim128",
+    "mla_prefill_varlen_*n_heads12_qk_head_dim192_v_head_dim128"
+  ],
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_n_heads12_qk_head_dim192_v_head_dim128/58f46d4f4a3e450d.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_n_heads12_qk_head_dim192_v_head_dim128/2406103c06e4ed70.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_prefix_no_causal_n_heads12_qk_head_dim192_v_head_dim128/69ea375abbc64d5f.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_prefix_no_causal_n_heads12_qk_head_dim192_v_head_dim128/e3e815430c8593a9.json"
+    },
+    "kernel_5": {
+      "definition": "aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+    },
+    "kernel_6": {
+      "definition": "aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_prefix_n_heads12_qk_head_dim192_v_head_dim128/ab75757b258bea43.json"
+    }
+  }
+}

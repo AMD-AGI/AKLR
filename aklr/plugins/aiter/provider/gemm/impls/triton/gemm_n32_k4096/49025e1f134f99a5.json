@@ -1,0 +1,124 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.196,
+      "microseconds": 6.75
+    },
+    {
+      "axes": {
+        "m": 3072
+      },
+      "accuracy": "passed",
+      "speedup": 1.068,
+      "microseconds": 10.0
+    },
+    {
+      "axes": {
+        "m": 5120
+      },
+      "accuracy": "passed",
+      "speedup": 1.126,
+      "microseconds": 11.8
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nCDNA4 BF16 [M, 4096] @ [32, 4096].T, with FP32 accumulation.\n\nEach workgroup owns a row panel and 16 or 32 columns: its waves pipeline\nasynchronous copies of K panels into an LDS ring, accumulate MFMA tiles in FP32\nover split K and sum the splits in a fixed order before one BF16 store. The\nschedule is per row count: wave-private rings at M = 2048 and 3072, mixed\nnarrow and wide panels at M = 5120.\n\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\nclass _Pipeline(NamedTuple):\n    ROWS: int\n    BN: int = 32\n    BK: int = 32\n    SPLIT: int = 4\n    ROW_WAVES: int = 1\n    COL_WAVES: int = 1\n    DEPTH: int = 3\n    REFILL: str = \"late\"\n    ADJACENT: bool = True\n    K_STEP: int = 1\n    PRIVATE_WAIT: bool = False\n    COPY_ADDRESS: str = \"unsigned_base\"\n    WEIGHT_FIRST: bool = False\n    WRITE_THROUGH: bool = False\n    COLUMN_SHIFT: int = 0\n\n\nclass _ContiguousSchedule(NamedTuple):\n    PIPELINE: _Pipeline\n    GROUP: int = 1\n    ROTATE: int = 0\n    RELATIVE_BASE: bool = False\n    WRAP_TILE: bool = False\n    PHASE_FROM_PID: bool = False\n\n\nclass _MixedSchedule(NamedTuple):\n    NARROW_TILES: int\n    NARROW: _ContiguousSchedule\n    WIDE: _ContiguousSchedule\n    REVERSE: bool = False\n\n\nclass _InterleavedSchedule(NamedTuple):\n    PIPELINE: _Pipeline\n    MULTIPLIER: int\n    SHIFT: int = 8\n    ROW_GROUP: int = 8\n    COLUMNS: int = 21\n    PHASE_STEP: int = 2\n\n\n_LARGE_SCHEDULE = _InterleavedSchedule(\n    _Pipeline(32, BK=64, SPLIT=2, COL_WAVES=2, DEPTH=3, REFILL=\"early\", K_STEP=31,\n              WEIGHT_FIRST=True, WRITE_THROUGH=True, COLUMN_SHIFT=16),\n    MULTIPLIER=31, SHIFT=0, ROW_GROUP=2, COLUMNS=77, PHASE_STEP=1)\n\n_SCHEDULES = {\n    5120: _MixedSchedule(\n        160,\n        _ContiguousSchedule(\n            _Pipeline(16, BK=64, SPLIT=2, COL_WAVES=2, K_STEP=31, WRITE_THROUGH=True),\n            ROTATE=1, WRAP_TILE=True, PHASE_FROM_PID=True),\n        _ContiguousSchedule(\n            _Pipeline(32, BK=128, SPLIT=1, ROW_WAVES=2, COL_WAVES=2, DEPTH=4,\n                      REFILL=\"early\", COPY_ADDRESS=\"signed_base\", K_STEP=31,\n                      WEIGHT_FIRST=False, WRITE_THROUGH=True),\n            ROTATE=7, RELATIVE_BASE=True, WRAP_TILE=True, PHASE_FROM_PID=True),\n        REVERSE=True),\n    7168: _InterleavedSchedule(\n        _Pipeline(32, SPLIT=2, COL_WAVES=2, DEPTH=6, REFILL=\"compact\", K_STEP=63,\n                  COPY_ADDRESS=\"unsigned_base\", WEIGHT_FIRST=True,\n                  WRITE_THROUGH=True, COLUMN_SHIFT=8), MULTIPLIER=47),\n    6144: _LARGE_SCHEDULE._replace(COLUMNS=45, PHASE_STEP=31),\n    8192: _LARGE_SCHEDULE,\n}\n\n\n@gluon.jit\ndef _copy_operand(P, offsets, dest, phase, REBASE: gl.constexpr):\n    if REBASE:\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(dest, P + phase, offsets)\n    else:\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(dest, P, offsets + phase)\n\n\n@gluon.jit\ndef _stage(X, W, ax, aw, xs, ws, offset, KSPAN: gl.constexpr, P: gl.constexpr):\n    if P.COPY_ADDRESS == \"unsigned_base\":\n        offset = gl.multiple_of(offset.to(gl.uint32) % KSPAN, 32)\n    elif P.COPY_ADDRESS == \"scalar_offset\":\n        offset = gl.inline_asm_elementwise(\n            \"s_and_b32 $0, $1, $2\", constraints=\"=s,s,s,~{scc}\",\n            args=[offset, KSPAN - 1], dtype=gl.int32, is_pure=True, pack=1)\n        offset = gl.multiple_of(offset, 32)\n    else:\n        offset = gl.multiple_of(offset % KSPAN, 32)\n    rebase: gl.constexpr = P.COPY_ADDRESS != \"scalar_offset\"\n    if P.WEIGHT_FIRST:\n        _copy_operand(W, aw, ws, offset, rebase)\n        _copy_operand(X, ax, xs, offset, rebase)\n    else:\n        _copy_operand(X, ax, xs, offset, rebase)\n        _copy_operand(W, aw, ws, offset, rebase)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _wait_panel(P: gl.constexpr, INFLIGHT: gl.constexpr):\n    gl.amd.cdna4.async_copy.wait_group(INFLIGHT)\n    gl.barrier()\n\n\n@gluon.jit\ndef _retire_readers(P: gl.constexpr):\n    if P.PRIVATE_WAIT:\n        gl.inline_asm_elementwise(\n            \"s_waitcnt lgkmcnt(0)\",\n            constraints=\"=v,~{memory}\", args=[],\n            dtype=gl.int32, is_pure=False, pack=1)\n    else:\n        gl.barrier()\n\n\n@gluon.jit\ndef _load_activation(xs, MMA: gl.constexpr, P: gl.constexpr):\n    dot: gl.constexpr = gl.DotOperandLayout(0, MMA, 8)\n    if P.ROWS == 8:\n        repeated: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 1, 8], [1, 2, 8, 4], [P.SPLIT, 1, 1, 1], [2, 1, 3, 0])\n        small = gl.amd.cdna4.async_copy.load_shared_relaxed(xs, gl.SliceLayout(1, repeated))\n        a, _ = gl.broadcast(small[:, None, :, :],\n                            gl.full([P.SPLIT, 2, 8, P.BK], 0, gl.bfloat16, repeated))\n        return gl.convert_layout(gl.reshape(a, [P.SPLIT, 16, P.BK]), dot, assert_trivial=True)\n    else:\n        return gl.amd.cdna4.async_copy.load_shared_relaxed(xs, dot)\n\n\n@gluon.jit\ndef _accumulate(X, W, ax, aw, shift, P: gl.constexpr):\n    gl.static_assert(4096 % (P.SPLIT * P.BK) == 0)\n    gl.static_assert(P.DEPTH >= 1 and P.DEPTH <= 4096 // (P.SPLIT * P.BK))\n    gl.static_assert(P.K_STEP % 2 == 1)\n    gl.static_assert(P.REFILL == \"late\" or P.REFILL == \"early\" or P.REFILL == \"compact\")\n    waves_per_split: gl.constexpr = P.ROW_WAVES * P.COL_WAVES\n    gl.static_assert(P.ROWS == 8 or P.ROWS == 16 or P.ROWS == 32)\n    gl.static_assert(P.BK == 32 or P.BK == 64 or P.BK == 128)\n    gl.static_assert(P.ROWS != 8 or (P.BK == 64 and waves_per_split == 1))\n    slots: gl.constexpr = P.DEPTH if P.REFILL == \"compact\" else P.DEPTH + 1\n    steps: gl.constexpr = 4096 // (P.SPLIT * P.BK)\n    stride: gl.constexpr = P.SPLIT * P.BK if P.ADJACENT else P.BK\n    KSPAN: gl.constexpr = 4096 if P.ADJACENT else 4096 // P.SPLIT\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[P.SPLIT, P.ROW_WAVES, P.COL_WAVES])\n    shared: gl.constexpr = gl.SwizzledSharedLayout(\n        8 if P.BK > 32 else 1, 1, P.BK // 8 if P.BK > 32 else 1, [2, 1, 0])\n    xs = ()\n    ws = ()\n    for d in gl.static_range(slots):\n        xs += (gl.allocate_shared_memory(gl.bfloat16, [P.SPLIT, P.ROWS, P.BK], shared),)\n        ws += (gl.allocate_shared_memory(gl.bfloat16, [P.SPLIT, P.BN, P.BK], shared),)\n        if d < P.DEPTH:\n            _stage(X, W, ax, aw, xs[d], ws[d], d * stride * P.K_STEP + shift, KSPAN, P)\n    acc = gl.zeros((P.SPLIT, max(16, P.ROWS), P.BN), gl.float32, mma)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    for i in gl.static_range(steps):\n        _wait_panel(P, min(P.DEPTH - 1, steps - 1 - i))\n        a = _load_activation(xs[i % slots], mma, P)\n        b = gl.amd.cdna4.async_copy.load_shared_relaxed(ws[i % slots].permute((0, 2, 1)), db)\n        if P.REFILL == \"early\" and i + P.DEPTH < steps:\n            _stage(X, W, ax, aw, xs[(i + P.DEPTH) % slots], ws[(i + P.DEPTH) % slots],\n                   (i + P.DEPTH) * stride * P.K_STEP + shift, KSPAN, P)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        if P.REFILL != \"early\" and i + P.DEPTH < steps:\n            if P.REFILL == \"compact\":\n                _retire_readers(P)\n            _stage(X, W, ax, aw, xs[(i + P.DEPTH) % slots], ws[(i + P.DEPTH) % slots],\n                   (i + P.DEPTH) * stride * P.K_STEP + shift, KSPAN, P)\n    return acc\n\n\n@gluon.jit\ndef _store_projection(Y, acc, row_base, col_base, P: gl.constexpr,\n                      ROW_STRIDE: gl.constexpr = 1, WRAP_ROWS: gl.constexpr = 0):\n    waves_per_split: gl.constexpr = P.ROW_WAVES * P.COL_WAVES\n    reduce: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 4], [1, 8, 8], [1, P.SPLIT * waves_per_split, 1], [2, 1, 0])\n    result = gl.sum(gl.convert_layout(acc, reduce), 0)\n    out: gl.constexpr = gl.SliceLayout(0, reduce)\n    rr = gl.arange(0, max(16, P.ROWS), gl.SliceLayout(1, out))\n    rm = row_base + rr * ROW_STRIDE\n    if WRAP_ROWS:\n        rm = gl.where(rm < 0, rm + WRAP_ROWS, rm)\n    rn = col_base + gl.arange(0, P.BN, gl.SliceLayout(0, out))\n    if P.COLUMN_SHIFT:\n        rn = (rn + P.COLUMN_SHIFT) % 32\n    off = rm[:, None] * 32 + rn[None, :]\n    if P.ROWS == 8:\n        gl.store(Y + off, result, mask=rr[:, None] < P.ROWS)\n    elif P.WRITE_THROUGH:\n        gl.amd.cdna4.buffer_store(result.to(gl.bfloat16), Y, off, cache=\".wt\")\n    else:\n        gl.store(Y + off, result)\n\n\n@gluon.jit\ndef _project_tile(X, W, Y, base, tn, phase_index, P: gl.constexpr,\n                  RELATIVE_BASE: gl.constexpr = False,\n                  ROW_STRIDE: gl.constexpr = 1, WRAP_ROWS: gl.constexpr = 0,\n                  PHASE_STEP: gl.constexpr = 1, PHASE_DIVISOR: gl.constexpr = 1):\n    copy: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 512 // P.BK, P.BK // 8],\n        [P.SPLIT, P.ROW_WAVES * P.COL_WAVES, 1], [2, 1, 0])\n    row: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(2, copy))\n    s = gl.arange(0, P.SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, copy)))\n    if WRAP_ROWS:\n        r = gl.arange(0, P.ROWS, row)\n    else:\n        r = base + gl.arange(0, P.ROWS, row)\n    n = tn * P.BN + gl.arange(0, P.BN, row)\n    if P.COLUMN_SHIFT:\n        n = (n + P.COLUMN_SHIFT) % 32\n    k = gl.arange(0, P.BK, gl.SliceLayout(0, gl.SliceLayout(1, copy)))\n    ks = s[:, None, None] * (P.BK if P.ADJACENT else 4096 // P.SPLIT) + k[None, None, :]\n    if WRAP_ROWS:\n        gl.static_assert(WRAP_ROWS >= 256)\n        # Rotate whole rows to normalize the address window seen by the CTAs.\n        # The wrap below preserves a bijection of all input and output rows.\n        row_shift = ((X.to(gl.uint64).to(gl.uint32) >> 13) & 255).to(gl.int32)\n        base = base.to(gl.int32) - row_shift\n        r = base + r * ROW_STRIDE\n        r = gl.where(r < 0, r + WRAP_ROWS, r)\n    if RELATIVE_BASE:\n        X += base * 4096\n        W += tn * P.BN * 4096\n        r -= base\n        n -= tn * P.BN\n    ax = r[None, :, None] * 4096 + ks\n    aw = n[None, :, None] * 4096 + ks\n    stride: gl.constexpr = P.SPLIT * P.BK if P.ADJACENT else P.BK\n    KSPAN: gl.constexpr = 4096 if P.ADJACENT else 4096 // P.SPLIT\n    phase = phase_index // PHASE_DIVISOR\n    shift = (phase * PHASE_STEP * stride) % KSPAN\n    acc = _accumulate(X, W, ax, aw, shift, P)\n    _store_projection(Y, acc, base, tn * P.BN, P, ROW_STRIDE, WRAP_ROWS)\n\n\n@gluon.jit\ndef _scheduled_tile(X, W, Y, raw_pid, M: gl.constexpr, S: gl.constexpr):\n    P: gl.constexpr = S.PIPELINE\n    gl.static_assert(M % P.ROWS == 0 and 32 % P.BN == 0)\n    pid = raw_pid.to(gl.uint32)\n    if hasattr(S, \"GROUP\"):\n        gl.static_assert(S.GROUP > 0 and (M // P.ROWS) % S.GROUP == 0)\n        tm = (pid % S.GROUP) * (M // P.ROWS // S.GROUP) + pid // S.GROUP\n        if S.WRAP_TILE:\n            tm = tm % (M // P.ROWS)\n        tn = 0 if P.BN == 32 else gl.program_id(1)\n        phase = pid if S.PHASE_FROM_PID else tm\n        _project_tile(X, W, Y, tm * P.ROWS, tn, phase, P, S.RELATIVE_BASE,\n                      PHASE_STEP=S.ROTATE)\n    else:\n        gl.static_assert(P.ROWS == 32 and P.BN == 32 and (P.BK == 32 or P.BK == 64))\n        gl.static_assert(P.SPLIT == 2 and P.ROW_WAVES == 1 and P.COL_WAVES == 2)\n        RG: gl.constexpr = S.ROW_GROUP\n        tiles: gl.constexpr = M // 32\n        columns: gl.constexpr = S.COLUMNS\n        gl.static_assert(tiles % RG == 0 and 0 < columns * RG and columns * RG <= tiles)\n        if M == 8192 or M == 7168:\n            gl.static_assert(tiles <= 256 and 0 < columns and columns <= 128)\n            quotient = (pid * ((65536 + columns - 1) // columns)) >> 16\n            mapped = pid * RG - quotient * (columns * RG - 1)\n        else:\n            mapped = pid % columns * RG + pid // columns\n        tm = gl.where(pid < columns * RG, mapped, pid)\n        tm = (tm * S.MULTIPLIER + S.SHIFT) % tiles\n        base = tm // RG * (32 * RG) + tm % RG\n        _project_tile(X, W, Y, base, 0, tm, P, ROW_STRIDE=RG, WRAP_ROWS=M,\n                      PHASE_STEP=S.PHASE_STEP, PHASE_DIVISOR=RG)\n\n\n@gluon.jit\ndef _projection(X, W, Y, M: gl.constexpr, S: gl.constexpr):\n    if hasattr(S, \"NARROW_TILES\"):\n        cut: gl.constexpr = S.NARROW_TILES * S.NARROW.PIPELINE.ROWS\n        gl.static_assert(0 < cut and cut < M and (M - cut) % S.WIDE.PIPELINE.ROWS == 0)\n        pid = gl.program_id(0)\n        if S.REVERSE:\n            tiles: gl.constexpr = S.NARROW_TILES + (M - cut) // S.WIDE.PIPELINE.ROWS\n            pid = tiles - 1 - pid\n        if pid < S.NARROW_TILES:\n            _scheduled_tile(X, W, Y, pid, cut, S.NARROW)\n        else:\n            _scheduled_tile(X + cut * 4096, W, Y + cut * 32,\n                            pid - S.NARROW_TILES, M - cut, S.WIDE)\n    else:\n        _scheduled_tile(X, W, Y, gl.program_id(0), M, S)\n\n\ndef bf16_gemm(\n    x: torch.Tensor, weight: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n    out: torch.Tensor,\n) -> None:\n    \"\"\"Write BF16 x @ weight.T into out; hints retain API compatibility.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert n == 32 and k == 4096 and (m in _SCHEDULES or m in _PRIVATE_SCHEDULES)\n    assert x.stride() == (4096, 1) and weight.stride() == (4096, 1)\n    assert x.data_ptr() % 16 == 0 and weight.data_ptr() % 16 == 0\n    schedule = _PRIVATE_SCHEDULES[m] if m in _PRIVATE_SCHEDULES else _SCHEDULES[m]\n    if isinstance(schedule, _MixedSchedule):\n        p, wide = schedule.NARROW.PIPELINE, schedule.WIDE.PIPELINE\n        count = schedule.NARROW_TILES\n        tiles = count + (m - p.ROWS * count) // wide.ROWS\n        assert p.BN == wide.BN\n        assert (p.SPLIT * p.ROW_WAVES * p.COL_WAVES\n                == wide.SPLIT * wide.ROW_WAVES * wide.COL_WAVES)\n    else:\n        p = schedule.PIPELINE\n        tiles = m // p.ROWS\n    if m in _PRIVATE_SCHEDULES:\n        _private_projection[(tiles, n // p.BN)](\n            x, weight, out, m, schedule, num_warps=p.SPLIT)\n    else:\n        _projection[(tiles, n // p.BN)](\n            x, weight, out, m, schedule, num_warps=p.SPLIT * p.ROW_WAVES * p.COL_WAVES)\n\n\n# Wave-private tiles use operand-granular waits. Keep this path separate from\n# the cooperative pipeline above: its synchronization and ring ownership differ.\n_PRIVATE_SCHEDULES = {\n    1024: _ContiguousSchedule(\n        _Pipeline(8, BN=16, BK=64, DEPTH=6, ADJACENT=False, K_STEP=9,\n                  PRIVATE_WAIT=True, WEIGHT_FIRST=True),\n        GROUP=32, ROTATE=1, RELATIVE_BASE=True, WRAP_TILE=True, PHASE_FROM_PID=True),\n    2048: _ContiguousSchedule(\n        _Pipeline(16, BN=16, BK=64, DEPTH=5, ADJACENT=False, K_STEP=9,\n                  PRIVATE_WAIT=True, WEIGHT_FIRST=True),\n        GROUP=64, ROTATE=1, RELATIVE_BASE=True, WRAP_TILE=True, PHASE_FROM_PID=True),\n    3072: _ContiguousSchedule(\n        _Pipeline(16, COPY_ADDRESS=\"scalar_offset\", K_STEP=9, DEPTH=4, REFILL=\"early\",\n                  PRIVATE_WAIT=True, WEIGHT_FIRST=True),\n        GROUP=8, ROTATE=7, RELATIVE_BASE=True),\n    4096: _ContiguousSchedule(\n        _Pipeline(16, BK=64, SPLIT=2, DEPTH=5, REFILL=\"compact\", ADJACENT=False,\n                  K_STEP=31, PRIVATE_WAIT=True, WEIGHT_FIRST=True, WRITE_THROUGH=True),\n        GROUP=128, ROTATE=31, RELATIVE_BASE=True),\n}\n\n\n@gluon.jit\ndef _private_wait(P: gl.constexpr, INFLIGHT: gl.constexpr, EXTRA: gl.constexpr = 0):\n    gl.static_assert(P.PRIVATE_WAIT and P.ROW_WAVES * P.COL_WAVES == 1)\n    gl.static_assert((P.ROWS * P.BK) % 512 == 0 and (P.BN * P.BK) % 512 == 0)\n    # Vector-eight copies issue one VMEM instruction per 512 BF16 elements.\n    # No unrelated VMEM operations occur in the panel loop. EXTRA leaves the\n    # activation copies pending while weight LDS reads begin. Each wave owns\n    # every byte of its partition, so no cross-wave barrier is required here.\n    copies: gl.constexpr = (P.ROWS + P.BN) * P.BK // 512\n    gl.static_assert(copies * INFLIGHT + EXTRA >= 0 and copies * INFLIGHT + EXTRA < 64)\n    gl.inline_asm_elementwise(\n        \"s_waitcnt vmcnt($1)\", constraints=\"=v,n,~{memory}\",\n        args=[copies * INFLIGHT + EXTRA], dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _private_accumulate(X, W, ax, aw, shift, P: gl.constexpr):\n    gl.static_assert(4096 % (P.SPLIT * P.BK) == 0)\n    gl.static_assert(P.DEPTH >= 1 and P.DEPTH <= 4096 // (P.SPLIT * P.BK))\n    gl.static_assert(P.K_STEP % 2 == 1)\n    gl.static_assert(P.REFILL == \"late\" or P.REFILL == \"early\" or P.REFILL == \"compact\")\n    waves_per_split: gl.constexpr = P.ROW_WAVES * P.COL_WAVES\n    gl.static_assert(P.ROWS == 8 or P.ROWS == 16 or P.ROWS == 32)\n    gl.static_assert(P.BK == 32 or P.BK == 64 or P.BK == 128)\n    gl.static_assert(P.ROWS != 8 or (P.BK == 64 and waves_per_split == 1))\n    slots: gl.constexpr = P.DEPTH if P.REFILL == \"compact\" else P.DEPTH + 1\n    steps: gl.constexpr = 4096 // (P.SPLIT * P.BK)\n    stride: gl.constexpr = P.SPLIT * P.BK if P.ADJACENT else P.BK\n    KSPAN: gl.constexpr = 4096 if P.ADJACENT else 4096 // P.SPLIT\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[P.SPLIT, P.ROW_WAVES, P.COL_WAVES])\n    shared: gl.constexpr = gl.SwizzledSharedLayout(\n        8 if P.BK > 32 else 1, 1, P.BK // 8 if P.BK > 32 else 1, [2, 1, 0])\n    xs = ()\n    ws = ()\n    for d in gl.static_range(slots):\n        xs += (gl.allocate_shared_memory(gl.bfloat16, [P.SPLIT, P.ROWS, P.BK], shared),)\n        ws += (gl.allocate_shared_memory(gl.bfloat16, [P.SPLIT, P.BN, P.BK], shared),)\n        if d < P.DEPTH:\n            _stage(X, W, ax, aw, xs[d], ws[d], d * stride * P.K_STEP + shift, KSPAN, P)\n    acc = gl.zeros((P.SPLIT, max(16, P.ROWS), P.BN), gl.float32, mma)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    for i in gl.static_range(steps):\n        gl.static_assert(P.PRIVATE_WAIT and P.WEIGHT_FIRST)\n        # Retain ordinary compiler-generated LDS waits at MFMA consumers.\n        # Only VMEM completion is split at the two operand boundaries.\n        _private_wait(P, min(P.DEPTH - 1, steps - 1 - i), P.ROWS * P.BK // 512)\n        b = gl.amd.cdna4.async_copy.load_shared_relaxed(ws[i % slots].permute((0, 2, 1)), db)\n        _private_wait(P, min(P.DEPTH - 1, steps - 1 - i))\n        a = _load_activation(xs[i % slots], mma, P)\n        if P.REFILL == \"early\" and i + P.DEPTH < steps:\n            _stage(X, W, ax, aw, xs[(i + P.DEPTH) % slots], ws[(i + P.DEPTH) % slots],\n                   (i + P.DEPTH) * stride * P.K_STEP + shift, KSPAN, P)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        if P.REFILL != \"early\" and i + P.DEPTH < steps:\n            if P.REFILL == \"compact\":\n                _retire_readers(P)\n            _stage(X, W, ax, aw, xs[(i + P.DEPTH) % slots], ws[(i + P.DEPTH) % slots],\n                   (i + P.DEPTH) * stride * P.K_STEP + shift, KSPAN, P)\n    return acc\n\n\n@gluon.jit\ndef _private_project_tile(X, W, Y, base, tn, phase_index, P: gl.constexpr,\n                          PHASE_STEP: gl.constexpr):\n    copy: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 512 // P.BK, P.BK // 8],\n        [P.SPLIT, P.ROW_WAVES * P.COL_WAVES, 1], [2, 1, 0])\n    row: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(2, copy))\n    s = gl.arange(0, P.SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, copy)))\n    r = base + gl.arange(0, P.ROWS, row)\n    n = tn * P.BN + gl.arange(0, P.BN, row)\n    k = gl.arange(0, P.BK, gl.SliceLayout(0, gl.SliceLayout(1, copy)))\n    ks = s[:, None, None] * (P.BK if P.ADJACENT else 4096 // P.SPLIT) + k[None, None, :]\n    X += base * 4096\n    W += tn * P.BN * 4096\n    r -= base\n    n -= tn * P.BN\n    ax = r[None, :, None] * 4096 + ks\n    aw = n[None, :, None] * 4096 + ks\n    stride: gl.constexpr = P.SPLIT * P.BK if P.ADJACENT else P.BK\n    KSPAN: gl.constexpr = 4096 if P.ADJACENT else 4096 // P.SPLIT\n    shift = (phase_index * PHASE_STEP * stride) % KSPAN\n    acc = _private_accumulate(X, W, ax, aw, shift, P)\n    _store_projection(Y, acc, base, tn * P.BN, P)\n\n\n@gluon.jit\ndef _private_projection(X, W, Y, M: gl.constexpr, S: gl.constexpr):\n    P: gl.constexpr = S.PIPELINE\n    gl.static_assert(M % P.ROWS == 0 and 32 % P.BN == 0)\n    gl.static_assert(S.GROUP > 0 and (M // P.ROWS) % S.GROUP == 0)\n    pid = gl.program_id(0).to(gl.uint32)\n    tm = (pid % S.GROUP) * (M // P.ROWS // S.GROUP) + pid // S.GROUP\n    if S.WRAP_TILE:\n        tm = tm % (M // P.ROWS)\n    tn = 0 if P.BN == 32 else gl.program_id(1)\n    phase = pid if S.PHASE_FROM_PID else tm\n    _private_project_tile(X, W, Y, tm * P.ROWS, tn, phase, P,\n                          PHASE_STEP=S.ROTATE)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out=out)\n"
+      }
+    ]
+  }
+}

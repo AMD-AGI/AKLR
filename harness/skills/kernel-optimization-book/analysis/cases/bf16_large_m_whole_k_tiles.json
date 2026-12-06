@@ -1,0 +1,28 @@
+{
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n28672_k512/1bb4b87c023603b1.json"
+    },
+    "kernel_5": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1024/d22338a159b86ec4.json"
+    },
+    "kernel_6.py": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n8192_k1024/6d0da3119dfffe5f.json"
+    },
+    "kernel_7": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k768/54b844db4e6e1997.json"
+    },
+    "kernel_8": {
+      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1024/410ed29790078181.json"
+    }
+  }
+}

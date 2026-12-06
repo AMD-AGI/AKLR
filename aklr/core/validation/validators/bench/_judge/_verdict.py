@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from aklr.core.common.frozen_model import frozen_dataclass
 from aklr.core.contract.spec import WorkloadSpec
@@ -19,7 +20,13 @@ from aklr.core.validation.validators.bench._plan._threshold import Threshold
 from aklr.core.validation.validators.report._finding import Finding, FindingCode, Outcome
 from aklr.core.validation.validators.workload_key import WorkloadKey
 
-__all__ = ["SchemaVerdict", "WorkloadJudgement", "WorkloadRecord"]
+__all__ = ["SchemaVerdict", "TraceTrial", "WorkloadJudgement", "WorkloadRecord"]
+
+
+@frozen_dataclass
+class TraceTrial:
+    call: dict[str, Any]
+    ratio: float | None
 
 
 @frozen_dataclass
@@ -33,6 +40,13 @@ class WorkloadRecord:
     threshold: str | None
     comparison: Comparison | None
     kernel_hash: str
+    trace_trials: tuple[TraceTrial, ...] = ()
+
+    def inputs_cell(self) -> str:
+        if not self.trace_trials:
+            return "drawn"
+        each = " ".join("-" if t.ratio is None else f"{t.ratio:.2f}" for t in self.trace_trials)
+        return f"trace x{len(self.trace_trials)}: {each}"
 
 
 class WorkloadJudgement:
@@ -97,8 +111,12 @@ class WorkloadJudgement:
     def is_demoted(self) -> bool:
         return bool(self.findings) and FindingCode(self.findings[0].code).is_demotion
 
-    def is_admitting(self) -> bool:
-        return self.is_measured and self.is_accurate and self.plan.opponent.admits(self.comparison)
+    def is_admitting(self, admission: Threshold | None = None) -> bool:
+        return (
+            self.is_measured
+            and self.is_accurate
+            and self.plan.opponent.admits(self.comparison, admission or self.plan.admission)
+        )
 
     def evaluation(self, workload: WorkloadSpec) -> WorkloadSpec:
         if not self.is_accurate:
@@ -113,6 +131,10 @@ class WorkloadJudgement:
         )
 
     def record(self, schema_path: str, kernel_hash: str) -> WorkloadRecord:
+        calls, c = self.plan.trace_calls, self.comparison
+        ratios: list[float | None] = [None] * len(calls)
+        if c is not None and len(c.candidate_ms) == len(calls):
+            ratios = [round(o / k, 3) for k, o in zip(c.candidate_ms, c.opponent_ms, strict=True)]
         return WorkloadRecord(
             schema_path=schema_path,
             workload=self.plan.key,
@@ -123,6 +145,7 @@ class WorkloadJudgement:
             threshold=None if isinstance(self.plan.opponent, Unopposed) else self.plan.threshold,
             comparison=self.comparison,
             kernel_hash=kernel_hash,
+            trace_trials=tuple(TraceTrial(call, r) for call, r in zip(calls, ratios, strict=True)),
         )
 
 
@@ -134,6 +157,7 @@ class SchemaVerdict:
     records: tuple[WorkloadRecord, ...]
     evaluations: dict[str, WorkloadSpec] | None
     skipped: str | None = None
+    is_soft_admitted: bool = False
 
     @classmethod
     def judge(
@@ -159,8 +183,19 @@ class SchemaVerdict:
         demotions = [f for f in findings if plan.is_timed and FindingCode(f.code).is_demotion]
         deciding = [*plan.findings, *(f for f in findings if f not in demotions)]
         is_admitted = any(j.is_admitting() for j in judgements)
+        is_soft_admitted = (
+            plan.is_timed
+            and plan.skipped is None
+            and not deciding
+            and is_admitted
+            and not any(j.is_admitting(Threshold.HARD_ENTRY) for j in judgements)
+        )
         if plan.is_timed and plan.skipped is None and not deciding and not is_admitted:
-            detail = f"no workload passed accuracy and cleared Entry ({Threshold.ENTRY.bar})"
+            soft = Threshold.SOFT_ENTRY
+            detail = (
+                f"no workload passed accuracy and cleared Hard Entry ({Threshold.HARD_ENTRY.bar}),"
+                f" or Soft Entry ({soft.bar}) where the base holds this kernel"
+            )
             deciding.append(
                 Finding(
                     code=FindingCode.NO_QUALIFYING_WORKLOAD,
@@ -189,4 +224,5 @@ class SchemaVerdict:
                 else None
             ),
             skipped=plan.skipped,
+            is_soft_admitted=is_soft_admitted,
         )
