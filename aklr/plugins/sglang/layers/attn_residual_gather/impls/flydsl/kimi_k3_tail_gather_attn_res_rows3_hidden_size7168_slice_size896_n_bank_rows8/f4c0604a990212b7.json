@@ -1,0 +1,286 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_tail_gather_attn_res_rows3_hidden_size7168_slice_size896_n_bank_rows8",
+  "contract_id": "kimi_k3_tail_gather_attn_res@1.0",
+  "description": "Every rank q of the TP group calls the op once with its own operands. Its slice of the stream is columns slice_size q .. slice_size (q + 1) - 1: bf16((part + shared[:, those]) + prefix[:, those]), the sum in float32 rounded once; stream is every rank's slice in rank order, the same on every rank. Then the read of the stream (attn_res@1.0's with the stream as its prefix): rows = this rank's bank[:, :n_valid_rows] and the stream; each row r scores (r . score_weight) * rsqrt(mean(r**2) + score_eps); the softmax of the scores weights the rows into mix; normalized = mix * rsqrt(mean(mix**2) + norm_eps) * norm_weight. With write_bank, bank[:, n_valid_rows] = stream. Every rank calls it with the same n_tokens and attrs, at the same point.",
+  "op_type": "attn_residual_gather",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step, the same on every rank."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 7168,
+      "description": "Width of the residual stream."
+    },
+    "slice_size": {
+      "type": "const",
+      "value": 896,
+      "description": "A rank's columns of the stream."
+    },
+    "n_bank_rows": {
+      "type": "const",
+      "value": 8,
+      "description": "Rows the bank holds per token."
+    }
+  },
+  "attrs": {
+    "n_valid_rows": 3,
+    "write_bank": false,
+    "tp_size": 8
+  },
+  "inputs": {
+    "part": {
+      "shape": [
+        "n_tokens",
+        "slice_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's projection of its slice: the latent tail's up_proj on its columns, in bf16."
+    },
+    "shared": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The shared experts' output, of which this rank reads its columns."
+    },
+    "prefix": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The running prefix, of which this rank reads its columns."
+    },
+    "bank": {
+      "shape": [
+        "n_tokens",
+        "n_bank_rows",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's residual bank: the embedding, then each block of layers' outputs."
+    },
+    "score_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 7168
+      },
+      "description": "The score projection's weight times its RMSNorm's weight, float32."
+    },
+    "norm_weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "The read's RMSNorm weight, float32."
+    },
+    "score_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of each scored row."
+    },
+    "norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of the mix."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The read: the normalized mix, scaled by norm_weight."
+    },
+    "stream": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The stream, every rank's slice in rank order."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 70
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      },
+      "scalars": {
+        "score_eps": 9.999999747378752e-06,
+        "norm_eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0",
+      "sglang": ">=0.5.24"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"kimi_k3_tail_gather_attn_res and kimi_k3_tail_partials_gather_attn_res in FlyDSL for gfx950, a rank of\nKimi-K3.1's TP8 group: finish this rank's column slice of the next residual stream from the latent tail, exchange\nthe slices of the row among the 8 ranks through their peer buffers (``runtime``), and read the stream as the next\nattention's residual read: the softmax mix of the nvb bank rows and the stream by their scores\ndot(row, cw) / sqrt(mean(row^2) + score_eps), RMSNorm'd (out_eps) and times ow.\n\nThe tail comes in two forms. ``run`` takes its projection, part [T, 896] bf16: the slice is\nbf16((part + shared) + prefix). ``run_partials`` takes the split-K partials of that projection before the latent's\nRMSNorm, part [S, T, 896] fp32, and the latent's sums of squares by split, sq [S, T] fp32: with acc and ss their sums\nover the splits in split order (from 0) and inv = 1 / sqrt(ss / 3584 + tail_eps), every operation an IEEE float32\none, the slice is bf16((bf16(acc * inv) + shared) + prefix), as sglang's own kernel finishes it.\n\nOne workgroup a row, 448 threads (7 waves), thread i holding the row's columns 16 i .. 16 i + 15 (two 16-byte bf16\nvectors); threads 56 q .. 56 q + 55 hold rank q's slice. A row's launch: its epoch e (``runtime``), every load\nissued (the bank rows, cw, ow; this rank's slice threads: the projection, shared, prefix), the slice finished, then\nthe exchange: the slice into this rank's own buffer, drained (s_waitcnt vmcnt(0)), a barrier, and the flag e posted\nto every peer's flags; the bank rows scored meanwhile; one thread a peer waits for that peer's flag in this rank's\nown flags, a barrier, then each thread reads its 32 bytes of each peer's slice from that peer's buffer. A slot holds\nits slice as the 56 threads' first 16 bytes in thread order, then their second 16 bytes, so that a wave's stores and\nloads of a slice cover whole contiguous lines (not a 16-byte half of every 32). Every access\nto the peer buffers (uncached memory) is system-scope by itself (sc0 sc1): the slice and flag stores, the flag\nre-loads, the slice loads; no cache-wide fence (buffer_wbl2 / buffer_inv), which costs milliseconds a launch. The\nwait's load is a volatile, monotonic (system-scope) LLVM load, beside an s_sleep: a buffer-load intrinsic, which MLIR\nand LLVM take for a side-effect-free read, would be merged with the load before the loop (a spin on its first\nvalue) or, with nothing read after the loop, the loop deleted (no wait at all).\n\nThen the stream row is stored (and into the bank at nvb when the build writes it), scored, the bank rows and the\nstream mixed by their softmax weights, normalized and stored. A wait has no bound: as sglang's own kernel's, it\nlasts until the peers come or the server's watchdog ends the process.\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir as _ir\nfrom flydsl._mlir.dialects import arith as _arith\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl._mlir.dialects import rocdl as _rocdl\nfrom flydsl._mlir.dialects import vector as _vector\nfrom flydsl.expr import range_constexpr\n\nfrom . import runtime as rt\n\nTHREADS = 448\nWAVES = THREADS // 64\nVEC = 16  # columns a thread\nSLICE_THREADS = rt.SLICE // VEC  # 56\nSYS = 17  # sc0 | sc1: system scope, the peers' view\nSPAN = 0x7FFFFFFF  # a buffer resource's bytes where a launch's rows bound the offsets\nAWAY = -0x80000000  # added to a load's offset: 2**31 and up, past SPAN, so the load reads zeros and moves nothing\nRSRC_FLAGS = 0x20070  # CDNA buffer descriptor flags (float data, 32-bit numbers)\nMAX_NVB = 8\nMAX_SPLITS = 8\nFAST = \"afn,arcp\"  # the read's reciprocals, roots and exponentials: within its bound (the tail's are IEEE)\nTAIL_LATENT = 3584  # the latent's width: the sums of squares' divisor\nH = rt.HIDDEN\nassert THREADS * VEC == H and SLICE_THREADS * rt.WORLD == THREADS\n\n\ndef _i32(v):\n    return fx.as_ir_value(fx.Int32(v))\n\n\ndef _vt(n):\n    return _ir.VectorType.get([n], _ir.IntegerType.get_signless(32))\n\n\ndef _uniform(x):\n    \"\"\"x, the same on every lane, as a scalar value (a buffer resource made of it needs no loop over lanes).\"\"\"\n    return fx.Int32(fx.rocdl.readfirstlane(_ir.IntegerType.get_signless(32), x))\n\n\ndef _flag_load(address):\n    \"\"\"The int32 at a 64-bit device address by a volatile, monotonic (system-scope) load: one that every pass keeps\n    where it is written, so a wait's re-load is issued again on every iteration.\"\"\"\n    ptr_type = fx.PointerType.get(_ir.IntegerType.get_signless(8), fx.AddressSpace.Global, 4)\n    ptr = fx.to_llvm_ptr(fx.inttoptr(ptr_type, fx.as_ir_value(address)))\n    i32 = _ir.IntegerType.get_signless(32)\n    return fx.Int32(_llvm.LoadOp(i32, ptr, volatile_=True, ordering=_llvm.AtomicOrdering.monotonic, alignment=4).result)\n\n\ndef _rsrc(ptr, nbytes=SPAN):\n    return fx.rocdl.get_buffer_rsrc(fx.rocdl.make_buffer_ptr(ptr, nbytes))\n\n\ndef _rsrc_at(address, nbytes):\n    \"\"\"A buffer resource over a raw 64-bit device address (a peer's mapped buffer).\"\"\"\n    ptr_type = fx.PointerType.get(_ir.IntegerType.get_signless(8), fx.AddressSpace.Generic, 1)\n    base = fx.to_llvm_ptr(fx.inttoptr(ptr_type, fx.as_ir_value(fx.Int64(address))))\n    return fx.rocdl.make_buffer_rsrc(\n        _ir.Type.parse(\"!llvm.ptr<8>\"), base, fx.Int16(0).ir_value(), fx.Int64(nbytes).ir_value(),\n        fx.Int32(RSRC_FLAGS).ir_value(),\n    )  # fmt: skip\n\n\ndef _load(rsrc, offset, n=4, aux=0):\n    return fx.Vector(fx.rocdl.raw_ptr_buffer_load(_vt(n), rsrc, _i32(offset), _i32(0), aux=aux))\n\n\ndef _store(words, rsrc, offset, aux=0):\n    if len(words) == 1:\n        data = fx.as_ir_value(fx.Int32(words[0]))\n    else:\n        data = _vector.from_elements(_vt(len(words)), [fx.as_ir_value(fx.Int32(w)) for w in words])\n    attr = _ir.IntegerAttr.get(_ir.IntegerType.get_signless(32), aux)\n    _rocdl.raw_ptr_buffer_store(data, rsrc, _i32(offset), _i32(0), aux=attr)\n\n\ndef _lo(w):\n    return (w << 16).bitcast(fx.Float32)\n\n\ndef _hi(w):\n    return (w & -0x10000).bitcast(fx.Float32)\n\n\ndef _pack(a, b):\n    \"\"\"a and b rounded to bf16 (nearest even), a in the low half of a 32-bit word: one v_cvt_pk_bf16_f32.\"\"\"\n    f32, bf16 = _ir.F32Type.get(), _ir.BF16Type.get()\n    pair = _vector.from_elements(_ir.VectorType.get([2], f32), [fx.as_ir_value(a), fx.as_ir_value(b)])\n    halves = _arith.truncf(_ir.VectorType.get([2], bf16), pair)\n    return fx.Int32(_vector.extract(_vector.bitcast(_vt(1), halves), [], [0]))\n\n\ndef _floats(vectors):\n    \"\"\"The 16 float32 of two 16-byte bf16 vectors (8 words), in column order.\"\"\"\n    out = []\n    for v in vectors:\n        for k in range_constexpr(4):\n            out += [_lo(v[k]), _hi(v[k])]\n    return out\n\n\ndef _words(values):\n    return [_pack(values[2 * k], values[2 * k + 1]) for k in range(len(values) // 2)]\n\n\ndef _scatter_sums(values, lane):\n    \"\"\"The wave's sums of ``values`` (a lane's float32 each), reduce-scattered: at each xor step a lane keeps half the\n    values, adding its partner's of that half, so the wave's shuffles are about len(values) rather than six a value.\n    Returns (the sum this lane holds, its value's index, -1 for none): every index lands on some lanes.\"\"\"\n    vals = list(values)\n    idx = [fx.Int32(i) for i in range(len(vals))]\n    for off in (32, 16, 8, 4, 2, 1):\n        if len(vals) == 1:\n            vals[0] = vals[0] + vals[0].shuffle_xor(off, 64)\n            continue\n        if len(vals) % 2:\n            vals.append(fx.Float32(0.0))\n            idx.append(fx.Int32(-1))\n        half = len(vals) // 2\n        high = (lane & off) != 0\n        keep = [high.select(vals[k + half], vals[k]) for k in range(half)]\n        send = [high.select(vals[k], vals[k + half]) for k in range(half)]\n        idx = [high.select(idx[k + half], idx[k]) for k in range(half)]\n        vals = [keep[k] + send[k].shuffle_xor(off, 64) for k in range(half)]\n    assert len(vals) == 1\n    return vals[0], idx[0]\n\n\ndef _wave_sum(x):\n    return fx.coop.warp_reduce(x, fx.ReductionOp.ADD, width=64)\n\n\n@functools.cache\ndef _build(nvb, write_bank, has_prefix, splits=0):\n    \"\"\"A build: nvb bank rows read, the stream written as bank row nvb or not, a prefix or not, and the tail's form\n    (0: its projection; else its partials over ``splits`` splits).\"\"\"\n    assert 1 <= nvb <= MAX_NVB and 0 <= splits <= MAX_SPLITS\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def k_kimi_k3_tail_gather_attn_res(\n        part: fx.Pointer, shared: fx.Pointer, prefix: fx.Pointer, bank: fx.Pointer, cw: fx.Pointer,\n        ow: fx.Pointer, out: fx.Pointer, stream: fx.Pointer, epochs: fx.Pointer, peers: fx.Pointer,\n        rank: fx.Int32, tail_stride: fx.Int32, bank_t: fx.Int32, bank_b: fx.Int32, score_eps: fx.Float32,\n        out_eps: fx.Float32, sq: fx.Pointer, tail_eps: fx.Float32, rows: fx.Int32,\n    ):  # fmt: skip\n        tid, t = fx.Int32(fx.thread_idx.x), fx.Int32(fx.block_idx.x)\n        lane, wave = tid % 64, tid // 64\n        q, j = tid // SLICE_THREADS, tid % SLICE_THREADS  # the rank whose slice this thread holds, its place there\n        mine = q == rank\n        col = tid * VEC\n        alloc = fx.SharedAllocator()\n        red = alloc.allocate(fx.Array[fx.Float32, WAVES * 2 * (MAX_NVB + 1), 16]).peek().ptr\n        scores = alloc.allocate(fx.Array[fx.Float32, MAX_NVB + 1, 16]).peek().ptr\n        sums = alloc.allocate(fx.Array[fx.Float32, WAVES, 16]).peek().ptr\n\n        r_epochs, r_peers = _rsrc(epochs, rt.MAX_ROWS * 4), _rsrc(peers, rt.WORLD * 8)\n        e = fx.Int32(fx.rocdl.raw_ptr_buffer_load(_ir.IntegerType.get_signless(32), r_epochs, _i32(t * 4), _i32(0))) + 1\n        parity = e & 1\n        own_addr = fx.Vector(fx.rocdl.raw_ptr_buffer_load(_vt(2), r_peers, _i32(rank * 8), _i32(0)))\n        own_lo, own_hi = _uniform(own_addr[0]), _uniform(own_addr[1])\n        own_base = (fx.Int64(own_hi) << 32) | (fx.Int64(own_lo) & 0xFFFFFFFF)\n        own = _rsrc_at(own_base, rt.PEER_BYTES)\n\n        # every load first: the bank rows, the score and norm weights, and this rank's slice inputs\n        r_bank = _rsrc(bank)\n        bank_rows = []\n        for r in range_constexpr(nvb):\n            at = (t * bank_t + r * bank_b + col) * 2\n            bank_rows.append([_load(r_bank, at), _load(r_bank, at + 16)])\n        r_cw, r_ow = _rsrc(cw, H * 4), _rsrc(ow, H * 4)\n        cws = [_load(r_cw, col * 4 + 16 * k) for k in range(4)]\n        ows = [_load(r_ow, col * 4 + 16 * k) for k in range(4)]\n        cwf = [cws[k // 4][k % 4].bitcast(fx.Float32) for k in range(VEC)]\n        owf = [ows[k // 4][k % 4].bitcast(fx.Float32) for k in range(VEC)]\n        # the slice's inputs, for this rank's slice threads alone: the others' offsets are past the resources, so\n        # their loads read zeros and move nothing\n        away = mine.select(fx.Int32(0), fx.Int32(AWAY))\n        r_part, r_tail = _rsrc(part), _rsrc(shared)\n        tail_at = (t * tail_stride + col) * 2 + away\n        if fx.const_expr(splits):\n            # the partials of this thread's 16 columns and the row's sums of squares, split by split\n            r_sq = _rsrc(sq)\n            acc, ss = [fx.Float32(0.0)] * VEC, fx.Float32(0.0)\n            for k in range_constexpr(splits):\n                at = ((k * rows + t) * rt.SLICE + j * VEC) * 4 + away\n                got = [_load(r_part, at + 16 * m) for m in range(4)]\n                acc = [acc[c] + got[c // 4][c % 4].bitcast(fx.Float32) for c in range(VEC)]\n                sq_at = _i32((k * rows + t) * 4 + away)\n                ss = ss + fx.Int32(fx.rocdl.raw_ptr_buffer_load(_ir.IntegerType.get_signless(32), r_sq, sq_at, _i32(0))).bitcast(fx.Float32)\n            inv = fx.Float32(1.0) / fx.math.sqrt(ss / fx.Float32(float(TAIL_LATENT)) + tail_eps)\n            rounded = _words([acc[c] * inv for c in range(VEC)])  # bf16(acc * inv), as sglang's projection is bf16\n            proj = [_lo(rounded[c // 2]) if c % 2 == 0 else _hi(rounded[c // 2]) for c in range(VEC)]\n        else:\n            part_at = (t * rt.SLICE + j * VEC) * 2 + away\n            proj = _floats([_load(r_part, part_at), _load(r_part, part_at + 16)])\n        add = _floats([_load(r_tail, tail_at), _load(r_tail, tail_at + 16)])\n        if fx.const_expr(has_prefix):\n            r_pre = _rsrc(prefix)\n            pre = _floats([_load(r_pre, tail_at), _load(r_pre, tail_at + 16)])\n            mine_words = _words([(proj[k] + add[k]) + pre[k] for k in range(VEC)])\n        else:\n            mine_words = _words([proj[k] + add[k] for k in range(VEC)])\n        slot = (parity * rt.WORLD + rank) * rt.MAX_ROWS + t  # this rank's slot of the row\n\n        if mine:\n            _store(mine_words[:4], own, rt.PAY_OFF + slot * rt.SLICE * 2 + j * 16, SYS)\n            _store(mine_words[4:], own, rt.PAY_OFF + slot * rt.SLICE * 2 + (SLICE_THREADS + j) * 16, SYS)\n            fx.rocdl.s_waitcnt(vmcnt=0)  # the slice stored (system scope) before any flag\n        fx.gpu.barrier()\n        if (tid < rt.WORLD) & (tid != rank):\n            peer_addr = fx.Vector(fx.rocdl.raw_ptr_buffer_load(_vt(2), r_peers, _i32(tid * 8), _i32(0)))\n            to = _rsrc_at((fx.Int64(peer_addr[1]) << 32) | (fx.Int64(peer_addr[0]) & 0xFFFFFFFF), rt.PEER_BYTES)\n            _store([e], to, rt.FLAG_OFF + slot * 4, SYS)\n\n        # the bank rows' (dot, sum of squares) while the slices travel\n        bank_f = [_floats(rows) for rows in bank_rows]\n        partials = []\n        for r in range_constexpr(nvb):\n            dot, sq = fx.Float32(0.0), fx.Float32(0.0)\n            for k in range_constexpr(VEC):\n                dot = fx.math.fma(bank_f[r][k], cwf[k], dot)\n                sq = fx.math.fma(bank_f[r][k], bank_f[r][k], sq)\n            partials += [dot, sq]\n        held, which = _scatter_sums(partials, lane)\n        if which >= 0:\n            fx.ptr_store(held, red + wave * (2 * (MAX_NVB + 1)) + which)\n\n        # the peers' slices of the row\n        src_slot = (parity * rt.WORLD + q) * rt.MAX_ROWS + t\n        at = rt.PAY_OFF + src_slot * rt.SLICE * 2 + j * 16\n        if (tid < rt.WORLD) & (tid != rank):\n            flag = own_base + (rt.FLAG_OFF + ((parity * rt.WORLD + tid) * rt.MAX_ROWS + t) * 4)\n            seen = _flag_load(flag)\n            while seen != e:\n                fx.rocdl.s_sleep(1)\n                seen = _flag_load(flag)\n        fx.gpu.barrier()\n        peer_addr = fx.Vector(fx.rocdl.raw_ptr_buffer_load(_vt(2), r_peers, _i32(q * 8), _i32(0)))\n        src = _rsrc_at((fx.Int64(peer_addr[1]) << 32) | (fx.Int64(peer_addr[0]) & 0xFFFFFFFF), rt.PEER_BYTES)\n        got = [_load(src, at, aux=SYS), _load(src, at + SLICE_THREADS * 16, aux=SYS)]\n        got_words = [got[k // 4][k % 4] for k in range(8)]\n        row_words = [mine.select(mine_words[k], got_words[k]) for k in range(8)]\n\n        # the stream row out, and into the bank\n        r_stream = _rsrc(stream)\n        _store(row_words[:4], r_stream, (t * H + col) * 2)\n        _store(row_words[4:], r_stream, (t * H + col) * 2 + 16)\n        if fx.const_expr(write_bank):\n            to = (t * bank_t + nvb * bank_b + col) * 2\n            _store(row_words[:4], r_bank, to)\n            _store(row_words[4:], r_bank, to + 16)\n        row = [_lo(row_words[k // 2]) if k % 2 == 0 else _hi(row_words[k // 2]) for k in range(VEC)]\n        dot, sq = fx.Float32(0.0), fx.Float32(0.0)\n        for k in range_constexpr(VEC):\n            dot = fx.math.fma(row[k], cwf[k], dot)\n            sq = fx.math.fma(row[k], row[k], sq)\n        held, which = _scatter_sums([dot, sq], lane)\n        if which >= 0:\n            fx.ptr_store(held, red + wave * (2 * (MAX_NVB + 1)) + 2 * nvb + which)\n        fx.gpu.barrier()\n\n        # each candidate's score (thread c), then every thread's softmax weights\n        if tid <= nvb:\n            d, s = fx.Float32(0.0), fx.Float32(0.0)\n            for w in range_constexpr(WAVES):\n                d = d + fx.ptr_load(red + w * (2 * (MAX_NVB + 1)) + 2 * tid)\n                s = s + fx.ptr_load(red + w * (2 * (MAX_NVB + 1)) + 2 * tid + 1)\n            fx.ptr_store(d * fx.math.rsqrt(s * (1.0 / H) + score_eps, fastmath=FAST), scores + tid)\n        fx.gpu.barrier()\n        cand = [fx.ptr_load(scores + c) for c in range(nvb + 1)]\n        top = cand[0]\n        for c in range_constexpr(1, nvb + 1):\n            top = fx.maxnumf(top, cand[c])\n        ex = [fx.math.exp(cand[c] - top, fastmath=FAST) for c in range(nvb + 1)]\n        total = ex[0]\n        for c in range_constexpr(1, nvb + 1):\n            total = total + ex[c]\n        inv = fx.Float32(_arith.divf(fx.as_ir_value(fx.Float32(1.0)), fx.as_ir_value(total), fastmath=FAST))\n        weight = [ex[c] * inv for c in range(nvb + 1)]\n\n        mix = [row[k] * weight[nvb] for k in range(VEC)]\n        for r in range_constexpr(nvb):\n            for k in range_constexpr(VEC):\n                mix[k] = fx.math.fma(weight[r], bank_f[r][k], mix[k])\n        msq = fx.Float32(0.0)\n        for k in range_constexpr(VEC):\n            msq = fx.math.fma(mix[k], mix[k], msq)\n        msq = _wave_sum(msq)\n        if lane == 0:\n            fx.ptr_store(msq, sums + wave)\n        fx.gpu.barrier()\n        tot = fx.ptr_load(sums)\n        for w in range_constexpr(1, WAVES):\n            tot = tot + fx.ptr_load(sums + w)\n        scale = fx.math.rsqrt(tot * (1.0 / H) + out_eps, fastmath=FAST)\n        res = _words([mix[k] * scale * owf[k] for k in range(VEC)])\n        r_out = _rsrc(out)\n        _store(res[:4], r_out, (t * H + col) * 2)\n        _store(res[4:], r_out, (t * H + col) * 2 + 16)\n        if tid == 0:\n            _store([e], r_epochs, t * 4)\n\n    @flyc.jit\n    def launch(\n        part: fx.Pointer, shared: fx.Pointer, prefix: fx.Pointer, bank: fx.Pointer, cw: fx.Pointer,\n        ow: fx.Pointer, out: fx.Pointer, stream: fx.Pointer, epochs: fx.Pointer, peers: fx.Pointer,\n        rank: fx.Int32, tail_stride: fx.Int32, bank_t: fx.Int32, bank_b: fx.Int32, score_eps: fx.Float32,\n        out_eps: fx.Float32, sq: fx.Pointer, tail_eps: fx.Float32, rows: fx.Int32, stream_: fx.Stream,\n    ):  # fmt: skip\n        k_kimi_k3_tail_gather_attn_res(\n            part, shared, prefix, bank, cw, ow, out, stream, epochs, peers, rank, tail_stride, bank_t, bank_b,\n            score_eps, out_eps, sq, tail_eps, rows,\n        ).launch(grid=(rows, 1, 1), block=(THREADS, 1, 1), stream=stream_)  # fmt: skip\n\n    return flyc.compile[{\"llvm_options\": {\"amdgpu-kernarg-preload-count\": 10, \"vectorize-slp\": False}}](launch)\n\n\ndef _group(device):\n    return rt.GROUPS.get(device) or rt.default_group(device.index)\n\n\ndef _launch(splits, part, sq, shared, prefix, bank, score_weight, norm_weight, score_eps, norm_eps, tail_eps,\n            n_valid_rows, write_bank, normalized, stream):  # fmt: skip\n    rows = shared.shape[0]\n    nvb = int(n_valid_rows)\n    assert 0 < rows <= rt.MAX_ROWS and shared.shape[1] == H and part.is_contiguous()\n    assert shared.dtype == prefix.dtype == bank.dtype == torch.bfloat16\n    assert shared.stride(1) == 1 and prefix.stride() == shared.stride()\n    assert bank.dim() == 3 and bank.shape[0] == rows and bank.shape[2] == H and bank.stride(2) == 1\n    assert 1 <= nvb <= MAX_NVB and nvb <= bank.shape[1] and (not write_bank or nvb < bank.shape[1])\n    assert score_weight.dtype == norm_weight.dtype == torch.float32 and score_weight.shape == norm_weight.shape == (H,)\n    assert score_weight.is_contiguous() and norm_weight.is_contiguous()\n    assert normalized.is_contiguous() and stream.is_contiguous() and normalized.shape == stream.shape == (rows, H)\n    group = _group(normalized.device)\n    fn = _build(nvb, bool(write_bank), True, splits)\n    tensors = (part, shared, prefix, bank, score_weight, norm_weight, normalized, stream, group.epochs, group.peers)\n    ptrs = [flyc.from_c_void_p(fx.Int8, x.data_ptr()) for x in tensors]\n    fn(*ptrs, group.rank, shared.stride(0), bank.stride(0), bank.stride(1), float(score_eps), float(norm_eps),\n       flyc.from_c_void_p(fx.Int8, sq.data_ptr() if sq is not None else 0), float(tail_eps), rows,\n       fx.Stream(torch._C._cuda_getCurrentRawStream(normalized.device.index)))  # fmt: skip\n\n\ndef run(*, part, shared, prefix, bank, score_weight, norm_weight, score_eps, norm_eps, n_valid_rows, write_bank,\n        tp_size=rt.WORLD, normalized, stream):  # fmt: skip\n    \"\"\"kimi_k3_tail_gather_attn_res: normalized and stream of this rank's rows, and bank[:, n_valid_rows] := stream\n    with write_bank, written in place; every rank of the group calls it with the same row count, n_valid_rows and\n    write_bank, at the same point.\"\"\"\n    assert tp_size == rt.WORLD and part.dtype == torch.bfloat16 and part.shape == (shared.shape[0], rt.SLICE)\n    _launch(0, part, None, shared, prefix, bank, score_weight, norm_weight, score_eps, norm_eps, 0.0, n_valid_rows,\n            write_bank, normalized, stream)  # fmt: skip\n\n\ndef run_partials(*, part, sq, shared, prefix, bank, score_weight, norm_weight, tail_eps, score_eps, norm_eps,\n                 n_valid_rows, write_bank, latent_size, tp_size=rt.WORLD, normalized, stream):  # fmt: skip\n    \"\"\"kimi_k3_tail_partials_gather_attn_res: as ``run``, the slice finished from the tail's partials.\"\"\"\n    rows, splits = shared.shape[0], part.shape[0]\n    assert tp_size == rt.WORLD and latent_size == TAIL_LATENT and 1 <= splits <= MAX_SPLITS\n    assert part.dtype == sq.dtype == torch.float32 and part.shape == (splits, rows, rt.SLICE)\n    assert sq.shape == (splits, rows) and sq.is_contiguous()\n    _launch(splits, part, sq, shared, prefix, bank, score_weight, norm_weight, score_eps, norm_eps, tail_eps,\n            n_valid_rows, write_bank, normalized, stream)  # fmt: skip\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "\"\"\"What the tail gather ops' kernel keeps a rank between calls: an uncached buffer every rank of the TP group has\nmapped (``Group.peers``, the ranks' base addresses on the device) and this rank's row epochs.\n\nThe buffer's layout is the same for every build of the kernel (row count, bank rows, bank write, prefix, tail form):\n\n    PAY_OFF   [2 parities][8 source ranks][MAX_ROWS rows][SLICE bf16]   each rank's slices of the rows\n    FLAG_OFF  [2 parities][8 source ranks][MAX_ROWS rows] int32         the flags its peers post it\n\nRow t's launch on a rank reads e = epochs[t] + 1 at its start and stores it back at its end; its parity is e & 1. A\nrank writes its slice of the row at parity e & 1 in its own buffer, then the flag e into every peer's flags, and\nreads each peer's slice from that peer's buffer once the peer's flag in its own buffer is e. Every rank launches the\nsame row counts in the same order, so row t's epoch is the same on every rank; a parity's slot is written again two\nepochs later, by which time each reader has posted the writer its flag of the next epoch, after that reader's\nprevious launch ended. Nothing is zeroed after set-up: the flags start at 0 and the first epoch is 1.\n\nSet up collectively, once a device: by the route over sglang's TP group (``setup``) or, for a first call no route\nmade (validation's ranks, a process each in torch.distributed's default group), over the default group\n(``default_group``).\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nimport os\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\nWORLD = 8  # the TP group\nHIDDEN = 7168\nSLICE = HIDDEN // WORLD  # a rank's columns of the stream\nMAX_ROWS = 384  # rows a launch takes at most\nPAY_OFF = 0\nPAY_BYTES = 2 * WORLD * MAX_ROWS * SLICE * 2\nFLAG_OFF = -(-(PAY_OFF + PAY_BYTES) // 4096) * 4096\nFLAG_BYTES = 2 * WORLD * MAX_ROWS * 4\nPEER_BYTES = -(-(FLAG_OFF + FLAG_BYTES) // (2 << 20)) * (2 << 20)  # whole 2 MiB granules: a peer maps them whole\n\n\ndef slot_offset(parity: int, src: int, row: int) -> int:\n    \"\"\"Byte offset of (parity, source rank, row)'s slice in a rank's buffer.\"\"\"\n    return PAY_OFF + ((parity * WORLD + src) * MAX_ROWS + row) * SLICE * 2\n\n\ndef flag_offset(parity: int, src: int, row: int) -> int:\n    \"\"\"Byte offset of (parity, source rank, row)'s flag in a rank's buffer.\"\"\"\n    return FLAG_OFF + ((parity * WORLD + src) * MAX_ROWS + row) * 4\n\n\n# the layout, fixed for every build: the regions apart and inside the buffer\nassert slot_offset(1, WORLD - 1, MAX_ROWS - 1) + SLICE * 2 == PAY_OFF + PAY_BYTES <= FLAG_OFF\nassert flag_offset(1, WORLD - 1, MAX_ROWS - 1) + 4 == FLAG_OFF + FLAG_BYTES <= PEER_BYTES\nassert PEER_BYTES < 1 << 31  # 32-bit buffer offsets\n\n_LOGGER = logging.getLogger(__name__)\nGROUPS: dict[tuple, Group] = {}\n\n\nclass Hip:\n    \"\"\"The HIP runtime's calls for uncached IPC memory, through the runtime torch loaded.\"\"\"\n\n    UNCACHED = 0x3  # hipExtMallocWithFlags: hipDeviceMallocUncached\n    LAZY_PEER_ACCESS = 0x1  # hipIpcOpenMemHandle: hipIpcMemLazyEnablePeerAccess\n    _lib = None\n\n    class Handle(ctypes.Structure):\n        _fields_ = [(\"reserved\", ctypes.c_byte * 64)]\n\n    @classmethod\n    def lib(cls):\n        if cls._lib is None:\n            for name in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n                try:\n                    lib = ctypes.CDLL(name, mode=os.RTLD_NOLOAD)\n                    break\n                except OSError:\n                    continue\n            else:\n                raise RuntimeError(\"the HIP runtime is not loaded\")\n            void_p, uint = ctypes.c_void_p, ctypes.c_uint\n            for fn, args in (\n                (\"hipExtMallocWithFlags\", [ctypes.POINTER(void_p), ctypes.c_size_t, uint]),\n                (\"hipMemset\", [void_p, ctypes.c_int, ctypes.c_size_t]),\n                (\"hipDeviceSynchronize\", []),\n                (\"hipIpcGetMemHandle\", [ctypes.POINTER(cls.Handle), void_p]),\n                (\"hipIpcOpenMemHandle\", [ctypes.POINTER(void_p), cls.Handle, uint]),\n            ):\n                getattr(lib, fn).restype = ctypes.c_int\n                getattr(lib, fn).argtypes = args\n            lib.hipGetErrorString.restype = ctypes.c_char_p\n            lib.hipGetErrorString.argtypes = [ctypes.c_int]\n            cls._lib = lib\n        return cls._lib\n\n    @classmethod\n    def check(cls, err: int, what: str) -> None:\n        if err:\n            raise RuntimeError(f\"{what}: {cls.lib().hipGetErrorString(err).decode(errors='replace')}\")\n\n    @classmethod\n    def alloc(cls) -> int:\n        \"\"\"The buffer on the current device, zero, before a peer maps it.\"\"\"\n        lib, ptr = cls.lib(), ctypes.c_void_p()\n        cls.check(lib.hipExtMallocWithFlags(ctypes.byref(ptr), PEER_BYTES, cls.UNCACHED), \"hipExtMallocWithFlags\")\n        cls.check(lib.hipMemset(ptr, 0, PEER_BYTES), \"hipMemset\")\n        cls.check(lib.hipDeviceSynchronize(), \"hipDeviceSynchronize\")\n        return int(ptr.value)\n\n    @classmethod\n    def handle(cls, ptr: int) -> bytes:\n        h = cls.Handle()\n        cls.check(cls.lib().hipIpcGetMemHandle(ctypes.byref(h), ctypes.c_void_p(ptr)), \"hipIpcGetMemHandle\")\n        return bytes(h.reserved)\n\n    @classmethod\n    def open(cls, handle: bytes) -> int:\n        h, ptr = cls.Handle(), ctypes.c_void_p()\n        ctypes.memmove(ctypes.byref(h), handle, 64)\n        cls.check(cls.lib().hipIpcOpenMemHandle(ctypes.byref(ptr), h, cls.LAZY_PEER_ACCESS), \"hipIpcOpenMemHandle\")\n        return int(ptr.value)\n\n\nclass Group:\n    \"\"\"One rank's state of the kernel's group: the ranks' buffer addresses on the device, this rank, its row epochs. Never freed while the process lives: a peer may still map the buffer.\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, addresses: list[int], device: torch.device) -> None:\n        self.cpu_group, self.rank = cpu_group, rank\n        self.addresses = tuple(addresses)\n        self.peers = torch.empty(WORLD, dtype=torch.int64, device=device)\n        for peer, address in enumerate(addresses):\n            self.peers[peer] = address\n        self.epochs = torch.zeros(MAX_ROWS, dtype=torch.int32, device=device)\n\n\ndef agree(ok: bool, cpu_group: Any) -> bool:\n    \"\"\"Whether ``ok`` holds on every rank of ``cpu_group``; every rank calls it at the same point.\"\"\"\n    flag = torch.full((1,), int(ok), dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=cpu_group)\n    return bool(flag.item())\n\n\ndef _gather_objects(obj: Any, cpu_group: Any) -> list[Any]:\n    out = [None] * dist.get_world_size(cpu_group)\n    dist.all_gather_object(out, obj, group=cpu_group)\n    return out\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device) -> Group | None:\n    \"\"\"This rank's group state, made collectively over ``cpu_group`` (a CPU group of the TP ranks): every rank calls\n    it at the same point. None on every rank where any rank cannot take part; the ranks agree after each step one\n    rank alone can fail, before the next collective.\"\"\"\n    device = torch.device(device)\n    key = device\n    if key in GROUPS:\n        return GROUPS[key]\n    failure, local, handle = None, None, None\n    try:\n        if world != WORLD:\n            raise RuntimeError(f\"a group of {world} ranks\")\n        with torch.cuda.device(device):\n            local = Hip.alloc()\n            handle = Hip.handle(local)\n    except Exception as e:  # noqa: BLE001 -- every rank must still reach the agreement\n        failure = e\n    if not agree(failure is None, cpu_group):\n        _LOGGER.warning(\"kimi_k3_tail_gather_attn_res: the peer buffer failed on %s rank (%r)\",\n                        \"this\" if failure else \"another\", failure)  # fmt: skip\n        return None\n    handles = _gather_objects(handle, cpu_group)\n    try:\n        addresses = [local if peer == rank else Hip.open(h) for peer, h in enumerate(handles)]\n        group = Group(cpu_group, rank, addresses, device)\n    except Exception as e:  # noqa: BLE001\n        failure, group = e, None\n    if not agree(failure is None, cpu_group):\n        _LOGGER.warning(\"kimi_k3_tail_gather_attn_res: mapping the peers' buffers failed (%r)\", failure)\n        return None\n    GROUPS[key] = group\n    return group\n\n\n@functools.cache\ndef default_group(device_index: int) -> Group:\n    \"\"\"The group state over torch.distributed's default group, for a first call no route set up (validation's\n    ranks, which call the Points in the same order on every rank).\"\"\"\n    pg = dist.new_group(backend=\"gloo\")\n    group = setup(pg, dist.get_rank(), dist.get_world_size(), torch.device(\"cuda\", device_index))\n    if group is None:\n        raise RuntimeError(\"kimi_k3_tail_gather_attn_res: the group's peer memory could not be set up\")\n    return group\n"
+      }
+    ]
+  }
+}

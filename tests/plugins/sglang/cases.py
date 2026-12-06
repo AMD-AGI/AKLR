@@ -1069,6 +1069,18 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_valid_rows": 2, "write_bank": False},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's MoE tail gathered into the next attention read shrunk, a one-rank group (the generic tests draw
+    # one rank's inputs): a bank of 4 rows, 2 written, the stream its next row
+    PointSpec(
+        contract_id="kimi_k3_tail_gather_attn_res@1.0",
+        axes={"n_tokens": 3, "hidden_size": 256, "slice_size": 256, "n_bank_rows": 4},
+        dtypes={
+            **dict.fromkeys(("part", "shared", "prefix", "bank", "normalized", "stream"), "bfloat16"),
+            **dict.fromkeys(("score_weight", "norm_weight"), "float32"),
+        },
+        attrs={"n_valid_rows": 2, "write_bank": True, "tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # Qwen3.8-Flash-Next's gated hyper-connection residual shrunk: 4 streams of 256, a 32-wide gate
     PointSpec(
         contract_id="hc_combine_norm@1.0",
