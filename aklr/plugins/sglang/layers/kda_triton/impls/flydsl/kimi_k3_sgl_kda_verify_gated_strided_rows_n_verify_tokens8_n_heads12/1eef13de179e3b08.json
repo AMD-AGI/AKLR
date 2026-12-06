@@ -1,0 +1,379 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_sgl_kda_verify_gated_strided_rows_n_verify_tokens8_n_heads12",
+  "contract_id": "kimi_k3_sgl_kda_verify_gated@1.0",
+  "description": "kimi_k3_sgl_kda_verify@1.0 with the lower-bounded gate, its input a = f_a @ fb_weight^T rounded to bf16 (head h's key channels are fb_weight's rows h * 128 .. h * 128 + 127), and its output o (rounded to bf16) normalized and gated per token and head: output = o * rsqrt(mean(o**2) + eps) * norm_weight * sigmoid(gate), rounded to bf16; a padding request's is zero. The rings and windows are kimi_k3_sgl_kda_verify@1.0's.",
+  "op_type": "kda_triton",
+  "axes": {
+    "n_requests": {
+      "type": "var",
+      "description": "Requests verified, sglang's graph padding requests included."
+    },
+    "n_verify_tokens": {
+      "type": "const",
+      "value": 8,
+      "description": "Tokens a request verifies: its draft chain."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens verified."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 12,
+      "description": "KDA heads on this rank, query, key and value alike."
+    },
+    "conv_heads": {
+      "type": "const",
+      "value": 36,
+      "description": "Convolution heads: every query head, then every key head, then every value head."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 4608,
+      "description": "Convolution channels: every query head's, then every key head's, then every value head's."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_lines": {
+      "type": "var",
+      "description": "Allocated convolution window lines."
+    },
+    "ring_len": {
+      "type": "var",
+      "description": "Rows of a slot's ring per head."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 1536,
+      "description": "f_b_proj's rows: every head's 128 key channels."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "mixed_qkv": {
+      "shape": [
+        "n_tokens",
+        "conv_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's convolution input, a head a row of 128 channels: every query head, then every key head, then every value head; a request's tokens are consecutive, in chain order. In sglang a column slice of its fused in-projection: a token's rows are dense, the tokens apart by more."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each channel's four causal taps, the oldest input's first."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        3,
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's last three convolution inputs, oldest first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct state slot, or -1 for a padding request."
+    },
+    "conv_window": {
+      "shape": [
+        "n_lines",
+        "n_verify_tokens",
+        3,
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Convolution windows: a live request's line holds, after each of its tokens, the last three convolution inputs, oldest first."
+    },
+    "window_indices": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_lines - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct window line."
+    },
+    "f_a": {
+      "shape": [
+        "n_tokens",
+        1,
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's low-rank gate input f_a, a unit middle dim, so that its rows may be apart by more than a row; in sglang the first 128 columns of the [f_a | b] projection's rows."
+    },
+    "fb_weight": {
+      "shape": [
+        "gate_dim",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 128
+      },
+      "description": "f_b_proj's weight: row h * 128 + k is head h's key channel k."
+    },
+    "b": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        1
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Beta's input; a unit last dim, so that its rows may be apart by more than a row (a column slice of sglang's [f_a | b] projection)."
+    },
+    "a_log": {
+      "shape": [
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log of each head's gate scale."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_heads",
+        128
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's bias, one per key channel."
+    },
+    "ssm_state": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        128,
+        128
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's recurrent state at its last committed token, value dimension first."
+    },
+    "ring_v": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of convolved values, a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "ring_k": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of convolved keys before their normalization, a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "ring_g": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len",
+        128
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of gates (log decays), a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "ring_beta": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of betas, a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "gate": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's output gate before its sigmoid, a head a row of 128; in sglang the last n_heads * 128 columns of the [q, k, v, g] projection's rows."
+    },
+    "norm_weight": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "o_norm's weight."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "lower_bound": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The gate's lower bound (Kimi-K3's gate_lower_bound)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "o_norm's epsilon (Kimi-K3's rms_norm_eps, 1e-5)."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's normalized and gated head outputs, o_proj's input."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_requests": 8,
+        "n_tokens": 64,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 16,
+        "n_tokens": 128,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "mixed_qkv": {
+            "kind": "strided_rows"
+          },
+          "b": {
+            "kind": "strided_rows"
+          },
+          "f_a": {
+            "kind": "strided_rows"
+          },
+          "gate": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0",
+      "aiter": ">=0.1.21"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"kimi_k3_sgl_kda_verify_gated@1.0 on gfx950 in one FlyDSL launch: Kimi-K3's KDA target verify in ReplaySSM ring\nmode with the gate's f_b projection in front and the output's gated RMSNorm behind, one workgroup of 512 threads per\n(request, head), 8 verify tokens a request.\n\nPer request r (tokens 8 r .. 8 r + 7, slot s = cache_indices[r]) and head h:\n  1a  a = bf16(f_a @ fb_weight[h]^T) on MFMA (16 x 16 x 32 bf16, the 8 tokens in rows 0-7 of the tile); with it\n      g = lower_bound * sigmoid(exp(a_log) * (a + dt_bias)) (ring_g), its running sum G_t and D_t = exp(G_t),\n      1 / D_t; the causal conv1d + SiLU of the head's q, k and v channels, rounded to bf16 (waves 0-2, two channels\n      a lane); beta = sigmoid(b)\n  1b  the dots KQ(t, s <= t) = sum_k k_s q_t D_t / D_s, KK(t, s < t) = sum_k k_s k_t D_t / D_s, |q_t|^2, |k_t|^2\n      (unnormalized q and k: 2b scales them), ten a wave; 2a [a'_t | b'_t] = S0 [D_t k_t | D_t q_t] on MFMA\n      (16 x 16 x 4 f32, a 16-row slab of the slot's state a wave, read only)\n  2b  waves 3-4, a value row a thread: rk_t = 1 / |k_t|, rq_t = scale / |q_t|, vn_t = beta_t (v_t - rk_t a'_t -\n      sum_{s<t} rk_s rk_t KK(t, s) vn_s), o_t = rq_t b'_t + sum_{s<=t} rk_s rq_t KQ(t, s) vn_s, rounded to bf16; the\n      other waves write the conv windows, the raw k / v rings (waves 0-2), ring_g and ring_beta (waves 5-7)\n  3   wave t, token t: out = o * rsqrt(mean(o^2) + eps) * norm_weight * sigmoid(gate), rounded to bf16\nA padding request (slot < 0) writes zero output and nothing else. Reductions across lanes go through DPP and\nv_permlane*_swap; the sigmoids and the SiLU take the hardware reciprocal.\n\nThe operands are where sglang 0.5.23's KDA layer holds them: mixed_qkv and gate column slices of the [q, k, v, g]\nprojection's rows, f_a and b column slices of the [f_a | b] projection's rows (any row stride, even), the pools at\ntheir slots and lines.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom aiter.ops.flydsl.kernels import buffer_ops as bo\nfrom aiter.ops.flydsl.kernels.dpp_utils import update_dpp_i32\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import Int32, Int64, T, as_ir_value\n\nHD = 128  # head width: keys, values, f_a's rank\nTT = 8  # verify tokens a request\nTHREADS = 512\nWAVES = THREADS // 64\nKP = HD + 4  # LDS row pitch of the [token][key] rows\nLOG2E = 1.4426950408889634\nNQK = TT * (TT + 1) // 2  # KQ(t, s <= t)\nNKK = TT * (TT - 1) // 2  # KK(t, s < t)\nNDOTS = NQK + NKK + 2 * TT\n# rows of the LDS block `rows`: q_t, k_t, D_t, 1 / D_t, ones\nRQ, RK, RD, RID, RONE = 0, TT, 2 * TT, 3 * TT, 4 * TT\nNROWS = 4 * TT + 1\n\n\ndef _dot_rows():\n    \"\"\"(rows multiplied, element by element, then summed over the keys) of each dot, in the dots' order.\"\"\"\n    out = []\n    for t in range(TT):\n        for s in range(t + 1):\n            out.append((RK + s, RID + s, RQ + t, RD + t))\n    for t in range(1, TT):\n        for s in range(t):\n            out.append((RK + s, RID + s, RK + t, RD + t))\n    for t in range(TT):\n        out.append((RQ + t, RONE, RQ + t, RONE))\n    for t in range(TT):\n        out.append((RK + t, RONE, RK + t, RONE))\n    assert len(out) == NDOTS\n    return out\n\n\ndef _kq(t, s):\n    return t * (t + 1) // 2 + s\n\n\ndef _kk(t, s):\n    return NQK + t * (t - 1) // 2 + s\n\n\ndef _rsrc(addr):\n    return bo.create_buffer_resource_from_addr(fx.Int64(addr))\n\n\ndef _ld(rsrc, off, dtype, vec=1):\n    return bo.buffer_load(rsrc, fx.Int32(off), vec_width=vec, dtype=dtype)\n\n\ndef _f32(rsrc, off):\n    return fx.Float32(_ld(rsrc, off, T.f32))\n\n\ndef _bf(rsrc, off):\n    return fx.Float32(fx.BFloat16(_ld(rsrc, off, T.bf16)))\n\n\ndef _i32(rsrc, off):\n    return fx.Int32(_ld(rsrc, off, T.i32))\n\n\ndef _uniform(v):\n    return fx.Int32(rocdl.readfirstlane(T.i32, fx.Int32(v)))\n\n\ndef _exp(x):\n    return fx.Float32(rocdl.exp2(T.f32, (fx.Float32(x) * fx.Float32(LOG2E)).ir_value()))\n\n\ndef _rcp(x):\n    return fx.Float32(rocdl.rcp(T.f32, fx.Float32(x).ir_value()))\n\n\ndef _sigmoid(x):\n    return _rcp(fx.Float32(1.0) + _exp(-fx.Float32(x)))\n\n\ndef _bf16r(x):\n    return fx.Float32(fx.Float32(x).to(fx.BFloat16))\n\n\ndef _lo(w):\n    return (fx.Int32(w) << 16).bitcast(fx.Float32)\n\n\ndef _hi(w):\n    return (fx.Int32(w) & fx.Int32(-65536)).bitcast(fx.Float32)\n\n\ndef _dpp(x, ctrl, row_mask=0xF, bank_mask=0xF):\n    return fx.Int32(update_dpp_i32(x, x, ctrl, row_mask, bank_mask, False))\n\n\ndef _xor_sum(v, offsets):\n    \"\"\"v summed with lane ``lane ^ off``'s for each off in turn: DPP inside a row of 16 (1, 2, 4, 8), and the two\n    halves v_permlane{16,32}_swap leaves (the lane's own value and its partner's) across rows.\"\"\"\n    for off in offsets:\n        x = fx.Float32(v).bitcast(fx.Int32)\n        if off == 1:\n            y = _dpp(x, 0xB1)  # quad_perm [1, 0, 3, 2]\n        elif off == 2:\n            y = _dpp(x, 0x4E)  # quad_perm [2, 3, 0, 1]\n        elif off in (4, 8):\n            # each half of every 2 * off lanes takes the other half's value: two moves, a bank mask each\n            hi, lo = (0x114, 0x104) if off == 4 else (0x118, 0x108)\n            lo_banks, hi_banks = (0xA, 0x5) if off == 4 else (0xC, 0x3)\n            y = fx.Int32(update_dpp_i32(x, x, hi, 0xF, lo_banks, False))\n            y = fx.Int32(update_dpp_i32(y, x, lo, 0xF, hi_banks, False))\n        else:\n            swap = rocdl.permlane32_swap if off == 32 else rocdl.permlane16_swap\n            pair = swap(llvm.StructType.get_literal([T.i32, T.i32]), as_ir_value(x), as_ir_value(x), False, False)\n            a = fx.Int32(llvm.extractvalue(T.i32, pair, [0])).bitcast(fx.Float32)\n            b = fx.Int32(llvm.extractvalue(T.i32, pair, [1])).bitcast(fx.Float32)\n            v = a + b\n            continue\n        v = v + y.bitcast(fx.Float32)\n    return v\n\n\ndef _mfma_f32(a, b, c):\n    \"\"\"16 x 16 x 4 f32 MFMA: lane l gives row l % 16 of A and column l % 16 of B at k = l / 16.\"\"\"\n    u = rocdl._unwrap_mfma_operand\n    return fx.Vector(rocdl.mfma_f32_16x16x4f32_(T.vec(4, T.f32), u(a), u(b), u(c), 0, 0, rocdl._blgp_attr(0)))\n\n\ndef _conv_silu(c0, c1, c2, x, w):\n    acc = fx.Float32(0.0)\n    acc = acc + c0 * w[0]\n    acc = acc + c1 * w[1]\n    acc = acc + c2 * w[2]\n    acc = acc + x * w[3]\n    return acc * _rcp(fx.Float32(1.0) + _exp(-acc))\n\n\n@functools.cache\ndef _build(heads: int, scale: float, lower_bound: float, eps: float):\n    dots = tuple(_dot_rows())\n\n    @fx.struct\n    class Lds:\n        rows: fx.Array[fx.Float32, NROWS * KP, 16]\n        g: fx.Array[fx.Float32, TT * HD, 16]\n        v: fx.Array[fx.Float32, TT * HD, 16]\n        ab: fx.Array[fx.Float32, HD * 16, 16]\n        o: fx.Array[fx.Float32, TT * HD, 16]\n        dots: fx.Array[fx.Float32, NDOTS, 16]\n        beta: fx.Array[fx.Float32, 16, 16]\n\n    @flyc.kernel(name=f\"k3_sgl_kda_verify_gated_h{heads}\", known_block_size=[THREADS, 1, 1])\n    def kda_verify_gated(\n        x: Int64,\n        sx: Int32,\n        conv_w: Int64,\n        conv_st: Int64,\n        scs: Int32,\n        scw: Int32,\n        slots: Int64,\n        win: Int64,\n        swl: Int32,\n        sws: Int32,\n        sww: Int32,\n        lines: Int64,\n        fa: Int64,\n        sfa: Int32,\n        fb: Int64,\n        bb: Int64,\n        sb: Int32,\n        a_log: Int64,\n        dt_bias: Int64,\n        state: Int64,\n        sst: Int32,\n        rv: Int64,\n        srv: Int32,\n        rk: Int64,\n        srk: Int32,\n        rg: Int64,\n        srg: Int32,\n        rb: Int64,\n        srb: Int32,\n        ring_len: Int32,\n        gate: Int64,\n        sg: Int32,\n        nw: Int64,\n        out: Int64,\n    ):\n        tid = fx.Int32(fx.thread_idx.x)\n        lane = tid % 64\n        wave = _uniform(tid // 64)\n        bid = fx.Int32(fx.block_idx.x)\n        req = bid // heads\n        head = bid % heads\n        bos = req * TT\n        m16 = lane % 16\n        g4 = lane // 16\n        lds = fx.SharedAllocator().allocate(Lds).peek()\n        rows, g_l, v_l, ab_l, o_l, dots_l, beta_l = (\n            lds.rows.ptr,\n            lds.g.ptr,\n            lds.v.ptr,\n            lds.ab.ptr,\n            lds.o.ptr,\n            lds.dots.ptr,\n            lds.beta.ptr,\n        )\n\n        # ---- loads that do not need the slot ----\n        r_fa, r_fb, r_x, r_cw = _rsrc(fa), _rsrc(fb), _rsrc(x), _rsrc(conv_w)\n        tok_a = bos + fx.min(m16, TT - 1)\n        fb_row = head * HD + wave * 16 + m16\n        fa_v, fb_v = [], []\n        for kc in range_constexpr(4):\n            fa_v.append(fx.Vector(_ld(r_fa, (tok_a * sfa + kc * 32 + g4 * 8) // 2, T.i32, 4)))\n            fb_v.append(fx.Vector(_ld(r_fb, (fb_row * HD + kc * 32 + g4 * 8) // 2, T.i32, 4)))\n        dt = _f32(_rsrc(dt_bias), fb_row)\n        # conv, waves 0-2 (q, k, v of this head; the other waves load wave 2's and drop them): two channels a lane\n        part = fx.min(wave, 2)\n        ch = 2 * lane\n        gch = part * (heads * HD) + head * HD + ch\n        seq = [None, None, None]\n        for t in range_constexpr(TT):\n            seq.append(_i32(r_x, ((bos + t) * sx + gch) // 2))\n        cw0 = fx.Vector(_ld(r_cw, gch * 4, T.f32, 4))\n        cw1 = fx.Vector(_ld(r_cw, gch * 4 + 4, T.f32, 4))\n        b_raw = _bf(_rsrc(bb), (bos + fx.min(lane, TT - 1)) * sb + head)\n        r_g = _rsrc(gate)\n        tok_w = bos + fx.min(wave, TT - 1)\n        gate0 = _bf(r_g, tok_w * sg + head * HD + lane)\n        gate1 = _bf(r_g, tok_w * sg + head * HD + lane + 64)\n        r_nw = _rsrc(nw)\n        nw0 = _bf(r_nw, lane)\n        nw1 = _bf(r_nw, lane + 64)\n        alog = _f32(_rsrc(a_log), head)\n\n        # ---- the slot, then the conv state and the recurrent state (lane l of wave w: value row 16 w + l % 16,\n        # keys 32 (l / 16) .. + 31); a padding request reads slot 0's and writes nothing but zeros ----\n        slot = _uniform(_i32(_rsrc(slots), req))\n        line = _uniform(_i32(_rsrc(lines), req))\n        live = slot >= 0\n        slot0 = fx.max(slot, 0)\n        r_cs = _rsrc(conv_st + fx.Int64(slot0) * fx.Int64(scs) * 2)\n        for i in range_constexpr(3):\n            seq[i] = _i32(r_cs, (i * scw + gch) // 2)\n        r_st = _rsrc(state + fx.Int64(slot0) * fx.Int64(sst) * 4)\n        srow = (head * HD + wave * 16 + m16) * HD + g4 * 32\n        s4 = [fx.Vector(_ld(r_st, srow + 4 * j, T.f32, 4)) for j in range(8)]\n\n        # ---- 1a: a = bf16(f_a f_b^T); lane l holds tokens 4 (l / 16) + i of key column 16 w + l % 16 ----\n        acc = fx.Vector.filled(4, 0.0, fx.Float32)\n        for kc in range_constexpr(4):\n            acc = fx.Vector(\n                rocdl.mfma_f32_16x16x32_bf16(\n                    T.vec(4, T.f32), [fa_v[kc].bitcast(fx.BFloat16), fb_v[kc].bitcast(fx.BFloat16), acc]\n                )\n            )\n        ea = _exp(alog)\n        col = wave * 16 + m16\n        run = fx.Float32(0.0)\n        gs = []\n        for i in range_constexpr(4):\n            gi = fx.Float32(lower_bound) * _sigmoid(ea * (_bf16r(acc[i]) + dt))\n            gs.append(gi)\n            run = run + gi\n            gs.append(run)\n        # tokens 4-7 (lanes 16-31) add the sum of tokens 0-3, held 16 lanes down\n        below = fx.Int32(\n            rocdl.ds_bpermute(T.i32, fx.Int32(fx.max(lane - 16, 0) * 4), gs[7].bitcast(fx.Int32))\n        ).bitcast(fx.Float32)\n        if g4 < 2:\n            for i in range_constexpr(4):\n                t = g4 * 4 + i\n                big = gs[2 * i + 1] + (g4 == 1).select(below, fx.Float32(0.0))\n                fx.ptr_store(gs[2 * i], g_l + (t * HD + col))\n                fx.ptr_store(_exp(big), rows + ((RD + t) * KP + col))\n                fx.ptr_store(_exp(-big), rows + ((RID + t) * KP + col))\n        if tid < KP:\n            fx.ptr_store(fx.Float32(1.0), rows + (RONE * KP + tid))\n        # ---- 1a: the conv, two channels a lane (waves 0-2); beta ----\n        if wave < 3:\n            for t in range_constexpr(TT):\n                y0 = _bf16r(\n                    _conv_silu(_lo(seq[t]), _lo(seq[t + 1]), _lo(seq[t + 2]), _lo(seq[t + 3]), cw0)\n                )\n                y1 = _bf16r(\n                    _conv_silu(_hi(seq[t]), _hi(seq[t + 1]), _hi(seq[t + 2]), _hi(seq[t + 3]), cw1)\n                )\n                if wave < 2:\n                    base = (part * TT + t) * KP + ch  # q rows 0-7, k rows 8-15\n                    fx.ptr_store(y0, rows + base)\n                    fx.ptr_store(y1, rows + (base + 1))\n                else:\n                    fx.ptr_store(y0, v_l + (t * HD + ch))\n                    fx.ptr_store(y1, v_l + (t * HD + ch + 1))\n        if tid < TT:\n            fx.ptr_store(_sigmoid(b_raw), beta_l + tid)\n        gpu.barrier()\n\n        # ---- 1b: the dots, ten a wave, two keys a lane ----\n        for w in range_constexpr(WAVES):\n            if wave == w:\n                for d in range_constexpr(w, NDOTS, WAVES):\n                    p1, p2, p3, p4 = dots[d]\n                    tot = fx.Float32(0.0)\n                    for kh in range_constexpr(2):\n                        key = lane + 64 * kh\n                        tot = tot + (\n                            fx.ptr_load(rows + (p1 * KP + key))\n                            * fx.ptr_load(rows + (p2 * KP + key))\n                        ) * (fx.ptr_load(rows + (p3 * KP + key)) * fx.ptr_load(rows + (p4 * KP + key)))\n                    tot = _xor_sum(tot, (32, 16, 8, 4, 2, 1))\n                    if lane == 0:\n                        fx.ptr_store(tot, dots_l + d)\n        # ---- 2a: [a'_t | b'_t] = S0 [D_t k_t | D_t q_t], column m16: t = m16 % 8 of k (m16 < 8) or q ----\n        xrow = (m16 < TT).select(fx.Int32(RK), fx.Int32(RQ)) + m16 % TT\n        drow = RD + m16 % TT\n        accs = [fx.Vector.filled(4, 0.0, fx.Float32), fx.Vector.filled(4, 0.0, fx.Float32)]\n        for j in range_constexpr(8):\n            for e in range_constexpr(4):\n                key = g4 * 32 + 4 * j + e\n                bv = fx.ptr_load(rows + (xrow * KP + key)) * fx.ptr_load(rows + (drow * KP + key))\n                accs[e % 2] = _mfma_f32(s4[j][e], bv, accs[e % 2])\n        for i in range_constexpr(4):\n            fx.ptr_store(accs[0][i] + accs[1][i], ab_l + ((wave * 16 + g4 * 4 + i) * 16 + m16))\n        gpu.barrier()\n\n        # ---- 2b: the solve (waves 3-4, a value row a thread); meanwhile the global stores ----\n        r_out = _rsrc(out)\n        if (wave == 3) | (wave == 4):\n            r = tid - 3 * 64\n            rkv, rqv = [], []\n            for t in range_constexpr(TT):\n                qq = fx.ptr_load(dots_l + (NQK + NKK + t))\n                kk = fx.ptr_load(dots_l + (NQK + NKK + TT + t))\n                rkv.append(fx.Float32(1.0) / fx.sqrt(kk + fx.Float32(1e-6)))\n                rqv.append(fx.Float32(scale) / fx.sqrt(qq + fx.Float32(1e-6)))\n            vn = []\n            for t in range_constexpr(TT):\n                xv = fx.ptr_load(v_l + (t * HD + r)) - fx.ptr_load(ab_l + (r * 16 + t)) * rkv[t]\n                for s in range_constexpr(t):\n                    xv = xv - fx.ptr_load(dots_l + _kk(t, s)) * rkv[s] * rkv[t] * vn[s]\n                vn.append(xv * fx.ptr_load(beta_l + t))\n                ov = fx.ptr_load(ab_l + (r * 16 + TT + t)) * rqv[t]\n                for s in range_constexpr(t + 1):\n                    ov = ov + fx.ptr_load(dots_l + _kq(t, s)) * rkv[s] * rqv[t] * vn[s]\n                fx.ptr_store(_bf16r(ov), o_l + (t * HD + r))\n        if live & (wave < 3):\n            r_win = _rsrc(win + fx.Int64(fx.max(line, 0)) * fx.Int64(swl) * 2)\n            for t in range_constexpr(TT):\n                if (wave > 0) & (fx.Int32(t) < ring_len):\n                    yk0 = fx.ptr_load(rows + ((RK + t) * KP + ch))\n                    yk1 = fx.ptr_load(rows + ((RK + t) * KP + ch + 1))\n                    yv0 = fx.ptr_load(v_l + (t * HD + ch))\n                    yv1 = fx.ptr_load(v_l + (t * HD + ch + 1))\n                    y0 = (wave == 1).select(yk0, yv0)\n                    y1 = (wave == 1).select(yk1, yv1)\n                    pair = fx.Vector.from_elements([y0, y1], fx.Float32).to(fx.BFloat16)\n                    ring_base = (wave == 1).select(\n                        rk + fx.Int64(slot0) * fx.Int64(srk) * 2, rv + fx.Int64(slot0) * fx.Int64(srv) * 2\n                    )\n                    bo.buffer_store(pair, _rsrc(ring_base), fx.Int32((head * ring_len + t) * HD + ch))\n                if line >= 0:\n                    for i in range_constexpr(3):\n                        bo.buffer_store(seq[t + 1 + i], r_win, fx.Int32((t * sws + i * sww + gch) // 2))\n        if live & (wave >= 5):\n            r_rg = _rsrc(rg + fx.Int64(slot0) * fx.Int64(srg) * 4)\n            for it in range_constexpr((TT * HD + 191) // 192):\n                idx = tid - 5 * 64 + 192 * it\n                t = idx // HD\n                if (idx < TT * HD) & (t < ring_len):\n                    bo.buffer_store(fx.ptr_load(g_l + idx), r_rg, fx.Int32((head * ring_len + t) * HD + idx % HD))\n            tb = tid - 5 * 64\n            if (tb < TT) & (tb < ring_len):\n                bo.buffer_store(\n                    fx.ptr_load(beta_l + tb),\n                    _rsrc(rb + fx.Int64(slot0) * fx.Int64(srb) * 4),\n                    fx.Int32(head * ring_len + tb),\n                )\n        gpu.barrier()\n\n        # ---- 3: the gated RMSNorm, wave t on token t ----\n        t3 = wave\n        x0 = fx.ptr_load(o_l + (t3 * HD + lane))\n        x1 = fx.ptr_load(o_l + (t3 * HD + lane + 64))\n        var = _xor_sum(x0 * x0 + x1 * x1, (32, 16, 8, 4, 2, 1)) * fx.Float32(1.0 / HD)\n        rstd = fx.Float32(1.0) / fx.sqrt(var + fx.Float32(eps))\n        y0 = live.select(x0 * rstd * nw0 * _sigmoid(gate0), fx.Float32(0.0))\n        y1 = live.select(x1 * rstd * nw1 * _sigmoid(gate1), fx.Float32(0.0))\n        obase = ((bos + t3) * heads + head) * HD\n        bo.buffer_store(y0.to(fx.BFloat16), r_out, fx.Int32(obase + lane))\n        bo.buffer_store(y1.to(fx.BFloat16), r_out, fx.Int32(obase + lane + 64))\n\n    @flyc.jit\n    def launch(\n        x: Int64,\n        sx: Int32,\n        conv_w: Int64,\n        conv_st: Int64,\n        scs: Int32,\n        scw: Int32,\n        slots: Int64,\n        win: Int64,\n        swl: Int32,\n        sws: Int32,\n        sww: Int32,\n        lines: Int64,\n        fa: Int64,\n        sfa: Int32,\n        fb: Int64,\n        bb: Int64,\n        sb: Int32,\n        a_log: Int64,\n        dt_bias: Int64,\n        state: Int64,\n        sst: Int32,\n        rv: Int64,\n        srv: Int32,\n        rk: Int64,\n        srk: Int32,\n        rg: Int64,\n        srg: Int32,\n        rb: Int64,\n        srb: Int32,\n        ring_len: Int32,\n        gate: Int64,\n        sg: Int32,\n        nw: Int64,\n        out: Int64,\n        n_blocks: Int32,\n        stream: fx.Stream = fx.Stream(None),\n    ):\n        kda_verify_gated(\n            x, sx, conv_w, conv_st, scs, scw, slots, win, swl, sws, sww, lines, fa, sfa, fb, bb, sb, a_log,\n            dt_bias, state, sst, rv, srv, rk, srk, rg, srg, rb, srb, ring_len, gate, sg, nw, out,\n        ).launch(grid=(n_blocks, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return launch\n\n\ndef run(\n    *,\n    mixed_qkv,\n    conv_weight,\n    conv_state,\n    cache_indices,\n    conv_window,\n    window_indices,\n    f_a,\n    fb_weight,\n    b,\n    a_log,\n    dt_bias,\n    ssm_state,\n    ring_v,\n    ring_k,\n    ring_g,\n    ring_beta,\n    gate,\n    norm_weight,\n    scale,\n    lower_bound,\n    eps,\n    output,\n    storage=\"strided_rows\",\n):\n    \"\"\"mixed_qkv [n_tokens, 3 heads, 128], gate [n_tokens, heads, 128], f_a [n_tokens, 1, 128], b [n_tokens, heads, 1]:\n    rows any even number of elements apart, dense inside a row; the rest as the contract has them.\"\"\"\n    n_tokens, heads = gate.shape[0], gate.shape[1]\n    requests = cache_indices.shape[0]\n    assert conv_window.shape[1] == TT and n_tokens == requests * TT\n    if requests == 0:\n        return\n    launch = _build(int(heads), float(scale), float(lower_bound), float(eps))\n    stream = fx.Stream(torch.cuda.current_stream(gate.device))\n    launch(\n        mixed_qkv.data_ptr(),\n        mixed_qkv.stride(0),\n        conv_weight.data_ptr(),\n        conv_state.data_ptr(),\n        conv_state.stride(0),\n        conv_state.stride(1),\n        cache_indices.data_ptr(),\n        conv_window.data_ptr(),\n        conv_window.stride(0),\n        conv_window.stride(1),\n        conv_window.stride(2),\n        window_indices.data_ptr(),\n        f_a.data_ptr(),\n        f_a.stride(0),\n        fb_weight.data_ptr(),\n        b.data_ptr(),\n        b.stride(0),\n        a_log.data_ptr(),\n        dt_bias.data_ptr(),\n        ssm_state.data_ptr(),\n        ssm_state.stride(0),\n        ring_v.data_ptr(),\n        ring_v.stride(0),\n        ring_k.data_ptr(),\n        ring_k.stride(0),\n        ring_g.data_ptr(),\n        ring_g.stride(0),\n        ring_beta.data_ptr(),\n        ring_beta.stride(0),\n        ring_v.shape[2],\n        gate.data_ptr(),\n        gate.stride(0),\n        norm_weight.data_ptr(),\n        output.data_ptr(),\n        requests * heads,\n        stream=stream,\n    )\n"
+      }
+    ]
+  }
+}
