@@ -1279,11 +1279,18 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
-    # a DFLASH2 draft's candidates on the vocabulary shards, shrunk: one pass of a shard
+    # a DFLASH2 draft's candidates on the vocabulary shards, shrunk: one pass of a shard, then four ranks' eight
     PointSpec(
         contract_id="dflash_shard_topk@1.0",
         axes={"n_rows": 3, "shard_width": 2048, "top_k": 8},
         dtypes={"logits": "bfloat16", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dflash_topk_pick@1.0",
+        axes={"n_rows": 3, "tp_size": 4, "top_k": 16},
+        dtypes={"gathered": "float32", "token_ids": "int64", "values": "float32"},
         attrs={},
         layout_variant_name="row_major",
     ),

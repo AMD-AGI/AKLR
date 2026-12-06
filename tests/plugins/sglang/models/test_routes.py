@@ -1262,7 +1262,7 @@ def test_rows_the_draft_mlp_op_declines_are_sglangs(draft_mlp, caplog):
     assert len(draft_mlp.calls) == 1
 
 
-# ---------------------------------------------- dflash_shard_topk: a DFLASH2 draft's candidates on the shards
+# ------------------------- dflash_shard_topk / dflash_topk_pick: a DFLASH2 draft's candidates on the shards
 
 CANDIDATE_TOPK = ROUTES["sglang.srt.models.dflash.candidate_topk"]
 
@@ -1275,10 +1275,10 @@ def k_first(values, tokens, k):
 
 
 def test_the_ranks_candidates_gathered_and_picked_are_the_whole_rows_k_first(verify, monkeypatch, caplog):
-    """Each rank's top 8 of its shard (the op in torch), one float32 payload a rank gathered, sglang's pick of
-    them: the whole row's 8 first, the values torch.topk's, equal logits in the order torch.topk leaves them. Rank
-    3's dispatcher declines its shard and sends sglang's top-k in the same payload. A call asking for the
-    partition, and a group of one, stay sglang's. One line each outcome."""
+    """Each rank's top 8 of its shard (the ops in torch), one float32 payload a rank gathered, the pick: the whole
+    row's 8 first, equal logits the lower token first, the values torch.topk's. Rank 3's dispatcher declines its
+    shard and sends sglang's top-k in the same payload. A call asking for the partition, and a group of one, stay
+    sglang's. One line each outcome."""
     caplog.set_level(logging.WARNING)
     group, k = verify.group, 8
     rows = (torch.randn(5, WORLD * SHARD, generator=torch.Generator().manual_seed(3)) * 4).to(BF16)
@@ -1298,7 +1298,14 @@ def test_the_ranks_candidates_gathered_and_picked_are_the_whole_rows_k_first(ver
             torch.stack((logits.float().gather(-1, first), (first + col_offset).float()), dim=-1)
         )
 
+    def pick(gathered):
+        ranks, n, k, _ = gathered.shape
+        row_major = gathered.permute(1, 0, 2, 3).reshape(n, ranks * k, 2)
+        first = k_first(row_major[..., 0], row_major[..., 1], k)
+        return row_major[..., 1].gather(-1, first).long(), row_major[..., 0].gather(-1, first)
+
     monkeypatch.setattr(dflash, "dflash_shard_topk", shard)
+    monkeypatch.setattr(dflash, "dflash_topk_pick", pick)
 
     def candidates(rank, own=None, **kw):
         group.rank_in_group = rank
@@ -1312,13 +1319,14 @@ def test_the_ranks_candidates_gathered_and_picked_are_the_whole_rows_k_first(ver
     group.payloads = None
     lines, _ = new_lines(caplog, lambda: [candidates(rank) for rank in range(WORLD)])
     group.payloads = torch.stack([group.sent[r] for r in range(WORLD)])
+    want = k_first(rows.float(), torch.arange(WORLD * SHARD).expand(rows.shape), k)
+    assert want[1, :2].tolist() == [70, 300]
     for ids, values, partition in [candidates(rank) for rank in range(WORLD)]:
-        assert partition is None and ids.dtype == torch.int64
+        assert partition is None and ids.dtype == torch.int64 and torch.equal(ids, want)
         assert torch.equal(values, torch.topk(rows.float(), k).values)
-        # each candidate's token is one that has its value; the two equal logits lead their row in either order
-        assert torch.equal(rows.float().gather(-1, ids), values) and set(ids[1, :2].tolist()) == {70, 300}
     assert set(lines) == {
-        f"aklr dflash candidates: 5 rows, {SHARD} columns a rank, top 8: dflash_shard_topk {reason}"
+        f"aklr dflash candidates: 5 rows, {SHARD} columns a rank, top 8: dflash_shard_topk {reason}, "
+        "dflash_topk_pick served"
         for reason in ("served", "out_of_contract")
     }
     own = lambda hidden, lm_head, k, with_partition: ("sglang's", with_partition)  # noqa: E731

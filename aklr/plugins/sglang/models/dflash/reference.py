@@ -17,6 +17,7 @@ __all__ = [
     "DflashConvKernelProjectionReference",
     "DflashShardArgmaxReference",
     "DflashShardTopkReference",
+    "DflashTopkPickReference",
     "MlaKvStoreFp8CastReference",
     "MlaQkAbsorbRopeCatReference",
     "MlaQkRopeCatReference",
@@ -161,4 +162,16 @@ class DflashShardTopkReference(OpReference):
         first = _first_k(values, columns, out.shape[1])
         return {
             "out": torch.stack((values.gather(-1, first), (first + col_offset).to(torch.float32)), dim=-1)
+        }
+
+
+class DflashTopkPickReference(OpReference):
+    def reference(self, *, gathered, **_):
+        """Each row's top_k first of the ranks' candidates: their tokens as int64 and their values."""
+        ranks, rows, k, _pair = gathered.shape
+        row_major = gathered.permute(1, 0, 2, 3).reshape(rows, ranks * k, 2)
+        first = _first_k(row_major[..., 0], row_major[..., 1], k)
+        return {
+            "token_ids": row_major[..., 1].gather(-1, first).to(torch.int64),
+            "values": row_major[..., 0].gather(-1, first),
         }

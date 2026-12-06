@@ -37,6 +37,7 @@ from aklr.plugins.sglang.models.dflash.baseline import (
     DflashConvKernelProjectionBaseline,
     DflashShardArgmaxBaseline,
     DflashShardTopkBaseline,
+    DflashTopkPickBaseline,
     MlaKvStoreFp8CastBaseline,
     MlaQkAbsorbRopeCatBaseline,
     MlaQkRopeCatBaseline,
@@ -50,6 +51,7 @@ from aklr.plugins.sglang.models.dflash.reference import (
     DflashConvKernelProjectionReference,
     DflashShardArgmaxReference,
     DflashShardTopkReference,
+    DflashTopkPickReference,
     MlaKvStoreFp8CastReference,
     MlaQkAbsorbRopeCatReference,
     MlaQkRopeCatReference,
@@ -62,6 +64,7 @@ __all__ = [
     "DFLASH_CONV_KERNEL_PROJECTION",
     "DFLASH_SHARD_ARGMAX",
     "DFLASH_SHARD_TOPK",
+    "DFLASH_TOPK_PICK",
     "MAX_COLUMNS",
     "MLA_KV_STORE_FP8_CAST",
     "MLA_QK_ABSORB_ROPE_CAT",
@@ -590,6 +593,52 @@ DFLASH_SHARD_TOPK = OpContract(
     baseline=DflashShardTopkBaseline(),
 )
 
+DFLASH_TOPK_PICK = OpContract(
+    contract_id="dflash_topk_pick@1.0",
+    description=(
+        "A DFLASH2 draft's candidates from the TP ranks' own, gathered: gathered[q, r, i] = (rank q's i-th "
+        "candidate value of row r, its token as a float32), dflash_shard_topk's rows of every rank in rank order. "
+        "token_ids[r, i] and values[r, i] are the i-th of the row's tp_size x top_k in the order: "
+        f"{_CANDIDATE_ORDER}, and among equal tokens the earlier in gathered's order; the token cast to int64 as "
+        "torch casts a float32 (toward zero). With the ranks' shards the vocabulary in rank order that is the "
+        "top_k first of the whole row: sglang 0.5.24's torch.topk of the gathered values and the gather of their "
+        "ids, but for the order of equal values, which torch.topk leaves open. Tokens are integers below 2^24."
+    ),
+    op_type="dflash",
+    axes={
+        "n_rows": axis("Rows of the draft's candidate step.", 1, 65536, is_var=True),
+        "tp_size": axis("Ranks whose candidates are gathered.", 1, 16),
+        "top_k": axis("Candidates a row, of each rank and picked.", 1, 64),
+    },
+    constraints=("tp_size * top_k <= 1024",),
+    inputs={
+        "gathered": TensorSpec(
+            description="Every rank's candidates of each row, (value, token) each, rank-major.",
+            shape=("tp_size", "n_rows", "top_k", 2),
+            dtype=_FP32,
+            distribution=_FINITE,
+        ),
+    },
+    outputs={
+        "token_ids": TensorSpec(
+            description="Each row's candidates' tokens, in order.",
+            shape=("n_rows", "top_k"),
+            dtype=_INT64,
+            error_bounds=_SAME,
+        ),
+        "values": TensorSpec(
+            description="Their values.",
+            shape=("n_rows", "top_k"),
+            dtype=_FP32,
+            error_bounds=_SAME,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DflashTopkPickReference(),
+    baseline=DflashTopkPickBaseline(),
+)
+
 CONTRACTS = (
     MLA_QK_ROPE_CAT,
     MLA_QK_ABSORB_ROPE_CAT,
@@ -599,4 +648,5 @@ CONTRACTS = (
     DFLASH_SHARD_ARGMAX,
     DFLASH_ARGMAX_PICK,
     DFLASH_SHARD_TOPK,
+    DFLASH_TOPK_PICK,
 )

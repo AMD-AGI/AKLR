@@ -20,6 +20,7 @@ __all__ = [
     "DflashConvKernelProjectionBaseline",
     "DflashShardArgmaxBaseline",
     "DflashShardTopkBaseline",
+    "DflashTopkPickBaseline",
     "MlaKvStoreFp8CastBaseline",
     "MlaQkAbsorbRopeCatBaseline",
     "MlaQkRopeCatBaseline",
@@ -217,3 +218,16 @@ class DflashShardTopkBaseline(OpBaseline):
         the two tensors sglang's two all-gathers take: nothing packs them into out."""
         values, ids = torch.topk(logits, out.shape[1], dim=-1)
         return {"values": values.float(), "global_ids": ids.long() + int(col_offset)}
+
+
+class DflashTopkPickBaseline(OpBaseline):
+    def baseline(self, *, gathered, token_ids=None, values=None):
+        """sglang 0.5.24's candidate_topk after its gathers: each gather's copy of the ranks' rows into one row
+        (all_gather along the last dim; the ids int64, as NCCL gathers them), torch.topk of the values, the
+        gather of their ids."""
+        ranks, rows, k, _pair = gathered.shape
+        row_values = gathered[..., 0].permute(1, 0, 2).reshape(rows, ranks * k)
+        row_ids = torch.empty((rows, ranks * k), dtype=torch.int64, device=gathered.device)
+        row_ids.view(rows, ranks, k).copy_(gathered[..., 1].permute(1, 0, 2))
+        top_values, picked = torch.topk(row_values, k, dim=-1)
+        return {"token_ids": torch.gather(row_ids, -1, picked).long(), "values": top_values}

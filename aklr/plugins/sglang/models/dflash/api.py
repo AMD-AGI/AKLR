@@ -18,6 +18,7 @@ from aklr.plugins.sglang.models.dflash.contract import (
     DFLASH_CONV_KERNEL_PROJECTION,
     DFLASH_SHARD_ARGMAX,
     DFLASH_SHARD_TOPK,
+    DFLASH_TOPK_PICK,
     MAX_COLUMNS,
     MLA_KV_STORE_FP8_CAST,
     MLA_QK_ABSORB_ROPE_CAT,
@@ -32,6 +33,7 @@ __all__ = [
     "dflash_conv_kernel_projection",
     "dflash_shard_argmax",
     "dflash_shard_topk",
+    "dflash_topk_pick",
     "mla_kv_store_fp8_cast",
     "mla_qk_absorb_rope_cat",
     "mla_qk_rope_cat",
@@ -767,6 +769,10 @@ def _can_skip_verify_logits(orig, self, batch, sampling_info):
 def dflash_shard_topk(logits, col_offset=0, out=None): ...
 
 
+@api(DFLASH_TOPK_PICK)
+def dflash_topk_pick(gathered, token_ids=None, values=None): ...
+
+
 def _candidates_stay(lm_head, group, with_partition):
     """Why sglang's own candidate_topk takes a call, or None: what every rank has alike."""
     weight = getattr(lm_head, "weight", None)
@@ -788,11 +794,10 @@ def _candidate_topk(orig, hidden, lm_head, k, *, with_partition=False):
     """candidate_topk (sglang 0.5.24) of a vocabulary-sharded bf16 head: sglang's own head GEMM of the rank's
     shard, dflash_shard_topk of it (each row's k first, the order of equal logits the lower token first, as a
     float32 (value, token) row), one all-gather of those rows over the head's group (float32: aiter's custom
-    all-gather, where sglang gathers the values and the int64 ids in two, the ids by NCCL), then sglang's lines
-    after its gathers. The same candidates as sglang's but for the order of equal logits, which torch.topk leaves
-    open; no partition. A rank whose dispatcher declines the op runs sglang's top-k of its shard with the same
-    payload: the ranks need not agree. sglang's whole function for anything _candidates_stay names; one line each
-    distinct outcome."""
+    all-gather, where sglang gathers the values and the int64 ids in two, the ids by NCCL), dflash_topk_pick of
+    them. The same candidates as sglang's but for the order of equal logits, which torch.topk leaves open; no
+    partition. A rank whose dispatcher declines an op runs sglang's lines for it with the same payload: the ranks
+    need not agree. sglang's whole function for anything _candidates_stay names; one line each distinct outcome."""
     from sglang.srt.runtime_context import get_parallel
 
     parallel = get_parallel()
@@ -817,15 +822,21 @@ def _candidate_topk(orig, hidden, lm_head, k, *, with_partition=False):
         local[..., 0], local[..., 1] = values, ids + start
     gathered = torch.empty((group.world_size, rows, k, 2), dtype=torch.float32, device=logits.device)
     group.all_gather_into_tensor(gathered.view(-1, 2 * k), local.view(rows, 2 * k))
-    # sglang's lines after its gathers: torch.topk of the ranks' values, the gather of their tokens
-    row_major = gathered.permute(1, 0, 2, 3).reshape(rows, -1, 2)
-    values, chosen = torch.topk(row_major[..., 0], k, dim=-1)
-    ids = row_major[..., 1].gather(-1, chosen).long()
+    picked = dflash_topk_pick(gathered)
+    pick = picked.value if isinstance(picked, FallbackReason) else "served"
+    if pick == "served":
+        ids, values = picked
+    else:
+        # sglang's lines after its gathers: torch.topk of the ranks' values, the gather of their tokens
+        row_major = gathered.permute(1, 0, 2, 3).reshape(rows, -1, 2)
+        values, chosen = torch.topk(row_major[..., 0], k, dim=-1)
+        ids = row_major[..., 1].gather(-1, chosen).long()
     _say(
-        "aklr dflash candidates: %d rows, %d columns a rank, top %d: dflash_shard_topk %s",
+        "aklr dflash candidates: %d rows, %d columns a rank, top %d: dflash_shard_topk %s, dflash_topk_pick %s",
         rows,
         logits.shape[1],
         k,
         shard,
+        pick,
     )
     return ids, values, None
