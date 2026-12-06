@@ -465,6 +465,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's MLA latent | gate projections shrunk: 32 latent and 16 gate columns of 128 inputs
+    PointSpec(
+        contract_id="kimi_k3_mla_latent_gate@1.0",
+        axes={"n_tokens": 5, "model_dim": 128, "latent_dim": 32, "gate_dim": 16},
+        dtypes={"hidden_states": "bfloat16", "weight": "bfloat16", "latent": "bfloat16", "gate": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="kimi_k3_mla_prefill_gate@1.0",
         axes={"n_tokens": 1536, "n_offsets": 3, "n_heads": 2},

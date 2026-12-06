@@ -14,6 +14,7 @@ from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     ATTENTION_FP8_SNR,
     DTYPE_TRAITS,
+    GEMM_BF16_SNR,
     MOE_MXFP8_SNR,
     BoundedCuSeqlensDistribution,
     DType,
@@ -41,12 +42,14 @@ from aklr.core.contract.spec import (
 )
 from aklr.plugins.sglang.models.kimi_k3.baseline import (
     KimiK3LatentMoeBaseline,
+    KimiK3MlaLatentGateBaseline,
     KimiK3MlaPrefillGateBaseline,
     KimiK3MlaVcOutputGateBaseline,
     KimiK3MlaVerifyQBaseline,
 )
 from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3LatentMoeReference,
+    KimiK3MlaLatentGateReference,
     KimiK3MlaPrefillGateReference,
     KimiK3MlaVcOutputGateReference,
     KimiK3MlaVerifyQReference,
@@ -55,6 +58,7 @@ from aklr.plugins.sglang.models.kimi_k3.reference import (
 __all__ = [
     "CONTRACTS",
     "KIMI_K3_LATENT_MOE",
+    "KIMI_K3_MLA_LATENT_GATE",
     "KIMI_K3_MLA_PREFILL_GATE",
     "KIMI_K3_MLA_VC_OUTPUT_GATE",
     "KIMI_K3_MLA_VERIFY_Q",
@@ -424,4 +428,61 @@ KIMI_K3_MLA_VERIFY_Q = OpContract(
     baseline=KimiK3MlaVerifyQBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_LATENT_MOE, KIMI_K3_MLA_VC_OUTPUT_GATE, KIMI_K3_MLA_PREFILL_GATE, KIMI_K3_MLA_VERIFY_Q)
+KIMI_K3_MLA_LATENT_GATE = OpContract(
+    contract_id="kimi_k3_mla_latent_gate@1.0",
+    description=(
+        "A Kimi-K3 MLA layer's two projections of its input, which sglang runs as two linears: "
+        "latent = hidden_states weight[:latent_dim]^T (prepare_qkv_latent's fused q_a | kv_a "
+        "projection) and gate = hidden_states weight[latent_dim:]^T (_compute_output_gate's "
+        "g_proj), each rounded to bf16"
+    ),
+    op_type="kimi_k3",
+    axes={
+        "n_tokens": axis("Tokens in this call.", 1, 65536, is_var=True),
+        "model_dim": axis("Hidden size.", 128, 65536, multiple_of=128),
+        "latent_dim": axis("The latent's columns: q_a's rank, then kv_a's.", 16, 65536, multiple_of=16),
+        "gate_dim": axis("The gate's columns.", 16, 65536, multiple_of=16),
+        "n_rows": derived_axis("Rows of the weight.", "latent_dim + gate_dim"),
+    },
+    inputs={
+        "hidden_states": TensorSpec(
+            description="The layer's input.",
+            shape=("n_tokens", "model_dim"),
+            dtype=_BF16,
+            distribution=FiniteDistribution(),
+        ),
+        "weight": TensorSpec(
+            description="fused_qkv_a_proj_with_mqa's rows, then g_proj's.",
+            shape=("n_rows", "model_dim"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="model_dim"),
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        "latent": TensorSpec(
+            description="The q_a | kv_a latent.",
+            shape=("n_tokens", "latent_dim"),
+            dtype=DTypeSpec(same_as_tensor="hidden_states"),
+            error_bounds=GEMM_BF16_SNR,
+        ),
+        "gate": TensorSpec(
+            description="The gate logits, heads flattened.",
+            shape=("n_tokens", "gate_dim"),
+            dtype=DTypeSpec(same_as_tensor="hidden_states"),
+            error_bounds=GEMM_BF16_SNR,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
+    reference=KimiK3MlaLatentGateReference(),
+    baseline=KimiK3MlaLatentGateBaseline(),
+)
+
+CONTRACTS = (
+    KIMI_K3_LATENT_MOE,
+    KIMI_K3_MLA_VC_OUTPUT_GATE,
+    KIMI_K3_MLA_PREFILL_GATE,
+    KIMI_K3_MLA_VERIFY_Q,
+    KIMI_K3_MLA_LATENT_GATE,
+)

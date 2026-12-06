@@ -12,6 +12,7 @@ from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight, mxfp8
 
 __all__ = [
     "KimiK3LatentMoeReference",
+    "KimiK3MlaLatentGateReference",
     "KimiK3MlaPrefillGateReference",
     "KimiK3MlaVcOutputGateReference",
     "KimiK3MlaVerifyQReference",
@@ -71,6 +72,14 @@ class KimiK3MlaVcOutputGateReference(OpReference):
             1
         )
         return {"output": (values * rounded_to_bfloat16(torch.sigmoid(gate.float()))).to(latent.dtype)}
+
+
+class KimiK3MlaLatentGateReference(OpReference):
+    def reference(self, *, hidden_states, weight, latent, **_):
+        """Rounding point: each product rounds once to bf16."""
+        both = (hidden_states.float() @ weight.float().T).to(hidden_states.dtype)
+        latent_dim = latent.shape[1]
+        return {"latent": both[:, :latent_dim], "gate": both[:, latent_dim:]}
 
 
 class KimiK3MlaPrefillGateReference(OpReference):

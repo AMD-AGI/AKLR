@@ -19,6 +19,7 @@ from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_LATENT_MOE,
+    KIMI_K3_MLA_LATENT_GATE,
     KIMI_K3_MLA_PREFILL_GATE,
     KIMI_K3_MLA_VC_OUTPUT_GATE,
     KIMI_K3_MLA_VERIFY_Q,
@@ -30,6 +31,10 @@ _SEEN: set[str] = set()
 _PACKED_QUERY_VERSIONS = ("0.5.23",)
 # sglang builds whose forward_absorb_rocm_prepare the absorption route restates
 _ABSORB_VERSIONS = ("0.5.24.dev809",)
+# the sglang release whose MLA layer the latent | gate routes were read from and run on
+_LATENT_GATE_VERSIONS = ("0.5.24.dev809",)
+# the most rows the latent | gate op has kernels for: a longer call stays sglang's, with no weight made for it
+_LATENT_GATE_ROWS = 256
 
 
 def _once(reason: str) -> None:
@@ -41,6 +46,7 @@ def _once(reason: str) -> None:
 
 __all__ = [
     "kimi_k3_latent_moe",
+    "kimi_k3_mla_latent_gate",
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
     "kimi_k3_mla_verify_q",
@@ -73,6 +79,10 @@ def kimi_k3_mla_verify_q(q_nope, q_pe, q, storage="row_major"): ...
 
 @api(KIMI_K3_MLA_PREFILL_GATE)
 def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_seq_len=8192, output=None): ...
+
+
+@api(KIMI_K3_MLA_LATENT_GATE)
+def kimi_k3_mla_latent_gate(hidden_states, weight, latent, gate): ...
 
 
 @sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23"))
@@ -540,6 +550,26 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
     )
 
 
+@sglang_route(
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.prepare_qkv_latent", versions=_LATENT_GATE_VERSIONS
+)
+def _prepare_qkv_latent(self, hidden_states, forward_batch):
+    """A gated MLA layer's latent projection and its output gate's, two linears of one input, as one op
+    call on the two weights' rows in one tensor. The latent is returned; the gate waits on the layer for
+    _compute_output_gate, which sglang calls with the same input before o_proj."""
+    weight = _latent_gate_weight(self, hidden_states)
+    if weight is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    tokens, latent_dim = hidden_states.shape[0], self.fused_qkv_a_proj_with_mqa.weight.shape[0]
+    latent = hidden_states.new_empty((tokens, latent_dim))
+    gate = hidden_states.new_empty((tokens, weight.shape[0] - latent_dim))
+    out = kimi_k3_mla_latent_gate(hidden_states=hidden_states, weight=weight, latent=latent, gate=gate)
+    if isinstance(out, FallbackReason):
+        return out
+    self._aklr_gate = (hidden_states, gate)
+    return latent
+
+
 _FORWARD_MLA_ROCM = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
 
 
@@ -662,3 +692,76 @@ def _absorb_waits(module, attn, forward_batch) -> bool:
         and attn.current_attention_backend in module.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
         and not (attn._skip_rope_for_dsa_tilelang_fused() and attn.rotary_emb is not None)
     )
+
+
+@sglang_route(
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate", versions=_LATENT_GATE_VERSIONS
+)
+def _compute_output_gate(self, hidden_states):
+    """The gate _prepare_qkv_latent computed with this input's latent, where it did; else g_proj's."""
+    kept, self._aklr_gate = getattr(self, "_aklr_gate", None), None
+    if kept is None or kept[0] is not hidden_states:
+        return FallbackReason.OUT_OF_CONTRACT
+    return kept[1]
+
+
+def _latent_gate_weight(attn, hidden_states):
+    """[fused_qkv_a_proj_with_mqa's rows | g_proj's] for a call in which both are plain bf16 linears of
+    ``hidden_states`` and the gate is g_proj's on sglang's main stream; None for any other call. The tensor
+    is made at the layer's first such call outside a graph capture and kept on the layer."""
+    import torch
+    from sglang.srt.runtime_context import get_forward
+
+    if (
+        not getattr(attn, "use_output_gate", False)
+        or attn._gate_hidden_states is not hidden_states
+        # the gate forked to a side stream, or a monokernel front's
+        or attn._gate_alt_stream is not None
+        or attn.__dict__.get("_mono_pre") is not None
+        or hidden_states.dim() != 2
+        or not 0 < hidden_states.shape[0] <= _LATENT_GATE_ROWS
+        or hidden_states.dtype != torch.bfloat16
+        # prepare_qkv_latent's other branches: the split projections, and the fused-a GEMM it resolves at
+        # the layer's first call (until then the call is sglang's)
+        or hasattr(attn, "q_a_proj")
+        or attn._use_min_latency_fused_a_gemm is not False
+        # a column-parallel linear gathers the sequence first
+        or get_forward().sp_active
+    ):
+        return None
+    weight = getattr(attn, "_aklr_latent_gate_weight", None)
+    if weight is not None:
+        return weight
+    if torch.cuda.is_current_stream_capturing():
+        return None
+    rows = [_plain_bf16_weight(getattr(attn, name, None)) for name in ("fused_qkv_a_proj_with_mqa", "g_proj")]
+    if rows[0] is None or rows[1] is None or rows[0].shape[1] != rows[1].shape[1]:
+        return None
+    weight = torch.cat(rows)
+    if weight.is_cuda:
+        # filled before it is kept: every stream (a graph capture's too) reads the kept tensor
+        torch.cuda.current_stream(weight.device).synchronize()
+    attn._aklr_latent_gate_weight = weight
+    return weight
+
+
+def _plain_bf16_weight(linear):
+    """``linear``'s weight where its forward is UnquantizedLinearMethod.apply on that bf16 tensor without a
+    bias and nothing after it; else None."""
+    import torch
+    from sglang.srt.layers.linear import ColumnParallelLinear, ReplicatedLinear
+    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    if (
+        type(linear) not in (ReplicatedLinear, ColumnParallelLinear)
+        or "forward" in vars(linear)
+        or type(linear.quant_method) is not UnquantizedLinearMethod
+        or linear.bias is not None
+        or getattr(linear, "use_intel_amx_backend", False)
+        or getattr(linear, "set_lora", False)
+        or getattr(linear, "gather_output", False)
+        or type(linear.weight.data) is not torch.Tensor
+        or linear.weight.dtype != torch.bfloat16
+    ):
+        return None
+    return linear.weight

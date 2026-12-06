@@ -14,6 +14,7 @@ from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.dsa_backend import api as dsa_backend
 from aklr.plugins.sglang.layers.dsa_indexer import api as dsa_indexer
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
+from aklr.plugins.sglang.models.kimi_k3 import api as kimi_k3
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -28,6 +29,8 @@ DCP_PARTIAL = ROUTES["sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_tr
 GLOBAL_TOPK = ROUTES["sglang.kernels.ops.attention.dsa.dcp_topk_hip.dcp_global_slots_hip"]
 POOL_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
 NOPE_PROLOGUE = ROUTES["sglang.srt.layers.attention.dsa.indexer_prologue_hip.RocmNoPEPrologue.forward"]
+PREPARE_LATENT = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.prepare_qkv_latent"]
+OUTPUT_GATE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -682,6 +685,75 @@ def test_a_kv_write_the_nope_indexers_tail_does_not_make_stays_the_pools(monkeyp
     assert "k_nope" not in ops.plain.operands
     POOL_WRITE(pool, *write)
     assert len(ops.stored) == 1
+
+
+def gated_layer(monkeypatch, hidden=None, **changes):
+    """A gated Kimi-K3.1 MLA layer of sglang 0.5.24 about to project ``hidden`` (five rows of 16 by default): its
+    latent projection (fused_qkv_a_proj_with_mqa, 8 rows) and its output gate's (g_proj, 4 rows) plain bf16
+    linears on sglang's main stream, ``changes`` over the layer. The layer, its input and what the
+    latent | gate op, which serves, was asked."""
+    classes = {}
+    for module_name, class_names in {
+        "sglang.srt.layers.linear": ("ColumnParallelLinear", "ReplicatedLinear"),
+        "sglang.srt.layers.quantization.unquant": ("UnquantizedLinearMethod",),
+    }.items():
+        module = ModuleType(module_name)
+        for class_name in class_names:
+            classes[class_name] = type(class_name, (), {})
+            setattr(module, class_name, classes[class_name])
+        monkeypatch.setitem(sys.modules, module_name, module)
+    context = ModuleType("sglang.srt.runtime_context")
+    context.get_forward = lambda: SimpleNamespace(sp_active=False)
+    monkeypatch.setitem(sys.modules, context.__name__, context)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    asked = []
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate", lambda **operands: asked.append(operands))
+
+    def linear(rows):
+        module = classes["ReplicatedLinear"]()
+        vars(module).update(
+            quant_method=classes["UnquantizedLinearMethod"](),
+            bias=None,
+            weight=torch.randn(rows, 16).to(torch.bfloat16),
+        )
+        return module
+
+    hidden = torch.zeros(5, 16, dtype=torch.bfloat16) if hidden is None else hidden
+    state = dict(
+        use_output_gate=True,
+        _gate_hidden_states=hidden,
+        _gate_alt_stream=None,
+        _use_min_latency_fused_a_gemm=False,
+        fused_qkv_a_proj_with_mqa=linear(8),
+        g_proj=linear(4),
+    )
+    return SimpleNamespace(**(state | changes)), hidden, asked
+
+
+def test_a_gated_layers_latent_call_makes_its_gate_too_and_hands_it_over_for_that_input_once(monkeypatch):
+    """One op call on [fused_qkv_a_proj_with_mqa's rows | g_proj's], a tensor made once, makes the latent the
+    route returns and the gate, which _compute_output_gate's route hands over for the same input, once. For
+    another input, a second time, or after a call the op declined, the gate is g_proj's; a layer whose gate
+    runs on a side stream is sglang's without the op being asked."""
+    layer, hidden, asked = gated_layer(monkeypatch)
+    latent = PREPARE_LATENT(layer, hidden, "batch")
+    (call,) = asked
+    assert call["hidden_states"] is hidden and latent is call["latent"]
+    assert torch.equal(
+        call["weight"], torch.cat([layer.fused_qkv_a_proj_with_mqa.weight, layer.g_proj.weight])
+    )
+    assert (latent.shape, call["gate"].shape) == ((5, 8), (5, 4))
+    assert OUTPUT_GATE(layer, hidden.clone()) is FallbackReason.OUT_OF_CONTRACT
+    PREPARE_LATENT(layer, hidden, "batch")
+    assert asked[1]["weight"] is call["weight"]
+    assert OUTPUT_GATE(layer, hidden) is asked[1]["gate"]
+    assert OUTPUT_GATE(layer, hidden) is FallbackReason.OUT_OF_CONTRACT
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate", lambda **_: FallbackReason.NO_WORKLOAD)
+    assert PREPARE_LATENT(layer, hidden, "batch") is FallbackReason.NO_WORKLOAD
+    assert OUTPUT_GATE(layer, hidden) is FallbackReason.OUT_OF_CONTRACT
+    vars(layer).update(_gate_alt_stream="side")
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate", lambda **_: pytest.fail("the op was asked"))
+    assert PREPARE_LATENT(layer, hidden, "batch") is FallbackReason.OUT_OF_CONTRACT
 
 
 @pytest.mark.parametrize(

@@ -16,9 +16,13 @@ does not cover the shapes).
 
 kimi_k3_mla_prefill_gate: forward_extend's extend_attention_fwd on a zero prefix, which casts
 Q, K and V to FP8 for Kimi-K3's shapes on gfx950 (SGLANG_TRITON_FP8_PREFILL_ATTN, on by
-default), then the fused output gate."""
+default), then the fused output gate.
+
+kimi_k3_mla_latent_gate (sglang 0.5.24.dev809): prepare_qkv_latent's fused_qkv_a_proj_with_mqa and
+_compute_output_gate's g_proj, two unquantized linears of the layer's input."""
 
 import functools
+import types
 
 import torch
 
@@ -26,6 +30,7 @@ from aklr.core.contract.baseline import OpBaseline
 
 __all__ = [
     "KimiK3LatentMoeBaseline",
+    "KimiK3MlaLatentGateBaseline",
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
     "KimiK3MlaVerifyQBaseline",
@@ -163,6 +168,19 @@ class KimiK3MlaVcOutputGateBaseline(OpBaseline):
             return {"output": result}
         output.copy_(result)
         return {"output": output}
+
+
+class KimiK3MlaLatentGateBaseline(OpBaseline):
+    def baseline(self, *, hidden_states, weight, latent, gate):
+        """UnquantizedLinearMethod.apply, as both modules' forward calls it without a bias, on the
+        weight's two row ranges."""
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+        method, latent_dim = UnquantizedLinearMethod(), latent.shape[1]
+        return {
+            "latent": method.apply(types.SimpleNamespace(weight=weight[:latent_dim]), hidden_states),
+            "gate": method.apply(types.SimpleNamespace(weight=weight[latent_dim:]), hidden_states),
+        }
 
 
 @functools.cache
