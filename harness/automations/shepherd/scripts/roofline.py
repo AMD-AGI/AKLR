@@ -21,7 +21,6 @@ BITS = {
     "int64": 64,
 }
 GEMM = frozenset({"gemm", "gemm_a8w8", "gemm_a8w8_blockwise_scaled", "gemm_a4w4_mxfp4", "bmm"})
-# The contracts whose bytes are all their work.
 MEMORY_BOUND = frozenset(
     {"rms_norm", "add_rms_norm", "per_group_quant_fp8", "per_group_quant_mxfp8", "biased_grouped_topk"}
 )
@@ -30,9 +29,9 @@ MEMORY_BOUND = frozenset(
 class Cost(NamedTuple):
     """The least work of one call: matrix-core operations, and bytes between memory and chip."""
 
-    flops: int  # multiply-adds count two
-    bytes_moved: int  # each tensor the call reads or writes, moved once
-    flops_dtype: str | None  # the operand dtype whose matrix-core rate bounds flops; None: no matrix math
+    flops: int
+    bytes_moved: int
+    flops_dtype: str | None
 
     @classmethod
     def of(cls, schema, axes):
@@ -45,7 +44,6 @@ class Cost(NamedTuple):
                 **axes,
                 **schema["attrs"],
             }
-            # A scalar input has no shape and moves nothing.
             tensors = {
                 name: arg
                 for name, arg in {**schema["inputs"], **schema["outputs"]}.items()
@@ -55,21 +53,14 @@ class Cost(NamedTuple):
             tensor_bytes = {}
             for name, tensor in tensors.items():
                 shape = [d if isinstance(d, int) else symbols[d] for d in tensor["shape"]]
-                # The one layout that stores more than its shape: its columns padded to a multiple of 8.
                 if variant.get("layouts", {}).get(name, {}).get("kind") == "gate_up_interleaved_scales":
                     shape[-1] = -(-shape[-1] // 8) * 8
-                # A 4-bit dtype packs two values a byte.
                 tensor_bytes[name] = math.prod(shape) * BITS[tensor["dtype"]] // 8
             moved = sum(tensor_bytes.values())
             if contract in GEMM:
-                # 2 * batch * m * n * k operations at the rate of a's dtype.
                 flops = 2 * symbols.get("batch", 1) * symbols["m"] * symbols["n"] * symbols["k"]
                 return cls(flops, moved, tensors["a"]["dtype"])
             if contract == "fused_moe":
-                # Each route to one of this rank's experts runs that expert's gate-up and down projections,
-                # and only the experts some route reaches move their weights (routes uniform, distinct
-                # within a token). The math runs at the rate of the least precision the contract's bound
-                # admits: fp8 for 8-bit activations and interleave, bf16 for swiglu below 256 rows, else fp4.
                 n_tokens, topk, n_experts = (symbols[a] for a in ("n_tokens", "topk", "n_experts"))
                 pool = symbols["global_experts"] if symbols["has_expert_mask"] else n_experts
                 reached = 1 - (1 - topk / pool) ** n_tokens
@@ -96,8 +87,6 @@ class Cost(NamedTuple):
 class Roofline:
     """The ceilings of one GPU; the defaults are MI355X's, measured on it (harness/skills/kernel-optimization-book)."""
 
-    # Matrix-core FLOP/s by operand dtype. Measured: bf16 2.44-2.47e15 and fp8 4.90-4.95e15
-    # (triton/attention.md); fp16 as bf16, int8 as fp8 and fp4 at twice fp8 follow the spec's ratios, unmeasured.
     flops_per_second: dict = field(
         default_factory=lambda: {
             "bfloat16": 2.45e15,
@@ -108,9 +97,7 @@ class Roofline:
             "float4_e2m1": 9.84e15,
         }
     )
-    bytes_per_second: float = 7.1e12  # A streaming HBM read, 7.13-7.17e12 measured (triton/attention.md).
-    # AKLR's graph timer reads no call faster: the fastest of 3017 kernel times in main's full bench of
-    # 2026-11-13 (ROCm 7.15) was 4.18 µs.
+    bytes_per_second: float = 7.1e12
     floor_seconds: float = 4.1e-6
 
     def seconds(self, cost):

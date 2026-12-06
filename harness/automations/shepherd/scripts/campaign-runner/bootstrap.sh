@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Before a batch's campaigns and any model spend: installs what a campaign needs and checks that it works.
-# Exit non-zero: the batch ends at stage `bootstrap` and starts no campaign. Every download and the model's
-# first answer go through `retry` (retry.sh): a remote that fails once does not end the batch.
-# $B is the request's folder, which its batches share. The install (Claude Code, the venv, the baseline AITER,
-# KernelForge) is made once for what it is made of, `$B/install.key`: a later batch of the request, or the same
-# batch on another node, only moves the repository to its MAIN_SHA and runs the preflight.
-# Env: B, REPOSITORY (the batch's, `<owner>/<name>`), MAIN_SHA, HYPERLOOM_SHA, CLAUDE_VERSION, MODEL, CARDS (how
-# many cards the batch uses), SHEPHERD_IMAGE (the container's image), and the ANTHROPIC_* variables.
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(dirname "$0")/retry.sh"
@@ -22,7 +14,6 @@ else
   retry clone_aklr
 fi
 git -C "$B/aklr" checkout -q --force "$MAIN_SHA"
-# The baseline AITER GPU CI installs for this commit.
 AITER_SHA=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["aiter"])' "$B/aklr/stack.json")
 export AITER_USE_SYSTEM_TRITON=1 AITER_JIT_DIR=$B/aiter-jit GPU_ARCHS=gfx950
 export PATH=$HOME/.local/bin:$PATH
@@ -45,8 +36,6 @@ else
   git -C "$B/hl" checkout -q FETCH_HEAD
 
   echo "== a venv over the image's packages"
-  # The image's python is itself a venv: --system-site-packages would hide torch, and a plain path line
-  # would skip the image's editable installs.
   image_site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
   python3 -m venv "$B/venv"
   venv_site=$("$B/venv/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
@@ -55,8 +44,6 @@ else
   image_flydsl=$(python3 -c 'import flydsl; print(flydsl.__version__)' 2> /dev/null || echo none)
   # shellcheck disable=SC1091
   source "$B/venv/bin/activate"
-  # As GPU CI installs the baseline (ci.yaml). FlyDSL is never installed here: the baseline AITER refuses
-  # one older than it was built for, so the batch keeps what the image and this install leave.
   retry pip install -q "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AITER_SHA"
   retry pip install -q -e "$B/aklr"
   retry pip install -q "ruff==0.15.12"
@@ -79,7 +66,6 @@ import torch, aiter, flydsl
 assert torch.version.hip and torch.cuda.is_available(), "no ROCm GPU"
 assert torch.cuda.device_count() >= $CARDS, f"{torch.cuda.device_count()} cards, $CARDS needed"
 print("flydsl", flydsl.__version__, "(image: $image_flydsl)", "cards", torch.cuda.device_count())
-# What forge_task prepare times against: importing it is where a FlyDSL the baseline refuses shows.
 import aklr.plugins.aiter.provider.gemm.baseline  # noqa: F401
 PY
 python -m kernelforge.cli forge-loop --help > /dev/null

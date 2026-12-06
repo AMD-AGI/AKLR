@@ -26,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I imports no sibling module otherwise
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_calls import ModelCalls  # noqa: E402
 from roofline import Roofline  # noqa: E402
 
@@ -80,7 +80,6 @@ def listed(commit, named=(), kind="any", ops=(), models=(), backends=(), order="
                 skipped.append({"path": name, "reason": "no schema of this name at this commit"})
             wanted += [path for path in found if path not in wanted]
     blobs = blobs_at(commit, sorted(set(tree) | set(wanted)))
-    # The workloads a kernel already serves, by schema directory (one name and language).
     served = {}
     for path, blob in blobs.items():
         try:
@@ -90,11 +89,10 @@ def listed(commit, named=(), kind="any", ops=(), models=(), backends=(), order="
                     workload_key(w) for w in schema["workloads"]
                 )
         except (ValueError, TypeError, KeyError, AttributeError):
-            continue  # No kernel, or unreadable: it serves nothing.
+            continue
     calls, roofline, targets = ModelCalls.load("HEAD"), Roofline(), []
 
     def skip(path, reason):
-        # A scan reports nothing for what its filters leave out: only a named schema is owed a reason.
         if named:
             skipped.append({"path": path, "reason": reason})
 
@@ -109,7 +107,6 @@ def listed(commit, named=(), kind="any", ops=(), models=(), backends=(), order="
             backend = kernel.get("language") or parts[-3]
             workloads = schema.get("workloads") or []
         except (ValueError, AttributeError):
-            # One unreadable file on main must not hide every other target.
             skipped.append({"path": path, "reason": "not a schema: a JSON object whose kernel is an object"})
             continue
         op_dir = PurePosixPath(path).parents[3]
@@ -125,8 +122,7 @@ def listed(commit, named=(), kind="any", ops=(), models=(), backends=(), order="
             siblings = served.get(PurePosixPath(path).parent, set())
             keys = {workload_key(w) for w in workloads if isinstance(w, dict)}
             if keys and keys <= siblings and not named:
-                continue  # Every workload is served by a sibling's kernel.
-            # The Points a sibling's kernel serves: a kernel for one of them is measured against that kernel.
+                continue
             taken = [w.get("axes") for w in workloads if isinstance(w, dict) and workload_key(w) in siblings]
             if taken:
                 entry["served"] = taken

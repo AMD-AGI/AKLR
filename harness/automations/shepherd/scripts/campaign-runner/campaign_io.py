@@ -37,7 +37,6 @@ import tempfile
 import time
 from pathlib import Path
 
-# In the order a campaign passes them. A campaign's `stage` is the last one it passed.
 STAGES = ("prepare", "loop", "finalize", "validated")
 TAIL = 6000
 
@@ -68,9 +67,7 @@ def schema_file(spec, clone, out):
         schema["kernel"]["sources"] = []
     elif schema["kernel"]["sources"]:
         raise ValueError("mode new needs a schema without a kernel")
-    # What was measured on a workload is not part of the problem.
     schema["workloads"] = [{k: w[k] for k in ("axes", "scalars") if k in w} for w in schema["workloads"]]
-    # <op>/impls/<language>/<name>/<file>.json, as forge_task reads the op from the path.
     path = out.joinpath(*source.parts[-5:])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(schema, indent=2) + "\n")
@@ -93,15 +90,12 @@ def begin(run, clone, now):
     prepared = any(step["stage"] == "prepare" and step.get("exit_code") == 0 for step in steps)
     record = run / "agent.json"
     if not prepared or not (Path(clone) / ".git").exists():
-        # The campaign from its start: the agent follows the prepare in this same run, with no call between.
         record.write_text(json.dumps({"starts": [now], "used_seconds": 0}))
         return state | {"FROM": "prepare"}
     if any(step["stage"] == "agent" for step in steps):
         return state | {"FROM": "checks"}
     kept = json.loads(record.read_text()) if record.is_file() else {"starts": [], "used_seconds": 0}
     if kept["starts"] and (run / "task/forge_loop.log").is_file():
-        # The loop was started: it is gone on with, never started over.
-        # What the agent's last start used: until the last file its task shows, not until its node was noticed gone.
         written = [path.stat().st_mtime for path in (run / "task").rglob("*") if path.is_file()]
         last = int(max(written, default=0))
         kept["used_seconds"] += max(0, last - max(kept["starts"][-1], kept.get("counted", 0)))
@@ -157,7 +151,6 @@ def result(spec, run, clone, base):
         "forge_loop_tail": loop_log,
         "finalize_tail": finalize,
         "knowledge_patch": (task / "knowledge_patch/knowledge_patch.diff").is_file(),
-        # The in-batch agent's own account: read it as a claim, against the fields above.
         "report": tail(run / "report.md", 12000),
         "agent_log_tail": tail(run / "agent.log", 3000),
     }

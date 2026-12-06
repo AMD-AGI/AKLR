@@ -68,57 +68,36 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent  # harness/automations/shepherd
-# What a batch's container runs, and the files that ride along with it.
+ROOT = HERE.parent
 WORKER = HERE / "campaign-runner"
-sys.path[:0] = [str(HERE), str(WORKER)]  # -I imports no sibling module otherwise
+sys.path[:0] = [str(HERE), str(WORKER)]
 import campaign_io  # noqa: E402
 from spur import Spur, Unreached  # noqa: E402
 
-# The workflow whose agent asks for batches: its `allowed-files` are the paths a campaign may change.
 WORKFLOW = ROOT / "workflows/optimize-and-deliver-kernels.md"
-# The safe output the agent answers with, and its inputs that carry JSON.
 ANSWER, STRUCTURED = "answer_request", ("plan", "limits", "outcomes", "batch")
-# How long a pass, its inbox and what a batch returned are kept: far longer than a run lasts.
 KEPT = timedelta(days=3)
-# What each structured input of an answer is, once read back from its string.
 SHAPES = {"plan": dict, "limits": dict, "outcomes": list, "batch": (dict, list)}
 SCHEMA_PATH = re.compile(r"aklr(?:/[A-Za-z0-9_-]+)+/impls(?:/[A-Za-z0-9_-]+){2}/[A-Za-z0-9_-]+\.json")
 MARKER = re.compile(r"shepherd-campaign:\s*(\d+-b\d+-c\d+)")
 STATUSES = ("queued", "running", "needs-doctor", "needs-owner", "idle", "done")
-# A request a script stopped: for the doctor first (diagnose-stops.md), then for its owner.
 STOPPED = ("needs-doctor", "needs-owner")
-# The records' format. One of another format is not read: its request starts anew when a member labels its issue.
 VERSION = 3
-# The stages a campaign's result may name (scripts/campaign-runner/campaign_io.py), before `RAN`.
 STAGES = ("started", "prepare", "no-time", "loop", "finalize", "validated")
-# A campaign's stages that mean its loop ran (scripts/campaign-runner/campaign_io.py).
 RAN = ("loop", "finalize", "validated")
-# Outcomes that use up one of a target's attempts.
 COUNTED = ("delivered", "delivered-below-goal", "no-gain", "rejected")
 DELIVERED = ("delivered", "delivered-below-goal")
 SPEC_FIELDS = {"target", "mode", "backend", "loop_hours", "max_rounds", "model", "goal", "brief"}
 GOALS = {"entry_bar": False, "speedup": True, "roofline": True}
-# Passes a playbook's agent may leave a request unanswered before its owner is asked.
 UNANSWERED = 3
-# How long a run holds a request, when it never ends its pass: longer than its agent, detection and answer take.
 PASS = timedelta(minutes=120)
-# What the container prints last (scripts/campaign-runner/entrypoint.sh).
 DONE, ERROR = re.compile(r"SHEPHERD_DONE (\d+) (\d+) ([0-9a-f]{64})"), re.compile(r"SHEPHERD_ERROR (.*)")
-# The phases of a batch whose container is over (scripts/spur_gate.py).
 OVER = ("Failed", "Stopped", "Succeeded")
-# How a node ends that the request's next node follows without a word: its time limit, its leaving idle as a
-# batch was queued, or no node yet. Any other end is a fault, and the doctor's to look at first.
 EXPECTED = ("TIMEOUT", "COMPLETED", "no node")
-# A request's live batches nobody looked at for this long have lost the job that waits for them.
 UNWATCHED = timedelta(minutes=90)
-# How long the node's job goes on looking while ssh does not reach the login node, before it fails.
 UNREACHED = timedelta(minutes=15)
-# How much of a failed job's log the doctor is handed: its end, where the first error of the failed step is.
 LOG_LINES = 400
-# A job of the node's that looked this short a while ago is taken to still look.
 LOOKING = timedelta(minutes=5)
-# What the container runs: the batch's worker from this repository at the workflow's commit.
 ENTRY = (
     'd=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 '
     'https://github.com/{repository}.git {commit} && git -C "$d" checkout -q FETCH_HEAD && '
@@ -150,7 +129,6 @@ class Shepherd:
     def __init__(self, config):
         self.config = config
         self.repository = os.environ["GITHUB_REPOSITORY"]
-        # A pass belongs to the workflow run whose gate made it: runs overlap.
         self.run = os.environ["GITHUB_RUN_ID"]
         if not re.fullmatch(r"[0-9]+", self.run):
             raise ValueError("GITHUB_RUN_ID is not a run's number")
@@ -168,8 +146,6 @@ class Shepherd:
         with open(self.state / ".lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
-
-    # Records.
 
     def load(self, issue):
         path = self.state / "requests" / f"{int(issue)}.json"
@@ -214,10 +190,7 @@ class Shepherd:
                 record, alert + f" The doctor already retried this request {record['doctored']} times."
             )
         record.update(status="needs-doctor", alert=alert)
-        # Once: the job that sees it starts the doctor (`after`), or the foreman does.
         self.due(record, "stopped")
-
-    # A request's text.
 
     def freeze(self, event):
         issue = event["issue"]
@@ -257,12 +230,9 @@ class Shepherd:
             }
             record.update(todo=["new"], playbook=None, comment=None)
         elif record.get("closed_at") or sha != record["frozen"]["sha256"]:
-            # A member labeled the edited issue again: its text is the request now, read anew. What ran
-            # stays, as the targets' attempts; a batch still running is harvested under the new plan.
             record.update(fresh, batches_base=len(record["batches"]))
             record["todo"] = ["replaced"]
         elif record["status"] in (*STOPPED, "idle"):
-            # The owner's answer to a question, and to "nothing is left", is to label the issue again.
             record.update(
                 status="queued", alert=None, unanswered=0, doctored=0, batches_base=len(record["batches"])
             )
@@ -285,7 +255,6 @@ class Shepherd:
         record = self.load(event["issue"]["number"])
         if record is None or record.get("stopped_at") or record.get("closed_at"):
             return {"stopped": False}
-        # The job that waits for its batches reads this and ends them; the agent closes the request after.
         record["stopped_at"] = stamp()
         self.save(record)
         return {"stopped": True}
@@ -307,11 +276,8 @@ class Shepherd:
                 ("wrote the issue", event["issue"]["user"]["login"]),
             )
         elif name in ("workflow_dispatch", "push", "pull_request"):
-            # With no issue it is nobody's, as the one a playbook's run sends when it ends: only what members
-            # froze is looked at.
             change, who = None, ()
             if issue:
-                # As an issues event of now: dispatching it approves its text as it stands.
                 fetched = json.loads(gh("api", f"repos/{self.repository}/issues/{int(issue)}"))
                 if "pull_request" in fetched:
                     raise ValueError(f"#{issue} is not an issue")
@@ -325,8 +291,6 @@ class Shepherd:
         if change:
             change(event)
         return self.observe(main_sha)
-
-    # Batches.
 
     @staticmethod
     def live(record):
@@ -342,7 +306,6 @@ class Shepherd:
 
     def batches_left(self, record):
         asked = record["limits"].get("max_batches", self.ranges["max_batches"]["default"])
-        # A batch that ended before any loop started spent nothing of the request: it is not one of its batches.
         used = [
             batch
             for batch in record["batches"][record["batches_base"] :]
@@ -358,7 +321,6 @@ class Shepherd:
             return "the request is stopped"
         if record["status"] in (*STOPPED, "done"):
             return f"the request is {record['status']}"
-        # Its node runs one batch at a time: one more waits behind it, so the node goes on while the last is judged.
         if self.queued(record) >= self.limits["queued_batches"]:
             return f"the request has {self.queued(record)} batches queued already"
         if self.batches_left(record) < 1:
@@ -415,7 +377,6 @@ class Shepherd:
         if record.get("stopped_at") or quiet:
             return
         if not any(campaign.get("stage") in RAN for campaign in batch["campaigns"]):
-            # Nothing reached its loop: the environment, not the targets. Another batch would fail alike.
             where = " in its bootstrap" if batch["stage"] == "bootstrap" else ""
             self.ask_doctor(
                 record,
@@ -423,7 +384,6 @@ class Shepherd:
                 "more is created until the doctor or a member lets the request go on.",
             )
         else:
-            # The next run's agent judges what returned, and asks for the next batch or closes.
             self.due(record, "harvest")
 
     @staticmethod
@@ -434,7 +394,6 @@ class Shepherd:
     def payload(self, record, batch):
         """The batch, as spur's gate takes it (RESOURCES.md says where each value is from)."""
         job, runtime = self.job, self.config["runtime"]
-        # The image AKLR's GPU CI tests the batch's main commit in, pinned by digest.
         stack = gh(
             "api", "-H", "Accept: application/vnd.github.raw",
             f"repos/{self.repository}/contents/stack.json?ref={batch['main_sha']}",
@@ -451,7 +410,6 @@ class Shepherd:
             "request": self.key(record),
             "image": image,
             "entry": ENTRY.format(repository=self.repository, commit=os.environ["GITHUB_SHA"]),
-            # The model's access is the cluster's to mount: the batch carries no key.
             "model_secret": job["model_secret"],
             "env": {
                 "MAIN_SHA": batch["main_sha"],
@@ -460,7 +418,6 @@ class Shepherd:
                 "SHEPHERD_SPECS": base64.b64encode(json.dumps(specs).encode()).decode(),
                 "SHEPHERD_MODEL_SECRET": job["model_secret"],
                 "SHEPHERD_IMAGE": image,
-                # The container limits its worker, and returns its output after.
                 "TIMEOUT_MINUTES": str(batch["timeout_minutes"]),
                 "HYPERLOOM_SHA": str(runtime["hyperloom_sha"]),
                 "CLAUDE_VERSION": str(runtime["claude_version"]),
@@ -476,9 +433,7 @@ class Shepherd:
             "qos": job["qos"],
             "partition": job["partition"],
             "resources": dict(job["resources"]),
-            # spur's own limit of the job: a batch it ends is run again by the request's next node.
             "minutes": int(job["node_minutes"]),
-            # Past this wait nobody counts on the job: spur cancels one still pending then.
             "pending_minutes": self.queue_minutes + 15,
             "idle_minutes": int(job["idle_minutes"]),
         }
@@ -500,7 +455,6 @@ class Shepherd:
             record = self.load(issue) or {"batches": []}
             return {
                 "over": over,
-                # The batches that ended in this run.
                 "batches": [
                     {"batch": batch["batch"], "ended": batch["ended"], "stage": batch.get("stage")}
                     for batch in record["batches"]
@@ -510,7 +464,6 @@ class Shepherd:
 
         unreached = None
         while True:
-            # A look holds the records for its few calls to spur, never for the wait between two.
             with self.locked():
                 record = self.load(issue)
                 if record is None:
@@ -518,8 +471,6 @@ class Shepherd:
                 try:
                     over = self.look(record, spur)
                 except Unreached as error:
-                    # The batches run on without the login node: nothing of this look is kept, and the next
-                    # one finds them. One gone for long fails the job, whose run starts the doctor.
                     unreached = unreached or now()
                     if now() > unreached + UNREACHED:
                         raise
@@ -529,13 +480,11 @@ class Shepherd:
                     unreached = None
                     record["watched_at"] = stamp()
                     self.refresh(record)
-                    # An agent that has the request answers the `rev` it was handed: what ended meanwhile stays to do.
                     self.save(record, bump=bool(over) and not self.flying(record))
                     self.publish()
             if over:
                 return result(over)
             if now() > until:
-                # The run's own time: the next run goes on waiting.
                 return result(None)
             pause(int(self.job["poll_seconds"]))
 
@@ -545,7 +494,6 @@ class Shepherd:
         asked = record.pop("asked", None)
         for wanted in (asked or {}).get("batches") or []:
             if record.get("stopped_at"):
-                # Asked for before the request was stopped: never queued.
                 continue
             attempt = os.environ["GITHUB_RUN_ATTEMPT"]
             if not re.fullmatch(r"[0-9]+", attempt):
@@ -554,8 +502,6 @@ class Shepherd:
             for path in sorted(path for path in WORKER.iterdir() if path.is_file()):
                 digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
             batch = {
-                # The gate refuses a name it has, and a request whose record is gone counts its batches
-                # from one again: the run and its attempt make the name a new one.
                 "name": f"shp-{wanted['batch']}-{self.run}-{attempt}",
                 "batch": wanted["batch"],
                 "run": self.run,
@@ -566,7 +512,6 @@ class Shepherd:
                 "campaigns": wanted["campaigns"],
             }
             record["batches"].append(batch)
-            # Recorded before it exists: a job lost right after the create leaves no batch nobody knows of.
             self.save(record, bump=not self.flying(record))
             try:
                 spur.create(self.payload(record, batch))
@@ -578,7 +523,6 @@ class Shepherd:
         if record.get("stopped_at") or (
             record["status"] in STOPPED and not (record.get("node") or {}).get("lost")
         ):
-            # A stopped request runs nothing more; one that waits for its doctor or owner starts nothing more.
             for batch in live:
                 if record.get("stopped_at") or not batch.get("started_at"):
                     why = (
@@ -602,7 +546,6 @@ class Shepherd:
                 batch["started_at"] = stamp()
             if state and state.get("phase") == "Running" and state.get("host") and node:
                 node["host"] = state["host"]
-            # Shown in the progress comment: why a batch still waits is spur's to say.
             batch["phase"] = clipped(phase, 200)
             if state is None:
                 self.ended(record, batch, "spur has no such batch", None)
@@ -656,7 +599,6 @@ class Shepherd:
                     try:
                         taken = spur.node(key, self.node_payload())
                     except Unreached:
-                        # Nothing was asked of spur: the next look asks.
                         raise
                     except (ValueError, RuntimeError, OSError) as error:
                         node["lost"] = clipped(f"spur did not take its node: {error}", 300)
@@ -667,10 +609,8 @@ class Shepherd:
                         over = "the node was not submitted"
                     else:
                         if taken.get("new"):
-                            # The agent reads how many nodes the request has had: a batch that went on from another's files.
                             node.update(jobs=node["jobs"] + 1, at=stamp(), job=taken.get("job"), host=None)
                             for batch in live:
-                                # Why the node waits is spur's to say, and the owner's to read.
                                 state = spur.state(batch["name"]) or {}
                                 batch["phase"] = clipped(
                                     " ".join(filter(None, [state.get("phase"), state.get("message")])), 200
@@ -689,7 +629,6 @@ class Shepherd:
             over = over or "nothing is queued"
             over_for_good = record.get("closed_at") or record.get("stopped_at")
             if record.get("node") and (over_for_good or record["status"] in (*STOPPED, "idle", "done")):
-                # The request gives its node up; one that is closed or stopped also what its batches wrote there.
                 try:
                     spur.drop(key) if over_for_good else spur.release(key)
                 except (ValueError, RuntimeError, OSError) as error:
@@ -698,7 +637,6 @@ class Shepherd:
                     if over_for_good:
                         del record["node"]
         elif not over and record["batches"]:
-            # While the node runs: a pull request of the request's that closed, or whose CI failed, is the agent's to see.
             due = "pulls" in record["todo"]
             self.observe_pulls(record, self.pull_requests())
             if not due and "pulls" in record["todo"]:
@@ -713,7 +651,6 @@ class Shepherd:
         if record is None:
             return {"node": False, "doctor": False, "foreman": False}
         if failed and record["status"] not in STOPPED and self.queued(record):
-            # The job itself failed: starting it again would fail alike.
             self.ask_doctor(
                 record,
                 f"The job that waits for the request's batches failed (workflow run {self.run}). The batches "
@@ -721,7 +658,6 @@ class Shepherd:
             )
         doctor = record["status"] == "needs-doctor" and "stopped" in record["todo"]
         if doctor:
-            # Started here, once: the foreman is not asked to.
             record["todo"] = [why for why in record["todo"] if why != "stopped"]
         self.save(record, bump=False)
         self.publish()
@@ -733,8 +669,6 @@ class Shepherd:
             record["watched_at"] = stamp()
             self.save(record, bump=False)
         return {
-            # Batches that still run or wait, on a node the request has or is given next. Or what a request
-            # that is over left on the cluster, for the node's job to drop.
             "node": left
             or bool(self.queued(record))
             and not (lost or failed or looked)
@@ -781,7 +715,6 @@ class Shepherd:
                 try:
                     log = gh("api", path)
                 except subprocess.CalledProcessError as exc:
-                    # A newer gh prints a log's colours only when told to; an older one does not know the flag.
                     if "--allow-escape-sequences" not in (exc.stderr or ""):
                         raise
                     log = gh("api", "--allow-escape-sequences", path)
@@ -803,7 +736,6 @@ class Shepherd:
             record.update(status="queued", alert=None, doctor=said)
             self.lift(record)
             if not self.live(record):
-                # Nothing of it is queued: the playbook's agent asks again.
                 self.due(record, "resumed")
         else:
             if verdict == "default":
@@ -811,7 +743,6 @@ class Shepherd:
             record["status"] = "needs-owner"
             record["alert"] = f"{record.get('alert') or 'The request was stopped.'}\nThe doctor: {said}"
         record["todo"] = [why for why in record["todo"] if why != "stopped"]
-        # An agent that reviews an earlier batch meanwhile answers the `rev` it was handed.
         self.save(record, bump=not self.flying(record))
         self.publish()
         return {
@@ -832,8 +763,6 @@ class Shepherd:
             campaign_io.unpack(log.name, target)
         return target
 
-    # Pull requests.
-
     def pull_requests(self):
         """Every pull request whose body carries a campaign's marker, by campaign."""
         search = ("pr", "list", "--repo", self.repository, "--state", "all", "--limit", "200")
@@ -841,7 +770,6 @@ class Shepherd:
         try:
             listed = json.loads(gh(*search, "number,state,isDraft,body,url,statusCheckRollup"))
         except subprocess.CalledProcessError:
-            # The token may not read checks: the pull requests are still recorded, their CI shown as unknown.
             listed = [
                 {**pull, "checks": "?"} for pull in json.loads(gh(*search, "number,state,isDraft,body,url"))
             ]
@@ -870,7 +798,6 @@ class Shepherd:
                     asked = campaign.get("proposed_at")
                     if asked and not campaign.get("outcome"):
                         if now() > datetime.fromisoformat(asked) + timedelta(hours=1):
-                            # The batch's files went with its job: the request cannot be made again.
                             campaign.update(outcome="infra-failed", summary="its pull request never appeared")
                             changed = True
                     continue
@@ -878,7 +805,6 @@ class Shepherd:
                     campaign.update(pr=pull["number"], pr_url=pull["url"])
                     campaign["outcome"] = campaign.get("proposed") or "delivered"
                     if label:
-                        # The labels' own endpoint: `gh pr edit` first reads fields GitHub no longer has.
                         gh(
                             "api",
                             f"repos/{self.repository}/issues/{pull['number']}/labels",
@@ -888,7 +814,6 @@ class Shepherd:
                     changed = True
                 if campaign.get("pr_state") != pull["state"]:
                     if campaign.get("pr_state") == "OPEN":
-                        # Merged or closed: its owner's verdict, which the agent plans by.
                         self.due(record, "pulls")
                     campaign["pr_state"] = pull["state"]
                     changed = True
@@ -897,7 +822,6 @@ class Shepherd:
                     and campaign.get("pr_checks") != "failing"
                     and pull["state"] == "OPEN"
                 ):
-                    # What was delivered does not pass CI: the agent's to see while the request still runs.
                     self.due(record, "pulls")
                     changed = True
                 campaign.update(pr_draft=pull["isDraft"], pr_checks=pull["checks"])
@@ -905,7 +829,6 @@ class Shepherd:
 
     def observe(self, main_sha, issue=None):
         records = [record for record in self.records() if not record.get("closed_at")]
-        # A request its agent closed in the answer that asked for a pull request: the pull request appears after.
         awaited = [
             record
             for record in self.records()
@@ -920,7 +843,6 @@ class Shepherd:
         for record in awaited:
             todo = record["todo"]
             if self.observe_pulls(record, pulls):
-                # Recorded, labeled and shown; nothing of a closed request is anybody's to do.
                 record["todo"] = todo
                 self.save(record, bump=False)
         for record in records:
@@ -934,7 +856,6 @@ class Shepherd:
                 and seen
                 and now() > datetime.fromisoformat(seen) + UNWATCHED
             ):
-                # The job that waits for the batches starts itself again as it ends: it was lost with its runner.
                 self.ask_doctor(
                     record,
                     f"Nothing has looked at the request's batches since {seen}: the job that waits for them "
@@ -942,26 +863,20 @@ class Shepherd:
                 )
                 changed = True
             if record.get("stopped_at") and not self.queued(record) and "stopping" not in record["todo"]:
-                # Once no batch of a stopped request is left, the agent closes it.
                 self.due(record, "stopping")
                 changed = True
             changed |= self.observe_pulls(record, pulls)
             self.refresh(record)
-            # An agent that has the request answers the `rev` it was handed: what a gate finds meanwhile is
-            # recorded and stays to do, and does not void its answer.
             self.save(record, bump=changed and not self.flying(record))
         if issue is None:
             due = [record for record in records if record["todo"]]
         else:
-            # A playbook's gate: its request, unless all that is to do is the foreman's.
             due = [
                 record
                 for record in records
                 if record["issue"] == int(issue) and set(record["todo"]) - {"stopped"}
             ]
         self.write_inbox(main_sha, due)
-        # What `record` checks this run's answers against: the commit and the requests the agent was given,
-        # not ones it names.
         passes = self.state / "passes"
         passes.mkdir(exist_ok=True)
         (passes / f"{self.run}.json").write_text(
@@ -1014,9 +929,7 @@ class Shepherd:
                     "phase": batch.get("phase"),
                     "ended": batch.get("ended"),
                     "stage": batch.get("stage"),
-                    # The commit it started on: what it returns is delivered on it, wherever `main` is by then.
                     "main_sha": batch["main_sha"],
-                    # Its files, in a folder of this name beside the inbox.
                     "files": batch["batch"]
                     if returned and (self.work / "batches" / batch["batch"]).is_dir()
                     else None,
@@ -1036,31 +949,23 @@ class Shepherd:
             "rev": record["rev"],
             "why": record["todo"],
             "status": record["status"],
-            # Why the script stopped the request for its doctor or owner, when it did.
             "alert": record.get("alert"),
-            # What the doctor said when it let the request go on.
             "doctor": record.get("doctor"),
-            # The node the request holds for its batches: how many it has had, and why it is gone when it is.
             "node": {"jobs": node.get("jobs", 0), "host": node.get("host"), "lost": node.get("lost")},
-            # The workflow whose agent last had the request.
             "playbook": record.get("playbook"),
             "stopped": bool(record.get("stopped_at")),
             "text": record["frozen"]["text"],
             "limits": record["limits"],
             "plan": record["plan"],
-            # What the last answer asked for and did not get, or why it could not be read.
             "refused": record.get("refused") or [],
             "batches": batches,
-            # How many batches the agent may ask for now: the request's own count, and its queue's.
             "batches_left": self.can_queue(record),
-            # The request's next batch, should the agent ask for one.
             "next_batch": f"{record['issue']}-b{len(record['batches']) + self.queued(record) - len(self.live(record)) + 1}",
         }
 
     def write_inbox(self, main_sha, due):
         inbox = {
             "main_sha": main_sha,
-            # The workflow's own commit: what a batch's container runs is fetched at it.
             "commit": os.environ["GITHUB_SHA"],
             "mode": self.config["mode"],
             "limits": {**self.limits, "request": self.ranges},
@@ -1068,7 +973,6 @@ class Shepherd:
             "attempts": self.attempts(),
             "requests": [self.request(record) for record in due],
         }
-        # One folder the workflow hands to the agent whole.
         box = self.work / "inbox" / self.run
         shutil.rmtree(box, ignore_errors=True)
         box.mkdir(parents=True)
@@ -1087,8 +991,6 @@ class Shepherd:
             record = self.load(request["issue"])
             if record is None or record.get("closed_at") or not record["todo"]:
                 continue
-            # Another run has it: two would each start its playbook, or each ask for its batch. A playbook's
-            # run takes the request from the foreman that started it.
             held = self.flying(record)
             if held and held["run"] != self.run and (playbook is None or held["by"] == "playbook"):
                 continue
@@ -1106,7 +1008,6 @@ class Shepherd:
             handed.append(self.request(record))
             by = "playbook" if playbook else "foreman"
             record["pass"] = {"run": self.run, "at": stamp(), "by": by, "todo": list(record["todo"])}
-            # The batches whose files this agent gets: one that ends while it works is the next agent's.
             record["pass"]["returned"] = [
                 b["batch"] for b in handed[-1]["batches"] if b["state"] == "returned"
             ]
@@ -1119,17 +1020,13 @@ class Shepherd:
                             self.work / "batches" / batch["files"], to / batch["files"], dirs_exist_ok=True
                         )
             else:
-                # Told once: the foreman starts the doctor for it or does not.
                 record["todo"] = [why for why in record["todo"] if why != "stopped"]
                 if not record["todo"]:
-                    # The doctor works beside the request: nothing of it is left for this run to hold.
                     del record["pass"]
             self.save(record, bump=False)
         inbox["requests"] = handed
         (to / "inbox.json").write_text(json.dumps(inbox, indent=1))
         return {"requests": [request["issue"] for request in handed]}
-
-    # The agent's answer.
 
     def spec(self, given, record, main_sha):
         """The campaign's spec as the batch gets it: only known fields, each within the request's ranges."""
@@ -1168,7 +1065,6 @@ class Shepherd:
             raise ValueError(
                 f"loop_hours is at least {self.ranges['loop_hours']['min']} and at most {self.ranges['loop_hours']['max']}"
             )
-        # The loop is over after this many rounds though it has hours left: only a request that says so has one.
         rounds = given.get("max_rounds")
         if rounds is not None and (isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1):
             raise ValueError("max_rounds is a whole number of rounds, 1 or more")
@@ -1232,14 +1128,12 @@ class Shepherd:
         if len({json.dumps(spec["target"], sort_keys=True) for spec in specs}) != len(specs):
             raise ValueError("a batch runs a target once")
         name = f"{record['issue']}-b{len(record['batches']) + len(waiting) + 1}"
-        # The worker's own limit: its longest loop and what a batch takes beside it.
         minutes = max(spec["loop_hours"] for spec in specs) * 60 + self.job["overhead_minutes"]
         record.setdefault("asked", {"run": self.run, "at": stamp(), "batches": []})["batches"].append(
             {
                 "batch": name,
                 "main_sha": main_sha,
                 "timeout_minutes": int(min(minutes, self.limits["batch_hours"] * 60)),
-                # As the container names them (scripts/campaign-runner/campaign_io.py): a campaign's place in the batch.
                 "campaigns": [
                     {"id": f"{name}-c{card}", "spec": {"id": f"{name}-c{card}", "card": card, **spec}}
                     for card, spec in enumerate(specs)
@@ -1280,7 +1174,6 @@ class Shepherd:
             elif verdict == "no-gain":
                 campaign.update(outcome="no-gain", summary=clipped(outcome.get("summary"), 300))
             elif verdict in DELIVERED and campaign["stage"] == "validated":
-                # It is delivered once its pull request is seen (observe).
                 campaign.update(
                     proposed=verdict, proposed_at=stamp(), summary=clipped(outcome.get("summary"), 300)
                 )
@@ -1294,7 +1187,6 @@ class Shepherd:
                 continue
             if handed is not None and batch["batch"] not in handed:
                 continue
-            # The agent had the batch's files this pass: what it did not judge now is not judged later.
             batch["harvested_at"] = stamp()
             for campaign in batch["campaigns"]:
                 if (
@@ -1305,7 +1197,6 @@ class Shepherd:
                     campaign.update(outcome="infra-failed", summary="harvested and left without a verdict")
         status = given.get("status")
         if status == "queued" and record["status"] in STOPPED:
-            # A stop is lifted by the doctor's verdict or by a member, not by the agent that read it.
             refused.append("status 'queued': the request is stopped")
         elif status in ("idle", "needs-owner", "queued"):
             record["status"] = status
@@ -1316,7 +1207,6 @@ class Shepherd:
                 record.update(status="done", closed_at=stamp())
         elif status is not None:
             refused.append(f"status {status!r} is not the agent's to set")
-        # Two batches in a row that delivered nothing: more of the same is not worth a node unasked.
         recent = [batch for batch in record["batches"][record["batches_base"] :] if batch.get("ended_at")][
             -2:
         ]
@@ -1329,7 +1219,6 @@ class Shepherd:
                     "The last two batches delivered nothing. Label the issue `shepherd` again to go on.",
                 )
         asked = given.get("batch")
-        # One batch, or the next ones in order: the second waits on the node while the first runs.
         for wanted in [] if asked is None else asked if isinstance(asked, list) else [asked]:
             try:
                 if record.get("alert") and record["status"] in STOPPED:
@@ -1338,13 +1227,11 @@ class Shepherd:
             except ValueError as error:
                 refused.append(f"batch: {error}")
         record["refused"] = refused
-        # What a gate found after the agent was handed the request is still to do.
         seen = (record.pop("pass", None) or {}).get("todo")
         record["todo"] = [] if seen is None else [why for why in record["todo"] if why not in seen]
         record["unanswered"] = 0
         self.refresh(record)
         if record["status"] == "queued" and not record["todo"]:
-            # Nothing of it runs and it waits for nobody: no event would come for the request again.
             taken = next((entry for entry in refused if entry.startswith("batch: ")), None)
             self.ask_doctor(
                 record,
@@ -1374,9 +1261,7 @@ class Shepherd:
                 if held.get("run") != self.run:
                     raise ValueError("another run has the request, or this run's agent was not handed it")
                 if held["by"] == "foreman" and record.get("playbook"):
-                    # What its batches returned is that workflow's agent's to judge.
                     raise ValueError(f"the request is {record['playbook']}'s to answer, not the foreman's")
-                # The tool's inputs are strings: the numbers and what is structured are read back here.
                 given = {"issue": issue, "rev": int(item["rev"])}
                 given.update({name: item[name] for name in ("message", "status") if item.get(name)})
                 for name in STRUCTURED:
@@ -1398,17 +1283,12 @@ class Shepherd:
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
                 why = f"{type(error).__name__}: {error}"
                 answered.append({"issue": item.get("issue"), "error": why})
-                # Nothing of the answer counts: the record is read again, as it was before the answer.
                 record = record and self.load(record["issue"])
                 if record and not record.get("closed_at") and record["todo"]:
-                    # The request stays due: its owner and the next pass read why. One already answered
-                    # this pass is left alone.
                     said = clipped(f"an answer was not read: {why}", 600)
                     record["refused"] = [*(record.get("refused") or []), said][-5:]
                     self.save(record, bump=False)
         return answered
-
-    # What the owner sees.
 
     def report(self, record):
         frozen, status = record["frozen"], record["status"]
@@ -1451,7 +1331,6 @@ class Shepherd:
                 rows.append(f"| `{name}` | {campaign['id']} | {state} | {pull} | {summary} |")
         for item in (record["plan"] or {}).get("items", []):
             target = clipped(str(item.get("target", "")), 200)
-            # A target that has a campaign is its row already, however the plan words it.
             if target and not any(name in target for name in seen):
                 note = clipped(str(item.get("note", "")), 300).replace("|", "\\|").replace("\n", " ")
                 rows.append(
@@ -1497,8 +1376,6 @@ class Shepherd:
         for record in self.records():
             held = record.get("pass") or {}
             if held.get("run") == self.run:
-                # This run's agent is done with the request, answered or not. A foreman's run leaves it to the
-                # workflow it started: one started twice meanwhile is handed the request once.
                 del record["pass"]
                 self.save(record, bump=False)
         return self.publish()
@@ -1508,7 +1385,6 @@ class Shepherd:
         try:
             return self.published()
         except subprocess.CalledProcessError as error:
-            # A batch's job outlives its token; the run's last job writes again.
             print(f"the progress comment was not written: {(error.stderr or '')[:300]}", file=sys.stderr)
             return {}
 
@@ -1558,7 +1434,6 @@ class Shepherd:
             try:
                 gh(*edit)
             except subprocess.CalledProcessError:
-                # The repository lacks the labels: made once.
                 for status in STATUSES:
                     gh(
                         "label",
@@ -1631,7 +1506,6 @@ def main(argv=None):
     try:
         import yaml
 
-        # The manual's front matter: the YAML between its first two `---` lines.
         manual = Path(args.config).read_text(encoding="utf-8")
         if not manual.startswith("---\n") or "\n---\n" not in manual:
             raise ValueError(f"{args.config} has no front matter")
@@ -1647,7 +1521,6 @@ def main(argv=None):
                 members = json.loads(args.members)
             except ValueError:
                 members = None
-            # Unset, empty or anything else is nobody allowed.
             if (
                 not isinstance(members, list)
                 or not members
@@ -1656,7 +1529,6 @@ def main(argv=None):
                 raise ValueError("the variable SHEPHERD_ALLOWED_USERS is not a JSON list of logins")
             event = json.loads(Path(args.event).read_text()) if args.event else {}
         if args.command == "node":
-            # It holds the records only while it looks: the job waits for hours.
             result = shepherd.node(args.issue)
         else:
             with shepherd.locked():
@@ -1681,7 +1553,7 @@ def main(argv=None):
                 else:
                     result = shepherd.progress()
         print(json.dumps(result))
-    except Exception as exc:  # Whatever fails, the caller reads one line.
+    except Exception as exc:
         detail = getattr(exc, "stderr", "") or ""
         print(json.dumps({"error": f"{type(exc).__name__}: {exc} {detail}".strip()}), file=sys.stderr)
         return 2

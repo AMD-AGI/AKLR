@@ -11,14 +11,11 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts"
-# No key: the shape of one, written so that no scan for keys takes it for one.
 KEY = (
     "-----BEGIN OPENSSH PRIVATE " + "KEY-----\nspur-key-0123456789\n-----END OPENSSH PRIVATE " + "KEY-----\n"
 )
 IMAGE = "registry/image:tag@sha256:" + "a" * 64
 
-# The login node's `ssh` end. `forced`: the key's forced command is the gate, whatever the client asked for.
-# `shell`: a login node whose own ForceCommand overrides the key's hands what was asked to the user's shell.
 SSH = """#!{python}
 import json, os, stat, subprocess, sys
 arguments = sys.argv[1:]
@@ -36,7 +33,6 @@ if os.environ["LOGIN_NODE"] == "forced":
 sys.exit(subprocess.run(["sh", "-c", command], env=environment, cwd=environment["HOME"]).returncode)
 """
 
-# `spur submit|cancel|history` and `squeue`, over jobs.json: {{id: {{"name", "state", "reason", "arguments"}}}}.
 SPUR = """#!{python}
 import json, os, sys
 path = os.environ["FAKE"] + "/jobs.json"
@@ -79,7 +75,6 @@ def cluster(tmp_path, monkeypatch, request):
     monkeypatch.setenv("PATH", f"{client}:{os.environ['PATH']}")
     monkeypatch.setenv("FAKE", str(fake))
     monkeypatch.setenv("LOGIN_NODE", request.param)
-    # Where README.md § Enable it has a person put the gate.
     (fake / "home/.shepherd/spur_gate.py").symlink_to(SCRIPTS / "spur_gate.py")
     (fake / "bin/python3").symlink_to(sys.executable)
     monkeypatch.setenv("SHEPHERD_SPUR_HOST", "someone@login.example")
@@ -140,14 +135,11 @@ def test_a_batch_waits_in_its_requests_queue_and_the_request_holds_one_node(clus
     spur = cluster.spur
     assert spur.state("shp-5-b1-900-1") is None and spur.state("shp-r5") is None
     spur.create(batch())
-    # Queued, and nothing runs it yet: the request's node is asked for apart.
     assert spur.state("shp-5-b1-900-1") == {"phase": "Lost", "message": "no node"}
-    # A batch is never queued twice.
     with pytest.raises(ValueError, match="exists"):
         spur.create(batch())
     assert spur.node("shp-r5", node()) == {"job": "100", "new": True}
     assert spur.state("shp-5-b1-900-1") == {"phase": "Pending", "message": "Priority"}
-    # A request that has a node gets no second one, and its next batch waits on the same.
     assert spur.node("shp-r5", node()) == {"job": "100", "new": False}
     spur.create(batch("shp-5-b2-900-1"))
     assert len(cluster.jobs()) == 1
@@ -176,7 +168,6 @@ def test_a_batch_waits_in_its_requests_queue_and_the_request_holds_one_node(clus
 
     spur.delete("shp-5-b1-900-1")
     assert spur.state("shp-5-b1-900-1") is None and not folder.exists()
-    # The node stays for the batch behind it; deleting what the gate has not is not an error.
     assert cluster.jobs()["100"]["state"] == "RUNNING"
     spur.delete("shp-5-b1-900-1")
 
@@ -196,16 +187,13 @@ def test_a_node_is_one_spur_job_of_a_whole_node_that_holds_no_key(cluster):
     assert (option("-c"), option("--mem"), option("-t")) == ("64", "512G", "6:10:00")
     assert "--gpus-per-node=mi355x:8" in arguments and "--requeue" not in arguments
     assert option("-J") == "shp-r5"
-    # A node nobody waits for any more does not start: spur cancels one still pending after its wait.
     wait = datetime.fromisoformat(option("--deadline").replace("Z", "+00:00")) - datetime.now(timezone.utc)
     assert timedelta(minutes=74) < wait <= timedelta(minutes=75)
     assert option("--output") == str(request / "node.log") and "--export=NONE" in arguments
 
     script = (folder / "job.sh").read_text()
     assert IMAGE in script and "--device /dev/kfd" in script and "docker rm -f shp-5-b1-900-1" in script
-    # The model's access is a folder of the cluster's the container mounts read-only: no file of the job holds it.
     assert f"{cluster.home}/.shepherd/secrets/shepherd-model:/etc/secrets/shepherd-model:ro" in script
-    # What a batch writes outlives its container and its node: the request's work folder, on the shared home.
     assert f"{request}/work:/root/shepherd" in script
     assert (folder / "entry.sh").read_text() == "exec bash entrypoint.sh"
     assert (folder / "env").read_text().splitlines() == [
@@ -239,7 +227,6 @@ def run_node(cluster, **environment):
 
     bin = cluster.home.parent / "node-bin"
     bin.mkdir(exist_ok=True)
-    # `docker run`: says which batch, then what the test's DOCKER says; `sleep` and `hostname` are the node's.
     (bin / "docker").write_text(
         '#!/bin/bash\n[[ $1 == run ]] || exit 0\nname=$(echo "$@" | sed "s/.*--name \\([^ ]*\\).*/\\1/")\n'
         'echo "ran $name"\necho "$name" >> "$FAKE/ran"\neval "$DOCKER"\n'
@@ -267,7 +254,6 @@ def test_the_node_runs_the_queue_in_order_then_leaves_once_idle(cluster):
     for name in ("shp-5-b1-900-1", "shp-5-b2-900-1"):
         spur.create(batch(name))
     spur.node("shp-r5", node())
-    # A batch deleted while it waited is passed over.
     spur.create(batch("shp-5-b3-900-1"))
     spur.delete("shp-5-b2-900-1")
     done = run_node(cluster, DOCKER="[[ $name == shp-5-b3-900-1 ]] && exit 4; exit 0")
@@ -287,7 +273,6 @@ def test_a_batch_its_node_left_unfinished_is_run_again_by_the_requests_next_node
     spur = cluster.spur
     spur.create(batch())
     spur.node("shp-r5", node())
-    # The node's time limit: spur ends the job, which ends the container and records no exit for the batch.
     done = run_node(cluster, DOCKER="kill -TERM $(ps -o ppid= -p $PPID); /bin/sleep 1; exit 0")
     assert done.returncode == 143
     folder = cluster.home / ".shepherd/batches/shp-5-b1-900-1"
@@ -310,12 +295,10 @@ def test_a_request_gives_its_node_up_and_is_dropped_with_what_it_wrote(cluster):
     (request / "work/runs").mkdir(parents=True)
     spur.release("shp-r5")
     assert cluster.jobs()["100"]["state"] == "CANCELLED"
-    # The batch and what it wrote stay: another node of the request's goes on from them.
     assert (request / "work/runs").is_dir()
     assert spur.state("shp-5-b1-900-1") == {"phase": "Lost", "message": "CANCELLED"}
     spur.drop("shp-r5")
     assert not request.exists() and spur.state("shp-5-b1-900-1") is None and spur.state("shp-r5") is None
-    # Neither is an error for a request the gate has not.
     spur.release("shp-r5")
     spur.drop("shp-r5")
 
@@ -324,13 +307,11 @@ def test_nodes_the_clusters_user_names_are_left_out_of_every_job(cluster):
     cluster.spur.create(batch())
     cluster.spur.node("shp-r5", node())
     assert "-x" not in next(iter(cluster.jobs().values()))["arguments"]
-    # A node that takes jobs and never starts them: whoever keeps the gate names it there, not the repository.
     (cluster.home / ".shepherd/exclude").write_text("node-180,node-[7-9]\n")
     cluster.spur.create(batch("shp-6-b1-901-1", request="shp-r6"))
     cluster.spur.node("shp-r6", node())
     arguments = cluster.jobs()["101"]["arguments"]
     assert arguments[arguments.index("-x") + 1] == "node-180,node-[7-9]"
-    # What spur would read as anything but nodes submits no job.
     (cluster.home / ".shepherd/exclude").write_text("node-180 --wrap evil\n")
     cluster.spur.create(batch("shp-7-b1-902-1", request="shp-r7"))
     with pytest.raises(ValueError, match="exclude"):
@@ -374,7 +355,6 @@ def test_a_node_the_gate_refuses_is_not_submitted(cluster, change, why):
 def test_the_key_is_a_file_of_the_call_alone_and_never_part_of_an_error(cluster, tmp_path):
     cluster.spur.create(batch())
     call = cluster.calls()[-1]
-    # ssh reads a key only from a file nobody else reads; the host's own key is checked against the variable.
     assert call["key"] == KEY and call["mode"] == 0o600
     arguments = call["arguments"]
     assert "spur-key" not in json.dumps(arguments) and "StrictHostKeyChecking=yes" in arguments

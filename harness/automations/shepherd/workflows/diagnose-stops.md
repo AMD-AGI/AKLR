@@ -6,10 +6,6 @@ description: >-
   opens one draft pull request that fixes it. It touches the request through its verdict alone: the request
   goes on, or is its owner's.
 
-# The last job of a run that left a request stopped starts a run for the request (the node's, a playbook's), or
-# the foreman's agent (foreman.md) does; the last job of a shepherd run that failed starts one for that run. Not a `workflow_run`: gh-aw starts none of
-# those in a fork. Both dispatches are the shepherd App's, which no role matches (gh-aw's default: admin,
-# maintainer, write): `bots` lets them.
 on:
   workflow_dispatch:
     inputs:
@@ -20,13 +16,10 @@ on:
         description: The id of the shepherd run that failed. Its last job fills this; leave it empty for a request.
         type: string
   bots: ["aklr-shepherd[bot]"]
-  # As in optimize-and-deliver-kernels.md: scripts/compile_workflows.sh --check is the check.
   stale-check: false
 
-# As in optimize-and-deliver-kernels.md: the lock carries the prompt below.
 inlined-imports: true
 
-# The foreman's runner: the one with a route to the model gateway and the batches' returns on its disk.
 runs-on: aklr-shepherd
 timeout-minutes: 30
 
@@ -35,7 +28,6 @@ engine:
   id: claude
   env:
     ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
-    # As in optimize-and-deliver-kernels.md: the model gateway, written out.
     ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
 
 ambient-folders: [harness]
@@ -47,11 +39,8 @@ permissions:
   actions: read
 
 network:
-  # Not spur's cluster: the doctor submits nothing.
   allowed: [defaults, github, python, llm-api.amd.com]
 
-# As in optimize-and-deliver-kernels.md: an agent's sandbox writes the runner's checkout, so the agent's job and
-# the detection's start from an empty workspace.
 pre-steps:
   - name: Start from an empty workspace
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -62,11 +51,8 @@ jobs:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   settle:
-    # A request the doctor left at needs-doctor is its owner's: no request waits for a doctor that failed,
-    # timed out or said nothing.
     needs: [activation, agent, detection, doctor_verdict]
     detection-gate: status-only
-    # Not after a verdict that was recorded: the request may have stopped again since, for the next doctor.
     if: always() && inputs.issue != '' && needs.doctor_verdict.result != 'success'
     runs-on: aklr-shepherd
     timeout-minutes: 10
@@ -79,10 +65,9 @@ jobs:
       ISSUE: ${{ inputs.issue }}
     steps:
       - name: Start from an empty workspace
-        # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -90,7 +75,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: read
           permission-issues: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Hand a request the doctor left to its owner
@@ -100,13 +85,9 @@ jobs:
           python3 -I "$SHEPHERD" verdict --config "$POLICY" --issue "$ISSUE" --verdict default
           python3 -I "$SHEPHERD" progress --config "$POLICY"
 
-# The sandbox refuses a mount whose host path is missing, and only the shepherd's first pass on a runner makes
-# this one: the doctor may start before it.
 steps:
   - name: Have the shepherd's work folder to mount
     run: mkdir -p /var/tmp/shepherd/work
-  # gh-aw withholds a job's log from an agent whose GitHub tools read approved content only (`min-integrity`
-  # below): the end of each failed job's log goes where the agent reads, as data. Without them the doctor still runs.
   - name: Hand over the logs of the jobs that failed
     env:
       GH_TOKEN: ${{ github.token }}
@@ -123,12 +104,10 @@ steps:
 sandbox:
   agent:
     id: awf
-    # As in optimize-and-deliver-kernels.md: the header the gateway reads its key from.
     targets:
       anthropic:
         auth-header: Ocp-Apim-Subscription-Key
     mounts:
-      # What batches returned, to read. The request records (state_dir) are not mounted.
       - /var/tmp/shepherd/work:/var/tmp/shepherd/work:ro
 
 tools:
@@ -136,7 +115,6 @@ tools:
   edit:
   github:
     toolsets: [repos, issues, pull_requests, actions]
-    # The progress comment is the shepherd App's: without this the gateway withholds it from the doctor.
     min-integrity: approved
     trusted-users: ["aklr-shepherd[bot]"]
 
@@ -149,11 +127,7 @@ safe-outputs:
   create-pull-request:
     draft: true
     max: 1
-    # No title prefix: the title is a Conventional Commit (harness/skills/open-pr). gh-aw marks the body.
     base-branch: main
-    # All of the shepherd, its resource manual, its workflows' sources and the doctor's included (owner,
-    # 2026-12-03): the pull request is a draft a person merges. Not .github/workflows: it holds the locks, which
-    # only a compile writes, and gh-aw lets no pull request change a workflow file without `allow-workflows`.
     allowed-files:
       - "harness/automations/shepherd/**"
       - "harness/tests/shepherd/**"
@@ -170,7 +144,6 @@ safe-outputs:
         on from where it stopped, `needs-owner` hands it to its owner. Call it once. A script records it, and
         refuses a `retry` past the request's limit. The message is filtered as text: plain words, no URL other
         than a github.com one, no template or markup syntax.
-      # Only what a finished doctor said, and only once the detection found nothing.
       if: needs.agent.result == 'success' && needs.detection.outputs.detection_success == 'true'
       runs-on: aklr-shepherd
       permissions:
@@ -193,14 +166,12 @@ safe-outputs:
         PYTHONDONTWRITEBYTECODE: '1'
         SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
         POLICY: harness/automations/shepherd/RESOURCES.md
-        # The request is the run's, never the doctor's word.
         ISSUE: ${{ inputs.issue }}
       steps:
         - name: Start from an empty workspace
-          # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
           run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
         - id: app
-          uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+          uses: actions/create-github-app-token@v3.3.0
           with:
             client-id: ${{ vars.SHEPHERD_APP_ID }}
             private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -208,9 +179,8 @@ safe-outputs:
             repositories: ${{ github.event.repository.name }}
             permission-contents: read
             permission-issues: write
-            # To start the request's node or the foreman again.
             permission-actions: write
-        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        - uses: actions/checkout@v7.0.1
           with:
             persist-credentials: false
         - name: Record the verdict and start what comes next

@@ -17,7 +17,6 @@ import tempfile
 import time
 
 NAME, WORD = re.compile(r"shp-[0-9a-z-]{1,80}"), re.compile(r"[0-9a-z-]+")
-# The gate, from the home of the cluster's user (spur_gate.py's ASKED).
 GATE = ("python3", ".shepherd/spur_gate.py")
 
 
@@ -27,7 +26,6 @@ class Unreached(RuntimeError):
 
 class Spur:
     def __init__(self, host=None, key=None, known_hosts=None):
-        # From the job's environment, never from a file of the runner's: nothing an agent's sandbox mounts holds them.
         self.host = (os.environ.get("SHEPHERD_SPUR_HOST", "") if host is None else host).strip()
         self.key = os.environ.get("SHEPHERD_SPUR_SSH_KEY", "") if key is None else key
         self.known_hosts = (
@@ -45,12 +43,10 @@ class Spur:
 
     def gate(self, *command, payload=None):
         """The gate's answer to one of its commands. It refuses with ValueError; anything else is a RuntimeError."""
-        # A login node may hand what is asked to a shell: a job's name is never more than the gate's own kind.
         if not NAME.fullmatch(command[1]) or not all(WORD.fullmatch(word) for word in command):
             raise ValueError(f"spur's gate takes no name such as {command[1]!r}")
         asked = " ".join(command)
         for retry in range(4):
-            # ssh reads a key only from a file: one of this call's, in memory, that nobody else reads.
             with tempfile.TemporaryDirectory(dir="/dev/shm" if os.path.isdir("/dev/shm") else None) as folder:
                 key, hosts = os.path.join(folder, "key"), os.path.join(folder, "known_hosts")
                 with open(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
@@ -79,7 +75,6 @@ class Spur:
             reason = done.stderr.strip()[-500:]
             if done.returncode == 2:
                 raise ValueError(f"spur's gate refused `{asked}`: {reason}")
-            # 255 is ssh's own: the login node was not reached, and the command may be asked again.
             if done.returncode != 255:
                 raise RuntimeError(f"`{asked}` ended with {done.returncode} at spur's gate: {reason}")
             if retry == 3:

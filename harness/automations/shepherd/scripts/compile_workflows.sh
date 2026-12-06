@@ -1,14 +1,4 @@
 #!/bin/bash
-# Compiles the gh-aw sources in ../workflows/ into .github/workflows/<name>.lock.yml, the only shepherd files there.
-#
-#   compile_workflows.sh           compile, and move each lock to .github/workflows/
-#   compile_workflows.sh --check   compile, and fail when a lock in .github/workflows/ differs from its source's
-#
-# gh-aw writes a lock beside its source, hence the move. The sources are passed as files, not with `--dir`:
-# only then does gh-aw finish a lock as it does one compiled in .github/workflows/ (a `--dir` compile leaves
-# an expiry on failure issues that nothing in this repository enforces). A workflow that starts others
-# (`dispatch-workflow`) is compiled after them: gh-aw reads their locks, and only from
-# <the sources' folder>/../../.github/workflows, which exists while this script runs.
 set -euo pipefail
 
 [[ ${1:-} == "" || ${1:-} == --check ]] || { echo "usage: $0 [--check]" >&2; exit 2; }

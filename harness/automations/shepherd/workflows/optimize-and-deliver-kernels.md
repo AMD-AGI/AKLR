@@ -8,8 +8,6 @@ description: >-
   (.github/workflows/shepherd-node.yml) runs it from the specs the agent asked for, one batch after another on
   one machine, while this run's agent judges the batch before it.
 
-# Only a dispatch starts a run, and the foreman's is the shepherd App's, which no role matches: `bots` lets it.
-# A run reads nothing but the request a member froze, whoever dispatched it.
 on:
   workflow_dispatch:
     inputs:
@@ -18,22 +16,14 @@ on:
         required: true
         type: string
   bots: ["aklr-shepherd[bot]"]
-  # The lock's own check reads .github/workflows/<name>.md, which is not there: scripts/compile_workflows.sh --check
-  # is the check that the lock is this file's.
   stale-check: false
 
-# gh-aw puts every run of a dispatched workflow in one group, which would hold each request behind another's
-# run: a run is its own group. Two runs for one request do not collide, the script hands a request to one
-# agent at a time.
 concurrency:
   group: optimize-and-deliver-kernels-${{ inputs.issue }}-${{ github.run_id }}
   job-discriminator: ${{ github.run_id }}
 
-# The lock carries the prompt below. A run would otherwise read it from .github/workflows/<name>.md.
 inlined-imports: true
 
-# The request records live on this runner's disk. It has Docker for the sandbox and a route to the model
-# gateway, which a GitHub-hosted runner has not.
 runs-on: aklr-shepherd
 timeout-minutes: 55
 
@@ -42,12 +32,8 @@ engine:
   id: claude
   env:
     ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
-    # The model gateway, written out: gh-aw splits a literal URL into its API proxy's host and path when it
-    # compiles, and cannot split a variable.
     ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
 
-# The sandbox mounts nothing of the shepherd's. The gateway reads its key from this header; gh-aw's API proxy
-# sends x-api-key unless told.
 sandbox:
   agent:
     id: awf
@@ -55,28 +41,18 @@ sandbox:
       anthropic:
         auth-header: Ocp-Apim-Subscription-Key
 
-# .agents/skills links here; gh-aw's activation job snapshots .agents from a sparse checkout, which must hold the target.
 ambient-folders: [harness]
 
-# The code and nothing else: what a pass reads of issues, pull requests and runs is in its inbox.
 permissions:
   contents: read
 
 network:
-  # Not spur's cluster: only the node's workflow (.github/workflows/shepherd-node.yml) reaches it.
   allowed: [defaults, github, llm-api.amd.com]
 
-# The agent's sandbox writes the runner's checkout, `.git` included, and the next job to check out there would
-# run what it left (a hook, a config): the agent's job and the detection's start from an empty workspace, as
-# the jobs that hold a key do.
 pre-steps:
   - name: Start from an empty workspace
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
-# The agent's sandbox mounts nothing of the shepherd's and answers through the `answer_request` safe output.
-# Before the agent: the inbox this run's gate wrote, to where gh-aw lets the agent read, from the runner's disk,
-# with the files the request's batches returned. The agent gets the request as it is now, unless another
-# run's agent has it: then a `noop` is written for it and gh-aw does not start the model.
 steps:
   - name: Hand the inbox over
     env:
@@ -94,31 +70,23 @@ steps:
       fi
 
 tools:
-  # The safe outputs are a command on the agent's PATH: an answer goes to it from a file.
   cli-proxy: true
   bash: [":*"]
   edit:
-  # No GitHub tool: the inbox holds what the run needs.
   github: false
 
 safe-outputs:
-  # The shepherd's own App, the one the gate comments as: a pull request it opens starts CI.
   github-app:
     client-id: ${{ vars.SHEPHERD_APP_ID }}
     private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-  # The detection calls the model too, which only this runner reaches.
   threat-detection:
     runs-on: aklr-shepherd
-  # A failed run is the doctor's to report (diagnose-stops.md), in one place: gh-aw opens no issue for it.
   report-failure-as-issue: false
   create-pull-request:
     draft: true
     max: 8
     base-branch: main
-    # A change is on the commit its batch started on (`main_sha`), and `main` moves while a batch runs: the job
-    # that opens the pull request checks out one commit of `main` and fetches what lies between.
     allow-full-history-fetch: true
-    # Also what shepherd.py holds a batch's change to: a campaign that changed another path is rejected.
     allowed-files: ["aklr/plugins/aiter/provider/**", "harness/skills/kernel-optimization-book/**"]
   jobs:
     answer-request:
@@ -129,8 +97,6 @@ safe-outputs:
         filtered as text before the script reads it, and the filter breaks JSON: in `plan`, `limits`,
         `outcomes` and `batch` write plain words only. No URL other than a github.com one, no `data:`, no
         template or markup syntax (`${`, `{{`, `{%`, `{#`, `<%`, `<!--`, `&#...;`), no full-width quotes.
-      # One call a run, gh-aw's own limit for a custom job: a run has one request.
-      # Only what a finished agent said, and only once the detection found nothing: its job succeeds either way.
       if: needs.agent.result == 'success' && needs.detection.outputs.detection_success == 'true'
       runs-on: aklr-shepherd
       permissions:
@@ -184,23 +150,19 @@ safe-outputs:
         POLICY: harness/automations/shepherd/RESOURCES.md
       steps:
         - name: Start from an empty workspace
-          # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
           run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
         - id: app
-          uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+          uses: actions/create-github-app-token@v3.3.0
           with:
             client-id: ${{ vars.SHEPHERD_APP_ID }}
             private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
             owner: ${{ github.repository_owner }}
             repositories: ${{ github.event.repository.name }}
             permission-contents: read
-        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        - uses: actions/checkout@v7.0.1
           with:
             persist-credentials: false
         - name: Record the answers
-          # Against the commit and the request this run's gate gave the agent, which the gate recorded: never
-          # the agent's word. No spur key and no model key: a batch's spur job is the node's workflow's, and
-          # its model access a secret of the cluster's.
           timeout-minutes: 15
           env:
             GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -208,13 +170,10 @@ safe-outputs:
 
 jobs:
   detection:
-    # gh-aw's 10 unless told. A detection has taken 5, and one that times out holds back every answer of the pass.
     timeout-minutes: 20
     pre-steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-  # The agent starts only when the gate found the request needs it. `timeout-minutes` above is its step's:
-  # the job's is gh-aw's 60 unless told, which leaves a step that uses all of 55 no time to upload what it answered.
   agent:
     needs: [gate]
     if: needs.gate.outputs.due == 'true'
@@ -232,11 +191,9 @@ jobs:
       POLICY: harness/automations/shepherd/RESOURCES.md
     steps:
       - name: Start from an empty workspace
-        # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      # Comments on issues and labels pull requests as the shepherd's App.
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -245,12 +202,10 @@ jobs:
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Look at the request
-        # The request as a member froze it, never the dispatch's word for it: its pull requests, the agent's
-        # inbox. No model call, and no spur.
         id: observe
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -266,12 +221,8 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 -I "$SHEPHERD" progress --config "$POLICY"
   progress:
-    # Whatever became of the agent and of the detection: the owner sees where the request stands.
-    # gh-aw holds every job after the agent to a clean detection unless it is marked as one that only reports.
     needs: [activation, gate, agent, detection, answer_request, safe_outputs]
     detection-gate: status-only
-    # Only after an agent that ran or a job that failed: the gate has told the owner the rest, and a run with
-    # nothing due takes no runner.
     if: always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
     timeout-minutes: 5
@@ -283,19 +234,17 @@ jobs:
       POLICY: harness/automations/shepherd/RESOURCES.md
     steps:
       - name: Start from an empty workspace
-        # The agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-issues: write
-          # To start the workflow that follows this run, in the last step.
           permission-actions: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Rewrite the progress comments and status labels
@@ -303,19 +252,13 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 -I "$SHEPHERD" progress --config "$POLICY"
       - name: Keep the request records with the run
-        # The records live on one runner's disk: this copy restores them by hand. Public, as every artifact of
-        # this repository's runs is, and as the issue and its progress comment already are.
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
           if-no-files-found: ignore
       - name: Start what comes next
-        # After the request is let go. The doctor (diagnose-stops.md) for this run, when a job of it failed, this
-        # one included. Then what the request's record calls for: its node's workflow (shepherd-node.yml) for the
-        # batches the agent asked for, the doctor for a request a script stopped. Last the foreman (foreman.md),
-        # which looks at what the run left. Not by a `workflow_run`: gh-aw starts none of those in a fork.
         if: always()
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}

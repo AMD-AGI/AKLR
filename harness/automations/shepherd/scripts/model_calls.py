@@ -25,7 +25,7 @@ class ModelCalls:
     `axes_text` writes them), and the calls in the forward pass that reaches each. A 1 is a seed, not a
     measurement."""
 
-    by_model: dict  # model: schema name: axes: calls, per the unit the table's `per` names
+    by_model: dict
 
     @classmethod
     def load(cls, commit):
@@ -70,7 +70,7 @@ class ModelCalls:
             for field in fields[3:]:
                 axes, colon, n_calls = field.rpartition(":")
                 if not (colon and n_calls.isdigit()):
-                    break  # The note that ends some lines.
+                    break
                 points[axes] = points.get(axes, 0) + int(n_calls)
         return calls
 

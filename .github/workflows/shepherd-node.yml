@@ -1,9 +1,3 @@
-# The shepherd's node (harness/automations/shepherd): one run holds one request's node on spur. It queues the batches
-# the request's agent asked for, looks at them until one is over or the request needs someone, and starts what
-# comes next: itself again while batches are queued, the doctor for a stop, the foreman for what an agent has to
-# see. No agent runs here, and no other workflow holds the key of spur's login node.
-#
-# Written by hand, not compiled by gh-aw: scripts/shepherd.py decides everything it does.
 name: shepherd-node
 
 on:
@@ -14,7 +8,6 @@ on:
         required: true
         type: string
 
-# One run a request looks at its node: a second waits for the first, and none is cancelled.
 concurrency:
   group: shepherd-node-${{ inputs.issue }}
   cancel-in-progress: false
@@ -31,15 +24,12 @@ env:
 jobs:
   node:
     runs-on: aklr-shepherd
-    # Above one run's wait, RESOURCES.md's `watch_minutes`, which is under the hour the App's token lasts.
     timeout-minutes: 80
     steps:
       - name: Start from an empty workspace
-        # An agent's sandbox writes this runner's checkout, `.git` included: a job that holds a key runs nothing of it.
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      # Reads stack.json for a batch's image and the request's pull requests, and writes the progress comment.
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -48,12 +38,10 @@ jobs:
           permission-contents: read
           permission-issues: write
           permission-pull-requests: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Hold the request's node
-        # The only step that holds the key of spur's login node. A run that is cancelled or lost leaves the node to
-        # itself: spur ends it at its time limit, and it ends itself once nothing is queued for it.
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SHEPHERD_SPUR_HOST: ${{ vars.SHEPHERD_SPUR_HOST }}
@@ -61,7 +49,6 @@ jobs:
           SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
         run: python3 -I "$SHEPHERD" node --config "$POLICY" --issue "$ISSUE"
   after:
-    # Whatever became of the job above: the owner sees where the request stands, and what comes next is started.
     needs: [node]
     if: always()
     runs-on: aklr-shepherd
@@ -70,7 +57,7 @@ jobs:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.SHEPHERD_APP_ID }}
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
@@ -78,13 +65,11 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: read
           permission-issues: write
-          # To start the workflow that follows this run.
           permission-actions: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Say what comes next
-        # From the request's record, never from the job's word: a job that failed stops the request for its doctor.
         id: next
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -104,16 +89,13 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 -I "$SHEPHERD" progress --config "$POLICY"
       - name: Keep the request records with the run
-        # As in optimize-and-deliver-kernels.md: the records live on one runner's disk, and this copy restores them by hand.
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
           if-no-files-found: ignore
       - name: Start what comes next
-        # The doctor first: a stop is told even when nothing else can be started. When the record could not be
-        # read, the doctor is started for this run.
         if: always()
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}

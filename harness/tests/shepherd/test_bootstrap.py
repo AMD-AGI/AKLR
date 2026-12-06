@@ -29,7 +29,6 @@ def test_a_download_that_fails_once_is_asked_for_again(tmp_path):
         tmp_path, "flaky() { echo try >> tries; [[ $(wc -l < tries) -ge 2 ]]; }; retry flaky; echo went on"
     )
     assert done.returncode == 0 and tries(tmp_path) == 2 and "went on" in done.stdout
-    # The bootstrap's log says what was asked for again.
     assert "try 1 of 3 failed" in done.stderr and "flaky" in done.stderr
 
 

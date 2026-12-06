@@ -91,10 +91,3 @@ repos:
         language: system
         pass_filenames: false
         files: ^tests/
-      # The sources, not the locks: `detection-gate: status-only` is the compiler's key, so a lock's lint
-      # reports the job that has it, and the rest of a lock is gh-aw's own.
-      - id: shepherd-workflows
-        name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
-        entry: gh aw lint
-        language: system
-        files: ^harness/automations/shepherd/workflows/.*\.md$

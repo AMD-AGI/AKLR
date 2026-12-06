@@ -50,7 +50,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path.home() / ".shepherd"
-# How spur.py asks for this program: what it asked begins with it where sshd ran it as the key's forced command.
 ASKED = ["python3", ".shepherd/spur_gate.py"]
 NAME = re.compile(r"shp-[0-9a-z-]{1,80}")
 REQUEST = re.compile(r"shp-r[0-9]{1,9}")
@@ -58,12 +57,8 @@ WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,80}")
 IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}")
 NODES = re.compile(r"[A-Za-z0-9][A-Za-z0-9,\[\]-]{0,400}")
 VARIABLE = re.compile(r"[A-Z][A-Z0-9_]*")
-# spur's states of a job that waits or runs; any other is over.
 PHASES = {"PENDING": "Pending", "CONFIGURING": "Running", "RUNNING": "Running", "COMPLETING": "Running"}
-# The container runs as root, and what root makes on the shared home only root removes: before it ends, the
-# container (entrypoint.sh, by SHEPHERD_OWNER) or this script gives the folders it made to the cluster's user.
 JOB = """#!/bin/bash
-# A shepherd batch: the worker's container, on the GPUs of its request's node. Whatever ends this ends the container.
 own() {{ docker exec {name} find /root/shepherd -xdev -type d -uid 0 -exec chown {owner} {{}} + > /dev/null 2>&1; }}
 stop() {{ own; docker rm -f {name} > /dev/null 2>&1; }}
 trap 'stop; exit 143' TERM INT
@@ -75,9 +70,6 @@ docker run --rm --name {name} --device /dev/kfd --device /dev/dri --group-add vi
 wait $!
 """
 NODE = """#!/bin/bash
-# A shepherd request's node: its queued batches, one after another, each the batch's own job.sh. A batch is
-# over once it has an `exit`; one this job is ended in (its time limit) has none, and the request's next node
-# runs it again. With nothing queued for {idle} seconds the job ends, and the node is free.
 cd {request} || exit 1
 hostname > host
 current=
@@ -95,7 +87,6 @@ while (( idle < {idle} )); do
   /bin/bash "$b/job.sh" >> "$b/job.log" 2>&1 &
   current=$!
   while kill -0 "$current" 2> /dev/null; do
-    # The gate's `delete` of a batch that runs.
     [[ -e $b/cancel ]] && kill -TERM "$current" 2> /dev/null
     sleep 5
   done
@@ -136,7 +127,6 @@ def node_state(request):
         status, _, reason = queued.splitlines()[0].partition("|")
         return status, reason.strip()
     ended = run("spur", "history", "-j", number, "-o", "State", "-n").stdout.split()
-    # A job spur does not show yet is one it has just taken.
     return (ended[0].rstrip("+"), "") if ended else ("PENDING", "spur does not show the job yet")
 
 
@@ -233,7 +223,6 @@ def create(folder, payload):
                 owner=f"{os.getuid()}:{os.getgid()}",
             )  # fmt: skip
         )
-        # One short write: the node reads the queue while batches are added.
         with open(request / "queue", "a") as queue:
             queue.write(folder.name + "\n")
     except BaseException:
@@ -276,10 +265,8 @@ def node(request, payload):
             request=shlex.quote(str(request)), batches=shlex.quote(str(ROOT / "batches")), idle=idle * 60
         )
     )
-    # The job starts with none of the login shell's environment.
     wrap = f"exec env -i PATH=/usr/local/bin:/usr/bin:/bin HOME={shlex.quote(str(Path.home()))} "
     wrap += f"/usr/bin/bash {shlex.quote(str(request / 'node.sh'))}"
-    # A node nobody waits for any more does not start: spur cancels one still pending then.
     last_start = datetime.now(timezone.utc) + timedelta(minutes=pending)
     submitted = run(
         "spur", "submit", "--parsable", "-A", account, "-q", qos, "-p", partition, "-N", "1",
@@ -301,7 +288,7 @@ def log(folder, lines):
     try:
         with open(folder / "job.log", errors="replace") as file:
             return {"logs": file.read().splitlines()[-lines:]}
-    except OSError:  # Until the batch starts
+    except OSError:
         return {"logs": []}
 
 
@@ -309,9 +296,7 @@ def delete(folder):
     if not folder.is_dir():
         return {}
     if (state(folder) or {}).get("phase") == "Running" and (folder / "started").exists():
-        # The node ends its container and records how: only then is its folder nobody's.
         (folder / "cancel").touch()
-        # Minutes, not seconds: before it ends, the container hands its folders on the shared home over.
         for wait in (2, 5, 5, 10, 10, 15, 15, 30, 30, 30, 30, 30):
             if (folder / "exit").exists() or (state(folder) or {}).get("phase") != "Running":
                 break
@@ -341,7 +326,6 @@ def drop(request):
     for name in read(request / "queue").split():
         if NAME.fullmatch(name):
             shutil.rmtree(ROOT / "batches" / name, ignore_errors=True)
-    # What a container left as root's stays where nothing reads it, for a person to remove.
     shutil.rmtree(request, ignore_errors=True)
     if request.exists():
         trash = ROOT / "trash"

@@ -1,47 +1,42 @@
 ---
-# What a shepherd request's node and its batches run on and what guards them. The values here are the ones in force; the sections below
-# say where each comes from. scripts/shepherd.py reads this front matter: it makes every node and batch
-# from `job` and `runtime`, and enforces `limits`, `request` and `publication`. No agent chooses any of
-# them. A request never changes this file; a change to it is reviewed by its code owners. Never write host
-# names, usernames or credentials here.
 
-mode: run  # run: create batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested.
+mode: run
 execution:
-  state_dir: /var/tmp/shepherd/state  # The request records, on the runner's local disk. Only shepherd.py writes them.
-  work_dir: /var/tmp/shepherd/work  # `inbox/<run>/` and what a batch returned, `batches/<batch>/`: a step of the agent's job copies both to where the agent reads.
-job:  # What a batch's spur job is made of. See "The job" below.
+  state_dir: /var/tmp/shepherd/state
+  work_dir: /var/tmp/shepherd/work
+job:
   account: amd-hyperloom
   qos: amd-hyperloom-qos
   partition: amd-spur-v2
-  image_key: aiter_image  # The key of stack.json, at the batch's main commit, that holds the image.
-  resources: {cpus: 64, memory: 512G, gpus: "mi355x:8"}  # A whole node.
-  overhead_minutes: 240  # A batch's time beside its longest loop: install, prepare, finalize, checks.
-  queue_minutes: 60  # A node's wait in spur's queue: one still pending after it is cancelled.
-  node_minutes: 720  # spur's time limit of one node. A batch it ends goes on, from what it wrote, on the request's next node.
-  idle_minutes: 30  # A node with nothing queued for this long ends itself.
-  watch_minutes: 50  # One run of the node's job waits this long, then starts the next: under the hour its token lasts.
-  model_secret: shepherd-model  # The folder of the cluster that holds a batch's model access. Empty: no batch is created.
-  poll_seconds: 60  # How often the node's job looks at the request's batches.
-runtime:  # What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave.
-  hyperloom_sha: 7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd  # KernelForge: Hyperloom's AKLR branch.
+  image_key: aiter_image
+  resources: {cpus: 64, memory: 512G, gpus: "mi355x:8"}
+  overhead_minutes: 240
+  queue_minutes: 60
+  node_minutes: 720
+  idle_minutes: 30
+  watch_minutes: 50
+  model_secret: shepherd-model
+  poll_seconds: 60
+runtime:
+  hyperloom_sha: 7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd
   claude_version: 2.1.317
-  effort: high  # The reasoning effort of KernelForge's agents.
-limits:  # Physical guards, checked when a batch is recorded. There is no money budget: a request states its own, if any.
+  effort: high
+limits:
   campaigns_per_batch: 8
-  batch_hours: 7  # The longest a batch runs.
-  queued_batches: 2  # Per request: batches on its node at once, one running and one behind it.
-  max_nodes: 1  # Requests that hold a node at once: the account runs one node at a time.
-  node_hours: 48  # Per request: how long it holds nodes, one after another, before its owner is asked.
-  doctor_retries: 2  # Per request: stops the doctor may lift before the owner is asked.
-  max_open_prs: 32  # Open shepherd pull requests over all requests.
-  attempts_per_target: 2  # Per request: campaigns on one target that ran their loop.
-request:  # What a request may choose, and what it gets when it does not say.
-  loop_hours: {default: 2, min: 1.5, max: 6}  # min: a loop surveys for some 45 minutes before its first round of some 20; a shorter one runs none.
-  max_batches: {default: 1, keep_going: 3, max: 20}  # keep_going: for "keep optimizing" with no count; then the owner is asked.
-  models: [claude-opus-5-5]  # The first is the default.
-  backends: [flydsl, triton]  # Schema languages forge_task can drive.
+  batch_hours: 7
+  queued_batches: 2
+  max_nodes: 1
+  node_hours: 48
+  doctor_retries: 2
+  max_open_prs: 32
+  attempts_per_target: 2
+request:
+  loop_hours: {default: 2, min: 1.5, max: 6}
+  max_batches: {default: 1, keep_going: 3, max: 20}
+  models: [claude-opus-5-5]
+  backends: [flydsl, triton]
 publication:
-  ci_gpu_label: ci:gpu  # Put on each pull request shepherd opens, to run its GPU CI. null: none.
+  ci_gpu_label: ci:gpu
 ---
 
 # A batch's resources
@@ -53,6 +48,47 @@ playbook's agent asked for and the values of the front matter above. No agent ch
 reaches the cluster: the node's job is the only one that holds the SSH key, and that key runs one program
 there, `scripts/spur_gate.py`, whatever it asks. This file says where each value comes from; a change to it
 is a change to the front matter.
+
+## The values
+
+What a shepherd request's node and its batches run on and what guards them. The front matter's values are the ones in force; the other sections
+say where each comes from. scripts/shepherd.py reads this front matter: it makes every node and batch
+from `job` and `runtime`, and enforces `limits`, `request` and `publication`. No agent chooses any of
+them. A request never changes this file; a change to it is reviewed by its code owners. Never write host
+names, usernames or credentials here.
+
+| Value | What it is |
+|---|---|
+| `mode` | run: create batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested. |
+| `execution.state_dir` | The request records, on the runner's local disk. Only shepherd.py writes them. |
+| `execution.work_dir` | `inbox/<run>/` and what a batch returned, `batches/<batch>/`: a step of the agent's job copies both to where the agent reads. |
+| `job` | What a batch's spur job is made of. See "The job" below. |
+| `job.image_key` | The key of stack.json, at the batch's main commit, that holds the image. |
+| `job.resources` | A whole node. |
+| `job.overhead_minutes` | A batch's time beside its longest loop: install, prepare, finalize, checks. |
+| `job.queue_minutes` | A node's wait in spur's queue: one still pending after it is cancelled. |
+| `job.node_minutes` | spur's time limit of one node. A batch it ends goes on, from what it wrote, on the request's next node. |
+| `job.idle_minutes` | A node with nothing queued for this long ends itself. |
+| `job.watch_minutes` | One run of the node's job waits this long, then starts the next: under the hour its token lasts. |
+| `job.model_secret` | The folder of the cluster that holds a batch's model access. Empty: no batch is created. |
+| `job.poll_seconds` | How often the node's job looks at the request's batches. |
+| `runtime` | What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave. |
+| `runtime.hyperloom_sha` | KernelForge: Hyperloom's AKLR branch. |
+| `runtime.effort` | The reasoning effort of KernelForge's agents. |
+| `limits` | Physical guards, checked when a batch is recorded. There is no money budget: a request states its own, if any. |
+| `limits.batch_hours` | The longest a batch runs. |
+| `limits.queued_batches` | Per request: batches on its node at once, one running and one behind it. |
+| `limits.max_nodes` | Requests that hold a node at once: the account runs one node at a time. |
+| `limits.node_hours` | Per request: how long it holds nodes, one after another, before its owner is asked. |
+| `limits.doctor_retries` | Per request: stops the doctor may lift before the owner is asked. |
+| `limits.max_open_prs` | Open shepherd pull requests over all requests. |
+| `limits.attempts_per_target` | Per request: campaigns on one target that ran their loop. |
+| `request` | What a request may choose, and what it gets when it does not say. |
+| `request.loop_hours` | min: a loop surveys for some 45 minutes before its first round of some 20; a shorter one runs none. |
+| `request.max_batches` | keep_going: for "keep optimizing" with no count; then the owner is asked. |
+| `request.models` | The first is the default. |
+| `request.backends` | Schema languages forge_task can drive. |
+| `publication.ci_gpu_label` | Put on each pull request shepherd opens, to run its GPU CI. null: none. |
 
 ## The node
 

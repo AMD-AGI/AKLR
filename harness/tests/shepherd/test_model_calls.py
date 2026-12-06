@@ -18,11 +18,8 @@ def test_every_schema_is_in_a_models_table():
     ]
     tables = [table["calls"] for table in read]
     assert tables
-    # Counts per different units do not add up over the target models.
     assert len({table["per"] for table in read}) == 1
     assert all(calls > 0 for table in tables for points in table.values() for calls in points.values())
-    # shortcut: rows of schemas no longer committed are not refused, since this branch's tree is older than the
-    # main the tables were seeded from; refuse them once it is rebased
     unlisted = []
     for path in sorted(ROOT.glob("aklr/**/impls/*/*/*.json")):
         schema = json.loads(path.read_text(encoding="utf-8"))

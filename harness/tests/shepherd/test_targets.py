@@ -40,12 +40,10 @@ def test_a_scan_filters_and_a_named_schema_is_owed_its_reason(tmp_path):
     kernel, none = {"sources": ["k.py"]}, {"sources": []}
     schemas = {
         f"{OPS}/gemm/impls/flydsl/has/a.json": {"kernel": kernel, "workloads": [one]},
-        # Every workload is served by a sibling's kernel: not kernel-less. One unserved keeps the schema.
         f"{OPS}/gemm/impls/flydsl/has/served.json": {"kernel": none, "workloads": [one]},
         f"{OPS}/gemm/impls/flydsl/has/partly.json": {"kernel": none, "workloads": [one, two]},
         f"{OPS}/gemm/impls/triton/empty/a.json": {"kernel": {"language": "triton", "sources": []}},
         f"{OPS}/norm/impls/hip/empty/a.json": {"kernel": None},
-        # One unreadable file on main must not hide the other targets.
         f"{OPS}/gemm/impls/flydsl/broken/a.json": "{broken",
     }
     repository(tmp_path, schemas, {"kimi-k3": {"has": {"m=1": 3, "m=2": 4}}})
@@ -63,8 +61,6 @@ def test_a_scan_filters_and_a_named_schema_is_owed_its_reason(tmp_path):
     partly = everything["targets"][1]
     assert (partly["op"], partly["backend"], partly["has_kernel"]) == ("gemm", "flydsl", False)
     assert (partly["models"], partly["calls"]) == (["kimi-k3"], 7) and len(partly["schema_sha256"]) == 64
-    # A campaign on a Point a sibling's kernel serves is measured against that kernel, not as a new one (fork
-    # issue 31): the listing names those Points, and a schema with none says nothing.
     assert partly["served"] == [{"m": 1}] and "served" not in everything["targets"][2]
     assert names(listed(tmp_path, "--kind", "kernel-less", "--op", "gemm", "--backend", "flydsl")) == [
         "gemm/impls/flydsl/has/partly.json"
@@ -74,7 +70,6 @@ def test_a_scan_filters_and_a_named_schema_is_owed_its_reason(tmp_path):
         "gemm/impls/flydsl/has/a.json",
     ]
     assert listed(tmp_path, "--model", "glm-5.2") == {**everything, "targets": []}
-    # A name is the schema's directory; a named schema is kept even when a sibling serves it.
     named = listed(tmp_path, "--schema", "has", f"{OPS}/norm/impls/hip/empty/a.json", "nope", "--op", "gemm")
     assert len(named["targets"]) == 3
     assert {s["path"]: s["reason"] for s in named["skipped"]} == {
@@ -113,11 +108,9 @@ def test_gap_is_the_time_over_the_roofline_times_the_models_calls(tmp_path):
         }
 
     schemas = {
-        "often": gemm((1, 7.1, 2.0)),  # 3 µs over, 61 calls
-        "far": gemm(
-            (1, 54.1, 2.0), (2, 5.1, 2.0)
-        ),  # 50 µs over, 2 calls of each model; 1 µs over: not counted
-        "slow": gemm((1, 20.2, 0.5)),  # the baseline serves it in 10.1 µs: 6 µs over
+        "often": gemm((1, 7.1, 2.0)),
+        "far": gemm((1, 54.1, 2.0), (2, 5.1, 2.0)),
+        "slow": gemm((1, 20.2, 0.5)),
         "attention": gemm((1, 54.1, 2.0), contract="unified_attention@1.0"),
         "empty": gemm((4, None, 2.0), kernel=False),
     }
