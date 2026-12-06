@@ -682,7 +682,7 @@ CAND0 = E  # route 2: the candidates' u64s after the experts' sigmoids in ``lds`
 
 
 @flyc.jit
-def _route_rank(lane, keys, sigs, lds, mark=None):
+def _route_rank(lane, keys, sigs, lds, mark=None, lean=False):
     """The top-16 with no serial pick rounds: the same picks, order and
     sigmoids as the radix select, bit for bit. T is the least of
     the 16-lane rows' 4th largest lane maxima (a bitonic sort a row, DPP
@@ -690,7 +690,13 @@ def _route_rank(lane, keys, sigs, lds, mark=None):
     >= T. The candidates go to ``lds`` as distinct u64s, (key << 32) | (1023 -
     expert), larger exactly when they rank first, a ballot a slot placing
     them; each lane takes one and counts the larger ones, its rank. More than
-    64 candidates (lanes holding many) falls back to ``_route_extract2``."""
+    64 candidates (lanes holding many) falls back to ``_route_extract2``.
+    ``lean`` (``route_lean``): the candidates placed in lane order (a lane's
+    count of them, a wave scan for its first place, an unpredicated LDS write a
+    key: a key that is not one, or past the 64th place, writes the pair past
+    the candidates), and each candidate ranked against the others read from
+    LDS (two a read, every lane the same address) instead of lane by lane: the
+    same candidates, so the same ranks, picks and sigmoids."""
     per = len(keys)
     for i in range_constexpr(per):
         fx.ptr_store(sigs[i], lds + (lane + 64 * i))
@@ -715,23 +721,45 @@ def _route_rank(lane, keys, sigs, lds, mark=None):
         th = v if th is None else fx.min(th, v)
     if const_expr(mark is not None):
         mark(18)  # T
-    # the candidates, slot by slot: a slot's lanes in lane order after the
-    # earlier slots' (a ballot a slot; the running base is wave-uniform)
-    base = fx.Int32(0)
-    for i in range_constexpr(per):
-        hit = keys[i] >= th
-        bal = ballot(hit)
-        at = base + lanes_below(bal, lane)
-        if hit & (at < 64):
+    if const_expr(lean):
+        # the candidates in lane order: a lane's after the lower lanes' (a scan
+        # of the counts), its own in slot order; every key writes, a key that
+        # is not a candidate (or past the 64th) the pair past them (64)
+        hits = [keys[i] >= th for i in range(per)]
+        cnt = fx.Int32(0)
+        for i in range_constexpr(per):
+            cnt = cnt + hits[i].select(fx.Int32(1), fx.Int32(0))
+        incl = wave_incl_scan(cnt, lane)
+        total = read_lane_i32(incl, 63)
+        at = incl - cnt
+        for i in range_constexpr(per):
+            pos = (hits[i] & (at < 64)).select(at, fx.Int32(64))
             fx.ptr_store(
                 (fx.Int32(1023) - (lane + 64 * i)).bitcast(fx.Float32),
-                lds + (CAND0 + 2 * at),
+                lds + (CAND0 + 2 * pos),
             )
             fx.ptr_store(
-                fx.Int32(keys[i]).bitcast(fx.Float32), lds + (CAND0 + 2 * at + 1)
+                fx.Int32(keys[i]).bitcast(fx.Float32), lds + (CAND0 + 2 * pos + 1)
             )
-        base = base + popcount(bal)
-    total = base
+            at = at + hits[i].select(fx.Int32(1), fx.Int32(0))
+    else:
+        # the candidates, slot by slot: a slot's lanes in lane order after the
+        # earlier slots' (a ballot a slot; the running base is wave-uniform)
+        base = fx.Int32(0)
+        for i in range_constexpr(per):
+            hit = keys[i] >= th
+            bal = ballot(hit)
+            at = base + lanes_below(bal, lane)
+            if hit & (at < 64):
+                fx.ptr_store(
+                    (fx.Int32(1023) - (lane + 64 * i)).bitcast(fx.Float32),
+                    lds + (CAND0 + 2 * at),
+                )
+                fx.ptr_store(
+                    fx.Int32(keys[i]).bitcast(fx.Float32), lds + (CAND0 + 2 * at + 1)
+                )
+            base = base + popcount(bal)
+        total = base
     if const_expr(mark is not None):
         mark(13)  # the candidates in LDS
     j = fx.min(lane, fx.Int32(63))
@@ -740,21 +768,40 @@ def _route_rank(lane, keys, sigs, lds, mark=None):
         << fx.Uint64(32)
     ) | fx.Uint64(fx.Uint32(fx.ptr_load(lds + (CAND0 + 2 * j)).bitcast(fx.Int32)))
     lim = fx.min(total, fx.Int32(64))
-    m_lo = fx.Int32(fx.Uint32(mine & fx.Uint64(0xFFFFFFFF)))
-    m_hi = fx.Int32(fx.Uint32(mine >> fx.Uint64(32)))
     # each candidate's rank: the larger candidates, read lane by lane (8 a
     # round, as far as the candidates go: lanes past them hold 0)
     rank = fx.Int32(0)
     i = fx.Int32(0)
-    while i < lim:
-        for u in range_constexpr(8):
-            o_lo = read_lane_i32(m_lo, i + u)
-            o_hi = read_lane_i32(m_hi, i + u)
-            o = (fx.Uint64(fx.Uint32(o_hi)) << fx.Uint64(32)) | fx.Uint64(
-                fx.Uint32(o_lo)
-            )
-            rank = rank + (o > mine).select(fx.Int32(1), fx.Int32(0))
-        i = i + 8
+    if const_expr(lean):
+        # the candidates read from LDS, two a 16 B read at the same address on
+        # every lane (slots past the candidates hold 0, the pair past them is
+        # never read: lim <= 64)
+        while i < lim:
+            for v in range_constexpr(4):
+                w = fx.Vector(
+                    fx.ptr_load(
+                        lds + (CAND0 + 2 * i + 4 * v),
+                        result_type=fx.Vector.make_type(4, fx.Float32),
+                    )
+                )
+                for h in range_constexpr(2):
+                    o = (
+                        fx.Uint64(fx.Uint32(w[2 * h + 1].bitcast(fx.Int32))) << fx.Uint64(32)
+                    ) | fx.Uint64(fx.Uint32(w[2 * h].bitcast(fx.Int32)))
+                    rank = rank + (o > mine).select(fx.Int32(1), fx.Int32(0))
+            i = i + 8
+    else:
+        m_lo = fx.Int32(fx.Uint32(mine & fx.Uint64(0xFFFFFFFF)))
+        m_hi = fx.Int32(fx.Uint32(mine >> fx.Uint64(32)))
+        while i < lim:
+            for u in range_constexpr(8):
+                o_lo = read_lane_i32(m_lo, i + u)
+                o_hi = read_lane_i32(m_hi, i + u)
+                o = (fx.Uint64(fx.Uint32(o_hi)) << fx.Uint64(32)) | fx.Uint64(
+                    fx.Uint32(o_lo)
+                )
+                rank = rank + (o > mine).select(fx.Int32(1), fx.Int32(0))
+            i = i + 8
     ex = fx.Int32(1023) - fx.Int32(fx.Uint32(mine & fx.Uint64(0x3FF)))
     if (lane < lim) & (rank < TOPK):
         fx.ptr_store(ex.bitcast(fx.Float32), lds + (CAND0 + rank))
@@ -785,6 +832,7 @@ def stage_route(c, t):
     a = c["args"]
     # read before the traced branch (a dict lookup inside it is carried state)
     route_v = c.get("route_v", 0)
+    route_lean = c.get("route_lean", False)
     rlog_parts = c.get("rlog_parts", False)
     batch = c.get("batch", False)
     # the bias words in flight before the logits' wait, not after it (a cold
@@ -834,7 +882,12 @@ def stage_route(c, t):
         stamp(c["tl_on"], c["tls"], c["tid"], 17)  # keys (sigmoid + bias)
         if const_expr(route_v == 2):
             ev, sv = _route_rank(
-                lane, keys, sigs, red, mark=lambda p: stamp(c["tl_on"], c["tls"], c["tid"], p)
+                lane,
+                keys,
+                sigs,
+                red,
+                mark=lambda p: stamp(c["tl_on"], c["tls"], c["tid"], p),
+                lean=route_lean,
             )
             stamp(c["tl_on"], c["tls"], c["tid"], 19)  # selected and ranked
             total = fx.Float32(0.0)

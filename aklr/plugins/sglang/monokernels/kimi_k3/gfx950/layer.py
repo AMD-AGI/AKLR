@@ -116,6 +116,8 @@ OPT_UG_TAIL = 524288
 # the routed down on fewer instructions a slot (moe.stage_down_lean): an unpicked token reads a zero row of
 # INTER (no selects), the batch loop unrolled (no operand copies), the w2 addresses a multiply-add a slot
 OPT_DOWN_LEAN = 1048576
+# the route's candidates placed by a lane count and a wave scan, and ranked from LDS (moe._route_rank's lean)
+OPT_ROUTE_LEAN = 2097152
 ALL_T0 = OTASKS - NA  # 392: OPROJ_ALL's tasks from here are the AttnRes CTAs', one each
 OPT_SENTS = OPT_SENT | OPT_SENT_LATR | OPT_SENT_FINAL
 K2_OPT = (
@@ -464,6 +466,7 @@ def build(key: K2Build):
                 "down_raw": bool(key.opt & OPT_DOWN_RAW),
                 "down_tail": bool(key.opt & OPT_DOWN_TAIL),
                 "down_lean": bool(key.opt & OPT_DOWN_LEAN),
+                "route_lean": bool(key.opt & OPT_ROUTE_LEAN),
                 "debug": False,
                 "eps": key.eps,
                 "out_eps": key.out_eps,
