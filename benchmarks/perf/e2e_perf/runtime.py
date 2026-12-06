@@ -19,6 +19,7 @@ from perf_utils.server import (
     CleanupError,
     available_port,
     execution_env,
+    mode_launch,
     port_free,
     stop,
     wait_gpus_idle,
@@ -116,10 +117,11 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
         raise RuntimeError(f"port {port} is already in use")
     base_url = f"http://127.0.0.1:{port}"
     placeholders = {"${E2E_MODEL_PATH}": host["model_path"], "${E2E_PORT}": str(port)}
-    command = [placeholders.get(arg, arg) for arg in recipe["launch"]["command"]]
+    command, launch_env = mode_launch(recipe["launch"], mode)
+    command = [placeholders.get(arg, arg) for arg in command]
     env = {
         **execution_env(host["image_env"]),
-        **recipe["launch"]["env"],
+        **launch_env,
         **switches(plan["framework"]["id"], mode),
     }
     server = start_server(command, env, out / "server.log")

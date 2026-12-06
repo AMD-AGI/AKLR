@@ -64,6 +64,7 @@
           "PYTHONNOUSERSITE": "1",
           "SGLANG_DEFAULT_THINKING": "1",
           "SGLANG_DSV4_REASONING_EFFORT": "high",
+          "SGLANG_DSV4_UNIFIED_KV_FP8": "1",
           "SGLANG_HACK_FLASHMLA_BACKEND": "unified_kv_triton",
           "SGLANG_SIMULATE_ACC_LEN": "3.77",
           "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
@@ -71,6 +72,16 @@
           "SGLANG_TIMEOUT_KEEP_ALIVE": "900",
           "SGLANG_USE_ROCM700A": "0",
           "TORCH_BLAS_PREFER_HIPBLASLT": "1"
+        },
+        "modes": {
+          "enabled": {
+            "args": [
+              "--enable-amd-monokernel"
+            ],
+            "env": {
+              "SGLANG_PLUGINS": "aklr"
+            }
+          }
         }
       },
       "client_env": {

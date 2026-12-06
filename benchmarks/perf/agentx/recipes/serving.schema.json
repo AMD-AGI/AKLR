@@ -4,6 +4,15 @@
  "title": "AgentX recipe serving.json (schema 4)",
  "description": "Written by the recipe module to recipes/<family>/<target-id>/<framework>/serving.<model-id>.json and reviewed in a PR. model, target, framework, weights and hardware come from agentx.yaml, and every point's client_env.FRAMEWORK must equal that framework; plan pins the framework's CI image from stack.json (sglang_image for sglang, vllm_image for vllm) as image.run; client and trace are fixed in $defs below and updated by maintainers; plan adds them, arms, advisory env, devices, per-point trace, hashes and the sealed selection. None of those fields may appear here.",
  "$defs": {
+  "mode_launch": {
+   "description": "One AKLR mode's own server arguments (appended to launch.command) and environment (over launch.env).",
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "args": {"type": "array", "items": {"type": "string"}},
+    "env": {"type": "object", "additionalProperties": {"type": "string"}}
+   }
+  },
   "client": {
    "description": "InferenceX checkout providing the AgentX client and trace loaders (inferencex-e2e), shared by every recipe. Maintainers bump it; plan copies it into every run.",
    "const": {"repo": "SemiAnalysisAI/InferenceX", "sha": "8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"}
@@ -64,6 +73,15 @@
         "not": {"anyOf": [
          {"required": ["HIP_VISIBLE_DEVICES"]}, {"required": ["ROCR_VISIBLE_DEVICES"]}, {"required": ["CUDA_VISIBLE_DEVICES"]}
         ]}
+       },
+       "modes": {
+        "description": "Arguments appended to command and environment over env in one AKLR mode only, for a flag one mode's server refuses.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "disabled": {"$ref": "#/$defs/mode_launch"},
+         "enabled": {"$ref": "#/$defs/mode_launch"}
+        }
        }
       }
      },

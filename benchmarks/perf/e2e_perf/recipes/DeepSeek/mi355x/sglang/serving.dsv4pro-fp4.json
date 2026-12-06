@@ -50,12 +50,23 @@
   "env": {
    "AITER_BF16_FP8_MOE_BOUND": "0",
    "HF_HUB_OFFLINE": "1",
+   "SGLANG_DSV4_UNIFIED_KV_FP8": "1",
    "SGLANG_HACK_FLASHMLA_BACKEND": "unified_kv_triton",
    "SGLANG_SIMULATE_ACC_LEN": "3.77",
    "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
    "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",
    "SGLANG_USE_ROCM700A": "0",
    "TORCH_BLAS_PREFER_HIPBLASLT": "1"
+  },
+  "modes": {
+   "enabled": {
+    "args": [
+     "--enable-amd-monokernel"
+    ],
+    "env": {
+     "SGLANG_PLUGINS": "aklr"
+    }
+   }
   }
  },
  "runtime": {
