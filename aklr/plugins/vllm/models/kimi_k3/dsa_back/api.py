@@ -57,8 +57,7 @@ A step the op does not take (any other row count) runs vLLM's three launches, th
 in a captured graph each of the main stream's two waits for that stream (for ev_merge before the sparse MLA, for
 ev_done before the combine) cuts the graph where it joins, and the launch behind a join starts some 6 to 8 us
 after the one before it ended, although what it waits for is long done. The routes move what those waits are for
-onto the main stream (``AKLR_VLLM_DSA_ON_MAIN``, a comma list of ``merge`` and ``gate``, names the ones to move:
-unset, both; ``none``, neither, vLLM's placement):
+onto the main stream, both of them:
 
 ``merge``
     the merge's route (``merge_on_main``) keeps its launch, and this module's route of the sparse backend's
@@ -86,7 +85,6 @@ import functools
 import importlib
 import json
 import logging
-import os
 
 import torch
 import torch.distributed as dist
@@ -144,25 +142,10 @@ class _Step:
 
 
 _STEP = _Step()
-_ON_MAIN = "AKLR_VLLM_DSA_ON_MAIN"
-# what the routes place on a DSA layer's main stream unless _ON_MAIN lists otherwise
-_PLACEMENTS = frozenset({"merge", "gate"})
 # the placements logged, each once
 _PLACED: set[tuple] = set()
 # an event that is never recorded: a stream's wait for it is none
 _UNRECORDED: list = []
-
-
-def _on_main() -> frozenset[str]:
-    """What moves from a DSA layer's auxiliary stream to its main stream: "merge" and "gate", or, where
-    ``AKLR_VLLM_DSA_ON_MAIN`` is set, the ones it lists (``none``: neither)."""
-    listed = os.environ.get(_ON_MAIN)
-    if listed is None:
-        return _PLACEMENTS
-    asked = frozenset(listed.replace(" ", "").split(",")) - {"", "none"}
-    if asked - _PLACEMENTS:
-        _once(f"{_ON_MAIN}={listed}: only merge, gate and none are placements")
-    return asked & _PLACEMENTS
 
 
 def _placed(what: str, rows: int) -> None:
@@ -177,18 +160,17 @@ def _placed(what: str, rows: int) -> None:
 
 def merge_on_main(scores, slots, indptr, launch) -> bool:
     """Asked by the merge's route (``dcp_topk_merge.api.gather_merge``) of a call it is about to launch on the
-    layer's auxiliary stream, into ``slots`` and ``indptr``: where the merge is one ``_on_main`` places and
-    the call is the noted layer's merge in its multi-stream decode, whose sparse backend asks amd_kernels'
-    sparse MLA with that merge's slots (so this module's route of that call is reached, on the main stream,
-    behind its wait for ev_merge), ``launch`` is kept for that route, which makes it there. True where it is
-    kept: the route then launches nothing and hands vLLM ``slots`` and ``indptr`` as they are."""
+    layer's auxiliary stream, into ``slots`` and ``indptr``: where the call is the noted layer's merge in its
+    multi-stream decode, whose sparse backend asks amd_kernels' sparse MLA with that merge's slots (so this
+    module's route of that call is reached, on the main stream, behind its wait for ev_merge), ``launch`` is kept
+    for that route, which makes it there. True where it is kept: the route then launches nothing and hands vLLM
+    ``slots`` and ``indptr`` as they are."""
     step = _STEP
     step.merge = None
     w = step.layer
     state = getattr(w, "ms_state", None)
     if (
-        "merge" not in _on_main()
-        or state is None
+        state is None
         or state.stage != 1
         or state.q_lat is None
         or state.q_lat is not step.q
@@ -226,12 +208,12 @@ class _OnStream(torch.nn.Module):
 
 
 def _gate_onto_this_stream(w) -> None:
-    """Where the gate is one ``_on_main`` places and layer ``w`` is in its multi-stream decode: its g_proj is,
-    from here (its query gather, on the main stream) until ``_gate_back``, one that launches on this stream."""
+    """Where layer ``w`` is in its multi-stream decode: its g_proj is, from here (its query gather, on the main
+    stream) until ``_gate_back``, one that launches on this stream."""
     step = _STEP
     step.gate = None
     state, g_proj = getattr(w, "ms_state", None), getattr(w, "g_proj", None)
-    if "gate" in _on_main() and g_proj is not None and state is not None and state.stage == 1:
+    if g_proj is not None and state is not None and state.stage == 1:
         w.g_proj = _OnStream(g_proj, torch.cuda.current_stream())
         step.swapped = (w, g_proj, w.g_proj)
 

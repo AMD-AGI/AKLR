@@ -37,7 +37,7 @@ runs either way, and is handed their results at the calls it would have launched
 own (``dsa_head_verdict``, agreed over the TP group in ``_agreed``): where a rank's dispatcher would not serve
 it, or a layer's step is not one vLLM's prologue path takes, every rank keeps vLLM's four launches there and the
 step is served as before, the line ``keeps vLLM's own DSA heads in`` saying why.
-``AKLR_KIMI_K3_DSA_PRE_MAX_ROWS=0`` or ``AKLR_DISABLE=kimi_k3_dsa_pre@1.0`` keeps them in every step. The first
+``AKLR_DISABLE=kimi_k3_dsa_pre@1.0`` keeps them in every step. The first
 step's check has the head on the kernels' side of every DSA layer; at two requests its launch is in no step's
 check, as ``kimi_k3_kda_pre``'s there: its schemas' validation alone holds it.
 
@@ -159,12 +159,10 @@ import inspect
 import json
 import logging
 import math
-import os
 import pkgutil
 import sys
 import threading
 import weakref
-from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 import torch
@@ -320,10 +318,9 @@ _FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS, 
     "keeps AKLR in",
     "keeps vLLM's own DSA heads in",
 )
-# Two limits of the server's environment besides the most rows of a verify step the route takes
-# (``served_rows``, ``dsa_head_rows``): the most rows of one whose KDA layers run their attention on
-# kimi_k3_kda_pre, and of one whose DSA layers run their head on kimi_k3_dsa_pre
-_KDA_MAX_ROWS, _DSA_MAX_ROWS = "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS", "AKLR_KIMI_K3_DSA_PRE_MAX_ROWS"
+# The two limits of the server's environment (``served_rows``): the most rows of a verify step the route takes,
+# and the most rows of one whose KDA layers run their attention on kimi_k3_kda_pre
+_KDA_MAX_ROWS = "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"
 _SEEN: set[str] = set()
 # the graph whose capture window vLLM last prepared on this thread: ``piecewise`` is its tokens where it is a
 # PIECEWISE graph (``_prepare_inputs_to_capture``)
@@ -475,19 +472,12 @@ def served_rows(*, k31: bool = False) -> tuple[frozenset[int], frozenset[int]] |
     return taken, frozenset(r for r in taken & kda if r <= limits[1])
 
 
-def dsa_head_rows(taken: frozenset[int], environ: Mapping[str, str] = os.environ) -> frozenset[int] | str:
+def dsa_head_rows(taken: frozenset[int]) -> frozenset[int]:
     """The rows of the steps the route takes (``taken``, ``served_rows``' first) whose DSA layers run their head
-    on kimi_k3_dsa_pre, or why none: the Kimi-K3.1 image's, where that op's own routes are. A DSA layer's head
-    (its attention-residual read, its two projections and its prologue, four launches of vLLM's) is
-    kimi_k3_dsa_pre's launch at the taken steps that op's schemas hold. A third variable of the server's
-    environment moves the limit: ``AKLR_KIMI_K3_DSA_PRE_MAX_ROWS``, the most rows of a step whose DSA layers'
-    heads run on kimi_k3_dsa_pre (unset: every step the route takes; 0: none). A value that is no count of rows
-    is the reason."""
-    value = environ.get(_DSA_MAX_ROWS, "")
-    if value and not value.isdecimal():
-        return f"{_DSA_MAX_ROWS}={value!r} is not a count of rows"
-    limit = int(value) if value else max(taken, default=0)
-    return frozenset(r for r in taken & _schema_rows(KIMI_K3_DSA_PRE.op_package) if r <= limit)
+    on kimi_k3_dsa_pre: the Kimi-K3.1 image's, where that op's own routes are. A DSA layer's head (its
+    attention-residual read, its two projections and its prologue, four launches of vLLM's) is kimi_k3_dsa_pre's
+    launch at every taken step that op's schemas hold."""
+    return taken & _schema_rows(KIMI_K3_DSA_PRE.op_package)
 
 
 @functools.cache
@@ -507,12 +497,10 @@ def _rows() -> tuple[frozenset[int], frozenset[int], frozenset[int]]:
     once: no rows where a limit is no count (said once)."""
     image = _k31_image()
     rows = served_rows(k31=image)
-    heads = dsa_head_rows(rows[0]) if image and not isinstance(rows, str) else frozenset()
-    for said in (rows, heads):
-        if isinstance(said, str):
-            _once(said)
-            return frozenset(), frozenset(), frozenset()
-    return (*rows, heads)
+    if isinstance(rows, str):
+        _once(rows)
+        return frozenset(), frozenset(), frozenset()
+    return (*rows, dsa_head_rows(rows[0]) if image else frozenset())
 
 
 def _committed_rows() -> frozenset[int]:
@@ -1094,7 +1082,7 @@ def _agreed(
             why = next((why for _, (why, _) in locals_ if why), "the ranks serve them with different kernels")
             _once(
                 f"a step of {rows} rows {'in a graph capture' if capturing else 'eagerly'}, its four launches a "
-                f"layer where kimi_k3_dsa_pre was to run ({_DSA_MAX_ROWS}): {why}",
+                f"layer where kimi_k3_dsa_pre was to run: {why}",
                 _HEADS,
             )
         packages = tuple(sorted({*local[2], *heads})) if is_head_served else local[2]
@@ -2618,8 +2606,7 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
                     " with kimi_k3_dsa_pre at its head"
                     if verdict.dsa_pre
                     else " (kimi_k3_dsa_pre runs its head in the steps of "
-                    f"{sorted(_rows()[2]) or 'no count of'} rows where the ranks' dispatchers serve it: "
-                    f"{_DSA_MAX_ROWS})"
+                    f"{sorted(_rows()[2]) or 'no count of'} rows where the ranks' dispatchers serve it)"
                 )
             )
         _once(

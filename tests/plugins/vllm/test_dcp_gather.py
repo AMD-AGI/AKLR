@@ -205,21 +205,9 @@ def test_a_k31_dsa_call_the_routes_do_not_take_goes_back_to_vllm(callee, args, k
     assert k31_route(callee)(*args, **kwargs) is (reason or FallbackReason.OUT_OF_CONTRACT)
 
 
-@pytest.mark.parametrize(
-    ("listed", "kept"),
-    [(None, True), ("merge,gate", True), ("merge", True), ("gate", False), ("none", False), ("", False)],
-    ids=["unset", "both", "the_merge_alone", "the_gate_alone", "none", "empty"],
-)
-def test_a_k31_dsa_layers_merge_is_launched_on_the_sparse_mlas_stream_unless_left_out(
-    monkeypatch, listed, kept
-):
-    """A layer in its multi-stream decode: the merge's launch is kept for the sparse backend's call, which makes it,
-    with AKLR_VLLM_DSA_ON_MAIN unset or listing the merge; ``none`` (or a list without it) leaves it to the merge's
-    route, on vLLM's auxiliary stream."""
-    if listed is None:
-        monkeypatch.delenv("AKLR_VLLM_DSA_ON_MAIN", raising=False)
-    else:
-        monkeypatch.setenv("AKLR_VLLM_DSA_ON_MAIN", listed)
+def test_a_k31_dsa_layers_merge_is_launched_on_the_sparse_mlas_stream(monkeypatch):
+    """A layer in its multi-stream decode: the merge's launch is kept for the sparse backend's call, which makes it
+    on the main stream, behind its wait for ev_merge."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     q, scores, slots, indptr = torch.zeros(40, 8), torch.zeros(40, 64), torch.zeros(40), torch.zeros(41)
     layer = types.SimpleNamespace(
@@ -231,12 +219,12 @@ def test_a_k31_dsa_layers_merge_is_launched_on_the_sparse_mlas_stream_unless_lef
     monkeypatch.setattr(dsa_mid, "query_gathered", lambda w, q_c: q)
     assert k31_route(f"{AKR_DSA}.qgather")(layer, None) is q
     launched = []
-    assert dsa_back.merge_on_main(scores, slots, indptr, lambda: launched.append("merge")) is kept
+    assert dsa_back.merge_on_main(scores, slots, indptr, lambda: launched.append("merge")) is True
     assert launched == []
     # the sparse backend's call with that merge's slots: the kept launch first, then amd_kernels' own sparse MLA
     sparse_mla = k31_route(f"{AKR_DSA}.sparse_mla_decode")
     assert sparse_mla(q, ROWS, indptr, slots, 1.0, torch.bfloat16) is FallbackReason.OUT_OF_CONTRACT
-    assert launched == (["merge"] if kept else [])
+    assert launched == ["merge"]
     # the next layer's query gather drops what this step noted
     assert k31_route(f"{AKR_DSA}.qgather")(types.SimpleNamespace(), None) is q
     assert dsa_back.merge_on_main(scores, slots, indptr, lambda: launched.append("merge")) is False
