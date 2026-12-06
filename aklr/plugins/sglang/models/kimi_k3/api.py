@@ -12,6 +12,7 @@ from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_versio
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
+    KIMI_K3_DCP_VERIFY_EXCHANGE,
     KIMI_K3_LATENT_MOE,
     KIMI_K3_MLA_PREFILL_GATE,
     KIMI_K3_MLA_VC_OUTPUT_GATE,
@@ -33,6 +34,7 @@ def _once(reason: str) -> None:
 
 __all__ = [
     "hand_mla_front",
+    "kimi_k3_dcp_verify_exchange",
     "kimi_k3_latent_moe",
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
@@ -95,6 +97,10 @@ def kimi_k3_mla_verify_q(q_nope, q_pe, q, storage="row_major"): ...
 
 @api(KIMI_K3_MLA_PREFILL_GATE)
 def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_seq_len=8192, output=None): ...
+
+
+@api(KIMI_K3_DCP_VERIFY_EXCHANGE)
+def kimi_k3_dcp_verify_exchange(part, lse, empty, gate=None, tp_size=1, base_e=True, out=None): ...
 
 
 @sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23"))

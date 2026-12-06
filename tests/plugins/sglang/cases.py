@@ -493,6 +493,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3's DCP target-verify head exchange shrunk to a group of one rank: two heads of 64 values, projected
+    # first and gated
+    PointSpec(
+        contract_id="kimi_k3_dcp_verify_exchange@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 64},
+        dtypes={"part": "bfloat16", "lse": "float32", "empty": "bool", "gate": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "base_e": True, "has_gate": True},
+        layout_variant_name="row_major",
+    ),
     # MiniMax-M2's MoE shrunk: every routed expert on the rank, then half of them (expert
     # parallelism); the experts as sglang holds them for aiter
     *(
