@@ -86,8 +86,9 @@ class KeyedOp(Op):
 @pytest.fixture
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; its executor's
-    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's own tail, which the
-    first call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
+    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's TP all-reduce
+    reducing what every rank gives it (rank 0's ones, the others' zeros: ones); vLLM's own tail, which the first
+    call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300)
     envs = types.ModuleType("vllm.envs")
@@ -105,6 +106,7 @@ def vllm_tp(monkeypatch):
     distributed.get_pp_group = lambda: SimpleNamespace(world_size=tp.stages)
     distributed.get_tensor_model_parallel_rank = lambda: tp.rank_in_group
     distributed.get_tensor_model_parallel_world_size = lambda: tp.world_size
+    distributed.tensor_model_parallel_all_reduce = torch.ones_like
     monkeypatch.setitem(sys.modules, "vllm", vllm)
     monkeypatch.setitem(sys.modules, "vllm.envs", envs)
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
@@ -139,9 +141,9 @@ def op(monkeypatch, vllm_tp):
     return fake
 
 
-def runner(preshard=True, rank=0, reduced=False, final_reduce=None):
+def runner(preshard=True, rank=0, reduced=False, final_reduce=None, **others):
     """ROCmLatentMoERunner as the route reads it: the norm (its epsilon this runner's own), the up-projection (this
-    rank's rows, or all), and its final reduce of the shared output."""
+    rank's rows, or all), its final reduce of the shared output, and what ``others`` of vLLM's the test sets on it."""
     gen = torch.Generator().manual_seed(rank)
     rows = HIDDEN // TP if preshard else HIDDEN
     transform = SimpleNamespace(
@@ -157,7 +159,27 @@ def runner(preshard=True, rank=0, reduced=False, final_reduce=None):
         _up_proj_shard_size=HIDDEN // TP,
         _fused_output_is_reduced=reduced,
         _maybe_reduce_final_output=final_reduce,
+        **others,
     )
+
+
+def image(monkeypatch, defers_final=False, quantized=False, token_group=False, min_rows=0):
+    """What vLLM's Kimi-K3.1 image sets on the runner beyond vLLM's own, as the route reads it (api.image_tail)."""
+    tail = api.ImageTail(
+        defers_final_all_reduce=defers_final,
+        quantized_routed_input=quantized,
+        token_group=token_group,
+        min_sharded_tokens=min_rows,
+    )
+    monkeypatch.setattr(api, "image_tail", lambda run: tail)
+
+
+def deferring(monkeypatch, min_rows=4, quantized=True, has_token_group=True):
+    """The runner as vLLM's Kimi-K3.1-Pro image sets it up at TP8 DCP8: a quantized routed input resolved, and a
+    routed down-projection that shards the tokens of at least ``min_sharded_tokens`` rows over the DCP group (8192
+    in vLLM; lowered here to rows the kernel takes, so that only the route's own condition can decline them)."""
+    image(monkeypatch, quantized=quantized, token_group=has_token_group, min_rows=min_rows)
+    return runner()
 
 
 def outputs(n, seed=0):
@@ -169,7 +191,7 @@ def test_the_route_takes_vllms_parameters():
     assert list(inspect.signature(TAIL).parameters) == ["self", "fused_output", "shared_output", "trunc_size"]
 
 
-def changed(case):
+def changed(case, monkeypatch=None):
     run, (fused, shared), trunc = runner(), outputs(4), None
     if case == "padded":
         trunc = HIDDEN - 256
@@ -179,6 +201,11 @@ def changed(case):
         run.routed_output_transform.norm = None
     elif case == "final_all_reduce_skipped":
         run.moe_config = SimpleNamespace(skip_final_all_reduce=True)
+    elif case == "final_all_reduce_deferred":
+        run = runner()
+        image(monkeypatch, defers_final=True)
+    elif case == "projection_deferred":
+        run = deferring(monkeypatch)
     elif case == "rows_0":
         fused, shared = outputs(0)
     elif case == "fp16":
@@ -192,12 +219,24 @@ def changed(case):
     return run, fused, shared, trunc
 
 
-@pytest.mark.parametrize("case", ["padded", "reduced", "no_norm", "final_all_reduce_skipped"])
-def test_what_no_contract_states_goes_back_to_vllm_untouched(op, case):
+@pytest.mark.parametrize(
+    "case",
+    [
+        "padded",
+        "reduced",
+        "no_norm",
+        "final_all_reduce_skipped",
+        "final_all_reduce_deferred",
+        "projection_deferred",
+    ],
+)
+def test_what_no_contract_states_goes_back_to_vllm_untouched(op, monkeypatch, case):
     """vLLM's tail computing something else than the op (padded columns stripped, a routed output reduced already,
-    no latent norm, the final all-reduce left to the caller): declined before the dispatcher is asked, the group set
-    up or the op run."""
-    run, fused, shared, trunc = changed(case)
+    no latent norm, the final all-reduce left to the caller, or deferred to the next layer's as vLLM's Kimi-K3.1
+    image does under amd_kernels' fused all-reduce, or a routed input projected inside the experts' prepare, whose
+    output that image cuts to the hidden width): declined before the dispatcher is asked, the group set up or the
+    op run."""
+    run, fused, shared, trunc = changed(case, monkeypatch)
     assert TAIL(run, fused, shared, trunc) is FallbackReason.OUT_OF_CONTRACT
     assert op.asked == [] and op.calls == [] and op.setups == []
 
@@ -211,6 +250,19 @@ def test_operands_the_contract_does_not_state_are_its_dispatchers_to_decline(vll
     run, fused, shared, trunc = changed(case)
     assert TAIL(run, fused, shared, trunc) is FallbackReason.OUT_OF_CONTRACT
     assert len(keyed.asked) == 1 and keyed.calls == []
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [{"min_rows": 5}, {"quantized": False}, {"has_token_group": False}],
+    ids=["fewer_rows_than_the_projection_shards", "a_bf16_or_unresolved_routed_input", "no_token_group"],
+)
+def test_a_call_that_cannot_have_deferred_the_projection_reaches_the_dispatcher(op, monkeypatch, setup):
+    """The Kimi-K3.1 image defers the projection from ``min_sharded_tokens`` rows of a quantized routed input with a
+    token group alone: its decode steps, far under that, are the op's to serve."""
+    op.reason = FallbackReason.NOT_QUALIFIED
+    assert TAIL(deferring(monkeypatch, **setup), *outputs(4), HIDDEN) is FallbackReason.NOT_QUALIFIED
+    assert len(op.asked) == 1 and op.calls == [] and op.setups == []
 
 
 def test_a_call_without_rows_goes_back_to_vllm(op):
@@ -359,6 +411,31 @@ def test_a_supported_call_hands_vllms_operands_over(op):
     assert args[3] is run.routed_output_transform.norm.weight
     assert kwargs == {"tp_size": TP, "eps": run.routed_output_transform.norm.variance_epsilon}
     assert op.setups == [(0, TP, fused.device)] and plugin.AFTER_STEP == [failstop.after_step]
+
+
+def test_a_row_buckets_check_waits_for_an_eager_pass_vllms_all_reduce_reduces_on(vllm_tp, op):
+    """Inside a graph capture's window vLLM runs each graph size once eagerly, and its custom all-reduce may return
+    zeros there without reducing: that pass goes back to vLLM with the bucket unchecked, and the next eager call, on
+    which the all-reduce reduces, is checked and served."""
+    distributed = sys.modules["vllm.distributed"]
+    distributed.tensor_model_parallel_all_reduce = torch.zeros_like
+    run = runner()
+    assert TAIL(run, *outputs(10), None) is FallbackReason.NOT_WARMED
+    assert op.calls == []
+    distributed.tensor_model_parallel_all_reduce = torch.ones_like
+    assert TAIL(run, *outputs(10), None).shape == (10, HIDDEN)
+    assert len(op.calls) == 1
+
+
+def test_a_graph_capture_of_rows_no_eager_call_has_checked_keeps_vllms_tail(vllm_tp, op, monkeypatch):
+    """The kernel is not captured unchecked: where the window's eager pass could not check it (vLLM's all-reduce did
+    not reduce on it), the capture of those rows goes back to vLLM too."""
+    sys.modules["vllm.distributed"].tensor_model_parallel_all_reduce = torch.zeros_like
+    run = runner()
+    assert TAIL(run, *outputs(10), None) is FallbackReason.NOT_WARMED
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert TAIL(run, *outputs(10), None) is FallbackReason.NOT_WARMED
+    assert op.calls == []
 
 
 @pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])

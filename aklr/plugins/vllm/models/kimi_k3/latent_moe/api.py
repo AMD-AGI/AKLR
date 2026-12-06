@@ -25,6 +25,7 @@ import functools
 import importlib
 import json
 import logging
+from typing import NamedTuple
 
 import torch
 import torch.distributed as dist
@@ -44,8 +45,8 @@ _CHECK = True
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
-# the first-call check's agreed verdict by (device, row bucket)
-_CHECKED: dict[tuple[torch.device, int], bool] = {}
+# the first-call check's agreed verdict by (device, the serving kernel's package, row bucket)
+_CHECKED: dict[tuple[torch.device, str, int], bool] = {}
 # the dispatcher's agreed verdict by (device, rows, eps, capturing): (None, the serving kernel's package) where it
 # serves the call, else (the reason, None)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
@@ -110,6 +111,43 @@ def _up_shard(runner, rank: int) -> torch.Tensor:
     return weight.narrow(0, rank * shard, shard)
 
 
+class ImageTail(NamedTuple):
+    """What vLLM's Kimi-K3.1 image sets on a ROCmLatentMoERunner beyond vLLM 0.34.0's own runner, as the route reads
+    it: whether the decoder layer defers the tail's final all-reduce to the next layer's (amd_kernels' fused all-reduce
+    and attention residual), and what its deferred routed projection (``defer_projection``) takes: a resolved quantized
+    routed input, a token group on the down-projection, and the rows it shards from."""
+
+    defers_final_all_reduce: bool
+    quantized_routed_input: bool
+    token_group: bool
+    min_sharded_tokens: int
+
+
+def image_tail(runner) -> ImageTail:
+    """``runner``'s ImageTail, read off the image's attributes on it (here alone); vLLM 0.34.0's own runner sets
+    none of them, and an earlier image no ``_quantized_routed_input``."""
+    transform = getattr(runner, "routed_input_transform", None)
+    return ImageTail(
+        defers_final_all_reduce=bool(getattr(runner, "_akr_defer_final", False)),
+        quantized_routed_input=bool(getattr(runner, "_quantized_routed_input", None)),
+        token_group=getattr(transform, "_token_group", None) is not None,
+        min_sharded_tokens=getattr(transform, "min_sharded_tokens", 0),
+    )
+
+
+def _deferred_projection(runner, n: int) -> bool:
+    """Whether ``_fused_forward`` may have taken Kimi-K3.1's ``defer_projection`` branch for this call (vLLM's
+    Kimi-K3.1-Pro image, latent_moe_runner.py:202): the routed input's down-projection, sharded over the DCP ranks'
+    tokens, runs inside the experts' MXFP4 prepare (``KimiLatentPrepare``) and the tail gets the experts' output cut to
+    ``moe_config.hidden_dim`` columns, with the model's hidden width as its trunc_size. That branch takes a
+    resolved quantized routed input, a token group on the down-projection and at least its ``min_sharded_tokens``
+    (8192) rows; the route reads those three (image_tail), the same on every rank (not the caller's
+    ``shared_experts_input`` and dtype, which it cannot see), and leaves every call that may come from it to vLLM:
+    8192 rows are past the kernel's MAX_ROWS anyway."""
+    tail = image_tail(runner)
+    return tail.quantized_routed_input and tail.token_group and n >= tail.min_sharded_tokens
+
+
 def _out_of_contract(runner, fused_output, shared_output, trunc_size) -> list[str]:
     """What keeps vLLM's call from being the op's, if anything; shapes, dtypes and layouts are the op's to judge."""
     transform = getattr(runner, "routed_output_transform", None)
@@ -120,13 +158,19 @@ def _out_of_contract(runner, fused_output, shared_output, trunc_size) -> list[st
     ):
         return ["no latent norm or up-projection"]
     config = getattr(runner, "moe_config", None)
+    n = fused_output.shape[0] if fused_output.dim() == 2 else 0
     checks = (
         # vLLM 0.34.0 hands a latent MoE with shared experts the shared experts' width whether or not it padded, and
         # its tail keeps states[..., :trunc_size]: only a smaller size strips padded columns
         ("a padded hidden dim", trunc_size not in (None, shared_output.shape[-1])),
+        ("the routed input projected in the experts' prepare", _deferred_projection(runner, n)),
         ("the routed output comes reduced", bool(getattr(runner, "_fused_output_is_reduced", False))),
         # vLLM's tail then leaves the output unreduced; the op always reduces it
         ("the final all-reduce is skipped", bool(getattr(config, "skip_final_all_reduce", False))),
+        # vLLM's Kimi-K3.1 image: with amd_kernels' fused all-reduce + attention residual on, the decoder layer defers
+        # the tail's final all-reduce to the next layer's (its final reduce returns the TP partial); the op's output
+        # is reduced, so the next layer would add it up again
+        ("the decoder layer defers the final all-reduce", image_tail(runner).defers_final_all_reduce),
         # only the last stage's output leaves its workers, through the fail-stop's check (failstop.after_step)
         ("pipeline parallel", _stages() != 1),
     )
@@ -181,10 +225,24 @@ def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     return bool(((ours - theirs).abs() <= bound).all())
 
 
+def _reduces(*likes: torch.Tensor) -> bool:
+    """Whether vLLM's TP all-reduce reduces tensors like each of ``likes`` on this pass: ones from rank 0 and zeros
+    from the others come back as ones (every rank calls it at the same point). Inside a graph capture's window vLLM
+    runs every graph size once eagerly before it captures it, and on that pass its custom all-reduce may only stand
+    in for the allocation: it returns zeros (aiter's) or unwritten memory (vLLM's own) without reducing, by size
+    (aiter's Lamport kernels, which take small tensors, do reduce there). vLLM's tail reduces the routed partial and
+    the shared output with it, so a tensor like each is asked."""
+    from vllm.distributed import get_tp_group, tensor_model_parallel_all_reduce
+
+    first = get_tp_group().rank_in_group == 0
+    probes = [torch.ones_like(like) if first else torch.zeros_like(like) for like in likes]
+    return all(bool((tensor_model_parallel_all_reduce(probe) == 1).all()) for probe in probes)
+
+
 @vllm_route(
     "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._fused_forward",
     "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.0.0+kk31.020490a.rocm100.rocm100"),
 )
 def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
     """Kimi-K3's latent-MoE tail under TP: the routed partial [n, latent] and the shared partial [n, hidden] of a
@@ -218,8 +276,19 @@ def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
     group = _group(device, package)
     if group is None:
         return FallbackReason.OUT_OF_CONTRACT
-    key = (device, n.bit_length())
-    if _CHECK and not capturing and key not in _CHECKED:
+    key = (device, package, n.bit_length())
+    if _CHECK and key not in _CHECKED:
+        if capturing:
+            _once(
+                "a graph capture of rows no eager step has checked the kernel on: it stays unchecked, with vLLM"
+            )
+            return FallbackReason.NOT_WARMED
+        if not _all_ranks(_reduces(fused_output, shared_output), group.cpu_group):
+            # the eager pass of a graph capture's window: the check waits for a step vLLM's tail is whole on
+            _once(
+                "for an eager step to check the kernel on: on this one vLLM's TP all-reduce does not reduce"
+            )
+            return FallbackReason.NOT_WARMED
         return _checked_call(self, group, key, args, kwargs, fused_output, shared_output, trunc_size)
     if not _CHECKED.get(key, True):
         return FallbackReason.INACCURATE
@@ -321,7 +390,14 @@ def _checked_call(runner, group, key, args, kwargs, fused_output, shared_output,
             "aklr latent-MoE tail: the kernel's out for %d rows differs from vLLM's on some TP rank; rows of %d bits "
             "stay with vLLM",
             fused_output.shape[0],
-            key[1],
+            key[-1],
         )
         return theirs
+    _LOGGER.warning(
+        "aklr latent-MoE tail: checked against vLLM's tail at %d rows (vLLM's out's norm %.4g): rows of %d bits are "
+        "the kernel's",
+        fused_output.shape[0],
+        theirs.float().norm().item(),
+        key[-1],
+    )
     return ours
