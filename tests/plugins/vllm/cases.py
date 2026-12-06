@@ -443,6 +443,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3's KDA metadata of a speculative-decode step shrunk: three requests of five tokens and a padding row
+    PointSpec(
+        contract_id="kimi_k3_kda_spec_meta@1.0",
+        axes={
+            "n_spec": 3,
+            "n_reqs": 4,
+            "n_slots": 5,
+            "table_width": 16,
+            "n_spec_offsets": 4,
+            "n_offsets": 5,
+            "n_tokens": 15,
+        },
+        dtypes={
+            "block_table": "int32",
+            "seq_lens": "int32",
+            "query_start_loc": "int32",
+            "num_accepted_tokens": "int32",
+            "staged_state_indices": "int32",
+            "staged_sequence_masks": "bool",
+            "staged_token_indx": "int32",
+            "staged_query_start_loc": "int32",
+            "staged_num_accepted_tokens": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # the MLA decode query's heads tiled: 12 heads of 32 bytes to 16
     PointSpec(
         contract_id="mla_query_heads@1.0",
