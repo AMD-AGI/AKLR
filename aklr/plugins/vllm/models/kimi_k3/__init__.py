@@ -13,11 +13,13 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     dsa_prologue,
     fp4_indexer_decode_prep,
     indexer_decode_meta,
+    kda_core,
     kda_decode,
     kda_pre,
     kda_prefill,
     latent_moe,
     latent_moe_front,
+    latent_up_proj,
     layer_post,
 )
 
@@ -30,10 +32,12 @@ __all__ = [
     "dsa_prologue",
     "fp4_indexer_decode_prep",
     "indexer_decode_meta",
+    "kda_core",
     "kda_decode",
     "kda_pre",
     "kda_prefill",
     "latent_moe",
     "latent_moe_front",
+    "latent_up_proj",
     "layer_post",
 ]
