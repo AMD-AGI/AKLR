@@ -184,6 +184,7 @@ layout or request lengths, not m or the batch; the stored sizes may hold only in
 | the same | bf16 GEMM, N 3648 × K 7168, m 6144–7688: two texts running the same code | 0.8–2.1% apart in two runs, as much as their one difference seems to gain (stored) | § Counter-signals of S11 |
 | the same | the fused MoE pages with stored gains of 2–5% | one run on one GPU (`../moe/few_tokens.md` §2); one text stored 1.055–1.061 at some counts in one kernel and 1.046–1.049 at others in another, a difference between the two runs (S7, § Result) | § Counter-signals of S18, S17, S7 |
 | **Another baseline than the task's** | the GEMM pages measured against aiter `dbd8bf5` | aiter 0.1.30's tuned tables name FlyDSL kernels at many shapes: time the baseline at the task's shape | the head of S21, S24 and the other GEMM pages measured against it |
+| the same | bf16 GEMM, N 7168 × K 512; m 2, 4, 8 | 1.092–1.108 against aiter `dbd8bf5`, 0.926–0.954 against 0.1.30 over 3 paired trials, whose table runs a FlyDSL HGEMM there (measured; read) | [cases/k3_bf16_short_k_large_m](../cases/k3_bf16_short_k_large_m.md) § Counter-signals (S26) |
 | the same | fp8 block-scaled GEMM with a row-major a_scale, m ≥ 2; the expert-parallel MoE | the margin includes a copy inside the baseline: 1.942 at N 4096 × K 256, m 2, would be about 1.01 without it (estimated, S27); different capacities reserved (S14) | § Counter-signals of S27 and S14 |
 | **Another kernel of the page stores more at the size** | bf16 GEMM N 3648 × K 7168, m 22, 30; fused MoE with 257 experts, 8–64 tokens; wide-N bf16 GEMM, m 2–64 | another entry or kernel of the same page stores more there (S11; measured, S4; measured, S1) | § Counter-signals of S11, S4, S1 |
 | the same: the pages disagree | two kernels stored at one size | one page says the stored values rank its files (S39), another that they are one run each (S30) | [cases/mxfp4_moe_norm_per_route_dim4096](../cases/mxfp4_moe_norm_per_route_dim4096.md) § Counter-signals (S39) |
@@ -236,7 +237,7 @@ Each line names the case page and the statements taken from it; that page's evid
 - S23 cases/a8w8_small_n_large_k.md: N 1024 at m 4096 is below aiter (its E1–E4)
 - S24 cases/a8w8_n4096_k_sweep.md: N 4096 at small m is at or near aiter; between runs; the skinny path; the read roof at N 65536; N 16384 follows aiter's time; m 4096 (its E1–E3, E9–E12, E15–E17)
 - S25 cases/attn_residual_prefix_out_hidden7168.md: 1–4 rows at 8192 and 16384 tokens; 1–2 rows at 320–384 (its E1)
-- S26 cases/k3_bf16_short_k_large_m.md: N 1536 × K 128 at m ≤ 112 sits on the threshold (its E1, E2, E17)
+- S26 cases/k3_bf16_short_k_large_m.md: N 1536 × K 128 at m ≤ 112 sits on the threshold (its E1, E2, E17); N 7168 × K 512 at m 2–8 against aiter 0.1.30 (its E12, E22)
 - S27 cases/a8w8_row_major_a_scale.md: N 4096 at m 1 is below 1.03; the baseline's copy at m ≥ 2; the kernel that stores nothing (its E1–E8)
 - S28 cases/attn_residual_inplace_prefix_hidden7168.md: the helper design at 130–240 tokens; the step at 516 (its E1)
 - S29 cases/a8w8_shuffled_b_n6144_n2048.md: N 6144 × K 4096 at m 168–200 (its E1)
