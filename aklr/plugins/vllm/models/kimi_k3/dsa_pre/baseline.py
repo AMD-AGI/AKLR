@@ -38,21 +38,22 @@ def _dispatcher(contract, device):
     if key in _DISPATCHERS:
         return _DISPATCHERS[key]
     from aklr.core.contract.registry import ContractRegistry
+    from aklr.core.platform import env
     from aklr.core.platform.device import DeviceTarget
-    from aklr.core.platform.env import RuntimeEnv
     from aklr.core.platform.toolchain import unmet_requirement
     from aklr.core.runtime.builder import BuilderRegistry
     from aklr.core.runtime.dispatch import DispatchTable, FallbackReason, KernelDispatcher
 
-    env = RuntimeEnv()
     dispatcher = _DISPATCHERS[key] = KernelDispatcher(contract)
-    if env.is_all_disabled or contract.contract_id in env.disabled_contracts:
+    if env.all_disabled() or contract.contract_id in env.disabled_contracts():
         dispatcher.close(FallbackReason.DISABLED)
         return dispatcher
     if device.type != "cuda":
         return dispatcher
     target = DeviceTarget.current(device)
-    schemas, _ = ContractRegistry.default().read_schemas(contract.op_package, measured_dir=env.measured_dir)
+    schemas, _ = ContractRegistry.default().read_schemas(
+        contract.op_package, measured_dir=env.AKLR_MEASURED_DIR
+    )
     served = [
         (schema, BuilderRegistry.get_instance().build(schema), schema.workloads)
         for _, schema in schemas
@@ -61,7 +62,7 @@ def _dispatcher(contract, device):
         and DeviceTarget.matches_target(target, schema.kernel.targets)
         and unmet_requirement(schema.kernel.requires) is None
     ]
-    table = DispatchTable.from_schemas(contract, device, served, min_speedup=env.min_speedup)
+    table = DispatchTable.from_schemas(contract, device, served, min_speedup=env.AKLR_MIN_SPEEDUP)
     if table.runnables:
         dispatcher.set_table(table)
     else:

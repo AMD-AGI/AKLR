@@ -15,12 +15,11 @@ import functools
 import logging
 from contextvars import ContextVar
 
+from aklr.core.platform import env
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers import switch
 
 _LOGGER = logging.getLogger(__name__)
 
-ENV_SORT_QUANT = "AKLR_DSV4_SORT_QUANT"
 _N_COLS = 5120
 _EXPERTS = 385
 _TOPK = 7
@@ -182,6 +181,6 @@ def _install():
 def _apply_small_sort_patch(orig):
     """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process)."""
     out = orig()
-    if switch(ENV_SORT_QUANT, "0", "1") == "1":
+    if env.AKLR_DSV4_SORT_QUANT:
         _install()
     return out
