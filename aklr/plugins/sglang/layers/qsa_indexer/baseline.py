@@ -48,7 +48,8 @@ class QsaIndexerPrefillTopkBaseline(OpBaseline):
     def baseline(
         self, *, q, keys, row_starts, row_ends, positions, seq_lens, max_row_keys, n_index_heads, out
     ):
-        """select_prefill_tokens with sglang's max_row_keys."""
+        """select_prefill_tokens with sglang's max_row_keys, which sglang takes as its longest request's key count:
+        its logits hold max_row_keys keys a row, so it is run only where no row has more."""
         from sglang.srt.layers.attention.qsa.qsa_indexer import QSAIndexer
 
         result = QSAIndexer.select_prefill_tokens(
