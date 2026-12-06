@@ -16,6 +16,7 @@ __all__ = [
     "DflashCommitStepsReference",
     "DflashConvKernelProjectionReference",
     "DflashShardArgmaxReference",
+    "DflashShardTopkReference",
     "MlaKvStoreFp8CastReference",
     "MlaQkAbsorbRopeCatReference",
     "MlaQkRopeCatReference",
@@ -131,3 +132,33 @@ class DflashArgmaxPickReference(OpReference):
         """Each row's token of the rank whose score torch.argmax takes among the ranks', as an int64."""
         rank = _first_ranked(gathered[..., 0], 0)[1]
         return {"token_ids": gathered[..., 1].gather(0, rank[None]).squeeze(0).to(torch.int64)}
+
+
+def _order_keys(values):
+    """int64 keys of float32 values, greater where the candidates' order puts a value first: any NaN above every
+    number, the numbers by value, two zeros of either sign equal."""
+    bits = values.contiguous().view(torch.int32).to(torch.int64)
+    bits = torch.where(values == 0, torch.zeros_like(bits), bits)
+    keys = torch.where(bits < 0, bits ^ 0x7FFFFFFF, bits)
+    return torch.where(values.isnan(), torch.full_like(keys, 1 << 31), keys)
+
+
+def _first_k(values, tokens, k):
+    """The places along the last dim of its k first entries: the greater key first, among equal keys the lower
+    token, among equal tokens the earlier place."""
+    by_token = torch.sort(tokens, dim=-1, stable=True).indices
+    by_key = torch.sort(
+        _order_keys(values).gather(-1, by_token), dim=-1, descending=True, stable=True
+    ).indices
+    return by_token.gather(-1, by_key)[..., :k]
+
+
+class DflashShardTopkReference(OpReference):
+    def reference(self, *, logits, col_offset, out, **_):
+        """Each row's out.shape[1] first logits, (the logit as a float32, col_offset + its column), in order."""
+        values = logits.float()
+        columns = torch.arange(logits.shape[1], device=logits.device).expand_as(values)
+        first = _first_k(values, columns, out.shape[1])
+        return {
+            "out": torch.stack((values.gather(-1, first), (first + col_offset).to(torch.float32)), dim=-1)
+        }

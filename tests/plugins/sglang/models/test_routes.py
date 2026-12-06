@@ -1262,6 +1262,76 @@ def test_rows_the_draft_mlp_op_declines_are_sglangs(draft_mlp, caplog):
     assert len(draft_mlp.calls) == 1
 
 
+# ---------------------------------------------- dflash_shard_topk: a DFLASH2 draft's candidates on the shards
+
+CANDIDATE_TOPK = ROUTES["sglang.srt.models.dflash.candidate_topk"]
+
+
+def k_first(values, tokens, k):
+    """The k first along the last dim: the greater value first, equal ones the lower token first."""
+    by_token = torch.sort(tokens, dim=-1, stable=True).indices
+    by_value = torch.sort(values.gather(-1, by_token), dim=-1, descending=True, stable=True).indices
+    return by_token.gather(-1, by_value)[..., :k]
+
+
+def test_the_ranks_candidates_gathered_and_picked_are_the_whole_rows_k_first(verify, monkeypatch, caplog):
+    """Each rank's top 8 of its shard (the op in torch), one float32 payload a rank gathered, sglang's pick of
+    them: the whole row's 8 first, the values torch.topk's, equal logits in the order torch.topk leaves them. Rank
+    3's dispatcher declines its shard and sends sglang's top-k in the same payload. A call asking for the
+    partition, and a group of one, stay sglang's. One line each outcome."""
+    caplog.set_level(logging.WARNING)
+    group, k = verify.group, 8
+    rows = (torch.randn(5, WORLD * SHARD, generator=torch.Generator().manual_seed(3)) * 4).to(BF16)
+    rows[1, 70], rows[1, 300] = 99.0, 99.0
+    stand_in = SimpleNamespace(
+        _project_candidate_logits=lambda hidden, lm_head, num_org, use_quant_head: hidden,
+        _radix_topk=lambda logits, k: torch.topk(logits, k, dim=-1),
+    )
+    monkeypatch.setitem(sys.modules, "sglang.srt.models.dflash", stand_in)
+
+    def shard(logits, col_offset, out):
+        if group.rank_in_group == 3:
+            return FallbackReason.OUT_OF_CONTRACT
+        columns = torch.arange(logits.shape[1]).expand(logits.shape)
+        first = k_first(logits.float(), columns, out.shape[1])
+        return out.copy_(
+            torch.stack((logits.float().gather(-1, first), (first + col_offset).float()), dim=-1)
+        )
+
+    monkeypatch.setattr(dflash, "dflash_shard_topk", shard)
+
+    def candidates(rank, own=None, **kw):
+        group.rank_in_group = rank
+        head = SimpleNamespace(
+            weight=torch.zeros(SHARD, 4, dtype=BF16).as_subclass(OnGpu),
+            quant_method=None,
+            shard_indices=SimpleNamespace(org_vocab_start_index=rank * SHARD, num_org_elements=SHARD),
+        )
+        return CANDIDATE_TOPK(own, rows[:, rank * SHARD : (rank + 1) * SHARD].contiguous(), head, k, **kw)
+
+    group.payloads = None
+    lines, _ = new_lines(caplog, lambda: [candidates(rank) for rank in range(WORLD)])
+    group.payloads = torch.stack([group.sent[r] for r in range(WORLD)])
+    for ids, values, partition in [candidates(rank) for rank in range(WORLD)]:
+        assert partition is None and ids.dtype == torch.int64
+        assert torch.equal(values, torch.topk(rows.float(), k).values)
+        # each candidate's token is one that has its value; the two equal logits lead their row in either order
+        assert torch.equal(rows.float().gather(-1, ids), values) and set(ids[1, :2].tolist()) == {70, 300}
+    assert set(lines) == {
+        f"aklr dflash candidates: 5 rows, {SHARD} columns a rank, top 8: dflash_shard_topk {reason}"
+        for reason in ("served", "out_of_contract")
+    }
+    own = lambda hidden, lm_head, k, with_partition: ("sglang's", with_partition)  # noqa: E731
+    lines, got = new_lines(caplog, lambda: candidates(0, own, with_partition=True))
+    assert got == ("sglang's", True) and lines == [
+        "aklr dflash candidates: sglang's candidate_topk takes 5 rows, top 8: the call asks for the vocabulary's "
+        "partition (lse)"
+    ]
+    monkeypatch.setattr(group, "world_size", 1, raising=False)
+    lines, got = new_lines(caplog, lambda: candidates(0, own))
+    assert got == ("sglang's", False) and lines[0].endswith("one rank: nothing is gathered")
+
+
 @pytest.mark.parametrize(
     ("loaded", "pad"), [({}, 0), ({"intermediate_pad": None}, 0), ({"intermediate_pad": 128}, 128)]
 )

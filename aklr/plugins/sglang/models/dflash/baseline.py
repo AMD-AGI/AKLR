@@ -19,6 +19,7 @@ __all__ = [
     "DflashCommitStepsBaseline",
     "DflashConvKernelProjectionBaseline",
     "DflashShardArgmaxBaseline",
+    "DflashShardTopkBaseline",
     "MlaKvStoreFp8CastBaseline",
     "MlaQkAbsorbRopeCatBaseline",
     "MlaQkRopeCatBaseline",
@@ -207,3 +208,12 @@ class DflashArgmaxPickBaseline(OpBaseline):
         ranks' scores, a gather of that rank's token, the cast to int64."""
         best_rank = gathered[..., 0].argmax(dim=0, keepdim=True)
         return {"token_ids": gathered[..., 1].gather(0, best_rank).squeeze(0).long()}
+
+
+class DflashShardTopkBaseline(OpBaseline):
+    def baseline(self, *, logits, col_offset, out):
+        """sglang 0.5.24's candidate_topk on a rank's shard up to its gathers, flashinfer's top_k absent (the ROCm
+        image): torch.topk of the logits, the ids moved to the vocabulary, the values made float32. They stay
+        the two tensors sglang's two all-gathers take: nothing packs them into out."""
+        values, ids = torch.topk(logits, out.shape[1], dim=-1)
+        return {"values": values.float(), "global_ids": ids.long() + int(col_offset)}

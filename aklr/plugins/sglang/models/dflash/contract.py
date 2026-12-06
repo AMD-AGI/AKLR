@@ -36,6 +36,7 @@ from aklr.plugins.sglang.models.dflash.baseline import (
     DflashCommitStepsBaseline,
     DflashConvKernelProjectionBaseline,
     DflashShardArgmaxBaseline,
+    DflashShardTopkBaseline,
     MlaKvStoreFp8CastBaseline,
     MlaQkAbsorbRopeCatBaseline,
     MlaQkRopeCatBaseline,
@@ -48,6 +49,7 @@ from aklr.plugins.sglang.models.dflash.reference import (
     DflashCommitStepsReference,
     DflashConvKernelProjectionReference,
     DflashShardArgmaxReference,
+    DflashShardTopkReference,
     MlaKvStoreFp8CastReference,
     MlaQkAbsorbRopeCatReference,
     MlaQkRopeCatReference,
@@ -59,6 +61,7 @@ __all__ = [
     "DFLASH_COMMIT_STEPS",
     "DFLASH_CONV_KERNEL_PROJECTION",
     "DFLASH_SHARD_ARGMAX",
+    "DFLASH_SHARD_TOPK",
     "MAX_COLUMNS",
     "MLA_KV_STORE_FP8_CAST",
     "MLA_QK_ABSORB_ROPE_CAT",
@@ -535,6 +538,58 @@ DFLASH_ARGMAX_PICK = OpContract(
     baseline=DflashArgmaxPickBaseline(),
 )
 
+# the order of a DFLASH2 draft's candidates, which torch.topk leaves open among equal logits
+_CANDIDATE_ORDER = (
+    "a NaN before every number, a greater number before a smaller, two zeros of either sign equal, and among "
+    "equals the lower token"
+)
+
+DFLASH_SHARD_TOPK = OpContract(
+    contract_id="dflash_shard_topk@1.0",
+    description=(
+        "A TP rank's part of a DFLASH2 draft's candidates (sglang 0.5.24 srt/models/dflash.py candidate_topk) on "
+        "its own shard of the target's vocabulary: per row the top_k first of the shard's logits, in the order: "
+        f"{_CANDIDATE_ORDER} (here the lower column). out[r, i] = (the i-th one's logit as a float32, col_offset "
+        "+ its column as a float32). sglang takes torch.topk of the shard, which leaves the order of equal logits "
+        "open, and gathers the values and the ids in two all-gathers; this one row of 2 x top_k float32 a row is "
+        "what a rank sends in one. col_offset + shard_width is below 2^24."
+    ),
+    op_type="dflash",
+    axes={
+        "n_rows": axis(
+            "Rows of the draft's candidate step: its requests' proposal slots.", 1, 65536, is_var=True
+        ),
+        "shard_width": axis("The shard's columns.", 2048, 32768, multiple_of=2048),
+        "top_k": axis("Candidates a row.", 1, 64),
+    },
+    inputs={
+        "logits": TensorSpec(
+            description="This rank's logits of each row, its vocabulary columns in order.",
+            shape=("n_rows", "shard_width"),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "col_offset": ScalarSpec(
+            description="The vocabulary index of the shard's first column.",
+            dtype=DType.INT64,
+            interval=(0, MAX_COLUMNS - 1),
+            default=0,
+        ),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="Each row's candidates in order, (logit, its vocabulary index) each.",
+            shape=("n_rows", "top_k", 2),
+            dtype=_FP32,
+            error_bounds=_SAME,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DflashShardTopkReference(),
+    baseline=DflashShardTopkBaseline(),
+)
+
 CONTRACTS = (
     MLA_QK_ROPE_CAT,
     MLA_QK_ABSORB_ROPE_CAT,
@@ -543,4 +598,5 @@ CONTRACTS = (
     DFLASH_CONV_KERNEL_PROJECTION,
     DFLASH_SHARD_ARGMAX,
     DFLASH_ARGMAX_PICK,
+    DFLASH_SHARD_TOPK,
 )
