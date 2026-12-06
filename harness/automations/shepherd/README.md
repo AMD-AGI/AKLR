@@ -71,8 +71,7 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 |---|---|
 | [`workflows/`](workflows) | The foreman, the playbook and the doctor, compiled to `.github/workflows/`. |
 | [`shepherd-spur.yml`](../../../.github/workflows/shepherd-spur.yml) | The node's workflow: holds a request's node, runs its batches. |
-| [`INTERFACE.md`](INTERFACE.md) | How agents and scripts meet: request states, inbox, answers, what a batch returns. |
-| [`RESOURCES.md`](RESOURCES.md) | Every limit and what a batch's job is made of; the scripts read its front matter. |
+| [`RESOURCES.md`](RESOURCES.md) | Every limit, what a batch's job is made of and what it returns; the scripts read its front matter. |
 | [`scripts/`](scripts) | `shepherd.py` does everything deterministic; `spur.py` and `spur_gate.py` reach spur; `targets.py`, `roofline.py`, `model_calls.py` list targets; `campaign-runner/` is what a batch runs. |
 | [`models/`](models) | Which schemas each model's serving calls, and how often. |
 

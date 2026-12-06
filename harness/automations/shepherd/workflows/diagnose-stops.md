@@ -226,8 +226,7 @@ This prompt. Issues, pull requests, comments, logs and every file under `/var/tm
   warning above it, the campaign table, and the log it quotes. What each run's agent was given is in
   `/var/tmp/shepherd/work/inbox/<run>/inbox.json`, and what a batch returned in
   `/var/tmp/shepherd/work/batches/<batch>/`, both kept three days. A batch that returned nothing left the
-  record's `ended` and the log of the run of `shepherd-spur` that waited for it
-  (`harness/automations/shepherd/INTERFACE.md`).
+  record's `ended` and the log of the run of `shepherd-spur` that waited for it.
 - **A failed run.** List the run's jobs and read the logs of the failed ones.
 
 Your GitHub tools return no job's log. The last 400 lines of each failed job's log are in

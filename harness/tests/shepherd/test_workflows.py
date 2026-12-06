@@ -35,6 +35,19 @@ def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
     assert not (SHEPHERD.parent / ".github").exists()
 
 
+def test_every_document_a_prompt_or_a_page_names_exists():
+    pages = [*SOURCES, *SHEPHERD.glob("*.md"), SHEPHERD / "scripts/campaign-runner/campaign.md"]
+    named = {
+        name
+        for page in pages
+        for name in re.findall(r"harness/automations/shepherd/([A-Z]+\.md)", page.read_text())
+    } | {
+        name for page in SHEPHERD.glob("*.md") for name in re.findall(r"\]\(([A-Z]+\.md)\)", page.read_text())
+    }
+    assert named and all((SHEPHERD / name).exists() for name in named)
+    assert sorted(page.name for page in SHEPHERD.glob("*.md")) == ["README.md", "RESOURCES.md"]
+
+
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
 def test_a_lock_needs_no_source_in_dot_github(path):
     front, _ = source(path.stem)

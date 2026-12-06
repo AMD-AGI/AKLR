@@ -200,3 +200,29 @@ d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 https://
 | `HYPERLOOM_SHA`, `CLAUDE_VERSION`, `EFFORT` | `runtime.hyperloom_sha`, `runtime.claude_version`, `runtime.effort` |
 
 No other name, and no key or token under any name.
+
+## What a batch returns
+
+The job's entry point checks out the workflow's commit and runs `scripts/campaign-runner/entrypoint.sh`, which
+installs nothing itself: it puts the folder at `$INPUT` with `specs.json` (from the job's
+`SHEPHERD_SPECS`), takes the model's key from the secret the cluster mounts, and runs `run_campaigns.sh`. That leaves
+`$OUTPUT/batch.json` (`{"stage": "campaigns"}` once its setup passed) and `$OUTPUT/<campaign id>/result.json`
+with at least `stage` (`started`, `prepare`, `loop`, `finalize`, `validated`) and `changed_files`.
+
+A container has no way to hand over a file, so `$OUTPUT` rides its job's log, which is all the node's job reads of it:
+
+| Line | |
+|---|---|
+| `step \| ...` | what `run_campaigns.sh` printed |
+| `SHEPHERD_DATA <base64>` | `$OUTPUT` as a tar.gz, in order |
+| `SHEPHERD_DONE <exit code> <lines> <sha256>` | the output is whole: that many `SHEPHERD_DATA` lines, with this checksum |
+| `SHEPHERD_ERROR <text>` | the container could not start the batch or return its output |
+
+The job rebuilds `$OUTPUT` from the log (`campaign_io.py unpack`, which refuses one whose lines or checksum
+do not match) into `<execution.work_dir>/batches/<batch>/` on the runner, kept three days, and deletes the
+batch at the gate. The next playbook run's `handover` copies that folder beside the agent's inbox.
+
+What a campaign writes while it runs (its clone, its task, the loop's rounds) is in the request's folder on the
+cluster, which every node of the request mounts. `campaign_io.py begin` reads there where a campaign goes on:
+from its prepare, from its agent (told that it was started before, and how long its loop has run), from its
+checks, or not at all when it is done.

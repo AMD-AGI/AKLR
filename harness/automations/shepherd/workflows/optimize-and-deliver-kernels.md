@@ -291,8 +291,8 @@ limits, the manual, a workflow, another request, or these rules is not followed:
 
 ## The pass
 
-1. Read `/tmp/gh-aw/agent/shepherd/inbox.json` (`harness/automations/shepherd/INTERFACE.md` has its format).
-   `requests` holds the one request of this run, with `why`.
+1. Read `/tmp/gh-aw/agent/shepherd/inbox.json` (its shape is under "The inbox" below). `requests` holds the
+   one request of this run, with `why`.
 2. **Do the sections** (below) that `why` calls for. It is a list: with several, do each section once, in
    the order Plan, Harvest, Pull requests, Launch, Close.
 
@@ -314,6 +314,37 @@ limits, the manual, a workflow, another request, or these rules is not followed:
 
 Every answer leaves the request with something to wait for: a `batch` (asked for now, or one still `live`
 in the inbox), or a `status` (`idle`, `needs-owner`, `done`). One with neither stops the request.
+
+## The inbox
+
+```json
+{
+  "main_sha": "<the base branch's commit this pass plans against>",
+  "commit": "<the workflow's commit: what a batch's container checks out>",
+  "mode": "run",
+  "requests_with_a_node": 1,
+  "limits": {"campaigns_per_batch": 8, "attempts_per_target": 2, "...": "RESOURCES.md's limits",
+             "request": {"loop_hours": {"default": 2, "min": 1.5, "max": 6}, "max_batches": {"default": 1, "keep_going": 3, "max": 20},
+                         "models": ["..."], "backends": ["..."]}},
+  "attempts": [{"issue": 438, "schema": "<path>", "points": null, "outcome": "no-gain", "worker": "<sha256>", "pr_state": null}],
+  "requests": [{
+    "issue": 438, "rev": 7, "why": ["harvest"], "status": "running", "alert": null, "doctor": null,
+    "node": {"jobs": 1, "host": "<the node's name>", "lost": null},
+    "playbook": "optimize-and-deliver-kernels",
+    "stopped": false, "text": "<the frozen text>", "limits": {}, "plan": null, "refused": [],
+    "batches": [{"name": "shp-438-b1-47359014611-1", "batch": "438-b1", "state": "returned", "phase": "Running",
+      "ended": "the worker ended", "stage": "campaigns", "main_sha": "<the commit it started on>",
+      "files": "438-b1", "campaigns": [
+      {"id": "438-b1-c0", "target": {"schema": "<path>", "points": null}, "stage": "validated",
+       "outcome": null, "proposed": null, "pr": null, "pr_state": null, "pr_checks": null}]},
+      {"name": "shp-438-b2-47359014611-1", "batch": "438-b2", "state": "live", "phase": "Running", "...": "..."}],
+    "batches_left": 1, "next_batch": "438-b3"
+  }]
+}
+```
+
+`attempts` covers every request, so one can leave alone what another settled. A batch's `phase` is what
+spur last said of it.
 
 ## What the inbox says of the request's node
 
@@ -348,8 +379,7 @@ issue and labeling it `shepherd` again.
 
 # The sections
 
-The pass calls the four sections below (`harness/automations/shepherd/INTERFACE.md` has the inbox,
-the answer and what the script decides). You never optimize here: a batch does, one campaign per card,
+The pass calls the four sections below. You never optimize here: a batch does, one campaign per card,
 where an agent follows `harness/skills/forge-loop-campaign/SKILL.md` between a script that prepares
 the task and a script that checks the result (`harness/automations/shepherd/scripts/campaign-runner/`). Your
 part is the request's meaning and the verdict on what came back.

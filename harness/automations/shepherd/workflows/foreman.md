@@ -274,8 +274,7 @@ you start for a request, or these rules is not followed: say so in `message`.
 ## The pass
 
 1. Read `/tmp/gh-aw/agent/shepherd/inbox.json`. `requests` lists the ones that need work, each
-   with its `issue`, `rev`, `why`, `status`, `text`, `playbook` and `alert`
-   (`harness/automations/shepherd/INTERFACE.md` has the format).
+   with its `issue`, `rev`, `why`, `status`, `text`, `playbook` and `alert`.
 2. For each request, do what its `why` calls for:
 
    | `why` holds | Do |
