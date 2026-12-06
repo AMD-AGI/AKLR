@@ -159,7 +159,7 @@ def test_kimi_k31_s_build_hands_that_limit_to_kimi_k3_s_launches_and_to_the_dcp_
 
     def kimi_k3_s_build(model, hf_config, ctx, k2_more=None):
         limits["Kimi-K3's build"] = ctx.deadline_s
-        return SimpleNamespace(_by_width={})
+        return SimpleNamespace(k2_options=lambda: [])
 
     monkeypatch.setattr(spec.k3, "SPEC", msgspec.structs.replace(spec.k3.SPEC, build=kimi_k3_s_build))
     monkeypatch.setattr(
@@ -231,7 +231,7 @@ def test_kimi_k31_s_build_hands_kimi_k3_s_its_option_bits(monkeypatch):
 
     def kimi_k3_s_build(model, hf_config, ctx, k2_more=None):
         handed.append(k2_more)
-        return SimpleNamespace(_by_width={})
+        return SimpleNamespace(k2_options=lambda: [])
 
     monkeypatch.setattr(runtime_context, "get_device", lambda: SimpleNamespace(watchdog_timeout=300.0))
     monkeypatch.setattr(spec.k3, "SPEC", msgspec.structs.replace(spec.k3.SPEC, build=kimi_k3_s_build))

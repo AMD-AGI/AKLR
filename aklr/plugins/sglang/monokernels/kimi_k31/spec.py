@@ -118,7 +118,8 @@ def without_flag_reasons(cfg, hf_config) -> list[str]:
         reasons.append("SGLANG_K3_AR_FUSION is on: the fused attention all-reduce")
     if not envs.SGLANG_ROCM_K3_FUSE_KDA_INPROJ.get():
         reasons.append("SGLANG_ROCM_K3_FUSE_KDA_INPROJ is off: the KDA in_proj is not merged")
-    if not getattr(k3._text_config(hf_config), "mla_use_output_gate", False):
+    text = getattr(hf_config, "text_config", None) or hf_config  # Kimi-K3's shapes are on the text config
+    if not getattr(text, "mla_use_output_gate", False):
         reasons.append("the MLA output gate is off (mla_use_output_gate)")
     return reasons
 
@@ -176,6 +177,14 @@ def _dcp_reduce(model, ctx) -> None:
         dcp_glue.say(f"SGLang's reduce kept: the MLA layers' head counts under DCP are {sorted(heads)}")
 
 
+def _say(msg) -> None:
+    """aklr: one line from rank 0 under the wide path's prefix, where this spec's other lines are."""
+    import torch.distributed as dist
+
+    if not dist.is_initialized() or dist.get_rank() == 0:
+        print(f"[k31 wide] {msg}", flush=True)
+
+
 def _waits(ctx):
     """aklr: ``ctx`` with the limit this line's waits take (``kimi_k31.wait_deadline_s``) in place of SGLang's:
     Kimi-K3's build hands it to its runner, ``_dcp_reduce`` to the DCP reduce's launch. The wide launch keeps
@@ -186,7 +195,7 @@ def _waits(ctx):
 
     watchdog = get_device().watchdog_timeout
     seconds = wait_deadline_s(watchdog, guard.MAX_DEADLINE_TICKS // guard.CLOCK_HZ)
-    wide._say(
+    _say(
         f"a wait of Kimi-K3's launches and of the DCP reduce lasts {seconds:g} s (--watchdog-timeout {watchdog}); "
         f"SGLang's own limit, {ctx.deadline_s:g} s, is the one its log line names"
     )
@@ -194,18 +203,18 @@ def _waits(ctx):
 
 
 def _say_k2_opt(narrow) -> None:
-    """aklr: one line on the option word the narrow steps' layer launches were built with, read back from their
-    build keys: Kimi-K3's with ``K2_MORE`` on, or the variable's."""
+    """aklr: one line on the option word the narrow steps' layer launches were built with, as Kimi-K3's build
+    reads it back from their build keys (``k2_options``): Kimi-K3's with ``K2_MORE`` on, or the variable's."""
     from aklr.plugins.sglang.monokernels.kimi_k3.gfx950 import layer as k2
 
-    words = sorted({packed.key.opt for layers in narrow._by_width.values() for packed in layers.values()})
+    words = narrow.k2_options()
     if not words:
         return
     if k3.K2_OPT is not None:
         said = "SGLANG_AMD_MONO_K3_K2_OPT"
     else:
         said = f"Kimi-K3's {k2.K2_OPT} and {', '.join(K2_MORE)}"
-    wide._say(f"the narrow steps' layer launch: options {', '.join(map(str, words))} ({said})")
+    _say(f"the narrow steps' layer launch: options {', '.join(map(str, words))} ({said})")
 
 
 def _build(model, hf_config, ctx):

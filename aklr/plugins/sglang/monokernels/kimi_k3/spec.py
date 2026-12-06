@@ -808,6 +808,12 @@ class _Built:
             if any(p.mla is not None for p in packed.values())
         }
 
+
+    def k2_options(self) -> list[int]:  # aklr:
+        """aklr: the option words this build's layer launches were keyed with, each once, in order: for the
+        spec that built them to say (Kimi-K3.1's does)."""
+        return sorted({packed.key.opt for layers in self._by_width.values() for packed in layers.values()})
+
     def forward(self, plan, input_ids, positions, forward_batch, *args, **kwargs):
         """``KimiK3ForConditionalGeneration.forward`` for a routed step: SGLang's
         multimodal routine around the backbone, which it calls through the shim."""
