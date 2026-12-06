@@ -89,7 +89,7 @@ actions write. The foreman starts workflows as the App, and the workflows expect
   every node behind the name), `SHEPHERD_APP_ID` (the App's id), `SHEPHERD_ALLOWED_USERS` (a JSON list such as
   `["alice", "bob"]`) and `SHEPHERD_LLM_MODEL`.
 
-The model gateway's URL is not a variable: each workflow's source names it (`engine.env.ANTHROPIC_BASE_URL`),
+The model gateway's URL is not a variable: `workflows/shared/shepherd.md` names it (`engine.env.ANTHROPIC_BASE_URL`),
 since gh-aw has to read it when it compiles.
 
 On the spur cluster, as the user of `SHEPHERD_SPUR_HOST`, who may submit with `job.account`, `job.qos` and

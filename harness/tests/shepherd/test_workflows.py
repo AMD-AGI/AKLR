@@ -89,7 +89,8 @@ def test_a_step_written_by_hand_uses_an_action_at_the_version_gh_aw_does(path):
     for action, sha in re.findall(r"uses: (\S+)@([0-9a-f]{40})", lock):
         pins.setdefault(action, set()).add(sha)
     assert pins and not {action: shas for action, shas in pins.items() if len(shas) > 1}
-    assert not re.findall(r"uses: \S+@[0-9a-f]{40}", path.read_text())
+    for written in (path, *(SHEPHERD / "workflows/shared").glob("*.md")):
+        assert not re.findall(r"uses: \S+@[0-9a-f]{40}", written.read_text())
 
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)

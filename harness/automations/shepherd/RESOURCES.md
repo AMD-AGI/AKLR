@@ -149,7 +149,7 @@ part of a node shared with another job, and never more than one node. Its campai
 ## Time limit
 
 The worker's own limit, `TIMEOUT_MINUTES`, is the batch's longest `loop_hours` in minutes plus
-`job.overhead_minutes`, and at most `limits.batch_hours`. It counts from the batch's start on a node, and
+`job.overhead_minutes` (install, prepare, finalize, checks), and at most `limits.batch_hours`. It counts from the batch's start on a node, and
 starts over on the next node when the first was lost: a campaign's loop does not, it is given what is left of
 its `loop_hours`. `job.node_minutes` is above `limits.batch_hours`, so a batch fits one node's time, and under
 the QOS's longest job. One run of the node's workflow waits `job.watch_minutes`, under the hour its App token

@@ -25,7 +25,7 @@ def test_every_schema_is_in_a_models_table():
     assert not unlisted
 
 
-def test_a_table_has_one_line_for_each_schema(tmp_path):
+def test_a_table_has_one_line_for_each_schema():
     sys.path.insert(0, str(SCRIPT.parent))
     from model_calls import written
 
