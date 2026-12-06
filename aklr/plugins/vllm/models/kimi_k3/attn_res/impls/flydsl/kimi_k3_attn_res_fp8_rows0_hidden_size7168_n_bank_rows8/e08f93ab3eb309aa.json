@@ -132,7 +132,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.164,
-      "microseconds": 3.81
+      "microseconds": 3.82
     },
     {
       "axes": {
@@ -143,8 +143,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.126,
-      "microseconds": 6.94
+      "speedup": 1.093,
+      "microseconds": 7.05
     }
   ],
   "layout_variants": {
