@@ -1,0 +1,538 @@
+{
+  "schema_version": 5,
+  "name": "mla_qk_rope_cat_strided_rows_n_heads96",
+  "contract_id": "mla_qk_rope_cat@1.0",
+  "description": "An absorbed MLA attention's inputs packed for its kernel, RoPE applied on the way: per token, each query head as [q_nope | R(q_rope)] and the key as [k_nope | R(k_rope)], 512 latent values then 64 rotated ones. R turns the interleaved pairs (2i, 2i + 1) by cos_cache and sin_cache at the token's position: (x0 cos - x1 sin, x1 cos + x0 sin). The key's two parts also as an FP8 KV cache stores them: torch's cast to float8_e4m3fn (round to nearest even; what rounds to 480 or more, NaN). The inputs stay as they are.",
+  "op_type": "dflash",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 96,
+      "description": "Query heads of a token: every DCP rank's."
+    },
+    "n_queries": {
+      "type": "var",
+      "description": "Query heads of every token: the rows of q_nope and q_rope."
+    },
+    "n_positions": {
+      "type": "var",
+      "description": "Rows of the rotary tables."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q_nope": {
+      "shape": [
+        "n_queries",
+        1,
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The absorbed queries, 512 values a head, a head after a head: head h of token t at t * n_heads + h."
+    },
+    "q_rope": {
+      "shape": [
+        "n_queries",
+        1,
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The queries' RoPE part, 64 values a head, laid out as q_nope (sglang's are the last columns of q_b_proj's heads)."
+    },
+    "k_nope": {
+      "shape": [
+        "n_tokens",
+        1,
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's normalized latent key."
+    },
+    "k_rope": {
+      "shape": [
+        "n_tokens",
+        1,
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's key RoPE part (sglang's is the last columns of the kv_a projection)."
+    },
+    "positions": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_positions - 1",
+        "distinct": false
+      },
+      "description": "Each token's position: its row of the rotary tables."
+    },
+    "cos_cache": {
+      "shape": [
+        "n_positions",
+        32
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rotary cosines, a row per position and a column per RoPE pair."
+    },
+    "sin_cache": {
+      "shape": [
+        "n_positions",
+        32
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rotary sines, as cos_cache."
+    }
+  },
+  "outputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        576
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's query heads, packed."
+    },
+    "k": {
+      "shape": [
+        "n_tokens",
+        1,
+        576
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's key, packed."
+    },
+    "k_nope_fp8": {
+      "shape": [
+        "n_tokens",
+        1,
+        512
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "k_nope cast to FP8."
+    },
+    "k_rope_fp8": {
+      "shape": [
+        "n_tokens",
+        1,
+        64
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "R(k_rope) cast to FP8."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5,
+        "n_queries": 480,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10,
+        "n_queries": 960,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15,
+        "n_queries": 1440,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20,
+        "n_queries": 1920,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25,
+        "n_queries": 2400,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_queries": 2880,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35,
+        "n_queries": 3360,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_queries": 3840,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45,
+        "n_queries": 4320,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50,
+        "n_queries": 4800,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 55,
+        "n_queries": 5280,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60,
+        "n_queries": 5760,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 65,
+        "n_queries": 6240,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70,
+        "n_queries": 6720,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 75,
+        "n_queries": 7200,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80,
+        "n_queries": 7680,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 85,
+        "n_queries": 8160,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90,
+        "n_queries": 8640,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 95,
+        "n_queries": 9120,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100,
+        "n_queries": 9600,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 105,
+        "n_queries": 10080,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110,
+        "n_queries": 10560,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 115,
+        "n_queries": 11040,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120,
+        "n_queries": 11520,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 125,
+        "n_queries": 12000,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130,
+        "n_queries": 12480,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135,
+        "n_queries": 12960,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140,
+        "n_queries": 13440,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145,
+        "n_queries": 13920,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150,
+        "n_queries": 14400,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155,
+        "n_queries": 14880,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160,
+        "n_queries": 15360,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 165,
+        "n_queries": 15840,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 170,
+        "n_queries": 16320,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 175,
+        "n_queries": 16800,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180,
+        "n_queries": 17280,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 185,
+        "n_queries": 17760,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 190,
+        "n_queries": 18240,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 195,
+        "n_queries": 18720,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200,
+        "n_queries": 19200,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 205,
+        "n_queries": 19680,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 210,
+        "n_queries": 20160,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 215,
+        "n_queries": 20640,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220,
+        "n_queries": 21120,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 225,
+        "n_queries": 21600,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 230,
+        "n_queries": 22080,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 235,
+        "n_queries": 22560,
+        "n_positions": 1048576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240,
+        "n_queries": 23040,
+        "n_positions": 1048576
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "q_nope": {
+            "kind": "strided_rows"
+          },
+          "q_rope": {
+            "kind": "strided_rows"
+          },
+          "k_nope": {
+            "kind": "strided_rows"
+          },
+          "k_rope": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// mla_qk_rope_cat@1.0 on gfx950: a DFLASH MLA draft's block packed for its attention kernel and its KV write in one\n// launch where sglang 0.5.24 takes five (aiter's RoPE of q_pe and k_pe in place, a torch.cat each for q and the key,\n// and the KV pool's two casts of the key to FP8):\n//   q [T, H, 576] = [q_nope | R(q_rope)], k [T, 1, 576] = [k_nope | R(k_rope)], R the GPT-J rotation of the pairs\n//   (2i, 2i + 1) by cos_cache and sin_cache at the token's position, each value two float32 products' sum, rounded\n//   once to bf16; k_nope_fp8 and k_rope_fp8 the key's two parts as torch casts bf16 to float8_e4m3fn (round to\n//   nearest even, what rounds to 480 or more NaN). The inputs are read where sglang's projections left them: rows\n//   any distance apart.\n// One wavefront a head (the key is a 97th head of its token): a lane copies 8 NoPE values and, the first 32 lanes,\n// turns one pair; 4 heads a 256-thread block.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kNope = 512;\nconstexpr int kRope = 64;\nconstexpr int kPacked = kNope + kRope;\n\ntemplate <typename V>\n__device__ __forceinline__ V load(const void* p) {\n  V v;\n  __builtin_memcpy(&v, p, sizeof(V));\n  return v;\n}\n\ntemplate <typename V>\n__device__ __forceinline__ void store(void* p, V v) { __builtin_memcpy(p, &v, sizeof(V)); }\n\n__device__ __forceinline__ float bf2f(uint32_t v) { return __uint_as_float(v << 16); }\n\n// float32 to bf16, round to nearest even; a NaN stays one\n__device__ __forceinline__ uint32_t f2bf(float f) {\n  const uint32_t u = __float_as_uint(f);\n  if ((u & 0x7fffffffu) > 0x7f800000u) return (u >> 16) | 0x0040u;\n  return (u + 0x7fffu + ((u >> 16) & 1u)) >> 16;\n}\n\n// torch's cast of a bf16 value to float8_e4m3fn (c10's fp8e4m3fn_from_fp32_value on the widened value)\n__device__ __forceinline__ uint32_t fp8_of(uint32_t bf) {\n  uint32_t f = bf << 16;\n  const uint32_t sign = f & 0x80000000u;\n  f ^= sign;\n  uint32_t r;\n  if (f >= (1087u << 20)) {  // 480 and above, inf, NaN\n    r = 0x7fu;\n  } else if (f < (121u << 23)) {  // below 2^-6: a denormal, rounded by the float32 sum\n    r = (__float_as_uint(__uint_as_float(f) + __uint_as_float(141u << 23)) - (141u << 23)) & 0xffu;\n  } else {\n    f += (static_cast<uint32_t>(7 - 127) << 23) + 0x7ffffu + ((f >> 20) & 1u);\n    r = (f >> 20) & 0xffu;\n  }\n  return r | (sign >> 24);\n}\n\n__global__ __launch_bounds__(256) void rope_cat_kernel(const uint16_t* __restrict__ q_nope, int64_t q_nope_step,\n                                                       const uint16_t* __restrict__ q_rope, int64_t q_rope_step,\n                                                       const uint16_t* __restrict__ k_nope, int64_t k_nope_step,\n                                                       const uint16_t* __restrict__ k_rope, int64_t k_rope_step,\n                                                       const int64_t* __restrict__ positions,\n                                                       const uint16_t* __restrict__ cos_cache,\n                                                       const uint16_t* __restrict__ sin_cache,\n                                                       uint16_t* __restrict__ q, uint16_t* __restrict__ k,\n                                                       uint8_t* __restrict__ k_nope_fp8,\n                                                       uint8_t* __restrict__ k_rope_fp8, int T, int H) {\n#pragma clang fp contract(off)  // the two products rounded before their sum, as the reference's\n  const int lane = threadIdx.x & 63;\n  const int64_t queries = static_cast<int64_t>(T) * H;\n  const int64_t item = static_cast<int64_t>(blockIdx.x) * 4 + (threadIdx.x >> 6);\n  if (item >= queries + T) return;\n  const bool key = item >= queries;\n  const int64_t row = key ? item - queries : item;\n  const int64_t t = key ? row : row / H;\n  const uint16_t* nope = key ? k_nope + row * k_nope_step : q_nope + row * q_nope_step;\n  const uint16_t* rope = key ? k_rope + row * k_rope_step : q_rope + row * q_rope_step;\n  uint16_t* out = (key ? k : q) + row * kPacked;\n  const uint4 values = load<uint4>(nope + 8 * lane);\n  store(out + 8 * lane, values);\n  if (key) {\n    const uint32_t w[4] = {values.x, values.y, values.z, values.w};\n    uint32_t lo = 0, hi = 0;\n#pragma unroll\n    for (int i = 0; i < 2; ++i) {\n      lo |= (fp8_of(w[i] & 0xffffu) | (fp8_of(w[i] >> 16) << 8)) << (16 * i);\n      hi |= (fp8_of(w[2 + i] & 0xffffu) | (fp8_of(w[2 + i] >> 16) << 8)) << (16 * i);\n    }\n    store(k_nope_fp8 + row * kNope + 8 * lane, make_uint2(lo, hi));\n  }\n  if (lane >= kRope / 2) return;\n  const int64_t entry = positions[t] * (kRope / 2) + lane;\n  const float c = bf2f(cos_cache[entry]), s = bf2f(sin_cache[entry]);\n  const uint32_t pair = load<uint32_t>(rope + 2 * lane);\n  const float x0 = bf2f(pair & 0xffffu), x1 = bf2f(pair >> 16);\n  const uint32_t y0 = f2bf(x0 * c - x1 * s), y1 = f2bf(x1 * c + x0 * s);\n  store(out + kNope + 2 * lane, y0 | (y1 << 16));\n  if (key) store(k_rope_fp8 + row * kRope + 2 * lane, static_cast<uint16_t>(fp8_of(y0) | (fp8_of(y1) << 8)));\n}\n\nbool rows_of(const at::Tensor& t, int64_t rows, int64_t width) {\n  return t.dim() == 3 && t.size(0) == rows && t.size(1) == 1 && t.size(2) == width && t.stride(2) == 1 &&\n         t.scalar_type() == at::kBFloat16;\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& q_nope, const at::Tensor& q_rope, const at::Tensor& k_nope, const at::Tensor& k_rope,\n         const at::Tensor& positions, const at::Tensor& cos_cache, const at::Tensor& sin_cache,\n         c10::string_view storage, at::Tensor& q, at::Tensor& k, at::Tensor& k_nope_fp8, at::Tensor& k_rope_fp8) {\n  (void)storage;  // rows any distance apart either way\n  const int64_t T = positions.numel();\n  TORCH_CHECK(q.dim() == 3 && q.size(0) == T && q.size(2) == kPacked && q.is_contiguous() &&\n                  q.scalar_type() == at::kBFloat16 && k.dim() == 3 && k.size(0) == T && k.size(1) == 1 &&\n                  k.size(2) == kPacked && k.is_contiguous() && k.scalar_type() == at::kBFloat16,\n              \"mla_qk_rope_cat: outputs\");\n  const auto fp8_rows = [T](const at::Tensor& t, int64_t width) {\n    return t.dim() == 3 && t.size(0) == T && t.size(1) == 1 && t.size(2) == width && t.is_contiguous() &&\n           t.scalar_type() == at::kFloat8_e4m3fn;\n  };\n  TORCH_CHECK(fp8_rows(k_nope_fp8, kNope) && fp8_rows(k_rope_fp8, kRope), \"mla_qk_rope_cat: FP8 outputs\");\n  const int64_t H = q.size(1);\n  TORCH_CHECK(rows_of(q_nope, T * H, kNope) && rows_of(q_rope, T * H, kRope) && rows_of(k_nope, T, kNope) &&\n                  rows_of(k_rope, T, kRope) && positions.is_contiguous() && positions.scalar_type() == at::kLong &&\n                  cos_cache.dim() == 2 && cos_cache.size(1) == kRope / 2 && cos_cache.is_contiguous() &&\n                  cos_cache.scalar_type() == at::kBFloat16 && sin_cache.sizes() == cos_cache.sizes() &&\n                  sin_cache.is_contiguous() && sin_cache.scalar_type() == at::kBFloat16,\n              \"mla_qk_rope_cat: operands\");\n  if (T == 0 || H == 0) return;\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(q.device());\n  const auto words = [](const at::Tensor& t) { return reinterpret_cast<const uint16_t*>(t.data_ptr()); };\n  hipLaunchKernelGGL(rope_cat_kernel, dim3(static_cast<uint32_t>((T * H + T + 3) / 4)), dim3(256), 0,\n                     at::hip::getCurrentHIPStreamMasqueradingAsCUDA(), words(q_nope), q_nope.stride(0), words(q_rope),\n                     q_rope.stride(0), words(k_nope), k_nope.stride(0), words(k_rope), k_rope.stride(0),\n                     positions.data_ptr<int64_t>(), words(cos_cache), words(sin_cache),\n                     reinterpret_cast<uint16_t*>(q.data_ptr()), reinterpret_cast<uint16_t*>(k.data_ptr()),\n                     reinterpret_cast<uint8_t*>(k_nope_fp8.data_ptr()),\n                     reinterpret_cast<uint8_t*>(k_rope_fp8.data_ptr()), static_cast<int>(T), static_cast<int>(H));\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor q_nope, Tensor q_rope, Tensor k_nope, Tensor k_rope, Tensor positions, Tensor cos_cache, \"\n        \"Tensor sin_cache, str storage, Tensor(a!) q, Tensor(b!) k, Tensor(c!) k_nope_fp8, Tensor(d!) k_rope_fp8) \"\n        \"-> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "schema_version": 5,
+  "name": "dflash_argmax_pick_tp_size8",
+  "contract_id": "dflash_argmax_pick@1.0",
+  "description": "A DFLASH target verify's greedy tokens from the TP ranks' best of each row, gathered: gathered[q, r] = (rank q's score of row r, the token it stands for as a float32, two values not read), dflash_shard_argmax's rows of every rank in rank order. token_ids[r] is the token of the rank whose score goes first: a NaN before every number, a greater number before a smaller, among equals the lower rank, two zeros of either sign equal, as torch.argmax orders the ranks' scores (sglang 0.5.24's LogitsProcessor.deferred_argmax); the token cast to int64 as torch casts a float32, toward zero. With the ranks' shards in vocabulary order that is torch.argmax of the whole row. Tokens are integers below 2^24.",
+  "op_type": "dflash",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the verify step."
+    },
+    "tp_size": {
+      "type": "const",
+      "value": 8,
+      "description": "Ranks whose rows are gathered."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "gathered": {
+      "shape": [
+        "tp_size",
+        "n_tokens",
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Every rank's (score, token, two values not read) of each row, rank-major."
+    }
+  },
+  "outputs": {
+    "token_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "description": "Each row's token."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"dflash_argmax_pick in FlyDSL for gfx950: each row's token from the ranks' best of it, [ranks, rows, 4] float32\n(a rank's score of the row, the token it stands for as a float32, two values not read): the token of the rank\nwhose score goes first, a NaN before every number, a greater number before a smaller, and among equals the lower\nrank, as torch's argmax orders a column of the scores (two zeros of either sign are equal).\n\nA thread a row, 256 a workgroup: its ranks' eight (score, token) pairs loaded (8 B each, all issued before the first\ncompare), the first-ranked taken in rank order, its token converted as torch casts a float32 to int64 (toward zero;\nthe tokens are integers below 2^24) and stored as an int64.\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir as _ir\nfrom flydsl._mlir.dialects import rocdl as _rocdl\nfrom flydsl._mlir.dialects import vector as _vector\nfrom flydsl.expr import range_constexpr\n\nTHREADS = 256\nPAIR = 16  # a rank's bytes of a row\nNAN_FROM = 0x7F800000  # a float32 is a NaN when its bits without the sign are above this\nSPAN = 0x7FFFFFFF  # a buffer resource's bytes: the rows are bounded by the launch's count, not by it\n\n\ndef _i32(v):\n    return fx.as_ir_value(fx.Int32(v))\n\n\ndef _vt(n):\n    return _ir.VectorType.get([n], _ir.IntegerType.get_signless(32))\n\n\ndef _rsrc(ptr, nbytes):\n    return fx.rocdl.get_buffer_rsrc(fx.rocdl.make_buffer_ptr(ptr, nbytes))\n\n\ndef _is_nan(bits):\n    return (bits & 0x7FFFFFFF) > NAN_FROM\n\n\ndef goes_first(score, best):\n    \"\"\"Whether a later rank's score (its bits) goes before an earlier rank's: only where it is strictly better.\"\"\"\n    nan, best_nan = _is_nan(score), _is_nan(best)\n    numbers = (nan | best_nan) == False  # noqa: E712 -- an i1 value, not a Python bool\n    return (nan & (best_nan == False)) | (numbers & (score.bitcast(fx.Float32) > best.bitcast(fx.Float32)))  # noqa: E712\n\n\n@functools.cache\ndef _build(ranks):\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def k_dflash_argmax_pick(gathered: fx.Pointer, out: fx.Pointer, rows: fx.Int32):\n        row = fx.Int32(fx.block_idx.x) * THREADS + fx.Int32(fx.thread_idx.x)\n        live = row < rows\n        at = live.select(row, rows - 1)  # a thread past the rows reads the last one and stores nothing\n        r_in = _rsrc(gathered, SPAN)\n        pairs = [\n            fx.Vector(fx.rocdl.raw_ptr_buffer_load(_vt(2), r_in, _i32((rows * q + at) * PAIR), _i32(0)))\n            for q in range(ranks)\n        ]\n        best, token = pairs[0][0], pairs[0][1]\n        for q in range_constexpr(1, ranks):\n            take = goes_first(pairs[q][0], best)\n            best, token = take.select(pairs[q][0], best), take.select(pairs[q][1], token)\n        value = token.bitcast(fx.Float32).to(fx.Int32)\n        if live:\n            words = [fx.as_ir_value(v) for v in (value, value >> 31)]\n            _rocdl.raw_ptr_buffer_store(_vector.from_elements(_vt(2), words), _rsrc(out, SPAN), _i32(row * 8), _i32(0))\n\n    @flyc.jit\n    def launch(gathered: fx.Pointer, out: fx.Pointer, rows: fx.Int32, grid: fx.Int32, stream: fx.Stream):\n        k_dflash_argmax_pick(gathered, out, rows).launch(grid=(grid, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return flyc.compile[{\"llvm_options\": {\"amdgpu-kernarg-preload-count\": 3}}](launch)\n\n\ndef run(*, gathered, token_ids):\n    \"\"\"token_ids[r] = int64(gathered[q, r, 1]) of the rank q whose gathered[q, r, 0] goes first, written in place.\"\"\"\n    ranks, rows, width = gathered.shape\n    assert gathered.dtype == torch.float32 and width * 4 == PAIR and gathered.is_contiguous()\n    assert token_ids.dtype == torch.int64 and token_ids.shape == (rows,) and token_ids.is_contiguous()\n    assert ranks * rows * PAIR <= SPAN\n    if rows == 0:\n        return\n    fn = _build(ranks)\n    ptrs = [flyc.from_c_void_p(fx.Int8, x.data_ptr()) for x in (gathered, token_ids)]\n    fn(*ptrs, rows, -(-rows // THREADS), fx.Stream(torch._C._cuda_getCurrentRawStream(gathered.device.index)))\n"
+      }
+    ]
+  }
+}

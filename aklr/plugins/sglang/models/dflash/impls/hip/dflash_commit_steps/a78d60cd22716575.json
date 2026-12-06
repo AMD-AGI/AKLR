@@ -1,0 +1,621 @@
+{
+  "schema_version": 5,
+  "name": "dflash_commit_steps",
+  "contract_id": "dflash_commit_steps@1.0",
+  "description": "The two step indices a DFLASH verify commits a recurrent target's states by after its accept, in one call where sglang 0.5.24's ROCm path makes a dozen (elementwise torch calls in DFlashWorkerV2._update_target_mamba_state_after_verify; its fused kernel runs on CUDA only): last_steps = commit_lens - 1, a request's last accepted step; track_steps the step whose state lands on the tracking grid, max(seq_lens_post // track_interval * track_interval - seq_lens_pre - 1, 0) where seq_lens_pre // track_interval != seq_lens_post // track_interval and that step is below commit_lens, else -1. Lengths and the interval are below 2^31 and not negative.",
+  "op_type": "dflash",
+  "axes": {
+    "n_requests": {
+      "type": "var",
+      "description": "Requests of the verify step."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "seq_lens_pre": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 255,
+        "distinct": false
+      },
+      "description": "Each request's length before the verify step."
+    },
+    "seq_lens_post": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 255,
+        "distinct": false
+      },
+      "description": "Each request's length after it (sglang's is seq_lens_pre + commit_lens)."
+    },
+    "commit_lens": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 8,
+        "distinct": false
+      },
+      "description": "Tokens each request commits of the step."
+    },
+    "track_interval": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The tracking grid's pitch in tokens."
+    }
+  },
+  "outputs": {
+    "last_steps": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "description": "Each request's last accepted step."
+    },
+    "track_steps": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int64",
+      "description": "Each request's step to track, -1 for none."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_requests": 1
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 2
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 3
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 4
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 5
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 6
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 7
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 8
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 9
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 10
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 11
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 12
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 13
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 14
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 15
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 16
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 17
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 18
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 19
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 20
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 21
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 22
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 23
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 24
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 25
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 26
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 27
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 28
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 29
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 30
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 31
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 32
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 33
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 34
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 35
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 36
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 37
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 38
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 39
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 40
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 41
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 42
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 43
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 44
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 45
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 46
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 47
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 48
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 49
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 50
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 51
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 52
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 53
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 54
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 55
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 56
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 57
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 58
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 59
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 60
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 61
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 62
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 63
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 64
+      },
+      "scalars": {
+        "track_interval": 16
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// dflash_commit_steps@1.0 on gfx950: the two step indices a DFLASH verify commits a recurrent target's states by, in\n// one launch where sglang 0.5.24's ROCm path takes a dozen (elementwise torch calls; its own fused kernel runs on\n// CUDA only):\n//   last_steps = commit_lens - 1\n//   track_steps = max(post / interval * interval - pre - 1, 0) where pre / interval != post / interval and that\n//   step is below commit_lens, else -1\n// A thread a request. The lengths and the interval are not negative and below 2^31: the divisions are unsigned\n// 32-bit.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\n__global__ __launch_bounds__(64) void commit_steps_kernel(const int64_t* __restrict__ pre,\n                                                          const int64_t* __restrict__ post,\n                                                          const void* __restrict__ commit, int commit_bytes,\n                                                          uint32_t interval, int64_t* __restrict__ last,\n                                                          int64_t* __restrict__ track, int n) {\n  const int i = blockIdx.x * 64 + threadIdx.x;\n  if (i >= n) return;\n  const int64_t c = commit_bytes == 8 ? static_cast<const int64_t*>(commit)[i]\n                                      : static_cast<int64_t>(static_cast<const int32_t*>(commit)[i]);\n  last[i] = c - 1;\n  const uint32_t p = static_cast<uint32_t>(pre[i]), q = static_cast<uint32_t>(post[i]);\n  const uint32_t grid = q / interval;\n  int64_t step = static_cast<int64_t>(grid) * interval - static_cast<int64_t>(p) - 1;\n  if (step < 0) step = 0;\n  track[i] = (p / interval != grid && step < c) ? step : -1;\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& seq_lens_pre, const at::Tensor& seq_lens_post, const at::Tensor& commit_lens,\n         int64_t track_interval, at::Tensor& last_steps, at::Tensor& track_steps) {\n  const int64_t n = commit_lens.numel();\n  const auto lens = [n](const at::Tensor& t) {\n    return t.dim() == 1 && t.numel() == n && t.is_contiguous() && t.scalar_type() == at::kLong;\n  };\n  TORCH_CHECK(lens(seq_lens_pre) && lens(seq_lens_post) && lens(last_steps) && lens(track_steps) &&\n                  commit_lens.dim() == 1 && commit_lens.is_contiguous() &&\n                  (commit_lens.scalar_type() == at::kLong || commit_lens.scalar_type() == at::kInt) &&\n                  track_interval >= 1 && track_interval < (int64_t{1} << 31),\n              \"dflash_commit_steps: operands\");\n  if (n == 0) return;\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(commit_lens.device());\n  hipLaunchKernelGGL(commit_steps_kernel, dim3(static_cast<uint32_t>((n + 63) / 64)), dim3(64), 0,\n                     at::hip::getCurrentHIPStreamMasqueradingAsCUDA(), seq_lens_pre.data_ptr<int64_t>(),\n                     seq_lens_post.data_ptr<int64_t>(), commit_lens.data_ptr(),\n                     static_cast<int>(commit_lens.element_size()), static_cast<uint32_t>(track_interval),\n                     last_steps.data_ptr<int64_t>(), track_steps.data_ptr<int64_t>(), static_cast<int>(n));\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor seq_lens_pre, Tensor seq_lens_post, Tensor commit_lens, int track_interval, \"\n        \"Tensor(a!) last_steps, Tensor(b!) track_steps) -> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}

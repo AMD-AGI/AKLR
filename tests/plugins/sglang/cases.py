@@ -1194,6 +1194,130 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # a DFLASH MLA draft's KV write shrunk: 5 tokens into 16 rows of one of 8 DCP ranks, then of a resolved pool
+    *(
+        PointSpec(
+            contract_id="mla_kv_store_fp8_cast@1.0",
+            axes={"n_tokens": 5, "n_slots": 16},
+            dtypes={
+                "k_nope": "bfloat16",
+                "k_rope": "bfloat16",
+                "loc": "int64",
+                "kv_buffer": "uint8",
+                "no_values": "float32",
+            },
+            attrs={"cp_world_size": world},
+            layout_variant_name="strided_rows",
+        )
+        for world in (8, 1)
+    ),
+    # a DFLASH MLA draft's block shrunk: three query heads a token (96 under DCP 8), the inputs column
+    # slices of sglang's projections
+    PointSpec(
+        contract_id="mla_qk_rope_cat@1.0",
+        axes={"n_tokens": 5, "n_heads": 3, "n_queries": 15, "n_positions": 64},
+        dtypes={
+            "q_nope": "bfloat16",
+            "q_rope": "bfloat16",
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "positions": "int64",
+            "cos_cache": "bfloat16",
+            "sin_cache": "bfloat16",
+            "q": "bfloat16",
+            "k": "bfloat16",
+            "k_nope_fp8": "float8_e4m3fn",
+            "k_rope_fp8": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # the same with the queries' absorption in the call: q_nope the first 128 columns of q_b's heads, more
+    # tokens than the kernel's step of 16
+    PointSpec(
+        contract_id="mla_qk_absorb_rope_cat@1.0",
+        axes={"n_tokens": 19, "n_heads": 3, "n_queries": 57, "n_positions": 64},
+        dtypes={
+            "q_nope": "bfloat16",
+            "w_kc": "bfloat16",
+            "q_rope": "bfloat16",
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "positions": "int64",
+            "cos_cache": "bfloat16",
+            "sin_cache": "bfloat16",
+            "q": "bfloat16",
+            "k": "bfloat16",
+            "k_nope_fp8": "float8_e4m3fn",
+            "k_rope_fp8": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # a DFLASH verify's commit steps: more requests than a wave, commit lengths as sglang's and as int64
+    *(
+        PointSpec(
+            contract_id="dflash_commit_steps@1.0",
+            axes={"n_requests": 70},
+            dtypes={
+                "seq_lens_pre": "int64",
+                "seq_lens_post": "int64",
+                "commit_lens": commit_lens,
+                "last_steps": "int64",
+                "track_steps": "int64",
+            },
+            attrs={},
+            layout_variant_name="row_major",
+        )
+        for commit_lens in ("int32", "int64")
+    ),
+    # a DFLASH draft conv's kernel projection, shrunk: a token count off the kernel's tile
+    PointSpec(
+        contract_id="dflash_conv_kernel_projection@1.0",
+        axes={"n_tokens": 7, "hidden_size": 128, "n_coefficients": 64},
+        dtypes={"hidden_states": "bfloat16", "weight": "bfloat16", "coefficients": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # a DFLASH verify's greedy pick on the vocabulary shards, shrunk: a shard a load past a thread's first pass
+    # (its last columns alone in theirs), then four ranks' rows
+    PointSpec(
+        contract_id="dflash_shard_argmax@1.0",
+        axes={"n_tokens": 5, "shard_width": 2056},
+        dtypes={"logits": "bfloat16", "score_table": "float32", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dflash_argmax_pick@1.0",
+        axes={"n_tokens": 5, "tp_size": 4},
+        dtypes={"gathered": "float32", "token_ids": "int64"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # a DFLASH2 draft's candidates on the vocabulary shards, shrunk: one pass of a shard, then four ranks' eight
+    PointSpec(
+        contract_id="dflash_shard_topk@1.0",
+        axes={"n_rows": 3, "shard_width": 2048, "top_k": 8},
+        dtypes={"logits": "bfloat16", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dflash_topk_pick@1.0",
+        axes={"n_rows": 3, "tp_size": 4, "top_k": 16},
+        dtypes={"gathered": "float32", "token_ids": "int64", "values": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # a DFLASH draft MLP's gate_up and SiLU x up, shrunk: a row count off a tile
+    PointSpec(
+        contract_id="dflash_mlp_gate_up_silu@1.0",
+        axes={"n_tokens": 5, "hidden_size": 128, "inter_size": 16},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(

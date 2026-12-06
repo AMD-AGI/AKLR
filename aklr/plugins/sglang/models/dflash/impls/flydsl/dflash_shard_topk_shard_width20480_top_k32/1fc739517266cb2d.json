@@ -1,0 +1,270 @@
+{
+  "schema_version": 5,
+  "name": "dflash_shard_topk_shard_width20480_top_k32",
+  "contract_id": "dflash_shard_topk@1.0",
+  "description": "A TP rank's part of a DFLASH2 draft's candidates (sglang 0.5.24 srt/models/dflash.py candidate_topk) on its own shard of the target's vocabulary: per row the top_k first of the shard's logits, in the order: a NaN before every number, a greater number before a smaller, two zeros of either sign equal, and among equals the lower token (here the lower column). out[r, i] = (the i-th one's logit as a float32, col_offset + its column as a float32). sglang takes torch.topk of the shard, which leaves the order of equal logits open, and gathers the values and the ids in two all-gathers; this one row of 2 x top_k float32 a row is what a rank sends in one. col_offset + shard_width is below 2^24.",
+  "op_type": "dflash",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the draft's candidate step: its requests' proposal slots."
+    },
+    "shard_width": {
+      "type": "const",
+      "value": 20480,
+      "description": "The shard's columns."
+    },
+    "top_k": {
+      "type": "const",
+      "value": 32,
+      "description": "Candidates a row."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_rows",
+        "shard_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's logits of each row, its vocabulary columns in order."
+    },
+    "col_offset": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The vocabulary index of the shard's first column."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "top_k",
+        2
+      ],
+      "dtype": "float32",
+      "description": "Each row's candidates in order, (logit, its vocabulary index) each."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 4
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 8
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 12
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 16
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 24
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 28
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 32
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 48
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 56
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 64
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 72
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 88
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 96
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 104
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 112
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 128
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 176
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 192
+      },
+      "scalars": {
+        "col_offset": 61440
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"dflash_shard_topk in FlyDSL for gfx950: per row of a vocabulary shard of bf16 logits, its top_k first logits and\ntheir columns, in the order: a greater logit before a smaller, two zeros equal, among equals the lower column. The\nlogits are finite (a NaN's place is not defined).\n\nOne workgroup of 256 threads a row; thread j holds the row's logits 8 at a time (16 B loads: vectors j, 256 + j, ..),\nas float32. Each wave takes the ceil(top_k / 4)-th greatest of its lanes' maxima, counted with multiplicity; the least\nof the four waves' is t0, and at least top_k logits are t0 or more. Those, typically a few more than top_k, go to LDS\n(a slot each from a workgroup counter) as a key, the logit's order bits above its column's complement (one integer\nwhose order is the row's order), and the logit's bits; each is ranked by counting the keys above it, and the top_k\nfirst are stored at their ranks. Where more than CAP logits are t0 or more (a row with many equal logits, as a padded\nrow of zeros is), t is the exact top_k-th greatest, found by halving the bf16 order (16 workgroup sums): the logits\nabove t are ranked as before, and the rest of the top_k are the logits equal to t in column order, a workgroup scan a\npass of 2048 columns.\n\nout[r, i] = (the i-th logit as a float32, col_offset + its column as a float32), 8 B each. The rows' pitch and the\noffset are launch arguments: one build a shard width and top_k serves every row count.\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir as _ir\nfrom flydsl._mlir.dialects import rocdl as _rocdl\nfrom flydsl._mlir.dialects import vector as _vector\nfrom flydsl.expr import range_constexpr\n\nTHREADS = 256  # a workgroup's, a row's\nWAVES = THREADS // 64\nVEC = 8  # logits a load\nTILE = THREADS * VEC  # a pass's columns\nCOL_BITS = 15  # a column below 2^15: the key's low bits\nCAP = 1024  # logits ranked by keys at most\nSCANS = 40  # LDS slots of the workgroup sums, 4 a use\n\n\ndef _i32(v):\n    return fx.as_ir_value(fx.Int32(v))\n\n\ndef _vt(n):\n    return _ir.VectorType.get([n], _ir.IntegerType.get_signless(32))\n\n\ndef _rsrc(ptr, nbytes):\n    return fx.rocdl.get_buffer_rsrc(fx.rocdl.make_buffer_ptr(ptr, nbytes))\n\n\ndef _one(take):\n    return take.select(fx.Int32(1), fx.Int32(0))\n\n\ndef _order_bits(bits):\n    \"\"\"The 16-bit order key of a bf16 pattern: greater for a greater logit, the two zeros one key.\"\"\"\n    b = (bits == 0x8000).select(fx.Int32(0), bits)\n    return ((b & 0x8000) != 0).select(b ^ 0xFFFF, b | 0x8000)\n\n\ndef _logit_of(key):\n    \"\"\"The bf16 logit (as a float32) whose order key is ``key``; +0 for the zeros' key.\"\"\"\n    bits = ((key & 0x8000) != 0).select(key & 0x7FFF, key ^ 0xFFFF)\n    return (bits << 16).bitcast(fx.Float32)\n\n\ndef _lane_scan(c, lane):\n    \"\"\"The wave's inclusive sum of c up to this lane.\"\"\"\n    for d in (1, 2, 4, 8, 16, 32):\n        got = fx.Int32(_rocdl.ds_bpermute(_ir.IntegerType.get_signless(32), _i32((lane - d) * 4), _i32(c)))\n        c = c + (lane >= d).select(got, fx.Int32(0))\n    return c\n\n\ndef _block_scan(c, lane, wave, sums, use):\n    \"\"\"(the workgroup's sum of c over the threads before this one, its sum over all): one barrier.\"\"\"\n    inclusive = _lane_scan(c, lane)\n    # lane 63 writes the wave's sum, the others the slot past every use's\n    fx.ptr_store(inclusive, sums + (lane == 63).select(use * WAVES + wave, fx.Int32(SCANS * WAVES)))\n    fx.gpu.barrier()\n    waves = [fx.ptr_load(sums + use * WAVES + w) for w in range(WAVES)]\n    before = fx.Int32(0)\n    for w in range_constexpr(WAVES - 1):\n        before = before + (wave > w).select(waves[w], fx.Int32(0))\n    total = waves[0]\n    for w in range_constexpr(1, WAVES):\n        total = total + waves[w]\n    return before + inclusive - c, total\n\n\n@functools.cache\ndef _build(width, k):\n    passes = width // TILE\n    per_wave = -(-k // WAVES)\n    out_bytes = k * 8\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def k_dflash_shard_topk(logits: fx.Pointer, out: fx.Pointer, pitch: fx.Int64, offset: fx.Int32):\n        tid, row = fx.Int32(fx.thread_idx.x), fx.Int32(fx.block_idx.x)\n        lane, wave = tid % 64, tid // 64\n        r_row = _rsrc(logits + fx.Int64(row) * pitch, width * 2)\n        r_out = _rsrc(out + fx.Int64(row) * out_bytes, out_bytes)\n        alloc = fx.SharedAllocator()\n        counter = alloc.allocate(fx.Array[fx.Int32, 4, 16]).peek().ptr\n        keys = alloc.allocate(fx.Array[fx.Int32, CAP + 4, 16]).peek().ptr\n        raws = alloc.allocate(fx.Array[fx.Int32, CAP, 16]).peek().ptr\n        sums = alloc.allocate(fx.Array[fx.Int32, SCANS * WAVES + 1, 16]).peek().ptr\n        tops = alloc.allocate(fx.Array[fx.Float32, WAVES, 16]).peek().ptr\n\n        loads = [\n            fx.Vector(\n                fx.rocdl.raw_ptr_buffer_load(_vt(4), r_row, _i32((p * THREADS + tid) * (VEC * 2)), _i32(0))\n            )\n            for p in range(passes)\n        ]\n        vals = []\n        for p in range_constexpr(passes):\n            for e in range_constexpr(VEC):\n                w = loads[p][e // 2]\n                vals.append((w << 16 if e % 2 == 0 else w & -0x10000).bitcast(fx.Float32))\n        pass_max = []\n        for p in range_constexpr(passes):\n            m = vals[p * VEC]\n            for e in range_constexpr(1, VEC):\n                m = fx.maxnumf(m, vals[p * VEC + e])\n            pass_max.append(m)\n        top = pass_max[0]\n        for p in range_constexpr(1, passes):\n            top = fx.maxnumf(top, pass_max[p])\n\n        # the wave's per_wave-th greatest of its lanes' maxima, with multiplicity: one lane out a round\n        left = top\n        for _ in range_constexpr(per_wave):\n            got = fx.coop.warp_reduce(left, fx.ReductionOp.MAX, width=64)\n            hit = fx.Int64(_rocdl.ballot(_ir.IntegerType.get_signless(64), fx.as_ir_value(left == got)))\n            lowest = hit & (fx.Int64(0) - hit)\n            left = (lowest == (fx.Int64(1) << fx.Int64(lane))).select(fx.Float32(-float(\"inf\")), left)\n        if lane == 0:\n            fx.ptr_store(got, tops + wave)\n        if tid == 0:\n            for j in range_constexpr(4):\n                fx.ptr_store(fx.Int32(0), counter + j)\n        fx.gpu.barrier()\n        t0 = fx.ptr_load(tops)\n        for w in range_constexpr(1, WAVES):\n            t0 = fx.minnumf(t0, fx.ptr_load(tops + w))\n\n        def bits_of(i):\n            return vals[i].bitcast(fx.Int32).shrui(fx.Int32(16))\n\n        def column_of(i):\n            return ((i // VEC) * THREADS + tid) * VEC + i % VEC\n\n        def compact(take, take_pass, slot):\n            \"\"\"The logits where take holds into LDS, each at the next slot of counter[slot] while below CAP;\n            take_pass(p): whether any of pass p's can (its maximum is taken).\"\"\"\n            for p in range_constexpr(passes):\n                if take_pass(p):\n                    for e in range_constexpr(VEC):\n                        if take(p * VEC + e):\n                            at = fx.atomic_add(counter + slot, fx.Int32(1), syncscope=\"workgroup\")\n                            if at < CAP:\n                                put(p * VEC + e, at)\n\n        def put(i, at):\n            \"\"\"Logit i of the thread into LDS slot at: its key and its bits.\"\"\"\n            fx.ptr_store((_order_bits(bits_of(i)) << COL_BITS) | (0x7FFF - column_of(i)), keys + at)\n            fx.ptr_store(bits_of(i), raws + at)\n\n        def rank_and_store(n, first_rank):\n            \"\"\"Rank the n keys in LDS among themselves and store those below k - first_rank at first_rank + rank.\"\"\"\n            if tid == 0:\n                for j in range_constexpr(4):\n                    fx.ptr_store(fx.Int32(-1), keys + n + j)\n            fx.gpu.barrier()\n            n4 = (n + 3) // 4 * 4\n            for s in range_constexpr(CAP // THREADS):\n                if s * THREADS < n:\n                    at = s * THREADS + tid\n                    mine = (at < n).select(fx.ptr_load(keys + fx.min(at, fx.Int32(CAP - 1))), fx.Int32(-1))\n                    rank = fx.Int32(0)\n                    for j in range(0, n4, 4):\n                        four = fx.Vector(fx.ptr_load(keys + j, _vt(4)))\n                        for e in range_constexpr(4):\n                            rank = rank + _one(four[e] > mine)\n                    rank = rank + first_rank\n                    if (at < n) & (rank < k):\n                        column = 0x7FFF - (mine & 0x7FFF)\n                        value = fx.ptr_load(raws + at) << 16\n                        pair = [\n                            fx.as_ir_value(v)\n                            for v in (value, (column + offset).to(fx.Float32).bitcast(fx.Int32))\n                        ]\n                        _rocdl.raw_ptr_buffer_store(\n                            _vector.from_elements(_vt(2), pair), r_out, _i32(rank * 8), _i32(0)\n                        )\n\n        # every logit t0 or more, while they fit\n        compact(lambda i: vals[i] >= t0, lambda p: pass_max[p] >= t0, 0)\n        fx.gpu.barrier()\n        many = fx.ptr_load(counter)\n        if many <= CAP:\n            rank_and_store(many, fx.Int32(0))\n        else:\n            # t: the exact k-th greatest, by halving the order keys: the greatest key with k logits at it or above\n            key = fx.Int32(0)\n            for b in range_constexpr(15, -1, -1):\n                trial = _logit_of(key | (1 << b))\n                n = fx.Int32(0)\n                for i in range_constexpr(passes * VEC):\n                    n = n + _one(vals[i] >= trial)\n                _, n = _block_scan(n, lane, wave, sums, 1 + (15 - b))\n                key = (n >= k).select(key | (1 << b), key)\n            t = _logit_of(key)\n            # the logits above t, fewer than k, ranked first\n            compact(lambda i: vals[i] > t, lambda p: pass_max[p] > t, 1)\n            fx.gpu.barrier()\n            n = fx.ptr_load(counter + 1)\n            rank_and_store(n, fx.Int32(0))\n            # then the logits equal to t, in column order: pass by pass, a thread's 8 in order\n            found = n\n            for p in range_constexpr(passes):\n                ties = fx.Int32(0)\n                for e in range_constexpr(VEC):\n                    ties = ties + _one(vals[p * VEC + e] == t)\n                before, total = _block_scan(ties, lane, wave, sums, 18 + p)\n                rank = found + before\n                for e in range_constexpr(VEC):\n                    i = p * VEC + e\n                    if (vals[i] == t) & (rank < k):\n                        pair = [\n                            fx.as_ir_value(v)\n                            for v in (\n                                vals[i].bitcast(fx.Int32),\n                                (column_of(i) + offset).to(fx.Float32).bitcast(fx.Int32),\n                            )\n                        ]\n                        _rocdl.raw_ptr_buffer_store(\n                            _vector.from_elements(_vt(2), pair), r_out, _i32(rank * 8), _i32(0)\n                        )\n                    rank = rank + _one(vals[i] == t)\n                found = found + total\n\n    @flyc.jit\n    def launch(\n        logits: fx.Pointer,\n        out: fx.Pointer,\n        pitch: fx.Int64,\n        offset: fx.Int32,\n        rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        k_dflash_shard_topk(logits, out, pitch, offset).launch(\n            grid=(rows, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return flyc.compile[{\"llvm_options\": {\"amdgpu-kernarg-preload-count\": 4}}](launch)\n\n\ndef run(*, logits, col_offset, out):\n    \"\"\"out[r] = logits[r]'s top_k first (logit, col_offset + column) pairs in order, written in place; logits' rows\n    any distance apart.\"\"\"\n    rows, width = logits.shape\n    k = out.shape[1]\n    assert (\n        logits.dtype == torch.bfloat16\n        and logits.stride(1) == 1\n        and width % TILE == 0\n        and width < 1 << COL_BITS\n    )\n    assert out.dtype == torch.float32 and out.shape == (rows, k, 2) and out.is_contiguous() and 0 < k <= 64\n    assert 0 <= col_offset and col_offset + width < 1 << 24, \"a column must be a float32's integer\"\n    if rows == 0:\n        return\n    fn = _build(width, k)\n    ptrs = [flyc.from_c_void_p(fx.Int8, x.data_ptr()) for x in (logits, out)]\n    fn(\n        *ptrs,\n        logits.stride(0) * 2,\n        int(col_offset),\n        rows,\n        fx.Stream(torch._C._cuda_getCurrentRawStream(out.device.index)),\n    )\n"
+      }
+    ]
+  }
+}
