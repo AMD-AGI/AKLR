@@ -120,6 +120,96 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # a boundary of Muse Spark's DSpark draft backbone shrunk: three rows of 32, after the attention (a post-norm
+    # without a weight) and after the feed-forward (its weight scales the branch)
+    PointSpec(
+        contract_id="muse_spark_draft_boundary@1.0",
+        axes={"n_rows": 3, "width": 32},
+        dtypes={
+            "branch": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "pre_weight": "bfloat16",
+            "post_weight": None,
+            "out": "bfloat16",
+        },
+        attrs={"has_post_weight": False},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="muse_spark_draft_boundary@1.0",
+        axes={"n_rows": 3, "width": 32},
+        dtypes={
+            "branch": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "pre_weight": "bfloat16",
+            "post_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"has_post_weight": True},
+        layout_variant_name="row_major",
+    ),
+    # the finish of the Markov rounds of Muse Spark's DSpark draft shrunk: three requests of three rounds on a
+    # vocabulary of 64, two ranks' bests
+    PointSpec(
+        contract_id="muse_spark_draft_markov_finish@1.0",
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "vocab": 64, "n_cand": 4},
+        dtypes={
+            "biased": "bfloat16",
+            "slots": "int64",
+            "candidates": "float32",
+            "cache": "bfloat16",
+            "picked": "int64",
+            "out": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # a round after the first on one rank's half of that vocabulary, then the first round
+    PointSpec(
+        contract_id="muse_spark_draft_markov_round@1.0",
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "n_cols": 32, "vocab": 64, "rank": 16, "n_cand": 4},
+        dtypes={
+            "logits": "bfloat16",
+            "embed_weight": "bfloat16",
+            "proj_weight": "bfloat16",
+            "prev": "int32",
+            "slots": "int64",
+            "positions": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "biased": "bfloat16",
+            "picked": "int64",
+            "candidates": "float32",
+            "best": "float32",
+        },
+        attrs={"has_candidates": True},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="muse_spark_draft_markov_round@1.0",
+        # no candidates: their axis at its least
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "n_cols": 32, "vocab": 64, "rank": 16, "n_cand": 2},
+        dtypes={
+            "logits": "bfloat16",
+            "embed_weight": "bfloat16",
+            "proj_weight": "bfloat16",
+            "prev": "int32",
+            "slots": "int64",
+            "positions": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "biased": "bfloat16",
+            "picked": "int64",
+            "candidates": None,
+            "best": "float32",
+        },
+        attrs={"has_candidates": False},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
     # them for aiter
     PointSpec(
@@ -312,6 +402,41 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"n_blocks": 2, "write_bank": True},
         layout_variant_name="strided_rows",
+    ),
+    # the same layer with vLLM's fp8_per_channel in-projection: its weight float8_e4m3fn with a scale a row, in
+    # shuffle_weight's 16 x 16 tiles
+    PointSpec(
+        contract_id="kimi_k3_kda_pre_fp8@1.0",
+        axes={
+            "n_seqs": 2,
+            "slot_rows": 542,
+            "n_tokens": 6,
+            "model_dim": 256,
+            "n_heads": 2,
+            "n_bank_rows": 3,
+            "n_slots": 9,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "delta": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "in_weight": "float8_e4m3fn",
+            "in_scale": "float32",
+            "fb_weight": "bfloat16",
+            "conv_weight": "float32",
+            "states": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "onorm_weight": "bfloat16",
+            "state_indices": "int32",
+            "num_accepted_tokens": "int32",
+            "core": "bfloat16",
+        },
+        attrs={"n_blocks": 2, "write_bank": True},
+        layout_variant_name="strided_rows_shuffled_16x16",
     ),
     # the MLA decode query's heads tiled: 12 heads of 32 bytes to 16
     PointSpec(

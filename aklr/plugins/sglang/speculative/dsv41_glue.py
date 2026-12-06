@@ -21,14 +21,12 @@ from __future__ import annotations
 import logging
 import os
 
+from aklr.core.platform import env
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.speculative import switched_on
 
 _LOGGER = logging.getLogger(__name__)
 
-ENV = "AKLR_SGLANG_DSV41_GLUE"
-# read at every call (``envs.X.get()``), first by the DSpark worker SGLang builds after the target model
-KNOBS_ENV = "AKLR_SGLANG_DSV41_DSPARK_FOLDS"
+# SGLang reads them at every call (``envs.X.get()``), first in the DSpark worker it builds after the target model
 SGLANG_KNOBS = (
     "SGLANG_OPT_DSV41_DSPARK_POST_FOLD",
     "SGLANG_OPT_DSV41_DSPARK_PREPARE_INPUTS_ONCE",
@@ -38,7 +36,6 @@ SGLANG_KNOBS = (
     "SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS",
 )
 # read when the dense layers' weights are processed after loading, so after the model is built
-PRESHUFFLE_ENV = "AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE"
 SGLANG_PRESHUFFLE_KNOB = "SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE"
 _VERSIONS = ("0.5.23",)
 _DONE: list = []
@@ -58,12 +55,12 @@ def _model_init(orig, self, config, quant_config=None, prefix=""):
     orig(self, config, quant_config=quant_config, prefix=prefix)
     if not is_dsv41_flash(config):
         return
-    if switched_on(KNOBS_ENV):
+    if env.AKLR_SGLANG_DSV41_DSPARK_FOLDS:
         for knob in SGLANG_KNOBS:
             os.environ.setdefault(knob, "1")
-    if switched_on(PRESHUFFLE_ENV):
+    if env.AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE:
         os.environ.setdefault(SGLANG_PRESHUFFLE_KNOB, "1")
-    if _DONE or not switched_on(ENV):
+    if _DONE or not env.AKLR_SGLANG_DSV41_GLUE:
         return
     _DONE.append(True)
     import torch

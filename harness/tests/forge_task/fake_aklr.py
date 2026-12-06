@@ -156,9 +156,7 @@ def install_aklr(
     )
     for module in ("registry", "op", "locate"):
         (contract / f"{module}.py").write_text(FAKE_CONTRACT, encoding="utf-8")
-    (platform / "env.py").write_text(
-        f"class RuntimeEnv:\n    min_speedup = {min_speedup!r}\n", encoding="utf-8"
-    )
+    (platform / "env.py").write_text(f"AKLR_MIN_SPEEDUP = {min_speedup!r}\n", encoding="utf-8")
     (platform / "toolchain.py").write_text(
         f"def toolchain_version(name):\n    return {FAKE_TOOLCHAINS!r}.get(name)\n", encoding="utf-8"
     )
