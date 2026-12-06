@@ -255,6 +255,7 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `aiter` | Optional: `image` (default) serves on the image's AITER; `stack` installs `stack.json`'s AITER over it |
 | `launch.command` | Server argv; `${E2E_MODEL_PATH}` and `${E2E_PORT}` are replaced with the snapshot path and a free port |
 | `launch.env` | Server environment. The sweep sets `AKLR_DISABLE`, `AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` and `AKLR_AITER_PLUGIN` per mode |
+| `launch.modes` | Optional: `disabled` / `enabled`, each with `args` appended to the command and `env` over `launch.env` in that mode only, for a flag one mode's server refuses (SGLang's `--enable-amd-monokernel` with no plugin registering a monokernel) |
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |
 | `notes` | Where the command comes from and what was changed |
 

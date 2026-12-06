@@ -21,6 +21,7 @@ from perf_utils.server import (
     CleanupError,
     available_port,
     execution_env,
+    mode_launch,
     port_free,
     run_client,
     stop,
@@ -186,7 +187,7 @@ def prepare_traces(host: dict, points: list[dict], log_path: Path) -> None:
             raise RuntimeError(f"preparing the AgentX traces failed; see {log_path}")
 
 
-def run_live(point: dict, out: Path, host: dict) -> dict:
+def run_live(point: dict, out: Path, host: dict, mode: str) -> dict:
     runtime = point["runtime"]
     waited = wait_gpus_idle()
     if waited >= 1:
@@ -201,11 +202,12 @@ def run_live(point: dict, out: Path, host: dict) -> dict:
         "${AGENTX_MODEL_PATH}": host["model_path"],
         "${AGENTX_PORT}": str(port),
     }
-    command = [placeholders.get(arg, arg) for arg in point["launch"]["command"]]
+    command, launch_env = mode_launch(point["launch"], mode)
+    command = [placeholders.get(arg, arg) for arg in command]
     with (out / "server.log").open("w") as log:
         server = subprocess.Popen(
             command,
-            env={**execution_env(host["server_image_env"]), **point["launch"]["env"]},
+            env={**execution_env(host["server_image_env"]), **launch_env},
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -249,7 +251,7 @@ def run_live(point: dict, out: Path, host: dict) -> dict:
         stop(server)
 
 
-def run_point(point: dict, out: Path, host: dict) -> dict:
+def run_point(point: dict, out: Path, host: dict, mode: str) -> dict:
     record = {
         "arm": point["arm"],
         "conc": point["conc"],
@@ -262,7 +264,7 @@ def run_point(point: dict, out: Path, host: dict) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     began = time.monotonic()
     try:
-        aggregate = run_live(point, out, host)
+        aggregate = run_live(point, out, host, mode)
         record.update(metrics_of(aggregate, point["gpus"]))
         record["raw_data"] = aggregate
     except (RuntimeError, OSError, KeyError, ValueError, TypeError, subprocess.TimeoutExpired) as error:
@@ -470,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
             measurements[point["exp_name"]] = measurement
             print(f"[{utc_now()}] AKLR {mode} · {point['arm']} c{point['conc']}", flush=True)
             record = run_point(
-                point, args.out / "attempts" / attempt_id / mode / "points" / point["exp_name"], host
+                point, args.out / "attempts" / attempt_id / mode / "points" / point["exp_name"], host, mode
             )
             record.update(measurement=measurement, measurement_sha256=sha256_json(measurement))
             print(f"  -> {record['status']} {record.get('error') or ''}", flush=True)

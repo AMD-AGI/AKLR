@@ -252,6 +252,7 @@ models:
 | `gpus` | 服务使用的 GPU 数；须等于命令中唯一的张量并行大小（`--tp`、`--tp-size`、`--tensor-parallel-size` 或 `-tp`），且不超过 `gpu_count` |
 | `served_model_name` | 客户端请求的模型名 |端口 |
 | `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` 和 `AKLR_
+| `launch.modes` | 可选：`disabled` / `enabled`，各含 `args`（追加到启动参数）和 `env`（覆盖 `launch.env`），只在该模式生效；用于只有一个模式的服务能接受的参数（如没有插件注册 monokernel 时 SGLang 拒绝的 `--enable-amd-monokernel`） |
 | `aiter` | 可选：`image`（默认）使用镜像自带的 AITER；`stack` 在其上安装 `stack.json` 中的 AITER |
 | `launch.command` | 服务启动参数；`${E2E_MODEL_PATH}`、`${E2E_PORT}` 会被替换为 snapshot 路径和空闲AITER_PLUGIN` 由 sweep 按模式设置 |
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |

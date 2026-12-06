@@ -55,6 +55,14 @@ INFRA_ENV = (
 )
 
 
+def mode_launch(launch: dict, mode: str) -> tuple[list[str], dict[str, str]]:
+    """A recipe launch's command and environment in one AKLR mode: launch.modes.<mode>'s args appended to the
+    command and its env over launch.env, for a flag one mode's server refuses (SGLang's --enable-amd-monokernel
+    when no plugin registers a monokernel)."""
+    own = launch.get("modes", {}).get(mode, {})
+    return launch["command"] + own.get("args", []), {**launch["env"], **own.get("env", {})}
+
+
 def execution_env(image_defaults: dict[str, str] | None = None) -> dict[str, str]:
     """Use verified image defaults only when explicitly requested by the server."""
     return {

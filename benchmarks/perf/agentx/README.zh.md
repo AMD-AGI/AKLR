@@ -298,7 +298,7 @@ recipe 需要手动填写的字段如下：
 | 字段 | 填写说明 |
 | --- | --- |
 | `source` | 填写 `kind`（`inferencex` 或 `cookbook`），优先复用 InferenceX 已有配置；若 InferenceX 无对应配置，再参考 cookbook 添加测点。除 `kind` 外，仅填写一个与 `agentx.yaml` 中 `recipe_source` 一致的定位键：`inferencex` 填 `config_key`，`cookbook` 填 `url`，不得包含其他键 |
-| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致；vLLM `--speculative-config` 中单独的草稿模型必须写固定的 40 位 `revision`，服务离线运行，执行器启动前会检查 hub 中有该 snapshot）、`client_env`（必须包含与 `conc` 一致的 `CONC`）、`runtime`（参考其他 recipe 文件填写） |
+| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致；可选的 `launch.modes.<disabled|enabled>` 的 `args` / `env` 只在该模式追加，用于只有一个模式的服务能接受的参数；vLLM `--speculative-config` 中单独的草稿模型必须写固定的 40 位 `revision`，服务离线运行，执行器启动前会检查 hub 中有该 snapshot）、`client_env`（必须包含与 `conc` 一致的 `CONC`）、`runtime`（参考其他 recipe 文件填写） |
 
 
 ## 4. 注册 runner

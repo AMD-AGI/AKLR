@@ -1,0 +1,78 @@
+{
+ "schema": 1,
+ "gpus": 8,
+ "served_model_name": "deepseek-ai/DeepSeek-V4-Pro-0813",
+ "aiter": "stack",
+ "launch": {
+  "command": [
+   "python3",
+   "-m",
+   "sglang.launch_server",
+   "--model-path",
+   "${E2E_MODEL_PATH}",
+   "--served-model-name",
+   "deepseek-ai/DeepSeek-V4-Pro-0813",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "${E2E_PORT}",
+   "--attention-backend",
+   "dsv4",
+   "--chunked-prefill-size",
+   "16384",
+   "--disable-radix-cache",
+   "--cuda-graph-max-bs-decode",
+   "32",
+   "--enable-deepseek-v4-fp4-indexer",
+   "--enforce-shared-experts-fusion",
+   "--kv-cache-dtype",
+   "fp8_e4m3",
+   "--max-running-requests",
+   "32",
+   "--mem-fraction-static",
+   "0.90",
+   "--page-size",
+   "256",
+   "--prefill-decode-interval",
+   "20",
+   "--speculative-algorithm",
+   "DSPARK",
+   "--speculative-dspark-block-size",
+   "6",
+   "--swa-full-tokens-ratio",
+   "0.15",
+   "--tp-size",
+   "8",
+   "--trust-remote-code",
+   "--watchdog-timeout",
+   "3600"
+  ],
+  "env": {
+   "AITER_BF16_FP8_MOE_BOUND": "0",
+   "HF_HUB_OFFLINE": "1",
+   "SGLANG_DSV4_UNIFIED_KV_FP8": "1",
+   "SGLANG_HACK_FLASHMLA_BACKEND": "unified_kv_triton",
+   "SGLANG_SIMULATE_ACC_LEN": "3.77",
+   "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
+   "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token",
+   "SGLANG_USE_ROCM700A": "0",
+   "TORCH_BLAS_PREFER_HIPBLASLT": "1"
+  },
+  "modes": {
+   "enabled": {
+    "args": [
+     "--enable-amd-monokernel"
+    ],
+    "env": {
+     "SGLANG_PLUGINS": "aklr"
+    }
+   }
+  }
+ },
+ "runtime": {
+  "ready_timeout_s": 7200,
+  "poll_s": 10,
+  "point_timeout_s": 3600
+ },
+ "notes": "SGLang cookbook's MI355X Pro Official low-latency command (TP8, DSpark) with the radix cache off for random input, admitting 32 as InferenceX's last DeepSeek-V4-Pro MI355X lane at c16, with its DSpark block size 6 at its golden AL 3.77."
+}
