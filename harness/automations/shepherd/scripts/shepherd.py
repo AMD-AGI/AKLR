@@ -39,6 +39,8 @@ A playbook's run ends with it too, without `--node`: it starts the node's job wh
 `shepherd.py verdict --issue <n> --verdict retry|needs-owner|default [--message <text>]` is the doctor's word
 on a request at `needs-doctor`: `retry` lets it go on, `needs-owner` hands it to its owner, and `default`
 (the doctor's run ended) hands over one the doctor left as it was.
+`shepherd.py logs [--issue <n>] [--run <id>] --to <folder>` writes the end of each failed job's log, of that run
+and of the run the request's stop names, for the doctor: its own GitHub tools are not given a job's log.
 `shepherd.py progress` rewrites each request's one comment and sets its `shepherd:<status>` label, and ends
 this run's passes.
 
@@ -112,6 +114,8 @@ EXPECTED = ("TIMEOUT", "COMPLETED", "no node")
 UNWATCHED = timedelta(minutes=90)
 # How long the node's job goes on looking while ssh does not reach the login node, before it fails.
 UNREACHED = timedelta(minutes=15)
+# How much of a failed job's log the doctor is handed: its end, where the first error of the failed step is.
+LOG_LINES = 400
 # A job of the node's that looked this short a while ago is taken to still look.
 LOOKING = timedelta(minutes=5)
 # What the container runs: the batch's worker from this repository at the workflow's commit.
@@ -759,6 +763,26 @@ class Shepherd:
                 nodes.append(record["issue"])
         return {"nodes": nodes}
 
+    def logs(self, issue, run, to):
+        """The end of the log of each job that failed, for the doctor: of the run it is started for, and of the
+        run its request's stop names. gh-aw withholds a job's log from an agent whose GitHub tools read approved
+        content only, so a step of the doctor's job writes them where the agent reads."""
+        record = self.load(issue) if issue else None
+        runs = {run} if run else set()
+        runs.update(re.findall(r"workflow run ([0-9]+)", (record or {}).get("alert") or ""))
+        folder, written = Path(to), []
+        folder.mkdir(parents=True, exist_ok=True)
+        for failed in sorted(runs):
+            jobs = json.loads(gh("api", f"repos/{self.repository}/actions/runs/{failed}/jobs?per_page=100"))
+            for job in jobs["jobs"]:
+                if job.get("conclusion") != "failure":
+                    continue
+                log = gh("api", f"repos/{self.repository}/actions/jobs/{job['id']}/logs")
+                name = f"{failed}-{re.sub(r'[^A-Za-z0-9]+', '-', job['name']).strip('-')}.log"
+                (folder / name).write_text("\n".join(log.splitlines()[-LOG_LINES:]), encoding="utf-8")
+                written.append(name)
+        return {"logs": written}
+
     def verdict(self, issue, verdict, message):
         """The doctor's word on a request stopped for it: `retry` lets it go on, `needs-owner` hands it to its
         owner. `default`: the doctor's run ended; a request it left at needs-doctor is its owner's."""
@@ -1131,9 +1155,11 @@ class Shepherd:
         if (
             isinstance(hours, bool)
             or not isinstance(hours, int | float)
-            or not 0 < hours <= self.ranges["loop_hours"]["max"]
+            or not self.ranges["loop_hours"]["min"] <= hours <= self.ranges["loop_hours"]["max"]
         ):
-            raise ValueError(f"loop_hours is above 0 and at most {self.ranges['loop_hours']['max']}")
+            raise ValueError(
+                f"loop_hours is at least {self.ranges['loop_hours']['min']} and at most {self.ranges['loop_hours']['max']}"
+            )
         # The loop is over after this many rounds though it has hours left: only a request that says so has one.
         rounds = given.get("max_rounds")
         if rounds is not None and (isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1):
@@ -1235,7 +1261,8 @@ class Shepherd:
         for name in ("max_batches", "loop_hours"):
             value = limits.get(name)
             if isinstance(value, int | float) and not isinstance(value, bool) and value > 0:
-                record["limits"][name] = min(value, self.ranges[name]["max"])
+                value = min(value, self.ranges[name]["max"])
+                record["limits"][name] = max(value, self.ranges[name].get("min", value))
         campaigns = {c["id"]: c for batch in record["batches"] for c in batch["campaigns"]}
         for outcome in given.get("outcomes") or []:
             campaign = campaigns.get(outcome.get("campaign"))
@@ -1556,6 +1583,7 @@ def main(argv=None):
         "after",
         "verdict",
         "leftovers",
+        "logs",
         "progress",
     ):
         command = sub.add_parser(name)
@@ -1578,6 +1606,12 @@ def main(argv=None):
         if name == "verdict":
             command.add_argument("--verdict", required=True, choices=["retry", "needs-owner", "default"])
             command.add_argument("--message", default="", help="the doctor's words for the owner")
+        if name == "logs":
+            command.add_argument("--issue", default="", help="the request the doctor is started for, if any")
+            command.add_argument(
+                "--run", default="", help="the run that failed, if the doctor is started for one"
+            )
+            command.add_argument("--to", required=True, help="the folder the doctor reads the logs from")
         if name == "handover":
             command.add_argument("--to", required=True, help="the folder the agent reads its inbox from")
             command.add_argument("--playbook", help="the workflow whose agent takes the request")
@@ -1598,6 +1632,8 @@ def main(argv=None):
             raise ValueError("the base branch's commit is not a SHA")
         if getattr(args, "issue", None) and not re.fullmatch(r"[0-9]+", args.issue):
             raise ValueError("--issue is an issue's number")
+        if getattr(args, "run", None) and not re.fullmatch(r"[0-9]+", args.run):
+            raise ValueError("--run is a run's number")
         if args.command == "enter":
             try:
                 members = json.loads(args.members)
@@ -1630,6 +1666,8 @@ def main(argv=None):
                     result = shepherd.after(args.issue, args.failed, args.node)
                 elif args.command == "verdict":
                     result = shepherd.verdict(args.issue, args.verdict, args.message)
+                elif args.command == "logs":
+                    result = shepherd.logs(args.issue, args.run, args.to)
                 elif args.command == "leftovers":
                     result = shepherd.leftovers()
                 else:

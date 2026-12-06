@@ -104,7 +104,7 @@ checks, or not at all when it is done.
   "mode": "run",
   "requests_with_a_node": 1,
   "limits": {"campaigns_per_batch": 8, "attempts_per_target": 2, "...": "RESOURCES.md's limits",
-             "request": {"loop_hours": {"default": 2, "max": 6}, "max_batches": {"default": 1, "keep_going": 3, "max": 20},
+             "request": {"loop_hours": {"default": 2, "min": 1.5, "max": 6}, "max_batches": {"default": 1, "keep_going": 3, "max": 20},
                          "models": ["..."], "backends": ["..."]}},
   "attempts": [{"issue": 438, "schema": "<path>", "points": null, "outcome": "no-gain", "worker": "<sha256>", "pr_state": null}],
   "requests": [{

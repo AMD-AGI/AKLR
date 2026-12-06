@@ -36,7 +36,7 @@ limits:  # Physical guards, checked when a batch is recorded. There is no money 
   max_open_prs: 32  # Open shepherd pull requests over all requests.
   attempts_per_target: 2  # Per request: campaigns on one target that ran their loop.
 request:  # What a request may choose, and what it gets when it does not say.
-  loop_hours: {default: 2, max: 6}
+  loop_hours: {default: 2, min: 1.5, max: 6}  # min: a loop surveys for some 45 minutes before its first round of some 20; a shorter one runs none.
   max_batches: {default: 1, keep_going: 3, max: 20}  # keep_going: for "keep optimizing" with no count; then the owner is asked.
   models: [claude-opus-5-5]  # The first is the default.
   backends: [flydsl, triton]  # Schema languages forge_task can drive.

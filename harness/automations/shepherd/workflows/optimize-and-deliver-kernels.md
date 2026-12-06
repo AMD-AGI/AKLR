@@ -475,7 +475,7 @@ Skip when `batches_left` is 0, `mode` is not `run`, the request is stopped, or t
    ```
 
    `backend` is the schema's language unless the text says otherwise, `loop_hours` the request's or the
-   default; `max_rounds` ends a loop after that many rounds though it has hours left. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
+   default, never under the inbox's `loop_hours.min` (a shorter loop runs no round); `max_rounds` ends a loop after that many rounds though it has hours left. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
    script refuses runs nothing, and stops the request for its owner.
 5. Answer `batch`: `{"campaigns": <the specs>}`, and nothing else in it. The script names the batch
    (the request's `next_batch`), sets its time limit from the longest `loop_hours`, and the request's node

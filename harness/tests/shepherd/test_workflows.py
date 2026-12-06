@@ -377,6 +377,15 @@ def test_the_doctors_verdict_is_recorded_by_a_script_and_a_doctor_that_says_noth
         in settle["steps"][-1]["run"]
     )
     assert not re.search(r"SPUR|LLM_API_KEY", json.dumps([record, settle]))
+    # The doctor's GitHub tools return no job's log (gh-aw's integrity filter): a step before the agent hands
+    # it the failed jobs' logs, read with the job's own token, and the doctor runs whether or not it could.
+    (logs,) = [step for step in jobs["agent"]["steps"] if "shepherd.py logs" in step.get("run", "")]
+    assert (
+        logs["env"]["GH_TOKEN"] == "${{ github.token }}"
+        and "--to /tmp/gh-aw/agent/failed-logs || true" in logs["run"]
+    )
+    assert jobs["agent"]["permissions"]["actions"] == "read"
+    assert "/tmp/gh-aw/agent/failed-logs/<run>-<job>.log" in prompt
 
 
 @pytest.mark.skipif(
