@@ -6,6 +6,7 @@ from __future__ import annotations
 import functools
 import logging
 import weakref
+from typing import NamedTuple
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
@@ -30,6 +31,13 @@ def _once(reason: str) -> None:
     if reason not in _SEEN:
         _SEEN.add(reason)
         _LOGGER.warning("aklr kimi_k3 route falls back: %s", reason)
+
+
+def _serves(what: str) -> None:
+    """Log each distinct call a route serves, once per process."""
+    if what not in _SEEN:
+        _SEEN.add(what)
+        _LOGGER.warning("aklr kimi_k3 route serves: %s", what)
 
 
 __all__ = [
@@ -381,20 +389,44 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch, q_pack
 
 
 def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
-    """The DCP target verify from its packed query on, sglang's steps: the KV write, the kernel, the heads'
-    exchange and merge, the value absorption, o_proj."""
+    """The DCP target verify from its packed query on: the KV write and the kernel, sglang's; then the heads'
+    exchange and merge, the value absorption with the output gate, and o_proj. The exchange is
+    kimi_k3_dcp_verify_exchange where AKLR serves it (``_exchange_plan``), the empty-shard masking in it: below the
+    rows its projected-first schema serves, on the merged latent, then kimi_k3_mla_vc_output_gate where AKLR serves
+    it; from them on, every head's partial projected by its W_UV first (one bmm over the group's heads: the merge is
+    linear) and the values exchanged with the gate, a quarter of the bytes and no absorption after it. Where AKLR
+    serves neither, sglang's steps as it runs them, the partials going to the all-to-all's pack as the backend
+    returns them (it takes any strides)."""
     from sglang.srt.layers.dcp import cp_lse_ag_out_rs_mla, dcp_a2a_lse_reduce
     from sglang.srt.mem_cache.memory_pool import KVWriteLoc
     from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
     from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla, forward_mla_rocm
+    from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha import (
+        resolve_attn_backend,
+    )
     from sglang.srt.runtime_context import get_parallel
 
     get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe)
-    attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
-    attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
     parallel = get_parallel()
     base_e = forward_mla.is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
-    if parallel.dcp_comm_backend in ("a2a", "fi_a2a"):
+    backend = resolve_attn_backend(forward_batch)
+    plan = _exchange_plan(attn, q.shape[0], base_e, parallel, backend.forward_metadata)
+    if plan is not None:
+        # the exchange masks the empty shards' rows as it pushes them: the backend's verify leaves them
+        _UNMASKED[backend] = True
+    try:
+        attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
+    finally:
+        _UNMASKED.pop(backend, None)
+    attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
+    if plan is not None and plan.weights is not None:
+        output, _ = attn.o_proj(_project_first(attn, attn_output, lse, plan))
+        return output
+    if plan is not None:
+        plan.call["part"].copy_(attn_output)
+        plan.call["lse"].copy_(lse)
+        attn_output = _exchanged(plan)
+    elif parallel.dcp_comm_backend in ("a2a", "fi_a2a"):
         attn_output = dcp_a2a_lse_reduce(
             attn_output,
             lse,
@@ -406,8 +438,172 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
         attn_output = cp_lse_ag_out_rs_mla(attn_output, lse, parallel.dcp_group, is_lse_base_on_e=base_e)
         attn_output = attn_output.transpose(0, 1)
     attn_output = attn_output.view(-1, attn.num_local_heads, attn.kv_lora_rank)
+    gated = _vc_output_gate(attn, attn_output)
+    if gated is not None:
+        output, _ = attn.o_proj(gated)
+        return output
     output, _ = attn.o_proj(forward_mla_rocm.rocm_absorb_v_bmm(attn, attn_output))
     return output
+
+
+# every rank's W_UV of an MLA attention, [the group's heads, kv_lora_rank, v_head_dim] in rank order, by the
+# attention: gathered at the first eager step whose exchange projects first
+_GROUP_W_UV: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+# the backends whose next DCP target verify leaves its empty-shard masking to kimi_k3_dcp_verify_exchange
+_UNMASKED: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+# the exchange's calls served outside a graph capture, (device, rows, kind, base_e): each once, on every rank alike,
+# which warms it for the captures; an eager call after that is sglang's
+_EXCHANGE_WARMED: set = set()
+
+
+class _Plan(NamedTuple):
+    """kimi_k3_dcp_verify_exchange's call for a DCP target verify, its buffers allocated (the partials and LSEs
+    filled once the verify returns them, the gate once it is computed), and the group's W_UV where it projects
+    first."""
+
+    call: dict
+    weights: object
+
+
+def _exchange_plan(attn, rows, base_e, parallel, metadata) -> _Plan | None:
+    """kimi_k3_dcp_verify_exchange's call for this DCP target verify, or None where sglang's exchange runs: another
+    comm backend, no empty-shard rows from the asm cp round-robin verify, a DCP group that is not the default
+    group's ranks in order (the launch's peer memory is the default group's), or a call AKLR does not serve; and an
+    eager call of rows and kind served eagerly once already. Projected first (the values with the gate) where a gate
+    is pending and AKLR serves it, else on the latent. Every rank decides alike: by the step's rows, the call's
+    shapes, the group, whether a graph is being captured and the dispatcher's verdict (every rank loads the same
+    schemas and warms the same calls)."""
+    import torch
+    import torch.distributed as dist
+
+    group = parallel.dcp_group
+    empty = getattr(metadata, "cprr_empty_rows", None)
+    if parallel.dcp_comm_backend != "a2a":
+        _once(f"DCP verify exchange left to sglang: the {parallel.dcp_comm_backend} comm backend")
+        return None
+    if empty is None or empty.shape[0] < rows:
+        _once("DCP verify exchange left to sglang: no empty-shard rows of the asm cp round-robin verify")
+        return None
+    if not dist.is_initialized() or list(group.ranks) != list(range(dist.get_world_size())):
+        _once("DCP verify exchange left to sglang: a DCP group other than the default group's ranks")
+        return None
+    capturing = torch.cuda.is_current_stream_capturing()
+    local, width, v_dim = attn.num_local_heads, attn.kv_lora_rank, attn.w_vc.shape[-1]
+    heads, device = local * group.world_size, attn.w_vc.device
+
+    def call(dim, gated):
+        def empty_of(*shape, dtype=torch.bfloat16):
+            return torch.empty(shape, dtype=dtype, device=device)
+
+        return {
+            "part": empty_of(rows, heads, dim),
+            "lse": empty_of(rows, heads, dtype=torch.float32),
+            "empty": empty[:rows],
+            **({"gate": empty_of(rows, local, dim)} if gated else {}),
+            "tp_size": group.world_size,
+            "base_e": base_e,
+            "out": empty_of(rows, local, dim),
+        }
+
+    gated = attn._gate_hidden_states is not None and _bf16_value_path(attn)
+    kinds = (("projected first", call(v_dim, True)),) if gated else ()
+    for kind, exchange in (*kinds, ("latent", call(width, False))):
+        reason = kimi_k3_dcp_verify_exchange.fallback_reason(**exchange)
+        if reason is not None:
+            _once(f"kimi_k3_dcp_verify_exchange ({kind}) at {rows} rows: {reason.value}")
+            continue
+        weights = None
+        if "gate" in exchange:
+            weights = _GROUP_W_UV.get(attn)
+            if weights is None and not capturing:
+                weights = _gather_w_uv(attn, group, heads)
+            if weights is None:
+                _once(f"kimi_k3_dcp_verify_exchange ({kind}): the group's W_UV is not as the bmm takes it")
+                continue
+        key = (device, rows, kind, base_e)
+        if not capturing:
+            if key in _EXCHANGE_WARMED:
+                return None  # served eagerly once already: an eager call is sglang's
+            _EXCHANGE_WARMED.add(key)
+        _serves(f"kimi_k3_dcp_verify_exchange ({kind}) at {rows} rows{'' if capturing else ', eagerly once'}")
+        return _Plan(exchange, weights)
+    return None
+
+
+def _bf16_value_path(attn) -> bool:
+    """Whether rocm_absorb_v_bmm takes ``attn``'s value absorption on its bf16 W_UV as it is (no scale) and hands an
+    unquantized o_proj its bf16 output, as the ops in its place compute it."""
+    import torch
+
+    return (
+        attn.w_vc.dtype == torch.bfloat16
+        and isinstance(attn.w_scale, (int, float))
+        and attn.w_scale == 1.0
+        and attn.o_proj.weight.dtype == torch.bfloat16
+    )
+
+
+def _gather_w_uv(attn, group, heads):
+    """Every rank's W_UV of ``attn`` in rank order, [heads, kv_lora_rank, v_head_dim] bf16, gathered over the DCP
+    group (collective: every rank's exchange plan asks at the same eager step); None where this rank's is not
+    [heads / ranks, kv_lora_rank, v_head_dim], as the bmm takes it."""
+    mine = attn.w_vc.contiguous()
+    if tuple(mine.shape) != (heads // group.world_size, attn.kv_lora_rank, attn.w_vc.shape[-1]):
+        return None
+    weights = mine.new_empty((heads, *mine.shape[1:]))
+    group.all_gather_into_tensor(weights, mine)
+    _GROUP_W_UV[attn] = weights
+    return weights
+
+
+def _exchanged(plan: _Plan):
+    """The exchange's out on a call every rank decided to serve: this rank declining it now would leave the others
+    waiting in the launch, so it raises instead."""
+    out = kimi_k3_dcp_verify_exchange(**plan.call)
+    if isinstance(out, FallbackReason):
+        raise RuntimeError(
+            f"kimi_k3_dcp_verify_exchange declined ({out.value}) a DCP verify every rank decided to serve: the "
+            "other ranks wait in the launch"
+        )
+    return out
+
+
+def _project_first(attn, attn_output, lse, plan: _Plan):
+    """o_proj's input: every head's partial times its W_UV (one bmm over the group's heads), then the values
+    exchanged and merged with the output gate in one launch."""
+    import torch
+
+    call = plan.call
+    torch.bmm(attn_output.transpose(0, 1), plan.weights, out=call["part"].transpose(0, 1))
+    call["lse"].copy_(lse)
+    # the o_proj wrapper gates only while _gate_hidden_states is set: the exchange takes the gate
+    gate = attn._compute_output_gate(attn._gate_hidden_states)
+    attn._gate_hidden_states = None
+    call["gate"] = gate.contiguous().view(call["out"].shape)
+    return _exchanged(plan).flatten(1)
+
+
+def _vc_output_gate(attn, latent):
+    """o_proj's input from the merged latent [rows, heads, kv_lora_rank] by kimi_k3_mla_vc_output_gate (the value
+    absorption and the o_proj wrapper's gate in one op), as the plain backend's branch takes them; None where a gate
+    is not pending or AKLR does not serve the call, for rocm_absorb_v_bmm and the wrapper's gate."""
+    if attn._gate_hidden_states is None or not _bf16_value_path(attn):
+        return None
+    vc_weight = attn.w_vc.transpose(1, 2)
+    stand_in = latent.new_empty((latent.shape[0], attn.num_local_heads * vc_weight.shape[1]))
+    reason = kimi_k3_mla_vc_output_gate.fallback_reason(latent=latent, vc_weight=vc_weight, gate=stand_in)
+    if reason is not None:
+        _once(
+            f"kimi_k3_mla_vc_output_gate in the DCP target verify at {latent.shape[0]} rows: {reason.value}"
+        )
+        return None
+    gate = attn._compute_output_gate(attn._gate_hidden_states)
+    attn._gate_hidden_states = None
+    gated = kimi_k3_mla_vc_output_gate(latent=latent, vc_weight=vc_weight, gate=gate)
+    if isinstance(gated, FallbackReason):
+        raise RuntimeError(f"kimi_k3_mla_vc_output_gate declined after the gate: {gated}")
+    _serves(f"kimi_k3_mla_vc_output_gate in the DCP target verify at {latent.shape[0]} rows")
+    return gated
 
 
 def _head_rows(t):
@@ -492,6 +688,19 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     if kernel_heads != heads:
         out, lse = out[:, :heads, :], lse[:, :heads]
     return out, lse
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp", versions=("0.5.23",)
+)
+def _forward_verify_dcp(self, q, k_window, layer, k_descale):
+    """The backend's DCP target verify where _dcp_verify_tail asked it to leave the empty-shard masking to
+    kimi_k3_dcp_verify_exchange, which masks those rows as it pushes them: on the asm cp round-robin kernel, its
+    partials and LSEs without the backend's two masked_fill_s. Every other call is sglang's."""
+    if not _UNMASKED.pop(self, False) or not self.forward_metadata.use_asm_cprr_verify:
+        return FallbackReason.OUT_OF_CONTRACT
+    _serves("the DCP target verify leaves its empty-shard masking to kimi_k3_dcp_verify_exchange")
+    return self._forward_verify_asm_cprr(q, layer, k_descale, self.forward_metadata.local_kv_lens.shape[0])
 
 
 def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsorbed) -> bool:
