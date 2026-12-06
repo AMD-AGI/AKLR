@@ -11,17 +11,24 @@ The two states are read and written in the one tensor the op takes them in, the 
 (``state_views``). That tensor is declared as what it is stored as, rows of bf16 words, but only its convolution
 inputs are bf16 values: a recurrent state is a float32 in two words, and its low word read as bf16 is noise, one
 in 256 not even finite. Whatever reads the values reads each state in its own type (``typed``): the check holds
-each to its bound so, and the slots the call does not write (``written_slots``) to their words as they were."""
+each to its bound so, and the slots the call does not write (``written_slots``) to their words as they were.
+
+kimi_k3_kda_pre_fp8's in-projection is vLLM's fp8_per_channel linear (``KimiK3KdaPreFp8Reference``): the mixed
+rows quantized per token as vLLM's attention residual quantizes them for it (``kimi_k3_attn_res_fp8``), their
+fp8 product with the weight's summed in float32, times the token's scale, then the row's, rounded to bf16."""
 
 import torch
 import torch.nn.functional as F
 
 from aklr.core.contract.reference import OpReference
 from aklr.core.contract.semantics import rounded_to_bfloat16
-from aklr.plugins.vllm.models.kimi_k3.attn_res.reference import KimiK3AttnResReference
+from aklr.plugins.vllm.models.kimi_k3.attn_res.reference import (
+    KimiK3AttnResFp8Reference,
+    KimiK3AttnResReference,
+)
 from aklr.plugins.vllm.models.kimi_k3.kda_decode.reference import KimiK3KdaDecodeSpecReference
 
-__all__ = ["HEAD_DIM", "KimiK3KdaPreReference", "state_views"]
+__all__ = ["HEAD_DIM", "KimiK3KdaPreFp8Reference", "KimiK3KdaPreReference", "state_views"]
 
 HEAD_DIM = 128  # every KDA head's width
 _TAPS = 4  # the causal convolution's width
@@ -90,6 +97,13 @@ def _written_slots(slots, accepted, steps, n_slots):
 
 
 class KimiK3KdaPreReference(OpReference):
+    # the attention residual in front of the in-projection
+    seam = KimiK3AttnResReference
+
+    def projected(self, seam, in_weight, **_):
+        """The in-projection of the attention residual's ``seam``, rounded to bf16: x in_weight^T."""
+        return rounded_to_bfloat16(seam["out"].float() @ in_weight.float().T)
+
     def reference(
         self,
         *,
@@ -112,6 +126,7 @@ class KimiK3KdaPreReference(OpReference):
         write_bank,
         eps,
         lower_bound,
+        in_scale=None,
         **_,
     ):
         """core, then the prefix, the bank and the states as the call leaves them; and which slots of each state
@@ -120,7 +135,7 @@ class KimiK3KdaPreReference(OpReference):
         proj = heads * HEAD_DIM
         conv_state, state_cache = state_views(states, heads)
         steps = prefix.shape[0] // num_accepted_tokens.shape[0]
-        seam = KimiK3AttnResReference().reference(
+        seam = self.seam().reference(
             prefix=prefix,
             addend=delta,
             bank=bank,
@@ -132,7 +147,7 @@ class KimiK3KdaPreReference(OpReference):
             score_eps=eps,
             norm_eps=eps,
         )
-        projected = rounded_to_bfloat16(seam["out"].float() @ in_weight.float().T)
+        projected = self.projected(seam, in_weight, in_scale=in_scale)
         mixed, gate = projected[:, : 3 * proj], projected[:, 3 * proj : 4 * proj]
         f_a = projected[:, 4 * proj : 4 * proj + HEAD_DIM]
         b = projected[:, 4 * proj + HEAD_DIM : 4 * proj + HEAD_DIM + heads]
@@ -199,3 +214,16 @@ class KimiK3KdaPreReference(OpReference):
                 if not is_passed:
                     failures.setdefault(name, why if what is None else f"{what}: {why}")
         return failures
+
+
+class KimiK3KdaPreFp8Reference(KimiK3KdaPreReference):
+    """kimi_k3_kda_pre_fp8: vLLM's fp8_per_channel in-projection on the per-token fp8 rows of its attention
+    residual (``KimiK3AttnResFp8Reference``, whose quantization is the operation itself, not an error)."""
+
+    seam = KimiK3AttnResFp8Reference
+
+    def projected(self, seam, in_weight, *, in_scale, **_):
+        """(the quantized rows' product with in_weight in float32, each product exact, * their scale) * in_scale,
+        both products rounded to float32 in that order, then to bf16: aiter's gemm_a8w8_bpreshuffle's epilogue."""
+        summed = seam["quantized"].float() @ in_weight.float().T
+        return rounded_to_bfloat16(summed * seam["scale"] * in_scale.float().view(1, -1))
