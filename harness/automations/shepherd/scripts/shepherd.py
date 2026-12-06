@@ -46,6 +46,10 @@ UNWATCHED = timedelta(minutes=90)
 UNREACHED = timedelta(minutes=15)
 LOG_LINES = 400
 LOOKING = timedelta(minutes=5)
+OVERTIME = timedelta(minutes=30)
+DOCTOR = timedelta(hours=1)
+STARTS = 3
+WORKFLOWS = {"node": "shepherd-spur.yml", "doctor": "diagnose-stops.lock.yml", "foreman": "foreman.lock.yml"}
 ENTRY = (
     'd=$(mktemp -d) && git -C "$d" init -q && git -C "$d" fetch -q --depth 1 '
     'https://github.com/{repository}.git {commit} && git -C "$d" checkout -q FETCH_HEAD && '
@@ -122,6 +126,17 @@ class Shepherd:
     def due(record, why):
         record["todo"] = sorted({*record["todo"], why})
 
+    @staticmethod
+    def doctor_due(record):
+        if record["status"] != "needs-doctor" or "stopped" not in record["todo"]:
+            return False
+        started = record.get("doctor_at")
+        return not started or now() > datetime.fromisoformat(started) + DOCTOR
+
+    @staticmethod
+    def tasks(record):
+        return [why for why in record["todo"] if why != "stopped"]
+
     def ask_owner(self, record, alert):
         record.update(status="needs-owner", alert=alert)
 
@@ -173,16 +188,24 @@ class Shepherd:
         elif record.get("closed_at") or sha != record["frozen"]["sha256"]:
             record.update(fresh, batches_base=len(record["batches"]))
             record["todo"] = ["replaced"]
+            self.renew(record)
         elif record["status"] in (*STOPPED, "idle"):
             record.update(
                 status="queued", alert=None, unanswered=0, doctored=0, batches_base=len(record["batches"])
             )
             record["todo"] = sorted({*record["todo"], "resumed"} - {"stopped"})
+            self.renew(record)
             self.lift(record)
         else:
             return {"issue": number, "frozen": False, "why": "the request is already frozen from this text"}
         self.save(record)
         return {"issue": number, "frozen": True, "why": record["todo"]}
+
+    @staticmethod
+    def renew(record):
+        record.pop("doctor_at", None)
+        if record.get("node"):
+            record["node"].update(used_minutes=0, seen=None)
 
     def lift(self, record):
         node = record.get("node")
@@ -226,7 +249,18 @@ class Shepherd:
             raise ValueError(f"the foreman has no entry for a {name} event")
         for role, login in who:
             if login not in members:
-                return {"due": False, "refused": f"{login}, who {role}, is not a member"}
+                refused = f"{login}, who {role}, is not a member"
+                if name == "issues" and event.get("action") == "labeled":
+                    try:
+                        gh(
+                            "api",
+                            f"repos/{self.repository}/issues/{int(event['issue']['number'])}/comments",
+                            "-f",
+                            f"body=shepherd: the label was not taken: {refused} (`SHEPHERD_ALLOWED_USERS`).",
+                        )
+                    except subprocess.CalledProcessError as error:
+                        print(f"the refusal was not written: {(error.stderr or '')[:300]}", file=sys.stderr)
+                return {"due": False, "refused": refused}
         if change:
             change(event)
         return self.observe(main_sha)
@@ -403,7 +437,9 @@ class Shepherd:
                     if now() > unreached + UNREACHED:
                         raise
                     print(f"the login node was not reached: {error}", file=sys.stderr)
-                    over = None
+                    kept = self.load(issue) or {"batches": []}
+                    ended = [b for b in kept["batches"] if b.get("ended_at") and b["name"] not in before]
+                    over = "a batch is over" if ended else None
                 else:
                     unreached = None
                     record["watched_at"] = stamp()
@@ -443,8 +479,10 @@ class Shepherd:
             try:
                 spur.create(self.payload(record, batch))
             except (ValueError, RuntimeError, OSError, KeyError, subprocess.CalledProcessError) as error:
-                self.ended(record, batch, f"its job was not submitted: {error}", None)
-                over = "a batch was not submitted"
+                taken = isinstance(error, Unreached) or "exists" in str(error)
+                if not (taken and spur.state(batch["name"])):
+                    self.ended(record, batch, f"its job was not submitted: {error}", None)
+                    over = "a batch was not submitted"
             self.save(record, bump=not self.flying(record))
         live = self.live(record)
         if record.get("stopped_at") or (
@@ -464,7 +502,7 @@ class Shepherd:
                     self.ended(record, batch, why, None, quiet=True)
                     over = why
             live = self.live(record)
-        node, lost, wanted = record.get("node"), None, False
+        node, lost, up = record.get("node"), None, False
         for batch in live:
             name = batch["name"]
             state = spur.state(name)
@@ -473,9 +511,15 @@ class Shepherd:
                 batch["started_at"] = stamp()
             if state and state.get("phase") == "Running" and state.get("host") and node:
                 node["host"] = state["host"]
+            if state and state.get("phase") == "Running":
+                up = True
+                batch.setdefault("running_since", stamp())
+            else:
+                batch.pop("running_since", None)
             batch["phase"] = clipped(phase, 200)
             if state is None:
                 self.ended(record, batch, "spur has no such batch", None)
+                self.save(record, bump=not self.flying(record))
                 over = "a batch is over"
                 continue
             if state["phase"] == "Lost":
@@ -497,19 +541,30 @@ class Shepherd:
                 why = error[-1].group(1)
             elif state["phase"] in OVER:
                 why = f"its container ended without its output: {phase}"
+            elif now() > datetime.fromisoformat(batch["running_since"]) + OVERTIME + timedelta(
+                minutes=int(batch["timeout_minutes"])
+            ):
+                why = f"it ran past its time limit of {batch['timeout_minutes']} minutes"
             if why:
+                self.ended(record, batch, why, returned)
+                self.save(record, bump=not self.flying(record))
                 try:
                     spur.delete(name)
                 except RuntimeError as failure:
-                    why = f"{why}; {failure}"
-                self.ended(record, batch, why, returned)
+                    batch["ended"] = clipped(f"{why}; {failure}", 300)
                 over = "a batch is over"
+        if node:
+            seen, node["seen"] = node.get("seen"), stamp() if up else None
+            if up and seen:
+                held = (now() - datetime.fromisoformat(seen)).total_seconds() / 60
+                node["used_minutes"] = round(node.get("used_minutes", 0) + held, 2)
         live = self.live(record)
         if lost and live and not (record.get("node") or {}).get("lost"):
-            node = record.setdefault("node", {"jobs": 0, "since": stamp(), "host": None, "lost": None})
-            used = now() - datetime.fromisoformat(node["since"])
+            node = record.setdefault(
+                "node", {"jobs": 0, "since": stamp(), "host": None, "lost": None, "used_minutes": 0}
+            )
             if lost in EXPECTED or node.pop("retry", None):
-                if used > timedelta(hours=self.limits["node_hours"]):
+                if node.get("used_minutes", 0) > self.limits["node_hours"] * 60:
                     for batch in live:
                         try:
                             spur.delete(batch["name"])
@@ -563,9 +618,14 @@ class Shepherd:
                 else:
                     if over_for_good:
                         del record["node"]
+            if record.get("stopped_at") and not record.get("closed_at") and "stopping" not in record["todo"]:
+                self.due(record, "stopping")
         elif not over and record["batches"]:
             due = "pulls" in record["todo"]
-            self.observe_pulls(record, self.pull_requests())
+            try:
+                self.observe_pulls(record, self.pull_requests())
+            except subprocess.CalledProcessError as error:
+                print(f"the pull requests were not listed: {(error.stderr or '')[:300]}", file=sys.stderr)
             if not due and "pulls" in record["todo"]:
                 over = "a pull request changed"
         return over
@@ -580,9 +640,11 @@ class Shepherd:
                 f"The job that waits for the request's batches failed (workflow run {self.run}). The batches "
                 "stay queued on their node.",
             )
-        doctor = record["status"] == "needs-doctor" and "stopped" in record["todo"]
+        if record.get("stopped_at") and not record.get("closed_at") and not self.queued(record):
+            self.due(record, "stopping")
+        doctor = self.doctor_due(record)
         if doctor:
-            record["todo"] = [why for why in record["todo"] if why != "stopped"]
+            record["doctor_at"] = stamp()
         self.save(record, bump=False)
         self.publish()
         lost = bool((record.get("node") or {}).get("lost"))
@@ -598,8 +660,37 @@ class Shepherd:
             and not (lost or failed or looked)
             and record["status"] not in STOPPED,
             "doctor": doctor,
-            "foreman": bool(record["todo"]),
+            "foreman": bool(self.tasks(record)),
         }
+
+    def start(self, nodes, doctor, doctor_run, foreman):
+        wanted = [("node", f"issue={int(issue)}") for issue in nodes]
+        wanted += [("doctor", f"issue={int(doctor)}")] if doctor else []
+        wanted += [("doctor", f"run={int(doctor_run)}")] if doctor_run else []
+        wanted += [("foreman", None)] if foreman else []
+        failed = []
+        for workflow, given in wanted:
+            command = ["workflow", "run", WORKFLOWS[workflow], "--repo", self.repository, "--ref", "main"]
+            command += ["-f", given] if given else []
+            for attempt in range(STARTS):
+                try:
+                    gh(*command)
+                    break
+                except subprocess.CalledProcessError as error:
+                    said = f"{WORKFLOWS[workflow]} {given or ''}: {(error.stderr or '').strip()[:200]}"
+                    print(f"not started, attempt {attempt + 1}: {said}", file=sys.stderr)
+                    if attempt + 1 < STARTS:
+                        pause(5 * 2**attempt)
+            else:
+                failed.append(f"{WORKFLOWS[workflow]} {given or ''}".strip())
+        if doctor and f"{WORKFLOWS['doctor']} issue={int(doctor)}" in failed:
+            with self.locked():
+                record = self.load(doctor)
+                if record and record.pop("doctor_at", None):
+                    self.save(record, bump=False)
+        if failed:
+            raise RuntimeError(f"not started: {'; '.join(failed)}")
+        return {"started": len(wanted)}
 
     def left(self, record):
         seen = record.get("watched_at")
@@ -659,7 +750,7 @@ class Shepherd:
                 said = "The doctor's run ended without a verdict; see its run."
             record["status"] = "needs-owner"
             record["alert"] = f"{record.get('alert') or 'The request was stopped.'}\nThe doctor: {said}"
-        record["todo"] = [why for why in record["todo"] if why != "stopped"]
+        self.refresh(record)
         self.save(record, bump=not self.flying(record))
         self.publish()
         return {
@@ -784,7 +875,7 @@ class Shepherd:
             self.refresh(record)
             self.save(record, bump=changed and not self.flying(record))
         if issue is None:
-            due = [record for record in records if record["todo"]]
+            due = [record for record in records if self.tasks(record) or self.doctor_due(record)]
         else:
             due = [
                 record
@@ -806,6 +897,9 @@ class Shepherd:
 
     def refresh(self, record):
         busy = self.queued(record)
+        if record["status"] != "needs-doctor":
+            record["todo"] = self.tasks(record)
+            record.pop("doctor_at", None)
         if record.get("closed_at"):
             record["status"] = "done"
         elif busy and record["status"] in ("queued", "idle"):
@@ -897,12 +991,13 @@ class Shepherd:
         handed = []
         for request in inbox["requests"]:
             record = self.load(request["issue"])
-            if record is None or record.get("closed_at") or not record["todo"]:
+            if record is None or record.get("closed_at"):
+                continue
+            doctor = not playbook and self.doctor_due(record)
+            if not self.tasks(record) and not doctor:
                 continue
             held = self.flying(record)
             if held and held["run"] != self.run and (playbook is None or held["by"] == "playbook"):
-                continue
-            if playbook and not set(record["todo"]) - {"stopped"}:
                 continue
             if playbook and record.get("unanswered", 0) >= UNANSWERED:
                 record.update(todo=[], unanswered=0)
@@ -914,8 +1009,9 @@ class Shepherd:
                 self.save(record)
                 continue
             handed.append(self.request(record))
+            handed[-1]["why"] = [*self.tasks(record), *(["stopped"] if doctor else [])]
             by = "playbook" if playbook else "foreman"
-            record["pass"] = {"run": self.run, "at": stamp(), "by": by, "todo": list(record["todo"])}
+            record["pass"] = {"run": self.run, "at": stamp(), "by": by, "todo": self.tasks(record)}
             record["pass"]["returned"] = [
                 b["batch"] for b in handed[-1]["batches"] if b["state"] == "returned"
             ]
@@ -928,8 +1024,9 @@ class Shepherd:
                             self.work / "batches" / batch["files"], to / batch["files"], dirs_exist_ok=True
                         )
             else:
-                record["todo"] = [why for why in record["todo"] if why != "stopped"]
-                if not record["todo"]:
+                if doctor:
+                    record["doctor_at"] = stamp()
+                if not self.tasks(record):
                     del record["pass"]
             self.save(record, bump=False)
         inbox["requests"] = handed
@@ -1101,20 +1198,20 @@ class Shepherd:
                 ):
                     campaign.update(outcome="infra-failed", summary="harvested and left without a verdict")
         status = given.get("status")
-        if status == "queued" and record["status"] in STOPPED:
-            refused.append("status 'queued': the request is stopped")
-        elif status in ("idle", "needs-owner", "queued"):
-            record["status"] = status
-        elif status == "done" or record.get("stopped_at"):
+        if status == "done" or record.get("stopped_at"):
             if self.queued(record):
                 refused.append("done: a batch is still running")
             else:
                 record.update(status="done", closed_at=stamp())
+        elif status == "queued" and record["status"] in STOPPED:
+            refused.append("status 'queued': the request is stopped")
+        elif status in ("idle", "needs-owner", "queued"):
+            record["status"] = status
         elif status is not None:
             refused.append(f"status {status!r} is not the agent's to set")
-        recent = [batch for batch in record["batches"][record["batches_base"] :] if batch.get("ended_at")][
-            -2:
-        ]
+        recent = [
+            batch for batch in record["batches"][record["batches_base"] :] if batch.get("harvested_at")
+        ][-2:]
         if len(recent) == 2 and not self.queued(record) and record["status"] == "queued":
             if not any(
                 c.get("outcome") in DELIVERED or c.get("proposed") for b in recent for c in b["campaigns"]
@@ -1134,6 +1231,13 @@ class Shepherd:
         record["refused"] = refused
         seen = (record.pop("pass", None) or {}).get("todo")
         record["todo"] = [] if seen is None else [why for why in record["todo"] if why not in seen]
+        if any(
+            batch.get("ended_at")
+            and not batch.get("harvested_at")
+            and any(campaign.get("stage") in RAN for campaign in batch["campaigns"])
+            for batch in record["batches"]
+        ) and not record.get("stopped_at"):
+            self.due(record, "harvest")
         record["unanswered"] = 0
         self.refresh(record)
         if record["status"] == "queued" and not record["todo"]:
@@ -1366,6 +1470,7 @@ def main(argv=None):
         "after",
         "verdict",
         "leftovers",
+        "start",
         "logs",
         "progress",
     ):
@@ -1389,6 +1494,13 @@ def main(argv=None):
         if name == "verdict":
             command.add_argument("--verdict", required=True, choices=["retry", "needs-owner", "default"])
             command.add_argument("--message", default="", help="the doctor's words for the owner")
+        if name == "start":
+            command.add_argument(
+                "--node", action="append", default=[], help="a request whose node job starts"
+            )
+            command.add_argument("--doctor", help="the request the doctor is started for")
+            command.add_argument("--doctor-run", help="the failed run the doctor is started for")
+            command.add_argument("--foreman", action="store_true", help="start a pass of the foreman")
         if name == "logs":
             command.add_argument("--issue", default="", help="the request the doctor is started for, if any")
             command.add_argument(
@@ -1414,6 +1526,10 @@ def main(argv=None):
             raise ValueError("the base branch's commit is not a SHA")
         if getattr(args, "issue", None) and not re.fullmatch(r"[0-9]+", args.issue):
             raise ValueError("--issue is an issue's number")
+        if args.command == "start":
+            for number in (*args.node, args.doctor, args.doctor_run):
+                if number and not re.fullmatch(r"[0-9]+", number):
+                    raise ValueError("start takes issue and run numbers")
         if getattr(args, "run", None) and not re.fullmatch(r"[0-9]+", args.run):
             raise ValueError("--run is a run's number")
         if args.command == "enter":
@@ -1430,6 +1546,8 @@ def main(argv=None):
             event = json.loads(Path(args.event).read_text()) if args.event else {}
         if args.command == "node":
             result = shepherd.node(args.issue)
+        elif args.command == "start":
+            result = shepherd.start(args.node, args.doctor, args.doctor_run, args.foreman)
         else:
             with shepherd.locked():
                 if args.command == "enter":

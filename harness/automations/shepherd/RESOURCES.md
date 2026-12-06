@@ -57,7 +57,7 @@ of a node and a batch come from; the others are:
 
 | Value | What it is |
 |---|---|
-| `mode` | run: create batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested. |
+| `mode` | run: create batches and open draft PRs. observe, drain: no new batch; the agents still plan, and batches already queued are harvested. |
 | `execution.state_dir` | The request records, on the runner's local disk. Only shepherd.py writes them. |
 | `execution.work_dir` | `inbox/<run>/` and what a batch returned, `batches/<batch>/`: a step of the agent's job copies both to where the agent reads. |
 | `runtime` | What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave. |
@@ -100,10 +100,11 @@ stopped).
 
 A request's nodes follow one another. When spur ends a node at its time limit, or it ended idle, while batches
 are queued, the node's job takes the next one without asking anybody: a batch that had finished is not run
-again, and the one that was interrupted is, each campaign of it from where it was (`campaign_io.py begin`):
-its loop goes on from the last round it wrote. A node that ended any other way stops the request for the
-doctor (`needs-doctor`). `limits.node_hours` is how long a request holds nodes, one after another, before its
-batches are ended and its owner is asked.
+again, and the one that was interrupted is, each campaign of it from where it was (`campaign_io.py begin`): its
+loop goes on from the last round it wrote. A node that ended any other way stops the request for the doctor
+(`needs-doctor`). `limits.node_hours` is how long a request holds nodes, one after another, before its batches
+are ended and its owner is asked. It counts the time a node ran the request's batches, and starts over when the
+owner labels the issue again.
 
 ## The job
 
@@ -149,12 +150,13 @@ part of a node shared with another job, and never more than one node. Its campai
 ## Time limit
 
 The worker's own limit, `TIMEOUT_MINUTES`, is the batch's longest `loop_hours` in minutes plus
-`job.overhead_minutes` (install, prepare, finalize, checks), and at most `limits.batch_hours`. It counts from the batch's start on a node, and
-starts over on the next node when the first was lost: a campaign's loop does not, it is given what is left of
-its `loop_hours`. `job.node_minutes` is above `limits.batch_hours`, so a batch fits one node's time, and under
-the QOS's longest job. One run of the node's workflow waits `job.watch_minutes`, under the hour its App token
-lasts, and its `jobs.node.timeout-minutes` is above that (`harness/tests/shepherd/test_shepherd.py` holds
-both there).
+`job.overhead_minutes` (install, prepare, finalize, checks), and at most `limits.batch_hours`. It counts from
+the batch's start on a node, and starts over on the next node when the first was lost: a campaign's loop does
+not, it is given what is left of its `loop_hours`. `job.node_minutes` is above `limits.batch_hours`, so a batch
+fits one node's time, and under the QOS's longest job. One run of the node's workflow waits `job.watch_minutes`,
+under the hour its App token lasts, and its `jobs.node.timeout-minutes` is above that
+(`harness/tests/shepherd/test_shepherd.py` holds both there). A batch still running 30 minutes past its limit is
+ended by the node's job, and the request is the doctor's.
 
 ## Model access
 

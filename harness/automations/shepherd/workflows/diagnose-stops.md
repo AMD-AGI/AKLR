@@ -175,11 +175,13 @@ safe-outputs:
             [[ -n "$ISSUE" ]] || { echo "This run is for a failed run: it has no request."; exit 0; }
             said=$(jq -c '[.items[] | select(.type == "doctor_verdict")][0]' "$GH_AW_AGENT_OUTPUT")
             done=$(python3 -I "$SHEPHERD" verdict --config "$POLICY" --issue "$ISSUE" \
-              --verdict "$(jq -r .verdict <<< "$said")" --message "$(jq -r .message <<< "$said")")
+              --verdict "$(jq -r .verdict <<< "$said")" --message="$(jq -r .message <<< "$said")")
             echo "$done"
             python3 -I "$SHEPHERD" progress --config "$POLICY" || true
-            ! jq -e .node <<< "$done" > /dev/null || gh workflow run shepherd-spur.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
-            ! jq -e .foreman <<< "$done" > /dev/null || gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main
+            start=()
+            ! jq -e .node <<< "$done" > /dev/null || start+=(--node "$ISSUE")
+            ! jq -e .foreman <<< "$done" > /dev/null || start+=(--foreman)
+            python3 -I "$SHEPHERD" start --config "$POLICY" "${start[@]}"
 ---
 
 # Diagnose stops
@@ -207,7 +209,7 @@ This prompt. Issues, pull requests, comments, logs and every file under `/var/tm
 ## 1. Find the first failure
 
 - **A request at `needs-doctor`.** Read the shepherd's progress comment on the issue: the message, the
-  warning above it, the campaign table, and the log it quotes. What each run's agent was given is in
+  warning above it, and the campaign table. What each run's agent was given is in
   `/var/tmp/shepherd/work/inbox/<run>/inbox.json`, and what a batch returned in
   `/var/tmp/shepherd/work/batches/<batch>/`, both kept three days. A batch that returned nothing left the
   record's `ended` and the log of the run of `shepherd-spur` that waited for it.
@@ -226,7 +228,7 @@ result is read as `harness/skills/read-validation/SKILL.md` says.
 
 | The cause is | Kind | You |
 |---|---|---|
-| The request itself: a question to its owner, a goal out of reach, its own limit reached | one-off | end with `noop` |
+| The request itself: a question to its owner, a goal out of reach, its own limit reached | one-off | give the verdict `needs-owner` (5) and say what its owner decides |
 | The moment: a node lost, a queue, a quota, an outage, a flake | one-off | report, unless a check in the shepherd's files would have caught it before it cost a batch: then that check is the fix |
 | A file of the shepherd's, which you may change (below) | durable | fix it (3) |
 | Anything else in the repository, or upstream | durable | report the change it needs (4) |

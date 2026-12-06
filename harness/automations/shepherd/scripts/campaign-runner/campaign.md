@@ -40,7 +40,7 @@ Follow `harness/skills/forge-loop-campaign/SKILL.md`, as its "Called by an autom
 6. For a FlyDSL kernel, run forge-distill as the README shows, review its patch item by item as the
    skill's step 7 says, and apply only what holds.
 7. Commit in `$A`, once, on top of `$MAIN_SHA`: the published kernel and schema file under
-   `aklr/plugins/aiter/`, and the reviewed knowledge under `harness/skills/kernel-optimization-book/`. Nothing else may be in
+   `aklr/plugins/aiter/provider/`, and the reviewed knowledge under `harness/skills/kernel-optimization-book/`. Nothing else may be in
    the commit. Message: `feat(<language>): <schema name> kernel from shepherd campaign <spec.id>`.
 8. Write `$REPORT`: per Point, the baseline time, the delivered time and AKLR's verdict; how each
    Point stands against the goal; what the loop tried that did not pay; and, when you deliver nothing,

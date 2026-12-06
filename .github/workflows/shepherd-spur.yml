@@ -103,8 +103,9 @@ jobs:
           DOCTOR: ${{ steps.next.outputs.doctor }}
           FOREMAN: ${{ steps.next.outputs.foreman }}
         run: |
-          start() { gh workflow run "$@" --repo "$GITHUB_REPOSITORY" --ref main; }
-          [[ -n "$NODE" ]] || start diagnose-stops.lock.yml -f run="$GITHUB_RUN_ID"
-          [[ "$DOCTOR" != true ]] || start diagnose-stops.lock.yml -f issue="$ISSUE"
-          [[ "$FOREMAN" != true ]] || start foreman.lock.yml
-          [[ "$NODE" != true ]] || start shepherd-spur.yml -f issue="$ISSUE"
+          start=()
+          [[ "$NODE" != true ]] || start+=(--node "$ISSUE")
+          [[ -n "$NODE" ]] || start+=(--doctor-run "$GITHUB_RUN_ID")
+          [[ "$DOCTOR" != true ]] || start+=(--doctor "$ISSUE")
+          [[ "$FOREMAN" != true ]] || start+=(--foreman)
+          python3 -I "$SHEPHERD" start --config "$POLICY" "${start[@]}"

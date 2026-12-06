@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import fcntl
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,6 +18,8 @@ ASKED = ["python3", ".shepherd/spur_gate.py"]
 NAME = re.compile(r"shp-[0-9a-z-]{1,80}")
 REQUEST = re.compile(r"shp-r[0-9]{1,9}")
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,80}")
+SECRET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
+UNSEEN = 600
 IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}")
 NODES = re.compile(r"[A-Za-z0-9][A-Za-z0-9,\[\]-]{0,400}")
 VARIABLE = re.compile(r"[A-Z][A-Z0-9_]*")
@@ -88,7 +92,13 @@ def node_state(request):
         status, _, reason = queued.splitlines()[0].partition("|")
         return status, reason.strip()
     ended = run("spur", "history", "-j", number, "-o", "State", "-n").stdout.split()
-    return (ended[0].rstrip("+"), "") if ended else ("PENDING", "spur does not show the job yet")
+    if ended:
+        return ended[0].rstrip("+"), ""
+    try:
+        age = time.time() - (request / "job.id").stat().st_mtime
+    except OSError:
+        return None
+    return ("PENDING", "spur does not show the job yet") if age < UNSEEN else ("UNKNOWN", "")
 
 
 def state(folder):
@@ -152,7 +162,9 @@ def create(folder, payload):
     entry = payload.get("entry")
     if not isinstance(entry, str) or not entry:
         raise Refused("the batch has no entry")
-    model_secret = word("model_secret", payload.get("model_secret"))
+    model_secret = payload.get("model_secret")
+    if not isinstance(model_secret, str) or not SECRET.fullmatch(model_secret):
+        raise Refused("model_secret is not a word the gate takes")
     secret = ROOT / "secrets" / model_secret
     if not all((secret / name).is_file() for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL")):
         raise Refused(
@@ -217,6 +229,15 @@ def node(request, payload):
         raise Refused("the cluster's exclude file is not a list of nodes")
     if not (request / "queue").is_file():
         raise Refused(f"the request {request.name} has no batch")
+    with open(request / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return submit(
+            request, (account, qos, partition, cpus, memory, gpus, minutes, pending, idle), excluded
+        )
+
+
+def submit(request, asked, excluded):
+    account, qos, partition, cpus, memory, gpus, minutes, pending, idle = asked
     held = node_state(request)
     if held and held[0] in PHASES:
         return {"job": read(request / "job.id"), "new": False}
@@ -247,7 +268,7 @@ def node(request, payload):
 def log(folder, lines):
     try:
         with open(folder / "job.log", errors="replace") as file:
-            return {"logs": file.read().splitlines()[-lines:]}
+            return {"logs": [line.rstrip("\n") for line in deque(file, maxlen=lines)] if lines else []}
     except OSError:
         return {"logs": []}
 
@@ -276,6 +297,7 @@ def release(request):
         run("spur", "cancel", number)
     else:
         raise RuntimeError(f"{request.name}'s node is still {node_state(request)[0]} after its cancel")
+    (request / "job.id").unlink(missing_ok=True)
     return {}
 
 
@@ -317,7 +339,7 @@ def main():
             answer = state(folder) if batch else request_state(folder)
         elif verb == "create" and batch and not more:
             answer = create(folder, payload())
-        elif verb == "log" and batch and len(more) == 1 and more[0].isdigit():
+        elif verb == "log" and batch and len(more) == 1 and re.fullmatch(r"[0-9]{1,6}", more[0]):
             answer = log(folder, int(more[0]))
         elif verb == "delete" and batch and not more:
             answer = delete(folder)

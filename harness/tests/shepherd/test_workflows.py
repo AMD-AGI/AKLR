@@ -187,18 +187,19 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     assert jobs["agent"]["timeout-minutes"] >= front["timeout-minutes"] + 15
     assert jobs["agent"]["permissions"] == {name: "read" for name in sorted(front["permissions"])}
     assert starts(FOREMAN) == [
-        f'[[ "$FAILED" != true ]] || {start(DOCTOR_LOCK)} -f run="$GITHUB_RUN_ID"',
+        "start=()",
+        '[[ "$FAILED" != true ]] || start+=(--doctor-run "$GITHUB_RUN_ID")',
         'for issue in $(python3 -I "$SHEPHERD" leftovers --config "$POLICY" | jq -r ".nodes[]"); do',
-        f'  {start(NODE_FILE)} -f issue="$issue"',
+        '  start+=(--node "$issue")',
         "done",
+        START,
     ]
 
 
 DOCTOR_LOCK, FOREMAN_LOCK, NODE_FILE = "diagnose-stops.lock.yml", "foreman.lock.yml", "shepherd-spur.yml"
 
 
-def start(workflow):
-    return f'gh workflow run {workflow} --repo "$GITHUB_REPOSITORY" --ref main'
+START = 'python3 -I "$SHEPHERD" start --config "$POLICY" "${start[@]}"'
 
 
 def starts(name, env=()):
@@ -272,11 +273,17 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_no_job_of_its_run
     assert 'GH_AW_FAILURE_REPORT_AS_ISSUE: "false"' in (LOCKS / f"{PLAYBOOK}.lock.yml").read_text()
     assert "python" not in front["network"]["allowed"]
     assert starts(PLAYBOOK, {"ISSUE": "${{ inputs.issue }}"}.items()) == [
-        f'[[ "$FAILED" != true ]] || {start(DOCTOR_LOCK)} -f run="$GITHUB_RUN_ID"',
-        'after=$(python3 -I "$SHEPHERD" after --config "$POLICY" --issue "$ISSUE") && echo "$after"',
-        f'! jq -e .doctor <<< "$after" > /dev/null || {start(DOCTOR_LOCK)} -f issue="$ISSUE"',
-        f'! jq -e .node <<< "$after" > /dev/null || {start(NODE_FILE)} -f issue="$ISSUE"',
-        start(FOREMAN_LOCK),
+        "start=(--foreman) code=0",
+        '[[ "$FAILED" != true ]] || start+=(--doctor-run "$GITHUB_RUN_ID")',
+        'if after=$(python3 -I "$SHEPHERD" after --config "$POLICY" --issue "$ISSUE"); then',
+        '  echo "$after"',
+        '  ! jq -e .doctor <<< "$after" > /dev/null || start+=(--doctor "$ISSUE")',
+        '  ! jq -e .node <<< "$after" > /dev/null || start+=(--node "$ISSUE")',
+        "else",
+        "  code=1",
+        "fi",
+        f"{START} || code=1",
+        'exit "$code"',
     ]
 
 
@@ -304,11 +311,12 @@ def test_the_nodes_workflow_holds_one_requests_node_and_starts_what_comes_next()
     assert token["with"]["permission-actions"] == "write"
     last = after["steps"][-1]
     assert last["if"] == "always()" and last["run"].splitlines() == [
-        'start() { gh workflow run "$@" --repo "$GITHUB_REPOSITORY" --ref main; }',
-        f'[[ -n "$NODE" ]] || start {DOCTOR_LOCK} -f run="$GITHUB_RUN_ID"',
-        f'[[ "$DOCTOR" != true ]] || start {DOCTOR_LOCK} -f issue="$ISSUE"',
-        f'[[ "$FOREMAN" != true ]] || start {FOREMAN_LOCK}',
-        f'[[ "$NODE" != true ]] || start {NODE_FILE} -f issue="$ISSUE"',
+        "start=()",
+        '[[ "$NODE" != true ]] || start+=(--node "$ISSUE")',
+        '[[ -n "$NODE" ]] || start+=(--doctor-run "$GITHUB_RUN_ID")',
+        '[[ "$DOCTOR" != true ]] || start+=(--doctor "$ISSUE")',
+        '[[ "$FOREMAN" != true ]] || start+=(--foreman)',
+        START,
     ]
 
 
@@ -328,7 +336,8 @@ def test_the_doctors_verdict_is_recorded_by_a_script_and_a_doctor_that_says_noth
     ] == "${{ inputs.issue }}"
     run = record["steps"][-1]["run"]
     assert '"$SHEPHERD" verdict --config "$POLICY" --issue "$ISSUE"' in run
-    assert f'{start(NODE_FILE)} -f issue="$ISSUE"' in run and start(FOREMAN_LOCK) in run
+    assert 'start+=(--node "$ISSUE")' in run and "start+=(--foreman)" in run and run.endswith(START + "\n")
+    assert '--message="$(jq -r .message' in run
     settle = jobs["settle"]
     assert "doctor_verdict" in settle["needs"]
     assert settle["if"] == "always() && inputs.issue != '' && needs.doctor_verdict.result != 'success'"
@@ -355,3 +364,15 @@ def test_the_locks_are_what_the_sources_compile_to():
         [SHEPHERD / "scripts/compile_workflows.sh", "--check"], capture_output=True, text=True
     )
     assert check.returncode == 0, check.stderr[-2000:]
+
+
+def test_a_job_names_only_steps_and_jobs_it_has():
+    for path in (LOCKS / NODE_FILE, *(LOCKS / f"{name}.lock.yml" for name in (FOREMAN, PLAYBOOK, DOCTOR))):
+        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            text = json.dumps(job)
+            steps = {step["id"] for step in job.get("steps", []) if step.get("id")}
+            needs = job.get("needs") or []
+            needs = {needs} if isinstance(needs, str) else set(needs)
+            where = f"{path.name}: {name}"
+            assert set(re.findall(r"steps\.([A-Za-z0-9_-]+)\.", text)) <= steps, where
+            assert set(re.findall(r"needs\.([A-Za-z0-9_-]+)\.", text)) <= needs, where

@@ -292,11 +292,25 @@ def test_a_request_gives_its_node_up_and_is_dropped_with_what_it_wrote(cluster):
     spur.release("shp-r5")
     assert cluster.jobs()["100"]["state"] == "CANCELLED"
     assert (request / "work/runs").is_dir()
-    assert spur.state("shp-5-b1-900-1") == {"phase": "Lost", "message": "CANCELLED"}
+    assert spur.state("shp-5-b1-900-1") == {"phase": "Lost", "message": "no node"}
+    assert spur.node("shp-r5", node()) == {"job": "101", "new": True}
     spur.drop("shp-r5")
     assert not request.exists() and spur.state("shp-5-b1-900-1") is None and spur.state("shp-r5") is None
     spur.release("shp-r5")
     spur.drop("shp-r5")
+
+
+def test_a_node_spur_never_shows_is_lost_once_it_had_time_to_appear(cluster):
+    spur = cluster.spur
+    spur.create(batch())
+    spur.node("shp-r5", node())
+    (Path(os.environ["FAKE"]) / "jobs.json").write_text("{}")
+    assert spur.state("shp-5-b1-900-1")["phase"] == "Pending"
+    number = cluster.home / ".shepherd/requests/shp-r5/job.id"
+    old = number.stat().st_mtime - 3600
+    os.utime(number, (old, old))
+    assert spur.state("shp-5-b1-900-1") == {"phase": "Lost", "message": "UNKNOWN"}
+    assert spur.node("shp-r5", node())["new"] is True
 
 
 def test_nodes_the_clusters_user_names_are_left_out_of_every_job(cluster):
@@ -319,6 +333,7 @@ def test_nodes_the_clusters_user_names_are_left_out_of_every_job(cluster):
     ("change", "why"),
     [
         ({"model_secret": "another"}, "no secret another"),
+        ({"model_secret": "shepherd:model"}, "not a word"),
         ({"image": "registry/image:tag"}, "digest"),
         ({"name": "shp-5; rm -rf ~"}, "name"),
         ({"request": "shp-5-b1-900-1"}, "request"),
@@ -372,7 +387,13 @@ def test_without_its_key_or_its_host_there_is_no_spur(monkeypatch, cluster):
 def test_the_gate_does_nothing_but_its_own_commands(cluster, monkeypatch):
     import subprocess
 
-    for command in ("bash -i", "state ../../etc", "log shp-5-b1-900-1 many", "create"):
+    for command in (
+        "bash -i",
+        "state ../../etc",
+        "log shp-5-b1-900-1 many",
+        "log shp-5-b1-900-1 \u0663",
+        "create",
+    ):
         done = subprocess.run(
             [sys.executable, SCRIPTS / "spur_gate.py"],
             env={"PATH": os.environ["PATH"], "HOME": str(cluster.home), "SSH_ORIGINAL_COMMAND": command},

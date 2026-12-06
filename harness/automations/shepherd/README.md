@@ -53,10 +53,16 @@ that key runs one program there, `scripts/spur_gate.py`.
 
 ## When it stops
 
-A script marks a request `needs-doctor` when a batch started no optimization loop, the node was lost other than at
-its time limit, a batch the agent asked for was refused, nothing looked at the queued batches for 90 minutes, or
-three runs' agents left the request unanswered. It marks it `needs-owner` when the agent asks a question or finds
-the goal out of reach, two batches in a row delivered nothing, or `limits.node_hours` is used up.
+A script marks a request `needs-doctor` when:
+
+- a batch started no optimization loop, or ran past its time limit;
+- the node could not be submitted, or ended other than at its time limit, idle, or given up by the script;
+- a batch the agent asked for was refused, or its answer left nothing running;
+- the node's job failed, or nothing looked at the queued batches for 90 minutes;
+- three runs' agents left the request unanswered.
+
+It marks it `needs-owner` when the agent asks a question or finds
+the goal out of reach, two batches in a row delivered nothing, or its nodes were held for `limits.node_hours`.
 
 The **doctor** (`workflows/diagnose-stops.md`) starts for a `needs-doctor` request, and for any shepherd run that
 fails. A cause in the shepherd's own files (`harness/automations/shepherd/`, `harness/tests/shepherd/`) gets one
@@ -89,8 +95,8 @@ actions write. The foreman starts workflows as the App, and the workflows expect
   every node behind the name), `SHEPHERD_APP_ID` (the App's id), `SHEPHERD_ALLOWED_USERS` (a JSON list such as
   `["alice", "bob"]`) and `SHEPHERD_LLM_MODEL`.
 
-The model gateway's URL is not a variable: `workflows/shared/shepherd.md` names it (`engine.env.ANTHROPIC_BASE_URL`),
-since gh-aw has to read it when it compiles.
+The model gateway's URL is not a variable: `workflows/shared/shepherd.md` names it
+(`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it compiles.
 
 On the spur cluster, as the user of `SHEPHERD_SPUR_HOST`, who may submit with `job.account`, `job.qos` and
 `job.partition` of `RESOURCES.md` and run Docker on its nodes:
@@ -112,10 +118,12 @@ given it, and no host name enters this repository.
 
 **What holds the key to the gate, and what does not.** With the line above, the login node runs the gate for the
 key whatever it asks, with no shell, forwarding or terminal: the key submits, reads and cancels the shepherd's
-own jobs and nothing else. A login node whose `sshd_config` has a `ForceCommand` of its own does not hold it:
-that command runs in place of the key's, and the key then runs any command as its user. Check once that
-`ssh -i <key> <user>@<login node> id` is refused by the gate. On such a node the line also begins
-`from="<the runner host's address>",`, which holds the key to that host, and the user is one made for the
+own jobs and nothing else. A job is still what its sender says: the gate checks that the image is pinned by
+digest and that no value reads as an option, not which image or entry command it is, so whoever holds the key
+runs a container of their choice as the cluster's user. A login node whose `sshd_config` has a `ForceCommand` of
+its own does not hold it: that command runs in place of the key's, and the key then runs any command as its
+user. Check once that `ssh -i <key> <user>@<login node> id` is refused by the gate. On such a node the line also
+begins `from="<the runner host's address>",`, which holds the key to that host, and the user is one made for the
 shepherd where the cluster has one.
 
 `mode: observe` in `RESOURCES.md` creates no batch; the agents still plan and report.
@@ -163,20 +171,23 @@ harness/automations/shepherd/scripts/compile_workflows.sh --check  # fails when 
 ```
 
 `harness/tests/shepherd/test_workflows.py` runs `--check` where gh-aw is installed, and a pre-commit hook runs
-`gh aw lint` on a changed source, every rule but `action-pin`: a step written by hand names its action by
-version tag, and the compiler writes the tag's commit into the lock. A new kind of work is a new playbook: a workflow under `workflows/` that a
-dispatch starts with the input `issue` and that lets the App start it (`on.bots`). List it in the foreman's
-`safe-outputs.dispatch-workflow` and its prompt's table, give it a gate that runs `shepherd.py observe --issue`,
-and a step that runs `shepherd.py handover --playbook <its name>`.
+the `gh aw lint` rules listed in `.pre-commit-config.yaml` on a changed source. `action-pin` is not among them:
+a step written by hand names its action by version tag, and the compiler writes the tag's commit into the lock.
+
+A new kind of work is a new playbook: a workflow under `workflows/` that a dispatch starts with the input
+`issue` and that lets the App start it (`on.bots`). List it in the foreman's `safe-outputs.dispatch-workflow`
+and its prompt's table, give it a gate that runs `shepherd.py observe --issue`, and a step that runs
+`shepherd.py handover --playbook <its name>`.
 
 ## Model call tables
 
 `models/<model>.json` says which Points (a schema's workloads) a model's serving calls and how often per forward
 pass. `targets.py --model` keeps only the schemas a model calls and weighs its `gap` order by these calls. A `1`
 is a seed, not a measurement. A pull request that adds a schema or a Point adds it to the table of each model
-whose serving calls it; `harness/tests/shepherd/test_model_calls.py` checks that every schema is in some table.
-To measure a table, serve the model with AKLR on and `AKLR_EXPORT=1` under the load to weigh by, then at the
-repository root:
+whose serving calls it. The tables are behind `main`: the test that every schema is in some table
+(`harness/tests/shepherd/test_model_calls.py`) is marked as an expected failure until they catch up. To measure
+a table, serve the model with AKLR on and `AKLR_EXPORT=1` under the load to weigh by, then at the repository
+root:
 
 ```bash
 python -m aklr export --from <calls dir> --to <scratch dir> --language flydsl |

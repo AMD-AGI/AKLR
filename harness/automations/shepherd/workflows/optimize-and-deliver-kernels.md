@@ -66,7 +66,6 @@ tools:
   github: false
 
 safe-outputs:
-  report-failure-as-issue: false
   create-pull-request:
     draft: true
     max: 8
@@ -210,7 +209,7 @@ jobs:
     detection-gate: status-only
     if: always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
@@ -250,11 +249,17 @@ jobs:
           FAILED: ${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}
           ISSUE: ${{ inputs.issue }}
         run: |
-          [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
-          after=$(python3 -I "$SHEPHERD" after --config "$POLICY" --issue "$ISSUE") && echo "$after"
-          ! jq -e .doctor <<< "$after" > /dev/null || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
-          ! jq -e .node <<< "$after" > /dev/null || gh workflow run shepherd-spur.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
-          gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main
+          start=(--foreman) code=0
+          [[ "$FAILED" != true ]] || start+=(--doctor-run "$GITHUB_RUN_ID")
+          if after=$(python3 -I "$SHEPHERD" after --config "$POLICY" --issue "$ISSUE"); then
+            echo "$after"
+            ! jq -e .doctor <<< "$after" > /dev/null || start+=(--doctor "$ISSUE")
+            ! jq -e .node <<< "$after" > /dev/null || start+=(--node "$ISSUE")
+          else
+            code=1
+          fi
+          python3 -I "$SHEPHERD" start --config "$POLICY" "${start[@]}" || code=1
+          exit "$code"
 ---
 
 # Optimize and deliver kernels
@@ -328,8 +333,10 @@ in the inbox), or a `status` (`idle`, `needs-owner`, `done`). One with neither s
 }
 ```
 
-`attempts` covers every request, so one can leave alone what another settled. A batch's `phase` is what
-spur last said of it.
+`attempts` covers every request, so one can leave alone what another settled; `worker` is a hash of the
+files a batch ran (`campaign-runner/`), so a failure under another `worker` may be fixed since. `refused`
+is what the script refused of the request's last answer, and why. A batch's `phase` is what spur last said
+of it.
 
 ## What the inbox says of the request's node
 
@@ -364,7 +371,7 @@ issue and labeling it `shepherd` again.
 
 # The sections
 
-The pass calls the four sections below. You never optimize here: a batch does, one campaign per card,
+The pass calls the five sections below. You never optimize here: a batch does, one campaign per card,
 where an agent follows `harness/skills/forge-loop-campaign/SKILL.md` between a script that prepares
 the task and a script that checks the result (`harness/automations/shepherd/scripts/campaign-runner/`). Your
 part is the request's meaning and the verdict on what came back.
@@ -438,7 +445,7 @@ Skip when `batches_left` is 0, `mode` is not `run`, the request is stopped, or t
 
    `backend` is the schema's language unless the text says otherwise, `loop_hours` the request's or the
    default, never under the inbox's `loop_hours.min` (a shorter loop runs no round); `max_rounds` ends a loop after that many rounds though it has hours left. Nothing else is a spec field. Hold each against the inbox's `limits` yourself: a batch the
-   script refuses runs nothing, and stops the request for its owner.
+   script refuses runs nothing, and stops the request for the doctor (`needs-doctor`).
 5. Answer `batch`: `{"campaigns": <the specs>}`, and nothing else in it. The script names the batch
    (the request's `next_batch`), sets its time limit from the longest `loop_hours`, and the request's node
    runs it as `harness/automations/shepherd/RESOURCES.md` says.

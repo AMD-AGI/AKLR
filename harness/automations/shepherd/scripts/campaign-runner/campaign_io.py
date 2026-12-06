@@ -141,13 +141,18 @@ def unpack(log, output):
         error = re.search(r"SHEPHERD_ERROR ([^\n\"]*)", log)
         raise ValueError(f"the worker has not ended: {error.group(1) if error else 'no SHEPHERD_DONE line'}")
     code, count, checksum = done[-1]
-    chunks = re.findall(r"SHEPHERD_DATA ([A-Za-z0-9+/=]+)", log)[-int(count) :]
+    found = re.findall(r"SHEPHERD_DATA ([A-Za-z0-9+/=]+)", log)
+    chunks = found[max(0, len(found) - int(count)) :]
     archive = b"".join(base64.b64decode(chunk, validate=True) for chunk in chunks)
     if len(chunks) != int(count) or hashlib.sha256(archive).hexdigest() != checksum:
         raise ValueError("the log does not hold the output whole: read further back")
     files = []
-    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+    try:
+        packed = tarfile.open(fileobj=io.BytesIO(archive))
         members = packed.getmembers()
+    except tarfile.TarError as error:
+        raise ValueError(f"the output is not an archive: {error}") from None
+    with packed:
         for member in members:
             path = Path(member.name)
             if not (member.isreg() or member.isdir()) or path.is_absolute() or ".." in path.parts:

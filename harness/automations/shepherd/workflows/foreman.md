@@ -68,7 +68,6 @@ tools:
     trusted-users: ["aklr-shepherd[bot]"]
 
 safe-outputs:
-  report-failure-as-issue: false
   dispatch-workflow:
     workflows: [optimize-and-deliver-kernels, diagnose-stops]
     max: 8
@@ -197,7 +196,7 @@ jobs:
     detection-gate: status-only
     if: always() && (needs.agent.result != 'skipped' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
@@ -230,16 +229,18 @@ jobs:
           name: shepherd-requests
           path: /var/tmp/shepherd/state/requests/*.json
           if-no-files-found: ignore
-      - name: Start the doctor for a failed run
+      - name: Start what comes next
         if: always()
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           FAILED: ${{ contains(needs.*.result, 'failure') || job.status == 'failure' }}
         run: |
-          [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
+          start=()
+          [[ "$FAILED" != true ]] || start+=(--doctor-run "$GITHUB_RUN_ID")
           for issue in $(python3 -I "$SHEPHERD" leftovers --config "$POLICY" | jq -r ".nodes[]"); do
-            gh workflow run shepherd-spur.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$issue"
+            start+=(--node "$issue")
           done
+          python3 -I "$SHEPHERD" start --config "$POLICY" "${start[@]}"
 ---
 
 # Foreman
