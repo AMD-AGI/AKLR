@@ -18,18 +18,13 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
+imports: [shared/shepherd.md]
 inlined-imports: true
 
 runs-on: aklr-shepherd
 timeout-minutes: 30
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}
-engine:
-  id: claude
-  env:
-    ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
-    ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
-
 ambient-folders: [harness]
 
 permissions:
@@ -40,10 +35,6 @@ permissions:
 
 network:
   allowed: [defaults, github, python, llm-api.amd.com]
-
-pre-steps:
-  - name: Start from an empty workspace
-    run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
 jobs:
   detection:
@@ -111,19 +102,12 @@ sandbox:
       - /var/tmp/shepherd/work:/var/tmp/shepherd/work:ro
 
 tools:
-  bash: [":*"]
-  edit:
   github:
     toolsets: [repos, issues, pull_requests, actions]
     min-integrity: approved
     trusted-users: ["aklr-shepherd[bot]"]
 
 safe-outputs:
-  github-app:
-    client-id: ${{ vars.SHEPHERD_APP_ID }}
-    private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-  threat-detection:
-    runs-on: aklr-shepherd
   create-pull-request:
     draft: true
     max: 1

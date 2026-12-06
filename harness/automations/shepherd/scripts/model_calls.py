@@ -8,6 +8,14 @@ from pathlib import Path, PurePosixPath
 TABLES = "harness/automations/shepherd/models"
 
 
+def written(table):
+    head = "".join(f"  {json.dumps(key)}: {json.dumps(table[key])},\n" for key in ("model", "source", "per"))
+    calls = ",\n".join(
+        f"    {json.dumps(name)}: {json.dumps(points)}" for name, points in table["calls"].items()
+    )
+    return f'{{\n{head}  "calls": {{\n{calls}\n  }}\n}}\n'
+
+
 @dataclass(frozen=True)
 class ModelCalls:
     by_model: dict
@@ -88,8 +96,7 @@ def main():
             calls[name] = {**calls.get(name, {}), **per_unit}
         source = args.source + ("; the Points it did not reach keep their earlier value" if seeds else "")
         path.write_text(
-            json.dumps({"model": args.model, "source": source, "per": args.per, "calls": calls}, indent=2)
-            + "\n",
+            written({"model": args.model, "source": source, "per": args.per, "calls": calls}),
             encoding="utf-8",
         )
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:

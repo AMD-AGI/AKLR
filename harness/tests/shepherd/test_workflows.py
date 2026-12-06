@@ -18,7 +18,14 @@ NODE = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
 
 def source(name):
     front, prompt = (SHEPHERD / f"workflows/{name}.md").read_text().removeprefix("---\n").split("\n---\n", 1)
-    return yaml.safe_load(front), prompt
+    front = yaml.safe_load(front)
+    for path in front.get("imports", []):
+        shared = (SHEPHERD / "workflows" / path).read_text().removeprefix("---\n").split("\n---", 1)[0]
+        for key, value in yaml.safe_load(shared).items():
+            front[key] = (
+                {**value, **front[key]} if isinstance(front.get(key), dict) else front.get(key, value)
+            )
+    return front, prompt
 
 
 def compiled(name):

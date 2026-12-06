@@ -20,17 +20,13 @@ on:
 
 if: github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd')
 
+imports: [shared/shepherd.md]
 inlined-imports: true
 
 runs-on: aklr-shepherd
 timeout-minutes: 45
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}
-engine:
-  id: claude
-  env:
-    ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
-    ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
 
 sandbox:
   agent:
@@ -50,10 +46,6 @@ permissions:
 network:
   allowed: [defaults, github, python, llm-api.amd.com]
 
-pre-steps:
-  - name: Start from an empty workspace
-    run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-
 steps:
   - name: Hand the inbox over
     env:
@@ -70,19 +62,12 @@ steps:
       fi
 
 tools:
-  bash: [":*"]
-  edit:
   github:
     toolsets: [repos, issues, pull_requests, actions]
     min-integrity: approved
     trusted-users: ["aklr-shepherd[bot]"]
 
 safe-outputs:
-  github-app:
-    client-id: ${{ vars.SHEPHERD_APP_ID }}
-    private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-  threat-detection:
-    runs-on: aklr-shepherd
   report-failure-as-issue: false
   dispatch-workflow:
     workflows: [optimize-and-deliver-kernels, diagnose-stops]

@@ -69,7 +69,7 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 
 | | |
 |---|---|
-| [`workflows/`](workflows) | The foreman, the playbook and the doctor, compiled to `.github/workflows/`. |
+| [`workflows/`](workflows) | The foreman, the playbook and the doctor, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, tools and App all three import. |
 | [`shepherd-spur.yml`](../../../.github/workflows/shepherd-spur.yml) | The node's workflow: holds a request's node, runs its batches. |
 | [`RESOURCES.md`](RESOURCES.md) | Every limit, what a batch's job is made of and what it returns; the scripts read its front matter. |
 | [`scripts/`](scripts) | `shepherd.py` does everything deterministic; `spur.py` and `spur_gate.py` reach spur; `targets.py`, `roofline.py`, `model_calls.py` list targets; `campaign-runner/` is what a batch runs. |

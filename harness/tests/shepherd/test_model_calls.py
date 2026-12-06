@@ -25,6 +25,18 @@ def test_every_schema_is_in_a_models_table():
     assert not unlisted
 
 
+def test_a_table_has_one_line_for_each_schema(tmp_path):
+    sys.path.insert(0, str(SCRIPT.parent))
+    from model_calls import written
+
+    paths = sorted(ROOT.glob("harness/automations/shepherd/models/*.json"))
+    assert paths
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        assert written(json.loads(text)) == text, path.name
+        assert len(text.splitlines()) == len(json.loads(text)["calls"]) + 7, path.name
+
+
 def test_record_writes_a_run_s_calls_and_keeps_the_points_it_did_not_reach(tmp_path):
     table = tmp_path / "harness/automations/shepherd/models/kimi-k3.json"
     table.parent.mkdir(parents=True)
@@ -47,6 +59,7 @@ def test_record_writes_a_run_s_calls_and_keeps_the_points_it_did_not_reach(tmp_p
         text=True,
     )
     assert json.loads(result.stdout) == {"path": str(table.relative_to(tmp_path)), "measured": 3, "kept": 2}
+    assert len(table.read_text().splitlines()) == 3 + 7
     assert json.loads(table.read_text()) == {
         "model": "kimi-k3",
         "source": "run; the Points it did not reach keep their earlier value",

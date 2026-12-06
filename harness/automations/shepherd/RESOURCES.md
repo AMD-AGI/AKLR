@@ -51,35 +51,19 @@ is a change to the front matter.
 
 ## The values
 
-What a shepherd request's node and its batches run on and what guards them. The front matter's values are the ones in force; the other sections
-say where each comes from. scripts/shepherd.py reads this front matter: it makes every node and batch
-from `job` and `runtime`, and enforces `limits`, `request` and `publication`. No agent chooses any of
-them. A request never changes this file; a change to it is reviewed by its code owners. Never write host
-names, usernames or credentials here.
+`scripts/shepherd.py` reads the front matter: it makes every node and batch from `job` and `runtime`, and
+enforces `limits`, `request` and `publication`. The sections below say where the values of `job` and the limits
+of a node and a batch come from; the others are:
 
 | Value | What it is |
 |---|---|
 | `mode` | run: create batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested. |
 | `execution.state_dir` | The request records, on the runner's local disk. Only shepherd.py writes them. |
 | `execution.work_dir` | `inbox/<run>/` and what a batch returned, `batches/<batch>/`: a step of the agent's job copies both to where the agent reads. |
-| `job` | What a batch's spur job is made of. See "The job" below. |
-| `job.image_key` | The key of stack.json, at the batch's main commit, that holds the image. |
-| `job.resources` | A whole node. |
-| `job.overhead_minutes` | A batch's time beside its longest loop: install, prepare, finalize, checks. |
-| `job.queue_minutes` | A node's wait in spur's queue: one still pending after it is cancelled. |
-| `job.node_minutes` | spur's time limit of one node. A batch it ends goes on, from what it wrote, on the request's next node. |
-| `job.idle_minutes` | A node with nothing queued for this long ends itself. |
-| `job.watch_minutes` | One run of the node's job waits this long, then starts the next: under the hour its token lasts. |
-| `job.model_secret` | The folder of the cluster that holds a batch's model access. Empty: no batch is created. |
-| `job.poll_seconds` | How often the node's job looks at the request's batches. |
 | `runtime` | What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave. |
 | `runtime.hyperloom_sha` | KernelForge: Hyperloom's AKLR branch. |
 | `runtime.effort` | The reasoning effort of KernelForge's agents. |
 | `limits` | Physical guards, checked when a batch is recorded. There is no money budget: a request states its own, if any. |
-| `limits.batch_hours` | The longest a batch runs. |
-| `limits.queued_batches` | Per request: batches on its node at once, one running and one behind it. |
-| `limits.max_nodes` | Requests that hold a node at once: the account runs one node at a time. |
-| `limits.node_hours` | Per request: how long it holds nodes, one after another, before its owner is asked. |
 | `limits.doctor_retries` | Per request: stops the doctor may lift before the owner is asked. |
 | `limits.max_open_prs` | Open shepherd pull requests over all requests. |
 | `limits.attempts_per_target` | Per request: campaigns on one target that ran their loop. |
@@ -89,6 +73,9 @@ names, usernames or credentials here.
 | `request.models` | The first is the default. |
 | `request.backends` | Schema languages forge_task can drive. |
 | `publication.ci_gpu_label` | Put on each pull request shepherd opens, to run its GPU CI. null: none. |
+
+A request never changes this file; a change to it is reviewed by its code owners. Never write host names,
+usernames or credentials here.
 
 ## The node
 
@@ -172,10 +159,10 @@ both there).
 ## Model access
 
 A batch calls the model itself. Its key never passes through a workflow or a job's files: it is in a folder
-of the cluster's user, `~/.shepherd/secrets/<job.model_secret>/`, with the files `ANTHROPIC_API_KEY` and
-`ANTHROPIC_BASE_URL`, readable by that user alone, which the job mounts read-only in the container under
-`/etc/secrets/<job.model_secret>/`. While `job.model_secret` is empty no batch is taken, and the gate
-submits no job whose secret it has not: the owner reads why.
+of the cluster's user, `~/.shepherd/secrets/<job.model_secret>/`, which the job mounts read-only in the
+container under `/etc/secrets/<job.model_secret>/` ([README](README.md#enable-it) says how to make it). While
+`job.model_secret` is empty no batch is taken, and the gate submits no job whose secret it has not: the owner
+reads why.
 
 ## Entry point
 
