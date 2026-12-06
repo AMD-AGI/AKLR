@@ -17,6 +17,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE
 
 __all__ = [
     "DsaIndexerKeyPrepareBaseline",
+    "DsaIndexerNopeTailBaseline",
     "DsaIndexerPrepareBaseline",
     "DsaIndexerPrepareFp8Baseline",
     "replicated_linear",
@@ -85,6 +86,16 @@ def _layer_norm(x, weight, bias, eps):
         and x.dtype == weight.dtype
     ):
         return layernorm.layer_norm(x, weight, bias, eps)
+    return torch.nn.functional.layer_norm(x.to(weight.dtype), (x.shape[-1],), weight, bias, eps).to(x.dtype)
+
+
+def _float32_layer_norm(x, weight, bias, eps):
+    """k_norm on sglang 0.5.24 with float32 parameters (Kimi-K3.1's index_k_norm_fp32): LayerNorm.forward_hip
+    on gfx95, fla's gated-norm kernel without a gate, float32 math into x's dtype."""
+    from sglang.srt.layers import layernorm
+
+    if layernorm._is_gfx95 and x.dtype in (torch.bfloat16, torch.float16) and weight.dtype == torch.float32:
+        return layernorm.rms_norm_gated(x=x, weight=weight, bias=bias, eps=eps, is_rms_norm=False)
     return torch.nn.functional.layer_norm(x.to(weight.dtype), (x.shape[-1],), weight, bias, eps).to(x.dtype)
 
 
@@ -286,3 +297,51 @@ class DsaIndexerKeyPrepareBaseline(OpBaseline):
             if no_values is None
             else no_values
         }
+
+
+class DsaIndexerNopeTailBaseline(OpBaseline):
+    # the last out_cache_loc (held, so neither its id nor its memory is another tensor's), its version and
+    # (cp_world_size, rank), and this rank's slots for it
+    _slots_of: tuple = (None, -1, None, None)
+
+    def _local_slots(self, dsa_indexer_hip, out_cache_loc, cp_world_size, rank):
+        """dcp_local_store_loc's slots as a forward takes them: its first MLA layer computes them
+        (_localize_store_loc, six elementwise kernels) and the other layers reuse them
+        (dsa_indexer_hip._PerForwardMemo, keyed by the forward). Here a call on the last call's
+        out_cache_loc, unchanged, reuses them: computed in every call the baseline would pay in each
+        layer what sglang pays once a forward."""
+        loc, version, split, slots = self._slots_of
+        if out_cache_loc is not loc or out_cache_loc._version != version or split != (cp_world_size, rank):
+            slots = dsa_indexer_hip._localize_store_loc(out_cache_loc, cp_world_size, rank)
+            type(self)._slots_of = (out_cache_loc, out_cache_loc._version, (cp_world_size, rank), slots)
+        return slots
+
+    def baseline(
+        self,
+        *,
+        key_gate,
+        query,
+        k_norm_weight,
+        k_norm_bias,
+        out_cache_loc,
+        index_k_cache,
+        rank=0,
+        cp_world_size=8,
+        k_norm_eps=1e-6,
+        q_fp8=None,
+        head_weights=None,
+    ):
+        """RocmNoPEPrologue.forward after its GEMMs: k_norm on the key columns, _store_index_k_cache's
+        aiter branch at this rank's local slots (dcp_local_store_loc's), then indexer_q_quant_head_gate on
+        the query heads and the gate columns."""
+        from sglang.kernels.ops.attention.dsa.head_gate import indexer_q_quant_head_gate
+        from sglang.srt.layers.attention.dsa import dsa_indexer_hip
+
+        _check_aiter_path()
+        key, gate = key_gate.split([HEAD_DIM, query.shape[1]], dim=-1)
+        slots = out_cache_loc
+        if cp_world_size > 1:
+            slots = self._local_slots(dsa_indexer_hip, out_cache_loc, cp_world_size, rank)
+        _store(_float32_layer_norm(key, k_norm_weight, k_norm_bias, k_norm_eps), index_k_cache, slots)
+        quantized, weights = indexer_q_quant_head_gate(query, gate, HEAD_DIM**-0.5, _SCALE_FMT)
+        return {"q_fp8": quantized, "head_weights": weights.squeeze(-1)}

@@ -14,7 +14,7 @@ import torch.nn.functional as F
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["HEAD_DIM", "KdaChainVerifyRingReference"]
+__all__ = ["HEAD_DIM", "KdaChainVerifyGatedReference", "KdaChainVerifyRingReference", "split_projection"]
 
 HEAD_DIM = 128  # key and value head width
 _NORM_EPS = 1e-6
@@ -119,3 +119,66 @@ class KdaChainVerifyRingReference(OpReference):
             "output": output.to(torch.bfloat16),
             **{n: t.to(mutable[n].dtype) for n, t in written.items()},
         }
+
+
+def split_projection(projected, heads):
+    """The convolution input, the output gate, f_a and b: the column blocks of the in-projection's rows."""
+    width = heads * HEAD_DIM
+    mixed_qkv, gate, f_a, b = projected[:, : 4 * width + HEAD_DIM + heads].split(
+        (3 * width, width, HEAD_DIM, heads), dim=1
+    )
+    return mixed_qkv, gate.unflatten(1, (heads, HEAD_DIM)), f_a, b
+
+
+class KdaChainVerifyGatedReference(OpReference):
+    """The gate's input a = f_a @ f_b_weight[h]^T rounded to BF16; the chain verify's output, rounded to BF16 as the
+    chain verify's reference leaves it, then normalized and gated in float32."""
+
+    def reference(
+        self,
+        *,
+        projected,
+        conv_weight,
+        conv_state,
+        cache_indices,
+        conv_window,
+        window_indices,
+        f_b_weight,
+        a_log,
+        dt_bias,
+        ssm_state,
+        ring_v,
+        ring_k,
+        ring_g,
+        ring_beta,
+        norm_weight,
+        scale,
+        lower_bound,
+        eps,
+        **_,
+    ):
+        heads = a_log.shape[0]
+        mixed_qkv, gate, f_a, b = split_projection(projected, heads)
+        a = torch.einsum("tr,hkr->thk", f_a.float(), f_b_weight.float()).to(torch.bfloat16)
+        verified = KdaChainVerifyRingReference().reference(
+            mixed_qkv=mixed_qkv,
+            conv_weight=conv_weight,
+            conv_state=conv_state,
+            cache_indices=cache_indices,
+            conv_window=conv_window,
+            window_indices=window_indices,
+            a=a,
+            b=b,
+            a_log=a_log,
+            dt_bias=dt_bias,
+            ssm_state=ssm_state,
+            ring_v=ring_v,
+            ring_k=ring_k,
+            ring_g=ring_g,
+            ring_beta=ring_beta,
+            scale=scale,
+            lower_bound=lower_bound,
+        )
+        o = verified["output"].float()
+        normed = o * (o.square().mean(-1, keepdim=True) + eps).rsqrt() * norm_weight.float()
+        return {**verified, "output": (normed * torch.sigmoid(gate.float())).to(torch.bfloat16)}

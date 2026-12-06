@@ -1,0 +1,962 @@
+{
+  "schema_version": 5,
+  "name": "kda_chain_verify_gated_n_verify_tokens5_n_heads12",
+  "contract_id": "kda_chain_verify_gated@1.0",
+  "description": "Kimi-K3.1's KDA layer between its in-projection and o_proj in a speculative chain verify, ReplaySSM ring mode: kda_chain_verify_ring@1.0 with the gate's input and the output's gated norm. Token t's in-projection row holds, in order, its convolution input (mixed_qkv: every query head's channels, then every key head's, then every value head's), the output gate (n_heads * 128), the gate's low-rank input f_a (128) and beta's input b (n_heads), then padding to a multiple of 8. The gate's input of head h is a = f_a @ f_b_weight[h]^T rounded to BF16; with it the chain verify runs as kda_chain_verify_ring@1.0 with a lower bound: its convolution windows and rings, and its output o rounded to BF16. Each token's head output is then o * rsqrt(mean(o**2) + eps) * norm_weight * sigmoid(gate), rounded to BF16; a padding request's is zero. ssm_state, conv_state, the other ring rows, unindexed slots and lines and all other inputs are preserved.",
+  "op_type": "kda_backend_hip",
+  "axes": {
+    "n_requests": {
+      "type": "var",
+      "description": "Requests verified, sglang's graph padding requests included."
+    },
+    "n_verify_tokens": {
+      "type": "const",
+      "value": 5,
+      "description": "Tokens a request verifies: its draft chain."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens verified."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 12,
+      "description": "KDA heads on this rank, query, key and value alike."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 4608,
+      "description": "Convolution channels: every query head's, then every key head's, then every value head's."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 6288,
+      "description": "In-projection columns: the convolution input, the output gate, f_a and b, padded to a multiple of 8."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_lines": {
+      "type": "var",
+      "description": "Allocated convolution window lines."
+    },
+    "ring_len": {
+      "type": "var",
+      "description": "Rows of a slot's ring per head."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's in-projection row; a request's tokens are consecutive rows, in chain order."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each channel's four causal taps, the oldest input's first."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        3,
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's last three convolution inputs, oldest first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct state slot, or -1 for a padding request."
+    },
+    "conv_window": {
+      "shape": [
+        "n_lines",
+        "n_verify_tokens",
+        3,
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Convolution windows: a live request's line holds, after each of its tokens, the last three convolution inputs, oldest first."
+    },
+    "window_indices": {
+      "shape": [
+        "n_requests"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_lines - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct window line."
+    },
+    "f_b_weight": {
+      "shape": [
+        "n_heads",
+        128,
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's up-projection: head h's key channel k is row k of f_b_weight[h] dotted with f_a."
+    },
+    "a_log": {
+      "shape": [
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log of each head's gate scale."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_heads",
+        128
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's bias, one per key channel."
+    },
+    "ssm_state": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        128,
+        128
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's recurrent state at its last committed token, value dimension first."
+    },
+    "ring_v": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of convolved values, a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "ring_k": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of convolved keys before their normalization, a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "ring_g": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len",
+        128
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of gates (log decays), a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "ring_beta": {
+      "shape": [
+        "n_slots",
+        "n_heads",
+        "ring_len"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each slot's ReplaySSM ring of betas, a row per token: a live request's tokens write rows 0 on of its slot, the other rows stay."
+    },
+    "norm_weight": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The output norm's weight."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "lower_bound": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The gate's lower bound (Kimi-K3.1's checkpoint: gate_lower_bound)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The output norm's epsilon (Kimi-K3.1's checkpoint: rms_norm_eps, 1e-5)."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "description": "Each token's normalized and gated head outputs, o_proj's input; zero for a padding request's."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_requests": 1,
+        "n_tokens": 5,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 2,
+        "n_tokens": 10,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 3,
+        "n_tokens": 15,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 4,
+        "n_tokens": 20,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 5,
+        "n_tokens": 25,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 6,
+        "n_tokens": 30,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 7,
+        "n_tokens": 35,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 8,
+        "n_tokens": 40,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 9,
+        "n_tokens": 45,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 10,
+        "n_tokens": 50,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 11,
+        "n_tokens": 55,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 12,
+        "n_tokens": 60,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 13,
+        "n_tokens": 65,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 14,
+        "n_tokens": 70,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 15,
+        "n_tokens": 75,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 16,
+        "n_tokens": 80,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 17,
+        "n_tokens": 85,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 18,
+        "n_tokens": 90,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 19,
+        "n_tokens": 95,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 20,
+        "n_tokens": 100,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 21,
+        "n_tokens": 105,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 22,
+        "n_tokens": 110,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 23,
+        "n_tokens": 115,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 24,
+        "n_tokens": 120,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 25,
+        "n_tokens": 125,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 26,
+        "n_tokens": 130,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 27,
+        "n_tokens": 135,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 28,
+        "n_tokens": 140,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 29,
+        "n_tokens": 145,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 30,
+        "n_tokens": 150,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 31,
+        "n_tokens": 155,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 32,
+        "n_tokens": 160,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 33,
+        "n_tokens": 165,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 34,
+        "n_tokens": 170,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 35,
+        "n_tokens": 175,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 36,
+        "n_tokens": 180,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 37,
+        "n_tokens": 185,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 38,
+        "n_tokens": 190,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 39,
+        "n_tokens": 195,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 40,
+        "n_tokens": 200,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 41,
+        "n_tokens": 205,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 42,
+        "n_tokens": 210,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 43,
+        "n_tokens": 215,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 44,
+        "n_tokens": 220,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 45,
+        "n_tokens": 225,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 46,
+        "n_tokens": 230,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 47,
+        "n_tokens": 235,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_requests": 48,
+        "n_tokens": 240,
+        "n_slots": 64,
+        "n_lines": 64,
+        "ring_len": 16
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "lower_bound": -5.0,
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0",
+      "sglang": ">=0.5.24"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// kda_chain_verify_gated@1.0 on gfx950: Kimi-K3.1's KDA chain verify in ReplaySSM ring mode with the gate's f_b\n// projection in front and the output's gated RMSNorm behind, one workgroup per (request, head).\n//\n// Per request r (tokens r * kT .. r * kT + kT - 1, slot s = cache_indices[r]) and head h:\n//   1a  a = bf16(f_a @ f_b[h]^T) on MFMA (16 x 16 x 16 bf16 tiles, the tokens padded to 16 rows); the causal\n//       conv1d + SiLU of the head's q, k and v channels rounded to bf16 (a thread a channel); beta = sigmoid(b);\n//       the ring rows of raw v and raw k and the conv windows\n//   1b  g = lower_bound * sigmoid(exp(a_log) * (a + dt_bias)) (ring_g) and its running sum G_t over the tokens,\n//       a thread a key channel; the q / k L2 norms, a wave each\n//   1c  with D_t = exp(G_t): kd_t = D_t k_t and qd_t = D_t q_t (normalized), and for s <= t the key-key and\n//       key-query products A_ts = sum k_s k_t D_t / D_s (s < t), B_ts = sum k_s q_t D_t / D_s\n//   2   per value row, from the slot's state S0 (read only, never written): a_t = S0 kd_t, b_t = S0 qd_t,\n//       vn_t = beta_t (v_t - a_t - sum_{s<t} A_ts vn_s), o_t = b_t + sum_{s<=t} B_ts vn_s, rounded to bf16 as\n//       sglang's verify stores it; 8 lanes a row\n//   3   the gated RMSNorm of each token's output row, a wave a token:\n//       out = o * rsqrt(mean(o^2) + eps) * norm_weight * sigmoid(gate)\n// A padding request (slot < 0) writes zero output and nothing else.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kDim = 128;  // key and value head width, and f_a's rank\n\ntypedef float f32x4 __attribute__((ext_vector_type(4), aligned(4)));  // state rows: slots may be padded\ntypedef float f32x4a __attribute__((ext_vector_type(4)));\ntypedef short i16x4 __attribute__((ext_vector_type(4)));\ntypedef __bf16 bf16x8 __attribute__((ext_vector_type(8)));\ntypedef uint16_t u16x8 __attribute__((ext_vector_type(8)));\n\nstruct Params {\n  const uint16_t* __restrict__ x;              // [n_tokens, 3 * H * 128] bf16, the in-projection's rows\n  const float* __restrict__ conv_w;            // [3 * H * 128, 4]\n  const uint16_t* __restrict__ conv_state;     // [slots, 3, dim] bf16, dim contiguous\n  const int32_t* __restrict__ cache_indices;   // [B]\n  uint16_t* __restrict__ window;               // [lines, kT, 3, dim] bf16, dim contiguous\n  const int32_t* __restrict__ window_indices;  // [B]\n  const uint16_t* __restrict__ f_a;            // [n_tokens, 128] bf16, rows stride_fa apart\n  const uint16_t* __restrict__ f_b;            // [H, 128, 128] bf16: head, key row, rank\n  const uint16_t* __restrict__ b;              // [n_tokens, H] bf16, rows stride_b apart\n  const float* __restrict__ a_log;             // [H]\n  const float* __restrict__ dt_bias;           // [H * 128]\n  const float* __restrict__ state;             // [slots, H, V, K]\n  uint16_t* __restrict__ rawv;                 // [slots, H, L, 128]\n  uint16_t* __restrict__ rawk;                 // [slots, H, L, 128]\n  float* __restrict__ ring_g;                  // [slots, H, L, 128]\n  float* __restrict__ ring_beta;               // [slots, H, L]\n  const uint16_t* __restrict__ gate;           // [n_tokens, H * 128] bf16, rows stride_gate apart\n  const uint16_t* __restrict__ norm_w;         // [128] bf16\n  uint16_t* __restrict__ out;                  // [n_tokens, H, 128] bf16\n  int64_t stride_x;\n  int64_t stride_cs_slot;\n  int64_t stride_cs_win;\n  int64_t stride_w_line;\n  int64_t stride_w_step;\n  int64_t stride_w_win;\n  int64_t stride_fa;\n  int64_t stride_b;\n  int64_t stride_state_slot;\n  int64_t stride_rv_slot;\n  int64_t stride_rk_slot;\n  int64_t stride_rg_slot;\n  int64_t stride_rb_slot;\n  int64_t stride_gate;\n  float scale;\n  float lower_bound;\n  float eps;\n  int32_t heads;\n  int32_t ring_len;\n};\n\n__device__ __forceinline__ float bf2f(uint16_t v) {\n  return __uint_as_float(static_cast<uint32_t>(v) << 16);\n}\n\n// round to nearest even (finite inputs)\n__device__ __forceinline__ uint16_t f2bf(float f) {\n  uint32_t u = __float_as_uint(f);\n  u += 0x7fffu + ((u >> 16) & 1u);\n  return static_cast<uint16_t>(u >> 16);\n}\n\n__device__ __forceinline__ float round_bf16(float x) {\n  return bf2f(f2bf(x));\n}\n\n__device__ __forceinline__ float sigmoid(float x) {\n  return __builtin_amdgcn_rcpf(1.0f + __expf(-x));\n}\n\ntemplate <int kCtrl>\n__device__ __forceinline__ float dpp(float x) {\n  return __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(x), kCtrl, 0xf, 0xf, false));\n}\n\n// every lane gets the sum over its aligned group of 8 (16, 64) lanes\n__device__ __forceinline__ float sum8(float x) {\n  x += dpp<0xb1>(x);         // quad_perm [1, 0, 3, 2]\n  x += dpp<0x4e>(x);         // quad_perm [2, 3, 0, 1]\n  return x + dpp<0x141>(x);  // row_half_mirror\n}\n\n__device__ __forceinline__ float sum16(float x) {\n  x = sum8(x);\n  return x + dpp<0x140>(x);  // row_mirror\n}\n\n__device__ __forceinline__ float sum64(float x) {\n  x = sum16(x);\n  x += __shfl_xor(x, 16);\n  return x + __shfl_xor(x, 32);\n}\n\n__device__ __forceinline__ float dot4(f32x4a a, f32x4a b) {\n  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];\n}\n\n// c0 * w0 + c1 * w1 + c2 * w2 + x * w3 summed from 0 with separately rounded products, as sglang's verify\n// sums its taps, then SiLU\n__device__ __forceinline__ float conv_silu(float c0, float c1, float c2, float xt, float4 w) {\n  float acc = 0.0f;\n  acc = __fadd_rn(acc, __fmul_rn(c0, w.x));\n  acc = __fadd_rn(acc, __fmul_rn(c1, w.y));\n  acc = __fadd_rn(acc, __fmul_rn(c2, w.z));\n  acc = __fadd_rn(acc, __fmul_rn(xt, w.w));\n  return acc / (1.0f + __expf(-acc));\n}\n\n__device__ __forceinline__ void lds_barrier() {\n  // LDS visibility needs lgkmcnt only; __syncthreads() would also wait for outstanding global stores\n  asm volatile(\"s_waitcnt lgkmcnt(0)\" ::: \"memory\");\n  __builtin_amdgcn_s_barrier();\n}\n\ntemplate <int kT, int kThreads>\n__global__ __launch_bounds__(kThreads) void fused_kda_verify_kernel(const Params p) {\n  constexpr int kChannels = 3 * kDim;               // a head's q, k and v channels: waves 0-5, a thread each\n  constexpr int kPad = kDim + 4;                    // row pitch of the [token][key] arrays: no bank conflicts\n  constexpr int kNQK = kT * (kT + 1) / 2;           // dots KQ(t, s <= t)\n  constexpr int kNKK = kT * (kT - 1) / 2;           // dots KK(t, s < t)\n  constexpr int kNDots = kNQK + kNKK + 2 * kT;      // and |q_t|^2, |k_t|^2\n  constexpr int kDotGroups = kThreads / 8;\n  static_assert(kThreads == 512, \"512 threads: a 16-column tile of a and a 16-row slab of the state a wave\");\n  static_assert(kT >= 2 && kT <= 8, \"T 2..8\");\n\n  __shared__ __attribute__((aligned(16))) float q_s[kT][kPad];   // conv outputs (bf16 values)\n  __shared__ __attribute__((aligned(16))) float k_s[kT][kPad];\n  __shared__ __attribute__((aligned(16))) float D_s[kT][kPad];   // D_t = exp(G_t), G_t = sum_{u<=t} g_u\n  __shared__ __attribute__((aligned(16))) float iD_s[kT][kPad];  // 1 / D_t\n  __shared__ __attribute__((aligned(16))) float one_s[kPad];\n  __shared__ float g_s[kT][kDim];\n  __shared__ float v_s[kT][kDim];\n  __shared__ __attribute__((aligned(16))) float ab_s[kDim][16];   // per value row: a_t (t), b_t (kT + t)\n  __shared__ float o_s[kT][kDim];\n  __shared__ float dots_s[kNDots];\n  __shared__ float beta_s[kT];\n\n  const int tid = threadIdx.x;\n  const int lane = tid & 63;\n  const int wave = __builtin_amdgcn_readfirstlane(tid >> 6);\n  const int H = p.heads;\n  const int req = blockIdx.x / H;\n  const int head = blockIdx.x % H;\n  const int64_t bos = static_cast<int64_t>(req) * kT;\n\n  // ---- loads that do not need the slot, all issued before the slot is read (its wait would hold them); raw values,\n  // converted only where used ----\n  // 1a, 16 x 16 x 32 bf16 MFMA: lane l holds row l % 16 and keys 8 (l / 16) .. + 7 of each A (f_a, the tokens; rows\n  // past the chain read its last token and are zeroed at the MFMA) and B (f_b^T, this wave's 16 key columns)\n  const int m16 = lane & 15;\n  const int g4 = lane >> 4;\n  u16x8 fa[4], fb[4];\n#pragma unroll\n  for (int kc = 0; kc < 4; ++kc) {\n    fa[kc] = *reinterpret_cast<const u16x8*>(p.f_a + (bos + min(m16, kT - 1)) * p.stride_fa + kc * 32 + g4 * 8);\n    fb[kc] = *reinterpret_cast<const u16x8*>(\n        p.f_b + (static_cast<int64_t>(head) * kDim + wave * 16 + m16) * kDim + kc * 32 + g4 * 8);\n  }\n  const float dt = p.dt_bias[head * kDim + wave * 16 + m16];\n  // conv, waves 0-2 (q, k, v of this head): lane l takes channels 2 l and 2 l + 1; the tokens' inputs here\n  const bool conv = wave < 3;\n  const int part = min(wave, 2);\n  const int c = 2 * lane;\n  const int64_t gch = static_cast<int64_t>(part) * H * kDim + head * kDim + c;\n  uint32_t seq[kT + 3];  // two channels' bf16 inputs a word\n  float4 cw0, cw1;\n  if (conv) {\n#pragma unroll\n    for (int t = 0; t < kT; ++t)\n      seq[3 + t] = *reinterpret_cast<const uint32_t*>(p.x + (bos + t) * p.stride_x + gch);\n    cw0 = *reinterpret_cast<const float4*>(p.conv_w + gch * 4);\n    cw1 = *reinterpret_cast<const float4*>(p.conv_w + gch * 4 + 4);\n  }\n  // beta (wave 0) and, for 3, wave t < kT's token t at columns lane and lane + 64\n  const uint16_t b_bits = p.b[(bos + min(lane, kT - 1)) * p.stride_b + head];\n  const uint16_t* gp = p.gate + (bos + min(wave, kT - 1)) * p.stride_gate + head * kDim;\n  const uint16_t gate0 = gp[lane], gate1 = gp[lane + 64];\n  const uint16_t nwb0 = p.norm_w[lane], nwb1 = p.norm_w[lane + 64];\n  const float a_log = p.a_log[head];\n  asm volatile(\"\" ::: \"memory\");\n\n  // ---- the slot, then its loads: the conv state, then the recurrent state as MFMA A operands (lane l of wave w\n  // holds value row 16 w + l % 16, keys 32 (l / 16) .. + 31); a padding request (slot < 0) loads slot 0's and\n  // writes zeros at the end ----\n  const int slot_raw = __builtin_amdgcn_readfirstlane(p.cache_indices[req]);\n  const int widx = __builtin_amdgcn_readfirstlane(p.window_indices[req]);\n  const bool padding = slot_raw < 0;\n  const int slot = padding ? 0 : slot_raw;\n  if (conv) {\n    const uint16_t* cs = p.conv_state + static_cast<int64_t>(slot) * p.stride_cs_slot + gch;\n#pragma unroll\n    for (int i = 0; i < 3; ++i)\n      seq[i] = *reinterpret_cast<const uint32_t*>(cs + i * p.stride_cs_win);\n  }\n  const float* st = p.state + static_cast<int64_t>(slot) * p.stride_state_slot +\n                    (static_cast<int64_t>(head) * kDim + wave * 16 + m16) * kDim + g4 * 32;\n  f32x4a s4[8];\n#pragma unroll\n  for (int j = 0; j < 8; ++j)\n    s4[j] = *reinterpret_cast<const f32x4*>(st + 4 * j);\n  asm volatile(\"\" ::: \"memory\");\n  if (padding) {\n    for (int i = tid; i < kT * kDim; i += kThreads)\n      p.out[((bos + i / kDim) * H + head) * kDim + i % kDim] = 0;\n    return;\n  }\n\n  // ---- 1a: a = bf16(f_a f_b^T) on MFMA; in its epilogue g, G_t, D_t and 1 / D_t ----\n  const int64_t ring_head = static_cast<int64_t>(head) * p.ring_len;\n  {\n    f32x4a acc = {0.0f, 0.0f, 0.0f, 0.0f};\n#pragma unroll\n    for (int kc = 0; kc < 4; ++kc)\n      acc = __builtin_amdgcn_mfma_f32_16x16x32_bf16(__builtin_bit_cast(bf16x8, m16 < kT ? fa[kc] : u16x8{}),\n                                                    __builtin_bit_cast(bf16x8, fb[kc]), acc, 0, 0, 0);\n    // lane l holds tokens 4 (l / 16) + i of key column 16 w + l % 16\n    const float exp_a_log = __expf(a_log);\n    const int col = wave * 16 + m16;\n    float G[4];\n    float run = 0.0f;\n#pragma unroll\n    for (int i = 0; i < 4; ++i) {\n      const int t = g4 * 4 + i;\n      const float g = t < kT ? p.lower_bound * sigmoid(exp_a_log * (round_bf16(acc[i]) + dt)) : 0.0f;\n      if (t < kT) g_s[t][col] = g;\n      run += g;\n      G[i] = run;\n    }\n    // tokens 4 .. 7 add the sum of tokens 0 .. 3, held 16 lanes down\n    const float below = __int_as_float(__builtin_amdgcn_ds_bpermute((lane >= 16 ? lane - 16 : lane) * 4,\n                                                                     __float_as_int(G[3])));\n#pragma unroll\n    for (int i = 0; i < 4; ++i) {\n      const int t = g4 * 4 + i;\n      if (t < kT) {\n        const float Gt = g4 == 1 ? G[i] + below : G[i];\n        D_s[t][col] = __expf(Gt);\n        iD_s[t][col] = __expf(-Gt);\n      }\n    }\n  }\n  if (tid < kPad) one_s[tid] = 1.0f;\n  // ---- 1a: the conv (two channels a lane); beta ----\n  if (conv) {\n    float(*dst)[kPad] = part == 0 ? q_s : k_s;\n#pragma unroll\n    for (int t = 0; t < kT; ++t) {\n      const float y0 = round_bf16(conv_silu(bf2f(seq[t] & 0xffffu), bf2f(seq[t + 1] & 0xffffu),\n                                            bf2f(seq[t + 2] & 0xffffu), bf2f(seq[t + 3] & 0xffffu), cw0));\n      const float y1 = round_bf16(conv_silu(bf2f(seq[t] >> 16), bf2f(seq[t + 1] >> 16), bf2f(seq[t + 2] >> 16),\n                                            bf2f(seq[t + 3] >> 16), cw1));\n      if (part < 2) {\n        *reinterpret_cast<float2*>(&dst[t][c]) = make_float2(y0, y1);\n      } else {\n        v_s[t][c] = y0;\n        v_s[t][c + 1] = y1;\n      }\n    }\n  }\n  if (tid < kT) beta_s[tid] = sigmoid(bf2f(b_bits));\n  lds_barrier();\n\n  // ---- 1b (waves 0-4, 8 lanes and 16 keys a lane a dot): KQ(t, s) = sum k_s q_t D_t / D_s, KK(t, s) = sum k_s k_t\n  // D_t / D_s, |q_t|^2, |k_t|^2, as sum P1 P2 P3 P4; 2a (every wave, a 16-row slab): [a'_t | b'_t] = S0 [D_t k_t |\n  // D_t q_t] on MFMA, the keys and queries unnormalized (2b scales them); MFMA m uses keys 32 (l / 16) + m ----\n#pragma unroll\n  for (int pass = 0; pass < (kNDots + kDotGroups - 1) / kDotGroups; ++pass) {\n    const int d = (tid >> 3) + pass * kDotGroups;\n    if (d < kNDots) {\n      int t = 0, s0 = 0;\n      const float *P1, *P2, *P3, *P4;\n      if (d < kNQK) {\n#pragma unroll\n        for (int tt = 1; tt < kT; ++tt)\n          if (d >= tt * (tt + 1) / 2) t = tt;\n        s0 = d - t * (t + 1) / 2;\n        P1 = k_s[s0], P2 = iD_s[s0], P3 = q_s[t], P4 = D_s[t];\n      } else if (d < kNQK + kNKK) {\n        const int e = d - kNQK;\n        t = 1;\n#pragma unroll\n        for (int tt = 2; tt < kT; ++tt)\n          if (e >= tt * (tt - 1) / 2) t = tt;\n        s0 = e - t * (t - 1) / 2;\n        P1 = k_s[s0], P2 = iD_s[s0], P3 = k_s[t], P4 = D_s[t];\n      } else if (d < kNQK + kNKK + kT) {\n        t = d - kNQK - kNKK;\n        P1 = q_s[t], P2 = one_s, P3 = q_s[t], P4 = one_s;\n      } else {\n        t = d - kNQK - kNKK - kT;\n        P1 = k_s[t], P2 = one_s, P3 = k_s[t], P4 = one_s;\n      }\n      const int k0 = (tid & 7) * 16;\n      float acc = 0.0f;\n#pragma unroll\n      for (int j = 0; j < 4; ++j) {\n        const f32x4a x1 = *reinterpret_cast<const f32x4a*>(P1 + k0 + 4 * j);\n        const f32x4a x2 = *reinterpret_cast<const f32x4a*>(P2 + k0 + 4 * j);\n        const f32x4a x3 = *reinterpret_cast<const f32x4a*>(P3 + k0 + 4 * j);\n        const f32x4a x4 = *reinterpret_cast<const f32x4a*>(P4 + k0 + 4 * j);\n        acc += dot4(x1 * x2, x3 * x4);\n      }\n      acc = sum8(acc);\n      if ((tid & 7) == 0) dots_s[d] = acc;\n    }\n  }\n  {\n    const int col = m16;\n    const int t = col < kT ? col : min(col - kT, kT - 1);\n    const float* X = (col < kT ? k_s[t] : q_s[t]) + g4 * 32;\n    const float* Dt = D_s[t] + g4 * 32;\n    const float on = col < 2 * kT ? 1.0f : 0.0f;\n    f32x4a acc0 = {0.0f, 0.0f, 0.0f, 0.0f}, acc1 = {0.0f, 0.0f, 0.0f, 0.0f};\n#pragma unroll\n    for (int j = 0; j < 8; ++j) {\n      const f32x4a b4 = *reinterpret_cast<const f32x4a*>(X + 4 * j) * *reinterpret_cast<const f32x4a*>(Dt + 4 * j) * on;\n      acc0 = __builtin_amdgcn_mfma_f32_16x16x4f32(s4[j][0], b4[0], acc0, 0, 0, 0);\n      acc1 = __builtin_amdgcn_mfma_f32_16x16x4f32(s4[j][1], b4[1], acc1, 0, 0, 0);\n      acc0 = __builtin_amdgcn_mfma_f32_16x16x4f32(s4[j][2], b4[2], acc0, 0, 0, 0);\n      acc1 = __builtin_amdgcn_mfma_f32_16x16x4f32(s4[j][3], b4[3], acc1, 0, 0, 0);\n    }\n    // lane l holds rows 16 w + 4 (l / 16) + i of column l % 16\n#pragma unroll\n    for (int i = 0; i < 4; ++i)\n      ab_s[wave * 16 + g4 * 4 + i][m16] = acc0[i] + acc1[i];\n  }\n  lds_barrier();\n\n  // ---- 2b, waves 3 and 4 (a value row a thread): rk_t = 1 / |k_t|, rq_t = scale / |q_t|; a_t = rk_t a'_t, b_t = rq_t\n  // b'_t, A_ts = rk_s rk_t KK(t, s), B_ts = rk_s rq_t KQ(t, s); vn_t = beta_t (v_t - a_t - sum_{s<t} A_ts vn_s),\n  // o_t = b_t + sum_{s<=t} B_ts vn_s. Meanwhile the other waves issue the global stores (vmcnt counts stores too:\n  // only now, the state consumed): conv windows and raw rings (waves 0-2), ring_g and ring_beta (waves 5-7) ----\n  if (wave == 3 || wave == 4) {\n    const int r = tid - 3 * 64;\n    float rk[kT], rq[kT];\n#pragma unroll\n    for (int t = 0; t < kT; ++t) {\n      rk[t] = 1.0f / sqrtf(dots_s[kNQK + kNKK + kT + t] + 1e-6f);\n      rq[t] = (1.0f / sqrtf(dots_s[kNQK + kNKK + t] + 1e-6f)) * p.scale;\n    }\n    float vn[kT];\n#pragma unroll\n    for (int t = 0; t < kT; ++t) {\n      float x = v_s[t][r] - ab_s[r][t] * rk[t];\n#pragma unroll\n      for (int s0 = 0; s0 < t; ++s0)\n        x -= dots_s[kNQK + t * (t - 1) / 2 + s0] * rk[s0] * rk[t] * vn[s0];\n      vn[t] = x * beta_s[t];\n      float o = ab_s[r][kT + t] * rq[t];\n#pragma unroll\n      for (int s0 = 0; s0 <= t; ++s0)\n        o += dots_s[t * (t + 1) / 2 + s0] * rk[s0] * rq[t] * vn[s0];\n      o_s[t][r] = round_bf16(o);\n    }\n  } else if (conv) {\n    uint16_t* iw = p.window + static_cast<int64_t>(widx) * p.stride_w_line + gch;\n#pragma unroll\n    for (int t = 0; t < kT; ++t) {\n      if (part > 0 && t < p.ring_len) {\n        const float2 y = part == 1 ? make_float2(k_s[t][c], k_s[t][c + 1]) : make_float2(v_s[t][c], v_s[t][c + 1]);\n        uint16_t* ring = part == 1 ? p.rawk + static_cast<int64_t>(slot) * p.stride_rk_slot\n                                   : p.rawv + static_cast<int64_t>(slot) * p.stride_rv_slot;\n        *reinterpret_cast<uint32_t*>(ring + (ring_head + t) * kDim + c) =\n            static_cast<uint32_t>(f2bf(y.x)) | (static_cast<uint32_t>(f2bf(y.y)) << 16);\n      }\n      if (widx >= 0) {\n#pragma unroll\n        for (int i = 0; i < 3; ++i)\n          *reinterpret_cast<uint32_t*>(iw + t * p.stride_w_step + i * p.stride_w_win) = seq[t + 1 + i];\n      }\n    }\n  } else {\n    float* rg = p.ring_g + static_cast<int64_t>(slot) * p.stride_rg_slot + ring_head * kDim;\n    for (int idx = tid - 5 * 64; idx < kT * kDim; idx += 3 * 64)\n      if (idx / kDim < p.ring_len) rg[idx] = g_s[idx / kDim][idx % kDim];\n    if (tid - 5 * 64 < kT && tid - 5 * 64 < p.ring_len)\n      p.ring_beta[static_cast<int64_t>(slot) * p.stride_rb_slot + ring_head + tid - 5 * 64] = beta_s[tid - 5 * 64];\n  }\n  lds_barrier();\n\n  // ---- 3: gated RMSNorm, a wave a token ----\n  if (wave < kT) {\n    const int t = wave;\n    const float x0 = o_s[t][lane];\n    const float x1 = o_s[t][lane + 64];\n    const float var = sum64(x0 * x0 + x1 * x1) * (1.0f / kDim);\n    const float rstd = 1.0f / sqrtf(var + p.eps);\n    uint16_t* op = p.out + ((bos + t) * H + head) * kDim;\n    op[lane] = f2bf(x0 * rstd * bf2f(nwb0) * sigmoid(bf2f(gate0)));\n    op[lane + 64] = f2bf(x1 * rstd * bf2f(nwb1) * sigmoid(bf2f(gate1)));\n  }\n}\n\ntemplate <int kT, int kThreads>\nvoid launch(const Params& p, int blocks, hipStream_t stream) {\n  hipLaunchKernelGGL((fused_kda_verify_kernel<kT, kThreads>), dim3(blocks), dim3(kThreads), 0, stream, p);\n}\n\ntemplate <int kThreads>\nvoid launch_t(int T, const Params& p, int blocks, hipStream_t stream) {\n  switch (T) {\n    case 2: return launch<2, kThreads>(p, blocks, stream);\n    case 3: return launch<3, kThreads>(p, blocks, stream);\n    case 4: return launch<4, kThreads>(p, blocks, stream);\n    case 5: return launch<5, kThreads>(p, blocks, stream);\n    case 6: return launch<6, kThreads>(p, blocks, stream);\n    case 7: return launch<7, kThreads>(p, blocks, stream);\n    case 8: return launch<8, kThreads>(p, blocks, stream);\n    default: TORCH_CHECK(false, \"fused_kda_verify: T must be 2..8, got \", T);\n  }\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& projected, const at::Tensor& conv_weight, const at::Tensor& conv_state,\n         const at::Tensor& cache_indices, at::Tensor& conv_window, const at::Tensor& window_indices,\n         const at::Tensor& f_b_weight, const at::Tensor& a_log, const at::Tensor& dt_bias, const at::Tensor& ssm_state,\n         at::Tensor& ring_v, at::Tensor& ring_k, at::Tensor& ring_g, at::Tensor& ring_beta,\n         const at::Tensor& norm_weight, double scale, double lower_bound, double eps, at::Tensor& output) {\n  const int64_t n_requests = cache_indices.size(0);\n  const int64_t heads = a_log.size(0);\n  const int64_t T = conv_window.size(1);\n  if (n_requests == 0) return;\n  TORCH_CHECK(projected.is_cuda() && projected.stride(1) == 1, \"kda_chain_verify_gated: dense in-projection rows\");\n  // f_a is read 4 bf16 at a time: rows 8-byte aligned\n  TORCH_CHECK(projected.stride(0) % 4 == 0 && reinterpret_cast<uintptr_t>(projected.data_ptr()) % 8 == 0,\n              \"kda_chain_verify_gated: in-projection rows 8-byte aligned\");\n  const int64_t width = heads * kDim;\n  const uint16_t* rows = reinterpret_cast<const uint16_t*>(projected.data_ptr());\n  Params p{};\n  p.x = rows;\n  p.gate = rows + 3 * width;\n  p.f_a = rows + 4 * width;\n  p.b = rows + 4 * width + kDim;\n  p.stride_x = p.stride_gate = p.stride_fa = p.stride_b = projected.stride(0);\n  p.conv_w = conv_weight.data_ptr<float>();\n  p.conv_state = reinterpret_cast<const uint16_t*>(conv_state.data_ptr());\n  p.cache_indices = cache_indices.data_ptr<int32_t>();\n  p.window = reinterpret_cast<uint16_t*>(conv_window.data_ptr());\n  p.window_indices = window_indices.data_ptr<int32_t>();\n  p.f_b = reinterpret_cast<const uint16_t*>(f_b_weight.data_ptr());\n  p.a_log = a_log.data_ptr<float>();\n  p.dt_bias = dt_bias.data_ptr<float>();\n  p.state = ssm_state.data_ptr<float>();\n  p.rawv = reinterpret_cast<uint16_t*>(ring_v.data_ptr());\n  p.rawk = reinterpret_cast<uint16_t*>(ring_k.data_ptr());\n  p.ring_g = ring_g.data_ptr<float>();\n  p.ring_beta = ring_beta.data_ptr<float>();\n  p.norm_w = reinterpret_cast<const uint16_t*>(norm_weight.data_ptr());\n  p.out = reinterpret_cast<uint16_t*>(output.data_ptr());\n  p.stride_cs_slot = conv_state.stride(0);\n  p.stride_cs_win = conv_state.stride(1);\n  p.stride_w_line = conv_window.stride(0);\n  p.stride_w_step = conv_window.stride(1);\n  p.stride_w_win = conv_window.stride(2);\n  p.stride_state_slot = ssm_state.stride(0);\n  p.stride_rv_slot = ring_v.stride(0);\n  p.stride_rk_slot = ring_k.stride(0);\n  p.stride_rg_slot = ring_g.stride(0);\n  p.stride_rb_slot = ring_beta.stride(0);\n  p.scale = static_cast<float>(scale);\n  p.lower_bound = static_cast<float>(lower_bound);\n  p.eps = static_cast<float>(eps);\n  p.heads = static_cast<int32_t>(heads);\n  p.ring_len = static_cast<int32_t>(ring_v.size(2));\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(projected.device());\n  launch_t<512>(static_cast<int>(T), p, static_cast<int>(n_requests * heads),\n                at::hip::getCurrentHIPStreamMasqueradingAsCUDA());\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor projected, Tensor conv_weight, Tensor conv_state, Tensor cache_indices, Tensor(a!) conv_window, \"\n        \"Tensor window_indices, Tensor f_b_weight, Tensor a_log, Tensor dt_bias, Tensor ssm_state, Tensor(a!) ring_v, \"\n        \"Tensor(a!) ring_k, Tensor(a!) ring_g, Tensor(a!) ring_beta, Tensor norm_weight, float scale, \"\n        \"float lower_bound, float eps, Tensor(a!) output) -> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}

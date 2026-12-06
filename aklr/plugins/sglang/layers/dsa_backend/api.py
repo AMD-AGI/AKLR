@@ -6,12 +6,21 @@ from __future__ import annotations
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_backend.contract import (
+    DSA_DCP_DECODE_PREP,
+    DSA_KV_STORE_FP8,
     DSA_SPARSE_MLA_DECODE,
     DSA_SPARSE_MLA_PREFILL,
     DSA_TOPK_TRANSFORM,
 )
 
-__all__ = ["dcp_size", "dsa_sparse_mla_decode", "dsa_sparse_mla_prefill", "dsa_topk_transform"]
+__all__ = [
+    "dcp_size",
+    "dsa_dcp_decode_prep",
+    "dsa_kv_store_fp8",
+    "dsa_sparse_mla_decode",
+    "dsa_sparse_mla_prefill",
+    "dsa_topk_transform",
+]
 
 # sglang's short-sequence path in triton_sparse_mla_fwd
 _SGLANG_SHORT_TOPK = 512
@@ -143,3 +152,164 @@ def _whole_query(q_nope, q_rope):
     ):
         return None
     return q_nope.as_strided((tokens, heads, width), q_nope.stride())
+
+
+@api(DSA_DCP_DECODE_PREP)
+def dsa_dcp_decode_prep(
+    slots,
+    q_nope,
+    q_rope,
+    q_fp8,
+    q_scale,
+    q_rope_out,
+    cp_world_size=8,
+    storage="row_major",
+    rank=0,
+    local_slots=None,
+    lengths=None,
+): ...
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial", versions=("0.5.24.dev809",)
+)
+def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1, layer):
+    """forward_triton_dcp_partial on gfx950's sparse MLA decode kernel: the op prepares the attention's inputs
+    (this rank's slots and the MXFP8 queries) in one call, then sglang's kernel and its split-K merge run as
+    sparse_mla_decode_gfx950 runs them."""
+    import torch
+    from sglang.kernels.ops.attention.dsa import sparse_mla_decode_gfx950 as decode
+    from sglang.srt.layers.attention.dsa import dsa_backend_hip
+    from sglang.srt.runtime_context import get_parallel
+
+    if not (
+        dsa_backend_hip._gfx950_decode_enabled()
+        and decode.supports_sparse_mla_decode_gfx950(q_nope, kv_cache, layer.v_head_dim)
+        and page_table_1.dim() == 2
+        and page_table_1.dtype == torch.int32
+        and page_table_1.shape[0] == q_nope.shape[0]
+        and q_rope.shape[:2] == q_nope.shape[:2]
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rows, heads = q_nope.shape[:2]
+    query_heads = [_head_rows(t) for t in (q_nope, q_rope)]
+    if None in query_heads:
+        return FallbackReason.OUT_OF_CONTRACT
+    topk = page_table_1.shape[-1]
+    world = backend.attn_dcp_size
+    device = q_nope.device
+    out = dsa_dcp_decode_prep(
+        slots=page_table_1,
+        q_nope=query_heads[0],
+        q_rope=query_heads[1],
+        local_slots=torch.empty((rows, topk), dtype=torch.int32, device=device),
+        lengths=torch.empty((rows,), dtype=torch.int32, device=device),
+        q_fp8=torch.empty((rows, heads, decode.D_V), dtype=torch.float8_e4m3fn, device=device),
+        q_scale=torch.empty((rows, heads, decode.D_V // 32), dtype=torch.uint8, device=device),
+        q_rope_out=torch.empty((rows, heads, decode.D_ROPE), dtype=torch.bfloat16, device=device),
+        cp_world_size=world,
+        storage="row_major" if all(t.is_contiguous() for t in query_heads) else "strided_rows",
+        rank=get_parallel().attn_dcp_rank,
+    )
+    if isinstance(out, FallbackReason):
+        return out
+    local_slots, lengths, q_fp8, q_scale, q_rope_out = out
+    # as forward_triton_dcp_partial bounds the rows by their share and sparse_mla_decode_gfx950 splits them
+    splits = decode.num_splits_for(rows, min(-(-topk // world), topk))
+    o = torch.empty((rows, heads, decode.D_V), dtype=torch.bfloat16, device=device)
+    lse = torch.empty((rows, heads), dtype=torch.float32, device=device)
+    partial = rows * splits if splits > 1 else 1
+    o_acc = torch.empty((partial, heads, decode.D_V), dtype=torch.float32, device=device)
+    lse_acc = torch.empty((partial, heads), dtype=torch.float32, device=device)
+    decode._jit_module().run(
+        q_fp8,
+        q_scale,
+        q_rope_out,
+        kv_cache.view(torch.uint8).reshape(-1, decode.ROW_BYTES),
+        local_slots,
+        lengths,
+        o_acc,
+        lse_acc,
+        o,
+        lse,
+        float(layer.scaling),
+        splits,
+    )
+    if splits > 1 and rows > 0:
+        decode._merge_kernel[(rows * heads,)](o_acc, lse_acc, o, lse, heads, S=splits)
+    return o, lse
+
+
+@api(DSA_KV_STORE_FP8)
+def dsa_kv_store_fp8(
+    k_nope, k_rope, loc, kv_buffer, cp_world_size=8, storage="row_major", rank=0, no_values=None
+): ...
+
+
+@sglang_route(
+    "sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer", versions=("0.5.24.dev809",)
+)
+def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
+    """_write_mla_kv_buffer's fp8_ds_mla branch with power-of-two scales (Kimi-K3.1) as the op: the quantization
+    and the scatter at this rank's rows in one call. The raw FP8 layout, the cast-on-store and the bf16 layouts,
+    scales that are not powers of two, and any other shapes stay with sglang."""
+    import torch
+    from sglang.srt.runtime_context import get_parallel
+
+    from aklr.plugins.sglang.layers.dsa_backend.reference import KV_ROW_BYTES, ROPE_DIM
+
+    if not (
+        self.dsa_kv_cache_store_fp8
+        and self.kv_scale_ue8m0
+        and isinstance(cache_k_rope, torch.Tensor)
+        and cache_k_nope.dtype == cache_k_rope.dtype == torch.bfloat16
+        and cache_k_nope.shape[-1] == 512
+        and cache_k_rope.shape[-1] == ROPE_DIM
+        and cache_k_nope.stride(-1) == cache_k_rope.stride(-1) == 1
+        and loc.dim() == 1
+        and loc.dtype == torch.int64
+        and loc.is_contiguous()
+        and dst_buffer.element_size() == 1
+        and dst_buffer.is_contiguous()
+        and dst_buffer.shape[-1] == KV_ROW_BYTES
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    n_tokens = loc.shape[0]
+    k_nope, k_rope = (_token_rows(t, n_tokens) for t in (cache_k_nope, cache_k_rope))
+    if k_nope is None or k_rope is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    # as _scatter_mla_rows picks its kernel's owner rule
+    if self.write_loc_is_dcp_resolved or self.dcp_replicated:
+        world, rank = 1, 0
+    else:
+        world, rank = get_parallel().attn_dcp_size, get_parallel().attn_dcp_rank
+    out = dsa_kv_store_fp8(
+        k_nope=k_nope,
+        k_rope=k_rope,
+        loc=loc,
+        kv_buffer=dst_buffer.view(torch.uint8).reshape(-1, KV_ROW_BYTES),
+        cp_world_size=world,
+        storage="row_major" if k_nope.is_contiguous() and k_rope.is_contiguous() else "strided_rows",
+        rank=rank,
+    )
+    # _write_mla_kv_buffer returns nothing
+    return out if isinstance(out, FallbackReason) else None
+
+
+def _token_rows(t, n_tokens):
+    """t as [tokens, 1, width], a view whose rows are any distance apart: sglang passes [tokens, width] or
+    [tokens, 1, width], columns of a wider projection; None for other shapes."""
+    if t.dim() == 3 and t.shape[:2] == (n_tokens, 1):
+        t = t[:, 0]
+    if t.dim() == 2 and t.shape[0] == n_tokens:
+        return t.unsqueeze(1)
+    return None
+
+
+def _head_rows(t):
+    """q [rows, heads, width] as [rows * heads, 1, width], a view: head h of row r at r * heads + h, the heads
+    evenly apart across rows (columns of dense [rows, heads, wider] heads); None when they are not."""
+    rows, heads, width = t.shape
+    if t.stride(2) != 1 or (rows > 1 and t.stride(0) != heads * t.stride(1)):
+        return None
+    return t.as_strided((rows * heads, 1, width), (t.stride(1), width, 1), t.storage_offset())
