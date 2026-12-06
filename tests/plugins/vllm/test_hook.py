@@ -24,7 +24,7 @@ import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.platform import env
-from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
+from aklr.core.runtime.dispatch import DispatcherRegistry, DispatchTable, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.aside import standing_aside, vllms_own
@@ -45,6 +45,8 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     step_verdict,
 )
 from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
+from aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp import api as markov_api
+from aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp.contract import KIMI_K3_MARKOV_GUMBEL_TP
 
 # at collection, as the plugin does in each worker: importing them declares the routes
 importlib.import_module("aklr.plugins.vllm.layers")
@@ -2151,3 +2153,75 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     layer_fail_stop.watch(group, None, 0, 1)
     layer_fail_stop.watch(one_cards, None, 0, 1)
     assert group.wait_seconds == waits and vars(one_cards) == {"health": health}
+
+
+# The calls of Kimi-K3.1's DSpark draft's Markov chain on its image (models/kimi_k3/markov_gumbel_tp) that go back
+# to vLLM before that route sets a kernel's group up, and what its contract takes
+
+K31 = "0.0.0+kk31.020490a.rocm100.rocm100"
+MARKOV = "vllm.models.kimi_k3.amd.akr_sampling.markov_sequential"
+
+
+def k31_route(callee):
+    (route,) = (d.route for d in hook.routes() if d.callee == callee and d.versions == (K31,))
+    return route
+
+
+def test_the_route_of_kimi_k31s_markov_chain_is_on_its_image_alone():
+    """What the op's route replaces is in vLLM's Kimi-K3.1-Pro image and in no release: hooked on that build, and
+    on any other vLLM not at all (a route untested on the installed vLLM is not hooked)."""
+    declared = [
+        d for d in DECLARED if d.route.__module__ == "aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp.api"
+    ]
+    assert declared and all(d.versions == (K31,) for d in declared)
+
+
+@pytest.mark.parametrize(
+    ("chain", "requests", "reason"),
+    [
+        (None, 1, FallbackReason.OUT_OF_CONTRACT),
+        (object(), 0, FallbackReason.NO_WORKLOAD),
+    ],
+    ids=["a_speculator_without_amd_kernels_markov_chain", "a_draft_step_of_no_request"],
+)
+def test_a_k31_draft_step_the_markov_route_does_not_take_goes_back_to_vllm(
+    monkeypatch, chain, requests, reason
+):
+    monkeypatch.setattr(markov_api, "markov_chain", lambda spec: chain)
+    speculator = SimpleNamespace(num_speculative_steps=4)
+    assert k31_route(MARKOV)(speculator, requests, torch.zeros(5, 8, dtype=torch.bfloat16)) is reason
+
+
+def markov_call(cache_rows):
+    """A draft step's call of kimi_k3_markov_gumbel_tp at Kimi-K3.1's vocabulary and 4 draft steps, one request,
+    with a draft logits cache of ``cache_rows`` rows. The dispatch key reads shapes, dtypes and addresses: no
+    element of the memory is touched."""
+    steps, vocab, rank, slots = 4, 163840, 32, 2
+
+    def empty(*shape, dtype=torch.bfloat16):
+        return torch.empty(shape, dtype=dtype)
+
+    return dict(
+        base=empty(1, steps, vocab),
+        w1=empty(vocab, rank),
+        w2=empty(vocab, rank),
+        input_ids=empty(4, dtype=torch.int32),
+        anchor_idx=empty(1, dtype=torch.int64),
+        idx_mapping=empty(1, steps, dtype=torch.int64),
+        sample_pos=empty(1, steps, dtype=torch.int64),
+        temperature=empty(slots, dtype=torch.float32),
+        seeds=empty(slots, dtype=torch.int64),
+        row_mapping=empty(slots, dtype=torch.int32),
+        cache=empty(cache_rows, steps, vocab),
+        tp_size=8,
+        tokens=None,
+    )
+
+
+def test_a_draft_logits_cache_of_2_gib_is_out_of_the_markov_chains_contract():
+    """The launch takes the cache's bytes as a 32-bit argument, and a schema serves a cache of any rows: a cache
+    that reaches 2**31 bytes (1639 rows of 4 steps of 163840 bf16 logits) is the dispatcher's to hand back, where
+    the kernel's wrapper asserted. A table of no schema keys the largest cache under it."""
+    table = DispatchTable.from_schemas(KIMI_K3_MARKOV_GUMBEL_TP, torch.device("cpu"), (), min_speedup=0.0)
+    assert table.lookup(markov_call(1638))[2] is FallbackReason.NO_SCHEMA
+    assert table.lookup(markov_call(1639))[2] is FallbackReason.OUT_OF_CONTRACT
