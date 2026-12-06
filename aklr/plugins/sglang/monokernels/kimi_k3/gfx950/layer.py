@@ -113,6 +113,9 @@ OPT_DOWN_RAW = 131072
 OPT_DOWN_TAIL = 262144
 # a CTA's last ug task without the operands of a task past it
 OPT_UG_TAIL = 524288
+# the routed down on fewer instructions a slot (moe.stage_down_lean): an unpicked token reads a zero row of
+# INTER (no selects), the batch loop unrolled (no operand copies), the w2 addresses a multiply-add a slot
+OPT_DOWN_LEAN = 1048576
 ALL_T0 = OTASKS - NA  # 392: OPROJ_ALL's tasks from here are the AttnRes CTAs', one each
 OPT_SENTS = OPT_SENT | OPT_SENT_LATR | OPT_SENT_FINAL
 K2_OPT = (
@@ -331,10 +334,12 @@ def build(key: K2Build):
         latsc: fx.Array[fx.Int32, s * k2b.LAT // 32, 16]
         av: fx.Array[fx.Float32, THREADS, 16]
 
+    zrow = 1 if key.opt & OPT_DOWN_LEAN else 0  # (DOWN_LEAN) the zero row past the picks
+
     @fx.struct
     class DownLds:
-        interq: fx.Array[fx.Int32, s * k2b.TOPK * 48, 16]
-        intsc: fx.Array[fx.Int32, s * k2b.TOPK * k2b.UG_GROUPS, 16]
+        interq: fx.Array[fx.Int32, (s * k2b.TOPK + zrow) * 48, 16]
+        intsc: fx.Array[fx.Int32, (s * k2b.TOPK + zrow) * k2b.UG_GROUPS, 16]
         contrib: fx.Array[fx.Float32, s * k2b.TOPK * k2b.ROWS, 16]
 
     @fx.struct
@@ -458,6 +463,7 @@ def build(key: K2Build):
                 "ln_wide": bool(key.opt & OPT_LN_WIDE),
                 "down_raw": bool(key.opt & OPT_DOWN_RAW),
                 "down_tail": bool(key.opt & OPT_DOWN_TAIL),
+                "down_lean": bool(key.opt & OPT_DOWN_LEAN),
                 "debug": False,
                 "eps": key.eps,
                 "out_eps": key.out_eps,
@@ -665,10 +671,17 @@ def build(key: K2Build):
                     ops = ops_n
             stamp(on, tls, tid, 3)
             if bid < k2b.DOWN_TASKS:
-                dops = k2b.down_loads(c, bid, nu, fx.min(c["wave"], nu - 1))
-                k2b.load_inter(c)
-                stamp(on, tls, tid, 15)
-                k2b.stage_down(c, bid, nu, dops)
+                if const_expr(key.opt & OPT_DOWN_LEAN):
+                    dbase = k2b.down_lean_base(c, bid)
+                    dops = k2b.down_loads_lean(c, nu, c["wave"], dbase)
+                    k2b.load_inter(c)
+                    stamp(on, tls, tid, 15)
+                    k2b.stage_down_lean(c, bid, nu, dops, dbase)
+                else:
+                    dops = k2b.down_loads(c, bid, nu, fx.min(c["wave"], nu - 1))
+                    k2b.load_inter(c)
+                    stamp(on, tls, tid, 15)
+                    k2b.stage_down(c, bid, nu, dops)
                 stamp(on, tls, tid, 16)
             if const_expr(key.opt & OPT_SDOWN_FIRST):
                 k2b.run_sdown_first(c, bid, w_sd)

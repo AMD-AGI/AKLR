@@ -1268,6 +1268,12 @@ def load_inter(c):
     for i in range_constexpr(perc):
         if tid + THREADS * i < nc:
             fx.ptr_store(gc[i][0], c["intsc"] + (tid + THREADS * i))
+    if const_expr(c.get("down_lean", False)):
+        # (down_lean) the zero row past the picks: what an unpicked token multiplies
+        if tid < 48:
+            fx.ptr_store(fx.Int32(0), c["interq"] + (nw + tid))
+        if tid < UG_GROUPS:
+            fx.ptr_store(fx.Int32(UNIT_SCALE), c["intsc"] + (nc + tid))
     gpu.barrier()
 
 
@@ -1348,6 +1354,147 @@ def down_loads(c, rgd, nu, b0):
 
 
 @flyc.jit
+def down_fold(c, rgd, sent_latr):
+    """``stage_down``'s end: every (token, k)'s bf16 product in LDS folded in
+    top-k order with a bf16 rounding an add -> every rank's LATR."""
+    s, tid = c["S"], c["tid"]
+    if tid < (ROWS // 2) * s:
+        rp = tid % (ROWS // 2)
+        tt = tid // (ROWS // 2)
+        y0 = fx.Float32(0.0)
+        y1 = fx.Float32(0.0)
+        for k in range_constexpr(TOPK):
+            y0 = bf16_round(
+                y0 + fx.ptr_load(c["contrib"] + ((tt * TOPK + k) * ROWS + 2 * rp))
+            )
+            y1 = bf16_round(
+                y1 + fx.ptr_load(c["contrib"] + ((tt * TOPK + k) * ROWS + 2 * rp + 1))
+            )
+        if const_expr(sent_latr):
+            si = sent_ix(c["rank"], rgd * ROWS + 2 * rp, tt, s, LAT)
+            word = sent_word(bf16_pair(y0, y1))
+            for p in range_constexpr(TP):
+                put_sent(c["latrs_peer"][p], si, word)
+        else:
+            for p in range_constexpr(TP):
+                c["put_bf"](
+                    c["peer"]["latr"][p],
+                    (c["rank"] * s + tt) * LAT + rgd * ROWS + 2 * rp,
+                    [y0, y1],
+                )
+    gpu.barrier()
+
+
+def down_lean_base(c, rgd):
+    """(``down_lean``) The lane's parts of a w2 tile's dword (st = 0, 1, 2) and of
+    its two scale words' dwords (``w2_scale_words``) that do not depend on the
+    slot's expert, worked out once: expert e adds e LAT RI / 8 to a tile's and e
+    LAT 16 / 4 to a scale word's (its rows e LAT .. are whole 32-row groups of
+    ``scale_index``, 16 codes a row), so a slot's addresses are one multiply-add."""
+    lane = c["lane"]
+    row = rgd * ROWS + lane % 16
+    tiles = [rgd * (2 * RI) + st * 256 + lane * 4 for st in range(W2_STEPS)]
+    scales = [scale_index(row, st * 4 + lane // 16, 16) // 4 for st in (0, 2)]
+    return tiles, scales
+
+
+DOWN_OOB = 1 << 30  # a dead slot's dword offset: past the buffer, a load of zeros and no request
+
+
+def down_loads_lean(c, nu, b0, base):
+    """(``down_lean``) ``down_loads`` with ``w2_scale_words``' two raw words a slot,
+    every address from ``down_lean_base``, and a slot past |U| loaded from past
+    the buffer (zeros, no request; ``stage_down_lean`` stores nothing of it)."""
+    tiles, scales = base
+    r_w = rsrc(c["args"]["w2"])
+    r_s = rsrc(c["args"]["w2s"])
+    rt = c["rt"]
+    av, sa = [], []
+    for j in range(DOWN_BATCH):
+        live = b0 + WAVES * j < nu
+        e = uniform(fx.ptr_load(rt["expert"] + fx.min(b0 + WAVES * j, nu - 1)))
+        tb = live.select(e * (LAT * RI // 8), fx.Int32(DOWN_OOB))
+        sb = live.select(e * (LAT * 16 // 4), fx.Int32(DOWN_OOB))
+        # fp4_tile_load's dword: tb + (rgd 2 RI + 256 st + 4 lane), its rg / st parts in ``tiles``
+        av += [fp4_tile_load(r_w, tb, 0, RI, 0, tiles[st]) for st in range(W2_STEPS)]
+        sa += [
+            fx.Int32(bo.buffer_load(r_s, sb + scales[q], vec_width=1, dtype=T.i32))
+            for q in range(2)
+        ]
+    return av + sa
+
+
+def down_batches(s):
+    """(``down_lean``) A wave's batches at most: |U| <= S TOPK slots, 8 waves of
+    DOWN_BATCH a batch."""
+    return (s * TOPK + WAVES * DOWN_BATCH - 1) // (WAVES * DOWN_BATCH)
+
+
+@flyc.jit
+def stage_down_lean(c, rgd, nu, ops0, base):
+    """(``down_lean``) ``stage_down`` with DOWN_RAW's codes, the same products
+    folded in the same order, and fewer instructions a slot: a slot's tokens
+    that did not pick its expert read the zero row of INTER (``load_inter``: 48
+    zero words and UNIT_SCALE codes past the picks) instead of a select on every
+    word; the batch loop unrolled over ``down_batches`` (each batch's operands in
+    registers of their own, none copied around a loop), the next live batch's
+    loads issued ahead of this one's MFMAs; addresses from ``down_lean_base``."""
+    sent_latr = c.get("sent_latr", False)
+    s, lane, wave = c["S"], c["lane"], c["wave"]
+    rt = c["rt"]
+    t = fx.min(lane % 16, s - 1)
+    kb = lane // 16
+    zp = s * TOPK  # the zero row
+    nbs = DOWN_BATCH * W2_STEPS
+    nb = down_batches(s)
+    ops = ops0
+    for i in range_constexpr(nb):
+        b0 = wave + WAVES * DOWN_BATCH * i
+        nxt = None
+        if const_expr(i + 1 < nb):
+            nxt = down_loads_lean(c, nu, b0 + WAVES * DOWN_BATCH, base)
+        if b0 < nu:
+            for j in range_constexpr(DOWN_BATCH):
+                slot = b0 + WAVES * j
+                live = slot < nu
+                k = fx.ptr_load(rt["kof"] + (fx.min(slot, nu - 1) * KOF + t))
+                picked = (k >= 0) & (lane % 16 < s)
+                pick = picked.select(t * TOPK + k, fx.Int32(zp))
+                acc = fx.Vector.filled(4, 0.0, fx.Float32)
+                for st in range_constexpr(W2_STEPS):
+                    bw = fx.Vector(
+                        fx.ptr_load(
+                            c["interq"] + (pick * 48 + st * 16 + kb * 4),
+                            result_type=fx.Vector.make_type(4, fx.Int32),
+                        )
+                    )
+                    sb = fx.ptr_load(c["intsc"] + (pick * UG_GROUPS + st * 4 + kb))
+                    acc = mfma_scaled(
+                        ops[j * W2_STEPS + st],
+                        bw,
+                        acc,
+                        w2_code(ops[nbs + 2 * j + st // 2], rgd, st),
+                        sb,
+                        FP4,
+                        FP4,
+                        0,
+                        0,
+                    )
+                if live & picked:
+                    wt = fx.ptr_load(rt["route"] + (t * 2 * TOPK + TOPK + k)).bitcast(fx.Float32)
+                    for r in range_constexpr(4):
+                        row = 4 * (lane // 16) + r
+                        fx.ptr_store(
+                            bf16_round(acc[r] * wt),
+                            c["contrib"] + ((t * TOPK + k) * ROWS + row),
+                        )
+        if const_expr(nxt is not None):
+            ops = nxt
+    gpu.barrier()
+    down_fold(c, rgd, sent_latr)
+
+
+@flyc.jit
 def stage_down(c, rgd, nu, ops0):
     """Latent rows 16 rgd ..: every slot's w2 against its picks (wave w the slots
     w, w + 8, ...; a batch of DOWN_BATCH in flight, the next issued under this
@@ -1358,7 +1505,7 @@ def stage_down(c, rgd, nu, ops0):
     sent_latr = c.get("sent_latr", False)
     down_raw = c.get("down_raw", False)
     down_tail = c.get("down_tail", False)
-    s, tid, lane, wave = c["S"], c["tid"], c["lane"], c["wave"]
+    s, lane, wave = c["S"], c["lane"], c["wave"]
     rt = c["rt"]
     t = fx.min(lane % 16, s - 1)
     kb = lane // 16
@@ -1424,31 +1571,7 @@ def stage_down(c, rgd, nu, ops0):
         b0 = nb
         ops = ops_n
     gpu.barrier()
-    if tid < (ROWS // 2) * s:
-        rp = tid % (ROWS // 2)
-        tt = tid // (ROWS // 2)
-        y0 = fx.Float32(0.0)
-        y1 = fx.Float32(0.0)
-        for k in range_constexpr(TOPK):
-            y0 = bf16_round(
-                y0 + fx.ptr_load(c["contrib"] + ((tt * TOPK + k) * ROWS + 2 * rp))
-            )
-            y1 = bf16_round(
-                y1 + fx.ptr_load(c["contrib"] + ((tt * TOPK + k) * ROWS + 2 * rp + 1))
-            )
-        if const_expr(sent_latr):
-            si = sent_ix(c["rank"], rgd * ROWS + 2 * rp, tt, s, LAT)
-            word = sent_word(bf16_pair(y0, y1))
-            for p in range_constexpr(TP):
-                put_sent(c["latrs_peer"][p], si, word)
-        else:
-            for p in range_constexpr(TP):
-                c["put_bf"](
-                    c["peer"]["latr"][p],
-                    (c["rank"] * s + tt) * LAT + rgd * ROWS + 2 * rp,
-                    [y0, y1],
-                )
-    gpu.barrier()
+    down_fold(c, rgd, sent_latr)
 
 
 # ---------------------------------------------------------------- shared down
