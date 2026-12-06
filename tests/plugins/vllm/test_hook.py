@@ -39,6 +39,7 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     in_projection,
     layer_check,
     moe_bounds,
+    repeats,
     served_rows,
     step_reason,
     step_verdict,
@@ -1635,6 +1636,59 @@ def test_kimi_k3s_moe_output_is_held_to_bounds_of_its_own_at_10_rows(total_db, w
                 f"the MoE's output on the kernels' own input {total_db:.1f} dB of {bounds[0]} (worst row 0: "
                 f"{worst_db:.1f} dB of {bounds[1]};" in measured
             )
+
+
+ROWS = torch.arange(15.0).view(5, 3)
+
+
+@pytest.mark.parametrize(
+    ("rows", "unique", "says"),
+    [
+        (ROWS.repeat(2, 1), 5, 5),
+        (torch.cat((ROWS, ROWS + 1)), 5, 0),
+        (ROWS.repeat(2, 1)[:9], 5, 0),
+        (ROWS.repeat(2, 1), 0, 0),
+    ],
+    ids=["twice_over", "not_the_same_rows", "not_a_multiple", "no_unique"],
+)
+def test_rows_repeat_their_first_rows_only_when_every_copy_is_the_same(rows, unique, says):
+    """A step's rows are their first ``unique`` rows over and over only where their count is a multiple of it and
+    every copy is those rows; else they are held as rows of their own (0)."""
+    assert repeats(rows, unique) == says
+
+
+@pytest.mark.parametrize(
+    ("second", "is_ok", "said"),
+    [
+        (swap_row_2, True, "1 of them with a row at a routing near-tie excused"),
+        (swap_row_2_and_scale_row_4, False, "(worst row 9: 6.0 dB of 17;"),
+    ],
+    ids=["the_near_tie_row_off_in_both", "a_row_off_in_the_second_alone"],
+)
+def test_a_steps_rows_over_again_hold_a_rows_copies_as_that_row(second, is_ok, said):
+    """A step made of a five-row step's rows twice over is held as those five rows (``unique``): a row at a routing
+    near-tie off the same way in both copies is that one row, excused as at five rows, not a second row off; a row
+    off in the second copy alone is under its bound."""
+    same, (x, weight, bias) = toy_moe(1e-5)
+    first, again = same.clone(), same.clone()
+    swap_row_2(first)
+    second(again)
+    stream, bank = torch.ones(2 * WINDOW, 8), torch.ones(2 * WINDOW, 2, 8)
+    same_db, row_db = moe_bounds(MLA, WINDOW)
+    checks = [
+        layer_check(
+            2,
+            [stream, bank, torch.cat((first, again))],
+            [stream, bank, same.repeat(2, 1)],
+            router=(x.repeat(2, 1), weight, bias),
+            same_input=same.repeat(2, 1),
+            same_db=same_db,
+            row_db=row_db,
+            unique=WINDOW,
+        )
+    ]
+    is_passed, measured = check_verdict(checks, MLA)
+    assert is_passed is is_ok and said in measured
 
 
 @pytest.mark.parametrize(

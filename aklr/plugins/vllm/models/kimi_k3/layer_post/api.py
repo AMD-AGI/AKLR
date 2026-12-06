@@ -245,9 +245,11 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # Kimi-K3's (MLA) reference, vLLM 0.34.0's MoE through aiter's tuned table (block_m 16, a bf16 atomic second
 # stage at both 8 and 16 tokens, as the check's line reports), sits further from the layer kernel at 10 rows than
 # at 5: 19.4 to 20.2 dB on all rows and 18.1 dB on the worst row, with the same experts and weights within 6e-8
-# of vLLM's, against 40.9 dB at 5 rows. Why the 10-row reference moves is not settled: Kimi-K3's checks of 10 rows
-# and more (a two-request step's, and the check of such steps made of a one-request step's rows, ``_repeated_step``)
-# have bounds of 18 and 15 dB, its checks of fewer rows and Kimi-K3.1's (DSA) _SAME_DB and _ROW_DB
+# of vLLM's, against 40.9 dB at 5 rows; a right kernel's worst row has been seen at 15.0 dB there (against 43 dB
+# for vLLM's own step's rows), so that bound decides by noise. Why the 10-row reference moves is not settled: a
+# two-request step's check of 10 rows and more has bounds of 18 and 15 dB; Kimi-K3's check of such steps made of
+# a one-request step's rows (``_repeated_step``) holds them to vLLM's MoE on the rows they repeat, repeated, with
+# the bounds of that many rows (``_against_vllm``); fewer rows and Kimi-K3.1's (DSA) have _SAME_DB and _ROW_DB
 # (``moe_bounds``).
 _MLA_SAME_DB, _MLA_ROW_DB, _MLA_ROWS = 18.0, 15.0, 10
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
@@ -1074,22 +1076,25 @@ def _least(db: float) -> float:
     return -math.inf if math.isnan(db) else db
 
 
-def _gap(ours: torch.Tensor, theirs: torch.Tensor, is_counted: bool = False) -> _Gap:
+def _gap(ours: torch.Tensor, theirs: torch.Tensor, is_counted: bool = False, unique: int = 0) -> _Gap:
     """The kernels' ``ours`` against vLLM's ``theirs`` (rows first), from each row's sums of squares; with
-    ``is_counted`` the worst row's elements that differ too."""
+    ``is_counted`` the worst row's elements that differ too. ``unique``: the rows are their first ``unique`` rows
+    over and over, and a row's copies are that row: the other rows' figures leave out every copy of the worst."""
     a, b = ours.float().flatten(1), theirs.float().flatten(1)
     errors, signals, own = (
         torch.stack([(a - b).square().sum(1), b.square().sum(1), a.square().sum(1)]).double().tolist()
     )
     rows = [_sqnr_db(signal, error) for signal, error in zip(signals, errors)]
     worst, *others = sorted(range(len(rows)), key=lambda row: _least(rows[row]))
+    if unique:
+        others = [row for row in others if (row - worst) % unique]
     return _Gap(
         _sqnr_db(sum(signals), sum(errors)),
         worst,
         rows[worst],
         math.sqrt(sum(own)),
         math.sqrt(sum(signals)),
-        _sqnr_db(sum(signals) - signals[worst], sum(errors) - errors[worst]),
+        _sqnr_db(sum(signals[row] for row in others), sum(errors[row] for row in others)),
         rows[others[0]] if others else math.inf,
         (int((a[worst] != b[worst]).sum()), a.shape[1]) if is_counted else None,
     )
@@ -1182,6 +1187,7 @@ def layer_check(
     routes=None,
     same_db: float | None = None,
     row_db: float | None = None,
+    unique: int = 0,
 ) -> _LayerCheck:
     """The first step's check of layer ``layer``: the kernels' (the stream, the bank's written blocks, the MoE's
     output) against vLLM's own on the same inputs; their sum against vLLM's where the draft reads this layer's
@@ -1199,7 +1205,8 @@ def layer_check(
     with ``same_input``, else vLLM's own), the gate's weight and its bias, read where a row of that output is
     under the bound (``_router_end``). ``routes``: every row's experts and weights as the launch chose them
     (``_launch_route``; () where they were not read, None where there is no launch): the worst row's are then
-    held against vLLM's rule's (``_picks``)."""
+    held against vLLM's rule's (``_picks``). ``unique``: the rows are their first ``unique`` rows over and over (a
+    step of the checked step's rows, ``_repeated_layer``), and the MoE's output holds a row's copies as that row."""
     same_db = _SAME_DB if same_db is None else same_db
     row_db = _ROW_DB if row_db is None else row_db
     bounds = (
@@ -1208,11 +1215,11 @@ def layer_check(
         _OUT_DB if same_input is None else _FLOOR_DB,
     )
     gaps = [
-        (what, bound, _gap(a, b))
+        (what, bound, _gap(a, b, unique=unique if what == _OUT else 0))
         for what, bound, a, b in zip((_STREAM, _BANK, _OUT), bounds, ours, theirs, strict=True)
     ]
     if same_input is not None:
-        gaps.insert(2, (_OUT_SAME, same_db, _gap(ours[2], same_input)))
+        gaps.insert(2, (_OUT_SAME, same_db, _gap(ours[2], same_input, unique=unique)))
     _, bound, held = gaps[2]
     tie = None if router is None or held.row_db >= bound else _router_end(router, held.row, routes)
     if gate_inputs is not None:
@@ -1701,15 +1708,31 @@ class _Repeat(NamedTuple):
     states: tuple
 
 
+def repeats(rows: torch.Tensor, unique: int) -> int:
+    """``unique`` where ``rows`` are their first ``unique`` rows over and over (their count a multiple of it, every
+    copy those rows), else 0: rows of their own."""
+    count = rows.shape[0]
+    if not unique or count % unique:
+        return 0
+    copies = rows[:unique].repeat(count // unique, *([1] * (rows.dim() - 1)))
+    return unique if torch.equal(rows, copies) else 0
+
+
 def _against_vllm(
-    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=()
+    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=(), unique: int = 0
 ) -> _LayerCheck:
     """Layer ``i``'s check of the kernels' (stream, bank, MoE output) after the layer against vLLM's own
     (``theirs``: the stream, the bank's written rows, the output), with vLLM's MoE run once more on the gate
     input the layer kernel's launch computed (``own_rows``, ``_launch_rows``; the rows vLLM's op makes of the
     kernels' own stream and bank where the launch's are not read, or what is read is not within ``_ROWS_DB``
     of them), all of it as vLLM's own (``aside.vllms_own``); the MoE's output to the bounds of the model of
-    ``plan`` at the rows (``moe_bounds``)."""
+    ``plan`` at the rows (``moe_bounds``). ``unique``: the rows are their first ``unique`` rows over and over (a
+    step of the checked step's rows, ``_repeated_layer``); vLLM's MoE then runs on those rows alone, repeated, and
+    the bounds are those of that many rows: a row's MoE output does not read the other rows, and vLLM's MoE at
+    the checked step's rows is the reference the kernels' are known to match closely there. Every rank runs
+    vLLM's MoE on the same rows (its sum over the TP group waits on every rank's call): the rows are taken as
+    repeated where every rank's are (``repeats``), else as rows of their own on every rank."""
+    from vllm.distributed import get_tp_group
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
     layer = model.layers[i]
@@ -1731,10 +1754,16 @@ def _against_vllm(
     gate_inputs = None if own_rows is None else (by_op, own_rows)
     is_own = gate_inputs is not None and _gap(*gate_inputs).db >= _ROWS_DB
     gate_input = own_rows if is_own else by_op
+    rows = ours[2].shape[0]
+    if unique:
+        unique = unique if _all_ranks(repeats(gate_input, unique) > 0, get_tp_group().cpu_group) else 0
     with vllms_own(), _no_row_padding():
-        same = _reduced(layer, layer.mlp(gate_input))
+        if unique:
+            same = _reduced(layer, layer.mlp(gate_input[:unique])).repeat(rows // unique, 1)
+        else:
+            same = _reduced(layer, layer.mlp(gate_input))
     gate = layer.mlp.gate
-    same_db, row_db = moe_bounds(plan, ours[2].shape[0])
+    same_db, row_db = moe_bounds(plan, unique or rows)
     return layer_check(
         i,
         (ours[0], ours[1][:, :written], ours[2]),
@@ -1749,6 +1778,7 @@ def _against_vllm(
         routes=routes,
         same_db=same_db,
         row_db=row_db,
+        unique=unique,
     )
 
 
@@ -1778,6 +1808,8 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
         _launch_rows(call),
         _launch_route(call),
         is_kda=kda_pre and i in plan.kda,
+        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_MLA_SAME_DB)
+        unique=core.shape[0] // times if plan.other == "MLA" else 0,
     )
     # the states the route's call of vLLM's own KDA attention left, where it runs in front at these rows
     is_own = not kda_pre or i in plan.own_kda
