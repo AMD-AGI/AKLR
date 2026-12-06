@@ -7,28 +7,27 @@ gens: [gfx950]
 dtypes: [bf16, fp8]
 regimes: [many query rows, dQ dK dV, few query rows, causal]
 flydsl: 0.3.2
-basis: "measured N=3 (§2–§10: kernel time in a CUDA graph with the cache flushed, the final ISA, or bitwise output, every check an evidence line names run again on a second GPU); the §6 SLP bullet, the first bullet of §10 and the Unverified records are field records, each with its N under Evidence; the last bullet of §10 is read from aiter source, its register counts estimated, and not timed"
+basis: "measured N=3 (kernel time in a CUDA graph with the cache flushed, final ISA, or bitwise output; second GPU) for §2–§10; the §6 SLP bullet, E30 and the Unverified records are field records; the last bullet of §10 is read from aiter source, not timed"
 sources:
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:74
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:1754
+  - cases/attn_residual_inplace_prefix_hidden7168.md
+  - cases/attn_residual_prefix_out_hidden7168.md
+  - cases/dsa_sparse_mla_16_heads.md
+  - cases/dsa_sparse_mla_many_tokens_gluon.md
   - cases/fp8_paged_mqa_logits.md
+  - cases/fp8_paged_mqa_logits_32_heads.md
   - cases/mla_cprr_split_kv.md
   - cases/mla_varlen_many_query_rows.md
 ---
 
 # Scheduling, synchronisation and pipelining in an attention kernel
 
-> An attention body interleaves MFMAs with a transcendental-heavy softmax, LDS reads and DMA, all between
-> barriers. The hint vocabulary (mask bits, greedy group filling, mask rules for unrolled epilogues), the
-> single `vmcnt` and LDS-DMA waits are in `../gemm/schedule_and_locality.md` §3–§4 and
-> `../gemm/datapath.md` §4; how to rank scheduling arms is in `attribution.md` §2
-> and §5. This card adds what attention adds. Regime first: when co-resident waves already fill the
-> MFMA shadow (no bare VALU between MFMAs), reordering rarely pays; where bare VALU remains it still can, and in
-> the one loop timed for it the gain shrank as waves per SIMD grew (§9). At one workgroup per CU, interleaving
-> inside the workgroup is the only cover (`registers_occupancy.md` §8).
->
-> Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
-> Use them for direction and order of magnitude, not as targets.
+> The hint vocabulary, the single `vmcnt` and LDS-DMA waits are in `../gemm/schedule_and_locality.md` §3–§4 and
+> `../gemm/datapath.md` §4; ranking scheduling arms in `attribution.md` §2 and §5. This card adds what attention
+> adds. When co-resident waves already fill the MFMA shadow (no bare VALU between MFMAs), reordering rarely pays;
+> where bare VALU remains it can, and in the one loop timed the gain shrank as waves per SIMD grew (§9). At one workgroup per CU, interleaving inside the
+> workgroup is the only cover (`registers_occupancy.md` §8).
 
 ## Route here when
 - You are writing or changing `sched_group_barrier` recipes, `sched_barrier` fences, `iglp_opt`, `s_setprio`.
@@ -37,300 +36,181 @@ sources:
 - A scheduling change came back numerically wrong on some shapes.
 
 ## 1. Scheduling primitives and masks
-- **exp is TRANS, not VALU.** `0x400` selects transcendentals including `v_exp_f32`; `0x002` (VALU) does
-  not; `0x008` matches both 16x16 and 32x32 MFMAs. A `{1 MFMA, 2 VALU} × 4` recipe left every `v_exp`
-  after the last MFMA; only `{1 MFMA, 2 TRANS}` placed exps between MFMAs.
-- FlyDSL's gfx950 forward uses `0x008 / 0x002 / 0x400` groups of `{1 MFMA, n VALU}` and
-  `{1 MFMA, 3 EXP}`, halved at D=64, and wraps its main-loop rendezvous as
-  `sched_barrier(0); s_barrier; sched_barrier(0)` (`_dualwave_sync_barrier`).
+- **exp is TRANS, not VALU.** `0x400` selects transcendentals including `v_exp_f32`; `0x002` (VALU) does not;
+  `0x008` matches 16x16 and 32x32 MFMAs. `{1 MFMA, 2 VALU} × 4` left every `v_exp` after the last MFMA; only
+  `{1 MFMA, 2 TRANS}` placed exps between MFMAs.
+- FlyDSL's gfx950 forward uses `0x008 / 0x002 / 0x400` groups of `{1 MFMA, n VALU}` and `{1 MFMA, 3 EXP}`, halved
+  at D=64, and wraps its rendezvous as `sched_barrier(0); s_barrier; sched_barrier(0)` (`_dualwave_sync_barrier`).
 
 In FlyDSL: `../flydsl/attention.md` § schedule_sync §1.
 
 ## 2. `sched_group_barrier` recipes
-- **A recipe places only the classes it names; the others go where the scheduler and their dependences put them.**
-  A partial recipe is not slower than none by itself. On aiter's FlyDSL fp8 dual-wave forward, whose QK region holds
-  K and V LDS reads, QK MFMAs, LDS DMA and a little VALU (its exps sit in other regions), the deployed recipe naming
-  only reads and MFMAs (`r(n/2) m1 r(n/2) m(rest)`) was 4.4% faster than no recipe at B1 S1024 H8 D128 causal
-  (32 workgroups on 256 CUs), a gain small enough to differ by GPU and to be timed at your own shape, and within 2%
-  of no recipe at the five other shapes (B4 S8192 H64 Hkv8 D64 and D128 causal, B8 S2048 H64 D128 causal, B2 S4096
-  H64 D128, B1 S2048 H16 D64); it kept 218 VGPRs where no recipe took 226 *(field, E1)*. A VMEM-read group
-  (`0x020`) did not bind that kernel's `buffer_load … lds` DMA: the instruction stream was identical to the recipe
-  without it *(field, E1)*, so not every class can be named. List the region's classes from the final ISA; where a
-  long dependent chain (exp, VALU) is left unnamed, time the recipe against no recipe.
-- **Naming a class pins it.** A group of one or two reads per MFMA issues each LDS read beside its consumer. On the
-  fp8 dual-wave forward at D=128, two reads pinned to each MFMA (`(r2 m1)×n`) were 2.4% slower than the deployed
-  split around the first MFMA at B4 S8192 H64 causal, a gap that can differ by GPU and is to be timed at your shape,
-  and within 2% at B1 S1024, B8 S2048 and B2 S4096 *(field, E2)*. A leading read group larger than the region's read
-  count does not fix it: it hoists every read, raised VGPRs 218 → 234, and was slower than the pinned recipe at four
-  of six shapes (B4 S8192 H64 D64 causal 4.3%, B8 S2048 H64 D128 causal 2.8%, B2 S4096 H64 D128 2.1%, B1 S2048 H16
-  D64 2.1%; gaps this small can differ by GPU, time them at your shape) and within 2% at the other two; it was faster
-  nowhere *(field, E2)*. Start from half the reads before the first MFMA and half after, and time it against both.
-- **Count every MFMA in the region, row-sum MFMAs included,** before sizing the MFMA groups: anchors that cover fewer
-  MFMAs than the region holds leave the rest to the scheduler. On the fp8 dual-wave forward, anchors covering half
-  the QK MFMAs were slower at B4 S8192 H64 D128 causal (2.2%), B8 S2048 H64 D128 causal (2.3%) and B1 S2048 H16 D64
-  (3.3%), gaps that can differ by GPU and are to be timed at your shape, and within 2% at the three other shapes, B4
-  S8192 H64 D64 causal among them *(field, E3)*. Two anchors more than the region holds compiled to the identical
-  instruction stream *(field, E3)*. Diff the ISA, then sweep the count per head_dim on the current register budget.
-- **A recipe governs only its own region.** `sched_barrier(0)` and `s_setprio` (§5) cut regions: on the fp8
-  dual-wave forward a recipe left behind a `sched_barrier(0)` compiled to the identical instruction stream as the
-  fence alone *(field, E4)*. Diff the ISA after any restructuring (e.g. loop unswitching). Whether register-only work
-  crosses an unfenced `s_barrier` depends on the kernel: on that forward, with both fences around each loop
-  `s_barrier` dropped or relaxed to `0x008`, no MFMA, VALU, exp, DS or VMEM op changed barrier segment (only the
-  order inside segments changed), and dropping them was 2.1% slower at B4 S8192 H64 D64 causal, a gap that can
-  differ by GPU, and within 2% at five other shapes *(field, E4)*. Keep the fences unless an ISA diff shows useful
-  work crossing and a timing at your shape shows it pays.
-- **Diff the final ISA before benchmarking an arm** (`analysis/isa_diff.py … --stream`, registers and labels
-  normalised): an opcode-only hash misses arms that differ only in `s_waitcnt` counts, `s_nop` lengths, offsets or
-  cache bits (`attribution.md` §6).
+- **A recipe places only the classes it names.** On aiter's FlyDSL fp8 dual-wave forward, a recipe naming only
+  reads and MFMAs (`r(n/2) m1 r(n/2) m(rest)`) was 4.4% faster than none at one small causal shape and within 2% at
+  five others *(field, E1)*. A VMEM-read group (`0x020`) did not bind the `buffer_load … lds` DMA (identical stream)
+  *(field, E1)*: list the region's classes from the final ISA, and where a long exp / VALU chain is unnamed, time
+  the recipe against none.
+- **Naming a class pins it.** Two reads pinned to each MFMA (`(r2 m1)×n`) were up to 2.4% slower than the split
+  around the first MFMA *(field, E2)*; a leading read group larger than the region's reads hoists every read (VGPRs
+  218 → 234) and was slower at four of six shapes, faster nowhere *(field, E2)*. Start from half the reads before
+  the first MFMA and half after, and time it against both.
+- **Count every MFMA in the region, row-sum MFMAs included,** before sizing MFMA groups: anchors covering half of
+  them were 2.2–3.3% slower at three shapes; two anchors too many compiled identically *(field, E3)*.
+- **A recipe governs only its own region.** `sched_barrier(0)` and `s_setprio` (§5) cut regions: a recipe behind a
+  fence compiled identically to the fence alone *(field, E4)*. Diff the ISA after any restructuring. Dropping the
+  fences around each loop `s_barrier` moved no op across it and was 2.1% slower at one shape *(field, E4)*: keep them
+  unless an ISA diff shows useful work crossing and a timing shows it pays.
+- **Diff the final ISA before benchmarking an arm** (`analysis/isa_diff.py … --stream`): an opcode-only hash misses
+  `s_waitcnt` counts, `s_nop` lengths, offsets and cache bits (`attribution.md` §6).
 
 In FlyDSL: `../flydsl/attention.md` § schedule_sync §2.
 
 ## 3. `iglp_opt`
-- One strategy per scheduling region: a basic block between scheduling boundaries, so a data-dependent branch
-  inside a loop step splits the step into several regions. On a bf16 FlyDSL MLA prefill kernel for one sequence of at
-  most 1024 rows (D_qk 192, D_v 128), moving the call inside its region or repeating it compiled byte-identically at
-  n_q 128 and 893 *(field, E5)*; the only choices are which regions get a call and which id. Check in the ISA which
-  block the call landed in and that the strategy fired: on that kernel the lazy-rescale branch split each step in
-  two, `iglp_opt(1)` at the step's head reached only the S-MFMA block (12 MFMAs, 12 `ds_read_b128`), ids 2 and 3
-  there compiled to the same ISA as each other and not as no call, and `iglp_opt(3)` in the exp + P·V block changed
-  the ISA but left its 8 exps one bare run *(field, E5)* and made no difference in time at any of 5 shapes
-  *(field, E55)*. `iglp_opt(1)` against no call was 2.6% faster at 12 heads n_q 512, 3.7% at n_q 893 and 4.2% at
-  n_q 1024 (96–192 workgroups on 256 CUs), gains that can differ by GPU and are to be timed at your shape, and within
-  2% at n_q 128 (24 workgroups) and at 64 heads n_q 893 (896) *(field, E55)*. A change that merges or splits regions
-  (software pipelining, a new branch, a `sched_barrier(0)`) re-decides the schedule: diff the ISA after it.
-- `iglp_opt` and `sched_group_barrier` are both applied by LLVM's IGroupLP mutation, but a hand recipe is no
-  substitute for a strategy id. On that MLA prefill kernel a recipe copying strategy 1's own group list
-  (36×{DS 2, MFMA 1}) compiled not to `iglp_opt(1)`'s ISA but byte-identical to ids 2 and 3, with 10 `lgkmcnt(0)` in
-  the S block against 1, and a recipe naming every class (12×{MFMA 1, DS 2, TRANS 1, VALU 2}) left the same 10
-  *(field, E5)*: naming DS pinned each read beside its MFMA. Both recipes were 5.3–11.3% slower than `iglp_opt(1)` at
-  12 heads n_q 512–1024, 3.4–3.9% at 64 heads n_q 893 (a gap that can differ by GPU), within 2% at n_q 128
-  *(field, E6)*. When a region holds both, the strategy overrides the groups: adding `iglp_opt(1)` over the hand
-  recipe restored its single wait and its time, 5.6–10.8% faster than the recipe alone at 12 heads n_q 512–1024 and
-  3.8% at 64 heads (a gap that can differ by GPU) *(field, E6)*. Before replacing or stacking either, diff the final ISA and time no call,
-  `iglp_opt(id)` and the recipe.
+- One strategy per scheduling region (a basic block between boundaries; a data-dependent branch splits a loop step).
+  Moving or repeating the call inside its region compiled byte-identically *(field, E5)*: the choices are which
+  regions get a call and which id. Check in the ISA which block it landed in and that it fired: on a bf16 FlyDSL MLA
+  prefill, `iglp_opt(1)` at the step's head reached only the S-MFMA block, and `iglp_opt(3)` in the exp + P·V block
+  left the exps one bare run *(field, E5)* and changed no time *(field, E55)*. `iglp_opt(1)` against no call was
+  2.6–4.2% faster at 96–192 workgroups on 256 CUs and within 2% at 24 and 896 *(field, E55)*. A change that merges or
+  splits regions re-decides the schedule: diff the ISA after it.
+- **A hand recipe is no substitute for a strategy id.** A recipe copying strategy 1's group list compiled not to
+  `iglp_opt(1)`'s ISA but with 10 `lgkmcnt(0)` in the S block against 1 (naming DS pinned each read beside its MFMA)
+  *(field, E5)*, and was 5.3–11.3% slower than `iglp_opt(1)` at 12 heads n_q 512–1024 *(field, E6)*. With both in a region the strategy overrides the groups
+  *(field, E6)*. Time no call, `iglp_opt(id)` and the recipe, with an ISA diff.
 
 ## 4. `sched_barrier` fences: price each site
-- **Keep the fences around a real `s_barrier` until the ISA shows something to win.** With mask 0 nothing crosses;
-  `0x008` lets MFMAs cross and merges the two scheduling regions. On a FlyDSL fp8 dual-wave MLA prefill (12 heads,
-  D_qk 192, D_v 128, n_q 1024–16384, n_kv 16384–66048), relaxing both fences to `0x008`, at the loop barriers or at
-  every barrier, moved no MFMA, DS or buffer op across a barrier (6 VALU/SALU instructions reordered inside one
-  region, 250 VGPRs both) and was within 0.3% at all 5 shapes; deleting both let VALU and SALU drift across the
-  rendezvous and was 2.5–3.0% slower at n_q 3072–16384, a gap that can differ by GPU and is to be timed at your
-  shape, and within 2% at n_q 1024 *(field, E7)*. Prove safety by counting `ds_*`/`buffer_load` per
-  barrier-delimited region: equal counts mean no memory op crossed. If no MFMA moves into the barrier wait, there is
+- **Keep the fences around a real `s_barrier` until the ISA shows something to win.** Mask 0 lets nothing cross,
+  `0x008` lets MFMAs cross. On a FlyDSL fp8 dual-wave MLA prefill, relaxing them to `0x008` moved no memory op and was
+  within 0.3%; deleting them let VALU / SALU drift across and was 2.5–3.0% slower at large n_q *(field, E7)*. Prove
+  safety by equal `ds_*` / `buffer_load` counts per barrier-delimited region; if no MFMA moves into the wait, there is
   nothing to win.
-- **A register fence inside a compute cluster: price each site, do not relax it by default.** On a FlyDSL fp8 dense
-  MLA decode (96 heads, one query row, page size 1), relaxing the `sched_barrier(0)` after each logits MFMA to
-  `0x008` let LLVM sink the LDS reads it kept in flight (the wait before the logits MFMAs went from `lgkmcnt(2)` to
-  mostly `lgkmcnt(1)`) and was 2.3% / 3.2% slower at batch 8 / 32, gaps that can differ by GPU and are to be timed
-  at your shape, and no different (within 2%) at batch 2 and 112; relaxing the fence after each P·V MFMA was within
-  2% at every batch *(field, E12)*. A fence beside a source-level read prefetch stays mask 0 (below); elsewhere count
-  `naked_work` (VALU and TRANS between adjacent MFMAs) and the `lgkmcnt` depth in the ISA before timing it.
-- On the same decode the fences at the compute/memory cluster boundaries were scheduling no-ops: relaxed to `0x008`
-  the ISA was byte-identical, deleted 2 instructions moved, and neither was more than 0.1% from the deployed kernel
-  at batch 2–32 or more than 2% at batch 112 *(field, E65)*. One kernel's fences differ by an order of magnitude
-  in value: diff the ISA per site first, and time only the sites where something moves.
+- **A register fence inside a compute cluster: price each site.** On a FlyDSL fp8 dense MLA decode, relaxing the fence
+  after each logits MFMA to `0x008` let LLVM sink the reads it kept in flight (`lgkmcnt(2)` → mostly `(1)`) and was
+  2.3% / 3.2% slower at batch 8 / 32 *(field, E12)*; the fences at cluster boundaries of the same decode were no-ops
+  *(field, E65)*. Diff the ISA per site (count `naked_work`, VALU and TRANS between adjacent MFMAs, and the `lgkmcnt`
+  depth) and time only sites where something moves.
 - An MFMA-only fence makes MFMAs close ranks on both sides, leaving the fenced block with no cover.
-- **A source-level LDS read prefetch can collapse; count the reads in flight in the ISA.** LLVM sinks each read
-  beside its MFMA. On the fp8 dense MLA decode, a `sched_barrier(0)` after each logits MFMA keeps the 3-deep source
-  prefetch at 2 reads in flight (`lgkmcnt(2)` against 0 or 1 without), same VGPRs, and was worth 4.0% / 6.3% / 6.1% /
-  5.3% at batch 8 / 32 / 64 / 112 (the 4.0% can differ by GPU) and within 2% at batch 2 *(field, E44)*
-  (`../gemm/schedule_and_locality.md` §3). Relaxing that fence to `0x008` already loses 2.3–3.2% at batch 8–32 (above).
+- **A source-level LDS read prefetch can collapse**: LLVM sinks each read beside its MFMA. A `sched_barrier(0)` after
+  each logits MFMA kept the decode's 3-deep prefetch at 2 reads in flight and was worth 4.0–6.3% at batch 8–112
+  *(field, E44)* (`../gemm/schedule_and_locality.md` §3). Count the reads in flight in the ISA.
 
 ## 5. `s_setprio`
-- Only bits [1:0] count: priorities 0–3. When every wave of a workgroup runs the same stream, the level does not
-  matter, only in-window against out-of-window: on a FlyDSL fp8 MLA prefill (12 heads, D_qk 192, D_v 128), levels
-  1, 2 and 3 over QK and P·V compiled to the same ISA apart from the immediate and timed within 0.1% at n_q × n_kv
-  1024², 4096² and 256 × 8192 *(field, E13)*.
-- Priority alone arbitrates little between the waves of one workgroup. On that prefill, keeping the `s_setprio`
-  instructions with immediate 0 (the schedule held) was within 0.6% of the deployed level-1 windows at all three
-  shapes (48, 96 and 192 workgroups), and releasing the P·V window before its phase barrier instead of after was
-  within 0.1% *(field, E14, E15)*. Price a window per kernel and launch shape, and a removal together with the
-  reschedule it causes (below).
-  - Drop back to 0 at the end of each window: a level never dropped is a priority on everything, the same as none
-    between the workgroup's own waves. On that prefill a level 1 raised once and never dropped was within 1.1% of
-    the deployed windows at all three shapes *(field, E56)*.
-- **It is a scheduling anchor**: LLVM does not move instructions across `s_setprio`, so deleting one reschedules the
-  code even where the priority is inert. On that prefill, deleting the instructions against keeping them with
-  immediate 0 was within 0.8% at all three shapes *(field, E16)*. Diff the final ISA and rerun accuracy after a
-  removal; to separate the two effects, set the immediate to 0 instead of deleting.
-- On that prefill the level-1 QK and P·V windows against none were within 2% in both launch paths: within 1.4% at
-  48–192 workgroups in the plain launch (96 with split-K 8), within 1.6% in the persistent launch at 3072 × 66048
-  (256 workgroups) and 16384² *(field, E17)*. Price a window per launch path and shape.
-- Where producer waves feed MFMA waves, price priority on both roles. On the fp8 dense MLA decode (96 heads; 3
-  QK/softmax waves, 5 waves that convert keys and run P·V), priority 2 on the MFMA waves, over the softmax or over QK,
-  was within 0.4% at batch 8–112; priority 2 on the converting waves was 2.9% and 3.1% slower at batch 48 and 112
-  over a 112431-entry page table, gaps that can differ by GPU and are to be timed at your shape, and within 2% at
-  batch 8 with that table or a 4096-entry one *(field, E45)*. Time both roles at your smallest and largest batch.
+- Only bits [1:0] count. On an fp8 MLA prefill where every wave of a workgroup runs the same stream, the level does not matter, only in- vs
+  out-of-window *(field, E13)*, and priority arbitrates little: immediate 0 in place of the level-1 windows, or an
+  earlier release, was within 0.6% *(field, E14, E15)*. Drop back to 0 at the end of each window (a level never
+  dropped is a priority on everything, within 1.1% of the windows here *(field, E56)*).
+- **It is a scheduling anchor**: LLVM does not move instructions across it, so deleting one reschedules the code
+  *(field, E16)*. Diff the ISA and rerun accuracy after a removal; to separate the effects set the immediate to 0.
+- On the FlyDSL fp8 MLA prefill the windows against none were within 2% in both plain and persistent launches
+  *(field, E17)*: price a window per launch path and shape.
+- Where producer waves feed MFMA waves, price both roles: on the fp8 dense MLA decode, priority 2 on the MFMA waves was
+  within 0.4%, on the key-converting waves 2.9–3.1% slower at batch 48 and 112 over a 112431-entry page
+  table *(field, E45)*. Time both roles at your
+  smallest and largest batch.
 
 ## 6. LLVM scheduler strategy and options
-- The strategy is the LLVM option `amdgpu-sched-strategy` (values such as `max-ilp`, `max-memory-clause`,
-  `iterative-ilp`). Options are LLVM `cl::opt`s; an unknown strategy value (e.g. `max-occupancy`) is accepted and
-  silently ignored.
-- Confirm the final ISA changed (a full diff, §2), then rerun SNR and determinism.
-- A strategy moves a hand-scheduled forward by a few percent either way, and the sign follows the shape. On aiter's
-  FlyDSL fp8 dual-wave forward (hand recipes and fences in place), `max-memory-clause` with post-RA scheduling was
-  4.1% faster at B1 S16384 Hq128 Hkv16 D64 causal and within 2% at the four other shapes (B4 S8192 Hq64 Hkv8 D64 and
-  D128 causal, B2 S4096 D128, B1 S1024 H8 D128 causal); `max-ilp` was 2.5% slower at B4 S8192 Hq64 Hkv8 D64 causal
-  and within 2% elsewhere; `iterative-ilp` was 4.8% slower at B4 S8192 D128 causal and 11.0% at B1 S1024 H8 D128
-  causal, within 2% elsewhere, its output correct and deterministic on that body *(field, E20)*. The gains and losses
-  of 2–5% here can differ by GPU and are to be timed at your shape. Price a strategy at every served shape (at least
-  one D=64 and one D=128, short and long S), with SNR and determinism per arm, and confirm the ISA changed:
-  `max-occupancy` compiled byte-identical to the default *(field, E57)*.
-- No strategy paid on a FlyDSL fp8 dense MLA decode: `max-memory-clause` with post-RA scheduling and `max-ilp` were
-  within 2% at batch 8–112 *(field, E22)*. On the fp8 dual-wave forward, `max-memory-clause` without post-RA
-  scheduling was 4.4% faster at B1 S16384 Hq128 D64 causal (a gain that can differ by GPU) and 7.4% slower at B1
-  S1024 H8 D128 causal, within 2% at the three other shapes *(field, E21)*: the price changes sign across the shapes
-  of one body. Keep a strategy only where it wins at every served shape, and set it in that kernel's compile
-  options, not globally.
-- LLVM's SLP vectorizer packs independent scalar f32 FMAs and multiplies into `v_pk_fma_f32` and `v_pk_mul_f32`; the
-  LLVM option `slp-threshold=100000` keeps them scalar. That is no general win: on a HIP decode loop of about 100
-  VGPRs without spills the threshold alone was 6–11% slower in three of four cells *(field, E51)*. *(field, E46)* With
-  the softmax exponent rewritten as one scalar fma per score, together with the threshold: 0 packed ops on the main
-  path, +6.85% on an fp8 MLA decode at 256 VGPRs with 29 spills (the threshold's own share unpriced).
+- The strategy is the LLVM option `amdgpu-sched-strategy` (`max-ilp`, `max-memory-clause`, `iterative-ilp`); an
+  unknown value (`max-occupancy`) is silently ignored and compiles byte-identically *(field, E57)*.
+- Confirm the final ISA changed (§2), then rerun SNR and determinism.
+- A strategy moves a hand-scheduled kernel a few percent either way, and the sign follows the shape: on aiter's
+  FlyDSL fp8 dual-wave forward, `max-memory-clause` with post-RA scheduling was 4.1% faster at one long-S D64 shape,
+  `max-ilp` 2.5% slower at one, `iterative-ilp` up to 11.0% slower *(field, E20)*; without post-RA,
+  `max-memory-clause` was 4.4% faster at one shape and 7.4% slower at another *(field, E21)*. No strategy paid on the
+  fp8 dense MLA decode *(field, E22)*. Keep one only where it wins at every served shape (at least one D=64 and one
+  D=128, short and long S), set in that kernel's compile options, not globally.
+- LLVM's SLP vectorizer packs scalar f32 FMAs into `v_pk_fma_f32` / `v_pk_mul_f32`; `slp-threshold=100000` keeps them
+  scalar. No general win: on a HIP decode loop without spills it was 6–11% slower in three of four cells
+  *(field, E51)*. *(field, E46)* With the softmax exponent as one scalar fma per score plus the threshold: +6.85% on
+  an fp8 MLA decode at 256 VGPRs with 29 spills (the threshold's own share unpriced).
 
 In FlyDSL: `../flydsl/attention.md` § schedule_sync §6.
 
 ## 7. Hazards
 - Inline-asm results are invisible to the hazard recognizer (`../gemm/correctness.md` §7).
-- LLVM does not see the write of an inline-asm `v_cvt_pk_bf16_f32` (the f32 → bf16 pack of P): in a HIP probe an
-  MFMA reading it inside a 4-step dependent loop got 1 wait state (`s_nop 0`), where the ISA requires 2 (Table 38 in
-  `../hardware/gfx950/cdna4/ch07_matrix_arithmetic_instructions.md`); in straight-line code it got 2 *(field, E23)*.
-  On the hardware, 0 wait states read stale SrcB in every launch at 1, 4 and 8 waves per SIMD, XDL idle or busy
-  (with the XDL busy only 0.2–13% of the values, so one launch can miss it); 1 and 2 wait states read none
-  *(field, E23)*. Prefer a compiler-emitted pack (an f32 → bf16 `fptrunc`, which gets the 2). If the pack must be
-  inline asm, write `sched_barrier(0); s_nop 1; sched_barrier(0)` before the MFMA: written as
-  `sched_barrier(0); s_nop 1; MFMA`, the scheduler moved the `s_nop` after the MFMA, which kept 1 wait state; with
-  the second fence it got 3–4 *(field, E23)*. Confirm in the ISA that 2 or more wait states sit between the last cvt
-  and the MFMA, then gate on bitwise determinism.
-- **A clamp can be the hazard carrier.** LLVM inserts no wait states before an inline-asm instruction that reads an
-  MFMA result: in a HIP probe the asm read a `16x16x32` MFMA's result 0 wait states after it and read stale values in
-  every launch at 1, 4 and 8 waves per SIMD. A compiler-visible VALU op on the value (`v_min(x, cap)` with a runtime
-  cap that never fires) made LLVM insert `s_nop 7` (8 wait states) before it, and no launch read a stale value
-  *(field, E58)*. Keep the cap a runtime value: a constant LLVM can prove harmless may be folded away with its wait.
-  - One anchor per 4-element MFMA result vector protects the whole vector, because one MFMA writes all four: the same
-    8 wait states and no stale reads as one per element *(field, E58)*. In a HIP loop where the anchors are a large
-    share of each step, one per element was 24.7–27.7% slower than one per vector at 1 wave per SIMD and 53.2–55.8%
-    at 8 *(field, E25)*. The saving is the anchors' share of the step: measure it in your kernel.
-- **An anchor must read the exact value it protects.** LLVM waits for the MFMA whose result the anchor reads, not
-  for another one of the group: with one anchor on the first of two MFMAs, the second's result was read 4 wait states
-  after it, stale in every launch at 1, 4 and 8 waves per SIMD; one anchor per vector got 9 or more and no stale
-  reads *(field, E26)*. In a HIP loop the group anchor was 6.7–9.3% faster than per-vector anchors because it is
-  wrong: every output differed *(field, E59)*. Whether the hole shows depends on how far the schedule puts the read
-  from the unanchored MFMA, so check in the ISA that every inline-asm read of an MFMA result has its wait, and gate
-  hazard edits on a shape grid with bitwise determinism (`correctness.md`).
+- LLVM does not see the write of an inline-asm `v_cvt_pk_bf16_f32`: an MFMA reading it in a dependent loop got 1 wait
+  state where the ISA requires 2 (Table 38 in `../hardware/gfx950/cdna4/ch07_matrix_arithmetic_instructions.md`), and
+  0 wait states read stale SrcB, in only part of the values when the XDL is busy, so one launch can miss it
+  *(field, E23)*. Prefer a compiler-emitted pack (`fptrunc`). If it must be asm, write
+  `sched_barrier(0); s_nop 1; sched_barrier(0)` before the MFMA: without the second fence the scheduler moved the
+  `s_nop` after the MFMA *(field, E23)*. Confirm 2 or more wait states in the ISA, then gate on bitwise determinism.
+- **A clamp can be the hazard carrier.** LLVM inserts no wait before an inline-asm read of an MFMA result (stale reads
+  in every launch); a compiler-visible `v_min(x, cap)` with a runtime cap made LLVM insert `s_nop 7` *(field, E58)*.
+  Keep the cap a runtime value, or it may be folded away with its wait. One anchor per 4-element result vector protects
+  the vector *(field, E58)*; in a HIP loop where anchors were a large share of the step, one per element was 24.7–27.7% slower at 1 wave per
+  SIMD and 53.2–55.8% at 8 *(field, E25)*.
+- **An anchor must read the exact value it protects**: with one anchor on the first of two MFMAs, the second's result
+  was read stale *(field, E26)*, and that wrong variant timed 6.7–9.3% faster *(field, E59)*. Check in the ISA that
+  every inline-asm read of an MFMA result has its wait, and gate hazard edits on a shape grid with bitwise
+  determinism (`correctness.md`).
 
 In FlyDSL: `../flydsl/attention.md` § schedule_sync §7.
 
 ## 8. Waits and barriers
 - **Before moving an instruction across a barrier, ask which write-after-read its `s_waitcnt` protects.**
-  `s_barrier` waits on no counter (`../hardware/gfx950/memory_and_sync.md` §5). On a bf16 FlyDSL MLA prefill kernel
-  (one sequence of at most 1024 rows, D_qk 192, D_v 128, 8 waves, double-buffered LDS), replacing its fenced barrier
-  with a bare `s_barrier` let the scheduler move MFMAs and their graded `lgkmcnt` waits past it, two
-  `ds_read_b64_tr_b16` still outstanding at the barrier; an `s_waitcnt lgkmcnt(0)` before the barrier restores the
-  drain and was within 0.35% of the bare barrier at all 6 shapes (12–64 heads, n_q 128–1024, 2–16 steps, 24–768
-  workgroups on 256 CUs) *(field, E27)*. A clean test does not prove a removed drain safe: that kernel stayed bitwise
-  identical without it, though its buffer is overwritten one barrier later *(field, E27)*.
-- **At a bare barrier, keep a hand-written `lgkmcnt(0)` unless your own A/B shows a gain from removing it.** A
-  barrier that carries workgroup-scope fences (`fence syncscope("workgroup") release` before `s_barrier` in the LLVM
-  IR, as FlyDSL's `fx.barrier()` emits) gets its own `s_waitcnt lgkmcnt(0)` from the backend; a bare
-  `llvm.amdgcn.s.barrier` gets none on gfx950 (LLVM adds a full wait before `s_barrier` only on targets without
-  barrier back-off, `SIInsertWaitcnts.cpp`; check the ISA). That drain also retires the wave's outstanding LDS reads,
-  so it covers write-after-read too. On the MLA prefill kernel the fenced barrier and a bare barrier with a
-  hand-written `lgkmcnt(0)` compiled to the same instructions and timed within 0.1%; removing the hand-written drain
-  was within 0.35%, and within 0.9% with `sched_barrier(0)` keeping every consumer before the barrier, at all 6
-  shapes *(field, E28)*. Before deleting it at a bare barrier, check, per buffer, that the LDS each read targets is
-  overwritten no earlier than two barriers later.
-- **Count depth, not waits.** `lgkmcnt` ≤ 15, `vmcnt` ≤ 63, `expcnt` ≤ 7 on gfx950: a count beyond them cannot be
-  waited for gradually. What a full drain in place of graded waits costs is the work it exposes: on the MLA prefill
-  kernel, one `lgkmcnt(0)` after the V reads instead of graded waits was within 0.5% at all 6 shapes *(field, E60)*.
-  Read the wait depths in the ISA after a change, then time it.
-- A barrier is also a scheduling boundary for memory operations (register-only work crosses it unless fenced, §2,
-  §4) and, in a dual-wave body, the phase lock. Price a
-  barrier family at N, N/2 and 0 and re-price after nearby edits (`attribution.md` §5); the
-  rendezvous pool tracks co-resident workgroups and barrier-domain width
-  (`grid_dispatch.md` §9).
+  `s_barrier` waits on no counter (`../hardware/gfx950/memory_and_sync.md` §5). On a bf16 FlyDSL MLA prefill, a bare
+  `s_barrier` let MFMAs and graded `lgkmcnt` waits move past it with reads still outstanding; an `s_waitcnt lgkmcnt(0)`
+  before it restores the drain at no measurable cost *(field, E27)*. A clean test does not prove a removed drain safe:
+  the kernel stayed bitwise identical without it though its buffer is overwritten one barrier later *(field, E27)*.
+- **At a bare barrier, keep a hand-written `lgkmcnt(0)` unless your own A/B shows a gain.** A barrier with
+  workgroup-scope fences (as FlyDSL's `fx.barrier()` emits) gets its own `lgkmcnt(0)` from the backend; a bare
+  `llvm.amdgcn.s.barrier` gets none on gfx950 (`SIInsertWaitcnts.cpp`; check the ISA). Removing the drain was within
+  0.9% *(field, E28)*. Before deleting it, check per buffer that the LDS each read targets is overwritten no earlier
+  than two barriers later.
+- **Count depth, not waits.** `lgkmcnt` ≤ 15, `vmcnt` ≤ 63, `expcnt` ≤ 7 on gfx950. A full drain costs the work it
+  exposes (one `lgkmcnt(0)` instead of graded waits: within 0.5% *(field, E60)*); read the depths in the ISA, then time.
+- A barrier is also a scheduling boundary for memory operations (register-only work crosses unless fenced, §2, §4)
+  and, in a dual-wave body, the phase lock. Price a barrier family at N, N/2 and 0 and re-price after nearby edits
+  (`attribution.md` §5); the rendezvous pool tracks co-resident workgroups (`grid_dispatch.md` §9).
 
 In FlyDSL: `../flydsl/attention.md` § schedule_sync §8.
 
 ## 9. Moving work into exposed segments
-- Cover the first wait of an exposed LDS-read segment with MFMAs whose operands are already in registers, taken from
-  the tail of the preceding GEMM; the gain shrinks as waves per SIMD grow. In a HIP loop shaped like an attention
-  backward step (GEMM2: 8 `16x16x32` bf16 MFMAs on register operands, then a burst of `ds_read_b128`, then GEMM3: 8
-  MFMAs fed by a read ring), handing GEMM2's last 8 MFMAs to right after the burst was 6.8% (ring depth 2) and 7.2%
-  (depth 4) faster at 1 wave per SIMD, 2.8% at 2 waves with depth 4 and within 2% with depth 2, within 2% at 4 waves;
-  one MFMA handed was 3.1% faster at 1 wave and 3.5% at 2, within 2% at 4; on top of all 8 reads grouped, 3.4% at 1
-  wave and 2.1% at 2 *(field, E31)*. The gains of 2–5% can differ by GPU and are to be timed at your occupancy. Check
-  first what those MFMAs covered where they were (below).
-- **Dose: start at the target body's ring depth and time one step below and above it.** In the same loop, MFMAs past
-  the ring depth bought no further cover, and what an over-dose cost depended on occupancy: at 2 waves per SIMD with
-  ring depth 2, dose 8 was 4.5% slower than dose 2; at 1 wave with depth 2, dose 4 was 2.3% faster than dose 2; every
-  other dose pair at 1, 2 and 4 waves was within 2% *(field, E32)*. Gaps this small can differ by GPU and are to be
-  timed at your occupancy.
-- **Place the hand-off right after the reads it covers.** Placed after the next GEMM, the same 8 MFMAs cover nothing
-  in that loop: 7.8–8.7% slower than right after the burst at 1 wave per SIMD, 3.4–4.8% at 2 (a gap that can differ
-  by GPU), within 2% at 4 *(field, E61)*.
-- Ask who covers the wait left behind. If the moved MFMAs hid a drain before a barrier (`lgkmcnt(0)` and `s_barrier`
-  after LDS writes), moving them exposes it: in the same loop with such a drain, the 8-MFMA hand-off was 4.4% slower
-  at 1 wave per SIMD (a gap that can differ by GPU), 9.7% at 2 and 6.0% at 4 *(field, E62)*, where without the drain
-  it gained (first bullet).
-- Deepen the read ring first, then hand MFMAs into what is still exposed. In the same loop, grouping all 8 reads in
-  the burst was 20.5% faster than a 2-deep ring with the hand-off at 1 wave per SIMD, 8.3% at 2 and 5.3% at 4, and
-  within 2% of a 4-deep ring with the hand-off at every occupancy; a 4-deep ring with 4 MFMAs handed was 6.4% faster
-  than grouped reads without hand-off at 1 wave, 3.6% at 2 (a gap that can differ by GPU), within 2% at 4
-  *(field, E63)*.
+In a HIP loop shaped like an attention backward step (8 MFMAs on register operands, a burst of `ds_read_b128`, then 8
+MFMAs fed by a read ring):
+- Cover the first wait of an exposed LDS-read segment with MFMAs whose operands are in registers, taken from the tail
+  of the preceding GEMM: handing 8 MFMAs to right after the burst was 6.8–7.2% faster at 1 wave per SIMD and within 2%
+  at 4 *(field, E31)*. The gain shrinks as waves per SIMD grow.
+- **Dose**: start at the target body's ring depth and time one step below and above; MFMAs past the ring depth bought
+  nothing, and an over-dose lost 4.5% at 2 waves with ring depth 2 *(field, E32)*.
+- **Place the hand-off right after the reads it covers**: after the next GEMM it covered nothing, 7.8–8.7% slower at
+  1 wave *(field, E61)*.
+- Ask who covers the wait left behind: if the moved MFMAs hid a drain before a barrier, the hand-off was 4.4–9.7%
+  slower *(field, E62)*.
+- Deepen the read ring first, then hand MFMAs into what is still exposed: grouping all 8 reads was 20.5% faster than a
+  2-deep ring with the hand-off at 1 wave *(field, E63)*.
 
 ## 10. Pipelining and DMA
 - **One in-order `vmcnt` for loads and stores:** issue a prefetch before heavy partial stores, never after.
-  *(field, E30)* Same prefetch, before the stores +3.4%, a few instructions after them −2.4%.
+  *(field, E30)* Before the stores +3.4%, a few instructions after them −2.4%.
 - **An LDS DMA whose destination the compiler can see forces `vmcnt(0)` before each `ds_read` it cannot prove
-  disjoint from it** (mechanism in `../gemm/datapath.md` §4), so the DMA overlaps only register-resident work. On a
-  FlyDSL sparse-MLA decode producer with a 2-slot DMA ring (16 heads, top-k 2048), taking the DMA's LDS pointer as
-  an offset of the ring allocation made LLVM put `vmcnt(0)` before the chunk's reads (in the ISA 1 → 5 of them at 256
-  tokens) and was slower at all 6 grids: 18.6% at 128 workgroups (0.5 per CU, 8 chunks per wave), 6.1% at 136 (16
-  chunks per wave), 4.6% at 256 (1 per CU, 8 chunks), 2.4–3.1% at 256 with 16 chunks and at 512 (2 per CU, 4–8
-  chunks), the last gaps small enough to differ by GPU *(field, E64)*. Built from an integer address (`inttoptr` of
-  the ring address plus the slot offset), the pointer gets no compiler wait, and compiler-visible `ds_read`s overlap
-  the next chunk's DMA without asm; the waits are then yours to place (`s_waitcnt vmcnt(N)`, N the DMAs still
-  allowed in flight). Placed as `vmcnt(0)` before each chunk's reads, that hand wait cost 2.6–16.4% at five grids (most at
-  128 workgroups; the gaps under 5% can differ by GPU) and was within 2% at 256 tokens with 16 chunks per wave
-  *(field, E64)*. Read the loop's final ISA for `vmcnt(0)` just
-  before a `ds_read` to know which case you are in. Asm reads that carry their own waits also avoid the drain
-  (`../gemm/datapath.md` §4) at the price of hand-placed `lgkmcnt` (`lds.md` §2).
-- With one barrier per step, the number of LDS buffers is set by the largest distance, in steps, between a buffer's
-  refill and its last read: 2 when every wave reads a buffer in the step after its refill (FlyDSL's
-  `kernels/gemm/preshuffle_gemm.py:509-524`, `pipeline_2stage`), 3 when some waves read it a step later. On a FlyDSL
-  fp8 dense MLA decode whose P·V waves run a step behind its QK waves, two rotating key tiles took the output from
-  57 dB to −0.2 dB SNR at batch 8 and 112 (lse unchanged at 147 dB: only the late readers see it); three fixed it
-  *(field, E43)*. A missing buffer shows as wrong output, not as time.
+  disjoint** (`../gemm/datapath.md` §4), so the DMA overlaps only register work. On a FlyDSL sparse-MLA decode
+  producer with a 2-slot DMA ring, a DMA pointer taken as an offset of the ring allocation was 2.4–18.6% slower at all
+  6 grids, most at 128 workgroups *(field, E64)*. Built from an integer address (`inttoptr`), the pointer gets no
+  compiler wait and the waits are yours to place (`s_waitcnt vmcnt(N)`, N the DMAs allowed in flight; a hand
+  `vmcnt(0)` before each chunk cost up to 16.4%) *(field, E64)*. Look for `vmcnt(0)` just before a `ds_read` in the
+  ISA. Asm reads with their own waits also avoid the drain, at the price of hand-placed `lgkmcnt` (`lds.md` §2).
+- With one barrier per step, the number of LDS buffers is the largest distance in steps between a buffer's refill and
+  its last read: 2 when every wave reads it the step after its refill (FlyDSL's
+  `kernels/gemm/preshuffle_gemm.py:509-524`), 3 when some waves read it a step later. On an fp8 dense MLA decode whose
+  P·V waves run a step behind its QK waves, two rotating key tiles took the output to −0.2 dB SNR; three fixed it
+  *(field, E43)*. A missing buffer shows as wrong output, not time.
 - A deeper ring relaxes write-after-read only, never read-after-write.
 - Register prefetch of cold per-head loads (LSE, delta): `grid_dispatch.md` §10.
-- **Non-temporal hints on the operand streams of the one decode producer timed did not pay; other streams are
-  open.** On the fp8 dense MLA decode producer (256–1024
-  CTAs), key gathers marked `nt` were 7.3% / 11.3% / 10.8% / 9.9% slower at batch 8 / 32 / 64 / 112, although each
-  key is read by one workgroup only: the lanes and successive loads of that workgroup share each 576-byte key row's
-  lines. Q loads `nt` were 2.2% slower and partial-output stores `nt` 4.0% slower at batch 8 (a second kernel reads
-  them back at once), gaps that can differ by GPU, and both within 2% at batch 32–112 *(field, E39)*. Mark a stream
-  `nt` only if no lane, wave, workgroup or later kernel touches its lines again, and measure it. Workspace partials
-  are in `gradients.md` §5.
-- **Gather prefetch depth in a split-KV producer (few query rows per head):** start with one step in flight in the
-  steady state, and race a second where the registers allow it. On the fp8 dense MLA decode producer, holding two
-  steps of gathered keys in registers was 2.3–2.9% slower at
-  all 8 grids (256–2048 CTAs, 1–8 per CU), gaps that can differ by GPU, and took the producer to 256 VGPRs with 4
-  spilled against 242 *(field, E40)*. That is one producer, and its two-step build spilled: a second step that fits
-  without spills was not timed. A prologue depth of 2 against 1 was within 0.9% at all 14 grids of two
-  producers: that decode producer (1–8 CTAs per CU, 1–4 rounds) and a sparse-MLA LDS-DMA ring (0.5–2 workgroups
-  per CU, 4–16 chunks per wave) *(field, E40, E41)*. On that sparse-MLA producer, forcing 4 splits at 128 tokens
-  (512 workgroups, 2 per CU, one resident) took 55.8 µs against 29.0 µs at its own 2 splits (256 workgroups)
-  *(field, E41)*: count the workgroups a split table makes against the 256 CUs and the residency. Account the extra
-  prologue tile so the first iteration consumes it, or it becomes the steady-state depth (`split_kv.md`).
-- **The unit a wave takes per step sets how deep its register pipeline can go.** On fp8 paged MQA logits a wave
-  that takes a whole 64-token page carries 33 VGPRs per page in flight, eight 16-byte key loads and a scale
-  (`../cases/fp8_paged_mqa_logits.md` § Mechanism). A wave that takes one 16-token tile of each page, four waves
-  sharing the page, carries 9, two key loads and a scale (estimated), so several pages in flight fit in the
-  registers two whole pages take. aiter's FlyDSL 32-head paged logits kernel gives each of its four compute waves
-  one 16-token tile of the page; four more waves stream the next page into a two-bank LDS ring, and the query rows
-  and weights stay in LDS (S1). A tile per wave was not timed against a page per wave on one kernel: race them.
+- **`nt` on the operand streams of the decode producer timed did not pay**: key gathers `nt` were 7.3–11.3% slower
+  (the workgroup's lanes and loads share each key row's lines), Q loads and partial-output stores (read back by the
+  next kernel) slower at batch 8 *(field, E39)*. Mark a stream `nt` only if nothing touches its lines again, and
+  measure. Workspace partials: `gradients.md` §5.
+- **Gather prefetch depth in a split-KV producer:** start with one step in flight, race a second where registers
+  allow. Two steps in registers were 2.3–2.9% slower and spilled *(field, E40)*; a second step that fits was not timed.
+  A prologue depth of 2 against 1 was within 0.9% on two producers *(field, E40, E41)*. Forcing 4 splits at 128 tokens
+  on the sparse-MLA producer (512 workgroups, one resident per CU) took 55.8 against 29.0 µs at 2 splits
+  *(field, E41)*: count the workgroups a split table makes against 256 CUs and the residency. Account the extra
+  prologue tile so the first iteration consumes it (`split_kv.md`).
+- **The unit a wave takes per step sets how deep its register pipeline can go.** On fp8 paged MQA logits a wave taking
+  a whole 64-token page carries 33 VGPRs per page in flight (`../cases/fp8_paged_mqa_logits.md` § Mechanism); one
+  16-token tile per wave, four waves sharing the page, carries 9 (estimated). aiter's FlyDSL 32-head kernel does the
+  latter, with four more waves streaming the next page into a two-bank LDS ring (S1). Not timed against each other:
+  race them.
 
 In FlyDSL: `../flydsl/attention.md` § schedule_sync §10.
 
@@ -342,38 +222,28 @@ In FlyDSL: `../flydsl/attention.md` § schedule_sync §10.
   `SQ_WAIT_INST_LDS`, then by wall time.
 
 ## Related
-`registers_occupancy.md` · `lds.md` · `attribution.md` ·
-`correctness.md` · `grid_dispatch.md` · `split_kv.md` ·
-`../gemm/schedule_and_locality.md` · `../gemm/correctness.md` ·
-`../flydsl/guides.md` § prefetch-data-load · `../flydsl/debug-flydsl-kernel.md`
+`registers_occupancy.md` · `lds.md` · `attribution.md` · `correctness.md` · `grid_dispatch.md` · `split_kv.md` ·
+`../gemm/schedule_and_locality.md` · `../gemm/correctness.md` · `../flydsl/guides.md` § prefetch-data-load ·
+`../flydsl/debug-flydsl-kernel.md`
 
 ## Unverified records
 
-These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
-act on them without measuring.
+Recorded once on kernels not in the book; measure before acting on them.
 
-- §4: **Cluster-boundary fences do work.** *(field, E9)* Removing the fence at the head of a memory cluster: −1.5%
-  (spills 31 → 35); a DS-read-only mask (`0x100`) was flat. *(field, E10)* Deleting (not relaxing) the fence before
-  the row-sum MFMAs inside a compute cluster cost 2.5% on another forward. Relaxing such a fence to `0x008` paid
-  where bare VALU remained between MFMAs; *(field, E11)* on the other forward partial masks read
-  −0.15 to −0.50%: price each site.
-- §8: **A full drain can sink to the cluster that consumes it** when the buffer it guards is overwritten two
-  barriers later. *(field, E29)* +1.4%; without a stagger gate an 8-wave configuration degraded (rel_l2
-  0.0027 → 0.0294) while the scored SNR did not move.
-- §10: **A second LDS buffer hides latency; where it lost, the cost was throughput.** *(field, E34)* dq K/V
-  `BLOCK_KV` 96/64/32 double-buffered: −2.9/−3.2/−2.3%; *(field, E33)* a 256-VGPR dK/dV body with a second Q/dO buffer
-  duplicated hoisted LDS addresses into 424 B of scratch: −16.5%. On that dQ kernel a single buffer with a hand-off
-  won: issue the next DMA where the transposed-read registers die (`SQ_WAIT_ANY` −41%, measured together with an
-  XCD-major grid map *(field, E35)*). A second slot that removes a
-  write-after-read barrier can pay (+3.1–3.8% together with a prefetch retune on one sparse-MLA dQ kernel)
-  *(field, E36)*, but it is not a rule: *(field, E37)* on a backward at one workgroup per CU it lost 6.0% because
-  the second slot moved the next head's `ds_write` burst into a transposed-read burst (`lds.md` §9);
-  *(field, E38)* on a dual-wave forward, deepening the ring to drop one barrier lost 2.2% (LDS doubled, spills 4 →
-  9; the deeper ring alone cost 1.65%).
-- §10: `buffer_load … lds` hits the vL1D like a load to VGPRs *(field, E53)*: workgroups of one CU re-reading a 4 or
-  16 KiB footprint sent the `TCP_TCC_READ_REQ` of only the first reader, on both paths; when that reuse disappears is
-  in `grid_dispatch.md` §2. Judge request pressure by `TCP_TCC_READ_REQ`, not by DMA instruction count
-  (`grid_dispatch.md` §2, §9).
+- §4: cluster-boundary fences can matter: removing one at a memory cluster's head −1.5% (spills 31 → 35)
+  *(field, E9)*; deleting the fence before the row-sum MFMAs −2.5% *(field, E10)*; partial masks −0.15 to −0.50%
+  *(field, E11)*.
+- §8: a full drain can sink to the cluster that consumes it when its buffer is overwritten two barriers later:
+  +1.4%, but an 8-wave configuration without a stagger gate degraded (rel_l2 0.0027 → 0.0294) unseen by SNR
+  *(field, E29)*.
+- §10: a second LDS buffer hides latency but costs throughput: −2.3 to −3.2% double-buffering dq K/V *(field, E34)*;
+  −16.5% where it pushed a 256-VGPR body into scratch *(field, E33)*; a single buffer issuing the next DMA where the
+  transposed-read registers die won (`SQ_WAIT_ANY` −41%, measured together with an XCD-major map) *(field, E35)*; a slot removing a
+  barrier +3.1–3.8% once, together with a prefetch retune *(field, E36)*, −6.0% at one workgroup per CU (`lds.md` §9) *(field, E37)*, −2.2% on a
+  dual-wave forward *(field, E38)*.
+- §10: `buffer_load … lds` hits the vL1D like a load to VGPRs *(field, E53)*; judge request pressure by
+  `TCP_TCC_READ_REQ`, not DMA instruction count (`grid_dispatch.md` §2, §9).
+
 
 ## Evidence
 

@@ -12,12 +12,14 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
+from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
 from aklr.plugins.sglang.models.qwen3_next import api as qwen3_next
 
 ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
+QWEN2_ROUTER_EXPERTS = ROUTES["sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
@@ -83,3 +85,37 @@ def test_a_dp_relabeled_decode_stays_on_sglang(api):
     """sglang 0.5.23 relabels a decode batch a one-token extend under DP attention."""
     batch = SimpleNamespace(forward_mode="extend", logical_forward_mode="decode")
     assert GDN[api](SimpleNamespace(), torch.zeros(4, 8), batch) is FallbackReason.OUT_OF_CONTRACT
+
+
+@pytest.mark.parametrize(
+    ("loaded", "pad"), [({}, 0), ({"intermediate_pad": None}, 0), ({"intermediate_pad": 128}, 128)]
+)
+def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch, loaded, pad):
+    """sglang 0.5.23's Quark MXFP4 loader pads the experts' intermediate size to aiter's alignment
+    and keeps the pad on the experts, for aiter to skip; experts loaded without one have none."""
+    module = ModuleType("sglang.srt.runtime_context")
+    module.get_parallel = lambda: SimpleNamespace(moe_ep_size=1)
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    for check in ("runtime_falls_back", "topk_falls_back", "experts_fall_back"):
+        monkeypatch.setattr(qwen2_moe.moe_blocks, check, lambda *args, **kwargs: False)
+    calls = []
+    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts", lambda **call: calls.append(call))
+    weight = torch.zeros(1)
+    experts = SimpleNamespace(
+        scheme=type("QuarkW4A4MXFp4MoE", (), {})(),
+        w13_weight=weight,
+        w13_weight_scale=weight,
+        w2_weight=weight,
+        w2_weight_scale=weight,
+        **loaded,
+    )
+    block = SimpleNamespace(
+        experts=experts,
+        topk=SimpleNamespace(topk_config=SimpleNamespace(top_k=10)),
+        gate=SimpleNamespace(weight=weight),
+        shared_expert_gate=SimpleNamespace(weight=weight),
+        num_fused_shared_experts=1,
+    )
+    QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
+    (call,) = calls
+    assert call["intermediate_pad"] == pad and call["topk"] == 10

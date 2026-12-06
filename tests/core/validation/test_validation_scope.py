@@ -30,6 +30,9 @@ _UUID = "0123456789abcdef"
         ("aklr/core/validation/validators/validation_scope.py", "core"),
         ("stack.json", "core"),
         ("aklr/core/README.md", "other"),
+        ("assets/traces/schemas.json", "trace"),
+        ("assets/traces/glm52-fp8/a.jsonl.xz", "trace"),
+        ("aklr/plugins/sglang/layers/dsa_backend/trace.py", "trace"),
     ],
 )
 def test_path_kind(path: str, kind: str) -> None:

@@ -1,0 +1,697 @@
+{
+  "schema_version": 5,
+  "name": "hc_combine_norm_down_streams_width10240_lowrank320",
+  "contract_id": "hc_combine_norm_down@1.0",
+  "description": "hc_combine_norm's residual_out and normed_out, and t_out = silu((normed_out @ w_down.T) / hc_count): the low-rank gate activation of the next sublayer's mix (w_down is that mix's down projection).",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The streams before this sublayer's write-back."
+    },
+    "block_output": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The sublayer's output."
+    },
+    "x_normed": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams this sublayer read."
+    },
+    "w_inject": {
+      "shape": [
+        "inject_rows",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The injection gate's projection, as nn.Linear holds it."
+    },
+    "norm_weight": {
+      "shape": [
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The next sublayer's grouped Gemma RMSNorm weight (scales by 1 + weight)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each stream's mean square."
+    },
+    "w_down": {
+      "shape": [
+        "lowrank",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The next sublayer's mix's down projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams after the write-back."
+    },
+    "normed_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "residual_out normalized for the next sublayer's read."
+    },
+    "t_out": {
+      "shape": [
+        "n_tokens",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "description": "silu of normed_out's down projection over hc_count: what the next mix's up projection reads."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 17
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.195,
+      "microseconds": 9.67
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.236,
+      "microseconds": 9.78
+    },
+    {
+      "axes": {
+        "n_tokens": 19
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.274,
+      "microseconds": 9.9
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.861,
+      "microseconds": 9.95
+    },
+    {
+      "axes": {
+        "n_tokens": 21
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.957,
+      "microseconds": 9.78
+    },
+    {
+      "axes": {
+        "n_tokens": 22
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.968,
+      "microseconds": 9.86
+    },
+    {
+      "axes": {
+        "n_tokens": 23
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.112,
+      "microseconds": 9.84
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.207,
+      "microseconds": 9.82
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.347,
+      "microseconds": 9.66
+    },
+    {
+      "axes": {
+        "n_tokens": 26
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.933,
+      "microseconds": 9.81
+    },
+    {
+      "axes": {
+        "n_tokens": 27
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.989,
+      "microseconds": 9.78
+    },
+    {
+      "axes": {
+        "n_tokens": 28
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.975,
+      "microseconds": 9.74
+    },
+    {
+      "axes": {
+        "n_tokens": 29
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.153,
+      "microseconds": 9.86
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.169,
+      "microseconds": 10.0
+    },
+    {
+      "axes": {
+        "n_tokens": 31
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.645,
+      "microseconds": 9.94
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.255,
+      "microseconds": 9.96
+    },
+    {
+      "axes": {
+        "n_tokens": 33
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.512,
+      "microseconds": 10.8
+    },
+    {
+      "axes": {
+        "n_tokens": 34
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.52,
+      "microseconds": 10.9
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.525,
+      "microseconds": 11.1
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.541,
+      "microseconds": 11.3
+    },
+    {
+      "axes": {
+        "n_tokens": 37
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.605,
+      "microseconds": 11.5
+    },
+    {
+      "axes": {
+        "n_tokens": 38
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.626,
+      "microseconds": 11.6
+    },
+    {
+      "axes": {
+        "n_tokens": 39
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.345,
+      "microseconds": 11.6
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.364,
+      "microseconds": 11.6
+    },
+    {
+      "axes": {
+        "n_tokens": 41
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.446,
+      "microseconds": 11.7
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.499,
+      "microseconds": 11.7
+    },
+    {
+      "axes": {
+        "n_tokens": 43
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.505,
+      "microseconds": 11.9
+    },
+    {
+      "axes": {
+        "n_tokens": 44
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.522,
+      "microseconds": 12.1
+    },
+    {
+      "axes": {
+        "n_tokens": 45
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.251,
+      "microseconds": 12.2
+    },
+    {
+      "axes": {
+        "n_tokens": 46
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.263,
+      "microseconds": 12.2
+    },
+    {
+      "axes": {
+        "n_tokens": 47
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.239,
+      "microseconds": 12.4
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.565,
+      "microseconds": 12.4
+    },
+    {
+      "axes": {
+        "n_tokens": 49
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.412,
+      "microseconds": 12.6
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.415,
+      "microseconds": 12.8
+    },
+    {
+      "axes": {
+        "n_tokens": 51
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.48,
+      "microseconds": 12.7
+    },
+    {
+      "axes": {
+        "n_tokens": 52
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.187,
+      "microseconds": 12.8
+    },
+    {
+      "axes": {
+        "n_tokens": 53
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.171,
+      "microseconds": 12.9
+    },
+    {
+      "axes": {
+        "n_tokens": 54
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.221,
+      "microseconds": 13.4
+    },
+    {
+      "axes": {
+        "n_tokens": 55
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.268,
+      "microseconds": 13.2
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.389,
+      "microseconds": 12.9
+    },
+    {
+      "axes": {
+        "n_tokens": 57
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.372,
+      "microseconds": 13.0
+    },
+    {
+      "axes": {
+        "n_tokens": 58
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.13,
+      "microseconds": 13.5
+    },
+    {
+      "axes": {
+        "n_tokens": 59
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.158,
+      "microseconds": 13.3
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.218,
+      "microseconds": 13.0
+    },
+    {
+      "axes": {
+        "n_tokens": 61
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.204,
+      "microseconds": 13.4
+    },
+    {
+      "axes": {
+        "n_tokens": 62
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.477,
+      "microseconds": 13.3
+    },
+    {
+      "axes": {
+        "n_tokens": 63
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.561,
+      "microseconds": 13.1
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.289,
+      "microseconds": 13.4
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "AKLR",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual write-back, the next sublayer's grouped Gemma RMSNorm and its mix's down projection, BF16\ngfx950, rows 17-64, one launch.\n\nFor each token row (HC = 4 streams of HS = 2560, K = HC * HS, L = the gate's low rank):\n  g[s]          = 2 * sigmoid((x_normed . w_inject[s]) / HC)\n  residual_out  = bf16(residual[s] + block_output * g[s])\n  normed_out[s] = bf16(residual_out[s] * rsqrt(mean(residual_out[s]^2) + eps) * (1 + norm_weight[s]))\n  t_out         = bf16(silu((normed_out @ w_down.T) / HC))\n\nThree kinds of workgroups share the launch:\n- row workgroups (the first NA) write residual_out and normed_out, one row each, wave s owning stream s, and\n  publish each row's rms[s] / HC and rms[s] * g[s] / HC.\n- split-K workgroups (NTW 16-column tiles of L, MT 16-row tiles, one K split inside one stream) publish\n  P1 = residual @ bf16(w_down * (1 + w)).T and P2 = block_output @ bf16(w_down * (1 + w)).T of their split:\n  normed_out is linear in residual and block_output once rms and g are known, and with (1 + w) on the weight\n  residual + g * block_output is summed in fp32.\n- reducers, dispatched last, one per 16x16 piece of a tile, write t_out = silu(sum over splits in split order of\n  rms[s] * (P1 + g[s] * P2) / HC).\nEach row workgroup counts in on its row group's word; the one completing it counts the row group in on each of\nthe group's tile counters, where every split counts in too. The words are tagged with the launch (a word another\nlaunch left is reset by the first count-in). A reducer waits for the full count for a\nbounded time; if it runs out, it hands its piece on by setting the piece's bit in the counter word, and the\nworkgroup whose count-in completes the word reduces every piece handed to it. No workgroup waits without a way\nout and every piece is written once. The sums run in a fixed order: bitwise reproducible.\nt_out reads the write-back unrounded, normed_out the BF16 write-back: the two differ by BF16 rounding only.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import const_expr, gpu, math, range_constexpr, rocdl\nfrom flydsl.expr.typing import T as _T\n\n_HC = 4\n_VEC = 8\n_WAVES = 4\n_SC01 = 17  # sc0 | sc1: device-coherent access past the non-coherent caches\n_CNT_LINE = 128  # bytes per tile counter: one cache line each\n_TAG_MUL = 0x9E3779B97F4A7C15  # odd: mixes the queue address into the dispatch id\n_TAG_SHIFT = 24  # a counter word: launch tag in bits 63-24, pieces handed on in 23-8, count in 7-0\n_TAG_MASK = (1 << (64 - _TAG_SHIFT)) - 1\n_PIECE_SHIFT = 8\n_MAX_PIECES = _TAG_SHIFT - _PIECE_SHIFT\n_COUNT_MASK = (1 << _PIECE_SHIFT) - 1\n_WAIT_TICKS = 10000  # a reducer's wait, in 100 MHz s_memrealtime ticks (100 us): far above a normal wait\n_XB = 64  # LDS word where the row workgroup's exchange planes start (after the flag and the handed-on masks)\n_XCDS = 8  # XCDs of a gfx950 device, which take workgroups round-robin\n\n_PIN_SPLIT = 1  # a config row's options: a split workgroup issues each K group's loads before its math\n_PIN_ROW = 2  # a row workgroup issues all of its loads before any math\n_XCD_SP = 4  # the split workgroups sharing a K split are placed on one XCD\n_CNT_LATE = (\n    8  # a split's early read of its counter is issued after the K loop, under the LDS sum and the publish\n)\n\n\ndef _load(tensor, offset, width, dtype):\n    if width * (4 if dtype == fx.Float32 else 2) == 16:\n        kind = fx.rocdl.BufferCopy128b()\n    elif dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy32b()\n    else:\n        kind = fx.rocdl.BufferCopy16b()\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    frag = fx.make_rmem_tensor(width, dtype)\n    fx.copy(fx.make_copy_atom(kind, dtype), view, frag)\n    return fx.Vector(frag.load())\n\n\ndef _store_vec(tensor, offset, value, dtype, width):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    atom = fx.make_copy_atom(fx.rocdl.BufferCopy128b(), dtype)\n    frag = fx.make_rmem_tensor(width, dtype)\n    frag.store(value)\n    fx.copy(atom, frag, view)\n\n\ndef _store1(tensor, offset, value, dtype):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(1, 1))\n    atom = fx.make_copy_atom(\n        fx.rocdl.BufferCopy32b() if dtype == fx.Float32 else fx.rocdl.BufferCopy16b(), dtype\n    )\n    frag = fx.make_rmem_tensor(1, dtype)\n    frag.store(fx.Vector.from_elements([value], dtype))\n    fx.copy(atom, frag, view)\n\n\ndef _mfma(av, bv, acc):\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_bf16(\n            acc.ir_value().type, [av.ir_value(), bv.ir_value(), acc.ir_value(), 0, 0, 0]\n        )\n    )\n\n\ndef _lds_ptr(base_i32, elem_ty, align, byte_offset):\n    ptr_ty = fx.PointerType.get(elem_ty, fx.AddressSpace.Shared, align)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, align)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _lds_st(base, idx, value):\n    fx.ptr_store(value, _lds_ptr(base, fx.Float32.ir_type, 4, fx.Int32(idx) * fx.Int32(4)))\n\n\ndef _lds_ld(base, idx):\n    return fx.Float32(\n        fx.ptr_load(\n            _lds_ptr(base, fx.Float32.ir_type, 4, fx.Int32(idx) * fx.Int32(4)), result_type=fx.Float32.ir_type\n        )\n    )\n\n\ndef _lds_word(base, idx):\n    return _lds_ptr(base, fx.Int32.ir_type, 4, fx.Int32(idx) * fx.Int32(4))\n\n\ndef _wave_sum(v):\n    for sh in range_constexpr(6):\n        v = v + fx.Float32(gpu.shuffle(v, fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n    return v\n\n\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(_T.i32, v).result\n        return std_arith.ExtSIOp(_T.i32, v).result\n    return std_arith.IndexCastOp(_T.i32, v).result\n\n\ndef _rsrc(tensor):\n    buf = rocdl.make_buffer_tensor(tensor, max_size=False)\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(fx.get_iter(buf)))\n\n\ndef _bstore(data, rsrc, byte_off, aux=0):\n    rocdl_d.RawPtrBufferStoreOp(\n        fx.arith.unwrap(data),\n        rsrc,\n        _as_i32(byte_off),\n        fx.arith.constant(0),\n        aux=ir.IntegerAttr.get(_T.i32, aux),\n    )\n\n\ndef _bload(res_ty, rsrc, byte_off, aux=0):\n    return rocdl_d.RawPtrBufferLoadOp(\n        res_ty, rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=ir.IntegerAttr.get(_T.i32, aux)\n    ).result\n\n\ndef _gep(base_ptr, byte_offset):\n    base_ptr = fx.arith.unwrap(base_ptr)\n    i8 = ir.IntegerType.get_signless(8)\n    return llvm.GEPOp(base_ptr.type, base_ptr, [fx.arith.unwrap(byte_offset)], [-(2**31)], i8, None).result\n\n\ndef _i64c(v):\n    return std_arith.ConstantOp(_T.i64, ir.IntegerAttr.get(_T.i64, v)).result\n\n\ndef _i64(v):\n    \"\"\"An i32 value (or int) as i64.\"\"\"\n    return std_arith.ExtSIOp(_T.i64, _as_i32(v)).result\n\n\ndef _flag(pred):\n    return fx.Int32(std_arith.ExtUIOp(_T.i32, pred).result)\n\n\ndef _launch_tag():\n    \"\"\"A 40-bit hash of the dispatch id and the queue address, in a counter word's tag bits: the same in every\n    workgroup of a launch.\"\"\"\n    did = llvm.call_intrinsic(_T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n    qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n    qpi = llvm.PtrToIntOp(_T.i64, qp).result\n    tag = std_arith.AndIOp(\n        std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL - (1 << 64))).result).result,\n        _i64c(_TAG_MASK),\n    ).result\n    return std_arith.ShLIOp(tag, _i64c(_TAG_SHIFT)).result\n\n\ndef _counter_ptr(ws_tensor, byte_off):\n    return _gep(fx.to_llvm_ptr(fx.get_iter(ws_tensor)), _i64(byte_off))\n\n\ndef _peek(cptr):\n    \"\"\"The counter word as it stands now, read at device scope without ordering.\"\"\"\n    return llvm.LoadOp(\n        _T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n    ).result\n\n\ndef _stale(cur, tag_base):\n    \"\"\"i1: ``cur`` carries another launch's tag.\"\"\"\n    return std_arith.CmpIOp(std_arith.CmpIPredicate.ne, std_arith.ShRUIOp(cur, _i64c(_TAG_SHIFT)).result,\n                            std_arith.ShRUIOp(tag_base, _i64c(_TAG_SHIFT)).result).result  # fmt: skip\n\n\ndef _cas(cptr, expect, new):\n    \"\"\"Compare-and-swap at device scope; the word it found.\"\"\"\n    res = llvm.cmpxchg(cptr, expect, new, llvm.AtomicOrdering.monotonic, llvm.AtomicOrdering.monotonic,\n                       syncscope=\"agent\", alignment=8)  # fmt: skip\n    return llvm.extractvalue(_T.i64, res, [0])\n\n\ndef _count_in(cptr, cur, tag_base):\n    \"\"\"Count in on a launch-tagged word whose value ``cur`` was read earlier (a word another launch left is reset\n    first, only if it still holds it); the word before this count-in.\"\"\"\n    cur = fx.arith.unwrap(cur)\n    expect = std_arith.SelectOp(_stale(cur, tag_base), cur, _i64c(-1)).result\n    _cas(cptr, expect, tag_base)\n    return llvm.atomicrmw(\n        llvm.AtomicBinOp.add, cptr, _i64c(1), llvm.AtomicOrdering.monotonic, syncscope=\"agent\", alignment=8\n    )\n\n\ndef _arrive(cptr, cur, tag_base, full):\n    \"\"\"Count in on a tile's counter whose word ``cur`` was read earlier (a word another launch left is reset\n    first, only if the counter still holds it). The pieces handed on to this workgroup, as an i32 mask: those of\n    the word this count-in completes to ``full``, else 0.\"\"\"\n    cur = fx.arith.unwrap(cur)\n    expect = std_arith.SelectOp(_stale(cur, tag_base), cur, _i64c(-1)).result\n    _cas(cptr, expect, tag_base)\n    old = llvm.atomicrmw(\n        llvm.AtomicBinOp.add, cptr, _i64c(1), llvm.AtomicOrdering.monotonic, syncscope=\"agent\", alignment=8\n    )\n    count = std_arith.AndIOp(old, _i64c(_COUNT_MASK)).result\n    last = std_arith.CmpIOp(std_arith.CmpIPredicate.eq, count, _i64(fx.Int32(full) - fx.Int32(1))).result\n    handed = std_arith.AndIOp(std_arith.ShRUIOp(old, _i64c(_PIECE_SHIFT)).result,\n                              _i64c((1 << _MAX_PIECES) - 1)).result  # fmt: skip\n    return fx.Int32(std_arith.TruncIOp(_T.i32, std_arith.SelectOp(last, handed, _i64c(0)).result).result)\n\n\ndef _ready(cur, tag_base, full):\n    \"\"\"i1: ``cur`` is this launch's word at the full count.\"\"\"\n    count = std_arith.AndIOp(cur, _i64c(_COUNT_MASK)).result\n    full_ok = std_arith.CmpIOp(std_arith.CmpIPredicate.eq, count, _i64(full)).result\n    return std_arith.AndIOp(std_arith.XOrIOp(_stale(cur, tag_base), _cnt_true()).result, full_ok).result\n\n\ndef _cnt_true():\n    return std_arith.ConstantOp(\n        ir.IntegerType.get_signless(1), ir.IntegerAttr.get(ir.IntegerType.get_signless(1), 1)\n    ).result\n\n\ndef _now():\n    return llvm.call_intrinsic(_T.i64, \"llvm.amdgcn.s.memrealtime\", [], [], [])\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\ndef _lds_words(MT, NTW, HS):\n    rows = _XB + _WAVES * (_HC + 1) * (HS // _VEC)  # per wave: a dot plane per inject row, a square-sum plane\n    return max(rows, _WAVES * 2 * MT * NTW * 256)\n\n\n@flyc.kernel\ndef _cnd(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    WD: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    Tt: fx.Tensor,\n    WS: fx.Tensor,\n    M: fx.Int32,\n    NA: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    L: fx.Constexpr[int],\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    HOIST: fx.Constexpr[int],\n    PLANES_BYTES: fx.Constexpr[int],\n    GR_BYTES: fx.Constexpr[int],\n    OPTS: fx.Constexpr[int],\n    WAIT: fx.Constexpr[int],\n):\n    K = _HC * HS\n    NB = L // (16 * NTW)\n    KS = K // S\n    STEPS = KS // 32 // _WAVES\n    TILES = MT * NTW\n    NBW = NB * S * MG\n    PLANE = 2 * TILES * 256\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    bid = fx.Int32(gpu.block_id(\"x\"))\n    lds = fx.SharedAllocator().allocate(_shared(_lds_words(MT, NTW, HS))).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    flag = _lds_word(base, 0)\n    ws = _rsrc(WS)\n    rs = fx.rocdl.make_buffer_tensor(Rs, max_size=False)\n    y = fx.rocdl.make_buffer_tensor(Y, max_size=False)\n    nw = fx.rocdl.make_buffer_tensor(NW, max_size=False)\n    t_out = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n\n    def group_rows(mg):\n        rem = M - mg * (16 * MT)\n        return (rem < fx.Int32(16 * MT)).select(rem, fx.Int32(16 * MT))\n\n    def full_count(mg):\n        \"\"\"Count-ins that complete a tile's counter: every split, and one for the tile's row group.\"\"\"\n        return fx.Int32(S + 1)\n\n    def cnt_off(tile_id):\n        return tile_id * _CNT_LINE + PLANES_BYTES\n\n    def _wait_or_hand_on(cptr, tag_base, full, piece, wait_ticks, sleep):\n        \"\"\"1 once the counter holds this launch's full count; 0 if ``wait_ticks`` ran out first and the piece's bit\n        was set in the word before the count completed: the workgroup completing it reduces the piece instead.\"\"\"\n        t0 = _now()\n        go = _flag(_ready(_peek(cptr), tag_base, full))\n        waited = fx.Int32(0)\n        while (go == fx.Int32(0)) & (waited < fx.Int32(wait_ticks)):\n            rocdl_d.s_sleep(sleep)\n            go = _flag(_ready(_peek(cptr), tag_base, full))\n            waited = fx.Int32(std_arith.TruncIOp(_T.i32, std_arith.SubIOp(_now(), t0).result).result)\n        bit = std_arith.ShLIOp(_i64c(1), _i64(fx.Int32(piece) + fx.Int32(_PIECE_SHIFT))).result\n        handed = fx.Int32(0)\n        # a retry only follows another workgroup's change of the word: a count-in, a reset or a hand-on\n        while (go == fx.Int32(0)) & (handed == fx.Int32(0)):\n            cur = _peek(cptr)\n            rdy = _ready(cur, tag_base, full)\n            expect = std_arith.SelectOp(rdy, _i64c(-1), cur).result  # a full word is never swapped\n            new = std_arith.OrIOp(std_arith.SelectOp(_stale(cur, tag_base), tag_base, cur).result, bit).result\n            old = _cas(cptr, expect, new)\n            go = _flag(rdy)\n            handed = _flag(std_arith.CmpIOp(std_arith.CmpIPredicate.eq, old, expect).result)\n        return go\n\n    def reduce_piece(tile_id, q):\n        \"\"\"t_out of 16x16 piece ``q`` of tile ``tile_id`` from every split's P1 and P2 and the rows' coefficients.\"\"\"\n        nb = tile_id // MG\n        mg = tile_id % MG\n        t = q // NTW\n        n = q % NTW\n        trow = mg * (16 * MT) + t * 16 + lane // 16 * 4 + wave\n        crow = (trow < M).select(trow, fx.Int32(0))\n        ca, cb = [], []\n        for sc in range_constexpr(_HC):\n            co = (GR_BYTES // 4 + (crow * _HC + sc) * 2) * 4\n            ca.append(fx.Float32(_bload(_T.f32, ws, co, _SC01)))\n            cb.append(fx.Float32(_bload(_T.f32, ws, co + 4, _SC01)))\n        ps1, ps2 = [], []\n        for so in range_constexpr(S):\n            pq = (tile_id * S + so) * PLANE + q * 256 + tid\n            ps1.append(fx.Float32(_bload(_T.f32, ws, pq * 4, _SC01)))\n            ps2.append(fx.Float32(_bload(_T.f32, ws, (pq + TILES * 256) * 4, _SC01)))\n        tot = fx.Float32(0.0)\n        for so in range_constexpr(S):\n            sx = (so * KS) // HS\n            tot = tot + ca[sx] * ps1[so] + cb[sx] * ps2[so]\n        vv = tot / (fx.Float32(1.0) + math.exp(-tot))\n        colw = nb * (16 * NTW) + n * 16 + lane % 16\n        if trow < M:\n            _store1(t_out, trow * L + colw, vv.to(fx.BFloat16), fx.BFloat16)\n\n    if bid < NA:\n        # ---- row workgroup: one row; wave = stream, lane-contiguous loads and stores; the 8-column partials go\n        # through LDS so that each fp32 sum keeps the order of a lane owning PER contiguous columns ----\n        xn = fx.rocdl.make_buffer_tensor(XN, max_size=False)\n        wi = fx.rocdl.make_buffer_tensor(WI, max_size=False)\n        PER = HS // 64\n        NV = PER // _VEC\n        NVS = HS // _VEC  # 8-column groups per stream\n        ro = fx.rocdl.make_buffer_tensor(RO, max_size=False)\n        no = fx.rocdl.make_buffer_tensor(NO, max_size=False)\n        colv = [wave * HS + u * (64 * _VEC) + lane * _VEC for u in range_constexpr(NV)]\n        ycolv = [u * (64 * _VEC) + lane * _VEC for u in range_constexpr(NV)]\n        xd = _XB + wave * (_HC * NVS)  # this wave's dot partials, [inject row][8-column group]\n        xq = _XB + _WAVES * _HC * NVS + wave * NVS  # this wave's square sums, [8-column group]\n        wiv = []\n        for t in range_constexpr(_HC):\n            for u in range_constexpr(NV):\n                wiv.append(_load(wi, t * K + colv[u], _VEC, fx.BFloat16))\n        nwv = []\n        for u in range_constexpr(NV):\n            nwv.append(_load(nw, colv[u], _VEC, fx.BFloat16))\n        # lane j < NB of wave 0 counts the row group in on tile (j, mg_r) if this row completes the group\n        mg_r = bid // (16 * MT)\n        nbl = (lane < fx.Int32(NB)).select(lane, fx.Int32(0))\n        rcptr = _counter_ptr(WS, cnt_off(nbl * MG + mg_r))\n        wave_u = fx.Int32(rocdl.readfirstlane(_T.i32, wave))\n        inv_hs = fx.Float32(1.0 / HS)\n        row = bid\n        rbase = row * K\n        ybase = row * HS\n        xs, rv, yv = [], [], []\n        if const_expr(OPTS & _PIN_ROW):\n            for u in range_constexpr(NV):\n                xs.append(_load(xn, rbase + colv[u], _VEC, fx.BFloat16))\n                rv.append(_load(rs, rbase + colv[u], _VEC, fx.BFloat16))\n                yv.append(_load(y, ybase + ycolv[u], _VEC, fx.BFloat16))\n        else:\n            for u in range_constexpr(NV):\n                xs.append(_load(xn, rbase + colv[u], _VEC, fx.BFloat16).to(fx.Float32))\n                rv.append(_load(rs, rbase + colv[u], _VEC, fx.BFloat16).to(fx.Float32))\n                yv.append(_load(y, ybase + ycolv[u], _VEC, fx.BFloat16).to(fx.Float32))\n        rcur = fx.Int64(0)\n        gcur = fx.Int64(0)\n        gptr = _counter_ptr(WS, cnt_off(NB * MG + mg_r))  # the row group's word, past the tiles'\n        if wave_u == fx.Int32(0):\n            rcur = fx.Int64(_peek(rcptr))\n            gcur = fx.Int64(_peek(gptr))\n        if const_expr(OPTS & _PIN_ROW):\n            rocdl.sched_barrier(0)  # every load of the row (and the weights above) issued before any math\n            xs = [v.to(fx.Float32) for v in xs]\n            rv = [v.to(fx.Float32) for v in rv]\n            yv = [v.to(fx.Float32) for v in yv]\n        for t in range_constexpr(_HC):\n            for u in range_constexpr(NV):\n                _lds_st(\n                    base, xd + t * NVS + u * 64 + lane, (xs[u] * wiv[t * NV + u].to(fx.Float32)).reduce(\"add\")\n                )\n        gpu.barrier()\n        dot = fx.Float32(0.0)\n        for wv in range_constexpr(_HC):\n            src = _XB + wv * (_HC * NVS) + wave * NVS + lane * NV\n            d = _lds_ld(base, src)\n            for v in range_constexpr(1, NV):\n                d = d + _lds_ld(base, src + v)\n            dot = dot + _wave_sum(d)\n        gs = fx.Float32(2.0) / (fx.Float32(1.0) + math.exp(-dot * fx.Float32(1.0 / _HC)))\n        outs = []\n        for u in range_constexpr(NV):\n            r2 = (rv[u] + yv[u] * gs).to(fx.BFloat16)\n            outs.append(r2)\n            r2f = r2.to(fx.Float32)\n            _lds_st(base, xq + u * 64 + lane, (r2f * r2f).reduce(\"add\"))\n        gpu.barrier()\n        ss = fx.Float32(0.0)\n        for v in range_constexpr(NV):\n            ss = ss + _lds_ld(base, xq + lane * NV + v)\n        ss = _wave_sum(ss)\n        rms = math.rsqrt(ss * inv_hs + EPS)\n        if lane == 0:\n            # the reducers' coefficients for this row and stream: rms / HC and rms * g / HC\n            co = (GR_BYTES // 4 + (row * _HC + wave) * 2) * 4\n            _bstore(rms * fx.Float32(1.0 / _HC), ws, co, _SC01)\n            _bstore(rms * gs * fx.Float32(1.0 / _HC), ws, co + 4, _SC01)\n        for u in range_constexpr(NV):\n            _store_vec(ro, rbase + colv[u], outs[u], fx.BFloat16, _VEC)\n            nv = (outs[u].to(fx.Float32) * rms * (nwv[u].to(fx.Float32) + fx.Float32(1.0))).to(fx.BFloat16)\n            _store_vec(no, rbase + colv[u], nv, fx.BFloat16, _VEC)\n        # vector-memory writes retire in order: once only the 2 * NV output stores are pending, every coefficient\n        # store has reached L2 (nothing in the launch reads the outputs)\n        rocdl.s_waitcnt(vmcnt=2 * NV)\n        gpu.barrier()\n        # the row counts in on its row group's word; the row completing it counts the group in on each tile\n        if tid == fx.Int32(0):\n            old = _count_in(gptr, gcur, _launch_tag())\n            cnt = fx.Int32(\n                std_arith.TruncIOp(_T.i32, std_arith.AndIOp(old, _i64c(_COUNT_MASK)).result).result\n            )\n            fx.ptr_store(_flag(fx.arith.unwrap(cnt == group_rows(mg_r) - fx.Int32(1))), flag)\n        gpu.barrier()\n        last_row = fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type))\n        if tid < fx.Int32(NB):\n            handed_r = fx.Int32(0)\n            if last_row != fx.Int32(0):\n                handed_r = _arrive(rcptr, rcur, _launch_tag(), full_count(mg_r))\n            fx.ptr_store(handed_r, _lds_word(base, 1 + tid))\n        gpu.barrier()\n        any_handed = fx.Int32(fx.ptr_load(_lds_word(base, 1), result_type=fx.Int32.ir_type))\n        for j in range_constexpr(1, NB):\n            any_handed = any_handed | fx.Int32(\n                fx.ptr_load(_lds_word(base, 1 + j), result_type=fx.Int32.ir_type)\n            )\n        if any_handed != fx.Int32(0):\n            # pieces of tiles this row completed, handed on by reducers that stopped waiting\n            for hj in range(NB * TILES):\n                nbj = fx.Int32(hj) // TILES\n                qj = fx.Int32(hj) % TILES\n                mask = fx.Int32(fx.ptr_load(_lds_word(base, 1 + nbj), result_type=fx.Int32.ir_type))\n                if ((mask >> qj) & fx.Int32(1)) != fx.Int32(0):\n                    reduce_piece(nbj * MG + mg_r, qj)\n    elif bid < NA + NBW:\n        # ---- split-K workgroup: P1 = residual @ bf16(w_down * (1 + w)).T, P2 = block_output @ bf16(w_down * (1 + w)).T\n        b = bid - NA\n        if const_expr(OPTS & _XCD_SP):\n            # XCD b % _XCDS takes a contiguous run of (split, tile, row group) triples: a K split shares an L2\n            w = (b % _XCDS) * (NBW // _XCDS) + b // _XCDS\n            sp = w // (NB * MG)\n            nb = (w % (NB * MG)) // MG\n            mg = w % MG\n        else:\n            nb = b % NB\n            sp = (b // NB) % S\n            mg = b // (NB * S)\n        wd = fx.rocdl.make_buffer_tensor(WD, max_size=False)\n        stream = (sp * KS) // HS\n        kw0 = sp * KS + wave * (STEPS * 32) + lane // 16 * 8\n        ky0 = kw0 - stream * HS\n        c16 = lane % 16\n        wrows = [(nb * (16 * NTW) + n * 16 + c16) * K for n in range_constexpr(NTW)]\n        arows, yrows = [], []\n        for t in range_constexpr(MT):\n            row = mg * (16 * MT) + t * 16 + c16\n            arows.append((row < M).select(row * K, M * K))\n            yrows.append((row < M).select(row * HS, M * HS))\n        acc1 = [fx.Vector.filled(4, 0.0, fx.Float32)] * TILES\n        acc2 = [fx.Vector.filled(4, 0.0, fx.Float32)] * TILES\n        one = fx.Float32(1.0)\n        tile_id = nb * fx.Int32(MG) + mg\n        cptr = _counter_ptr(WS, cnt_off(tile_id))\n        wave_u = fx.Int32(rocdl.readfirstlane(_T.i32, wave))\n        cur0 = fx.Int64(0)\n        for g0 in range_constexpr(0, STEPS, HOIST):\n            cnt = min(HOIST, STEPS - g0)\n            bws, nws, rvs, yvs = [], [], [], []\n            for j in range_constexpr(cnt):\n                kk = kw0 + (g0 + j) * 32\n                ky = ky0 + (g0 + j) * 32\n                for n in range_constexpr(NTW):\n                    bws.append(_load(wd, wrows[n] + kk, 8, fx.BFloat16))\n                nws.append(_load(nw, kk, 8, fx.BFloat16))\n                for t in range_constexpr(MT):\n                    rvs.append(_load(rs, arows[t] + kk, 8, fx.BFloat16))\n                    yvs.append(_load(y, yrows[t] + ky, 8, fx.BFloat16))\n            if const_expr(not (OPTS & _CNT_LATE) and g0 == 0):\n                # wave 0 reads its counter as the youngest of its first loads: no wait at the count-in\n                if wave_u == fx.Int32(0):\n                    cur0 = fx.Int64(_peek(cptr))\n            if const_expr(OPTS & _PIN_SPLIT):\n                rocdl.sched_barrier(0)  # this group's loads all in flight before its first conversion or MFMA\n            for j in range_constexpr(cnt):\n                scale = nws[j].to(fx.Float32) + one\n                # (1 + w) goes onto w_down, rounded there: residual and block_output enter the MFMAs as they are,\n                # so residual + g * block_output cancels in the fp32 sums\n                wsc = []\n                for n in range_constexpr(NTW):\n                    wsc.append((bws[j * NTW + n].to(fx.Float32) * scale).to(fx.BFloat16))\n                for t in range_constexpr(MT):\n                    for n in range_constexpr(NTW):\n                        q = t * NTW + n\n                        acc1[q] = _mfma(rvs[j * MT + t], wsc[n], acc1[q])\n                        acc2[q] = _mfma(yvs[j * MT + t], wsc[n], acc2[q])\n        if const_expr(OPTS & _CNT_LATE):\n            if wave_u == fx.Int32(0):\n                cur0 = fx.Int64(_peek(cptr))\n        vecs = acc1 + acc2\n        NQ = 2 * TILES\n        for q in range_constexpr(NQ):\n            for i in range_constexpr(4):\n                _lds_st(base, ((wave * NQ + q) * 4 + i) * 64 + lane, vecs[q][i])\n        gpu.barrier()\n        plane = (tile_id * S + sp) * PLANE\n        for q in range_constexpr(NQ):\n            acc = fx.Float32(0.0)\n            for wv in range_constexpr(_WAVES):\n                acc = acc + _lds_ld(base, ((wv * NQ + q) * 4) * 64 + wave * 64 + lane)\n            _bstore(acc, ws, (plane + q * 256 + tid) * 4, _SC01)\n        rocdl.s_waitcnt(vmcnt=0)\n        gpu.barrier()\n        if tid == fx.Int32(0):\n            fx.ptr_store(_arrive(cptr, cur0, _launch_tag(), full_count(mg)), flag)\n        gpu.barrier()\n        handed = fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type))\n        if handed != fx.Int32(0):\n            # pieces of this tile handed on by reducers that stopped waiting: this split completed the count\n            for hq in range(TILES):\n                if ((handed >> fx.Int32(hq)) & fx.Int32(1)) != fx.Int32(0):\n                    reduce_piece(tile_id, fx.Int32(hq))\n    else:\n        # ---- reducer: one 16x16 piece of a tile ----\n        c = bid - NA - NBW\n        tile_id = c // TILES\n        q = c % TILES\n        if tid == fx.Int32(0):\n            go = _wait_or_hand_on(_counter_ptr(WS, cnt_off(tile_id)), _launch_tag(), full_count(tile_id % MG),\n                                  q, WAIT, 2)  # fmt: skip\n            fx.ptr_store(go, flag)\n        gpu.barrier()\n        if fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type)) != fx.Int32(0):\n            reduce_piece(tile_id, q)\n\n\n@flyc.jit\ndef _launch(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    WD: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    Tt: fx.Tensor,\n    WS: fx.Tensor,\n    M: fx.Int32,\n    NA: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    L: fx.Constexpr[int],\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    HOIST: fx.Constexpr[int],\n    PLANES_BYTES: fx.Constexpr[int],\n    GR_BYTES: fx.Constexpr[int],\n    OPTS: fx.Constexpr[int],\n    WAIT: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    NB = L // (16 * NTW)\n    _cnd(Rs, Y, XN, WI, NW, WD, RO, NO, Tt, WS, M, NA, EPS, HS, L, MT, MG, NTW, S, HOIST, PLANES_BYTES, GR_BYTES,\n         OPTS, WAIT).launch(grid=(NA + NB * S * MG + NB * MG * MT * NTW,), block=(64 * _WAVES,), stream=stream)  # fmt: skip\n\n\n# (max M, 16-row tiles per split workgroup, 16-column tiles of L per split workgroup, K splits,\n# K steps whose loads are issued together, options), measured on MI355X, cold weights\n_CONFIGS = (\n    (20, 2, 2, 20, 4, _PIN_ROW),\n    (32, 1, 4, 20, 4, _PIN_SPLIT | _XCD_SP | _CNT_LATE),\n    (48, 2, 2, 20, 4, _PIN_ROW),\n    (64, 1, 4, 20, 4, _PIN_SPLIT | _XCD_SP | _CNT_LATE),\n)\n\n\ndef plan(m, l, cfg=None, wait=_WAIT_TICKS):\n    \"\"\"The launch's shape for M rows: the kernel's compile-time choices and workspace layout.\"\"\"\n    _, mt_max, ntw, s, hoist, opts = cfg or next((c for c in _CONFIGS if m <= c[0]), _CONFIGS[-1])\n    mtt = -(-m // 16)\n    mt = min(mtt, mt_max)\n    mg = -(-mtt // mt)\n    nb = l // (16 * ntw)\n    tiles = mt * ntw\n    assert s + 16 * mt <= _COUNT_MASK and tiles <= _MAX_PIECES and nb < _XB - 1\n    assert not (opts & _XCD_SP) or (nb * s * mg) % _XCDS == 0\n    planes_bytes = nb * mg * s * 2 * tiles * 256 * 4\n    gr_off = planes_bytes + (nb + 1) * mg * _CNT_LINE\n    return dict(mt=mt, mg=mg, ntw=ntw, s=s, hoist=hoist, opts=opts, na=m, planes_bytes=planes_bytes,\n                gr_off=gr_off, ws_bytes=gr_off + m * _HC * 2 * 4, wait=wait)  # fmt: skip\n\n\ndef _run(\n    residual, block_output, x_normed, w_inject, norm_weight, w_down, eps, residual_out, normed_out, t_out, cfg,\n    wait=_WAIT_TICKS,\n):  # fmt: skip\n    m, k = residual.shape\n    if m == 0:\n        return\n    l = w_down.shape[0]\n    p = plan(m, l, cfg, wait)\n    # the split planes, the launch-tagged counters and the reducers' coefficients: written before read, never zeroed\n    ws = torch.empty(p[\"ws_bytes\"], device=residual.device, dtype=torch.uint8)\n    _launch(residual, block_output, x_normed, w_inject, norm_weight, w_down, residual_out, normed_out, t_out, ws,\n            m, p[\"na\"], float(eps), k // _HC, l, p[\"mt\"], p[\"mg\"], p[\"ntw\"], p[\"s\"], p[\"hoist\"], p[\"planes_bytes\"],\n            p[\"gr_off\"], p[\"opts\"], p[\"wait\"], torch.cuda.current_stream(residual.device))  # fmt: skip\n\n\ndef run(\n    *, residual, block_output, x_normed, w_inject, norm_weight, w_down, hc_count, eps, residual_out, normed_out, t_out\n):  # fmt: skip\n    \"\"\"residual_out, normed_out [M, 4*HS] and t_out [M, L] for residual [M, 4*HS], block_output [M, HS] (HC = 4).\"\"\"\n    _run(\n        residual,\n        block_output,\n        x_normed,\n        w_inject,\n        norm_weight,\n        w_down,\n        eps,\n        residual_out,\n        normed_out,\n        t_out,\n        None,\n    )\n"
+      }
+    ]
+  }
+}

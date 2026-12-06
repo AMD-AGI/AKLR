@@ -1,0 +1,26 @@
+{
+  "contracts": [
+    "dsa_sparse_mla_prefill"
+  ],
+  "kernels": [
+    "dsa_sparse_mla_prefill_n_heads*_kv_dim576_topk2048",
+    "dsa_sparse_mla_prefill_tilelang_n_heads16_kv_dim576_topk2048"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_prefill_n_heads16_kv_dim576_topk2048/45bc6f5dcaf812d5.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_prefill_n_heads16_kv_dim576_topk2048/91beae1bb2c13631.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_prefill_n_heads64_kv_dim576_topk2048/d82df6fe95587154.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_prefill_n_heads8_kv_dim576_topk2048/4f6bc6becb701e0d.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_prefill_n_heads8_kv_dim576_topk2048/671af60f571e0f5d.json"
+    }
+  }
+}

@@ -120,7 +120,7 @@ def _moe_call(mlp, hidden_states):
     arguments = {
         "hidden_states": hidden_states,
         "router_weight": mlp.gate.weight,
-        "correction_bias": routing.correction_bias,
+        "correction_bias": _topk_bias(routing, hidden_states.dtype),
         "w1": experts.w13_weight,
         "w2": experts.w2_weight,
         "topk": routing.top_k - moe_blocks.fused_shared_experts(routing),
@@ -133,7 +133,6 @@ def _moe_call(mlp, hidden_states):
     if moe_blocks.experts_format(experts) == "Fp8MoEMethod":
         return deepseek_v2_fp8_moe, {
             **arguments,
-            "correction_bias": _topk_bias(routing, hidden_states.dtype),
             "w1_scale": experts.w13_weight_scale_inv,
             "w2_scale": experts.w2_weight_scale_inv,
         }

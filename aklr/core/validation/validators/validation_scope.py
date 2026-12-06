@@ -14,11 +14,12 @@ from pathlib import Path
 from typing import Final, Literal
 
 from aklr.core.contract import locate, spec
-from aklr.core.contract.locate import committed_schema_paths
+from aklr.core.contract.locate import committed_schema_paths, schema_op_dir
+from aklr.core.validation import traces
 
 __all__ = ["SCHEMA_PATH_PATTERN", "PathKind", "ValidationScope"]
 
-PathKind = Literal["schema_data", "core", "other"]
+PathKind = Literal["schema_data", "core", "trace", "other"]
 
 SCHEMA_PATH_PATTERN: Final = re.compile(locate.REPOSITORY_SCHEMA_PATH_PATTERN)
 _DECLARATIONS: Final = ("reference.py", "baseline.py")
@@ -52,6 +53,7 @@ class ValidationScope:
         redeclared = scope._redeclared_schema_paths(
             {p for p, kind in kinds.items() if kind == "other" and p.startswith("aklr/plugins/")}
         )
+        traced = scope._traced_schema_paths(kinds) if is_schema_only and "trace" in kinds.values() else ()
         if schema_paths is not None:
             for path in schema_paths:
                 if not path.is_file() or not path.resolve().is_relative_to(root):
@@ -59,14 +61,15 @@ class ValidationScope:
             paths = tuple(p.resolve() for p in schema_paths)
         elif is_schema_only:
             changed = (root / p for p, kind in kinds.items() if kind == "schema_data")
-            paths = tuple(sorted({*(p for p in changed if p.is_file()), *redeclared}))
+            paths = tuple(sorted({*(p for p in changed if p.is_file()), *redeclared, *traced}))
         else:
-            op_dirs = [p.parent for p in (root / "aklr/plugins").rglob("contract.py")]
-            paths = tuple(p for op_dir in sorted(op_dirs) for p in committed_schema_paths(op_dir))
+            paths = _all_schema_paths(root)
         bench_paths = paths
         if is_schema_only:
             at_base = set(scope.paths_at_schema_roots())
-            bench_paths = tuple(p for p in paths if p in redeclared or scope.relative_path(p) not in at_base)
+            bench_paths = tuple(
+                p for p in paths if p in redeclared or p in traced or scope.relative_path(p) not in at_base
+            )
         return replace(scope, schema_paths=paths, bench_paths=bench_paths)
 
     def _redeclared_schema_paths(self, changed: set[str]) -> set[Path]:
@@ -103,6 +106,19 @@ class ValidationScope:
         return any(
             self._declares_through(self.root / f"{module.replace('.', '/')}.py", changed, seen)
             for module in _PLUGIN_MODULE.findall(text)
+        )
+
+    def _traced_schema_paths(self, changed: Sequence[str]) -> tuple[Path, ...]:
+        listing = traces.LISTING
+        base_text = self.text_at_base(listing) if listing in self.paths_at_base(traces.DIRECTORY) else None
+        names = traces.changed_schemas(self.root, changed, base_text)
+        adapters = {self.root / p for p in changed if traces.is_adapter(p)}
+        listed = traces.schemas(self.root)
+        return tuple(
+            p
+            for p in _all_schema_paths(self.root)
+            if p.parent.name in names
+            or (p.parent.name in listed and schema_op_dir(p) / traces.ADAPTER in adapters)
         )
 
     def relative_path(self, path: Path) -> str:
@@ -172,6 +188,8 @@ class ValidationScope:
             return "schema_data"
         if path == "stack.json" or (path.startswith("aklr/core/") and not path.endswith(".md")):
             return "core"
+        if path.startswith(f"{traces.DIRECTORY}/") or traces.is_adapter(path):
+            return "trace"
         return "other"
 
 
@@ -183,3 +201,8 @@ def _kernel_requires(path: Path) -> dict[str, str]:
     kernel = data.get("kernel") if isinstance(data, dict) else None
     requires = kernel.get("requires") if isinstance(kernel, dict) else None
     return requires if isinstance(requires, dict) else {}
+
+
+def _all_schema_paths(root: Path) -> tuple[Path, ...]:
+    op_dirs = [p.parent for p in (root / "aklr/plugins").rglob("contract.py")]
+    return tuple(p for op_dir in sorted(op_dirs) for p in committed_schema_paths(op_dir))

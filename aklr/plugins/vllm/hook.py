@@ -31,6 +31,7 @@ from packaging.version import Version
 
 from aklr.core.runtime import _vllm_hook_registry as _hooks
 from aklr.core.runtime.dispatch import FallbackReason, trace
+from aklr.plugins.vllm.aside import is_standing_aside
 
 __all__ = ["Route", "install", "original", "routes", "uninstall", "vllm_route", "vllm_version"]
 
@@ -64,7 +65,8 @@ def vllm_route(
 ) -> Callable[[Callable], Callable]:
     """Declare that vLLM's ``caller`` reaches AKLR ops through this function where it calls
     ``callees`` (each as the dotted name ``caller`` looks up at run time), on the vLLM releases
-    ``versions`` it was tested on; on any other, vLLM runs its own code.
+    ``versions`` it was tested on (a build of no release by its whole version, ``vllm_version``);
+    on any other, vLLM runs its own code.
 
     Routes in a ``group`` are selected together: if one is untested on the installed
     version, none is installed. The registry checks and installs the selected batch
@@ -94,8 +96,11 @@ def routes() -> tuple[Route, ...]:
 
 def vllm_version() -> str:
     """The installed vLLM's release, without a local label (0.33.0rc1.dev910+g4fab5a074 is
-    0.33.0rc1.dev910)."""
-    return Version(version("vllm")).public
+    0.33.0rc1.dev910). A build of no release (a fork's, 0.0.0) keeps its label, which names the
+    commit it was built from: vLLM's Kimi-K3.1-Pro image is 0.0.0+kk31.020490a.rocm100.rocm100, and a
+    route tested on it is not hooked on another fork."""
+    installed = Version(version("vllm"))
+    return installed.public if any(installed.release) else str(installed)
 
 
 def install() -> list[str]:
@@ -211,8 +216,9 @@ def _around(route: Callable) -> Callable:
     route_name = f"{route.__module__}.{route.__qualname__}"
 
     def around(orig, *args, **kwargs):
-        # Dynamo would trace AKLR's table lookup and recompile for every new shape
-        if not torch.compiler.is_compiling():
+        # Dynamo would trace AKLR's table lookup and recompile for every new shape; a stretch vLLM runs on
+        # its own (``aside.standing_aside``) asks no route
+        if not torch.compiler.is_compiling() and not is_standing_aside():
             result = route(*args, **kwargs)
             fallback = result if isinstance(result, FallbackReason) else None
             if (tracer := trace()) is not None and tracer.is_plugin:
