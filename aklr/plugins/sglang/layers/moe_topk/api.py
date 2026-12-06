@@ -17,7 +17,7 @@ from aklr.plugins.sglang.layers.moe_topk.contract import (
 )
 from aklr.plugins.sglang.models import moe_blocks
 
-__all__ = ["deepseek_v4_router", "kimi_k3_router", "stage_kimi_k3_routing"]
+__all__ = ["deepseek_v4_router", "kimi_k3_router", "stage_kimi_k3_routing", "staged_routing_taken"]
 
 # Kimi-K3's experts per token, the router op's topk
 _TOPK = 16
@@ -140,6 +140,7 @@ def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
         return FallbackReason.OUT_OF_CONTRACT
     rows = scores.shape[0]
     if staged is not None:
+        _STAGED.taken = True
         return staged
     arguments = {
         # the router columns of the front output: rows any distance apart, a heads dimension of one
@@ -160,7 +161,7 @@ def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
 
 # the one routing kimi_k3_moe_front_split computed for the route_radix4 call that follows it on its thread:
 # (what identifies it, the router columns, (weights, ids)). The columns are held so that no other tensor takes
-# their address while the routing is staged.
+# their address while the routing is staged. And whether route_radix4 returned the routing staged last.
 _STAGED = threading.local()
 
 
@@ -169,7 +170,8 @@ def stage_kimi_k3_routing(
 ) -> None:
     """Hand the routing of router_logits by correction_bias, its weights renormalized and scaled as given, to
     the next route_radix4 call of this thread: the layer's kimi_k3_moe_front_split computed it in the launch
-    of its SiTU."""
+    of its SiTU, or its kimi_k3_moe_fused_front in the launch of the whole front, for logits no launch wrote."""
+    _STAGED.taken = False
     _STAGED.routing = (
         _routing_identity(router_logits, correction_bias, renormalize, routed_scaling_factor),
         router_logits,
@@ -188,6 +190,14 @@ def _take_staged(scores, bias, renormalize, routed_scaling_factor):
     if identity == _routing_identity(scores, bias, renormalize, routed_scaling_factor):
         return routing
     return None
+
+
+def staged_routing_taken() -> bool:
+    """Whether route_radix4 returned the routing this thread staged last to the call it was staged for, asked
+    once: what a caller that staged a routing for logits no launch wrote (kimi_k3_moe_fused_front's) asks before
+    it goes on."""
+    taken, _STAGED.taken = getattr(_STAGED, "taken", False), False
+    return taken
 
 
 def _routing_identity(scores, bias, renormalize, routed_scaling_factor):

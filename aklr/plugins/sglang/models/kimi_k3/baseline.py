@@ -21,13 +21,21 @@ default), then the fused output gate.
 kimi_k3_moe_front_gemm: sglang 0.5.24.dev809's _k3_bf16_gemm on the fp32 MoE front: its ROCm routing
 (k3_bf16_gemm_hip: aiter's FlyDSL tile where aiter's bf16 GEMM table tunes the shape, which for Kimi-K3.1's
 6016 x 7168 front aiter's own table does; none at 129 to 512 rows), else torch.mm into the fp32 output it
-allocates (hipBLASLt on ROCm)."""
+allocates (hipBLASLt on ROCm).
+
+kimi_k3_moe_fused_front: the two launches that serve the step on sglang 0.5.24.dev809's ROCm decode path with
+AKLR on, asked of AKLR's dispatch: kimi_k3_moe_front_gemm, then kimi_k3_moe_front_shared (or
+kimi_k3_moe_front_split and sglang's down projection), each sglang's own where the op declines the call."""
 
 import functools
+import logging
 
 import torch
 
 from aklr.core.contract.baseline import OpBaseline
+
+_LOGGER = logging.getLogger(__name__)
+_NOTED: set = set()
 
 __all__ = [
     "KimiK3LatentMoeBaseline",
@@ -36,7 +44,15 @@ __all__ = [
     "KimiK3MlaVerifyQBaseline",
     "KimiK3MoeFrontGemmBaseline",
     "KimiK3MoeFrontSplitBaseline",
+    "KimiK3MoeFusedFrontBaseline",
 ]
+
+
+def _note_once(line: str) -> None:
+    """A baseline's note of which launches it ran, logged once per process."""
+    if line not in _NOTED:
+        _NOTED.add(line)
+        _LOGGER.warning("%s", line)
 
 
 def _check_aiter_path():
@@ -319,3 +335,77 @@ class KimiK3MoeFrontSharedBaseline(OpBaseline):
         )
         down = kimi_k3._k3_bf16_gemm(split.pop("shared_act"), shared_w2, out=shared_out)
         return {"shared_out": down if shared_out is None else shared_out, **split}
+
+
+class KimiK3MoeFusedFrontBaseline(OpBaseline):
+    def setup(self) -> None:
+        """AKLR's dispatch, started as the sglang plugin starts it in the engine's process: the step's two launches
+        are AKLR's ops where their measured kernels serve the call, and sglang's own where an op declines."""
+        from aklr.core.runtime.dispatch import DispatcherRegistry
+
+        DispatcherRegistry.default().init_once()
+
+    def baseline(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        shared_out=None,
+    ):
+        """The two launches that serve the step on sglang 0.5.24's ROCm decode path with AKLR on, as its routes
+        make them: the fp32 front GEMM (_k3_bf16_gemm of the merged front weight: kimi_k3_moe_front_gemm where it
+        serves the call, else sglang's own tile), then the SiTU launch on that front (kimi_k3_moe_front_shared;
+        where it declines kimi_k3_moe_front_split and sglang's down projection; where that declines too sglang's
+        own launches). Which of them a row count gets is logged once."""
+        from sglang.srt.models import kimi_k3
+
+        from aklr.core.runtime.dispatch import FallbackReason
+        from aklr.plugins.sglang.models.kimi_k3 import api
+
+        rows = x.shape[0]
+        if shared_out is None:
+            shared_out = x.new_empty((rows, shared_w2.shape[0]))
+        front = api.kimi_k3_moe_front_gemm(x=x, weight=front_weight, out_dtype=torch.float32)
+        gemm = "kimi_k3_moe_front_gemm"
+        if isinstance(front, FallbackReason):
+            gemm = f"sglang's (kimi_k3_moe_front_gemm: {front.value})"
+            front = KimiK3MoeFrontGemmBaseline().baseline(x=x, weight=front_weight)["out"]
+        call = {
+            "front": front,
+            "correction_bias": correction_bias,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+            "renormalize": renormalize,
+            "beta": beta,
+            "linear_beta": linear_beta,
+            "routed_scaling_factor": routed_scaling_factor,
+        }
+        outputs = {"routed_input": routed_input, "topk_weights": topk_weights, "topk_ids": topk_ids}
+        situ = "kimi_k3_moe_front_shared"
+        out = api.kimi_k3_moe_front_shared(shared_w2=shared_w2, shared_out=shared_out, **call)
+        if isinstance(out, FallbackReason):
+            declined = f"kimi_k3_moe_front_shared: {out.value}"
+            out = api.kimi_k3_moe_front_split(shared_act=x.new_empty((rows, shared_w2.shape[1])), **call)
+            if isinstance(out, FallbackReason):
+                situ = f"sglang's ({declined}; kimi_k3_moe_front_split: {out.value})"
+                outputs = KimiK3MoeFrontSharedBaseline().baseline(
+                    shared_w2=shared_w2, shared_out=shared_out, **call
+                )
+                shared_out = outputs.pop("shared_out")
+            else:
+                situ = f"kimi_k3_moe_front_split and sglang's down projection ({declined})"
+                kimi_k3._k3_bf16_gemm(out[0], shared_w2, out=shared_out)
+        _note_once(
+            f"kimi_k3_moe_fused_front's baseline at {rows} rows: the front GEMM is {gemm}, the SiTU launch {situ}"
+        )
+        return {"shared_out": shared_out, **outputs}

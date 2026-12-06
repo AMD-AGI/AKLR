@@ -1255,6 +1255,30 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"renormalize": True},
         layout_variant_name="row_major",
     ),
+    # and with the front GEMM in the call too: Kimi-K3.1's MoE front as one op, at the kernel's size
+    PointSpec(
+        contract_id="kimi_k3_moe_fused_front@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "front_weight": "bfloat16",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA prefill on sglang's Triton backend shrunk to two heads: two sequences in sglang's state pool,
     # beta a column slice of the [f_a | b] projection
     PointSpec(

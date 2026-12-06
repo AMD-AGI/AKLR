@@ -17,6 +17,7 @@ __all__ = [
     "KimiK3MlaVerifyQReference",
     "KimiK3MoeFrontGemmReference",
     "KimiK3MoeFrontSplitReference",
+    "KimiK3MoeFusedFrontReference",
 ]
 
 
@@ -192,3 +193,78 @@ class KimiK3MoeFrontSharedReference(OpReference):
         )
         down = split.pop("shared_act").float() @ shared_w2.float().t()
         return {"shared_out": down.to(shared_w2.dtype), **split}
+
+
+# what two ranking values may differ by and still rank either way: the order of a float32 sum moves a score by
+# about 1e-6 at Kimi-K3.1's 7168 columns (the slack of vLLM's latent-MoE front, whose sums the fused front's are)
+SCORE_SLACK = 2.0**-13
+
+
+class KimiK3MoeFusedFrontReference(OpReference):
+    def reference(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        **_,
+    ):
+        """shared_out, routed_input, topk_weights and topk_ids: kimi_k3_moe_front_shared's of the front x @
+        front_weight.T, summed in float64 and rounded to float32. And for the check: each token's sigmoids of
+        every expert (``scores``), their ranking values (``biased``) and (renormalize, routed_scaling_factor) as
+        ``routing``."""
+        front = (x.double() @ front_weight.double().t()).float()
+        gate_up = 2 * shared_w2.shape[1]
+        out = KimiK3MoeFrontSharedReference().reference(
+            front=front,
+            correction_bias=correction_bias,
+            shared_w2=shared_w2,
+            shared_out=None,
+            routed_input=routed_input,
+            topk_ids=topk_ids,
+            renormalize=renormalize,
+            beta=beta,
+            linear_beta=linear_beta,
+            routed_scaling_factor=routed_scaling_factor,
+        )
+        scores = torch.sigmoid(front[:, gate_up : gate_up + correction_bias.shape[0]])
+        routing = torch.tensor([float(bool(renormalize)), float(routed_scaling_factor)], dtype=torch.float64)
+        return {**out, "scores": scores, "biased": scores + correction_bias.float(), "routing": routing}
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check`` of the kernel's outputs against what the reference allows of them. A kernel sums
+        the front in float32 in its own order, so a ranking value may round apart from the reference's: a token's
+        choice is the kernel's where its experts are distinct and their ranking values, here, descend and are the
+        best within ``SCORE_SLACK``, and its weights are then the reference's sigmoids of the kernel's experts,
+        scaled as the routing's. Any other token is held to the reference's own choice."""
+        ids, biased = outputs["topk_ids"].long(), expected["biased"]
+        n_experts = biased.shape[-1]
+        are_experts = ((ids >= 0) & (ids < n_experts)).all(dim=-1)
+        ids = ids.clamp(0, n_experts - 1)
+        is_chosen = torch.zeros_like(biased, dtype=torch.bool).scatter_(-1, ids, True)
+        picked = biased.gather(-1, ids)
+        is_allowed = (
+            are_experts
+            & (is_chosen.sum(dim=-1) == ids.shape[-1])
+            & (picked[:, :-1] >= picked[:, 1:] - SCORE_SLACK).all(dim=-1)
+            & (
+                picked.min(dim=-1).values
+                >= biased.masked_fill(is_chosen, -torch.inf).max(dim=-1).values - SCORE_SLACK
+            )
+        ).unsqueeze(-1)
+        renormalize, scale = expected["routing"].tolist()
+        weights = expected["scores"].gather(-1, ids)
+        if renormalize:
+            total = weights.sum(dim=-1, keepdim=True)
+            weights = weights / torch.where(total > 0, total, torch.ones_like(total))
+        accepted = dict(expected)
+        accepted["topk_ids"] = torch.where(is_allowed, outputs["topk_ids"], expected["topk_ids"])
+        accepted["topk_weights"] = torch.where(is_allowed, weights * scale, expected["topk_weights"])
+        return super().check(outputs, accepted, schema)
