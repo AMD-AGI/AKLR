@@ -21,6 +21,26 @@ any step: the route decides layer by layer when it plans a model, and such a lay
 o_proj's input, then ``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's
 own forward, untouched.
 
+Two things are the Kimi-K3.1 image's alone (``_k31_image``), and vLLM 0.34.0's steps are as without them. A
+two-request step runs its KDA layers' attention on ``kimi_k3_kda_pre`` too: served on that image, the launch is
+ahead of vLLM's own KDA attention there by about 0.1 ms a step. And a DSA layer's head is one launch where
+``kimi_k3_dsa_pre`` serves it (``dsa_head``, at the steps ``dsa_head_rows`` names): the attention side's
+attention-residual read, ``fused_qkv_a_proj``, the prologue and ``g_proj``, four launches of vLLM's, the first
+and the third AKLR's own ops there already. The layer's attention stays vLLM's own ops (its query gather, its
+indexer on the auxiliary stream, the sparse attention and the combine cross the DCP group). The op runs before
+vLLM's forward of the layer, which takes its tensors in place of those launches: its prologue through the DSA
+prologue route's hand-over (``dsa_prologue.hand_over``), its two projections through modules that hand tensors
+back for the length of the call. Behind the head, the layer's query gather and index are ``kimi_k3_dsa_mid``'s
+one launch where that op takes the step (asked in ``dsa_head``, with the head's tensors: ``dsa_mid.api``), and
+its merge, sparse attention and combine ``kimi_k3_dsa_back``'s (``dsa_back.api``); vLLM's forward of the layer
+runs either way, and is handed their results at the calls it would have launched. The head has a verdict of its
+own (``dsa_head_verdict``, agreed over the TP group in ``_agreed``): where a rank's dispatcher would not serve
+it, or a layer's step is not one vLLM's prologue path takes, every rank keeps vLLM's four launches there and the
+step is served as before, the line ``keeps vLLM's own DSA heads in`` saying why.
+``AKLR_DISABLE=kimi_k3_dsa_pre@1.0`` keeps them in every step. The first
+step's check has the head on the kernels' side of every DSA layer; at two requests its launch is in no step's
+check, as ``kimi_k3_kda_pre``'s there: its schemas' validation alone holds it.
+
 The route is ``KimiLinearModel.forward``, not a layer's: with amd_kernels' fused all-reduce on (the Kimi-K3.1
 image's default without the specialized decode), vLLM's loop takes a layer's output for a TP partial, in the next
 layer's attention residual, in the hidden states the draft reads and in the final read (``linear.py``,
@@ -113,7 +133,8 @@ step under the sequence-parallel size was not run so, once a reason), ``leaves t
 ``waits`` (its kind, which it cannot serve yet), ``checked`` (what the check measured, whatever its verdict: the
 layers apart, the first of them with every figure against its bound, its worst row and the two norms, each
 thing's lowest figure over the layers, the rows excused, and aiter's tuned row for vLLM's MoE at those rows,
-``aiter_moe_choice``; a line a count of rows it covers) and
+``aiter_moe_choice``; a line a count of rows it covers), ``keeps vLLM's own DSA heads in`` (the Kimi-K3.1
+image's: a served step whose DSA layers' heads kimi_k3_dsa_pre was to run, by why not) and
 ``falls back`` (its kind, which it will not
 serve): there, for a call the dispatcher declines, the op and layer, its reason, the rule of its key the call
 breaks where it is out of the contract (``declined_rule``) and every operand as the key reads it (a tensor's
@@ -132,6 +153,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import importlib
+import importlib.metadata
 import importlib.util
 import inspect
 import json
@@ -150,8 +172,12 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.semantics import torch_dtypes
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.vllm.aside import vllms_own
-from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.aside import is_standing_aside, vllms_own
+from aklr.plugins.vllm.hook import original, vllm_route, vllm_version
+from aklr.plugins.vllm.models.kimi_k3.dsa_mid import api as dsa_mid
+from aklr.plugins.vllm.models.kimi_k3.dsa_pre.api import kimi_k3_dsa_pre
+from aklr.plugins.vllm.models.kimi_k3.dsa_pre.contract import KIMI_K3_DSA_PRE
+from aklr.plugins.vllm.models.kimi_k3.dsa_prologue import api as dsa_prologue
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop
@@ -162,6 +188,9 @@ __all__ = [
     "aiter_moe_choice",
     "check_verdict",
     "declined_rule",
+    "dsa_head",
+    "dsa_head_rows",
+    "dsa_head_verdict",
     "forget",
     "graph_route",
     "in_projection",
@@ -277,7 +306,8 @@ _TOPK, _TIE_SCORE, _TIE_LAYERS = 16, 2.0**-13, 4
 # first step's check: what it measured, whatever its verdict. The steps it runs as vLLM's own forward with AKLR's
 # aiter provider declining and the vLLM plugin's routes standing aside, and the PIECEWISE graphs it has vLLM
 # capture and replay so. A step under vLLM's sequence-parallel size that keeps the provider and the routes, by why.
-_FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS = (
+# A served step whose DSA layers keep vLLM's own head where kimi_k3_dsa_pre was to run it, by why.
+_FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS, _HEADS = (
     "falls back",
     "waits",
     "leaves to vLLM",
@@ -286,6 +316,7 @@ _FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS =
     "runs vLLM's own forward for",
     "runs vLLM's own PIECEWISE graph for",
     "keeps AKLR in",
+    "keeps vLLM's own DSA heads in",
 )
 # The two limits of the server's environment (``served_rows``): the most rows of a verify step the route takes,
 # and the most rows of one whose KDA layers run their attention on kimi_k3_kda_pre
@@ -302,10 +333,10 @@ _SERVED: set[tuple[int, bool]] = set()
 _PLANS: dict[int, Plan | str] = {}
 # each model's marked expert weights by layer
 _EXPERTS: dict[tuple[int, int], tuple[torch.Tensor, ...]] = {}
-# the agreed verdict on a model's step by its rows, whether its KDA layers run kimi_k3_kda_pre and whether a graph
-# is being captured: the state tensor it was agreed for (a weak reference: a re-bound cache is another tensor on
-# every rank at once) and the verdict
-_VERDICTS: dict[tuple[int, int, bool, bool], tuple[Any, _Verdict]] = {}
+# the agreed verdict on a model's step by its rows, whether its KDA layers run kimi_k3_kda_pre, whether its DSA
+# layers' heads may run on kimi_k3_dsa_pre and whether a graph is being captured: the state tensor it was agreed
+# for (a weak reference: a re-bound cache is another tensor on every rank at once) and the verdict
+_VERDICTS: dict[tuple[int, int, bool, bool, bool], tuple[Any, _Verdict]] = {}
 # vLLM 0.34.0's fp8_per_channel linear method (per-token fp8 rows, the weight's scale a row) and the GEMM it runs on
 # with aiter where aiter's table has the shape, which holds the weight in shuffle_weight's 16 x 16 tiles: the
 # in-projection kimi_k3_kda_pre_fp8 takes (``in_projection``)
@@ -371,16 +402,18 @@ class Plan(NamedTuple):
 
 class _Verdict(NamedTuple):
     """The ranks' agreed verdict on a step: the reason it goes back to vLLM, else the packages of the kernels the
-    dispatcher serves its layers with (``step_verdict``)."""
+    dispatcher serves its layers with (``step_verdict``), and whether its DSA layers' heads run on
+    kimi_k3_dsa_pre (``dsa_head_verdict``), whose kernel's package is then among them."""
 
     reason: FallbackReason | None
     packages: tuple[str, ...]
+    dsa_pre: bool = False
 
 
 def _once(reason: str, what: str = _FALLS_BACK, key: str | None = None) -> None:
     """Log each distinct line of the route once per process: ``what`` the route does (``_FALLS_BACK``, ``_WAITS``,
-    ``_LEAVES``, ``_SERVES``, ``_CHECKED_STEP``, ``_OWN``, ``_OWN_GRAPH``, ``_KEEPS``) and why. A line that names
-    the step it was first said of is one line by its ``key``, whichever step that was."""
+    ``_LEAVES``, ``_SERVES``, ``_CHECKED_STEP``, ``_OWN``, ``_OWN_GRAPH``, ``_KEEPS``, ``_HEADS``) and why. A line
+    that names the step it was first said of is one line by its ``key``, whichever step that was."""
     line = f"{what}: {reason}"
     if not _said(what, reason if key is None else key):
         _SEEN.add(f"{what}: {reason if key is None else key}")
@@ -409,7 +442,7 @@ def _schema_rows(op_package: str) -> frozenset[int]:
     )
 
 
-def served_rows() -> tuple[frozenset[int], frozenset[int]] | str:
+def served_rows(*, k31: bool = False) -> tuple[frozenset[int], frozenset[int]] | str:
     """(The rows of the verify steps the route takes, the rows of those whose KDA layers run their attention on
     kimi_k3_kda_pre), or why it takes none.
 
@@ -417,16 +450,19 @@ def served_rows() -> tuple[frozenset[int], frozenset[int]] | str:
     step's. A KDA layer's attention is kimi_k3_kda_pre's launch at a one-request step alone (the least rows):
     the two launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more
     rows the layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA
-    layer does. Two variables of the server's environment (every rank's is the server's) move the limits, so that
-    served arms of one build tell what each launch is worth at a count of rows:
+    layer does. On the Kimi-K3.1 image (``k31``) it is kimi_k3_kda_pre's launch at every step the route takes:
+    served there at two requests, the launch is ahead of vLLM's own KDA attention up to o_proj's input by about
+    0.1 ms a step. Two variables of the server's environment (every rank's is the server's) move the limits, so
+    that served arms of one build tell what each launch is worth at a count of rows:
     ``AKLR_KIMI_K3_LAYER_POST_MAX_ROWS``, the most rows of a step the route takes (unset: every committed
     count), and ``AKLR_KIMI_K3_KDA_PRE_MAX_ROWS``, the most rows of a step whose KDA layers run on
-    kimi_k3_kda_pre (unset: a one-request step's; 0: none). A value that is no count of rows is the reason."""
+    kimi_k3_kda_pre (unset: a one-request step's, on the Kimi-K3.1 image every step the route takes; 0: none). A
+    value that is no count of rows is the reason."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
     limits = []
     for name, default in (
         ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", max(post, default=0)),
-        (_KDA_MAX_ROWS, min(post, default=0)),
+        (_KDA_MAX_ROWS, (max if k31 else min)(post, default=0)),
     ):
         value = getattr(env, name)
         if value and not value.isdecimal():
@@ -436,14 +472,35 @@ def served_rows() -> tuple[frozenset[int], frozenset[int]] | str:
     return taken, frozenset(r for r in taken & kda if r <= limits[1])
 
 
+def dsa_head_rows(taken: frozenset[int]) -> frozenset[int]:
+    """The rows of the steps the route takes (``taken``, ``served_rows``' first) whose DSA layers run their head
+    on kimi_k3_dsa_pre: the Kimi-K3.1 image's, where that op's own routes are. A DSA layer's head (its
+    attention-residual read, its two projections and its prologue, four launches of vLLM's) is kimi_k3_dsa_pre's
+    launch at every taken step that op's schemas hold."""
+    return taken & _schema_rows(KIMI_K3_DSA_PRE.op_package)
+
+
 @functools.cache
-def _rows() -> tuple[frozenset[int], frozenset[int]]:
-    """``served_rows`` of this server, read once: no rows where a limit is no count (said once)."""
-    rows = served_rows()
+def _k31_image() -> bool:
+    """Whether the installed vLLM is the Kimi-K3.1 image (``_VERSIONS``' first): what was measured on that image
+    alone (kimi_k3_kda_pre at a two-request step) and the hand-overs to the ops whose own routes are that image's
+    (kimi_k3_dsa_pre, kimi_k3_dsa_mid) are behind it, and vLLM 0.34.0's steps are as without them."""
+    try:
+        return vllm_version() == _VERSIONS[0]
+    except importlib.metadata.PackageNotFoundError:  # no vLLM at all: nothing is the image's
+        return False
+
+
+@functools.cache
+def _rows() -> tuple[frozenset[int], frozenset[int], frozenset[int]]:
+    """``served_rows`` of this server and, on the Kimi-K3.1 image, ``dsa_head_rows`` of the steps it takes, read
+    once: no rows where a limit is no count (said once)."""
+    image = _k31_image()
+    rows = served_rows(k31=image)
     if isinstance(rows, str):
         _once(rows)
-        return frozenset(), frozenset()
-    return rows
+        return frozenset(), frozenset(), frozenset()
+    return (*rows, dsa_head_rows(rows[0]) if image else frozenset())
 
 
 def _committed_rows() -> frozenset[int]:
@@ -456,6 +513,12 @@ def _kda_pre_runs(rows: int) -> bool:
     """Whether a taken step of ``rows`` rows runs its KDA layers' attention on kimi_k3_kda_pre (else vLLM's own
     KDA attention, then kimi_k3_layer_post)."""
     return rows in _rows()[1]
+
+
+def _dsa_pre_runs(rows: int) -> bool:
+    """Whether a taken step of ``rows`` rows may run its DSA layers' heads on kimi_k3_dsa_pre (else vLLM's own
+    four launches there), where the ranks' dispatchers serve them (``dsa_head_verdict``)."""
+    return rows in _rows()[2]
 
 
 def step_reason(metadata: Any, rows: int) -> str | None:
@@ -736,6 +799,107 @@ def _post_call(model, i: int, plan: Plan, rank: int, core, prefix, bank, out) ->
     )
 
 
+def _dsa_step(wrapper, plan: Plan, rows: int):
+    """A DSA layer's step as vLLM's multi-stream decode sees it where it forks (``_ms_fork``, ``models/kimi_k3/
+    amd/dsa.py``): the operands it asks amd_kernels' prologue about, (the index block table's keys, the KV cache,
+    the KV slots, the index cache, the index slots). Or why vLLM's forward of the layer would not take the
+    prologue path a hand-over goes through (``dsa_head``): the wrapper is not the multi-stream one with that
+    path on, a norm's epsilon is not the one the op takes, AKLR's routes stand aside, or vLLM's decode of this
+    step is not multi-stream (its ``_ms_active``, the same on every rank)."""
+    if is_standing_aside():
+        return "AKLR's routes stand aside"
+    if not getattr(wrapper, "akr_pro", False) or getattr(wrapper, "ms_state", None) is None:
+        return "its attention is not vLLM's multi-stream DSA wrapper with the prologue path on"
+    norms = (wrapper.q_a_layernorm.variance_epsilon, wrapper.kv_a_layernorm.variance_epsilon)
+    if any(float(eps) != plan.eps for eps in (*norms, wrapper.indexer.k_index_norm.eps)):
+        return f"its q, kv or key norm's epsilon is not the layer's norms' ({plan.eps:g})"
+    from vllm.models.kimi_k3.amd import dsa
+
+    is_active, operands = getattr(dsa, "_ms_active", None), getattr(dsa, "_akr_prologue_ctx", None)
+    if is_active is None or operands is None:
+        return "this vLLM has no multi-stream DSA decode to ask"
+    if not is_active(wrapper):
+        return "vLLM's multi-stream decode does not take the step"
+    return tuple(operands(wrapper, rows)[1:])
+
+
+def _dsa_call(layer, plan: Plan, step: tuple, prefix, delta, bank, memo: dict) -> dict:
+    """``kimi_k3_dsa_pre``'s arguments for DSA layer ``layer`` in a step vLLM's fork sees as ``step``
+    (``_dsa_step``): the layer's weights as views, the wrapper's extended qkv_a weight and g_proj's, its norms',
+    vLLM's own KV cache of the layer and the step's slot mapping, dense and aligned. The outputs are the
+    dispatcher's to allocate."""
+    wrapper = layer.self_attn.mla_attn
+    norm = wrapper.indexer.k_index_norm
+    _, kv_cache, kv_slots, _, _ = step
+    hidden = prefix.shape[-1]
+    return dict(
+        prefix=prefix,
+        delta=delta,
+        bank=bank,
+        res_proj_weight=layer.self_attention_res_proj.weight.view(hidden),
+        res_norm_weight=layer.self_attention_res_norm.weight,
+        in_norm_weight=layer.input_layernorm.weight,
+        qkv_weight=wrapper.fused_qkv_a_proj.weight,
+        gate_weight=wrapper.g_proj.weight,
+        q_norm_weight=wrapper.q_a_layernorm.weight.data,
+        kv_norm_weight=wrapper.kv_a_layernorm.weight.data,
+        key_norm_weight=norm.weight_bf16,
+        key_norm_bias=norm.bias_bf16,
+        kv_cache=kv_cache,
+        kv_slots=kv_slots if kv_slots is None else _aligned(kv_slots, memo),
+        n_blocks=layer.prev_valid_blocks,
+        write_bank=bool(layer.is_block_write_layer),
+        storage="strided_rows",
+        eps=plan.eps,
+        q_c=None,
+        kv_c=None,
+        index_key=None,
+        index_weights=None,
+        gate=None,
+    )
+
+
+def dsa_head_verdict(model, plan: Plan, rows: int, device, dtype) -> tuple[str, str]:
+    """This rank's verdict on kimi_k3_dsa_pre at the heads of the step's DSA layers: ("", the package of the
+    kernel its dispatcher serves every one of them with), or (why the step's DSA layers keep vLLM's own head,
+    ""). Asked inside the step, on vLLM's own operands of each layer (``_dsa_step``: its KV cache and slot
+    mapping; the stream, the pending output and the bank stand in at their shapes).
+
+    The op runs before vLLM's forward of the layer, which then has to take its tensors in place of its own four
+    launches: through the DSA prologue route's hand-over (``dsa_prologue.hand_over``), so the step must be one
+    that route answers but for its own op's verdict (``dsa_prologue.handed_reason``: vLLM's prologue path takes
+    it, and kimi_k3_fp4_indexer_decode_prep serves the index's preparation). A head that cannot run costs the
+    step nothing but the launches it would have saved: the layer kernels' own verdict is ``step_verdict``'s."""
+    hidden = model.config.hidden_size
+    blocks = -(-model.end_layer // model.config.attn_res_block_size)
+    prefix, delta = (torch.empty((rows, hidden), dtype=dtype, device=device) for _ in range(2))
+    bank = torch.empty((rows, blocks, hidden), dtype=dtype, device=device)
+    packages, memo = set(), {}
+    for i in range(1, model.end_layer):
+        if i in plan.kda | plan.own_kda:
+            continue
+        layer = model.layers[i]
+        wrapper = getattr(layer.self_attn, "mla_attn", None)
+        step = _dsa_step(wrapper, plan, rows)
+        if isinstance(step, str):
+            return f"layer {i}: {step}", ""
+        call = _dsa_call(layer, plan, step, prefix, delta, bank, memo)
+        served = kimi_k3_dsa_pre.serving(**call)
+        if isinstance(served, FallbackReason):
+            return _would_not_serve(kimi_k3_dsa_pre, KIMI_K3_DSA_PRE, i, call, served), ""
+        reason = dsa_prologue.handed_reason(wrapper, rows, *step)
+        if reason is not None:
+            return (
+                f"layer {i}: its prologue is not one the DSA prologue route answers ({reason.value}; that route "
+                "says why)",
+                "",
+            )
+        packages.add(served.misc["module_name"].rpartition(".")[0])
+    if len(packages) != 1:
+        return f"its DSA layers' heads are served by {len(packages)} kernels", ""
+    return "", packages.pop()
+
+
 def _fact_holds(fact, call: dict) -> bool:
     """Whether ``call`` shows the layout fact ``fact``, read as the dispatch key reads it."""
     if fact.location == "arg":
@@ -863,34 +1027,66 @@ def step_verdict(
 
 
 def _agreed(
-    model, plan: Plan, metadata_by_layer, rows: int, device, dtype, capturing: bool, kda_pre: bool = True
+    model,
+    plan: Plan,
+    metadata_by_layer,
+    rows: int,
+    device,
+    dtype,
+    capturing: bool,
+    kda_pre: bool = True,
+    dsa_pre: bool = False,
 ) -> _Verdict:
-    """The ranks' verdict on the step: agreed when the step's kind is new (the model's first of its rows and of
-    its KDA layers' attention, the first inside a graph capture, the first on a newly bound state cache: every
-    rank's at the same point), and kept for its later steps but where a graph capture found a Point unwarmed (it
-    warms at its first eager call)."""
+    """The ranks' verdict on the step: agreed when the step's kind is new (the model's first of its rows, of its
+    KDA layers' attention and of its DSA layers' heads, the first inside a graph capture, the first on a newly
+    bound state cache: every rank's at the same point), and kept for its later steps but where a graph capture
+    found a Point unwarmed (it warms at its first eager call).
+
+    With ``dsa_pre`` the ranks also agree on kimi_k3_dsa_pre at the DSA layers' heads (``dsa_head_verdict``): it
+    runs where every rank's dispatcher serves every head with one kernel, whose state was set up outside a
+    capture; else every rank keeps vLLM's own heads in the step, said once with the first rank's reason. The
+    launch is each rank's own, but its builds are compiled by the ranks together, and vLLM's forward behind it
+    has to take the same path on every rank."""
     from vllm.distributed import get_tp_group
 
     bound = _first_kda(model, plan).kv_cache[1]
-    key = (id(model), rows, kda_pre, capturing)
+    key = (id(model), rows, kda_pre, dsa_pre, capturing)
     kept = _VERDICTS.get(key)
     if kept is not None and kept[0]() is bound:
         return kept[1]
     tp = get_tp_group()
     local = step_verdict(model, plan, metadata_by_layer, rows, tp.rank_in_group, device, dtype, kda_pre)
-    locals_ = [local]
+    head = ("", "")
+    if dsa_pre and local[0] is None:
+        head = dsa_head_verdict(model, plan, rows, device, dtype)
+        if head[1] and capturing and (device, head[1]) not in _GROUPS:
+            head = (
+                "kimi_k3_dsa_pre is first reached inside a graph capture: its state is set up outside one",
+                "",
+            )
+    locals_ = [(local, head)]
     if tp.cpu_group is not None:
         locals_ = [None] * dist.get_world_size(tp.cpu_group)
-        dist.all_gather_object(locals_, local, group=tp.cpu_group)
-    declined = next(((reason, why) for reason, why, _ in locals_ if reason is not None), None)
+        dist.all_gather_object(locals_, (local, head), group=tp.cpu_group)
+    declined = next(((reason, why) for (reason, why, _), _ in locals_ if reason is not None), None)
     if declined is not None:
         _once(declined[1])
         verdict = _Verdict(declined[0], ())
-    elif len({packages for _, _, packages in locals_}) != 1:
+    elif len({packages for (_, _, packages), _ in locals_}) != 1:
         _once("the ranks' dispatchers serve the layers with different kernels")
         verdict = _Verdict(FallbackReason.OUT_OF_CONTRACT, ())
     else:
-        verdict = _Verdict(None, local[2])
+        heads = {package for _, (_, package) in locals_}
+        is_head_served = dsa_pre and len(heads) == 1 and "" not in heads
+        if dsa_pre and not is_head_served:
+            why = next((why for _, (why, _) in locals_ if why), "the ranks serve them with different kernels")
+            _once(
+                f"a step of {rows} rows {'in a graph capture' if capturing else 'eagerly'}, its four launches a "
+                f"layer where kimi_k3_dsa_pre was to run: {why}",
+                _HEADS,
+            )
+        packages = tuple(sorted({*local[2], *heads})) if is_head_served else local[2]
+        verdict = _Verdict(None, packages, is_head_served)
     if verdict.reason is not FallbackReason.NOT_WARMED:
         _VERDICTS[key] = (weakref.ref(bound), verdict)
     return verdict
@@ -1456,15 +1652,122 @@ def _to_o_proj(attn, positions, mixed) -> torch.Tensor:
         attn.o_proj = o_proj
 
 
+class _HandsOver(torch.nn.Module):
+    """A module that hands back, as a linear layer's result, a tensor made before it is called, whatever its
+    input: where a DSA layer's fused_qkv_a_proj and g_proj are while vLLM's forward of the layer runs behind
+    kimi_k3_dsa_pre (``dsa_head``), and its indexer's wq_index where kimi_k3_dsa_mid ran the layer's index."""
+
+    def __init__(self, result):
+        super().__init__()
+        self.result = (result,)
+
+    def forward(self, x):
+        return self.result
+
+
+def dsa_head(layer, plan: Plan, i: int, positions, prefix, bank, delta, memo: dict):
+    """DSA layer ``i``'s attention side with kimi_k3_dsa_pre at its head, from the stream, the bank (both written
+    in place) and the layer before's reduced output: o_proj's input on this rank. Or None, nothing run or
+    written, where vLLM's forward of the layer would not take the hand-over after all (``_dsa_step``,
+    ``dsa_prologue.handed_reason``; said once): the caller then runs the layer's attention side as before.
+
+    The op is vLLM's first four launches of the layer in one: the attention-residual read (the pending output
+    folded into the stream, the layer's input x), fused_qkv_a_proj(x), the prologue (the q and kv norms, the KV
+    records, the index key's LayerNorm) and g_proj(x). vLLM's own forward of the layer (``_ms_fork`` to
+    ``_ms_join``, ``models/kimi_k3/amd/dsa.py``) then runs what is left (the query gather, the index's query
+    projection and preparation, the scores and their merge, the sparse attention, the combine) and must not
+    compute those four again:
+
+    - its prologue is handed over to the DSA prologue route (``dsa_prologue.hand_over``): the fork is answered
+      yes, ``_ms_prologue`` gets the op's q_c and kv_c with no launch, marks the KV insert done and records the
+      event its auxiliary stream waits for, and that stream's index preparation takes the op's index key and
+      head weights;
+    - for the length of the call fused_qkv_a_proj and g_proj hand back tensors made before it
+      (``_HandsOver``): the first a row of the projection's shape that is never written, of which vLLM's forward
+      reads nothing in a decode step (the handed prologue stands for its q, kv and index columns; its k_pe
+      columns go to the KV insert the prologue did), the second the op's gate, whose sigmoid vLLM's combine takes;
+    - the layer's input is likewise a tensor of the stream's shape that nothing reads: x went into the two
+      projections inside the launch.
+
+    With the head's tensors in hand before vLLM's forward starts, the layer's query gather, index query
+    projection and indexer are asked of ``kimi_k3_dsa_mid`` (``dsa_mid.api.hand_over``): where that op takes the
+    step (inside a graph capture) it is launched right behind the head's, on this stream, and vLLM's forward is
+    handed its results at the calls it would have launched (the query gather, the index's preparation and the
+    indexer, through their routes); its indexer's wq_index, for the length of the call, hands back the tensor
+    that op gave, which nothing reads. A forward that left those results untaken stops the step as one that left
+    the prologue untaken.
+
+    The ranks agreed that the op serves the call (``_agreed``), so a dispatcher that declines it now raises
+    (``_served``). And once the op has run, the stream holds the pending output and the records are stored: a
+    forward of vLLM's that did not take the hand-over ran its own launches on the tensors nothing wrote, so the
+    step stops there (``AKLR_DISABLE=kimi_k3_dsa_pre@1.0`` keeps vLLM's own heads)."""
+    wrapper = layer.self_attn.mla_attn
+    rows = prefix.size(0)
+    step = _dsa_step(wrapper, plan, rows)
+    if not isinstance(step, str):
+        reason = dsa_prologue.handed_reason(wrapper, rows, *step)
+        if reason is not None:
+            step = f"its prologue is not one the DSA prologue route answers ({reason.value}; that route says why)"
+    if isinstance(step, str):
+        _once(
+            f"a step of {rows} rows, at layer {i} first, whose head the ranks agreed kimi_k3_dsa_pre runs: {step}",
+            _HEADS,
+            key=f"{rows} rows after the agreement: {step}",
+        )
+        return None
+    call = _dsa_call(layer, plan, step, prefix, delta, bank, memo)
+    q_c, kv_c, index_key, index_weights, gate = _served(kimi_k3_dsa_pre, KIMI_K3_DSA_PRE, i, call)
+    mixed = prefix.new_empty(prefix.shape)
+    qkv = prefix.new_empty(rows, call["qkv_weight"].shape[0])
+    qkv_proj, g_proj, wq_index = wrapper.fused_qkv_a_proj, wrapper.g_proj, wrapper.indexer.wq_index
+    is_untaken = is_index_untaken = False
+    try:
+        dsa_prologue.hand_over(wrapper, q_c, kv_c, index_key, index_weights)
+        index_q = dsa_mid.hand_over(wrapper, q_c, index_key, index_weights, lambda t: _aligned(t, memo))
+        wrapper.fused_qkv_a_proj, wrapper.g_proj = _HandsOver(qkv), _HandsOver(gate)
+        if index_q is not None:
+            wrapper.indexer.wq_index = _HandsOver(index_q)
+        core = wrapper.forward(positions, mixed, skip_o_proj=True)
+    finally:
+        wrapper.fused_qkv_a_proj, wrapper.g_proj, wrapper.indexer.wq_index = qkv_proj, g_proj, wq_index
+        is_untaken = dsa_prologue.withdraw(wrapper)
+        is_index_untaken = dsa_mid.withdraw(wrapper)
+    if is_untaken:
+        raise RuntimeError(
+            f"aklr layer kernels: vLLM's forward of DSA layer {i} did not take the prologue handed over to it "
+            "after kimi_k3_dsa_pre ran the layer's head (its fork asked amd_kernels' prologue nothing, or its "
+            "prologue was not asked for): its own launches read tensors nothing wrote "
+            "(AKLR_DISABLE=kimi_k3_dsa_pre@1.0 keeps vLLM's own heads)"
+        )
+    if is_index_untaken:
+        raise RuntimeError(
+            f"aklr layer kernels: vLLM's forward of DSA layer {i} did not take the index kimi_k3_dsa_mid ran "
+            "for it behind the layer's head (its indexer was not called with that op's query): its own index "
+            "read a query nothing wrote (AKLR_DISABLE=kimi_k3_dsa_mid@1.0 keeps vLLM's query gather and index)"
+        )
+    return core
+
+
 def _attention(
-    model, plan: Plan, metadata_by_layer, positions, i: int, prefix, bank, delta, memo, kda_pre: bool = True
+    model,
+    plan: Plan,
+    metadata_by_layer,
+    positions,
+    i: int,
+    prefix,
+    bank,
+    delta,
+    memo,
+    kda_pre: bool = True,
+    dsa_pre: bool = False,
 ):
     """Layer ``i``'s attention side, from the stream, the bank (both written in place) and the layer before's
     reduced output: (o_proj's input on this rank, the stream kimi_k3_layer_post writes: a new tensor where the
     layer restarts it). A KDA layer's is kimi_k3_kda_pre's launch with ``kda_pre`` where the plan has the layer
-    on it (``Plan.kda``), else vLLM's own ops, as an MLA or DSA layer's always: vLLM's attention-residual op
-    (which banks the stream where the layer starts a block), then its attention up to o_proj's input
-    (``_to_o_proj``). Either reads and writes a KDA layer's states in vLLM's pool."""
+    on it (``Plan.kda``). A DSA layer's with ``dsa_pre`` is kimi_k3_dsa_pre's launch and vLLM's own attention
+    behind it (``dsa_head``). Else, and where that head hands the layer back, vLLM's own ops, as an MLA layer's
+    always: vLLM's attention-residual op (which banks the stream where the layer starts a block), then its
+    attention up to o_proj's input (``_to_o_proj``). Either reads and writes a KDA layer's states in vLLM's pool."""
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
     layer = model.layers[i]
@@ -1474,19 +1777,23 @@ def _attention(
         call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
         _served(*_kda_op(call), i, call)
     else:
-        # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
-        mixed = _apply_attn_res(
-            prefix,
-            bank,
-            layer.self_attention_res_proj,
-            layer.self_attention_res_norm,
-            layer.prev_valid_blocks,
-            delta=delta,
-            output_norm=layer.input_layernorm,
-            block_write_idx=layer.block_write_idx if layer.is_block_write_layer else -1,
-            quant_key=layer.self_attn.get_input_quant_key(),
-        )
-        core = _to_o_proj(layer.self_attn, positions, mixed)
+        core = None
+        if dsa_pre and i not in plan.kda | plan.own_kda:
+            core = dsa_head(layer, plan, i, positions, prefix, bank, delta, memo)
+        if core is None:
+            # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
+            mixed = _apply_attn_res(
+                prefix,
+                bank,
+                layer.self_attention_res_proj,
+                layer.self_attention_res_norm,
+                layer.prev_valid_blocks,
+                delta=delta,
+                output_norm=layer.input_layernorm,
+                block_write_idx=layer.block_write_idx if layer.is_block_write_layer else -1,
+                quant_key=layer.self_attn.get_input_quant_key(),
+            )
+            core = _to_o_proj(layer.self_attn, positions, mixed)
     if layer.is_block_write_layer:
         # the prefix restarts at the attention's output
         prefix = torch.empty_like(prefix)
@@ -1505,16 +1812,18 @@ def _kernel_layer(
     memo,
     launched=None,
     kda_pre: bool = True,
+    dsa_pre: bool = False,
 ):
     """Layer ``i`` on the layer kernels, from the stream, the bank (both written in place) and the layer before's
     reduced output: (the stream after it, a new tensor where the layer restarts it; its reduced MoE output). Its
-    attention side is ``_attention``'s, kimi_k3_kda_pre's launch at a KDA layer with ``kda_pre``. ``launched``: a
-    list that takes kimi_k3_layer_post's call (the check reads what its launch left) and, before it, copies of
-    what the launch was handed (o_proj's input, the stream, the bank)."""
+    attention side is ``_attention``'s, kimi_k3_kda_pre's launch at a KDA layer with ``kda_pre`` and
+    kimi_k3_dsa_pre's at the head of a DSA layer with ``dsa_pre``. ``launched``: a list that takes
+    kimi_k3_layer_post's call (the check reads what its launch left) and, before it, copies of what the launch
+    was handed (o_proj's input, the stream, the bank)."""
     from vllm.distributed import get_tp_group
 
     core, prefix = _attention(
-        model, plan, metadata_by_layer, positions, i, prefix, bank, delta, memo, kda_pre
+        model, plan, metadata_by_layer, positions, i, prefix, bank, delta, memo, kda_pre, dsa_pre
     )
     out = torch.empty_like(prefix)
     call = _post_call(model, i, plan, get_tp_group().rank_in_group, core, prefix, bank, out)
@@ -1594,6 +1903,7 @@ def _checked_layer(
     memo,
     kda_pre: bool = True,
     modes: frozenset = frozenset(),
+    dsa_pre: bool = False,
 ):
     """Layer ``i`` of the step the kernels are checked on, as vLLM's own, with the kernels beside it: (the stream,
     the bank and the layer's reduced output, vLLM's; the layer's check; what the checks of this step's rows
@@ -1605,9 +1915,11 @@ def _checked_layer(
     launch and vLLM's own ops alike (at a step that does not run the launch, or a layer whose in-projection the
     kernel does not take): its states at the step's slots are read before the kernels' side, measured after it
     and put back, so vLLM's layer starts from the states the kernels' side started from and the step's states
-    are advanced once, by vLLM's layer. An MLA or DSA layer's attention is vLLM's op in both runs, the second
-    writing its cache over the first's. vLLM's layer takes the reduced output as rank 0's partial where it takes
-    a partial, and no row of it is marked as padding (``_no_row_padding``). Every layer's kernels thus start
+    are advanced once, by vLLM's layer. An MLA or DSA layer's attention is vLLM's op in both runs, a DSA layer's
+    behind kimi_k3_dsa_pre's head in the first with ``dsa_pre`` (the stream behind the layer is held to the same
+    bound either way), the second writing its cache's records and index keys over the first's. vLLM's layer
+    takes the reduced output as rank 0's partial where it takes a partial, and no row of it is marked as padding
+    (``_no_row_padding``). Every layer's kernels thus start
     from vLLM's own stream: what a layer is apart by, a row's other expert at a routing near-tie too, reaches no
     later layer's check. vLLM's MoE then runs once more, on the gate input the layer kernel's launch computed
     (``_launch_rows``; the rows vLLM's op makes of the kernels' own stream and bank where the launch's are not
@@ -1650,7 +1962,18 @@ def _checked_layer(
     )
     launched: list = []
     ours_prefix, ours_delta = _kernel_layer(
-        model, plan, metadata_by_layer, positions, i, ours_prefix, ours_bank, given, memo, launched, kda_pre
+        model,
+        plan,
+        metadata_by_layer,
+        positions,
+        i,
+        ours_prefix,
+        ours_bank,
+        given,
+        memo,
+        launched,
+        kda_pre,
+        dsa_pre,
     )
     # the MoE's input as the launch computed it and the experts it chose, before the kernel's next launch writes
     # over them
@@ -1827,12 +2150,14 @@ def _layers(
     check: bool,
     kda_pre: bool = True,
     modes: frozenset = frozenset(),
+    dsa_pre: bool = False,
 ):
     """vLLM's layer loop (``KimiLinearModel.forward``, ``linear.py``): (the stream, the bank, the last layer's
     reduced output, the hidden states the draft reads, every layer's check, every layer's ``_Repeat``). A served
     step runs the MoE layers after the first on the layer kernels (``_kernel_layer``), a KDA layer's attention
-    on kimi_k3_kda_pre with ``kda_pre``. With ``check`` the step is vLLM's own, layer by layer, each with the
-    kernels beside it (``_checked_layer``): the kernels' outputs and states are measured and left behind."""
+    on kimi_k3_kda_pre with ``kda_pre`` and a DSA layer's head on kimi_k3_dsa_pre with ``dsa_pre``. With
+    ``check`` the step is vLLM's own, layer by layer, each with the kernels beside it (``_checked_layer``): the
+    kernels' outputs and states are measured and left behind."""
     blocks = -(-model.end_layer // model.config.attn_res_block_size)
     aux = model._maybe_add_hidden_state([], model.start_layer, hidden_states, None)
     bank = hidden_states.new_empty(hidden_states.size(0), blocks, hidden_states.size(1))
@@ -1845,11 +2170,11 @@ def _layers(
     for i in range(1, model.end_layer):
         layer_args = (model, plan, metadata_by_layer, positions, i, prefix, bank, delta, memo)
         if check:
-            prefix, bank, delta, checked, record = _checked_layer(*layer_args, kda_pre, modes)
+            prefix, bank, delta, checked, record = _checked_layer(*layer_args, kda_pre, modes, dsa_pre)
             checks.append(checked)
             records.append(record)
         else:
-            prefix, delta = _kernel_layer(*layer_args, kda_pre=kda_pre)
+            prefix, delta = _kernel_layer(*layer_args, kda_pre=kda_pre, dsa_pre=dsa_pre)
         if (i + 1) in model.aux_hidden_state_layers:
             model._maybe_add_hidden_state(aux, i + 1, prefix + delta, bank)
     return prefix, bank, delta, aux, checks, records
@@ -2169,7 +2494,9 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
     device, dtype = state[1].device, state[0].dtype
     capturing = device.type == "cuda" and torch.cuda.is_current_stream_capturing()
     kda_pre = _kda_pre_runs(rows)
-    verdict = _agreed(self, plan, context.attn_metadata, rows, device, dtype, capturing, kda_pre)
+    verdict = _agreed(
+        self, plan, context.attn_metadata, rows, device, dtype, capturing, kda_pre, _dsa_pre_runs(rows)
+    )
     if verdict.reason is not None:
         return verdict.reason
     if capturing and any((device, package) not in _GROUPS for package in verdict.packages):
@@ -2214,6 +2541,7 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
             check,
             kda_pre,
             frozenset(map(_kda_pre_runs, more)),
+            verdict.dsa_pre,
         )
     hidden_states = _final(self, prefix, bank, delta)
     requests = metadata.num_spec_decodes
@@ -2269,6 +2597,17 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
             fronts.append(
                 f"{len(plan.own_kda)} {'after' if fronts else 'of them after'} vLLM's own KDA attention (an "
                 f"in-projection neither KDA op takes: {plan.own_kda_why})"
+            )
+        if _k31_image():
+            fronts.append(
+                f"the other {self.end_layer - 1 - len(plan.kda | plan.own_kda)} after vLLM's own {plan.other} "
+                "attention"
+                + (
+                    " with kimi_k3_dsa_pre at its head"
+                    if verdict.dsa_pre
+                    else " (kimi_k3_dsa_pre runs its head in the steps of "
+                    f"{sorted(_rows()[2]) or 'no count of'} rows where the ranks' dispatchers serve it)"
+                )
             )
         _once(
             f"{step_text}: {self.end_layer - 1} layers on kimi_k3_layer_post, {', '.join(fronts)}",

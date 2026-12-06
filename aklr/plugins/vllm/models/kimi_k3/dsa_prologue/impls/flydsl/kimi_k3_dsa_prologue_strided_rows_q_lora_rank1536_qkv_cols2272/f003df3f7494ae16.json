@@ -1,0 +1,721 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_dsa_prologue_strided_rows_q_lora_rank1536_qkv_cols2272",
+  "contract_id": "kimi_k3_dsa_prologue@1.0",
+  "description": "vLLM's Kimi-K3.1 DSA decode prologue on one rank. A row of qkv is [q (q_lora_rank) | kv (512) | k_pe (64) | index key (128) | head weights (n_heads)]. In float32, q_c = bf16(q * rsqrt(mean(q**2) + eps) * q_norm_weight) and kv_c the same of kv with kv_norm_weight (aiter's rms_norm); index_key = bf16(key_norm_weight * (rsqrt(mean(c**2) + eps) * c) + key_norm_bias), c the index key less its mean (F.layer_norm); index_weights is the head weights as they are. Row r < min(n_rows, n_kv_slots) with s = kv_slots[r] in [0, n_blocks * block_size) stores its fp8_ds_mla record (656 bytes) at kv_cache[s // block_size, s % block_size]: per 128 columns of kv_c the scale 2^ceil(log2(max(amax / 448, 0.0001))) in float32, the columns' e4m3 codes of value / scale (to nearest, ties to even), then the four float32 scales, then k_pe's bf16 bytes (concat_and_cache_mla). A row with another slot stores nothing; every other byte of the cache is left as it is.",
+  "op_type": "dsa_prologue",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the step: its decode tokens, graph padding included."
+    },
+    "q_lora_rank": {
+      "type": "const",
+      "value": 1536,
+      "description": "Columns of q: whole 512s."
+    },
+    "qkv_cols": {
+      "type": "const",
+      "value": 2272,
+      "description": "Columns of a row of the extended qkv_a projection: whole 16 bytes."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Index heads: the row's last columns."
+    },
+    "n_kv_slots": {
+      "type": "var",
+      "description": "Slots of vLLM's KV slot mapping."
+    },
+    "n_blocks": {
+      "type": "var",
+      "description": "Blocks of the KV cache."
+    },
+    "block_size": {
+      "type": "var",
+      "description": "Tokens of a block of the KV cache."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "qkv": {
+      "shape": [
+        "n_rows",
+        "qkv_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The extended qkv_a projection of the step's rows (fused_qkv_a_proj's output)."
+    },
+    "q_norm_weight": {
+      "shape": [
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "q_a_layernorm's weight."
+    },
+    "kv_norm_weight": {
+      "shape": [512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "kv_a_layernorm's weight."
+    },
+    "key_norm_weight": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "The index key LayerNorm's weight, in bf16 as vLLM applies it."
+    },
+    "key_norm_bias": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The index key LayerNorm's bias, in bf16 as vLLM applies it."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_blocks",
+        "block_size",
+        656
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 255,
+        "distinct": false
+      },
+      "description": "This layer's KV cache, as vLLM views it: blocks of block_size tokens, a token's 656 bytes its fp8_ds_mla record. The rows' records are stored into it."
+    },
+    "kv_slots": {
+      "shape": [
+        "n_kv_slots"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_blocks * block_size - 1",
+        "distinct": true
+      },
+      "description": "Each row's slot of the KV cache (block slot // block_size, token slot % block_size), the ones stored distinct; negative for a token another rank owns and for padding."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square of the two RMS norms and to the LayerNorm's variance."
+    }
+  },
+  "outputs": {
+    "q_c": {
+      "shape": [
+        "n_rows",
+        "q_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's normalized q: the query projections' input."
+    },
+    "kv_c": {
+      "shape": [
+        "n_rows",
+        512
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's normalized kv: the latent its record holds."
+    },
+    "index_key": {
+      "shape": [
+        "n_rows",
+        128
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's index key after its LayerNorm (k_index_norm's output): what the key store takes."
+    },
+    "index_weights": {
+      "shape": [
+        "n_rows",
+        "n_heads"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's index head weights (wv_index's output), the row's last columns as they are."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_kv_slots": 5,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_kv_slots": 10,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_kv_slots": 15,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_kv_slots": 20,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_kv_slots": 25,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_kv_slots": 30,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35,
+        "n_kv_slots": 35,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_kv_slots": 40,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 45,
+        "n_kv_slots": 45,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 50,
+        "n_kv_slots": 50,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 55,
+        "n_kv_slots": 55,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_kv_slots": 60,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 65,
+        "n_kv_slots": 65,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70,
+        "n_kv_slots": 70,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 75,
+        "n_kv_slots": 75,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_kv_slots": 80,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 85,
+        "n_kv_slots": 85,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 90,
+        "n_kv_slots": 90,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 95,
+        "n_kv_slots": 95,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 100,
+        "n_kv_slots": 100,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 105,
+        "n_kv_slots": 105,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 110,
+        "n_kv_slots": 110,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 115,
+        "n_kv_slots": 115,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_kv_slots": 120,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 125,
+        "n_kv_slots": 125,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 130,
+        "n_kv_slots": 130,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 135,
+        "n_kv_slots": 135,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 140,
+        "n_kv_slots": 140,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 145,
+        "n_kv_slots": 145,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 150,
+        "n_kv_slots": 150,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 155,
+        "n_kv_slots": 155,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160,
+        "n_kv_slots": 160,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 165,
+        "n_kv_slots": 165,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 170,
+        "n_kv_slots": 170,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 175,
+        "n_kv_slots": 175,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 180,
+        "n_kv_slots": 180,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 185,
+        "n_kv_slots": 185,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 190,
+        "n_kv_slots": 190,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 195,
+        "n_kv_slots": 195,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 200,
+        "n_kv_slots": 200,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 205,
+        "n_kv_slots": 205,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 210,
+        "n_kv_slots": 210,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 215,
+        "n_kv_slots": 215,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 220,
+        "n_kv_slots": 220,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 225,
+        "n_kv_slots": 225,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 230,
+        "n_kv_slots": 230,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_kv_slots": 240,
+        "n_blocks": 32,
+        "block_size": 1152
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "kv_cache": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.3.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Kimi-K3.1's DSA decode prologue (kimi_k3_dsa_prologue@1.0) in FlyDSL for gfx950: of each row of the extended qkv_a\nprojection [q | kv | k_pe | index key | index head weights], the q and kv RMS norms, the kv row's fp8_ds_mla record\ninto the KV cache, the index key's LayerNorm, and the head-weight columns as rows of their own, in one launch (vLLM's\ntwo aiter RMSNorms, concat_and_cache_mla and F.layer_norm; the key and head weights of its two index GEMMs).\n\nOne workgroup a row, so a row's sums never leave its workgroup and no workgroup reads what another computes. Its\nwaves: Q_WAVES of the q columns and one of the kv columns, 8 columns a lane; one of the key, 2 columns a lane, whose\nfirst n_heads / 2 lanes also copy the head weights. The row-wide and tile-wide reductions go through LDS in three\nphases, each lane writing its own word of a phase's region and reading the other lanes' words only after the\ns_waitcnt lgkmcnt(0) + s_barrier that ends the phase; a region is written in one phase only, so no word is rewritten\nafter it was read, and every lane of a sum adds the same words in the same order (one value for the whole row):\n\n1. q and kv lanes: the sum of their 8 squares; key lanes: the sum of their 2 values.\n2. q lanes: the row's sum (192 words), r = rsqrt(sum / n + eps), y = bf16((x * r) * w), stored to q_c. kv lanes: the\n   same over their 64 words, y to kv_c and to LDS, with the lane's largest |y|. Key lanes: the mean, their two\n   squared deviations.\n3. kv lanes: the 128-column tile's largest |y| (its 16 lanes), the tile's scale 2^ceil(log2(max(amax / 448, 1e-4)))\n   and the lane's 8 e4m3 codes of y / scale; where the row's slot is taken, the codes (two words), the scale (the\n   tile's first lane) and k_pe (the wave's first 8 lanes, 16 bytes each) into the record. Key lanes: the variance,\n   y = bf16(w * (rstd * (x - mean)) + b), stored to index_key.\n\nWhat the launch writes, and nothing else: q_c, kv_c, index_key and index_weights whole; of kv_cache the 656 bytes of\nrecord slot % block_size of block slot // block_size for each row r < min(n_rows, len(kv_slots)) with 0 <=\nkv_slots[r] < n_blocks * block_size. A record's address is the cache's first byte + block * the cache's block\nstride + offset * 656, in 64 bits: blocks any distance apart, past 4 GiB.\n\nrsqrt is three Newton steps from the bit-shift estimate (float32 products only); bf16 and e4m3 rounding are integer\narithmetic on the float32 bits, to nearest, ties to even. One build per q width, head count and block size serves\nevery row count, cache size and stride (launch arguments).\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.compiler import from_c_void_p\nfrom flydsl.expr import gpu, range_constexpr\nfrom flydsl.expr.typing import Float32, Int32, Int64, T\nfrom flydsl.expr.typing import Vector as Vec\n\n_WAVE = 64\n_KV = 512  # kv columns: four 128-column tiles of the record\n_ROPE = 64  # k_pe columns, stored as they are\n_KEY = 128  # index key columns: four MXFP4 groups of 32\n_RECORD = _KV + 4 * (_KV // 128) + 2 * _ROPE  # 656 bytes: codes, float32 tile scales, k_pe\n_ROUND = 8388608.0  # 2^23\n_FLOOR_EXPONENT = 114  # 1e-4 rounded up to a power of two: 2^-13\n_E4M3_NORMAL = 0x3C800000  # 2^-6, the smallest normal e4m3 magnitude\n\n\ndef _ld(p, off, ty=None):\n    if ty is None:\n        return fx.ptr_load(fx.add_offset(p, off))\n    return fx.ptr_load(fx.add_offset(p, off), ty)\n\n\ndef _st(val, p, off):\n    fx.ptr_store(val, fx.add_offset(p, off))\n\n\ndef _max(a, b):\n    return (a > b).select(a, b)\n\n\ndef _words(p, at):\n    \"\"\"Four int32 words (8 bf16 values) from p[at]: one 16-byte load.\"\"\"\n    vec = Vec(_ld(p, at, T.i32x4))\n    return [Int32(vec[i]) for i in range(4)]\n\n\ndef _halves(word):\n    \"\"\"A word's two bf16 values as float32: the low half first.\"\"\"\n    return (word << 16).bitcast(Float32), (word & Int32(-65536)).bitcast(Float32)\n\n\ndef _values(words):\n    return [v for w in words for v in _halves(w)]\n\n\ndef _magnitudes(word):\n    \"\"\"The float32 bits of a word's two |bf16| values: the low half first.\"\"\"\n    return (word & Int32(0x7FFF)) << 16, word & Int32(0x7FFF0000)\n\n\ndef _rsqrt(v):\n    \"\"\"1 / sqrt(v) of a positive float32: the bit-shift estimate and three Newton steps.\"\"\"\n    y = (Int32(0x5F3759DF) - (v.bitcast(Int32) >> 1)).bitcast(Float32)\n    half = v * Float32(0.5)\n    for _ in range(3):\n        y = y * (Float32(1.5) - (half * y) * y)\n    return y\n\n\ndef _bf16(y):\n    \"\"\"A float32 rounded to bf16 (to nearest, ties to even): its 16 bits.\"\"\"\n    t = y.bitcast(Int32)\n    return ((t + Int32(0x7FFF) + ((t >> 16) & 1)) >> 16) & Int32(0xFFFF)\n\n\ndef _pack(lo, hi):\n    return _bf16(lo) | (_bf16(hi) << 16)\n\n\ndef _lds_sum(lds, at, chunks):\n    \"\"\"The float32 sum of 4 * chunks words of LDS from word at: the chunks added word by word, then the four.\"\"\"\n    acc = None\n    for c in range(chunks):\n        vec = Vec(fx.ptr_load(lds + (at + 4 * c), T.i32x4))\n        part = [Int32(vec[i]).bitcast(Float32) for i in range(4)]\n        acc = part if acc is None else [a + b for a, b in zip(acc, part)]\n    return (acc[0] + acc[1]) + (acc[2] + acc[3])\n\n\ndef _lds_max(lds, at):\n    \"\"\"The largest of 16 words of LDS from word at (float32 bits of magnitudes: ordered as integers).\"\"\"\n    best = Int32(0)\n    for c in range(4):\n        vec = Vec(fx.ptr_load(lds + (at + 4 * c), T.i32x4))\n        for i in range(4):\n            best = _max(best, Int32(vec[i]))\n    return best\n\n\ndef _sync():\n    \"\"\"The end of a phase: this wave's LDS writes landed, then every wave of the workgroup.\"\"\"\n    llvm.InlineAsmOp(None, [], \"s_waitcnt lgkmcnt(0)\", \"~{memory}\", has_side_effects=True)\n    gpu.barrier()\n\n\ndef tile_scale_exponent(amax_bits):\n    \"\"\"The biased exponent of 2^ceil(log2(max(amax / 448, 1e-4))) from amax's float32 bits, amax a bf16 magnitude:\n    448 = 1.75 * 2^8, so amax / 448 is a power of two at the mantissa 1.75 and rounds up past it.\"\"\"\n    return _max(((amax_bits + 0x1FFFFF) >> 23) - 8, Int32(_FLOOR_EXPONENT))\n\n\ndef _e4m3(magnitude_bits, inv):\n    \"\"\"The 7-bit e4m3 code of a magnitude (float32 bits) times inv, to nearest, ties to even: the float32's top\n    exponent and mantissa bits rounded from 2^-6 up, the multiple of 2^-9 below.\"\"\"\n    a = magnitude_bits.bitcast(Float32) * inv\n    t = a.bitcast(Int32)\n    normal = ((t + Int32(0x7FFFF) + ((t >> 20) & 1)) >> 20) - Int32(960)\n    below = (a * Float32(512.0) + Float32(_ROUND)).bitcast(Int32) & Int32(15)\n    return (t >= Int32(_E4M3_NORMAL)).select(normal, below)\n\n\ndef _fp8_word(word_a, word_b, inv):\n    \"\"\"Two words' four bf16 values as their e4m3 bytes, the sign in bit 7.\"\"\"\n    codes = []\n    for word in (word_a, word_b):\n        lo, hi = _magnitudes(word)\n        codes.append(_e4m3(lo, inv) | ((word >> 8) & 0x80))\n        codes.append(_e4m3(hi, inv) | ((word >> 24) & 0x80))\n    return codes[0] | (codes[1] << 8) | (codes[2] << 16) | (codes[3] << 24)\n\n\n@functools.cache\ndef _build(q_lora, n_heads, block_size):\n    Q_WAVES = q_lora // 512\n    Q_LANES = Q_WAVES * _WAVE\n    KEY_TID = Q_LANES + _WAVE\n    THREADS = KEY_TID + _WAVE\n    Q_WORDS = q_lora // 2\n    KV_AT = Q_WORDS  # words of a row before its kv columns\n    ROPE_AT = KV_AT + _KV // 2\n    KEY_AT = ROPE_AT + _ROPE // 2\n    HEAD_AT = KEY_AT + _KEY // 2\n    HEAD_WORDS = n_heads // 2\n    # LDS words: the first two phases' partials (a word a lane), then the kv row as bf16 pairs\n    SUMS, MAXES = 0, THREADS\n    KV_Y = 2 * THREADS\n    LDS_WORDS = KV_Y + _KV // 2\n\n    @fx.struct\n    class Storage:\n        words: fx.Array[fx.Int32, LDS_WORDS, 16]\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def dsa_prologue(\n        qkv,\n        q_weight,\n        kv_weight,\n        key_weight,\n        key_bias,\n        kv_cache,\n        kv_slots,\n        q_c,\n        kv_c,\n        index_key,\n        index_weights,\n        n_rows: fx.Int32,\n        n_kv: fx.Int32,\n        row_words: fx.Int32,\n        n_blocks: fx.Int32,\n        block_stride: fx.Int64,\n        eps: fx.Float32,\n    ):\n        tid = Int32(fx.thread_idx.x)\n        row = Int32(fx.block_idx.x)\n        row64 = Int64(row)\n        lds = fx.SharedAllocator().allocate(Storage).peek().words.ptr\n        x_at = row64 * Int64(row_words)\n        is_q = tid < Int32(Q_LANES)\n        is_kv = (tid >= Int32(Q_LANES)) & (tid < Int32(KEY_TID))\n        is_key = tid >= Int32(KEY_TID)\n        kv_lane = tid - Q_LANES\n        key_lane = tid - KEY_TID\n\n        # phase 1: the lane's part of its sum\n        if is_q | is_kv:\n            xs = _values(_words(qkv, x_at + Int64(tid * 4)))\n            part = xs[0] * xs[0]\n            for x in xs[1:]:\n                part = part + x * x\n            fx.ptr_store(part.bitcast(Int32), lds + (SUMS + tid))\n        if is_key:\n            x0, x1 = _halves(Int32(_ld(qkv, x_at + Int64(KEY_AT + key_lane))))\n            fx.ptr_store((x0 + x1).bitcast(Int32), lds + (SUMS + tid))\n        _sync()\n\n        # phase 2: the norms' outputs; the key's squared deviations\n        if is_q:\n            r = _rsqrt(_lds_sum(lds, SUMS, Q_LANES // 4) * Float32(1.0 / q_lora) + eps)\n            xs = _values(_words(qkv, x_at + Int64(tid * 4)))\n            ws = _values(_words(q_weight, Int64(tid * 4)))\n            ys = [(x * r) * w for x, w in zip(xs, ws)]\n            out = [_pack(ys[2 * i], ys[2 * i + 1]) for i in range(4)]\n            _st(Vec.from_elements(out, Int32), q_c, row64 * Q_WORDS + Int64(tid * 4))\n        if is_kv:\n            r = _rsqrt(_lds_sum(lds, SUMS + Q_LANES, _WAVE // 4) * Float32(1.0 / _KV) + eps)\n            xs = _values(_words(qkv, x_at + Int64(tid * 4)))\n            ws = _values(_words(kv_weight, Int64(kv_lane * 4)))\n            ys = [(x * r) * w for x, w in zip(xs, ws)]\n            out = [_pack(ys[2 * i], ys[2 * i + 1]) for i in range(4)]\n            _st(Vec.from_elements(out, Int32), kv_c, row64 * (_KV // 2) + Int64(kv_lane * 4))\n            amax = Int32(0)\n            for i in range_constexpr(4):\n                fx.ptr_store(out[i], lds + (KV_Y + kv_lane * 4 + i))\n                lo, hi = _magnitudes(out[i])\n                amax = _max(amax, _max(lo, hi))\n            fx.ptr_store(amax, lds + (MAXES + tid))\n        if is_key:\n            mean = _lds_sum(lds, SUMS + KEY_TID, _WAVE // 4) * Float32(1.0 / _KEY)\n            x0, x1 = _halves(Int32(_ld(qkv, x_at + Int64(KEY_AT + key_lane))))\n            c0, c1 = x0 - mean, x1 - mean\n            fx.ptr_store((c0 * c0 + c1 * c1).bitcast(Int32), lds + (MAXES + tid))\n        _sync()\n\n        # phase 3: the kv row's record; the key's LayerNorm\n        if is_kv:\n            if row < n_kv:\n                slot = Int32(Int64(_ld(kv_slots, row64)))\n                if slot >= Int32(0):\n                    block = slot // block_size\n                    if block < n_blocks:\n                        e = tile_scale_exponent(_lds_max(lds, MAXES + Q_LANES + (kv_lane & Int32(-16))))\n                        inv = ((Int32(254) - e) << 23).bitcast(Float32)\n                        yw = [Int32(fx.ptr_load(lds + (KV_Y + kv_lane * 4 + i))) for i in range(4)]\n                        # the record in int32 words: 164 a record\n                        at = (Int64(block) * block_stride + Int64((slot % block_size) * _RECORD)) >> 2\n                        _st(_fp8_word(yw[0], yw[1], inv), kv_cache, at + Int64(kv_lane * 2))\n                        _st(_fp8_word(yw[2], yw[3], inv), kv_cache, at + Int64(kv_lane * 2 + 1))\n                        if (kv_lane & 15) == Int32(0):\n                            _st(e << 23, kv_cache, at + Int64(_KV // 4 + (kv_lane >> 4)))\n                        if kv_lane < Int32(_ROPE // 8):\n                            pe = _words(qkv, x_at + Int64(ROPE_AT + kv_lane * 4))\n                            for i in range_constexpr(4):\n                                _st(pe[i], kv_cache, at + Int64((_KV + 16) // 4 + kv_lane * 4 + i))\n        if is_key:\n            mean = _lds_sum(lds, SUMS + KEY_TID, _WAVE // 4) * Float32(1.0 / _KEY)\n            rstd = _rsqrt(_lds_sum(lds, MAXES + KEY_TID, _WAVE // 4) * Float32(1.0 / _KEY) + eps)\n            x0, x1 = _halves(Int32(_ld(qkv, x_at + Int64(KEY_AT + key_lane))))\n            w0, w1 = _halves(Int32(_ld(key_weight, Int64(key_lane))))\n            b0, b1 = _halves(Int32(_ld(key_bias, Int64(key_lane))))\n            y = _pack(w0 * (rstd * (x0 - mean)) + b0, w1 * (rstd * (x1 - mean)) + b1)\n            _st(y, index_key, row64 * (_KEY // 2) + Int64(key_lane))\n            if key_lane < Int32(HEAD_WORDS):\n                pair = Int32(_ld(qkv, x_at + Int64(HEAD_AT + key_lane)))\n                _st(pair, index_weights, row64 * HEAD_WORDS + Int64(key_lane))\n\n    @flyc.jit\n    def launch(\n        qkv,\n        q_weight,\n        kv_weight,\n        key_weight,\n        key_bias,\n        kv_cache,\n        kv_slots,\n        q_c,\n        kv_c,\n        index_key,\n        index_weights,\n        n_rows: fx.Int32,\n        n_kv: fx.Int32,\n        row_words: fx.Int32,\n        n_blocks: fx.Int32,\n        block_stride: fx.Int64,\n        eps: fx.Float32,\n        stream: fx.Stream,\n    ):\n        dsa_prologue(\n            qkv,\n            q_weight,\n            kv_weight,\n            key_weight,\n            key_bias,\n            kv_cache,\n            kv_slots,\n            q_c,\n            kv_c,\n            index_key,\n            index_weights,\n            n_rows,\n            n_kv,\n            row_words,\n            n_blocks,\n            block_stride,\n            eps,\n        ).launch(grid=(n_rows, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return launch\n\n\ndef _p(dtype, t):\n    return from_c_void_p(dtype, t.data_ptr(), assumed_align=16)\n\n\ndef run(\n    *,\n    qkv,\n    q_norm_weight,\n    kv_norm_weight,\n    key_norm_weight,\n    key_norm_bias,\n    kv_cache,\n    kv_slots,\n    storage,\n    eps,\n    q_c,\n    kv_c,\n    index_key,\n    index_weights,\n):\n    \"\"\"q_c, kv_c, index_key and index_weights, filled; the rows' records into kv_cache, in place.\"\"\"\n    n_rows, cols = qkv.shape\n    q_lora, n_heads = q_c.shape[1], index_weights.shape[1]\n    n_blocks, block_size, record = kv_cache.shape\n    if q_lora % 512 or n_heads % 8 or n_heads > 2 * _WAVE:\n        raise NotImplementedError(f\"q of {q_lora} columns and {n_heads} heads: whole waves of q, at most 128 heads\")\n    assert cols == q_lora + _KV + _ROPE + _KEY + n_heads and record == _RECORD\n    assert kv_c.shape[1] == _KV and index_key.shape[1] == _KEY\n    # dense rows; the cache's blocks dense, any distance apart\n    assert qkv.is_contiguous() and q_c.is_contiguous() and kv_c.is_contiguous() and kv_slots.is_contiguous()\n    assert index_key.is_contiguous() and index_weights.is_contiguous()\n    assert kv_cache.stride()[1:] == (_RECORD, 1)\n    if kv_cache.stride(0) % 4 or n_blocks * block_size >= 2**31:\n        raise NotImplementedError(\"a KV block stride off 4 bytes, or more slots than 31 bits\")\n    launch = _build(q_lora, n_heads, block_size)\n    launch(\n        _p(Int32, qkv),\n        _p(Int32, q_norm_weight),\n        _p(Int32, kv_norm_weight),\n        _p(Int32, key_norm_weight),\n        _p(Int32, key_norm_bias),\n        _p(Int32, kv_cache),\n        _p(Int64, kv_slots),\n        _p(Int32, q_c),\n        _p(Int32, kv_c),\n        _p(Int32, index_key),\n        _p(Int32, index_weights),\n        int(n_rows),\n        int(min(n_rows, kv_slots.shape[0])),\n        int(cols // 2),\n        int(n_blocks),\n        int(kv_cache.stride(0)),\n        float(eps),\n        fx.Stream(torch.cuda.current_stream(qkv.device)),\n    )\n"
+      }
+    ]
+  }
+}
