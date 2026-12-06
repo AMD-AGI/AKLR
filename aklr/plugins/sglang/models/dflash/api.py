@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import logging
 import sys
+import weakref
 
 import torch
 from torch.utils.weak import WeakTensorKeyDictionary
@@ -13,16 +15,19 @@ from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.dflash.contract import (
     DFLASH_COMMIT_STEPS,
     DFLASH_CONV_KERNEL_PROJECTION,
+    DFLASH_SHARD_ARGMAX,
+    MAX_COLUMNS,
     MLA_KV_STORE_FP8_CAST,
     MLA_QK_ABSORB_ROPE_CAT,
     MLA_QK_ROPE_CAT,
     QUERY_DIM,
 )
-from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
+from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM, SCORE_TABLE_SIZE
 
 __all__ = [
     "dflash_commit_steps",
     "dflash_conv_kernel_projection",
+    "dflash_shard_argmax",
     "mla_kv_store_fp8_cast",
     "mla_qk_absorb_rope_cat",
     "mla_qk_rope_cat",
@@ -528,3 +533,216 @@ def _plain_bf16_weight(linear):
     ):
         return None
     return linear.weight
+
+
+# A DFLASH target verify's greedy pick on the TP ranks' vocabulary shards. sglang 0.5.24 computes each rank's shard
+# of the logits, all-gathers the whole rows, casts and softcaps them (LogitsProcessor._get_logits, in the target's
+# graph), and the worker takes torch.argmax of them after the replay (DFlashWorkerV2._accept_block). It also has
+# the path that leaves the shard on the rank: with defer_verify_gather, which the DFLASH worker sets, _get_logits
+# returns the shard where _can_gather_softcap_fused (a float32 shard) or _can_defer_plain_gather (no softcap, and
+# SGLANG_DFLASH_DEFER_PLAIN_GATHER) says so, and the worker then asks _can_skip_verify_logits: a plain greedy step
+# takes LogitsProcessor.deferred_argmax of the shard, any other finish_deferred_gather, sglang's whole gather. A
+# softcapped bf16 shard (Kimi-K3.1's) passes neither test. The three routes below put it on that path. The first
+# answers _can_defer_plain_gather, and where it leaves the shard it picks the rows' tokens there, in the graph that
+# made the shard: the rank's best of each row, the TP group's all-gather of them, the ranks' best. The second,
+# deferred_argmax, hands those tokens over for that shard (and picks them itself for a shard it has none of). The
+# third only says why a step is not plain greedy. AKLR_DISABLE=dflash_shard_argmax@1.0 leaves sglang's gather at
+# every step.
+_LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
+_LOGGER = logging.getLogger(__name__)
+# float32 a row a rank sends through the all-gather: 16 bytes, which aiter's custom all-gather takes at every row
+# count (sglang's own 8 a row are no multiple of 16 bytes at an odd one, and go by the group's host path there)
+_PAIR = 4
+# each (device, softcap)'s score table: sglang's own float32 of every bf16 bit pattern
+_SCORE_TABLES: dict[tuple, torch.Tensor] = {}
+# the tokens picked where a shard was left on its rank, by the shard's address: (the shard, weakly; its rows'
+# tokens). A graph's shard lives as long as the graph, and its tokens are each replay's; any other dies with its
+# step, and a dead shard's tokens are nobody's
+_PICKED: dict[int, tuple] = {}
+_SAID: set = set()
+
+
+@api(DFLASH_SHARD_ARGMAX)
+def dflash_shard_argmax(logits, score_table, valid_width=MAX_COLUMNS - 1, col_offset=0, out=None): ...
+
+
+def _say(line: str, *args) -> None:
+    """One warning each distinct line: shown at any sglang log level."""
+    if (line, args) not in _SAID:
+        _SAID.add((line, args))
+        _LOGGER.warning(line, *args)
+
+
+def _score_table(softcap, device):
+    """The float32 the served path makes of every bf16 bit pattern, at the pattern as an unsigned index: sglang's
+    own kernel of that path over the 65536 of them (softcap_to_float32_logits, as _copy_logits_to_buffer calls it
+    on the gathered rows; cast_to_float32_logits without a softcap). One launch a device and softcap, outside a
+    graph capture; None inside one before that. The softcap is read at each call: another value is another
+    table."""
+    key = (device, softcap)
+    table = _SCORE_TABLES.get(key)
+    if table is None and not torch.cuda.is_current_stream_capturing():
+        from sglang.kernels.ops.activation.softcap import cast_to_float32_logits, softcap_to_float32_logits
+
+        patterns = torch.arange(SCORE_TABLE_SIZE, dtype=torch.int32, device=device)
+        # the pattern as the int16 that holds it
+        patterns = torch.where(patterns < SCORE_TABLE_SIZE // 2, patterns, patterns - SCORE_TABLE_SIZE)
+        patterns = patterns.to(torch.int16).view(torch.bfloat16).view(1, SCORE_TABLE_SIZE)
+        table = torch.empty((1, SCORE_TABLE_SIZE), dtype=torch.float32, device=device)
+        if softcap is None:
+            cast_to_float32_logits(patterns, table)
+        else:
+            softcap_to_float32_logits(patterns, softcap, table)
+        table = _SCORE_TABLES[key] = table.view(SCORE_TABLE_SIZE)
+    return table
+
+
+def _own_columns(processor, logits):
+    """(valid_width, col_offset) of this rank's shard, as LogitsProcessor.deferred_local_argmax takes them."""
+    from sglang.srt.runtime_context import get_parallel
+
+    width = logits.shape[1]
+    offset = get_parallel().tp_group.rank_in_group * width
+    return max(0, min(width, processor.vocab_size - offset)), offset
+
+
+def _is_bf16_shard(logits) -> bool:
+    return logits.dim() == 2 and logits.dtype == torch.bfloat16 and logits.is_contiguous() and logits.is_cuda
+
+
+def _gather_stays(processor, logits, local_hidden_states, lm_head, logits_metadata):
+    """Why a target verify's logits are gathered as sglang gathers them, or None: sglang's own conditions of
+    _can_defer_plain_gather but its switch and the softcap, a bf16 shard only, the ranks' shards the vocabulary
+    in rank order, and dflash_shard_argmax serving the rows. All but the op's answer is what every rank has
+    alike; the op's is alike wherever the ranks load the same schemas."""
+    from sglang.srt.runtime_context import get_parallel
+
+    module = sys.modules[type(processor).__module__]
+    if (
+        not processor.do_tensor_parallel_all_gather
+        or processor.use_attn_tp_group
+        or processor.do_tensor_parallel_all_gather_dp_attn
+    ):
+        return "the logits are not gathered over the TP group alone"
+    if getattr(module, "_is_npu", False) or getattr(module, "_is_cpu", False) or not logits.is_cuda:
+        return "not a GPU"
+    if not _is_bf16_shard(logits):
+        return "the shard's logits are not a contiguous bf16 matrix"
+    if processor._can_use_tp_lm_head_all_to_all(logits, local_hidden_states, lm_head, logits_metadata):
+        return "the lm head's all-to-all carries the logits"
+    group, (rows, width) = get_parallel().tp_group, logits.shape
+    head = getattr(lm_head, "base_layer", lm_head)
+    start = getattr(getattr(head, "shard_indices", None), "org_vocab_start_index", None)
+    if getattr(head, "tp_size", None) != group.world_size or start != group.rank_in_group * width:
+        return "the head's shards are not the ranks' in order"
+    if width * group.world_size < processor.vocab_size or width * group.world_size >= MAX_COLUMNS:
+        return "the shards do not cover the vocabulary, or it is past 2^24 tokens"
+    table = _score_table(processor.final_logit_softcapping or None, logits.device)
+    if table is None:
+        return "first reached inside a graph capture: the score table is made outside one"
+    valid, offset = _own_columns(processor, logits)
+    reason = dflash_shard_argmax.fallback_reason(logits, table, valid_width=valid, col_offset=offset)
+    # a Point not warmed is served from its first call outside a capture on: the pick below, in sglang's own
+    # forward before it captures a graph
+    if reason not in (None, FallbackReason.NOT_WARMED):
+        return f"dflash_shard_argmax@1.0 does not serve {rows} rows ({reason.value})"
+    return None
+
+
+def _pick(processor, logits):
+    """The rows' greedy tokens of a bf16 shard, int64 [rows]: the rank's best of each row (dflash_shard_argmax, the
+    scores from the served path's table), the TP group's all-gather of them at 16 bytes a row, the ranks' best as
+    LogitsProcessor.deferred_argmax takes it after its all-gather: torch.argmax of the whole softcapped rows, a NaN
+    and equal scores included. A rank whose dispatcher declines the call runs sglang's kernel of the shard, with
+    the same payload: the ranks need not agree. None where the shard's op is off, which it is on every rank alike."""
+    from sglang.srt.runtime_context import get_parallel
+
+    group, rows = get_parallel().tp_group, logits.shape[0]
+    table = _score_table(processor.final_logit_softcapping or None, logits.device)
+    local = FallbackReason.NOT_WARMED  # no table yet: a first call inside a graph capture
+    if table is not None:
+        valid, offset = _own_columns(processor, logits)
+        local = dflash_shard_argmax(logits, table, valid_width=valid, col_offset=offset)
+        if local in (FallbackReason.DISABLED, FallbackReason.NO_SCHEMA):
+            return None
+    if isinstance(local, FallbackReason):
+        # sglang's kernel of the shard: its (score, token) of each row, widened to the payload
+        pairs = processor.deferred_local_argmax(logits)
+        local = torch.zeros((rows, _PAIR), dtype=torch.float32, device=logits.device)
+        local[:, :2] = pairs
+    gathered = torch.empty((group.world_size, rows, _PAIR), dtype=torch.float32, device=logits.device)
+    group.all_gather_into_tensor(gathered.view(-1, _PAIR), local)
+    best_rank = gathered[..., 0].argmax(dim=0, keepdim=True)
+    return gathered[..., 1].gather(0, best_rank).squeeze(0).long()
+
+
+@sglang_route(f"{_LOGITS}._can_defer_plain_gather", versions=_VERSIONS, around=True)
+def _can_defer_plain_gather(orig, self, logits, local_hidden_states, lm_head, logits_metadata):
+    """Whether a target verify leaves its vocabulary shard for the worker (_get_logits asks only then, with
+    defer_verify_gather set): sglang's own answer where it is yes; else yes for a shard ``_gather_stays`` has
+    nothing against, whose rows' tokens are then picked here, where _get_logits would gather: in the target's
+    graph when it is captured or replayed, so that the worker's deferred_argmax launches nothing. One line the
+    first time a shard stays, and one each reason the gather does."""
+    if orig(self, logits, local_hidden_states, lm_head, logits_metadata):
+        return True
+    why = _gather_stays(self, logits, local_hidden_states, lm_head, logits_metadata)
+    if why is None:
+        tokens = _pick(self, logits)
+        if tokens is None:
+            why = "dflash_shard_argmax@1.0 is off"
+        else:
+            for address in [a for a, (shard, _) in _PICKED.items() if shard() is None]:
+                del _PICKED[address]
+            _PICKED[logits.data_ptr()] = (weakref.ref(logits), tokens)
+    if why is None:
+        _say("aklr dflash verify argmax: the verify logits stay on the TP ranks' shards")
+    else:
+        _say("aklr dflash verify argmax: sglang gathers the verify logits: %s", why)
+    return why is None
+
+
+@sglang_route(f"{_LOGITS}.deferred_argmax", versions=_VERSIONS, around=True)
+def _deferred_argmax(orig, self, logits):
+    """LogitsProcessor.deferred_argmax of a bf16 shard: the tokens picked where the shard was left on its rank
+    (the rows asked for are the shard's first: a replayed graph's shard is handed over by its step's rows), else
+    ``_pick``'s here. sglang's whole function for another shard, and where the op is off."""
+    if not _is_bf16_shard(logits):
+        return orig(self, logits)
+    shard, tokens = _PICKED.get(logits.data_ptr(), (None, None))
+    # a live shard at this address is this one: nothing else can be there while it lives
+    if shard is not None and (shard := shard()) is not None:
+        if shard.shape[1] == logits.shape[1] and logits.shape[0] <= shard.shape[0]:
+            return tokens[: logits.shape[0]]
+    tokens = _pick(self, logits)
+    return orig(self, logits) if tokens is None else tokens
+
+
+def _not_plain_greedy(worker, batch, sampling_info) -> str:
+    """What of a verify step DFlashWorkerV2._can_skip_verify_logits (sglang 0.5.24) reads keeps its logits."""
+    penalizer = getattr(sampling_info, "penalizer_orchestrator", None)
+    reasons = {
+        "a sampled draft": worker._selector_sample is not None,
+        "a grammar": batch.has_grammar,
+        "logprobs": batch.return_logprob,
+        "sampling": sampling_info is not None and not sampling_info.is_all_greedy,
+        "a logit processor": getattr(sampling_info, "has_custom_logit_processor", False),
+        "penalties": getattr(sampling_info, "acc_linear_penalties", None) is not None
+        or (penalizer is not None and penalizer.is_required),
+        "a grammar mask": getattr(sampling_info, "grammar_mask", None) is not None,
+        "a logit bias": getattr(sampling_info, "logit_bias", None) is not None,
+        "a sampling mask": getattr(sampling_info, "sampling_mask_batch_indices", None) is not None,
+    }
+    return ", ".join(name for name, held in reasons.items() if held) or "sglang's own reason"
+
+
+@sglang_route(f"{_WORKER}.DFlashWorkerV2._can_skip_verify_logits", versions=_VERSIONS, around=True)
+def _can_skip_verify_logits(orig, self, batch, sampling_info):
+    """sglang's own answer, unchanged. Where it is no, the step is not plain greedy and sglang gathers the shards
+    into the whole logits (finish_deferred_gather): one line each distinct reason."""
+    skips = orig(self, batch, sampling_info)
+    if not skips:
+        _say(
+            "aklr dflash verify argmax: a step is not plain greedy (%s): sglang gathers its logits",
+            _not_plain_greedy(self, batch, sampling_info),
+        )
+    return skips

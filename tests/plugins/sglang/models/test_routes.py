@@ -2,8 +2,10 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23 (the DFLASH MLA
-draft's: 0.5.24)."""
+draft's: 0.5.24). And a DFLASH target verify's greedy pick on the TP ranks' vocabulary shards: when the shard
+stays on its rank, and that the ranks' best of their bests is torch.argmax of the whole softcapped rows."""
 
+import logging
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -690,6 +692,485 @@ def test_draft_conv_inputs_outside_the_op_or_an_op_that_declines_stay_on_sglang(
     for outside in (hidden.float(), hidden.view(1, 5, 64), torch.randn(64, 5, dtype=torch.bfloat16).T):
         assert DRAFT_CONV(conv, outside) is FallbackReason.OUT_OF_CONTRACT
     assert not convolved
+
+
+# ------------------------------------------- dflash_shard_argmax: a DFLASH verify's greedy pick on the shards
+
+BF16 = torch.bfloat16
+LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
+CAN_DEFER = ROUTES[f"{LOGITS}._can_defer_plain_gather"]
+DEFERRED_ARGMAX = ROUTES[f"{LOGITS}.deferred_argmax"]
+CAN_SKIP = ROUTES["sglang.srt.speculative.dflash_worker_v2.DFlashWorkerV2._can_skip_verify_logits"]
+# eight ranks' shards of 64 columns over 500 tokens: the last rank's shard ends in 12 padded columns
+WORLD, SHARD, VOCAB = 8, 64, 500
+# the routes keep a score table a softcap for the process's life: a test that needs none made has a softcap of its own
+SOFTCAP, UNSEEN_IN_A_PICK, UNSEEN_IN_A_TEST = 30.0, 11.0, 13.0
+
+
+class OnGpu(torch.Tensor):
+    """A CPU tensor the routes take for a GPU's."""
+
+    is_cuda = True
+
+
+def softcapped(logits, softcap):
+    """sglang's softcap_to_float32_logits (cast_to_float32_logits without a softcap), in torch."""
+    values = logits.float()
+    return values if softcap is None else (values / softcap).tanh() * softcap
+
+
+def bits(logits):
+    """bf16 logits' 16 bits as table indices."""
+    return logits.contiguous().view(torch.int16).long() & 0xFFFF
+
+
+class Processor:
+    """sglang 0.5.24's LogitsProcessor as the routes read it, on one rank of the TP group ``group``."""
+
+    do_tensor_parallel_all_gather = True
+    use_attn_tp_group = False
+    do_tensor_parallel_all_gather_dp_attn = False
+    vocab_size = VOCAB
+    all_to_all = False
+
+    def __init__(self, group, softcap):
+        self.group, self.final_logit_softcapping = group, softcap
+
+    def _can_use_tp_lm_head_all_to_all(self, logits, local_hidden_states, lm_head, logits_metadata):
+        return self.all_to_all
+
+    def deferred_local_argmax(self, logits):
+        """sglang's softcap_row_argmax: [rows, 2], the best softcapped score of the shard's columns inside the
+        vocabulary and the first token that has it; a NaN is never taken (its compare is a strict >)."""
+        offset = self.group.rank_in_group * logits.shape[1]
+        scores = softcapped(logits, self.final_logit_softcapping)[:, : max(0, VOCAB - offset)]
+        best, col = scores.masked_fill(scores.isnan(), -torch.inf).max(dim=1)
+        return torch.stack((best, (col + offset).float()), dim=1)
+
+
+class Group:
+    """The TP group: a rank's all-gather keeps what the rank sent, and returns the ranks' payloads once
+    ``payloads`` holds them (zeros before)."""
+
+    world_size = WORLD
+
+    def __init__(self):
+        self.rank_in_group, self.sent, self.payloads = 0, {}, None
+
+    def all_gather_into_tensor(self, output, payload):
+        self.sent[self.rank_in_group] = payload.clone()
+        output.copy_(torch.zeros_like(output) if self.payloads is None else self.payloads.view_as(output))
+
+
+class ShardOp:
+    """dflash_shard_argmax in torch: a row's (best score, its token, 0, 0), the scores the table's at the logits'
+    bits, the best as torch.argmax takes it. The ranks in ``declines`` get ``reason`` instead."""
+
+    def __init__(self, group, declines=(), reason=FallbackReason.OUT_OF_CONTRACT):
+        self.group, self.declines, self.reason, self.tables, self.asked = (
+            group,
+            set(declines),
+            reason,
+            [],
+            None,
+        )
+
+    def __call__(self, logits, score_table, valid_width, col_offset):
+        self.tables.append(score_table)
+        if self.group.rank_in_group in self.declines:
+            return self.reason
+        out = torch.zeros(logits.shape[0], 4)
+        out[:, 0], out[:, 1] = -torch.inf, col_offset
+        if valid_width:
+            scores = score_table[bits(logits)[:, :valid_width]]
+            col = torch.argmax(scores, dim=1, keepdim=True)
+            out[:, 0], out[:, 1] = scores.gather(1, col).squeeze(1), (col.squeeze(1) + col_offset).float()
+        return out
+
+    def fallback_reason(self, logits, score_table, valid_width, col_offset):
+        return self.asked
+
+
+@pytest.fixture
+def verify(monkeypatch):
+    """sglang 0.5.24's modules the verify routes read, as stand-ins: the TP group, the served path's two float32
+    kernels (their calls counted), and the shard's op in torch."""
+    group, softcap_calls = Group(), []
+
+    def kernel(softcap_of):
+        def run(logits, *rest):
+            softcap_calls.append(tuple(logits.shape))
+            rest[-1].copy_(softcapped(logits, softcap_of(rest)))
+            return rest[-1]
+
+        return run
+
+    softcap = ModuleType("sglang.kernels.ops.activation.softcap")
+    softcap.softcap_to_float32_logits = kernel(lambda rest: rest[0])
+    softcap.cast_to_float32_logits = kernel(lambda rest: None)
+    context = ModuleType("sglang.srt.runtime_context")
+    context.get_parallel = lambda: SimpleNamespace(tp_group=group)
+    for made in (softcap, context):
+        monkeypatch.setitem(sys.modules, made.__name__, made)
+    made = SimpleNamespace(group=group, softcap_calls=softcap_calls, capturing=False, shard=ShardOp(group))
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: made.capturing)
+    monkeypatch.setattr(dflash, "dflash_shard_argmax", made.shard)
+    return made
+
+
+def verify_rows(softcap):
+    """Rows of logits [rows, WORLD * SHARD] bf16 whose greedy pick tells the rules apart, the columns past the
+    vocabulary holding what no pick may take."""
+    generator = torch.Generator().manual_seed(7)
+    rows = torch.randn(8, WORLD * SHARD, generator=generator)
+    # far past where the softcap flattens: every such logit softcaps to one value
+    cap = 40.0 * (softcap or 1.0)
+    # the softcap's tie across ranks: the greater logit later, the pick the earlier
+    rows[0, 70], rows[0, 300] = cap, 2 * cap
+    # a NaN before every number, and the first of two
+    rows[1, 20], rows[1, 410], rows[1, 450] = cap, torch.nan, torch.nan
+    # two zeros of either sign are equal: the pick the last column of rank 0, not the first of rank 1
+    rows[2] = -rows[2].abs() - 1
+    rows[2, SHARD - 1], rows[2, SHARD] = -0.0, 0.0
+    # the best in the last column of the vocabulary
+    rows[3, VOCAB - 1] = cap
+    # every score equal
+    rows[4] = 1.5
+    # the best of a row on the last rank alone, and all its other ranks' equal
+    rows[5] = -3.0
+    rows[5, VOCAB - 7] = -2.0
+    # the columns past the vocabulary: greater than any logit, and a NaN
+    rows[:, VOCAB:] = 4 * cap
+    rows[:, VOCAB + 3] = torch.nan
+    return rows.to(BF16)
+
+
+def shard_of(rows, rank):
+    return rows[:, rank * SHARD : (rank + 1) * SHARD].contiguous().as_subclass(OnGpu)
+
+
+def head_of(rank):
+    """sglang's lm head on ``rank``, as the routes read it."""
+    return SimpleNamespace(tp_size=WORLD, shard_indices=SimpleNamespace(org_vocab_start_index=rank * SHARD))
+
+
+def greedy_tokens(verify, rows, softcap):
+    """Every rank's deferred_argmax of its shard of ``rows``: the ranks' calls up to their all-gather first (a
+    rank sees its own payload alone), then again with every rank's payload gathered."""
+    processor, group = Processor(verify.group, softcap), verify.group
+    group.payloads, tokens = None, []
+    for gathered in (False, True):
+        for rank in range(WORLD):
+            group.rank_in_group = rank
+            tokens.append(DEFERRED_ARGMAX(None, processor, shard_of(rows, rank)))
+        if not gathered:
+            group.payloads, tokens = torch.stack([group.sent[r] for r in range(WORLD)]), []
+    return tokens
+
+
+def served_tokens(rows, softcap):
+    """The served path's pick: torch.argmax of the gathered rows' vocabulary columns, cast and softcapped."""
+    return torch.argmax(softcapped(rows[:, :VOCAB], softcap), dim=-1)
+
+
+@pytest.mark.parametrize("softcap", [SOFTCAP, None], ids=["softcapped", "plain"])
+@pytest.mark.parametrize(
+    "declining", [(), (3,), range(WORLD)], ids=["served", "a_rank_declines", "all_decline"]
+)
+def test_the_ranks_best_of_their_bests_is_torch_argmax_of_the_served_rows(verify, softcap, declining):
+    """A softcap's tie across ranks, a NaN, zeros of both signs at a shard's edge, the last token, a row of equal
+    scores and padded columns greater than any logit: every rank returns the served path's token. A rank whose
+    dispatcher declines the shard's call runs sglang's kernel and sends the same 16 bytes a row (sglang's kernel
+    never takes a NaN: the rows' NaN is not on that rank)."""
+    rows = verify_rows(softcap)
+    if len(declining) == WORLD:
+        rows = rows[[0, 2, 3, 4, 5, 6, 7]]  # sglang's kernel on every rank: no row with a NaN
+    verify.shard.declines = set(declining)
+    tokens = greedy_tokens(verify, rows, softcap)
+    want = served_tokens(rows, softcap)
+    # row 0: the softcap makes columns 70 and 300 equal and the first is taken; without one 300 is greater
+    tie = 70 if softcap else 300
+    assert want[:3].tolist() == ([tie, 410, 63] if len(declining) < WORLD else [tie, 63, VOCAB - 1])
+    assert all(t.dtype == torch.int64 and torch.equal(t, want) for t in tokens)
+    sent = verify.group.sent
+    assert all(sent[r].shape == (rows.shape[0], 4) and sent[r].dtype == torch.float32 for r in range(WORLD))
+    # the score table: sglang's own kernel over the 65536 patterns, at most once (an earlier test's serves this
+    # softcap too), the same tensor at every call
+    tables = verify.shard.tables
+    assert verify.softcap_calls in ([], [(1, 1 << 16)]) and all(t is tables[0] for t in tables)
+    patterns = torch.cat((torch.arange(1 << 15), torch.arange(-(1 << 15), 0))).to(torch.int16).view(BF16)
+    assert torch.equal(tables[0].nan_to_num(nan=7.0), softcapped(patterns, softcap).nan_to_num(nan=7.0))
+
+
+def test_a_shard_left_on_its_rank_has_its_tokens_picked_there_and_handed_over_by_deferred_argmax(verify):
+    """_can_defer_plain_gather is asked where _get_logits would gather, in the target's graph: the tokens are
+    picked there, and the worker's deferred_argmax of that shard, or of its first rows (a replay's step), asks no
+    op and gathers nothing. A view of the shard's memory once the shard itself is gone is picked anew."""
+    rows, group = verify_rows(SOFTCAP), verify.group
+    shards = [shard_of(rows, rank) for rank in range(WORLD)]
+    processor, want = Processor(group, SOFTCAP), served_tokens(rows, SOFTCAP)
+
+    def left(rank):
+        group.rank_in_group = rank
+        return CAN_DEFER(lambda *a: False, processor, shards[rank], None, head_of(rank), None)
+
+    group.payloads = None
+    assert all(left(rank) for rank in range(WORLD))
+    group.payloads = torch.stack([group.sent[r] for r in range(WORLD)])
+    assert all(left(rank) for rank in range(WORLD))
+    asked, group.sent = len(verify.shard.tables), {}
+    for rank in range(WORLD):
+        group.rank_in_group = rank
+        assert torch.equal(DEFERRED_ARGMAX(None, processor, shards[rank]), want)
+        assert torch.equal(DEFERRED_ARGMAX(None, processor, shards[rank][:3]), want[:3])
+    assert len(verify.shard.tables) == asked and group.sent == {}
+    group.rank_in_group, group.payloads = 5, group.payloads[:, :3].contiguous()
+    view = shards[5][:3]
+    del shards[5]
+    assert torch.equal(DEFERRED_ARGMAX(None, processor, view), want[:3])
+    assert len(verify.shard.tables) == asked + 1 and list(group.sent) == [5]
+
+
+def test_the_tokens_handed_over_are_the_presented_shards_or_picked_anew_never_anothers(verify):
+    """A server holds a graph a decode bucket and replays whichever fits the step: two graphs' shards and token
+    buffers (a replay rewrites both in place), presented in turn, then an eager shard never seen, a copy of a
+    graph's shard, and another tensor at the address of a graph's shard that was freed."""
+    group, processor = verify.group, Processor(verify.group, SOFTCAP)
+    group.rank_in_group = rank = 2
+    generator = torch.Generator().manual_seed(11)
+
+    def step(rows):
+        """A step's rows on every rank, this rank's shard of them, and their served tokens."""
+        logits = (torch.randn(rows, WORLD * SHARD, generator=generator) * 3).to(BF16)
+        return logits, logits[:, rank * SHARD : (rank + 1) * SHARD], served_tokens(logits, SOFTCAP)
+
+    def ranks_payloads(logits):
+        """What the all-gather returns for these rows: every rank's best of them."""
+        scores = softcapped(logits[:, :VOCAB], SOFTCAP)
+        payloads = torch.zeros(WORLD, logits.shape[0], 4)
+        for r in range(WORLD):
+            best, col = scores[:, r * SHARD : (r + 1) * SHARD].max(dim=1)
+            payloads[r, :, 0], payloads[r, :, 1] = best, (col + r * SHARD).float()
+        return payloads
+
+    def capture(rows):
+        """A graph of ``rows`` rows: its shard, left on the rank where _get_logits asks, and its token buffer."""
+        logits, shard, want = step(rows)
+        memory, group.payloads = shard.contiguous(), None
+        buffer = memory.as_subclass(OnGpu)  # the shard tensor; ``memory`` outlives it where the test frees it
+        # the forward before the capture: it makes the table, and gathers nothing here
+        CAN_DEFER(lambda *a: False, processor, buffer, None, head_of(rank), None)
+        group.payloads = ranks_payloads(logits)
+        assert CAN_DEFER(lambda *a: False, processor, buffer, None, head_of(rank), None) is True
+        tokens = DEFERRED_ARGMAX(None, processor, buffer)
+        assert torch.equal(tokens, want)
+        return buffer, tokens, memory
+
+    def replay(graph, rows):
+        """A replay for a step of ``rows`` rows: the graph's launches rewrite its shard and its tokens."""
+        (buffer, tokens, _), (_, shard, want) = graph, step(graph[0].shape[0])
+        buffer.copy_(shard)
+        tokens.copy_(want)
+        return buffer[:rows], want[:rows]
+
+    def picks_anew(presented, logits):
+        """The route's tokens of a shard it holds none for: the three launches, at the worker's call."""
+        asked, group.sent, group.payloads = len(verify.shard.tables), {}, ranks_payloads(logits)
+        tokens = DEFERRED_ARGMAX(None, processor, presented)
+        assert len(verify.shard.tables) == asked + 1 and list(group.sent) == [rank]
+        return tokens
+
+    a, b = capture(40), capture(80)
+    asked, group.sent = len(verify.shard.tables), {}
+    for graph, rows in ((a, 40), (b, 75), (a, 35), (b, 80), (a, 40)):
+        presented, want = replay(graph, rows)
+        assert torch.equal(DEFERRED_ARGMAX(None, processor, presented), want)
+    # handed over: no op asked, nothing gathered
+    assert len(verify.shard.tables) == asked and group.sent == {}
+    # an eager shard never seen, and a copy of graph A's shard: picked anew, not A's or B's tokens
+    logits, shard, want = step(40)
+    assert torch.equal(picks_anew(shard.contiguous().as_subclass(OnGpu), logits), want)
+    presented, want = replay(a, 40)
+    logits = torch.zeros(40, WORLD * SHARD, dtype=BF16)
+    logits[:, rank * SHARD : (rank + 1) * SHARD] = presented
+    assert torch.equal(picks_anew(presented.clone(), logits), served_tokens(logits, SOFTCAP))
+    # graph B's shard freed and another tensor at its address, of its shape: picked anew, not B's tokens
+    address, memory = b[0].data_ptr(), b[2]
+    del b, graph, presented
+    logits, shard, want = step(memory.shape[0])
+    memory.copy_(shard)
+    reused = memory.as_subclass(OnGpu)
+    assert reused.data_ptr() == address
+    assert torch.equal(picks_anew(reused, logits), want)
+    # and graph A's are still handed over
+    presented, want = replay(a, 40)
+    assert torch.equal(DEFERRED_ARGMAX(None, processor, presented), want)
+
+
+@pytest.mark.parametrize("reason", [FallbackReason.DISABLED, FallbackReason.NO_SCHEMA])
+def test_with_the_shard_op_off_deferred_argmax_is_sglangs_own(verify, reason):
+    """Off is off on every rank alike: sglang's function, its own payload."""
+    verify.shard.declines, verify.shard.reason = set(range(WORLD)), reason
+    shard = torch.zeros(5, SHARD, dtype=BF16).as_subclass(OnGpu)
+    processor = Processor(verify.group, SOFTCAP)
+    assert DEFERRED_ARGMAX(lambda self, logits: "sglang's", processor, shard) == "sglang's"
+    assert verify.group.sent == {}
+
+
+def test_a_shard_that_is_not_bf16_is_sglangs_own(verify):
+    shard = torch.zeros(5, SHARD).as_subclass(OnGpu)
+    assert (
+        DEFERRED_ARGMAX(lambda self, logits: "sglang's", Processor(verify.group, SOFTCAP), shard)
+        == "sglang's"
+    )
+    assert verify.shard.tables == [] and verify.softcap_calls == []
+
+
+def test_inside_a_capture_before_any_table_the_shard_is_sglangs_kernels_with_the_same_payload(verify):
+    """The table is one launch of sglang's kernel, made outside a graph capture: a first call inside one asks no
+    op and makes no table."""
+    verify.capturing = True
+    rows = verify_rows(UNSEEN_IN_A_PICK)[[0, 2, 3, 4, 5, 6, 7]]
+    tokens = greedy_tokens(verify, rows, UNSEEN_IN_A_PICK)
+    assert all(torch.equal(t, served_tokens(rows, UNSEEN_IN_A_PICK)) for t in tokens)
+    assert verify.shard.tables == [] and verify.softcap_calls == []
+
+
+def shard_call(verify, softcap, rank=2, dtype=BF16):
+    """(processor, logits, hidden states, lm head, metadata) of a target verify's _can_defer_plain_gather."""
+    verify.group.rank_in_group = rank
+    logits = torch.zeros(10, SHARD, dtype=dtype).as_subclass(OnGpu)
+    return Processor(verify.group, softcap), logits, None, head_of(rank), None
+
+
+def new_lines(caplog, call):
+    """The route's log lines of ``call()``, and its answer."""
+    before = len(caplog.records)
+    answer = call()
+    return [r.getMessage() for r in caplog.records[before:] if r.name == dflash.__name__], answer
+
+
+@pytest.mark.parametrize("softcap", [SOFTCAP, None], ids=["softcapped", "plain"])
+@pytest.mark.parametrize("asked", [None, FallbackReason.NOT_WARMED], ids=["warm", "not_warmed"])
+def test_a_bf16_verify_shard_the_op_serves_stays_on_its_rank(verify, caplog, softcap, asked):
+    """sglang's own test says no (a softcap, or its switch off); the route says yes where the op serves the rows,
+    also before a call outside a capture warmed their Point. sglang's own yes is not asked about. The route's
+    line is said once a process."""
+    caplog.set_level(logging.WARNING)
+    verify.shard.asked = asked
+    call = shard_call(verify, softcap)
+    lines, stays = new_lines(caplog, lambda: CAN_DEFER(lambda *a: False, *call))
+    assert stays is True and len(lines) <= 1 and all("stay on the TP ranks' shards" in line for line in lines)
+    assert new_lines(caplog, lambda: CAN_DEFER(lambda *a: False, *call)) == ([], True)
+    verify.shard.asked = FallbackReason.NO_WORKLOAD
+    assert CAN_DEFER(lambda *a: True, *call) is True
+
+
+@pytest.mark.parametrize(
+    ("change", "why", "softcap"),
+    [
+        (
+            lambda v, c: setattr(c[0], "do_tensor_parallel_all_gather", False),
+            "not gathered over the TP",
+            SOFTCAP,
+        ),
+        (lambda v, c: setattr(c[0], "use_attn_tp_group", True), "not gathered over the TP group", SOFTCAP),
+        (lambda v, c: setattr(c[0], "do_tensor_parallel_all_gather_dp_attn", True), "not gathered", SOFTCAP),
+        (lambda v, c: setattr(c[0], "all_to_all", True), "all-to-all", SOFTCAP),
+        (lambda v, c: setattr(c[3], "tp_size", 4), "not the ranks' in order", SOFTCAP),
+        (
+            lambda v, c: setattr(c[3].shard_indices, "org_vocab_start_index", 0),
+            "not the ranks' in order",
+            SOFTCAP,
+        ),
+        (lambda v, c: setattr(c[0], "vocab_size", WORLD * SHARD + 1), "do not cover the vocabulary", SOFTCAP),
+        (lambda v, c: setattr(v, "capturing", True), "inside a graph capture", UNSEEN_IN_A_TEST),
+        (
+            lambda v, c: setattr(v.shard, "asked", FallbackReason.NO_WORKLOAD),
+            "10 rows (no_workload)",
+            SOFTCAP,
+        ),
+        (lambda v, c: setattr(v.shard, "asked", FallbackReason.DISABLED), "10 rows (disabled)", SOFTCAP),
+        (lambda v, c: setattr(v.shard, "asked", FallbackReason.NOT_QUALIFIED), "(not_qualified)", SOFTCAP),
+    ],
+    ids=[
+        "no_tp_gather",
+        "attention_tp_group",
+        "dp_attention",
+        "lm_head_all_to_all",
+        "head_of_another_tp",
+        "shards_out_of_order",
+        "vocabulary_past_the_shards",
+        "first_seen_in_a_capture",
+        "no_workload",
+        "disabled",
+        "not_qualified",
+    ],
+)
+def test_the_verify_logits_are_gathered_as_sglang_gathers_them(verify, caplog, change, why, softcap):
+    """Each condition alone keeps sglang's gather, and says why once a process."""
+    caplog.set_level(logging.WARNING)
+    call = shard_call(verify, softcap)
+    change(verify, call)
+    lines, stays = new_lines(caplog, lambda: CAN_DEFER(lambda *a: False, *call))
+    assert stays is False and len(lines) <= 1 and all(why in line for line in lines)
+    assert new_lines(caplog, lambda: CAN_DEFER(lambda *a: False, *call)) == ([], False)
+    assert verify.shard.tables == []  # nothing was picked
+
+
+@pytest.mark.parametrize(
+    "logits",
+    [torch.zeros(10, SHARD), torch.zeros(10, 2 * SHARD, dtype=BF16)[:, ::2], torch.zeros(SHARD, dtype=BF16)],
+    ids=["float32", "strided", "one_row"],
+)
+def test_a_shard_that_is_not_a_contiguous_bf16_matrix_is_gathered(verify, logits):
+    call = list(shard_call(verify, SOFTCAP))
+    call[1] = logits.as_subclass(OnGpu)
+    assert CAN_DEFER(lambda *a: False, *call) is False and verify.softcap_calls == []
+
+
+def test_a_shard_off_the_gpu_is_gathered(verify):
+    call = list(shard_call(verify, SOFTCAP))
+    call[1] = torch.zeros(10, SHARD, dtype=BF16)
+    assert CAN_DEFER(lambda *a: False, *call) is False
+
+
+def sampling(**changed):
+    """A batch's sampling info as sglang's function reads it: plain greedy unless ``changed``."""
+    plain = {
+        "is_all_greedy": True,
+        "has_custom_logit_processor": False,
+        "acc_linear_penalties": None,
+        "penalizer_orchestrator": None,
+        "grammar_mask": None,
+        "logit_bias": None,
+        "sampling_mask_batch_indices": None,
+    }
+    return SimpleNamespace(**(plain | changed))
+
+
+@pytest.mark.parametrize(
+    ("batch", "info", "why"),
+    [
+        ({}, sampling(is_all_greedy=False), "sampling"),
+        ({"return_logprob": True}, sampling(), "logprobs"),
+        ({"has_grammar": True}, sampling(), "a grammar"),
+        ({}, sampling(has_custom_logit_processor=True), "a logit processor"),
+        ({}, sampling(logit_bias=torch.zeros(1)), "a logit bias"),
+        ({}, sampling(penalizer_orchestrator=SimpleNamespace(is_required=True)), "penalties"),
+    ],
+    ids=["sampling", "logprobs", "grammar", "logit_processor", "logit_bias", "penalties"],
+)
+@pytest.mark.parametrize("sglangs", [True, False], ids=["skips", "gathers"])
+def test_whether_a_step_skips_its_verify_logits_stays_sglangs_answer(caplog, batch, info, why, sglangs):
+    """The route returns what sglang's own function returns, whatever the step; where that is no it says once a
+    process why the step is not plain greedy."""
+    caplog.set_level(logging.WARNING)
+    worker = SimpleNamespace(**{"_selector_sample": None})
+    step = SimpleNamespace(**({"has_grammar": False, "return_logprob": False} | batch))
+    lines, skips = new_lines(caplog, lambda: CAN_SKIP(lambda self, batch, info: sglangs, worker, step, info))
+    assert skips is sglangs and len(lines) <= 1
+    assert all(f"not plain greedy ({why})" in line for line in lines) and (not sglangs or not lines)
 
 
 @pytest.mark.parametrize(

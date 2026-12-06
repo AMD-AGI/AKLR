@@ -17,6 +17,7 @@ from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 __all__ = [
     "DflashCommitStepsBaseline",
     "DflashConvKernelProjectionBaseline",
+    "DflashShardArgmaxBaseline",
     "MlaKvStoreFp8CastBaseline",
     "MlaQkAbsorbRopeCatBaseline",
     "MlaQkRopeCatBaseline",
@@ -179,3 +180,21 @@ class DflashConvKernelProjectionBaseline(OpBaseline):
                 types.SimpleNamespace(weight=weight), hidden_states
             )
         }
+
+
+class DflashShardArgmaxBaseline(OpBaseline):
+    def baseline(self, *, logits, score_table, valid_width, col_offset, out=None):
+        """The served path's steps on the rank's own columns, in torch calls: each logit's score (sglang's cast
+        and softcap of the gathered row; here the table's entry at its bits), torch's max of each row, the row
+        of out. sglang's own kernel of a shard, softcap_row_argmax, computes the cap from its value and takes
+        no table."""
+        rows, width = logits.shape
+        valid = max(0, min(int(valid_width), width))
+        out = torch.zeros(rows, 4, dtype=torch.float32, device=logits.device)
+        if not valid:
+            out[:, 0], out[:, 1] = -torch.inf, float(col_offset)
+            return {"out": out}
+        bits = logits.contiguous().view(torch.int16)[:, :valid].to(torch.int32) & 0xFFFF
+        score, col = score_table[bits].max(dim=1)
+        out[:, 0], out[:, 1] = score, (col + col_offset).to(torch.float32)
+        return {"out": out}

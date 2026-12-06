@@ -11,8 +11,10 @@ from aklr.core.contract.reference import OpReference
 __all__ = [
     "NOPE_DIM",
     "ROPE_DIM",
+    "SCORE_TABLE_SIZE",
     "DflashCommitStepsReference",
     "DflashConvKernelProjectionReference",
+    "DflashShardArgmaxReference",
     "MlaKvStoreFp8CastReference",
     "MlaQkAbsorbRopeCatReference",
     "MlaQkRopeCatReference",
@@ -20,6 +22,8 @@ __all__ = [
 
 NOPE_DIM = 512
 ROPE_DIM = 64
+# a score a bf16 bit pattern
+SCORE_TABLE_SIZE = 1 << 16
 
 
 def _turned(v, cos, sin):
@@ -94,3 +98,28 @@ class DflashConvKernelProjectionReference(OpReference):
     def reference(self, *, hidden_states, weight, **_):
         """Rounding point: each product rounds once to bf16."""
         return {"coefficients": (hidden_states.float() @ weight.float().T).to(hidden_states.dtype)}
+
+
+def _first_ranked(scores, dim):
+    """(values, indices) along ``dim`` of the entry torch.argmax takes there: a NaN before every number, a
+    greater number before a smaller, among equals the first (two zeros of either sign are equal)."""
+    nan = scores.isnan()
+    numbers = scores.masked_fill(nan, -torch.inf)
+    first = torch.where(nan.any(dim, keepdim=True), nan, numbers == numbers.amax(dim, keepdim=True))
+    index = first.to(torch.uint8).argmax(dim, keepdim=True)
+    return scores.gather(dim, index).squeeze(dim), index.squeeze(dim)
+
+
+class DflashShardArgmaxReference(OpReference):
+    def reference(self, *, logits, score_table, valid_width, col_offset, **_):
+        """Each row's best score among its columns below valid_width and col_offset + the first column that
+        has it, the scores read from the table at the logits' bits; (-inf, col_offset) without a column."""
+        rows, width = logits.shape
+        valid = max(0, min(int(valid_width), width))
+        out = torch.zeros(rows, 4, dtype=torch.float32, device=logits.device)
+        out[:, 0], out[:, 1] = -torch.inf, float(col_offset)
+        if valid:
+            bits = logits.contiguous().view(torch.int16)[:, :valid].to(torch.int64) & 0xFFFF
+            score, col = _first_ranked(score_table[bits], 1)
+            out[:, 0], out[:, 1] = score, (col + col_offset).to(torch.float32)
+        return {"out": out}

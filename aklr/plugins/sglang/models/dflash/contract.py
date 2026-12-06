@@ -34,6 +34,7 @@ from aklr.core.contract.spec import (
 from aklr.plugins.sglang.models.dflash.baseline import (
     DflashCommitStepsBaseline,
     DflashConvKernelProjectionBaseline,
+    DflashShardArgmaxBaseline,
     MlaKvStoreFp8CastBaseline,
     MlaQkAbsorbRopeCatBaseline,
     MlaQkRopeCatBaseline,
@@ -41,8 +42,10 @@ from aklr.plugins.sglang.models.dflash.baseline import (
 from aklr.plugins.sglang.models.dflash.reference import (
     NOPE_DIM,
     ROPE_DIM,
+    SCORE_TABLE_SIZE,
     DflashCommitStepsReference,
     DflashConvKernelProjectionReference,
+    DflashShardArgmaxReference,
     MlaKvStoreFp8CastReference,
     MlaQkAbsorbRopeCatReference,
     MlaQkRopeCatReference,
@@ -52,6 +55,8 @@ __all__ = [
     "CONTRACTS",
     "DFLASH_COMMIT_STEPS",
     "DFLASH_CONV_KERNEL_PROJECTION",
+    "DFLASH_SHARD_ARGMAX",
+    "MAX_COLUMNS",
     "MLA_KV_STORE_FP8_CAST",
     "MLA_QK_ABSORB_ROPE_CAT",
     "MLA_QK_ROPE_CAT",
@@ -424,10 +429,75 @@ DFLASH_CONV_KERNEL_PROJECTION = OpContract(
     baseline=DflashConvKernelProjectionBaseline(),
 )
 
+_FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
+# a column's index is carried as a float32: exact below this
+MAX_COLUMNS = 2**24
+
+DFLASH_SHARD_ARGMAX = OpContract(
+    contract_id="dflash_shard_argmax@1.0",
+    description=(
+        "A TP rank's part of a DFLASH target verify's greedy pick, on its own shard of the vocabulary: per row "
+        "the best score of the shard's columns below valid_width and the first column that has it, where sglang "
+        "0.5.24 gathers every rank's logits into the whole row, casts and softcaps it and takes torch.argmax. A "
+        "logit's score is score_table at its 16 bits as an unsigned index: the float32 the served path makes of "
+        "that bf16 value (its softcap, or the plain cast), so that scores equal where the served path's are "
+        "equal. Order: a NaN score before every number, a greater number before a smaller, among equals the "
+        "lower column, two zeros of either sign equal, as torch.argmax orders a row. out[r] = (that score, "
+        "col_offset + its column as a float32, 0, 0), 16 bytes a row; a row without a column (valid_width 0) is "
+        "(-inf, col_offset). valid_width counts no more than the shard's columns, and col_offset + shard_width "
+        "is below 2^24."
+    ),
+    op_type="dflash",
+    axes={
+        "n_tokens": axis("Rows of the verify step: its requests' draft tokens.", 1, 65536, is_var=True),
+        "shard_width": axis("The shard's columns, its padding included.", 8, MAX_COLUMNS - 8, multiple_of=8),
+    },
+    inputs={
+        "logits": TensorSpec(
+            description="This rank's logits of each row, its vocabulary columns in order.",
+            shape=("n_tokens", "shard_width"),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "score_table": TensorSpec(
+            description="The score of each bf16 bit pattern, at the pattern as an unsigned index.",
+            shape=(SCORE_TABLE_SIZE,),
+            dtype=_FP32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "valid_width": ScalarSpec(
+            description="The shard's columns inside the vocabulary, from the first; the rest are padding.",
+            dtype=DType.INT64,
+            interval=(0, MAX_COLUMNS - 1),
+            default=MAX_COLUMNS - 1,
+        ),
+        "col_offset": ScalarSpec(
+            description="The vocabulary index of the shard's first column.",
+            dtype=DType.INT64,
+            interval=(0, MAX_COLUMNS - 1),
+            default=0,
+        ),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="Each row's (best score, its vocabulary index, 0, 0).",
+            shape=("n_tokens", 4),
+            dtype=_FP32,
+            error_bounds=_SAME,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DflashShardArgmaxReference(),
+    baseline=DflashShardArgmaxBaseline(),
+)
+
 CONTRACTS = (
     MLA_QK_ROPE_CAT,
     MLA_QK_ABSORB_ROPE_CAT,
     MLA_KV_STORE_FP8_CAST,
     DFLASH_COMMIT_STEPS,
     DFLASH_CONV_KERNEL_PROJECTION,
+    DFLASH_SHARD_ARGMAX,
 )

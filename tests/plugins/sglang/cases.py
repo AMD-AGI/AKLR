@@ -1263,6 +1263,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # a DFLASH verify's greedy pick on the vocabulary shards, shrunk: a shard a load past a thread's first pass
+    # (its last columns alone in theirs)
+    PointSpec(
+        contract_id="dflash_shard_argmax@1.0",
+        axes={"n_tokens": 5, "shard_width": 2056},
+        dtypes={"logits": "bfloat16", "score_table": "float32", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(
