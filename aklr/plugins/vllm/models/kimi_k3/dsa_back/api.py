@@ -158,6 +158,12 @@ def _placed(what: str, rows: int) -> None:
         )
 
 
+def amd_kernels_dsa(layer) -> bool:
+    """Whether ``layer``'s sparse MLA backend serves amd_kernels' DSA decode (the Kimi-K3.1 image's ``_akr_dsa`` on
+    its impl, read here alone)."""
+    return getattr(layer.mla_attn.impl, "_akr_dsa", None) is not None
+
+
 def merge_on_main(scores, slots, indptr, launch) -> bool:
     """Asked by the merge's route (``dcp_topk_merge.api.gather_merge``) of a call it is about to launch on the
     layer's auxiliary stream, into ``slots`` and ``indptr``: where the call is the noted layer's merge in its
@@ -175,7 +181,7 @@ def merge_on_main(scores, slots, indptr, launch) -> bool:
         or state.q_lat is None
         or state.q_lat is not step.q
         or scores.data_ptr() != w.indexer.dcp_scores.data_ptr()
-        or getattr(w.mla_attn.impl, "_akr_dsa", None) is None
+        or not amd_kernels_dsa(w)
     ):
         return False
     step.merge = dict(slots=slots, indptr=indptr, launch=launch, rows=scores.shape[0])

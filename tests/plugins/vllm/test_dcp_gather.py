@@ -209,11 +209,12 @@ def test_a_k31_dsa_layers_merge_is_launched_on_the_sparse_mlas_stream(monkeypatc
     """A layer in its multi-stream decode: the merge's launch is kept for the sparse backend's call, which makes it
     on the main stream, behind its wait for ev_merge."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(dsa_back, "amd_kernels_dsa", lambda layer: True)
     q, scores, slots, indptr = torch.zeros(40, 8), torch.zeros(40, 64), torch.zeros(40), torch.zeros(41)
     layer = types.SimpleNamespace(
         ms_state=types.SimpleNamespace(stage=1, q_lat=q, rows=40),
         indexer=types.SimpleNamespace(dcp_scores=scores),
-        mla_attn=types.SimpleNamespace(impl=types.SimpleNamespace(_akr_dsa=object())),
+        mla_attn=types.SimpleNamespace(impl=types.SimpleNamespace()),
     )
     # the layer's query gather is one kimi_k3_dsa_mid ran: the route notes the layer and makes no launch
     monkeypatch.setattr(dsa_mid, "query_gathered", lambda w, q_c: q)
