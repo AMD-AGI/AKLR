@@ -22,10 +22,13 @@ import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.kimi_k3 import latent_moe_stock_path
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import api, failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_small import api as small_api
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_routed_shared import api as routed_api
 from tests.op_case import OpCase
 
 CALLEE = "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail"
@@ -409,11 +412,19 @@ def test_the_handed_over_operands_are_a_point_of_the_contract(op):
 # routes run the op where the layer starts and answer vLLM's own calls with its outputs; anything else is vLLM's.
 
 FRONT_EXPERTS, FRONT_TOPK = 896, 16
+# the front's own route on KimiMoE.forward and the stock path's three, which the front's functions answer on 0.34.0
+FRONT_GROUPS = ("kimi_k3.latent_moe_front", "kimi_k3.latent_moe_stock_path")
 FRONT_ROUTES = {
     declared.callee.rsplit(".", 2)[-2] + "." + declared.callee.rsplit(".", 1)[-1]: declared
     for declared in hook.routes()
-    if declared.group == "kimi_k3.latent_moe_front"
+    if declared.group in FRONT_GROUPS
 }
+
+
+@pytest.fixture(autouse=True)
+def vllm_0_34_0(monkeypatch):
+    """The installed vLLM is 0.34.0: the stock path's routes hand their calls to the front's functions."""
+    monkeypatch.setattr(latent_moe_stock_path, "installed_vllm", lambda: "0.34.0")
 
 
 class GroupedTopKRouter(SimpleNamespace):
@@ -493,13 +504,18 @@ def front(monkeypatch):
 
 
 def test_the_front_routes_are_one_group_on_vllm_0_34_0():
+    """The front's own route is its group, on 0.34.0 alone; the three calls after it are the stock path's group,
+    declared on 0.34.0 and on the Kimi-K3.1 image, whose routed op answers them there: a callee has one route."""
     assert sorted(FRONT_ROUTES) == [
         "FusedMoERouter.select_experts",
         "GateLinear.forward",
         "KimiMoE.forward",
         "MoERunner.apply_routed_input_transform",
     ]
-    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0",)}
+    versions = {name: (declared.group, declared.versions) for name, declared in FRONT_ROUTES.items()}
+    assert versions.pop("KimiMoE.forward") == ("kimi_k3.latent_moe_front", ("0.34.0",))
+    assert set(versions.values()) == {("kimi_k3.latent_moe_stock_path", latent_moe_stock_path.VERSIONS)}
+    assert latent_moe_stock_path.VERSIONS[0] == "0.34.0"
 
 
 def test_the_front_contract_returns_what_vllms_calls_return():
@@ -670,3 +686,150 @@ def test_the_front_check_holds_equal_scores_to_aiters_rank():
         other = front_outputs(expected)
         other["topk_ids"] = ids
         assert "topk_ids" in reference.check(other, expected, schema)
+
+
+# Kimi-K3.1's front on its image: amd_kernels' router and down-projection entries inside akr_moe.forward
+# (kimi_k3_latent_moe_front_small, with the layer's shared experts kimi_k3_latent_moe_front_shared), and the stock
+# path's gate, projection, top-k, experts and shared experts (kimi_k3_latent_moe_routed_shared)
+
+K31 = "0.0.0+kk31.020490a.rocm100.rocm100"
+AKR_MOE = "vllm.models.kimi_k3.amd.akr_moe"
+FUSED_MOE = "vllm.model_executor.layers.fused_moe"
+ROUTER = "amd_kernels.moe.latent_moe_common.router_sigmoid_bias_topk"
+DOWN_QUANT = "amd_kernels.gemm.bf16_common.bf16_latent_down_mxfp4_quant"
+SORT = (
+    "sorted_token_ids",
+    "sorted_weights",
+    "sorted_expert_ids",
+    "num_valid_ids",
+    "m_indices",
+    "reverse_sorted",
+)
+
+
+def k31_route(callee):
+    """The route that answers ``callee`` on the Kimi-K3.1 image: the image's own, or the stock path's."""
+    (route,) = (d.route for d in hook.routes() if d.callee == callee and K31 in d.versions)
+    return route
+
+
+@pytest.mark.parametrize(
+    "op",
+    ["latent_moe_front_shared", "latent_moe_front_small", "latent_moe_routed_shared"],
+)
+def test_the_routes_of_kimi_k31s_moe_ops_are_on_its_image_alone(op):
+    """What these ops' routes replace is in vLLM's Kimi-K3.1-Pro image and in no release: hooked on that build, and
+    on any other vLLM not at all (a route untested on the installed vLLM is not hooked)."""
+    declared = [
+        d for d in hook.routes() if d.route.__module__ == f"aklr.plugins.vllm.models.kimi_k3.{op}.api"
+    ]
+    assert declared and all(d.versions == (K31,) for d in declared)
+
+
+def k31_layer(router_ok=True, down_ok=True):
+    """KimiMoE as akr_moe.forward and the routes read it: its three weights, and its chain's state as ``chain``,
+    where image_chain reads it once chained() patched it."""
+    return SimpleNamespace(
+        chain=SimpleNamespace(router_ok=router_ok, down_ok=down_ok),
+        gate=SimpleNamespace(
+            weight=torch.nn.Parameter(torch.zeros(48, 8, dtype=BF16)),
+            e_score_correction_bias=torch.nn.Parameter(torch.zeros(48)),
+        ),
+        experts=SimpleNamespace(
+            routed_input_transform=SimpleNamespace(weight=torch.nn.Parameter(torch.zeros(64, 8, dtype=BF16)))
+        ),
+    )
+
+
+def chained(monkeypatch):
+    """The image's chain state of a layer, as small_api.image_chain reads it: the state k31_layer gave it, else none."""
+    monkeypatch.setattr(small_api, "image_chain", lambda moe: getattr(moe, "chain", None))
+
+
+def akr_moe_forward(entries):
+    """vLLM's akr_moe.forward as the hooks leave it: its first two calls ask their routes, whose answers are kept."""
+
+    def forward(moe, x):
+        aux = dict.fromkeys(SORT, torch.empty(0, dtype=torch.int32)) | {"moe_buf": None}
+        entries.append(
+            k31_route(ROUTER)(x, moe.gate.weight.data, moe.gate.e_score_correction_bias.data, aux=aux)
+        )
+        entries.append(k31_route(DOWN_QUANT)(x, moe.experts.routed_input_transform.weight.data))
+        return "the layer's output"
+
+    return forward
+
+
+@pytest.mark.parametrize("reason", [None, FallbackReason.NOT_MEASURED], ids=["served", "the_op_declines"])
+def test_a_k31_layers_forward_runs_the_small_front_once_for_both_of_amd_kernels_entries(monkeypatch, reason):
+    """Served: the router's entry gets the op's top-k, the down projection's entry its codes and scales, without a
+    second launch. Declined: both entries go back to amd_kernels' kernels, the router's with the op's reason."""
+    calls, entries, codes, scales = [], [], torch.zeros(1), torch.ones(1)
+
+    def op(*args, **kwargs):
+        calls.append((args, kwargs))
+        return reason or (*args[4:], codes, scales)
+
+    monkeypatch.setattr(small_api, "kimi_k3_latent_moe_front_small", op)
+    monkeypatch.setattr(small_api, "original", lambda route: akr_moe_forward(entries))
+    chained(monkeypatch)
+    moe, x = k31_layer(), torch.zeros(5, 8, dtype=BF16)
+    assert k31_route(f"{AKR_MOE}.forward")(moe, x) == "the layer's output"
+    ((args, kwargs),) = calls
+    weights = (moe.gate.weight, moe.gate.e_score_correction_bias, moe.experts.routed_input_transform.weight)
+    assert args[0] is x and [a.data_ptr() for a in args[1:4]] == [w.data_ptr() for w in weights]
+    assert kwargs == {"routed_scaling_factor": 1.0}
+    if reason is not None:
+        assert entries == [reason, FallbackReason.OUT_OF_CONTRACT]
+        return
+    (topk_weights, topk_ids), (kept_codes, kept_scales) = entries
+    assert topk_weights is args[4] and topk_ids is args[5] and topk_ids.shape == (5, 16)
+    assert kept_codes is codes and kept_scales is scales
+
+
+@pytest.mark.parametrize(
+    ("callee", "call"),
+    [
+        (f"{AKR_MOE}.forward", lambda x: (k31_layer(router_ok=False), x)),
+        (f"{AKR_MOE}.forward", lambda x: (k31_layer(down_ok=False), x)),
+        (f"{AKR_MOE}.forward", lambda x: (SimpleNamespace(), x)),
+        (ROUTER, lambda x: (x, x, x)),
+        (DOWN_QUANT, lambda x: (x, x)),
+        (f"{AKR_MOE}._shared", lambda x: (k31_layer(), x)),
+        (f"{FUSED_MOE}.router.gate_linear.GateLinear.forward", lambda x: (SimpleNamespace(), x)),
+        (
+            "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._fused_forward",
+            lambda x: (x, x, x, x, x),
+        ),
+        (f"{FUSED_MOE}.runner.moe_runner.MoERunner.apply_routed_input_transform", lambda x: (x, x)),
+        (f"{FUSED_MOE}.router.fused_moe_router.FusedMoERouter.select_experts", lambda x: (x, x, x)),
+        (f"{FUSED_MOE}.experts.rocm_aiter_moe.AiterExperts.apply", lambda x: (x,) * 16),
+        (f"{FUSED_MOE}.runner.shared_experts.SharedExperts.maybe_forward_async", lambda x: (x, x)),
+    ],
+    ids=[
+        "a_layer_whose_chain_skips_the_router",
+        "a_layer_whose_chain_skips_the_down_projection",
+        "a_layer_without_amd_kernels_chain",
+        "the_router_outside_a_layers_forward",
+        "the_down_projection_outside_a_layers_forward",
+        "shared_experts_no_front_kept_a_partial_for",
+        "a_gate_of_no_layer_on_the_stock_path",
+        "a_forward_without_the_gates_token",
+        "a_projection_without_the_gates_token",
+        "a_top_k_without_the_gates_token",
+        "experts_without_the_routers_top_k",
+        "a_shared_experts_start_of_no_layer_on_the_path",
+    ],
+)
+def test_a_call_that_is_not_a_k31_layers_own_goes_back_to_vllm(monkeypatch, callee, call):
+    """Each route of the two fronts and of the routed op answers for the layer and rows its chain entered alone:
+    amd_kernels' warm-up calls, another layer's and a layer vLLM keeps are vLLM's own, and no op is asked."""
+    chained(monkeypatch)
+    for module, op in (
+        (small_api, "kimi_k3_latent_moe_front_small"),
+        (routed_api, "kimi_k3_latent_moe_routed_shared"),
+    ):
+        monkeypatch.setattr(module, op, lambda *args, **kwargs: pytest.fail("the op ran"))
+    # the stock path's three routes hand their calls to the routed op's functions on the image
+    monkeypatch.setattr(latent_moe_stock_path, "installed_vllm", lambda: K31)
+    assert k31_route(callee)(*call(torch.zeros(5, 8, dtype=BF16))) is FallbackReason.OUT_OF_CONTRACT
