@@ -30,3 +30,11 @@ def wait_deadline_s(watchdog_timeout: float | None, longest: float) -> float:
     if not watchdog_timeout or watchdog_timeout <= 0:
         return min(WITHOUT_WATCHDOG_S, longest)
     return min(WATCHDOG_SHARE * float(watchdog_timeout), longest)
+
+# aklr: Kimi-K3.1's monokernel is on for a server started without --enable-amd-monokernel (``monokernels/flag.py``):
+# the model type SGLang keys the spec by beside sgl-amd-mono's own Kimi-K3.1 spec, and the function that says,
+# before the flag is resolved on, what the spec would refuse the server for after the load
+ON_WITHOUT_FLAG = {
+    "model_type": "kimi_k31",
+    "reasons": "aklr.plugins.sglang.monokernels.kimi_k31.spec:without_flag_reasons",
+}
