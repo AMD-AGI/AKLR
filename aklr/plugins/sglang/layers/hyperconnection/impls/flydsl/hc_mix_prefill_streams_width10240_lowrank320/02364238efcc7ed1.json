@@ -1,0 +1,167 @@
+{
+  "schema_version": 5,
+  "name": "hc_mix_prefill_streams_width10240_lowrank320",
+  "contract_id": "hc_mix_prefill@1.0",
+  "description": "x holds the normalized streams [n_tokens, hc_count * hidden_size], stream s at columns s * hidden_size onward. gate = silu((x @ w_down.T) / hc_count) @ w_up.T; out[:, j] = mean over s of sigmoid(gate[:, s * hidden_size + j]) * x[:, s * hidden_size + j].",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of a prefill chunk; one schema serves every count."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams the sublayer reads."
+    },
+    "w_down": {
+      "shape": [
+        "lowrank",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The gate's down projection, as nn.Linear holds it."
+    },
+    "w_up": {
+      "shape": [
+        "streams_width",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 320
+      },
+      "description": "The gate's up projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sublayer's input: the gated mean of the streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.182,
+      "microseconds": 102.0
+    },
+    {
+      "axes": {
+        "n_tokens": 3072
+      },
+      "accuracy": "passed",
+      "speedup": 1.3,
+      "microseconds": 132.0
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 1.424,
+      "microseconds": 156.0
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "accuracy": "passed",
+      "speedup": 1.473,
+      "microseconds": 212.0
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 1.526,
+      "microseconds": 272.0
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      },
+      "accuracy": "passed",
+      "speedup": 1.495,
+      "microseconds": 404.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.507,
+      "microseconds": 519.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual HC mix for prefill-sized row counts (M >= 512), BF16 gfx950: two tiled GEMMs.\n\nout[m, j] = mean_s sigmoid(gate[m, s*HS + j]) * x[m, s*HS + j],  gate = silu((x @ w_down.T) / HC) @ w_up.T,\nthe SiLU result rounded to BF16. Weights are read as the model holds them.\n\n1. ``_down_gemm``: a workgroup of 4 waves owns 128 rows and all R columns of x @ w_down.T over one K split.\n   Each 64-wide K step stages the A tile [128, 64] and the B tile [R, 64] in LDS (double-buffered, the\n   next step's global loads issued before this step's MFMAs); wave w computes rows (w // 2) * 64 and\n   columns (w % 2) * R / 2 with 16x16x32 MFMAs. Splits write FP32 planes that ``_reduce_silu`` sums in\n   split order (bitwise reproducible), scales by 1/HC, applies SiLU and rounds T to BF16.\n2. ``_up_gemm``: a workgroup owns 64 rows and 64 hidden units: T's rows staged in LDS once, w_up's rows\n   read as gate columns interleaved by stream (lane c of a 16-column tile reads row (c % 4) * HS + j, the\n   next K step's fragments loaded before this step's MFMAs), then the x tile replaces T in LDS (16-byte\n   loads) and the gate, the product with x and the mean over the four streams finish in two xor shuffles.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.expr import gpu, math, range_constexpr, rocdl\nfrom flydsl.expr.typing import T as _T\n\n_HC = 4\n_BM = 128\n_BK = 64\n_PAD = 8  # BF16 elements of row padding in LDS: rows walk the banks\n_REDUCE_THREADS = 256\n_UP_J = 64  # hidden units per up workgroup (256 gate columns)\n_UP_M = 64  # rows per up workgroup\n\n\ndef _load(tensor, offset, width, dtype):\n    if width * (4 if dtype == fx.Float32 else 2) == 16:\n        kind = fx.rocdl.BufferCopy128b()\n    elif dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy32b()\n    else:\n        kind = fx.rocdl.BufferCopy16b()\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    frag = fx.make_rmem_tensor(width, dtype)\n    fx.copy(fx.make_copy_atom(kind, dtype), view, frag)\n    return fx.Vector(frag.load())\n\n\ndef _store(tensor, offset, value, dtype):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(1, 1))\n    atom = fx.make_copy_atom(\n        fx.rocdl.BufferCopy32b() if dtype == fx.Float32 else fx.rocdl.BufferCopy16b(), dtype\n    )\n    frag = fx.make_rmem_tensor(1, dtype)\n    frag.store(fx.Vector.from_elements([value], dtype))\n    fx.copy(atom, frag, view)\n\n\ndef _mfma(av, bv, acc):\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_bf16(\n            acc.ir_value().type, [av.ir_value(), bv.ir_value(), acc.ir_value(), 0, 0, 0]\n        )\n    )\n\n\ndef _lds_ptr(base_i32, elem_ty, align, byte_offset):\n    ptr_ty = fx.PointerType.get(elem_ty, fx.AddressSpace.Shared, align)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, align)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _lds_vec(base, elem_offset):\n    return fx.Vector(\n        fx.ptr_load(\n            _lds_ptr(base, fx.BFloat16.ir_type, 16, fx.Int32(elem_offset) * fx.Int32(2)),\n            result_type=fx.Vector.make_type(8, fx.BFloat16),\n        )\n    )\n\n\ndef _lds_put(base, elem_offset, vec):\n    fx.ptr_store(vec.ir_value(), _lds_ptr(base, fx.BFloat16.ir_type, 16, fx.Int32(elem_offset) * fx.Int32(2)))\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\n@flyc.kernel\ndef _down_gemm(\n    A: fx.Tensor,\n    W: fx.Tensor,\n    P: fx.Tensor,\n    M: fx.Int32,\n    R: fx.Constexpr[int],\n    K: fx.Constexpr[int],\n    SPLIT: fx.Constexpr[int],\n):\n    \"\"\"x[M,K] against w_down[R,K] -> P[SPLIT,M,R] FP32: 128 rows x all R per workgroup, LDS-staged K steps.\"\"\"\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    row0 = fx.Int32(gpu.block_id(\"x\")) * _BM\n    sp = fx.Int32(gpu.block_id(\"y\"))\n    a = fx.rocdl.make_buffer_tensor(A, max_size=False)\n    w = fx.rocdl.make_buffer_tensor(W, max_size=False)\n    p = fx.rocdl.make_buffer_tensor(P, max_size=False)\n    NT = R // 2 // 16  # 16-column tiles per wave\n    ldk = _BK + _PAD\n    a_elems = _BM * ldk\n    b_elems = R * ldk\n    stage = a_elems + b_elems\n    lds = fx.SharedAllocator().allocate(_shared(stage)).peek()  # two stages of BF16 = stage words\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    iters = K // _BK // SPLIT\n    k_begin = sp * (iters * _BK)\n    # global -> register loads of one K step: A [128, 64] = 1024 16-byte vectors, B [R, 64] = R*8 vectors\n    a_vecs = _BM * _BK // 8\n    b_vecs = R * _BK // 8\n\n    def fetch(kk):\n        vals = []\n        for v0 in range_constexpr(0, a_vecs, 256):\n            v = fx.Int32(v0) + tid\n            r = v // (_BK // 8)\n            c = v % (_BK // 8)\n            grow = row0 + r\n            vals.append(_load(a, (grow < M).select(grow * K + kk + c * 8, M * K), 8, fx.BFloat16))\n        for v0 in range_constexpr(0, b_vecs, 256):\n            v = fx.Int32(v0) + tid\n            r = v // (_BK // 8)\n            c = v % (_BK // 8)\n            vals.append(_load(w, r * K + kk + c * 8, 8, fx.BFloat16))\n        return vals\n\n    def put(vals, buf):\n        sbase = buf * stage\n        q = 0\n        for v0 in range_constexpr(0, a_vecs, 256):\n            v = fx.Int32(v0) + tid\n            _lds_put(base, sbase + (v // (_BK // 8)) * ldk + (v % (_BK // 8)) * 8, vals[q])\n            q += 1\n        for v0 in range_constexpr(0, b_vecs, 256):\n            v = fx.Int32(v0) + tid\n            _lds_put(base, sbase + a_elems + (v // (_BK // 8)) * ldk + (v % (_BK // 8)) * 8, vals[q])\n            q += 1\n\n    wr = (wave // 2) * 64\n    wc = (wave % 2) * (R // 2)\n    koff = lane // 16 * 8\n    accs = [fx.Vector.filled(4, 0.0, fx.Float32)] * (4 * NT)\n    put(fetch(k_begin), 0)\n    gpu.barrier()\n    for it in range(iters):\n        cur = it % 2\n        nxt_vals = fetch(k_begin + (it + 1) * _BK)\n        sbase = cur * stage\n        for ks in range_constexpr(_BK // 32):\n            avs = [\n                _lds_vec(base, sbase + (wr + t * 16 + lane % 16) * ldk + ks * 32 + koff)\n                for t in range_constexpr(4)\n            ]\n            for n in range_constexpr(NT):\n                bv = _lds_vec(base, sbase + a_elems + (wc + n * 16 + lane % 16) * ldk + ks * 32 + koff)\n                for t in range_constexpr(4):\n                    accs[t * NT + n] = _mfma(avs[t], bv, accs[t * NT + n])\n        put(nxt_vals, 1 - cur)\n        gpu.barrier()\n    for t in range_constexpr(4):\n        for n in range_constexpr(NT):\n            for i in range_constexpr(4):\n                row = row0 + wr + t * 16 + lane // 16 * 4 + i\n                col = wc + n * 16 + lane % 16\n                if row < M:\n                    _store(p, (sp * M + row) * R + col, accs[t * NT + n][i], fx.Float32)\n\n\n@flyc.kernel\ndef _reduce_silu(P: fx.Tensor, Tt: fx.Tensor, M: fx.Int32, R: fx.Constexpr[int], SPLIT: fx.Constexpr[int]):\n    \"\"\"T[M,R] = bf16(silu(sum_s P[s] / 4)), the partials added in split order.\"\"\"\n    i = fx.Int32(gpu.block_id(\"x\")) * _REDUCE_THREADS + fx.Int32(gpu.thread_id(\"x\"))\n    p = fx.rocdl.make_buffer_tensor(P, max_size=False)\n    t = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n    acc = fx.Float32(0.0)\n    for s in range_constexpr(SPLIT):\n        acc = acc + _load(p, fx.Int32(s) * M * fx.Int32(R) + i, 1, fx.Float32)[0]\n    v = acc * fx.Float32(0.25)\n    v = v / (fx.Float32(1.0) + math.exp(-v))\n    if i < M * fx.Int32(R):\n        _store(t, i, v.to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.kernel\ndef _up_gemm(\n    Tt: fx.Tensor,\n    W: fx.Tensor,\n    X: fx.Tensor,\n    O: fx.Tensor,\n    M: fx.Int32,\n    N: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n):\n    \"\"\"T[M,R] against w_up[N,R] for _UP_M rows x _UP_J hidden units (4 * _UP_J gate columns), gate * x, stream mean.\"\"\"\n    HS = N // _HC\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    j0 = fx.Int32(gpu.block_id(\"x\")) * _UP_J\n    row0 = fx.Int32(gpu.block_id(\"y\")) * _UP_M\n    t_in = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n    w = fx.rocdl.make_buffer_tensor(W, max_size=False)\n    x = fx.rocdl.make_buffer_tensor(X, max_size=False)\n    out = fx.rocdl.make_buffer_tensor(O, max_size=False)\n    MT = _UP_M // 16\n    ldr = R + _PAD\n    xw = _HC * _UP_J  # x tile columns: 4 streams x _UP_J units\n    words = max(_UP_M * ldr, _UP_M * xw) // 2\n    lds = fx.SharedAllocator().allocate(_shared(words)).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    NTW = xw // 4 // 16  # 16-column gate tiles per wave\n    c = lane % 16\n    koff = lane // 16 * 8\n    # gate column g of the workgroup: stream g % 4, hidden unit j0 + g // 4; wave w owns g in [w*16*NTW, ...)\n    gbase = wave * (NTW * 16)\n    wrows = [((c % 4) * HS + j0 + (gbase + n * 16 + c) // 4) * R + koff for n in range_constexpr(NTW)]\n    steps = R // 32\n    nxt = [_load(w, wrows[n], 8, fx.BFloat16) for n in range_constexpr(NTW)]\n    # T rows [row0, row0 + _UP_M) into LDS\n    t_vecs = _UP_M * R // 8\n    vals = []\n    for v0 in range_constexpr(0, t_vecs, 256):\n        v = fx.Int32(v0) + tid\n        grow = row0 + v // (R // 8)\n        vals.append(_load(t_in, (grow < M).select(grow * R + (v % (R // 8)) * 8, M * R), 8, fx.BFloat16))\n    q = 0\n    for v0 in range_constexpr(0, t_vecs, 256):\n        v = fx.Int32(v0) + tid\n        _lds_put(base, (v // (R // 8)) * ldr + (v % (R // 8)) * 8, vals[q])\n        q += 1\n    gpu.barrier()\n    accs = [fx.Vector.filled(4, 0.0, fx.Float32)] * (MT * NTW)\n    for ks in range_constexpr(steps):\n        bvs = nxt\n        if ks + 1 < steps:\n            nxt = [_load(w, wrows[n] + (ks + 1) * 32, 8, fx.BFloat16) for n in range_constexpr(NTW)]\n        for t in range_constexpr(MT):\n            av = _lds_vec(base, (t * 16 + lane % 16) * ldr + ks * 32 + koff)\n            for n in range_constexpr(NTW):\n                accs[t * NTW + n] = _mfma(av, bvs[n], accs[t * NTW + n])\n    gpu.barrier()  # T consumed: the x tile [rows, 4 streams, _UP_J] goes into the same LDS, in 16-byte loads\n    x_vecs = _UP_M * xw // 8\n    per = _UP_J // 8\n    xvals = []\n    for v0 in range_constexpr(0, x_vecs, 256):\n        v = fx.Int32(v0) + tid\n        rl = v // (4 * per)\n        sq = v % (4 * per)\n        grow = row0 + rl\n        go = grow * N + (sq // per) * HS + j0 + (sq % per) * 8\n        xvals.append(_load(x, (grow < M).select(go, M * N), 8, fx.BFloat16))\n    q = 0\n    for v0 in range_constexpr(0, x_vecs, 256):\n        v = fx.Int32(v0) + tid\n        _lds_put(base, v * 8, xvals[q])\n        q += 1\n    gpu.barrier()\n    for t in range_constexpr(MT):\n        for n in range_constexpr(NTW):\n            jl = (gbase + n * 16 + c) // 4\n            for i in range_constexpr(4):\n                lrow = t * 16 + lane // 16 * 4 + i\n                row = row0 + lrow\n                xv = fx.BFloat16(\n                    fx.ptr_load(\n                        _lds_ptr(\n                            base,\n                            fx.BFloat16.ir_type,\n                            2,\n                            fx.Int32(lrow * xw + (c % 4) * _UP_J + jl) * fx.Int32(2),\n                        ),\n                        result_type=fx.BFloat16.ir_type,\n                    )\n                ).to(fx.Float32)\n                value = xv / (fx.Float32(1.0) + math.exp(-accs[t * NTW + n][i]))\n                for shift in range_constexpr(2):\n                    value = value + fx.Float32(\n                        gpu.shuffle(value, fx.Int32(1 << shift), fx.Int32(64), mode=\"xor\")\n                    )\n                if (row < M) & (lane % 4 == 0):\n                    _store(out, row * HS + j0 + jl, (value * fx.Float32(0.25)).to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.jit\ndef _launch(\n    X: fx.Tensor,\n    D: fx.Tensor,\n    U: fx.Tensor,\n    P: fx.Tensor,\n    Tt: fx.Tensor,\n    O: fx.Tensor,\n    M: fx.Int32,\n    MB: fx.Int32,\n    K: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    _down_gemm(X, D, P, M, R, K, S).launch(grid=(MB, S, 1), block=(256,), stream=stream)\n    _reduce_silu(P, Tt, M, R, S).launch(\n        grid=((M * R + _REDUCE_THREADS - 1) // _REDUCE_THREADS,), block=(_REDUCE_THREADS,), stream=stream\n    )\n    _up_gemm(Tt, U, X, O, M, K, R).launch(\n        grid=(K // _HC // _UP_J, (M + _UP_M - 1) // _UP_M, 1), block=(256,), stream=stream\n    )\n\n\n_SPLITS = (\n    32,\n    20,\n    16,\n    10,\n    8,\n    5,\n    4,\n    2,\n    1,\n)  # K splits of x @ w_down.T, the largest that keeps <= 512 workgroups\n\n\n@functools.cache\ndef _compiled(k, r, dev):\n    \"\"\"The launcher of every split in _SPLITS that divides the K steps, compiled on the first call: the split\n    follows the token count, which any call may change.\"\"\"\n    stream = fx.Stream(torch.cuda.current_stream(dev))\n    bf = dict(dtype=torch.bfloat16, device=dev)\n    x, d, u = torch.empty((1, k), **bf), torch.empty((r, k), **bf), torch.empty((k, r), **bf)\n    t, o = torch.empty((1, r), **bf), torch.empty((1, k // _HC), **bf)\n    return {\n        s: flyc.compile(\n            _launch,\n            x,\n            d,\n            u,\n            torch.empty((s, 1, r), dtype=torch.float32, device=dev),\n            t,\n            o,\n            1,\n            1,\n            k,\n            r,\n            s,\n            stream,\n        )  # fmt: skip\n        for s in _SPLITS\n        if (k // _BK) % s == 0\n    }\n\n\ndef run(*, x, w_down, w_up, out, hc_count):\n    \"\"\"out[M, HS] for prefill-sized M (any M works; tuned for M >= 512).\"\"\"\n    m, k = x.shape\n    r = w_down.shape[0]\n    if m == 0:\n        return\n    mb = -(-m // _BM)\n    fns = _compiled(k, r, x.device)\n    s = next(d for d in _SPLITS if d in fns and (mb * d <= 512 or d == 1))\n    p = torch.empty((s, m, r), device=x.device, dtype=torch.float32)\n    t = torch.empty((m, r), device=x.device, dtype=x.dtype)\n    fns[s](x, w_down, w_up, p, t, out, m, mb, k, r, s, fx.Stream(torch.cuda.current_stream(x.device)))\n"
+      }
+    ]
+  }
+}

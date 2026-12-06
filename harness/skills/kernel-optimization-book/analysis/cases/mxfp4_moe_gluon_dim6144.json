@@ -1,0 +1,23 @@
+{
+  "contracts": [
+    "deepseek_v2_mxfp4_moe"
+  ],
+  "kernels": [
+    "deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+    "deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim512"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/5751284b6965eabb.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/1204f286c55bb56e.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/699f9fa93bf64b26.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_mxfp4_moe_shuffled_16x16_model_dim6144_n_routed256_inter_dim512/7e9c13e0f2d58a3b.json"
+    }
+  }
+}

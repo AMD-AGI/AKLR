@@ -8,12 +8,9 @@ from __future__ import annotations
 import importlib
 
 from aklr.core.contract.locate import op_packages
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import register_sglang_plugin
 from aklr.plugins.sglang import hook, monokernels
-
-# declares its steps around SGLang's speculative decoding
-from aklr.plugins.sglang.speculative import dspark_step_logits, dspark_verify_logits  # noqa: F401
 
 __all__ = ["register"]
 
@@ -29,17 +26,30 @@ def register() -> None:
 
 def _register() -> None:
     register_sglang_plugin()
-    env = RuntimeEnv()
-    if env.is_aiter_plugin_enabled and not env.is_all_disabled:
+    aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    capture_only = aiter_plugin == "capture" and not all_disabled
+    if capture_only:
+        from aklr.plugins.aiter.provider import disable
+
+        # aiter asks AKLR only in the decode graph captures the route this module declares wraps
+        disable(importlib.import_module(f"{__name__}.aiter_capture").SOURCE)
+    elif aiter_plugin == "1" and not all_disabled:
         from aklr.plugins.aiter.provider import enable
 
         enable("AKLR sglang plugin, AKLR_AITER_PLUGIN=1")
-    if env.is_all_disabled or not env.is_sglang_plugin_enabled:
-        return
-    # inert unless a server runs with --enable-amd-monokernel
-    monokernels.register_specs()
-    # imports this package's api modules, which declare its routes, and its other routes
-    for package in op_packages():
-        if package.startswith(f"{__name__}."):
-            importlib.import_module(f"{package}.api")
-    hook.install()
+    layer_routes = env.AKLR_SGLANG_PLUGIN and not all_disabled
+    if layer_routes:
+        # inert unless a server runs with --enable-amd-monokernel
+        monokernels.register_specs()
+        # imports this package's api modules, which declare its routes, and its other routes
+        for package in op_packages():
+            if package.startswith(f"{__name__}."):
+                importlib.import_module(f"{package}.api")
+        # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
+        from aklr.plugins.sglang.speculative import (  # noqa: F401
+            dspark_step_logits,
+            dspark_verify_logits,
+            dsv41_glue,
+        )
+    if layer_routes or capture_only:
+        hook.install()

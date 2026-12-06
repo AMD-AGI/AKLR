@@ -36,10 +36,12 @@ class Opponent(ABC):
     def name(self) -> str: ...
 
     @abstractmethod
-    def bind(self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey) -> Callable[[], Any] | None: ...
+    def bind(
+        self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey, sizes: dict[str, int] | None = None
+    ) -> Callable[[], Any] | None: ...
 
-    def admits(self, comparison: Comparison | None) -> bool:
-        return comparison is not None and comparison.speedup >= Threshold.ENTRY.bar
+    def admits(self, comparison: Comparison | None, admission: Threshold) -> bool:
+        return comparison is not None and comparison.speedup >= admission.bar
 
     @abstractmethod
     def baseline_speedup(self, comparison: Comparison | None) -> float | None: ...
@@ -57,13 +59,15 @@ class BaselineOpponent(Opponent):
     def name(self) -> str:
         return self.baseline
 
-    def bind(self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey) -> Callable[[], Any] | None:
+    def bind(
+        self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey, sizes: dict[str, int] | None = None
+    ) -> Callable[[], Any] | None:
         candidate = bench.candidate
         baseline = ContractRegistry.default().get(candidate.schema.contract_id).baseline
         import torch
 
         own = {n: v.clone() if torch.is_tensor(v) else v for n, v in inputs.items()}
-        call = candidate.call(own, key.axes)
+        call = candidate.call(own, key.axes, sizes)
         try:
             baseline.baseline(**call)
         except NotImplementedError as error:
@@ -95,8 +99,10 @@ class IncumbentOpponent(Opponent):
     def name(self) -> str:
         return self.path
 
-    def bind(self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey) -> Callable[[], Any] | None:
-        return bench.incumbent(self.path, self.schema).bind(inputs, key.axes)
+    def bind(
+        self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey, sizes: dict[str, int] | None = None
+    ) -> Callable[[], Any] | None:
+        return bench.incumbent(self.path, self.schema).bind(inputs, key.axes, sizes)
 
     def baseline_speedup(self, comparison: Comparison | None) -> float | None:
         if comparison is None or self.stored_speedup is None:
@@ -113,10 +119,12 @@ class Unopposed(Opponent):
     def name(self) -> str:
         return ""
 
-    def bind(self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey) -> Callable[[], Any] | None:
+    def bind(
+        self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey, sizes: dict[str, int] | None = None
+    ) -> Callable[[], Any] | None:
         return None
 
-    def admits(self, comparison: Comparison | None) -> bool:
+    def admits(self, comparison: Comparison | None, admission: Threshold) -> bool:
         return True
 
     def baseline_speedup(self, comparison: Comparison | None) -> float | None:

@@ -4,6 +4,26 @@
 """Kimi-K3 on ROCm (vLLM's ``models/kimi_k3/amd``), whose forward vLLM runs uncompiled under
 full CUDA graphs."""
 
-from aklr.plugins.vllm.models.kimi_k3 import attn_res, kda_decode, kda_prefill, latent_moe
+from aklr.plugins.vllm.models.kimi_k3 import (
+    attn_res,
+    kda_core,
+    kda_decode,
+    kda_pre,
+    kda_prefill,
+    latent_moe,
+    latent_moe_front,
+    latent_up_proj,
+    layer_post,
+)
 
-__all__ = ["attn_res", "kda_decode", "kda_prefill", "latent_moe"]
+__all__ = [
+    "attn_res",
+    "kda_core",
+    "kda_decode",
+    "kda_pre",
+    "kda_prefill",
+    "latent_moe",
+    "latent_moe_front",
+    "latent_up_proj",
+    "layer_post",
+]

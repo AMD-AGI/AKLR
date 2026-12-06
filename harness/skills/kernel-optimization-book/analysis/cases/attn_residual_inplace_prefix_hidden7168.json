@@ -1,0 +1,32 @@
+{
+  "contracts": [
+    "kimi_k3_attn_res",
+    "kimi_k3_attn_res_fp8"
+  ],
+  "kernels": [
+    "kimi_k3_attn_res_*hidden_size7168_n_bank_rows8",
+    "kimi_k3_attn_res_fp8_*hidden_size7168_n_bank_rows8"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_hidden_size7168_n_bank_rows8/a71ee73d9137c599.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_fp8_rows1_hidden_size7168_n_bank_rows8/ab124c429510f3c7.json",
+      "source": "attn_res_core.py"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_rows5_hidden_size7168_n_bank_rows8/5692e68baba1c22c.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_hidden_size7168_n_bank_rows8/dae70c1b2e5f90a7.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_rows3_no_add_hidden_size7168_n_bank_rows8/73bd6b4e83132e65.json"
+    },
+    "kernel_6.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_fp8_rows0_write_hidden_size7168_n_bank_rows8/aee6546a2114579a.json",
+      "source": "attn_res_core.py"
+    }
+  }
+}

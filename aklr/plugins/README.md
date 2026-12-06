@@ -46,7 +46,7 @@ aklr/plugins/
 aiter routes some of its public functions through its kernel plugin interface (`aiter.plugin`, RFC ROCm/aiter#7240): before running its own kernel, aiter asks each enabled provider whether it serves the call. `aklr/plugins/aiter/provider` is AKLR's provider, declared by the `aiter.plugins` entry point. It replaces no function: aiter keeps the call, and the provider answers from AKLR's dispatch table without running anything.
 
 - sglang and vLLM call aiter's functions and nothing under `aklr/plugins/aiter`: aiter reaches AKLR through this provider, and runs its own kernel for a call the provider declines. A route replaces a framework segment that calls aiter only where its op fuses the framework's own work into the same launch (Muse Spark's pre-expert RMSNorm into its experts).
-- Enabling: with `AKLR_AITER_PLUGIN=1` the sglang and vLLM plugins call `aklr.plugins.aiter.provider.enable()` at start-up, which puts AKLR first among the providers aiter asks and keeps the others; another host calls it itself. aiter's `AITER_PLUGINS=0` turns all routing off. An aiter without the interface leaves its ops to aiter.
+- Enabling: with `AKLR_AITER_PLUGIN=1` the sglang and vLLM plugins call `aklr.plugins.aiter.provider.enable()` at start-up, which puts AKLR first among the providers aiter asks and keeps the others; another host calls it itself. With `AKLR_AITER_PLUGIN=capture` the sglang plugin instead keeps AKLR out of aiter's enabled providers (`aklr.plugins.aiter.provider.disable()`) and enables it only around each `DecodeCudaGraphRunner.capture_one_shape` (the decode graph's warm-ups and capture; `aklr/plugins/sglang/aiter_capture.py`), taking it out again afterwards even if the capture raises: an eager call of an aiter-routed op then takes aiter's own path without asking any provider, about 12-15 µs of Python less a call, while the decode graphs keep AKLR's kernels. The vLLM plugin has no such mode and ends the process on it. aiter's `AITER_PLUGINS=0` turns all routing off. An aiter without the interface leaves its ops to aiter.
 - Selecting: one selector per aiter op, registered with `@selector("<aiter op>", version=...)` at the version of aiter's contract. It unpacks the call by aiter's parameter names, declines what the AKLR contract does not take, and asks the op's api `serving(...)`: the kernel `dispatch` would run, or the `FallbackReason`, counted and traced as a fallback. Its `run` takes aiter's parameters exactly, since aiter checks them before the call, and returns what aiter's op returns.
 - Not falling back: once `run` starts, aiter does not fall back, so `run` asks the same table `select` asked and raises if it fell back. Inside a CUDA graph capture, a Point never run outside one is declined, so aiter's kernel is captured.
 - Validation: AKLR's baselines call aiter's functions, routed ones included, so validate runs with no provider enabled (it never calls `enable()`).
@@ -75,14 +75,7 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 A monokernel runs a model's whole decode step as a few launches per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/`:
 
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
-- `muse_spark_layer/`: Muse Spark's MXFP4 layer at TP8 on SGLang 1.0.0, one AKLR layer op a covered decoder layer;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
-
-Muse Spark (`muse_spark_layer/`), on SGLang 1.0.0 (`lmsysorg/sglang:v1.0.0-rocm10-mi35x`):
-
-- Runs: DFlash's verify steps (8 draft tokens a request) of one or two requests, TP8 with EP8, the aiter backend, an E4M3 cache of 16 keys a page. Each layer with MXFP4 experts that has a layer after it is one launch; the first and last layers (bf16 experts), prefill, the draft model and every other step run SGLang's code.
-- The kernel has no measurement yet, so AKLR serves it only with `AKLR_MIN_SPEEDUP=0`; without it start-up stops and says so.
-- Each rank keeps its TP rows of every expert, about 0.85 GB a covered layer (51 GB a rank over the 60), taken at the first verify step from the memory outside `--mem-fraction-static`.
 
 Rules:
 
@@ -95,7 +88,7 @@ Rules:
 - sgl-amd-mono: SGLang runs one monokernel plugin. With both loaded, `--enable-amd-monokernel` on a model AKLR covers stops start-up and asks for one: `SGLANG_PLUGINS=aklr` or `SGLANG_PLUGINS=sgl_amd_mono`. SGLang's ROCm images ship sgl-amd-mono, so AKLR's monokernels need `SGLANG_PLUGINS=aklr` there.
 - Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with a draft, `draft.py`.
 - A vendored package (`deepseek_v41/`, with `common/`, its device runtime) keeps `spec.py` and `draft.py` and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
-- No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build: each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
+- No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build (and on SGLang's own forward through `speculative/dsv41_glue.py`): each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
 - Fallback: a setup the spec cannot run stops start-up with the reason; prefill, and a layer at a batch size no kernel serves, run SGLang's code. Within a step, a layer launch that falls back raises (a captured CUDA graph cannot fall back); the head, the embedding and the draft entry fall back to SGLang's code.
 - Imports: a monokernel package may import public names from `layers/` and `models/`, never the reverse.
 
@@ -104,12 +97,15 @@ Rules:
 A step here is an `around` route with no op behind it: it changes when SGLang's own kernels run, not what they compute, so it has no contract and no `aklr validate`; it is checked against SGLang's own function in its tests and by running the model.
 
 - `speculative/dspark_step_logits.py` (DSpark's draft block on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's default draft keeps every Markov step's logits for the accept of sampled rows, and all-gathers each step's whole `[rows, vocab]` row to do it (five gathers a decode iteration, as long as the link takes for the bytes). The step keeps the rank's shard and picks the token across the ranks as SGLang's greedy draft does, with the rows sampled at their temperatures (the same tokens, bit for bit); after the draft, a step with a sampled row gathers the shards into SGLang's `step_logits` before the accept reads them, and an all-greedy step gathers nothing.
-  - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off; `AKLR_SGLANG_DSPARK_STEP_LOGITS=0` turns it off.
+  - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off.
   - The eager draft block (no captured graph) allocates its logits per call and runs SGLang's code.
   - A megakernel draft sampler that steps on the shards (the monokernel draft's Markov kernels) is handed the same buffer (`megakernel_shards`), so the gather before a sampled accept is this one at every batch size.
 - `speculative/dspark_verify_logits.py` (DSpark's verify logits on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's target verify all-gathers the whole `[rows, vocab]` logits and casts them to float32 at every step, and a static verify graph whose accept is the fused greedy tail only takes their row argmax. The graph keeps the rank's shard and takes the best of the ranks' bests (`shard_argmax`: `torch.argmax`'s order, NaN first and the lowest index among equals), leaving SGLang's logits buffer unwritten; after a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is not folded), the shards are gathered into the buffer before anything reads it.
-  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 monokernel's glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits; `AKLR_SGLANG_DSPARK_VERIFY_LOGITS=0` turns it off.
+  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits.
   - A setup it does not take runs SGLang's code, decided at the first captured graph; a graph that cannot follow the ones before it stops the start rather than serve logits nobody gathered.
+- `speculative/dsv41_glue.py` (DeepSeek-V4.1-Flash's DSpark step glue on SGLang's forward, SGLang 0.5.23): the DeepSeek-V4.1 monokernel's spec installs its glue (`monokernels/deepseek_v41/glue/`) only under `--enable-amd-monokernel`, though every piece wraps an SGLang function SGLang's own forward calls just the same. The step installs it, and its prewarm, once a process when SGLang builds DeepSeek-V4.1-Flash (`is_dsv41_flash`: the config keys the monokernel spec checks); with the fused accept tail the verify logits step above takes the server's verify graphs too. `SGLANG_AMD_MONO_DSV41_GLUE=0` and each piece's own switch still apply.
+  - The same step turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`), which SGLang keeps off by default and reads at every call; a value the server sets stays.
+  - It also keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading).
 
 ## DeepSeek-V4.1's routes with no op behind them
 
@@ -123,13 +119,12 @@ and by running the model. Each has a switch.
   DeepSeek-V4.1's is 5120). One launch here, around SGLang's patch of aiter (`apply_aiter_small_moe_sort_patch`):
   the sorted metadata up to `num_valid_ids`, the fp8 rows and the scale bytes of the rows holding a pair are
   bitwise aiter's, rows without weight included. Taken at 385 experts, top 7, hidden 5120, MXFP8 activations on
-  MXFP4 weights, up to 288 rows; `AKLR_DSV4_SORT_QUANT=0` turns it off.
+  MXFP4 weights, up to 288 rows.
 - `layers/sparse_mla/dsv4_decode_route.py`: SGLang runs aiter's `pa_decode_sparse` with `skip_reduce` and reduces
   the splits itself, the inverse RoPE folded in or as a launch of its own. The route runs aiter's kernel as one
   launch, the inverse RoPE in aiter's epilogue, where that measured faster: calls of at most two key tiles at any
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
-  `AKLR_DSV4_SPARSE_DECODE=0` turns it off, `=bitwise` keeps the two-tile calls only.
 
 ## Validation and tests
 

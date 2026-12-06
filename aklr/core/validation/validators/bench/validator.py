@@ -12,8 +12,10 @@ from collections.abc import Iterable, Sequence
 from concurrent.futures import as_completed
 from typing import TYPE_CHECKING
 
+from aklr.core.contract.registry import ContractRegistry
+from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.validation import traces
 from aklr.core.validation._execution import Executor, ResourceRequest
 from aklr.core.validation.validators.bench._judge._report import BenchReport
 from aklr.core.validation.validators.bench._judge._verdict import SchemaVerdict
@@ -46,7 +48,7 @@ class BenchValidator(Validator, name="bench"):
         self.profile = MeasurementProfile(num_trials=num_trials)
 
     def plan(self, scope: ValidationScope, target: DeviceTarget) -> list[SchemaPlan]:
-        return SchemaPlan.for_scope(scope, target, RuntimeEnv().min_speedup, self.timed)
+        return SchemaPlan.for_scope(scope, target, env.AKLR_MIN_SPEEDUP, self.timed, self.profile.num_trials)
 
     @staticmethod
     def _join_process_group() -> None:
@@ -73,6 +75,14 @@ class BenchValidator(Validator, name="bench"):
         for plan in plans:
             if plan.skipped is not None:
                 self.progress.write(f"skipped {plan.path}: kernel.requires: {plan.skipped}")
+            traced = [w for w in plan.workloads if w.trace_calls]
+            if traced and plan.schema is not None:
+                self.progress.write(
+                    f"{plan.path}: {len(traced)}/{len(plan.workloads)} workloads on trace calls"
+                )
+                op = traces.adapter(plan.schema, ContractRegistry.default().get(plan.schema.contract_id))
+                for w in traced:
+                    self.progress.write(f"  {w.key}: " + " | ".join(op.describe(c) for c in w.trace_calls))
         tasks = self.schedule.tasks(plans, self.profile)
         results: dict[str, list[WorkloadResult]] = {p.path: [] for p in plans}
         if tasks:
@@ -91,10 +101,12 @@ class BenchValidator(Validator, name="bench"):
                     ): task
                     for task in tasks
                 }
-                for future in as_completed(futures):
+                width = len(str(len(futures)))
+                for done, future in enumerate(as_completed(futures), start=1):
                     task = futures[future]
                     task_results = task.results(future)
                     results[task.schema_path] += task_results
-                    self.progress.write(task.summary(task_results))
+                    counted = f"[{done:>{width}}/{len(futures)} {100 * done // len(futures):>3}%]"
+                    self.progress.write(f"{counted} {task.summary(task_results)}")
         verdicts = [SchemaVerdict.judge(p, results[p.path], self.profile) for p in plans]
         return BenchReport.from_verdicts(verdicts, self.profile)

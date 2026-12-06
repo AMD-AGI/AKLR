@@ -12,7 +12,7 @@ import pytest
 import torch
 
 from aklr.core.contract.registry import ContractRegistry
-from aklr.core.platform.env import ENV_AITER_PLUGIN, RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime.builder import RunnableMetadata
 from aklr.core.runtime.dispatch import FallbackReason
 from tests.plugins.aiter.provider.cases import SMALL_POINTS
@@ -584,16 +584,31 @@ def test_a_process_aklr_cannot_start_in_declines_every_call(monkeypatch, aklr_se
     assert provider.provider.select(SimpleNamespace(name="no_such_op", version=1), (), {}) is None
 
 
-@pytest.mark.parametrize(("value", "enabled"), [("", False), ("0", False), ("1", True)])
-def test_aklr_aiter_plugin_switch(monkeypatch, value, enabled):
-    monkeypatch.setenv(ENV_AITER_PLUGIN, value)
-    assert RuntimeEnv().is_aiter_plugin_enabled is enabled
+@pytest.mark.parametrize(("value", "expected"), [("", "0"), ("0", "0"), ("1", "1"), ("capture", "capture")])
+def test_aklr_aiter_plugin_switch(monkeypatch, value, expected):
+    """With "capture" AKLR is aiter's provider, asked only while the framework captures a decode graph."""
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", value)
+    assert env.AKLR_AITER_PLUGIN == expected
 
 
 def test_a_bad_aklr_aiter_plugin_value_raises(monkeypatch):
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "yes")
-    with pytest.raises(ValueError, match=ENV_AITER_PLUGIN):
-        RuntimeEnv()
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "yes")
+    with pytest.raises(ValueError, match="AKLR_AITER_PLUGIN"):
+        assert env.AKLR_AITER_PLUGIN
+
+
+def test_enable_asks_aklr_first_and_keeps_the_providers_enabled(aiter_plugin):
+    aiter_plugin.configure(source="framework", enable=["other"])
+    assert provider.enable("test") is True
+    assert aiter_plugin.status()["enabled"] == ("aklr", "other")
+
+
+def test_disable_leaves_aklr_out_and_keeps_the_others_in_order(aiter_plugin):
+    aiter_plugin.configure(source="framework", enable=["aklr", "other"])
+    assert provider.disable("test") is True
+    assert aiter_plugin.status()["enabled"] == ("other",)
+    assert provider.disable("test") is True
+    assert aiter_plugin.status()["enabled"] == ("other",)
 
 
 def test_a_call_in_declining_is_never_offered_to_aklr(aklr_serves):

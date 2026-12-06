@@ -1,291 +1,262 @@
 ---
-title: "bf16 GEMM, short K or large M only (Kimi-K3: N 1536 × K 128, N 163840 × K 256, N 2304 × K 1536, N 3072 × K 512) — the whole K in one tile or one workgroup's waves, persistent grids at the largest M; N 7168 and 3584 × K 512 at m 2–128, one of them a copy of aiter's FlyDSL HGEMM"
+title: "bf16 GEMM, short K or large M only (Kimi-K3: N 1536 × K 128, N 163840 × K 256, N 2304 × K 1536, N 3072 × K 512) — the whole K in one tile or one workgroup's waves, persistent grids at the largest M; N 7168 and 3584 × K 512 at m 2–128; N 200064 × K 256 at m 1–128, A staged once in LDS"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
 regimes: ["M 1-14", "M 2-128", "M 893-16384", "M 35107-342073"]
-contract: bitwise
+accuracy: bitwise
 gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=1
 measured:
-  - {metric: "speedup over aiter, local validate lower bound per Point", value: "1.023–1.716; 12 of 17 Points ≥ 1.03 (not m 8, 12, 16, 32, 64); CI serves 7 of 17 as of #102", gpu: MI355X, workload: "gemm_n1536_k128, m 8, 12, 16, 24, 32, 40, 48, 56, 60, 64, 80, 96, 112, 893, 2732, 9397, 16384", date: "2026-10-26"}
-  - {metric: "speedup over aiter, local validate lower bound per Point", value: "1.527–1.628; 11 of 11 Points ≥ 1.03; CI serves 11 of 11 as of #102", gpu: MI355X, workload: "gemm_n163840_k256, m 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14", date: "2026-10-25"}
-  - {metric: "speedup over aiter, local validate lower bound per Point", value: "1.087–1.322; 4 of 4 Points ≥ 1.03; CI serves 4 of 4 as of CI run 41976547645 (90b9d50), unchanged by #102", gpu: MI355X, workload: "gemm_n2304_k1536, m 893, 2732, 9397, 16384", date: "2026-10-26"}
-  - {metric: "speedup over aiter, local validate lower bound per Point", value: "1.113–1.294; 3 of 3 Points ≥ 1.03; CI serves 3 of 3 as of CI run 42000899019 (d908d01, #71), unchanged by #102", gpu: MI355X, workload: "gemm_n3072_k512, m 35107, 104093, 342073", date: "2026-10-26"}
-  - {metric: "speedup over aiter, AKLR validate profile 19, per Point", value: "1.092–1.353 at m 2–64; m 1 (1.022) and 128 (0.978) not listed; CI serves 6 of 6 as of #115", gpu: MI355X, workload: "gemm_n7168_k512 kernel of file 862651698bc1ad5b, measured on a file with the same kernel and m 1, 2, 4, 8, 16, 32, 64, 128", date: "2026-11-09"}
-  - {metric: "speedup over aiter, AKLR validate profile 19, per Point", value: "1.181–1.303 at m 32–128; m 1–16 (1.020–1.036) not listed; CI serves 3 of 3 as of #115", gpu: MI355X, workload: "gemm_n3584_k512 kernel of file 243648f4674e3d98, measured on a file that imported the same HGEMM from aiter 0.1.21.dev66+gdbd8bf5bd, with m 1, 2, 4, 8, 16, 32, 64, 128", date: "2026-11-09"}
-sources:
-  - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k128/d04dde8be68a2a26.json
-  - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n163840_k256/23e2302f084044da.json
-  - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json
-  - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json
-  - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/862651698bc1ad5b.json
-  - aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json
+  - {metric: "speedup over aiter's tuned bf16 GEMM, lower bound of the CUDA-graph time ratio, one run, per size", value: "1.023–1.716 over the four kernels; 25 of 35 sizes ≥ 1.03 in a repeat measurement", gpu: MI355X, workload: "N 1536 × K 128 m 8–16384, N 163840 × K 256 m 1–14, N 2304 × K 1536 m 893–16384, N 3072 × K 512 m 35107–342073", date: "2026-10-26"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, one-sided lower bound of the time ratio over 16 rounds of CUDA-graph replays with L2 flushed before each call, per size", value: "1.092–1.353 (N 7168, m 2–64); 1.181–1.303 (N 3584, m 32–128); all at or above 1.03 in a separate run", gpu: MI355X, workload: "N 7168 × K 512 and N 3584 × K 512", date: "2026-11-09"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.001–2.197; under 1.05 at m 14–16 only", gpu: MI355X, workload: "N 200064 × K 256, m 1–128 (67 sizes)", date: "2026-12"}
 ---
 
 # bf16 GEMM at short K or large M only (Kimi-K3): no K loop to split, a persistent grid where M is large
 
-Four of this page's six FlyDSL `gemm@1.0` files are the Kimi-K3 set,
-one schema file per shape, written by forge-loop campaigns and reviewed. Each schema embeds its
-kernel as `kernel.sources[0].content` (`kernel.py`); function names below are in that file. "m" is the Point's M.
-None of the four splits K across workgroups. n2304's `_build` and n3072's `_build` and `_plan` also run
-`gemm_n3584_k512` and `gemm_n28672_k512` at m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
+> **Which aiter.** The speedups here were measured against aiter `dbd8bf5`. A task runs aiter 0.1.30, whose tuned
+> tables name FlyDSL kernels at many GEMM shapes, so time the baseline at your shape.
+
+FlyDSL kernels for `out = a @ b.T`, one per (N, K), each built for a list of m; none splits K across workgroups.
+n163840, n2304, n3072 are N 163840 × K 256, N 2304 × K 1536, N 3072 × K 512. n2304 and the N 3584 × K 512 kernel
+(a copy of aiter's HGEMM) are not carried. n2304's and n3072's builders also run N 3584 and 28672 × K 512 at
+m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
+
+| File under `sources/k3_bf16_short_k_large_m/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | N 1536 × K 128, m 8–16384 (17 sizes): the whole K in one LDS tile (one DMA round, one wait, four MFMA K steps); one-wave 16-column tiles on 96 workgroups at m ≤ 112, four-wave XCD-grouped tiles at m 893–16384 | 336 |
+| `kernel_2.py` | n163840, m 1–14 (11 sizes): one 16-row block × 16 or 32 columns per workgroup, K over 4 or 8 waves folded through LDS in wave order, B straight into registers | 216 |
+| `kernel_3.py` | n3072, m 35107–342073 (3 sizes): 256×256 tiles, 8 waves, two LDS stages of K 64; a persistent grid from the device's CU count walks head tiles, then 128-row tail items | 540 |
+| `kernel_4.py` | N 7168 × K 512, m 2–64 (6 sizes): all of K for a tile DMA'd into LDS as 8 chunks of 64, waited on one at a time; waves split rows and columns, not K; 112 or 224 workgroups | 227 |
+| `kernel_5.py` | N 200064 × K 256, m 1–128 (67 sizes): all of A staged once in LDS, whole-K strips of B into registers a tile ahead; 6252 workgroups to m 13, then 241 or 447 that walk 13 or 7 tiles | 160 |
 
 ## Applies when
 
-- Contract `gemm@1.0`, layout variant `row_major` (`b.is_shuffled` false): `a` (m, k) and `b` (n, k) bf16,
-  `trans_b`, no bias, bf16 `out`. `compare` is bitwise (`determinism: bitwise`,
-  the `CompareSpec` defaults), with the fp32 dot-product error bound of `_dot_k()` (`GEMM` in
-  `aklr/plugins/aiter/provider/gemm/contract.py`). Every output is one fp32 sum in a fixed order.
-- Shapes:
-  - N 1536 × K 128 (a 384 KiB weight) at m 8–16384: K fits one LDS tile.
-  - N 163840 × K 256 (80 MiB) at m 1–14: a read-once weight over a very wide N.
-  - N 2304 × K 1536 at m 893–16384 and N 3072 × K 512 at m 35107–342073: only large-M Points, compute-bound
-    tiles; the second has 8 K blocks of 64.
-- Each schema name has only this file (no file of another language or an older kernel under the same name on
-  main), so at every Point the yardstick is aiter.
-- **CI serves 25 of their 35 Points** as of #102 (6d7cfec, CI run 42549655045, measurement profile 19), n2304's as
-  of CI run 41976547645 (90b9d50) and n3072's as of CI run 42000899019 (d908d01, #71), which #102 left unchanged;
-  the count per file is in § Result, and the current value of each Point is the `speedup` in its schema's
-  `workloads`. Dispatch serves a workload only from `AKLR_MIN_SPEEDUP` 1.05 (`aklr/plugins/aiter/README.md` § Environment
-  variables; `aklr/core/contract/spec/_workloads.py:38`).
+- `a` (m, k), `b` (n, k) bf16, row-major, not preshuffled, `out = a @ b.T`, no bias, bf16 `out`. Two runs give
+  the same bytes; SQNR ≥ 45 dB against fp32. Every output is one fp32 sum in a fixed order.
+- N 1536 × K 128 (384 KiB weight, K fits one LDS tile) at m 8–16384; N 163840 × K 256 (80 MiB, read once) at
+  m 1–14; N 2304 × K 1536 at m 893–16384 and N 3072 × K 512 at m 35107–342073 (compute-bound tiles); N 7168 and
+  3584 × K 512 at m 2–128; N 200064 × K 256 at m 1–128.
+- Yardstick: aiter's tuned bf16 GEMM; a size counts as won from 1.03.
 
 ## Counter-signals
 
-- **n1536_k128 at m ≤ 112 sits on the threshold.** Its 13 Points there read 1.023–1.038 in the latest run outside CI,
-  5 of them below 1.03 *(field, E1)*; the same code read 1.010–1.038 in its delivery run and 1.021–1.123 in a third
-  run's two arms *(field, E2)*. CI's runs move them too: 10 of the 13 served in CI run 42000899019 (#71), 3 (m 12,
-  16, 60) as of #102 *(field, E17)*. These Points run a 16-column,
-  one-wave tile on 96 workgroups for 256 CUs (code read).
-- **n1536_k128: a retune of the three largest m buckets did not pay.** Run beside the delivered kernel in one
-  window, it passed the local validate's bar (a lower bound of 1.02) at 14 and 12 of 17 Points against the delivered
-  kernel's 14 and 16 in two runs *(field, E11)*; the campaign's ablation file still scores that version as its best.
-- **n2304's two-tile walk requires `m % 256 == 0`** (asserted when the persistent kernel is built); m 16384 is the
-  only Point that takes it. n3072 sizes its persistent grid from the CU count of the current device at compile time
-  and starts half of each XCD's workgroups late only up to m 200000 (`_STAGGER_MAX_M`), so m 342073 runs without
-  the delay.
-- **Code no Point reaches:** n1536_k128's `_CONFIGS` row 2731 (no Point between 893 and 2732).
-- Nothing these kernels compute crosses a workgroup, so there are no flags, counters or workspace: no state lives
-  between calls, and no reduction depends on arrival order (code read).
+- **N 1536 × K 128 at m 8–112 sits on the threshold.** 1.023–1.038 in the latest one-run measurement, 5 of 13 under
+  1.03 *(field, E1)*; 1.010–1.038 and 1.021–1.123 in other runs *(field, E2)*; 10 of 13, then 3 (m 12, 16, 60) at or
+  above 1.03 in two repeats *(field, E17)*. These sizes run a 16-column one-wave tile on 96 workgroups for 256 CUs
+  (code read): the grid is under half a round. A retune of the three largest m buckets did not pay: 14 and 12 of 17
+  sizes at a lower bound of 1.02 against the final kernel's 14 and 16 *(field, E11)*; the paired ablation bench still
+  scores that version as the best.
+- **N 200064 × K 256, m 11, 12, 13: 1.097, 1.082, 1.067**, the end of the one-wave row (16.9 µs at m 1 growing to
+  18.3 at m 13); m 14–16 run `torch.matmul` (1.001–1.004), the only sizes under 1.05 *(field, E21)*. The steps
+  between m 32, 34, 48, 51, 64, 67 are on one row of the table: they are the baseline's.
+- **N 7168 × K 512 at m 1 (1.022) and 128 (0.978), N 3584 × K 512 at m 1–16 (1.020–1.036)** are left out of the
+  kernels' sizes *(field, E12, E13)*. No K split at K 512: splitting K = 512 to fill the grid cost 15–18% on
+  another kernel (`../gemm/small_m.md` §4), so at m ≤ 16 N 7168 runs 112 workgroups, under half a round.
+- **Near 4.2–4.4 µs the profiled per-kernel timer stops moving with m:** N 7168 read 4.22–4.30 µs at m 2–64
+  against aiter's 4.64–5.77; N 3584 4.16–4.32 against 4.32–4.46 at m 1–16 *(field, E14, E15)*; spin kernels of
+  1.8–4.4 µs read 4.52–4.57. Back to back with B cold N 7168 goes from 3.63 µs at m 2 to 4.34 at m 64, aiter 0.81–0.89
+  µs slower at m 2–16 *(field, E19)* (`../pitfalls/profiled_timer_floor.md`).
+- **The N 3584 baseline is aiter's own dispatch** (which kernel it ran was not recorded), and the kernel is a copy
+  of aiter's HGEMM at dbd8bf5bd: a later aiter fix reaches it only through a new copy.
+- **n2304's two-tile walk builds only at m a multiple of 512** (`m % BM == 0` with 256-row tiles and
+  `(TILES // 2) % 8 == 0`); m 16384 is the only size that takes it. n3072 sizes its grid from the current device's
+  CU count at compile time and staggers half of each XCD's workgroups only up to m 200000 (`_STAGGER_MAX_M`).
+- No flags, counters or workspace: nothing crosses a workgroup or lives between calls (code read).
 
 ## Mechanism
 
-Shared by the four kernels:
-
 - **MFMA `mfma_f32_16x16x32_bf16` with B as the first operand**, so a lane holds four consecutive output columns
-  of one row (`../gemm/epilogue.md` §3), fp32 accumulators.
-- **Kernel pointer arguments preloaded into SGPRs, except in n3072_k512:** all three in n1536_k128 and n163840_k256
-  (`amdgpu-kernarg-preload-count` 6); in n2304_k1536 only the first (2 SGPRs, though its count is 16: each pointer
-  is followed by a 16-byte by-value struct) *(field, E18)* (`../gemm/small_m.md` §6).
-- **A per-m configuration** compiled in a `functools.cache` function on a Point's first call.
-
-Per file:
-
-**n1536_k128** (`_build_tiled` at every m).
-- The whole K = 128 is one LDS tile: one round of buffer→LDS DMAs for A and B (`buffer_load_dwordx4 … lds`,
-  XOR-swizzled 16-byte chunks), one `s_waitcnt vmcnt(0)` + barrier, four MFMA K steps; no ring, no K loop
-  (`../gemm/datapath.md` §2, §5).
-- m ≤ 112: a TILE_M × 16 tile with TILE_M the m bucket (16 … 112), one wave, 96 workgroups, B `nt`.
-- m 893: 32×192, 4 waves, grouped XCD order (`GROUP_M` 4), 224 workgroups. m 2732: 64×96, 4 waves, `GROUP_M` 8,
-  688 workgroups. m 9397: 128×128, `GROUP_M` 16, 888 workgroups. m 16384: 128×192, `GROUP_M` 8, 1024 workgroups.
-- Stores: C staged through LDS and written as 16-byte rows with `sc1`; at m 9397 and 16384 B's rows are fetched
-  permuted so a lane's two adjacent 16-column fragments are contiguous output columns, and C goes out as 16-byte
-  stores straight from registers (`C_DIRECT`).
-
-**n163840_k256** (`_build_skinny`; m ≤ 16 asserted).
-- One 16-row MFMA block (all m rows) by 16 or 32 columns per workgroup; the waves split K and an LDS fold sums
-  their partials in wave order:
-  - m 1: 4 waves, each a quarter of K, 16 columns per workgroup, 10240 workgroups;
-  - m 2, 3: 8 waves, each an eighth of K, 32 columns, 5120 workgroups;
-  - m 4–14: 8 waves as 2 column halves × 4 K quarters, 32 columns, 5120 workgroups.
-- B goes straight from global into registers, every K step's load issued before the first MFMA; each B element
-  feeds one wave, so LDS would add no reuse. A goes to registers directly at m ≤ 3 and through LDS (row stride
-  padded by 8 elements) from m 4.
-- Adjacent column tiles are dealt to one XCD in groups of 8 (`_grouped_tile`), so a C row's neighbouring tiles
-  finish in one L2 (`../gemm/small_m.md` §6); C leaves as 16-byte row stores from m 2.
-
-**n2304_k1536** (`_build`, per-m keyword table).
+  (`../gemm/epilogue.md` §3), fp32 accumulators; a per-m configuration compiled in a `functools.cache` function.
+- **Pointer arguments preloaded into SGPRs:** all three in N 1536 × K 128 and n163840 (count 6); in n2304 only the
+  first (2 SGPRs, though its count is 16: each pointer is followed by a 16-byte by-value struct); none in n3072
+  *(field, E18)* (`../gemm/small_m.md` §6).
+- **N 1536 × K 128:** K = 128 is one LDS tile: one round of buffer→LDS DMAs (XOR-swizzled 16-byte chunks), one
+  `s_waitcnt vmcnt(0)` + barrier, four MFMA K steps, no K loop (`../gemm/datapath.md` §2, §5). m ≤ 112: T × 16
+  tiles, one wave, 96 workgroups, B `nt`. m 893: 32×192, 224 workgroups; 2732: 64×96, 688; 9397: 128×128, 888;
+  16384: 128×192, 1024 (XCD groups of 4–16 block rows). C through LDS with `sc1`; at m 9397, 16384 B's rows are
+  fetched permuted so C goes out as 16-byte stores straight from registers.
+- **n163840** (m ≤ 16 asserted): one 16-row block × 16 or 32 columns; m 1: 4 waves each a quarter of K, 10240
+  workgroups; m 2, 3: 8 waves each an eighth; m 4–14: 2 column halves × 4 K quarters, 5120 workgroups. B straight
+  into registers, every K step's load issued before the first MFMA (each B element feeds one wave: LDS adds no
+  reuse); A direct at m ≤ 3, through padded LDS from m 4. Adjacent column tiles go to one XCD in groups of 8
+  (`kernel_2.py`, `_grouped_tile`, line 47; `../gemm/small_m.md` §6).
+- **n2304** (per-m table; grids sized to whole rounds of 256 CUs, `../gemm/grid_pricing.md` §1, §10):
 
 | m | Tile, waves | Stages, K tile | Workgroups | Also |
 |---|---|---|---|---|
-| 893 | 64×128, 8 (2×4) | 3, 128 | 252 | grouped XCD order (`GM` 7), fragment prefetch, K loop unrolled, C `sc1` |
-| 2732 | 144×192, 12 (3×4) | 3, 64 | 228 | `GM` 7, refills issued inside the compute after the first fragment reads, unrolled, C `nt` |
-| 9397 | 448×192, 8 (4×2) | 2, 64 | 252, one round | C staged and stored in two passes, `sc1`; LLVM scheduler `iterative-ilp` |
-| 16384 | 256×288, 8 (4×2) | 2, 64 | 256 for 512 tiles | two tiles per workgroup: the second walks K in reverse, starting on the slices the first just left in L2; tile 0's C leaves through stage 1 while stage 0 loads tile 1; scheduler `iterative-minreg`; C `sc1` |
+| 893 | 64×128, 8 | 3, 128 | 252 | XCD groups of 7, fragment prefetch, unrolled K loop, C `sc1` |
+| 2732 | 144×192, 12 | 3, 64 | 228 | refills issued inside the compute, unrolled, C `nt` |
+| 9397 | 448×192, 8 | 2, 64 | 252 | C in two passes; scheduler `iterative-ilp` |
+| 16384 | 256×288, 8 | 2, 64 | 256 for 512 tiles | two tiles per workgroup, the second walks K in reverse over the slices the first left in L2; `iterative-minreg` |
 
-Grids sized to whole rounds of the 256 CUs (`../gemm/grid_pricing.md` §1, §10); the scheduler
-strategy goes in through `amdgpu-sched-strategy` (`../gemm/schedule_and_locality.md` §3).
+  The scheduler strategy goes in through `amdgpu-sched-strategy` (`../gemm/schedule_and_locality.md` §3).
+- **n3072:** 256×256 tiles, 8 waves, two LDS stages of K 64, `waves_per_eu` 2. A persistent grid of G = 256 walks
+  head tiles pid, pid + G, … over P whole 256-row panels, then 128-row tail items, first to the workgroups with one
+  head tile fewer (m 35107: P 128, 228 tail items; 104093: P 405, 48; 342073: P 1337, none). No barrier between
+  items: each K block's barrier sits mid-block, the block after next is filled behind it, each wave stages its own C
+  rows and stores them `nt`. At m ≤ 200000 odd workgroups of each XCD start late, so epilogues run out of phase.
+- **N 7168 × K 512:** every chunk's DMAs issued before the first MFMA (64–96 KiB of LDS); chunk c waits only for its
+  own (`s_waitcnt vmcnt((CHUNKS − 1 − c) × PER_CHUNK)`) and its MFMAs run while later chunks land
+  (`../gemm/datapath.md` §5). LDS rows XOR-swizzled with key `(row / 2) mod 8`. Waves split M × N: 16×64 (m ≤ 16,
+  112 workgroups), 32×32 (m 32, 224), 32×64 (m 64, 224). At m ≤ 16 and 64 B's LDS rows come from permuted columns
+  so a lane stores 8 adjacent columns as one 16 B write (`kernel_4.py` line 130). Stress gave the output of the
+  call alone at every size *(field, E16)*.
+- **N 3584 × K 512:** aiter's FlyDSL HGEMM at split-K 1, from copies of aiter's files at dbd8bf5bd and a 39-line
+  wrapper that chooses the tile (32×32, K tile 256, m 32 and 64; 32×64, K tile 128, B through LDS, m 128). It passes
+  null in the bias, semaphore and signal slots, bound only with split-K > 1 and `HAS_BIAS` (S8). Knobs:
+  `../flydsl/kernels/flydsl_knob_space.md`.
+- **N 200064 × K 256 (`kernel_5.py`):** N over the waves, not K, so nothing is folded. A workgroup stores all of A
+  (padded rows) to LDS once, the first tile's B loads issued before those stores; a wave loads the whole K of its 32
+  B columns a tile ahead; Cᵀ = B·Aᵀ on permuted B rows, so a lane stores 16 B. m is a build constant; m > 128
+  raises; tiles past N store past C, where the descriptor drops them.
 
-**n3072_k512** (`_build`, one configuration for every m).
-- 256×256 tiles, 8 waves (2×4), two LDS stages of K 64, `GROUP_M` 2 grouped order, `waves_per_eu` 2.
-- A persistent grid of 256 workgroups (`G`, from the device's CU count) walks head tiles pid, pid + G, … over
-  the first P whole 256-row panels, then the remaining rows as 128-row tail items, handed first to the workgroups
-  with one head tile fewer (`_plan`):
-  - m 35107: P 128 panels, 1536 head tiles (6 per workgroup) and 228 tail items;
-  - m 104093: P 405, 4860 head tiles (18 or 19 per workgroup) and 48 tail items;
-  - m 342073: P 1337, 16044 tiles (62 or 63 per workgroup), no tail.
-- No workgroup barrier between items: each K block's barrier sits mid-block, the block after next is filled behind
-  it, and each wave stages its own C rows (32 per pass) through a private LDS area and stores them `nt`.
-- At m ≤ 200000, odd workgroups of each XCD sleep before their first fill, so the two halves reach their
-  epilogues out of phase (`../gemm/grid_pricing.md` §10).
+**What each part bought** (paired ablations): N 1536 × K 128 single-pass kernel with per-m tiles and preloaded
+pointers +0.6–4.4% at m ≤ 112, +22.3–42.4% above; `sc1` C +3.1–5.0% / +8.3–20.3% *(field, E6)*; register-direct C
++5.9% / +3.8% at m 16384 / 9397 *(field, E7)*. n163840 port +18.8–41.3%, preload +1.6–3.0%, final over start
++49.7–62.7% *(field, E8)*. n2304 BK 128 with 3 stages +6.2% at m 893, scheduler +2.3% / +0.7% at m 9397 / 16384,
+persistent walk +0.9% at 16384, final over start +9.5–23.2% *(field, E9)*. n3072 persistent loop with per-wave C
++5.3–10.0%, tail items +2.3% at 35107, start delay +2.9% / +1.1% at 35107 / 104093, final over start +13.8–31.5%
+*(field, E10)*.
 
-**What each part bought** (campaign ablations; each kept round timed beside the version before it):
+**Porting `kernel_1.py`–`kernel_4.py`** (read from the source):
 
-- n1536_k128: the single-pass kernel with per-m tiles and preloaded pointers +0.6–4.4% at m ≤ 112 and
-  +22.3–42.4% at m ≥ 893 over the campaign's starting kernel; `sc1` C stores +3.1–5.0% at m ≤ 112 and +8.3–20.3%
-  above *(field, E6)*; the register-direct C store +5.9% (16384) and +3.8% (9397) *(field, E7)*.
-- n163840_k256: the K-split-over-waves port +18.8–41.3%; kernel-argument preload +1.6–3.0% at every Point; the
-  XCD grouping +0.0–1.6%; the two-half workgroup for m ≥ 4 +0.1–2.6% at m 4–14. Against the starting kernel the
-  delivered one is +49.7–62.7% *(field, E8)*.
-- n2304_k1536: grouping, vector C staging and `nt` C +2.5–8.1%; BK 128 with 3 stages +6.2% at m 893; the unrolled
-  K loop +1.2% / +3.2% at m 893 / 2732; the scheduler strategy +2.3% / +0.7% at m 9397 / 16384; the persistent
-  two-tile walk +0.9% at m 16384. Against the starting kernel: +9.5–23.2% *(field, E9)*.
-- n3072_k512: the 256×256 port with grouped order and `nt` C +6.4–16.7%; the persistent loop with per-wave C
-  +5.3–10.0%; tail items +2.3% at m 35107; the start delay +2.9% / +1.1% at m 35107 / 104093; the mid-block barrier
-  with fragment prefetch and the fill of block kb+2 behind it, one round, +0.6–2.2%. Against the starting kernel:
-  +13.8–31.5% *(field, E10)*.
+- From the call: m only. N and K are literals `_N`, `_K`, never compared with the call's. `kernel_1.py`,
+  `kernel_2.py`, `kernel_4.py` take the first `_CONFIGS` row whose bound is ≥ m; `kernel_3.py` has one
+  configuration, its grid from the CU count and its head/tail split from `_plan`.
+- K is in the structure: `kernel_1.py` has no K loop (LDS holds (tile rows + columns) × K × 2 B, K / 32 MFMA steps
+  behind one wait); `kernel_4.py` holds K / 64 chunks in LDS at once; `kernel_2.py` issues every B load of a wave's
+  K slice before its first MFMA.
+- Asserted: N a multiple of the tile (`kernel_1.py`, `kernel_4.py`); K a multiple of waves × 32 (`kernel_2.py`);
+  LDS within 160 KiB (`kernel_3.py`, `kernel_4.py`); in `kernel_4.py` (K / 64 − 1) × a chunk's DMAs ≤ 63.
+- A port re-derives: in `kernel_1.py` the LDS sum, 80 KiB for 128×192 at K 128 and twice that at K 256
+  (estimated), past which the operands need a ring; in `kernel_2.py` K / waves in whole 32s; in `kernel_3.py`
+  `_TAIL_COST` and `_STAGGER_MAX_M`; in `kernel_4.py` both asserts: at K 1024 the rows of m ≤ 16 and 64 fail the
+  wait count (75 and 90 loads) and the rows of m 64 and 128 the LDS (192 and 256 KiB).
+
+## Code
+
+### 1. The whole K as one LDS tile: the plan per m, one round of DMAs, one wait (N 1536 × K 128)
+
+`kernel_1.py`: `_CONFIGS` from line 26 (row: tile, waves along M and N, XCD group, B `nt`[, C from registers]);
+the DMA round and its one wait from line 260, then `WARP_K_STEPS` = K / 32 MFMA steps.
+
+```python
+        ldg_sts_async(a_rsrc, a_lds_i64, m_offset, LDG_REG_A_COUNT, A_BITS)
+        ldg_sts_async(b_rsrc, b_lds_i64, n_offset, LDG_REG_B_COUNT, B_BITS, C_DIRECT)
+        llvm.InlineAsmOp(
+            None, [], "s_waitcnt vmcnt(0)\n\ts_barrier", "", has_side_effects=True
+        )
+        for kk in range_constexpr(WARP_K_STEPS):
+```
+
+`../gemm/datapath.md` §4, §5; `../gemm/grid_pricing.md` §1.
+
+### 2. K over the waves of one workgroup, B straight into registers, the fold in wave order (N 163840 × K 256)
+
+`kernel_2.py`: `_CONFIGS` from line 20 (waves, 16-column groups per wave, column halves, A direct, packed stores),
+`_build_skinny`'s sizes from line 87, the LDS fold in wave order from line 197.
+
+```python
+    assert m <= 16
+    kslice = k // waves
+    steps = kslice // 32
+    assert steps * 32 * waves == k
+                    for w in range_constexpr(1, waves):
+                        total = total + fx.ptr_load(
+```
+
+`../gemm/small_m.md` §5; fixed order: `../gemm/correctness.md` §8.
+
+### 3. The persistent grid from the device's CU count, and the tile order of the heads (N 3072 × K 512)
+
+`kernel_3.py`: `_launcher` from line 109, the counts from line 140, `tile_mn` from line 189, the head and tail walk
+from line 492. `_plan(m, G)` returns (128, 128), (405, 128), (1337, 0) at the three m with G 256.
+
+```python
+    G = max(_XCDS, min(n_cu, mb * (_N // _TN)) // _XCDS * _XCDS)
+    P, tm_t = _plan(m, G)
+    return _build(m, G, P, tm_t, _STAGGER if m <= _STAGGER_MAX_M else 0)
+    T_EXTRA = TOTAL % G
+            q = (fx.Int32(pid) + (G - T_EXTRA)) % G
+```
+
+`../gemm/grid_pricing.md` §10; `../gemm/schedule_and_locality.md` §2; the same builder at N 28672 × K 512:
+[bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md) §4.
+
+### 4. All of K in LDS before the first MFMA: the plan per m and the two limits it must pass (N 7168 × K 512, m 2–64)
+
+`kernel_4.py`: `_CONFIGS` from line 23, the sizes `_build_whole` derives and its two asserts from line 80, the
+per-chunk wait at line 181.
+
+```python
+    LDS_TOTAL = CHUNKS * CHUNK_BYTES
+    assert LDS_TOTAL <= _LDS_BYTES
+    assert (CHUNKS - 1) * PER_CHUNK <= _VMCNT_MAX
+            wait_barrier((CHUNKS - 1 - c) * PER_CHUNK)
+```
+
+`vmcnt`'s 63: `../gemm/schedule_and_locality.md` §4, `../gemm/correctness.md` §4.
 
 ## Result
 
-"Served" counts the Points at or above 1.03 in CI as of #102 (6d7cfec, CI run 42549655045, measurement profile 19),
-n2304 as of CI run 41976547645 (90b9d50) and n3072 as of CI run 42000899019 (d908d01, #71), which #102 left unchanged;
-the `speedup` in each schema's `workloads` is the current value *(field, E17)*. CI runs FlyDSL 0.3.2, as the local
-numbers below do, not its image's 0.3.4.1: these runs' workflows install the baseline aiter dbd8bf5, which pins
-`flydsl==0.3.2`, over the image (`../pitfalls/measured_a_different_build.md`).
+One run each on MI355X, FlyDSL 0.3.2, lower bound of the CUDA-graph time ratio aiter / kernel. The repeat column:
+the one-sided bound over 16 graph rounds with L2 flushed, earlier repeats for n2304 and n3072 with the ruler not
+stated *(field, E17)*; both on FlyDSL 0.3.2, aiter dbd8bf5's pin, not the image's 0.3.4.1
+(`../pitfalls/measured_a_different_build.md`).
 
-The other columns are the campaigns' own runs of the predecessor repository's `validate` (before the rename to
-AKLR) on MI355X, FlyDSL 0.3.2: a lower bound of the CUDA-graph time ratio aiter / kernel, one run each;
-"≥ 1.03" counts them against the dispatch threshold (that validate itself demoted below 1.02).
-
-| File | Points | Lower bound per Point | ≥ 1.03 locally | Served |
+| Kernel | Sizes | Lower bound per size | ≥ 1.03, one run | ≥ 1.03, repeat |
 |---|---|---|---|---|
-| n1536_k128 *(field, E1)* | m 8–112 | 1.023–1.038 | 8 of 13 | 3 of 13 |
+| N 1536 × K 128 *(field, E1)* | m 8–112 | 1.023–1.038 | 8 of 13 | 3 of 13 |
 | | m 893, 2732, 9397, 16384 | 1.243, 1.716, 1.432, 1.435 | 4 of 4 | 4 of 4 |
-| n163840_k256 *(field, E3)* | m 1–14 | 1.527–1.628 | 11 of 11 | 11 of 11 |
-| n2304_k1536 *(field, E4)* | m 893, 2732, 9397, 16384 | 1.322, 1.165, 1.153, 1.087 | 4 of 4 | 4 of 4 |
-| n3072_k512 *(field, E5)* | m 35107, 104093, 342073 | 1.294, 1.248, 1.113 | 3 of 3 | 3 of 3 |
+| N 163840 × K 256 *(field, E3)* | m 1–14 | 1.527–1.628 | 11 of 11 | 11 of 11 |
+| N 2304 × K 1536 *(field, E4)* | m 893, 2732, 9397, 16384 | 1.322, 1.165, 1.153, 1.087 | 4 of 4 | 4 of 4 |
+| N 3072 × K 512 *(field, E5)* | m 35107, 104093, 342073 | 1.294, 1.248, 1.113 | 3 of 3 | 3 of 3 |
 
 ## N 7168 and 3584 × K 512 at m 2–128: all of K in one workgroup, at decode sizes
 
-Two later files at small m, one per schema name: `gemm_n7168_k512/862651698bc1ad5b.json` (m 2–64, 7 MiB of weight)
-and `gemm_n3584_k512/243648f4674e3d98.json` (m 32–128, 3.5 MiB). No other file serves these Points, so the yardstick
-is aiter; CI serves all of them as of #115 (`qualifies()` in
-`aklr/core/contract/spec/_workloads.py`; `AKLR_MIN_SPEEDUP`, default 1.05, `aklr/plugins/aiter/README.md` § Environment
-variables). Like the files above, these two do not split K across workgroups; unlike n163840's, they do not split it
-across waves either: each workgroup reads its rows of A and B over all of K once, and every output is one MFMA chain
-in K order. N 7168 at m 1 (1.022) and m 128 (0.978) and N 3584 at
-m ≤ 16 (1.020–1.036) are not listed: within about 4% of aiter or slower *(field, E12, E13)*.
+N 7168 × K 512 (m 2–64, 7 MiB weight) and N 3584 × K 512 (m 32–128, 3.5 MiB): no K split across workgroups or
+waves; each workgroup reads its A and B rows over all of K once (§ Mechanism). On the one-sided bound over 16 graph
+rounds with L2 flushed: N 7168 1.092–1.353, N 3584 1.181–1.303 (on the build that imported the HGEMM from aiter),
+both highest at m 64 *(field, E12, E13)*; all at or above 1.03 in a separate run too *(field, E20)*.
 
-**N 7168 × K 512** (`86265169…`, `_build_whole`), one launch:
-- Each workgroup DMAs all of K for its rows of A and B into LDS before computing: 8 chunks of 64, each chunk one group
-  of `buffer_load_dwordx4 … lds` (64, 80 or 96 KiB of LDS). Chunk c then waits (`s_waitcnt vmcnt`, `s_barrier`)
-  only until its own DMAs have landed, and its MFMAs run while the later chunks land (`../gemm/datapath.md` §5).
-- LDS rows are XOR-swizzled in 16 B slots with one key per row pair (`(row / 2) mod 8`), so that one
-  `ds_read_b128` pass covers every bank (`../gemm/datapath.md` §2).
-- The waves split M × N, not K: 16×64 tiles with two waves along N (m ≤ 16, 112 workgroups), 32×32 with 2 × 2 waves
-  (m 32, 224), 32×64 with two waves along N and two M-blocks (m 64, 224).
-- `mfma_f32_16x16x32_bf16` with B as the first operand, so a lane holds 4 adjacent output columns. At m ≤ 16 and 64,
-  B's LDS rows are filled from permuted columns so that a lane's two N fragments hold 8 adjacent columns, stored as
-  one 16 B write; at m 32, 8 B writes (`../gemm/epilogue.md` §3). C goes out with `sc1`; rows past m fall outside C's
-  descriptor and are dropped, and A rows past m read row 0.
+## N 200064 × K 256 at m 1–128: A staged once in LDS, whole-K strips of B, a walk of tiles per workgroup
 
-**N 3584 × K 512** (`243648f4…`): aiter's FlyDSL HGEMM at split-K 1, from copies of aiter's FlyDSL files at
-dbd8bf5bd that the schema carries, with a 39-line `kernel.py` that chooses the tile.
-- `_launch_for(m, n, k)` (a `functools.cache` compile function) calls `compile_hgemm_kernel("bf16", n, k, …)` with
-  the tile of `_config(m)`, and `launch` runs it through `_run_compiled` on the current stream. It passes a null
-  pointer in the bias, semaphore and signal slots: the kernel binds the semaphore and signal only with split-K > 1
-  and the bias only with `HAS_BIAS`, and `_config` sets neither (S7, S8).
-- The copies are `splitk_hgemm.py`, `tensor_shim.py` (only the definitions the HGEMM and the launch use),
-  `buffer_ops.py` and `vector.py`; they import one another relatively and nothing from aiter. Beyond the imports,
-  two host-side lines differ from aiter, as they do in the SiTUv2 MoE schema's copies: `buffer_ops.py` does not
-  read `FLYDSL_GPU_ARCH`, and `tensor_shim.py` builds its default strides without `tolist` (S9).
-- Tiles: 32×32 with K tiles of 256 and two waves along N (m 32 and 64, 112 and 224 workgroups); 32×64 with K tiles of
-  128, four waves along N, three stages and B through LDS as well (m 128, 224 workgroups). Below m 128 only A goes
-  through LDS. Everything inside the kernel is aiter's code at dbd8bf5bd; its knobs are in
-  `../flydsl/kernels/flydsl_knob_space.md`.
+`kernel_5.py`, a 98 MiB weight, on n163840's scaffolding (§ Mechanism). Stored values, one run *(field, E21)*:
 
-Counter-signals:
-- **N 3584 keeps aiter's HGEMM as of dbd8bf5bd.** It was measured importing that code from aiter
-  0.1.21.dev66+gdbd8bf5bd, the commit CI pins as `aiter` in `stack.json`; the schema now
-  carries the copies, so a later aiter changes neither its import nor its kernel, and a later fix to aiter's HGEMM
-  reaches it only through a new copy.
-- **The baseline is aiter's own dispatch.** Its tuned `gemm_a16w16` (`GemmBaseline`) picks its own kernel at these
-  shapes; which one it ran was not recorded, so the gain is this tile choice against whatever aiter's dispatch chose.
-- **Near 4.2–4.4 µs the profile-19 reading stops moving with m; the N 7168 kernel does not.** N 7168 read
-  4.22–4.30 µs per round at every listed m from 2 to 64 while aiter went from 4.64 to 5.77, 0.41–0.58 µs above the
-  kernel at m 2–16; N 3584 read 4.16–4.32 at m 1–16 against aiter's 4.32–4.46, about a tenth of a microsecond apart
-  *(field, E14, E15)*. Profile 19 flattens short times there: same-grid spin kernels of 1.8–4.4 µs read
-  4.52–4.57 µs. Timed back to back with B cold, the N 7168 kernel goes from 3.63 µs per call at m 2 to 4.34 at m 64,
-  and aiter is 0.81–0.89 µs slower at every m from 2 to 16 *(field, E19)*, so there the gain is not aiter's time
-  growing with m (`../pitfalls/aklr_dispatch_floor.md`).
-- **No K split at K 512.** Splitting K = 512 to fill the grid cost 15–18% on another kernel (`../gemm/small_m.md`
-  §4), so at m ≤ 16 N 7168 runs 112 workgroups, under half a round.
-
-AKLR validate (measurement profile 19) on one MI355X at main 0e02a81, not CI: N 7168 × K 512 1.092–1.353 over aiter,
-highest at m 64 *(field, E12)*; N 3584 × K 512 1.181–1.303, highest at m 64, measured on the file that imported the
-HGEMM from aiter *(field, E13)*. Under stress every listed Point gave the output of the call alone *(field, E16)*.
-Reproduce on an MI355X with aiter at `aiter` in `stack.json` installed, with `python -m aklr validate` on
-`aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/862651698bc1ad5b.json` and
-`aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json` (§ Reproduce). To roll back, delete the file: its
-Points are then served by no file, and the caller runs its own path.
-
-## Reproduce
-
-On an MI355X with the repository's FlyDSL 0.3.2, from the repository root, one schema at a time:
-
-```
-python -m aklr validate aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k128/d04dde8be68a2a26.json
-python -m aklr validate aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n163840_k256/23e2302f084044da.json
-python -m aklr validate aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json
-python -m aklr validate aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json
-```
-
-The report goes to `aklr_validation/report.md`; a run outside CI checks the file, the served numbers are CI's
-(`aklr/plugins/aiter/README.md` § Workflow). Add `--base origin/main` only on a branch that edits the file: with the base set,
-bench measures only schemas that are not at the base, so on an unchanged checkout it skips the bench
-(`aklr/core/validation/validators/validation_scope.py`, `of_working_tree`). n3072's m 342073 compares a 2 GB output
-against the reference; validate scales the trial's time limit with the output size.
-To read a kernel:
-`git show <rev>:<schema> | python3 -c 'import json,sys; print(json.load(sys.stdin)["kernel"]["sources"][0]["content"])'`.
-
-## Rollback
-
-Delete the schema file: its Points go unserved, since no other file serves them. `AKLR_DISABLE=gemm@1.0` stops serving
-the whole contract, every other bf16 GEMM schema included. A Point CI measures below 1.05 is not served, and a
-`failed` accuracy never is. Roll back for a wrong result CI does not catch, for example after a FlyDSL or LLVM
-upgrade.
+| m | Row | Stored speedup | Kernel, µs |
+|---|---|---|---|
+| 1–10; 11; 12; 13 | one wave, 6252 workgroups | 1.105–1.133; 1.097; 1.082; 1.067 | 16.9–18.3 |
+| 14–16 | `torch.matmul` | 1.001–1.004 | 19.5–19.7 |
+| 18–32; 34–48; 51–64; 67–96 | two waves, 241 workgroups × 13 tiles | 1.603–1.7; 2.007–2.197; 1.283–1.363; 1.62–1.727 | 19.9–27.2 |
+| 102–128 | two waves, 447 workgroups × 7 tiles | 1.439–1.509 | 28.3–30.8 |
 
 ## Evidence
 
-`<schema>.json#kernel.py:<line>` is a line of the `kernel.py` a schema embeds in `kernel.sources`; "local validate"
-is the predecessor repository's `validate` (before the rename to AKLR) outside CI on MI355X, the ratio lower bound over aiter per Point.
+"One-run ratio bound" is a lower bound of the CUDA-graph time ratio aiter / kernel per size, from one run on
+MI355X.
 
-- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, local validate] n1536_k128: m 8 1.025, 12 1.023, 16 1.024, 24 1.031, 32 1.023, 40 1.032, 48 1.030, 56 1.038, 60 1.037, 64 1.024, 80 1.033, 96 1.033, 112 1.032, 893 1.243, 2732 1.716, 9397 1.432, 16384 1.435 (gemm_n1536_k128)
-- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, local validate] n1536_k128 at m ≤ 112: 1.010–1.038 in the delivery run of the first delivered version; 1.048–1.123 and 1.021–1.103 for that version and the large-m group's module side by side in another run; the delivery check compared the final ISA at m ≤ 893 (gemm_n1536_k128)
-- E3 [2026-10, gfx950, FlyDSL 0.3.2, N=1, local validate] n163840_k256: m 1 1.628, 2 1.588, 3 1.591, 4 1.573, 5 1.575, 6 1.573, 7 1.569, 8 1.566, 10 1.562, 12 1.551, 14 1.527 (gemm_n163840_k256)
-- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=1, local validate] n2304_k1536: m 893 1.322, 2732 1.165, 9397 1.153, 16384 1.087 (gemm_n2304_k1536)
-- E5 [2026-10, gfx950, FlyDSL 0.3.2, N=1, local validate] n3072_k512: m 35107 1.294, 104093 1.248, 342073 1.113 (gemm_n3072_k512)
-- E6 [2026-10, gfx950, FlyDSL 0.3.2, N=?, forge-loop paired bench, recorded rounds] n1536_k128: single-pass kernel +2.0, 0.6, 1.2, 1.8, 1.6, 2.1, 2.1, 4.4, 3.5, 2.7, 2.8, 2.9, 3.5% at m 8–112, +22.3, 42.4, 26.4, 25.4% at 893, 2732, 9397, 16384; `sc1` C +3.1–5.0% at m ≤ 112, +10.0, 20.3, 8.7, 8.3% above (gemm_n1536_k128)
-- E7 [2026-10, gfx950, FlyDSL 0.3.2, N=3, forge-loop paired bench, group campaign] n1536_k128 C from registers with permuted B rows: +5.9% at m 16384, +3.8% at 9397, +1.3% at 2732
-- E8 [2026-10, gfx950, FlyDSL 0.3.2, N=?, forge-loop paired bench; remeasured rounds 3 pairs] n163840_k256: port +18.8–41.3% (recorded); preload +1.6–3.0% (recorded); XCD grouping +0.0–1.6%; two-half workgroup +0.1–2.6% at m 4–14; all changes off +49.7–62.7% (gemm_n163840_k256)
-- E9 [2026-10, gfx950, FlyDSL 0.3.2, N=?, forge-loop paired bench; remeasured rounds 3 pairs] n2304_k1536: grouping + vector C staging + `nt` C +7.9, 8.1, 2.5, 2.6% (recorded); BK 128 +6.2% at 893; unroll +1.2 / +3.2% at 893 / 2732; scheduler strategy +2.3 / +0.7% at 9397 / 16384; persistent +0.9% at 16384; all changes off +23.2, 15.8, 15.6, 9.5% at m 893, 2732, 9397, 16384 (gemm_n2304_k1536)
-- E10 [2026-10, gfx950, FlyDSL 0.3.2, N=?, forge-loop paired bench; remeasured rounds 3 pairs] n3072_k512 at m 35107 / 104093 / 342073: port +9.2 / 16.7 / 6.4% (recorded); persistent loop +10.0 / 7.3 / 5.3% (recorded); tail items +2.3 / 0.1 / 0.0%; start delay +2.9 / 1.1 / 0.0%; mid-block barrier + fragment prefetch + kb+2 fill +0.6 / 2.2 / 1.1%; all changes off +28.2 / 31.5 / 13.8% (gemm_n3072_k512)
-- E11 [2026-10, gfx950, FlyDSL 0.3.2, N=2, local validate, one window per run] n1536_k128 delivered beside the dropped last round: 14 and 16 of 17 Points past the local bar against 14 and 12 (gemm_n1536_k128)
-- S1 aklr/plugins/aiter/provider/gemm/contract.py:118 `GEMM` with `_UNSHUFFLED_VARIANTS` (:116) and `_dot_k()` (:91); `CompareSpec` defaults bitwise at aklr/core/contract/spec/_args.py:202
-- S2 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k128/d04dde8be68a2a26.json#kernel.py:26 `_CONFIGS`; whole-K DMA and one wait at :260; `C_DIRECT` stores at :281; `sc1` stores at :20 and :58
-- S3 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n163840_k256/23e2302f084044da.json#kernel.py:20 `_CONFIGS`; `_grouped_tile` at :47; B loads first at :134; B-first MFMA at :154; wave-order fold at :182 and :197
-- S4 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json#kernel.py:35 `_CONFIGS`; scheduler strategy at :114; two-tile assertion at :173; second tile in reverse K at :521
-- S5 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json#kernel.py:49 `_plan`; grid from the CU count at :110; start delay at :476; tail items at :492; `nt` C at :454
-- E12 [2026-11, gfx950, FlyDSL 0.3.2, N=16, AKLR validate at 0e02a81, measurement profile 19: one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays with L2 flushed before each call, one MI355X, aiter 0.1.21.dev66+gdbd8bf5bd] a file with the kernel of 862651698bc1ad5b, also listing m 1 and 128: 1.022, 1.100, 1.092, 1.108, 1.132, 1.239, 1.353, 0.978 at m 1, 2, 4, 8, 16, 32, 64, 128; m 128 demoted `not_faster`; accuracy passed
-- E13 [2026-11, gfx950, FlyDSL 0.3.2, N=16, the ruler of E12; 32 rounds at m 2] an earlier version of 243648f4674e3d98 (also listing m 1–16; its `kernel.py` imported the HGEMM from that aiter and passed B's pointer in the bias, semaphore and signal slots, where 243648f4674e3d98 carries copies of aiter's files, S9, and passes a null pointer): 1.036, 1.020, 1.026, 1.030, 1.031, 1.181, 1.303, 1.286 at m 1, 2, 4, 8, 16, 32, 64, 128; m 2 demoted `not_faster`; accuracy passed
-- E14 [2026-11, gfx950, FlyDSL 0.3.2, N=16, the run of E12] per-round times, kernel against aiter: m 1 4.22–4.28 against 4.32–4.37 µs; m 2 4.22–4.25 against 4.64–4.70, m 4 4.25–4.30 against 4.66–4.72, m 8 4.26–4.30 against 4.72–4.78, m 16 4.25–4.28 against 4.80–4.86, m 32 4.23–4.26 against 5.25–5.31, m 64 4.23–4.26 against 5.73–5.77; m 128 4.86–4.92 against 4.78–4.84 (`candidate_milliseconds`, `versus_milliseconds`)
+- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] N 1536 × K 128: m 8 1.025, 12 1.023, 16 1.024, 24 1.031, 32 1.023, 40 1.032, 48 1.030, 56 1.038, 60 1.037, 64 1.024, 80 1.033, 96 1.033, 112 1.032, 893 1.243, 2732 1.716, 9397 1.432, 16384 1.435
+- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] N 1536 × K 128 at m ≤ 112: 1.010–1.038 in the run that accepted its first version; 1.048–1.123 and 1.021–1.103 for that version and the large-m rework side by side in another run; the final ISA of the two was compared at m ≤ 893
+- E3 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] N 163840 × K 256: m 1 1.628, 2 1.588, 3 1.591, 4 1.573, 5 1.575, 6 1.573, 7 1.569, 8 1.566, 10 1.562, 12 1.551, 14 1.527
+- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] N 2304 × K 1536: m 893 1.322, 2732 1.165, 9397 1.153, 16384 1.087
+- E5 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-run ratio bound] N 3072 × K 512: m 35107 1.294, 104093 1.248, 342073 1.113
+- E6 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it, as recorded] N 1536 × K 128: single-pass kernel +2.0, 0.6, 1.2, 1.8, 1.6, 2.1, 2.1, 4.4, 3.5, 2.7, 2.8, 2.9, 3.5% at m 8–112, +22.3, 42.4, 26.4, 25.4% at 893, 2732, 9397, 16384; `sc1` C +3.1–5.0% at m ≤ 112, +10.0, 20.3, 8.7, 8.3% above
+- E7 [2026-10, gfx950, FlyDSL 0.3.2, N=3, paired bench of each step against the version before it] N 1536 × K 128 C from registers with permuted B rows: +5.9% at m 16384, +3.8% at 9397, +1.3% at 2732
+- E8 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] N 163840 × K 256: port +18.8–41.3% (recorded); preload +1.6–3.0% (recorded); XCD grouping +0.0–1.6%; two-half workgroup +0.1–2.6% at m 4–14; all changes off +49.7–62.7%
+- E9 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] N 2304 × K 1536: grouping + vector C staging + `nt` C +7.9, 8.1, 2.5, 2.6% (recorded); BK 128 +6.2% at 893; unroll +1.2 / +3.2% at 893 / 2732; scheduler strategy +2.3 / +0.7% at 9397 / 16384; persistent +0.9% at 16384; all changes off +23.2, 15.8, 15.6, 9.5% at m 893, 2732, 9397, 16384
+- E10 [2026-10, gfx950, FlyDSL 0.3.2, N=?, paired bench of each step against the version before it; remeasured steps 3 pairs] N 3072 × K 512 at m 35107 / 104093 / 342073: port +9.2 / 16.7 / 6.4% (recorded); persistent loop +10.0 / 7.3 / 5.3% (recorded); tail items +2.3 / 0.1 / 0.0%; start delay +2.9 / 1.1 / 0.0%; mid-block barrier + fragment prefetch + kb+2 fill +0.6 / 2.2 / 1.1%; all changes off +28.2 / 31.5 / 13.8%
+- E11 [2026-10, gfx950, FlyDSL 0.3.2, N=2, one-run ratio bound, one window per run] N 1536 × K 128, final version beside the dropped last step: 14 and 16 of 17 sizes at a lower bound of 1.02 or more against 14 and 12
+- E12 [2026-11, gfx950, FlyDSL 0.3.2, N=16, one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays with L2 flushed before each call, one MI355X, aiter 0.1.21.dev66+gdbd8bf5bd] the N 7168 × K 512 kernel, built for m 1 and 128 as well: 1.022, 1.100, 1.092, 1.108, 1.132, 1.239, 1.353, 0.978 at m 1, 2, 4, 8, 16, 32, 64, 128; m 128 judged not faster than aiter; accuracy passed
+- E13 [2026-11, gfx950, FlyDSL 0.3.2, N=16, the ruler of E12; 32 rounds at m 2] an earlier build of the N 3584 × K 512 kernel (built for m 1–16 as well; its wrapper imported the HGEMM from that aiter and passed B's pointer in the bias, semaphore and signal slots, where the final kernel carries copies of aiter's files and passes a null pointer): 1.036, 1.020, 1.026, 1.030, 1.031, 1.181, 1.303, 1.286 at m 1, 2, 4, 8, 16, 32, 64, 128; m 2 judged not faster than aiter; accuracy passed
+- E14 [2026-11, gfx950, FlyDSL 0.3.2, N=16, the run of E12] per-round times, kernel against aiter: m 1 4.22–4.28 against 4.32–4.37 µs; m 2 4.22–4.25 against 4.64–4.70, m 4 4.25–4.30 against 4.66–4.72, m 8 4.26–4.30 against 4.72–4.78, m 16 4.25–4.28 against 4.80–4.86, m 32 4.23–4.26 against 5.25–5.31, m 64 4.23–4.26 against 5.73–5.77; m 128 4.86–4.92 against 4.78–4.84
 - E15 [2026-11, gfx950, FlyDSL 0.3.2, N=16, the run of E13] per-round times, kernel against aiter: m 1–16 4.16–4.32 against 4.32–4.46 µs; m 32–128 4.29–4.40 against 5.08–5.67
-- E16 [2026-11, gfx950, FlyDSL 0.3.2, N=20, eager and op-level CUDA-graph stress on one MI355X, main 0e02a81 with each schema, each try compared byte for byte with an eager call alone] 862651698bc1ad5b and the predecessor of 243648f4674e3d98 (the kernel of E13, listing m 32–128), every listed Point: the forge driver's conditions (streams limited to 16 and 64 CUs; a second concurrent call on the same inputs) and one captured graph replayed on the same inputs, 20 tries each; one graph replayed 24 times with three AKLR input sets rotated into its buffers; two calls at once on two streams with different inputs, unrestricted and both on the same 64 CUs, 20 tries each: 0 tries differ
-- E17 [2026-11, gfx950, FlyDSL 0.3.2 (the pin of baseline aiter dbd8bf5, read from the workflow), N=1, AKLR CI perf runs; measurement profile 19 for #102] Points at or above 1.03 as of #102 (6d7cfec, CI run 42549655045): n1536_k128 7 of 17 (m 12, 16, 60, 893–16384; m 8–112 0.964–1.034), n163840_k256 11 of 11; n2304_k1536 4 of 4 from 90b9d50 (CI run 41976547645) and n3072_k512 3 of 3 from d908d01 (#71, CI run 42000899019), which #102 left unchanged; n1536_k128 in d908d01 (#71): 14 of 17, m 8–112 1.018–1.037, not m 24, 48, 80 (each schema's `workloads` at 6d7cfec and 0e02a81)
-- S6 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/862651698bc1ad5b.json#kernel.py:23 `_CONFIGS` (tile, waves, paired 16 B stores) per m; `_C_AUX` `sc1` at :31; every chunk's DMAs issued at :139-144; per-chunk wait at :179-181; permuted B rows at :126-130; B first in the MFMA at :191-193
-- S7 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json#kernel.py:13 relative imports of `compile_hgemm_kernel` and (:14) `_run_compiled`, `ptr_arg`; `_config` at :17-22; a null pointer in the bias, semaphore and signal slots at :31-33
-- S8 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json#splitk_hgemm.py:1093 `launch_hgemm_kernel(C, A, B, BIAS, m, semaphore, signal, stream)`; semaphore and signal bound only under `IS_SPLIT_K` at :341, the bias only under `HAS_BIAS` at :262 and :1082; without `B_TO_LDS` only A has LDS storage at :196-208; the copy of ROCm/aiter@dbd8bf5bd:aiter/ops/flydsl/kernels/splitk_hgemm.py (:1094, :342, :263, :1083, :197-209 there) with its aiter import made relative at :15
-- S9 aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json#buffer_ops.py:39 `_get_buffer_flags` with no `FLYDSL_GPU_ARCH` read (:65); its tensor_shim.py:76 default strides without `tolist`; the same lines in aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/033eff70aa1f4ee2.json#buffer_ops.py:39 and its tensor_shim.py:175
-- E18 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=1, one compile per file; `.amdhsa_user_sgpr_kernarg_preload_length` read from the final ISA and from the code object's kernel descriptor, which agree] SGPRs preloaded: n1536_k128 6 and n163840_k256 6, all three pointers of a 24-byte kernarg; n2304_k1536 2 of a 72-byte kernarg with `amdgpu-kernarg-preload-count` 16; n3072_k512 0 (no count set)
-- E19 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, FlyDSL 0.3.2, aiter dbd8bf5, N=8 rounds, medians; AKLR's `bench_cudagraph` (profile 19, L2 flushed per call) and back-to-back calls in one CUDA graph rotating 96 operand copies (704 MB of B)] 862651698bc1ad5b back to back 3.625 µs at m 2 to 4.341 at m 64, 4.330–4.398 under `bench_cudagraph`; same-grid spin kernels of 1.82–4.40 µs back to back read 4.52–4.57 µs under `bench_cudagraph`; aiter `gemm_a16w16` 0.81–0.89 µs slower than the kernel back to back at m 2–16; every output within tolerance
+- E16 [2026-11, gfx950, FlyDSL 0.3.2, N=20, eager and op-level CUDA-graph stress on one MI355X, each try compared byte for byte with an eager call alone] N 7168 × K 512 and the N 3584 × K 512 build of E13 (at m 32–128), every size: streams limited to 16 and 64 CUs; a second concurrent call on the same inputs; one captured graph replayed on the same inputs, 20 tries each; one graph replayed 24 times with three input sets rotated into its buffers; two calls at once on two streams with different inputs, unrestricted and both on the same 64 CUs, 20 tries each: 0 tries differ
+- E17 [2026-11, gfx950, FlyDSL 0.3.2 (the pin of aiter dbd8bf5, installed over the image for these runs; read from the runs' setup, not from a log), N=1, repeat measurements; the latest on the ruler of E12] sizes at or above 1.03 in the latest repeat: N 1536 × K 128 7 of 17 (m 12, 16, 60, 893–16384; m 8–112 0.964–1.034), N 163840 × K 256 11 of 11; N 2304 × K 1536 4 of 4 and N 3072 × K 512 3 of 3 from earlier repeats, ruler not stated; N 1536 × K 128 in an earlier repeat: 14 of 17, m 8–112 1.018–1.037, not m 24, 48, 80
+- S8 ROCm/aiter@dbd8bf5bd:aiter/ops/flydsl/kernels/splitk_hgemm.py:1094 `launch_hgemm_kernel(C, A, B, BIAS, m, semaphore, signal, stream)`; semaphore and signal bound only under `IS_SPLIT_K` at :342, the bias only under `HAS_BIAS` at :263 and :1083; without `B_TO_LDS` only A has LDS storage at :197-209
+- E18 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=1, one compile per kernel; `.amdhsa_user_sgpr_kernarg_preload_length` read from the final ISA and from the code object's kernel descriptor, which agree] SGPRs preloaded: N 1536 × K 128 6 and N 163840 × K 256 6, all three pointers of a 24-byte kernarg; N 2304 × K 1536 2 of a 72-byte kernarg with `amdgpu-kernarg-preload-count` 16; N 3072 × K 512 0 (no count set)
+- E19 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, FlyDSL 0.3.2, aiter dbd8bf5, N=8 rounds, medians; the profiled per-kernel timer of CUDA-graph replays (L2 flushed per call) and back-to-back calls in one CUDA graph rotating 96 operand copies (704 MB of B)] N 7168 × K 512 back to back 3.625 µs at m 2 to 4.341 at m 64, 4.330–4.398 under the profiled timer; same-grid spin kernels of 1.82–4.40 µs back to back read 4.52–4.57 µs under the profiled timer; aiter `gemm_a16w16` 0.81–0.89 µs slower than the kernel back to back at m 2–16; every output within tolerance
+- E20 [2026-11, gfx950, FlyDSL 0.3.2, N=?, a separate run; ruler not stated in the record] N 7168 × K 512: 1.082, 1.089, 1.101, 1.120, 1.223, 1.349 at m 2, 4, 8, 16, 32, 64, all 6 sizes at or above 1.03; N 3584 × K 512: 1.139, 1.263, 1.237 at m 32, 64, 128, all 3 at or above 1.03; accuracy passed at each
+- E21 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's tuned bf16 GEMM and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] N 200064 × K 256, 67 stored sizes at m 1–128: 1.001–2.197; below 1.05 only at m 14, 15, 16 (1.001, 1.004, 1.002), which run `torch.matmul`; per row of the kernel's table as in § N 200064 × K 256; the accuracy check stored with every size reads passed
