@@ -694,7 +694,7 @@ def test_draft_conv_inputs_outside_the_op_or_an_op_that_declines_stay_on_sglang(
     assert not convolved
 
 
-# ------------------------------------------- dflash_shard_argmax: a DFLASH verify's greedy pick on the shards
+# ------------------------- dflash_shard_argmax / dflash_argmax_pick: a DFLASH verify's greedy pick on the shards
 
 BF16 = torch.bfloat16
 LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
@@ -791,10 +791,16 @@ class ShardOp:
         return self.asked
 
 
+def pick_op(gathered):
+    """dflash_argmax_pick in torch."""
+    rank = torch.argmax(gathered[..., 0], dim=0, keepdim=True)
+    return gathered[..., 1].gather(0, rank).squeeze(0).long()
+
+
 @pytest.fixture
 def verify(monkeypatch):
     """sglang 0.5.24's modules the verify routes read, as stand-ins: the TP group, the served path's two float32
-    kernels (their calls counted), and the shard's op in torch."""
+    kernels (their calls counted), and the two ops in torch."""
     group, softcap_calls = Group(), []
 
     def kernel(softcap_of):
@@ -813,8 +819,10 @@ def verify(monkeypatch):
     for made in (softcap, context):
         monkeypatch.setitem(sys.modules, made.__name__, made)
     made = SimpleNamespace(group=group, softcap_calls=softcap_calls, capturing=False, shard=ShardOp(group))
+    made.pick = pick_op
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: made.capturing)
     monkeypatch.setattr(dflash, "dflash_shard_argmax", made.shard)
+    monkeypatch.setattr(dflash, "dflash_argmax_pick", lambda gathered: made.pick(gathered))
     return made
 
 
@@ -1005,6 +1013,13 @@ def test_the_tokens_handed_over_are_the_presented_shards_or_picked_anew_never_an
     # and graph A's are still handed over
     presented, want = replay(a, 40)
     assert torch.equal(DEFERRED_ARGMAX(None, processor, presented), want)
+
+
+def test_a_pick_the_dispatcher_declines_is_sglangs_argmax_of_the_ranks_scores(verify):
+    verify.pick = lambda gathered: FallbackReason.NOT_MEASURED
+    rows = verify_rows(SOFTCAP)
+    tokens = greedy_tokens(verify, rows, SOFTCAP)
+    assert all(torch.equal(t, served_tokens(rows, SOFTCAP)) for t in tokens)
 
 
 @pytest.mark.parametrize("reason", [FallbackReason.DISABLED, FallbackReason.NO_SCHEMA])

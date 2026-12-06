@@ -32,6 +32,7 @@ from aklr.core.contract.spec import (
     axis,
 )
 from aklr.plugins.sglang.models.dflash.baseline import (
+    DflashArgmaxPickBaseline,
     DflashCommitStepsBaseline,
     DflashConvKernelProjectionBaseline,
     DflashShardArgmaxBaseline,
@@ -43,6 +44,7 @@ from aklr.plugins.sglang.models.dflash.reference import (
     NOPE_DIM,
     ROPE_DIM,
     SCORE_TABLE_SIZE,
+    DflashArgmaxPickReference,
     DflashCommitStepsReference,
     DflashConvKernelProjectionReference,
     DflashShardArgmaxReference,
@@ -53,6 +55,7 @@ from aklr.plugins.sglang.models.dflash.reference import (
 
 __all__ = [
     "CONTRACTS",
+    "DFLASH_ARGMAX_PICK",
     "DFLASH_COMMIT_STEPS",
     "DFLASH_CONV_KERNEL_PROJECTION",
     "DFLASH_SHARD_ARGMAX",
@@ -493,6 +496,45 @@ DFLASH_SHARD_ARGMAX = OpContract(
     baseline=DflashShardArgmaxBaseline(),
 )
 
+DFLASH_ARGMAX_PICK = OpContract(
+    contract_id="dflash_argmax_pick@1.0",
+    description=(
+        "A DFLASH target verify's greedy tokens from the TP ranks' best of each row, gathered: gathered[q, r] = "
+        "(rank q's score of row r, the token it stands for as a float32, two values not read), "
+        "dflash_shard_argmax's rows of every rank in rank order. token_ids[r] is the token of the rank whose "
+        "score goes first: a NaN before every number, a greater number before a smaller, among equals the lower "
+        "rank, two zeros of either sign equal, as torch.argmax orders the ranks' scores (sglang 0.5.24's "
+        "LogitsProcessor.deferred_argmax); the token cast to int64 as torch casts a float32, toward zero. With "
+        "the ranks' shards in vocabulary order that is torch.argmax of the whole row. Tokens are integers below "
+        "2^24."
+    ),
+    op_type="dflash",
+    axes={
+        "n_tokens": axis("Rows of the verify step.", 1, 65536, is_var=True),
+        "tp_size": axis("Ranks whose rows are gathered.", 1, 64),
+    },
+    inputs={
+        "gathered": TensorSpec(
+            description="Every rank's (score, token, two values not read) of each row, rank-major.",
+            shape=("tp_size", "n_tokens", 4),
+            dtype=_FP32,
+            distribution=_FINITE,
+        ),
+    },
+    outputs={
+        "token_ids": TensorSpec(
+            description="Each row's token.",
+            shape=("n_tokens",),
+            dtype=_INT64,
+            error_bounds=_SAME,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DflashArgmaxPickReference(),
+    baseline=DflashArgmaxPickBaseline(),
+)
+
 CONTRACTS = (
     MLA_QK_ROPE_CAT,
     MLA_QK_ABSORB_ROPE_CAT,
@@ -500,4 +542,5 @@ CONTRACTS = (
     DFLASH_COMMIT_STEPS,
     DFLASH_CONV_KERNEL_PROJECTION,
     DFLASH_SHARD_ARGMAX,
+    DFLASH_ARGMAX_PICK,
 )

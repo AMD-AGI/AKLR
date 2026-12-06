@@ -12,6 +12,7 @@ __all__ = [
     "NOPE_DIM",
     "ROPE_DIM",
     "SCORE_TABLE_SIZE",
+    "DflashArgmaxPickReference",
     "DflashCommitStepsReference",
     "DflashConvKernelProjectionReference",
     "DflashShardArgmaxReference",
@@ -123,3 +124,10 @@ class DflashShardArgmaxReference(OpReference):
             score, col = _first_ranked(score_table[bits], 1)
             out[:, 0], out[:, 1] = score, (col + col_offset).to(torch.float32)
         return {"out": out}
+
+
+class DflashArgmaxPickReference(OpReference):
+    def reference(self, *, gathered, **_):
+        """Each row's token of the rank whose score torch.argmax takes among the ranks', as an int64."""
+        rank = _first_ranked(gathered[..., 0], 0)[1]
+        return {"token_ids": gathered[..., 1].gather(0, rank[None]).squeeze(0).to(torch.int64)}

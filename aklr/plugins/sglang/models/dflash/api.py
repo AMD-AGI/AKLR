@@ -13,6 +13,7 @@ from torch.utils.weak import WeakTensorKeyDictionary
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.dflash.contract import (
+    DFLASH_ARGMAX_PICK,
     DFLASH_COMMIT_STEPS,
     DFLASH_CONV_KERNEL_PROJECTION,
     DFLASH_SHARD_ARGMAX,
@@ -25,6 +26,7 @@ from aklr.plugins.sglang.models.dflash.contract import (
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM, SCORE_TABLE_SIZE
 
 __all__ = [
+    "dflash_argmax_pick",
     "dflash_commit_steps",
     "dflash_conv_kernel_projection",
     "dflash_shard_argmax",
@@ -566,6 +568,10 @@ _SAID: set = set()
 def dflash_shard_argmax(logits, score_table, valid_width=MAX_COLUMNS - 1, col_offset=0, out=None): ...
 
 
+@api(DFLASH_ARGMAX_PICK)
+def dflash_argmax_pick(gathered, token_ids=None): ...
+
+
 def _say(line: str, *args) -> None:
     """One warning each distinct line: shown at any sglang log level."""
     if (line, args) not in _SAID:
@@ -651,10 +657,10 @@ def _gather_stays(processor, logits, local_hidden_states, lm_head, logits_metada
 
 def _pick(processor, logits):
     """The rows' greedy tokens of a bf16 shard, int64 [rows]: the rank's best of each row (dflash_shard_argmax, the
-    scores from the served path's table), the TP group's all-gather of them at 16 bytes a row, the ranks' best as
-    LogitsProcessor.deferred_argmax takes it after its all-gather: torch.argmax of the whole softcapped rows, a NaN
-    and equal scores included. A rank whose dispatcher declines the call runs sglang's kernel of the shard, with
-    the same payload: the ranks need not agree. None where the shard's op is off, which it is on every rank alike."""
+    scores from the served path's table), the TP group's all-gather of them at 16 bytes a row, the ranks' best
+    (dflash_argmax_pick): torch.argmax of the whole softcapped rows, a NaN and equal scores included. A rank
+    whose dispatcher declines a call runs sglang's lines for it, with the same payload: the ranks need not
+    agree. None where the shard's op is off, which it is on every rank alike."""
     from sglang.srt.runtime_context import get_parallel
 
     group, rows = get_parallel().tp_group, logits.shape[0]
@@ -672,8 +678,11 @@ def _pick(processor, logits):
         local[:, :2] = pairs
     gathered = torch.empty((group.world_size, rows, _PAIR), dtype=torch.float32, device=logits.device)
     group.all_gather_into_tensor(gathered.view(-1, _PAIR), local)
-    best_rank = gathered[..., 0].argmax(dim=0, keepdim=True)
-    return gathered[..., 1].gather(0, best_rank).squeeze(0).long()
+    tokens = dflash_argmax_pick(gathered)
+    if isinstance(tokens, FallbackReason):
+        best_rank = gathered[..., 0].argmax(dim=0, keepdim=True)
+        tokens = gathered[..., 1].gather(0, best_rank).squeeze(0).long()
+    return tokens
 
 
 @sglang_route(f"{_LOGITS}._can_defer_plain_gather", versions=_VERSIONS, around=True)

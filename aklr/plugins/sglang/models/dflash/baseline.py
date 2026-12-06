@@ -15,6 +15,7 @@ from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
 __all__ = [
+    "DflashArgmaxPickBaseline",
     "DflashCommitStepsBaseline",
     "DflashConvKernelProjectionBaseline",
     "DflashShardArgmaxBaseline",
@@ -198,3 +199,11 @@ class DflashShardArgmaxBaseline(OpBaseline):
         score, col = score_table[bits].max(dim=1)
         out[:, 0], out[:, 1] = score, (col + col_offset).to(torch.float32)
         return {"out": out}
+
+
+class DflashArgmaxPickBaseline(OpBaseline):
+    def baseline(self, *, gathered, token_ids=None):
+        """LogitsProcessor.deferred_argmax's lines after its all-gather (sglang 0.5.24): torch.argmax of the
+        ranks' scores, a gather of that rank's token, the cast to int64."""
+        best_rank = gathered[..., 0].argmax(dim=0, keepdim=True)
+        return {"token_ids": gathered[..., 1].gather(0, best_rank).squeeze(0).long()}

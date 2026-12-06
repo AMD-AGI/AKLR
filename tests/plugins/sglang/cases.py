@@ -1264,11 +1264,18 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     # a DFLASH verify's greedy pick on the vocabulary shards, shrunk: a shard a load past a thread's first pass
-    # (its last columns alone in theirs)
+    # (its last columns alone in theirs), then four ranks' rows
     PointSpec(
         contract_id="dflash_shard_argmax@1.0",
         axes={"n_tokens": 5, "shard_width": 2056},
         dtypes={"logits": "bfloat16", "score_table": "float32", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="dflash_argmax_pick@1.0",
+        axes={"n_tokens": 5, "tp_size": 4},
+        dtypes={"gathered": "float32", "token_ids": "int64"},
         attrs={},
         layout_variant_name="row_major",
     ),
