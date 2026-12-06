@@ -213,6 +213,10 @@ docker run -d --name aklr-shepherd-runner --privileged --restart unless-stopped 
   -v aklr-shepherd-dind:/var/lib/docker -v /var/tmp/shepherd:/var/tmp/shepherd aklr-shepherd-runner
 ```
 
+The entrypoint gives a runner its name as its one label, so a second container (`RUNNER_NAME=aklr-shepherd-2`,
+its own volume `aklr-shepherd-dind-2`) is given the label once it has registered:
+`gh api -X PUT repos/AMD-AGI/AKLR/actions/runners/<its id>/labels -f 'labels[]=aklr-shepherd'`.
+
 The image carries what the jobs' own steps use (`gh`, `jq`, PyYAML for `python3 -I`): a job installs nothing, so
 a new dependency goes into the image and the container is replaced before the workflow that needs it merges.
 The container registers itself once, as a runner with the one label `aklr-shepherd`. The host's `/var/tmp/shepherd`
