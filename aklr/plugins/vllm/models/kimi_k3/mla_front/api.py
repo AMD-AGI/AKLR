@@ -28,7 +28,22 @@ device and kernel package; the committed schemas share one package, so the group
 up at its first eager launch, which first gives its waits as long as vLLM lets a step run and watches the words a
 failed wait leaves after every step (``failstop``): they stop vLLM before that step's output leaves it. A package no
 eager launch has set up is not launched in a graph capture. Each distinct thing the front does is logged once
-(``aklr MLA front ...``). ``AKLR_DISABLE=kimi_k3_mla_front@1.0`` hands every layer to vLLM."""
+(``aklr MLA front ...``). ``AKLR_DISABLE=kimi_k3_mla_front@1.0`` hands every layer to vLLM.
+
+After the front, at a step whose latent vLLM 0.34.0 merges before it projects it (``dcp_a2a_v_up_proj_lse_reduce``
+below 8 rows: one request's 5), the value projection by this rank's heads of W_UV (vLLM's bmm) and the output gate
+(aiter's fused_sigmoid_mul) are one launch: ``kimi_k3_mla_vc_output_gate``, the op of SGLang's Kimi-K3 route for the
+same two steps (its contract is vLLM's arithmetic too; AKLR loads every op package's schemas in either framework).
+For the length of vLLM's attention call the layer's DCP combine is ``_Merge``: vLLM's merge as it is
+(``dcp_a2a_lse_reduce``) into the first rows of a latent of the op's rows, the projection left out. The front writes
+the gate's rows into as many rows, and o_proj's input is the op's first rows: the op's committed schemas have
+workloads at 1, 2, 4, 8, .. rows, so a step of 5 rows runs it at 8, whose last 3 rows are never read. The op waits
+on no other rank, so each rank takes it or not alone; the merge is the same call on every rank either way. A layer's
+first eager call of the front sets it up: this rank's heads of W_UV as the op takes them (made once), and the op
+against vLLM's projection and gate at each count of rows it runs at for the front, on fresh operands, which also
+warms those Points for the captures (vLLM makes no eager call at a capture's rows). A layer it does not take, or
+``AKLR_DISABLE=kimi_k3_mla_vc_output_gate@1.0``, keeps vLLM's projection and gate (logged once: ``aklr MLA front
+value projection + gate ...``)."""
 
 from __future__ import annotations
 
@@ -44,6 +59,8 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.sglang.models.kimi_k3.api import kimi_k3_mla_vc_output_gate
+from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
 from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
 from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
 
@@ -53,10 +70,13 @@ _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
 _HIDDEN, _HEADS, _QL, _KV, _ROPE, _NOPE, _GATE = 7168, 12, 1536, 512, 64, 128, 1536
 _LAT = _QL + _KV + _ROPE
+_VALUE = _GATE // _HEADS  # v_head_dim
 _TP = 8
 _GROUP_HEADS = _HEADS * _TP  # 96
 # every layer's state, or why it is never the op's, by id(layer)
 _LAYERS: dict[int, Any] = {}
+# every layer's value projection + gate on kimi_k3_mla_vc_output_gate, or why it is vLLM's, by id(layer)
+_VALUE_GATES: dict[int, Any] = {}
 # the agreed verdict of each layer's check, by (id(layer), rows)
 _CHECKED: dict[tuple[int, int], bool] = {}
 # the dispatcher's agreed verdict by key: (None, the serving kernel's package) where it serves, else (reason, None)
@@ -291,8 +311,8 @@ def _step(layer, prefix, bank, delta) -> tuple[str | None, _Step | None]:
     return None, _Step(kv_cache, slots, heads)
 
 
-def _call(st: _Layer, prefix, delta, bank, kernel_heads) -> dict:
-    """The op's call on the step's operands, its outputs fresh."""
+def _call(st: _Layer, prefix, delta, bank, kernel_heads, gate=None) -> dict:
+    """The op's call on the step's operands, its outputs fresh (the gate's rows ``gate`` where given)."""
     rows = prefix.shape[0]
     new = prefix.new_empty
     return {
@@ -309,7 +329,7 @@ def _call(st: _Layer, prefix, delta, bank, kernel_heads) -> dict:
         ),
         "k_nope": new(rows, _KV),
         "k_pe": new(rows, _ROPE),
-        "gate": new(rows, _GATE),
+        "gate": new(rows, _GATE) if gate is None else gate,
     }
 
 
@@ -393,26 +413,30 @@ def front(model, i: int, positions, prefix, bank, delta):
     if not capturing:
         if (id(layer), rows) not in _CHECKED:
             _check(layer, i, st, prefix, bank, delta, step)
+        if id(layer) not in _VALUE_GATES:
+            _VALUE_GATES[id(layer)] = _value_gate(layer, i)
         return None
     if not _CHECKED.get((id(layer), rows), False):
         state = "its check failed" if (id(layer), rows) in _CHECKED else "unchecked"
         _once(f"declines {rows} rows on layer {i}: {state}")
         return None
-    call = _call(st, prefix, delta, bank, step.kernel_heads)
+    # the gate's rows as many as kimi_k3_mla_vc_output_gate's where it takes the step (the front writes the first)
+    gate = prefix.new_empty(_gate_rows(layer, rows), _GATE)
+    call = _call(st, prefix, delta, bank, step.kernel_heads, gate=gate[:rows])
     reason = _agreed(call, capturing)
     if reason is not None:
         _once(f"declines {rows} rows: {reason.value}")
         return None
     _served(call)
     _once(f"serves {rows} rows in a graph capture ({step.kernel_heads} kernel heads)")
-    return _attend(layer, call, step)
+    return _attend(layer, call, step, gate)
 
 
-def _attend(layer, call: dict, step: _Step):
+def _attend(layer, call: dict, step: _Step, gate: torch.Tensor):
     """vLLM's own from the op's outputs: its cache write, its attention from the decode kernel on, and its output
-    gate."""
+    gate; where the layer's value projection and gate are kimi_k3_mla_vc_output_gate's at the step's rows (``gate``
+    has the op's rows then, the front's first), vLLM's attention up to the merged latent (``_Merge``), then the op."""
     from vllm import _custom_ops as ops
-    from vllm._aiter_ops import rocm_aiter_ops
 
     attn = layer.self_attn.mla_attn.mla_attn
     rows = call["prefix"].shape[0]
@@ -423,18 +447,194 @@ def _attend(layer, call: dict, step: _Step):
     )  # fmt: skip
     # the query vLLM's attention is handed beside a prepared one: it reads its rows and dtype only
     query = k_nope.new_empty(rows, _HEADS, _NOPE + _ROPE)
-    core = attn(
+    attention = functools.partial(
+        attn,
         query,
         k_nope,
         k_pe.unsqueeze(1),
         output_shape=(rows, _GATE),
         mqa_q_prepared=call["q_packed"][:, :_GROUP_HEADS],
     )
+    vg = _VALUE_GATES.get(id(layer))
+    if not isinstance(vg, _ValueGate) or gate.shape[0] != vg.padded.get(rows):
+        return _gated(attention(), call["gate"])
+    # vLLM's attention with the layer's combine merging the latent into the op's rows, for the length of the call
+    manager = attn.dcp_manager
+    merge = _Merge(manager.v_up_proj_combine, vg, rows, gate.shape[0])
+    manager.v_up_proj_combine = merge
+    try:
+        core = attention()
+    finally:
+        manager.v_up_proj_combine = merge.combine
+    if merge.latent is None:
+        _once(
+            f"value projection + gate: vLLM's attention of {rows} rows projected its latent itself; its gate after"
+        )
+        return _gated(core, call["gate"])
+    out = kimi_k3_mla_vc_output_gate(latent=merge.latent, vc_weight=vg.vc_weight, gate=gate)
+    if isinstance(out, FallbackReason):
+        _once(f"value projection + gate declines {rows} rows ({out.value}): vLLM's projection and gate")
+        torch.bmm(
+            merge.latent[:rows].transpose(0, 1), vg.heads, out=core.view(rows, _HEADS, _VALUE).transpose(0, 1)
+        )
+        return _gated(core, call["gate"])
+    _once(f"value projection + gate serves {rows} rows in a graph capture (the op's {gate.shape[0]})")
+    return out[:rows]
+
+
+def _gated(core, gate):
+    """vLLM's output gate of o_proj's input, as its MLA wrapper applies it."""
+    from vllm._aiter_ops import rocm_aiter_ops
+
     if rocm_aiter_ops.is_enabled():
         from aiter.ops.triton.fusions.fused_sigmoid_mul import fused_sigmoid_mul
 
-        return fused_sigmoid_mul(core, call["gate"])
-    return core * call["gate"].sigmoid()
+        return fused_sigmoid_mul(core, gate)
+    return core * gate.sigmoid()
+
+
+class _ValueGate(NamedTuple):
+    """A layer's operands of kimi_k3_mla_vc_output_gate that do not change from step to step."""
+
+    # W_UV of every rank's heads [96, 512, 128], as vLLM hands it to its combine
+    w_uv: torch.Tensor
+    # this rank's heads of it [12, 512, 128], as vLLM's projection reads them
+    heads: torch.Tensor
+    # the same as the op takes them [12, 128, 512], dense: made once
+    vc_weight: torch.Tensor
+    # the op's rows a step's are padded to, by the step's rows
+    padded: dict[int, int]
+
+
+class _Merge:
+    """A layer's DCP combine (``MLADCPManager.v_up_proj_combine``: ``dcp_a2a_v_up_proj_lse_reduce`` with its group
+    and LSE base) for one call of vLLM's attention at a step of ``rows``: vLLM's merge of the latent as the combine
+    makes it, into the first rows of ``latent`` (``padded`` rows), the projection by W_UV left to the op. Any other
+    call is the combine's own."""
+
+    def __init__(self, combine, vg: _ValueGate, rows: int, padded: int):
+        self.combine, self.vg, self.rows, self.padded = combine, vg, rows, padded
+        self.latent = None
+
+    def __call__(self, cp_attn_out, cp_attn_lse, w_uv, out, seq_lens=None, query_start_loc=None):
+        from vllm.v1.attention.ops import dcp
+
+        if (
+            self.latent is not None
+            or tuple(cp_attn_out.shape) != (self.rows, _GROUP_HEADS, _KV)
+            or cp_attn_out.dtype != torch.bfloat16
+            or w_uv.data_ptr() != self.vg.w_uv.data_ptr()
+        ):
+            return self.combine(
+                cp_attn_out, cp_attn_lse, w_uv, out, seq_lens=seq_lens, query_start_loc=query_start_loc
+            )
+        latent = cp_attn_out.new_empty(self.padded, _HEADS, _KV)
+        dcp.dcp_a2a_lse_reduce(
+            cp_attn_out,
+            cp_attn_lse,
+            self.combine.keywords["cp_group"],
+            is_lse_base_on_e=self.combine.keywords["is_lse_base_on_e"],
+            seq_lens=seq_lens,
+            query_start_loc=query_start_loc,
+            out=latent[: self.rows],
+        )
+        self.latent = latent
+        return None
+
+
+@functools.cache
+def _value_gate_rows() -> tuple[int, ...]:
+    """The rows kimi_k3_mla_vc_output_gate's committed schemas serve at this rank's 12 heads of 128 values."""
+    rows = set()
+    for path in committed_schema_paths(op_dir(KIMI_K3_MLA_VC_OUTPUT_GATE.op_package)):
+        data = json.loads(path.read_text())
+        if data["contract_id"] != KIMI_K3_MLA_VC_OUTPUT_GATE.contract_id:
+            continue
+        axes = data["axes"]
+        if (axes["n_heads"]["value"], axes["v_head_dim"]["value"]) == (_HEADS, _VALUE):
+            rows.update(w["axes"]["n_tokens"] for w in data["workloads"])
+    return tuple(sorted(rows))
+
+
+def _gate_rows(layer, rows: int) -> int:
+    """The gate's rows the front writes at a step of ``rows``: the op's where it takes the layer's step, else the
+    step's."""
+    vg = _VALUE_GATES.get(id(layer))
+    return vg.padded.get(rows, rows) if isinstance(vg, _ValueGate) else rows
+
+
+def _value_gate_reason(layer) -> str | None:
+    """Why a layer's value projection and gate are never the op's, from what does not change from step to step."""
+    from vllm.v1.attention.ops import dcp
+
+    attn = layer.self_attn.mla_attn.mla_attn
+    combine = getattr(getattr(attn, "dcp_manager", None), "v_up_proj_combine", None)
+    if (
+        not isinstance(combine, functools.partial)
+        or getattr(combine.func, "__name__", None) != "dcp_a2a_v_up_proj_lse_reduce"
+        or combine.args
+        or set(combine.keywords) != {"cp_group", "is_lse_base_on_e"}
+    ):
+        return f"its DCP combine is not vLLM's value projection with the merge ({combine!r})"
+    w_uv = getattr(attn, "W_UV_dcp", None)
+    if (
+        w_uv is None
+        or tuple(w_uv.shape) != (_GROUP_HEADS, _KV, _VALUE)
+        or w_uv.dtype != torch.bfloat16
+        or not w_uv.is_contiguous()
+    ):
+        return f"W_UV {None if w_uv is None else (tuple(w_uv.shape), w_uv.dtype, w_uv.stride())}"
+    first = getattr(dcp, "_V_UP_PROJ_FIRST_MIN_TOKENS", 0)
+    if not any(r < first for r in _committed_rows()):
+        return f"no step the front serves merges its latent first (below {first} rows)"
+    return None
+
+
+def _value_gate(layer, i: int) -> _ValueGate | str:
+    """The layer's value projection and gate on the op, set up at its first eager call of the front, or why they are
+    vLLM's: this rank's heads of W_UV as the op takes them, and the op against vLLM's projection and gate at each
+    count of rows it serves for the front, on fresh operands; that call also warms the op's Point for the captures."""
+    from vllm.v1.attention.ops import dcp
+
+    try:
+        why = _value_gate_reason(layer)
+    except Exception as error:  # noqa: BLE001 (a layer that cannot say keeps vLLM's)
+        why = f"{type(error).__name__}: {error}"
+    if why is not None:
+        _once(f"value projection + gate stays vLLM's: {why}")
+        return why
+    attn = layer.self_attn.mla_attn.mla_attn
+    combine = attn.dcp_manager.v_up_proj_combine
+    rank = combine.keywords["cp_group"].rank_in_group
+    w_uv = attn.W_UV_dcp
+    heads = w_uv[rank * _HEADS : (rank + 1) * _HEADS]
+    first = dcp._V_UP_PROJ_FIRST_MIN_TOKENS
+    padded = {
+        r: next((p for p in _value_gate_rows() if p >= r), None) for r in _committed_rows() if r < first
+    }
+    vg = _ValueGate(w_uv, heads, heads.transpose(1, 2).contiguous(), {})
+    generator = torch.Generator(device=w_uv.device).manual_seed(i)
+    for p in sorted({p for p in padded.values() if p is not None}):
+        latent = torch.randn((p, _HEADS, _KV), generator=generator, device=w_uv.device).to(torch.bfloat16)
+        gate = torch.randn((p, _GATE), generator=generator, device=w_uv.device).to(torch.bfloat16)
+        ours = kimi_k3_mla_vc_output_gate(latent=latent, vc_weight=vg.vc_weight, gate=gate)
+        if isinstance(ours, FallbackReason):
+            _once(f"value projection + gate stays vLLM's at {p} rows: the dispatcher's verdict {ours.value}")
+            continue
+        theirs = latent.new_empty(p, _GATE)
+        torch.bmm(latent.transpose(0, 1), heads, out=theirs.view(p, _HEADS, _VALUE).transpose(0, 1))
+        db = _db(ours, _gated(theirs, gate))
+        _once(
+            f"value projection + gate checked layer {i} at {p} rows against vLLM's projection and gate "
+            f"(rank {dist.get_rank()}): {db:.1f} dB" + ("" if db >= _BF16_DB else f"; layer {i} stays vLLM's")
+        )
+        if db >= _BF16_DB:
+            vg.padded.update((r, q) for r, q in padded.items() if q == p)
+    if not vg.padded:
+        why = f"no step's rows it runs at for the front ({padded}, the op's rows by the step's) checked"
+        _once(f"value projection + gate stays vLLM's: {why}")
+        return why
+    return vg
 
 
 def _vllms(layer, prefix, bank, delta) -> dict:

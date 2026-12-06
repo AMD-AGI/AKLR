@@ -2230,3 +2230,29 @@ def test_each_kimi_k3_op_waiting_across_ranks_keeps_one_runtime_a_group_and_each
         for each in words:
             for word in each:
                 word.zero_()
+
+
+def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sglangs_kimi_k3_op():
+    """Below 8 rows vLLM 0.34.0 merges every DCP rank's latent of this rank's 12 heads first, then projects them by
+    W_UV (its [96, 512, 128] of every rank's heads), then its MLA wrapper gates them. Where the MLA front serves such
+    a step (one request's 5 rows) the projection and the gate are kimi_k3_mla_vc_output_gate, SGLang's Kimi-K3 op,
+    which AKLR loads in a vLLM process as it is. Its committed schemas run 1, 2, 4, 8, .. rows: the front hands it the
+    step's 5 rows in 8 (the latent's and the gate's), and this rank's heads of W_UV dense as the op takes them; the 5
+    rows alone, or the heads as a view of vLLM's W_UV, are not a Point of them."""
+    from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
+
+    op = KeyedOp(KIMI_K3_MLA_VC_OUTPUT_GATE, "kimi_k3_mla_vc_output_gate")
+    rank = 3
+    heads = torch.randn(96, 512, 128).bfloat16()[rank * 12 : (rank + 1) * 12]
+
+    def call(rows, vc_weight):
+        return {
+            "latent": torch.empty(rows, 12, 512, dtype=torch.bfloat16),
+            "vc_weight": vc_weight,
+            "gate": torch.empty(rows, 12 * 128, dtype=torch.bfloat16),
+            "output": None,
+        }
+
+    assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
+    assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
+    assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT
