@@ -11,7 +11,8 @@ roofline's (roofline.py), each times the calls of the named models (model_calls.
 none is named), summed over the workloads at least `--min-gap-us` over.
 
 Without `--schema` every schema file under aklr/plugins/aiter/provider is read and filtered; a schema
-whose workloads are all served by a sibling's kernel is not kernel-less and is left out. With it, only
+whose workloads are all served by a sibling's kernel is not kernel-less and is left out; one with some of them
+served has `served`, those Points' axes. With it, only
 the named ones are read (a name is the schema's directory name), and a filter that drops one is reported
 in `skipped` with its reason. `--order path` (default) sorts by path; `gap` puts the kernel-less first,
 then the most `gap_us` first; `calls` the most called first. The models' call tables are this checkout's.
@@ -120,10 +121,15 @@ def listed(commit, named=(), kind="any", ops=(), models=(), backends=(), order="
             "has_kernel": bool(kernel.get("sources")),
             "schema_sha256": hashlib.sha256(blob).hexdigest(),
         }
-        if not entry["has_kernel"] and not named:
-            keys = {workload_key(w) for w in workloads}
-            if keys and keys <= served.get(PurePosixPath(path).parent, set()):
+        if not entry["has_kernel"]:
+            siblings = served.get(PurePosixPath(path).parent, set())
+            keys = {workload_key(w) for w in workloads if isinstance(w, dict)}
+            if keys and keys <= siblings and not named:
                 continue  # Every workload is served by a sibling's kernel.
+            # The Points a sibling's kernel serves: a kernel for one of them is measured against that kernel.
+            taken = [w.get("axes") for w in workloads if isinstance(w, dict) and workload_key(w) in siblings]
+            if taken:
+                entry["served"] = taken
         if kind != "any" and entry["has_kernel"] != (kind == "with-kernel"):
             skip(path, f"not {kind}")
             continue

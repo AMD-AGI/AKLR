@@ -63,6 +63,9 @@ def test_a_scan_filters_and_a_named_schema_is_owed_its_reason(tmp_path):
     partly = everything["targets"][1]
     assert (partly["op"], partly["backend"], partly["has_kernel"]) == ("gemm", "flydsl", False)
     assert (partly["models"], partly["calls"]) == (["kimi-k3"], 7) and len(partly["schema_sha256"]) == 64
+    # A campaign on a Point a sibling's kernel serves is measured against that kernel, not as a new one (fork
+    # issue 31): the listing names those Points, and a schema with none says nothing.
+    assert partly["served"] == [{"m": 1}] and "served" not in everything["targets"][2]
     assert names(listed(tmp_path, "--kind", "kernel-less", "--op", "gemm", "--backend", "flydsl")) == [
         "gemm/impls/flydsl/has/partly.json"
     ]

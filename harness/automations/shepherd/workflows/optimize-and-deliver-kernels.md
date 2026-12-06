@@ -429,6 +429,10 @@ Read the text for four things and write them into `plan`, in your own fields (`s
   | "keep optimizing", an ordering | record the scope and the order (`path`, `gap`, `calls`, or the text's own list), not a list: Launch lists again each time |
   | nothing you can resolve | `status: needs-owner`, ask once, name what you could not resolve |
 
+  A kernel-less target's `served` lists the Points a sibling schema's kernel already serves. A `new` campaign
+  takes the other Points only (`target.points`): on a served Point its kernel is measured against the
+  sibling's and must beat it by the entry bar, which is that sibling's `reoptimize`, not a new kernel.
+
 - **Goal**, per target. None stated: `{"kind": "entry_bar"}`, AKLR's own bar. "N% faster", "N×":
   `{"kind": "speedup", "value": N}` against the baseline (`new`) or the kernel it replaces
   (`reoptimize`). "To roofline": `{"kind": "roofline", "value": <fraction>}`; no fraction given means
