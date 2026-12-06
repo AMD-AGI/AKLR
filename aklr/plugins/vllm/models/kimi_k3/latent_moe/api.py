@@ -44,8 +44,8 @@ _CHECK = True
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
-# the first-call check's agreed verdict by (device, row bucket)
-_CHECKED: dict[tuple[torch.device, int], bool] = {}
+# the first-call check's agreed verdict by (device, the serving kernel's package, row bucket)
+_CHECKED: dict[tuple[torch.device, str, int], bool] = {}
 # the dispatcher's agreed verdict by (device, rows, eps, capturing): (None, the serving kernel's package) where it
 # serves the call, else (the reason, None)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
@@ -204,6 +204,20 @@ def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     return bool(((ours - theirs).abs() <= bound).all())
 
 
+def _reduces(*likes: torch.Tensor) -> bool:
+    """Whether vLLM's TP all-reduce reduces tensors like each of ``likes`` on this pass: ones from rank 0 and zeros
+    from the others come back as ones (every rank calls it at the same point). Inside a graph capture's window vLLM
+    runs every graph size once eagerly before it captures it, and on that pass its custom all-reduce may only stand
+    in for the allocation: it returns zeros (aiter's) or unwritten memory (vLLM's own) without reducing, by size
+    (aiter's Lamport kernels, which take small tensors, do reduce there). vLLM's tail reduces the routed partial and
+    the shared output with it, so a tensor like each is asked."""
+    from vllm.distributed import get_tp_group, tensor_model_parallel_all_reduce
+
+    first = get_tp_group().rank_in_group == 0
+    probes = [torch.ones_like(like) if first else torch.zeros_like(like) for like in likes]
+    return all(bool((tensor_model_parallel_all_reduce(probe) == 1).all()) for probe in probes)
+
+
 @vllm_route(
     "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._fused_forward",
     "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail",
@@ -241,8 +255,19 @@ def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
     group = _group(device, package)
     if group is None:
         return FallbackReason.OUT_OF_CONTRACT
-    key = (device, n.bit_length())
-    if _CHECK and not capturing and key not in _CHECKED:
+    key = (device, package, n.bit_length())
+    if _CHECK and key not in _CHECKED:
+        if capturing:
+            _once(
+                "a graph capture of rows no eager step has checked the kernel on: it stays unchecked, with vLLM"
+            )
+            return FallbackReason.NOT_WARMED
+        if not _all_ranks(_reduces(fused_output, shared_output), group.cpu_group):
+            # the eager pass of a graph capture's window: the check waits for a step vLLM's tail is whole on
+            _once(
+                "for an eager step to check the kernel on: on this one vLLM's TP all-reduce does not reduce"
+            )
+            return FallbackReason.NOT_WARMED
         return _checked_call(self, group, key, args, kwargs, fused_output, shared_output, trunc_size)
     if not _CHECKED.get(key, True):
         return FallbackReason.INACCURATE
@@ -344,7 +369,14 @@ def _checked_call(runner, group, key, args, kwargs, fused_output, shared_output,
             "aklr latent-MoE tail: the kernel's out for %d rows differs from vLLM's on some TP rank; rows of %d bits "
             "stay with vLLM",
             fused_output.shape[0],
-            key[1],
+            key[-1],
         )
         return theirs
+    _LOGGER.warning(
+        "aklr latent-MoE tail: checked against vLLM's tail at %d rows (vLLM's out's norm %.4g): rows of %d bits are "
+        "the kernel's",
+        fused_output.shape[0],
+        theirs.float().norm().item(),
+        key[-1],
+    )
     return ours

@@ -86,8 +86,9 @@ class KeyedOp(Op):
 @pytest.fixture
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; its executor's
-    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's own tail, which the
-    first call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
+    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's TP all-reduce
+    reducing what every rank gives it (rank 0's ones, the others' zeros: ones); vLLM's own tail, which the first
+    call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300)
     envs = types.ModuleType("vllm.envs")
@@ -105,6 +106,7 @@ def vllm_tp(monkeypatch):
     distributed.get_pp_group = lambda: SimpleNamespace(world_size=tp.stages)
     distributed.get_tensor_model_parallel_rank = lambda: tp.rank_in_group
     distributed.get_tensor_model_parallel_world_size = lambda: tp.world_size
+    distributed.tensor_model_parallel_all_reduce = torch.ones_like
     monkeypatch.setitem(sys.modules, "vllm", vllm)
     monkeypatch.setitem(sys.modules, "vllm.envs", envs)
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
@@ -399,6 +401,31 @@ def test_a_supported_call_hands_vllms_operands_over(op):
     assert args[3] is run.routed_output_transform.norm.weight
     assert kwargs == {"tp_size": TP, "eps": run.routed_output_transform.norm.variance_epsilon}
     assert op.setups == [(0, TP, fused.device)] and plugin.AFTER_STEP == [failstop.after_step]
+
+
+def test_a_row_buckets_check_waits_for_an_eager_pass_vllms_all_reduce_reduces_on(vllm_tp, op):
+    """Inside a graph capture's window vLLM runs each graph size once eagerly, and its custom all-reduce may return
+    zeros there without reducing: that pass goes back to vLLM with the bucket unchecked, and the next eager call, on
+    which the all-reduce reduces, is checked and served."""
+    distributed = sys.modules["vllm.distributed"]
+    distributed.tensor_model_parallel_all_reduce = torch.zeros_like
+    run = runner()
+    assert TAIL(run, *outputs(10), None) is FallbackReason.NOT_WARMED
+    assert op.calls == []
+    distributed.tensor_model_parallel_all_reduce = torch.ones_like
+    assert TAIL(run, *outputs(10), None).shape == (10, HIDDEN)
+    assert len(op.calls) == 1
+
+
+def test_a_graph_capture_of_rows_no_eager_call_has_checked_keeps_vllms_tail(vllm_tp, op, monkeypatch):
+    """The kernel is not captured unchecked: where the window's eager pass could not check it (vLLM's all-reduce did
+    not reduce on it), the capture of those rows goes back to vLLM too."""
+    sys.modules["vllm.distributed"].tensor_model_parallel_all_reduce = torch.zeros_like
+    run = runner()
+    assert TAIL(run, *outputs(10), None) is FallbackReason.NOT_WARMED
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert TAIL(run, *outputs(10), None) is FallbackReason.NOT_WARMED
+    assert op.calls == []
 
 
 @pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])
