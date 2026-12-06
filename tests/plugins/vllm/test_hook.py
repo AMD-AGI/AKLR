@@ -45,6 +45,7 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     step_verdict,
 )
 from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
+from aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp import api as markov_api
 from aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp.contract import KIMI_K3_MARKOV_GUMBEL_TP
 
 # at collection, as the plugin does in each worker: importing them declares the routes
@@ -2176,14 +2177,18 @@ def test_the_route_of_kimi_k31s_markov_chain_is_on_its_image_alone():
 
 
 @pytest.mark.parametrize(
-    ("speculator", "requests", "reason"),
+    ("chain", "requests", "reason"),
     [
-        (SimpleNamespace(), 1, FallbackReason.OUT_OF_CONTRACT),
-        (SimpleNamespace(_akr_markov=object(), num_speculative_steps=4), 0, FallbackReason.NO_WORKLOAD),
+        (None, 1, FallbackReason.OUT_OF_CONTRACT),
+        (object(), 0, FallbackReason.NO_WORKLOAD),
     ],
     ids=["a_speculator_without_amd_kernels_markov_chain", "a_draft_step_of_no_request"],
 )
-def test_a_k31_draft_step_the_markov_route_does_not_take_goes_back_to_vllm(speculator, requests, reason):
+def test_a_k31_draft_step_the_markov_route_does_not_take_goes_back_to_vllm(
+    monkeypatch, chain, requests, reason
+):
+    monkeypatch.setattr(markov_api, "markov_chain", lambda spec: chain)
+    speculator = SimpleNamespace(num_speculative_steps=4)
     assert k31_route(MARKOV)(speculator, requests, torch.zeros(5, 8, dtype=torch.bfloat16)) is reason
 
 

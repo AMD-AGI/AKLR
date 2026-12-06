@@ -127,6 +127,12 @@ def _all_ranks(ok: bool, cpu_group) -> bool:
     return all(flags)
 
 
+def markov_chain(spec):
+    """amd_kernels' fused Markov chain the Kimi-K3.1 image set up for the DSpark speculator ``spec`` (its
+    ``_akr_markov``, read here alone): the state its launch takes, None where the image set none up."""
+    return getattr(spec, "_akr_markov", None)
+
+
 @vllm_route(
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_sequential",
     "vllm.models.kimi_k3.amd.akr_sampling.markov_sequential",
@@ -147,7 +153,7 @@ def markov_sequential(spec, num_reqs, head_hidden):
     runs every committed request count against amd_kernels' chain on the same operands before anything else
     (``_warm``): every rank reaches it at the same point, and no capture then finds a count unwarmed. A count whose
     tokens or cached logits differ on any rank stays with the image."""
-    state = getattr(spec, "_akr_markov", None)
+    state = markov_chain(spec)
     if state is None:
         _once("the image has no fused Markov chain for this speculator")
         return FallbackReason.OUT_OF_CONTRACT
