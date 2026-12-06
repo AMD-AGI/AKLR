@@ -383,6 +383,20 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same without f_b, which the gated KDA verify applies to f_a
+    PointSpec(
+        contract_id="kimi_k3_kda_in_proj_fa@1.0",
+        axes={"n_tokens": 4, "model_dim": 128, "qkvg_dim": 64, "bfa_dim": 24},
+        dtypes={
+            "x": "bfloat16",
+            "w_qkvg": "bfloat16",
+            "w_bfa": "bfloat16",
+            "qkvg": "bfloat16",
+            "bfa": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's DCP target-verify query shrunk: three heads a token (96 at TP8 under DCP 8) tiled to a
     # kernel of four (128), the rotated values a column slice of the query projection
     PointSpec(
@@ -1570,5 +1584,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (4, 3, 2, 8, 4, 4, True),
             (3, 2, 1, 5, 4, 2, False),
         )
+    ),
+    # the same verify with f_b in front (f_a a column slice of [f_a | b]) and the gated o_norm behind (the gate a
+    # column slice of [q, k, v, g]), shrunk as above
+    PointSpec(
+        contract_id="kimi_k3_sgl_kda_verify_gated@1.0",
+        axes={
+            "n_requests": 4,
+            "n_tokens": 12,
+            "n_verify_tokens": 3,
+            "n_heads": 2,
+            "n_slots": 8,
+            "n_lines": 4,
+            "ring_len": 4,
+        },
+        dtypes={
+            "mixed_qkv": "bfloat16",
+            "conv_weight": "float32",
+            "conv_state": "bfloat16",
+            "cache_indices": "int32",
+            "conv_window": "bfloat16",
+            "window_indices": "int32",
+            "f_a": "bfloat16",
+            "fb_weight": "bfloat16",
+            "b": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "ssm_state": "float32",
+            "ring_v": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_g": "float32",
+            "ring_beta": "float32",
+            "gate": "bfloat16",
+            "norm_weight": "bfloat16",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
     ),
 )

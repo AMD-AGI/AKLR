@@ -16,6 +16,7 @@ __all__ = [
     "TRACK_CHUNK",
     "KimiK3SglKdaPrefillReference",
     "KimiK3SglKdaPrefillTrackReference",
+    "KimiK3SglKdaVerifyGatedReference",
     "KimiK3SglKdaVerifyReference",
 ]
 
@@ -137,3 +138,16 @@ class KimiK3SglKdaVerifyReference(OpReference):
         return KdaChainVerifyRingReference().reference(
             mixed_qkv=mixed_qkv.flatten(1), b=b.flatten(1), **operands
         )
+
+
+class KimiK3SglKdaVerifyGatedReference(OpReference):
+    def reference(self, *, f_a, fb_weight, gate, norm_weight, eps, **operands):
+        """The gate's input a = f_a @ fb_weight^T in float32, rounded to bf16 as f_b_proj's output is; the chain
+        verify's reference on it, its output rounded to bf16 as the verify leaves it; then o_norm in float32:
+        o * rsqrt(mean(o**2) + eps) * norm_weight * sigmoid(gate), rounded to bf16."""
+        heads = gate.shape[1]
+        a = (f_a.flatten(1).float() @ fb_weight.float().T).to(torch.bfloat16).unflatten(-1, (heads, -1))
+        verified = KimiK3SglKdaVerifyReference().reference(a=a, **operands)
+        o = verified["output"].float()
+        normed = o * (o.square().mean(-1, keepdim=True) + eps).rsqrt() * norm_weight.float()
+        return {**verified, "output": (normed * torch.sigmoid(gate.float())).to(torch.bfloat16)}
