@@ -5,13 +5,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import sys
+from datetime import timedelta
 from html import escape
 from pathlib import Path
 
 from perf_utils.gh import repo_url
 
+from e2e_perf.history import WINDOW_DAYS, latest_segment, parse, segment_starts, window
 from e2e_perf.model_config import DEFAULT_CONFIG, group_key, group_path, load_config
 from e2e_perf.utils import INTERACTIVITY, SCHEMA, THROUGHPUT, pair, read_json, utc_now, write_json
 
@@ -199,12 +202,12 @@ def language_switch(lang: str) -> str:
     )
 
 
-def render_document(titles: dict[str, str], pages: str) -> str:
+def render_document(titles: dict[str, str], pages: str, head: str = "") -> str:
     titles_json = json.dumps(titles, ensure_ascii=False).replace("<", r"\u003c")
     return f"""<!doctype html>
 <html lang="en" data-lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(titles["en"])}</title><style>{STYLE}</style>
-<script>{SCRIPT % titles_json}</script></head>
+<script>{SCRIPT % titles_json}</script>{head}</head>
 <body>
 {pages}
 <div id="point-tooltip" class="point-tooltip" role="tooltip" hidden></div>
@@ -285,6 +288,25 @@ def header(lang: str, title: str, back: str, back_label: str, generated: str) ->
     } {escape(generated)}</div></header>"""
 
 
+def change_cell(change: dict | None, lang: str) -> str:
+    """A run's throughput gain against the last complete run: grey across segments, none if incomplete."""
+    if change is None:
+        return '<td class="muted">—</td>'
+    if change.get("skipped"):
+        return f'<td class="muted">{tr(lang, "not compared", "不比较")}</td>'
+    text = pct(change["tput"])
+    if change.get("cross"):
+        why = tr(
+            lang,
+            "The image, recipe, workloads, client, weights, GPU count, server packages or server environment "
+            "overrides changed since that run",
+            "与那次 run 相比，镜像、recipe、负载、client、权重、GPU 数、server 依赖包版本或 server 环境变量覆盖有变化",
+        )
+        badge = tr(lang, "new segment", "跨段")
+        return f'<td><span class="muted">{text}</span> <span class="badge new-segment" title="{why}">{badge}</span></td>'
+    return f'<td class="{delta_class(change["tput"])}">{text}</td>'
+
+
 def index_page(
     entries: list[dict], lang: str, repo_url: str, workloads: list[dict], generated: str, home: str
 ) -> str:
@@ -312,7 +334,8 @@ def index_page(
             f"<td>{escape(status_label(lang, row['status']))}{error_line if error else ''}</td>"
             f"<td>{row.get('matched', 0)}/{row.get('expected') or '—'}</td>"
             f'<td class="{delta_class(gain)}">{times(gain)}</td>'
-            f'<td class="{delta_class(intvty)}">{times(intvty)}</td><td>{span}</td>'
+            f'<td class="{delta_class(intvty)}">{times(intvty)}</td>'
+            f"{change_cell(row.get('vs_last'), lang)}<td>{span}</td>"
             f"<td>{measured}{'<br>' + link if link else ''}</td>"
             f"<td>{commit_link(row.get('aklr_sha'), repo_url)}</td></tr>"
         )
@@ -322,6 +345,7 @@ def index_page(
         tr(lang, "Matched", "匹配点"),
         tr(lang, "Throughput geomean", "吞吐几何平均"),
         tr(lang, "P90 tok/s/user geomean", "P90 tok/s/user 几何平均"),
+        tr(lang, "vs last run", "相比上次"),
         tr(lang, "Range", "范围"),
         tr(lang, "Measured", "测量时间"),
         "main",
@@ -333,12 +357,14 @@ def index_page(
         lang,
         f"Random input, workloads {shapes}. Total tok/s/GPU counts input + output throughput; "
         "P90 tok/s/user is 1 / P90 TPOT. Throughput geomean and P90 tok/s/user geomean are AKLR on / off "
-        "over the matched points of every workload and concurrency; Range is that of throughput.",
+        "over the matched points of every workload and concurrency; Range is that of throughput. "
+        "vs last run is the change of the throughput geomean against the group's last complete run, "
+        "shown when both runs completed.",
         f"随机输入，负载 {shapes}。总 tok/s/GPU 为输入+输出吞吐，P90 tok/s/user 为 1 / P90 TPOT。"
         "吞吐几何平均与 P90 tok/s/user 几何平均为所有负载与并发下匹配测量点的 AKLR 开启 / 关闭之比；"
-        "范围指吞吐之比的范围。",
+        "范围指吞吐之比的范围。相比上次是吞吐几何平均相对该组上一次完整成功 run 的变化，两次都完整成功才比较。",
     )
-    empty = f'<tr><td colspan="8" class="muted">{tr(lang, "No results yet.", "暂无结果。")}</td></tr>'
+    empty = f'<tr><td colspan="9" class="muted">{tr(lang, "No results yet.", "暂无结果。")}</td></tr>'
     return f"""<div class="page" data-page="{lang}" lang="{tr(lang, "en", "zh-CN")}">
 {header(lang, TITLE[lang], home, HOME[lang], generated)}
 <main><p>{lead}</p>
@@ -362,7 +388,358 @@ def cell(point: dict | None, metric: str, lang: str) -> str:
     return f'<span class="muted" title="{escape(error)}">{escape(status_label(lang, status))}</span>'
 
 
-def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: str) -> str:
+HISTORY_PAGE = 7
+HISTORY_STYLE = """<style>
+.chart-legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:#c4d0e3; margin:6px 0 0; }
+.chart-legend i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+.minis { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; }
+.mini { padding:8px 12px 4px; } .mini .head { display:flex; justify-content:space-between; gap:8px; font-size:13px; }
+.pr { display:inline-block; max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; font-size:12px; padding:0 8px; margin:1px 4px 1px 0; border-radius:6px; background:#22d3ee14; border:1px solid #22d3ee40; color:#a5f3fc; }
+.pager { display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:8px; font-size:12px; color:var(--muted); }
+.pager .pages { display:inline-flex; border:1px solid var(--edge); border-radius:999px; padding:2px; }
+.pager button { background:none; color:var(--muted); border:0; min-width:26px; padding:2px 9px; border-radius:999px; font:inherit; cursor:pointer; }
+.pager button[aria-current="true"] { background:var(--cyan); color:#04111a; font-weight:700; }
+.pager button:disabled { opacity:.35; cursor:default; }
+</style>"""
+HISTORY_SCRIPT = """<script>
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("table[data-page-size]").forEach(function (table) {
+    var size = +table.dataset.pageSize, rows = Array.prototype.slice.call(table.tBodies[0].rows);
+    var pages = Math.ceil(rows.length / size);
+    if (pages < 2) { return; }
+    var nav = document.createElement("nav");
+    nav.className = "pager";
+    table.parentNode.insertAdjacentElement("afterend", nav);
+    function button(page, label, disabled, current) {
+      return '<button type="button" data-p="' + page + '"' + (disabled ? " disabled" : "") +
+        ' aria-current="' + current + '">' + label + "</button>";
+    }
+    function show(page) {
+      rows.forEach(function (row, i) { row.hidden = Math.floor(i / size) !== page; });
+      var first = page * size + 1, last = Math.min(rows.length, (page + 1) * size), html = "", gap = false;
+      for (var i = 0; i < pages; i++) {
+        if (i === 0 || i === pages - 1 || Math.abs(i - page) <= 2) {
+          html += button(i, i + 1, false, i === page);
+          gap = false;
+        } else if (!gap) {
+          html += '<button type="button" disabled>…</button>';
+          gap = true;
+        }
+      }
+      nav.innerHTML = "<span>" + table.dataset.summary.replace("{n}", rows.length).replace("{a}", first)
+        .replace("{b}", last) + '</span><span class="pages">' + button(page - 1, "‹", page === 0, false) +
+        html + button(page + 1, "›", page === pages - 1, false) + "</span>";
+    }
+    nav.addEventListener("click", function (event) {
+      var target = event.target.closest("button[data-p]");
+      if (target && !target.disabled) { show(+target.dataset.p); }
+    });
+    show(0);
+  });
+});
+</script>"""
+TPUT_COLOR, INTVTY_COLOR, PR_COLOR, SEGMENT_COLOR = "#60a5fa", "#c084fc", "#22d3ee", "#fbbf24"
+
+
+def day(stamp: str | None) -> str:
+    return parse(stamp).strftime("%m-%d") if stamp else "—"
+
+
+def related_prs(run: dict) -> list[dict]:
+    landed = run.get("landed") or {}
+    return [pr for pr in landed.get("prs") or [] if pr["number"] in (landed.get("related") or [])]
+
+
+def run_tooltip(run: dict, lang: str) -> str:
+    lines = [
+        f"{tr(lang, 'run', '运行')} {run['run_id']}",
+        f"{day(run['at'])} · {(run['commit'] or '—')[:10]} · {status_label(lang, run['status'])} "
+        f"{run['matched']}/{run['expected'] or '—'}",
+        f"{tr(lang, 'Throughput', '吞吐')} {times(run['tput'])} · P90 tok/s/user {times(run['intvty'])}",
+    ]
+    lines += [f"#{pr['number']} {pr['title']}" for pr in related_prs(run)]
+    return "\n".join(lines)
+
+
+def axis_ticks(low: float, high: float) -> tuple[float, float, float]:
+    """A tick step giving at most eight gridlines, and the range rounded out to it."""
+    step = next(s for s in (0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0) if (high - low) / s <= 8 or s == 2.0)
+    low, high = math.floor(low / step) * step, math.ceil(high / step) * step
+    return step, low, high if high > low else low + step
+
+
+def trend_chart(runs: list[dict], lang: str) -> str:
+    """Throughput and P90 tok/s/user gain per run; cyan lines mark runs that landed related PRs."""
+    width, height, left, right, top, bottom, pad = 960, 300, 56, 24, 48, 44, 32
+    values = [run[key] for run in runs for key in ("tput", "intvty") if run[key] is not None]
+    step, low, high = axis_ticks(min([1.0, *values]), max([1.0, *values]))
+    span = (width - left - right - 2 * pad) / max(1, len(runs) - 1)
+
+    def sx(i: int) -> float:
+        return left + pad + i * span if len(runs) > 1 else (left + width - right) / 2
+
+    def sy(v: float) -> float:
+        return top + (high - v) / (high - low) * (height - top - bottom)
+
+    title = tr(lang, "AKLR on / off gain per run", "每次 run 的 AKLR 开启 / 关闭提升")
+    starts = segment_starts(runs)
+    out = [f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" aria-label="{title}">']
+    for i in range(round((high - low) / step) + 1):
+        v = low + i * step
+        stroke = "#2b3d5c" if abs(v - 1) < 1e-9 else "#1e2a40"
+        out.append(
+            f'<line x1="{left}" x2="{width - right}" y1="{sy(v):.1f}" y2="{sy(v):.1f}" stroke="{stroke}"/>'
+        )
+        out.append(f'<text x="{left - 8}" y="{sy(v) + 4:.1f}" class="tick" text-anchor="end">{v:.2f}×</text>')
+    for i, run in enumerate(runs):
+        out.append(
+            f'<text x="{sx(i):.1f}" y="{height - bottom + 16}" class="tick" text-anchor="middle">{day(run["at"])}</text>'
+        )
+        out.append(
+            f'<text x="{sx(i):.1f}" y="{height - bottom + 30}" class="tick" text-anchor="middle" '
+            f'font-family="JetBrains Mono,ui-monospace,monospace">{escape((run["commit"] or "—")[:7])}</text>'
+        )
+        if i in starts:
+            x = (sx(i - 1) + sx(i)) / 2
+            out.append(
+                f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top}" y2="{height - bottom}" stroke="{SEGMENT_COLOR}" '
+                'stroke-opacity=".7" stroke-dasharray="4 3"/>'
+            )
+            out.append(
+                f'<text x="{x + 5:.1f}" y="{height - bottom - 6}" font-size="11" fill="#fcd34d">'
+                f"{tr(lang, 'new segment', '新段')}</text>"
+            )
+        if prs := related_prs(run):
+            label = " ".join(f"#{pr['number']}" for pr in prs[:3]) + (
+                f" +{len(prs) - 3}" if len(prs) > 3 else ""
+            )
+            box = len(label) * 6.6 + 12
+            out.append(
+                f'<line x1="{sx(i):.1f}" x2="{sx(i):.1f}" y1="{top - 4}" y2="{height - bottom}" stroke="{PR_COLOR}" '
+                'stroke-opacity=".55" stroke-width="1.5"/>'
+            )
+            out.append(
+                f'<rect x="{sx(i) - box / 2:.1f}" y="{top - 24}" width="{box:.1f}" height="18" rx="4" '
+                f'fill="#22d3ee1f" stroke="#22d3ee66"/>'
+            )
+            out.append(
+                f'<text x="{sx(i):.1f}" y="{top - 11}" font-size="11" text-anchor="middle" fill="#a5f3fc">{label}</text>'
+            )
+    for key, color, labels in (("intvty", INTVTY_COLOR, False), ("tput", TPUT_COLOR, True)):
+        for i in range(1, len(runs)):
+            a, b = runs[i - 1], runs[i]
+            if a[key] is None or b[key] is None:
+                continue
+            broken = a["segment"] != b["segment"] or a["status"] != "ok" or b["status"] != "ok"
+            dash = (
+                ' stroke-dasharray="4 4" opacity=".55"'
+                if broken
+                else ' stroke-dasharray="6 3"'
+                if not labels
+                else ""
+            )
+            out.append(
+                f'<line x1="{sx(i - 1):.1f}" y1="{sy(a[key]):.1f}" x2="{sx(i):.1f}" y2="{sy(b[key]):.1f}" '
+                f'stroke="{color}" stroke-width="{2 if labels else 1.5}"{dash}/>'
+            )
+        for i, run in enumerate(runs):
+            tip = escape(run_tooltip(run, lang))
+            if run[key] is None:
+                if labels:
+                    out.append(
+                        f'<text x="{sx(i):.1f}" y="{top + 12}" font-size="13" text-anchor="middle" fill="#f87171" '
+                        f'tabindex="0" data-point-tooltip="{tip}">✕</text>'
+                    )
+                continue
+            fill = color if run["status"] == "ok" else "#0e1525"
+            out.append(
+                f'<circle cx="{sx(i):.1f}" cy="{sy(run[key]):.1f}" r="{4.5 if labels else 3.2}" fill="{fill}" '
+                f'stroke="{color}" stroke-width="2" tabindex="0" role="img" aria-label="{tip}" '
+                f'aria-describedby="point-tooltip" data-point-tooltip="{tip}"/>'
+            )
+            if labels:
+                out.append(
+                    f'<text x="{sx(i):.1f}" y="{sy(run[key]) - 10:.1f}" font-size="11" text-anchor="middle" '
+                    f'fill="#e6edf7">{run[key]:.3f}</text>'
+                )
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def point_gain(run: dict, workload: str, conc: int) -> float | None:
+    return next((p["tput"] for p in run["points"] if p["workload"] == workload and p["conc"] == conc), None)
+
+
+def point_chart(runs: list[dict], workload: str, conc: int, label: str, lang: str) -> str:
+    """One workload point's throughput gain per run, with the change since the latest segment began."""
+    width, height, pad, top, bottom = 280, 120, 18, 14, 20
+    gains = [point_gain(run, workload, conc) for run in runs]
+    known = [g for g in gains if g is not None]
+    if not known:
+        return ""
+    low, high = min([1.0, *known]) - 0.01, max(known) + 0.015
+
+    def sx(i: int) -> float:
+        return pad + i * (width - 2 * pad) / max(1, len(runs) - 1)
+
+    def sy(v: float) -> float:
+        return top + (high - v) / (high - low) * (height - top - bottom)
+
+    starts = segment_starts(runs)
+    out = [
+        f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" aria-label="{escape(label)}">',
+        f'<line x1="4" x2="{width - 4}" y1="{sy(1):.1f}" y2="{sy(1):.1f}" stroke="#2b3d5c" stroke-dasharray="3 3"/>',
+    ]
+    for i, run in enumerate(runs):
+        if related_prs(run):
+            out.append(
+                f'<line x1="{sx(i):.1f}" x2="{sx(i):.1f}" y1="{top - 6}" y2="{height - bottom}" '
+                f'stroke="{PR_COLOR}" stroke-opacity=".4"/>'
+            )
+        if i in starts:
+            x = (sx(i - 1) + sx(i)) / 2
+            out.append(
+                f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{height - bottom}" stroke="{SEGMENT_COLOR}" '
+                'stroke-opacity=".6" stroke-dasharray="3 3"/>'
+            )
+        if i and gains[i] is not None and gains[i - 1] is not None:
+            dash = ' stroke-dasharray="3 3" opacity=".55"' if run["segment"] != runs[i - 1]["segment"] else ""
+            out.append(
+                f'<line x1="{sx(i - 1):.1f}" y1="{sy(gains[i - 1]):.1f}" x2="{sx(i):.1f}" y2="{sy(gains[i]):.1f}" '
+                f'stroke="{TPUT_COLOR}" stroke-width="1.8"{dash}/>'
+            )
+    for i, (run, gain) in enumerate(zip(runs, gains)):
+        out.append(
+            f'<text x="{sx(i):.1f}" y="{height - 6}" class="tick" text-anchor="middle">{day(run["at"])}</text>'
+        )
+        if gain is not None:
+            tip = escape(f"{day(run['at'])} · {(run['commit'] or '—')[:7]}\n{label} {pct(gain)}")
+            out.append(
+                f'<circle cx="{sx(i):.1f}" cy="{sy(gain):.1f}" r="3" fill="{TPUT_COLOR}" tabindex="0" '
+                f'data-point-tooltip="{tip}"/>'
+            )
+    out.append("</svg>")
+    segment = [g for run in latest_segment(runs) if (g := point_gain(run, workload, conc)) is not None]
+    change = ""
+    if len(segment) > 1:
+        r = segment[-1] / segment[0]
+        cls = (
+            "good" if delta_class(r) == "delta good" else "bad" if delta_class(r) == "delta bad" else "muted"
+        )
+        change = f' <span class="{cls}" style="font-size:12px">{tr(lang, "segment", "同段")} {pct(r)}</span>'
+    return (
+        f'<div class="card mini"><div class="head"><strong>{escape(label)}</strong>'
+        f"<span>{pct(known[-1])}{change}</span></div>{''.join(out)}</div>"
+    )
+
+
+def prs_cell(run: dict, lang: str) -> str:
+    landed = run.get("landed")
+    if not landed:
+        return '<td class="muted">—</td>'
+    if landed.get("error"):
+        return (
+            f'<td class="muted" title="{escape(landed["error"])}">{tr(lang, "unavailable", "无法读取")}</td>'
+        )
+    chips = "".join(
+        f'<a class="pr" href="{escape(pr.get("url") or "#")}" title="{escape(pr["title"])}">'
+        f"#{pr['number']} {escape(pr['title'])}</a><br>"
+        for pr in related_prs(run)
+    )
+    count = landed["count"]
+    note = tr(lang, f"{count} commits in range", f"区间共 {count} 个提交")
+    if not chips:
+        note += tr(lang, ", none names this model", "，没有匹配到相关 PR")
+    return f'<td>{chips}<span class="muted" style="font-size:12px">{note}</span></td>'
+
+
+def history_section(found: dict | None, lang: str, repo_url: str) -> str:
+    runs = (found or {}).get("runs") or []
+    if not runs:
+        return ""
+    recent = window(runs)
+    span = ""
+    if recent:
+        end = parse(recent[-1]["at"])
+        start = end - timedelta(days=WINDOW_DAYS - 1)
+        span = (
+            tr(lang, f"last {WINDOW_DAYS} days", f"最近 {WINDOW_DAYS} 天") + f" · {start:%m-%d} – {end:%m-%d}"
+        )
+    lead = tr(
+        lang,
+        "AKLR on / off gain of every published run of this group; CI machines differ between runs, so only "
+        "the gain is compared. A segment is a run's image, recipe, workloads, client, weights, GPU count, server "
+        "packages and server environment overrides; "
+        "vs last run is shown only between two complete runs of one segment. Related PRs landed since the "
+        "previous complete run and name this model in their title.",
+        "该组每次发布的 run 的 AKLR 开启 / 关闭提升；CI 机器每次不同，所以只比较提升。镜像、recipe、负载、client、"
+        "权重、GPU 数、server 依赖包版本和 server 环境变量覆盖都相同的 run 属于同一段；相比上次只在同一段内、两次 run 都完整成功时计算。"
+        "相关 PR 是自上一次完整成功的 run 以来合入、且标题提到该模型的 PR。",
+    )
+    parts = [f"<h2>{tr(lang, 'History', '历史')}</h2>", f'<p class="muted">{lead}</p>']
+    if len(recent) > 1:
+        legend = (
+            f'<div class="chart-legend"><span><i style="background:{TPUT_COLOR}"></i>'
+            f"{tr(lang, 'Throughput geomean', '吞吐几何平均')}</span>"
+            f'<span><i style="background:{INTVTY_COLOR}"></i>{tr(lang, "P90 tok/s/user geomean", "P90 tok/s/user 几何平均")}</span>'
+            f'<span><i style="background:{PR_COLOR}"></i>{tr(lang, "related PRs landed", "包含相关 PR")}</span>'
+            f'<span><i style="background:{SEGMENT_COLOR}"></i>{tr(lang, "new segment", "新段")}</span></div>'
+        )
+        parts.append(
+            f'<h3>{tr(lang, "Gain and related PRs", "提升趋势与相关 PR")} <span class="badge no-baseline">{span}</span></h3>'
+            f'<div class="card">{trend_chart(recent, lang)}{legend}</div>'
+        )
+        workloads = list(dict.fromkeys(p["workload"] for run in recent for p in run["points"]))
+        points = sorted(
+            {(p["workload"], p["conc"]) for run in recent for p in run["points"]},
+            key=lambda p: (workloads.index(p[0]), p[1]),
+        )
+        minis = "".join(
+            point_chart(
+                recent, workload, conc, f"{workload} c{conc}" if len(workloads) > 1 else f"c{conc}", lang
+            )
+            for workload, conc in points
+        )
+        parts.append(
+            f'<h3>{tr(lang, "Throughput gain per point", "各并发点的吞吐提升")} <span class="badge no-baseline">{span}</span></h3>'
+            f'<div class="minis">{minis}</div>'
+        )
+    elif recent:
+        parts.append(
+            f'<p class="muted">{tr(lang, f"One run in the {span}; the charts need two.", f"{span}内只有一次 run，至少两次才画图。")}</p>'
+        )
+    rows = []
+    for run in reversed(runs):
+        link = run_link(lang, run["run_id"], run.get("run_url"))
+        rows.append(
+            f'<tr><td style="white-space:nowrap">{day(run["at"])}<br><span style="font-size:12px">{link}</span></td>'
+            f"<td>{commit_link(run['commit'], repo_url)}</td>"
+            f"<td>{escape(status_label(lang, run['status']))} {run['matched']}/{run['expected'] or '—'}</td>"
+            f"<td>{times(run['tput'])}</td><td>{times(run['intvty'])}</td>"
+            f"{change_cell(run.get('delta'), lang)}{prs_cell(run, lang)}</tr>"
+        )
+    headers = (
+        tr(lang, "Date", "日期"),
+        "main",
+        tr(lang, "Status", "状态"),
+        tr(lang, "Throughput geomean", "吞吐几何平均"),
+        "P90 tok/s/user",
+        tr(lang, "vs last run", "相比上次"),
+        tr(lang, "Related PRs", "相关 PR"),
+    )
+    summary = tr(lang, "{n} runs · {a}–{b}", "共 {n} 条 · 第 {a}–{b} 条")
+    parts.append(
+        f'<h3>{tr(lang, "Runs", "Run 历史")} <span class="badge no-baseline">'
+        f"{tr(lang, f'all runs · {HISTORY_PAGE} a page', f'全部记录 · 每页 {HISTORY_PAGE} 条')}</span></h3>"
+        f'<div class="card" style="overflow-x:auto"><table data-page-size="{HISTORY_PAGE}" data-summary="{summary}">'
+        f"<thead><tr>{''.join(f'<th>{h}</th>' for h in headers)}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
+    )
+    return "\n".join(parts)
+
+
+def group_page(
+    results: dict, row: dict, lang: str, repo_url: str, generated: str, found: dict | None = None
+) -> str:
     comparison = pair(results)
     run = results["run"]
     gain = comparison["tput_geomean_ratio"]
@@ -424,17 +801,21 @@ def group_page(results: dict, row: dict, lang: str, repo_url: str, generated: st
 <p class="card">{summary}</p>
 <div class="card" style="overflow-x:auto"><table><thead><tr>{"".join(f"<th>{h}</th>" for h in headers)}</tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
+{history_section(found, lang, repo_url)}
 <p class="muted">{footer}</p></main></div>"""
 
 
-def render_group(results: dict, row: dict, repo_url: str) -> str:
+def render_group(results: dict, row: dict, repo_url: str, found: dict | None = None) -> str:
+    """A group's page; found is its history, which adds the charts and the table of past runs."""
     generated = utc_now()
     titles = {
         lang: f"{results['model']['display_name']} · {results['framework']['id']} · {TITLE[lang]}"
         for lang in LANGS
     }
     return render_document(
-        titles, "\n".join(group_page(results, row, lang, repo_url, generated) for lang in LANGS)
+        titles,
+        "\n".join(group_page(results, row, lang, repo_url, generated, found) for lang in LANGS),
+        HISTORY_STYLE + HISTORY_SCRIPT if found and found.get("runs") else "",
     )
 
 

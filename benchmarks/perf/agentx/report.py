@@ -12,8 +12,8 @@ from html import escape
 from pathlib import Path
 
 from perf_utils.gh import repo_url
+from perf_utils.git_history import landed
 
-from agentx.git_history import landed
 from agentx.performance_analysis import (
     X,
     Y,
