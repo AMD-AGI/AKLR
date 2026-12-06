@@ -777,7 +777,15 @@ class Shepherd:
             for job in jobs["jobs"]:
                 if job.get("conclusion") != "failure":
                     continue
-                log = gh("api", f"repos/{self.repository}/actions/jobs/{job['id']}/logs")
+                path = f"repos/{self.repository}/actions/jobs/{job['id']}/logs"
+                try:
+                    log = gh("api", path)
+                except subprocess.CalledProcessError as exc:
+                    # A newer gh prints a log's colours only when told to; an older one does not know the flag.
+                    if "--allow-escape-sequences" not in (exc.stderr or ""):
+                        raise
+                    log = gh("api", "--allow-escape-sequences", path)
+                log = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log)
                 name = f"{failed}-{re.sub(r'[^A-Za-z0-9]+', '-', job['name']).strip('-')}.log"
                 (folder / name).write_text("\n".join(log.splitlines()[-LOG_LINES:]), encoding="utf-8")
                 written.append(name)

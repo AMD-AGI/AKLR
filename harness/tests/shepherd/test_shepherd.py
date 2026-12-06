@@ -1319,7 +1319,10 @@ def test_the_manuals_front_matter_holds_what_a_batchs_job_is_made_of():
 def test_the_doctor_is_handed_the_logs_of_the_jobs_that_failed(shepherd, tmp_path, monkeypatch):
     """gh-aw withholds a job's log from an agent whose GitHub tools read approved content only: a step hands
     the doctor the end of each failed job's log, of the run it is started for and of the run the stop names."""
-    logs = {"11": "\n".join(f"line {n}" for n in range(1000)) + "\nTraceback: ssh exit 255", "21": "boom"}
+    logs = {
+        "11": "\n".join(f"line {n}" for n in range(1000)) + "\nTraceback: ssh exit 255",
+        "21": "\x1b[31mboom\x1b[0m",
+    }
     jobs = {
         "900": [{"id": 11, "name": "node", "conclusion": "failure"}, {"id": 12, "name": "after", "conclusion": None}],
         "777": [{"id": 21, "name": "safe outputs/1", "conclusion": "failure"}, {"id": 22, "name": "agent", "conclusion": "success"}],
@@ -1328,7 +1331,13 @@ def test_the_doctor_is_handed_the_logs_of_the_jobs_that_failed(shepherd, tmp_pat
 
     def gh(*command):
         if command[0] == "api" and command[-1].endswith("/logs"):
-            return logs[command[-1].split("/")[-2]]
+            log = logs[command[-1].split("/")[-2]]
+            # A newer gh refuses to print a log's colours unless told; an older one does not know the flag.
+            if "\x1b" in log and "--allow-escape-sequences" not in command:
+                raise shepherd.module.subprocess.CalledProcessError(
+                    1, "gh", stderr="pass --allow-escape-sequences to output it anyway"
+                )
+            return log
         if command[0] == "api" and "/actions/runs/" in command[-1]:
             return json.dumps({"jobs": jobs[command[-1].split("/")[-2]]})
         return plain(*command)
