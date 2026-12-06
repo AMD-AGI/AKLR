@@ -23,6 +23,7 @@ DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_no
 QWEN2_ROUTER_EXPERTS = ROUTES["sglang.srt.models.qwen2_moe.Qwen2MoeSparseMoeBlock._forward_router_experts"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
 MLA_OUTPUT_GATE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention._compute_output_gate"]
+DCP_VERIFY = ROUTES["sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -137,3 +138,19 @@ def test_an_mla_attention_gates_once_by_the_gate_its_front_handed():
     assert MLA_OUTPUT_GATE(attention, gate) is FallbackReason.OUT_OF_CONTRACT
     kimi_k3.hand_mla_front(attention, torch.zeros(8, 3, 5), gate)
     assert MLA_OUTPUT_GATE(attention, torch.ones(8, 16)) is FallbackReason.OUT_OF_CONTRACT
+
+
+class AiterBackend:
+    """An aiter attention backend stand-in: a DCP target verify's metadata on the asm cp round-robin kernel."""
+
+    def __init__(self):
+        self.forward_metadata = SimpleNamespace(use_asm_cprr_verify=True, local_kv_lens=torch.ones(8))
+
+
+def test_a_dcp_target_verify_masks_its_empty_shards_where_no_exchange_takes_them():
+    """The backend's DCP target verify stays sglang's, its masking of the empty shards included, on any call the
+    Kimi-K3 verify tail has not handed to kimi_k3_dcp_verify_exchange (which masks them as it pushes them)."""
+    assert (
+        DCP_VERIFY(AiterBackend(), torch.zeros(8, 128, 576), None, None, None)
+        is FallbackReason.OUT_OF_CONTRACT
+    )
