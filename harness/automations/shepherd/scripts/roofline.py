@@ -1,8 +1,3 @@
-"""The least time one call of a schema can take on the GPU, from the schema file alone.
-
-The formulas and rates are the shepherd's own, to rank candidates; AKLR does not read them.
-"""
-
 import math
 from dataclasses import dataclass, field
 from typing import NamedTuple
@@ -27,16 +22,12 @@ MEMORY_BOUND = frozenset(
 
 
 class Cost(NamedTuple):
-    """The least work of one call: matrix-core operations, and bytes between memory and chip."""
-
     flops: int
     bytes_moved: int
     flops_dtype: str | None
 
     @classmethod
     def of(cls, schema, axes):
-        """One call of the schema file's json ``schema`` at a workload's ``axes``. ``ValueError`` for a
-        contract with matrix math and no formula here, or a file this cannot read."""
         contract = str(schema.get("contract_id")).split("@")[0]
         try:
             symbols = {
@@ -85,8 +76,6 @@ class Cost(NamedTuple):
 
 @dataclass(frozen=True)
 class Roofline:
-    """The ceilings of one GPU; the defaults are MI355X's, measured on it (harness/skills/kernel-optimization-book)."""
-
     flops_per_second: dict = field(
         default_factory=lambda: {
             "bfloat16": 2.45e15,
@@ -101,8 +90,6 @@ class Roofline:
     floor_seconds: float = 4.1e-6
 
     def seconds(self, cost):
-        """The least time ``cost`` takes: its math at its dtype's rate or its bytes at the bandwidth,
-        whichever is longer, never under the timer's floor. ``ValueError`` for math in a dtype without a rate."""
         math_seconds = 0.0
         if cost.flops:
             if cost.flops_dtype not in self.flops_per_second:
@@ -111,9 +98,6 @@ class Roofline:
         return max(math_seconds, cost.bytes_moved / self.bytes_per_second, self.floor_seconds)
 
     def gaps_us(self, schema):
-        """Each published workload of the schema file's json ``schema``: its axes, and the microseconds the time
-        served today (the kernel's, or the baseline's where faster) is over this roofline. ``ValueError`` as
-        ``Cost.of`` and ``seconds``."""
         return [
             (
                 w["axes"],

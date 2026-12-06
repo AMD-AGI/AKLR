@@ -1,14 +1,3 @@
-"""A request's node and its batches on a spur cluster, reached over SSH at its login node.
-
-Only `shepherd.py node` uses it, in the one job that holds the SSH key: no agent reaches the cluster. Every
-call here is one of the commands of `spur_gate.py`, the program a person installed on the login node (see that
-file, which says what each command does and what a batch's phases are), asked for by its path: where the login
-node honors the key's forced command the key is good for nothing else there. A batch's name is
-`shp-<issue>-b<n>-<run>-<attempt>` and its request's `shp-r<issue>`: `create` refuses a name the gate has, so
-a batch is never queued twice. `state` is None once the gate has none. The key is never an argument and never
-part of an error.
-"""
-
 import json
 import os
 import re
@@ -21,7 +10,7 @@ GATE = ("python3", ".shepherd/spur_gate.py")
 
 
 class Unreached(RuntimeError):
-    """ssh did not reach the login node: nothing was asked of the gate, and what runs on the cluster runs on."""
+    pass
 
 
 class Spur:
@@ -42,7 +31,6 @@ class Spur:
             raise ValueError("SHEPHERD_SPUR_HOST is <user>@<host>")
 
     def gate(self, *command, payload=None):
-        """The gate's answer to one of its commands. It refuses with ValueError; anything else is a RuntimeError."""
         if not NAME.fullmatch(command[1]) or not all(WORD.fullmatch(word) for word in command):
             raise ValueError(f"spur's gate takes no name such as {command[1]!r}")
         asked = " ".join(command)
@@ -88,7 +76,6 @@ class Spur:
         self.gate("create", payload["name"], payload=payload)
 
     def node(self, request, payload):
-        """`{"job", "new"}`: the request's node, submitted now unless spur still has its last one."""
         return self.gate("node", request, payload=payload)
 
     def release(self, request):

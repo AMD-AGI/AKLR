@@ -1,42 +1,4 @@
 #!/usr/bin/env python3
-"""The login node's end of spur.py: the one program the shepherd's SSH key may run there.
-
-A person installs it once, as README.md § Enable it says: this file at `~/.shepherd/spur_gate.py`, and the key's
-line in `~/.ssh/authorized_keys` as `command="python3 $HOME/.shepherd/spur_gate.py",restrict <public key>`.
-sshd then runs this for the key whatever it asked, and hands what it asked in `SSH_ORIGINAL_COMMAND`. A login
-node whose own `ForceCommand` overrides the key's runs what the key asked instead, so spur.py always asks for
-this program by its path, `python3 .shepherd/spur_gate.py <command>`, and the commands are the same either way
-(README.md says what holds the key to this program on such a node, and what does not).
-
-A request holds one node at a time, a spur job, and its batches run on it one after another. A request's name is
-`shp-r<issue>`, a batch's any other `shp-...`:
-
-    create <batch>         puts the batch of the JSON on stdin (shepherd.py's `payload`) in its request's queue, once per name
-    state <batch>          `{"phase", "message"}` of the batch, or `null` when there is none
-    log <batch> <lines>    `{"logs": [...]}`, the end of the batch's log
-    delete <batch>         ends the batch, running or queued, and removes its folder
-    node <request>         submits the request's node from the JSON on stdin (shepherd.py's `node_payload`), unless it has one
-    state <request>        `{"phase", "message", "host"}` of the request's node, or `null` when it never had one
-    release <request>      cancels the request's node; its batches and what they wrote stay
-    drop <request>         cancels the node and removes the request's folder and its batches'
-
-A batch is a folder, `~/.shepherd/batches/<name>/`: `job.sh` (the image, with the node's GPUs, the folder's `env`
-and `entry.sh`, the model's secret read-only and the request's work folder), `job.log`, `started` (a line per
-node that began it) and `exit` (how its container ended). A request is a folder, `~/.shepherd/requests/<name>/`:
-`queue` (its batches, in order), `node.sh` (what spur runs on the node: each queued batch that has no `exit`,
-then nothing until a batch comes or `idle_minutes` pass), `job.id`, `node.log` and `work/`, which every batch's
-container mounts at `/root/shepherd`. The home is shared with the nodes, so a batch a node left unfinished (its
-time limit) is run again by the request's next node, over what the first wrote in `work/`.
-
-A batch's phase is `Pending` (its node waits, or a batch before it runs), `Running`, `Succeeded`, `Failed`
-(the container's exit code), `Stopped` (deleted while it ran) or `Lost`: no node holds it, and the message is
-how the node ended (`TIMEOUT`, `COMPLETED` when it left idle, `NODE_FAIL`, ...) or `no node`.
-
-The model's secret is a folder a person keeps, `~/.shepherd/secrets/<model_secret>/`, with the files
-`ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`: no file of a job holds a key. `~/.shepherd/exclude`, when a person
-keeps one, is the nodes no job is given (`spur submit -x`): one that takes jobs and never starts them. Whatever
-is not one of the commands, well formed, ends with 2 and does nothing.
-"""
 
 import json
 import os
@@ -118,7 +80,6 @@ def word(name, value):
 
 
 def node_state(request):
-    """spur's word on the request's node: `(state, reason)`, or `None` when the request never had one."""
     number = read(request / "job.id")
     if not number:
         return None
@@ -131,7 +92,6 @@ def node_state(request):
 
 
 def state(folder):
-    """A batch's."""
     if not folder.is_dir():
         return None
     code = read(folder / "exit")

@@ -1,5 +1,3 @@
-"""Exercise shepherd.py in process, with a fake `gh` and a fake spur: the two systems it reaches."""
-
 import base64
 import hashlib
 import importlib.util
@@ -21,7 +19,6 @@ PLAYBOOK = "optimize-and-deliver-kernels"
 
 
 def pod_log(files, code=0):
-    """What a batch's container prints once its worker ended: its `$OUTPUT`, as entrypoint.sh packs it."""
     packed = io.BytesIO()
     with tarfile.open(fileobj=packed, mode="w:gz") as archive:
         for name, content in files.items():
@@ -36,11 +33,6 @@ def pod_log(files, code=0):
 
 
 class FakeSpur:
-    """spur's gate as the node's job sees it: `script` is what happens on the cluster between two looks.
-
-    `node_phase` is the request's node: None (it never had one), `Pending`, `Running`, or how spur ended it.
-    """
-
     def __init__(self):
         self.jobs, self.logs, self.script, self.deleted, self.refuses = {}, {}, [], [], None
         self.had, self.nodes, self.node_phase, self.released, self.dropped = set(), [], None, [], []
@@ -183,25 +175,21 @@ def shepherd(tmp_path, monkeypatch, capsys):
             return json.loads((self.state / "requests/5.json").read_text())
 
         def job(self, batch="5-b1"):
-            """The name of a batch's job."""
             return next(entry["name"] for entry in self.record()["batches"] if entry["batch"] == batch)
 
         def inbox(self):
             return json.loads((self.work / "inbox/900/inbox.json").read_text())
 
         def handed(self, playbook=PLAYBOOK):
-            """An agent's job starts: what it is given. The foreman's when `playbook` is None."""
             self.run("handover", *(["--playbook", playbook] if playbook else []))
             return json.loads((tmp_path / "handed/inbox.json").read_text())["requests"]
 
         def answers(self, *items, code=0):
-            """What gh-aw hands the `answer_request` job: every safe output of the agent, as it typed them."""
             output = {"items": [{"type": "noop", "message": "nothing"}, *items]}
             (tmp_path / "agent_output.json").write_text(json.dumps(output))
             self.run("record", code=code)
 
         def answer(self, **fields):
-            """A playbook run's pass over the request: its gate, its agent's start, its answer."""
             self.run("observe", "--issue", "5")
             (request,) = self.handed()
             item = {"type": "answer_request", "issue": "5", "rev": str(request["rev"]), "message": "m"}
@@ -211,14 +199,12 @@ def shepherd(tmp_path, monkeypatch, capsys):
             return request
 
         def asks(self, *schemas, **spec):
-            """The agent's Launch: the specs of the request's next batch, and nothing of its machine."""
             campaigns = [
                 {"target": {"schema": schema, "points": None}, "mode": "new", **spec} for schema in schemas
             ]
             return self.answer(plan={"items": []}, batch={"campaigns": campaigns})
 
         def returns(self, stages, batch="5-b1", stage="campaigns", changed=(SCHEMA,)):
-            """The container's worker ends and prints its output: `stages` is each campaign's, in order."""
             files = {"batch.json": {"stage": stage}}
             for card, reached in enumerate(stages):
                 files[f"{batch}-c{card}/result.json"] = {"stage": reached, "changed_files": list(changed)}
@@ -226,7 +212,6 @@ def shepherd(tmp_path, monkeypatch, capsys):
             spur.logs[self.job(batch)] = pod_log(files)
 
         def batch(self, stages=None, **returned):
-            """A run of the node's job, to its end. With `stages`, the container returns them after two looks."""
             if stages is not None:
                 spur.script += [lambda: setattr(spur, "node_phase", "Running")]
                 spur.script += [lambda: self.returns(stages, **returned)]
@@ -620,7 +605,6 @@ def test_a_foreman_that_only_started_the_doctor_does_not_hold_the_request(shephe
 
 
 def foremans(request, **fields):
-    """What the foreman answers for a request it did itself."""
     return {"type": "answer_request", "issue": "5", "rev": str(request["rev"]), "message": "m", **fields}
 
 
@@ -1218,8 +1202,6 @@ def test_the_manuals_front_matter_holds_what_a_batchs_job_is_made_of():
 
 
 def test_the_doctor_is_handed_the_logs_of_the_jobs_that_failed(shepherd, tmp_path, monkeypatch):
-    """gh-aw withholds a job's log from an agent whose GitHub tools read approved content only: a step hands
-    the doctor the end of each failed job's log, of the run it is started for and of the run the stop names."""
     logs = {
         "11": "\n".join(f"line {n}" for n in range(1000)) + "\nTraceback: ssh exit 255",
         "21": "\x1b[31mboom\x1b[0m",

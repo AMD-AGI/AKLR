@@ -1,24 +1,3 @@
-"""The schemas a request can mean, at `<op_dir>/impls/<language>/<name>/<file>.json`.
-
-Run at the repository root.
-
-`targets.py list --commit <main SHA> [--schema <path or name>...] [--kind kernel-less|with-kernel|any]
-[--op <op>...] [--model <model>...] [--backend <language>...] [--order path|gap|calls] [--min-gap-us <n>]`
-prints `{commit, targets, skipped}`. A target is `{path, name, op, backend, has_kernel, schema_sha256,
-models, calls}`, with `gap_us` and its per-workload `gaps` where the schema has a kernel and a roofline
-formula: the microseconds its workloads' published times, or the baseline's where faster, are over the
-roofline's (roofline.py), each times the calls of the named models (model_calls.py; of every model when
-none is named), summed over the workloads at least `--min-gap-us` over.
-
-Without `--schema` every schema file under aklr/plugins/aiter/provider is read and filtered; a schema
-whose workloads are all served by a sibling's kernel is not kernel-less and is left out; one with some of them
-served has `served`, those Points' axes. With it, only
-the named ones are read (a name is the schema's directory name), and a filter that drops one is reported
-in `skipped` with its reason. `--order path` (default) sorts by path; `gap` puts the kernel-less first,
-then the most `gap_us` first; `calls` the most called first. The models' call tables are this checkout's.
-Exit 2: error.
-"""
-
 import argparse
 import hashlib
 import json
@@ -38,7 +17,6 @@ def git(*args, stdin=None):
 
 
 def workload_key(workload):
-    """What a workload is, without what was measured on it (accuracy, speedup)."""
     return json.dumps({k: workload.get(k) for k in ("axes", "scalars")}, sort_keys=True)
 
 
@@ -48,7 +26,6 @@ def is_schema_path(path):
 
 
 def blobs_at(commit, paths):
-    """Contents of each path at the commit, None when it is missing there."""
     batch = git("cat-file", "--batch", stdin="".join(f"{commit}:{p}\n" for p in paths).encode())
     blobs, at = {}, 0
     for path in paths:
@@ -170,9 +147,7 @@ def listed(commit, named=(), kind="any", ops=(), models=(), backends=(), order="
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     listing = sub.add_parser("list", help="list the targets at a commit")
     listing.add_argument("--commit", required=True)

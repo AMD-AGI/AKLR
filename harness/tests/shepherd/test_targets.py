@@ -1,5 +1,3 @@
-"""Exercise target listing through its CLI on a scratch Git repository."""
-
 import json
 import subprocess
 import sys
@@ -83,9 +81,6 @@ def test_a_scan_filters_and_a_named_schema_is_owed_its_reason(tmp_path):
 
 
 def test_gap_is_the_time_over_the_roofline_times_the_models_calls(tmp_path):
-    """A bf16 GEMM of n=128, k=512 has its roofline at the timer's floor, 4.1 µs. A workload's gap is its
-    published time, or the baseline's where faster, over that, counted when at least --min-gap-us and once
-    per call of the models; `--order gap` puts the kernel-less first, then the most gap first."""
 
     def gemm(*workloads, kernel=True, contract="gemm@1.0"):
         tensor = {"dtype": "bfloat16"}

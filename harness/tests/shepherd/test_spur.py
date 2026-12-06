@@ -1,5 +1,3 @@
-"""Exercise spur.py and spur_gate.py together: a fake `ssh` runs the gate on this host, over fake `spur` and `squeue`."""
-
 import importlib.util
 import json
 import os
@@ -59,7 +57,6 @@ json.dump(jobs, open(path, "w"))
 
 @pytest.fixture(params=["forced", "shell"])
 def cluster(tmp_path, monkeypatch, request):
-    """A `Spur` whose `ssh` is the fake, and the login node's home and jobs behind it."""
     fake = tmp_path / "fake"
     (fake / "bin").mkdir(parents=True)
     secret = fake / "home/.shepherd/secrets/shepherd-model"
@@ -222,7 +219,6 @@ def test_a_batch_no_node_holds_says_how_its_node_ended(cluster, state, reason, p
 
 
 def run_node(cluster, **environment):
-    """The request's node.sh, run here as spur would on the node, over a fake `docker` and no pause."""
     import subprocess
 
     bin = cluster.home.parent / "node-bin"

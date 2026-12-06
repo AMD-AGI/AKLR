@@ -1,5 +1,3 @@
-"""The shepherd's own cost of one call and MI355X's roofline, on a schema stand-in."""
-
 import sys
 from pathlib import Path
 
@@ -32,8 +30,6 @@ def gemm(contract="gemm@1.0", dtype="bfloat16"):
 
 
 def test_cost_and_roofline():
-    """A GEMM's math at a's dtype's rate and every tensor moved once (a 4-bit one two values a byte, a scalar
-    nothing); the roofline is the longer of the two, never under the timer's floor."""
     cost = Cost.of(gemm(), {"m": 1024})
     moved = (1024 * 8192 + 4096 * 8192 + 1024 * 4096) * 2
     assert cost == (2 * 1024 * 4096 * 8192, moved, "bfloat16")

@@ -1,14 +1,3 @@
-"""Which Points each model's serving calls, and how often: `harness/automations/shepherd/models/<model>.json`.
-
-Run at the repository root.
-
-`python -m aklr export --from <calls dir> --to <scratch dir> --language <any> | model_calls.py record --model
-<model> --source <the run> --per <unit> --units <n>` writes the model's table from a serving run recorded with
-`AKLR_EXPORT=1`: the calls of every Point the run reached, divided by the ``n`` units the run made (the forward
-passes that reached it, say), so that each count is per one of them. A Point of the table it did not reach
-keeps its value. Exit 2: error.
-"""
-
 import argparse
 import json
 import subprocess
@@ -21,15 +10,10 @@ TABLES = "harness/automations/shepherd/models"
 
 @dataclass(frozen=True)
 class ModelCalls:
-    """Every model's table at one commit: a schema's name, its workloads' axes (`m=1,n=32`, as AKLR's
-    `axes_text` writes them), and the calls in the forward pass that reaches each. A 1 is a seed, not a
-    measurement."""
-
     by_model: dict
 
     @classmethod
     def load(cls, commit):
-        """The tables at ``commit``, none when it has none; ``ValueError`` naming an unusable one."""
         tree = subprocess.run(
             ["git", "ls-tree", "--name-only", commit, f"{TABLES}/"], capture_output=True, check=True
         )
@@ -49,18 +33,14 @@ class ModelCalls:
         return cls(by_model)
 
     def callers(self, name):
-        """The models whose table holds a Point of the schema ``name``, sorted."""
         return sorted(model for model, calls in self.by_model.items() if name in calls)
 
     def calls(self, models, name, axes):
-        """The calls of the schema ``name`` at a workload's ``axes`` over ``models``; 0: none calls it."""
         key = ",".join(f"{axis}={value}" for axis, value in axes.items())
         return sum(self.by_model[model].get(name, {}).get(key, 0) for model in models)
 
     @staticmethod
     def recorded(export_output):
-        """One model's calls in what `python -m aklr export` printed, by schema name and axes: its lines
-        `served|added <op>/impls/<language>/<name>/<file>.json   <n> workloads  <axes>:<calls> ...`."""
         calls = {}
         for line in export_output.splitlines():
             status, *fields = line.split()
@@ -76,9 +56,7 @@ class ModelCalls:
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
     record = sub.add_parser(
         "record", help="write a model's table from `python -m aklr export` output on stdin"

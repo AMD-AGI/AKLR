@@ -1,5 +1,3 @@
-"""The batch's helper: the schema file a campaign optimizes, and the result it returns."""
-
 import json
 import subprocess
 import sys
@@ -172,7 +170,6 @@ SPECS = [{"target": {"schema": SCHEMA, "points": None}, "model": "claude-opus-5-
 
 
 def pod_log(tmp_path, worker, minutes="1", secret=True):
-    """What a batch's container prints for `worker` in place of run_campaigns.sh: the job's entry point, run here."""
     import base64
     import os
     import shutil

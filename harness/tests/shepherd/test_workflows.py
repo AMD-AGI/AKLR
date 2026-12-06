@@ -1,6 +1,3 @@
-"""The workflows' sources are under the shepherd; .github/workflows holds what gh-aw compiled from them, and the
-node's workflow, which no agent runs in and which is written by hand."""
-
 import json
 import re
 import shutil
@@ -20,7 +17,6 @@ NODE = yaml.safe_load((LOCKS / "shepherd-node.yml").read_text())
 
 
 def source(name):
-    """A workflow's front matter and its prompt."""
     front, prompt = (SHEPHERD / f"workflows/{name}.md").read_text().removeprefix("---\n").split("\n---\n", 1)
     return yaml.safe_load(front), prompt
 
@@ -185,7 +181,6 @@ def start(workflow):
 
 
 def starts(name, env=()):
-    """What the last step of a run starts, once the run has let go of its requests."""
     jobs = compiled(name)["jobs"]
     progress, last = jobs["progress"], jobs["progress"]["steps"][-1]
     assert set(jobs) - {"progress", "conclusion", "pre_activation"} == set(progress["needs"])

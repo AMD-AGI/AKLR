@@ -1,5 +1,3 @@
-"""The committed call tables against the committed schemas: every schema is called by some model."""
-
 import json
 import subprocess
 import sys
@@ -10,8 +8,6 @@ SCRIPT = ROOT / "harness/automations/shepherd/scripts/model_calls.py"
 
 
 def test_every_schema_is_in_a_models_table():
-    """A schema no table holds is never a candidate: the PR adding a schema adds its Points to the table of each
-    model whose serving calls them (calls 1 until measured)."""
     read = [
         json.loads(path.read_text(encoding="utf-8"))
         for path in ROOT.glob("harness/automations/shepherd/models/*.json")

@@ -1,5 +1,3 @@
-"""The doctor workflow proposes changes; it reaches nothing that spends."""
-
 from pathlib import Path
 
 import yaml

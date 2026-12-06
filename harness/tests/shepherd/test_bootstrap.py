@@ -1,5 +1,3 @@
-"""A batch's bootstrap: a download that fails is asked for again before the batch is given up."""
-
 import os
 import re
 import subprocess
@@ -9,7 +7,6 @@ RUNNER = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/cam
 
 
 def retried(tmp_path, script):
-    """`script` in a shell that has `retry`, as bootstrap.sh has it, with no pause between tries."""
     return subprocess.run(
         ["bash", "-euo", "pipefail", "-c", f'source "{RUNNER / "retry.sh"}"; {script}'],
         cwd=tmp_path,
