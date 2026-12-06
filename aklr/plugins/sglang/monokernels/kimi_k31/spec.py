@@ -27,7 +27,7 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
     from sglang.srt.monokernels.spec import Feature, Numerics
 
 from aklr.plugins.sglang.monokernels.kimi_k3 import spec as k3
-from aklr.plugins.sglang.monokernels.kimi_k31 import wide
+from aklr.plugins.sglang.monokernels.kimi_k31 import wait_deadline_s, wide  # aklr: (wait_deadline_s)
 
 SGLANG_READS = {
     "kernels/plugin_kernels/amd/spec.py|srt/monokernels/spec.py": (
@@ -35,7 +35,7 @@ SGLANG_READS = {
         "Numerics",
     ),
     "srt/models/kimi_k3.py": ("KimiK31ForConditionalGeneration", "_qkvgbfa_layer"),
-    "srt/runtime_context.py": ("get_parallel",),
+    "srt/runtime_context.py": ("get_parallel", "get_device"),  # aklr: (get_device)
 }
 
 # The decode context parallel sizes the launches were checked at.
@@ -146,11 +146,29 @@ def _dcp_reduce(model, ctx) -> None:
         dcp_glue.say(f"SGLang's reduce kept: the MLA layers' head counts under DCP are {sorted(heads)}")
 
 
+def _waits(ctx):
+    """aklr: ``ctx`` with the limit this line's waits take (``kimi_k31.wait_deadline_s``) in place of SGLang's:
+    Kimi-K3's build hands it to its runner, ``_dcp_reduce`` to the DCP reduce's launch. The wide launch keeps
+    its own (``wide.Wide``)."""
+    from sglang.srt.runtime_context import get_device
+
+    from aklr.plugins.sglang.monokernels.common import guard
+
+    watchdog = get_device().watchdog_timeout
+    seconds = wait_deadline_s(watchdog, guard.MAX_DEADLINE_TICKS // guard.CLOCK_HZ)
+    wide._say(
+        f"a wait of Kimi-K3's launches and of the DCP reduce lasts {seconds:g} s (--watchdog-timeout {watchdog}); "
+        f"SGLang's own limit, {ctx.deadline_s:g} s, is the one its log line names"
+    )
+    return msgspec.structs.replace(ctx, deadline_s=seconds)
+
+
 def _build(model, hf_config, ctx):
     """Kimi-K3's launches at the narrow widths, then the wide launches of every
     bucket, compiled by running each once (``warmup``) before graph capture."""
     from sglang.srt.runtime_context import get_parallel
 
+    ctx = _waits(ctx)  # aklr:
     narrow_widths = tuple(w for w in ctx.widths if _narrow(w))  # aklr: (w <= wide.NARROW)
     narrow = k3.SPEC.build(
         model, hf_config, msgspec.structs.replace(ctx, widths=narrow_widths)

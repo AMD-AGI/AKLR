@@ -82,6 +82,54 @@ def test_a_release_no_spec_was_tested_on_registers_none_and_needs_no_spec_module
     monokernels.register_specs()
 
 
+@pytest.mark.parametrize(
+    "watchdog, seconds",
+    [(300, 270.0), (10, 9.0), (10000, 5497.0), (None, 270.0), (0, 270.0)],
+    ids=[
+        "SGLang's default",
+        "the smallest SGLang starts a monokernel with",
+        "more than a wait's check holds",
+        "no watchdog",
+        "a watchdog of 0",
+    ],
+)
+def test_a_kimi_k31_wait_lasts_nine_tenths_of_the_server_s_watchdog(watchdog, seconds):
+    """SGLang's own limit for a spec's waits is half the watchdog and at most 60 s, which a rank held by other
+    processes passes; Kimi-K3.1's follow the watchdog and stay under it. A server with none waits as under
+    SGLang's default of 300 s."""
+    from aklr.plugins.sglang.monokernels import kimi_k31
+
+    assert kimi_k31.wait_deadline_s(watchdog, 5497) == pytest.approx(seconds)
+
+
+@pytest.mark.parametrize("watchdog, seconds", [(300.0, 270.0), (100.0, 90.0)], ids=["300 s", "100 s"])
+def test_kimi_k31_s_build_hands_that_limit_to_kimi_k3_s_launches_and_to_the_dcp_reduce(
+    monkeypatch, watchdog, seconds
+):
+    """Kimi-K3's build gives its runner the limit of the context it is called with, and the DCP reduce's launch
+    takes the one it is installed with: both get Kimi-K3.1's, not the 60 s of the context SGLang built."""
+    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimi_k31.spec")
+    amd = pytest.importorskip(_SPEC_MODULE)
+    runtime_context = pytest.importorskip("sglang.srt.runtime_context")
+    msgspec = pytest.importorskip("msgspec")
+    from aklr.plugins.sglang.monokernels.kimi_k31 import dcp_glue
+
+    limits = {}
+    monkeypatch.setattr(runtime_context, "get_device", lambda: SimpleNamespace(watchdog_timeout=watchdog))
+    kimi_k3_s = msgspec.structs.replace(
+        spec.k3.SPEC, build=lambda model, hf_config, ctx: limits.setdefault("Kimi-K3's build", ctx.deadline_s)
+    )
+    monkeypatch.setattr(spec.k3, "SPEC", kimi_k3_s)
+    monkeypatch.setattr(
+        dcp_glue, "install", lambda heads, deadline_s, layers: limits.setdefault("the DCP reduce", deadline_s)
+    )
+    dsa_attention = SimpleNamespace(w_vc_qrep=None, dcp_size=8, num_local_heads=12)
+    model = SimpleNamespace(model=SimpleNamespace(layers=[SimpleNamespace(self_attn=dsa_attention)]))
+    ctx = amd.BuildContext(isa="gfx950", widths=(5,), deadline_s=60.0, copies={})
+    spec.SPEC.build(model, None, ctx)
+    assert limits == {"Kimi-K3's build": seconds, "the DCP reduce": seconds}
+
+
 def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others(
     installed, registered, specs, caplog
 ):
