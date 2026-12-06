@@ -102,7 +102,17 @@ OPT_LN_FOLD = 4096  # the latent's rstd applied by the up GEMV (no LMSQ hop befo
 # bit for bit:
 OPT_OPROJ_ONE = 8192  # every o_proj CTA runs one copy of stage_oproj, before its early-task branch
 OPT_OPROJ_ALL = 16384  # (with OPROJ_ONE) o_proj on all 256 CTAs, two tasks at most: an AttnRes CTA one
-OPT_LN_WIDE = 32768  # (with LN_FOLD, SENT_LATR) lnorm 4 columns a thread: one round to 16 rows, re-arm after LNRDY
+# (with LN_FOLD, SENT_LATR) lnorm 4 columns a thread: one round to 16 rows, re-arm after LNRDY
+OPT_LN_WIDE = 32768
+# bit for bit, off in K2_OPT (a served arm sets them through SGLANG_AMD_MONO_K3_K2_OPT):
+# every AttnRes CTA sums the slices' partials itself (seam.stage_gate_local): no gate CTA, no WGT hop
+OPT_GATE_LOCAL = 65536
+# the routed down's w2 codes as two raw dwords a slot (not three codes), split where multiplied
+OPT_DOWN_RAW = 131072
+# the routed down's next w2 batch only where there is one (no batch past the last slot)
+OPT_DOWN_TAIL = 262144
+# a CTA's last ug task without the operands of a task past it
+OPT_UG_TAIL = 524288
 ALL_T0 = OTASKS - NA  # 392: OPROJ_ALL's tasks from here are the AttnRes CTAs', one each
 OPT_SENTS = OPT_SENT | OPT_SENT_LATR | OPT_SENT_FINAL
 K2_OPT = (
@@ -443,9 +453,11 @@ def build(key: K2Build):
                 # its producers and pushed to every rank
                 "route_v": 2,
                 "latq_push": True,
-                "gate_local": False,
+                "gate_local": bool(key.opt & OPT_GATE_LOCAL),
                 "ln_fold": bool(key.opt & OPT_LN_FOLD),
                 "ln_wide": bool(key.opt & OPT_LN_WIDE),
+                "down_raw": bool(key.opt & OPT_DOWN_RAW),
+                "down_tail": bool(key.opt & OPT_DOWN_TAIL),
                 "debug": False,
                 "eps": key.eps,
                 "out_eps": key.out_eps,
@@ -605,8 +617,9 @@ def build(key: K2Build):
                 stamp(on, tls, tid, 1)
                 stage_slice(c, bid, sld)
                 stamp(on, tls, tid, 2)
-                if bid < s:
-                    stage_gate(c, bid)
+                if const_expr(not key.opt & OPT_GATE_LOCAL):  # noqa: SIM102 (traced: `and` does not combine)
+                    if bid < s:
+                        stage_gate(c, bid)
                 stamp(on, tls, tid, 8)
                 stage_mix(c, bid)
                 if const_expr(key.opt & OPT_SENT):
@@ -633,12 +646,23 @@ def build(key: K2Build):
             # whose early work ends first (the AttnRes / route CTAs start ug last)
             task = BLOCKS - 1 - bid
             ops = k2b.ug_loads(c, fx.min(task, last))
-            while task < total:
-                nxt = task + BLOCKS
-                ops_n = k2b.ug_loads(c, fx.min(nxt, last))
-                k2b.stage_ug(c, task, ops)
-                task = nxt
-                ops = ops_n
+            if const_expr(key.opt & OPT_UG_TAIL):
+                # every task but the CTA's last with its successor's operands issued ahead, the last alone
+                while task + BLOCKS < total:
+                    nxt = task + BLOCKS
+                    ops_n = k2b.ug_loads(c, fx.min(nxt, last))
+                    k2b.stage_ug(c, task, ops)
+                    task = nxt
+                    ops = ops_n
+                if task < total:
+                    k2b.stage_ug(c, task, ops)
+            else:
+                while task < total:
+                    nxt = task + BLOCKS
+                    ops_n = k2b.ug_loads(c, fx.min(nxt, last))
+                    k2b.stage_ug(c, task, ops)
+                    task = nxt
+                    ops = ops_n
             stamp(on, tls, tid, 3)
             if bid < k2b.DOWN_TASKS:
                 dops = k2b.down_loads(c, bid, nu, fx.min(c["wave"], nu - 1))

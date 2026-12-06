@@ -1282,6 +1282,31 @@ def w2_scale(c, e, rgd, st, lane):
     return (w >> ((idx % 4) * 8)) & 0xFF
 
 
+def w2_scale_words(c, e, rgd, lane):
+    """(``down_raw``) The two dwords that hold ``w2_scale``'s codes of K steps 0,
+    1 and 2, not yet split into codes (``w2_code``): steps 0 and 1 are bytes a
+    and a + 2 of one dword (``scale_index``: they differ in d alone), step 2
+    byte a of the next, a = rgd % 2 (the row's 16-row group parity: 3584 rows an
+    expert, an even count of groups). Two loads a slot, not three."""
+    assert W2_STEPS == 3
+    row = e * LAT + rgd * ROWS + lane % 16
+    r = rsrc(c["args"]["w2s"])
+    return [
+        fx.Int32(
+            bo.buffer_load(
+                r, scale_index(row, st * 4 + lane // 16, 16) // 4, vec_width=1, dtype=T.i32
+            )
+        )
+        for st in (0, 2)
+    ]
+
+
+def w2_code(w, rgd, st):
+    """(``down_raw``) Step ``st``'s code in its ``w2_scale_words`` dword: byte
+    a + 2 (st % 2), a = rgd % 2."""
+    return (w >> ((rgd % 2) * 8 + (st % 2) * 16)) & 0xFF
+
+
 def poll_inter(c, pick, kb):
     """A lane's INTER words (3 steps x 4) and ISC codes of ``pick``, polled at
     its use: a slot whose ug tasks are done is multiplied while later slots'
@@ -1309,11 +1334,16 @@ def down_loads(c, rgd, nu, b0):
         for j in range(DOWN_BATCH)
         for st in range(W2_STEPS)
     ]
-    sa = [
-        w2_scale(c, es[j], rgd, st, lane)
-        for j in range(DOWN_BATCH)
-        for st in range(W2_STEPS)
-    ]
+    if c.get("down_raw", False):
+        # the raw words: stage_down takes a step's byte where it multiplies, so
+        # this batch's loads are not waited for ahead of the current one's MFMAs
+        sa = [w for j in range(DOWN_BATCH) for w in w2_scale_words(c, es[j], rgd, lane)]
+    else:
+        sa = [
+            w2_scale(c, es[j], rgd, st, lane)
+            for j in range(DOWN_BATCH)
+            for st in range(W2_STEPS)
+        ]
     return av + sa
 
 
@@ -1326,6 +1356,8 @@ def stage_down(c, rgd, nu, ops0):
     rounding an add -> every rank's LATR."""
     # read before the traced branches (a dict lookup inside one is carried state)
     sent_latr = c.get("sent_latr", False)
+    down_raw = c.get("down_raw", False)
+    down_tail = c.get("down_tail", False)
     s, tid, lane, wave = c["S"], c["tid"], c["lane"], c["wave"]
     rt = c["rt"]
     t = fx.min(lane % 16, s - 1)
@@ -1335,7 +1367,13 @@ def stage_down(c, rgd, nu, ops0):
     ops = ops0
     while b0 < nu:
         nb = b0 + WAVES * DOWN_BATCH
-        ops_n = down_loads(c, rgd, nu, fx.min(nb, nu - 1))
+        if const_expr(down_tail):
+            # the next batch only where there is one (no batch past the last slot)
+            ops_n = ops
+            if nb < nu:
+                ops_n = down_loads(c, rgd, nu, fx.min(nb, nu - 1))
+        else:
+            ops_n = down_loads(c, rgd, nu, fx.min(nb, nu - 1))
         slots = [fx.min(b0 + WAVES * j, nu - 1) for j in range(DOWN_BATCH)]
         for j in range_constexpr(DOWN_BATCH):
             live = (b0 + WAVES * j) < nu
@@ -1357,11 +1395,15 @@ def stage_down(c, rgd, nu, ops0):
                     [picked.select(bw[d], fx.Int32(0)) for d in range(4)], fx.Int32
                 )
                 sb = picked.select(scode, fx.Int32(UNIT_SCALE))
+                if const_expr(down_raw):
+                    sa = w2_code(ops[nbs + 2 * j + st // 2], rgd, st)
+                else:
+                    sa = ops[nbs + j * W2_STEPS + st]
                 acc = mfma_scaled(
                     ops[j * W2_STEPS + st],
                     bw,
                     acc,
-                    ops[nbs + j * W2_STEPS + st],
+                    sa,
                     sb,
                     FP4,
                     FP4,

@@ -25,7 +25,7 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     rsrc,
     wave_max,
 )
-from aklr.plugins.sglang.monokernels.common.plan import THREADS
+from aklr.plugins.sglang.monokernels.common.plan import THREADS, WAVES
 from aklr.plugins.sglang.monokernels.common.sync import publish
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stamps import stamp
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import (
@@ -270,26 +270,27 @@ def stage_gate_local(c):
         if tid + THREADS * r < n:
             fx.ptr_store(acc, red + (GATE_OFF + tid + THREADS * r))
     gpu.barrier()
-    # wave t: token t's weights (stage_gate's math)
-    if wave < s:
-        t = wave
-        src = fx.min(lane, ns - 1)
-        base = GATE_OFF + t * nq
-        sq = fx.ptr_load(red + (base + src * 2))
-        dt = fx.ptr_load(red + (base + src * 2 + 1))
-        for g in range_constexpr(1, 8):
-            sq = sq + fx.ptr_load(red + (base + g * s * nq + src * 2))
-            dt = dt + fx.ptr_load(red + (base + g * s * nq + src * 2 + 1))
-        rstd = hw_rsq(sq * fx.Float32(1.0 / HIDDEN) + fx.Float32(c["eps"]))
-        logit = dt * rstd * fx.Float32(LOG2E)
-        logit = (lane < ns).select(logit, fx.Float32(-3.0e38))
-        m = wave_max(logit)
-        ex = (lane < ns).select(hw_exp2(logit - m), fx.Float32(0.0))
-        den = butterfly(ex, (32, 16, 8, 4, 2, 1))
-        if lane < ns:
-            fx.ptr_store(ex, red + (t * (ns + 1) + lane))
-        if lane == 0:
-            fx.ptr_store(den, red + (t * (ns + 1) + ns))
+    # wave w: tokens w, w + WAVES, ..'s weights (stage_gate's math)
+    for r in range_constexpr((s + WAVES - 1) // WAVES):
+        t = wave + WAVES * r
+        if t < s:
+            src = fx.min(lane, ns - 1)
+            base = GATE_OFF + t * nq
+            sq = fx.ptr_load(red + (base + src * 2))
+            dt = fx.ptr_load(red + (base + src * 2 + 1))
+            for g in range_constexpr(1, 8):
+                sq = sq + fx.ptr_load(red + (base + g * s * nq + src * 2))
+                dt = dt + fx.ptr_load(red + (base + g * s * nq + src * 2 + 1))
+            rstd = hw_rsq(sq * fx.Float32(1.0 / HIDDEN) + fx.Float32(c["eps"]))
+            logit = dt * rstd * fx.Float32(LOG2E)
+            logit = (lane < ns).select(logit, fx.Float32(-3.0e38))
+            m = wave_max(logit)
+            ex = (lane < ns).select(hw_exp2(logit - m), fx.Float32(0.0))
+            den = butterfly(ex, (32, 16, 8, 4, 2, 1))
+            if lane < ns:
+                fx.ptr_store(ex, red + (t * (ns + 1) + lane))
+            if lane == 0:
+                fx.ptr_store(den, red + (t * (ns + 1) + ns))
     gpu.barrier()
 
 
