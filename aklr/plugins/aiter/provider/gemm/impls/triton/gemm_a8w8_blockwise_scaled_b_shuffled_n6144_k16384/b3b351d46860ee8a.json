@@ -1,0 +1,170 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n6144_k16384",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 16384,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 48,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 128,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      },
+      "accuracy": "passed",
+      "speedup": 4.474,
+      "microseconds": 16.2
+    },
+    {
+      "axes": {
+        "m": 2
+      },
+      "accuracy": "passed",
+      "speedup": 4.401,
+      "microseconds": 16.4
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"o_proj of a block-fp8 MLA under attention data parallelism (GLM-5.2 FP8 with attention DP8,\nattention TP1: 16384 -> 6144) in decode (M = 1, 2) on gfx950: fp8 activations at 1 x 128 scales\ntimes aiter's 16 x 16 shuffled fp8 weight at 128 x 128 scales, bf16 out.\n\nA 16-wave program owns 8 output columns and each wave takes eight K128 groups. Activations and\nweights are widened exactly from fp8 to fp16 for 16 x 16 x 32 MFMAs; lane-dependent activation\ncoordinates are matched to permuted weight packets so that every product stays inside one scale\ngroup. Each group's partial is scaled by its activation and weight scales in fp32 and the waves'\npartials are summed through LDS. At M = 2 the two rows share the weight reads.\"\"\"\n\nimport torch\nimport triton\nfrom .precision import FP8_E4M3_FN, FP8PrecisionConfig\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language import (\n    BlockedLayout,\n    DotOperandLayout,\n    SliceLayout,\n)\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, mfma\n\n\n@gluon.jit\ndef _wave_offset(wave, basis: gl.constexpr):\n    return (\n        ((wave & 1) * basis[1])\n        ^ (((wave >> 1) & 1) * basis[3])\n        ^ (((wave >> 2) & 1) * basis[5])\n        ^ (((wave >> 3) & 1) * basis[6])\n    )\n\n\n@gluon.jit\ndef _join_k(a, b):\n    return gl.join(a, b).permute(0, 1, 3, 2).reshape((16, 16, 2 * a.shape[2]))\n\n\n@gluon.jit\ndef _weight_matrix(f, I: gl.constexpr, TY: gl.constexpr):\n    return _join_k(\n        _join_k(f[I].to(TY), f[I + 1].to(TY)),\n        _join_k(f[I + 2].to(TY), f[I + 3].to(TY)),\n    )\n\n\n@gluon.jit\ndef _row_register(dot, R: gl.constexpr, L: gl.constexpr):\n    tab = dot.reshape((16, 4, 2, 2, 16)).permute(0, 1, 4, 2, 3)\n    if R & 1:\n        _, p = gl.split(tab)\n    else:\n        p, _ = gl.split(tab)\n    if R & 2:\n        _, a = gl.split(p)\n    else:\n        a, _ = gl.split(p)\n    return gl.convert_layout(a, L)\n\n\n@gluon.jit\ndef _expand_word(value, wl: gl.constexpr, ty: gl.constexpr):\n    words = gl.join(value.to(gl.uint32), (value >> 32).to(gl.uint32))\n    halves = gl.join(words.to(gl.uint16), (words >> 16).to(gl.uint16))\n    bytes_ = gl.join(halves.to(gl.uint8), (halves >> 8).to(gl.uint8)).reshape(\n        (16, 16, 32)\n    )\n    return gl.convert_layout(bytes_.to(ty, bitcast=True), wl)\n\n\n@gluon.jit\ndef _output_tile(pid, M: gl.constexpr, N: gl.constexpr):\n    stripe = pid % 8\n    q = pid // 8\n    # Keep each 32-panel row a bijection when changing the relative\n    # phase of consecutive workgroups on the eight stripes.\n    if N % 2048 == 0 and M == 2:\n        tile = stripe * (N // 64) + q\n        tile ^= (tile >> 5) & 1\n        return tile\n    return stripe * (N // 64) + q\n\n\n@gluon.jit\ndef _read_activation(X, base, byte):\n    offset = base[:, :, None] + byte[None, :][None, :, :]\n    offset = gl.max_contiguous(gl.multiple_of(offset, (1, 1, 16)), (1, 1, 16))\n    return buffer_load(X, offset)\n\n\n@gluon.jit\ndef _lookup_byte(index, low: gl.constexpr, high: gl.constexpr):\n    # Select one byte of the eight-entry table and clear the three upper bytes.\n    return gl.inline_asm_elementwise(\n        \"v_perm_b32 $0, $1, $2, $3\",\n        \"=v,v,s,v\",\n        [gl.cast(high, gl.uint32), gl.cast(low, gl.uint32), index | 0x0C0C0C00],\n        gl.uint32,\n        True,\n        1,\n    )\n\n\n@gluon.jit\ndef _read_activation_words(X, base):\n    # Each lane reads a complete, aligned K16 segment as four dwords.\n    layout: gl.constexpr = BlockedLayout([1, 1, 4], [1, 64, 1], [16, 1, 1], [2, 1, 0])\n    plane: gl.constexpr = SliceLayout(2, layout)\n    word = gl.arange(0, 4, layout=gl.constexpr(SliceLayout(0, SliceLayout(0, layout))))\n    origin = gl.convert_layout(base, plane)\n    offsets = origin[:, :, None] // 4 + word[None, :][None, :, :]\n    return buffer_load(X.to(gl.pointer_type(gl.uint32)), offsets)\n\n\n@gluon.jit\ndef _m1_activation(low, high, operand_layout: gl.constexpr):\n    # Permute the K16 indices while the four FP8 values in each dword\n    # remain together. Then expose the bytes and widen exactly for MFMA.\n    lo = low.reshape((16, 4, 16, 4)).permute(0, 2, 1, 3).reshape((16, 16, 16))\n    hi = high.reshape((16, 4, 16, 4)).permute(0, 2, 1, 3).reshape((16, 16, 16))\n    words = (\n        _join_k(lo, hi)\n        .reshape((16, 16, 2, 2, 2, 4))\n        .permute(0, 1, 3, 2, 4, 5)\n        .reshape((16, 16, 32))\n    )\n    halves = gl.join(words.to(gl.uint16), (words >> 16).to(gl.uint16)).reshape(\n        (16, 16, 64)\n    )\n    raw = gl.join(halves.to(gl.uint8), (halves >> 8).to(gl.uint8)).reshape(\n        (16, 16, 128)\n    )\n    return gl.convert_layout(\n        raw.to(gl.float8e4nv, bitcast=True).to(gl.float16), operand_layout\n    )\n\n\n@gluon.jit\ndef _last_visit_weight(\n    W,\n    wave_slab,\n    within,\n    column_half,\n    quartet,\n    half,\n    SLOT: gl.constexpr,\n    MASK: gl.constexpr,\n):\n    # All sectors in this visit lie 64 KiB beyond the matching low visit.\n    corners: gl.constexpr = (\n        (12, 13, 120, 121),\n        (15, 9, 123, 125),\n        (11, 8, 127, 124),\n        (14, 10, 122, 126),\n    )\n    row: gl.constexpr = corners[SLOT - 12]\n    member = column_half ^ 1\n    fragment = half ^ quartet ^ 1 ^ member\n    slab = wave_slab ^ (member * (row[0] ^ row[2])) ^ (fragment * (row[0] ^ row[1]))\n    mixed: gl.constexpr = row[0] ^ row[1] ^ row[2] ^ row[3]\n    if mixed:\n        slab ^= (member & fragment) * mixed\n    offset = ((slab ^ row[0]) * 256 + within).to(gl.int32) + 65536\n    offset = gl.max_contiguous(gl.multiple_of(offset, (1, 1, 8)), (1, 1, 8))\n    return gl.load(W + offset, cache_modifier=\".ca\" if MASK & (1 << SLOT) else \".cg\")\n\n\n@gluon.jit\ndef _visit_table(wave_group, within, column_half, quartet, half):\n    # The bytes of each word are the K16 slabs for the four K32 requests.\n    h = column_half ^ (1 - quartet)\n    f = half ^ quartet ^ h\n    group = wave_group ^ 1 ^ (h * 14)\n    slabs = gl.where(\n        h != 0,\n        gl.where(f != 0, 0x06040501, 0x02070300),\n        gl.where(f != 0, 0x02000105, 0x06030704),\n    )\n    return ((group & 31).to(gl.uint32) * 0x08080808) | slabs.to(gl.uint32), (\n        (group & 96) << 11\n    ) | within\n\n\n@gluon.jit\ndef _read_table(W, table, fixed, BYTE: gl.constexpr, TEMPORAL: gl.constexpr):\n    selector: gl.constexpr = 0x03020000 | ((4 + BYTE) << 8)\n    offset = gl.inline_asm_elementwise(\n        \"v_perm_b32 $0, $1, $2, $3\",\n        \"=v,v,v,s\",\n        [table, fixed, selector],\n        gl.uint32,\n        True,\n        1,\n    )\n    offset = gl.max_contiguous(gl.multiple_of(offset, (1, 1, 8)), (1, 1, 8))\n    return gl.load(W + offset, cache_modifier=\".ca\" if TEMPORAL else \".cg\")\n\n\n_M1_SLABS = gl.constexpr((0, 1, 2, 5))\n\n\n@triton.constexpr_function\ndef _m1_words(bank):\n    # The two words give the sector for each native four-column quartet,\n    # member and K16 half, before adding the wave origin.\n    words = [0, 0]\n    for quadrant in range(4):\n        q, n = quadrant & 1, quadrant >> 1\n        h = n ^ (1 if bank else (1 - q))\n        for raw_half in range(2):\n            f = raw_half ^ q ^ bank\n            words[raw_half] |= ((114 * h) ^ (6 * f)) << (8 * quadrant)\n    return tuple(words)\n\n\n@gluon.jit\ndef _m1_pair(W, stream, slot: gl.constexpr, WL: gl.constexpr):\n    TABLE: gl.constexpr = _M1_SLABS\n    # The K16 slab indices in a K32 request differ by an XOR of six.\n    # Each lane reads one contiguous K8 word.\n    layout: gl.constexpr = BlockedLayout([1, 1, 1], [1, 16, 4], [16, 1, 1], [1, 2, 0])\n    plane: gl.constexpr = SliceLayout(0, layout)\n    wave = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, SliceLayout(2, layout))))\n    col = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, plane)))\n    k = gl.arange(0, 4, layout=gl.constexpr(SliceLayout(0, plane)))\n    w = (((wave & 1) << 1) | ((wave & 6) << 2) | ((wave & 8) << 3))[:, None, None] * 8\n    inner = (((col & 7) * 16)[:, None] + ((k & 1) * 8)[None, :])[None, :, :]\n    t: gl.constexpr = slot // 4\n    bank: gl.constexpr = t // 2\n    words: gl.constexpr = _m1_words(bank)\n    index = ((col >> 2)[:, None] + ((k >> 1) * 4)[None, :])[None, :, :]\n    sector = w ^ _lookup_byte(index, words[0], words[1])\n    origin = (sector << 8) | inner\n    representative: gl.constexpr = TABLE[slot % 4]\n    offset = (origin ^ ((representative & 6) * 256)).to(gl.uint32) >> 3\n    displacement: gl.constexpr = (bank * 256 + (representative & 1)) * 32\n    ptr = W.to(gl.pointer_type(gl.uint64)) + displacement\n    if slot == 1:\n        # Both policies address this K8 word through the same packed-panel base.\n        index = (offset + displacement).to(gl.int32)\n        origin = W.to(gl.pointer_type(gl.uint64))\n        if stream:\n            word = buffer_load(origin, index, cache=\".cg\")\n        else:\n            word = buffer_load(origin, index, cache=\".ca\")\n    else:\n        word = gl.load(ptr + offset, cache_modifier=\".ca\" if slot % 4 == 0 else \".cg\")\n    return _expand_word(word, WL, W.type.element_ty)\n\n\n@gluon.jit\ndef _affine_packet(\n    W,\n    wave_slab,\n    within,\n    h,\n    z,\n    f,\n    S: gl.constexpr,\n    CODE: gl.constexpr,\n):\n    v: gl.constexpr = S // 4\n    p: gl.constexpr = v & 1\n    b: gl.constexpr = v >> 1\n    rep: gl.constexpr = CODE & 7\n    half_pitch: gl.constexpr = (CODE >> 3) & 7\n    member_pitch: gl.constexpr = (CODE >> 6) & 7\n    quadrant_pitch: gl.constexpr = (CODE >> 9) & 7\n    h ^= 1 if b else (1 ^ z)\n    g = wave_slab ^ (h * 112)\n    role = (f * half_pitch) ^ (h * member_pitch) ^ (z * quadrant_pitch)\n    varying: gl.constexpr = half_pitch | member_pitch | quadrant_pitch\n    off = (g + (role ^ (rep & varying))) * 256 + within\n    off = gl.max_contiguous(gl.multiple_of(off, (1, 1, 8)), (1, 1, 8))\n    page: gl.constexpr = (b * 256 + p * 8 + (rep & ~varying)) * 256\n    ptr = W + page\n    return gl.load(ptr + off, cache_modifier=\".ca\" if 0x2123 & (1 << S) else \".cg\")\n\n\n# M2 member offsets in K16 sectors. The vector index varies only with the pitch.\n_M2_DISP = gl.constexpr(\n    (2, 6, 0, 4, 14, 10, 12, 8, 130, 134, 128, 132, 142, 138, 140, 136)\n)\n_M2_PITCH = gl.constexpr(\n    (36, 28, 36, 28, 28, 36, 28, 36, 36, 28, 36, 28, 28, 36, 28, 36)\n)\n_M2_MASK = gl.constexpr(0x6029)\n\n\n@gluon.jit\ndef _m2_weight(\n    W, slot: gl.constexpr, basis: gl.constexpr, operand_layout: gl.constexpr\n):\n    layout: gl.constexpr = BlockedLayout([1, 1, 1], [1, 16, 4], [16, 1, 1], [1, 2, 0])\n    plane: gl.constexpr = SliceLayout(0, layout)\n    wave = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, SliceLayout(2, layout))))\n    col = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, plane)))\n    quarter = gl.arange(0, 4, layout=gl.constexpr(SliceLayout(0, plane)))\n    member = (col // 8)[:, None][None, :, :]\n    half = (quarter // 2)[None, :][None, :, :]\n    within = (16 * (col % 8)[:, None] + 8 * (quarter % 2)[None, :])[None, :, :]\n    # Each K16 sector spans 256 bytes across the 16 packed output columns.\n    # All packets use one of two vector indices and a packet-specific base.\n    group = _wave_offset(wave, basis)[:, None, None]\n    DISP: gl.constexpr = _M2_DISP[slot]\n    PITCH: gl.constexpr = _M2_PITCH[slot]\n    temporal: gl.constexpr = (_M2_MASK >> slot) & 1\n    index = 256 * group + (PITCH * member + half) * 32 + within // 8\n    base = W.to(gl.pointer_type(gl.uint64)) + 32 * DISP\n    raw = buffer_load(base, index.to(gl.int32), cache=\".ca\" if temporal else \".cg\")\n    return _expand_word(raw, operand_layout, W.type.element_ty)\n\n\n_M1_PACKETS = gl.constexpr(\n    (-1, -1, 3252, -1, 3254, -1, 3251, 3250, -1, 3255, 3250, 3251, 3248, -1, 3253, 3252)\n)\n\n\n@gluon.jit\ndef _read_packet(\n    wp,\n    stream,\n    wave_slab,\n    within,\n    h,\n    quadrant,\n    half,\n    tables,\n    s: gl.constexpr,\n    M: gl.constexpr,\n    BASIS: gl.constexpr,\n    wl: gl.constexpr,\n):\n    if M == 2:\n        return _m2_weight(wp, s, BASIS, wl)\n    elif _M1_PACKETS[s] >= 0:\n        return _affine_packet(\n            wp, wave_slab, within, h, quadrant, half, s, _M1_PACKETS[s]\n        )\n    elif s == 0 or s == 1 or s == 3 or s == 8:\n        return _m1_pair(wp, stream, s, wl)\n    elif s == 5:\n        return _read_table(wp, tables[0], tables[1], s % 4, (0x2123 >> s) & 1)\n    else:\n        return _last_visit_weight(wp, wave_slab, within, h, quadrant, half, s, 0x2123)\n\n\n@triton.constexpr_function\ndef _read_position(order, slot):\n    for i in range(16):\n        if order[i] == slot:\n            return i\n    raise ValueError(\"K32 issue order must include every packet\")\n\n\n@gluon.jit\ndef _decode(\n    X,\n    XS,\n    W,\n    WS,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    SM: gl.constexpr,\n    SK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    ORDER: gl.constexpr,\n    PREFIX: gl.constexpr,\n):\n    if M == 1:\n        BASIS: gl.constexpr = (1, 2, 4, 8, 32, 16, 64)\n    else:\n        BASIS: gl.constexpr = (1, 8, 4, 2, 16, 32, 64)\n        PERM: gl.constexpr = (1, 0, 2)\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = _output_tile(pid, M, N)\n    wp = W + (tile // 2) * (16 * K) + (tile % 2) * 128\n    sp = WS + (tile // 16).to(gl.int64) * WN\n    mma: gl.constexpr = AMDMFMALayout(4, [16, 16, 32], False, [16, 1, 1])\n    al: gl.constexpr = DotOperandLayout(0, mma, k_width=8)\n    bl: gl.constexpr = DotOperandLayout(1, mma, k_width=8)\n    wl: gl.constexpr = BlockedLayout([1, 1, 8], [1, 16, 4], [16, 1, 1], [1, 2, 0])\n    regs: gl.constexpr = BlockedLayout([1, 4, 1], [1, 4, 16], [16, 1, 1], [2, 1, 0])\n    lanes: gl.constexpr = BlockedLayout([1, 1, 1], [1, 4, 16], [16, 1, 1], [2, 1, 0])\n    frag: gl.constexpr = BlockedLayout([1, 1, 16], [1, 64, 1], [16, 1, 1], [2, 1, 0])\n    plane: gl.constexpr = SliceLayout(2, frag)\n    wave = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, plane)))\n    lane = gl.arange(0, 64, layout=gl.constexpr(SliceLayout(0, plane)))\n    byte = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(0, SliceLayout(0, frag))))\n    quarter = lane >> 4\n    wave_group = _wave_offset(wave, BASIS)\n    if M == 1:\n        quartet = (lane >> 2) & 1\n        qlow = (quarter >> 1) & 1\n        qhigh = quarter & 1\n        bank = qhigh ^ quartet\n        member = ((lane >> 3) & 1) ^ 1 ^ (qhigh & quartet)\n        p = qlow ^ member ^ bank\n        visit_c = 2 * bank + p\n        corigin = (32 * bank) ^ (14 * member) ^ p\n        row_for_visit: gl.constexpr = (0, 3, 2, 1)\n    else:\n        # Adjacent result rows hold the two tokens for the same K128 group.\n        result_row = lane >> 3\n        corigin = (\n            ((result_row & 1) * 5)\n            ^ ((result_row >> 1) & 1)\n            ^ (((result_row >> 2) & 1) * 16)\n        )\n        visit_c = (\n            (result_row & 1) ^ ((result_row >> 1) & 1) ^ (((result_row >> 2) & 1) * 2)\n        )\n        row_start = ((lane & 1) * XM)[None, :]\n        row_for_visit: gl.constexpr = (0, 2, 2, 0)\n    # K16 indices within the stationary activation tile. Each coefficient\n    # corresponds to a physical lane bit or a product of lane bits.\n    if M == 1:\n        base = (lane & 1) * 270\n        base ^= ((lane >> 1) & 1) * 370\n        base ^= ((lane >> 2) & 1) * 6\n        base ^= ((lane >> 3) & 1) * 114\n        base ^= ((lane >> 4) & 1) * 6\n        base ^= ((lane >> 5) & 1) * 4\n        base ^= gl.where((lane & 33) == 33, 1, 0)\n        sector = (wave_group * 8)[:, None] ^ base[None, :]\n        lo_addr = (16 * sector).to(gl.int32)\n        hi_addr = (16 * (sector ^ 1)).to(gl.int32)\n    else:\n        base = 2\n        base ^= ((lane >> 1) & 1) * 40\n        base ^= ((lane >> 2) & 1) * 36\n        base ^= ((lane >> 3) & 1) * 168\n        base ^= ((lane >> 4) & 1) * 4\n        base ^= (lane >> 5) & 1\n        sector = (wave_group * 8)[:, None] ^ base[None, :]\n        lo_addr = (row_start + 16 * sector).to(gl.int32)\n        hi_addr = lo_addr - 32\n    group_c = wave_group[:, None] ^ corigin[None, :]\n    g = gl.convert_layout(group_c.reshape((16, 4, 16)), lanes)\n    visit = gl.convert_layout(\n        (visit_c[None, :] + (wave * 0)[:, None]).reshape((16, 4, 16)), lanes\n    )\n\n    vp: gl.constexpr = SliceLayout(0, wl)\n    ww = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, SliceLayout(2, wl))))\n    col = gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, vp)))\n    part = gl.arange(0, 32, layout=gl.constexpr(SliceLayout(0, vp)))\n    h = (col // 8)[:, None][None, :, :]\n    w_quartet = ((col >> 2) & 1)[:, None][None, :, :]\n    half = (part // 16)[None, :][None, :, :]\n    wave_slab = (_wave_offset(ww, BASIS) * 8)[:, None, None]\n    within = ((col % 8 * 16)[:, None] + (part % 16)[None, :])[None, :, :]\n    # Every fourth output stripe streams the second M1 packet.\n    stream_slot = (pid & 3) == 0\n    if M == 1:\n        tables = _visit_table(wave_slab >> 3, within, h, w_quartet, half)\n    else:\n        tables = (0, 0)\n    bank = ()\n    for i in gl.static_range(PREFIX):\n        bank += (\n            _read_packet(\n                wp,\n                stream_slot,\n                wave_slab,\n                within,\n                h,\n                w_quartet,\n                half,\n                tables,\n                ORDER[i],\n                M,\n                BASIS,\n                wl,\n            ),\n        )\n    gl.inline_asm_elementwise(\"\", \"=s,0,~{memory}\", [pid], gl.uint32, False, 1)\n    if M == 1:\n        xlo = _read_activation_words(X, lo_addr)\n        xhi = _read_activation_words(X, hi_addr)\n    else:\n        xlo = _read_activation(X + 32, hi_addr, byte)\n        xhi = _read_activation(X, hi_addr, byte)\n    ws = buffer_load(sp, g * WK)\n    xs = buffer_load(XS, g * SK)\n    if M == 2:\n        xs1 = buffer_load(XS, g * SK + SM)\n    gl.inline_asm_elementwise(\"\", \"=s,0,~{memory}\", [pid], gl.uint32, False, 1)\n    for i in gl.static_range(PREFIX, 16):\n        bank += (\n            _read_packet(\n                wp,\n                stream_slot,\n                wave_slab,\n                within,\n                h,\n                w_quartet,\n                half,\n                tables,\n                ORDER[i],\n                M,\n                BASIS,\n                wl,\n            ),\n        )\n    packets = ()\n    for s in gl.static_range(16):\n        packets += (bank[_read_position(ORDER, s)],)\n    TY: gl.constexpr = gl.float16\n    if M == 1:\n        a = _m1_activation(xlo, xhi, al)\n    else:\n        lo = xlo.reshape((16, 4, 16, 16)).permute(0, 2, 1, 3).reshape((16, 16, 64))\n        hi = xhi.reshape((16, 4, 16, 16)).permute(0, 2, 1, 3).reshape((16, 16, 64))\n        av = _join_k(lo.to(TY), hi.to(TY))\n        av = av.reshape((16, 16, 2, 2, 2, 16)).permute(\n            0, 1, 4 - PERM[2], 4 - PERM[1], 4 - PERM[0], 5\n        )\n        a = gl.convert_layout(av.reshape((16, 16, 128)), al)\n    zero = gl.full((16, 16, 32), 0, gl.float32, layout=mma)\n    # Adjacent native rows carry the two tokens at M2. Retain the fixed\n    # register(s) for each visit until its group is selected and scaled.\n    token0_dots = ()\n    token1_dots = ()\n    for pair in gl.static_range(2):\n        lo = _weight_matrix(packets, 8 * pair, TY)\n        hi = _weight_matrix(packets, 8 * pair + 4, TY)\n        weights = gl.join(lo, hi).permute(0, 3, 1, 2).reshape((16, 32, 128))\n        b = gl.convert_layout(weights.permute(0, 2, 1), bl)\n        result = gl.convert_layout(mfma(a, b, zero), regs)\n        left, right = gl.split(result.reshape((16, 16, 2, 16)).permute(0, 1, 3, 2))\n        token0_dots += (\n            _row_register(left, row_for_visit[2 * pair], lanes),\n            _row_register(right, row_for_visit[2 * pair + 1], lanes),\n        )\n        if M == 2:\n            token1_dots += (\n                _row_register(left, row_for_visit[2 * pair] + 1, lanes),\n                _row_register(right, row_for_visit[2 * pair + 1] + 1, lanes),\n            )\n    y = gl.where(\n        visit < 2,\n        gl.where(visit == 0, token0_dots[0], token0_dots[1]),\n        gl.where(visit == 2, token0_dots[2], token0_dots[3]),\n    )\n    if M == 2:\n        y1 = gl.where(\n            visit < 2,\n            gl.where(visit == 0, token1_dots[0], token1_dots[1]),\n            gl.where(visit == 2, token1_dots[2], token1_dots[3]),\n        )\n        vals = gl.join(y, y1) * gl.join(xs, xs1) * gl.join(ws, ws)\n        ps = vals.reshape((64, 2, 8, 2)).permute(0, 3, 2, 1).reshape((64, 16, 2))\n    else:\n        ps = (y * xs * ws).reshape((64, 2, 8)).permute(0, 2, 1)\n    # Fold the two member columns locally before the single LDS exchange.\n    val = gl.sum(ps, 2)\n    reader: gl.constexpr = BlockedLayout([1, 1], [16, 4], [1, 16], [0, 1])\n    out = gl.sum(gl.convert_layout(val, reader), 0)\n    nd = gl.arange(0, M * 8, layout=gl.constexpr(out.type.layout))\n    gl.store(Y + (nd // 8) * N + tile * 8 + nd % 8, out)\n\n\n# Packed register layout for this projection.\n@gluon.jit\ndef _general_gemm(\n    X,\n    XS,\n    W,\n    WS,\n    Out,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SXM: gl.constexpr,\n    SXK: gl.constexpr,\n    SSM: gl.constexpr,\n    SSK: gl.constexpr,\n    SWN: gl.constexpr,\n    SWK: gl.constexpr,\n):\n    tile_n = gl.program_id(0)\n    tile_m = gl.program_id(1)\n    mma: gl.constexpr = AMDMFMALayout(4, [16, 16, 32], False, [1, 1])\n    x_layout: gl.constexpr = BlockedLayout([1, 16], [16, 4], [1, 1], [0, 1])\n    flat: gl.constexpr = BlockedLayout([16], [64], [1], [0])\n    a_layout: gl.constexpr = DotOperandLayout(0, mma, k_width=16)\n    b_layout: gl.constexpr = DotOperandLayout(1, mma, k_width=16)\n    row = tile_m * 16 + gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, x_layout)))\n    k = gl.arange(0, 128, layout=gl.constexpr(SliceLayout(0, x_layout)))\n    dst_m = tile_m * 16 + gl.arange(0, 16, layout=gl.constexpr(SliceLayout(1, mma)))\n    dst_n = tile_n * 16 + gl.arange(0, 16, layout=gl.constexpr(SliceLayout(0, mma)))\n    w_offset = gl.arange(0, 2048, layout=gl.constexpr(flat))\n    w_base = W + tile_n.to(gl.int64) * (16 * K)\n    x_base = X + row.to(gl.int64)[:, None] * SXM + k.to(gl.int64)[None, :] * SXK\n    acc = gl.full((16, 16), 0, gl.float32, layout=gl.constexpr(mma))\n    zero = gl.full((16, 16), 0, gl.float32, layout=gl.constexpr(mma))\n    for group_id in range(K // 128):\n        group = group_id.to(gl.int64)\n        x = gl.load(x_base + group * (128 * SXK), row[:, None] < M, other=0.0)\n        raw = gl.load(w_base + group * 2048 + w_offset)\n        w = gl.reshape(gl.permute(gl.reshape(raw, (8, 16, 16)), (1, 0, 2)), (16, 128))\n        a = gl.convert_layout(x.to(gl.bfloat16), gl.constexpr(a_layout))\n        b = gl.convert_layout(\n            gl.permute(w.to(gl.bfloat16), (1, 0)), gl.constexpr(b_layout)\n        )\n        dot = mfma(a, b, zero)\n        xs = gl.load(XS + dst_m.to(gl.int64) * SSM + group * SSK, dst_m < M, other=0.0)\n        ws = gl.load(WS + (tile_n // 8).to(gl.int64) * SWN + group * SWK)\n        acc += dot * xs[:, None] * ws\n    gl.store(\n        Out + dst_m.to(gl.int64)[:, None] * N + dst_n[None, :], acc, dst_m[:, None] < M\n    )\n\n\ndef fp8_a8w8_block_scaled_gemm(\n    x: torch.Tensor,\n    x_scales: torch.Tensor,\n    weight: torch.Tensor,\n    weight_scales: torch.Tensor,\n    *, out: torch.Tensor,\n    group_n: int = 128,\n    group_k: int = 128,\n    block_m: int = 32,\n    precision_config: FP8PrecisionConfig = FP8_E4M3_FN,\n) -> torch.Tensor:\n    assert x.ndim == weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert (\n        n % 16 == 0\n        and k % 128 == 0\n        and weight.is_contiguous()\n        and weight.storage_offset() == 0\n    )\n    assert group_n == group_k == 128 and block_m > 0 and (block_m & (block_m - 1)) == 0\n    assert x.dtype is weight.dtype is precision_config.dtype is torch.float8_e4m3fn\n    assert x_scales.shape == (m, k // 128) and weight_scales.shape == (\n        triton.cdiv(n, 128),\n        k // 128,\n    )\n    assert x_scales.dtype is weight_scales.dtype is torch.float32\n    assert x.device == x_scales.device == weight.device == weight_scales.device\n    if (\n        m <= 2\n        and k == 16384\n        and n % 64 == 0\n        and n * k < 2**31\n        and (m - 1) * x.stride(0) + k < 2**31\n        and x.stride(1) == 1\n        and x.stride(0) % 16 == 0\n        and x.storage_offset() % 16 == 0\n        and (m - 1) * x_scales.stride(0) + 127 * x_scales.stride(1) < 2**29\n        and 127 * weight_scales.stride(1) < 2**29\n    ):\n        _decode[(n // 8,)](\n            x,\n            x_scales,\n            weight,\n            weight_scales,\n            out,\n            m,\n            n,\n            k,\n            x.stride(0),\n            *x_scales.stride(),\n            *weight_scales.stride(),\n            (0, 1, 4, 2, 3, 5, 6, 7, 8, 9, 10, 12, 11, 13, 14, 15)\n            if m == 1\n            else (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),\n            4 if m == 1 else 8,\n            num_warps=16,\n            waves_per_eu=8 if m == 1 else 0,\n        )\n    else:\n        _general_gemm[(n // 16, triton.cdiv(m, 16))](\n            x,\n            x_scales,\n            weight,\n            weight_scales,\n            out,\n            m,\n            n,\n            k,\n            *x.stride(),\n            *x_scales.stride(),\n            *weight_scales.stride(),\n            num_warps=1,\n        )\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view: every\n    activation-scale read goes through its strides.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (6144, 16384) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      },
+      {
+        "path": "precision.py",
+        "content": "# Created by OpenAI\n\"\"\"The FP8 format and finite range a kernel is given.\"\"\"\n\nfrom __future__ import annotations\n\nfrom dataclasses import dataclass\n\nimport torch\n\n\n@dataclass(frozen=True, slots=True)\nclass FP8PrecisionConfig:\n    \"\"\"The logical FP8 format and finite range presented to a kernel.\"\"\"\n\n    dtype: torch.dtype\n    max_finite: float\n    group_quant_max: float\n\n    def __post_init__(self) -> None:\n        supported = {\n            torch.float8_e4m3fnuz: (240.0, 224.0),\n            torch.float8_e4m3fn: (448.0, 448.0),\n        }\n        expected = supported.get(self.dtype)\n        if expected is None:\n            raise ValueError(f\"unsupported FP8 dtype: {self.dtype}\")\n        if (self.max_finite, self.group_quant_max) != expected:\n            raise ValueError(\n                \"FP8 range does not match dtype: \"\n                f\"dtype={self.dtype}, max_finite={self.max_finite}, \"\n                f\"group_quant_max={self.group_quant_max}, expected={expected}\"\n            )\n\n    @property\n    def is_fnuz(self) -> bool:\n        return self.dtype is torch.float8_e4m3fnuz\n\n\nFP8_E4M3_FNUZ = FP8PrecisionConfig(torch.float8_e4m3fnuz, 240.0, 224.0)\nFP8_E4M3_FN = FP8PrecisionConfig(torch.float8_e4m3fn, 448.0, 448.0)\n\n\n__all__ = [\"FP8PrecisionConfig\", \"FP8_E4M3_FN\", \"FP8_E4M3_FNUZ\"]\n"
+      }
+    ]
+  }
+}

@@ -7,7 +7,7 @@ import functools
 
 import torch
 
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.kimi_k3.kda_prefill.contract import (
@@ -85,8 +85,8 @@ _STAGING: dict[tuple, torch.Tensor] = {}
 
 @functools.cache
 def _remembers():
-    """Whether the route keeps the table's answers: not while exporting (RuntimeEnv's AKLR_EXPORT), read once."""
-    return not RuntimeEnv().is_export_enabled
+    """Whether the route keeps the table's answers: not while exporting (AKLR_EXPORT), read once."""
+    return not env.AKLR_EXPORT
 
 
 def _remember(key, reason):

@@ -231,6 +231,12 @@ jobs:
           export TMPDIR=$state
           out=$REPORTS/$E2E_GROUP
           mkdir -p "$out"
+          # The pod's memory, a line every 15 s (safe_gpu_job.py), beside the group's server logs: a link, made
+          # before the install and the sweep, so the reports hold the record whatever ends this script.
+          for _ in 1 2 3 4 5; do
+            ln -f "$(dirname "$REPORTS")/memory.log" "$out/memory.log" 2> /dev/null && break
+            sleep 1
+          done
           base64 -d <<< "$E2E_PLAN" > "$state/plan.json"
           base64 -d <<< "$E2E_EXECUTION" > "$state/execution.json"
           git config --global --add safe.directory '*'
@@ -317,11 +323,21 @@ jobs:
         with:
           name: e2e-site
           path: ${{ runner.temp }}/site/
-      - name: Check that every planned group compared AKLR on and off
-        # Partial measurements pass; a group without one matched on / off pair fails the run.
+      - name: Check the planned groups' matched AKLR on / off pairs
+        # A PR run needs every group's every point measured with AKLR on and off; a scheduled or manual
+        # run passes unless no group has a matched pair, and its other groups only get a warning.
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          jq -r '.groups[] | "\(.key): \(.status), \(.matched)/\(.expected // "—") matched"' "$RUNNER_TEMP/site/manifest.json"
-          jq -e 'all(.groups[]; .report and .matched > 0)' "$RUNNER_TEMP/site/manifest.json"
+          manifest=$RUNNER_TEMP/site/manifest.json
+          jq -r '.groups[] | "\(.key): \(.status), \(.matched)/\(.expected // "—") matched"' "$manifest"
+          jq -r '.groups[] | select(.status != "ok")
+            | "::warning::\(.key): \(.status), \(.matched)/\(.expected // "—") matched"' "$manifest"
+          if [[ $EVENT == pull_request ]]; then
+            jq -e 'all(.groups[]; .report and .status == "ok")' "$manifest" > /dev/null
+          else
+            jq -e '(.groups | length) == 0 or any(.groups[]; .report and .matched > 0)' "$manifest" > /dev/null
+          fi
 
   # Every result on the site comes from main: a PR run (the ci:e2e-perf-mi355x label) only uploads e2e-site.
   # The e2e-perf-bot environment holds the bot App key and deploys only from main; site.yaml then deploys

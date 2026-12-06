@@ -13,23 +13,26 @@ sources:
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:3710
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:3766
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:3840
+  - cases/attn_residual_inplace_prefix_hidden7168.md
   - cases/dsa_sparse_mla_8_heads.md
+  - cases/dsa_sparse_mla_many_tokens_gluon.md
+  - cases/kda_chunked_flydsl.md
+  - cases/kda_conv_bf16_proj1536_width4.md
   - cases/mla_causal_bf16_fixed_rows.md
+  - cases/mla_causal_output_gate_gluon.md
   - cases/mla_cprr_split_kv.md
+  - cases/mla_one_query_fp8_pool_96_heads.md
   - cases/mla_sparse_fp8_kv_pool.md
   - cases/mla_varlen_many_query_rows.md
+  - cases/paged_gqa_attention_triton_16_heads.md
 ---
 
 # Softmax and exp2 in an attention kernel
 
-> Everything between the QK MFMAs and the P·V MFMAs: the exp, the scale and shift, the row max and row sum,
-> and the online rescale. Guards for `-inf − -inf` and empty partitions are in
-> `../flydsl/debug-flydsl-kernel.md` §1; carrying the running max and sum through a FlyDSL loop is in
-> `../flydsl/guides.md` § prefetch-data-load; how many exps fit under the MFMAs is in `mfma_layout.md` §1
-> and `registers_occupancy.md` §8.
->
-> Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
-> Use them for direction and order of magnitude, not as targets.
+> Everything between the QK MFMAs and the P·V MFMAs: exp, scale and shift, row max and sum, online rescale. Guards
+> for `-inf − -inf` and empty partitions: `../flydsl/debug-flydsl-kernel.md` §1; carrying the running max and sum
+> through a FlyDSL loop: `../flydsl/guides.md` § prefetch-data-load; how many exps fit under the MFMAs:
+> `mfma_layout.md` §1, `registers_occupancy.md` §8.
 
 ## Route here when
 - `v_exp_f32` is the largest VALU class, or `v_ldexp_f32` / an `__ocml_exp2_f32` call sits next to it.
@@ -38,209 +41,163 @@ sources:
 - A gradient output (dQ, dK or dV) is all NaN, or an accuracy gate fails for one exp mode only.
 
 ## 1. What one exp costs on gfx950
-- *(field, E1)* On a HIP inline-asm microbenchmark, `v_exp_f32` (also `v_log_f32`, `v_rcp_f32`, `v_sqrt_f32`) takes
-  8 cycles per wave64 instruction; `v_mul_f32`, `v_add_f32` and `v_fmac_f32` take 4 from one wave and reach 2 per
-  SIMD once two or more waves issue them. The exp stays at 8, so at SIMD level one exp costs as much VALU time as
-  four multiplies.
-- *(field, E1)* A transcendental never runs beside other VALU work: on the same microbenchmark exp + mul in one wave
-  take 12 cycles, and
-  while one wave streams exps no other wave on that SIMD issues VALU. It draws on the same MFMA shadow as every
-  other VALU op, twice as fast as a multiply.
-- It is a trans op (CDNA4 ISA Table 12): a non-trans VALU consumer of its result needs one wait state. The
-  compiler pads that for an inline-asm `v_exp_f32` too (AMD clang 23 puts a generic `s_nop 0` between an inline-asm
-  result and its reader), but no more: an MFMA reading an inline-asm result, or inline asm reading an MFMA result, is
-  left short of the wait states it needs (`schedule_sync.md` §7).
-- To place exps between MFMAs, use the transcendental class `0x400` in `sched_group_barrier`; the VALU class
-  `0x002` does not match `v_exp_f32` (`schedule_sync.md`).
-- The tile fixes the count: one `v_exp_f32` per 64 scores. Only fewer scores (causal tile skipping, tile
-  geometry) lowers it.
-- *(field, E2)* Deleting every softmax exp of a D=64 forward loop (wrong results, diagnostic only) bought ~8%,
-  deleting half of them about half of that. *(field, E4, E5)* In backward bodies hardware exp cost
-  4–6% against a no-exp body and a Schraudolph exp ~3%. Price your own with a subtractive arm
-  that keeps the consumers alive (`attribution.md` §5).
+- `v_exp_f32` (and log, rcp, sqrt) takes 8 cycles per wave64 instruction; `v_mul_f32`/`v_add_f32`/`v_fmac_f32`
+  reach 2 per SIMD with two or more waves, so one exp costs four multiplies of VALU time *(field, E1)*. It never
+  runs beside other VALU work (exp + mul in one wave: 12 cycles) *(field, E1)*.
+- It is a trans op (CDNA4 ISA Table 12): a non-trans VALU reader of its result needs one wait state. The compiler
+  pads that for inline-asm `v_exp_f32` too, but an MFMA reading an inline-asm result, or inline asm reading an MFMA
+  result, is left short (`schedule_sync.md` §7).
+- To place exps between MFMAs use the transcendental class `0x400` in `sched_group_barrier`; the VALU class `0x002`
+  does not match `v_exp_f32` (`schedule_sync.md`).
+- The tile fixes the count: one `v_exp_f32` per 64 scores; only fewer scores (causal tile skipping, tile geometry)
+  lowers it.
+- Deleting every softmax exp of a D=64 forward loop (diagnostic only) bought ~8% *(field, E2)*; in backward bodies
+  hardware exp cost 4–6% *(field, E4, E5)*. Price your own with a subtractive arm that keeps the consumers alive
+  (`attribution.md` §5).
 
 ## 2. exp2: one `v_exp_f32` is enough
-- `__ocml_exp2_f32` and `llvm.exp2.f32` keep f32 denormal results while the function's f32 denormal mode is IEEE
-  (LLVM's default): about 8 VALU (a compare with −126, a +64 bias, `v_exp_f32`, `v_ldexp_f32`). The AMDGPU backend
-  chooses that sequence by the f32 denormal mode, not by fast-math flags: `afn` or `fast` on `llvm.exp2.f32` leaves
-  it in place (LLVM `AMDGPUTargetLowering::lowerFEXP2`, `needsDenormHandlingF32`). One `v_exp_f32` comes from the
-  `llvm.amdgcn.exp2.f32` intrinsic, or from `llvm.exp2.f32` in a function whose f32 input denormals are flushed
-  (`preserve-sign`). Which of these a language's exp2 reaches depends on the language: read it from the ISA
-  (FlyDSL rewrites an `afn` exp2 to the intrinsic itself: `../flydsl/attention.md` § softmax §2).
-- The range reduction of `__ocml_exp2_f32` only exists to return denormal results; `v_exp_f32` flushes denormals to zero (ISA).
-  After the max shift every argument is ≤ 0 and every result lies in (0, 1], where a denormal is worthless
-  next to bf16 P, so the single instruction is enough. *(field, E5, E7)* Replacing the range-reduced exp with one
-  `v_exp_f32` bought +20% and +25% in two backward kernels.
+- `__ocml_exp2_f32` and `llvm.exp2.f32` keep f32 denormals while the function's f32 denormal mode is IEEE (LLVM's
+  default): about 8 VALU (compare, bias, `v_exp_f32`, `v_ldexp_f32`). The backend chooses by the denormal mode, not
+  by `afn`/`fast` (LLVM `AMDGPUTargetLowering::lowerFEXP2`). One `v_exp_f32` comes from `llvm.amdgcn.exp2.f32`, or
+  from `llvm.exp2.f32` with f32 input denormals flushed (`preserve-sign`). Read which one your language reaches from
+  the ISA (FlyDSL: `../flydsl/attention.md` § softmax §2).
+- After the max shift every argument is ≤ 0 and every result lies in (0, 1], where a denormal is worthless next to
+  bf16 P, so the single instruction is enough: +20% and +25% in two backward kernels *(field, E5, E7)*.
 - `v_exp_f32(-inf) = 0` exactly (ISA): write `-inf` into masked scores and no select is needed after the exp.
-- Prefer the `llvm.amdgcn.exp2.f32` intrinsic to inline-asm `v_exp_f32`: it gives the same instruction and stays
-  visible to the scheduler and to the hazard recognizer. *(field, E43)* In an hd64 attention backward it took 0.79%
-  off the dq kernel but added 1.06% to dkdv (more `s_nop` around its exps) until the dP MFMAs were issued ahead of
-  the exps, or one q-tile at a time between them: then 0.3–0.5% less than inline asm. Measure it per kernel.
-- **Reference pattern** — FlyDSL's gfx950 forward: Q is multiplied once by `rsqrt(D)·log2e` in f32 and truncated
-  back to bf16 (`scale_all`), so scores and the running max are in log2 units; every softmax exp is
-  the exp2 intrinsic (the D=128 causal ISA has 197 `v_exp_f32`, no `v_ldexp_f32`, no OCML call); the LSE is converted
-  back to natural log at the store.
+- Prefer the `llvm.amdgcn.exp2.f32` intrinsic to inline-asm `v_exp_f32`: same instruction, visible to the scheduler
+  and hazard recognizer. In an hd64 backward it added 1.06% to dkdv (more `s_nop`) until the dP MFMAs were issued
+  ahead of the exps; then 0.3–0.5% less than inline asm *(field, E43)*. Measure it per kernel.
+- **Reference pattern** — FlyDSL's gfx950 forward: Q multiplied once by `rsqrt(D)·log2e` in f32 and truncated to
+  bf16 (`scale_all`), scores and running max in log2 units, every exp the intrinsic (no `v_ldexp_f32`, no OCML
+  call), LSE converted back to natural log at the store.
 
 In FlyDSL: `../flydsl/attention.md` § softmax §2.
 
 ## 3. Scale, shift, clamp and pack at zero instruction cost
-- **Shift through the MFMA C operand.** MFMA computes A·B + C, so seeding C with the negative shift (`-ref` in
-  the forward, `-log2e·lse` in the backward) makes the subtraction free. Build the seed inside the QK step from
-  a scalar; a seed vector materialized outside the loop stays resident (16 VGPRs for a 32x32 C fragment). The
-  measured price of carrying it is in `registers_occupancy.md` §3; fold it in the masked loop too
-  (`gradients.md` §8).
-- **Choose where the scale goes.** Pre-scaling Q costs nothing but rounds `q·sm·log2e` to bf16; the backward must
-  then reproduce that rounded operand (`correctness.md` §5). Scaling the accumulator leaves no residual
-  (it removed a dQ correction pass that cost up to 8.5× when triggered, for an 8–13% slower forward, 4.1 points
-  of it at D=64 from holding the pre-divided seed) *(field, E8)*, but every value seeded into it must be pre-divided
-  by the scale; one missed seed site applies the scale twice, and a `-3e38` floor divided by a scale < 1 overflows
-  fp32. If you must scale the accumulator, do the
-  shift inside the scaling FMA (`fma(acc, c, -ref)`) and seed zero. Gates: `correctness.md`.
-- **A seed must not cost the accumulator its precision.** The Schraudolph-prescaled LSE (~1e9) cannot be seeded: f32
-  spacing at 1e9 is 64, the trick needs the low mantissa bits exact.
-  Keep that FMA as the last per-element step.
-- **Clamp in the exp's modifier.** `min(max(exp2(x), 0), 1)` (max first) folds into the VOP3 clamp bit:
-  one `v_exp_f32_e64 … clamp`, no extra VALU. `max(min(e, 1), 0)` does not fold (`min(NaN, 1) = 1`, the clamp
-  gives 0) and costs two VALU. A clamp turns an overflow into silent mass loss: use it as a backstop on a path
-  whose arguments are already provably ≤ 0, never as the fix (§6.1).
-- **Pack natively.** An f32→bf16 `fptrunc` of a 2-element vector lowers to one `v_cvt_pk_bf16_f32`. The same
-  instruction written as inline asm is invisible to the hazard recognizer, so an MFMA that reads that P directly
-  needs explicit padding (`schedule_sync.md` §7).
+- **Shift through the MFMA C operand.** Seeding C with the negative shift (`-ref` forward, `-log2e·lse` backward)
+  makes the subtraction free. Build the seed inside the QK step from a scalar: a seed vector built outside the loop
+  stays resident (16 VGPRs for a 32x32 C fragment; price in `registers_occupancy.md` §3). Fold it in the masked
+  loop too (`gradients.md` §8).
+- **Choose where the scale goes.** Pre-scaling Q is free but rounds `q·sm·log2e` to bf16, which the backward must
+  reproduce (`correctness.md` §5). Scaling the accumulator removed a dQ correction pass that cost up to 8.5× when
+  triggered, for an 8–13% slower forward *(field, E8)*, but every value seeded into it must be pre-divided by the scale; one missed
+  seed site applies the scale twice, and a `-3e38` floor divided by a scale < 1 overflows fp32. If you scale the
+  accumulator, shift inside the scaling FMA (`fma(acc, c, -ref)`) and seed zero.
+- **A seed must not cost the accumulator its precision.** The Schraudolph-prescaled LSE (~1e9) cannot be seeded:
+  f32 spacing there is 64. Keep that FMA as the last per-element step.
+- **Clamp in the exp's modifier.** `min(max(exp2(x), 0), 1)` (max first) folds into the VOP3 clamp bit;
+  `max(min(e, 1), 0)` does not (`min(NaN, 1) = 1`) and costs two VALU. A clamp turns an overflow into silent mass
+  loss: a backstop on a path whose arguments are provably ≤ 0, never the fix (§6.1).
+- **Pack natively.** An f32→bf16 `fptrunc` of a 2-vector lowers to one `v_cvt_pk_bf16_f32`; as inline asm it is
+  invisible to the hazard recognizer and an MFMA reading that P needs explicit padding (`schedule_sync.md` §7).
 
 In FlyDSL: `../flydsl/attention.md` § softmax §3.
 
 ## 4. Precision tiers and the LSE contract
 | exp | per element | accuracy *(field, E5, E10, E11)* |
 |---|---|---|
-| Schraudolph bit trick (FMA into the exponent field, convert to int, reinterpret) | one convert; the FMA exists anyway | ~35 dB: a linear mantissa |
-| `v_exp_f32` | one 8-cycle trans op | ~50.5–52.6 dB, the ceiling set by packing P/dS to bf16 |
-| polynomial `2^n·P(f)` | round, subtract, convert, shift-add, 2–3 FMAs | degree 3 equal to hardware, degree 2 ~1 dB lower; not higher in that test |
+| Schraudolph bit trick (FMA into the exponent field, convert to int, reinterpret) | one convert | ~35 dB: a linear mantissa |
+| `v_exp_f32` | one 8-cycle trans op | ~50.5–52.6 dB, the bf16-pack ceiling |
+| polynomial `2^n·P(f)` | round, subtract, convert, shift-add, 2–3 FMAs | degree 3 equal to hardware, degree 2 ~1 dB lower |
 
-- An accurate software exp2 needs six or more VALU instructions against one `v_exp_f32` worth two plain VALU
-  ops from one wave, four with ≥ 2 waves (the §1 microbenchmark) *(field, E1)*. It cannot win on gfx950.
-  *(field, E12)* Degree 2: −13%; degree 3: −17%. `v_exp_f16` is a trans op too and the ISA has no packed transcendental; the f32↔f16 round
-  trip only adds VALU (−39%) *(field, E13)*.
-- Pick the exp by the accuracy gate. The bit trick is ~3% faster than hardware exp *(field, E5)* and passes
-  only gates below ~35 dB *(field, E10)*.
-- **The LSE prescale belongs to the exp mode.** Hardware exp takes `-log2e·lse`; the bit trick takes
+- An accurate software exp2 needs six or more VALU against one `v_exp_f32` *(field, E1)*: it cannot win on gfx950
+  (degree 2 −13%, degree 3 −17% *(field, E12)*). `v_exp_f16` is a trans op too and the f32↔f16 round trip only adds
+  VALU (−39%) *(field, E13)*.
+- Pick the exp by the accuracy gate: the bit trick is ~3% faster *(field, E5)* and passes only gates below ~35 dB
+  *(field, E10)*.
+- **The LSE prescale belongs to the exp mode.** Hardware exp takes `-log2e·lse`; the bit trick
   `-log2e·lse·2^23 + (127·2^23 − 486411)`. Fed the other mode's LSE, exp2 overflows and the output is all NaN.
-  Derive both from one function keyed by the mode. When one output of a kernel is all NaN and the others are
-  fine, check that output's input preprocessing first.
-- **R ≡ 1.** With the forward's true LSE, every row of `exp2(s − lse₂)` sums to 1. A backward that carries a row
-  sum and renormalizes by it does dead work. *(field, E15)* Removing it from a dq kernel with the Schraudolph exp:
-  about +4%, SNR unchanged within 0.01 dB (the Schraudolph errors cancel along the row to bf16 precision).
-- **The backward's exp arguments are ≤ 0 only because lse ≥ the row max.** A forward shortcut that loses mass
-  (a clamp, a dropped tile) puts lse below the max, and the backward's `exp2(s − lse)` overflows. *(field, E17)* A
-  forward with clean outputs produced ~8·10⁵ non-finite gradients. Gate forward and backward together, and make
-  the backward reproduce the forward's scale rounding (`correctness.md`).
+  Derive both from one function keyed by the mode; when one output is all NaN and the others fine, check that
+  output's input preprocessing first.
+- **R ≡ 1.** With the forward's true LSE every row of `exp2(s − lse₂)` sums to 1: a backward that renormalizes by a
+  carried row sum does dead work (removing it: about +4%, SNR unchanged) *(field, E15)*.
+- **The backward's exp arguments are ≤ 0 only because lse ≥ the row max.** A forward shortcut that loses mass (a
+  clamp, a dropped tile) makes the backward overflow: a forward with clean outputs produced ~8·10⁵ non-finite
+  gradients *(field, E17)*. Gate forward and backward together (`correctness.md`).
 
 ## 5. Row max and row sum
-- Orientation sets the cross-lane cost. With S computed as Sᵀ a lane holds the scores of one q row, and one
-  `permlane32_swap` finishes each reduction (`mfma_layout.md` §4).
-- Max: LLVM folds a linear max chain over a lane's scores into `v_max3_f32` (16 for 32 values). A ternary tree of
-  `max(max(a, b), c)` groups keeps one `v_max3_f32` per triple and cuts the depth from 16 to 4 *(field, E18)*. gfx950
-  has no `v_pk_max_f32` or `v_pk_min_f32`; packed f32 exists for add, mul, fma and mov only.
-- Sum: dependency depth did not matter (four accumulators, depth 32 → 8, 0.00%) *(field, E20)*; packing it into
-  `v_pk_add_f32` removed 40 instructions at equal VGPRs and lost 1.45% *(field, E21)*. The matrix-pipe row sum
-  (`mfma_layout.md` §6) removes the adds and the cross-lane step.
-- Sum the same bf16-rounded P that feeds P·V, so numerator and denominator share one rounding
-  (51.26 → 51.61 dB) *(field, E22)*.
+- Orientation sets the cross-lane cost: with S computed as Sᵀ a lane holds one q row, and one `permlane32_swap`
+  finishes each reduction (`mfma_layout.md` §4).
+- Max: a ternary tree of `max(max(a, b), c)` groups keeps one `v_max3_f32` per triple and cuts the depth from 16 to
+  4 *(field, E18)*. gfx950 has no `v_pk_max_f32`; packed f32 exists for add, mul, fma and mov only.
+- Sum: dependency depth did not matter (0.00%) *(field, E20)*; packing into `v_pk_add_f32` lost 1.45%
+  *(field, E21)*. The matrix-pipe row sum (`mfma_layout.md` §6) removes the adds and the cross-lane step.
+- Sum the same bf16-rounded P that feeds P·V, so numerator and denominator share one rounding (51.26 → 51.61 dB)
+  *(field, E22)*.
 
 ## 6. Online softmax
 ### 6.1 A fixed reference max is not a general lever
-- With a constant reference r, P = 2^(s − r). Scores more than 128 log2 above r overflow; a clamp P ≤ 1 stops
-  that but silently drops the mass above r; scores ~126 log2 below r flush to 0, and a row entirely below gives
-  l = 0 and 0/0. A margin only splits those ~126 binades between headroom and tail: any fixed r is exact
-  inside a data-dependent window and silently wrong outside it.
-- *(field, E23, E24)* Reference = first-block row max + 96 log2: exact only inside that window and silently
-  degraded beyond it, where true online softmax kept 44.8 dB on a row whose max sat 158.7 log2 above the first
-  block. Training diverged after some steps. *(field, E25)* iid Gaussian inputs only reached the window's edge
-  (gap ≈ 97 log2 at a max logit of 140): trained attention is concentrated, random data is not.
-- Gate every softmax shortcut with spike inputs (a few keys with large logits far from the first block),
-  raise the spike until the gate fails, and check norm ratios of O, LSE, dq, dk, dv, not `isfinite` counts.
-- A max over a fully masked block (sliding-window start, first causal pair) is `-inf`, and
-  `exp2(s − (−inf)) = +inf` → NaN once a real score meets it. Floor it before use: a row max applied only to its
-  own masked scores can sit at `-3e38` (FlyDSL's forward, `floor_masked_max`); a bound reused as the reference
-  for later tiles needs a floor those scores cannot overflow against.
-- With P packed to fp8 e4m3 (max 448) for the P·V MFMA, a fixed reference cannot replace the rescale: without a
-  clamp P overflows the format, with one it loses mass.
-- The exact path can be made nearly as fast. *(field, E26)* A tuned online forward reached ~99–100% of the
-  fixed-reference speed (D=128 and D=64) with the rules below.
+- With a constant reference r, P = 2^(s − r): scores more than 128 log2 above r overflow, a clamp P ≤ 1 silently
+  drops the mass above r, a row ~126 log2 below gives l = 0 and 0/0. Any fixed r is exact inside a data-dependent
+  window and silently wrong outside it.
+- Reference = first-block row max + 96 log2 degraded silently beyond that window, where online softmax kept 44.8 dB;
+  training diverged *(field, E23, E24)*. iid Gaussian inputs only reached the window's edge *(field, E25)*: trained
+  attention is concentrated, random data is not.
+- Gate every softmax shortcut with spike inputs (a few keys with large logits far from the first block), raise the
+  spike until the gate fails, and check norm ratios of O, LSE, dq, dk, dv, not `isfinite` counts.
+- A max over a fully masked block is `-inf`, and `exp2(s − (−inf)) = +inf` → NaN once a real score meets it. Floor
+  it before use (`-3e38` for a max applied only to its own masked scores, FlyDSL's `floor_masked_max`); a bound
+  reused as the reference for later tiles needs a floor those scores cannot overflow against.
+- With P packed to fp8 e4m3 (max 448) a fixed reference cannot replace the rescale.
+- The exact path can be nearly as fast: a tuned online forward reached ~99–100% of the fixed-reference speed
+  *(field, E26)*.
 
 ### 6.2 What the rescale must touch
-- Per tile: `m_new = max(m_old, m_tile)` before the tile's exps, `corr = exp2(m_old − m_new)`, then O and l
-  are multiplied by `corr`. The running max must be loop-carried. *(field, E27)* Fingerprint of a reset max: correct
-  at short S, the row-sum ratio falling with S (0.80 at 1024, 0.53 at 2048).
-- Rescale O and l, not P that is already packed. When tile j's packed P is still in flight as tile j+1 moves the
-  max, let the P·V steps consume it on the old reference, then scale O and l once: every term and the sum share
-  that reference. *(field, E28)* Dropping the unpack-multiply-repack of the carried P removed 5 pp of a 21% online
-  overhead.
-- The cost centre is the per-tile shift and multiply of the whole O accumulator, not the max. *(field, E29)* D=128
-  forward, ~16% online overhead: by ablation it divides into the shift (197 subtracts) and the O rescale (138 packed
-  multiplies); the max reduction is about 2.8 pp.
-- Do not seed the shift with the previous iteration's max to save the subtractions: P loses its ≤ 1 bound
-  (it is bounded only by `2^(m_new − m_old)`) and a narrower window comes back (peak 6·10¹⁵ at one input scale,
-  inf at the next) *(field, E30)*.
+- Per tile: `m_new = max(m_old, m_tile)` before the tile's exps, `corr = exp2(m_old − m_new)`, O and l multiplied
+  by `corr`; the running max loop-carried. A reset max is correct at short S, the row-sum ratio falling with S
+  (0.53 at 2048) *(field, E27)*.
+- Rescale O and l, not P already packed: let in-flight P·V steps consume it on the old reference, then scale O and l
+  once. Dropping the carried P's unpack-multiply-repack removed 5 pp of a 21% online overhead *(field, E28)*.
+- The cost centre is the per-tile shift and O rescale, not the max (about 2.8 pp of a D=128 forward's ~16%) *(field, E29)*.
+- Do not seed the shift with the previous iteration's max: P loses its ≤ 1 bound and a narrower window comes back
+  (inf at the next input scale) *(field, E30)*.
 
 ### 6.3 Skipping rescales
-- A skip branch must be wave-uniform, and one wave holds 32 rows.
-- A runtime branch in a hand-pipelined loop costs by itself (~1.3 pp per branch point) *(field, E32)*. Count branch points;
-  the instructions moved into a rarely taken branch are nearly free, and static counts misprice both.
-- Lazy rescale — keep the old reference while the max moved less than a threshold — pays only where its branch
-  breaks no pipeline. FlyDSL's forward does it per wave: skip when every lane has `m_tile − m_row ≤ 8.0` (log2),
-  tested as `ballot == exec`, so P may reach 2⁸. *(field, E33)* Ported into a sparse-MLA forward, the same branch
-  was 31% slower on one path (it broke a store pipeline). On dense fp8 MLA decodes
-  (D_v 512, bf16 P, the rescale in a branch on a wave-uniform `ballot`) it paid in all four kernels that tried it:
+- A skip branch must be wave-uniform; one wave holds 32 rows.
+- A runtime branch in a hand-pipelined loop costs by itself (~1.3 pp per branch point) *(field, E32)*: count branch
+  points; static instruction counts misprice both sides.
+- Lazy rescale (keep the old reference while the max moved less than a threshold) pays only where its branch breaks
+  no pipeline. FlyDSL's forward skips when every lane has `m_tile − m_row ≤ 8.0` (log2), tested as
+  `ballot == exec`, so P may reach 2⁸. In a sparse-MLA forward the same branch was 31% slower (it broke a store
+  pipeline) *(field, E33)*; on dense fp8 MLA decodes (D_v 512, bf16 P) it paid in all four kernels that tried it:
   2.7% at threshold 8 *(field, E37)*, 4–6% at threshold 0 *(field, E39)*, and at threshold 8 in single runs 8%
   *(field, E40)* and 7–13% *(field, E42)*.
 - The threshold need only keep P, O and l finite: with bf16 P, threshold + log2(keys × max|V|) < 128; fp8 P caps it
-  near 8. On those decodes a larger threshold paid again *(field, E39)*: 0 → 8 1–3%, 8 → 64 4%; *(field, E41)* 8 → 80
-  log2, re-based 48 above the new max: 2.6–6.2% less time (logits spread over tens of log2).
-- Check that a skip stayed a branch: the backend if-converts a short body (2–3 scaled vectors in a probe) into
-  `v_pk_mul_f32` plus `v_cndmask` on every trip; an empty side-effecting inline asm in the body keeps the
-  branch *(field, E38)*.
+  near 8. On those decodes 8 → 64 paid 4% *(field, E39)*, 8 → 80 re-based 48 above the new max 2.6–6.2%
+  *(field, E41)*.
+- Check that a skip stayed a branch: the backend if-converts a short body (2–3 scaled vectors) into `v_pk_mul_f32` +
+  `v_cndmask` on every trip; an empty side-effecting inline asm in the body keeps the branch *(field, E38)*.
 
 In FlyDSL: `../flydsl/attention.md` § softmax §6.3.
 
 ### 6.4 Rare rebase without a window
-- Keep the reference loop-carried and seeded (§3). Per tile, decide whether any score can exceed it; only then
+- Keep the reference loop-carried and seeded (§3). Per tile decide whether any score can exceed it; only then
   compute the exact tile max, raise the reference, multiply O and l by `2^−Δ` and recompute the tile.
-- Decide before exp2. A test on the row sum is one step late: the sum is built from exp2 outputs, so it sees an
-  overflow after it happened, at any check frequency (the failure point did not move whether checked once per
-  8 tiles or 4× as often) *(field, E34)*. A clamp under such a test only makes the error silent.
-- A test that cannot miss: `‖q_i‖·max_j‖k_j‖` (q already scaled by `sm_scale·log2e`) bounds every score
-  of row i (Cauchy–Schwarz). With the key norms from a pass over K, one comparison per row decides whether a rebase
-  is reachable: if not, the max is skipped; if so, every tile's max is reduced exactly; the reference still updates
-  online. *(field, E35)* NaN-free to spike 96 and bit-identical to the kernel without the skip; arming it cost
-  2.0 pp at D=128, so that kernel arms the test at D=64 only.
+- Decide before exp2: a test on the row sum sees an overflow after it happened, at any check frequency
+  *(field, E34)*. A clamp under such a test only makes the error silent.
+- A test that cannot miss: `‖q_i‖·max_j‖k_j‖` (q scaled by `sm_scale·log2e`) bounds every score of row i
+  (Cauchy–Schwarz). With key norms from a pass over K, one comparison per row decides whether a rebase is reachable.
+  NaN-free to spike 96 and bit-identical; arming it cost 2.0 pp at D=128, so that kernel arms it at D=64 only
+  *(field, E35)*.
 
 ### 6.5 fp8 P with a fresh accumulator per tile: fold the rescale into the P·V MFMA
-- If each tile's P·V goes into a fresh accumulator merged as `O·alpha + tile·beta`, exponentiate the tile
-  against `max(m_running, m_tile)` (beta then sits inside P and its sum) and pass `O·alpha` as the P·V MFMA's C.
-  *(field, E36)* On a sparse-MLA decode producer: 16 `v_pk_mul_f32` + 16 `v_pk_add_f32` fewer per tile and wave
-  (−10% instructions), producer 1.2–3.8% faster, and lower error (relL2 0.0262 → 0.0249): beta had been applied
-  after fp8 quantization, scaling the quantization error up.
+- If each tile's P·V goes into a fresh accumulator merged as `O·alpha + tile·beta`, exponentiate against
+  `max(m_running, m_tile)` (beta then sits inside P and its sum) and pass `O·alpha` as the P·V MFMA's C: −10%
+  instructions, producer 1.2–3.8% faster, and lower error, because beta had scaled the fp8 quantization error up
+  *(field, E36)*.
 
 ## Verify
 - ISA: one `v_exp_f32` per score per lane, no `v_ldexp_f32` or `__ocml` in the hot loop, clamps as `clamp`
-  modifiers rather than `v_min`/`v_max`.
-- A spike-input gate raised until it fails, with norm ratios on every output; forward and backward gated
-  together.
+  modifiers.
+- A spike-input gate raised until it fails, norm ratios on every output; forward and backward gated together.
 - The LSE prescale and the exp mode come from one place.
 - Every value seeded into a score accumulator is accounted for: all seed sites, the scaling, the floor.
 
 ## Related
-`mfma_layout.md` · `registers_occupancy.md` · `schedule_sync.md` ·
-`correctness.md` · `gradients.md` · `split_kv.md` ·
+`mfma_layout.md` · `registers_occupancy.md` · `schedule_sync.md` · `correctness.md` · `gradients.md` · `split_kv.md` ·
 `attribution.md` · `../flydsl/debug-flydsl-kernel.md` · `../flydsl/guides.md` § prefetch-data-load
 
 ## Evidence
-
-A FlyDSL version is given only where the cited run, or another run in the same container and venv, printed it
-(`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own setup); otherwise
-`FlyDSL ?`. "Primus-Turbo" commits are those of the
-Primus-Turbo repository; their
-messages carry the numbers.
 
 - E1 [2026-10, gfx950, hipcc inline asm (no FlyDSL kernel), N=7, s_memtime slope method, median of 7 launches] `v_exp_f32` (and log, rcp, sqrt) 8.000 cycles per wave64 instruction, `v_mul_f32`/`v_add_f32`/`v_fmac_f32` 4.000 from one wave; at 2 and 4 waves/SIMD exp stays at 8.0 per SIMD while mul reaches 2.0; exp + mul in one wave 12.0 cycles per pair (microbenchmark)
 - E2 [2026-08, gfx950, FlyDSL ?, N=2–4, palindromic arms, one process per arm, JIT and debug caches cleared per arm, ISA gate on vgpr/agpr/spill/LDS] softmax `v_exp_f32` pool priced by subtraction: 64 exps (deployed) 1.8363 / 1.8502 ms; 32 exps 1.7704 / 1.7685 ms (+4.3%); 0 exps 1.7041 / 1.6953 / 1.7109 / 1.7107 ms (+7.8%, 1293.8 TF/s), vgpr/agpr/spill/LDS bit-identical (gpt-oss D=64 attention forward, scored cell `d64_gptoss_b4`)

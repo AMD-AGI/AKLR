@@ -2,7 +2,8 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """Kimi-K3's latent-MoE tail on vLLM (ROCmLatentMoERunner._shard_up_proj_tail) to AKLR's kimi_k3_latent_moe_tail: what
-its contract states, what the route takes and hands over, and which calls go back to vLLM.
+its contract states, what the route takes and hands over, and which calls go back to vLLM. Then the layer's front
+(KimiMoE.forward's gate, router and latent projection) to kimi_k3_latent_moe_front.
 
 The route keeps, for the process, the dispatcher's verdict by rows and norm epsilon, the group set up by serving
 kernel, and each row bucket's first-call check. Every runner here has an epsilon of its own and every op a kernel
@@ -23,6 +24,9 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import api, failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
+from tests.op_case import OpCase
 
 CALLEE = "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail"
 (TAIL,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -81,17 +85,28 @@ class KeyedOp(Op):
 
 @pytest.fixture
 def vllm_tp(monkeypatch):
-    """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; no graph is being
-    captured; vLLM's own tail, which the first call of a row bucket is checked against, agreeing with the op; and no
-    step watch registered."""
+    """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; its executor's
+    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's own tail, which the
+    first call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1)
+    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300)
+    envs = types.ModuleType("vllm.envs")
+
+    def setting(name):
+        if name == "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS":
+            return tp.step_seconds
+        raise AttributeError(name)
+
+    envs.__getattr__ = setting
+    vllm = types.ModuleType("vllm")
+    vllm.envs = envs
     distributed = types.ModuleType("vllm.distributed")
     distributed.get_tp_group = lambda: tp
     distributed.get_pp_group = lambda: SimpleNamespace(world_size=tp.stages)
     distributed.get_tensor_model_parallel_rank = lambda: tp.rank_in_group
     distributed.get_tensor_model_parallel_world_size = lambda: tp.world_size
-    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "vllm.envs", envs)
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
     vllms_tail = lambda self, fused_output, shared_output, trunc_size: torch.ones(
         fused_output.shape[0], HIDDEN
@@ -103,14 +118,19 @@ def vllm_tp(monkeypatch):
 
 @pytest.fixture
 def op(monkeypatch, vllm_tp):
-    """The op, and the setups its kernel's runtime was asked for (``setups``)."""
+    """The op, the setups its kernel's runtime was asked for (``setups``) and the groups they made (``groups``)."""
     fake = Op()
-    fake.setups = []
+    fake.setups, fake.groups = [], []
 
     def setup(cpu_group, rank, world, device):
         fake.setups.append((rank, world, device))
-        # a group state as the route reads it: its CPU group, and what the fail-stop's watch copies its word with
-        return SimpleNamespace(cpu_group=cpu_group, hip=None, failed_word=0, peer_table=torch.zeros(1))
+        # a group state as the route reads it: its CPU group, its waits' timeout as the runtime makes it (10 s), and
+        # what the fail-stop's watch copies its word with
+        group = SimpleNamespace(
+            cpu_group=cpu_group, wait_seconds=10, hip=None, failed_word=0, peer_table=torch.zeros(1)
+        )
+        fake.groups.append(group)
+        return group
 
     runtime = types.ModuleType(f"{fake.package}.runtime")
     runtime.setup = setup
@@ -258,6 +278,16 @@ def test_a_supported_call_hands_vllms_operands_over(op):
     assert op.setups == [(0, TP, fused.device)] and plugin.AFTER_STEP == [failstop.after_step]
 
 
+@pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])
+def test_the_kernels_waits_last_as_long_as_vllm_lets_a_step_run(vllm_tp, op, step_seconds, waits):
+    """A TP rank late to the layer delays vLLM's own tail, and stops the server only at vLLM's timeout on the step:
+    the kernel's waits give up no sooner, and never sooner than its runtime's own timeout."""
+    vllm_tp.step_seconds = step_seconds
+    TAIL(runner(), *outputs(10), None)
+    (group,) = op.groups
+    assert group.wait_seconds == waits
+
+
 @pytest.mark.parametrize("rank", [0, 3, 7])
 def test_a_replicated_up_projection_hands_this_ranks_rows_over(vllm_tp, op, rank):
     vllm_tp.rank_in_group = rank
@@ -290,3 +320,270 @@ def test_the_handed_over_operands_are_a_point_of_the_contract(op):
     call = dict(zip(("routed", "shared", "up_weight", "norm_weight"), args, strict=True)) | kwargs
     call |= {"out_dtype": None, "out": None}
     assert FastKeyFnGenerator(codec, None).generate()(call) is not None
+
+
+# Kimi-K3's latent-MoE front (KimiMoE.forward's gate, router and latent projection) to kimi_k3_latent_moe_front: the
+# routes run the op where the layer starts and answer vLLM's own calls with its outputs; anything else is vLLM's.
+
+FRONT_EXPERTS, FRONT_TOPK = 896, 16
+FRONT_ROUTES = {
+    declared.callee.rsplit(".", 2)[-2] + "." + declared.callee.rsplit(".", 1)[-1]: declared
+    for declared in hook.routes()
+    if declared.group == "kimi_k3.latent_moe_front"
+}
+
+
+class GroupedTopKRouter(SimpleNamespace):
+    """vLLM's router, by its class's name."""
+
+
+class UnquantizedLinearMethod(SimpleNamespace):
+    """vLLM's unquantized linear method, by its class's name."""
+
+
+def front_layer(**router_changes):
+    """KimiMoE as the routes read it: its gate (bf16 weight, float32 logits, the correction bias), its runner (the
+    latent projection, the router)."""
+    gen = torch.Generator().manual_seed(7)
+    bias = torch.nn.Parameter(torch.randn(FRONT_EXPERTS, generator=gen))
+    gate = SimpleNamespace(
+        weight=torch.nn.Parameter(torch.randn(FRONT_EXPERTS, HIDDEN, generator=gen).to(BF16)),
+        e_score_correction_bias=bias,
+        out_dtype=torch.float32,
+        bias=None,
+        is_unquantized=True,
+        return_bias=True,
+    )
+    router = GroupedTopKRouter(
+        top_k=FRONT_TOPK,
+        scoring_func="sigmoid",
+        renormalize=True,
+        e_score_correction_bias=bias,
+        num_expert_group=1,
+        topk_group=1,
+        num_fused_shared_experts=0,
+        routed_scaling_factor=1.0,
+        eplb_state=None,
+    )
+    vars(router).update(router_changes)
+    transform = SimpleNamespace(
+        weight=torch.nn.Parameter(torch.randn(LATENT, HIDDEN, generator=gen).to(BF16)),
+        bias=None,
+        quant_method=UnquantizedLinearMethod(),
+    )
+    runner = SimpleNamespace(router=router, routed_input_transform=transform)
+    return SimpleNamespace(gate=gate, experts=runner, layer_idx=3)
+
+
+class FrontOp:
+    """The op as the routes see it: its calls, and its outputs (or a reason)."""
+
+    def __init__(self, reason=None):
+        self.calls, self.reason = [], reason
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        if self.reason is not None:
+            return self.reason
+        return kwargs["logits"], args[4], args[5], kwargs["latent"]
+
+
+@pytest.fixture
+def front(monkeypatch):
+    """The op, and vLLM's own KimiMoE.forward, which asks the routes for the gate's logits, the latent rows and the
+    top-k as vLLM's forward and runner do (``seen``)."""
+    fake = FrontOp()
+    monkeypatch.setattr(front_api, "kimi_k3_latent_moe_front", fake)
+    seen = []
+
+    def vllms_forward(moe, hidden_states):
+        rows = hidden_states.view(-1, HIDDEN)
+        logits, _ = FRONT_ROUTES["GateLinear.forward"].route(moe.gate, rows)
+        latent, shared_input = FRONT_ROUTES["MoERunner.apply_routed_input_transform"].route(moe.experts, rows)
+        topk = FRONT_ROUTES["FusedMoERouter.select_experts"].route(moe.experts.router, latent, logits, None)
+        seen.append((logits, latent, shared_input, topk))
+        return "vLLM's output"
+
+    monkeypatch.setattr(front_api, "original", lambda route: vllms_forward)
+    fake.seen = seen
+    return fake
+
+
+def test_the_front_routes_are_one_group_on_vllm_0_34_0():
+    assert sorted(FRONT_ROUTES) == [
+        "FusedMoERouter.select_experts",
+        "GateLinear.forward",
+        "KimiMoE.forward",
+        "MoERunner.apply_routed_input_transform",
+    ]
+    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0",)}
+
+
+def test_the_front_contract_returns_what_vllms_calls_return():
+    assert list(KIMI_K3_LATENT_MOE_FRONT.outputs) == ["logits", "topk_weights", "topk_ids", "latent"]
+
+
+def test_a_served_layer_hands_the_ops_outputs_to_vllms_calls(front):
+    """The op on the layer's own tensors, then vLLM's forward, whose gate, projection and router get the op's
+    outputs; the shared experts get the layer's rows."""
+    moe, x = front_layer(), torch.randn(6, HIDDEN).to(BF16)
+    assert FRONT_ROUTES["KimiMoE.forward"].route(moe, x) == "vLLM's output"
+    ((args, kwargs),) = front.calls
+    assert args[0] is x and args[1].data_ptr() == moe.gate.weight.data_ptr()
+    assert args[3].data_ptr() == moe.experts.routed_input_transform.weight.data_ptr()
+    assert kwargs["routed_scaling_factor"] == 1.0
+    ((logits, latent, shared_input, topk),) = front.seen
+    assert (
+        logits is kwargs["logits"] and latent is kwargs["latent"] and shared_input.data_ptr() == x.data_ptr()
+    )
+    assert topk == (args[4], args[5]) and args[5].dtype == torch.int32 and args[5].shape == (6, FRONT_TOPK)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"scoring_func": "softmax"},
+        {"renormalize": False},
+        {"num_expert_group": 2},
+        {"num_fused_shared_experts": 1},
+        {"eplb_state": object()},
+        {"e_score_correction_bias": None},
+    ],
+    ids=["softmax", "unnormalized", "groups", "fused_shared", "eplb", "no_bias"],
+)
+def test_a_router_that_is_not_the_ops_keeps_the_layer_with_vllm(front, change):
+    moe = front_layer(**change)
+    assert (
+        FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(6, HIDDEN).to(BF16))
+        is FallbackReason.OUT_OF_CONTRACT
+    )
+    assert front.calls == []
+
+
+@pytest.mark.parametrize("case", ["rows_not_committed", "fp16_rows", "quantized_projection", "gate_bias"])
+def test_what_the_op_does_not_compute_goes_back_before_the_dispatcher(front, case):
+    moe, x = front_layer(), torch.randn(6, HIDDEN).to(BF16)
+    if case == "rows_not_committed":
+        x = torch.randn(7, HIDDEN).to(BF16)
+    elif case == "fp16_rows":
+        x = x.half()
+    elif case == "quantized_projection":
+        moe.experts.routed_input_transform.quant_method = SimpleNamespace()
+    elif case == "gate_bias":
+        moe.gate.bias = torch.zeros(FRONT_EXPERTS)
+    assert FRONT_ROUTES["KimiMoE.forward"].route(moe, x) is FallbackReason.OUT_OF_CONTRACT
+    assert front.calls == []
+
+
+@pytest.mark.parametrize(
+    "case", ["monolithic", "naive_dispatch", "runner_gate", "batch_invariant", "micro_batches"]
+)
+def test_a_step_that_would_not_take_the_ops_outputs_stays_with_vllm(front, monkeypatch, case):
+    """Experts that route by themselves, logits gathered across ranks, a gate inside the runner, vLLM's
+    batch-invariant gate, or micro-batches that could run two fronts at once: the op does not run."""
+    moe = front_layer()
+    if case == "monolithic":
+        # the runner's quant method, set at construction as vLLM's runner holds it
+        moe.experts = SimpleNamespace(**vars(moe.experts), _quant_method=SimpleNamespace(is_monolithic=True))
+    elif case == "naive_dispatch":
+        moe.experts.do_naive_dispatch_combine = True
+    elif case == "runner_gate":
+        moe.experts.gate = object()
+    else:
+        vllm = types.ModuleType("vllm")
+        vllm.envs = SimpleNamespace(VLLM_BATCH_INVARIANT=case == "batch_invariant")
+        context = types.ModuleType("vllm.forward_context")
+        context.is_forward_context_available = lambda: True
+        context.get_forward_context = lambda: SimpleNamespace(
+            ubatch_slices=[object()] if case == "micro_batches" else None
+        )
+        monkeypatch.setitem(sys.modules, "vllm", vllm)
+        monkeypatch.setitem(sys.modules, "vllm.forward_context", context)
+    assert (
+        FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(6, HIDDEN).to(BF16))
+        is FallbackReason.OUT_OF_CONTRACT
+    )
+    assert front.calls == []
+
+
+def test_a_layer_the_op_declines_runs_vllms_forward_untouched(front):
+    front.reason = FallbackReason.NOT_QUALIFIED
+    assert FRONT_ROUTES["KimiMoE.forward"].route(front_layer(), torch.randn(6, HIDDEN).to(BF16)) is (
+        FallbackReason.OUT_OF_CONTRACT
+    )
+    assert front.seen == []
+
+
+def test_calls_outside_a_served_layer_are_vllms(front, monkeypatch):
+    """Another gate, other rows, int64 ids, or no layer running: vLLM's own calls."""
+    moe, x = front_layer(), torch.randn(6, HIDDEN).to(BF16)
+    gate, runner = (
+        FRONT_ROUTES["GateLinear.forward"].route,
+        FRONT_ROUTES["MoERunner.apply_routed_input_transform"].route,
+    )
+    select = FRONT_ROUTES["FusedMoERouter.select_experts"].route
+    assert gate(moe.gate, x) is FallbackReason.OUT_OF_CONTRACT
+    assert runner(moe.experts, x) is FallbackReason.OUT_OF_CONTRACT
+    answers = []
+
+    def vllms_forward(layer, hidden_states):
+        other = torch.randn(6, HIDDEN).to(BF16)
+        answers.append(gate(front_layer().gate, hidden_states))
+        answers.append(gate(layer.gate, other))
+        answers.append(runner(layer.experts, other))
+        logits, _ = gate(layer.gate, hidden_states)
+        answers.append(select(layer.experts.router, hidden_states, logits, torch.int64))
+        answers.append(select(layer.experts.router, hidden_states, logits.clone(), None))
+        return "vLLM's output"
+
+    monkeypatch.setattr(front_api, "original", lambda route: vllms_forward)
+    FRONT_ROUTES["KimiMoE.forward"].route(moe, x)
+    assert answers == [FallbackReason.OUT_OF_CONTRACT] * 5
+
+
+def front_call(n_tokens=2, hidden=1024):
+    """The front's inputs at Kimi-K3's 896 experts and top 16, all zero, for the reference."""
+    return {
+        "x": torch.zeros(n_tokens, hidden, dtype=BF16),
+        "gate_weight": torch.zeros(FRONT_EXPERTS, hidden, dtype=BF16),
+        "correction_bias": torch.zeros(FRONT_EXPERTS),
+        "down_weight": torch.zeros(64, hidden, dtype=BF16),
+        "topk_ids": torch.zeros(n_tokens, FRONT_TOPK, dtype=torch.int32),
+        "routed_scaling_factor": 1.0,
+    }
+
+
+def front_outputs(expected):
+    return {name: expected[name].clone() for name in KIMI_K3_LATENT_MOE_FRONT.outputs}
+
+
+def test_the_front_logits_bound_holds_a_sum_that_cancels():
+    """Partials 65536.0078125 and -65536 sum to 0.0078125: a kernel that loses the partials' lowest bit returns 0."""
+    call = front_call()
+    call["x"][0, 0], call["x"][0, 1], call["x"][0, 896] = 256.0, 1.0 / 128, 256.0
+    call["gate_weight"][5, 0], call["gate_weight"][5, 1], call["gate_weight"][5, 896] = 256.0, 1.0, -256.0
+    reference = KIMI_K3_LATENT_MOE_FRONT.reference
+    expected = reference.reference(**call)
+    assert expected["logits"][0, 5].item() == 0.0078125
+    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT.contract_id).schema()
+    assert reference.check(front_outputs(expected), expected, schema) == {}
+    lost = front_outputs(expected)
+    lost["logits"][0, 5] = 0.0
+    assert list(reference.check(lost, expected, schema)) == ["logits"]
+
+
+def test_the_front_check_holds_equal_scores_to_aiters_rank():
+    """All-zero rows and bias score every expert alike: aiter's rank alone chooses, expert 252 first, in its order."""
+    reference = KIMI_K3_LATENT_MOE_FRONT.reference
+    expected = reference.reference(**front_call())
+    chosen = expected["topk_ids"][0]
+    assert chosen[0] == 252
+    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT.contract_id).schema()
+    assert reference.check(front_outputs(expected), expected, schema) == {}
+    for ids in (
+        torch.arange(FRONT_TOPK, dtype=torch.int32).repeat(2, 1),  # the first 16 experts, equal scores
+        expected["topk_ids"].flip(-1),  # aiter's 16, out of its order
+    ):
+        other = front_outputs(expected)
+        other["topk_ids"] = ids
+        assert "topk_ids" in reference.check(other, expected, schema)

@@ -1,0 +1,27 @@
+{
+  "contracts": [
+    "qwen2_moe_mxfp4_moe",
+    "qwen2_moe_mxfp4_router_experts"
+  ],
+  "kernels": [
+    "qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+    "qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/e032d0ef95e6dc0e.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/3235ea4bbae1b2ed.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/f510a5a599638fe6.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/aff7e4a8516c54b3.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256/743615dfadf9f41e.json"
+    }
+  }
+}
