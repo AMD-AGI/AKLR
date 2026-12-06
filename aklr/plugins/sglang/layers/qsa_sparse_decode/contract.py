@@ -14,11 +14,12 @@ row's seq_len for that position."""
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     DTYPE_TRAITS,
-    CausalTopkDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    SparseTopkDistribution,
     SqnrBound,
+    VisibleLengthDistribution,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
@@ -118,19 +119,25 @@ QSA_SPARSE_DECODE = OpContract(
         ),
         "topk_indices": TensorSpec(
             description=(
-                "Each row's top-k positions or blocks (compress_ratio), -1 for none; sglang's indexer puts a "
-                "row's valid entries first. Drawn as a long context's: every row names topk distinct blocks "
-                "or positions of the first half of max_context, below any row's seq_len."
+                "Each row's top-k positions or blocks (compress_ratio) of its request's context, in any order "
+                "and number, -1 for none. A decode or verify row holds its valid entries first; an MTP "
+                "draft-decode row holds its request's frozen selection, padded with -1, then the drafted tail. "
+                "Drawn as a long context's: distinct entries of the context's lower half, below the lengths "
+                "drawn; then two entries of three rows in four are made -1, the last of the context, or "
+                "repeats."
             ),
             shape=("n_rows", "topk"),
             dtype=_INT32,
-            distribution=CausalTopkDistribution(hi="max_context // (2 * compress_ratio) - 1", prefix=4096),
+            distribution=SparseTopkDistribution(hi="(max_context - 1) // compress_ratio"),
         ),
         "seq_lens": TensorSpec(
-            description="Each row's visible length: its query's position + 1.",
+            description=(
+                "Each row's visible length: its query's position + 1; 0 for a row that sees nothing. Drawn "
+                "as long contexts', the upper half of max_context, but every 64th row short (0 to 7)."
+            ),
             shape=("n_rows",),
             dtype=_INT32,
-            distribution=IntRangeDistribution(lo="max_context // 2", hi="max_context"),
+            distribution=VisibleLengthDistribution(hi="max_context"),
         ),
         "sm_scale": ScalarSpec(
             description="Multiplies every score.",

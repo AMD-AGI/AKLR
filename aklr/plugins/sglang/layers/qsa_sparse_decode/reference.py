@@ -40,7 +40,9 @@ class QsaSparseDecodeReference(OpReference):
         compress_ratio=1, **_,
     ):  # fmt: skip
         """Per row and query head: softmax over the attended tokens of q . k * sm_scale (each named token once
-        per naming), applied to their v; 0 for a row that attends none."""
+        per naming), applied to their v; 0 for a row that attends none. The scale multiplies each score's
+        distance from the row's largest, which the softmax reads alone: no product passes float32 that q . k
+        does not, and a q . k that does shows as nan."""
         positions = attended_positions(topk_indices, seq_lens, compress_ratio)
         attended = positions >= 0
         requests = req_pool_indices.long()[:, None]
@@ -53,10 +55,10 @@ class QsaSparseDecodeReference(OpReference):
             values = v_cache[slots[rows]].float().repeat_interleave(group, dim=2)
             # slot 0 stands in for the tokens not attended: whatever it holds stays out of the sum
             values = torch.where(attended[rows, :, None, None], values, 0.0)
-            scores = torch.einsum("rhd,rthd->rht", q[rows].float(), keys) * float(sm_scale)
-            scores = scores.masked_fill(~attended[rows, None, :], float("-inf"))
-            # a row with no token: all -inf, weights 0
-            weights = torch.softmax(scores, dim=-1).nan_to_num(nan=0.0)
-            weights = weights.masked_fill(~attended[rows, None, :], 0.0)
+            dots = torch.einsum("rhd,rthd->rht", q[rows].float(), keys)
+            dots = dots.masked_fill(~attended[rows, None, :], float("-inf"))
+            scores = (dots - dots.amax(dim=-1, keepdim=True)) * float(sm_scale)
+            # weight 0 for the tokens not attended: every token of a row with none, whose scores are nan
+            weights = torch.softmax(scores, dim=-1).masked_fill(~attended[rows, None, :], 0.0)
             output[rows] = torch.einsum("rht,rthd->rhd", weights, values)
         return {"output": output.to(q.dtype)}

@@ -1,0 +1,570 @@
+{
+  "schema_version": 5,
+  "name": "qsa_sparse_decode_n_q_heads24_n_kv_heads2_head_dim256_topk2055",
+  "contract_id": "qsa_sparse_decode@1.0",
+  "description": "sglang's QSA sparse attention for decode and speculative verify (QwenSparseAttnBackend._forward_paged_attention): query row r reads its request's row req_to_token[req_pool_indices[r]]. Its top-k entries name logical positions (compress_ratio 1) or compressed blocks (compress_ratio c > 1: block b names positions c*b .. c*b + c - 1, and the row also attends the positions of its incomplete last block, c * (seq_len[r] // c) .. seq_len[r] - 1); -1 names none. A position p is valid when 0 <= p < seq_len[r] and is read from KV pool slot req_to_token[req, p], once per time it is named; with compress_ratio 1 only the valid entries among the row's first n columns count, n being the row's number of valid entries (sglang packs the row as if they were a prefix). Each query head h attends with KV head h // (n_q_heads / n_kv_heads): softmax over the attended tokens of q . k * sm_scale, weights applied to their v; the pool's values are read as they are (fp8 unscaled). A row that attends no token outputs 0.",
+  "op_type": "qsa_sparse_decode",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows: one token each (decode, or a verify draft token), padding rows included."
+    },
+    "n_q_heads": {
+      "type": "const",
+      "value": 24,
+      "description": "Query heads on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 2,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 256,
+      "description": "Dims of a query, key and value head."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2055,
+      "description": "Entries of a row's top-k list."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Slots of the KV pool."
+    },
+    "n_reqs": {
+      "type": "var",
+      "description": "Rows of req_to_token: the request pool."
+    },
+    "max_context": {
+      "type": "var",
+      "description": "Positions a request row of req_to_token holds."
+    }
+  },
+  "attrs": {
+    "compress_ratio": 1
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "n_q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's query, per query head."
+    },
+    "k_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's key pool, a key per slot and KV head; fp8 holds no scale."
+    },
+    "v_cache": {
+      "shape": [
+        "n_slots",
+        "n_kv_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's value pool, as the key pool."
+    },
+    "req_to_token": {
+      "shape": [
+        "n_reqs",
+        "max_context"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": false
+      },
+      "description": "Each request's pool slot per logical position."
+    },
+    "req_pool_indices": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_reqs - 1",
+        "distinct": false
+      },
+      "description": "Each row's request: its row of req_to_token."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "sparse_topk",
+        "hi": "(max_context - 1) // compress_ratio"
+      },
+      "description": "Each row's top-k positions or blocks (compress_ratio) of its request's context, in any order and number, -1 for none. A decode or verify row holds its valid entries first; an MTP draft-decode row holds its request's frozen selection, padded with -1, then the drafted tail. Drawn as a long context's: distinct entries of the context's lower half, below the lengths drawn; then two entries of three rows in four are made -1, the last of the context, or repeats."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "visible_length",
+        "hi": "max_context"
+      },
+      "description": "Each row's visible length: its query's position + 1; 0 for a row that sees nothing. Drawn as long contexts', the upper half of max_context, but every 64th row short (0 to 7)."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_rows",
+        "n_q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's attention output per query head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 1,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 2,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 3,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 4,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 6,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 7,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 8,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 12,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 14,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 16,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 18,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 22,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 24,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 26,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 28,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 32,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 44,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 48,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 52,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 56,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 64,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 72,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 88,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 96,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 104,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 112,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 128,
+        "n_slots": 262144,
+        "n_reqs": 256,
+        "max_context": 65539
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "ChengYao-amd",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"QSA sparse decode/verify attention straight from the paged KV pool, in FlyDSL for gfx950.\n\nEach query row attends the KV pool tokens its top-k list selects. A row's entries are logical\npositions (compress_ratio 1) or compressed blocks of compress_ratio positions (compress_ratio 4),\nwhich the kernel expands itself: block b names positions 4b..4b+3, and the row also attends the\npositions of its last, incomplete block, [4 * (seq_len // 4), seq_len). A position p counts when\n0 <= p < seq_len and is read from pool slot req_to_token[req_pool_indices[row], p]; so there is\nno expansion pass, no gather pass and no packed scratch.\n\nOne workgroup owns one (row, KV head, split of the row's expanded list). Its prologue maps the\nsplit's positions (only that split's) to slots in LDS, issuing every top-k index load before any\nreq_to_token load. Four waves then take 16-token tiles in turn, each with its own\nonline softmax: QK^T on mfma_f32_16x16x32_bf16 with tokens on M and the group's query heads on N;\nthe accumulator is P^T in exactly the B layout of mfma_f32_16x16x16bf16_1k, so P stays in\nregisters, and V is read transposed from LDS with ds_read_b64_tr_b16.\n- bf16 pool: Q's B operands stay in VGPRs. Each K/V load instruction reads two whole 512 B pool\n  rows (lane chunk = lane % 32), and a tile is staged token-major in wave-private, padded (bank\n  conflict free) K and V LDS tiles that the MFMA operands are read back from. The next tile's loads\n  go into the registers just staged, so one tile stays in flight across the loop's back-edge.\n- fp8 pool: Q in LDS; lane (g, s) loads token s's K straight into the MFMA A layout (converted to\n  bf16 in registers) and V through a wave-private LDS tile; the next tile's loads are issued before\n  the current tile computes.\nThe waves merge in LDS at the end in a fixed wave order (bf16 pool: behind one barrier, each wave's\nunscaled O, max and sum written into its own K/V tiles, then wave w combines query heads w, w + 4, ...\nwith a lane owning 4 dims). With one split the workgroup writes the bf16 output; with several, it\nwrites float32 partials (max, sum, normalized output) that a second launch merges in a fixed split\norder, so every result is bitwise reproducible.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.compiler.protocol import dsl_size_of\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T\n\nHEAD_DIM = 256\nWAVE = 64\nNUM_WAVES = 4\nBLOCK_THREADS = WAVE * NUM_WAVES\nTILE_TOKENS = 16\n# a split covers whole rounds of the four waves' 16-token tiles\nSPLIT_TOKEN_ALIGN = NUM_WAVES * TILE_TOKENS\nLOG2E = 1.4426950408889634\nFLOAT32_MAX = 3.4028234663852886e38\n# [32 chunks of 8 bf16 dims][16 tokens][16 B]\nV_TILE_BYTES = (HEAD_DIM // 8) * TILE_TOKENS * 16\nMAX_GROUP = 16\n# bf16 pool: a tile's K and V rows staged token-major in LDS; rows padded so the K operand reads (16 tokens at\n# one 16 B chunk, ds_read_b128) and the V transposed reads (8 tokens x 32 B, ds_read_b64_tr_b16) hit distinct banks\nK_ROW_BYTES = HEAD_DIM * 2 + 16\nV_ROW_BYTES = HEAD_DIM * 2 + 32\nWAVE_KV_BYTES = TILE_TOKENS * (K_ROW_BYTES + V_ROW_BYTES)\n# bf16 merge: a wave's unscaled O as [head][O_STRIDE] f32 in its own K/V tiles; the padding puts the 16 heads of one\n# accumulator write on distinct banks\nO_STRIDE = HEAD_DIM + 4\n# shapes not measured: about one workgroup per CU; below two tiles per wave a split's fixed cost outweighs it\nCTAS_PER_CU = 1\nMIN_TOKENS_PER_SPLIT = 2 * SPLIT_TOKEN_ALIGN\n\n\ndef _round_up(x, align):\n    return (x + align - 1) // align * align\n\n\ndef _gptr(base, elem_ty, align):\n    ty = fx.PointerType.get(elem_ty.ir_type, fx.AddressSpace.Global, align)\n    return fx.recast_iter(ty, base)\n\n\n@functools.cache\ndef _build_attn(group, n_entries, ratio, single_split, kv_fp8, per_split):\n    \"\"\"The attention launch for one (group size, top-k width, ratio, split mode, KV dtype, split length).\"\"\"\n    G = group\n    # expanded list: ratio positions per entry, then ratio - 1 tail positions\n    n_tokens = n_entries * ratio + (ratio - 1)\n    slot_cap = _round_up(n_tokens, SPLIT_TOKEN_ALIGN)\n    # a workgroup maps only its own split's positions; the table covers whole prologue iterations (no guarded store)\n    prologue_iters = -(-min(slot_cap, per_split) // BLOCK_THREADS)\n    slot_tab = prologue_iters * BLOCK_THREADS\n\n    slot_off = 0\n    v_off = _round_up(slot_tab * 4, 16)\n    # the epilogue reuses the V tiles (bf16: the K/V tiles) for the [wave][head][dim] f32 merge\n    merge_bytes = NUM_WAVES * G * HEAD_DIM * 4\n    if kv_fp8:\n        v_region = max(NUM_WAVES * V_TILE_BYTES, merge_bytes)\n        q_off = v_off + v_region\n        m_off = q_off + 16 * HEAD_DIM * 2\n    else:\n        # bf16: per wave a token-major K tile and V tile; Q lives in VGPRs\n        v_region = max(NUM_WAVES * WAVE_KV_BYTES, merge_bytes)\n        q_off = v_off\n        m_off = v_off + v_region\n    l_off = m_off + NUM_WAVES * 16 * 4\n    hi_off = l_off + NUM_WAVES * 16 * 4\n    count_off = hi_off + NUM_WAVES * 4\n    total_bytes = _round_up(count_off + NUM_WAVES * 4, 16)\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.Int32, total_bytes // 4, 16]\n\n    @flyc.kernel(known_block_size=(BLOCK_THREADS, 1, 1))\n    def qsa_sparse_decode_attn(\n        q_ptr: fx.Pointer,\n        k_ptr: fx.Pointer,\n        v_ptr: fx.Pointer,\n        r2t_ptr: fx.Pointer,\n        req_ptr: fx.Pointer,\n        idx_ptr: fx.Pointer,\n        len_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        pm_ptr: fx.Pointer,\n        pl_ptr: fx.Pointer,\n        po_ptr: fx.Pointer,\n        num_kv_heads: fx.Int32,\n        tokens_per_split: fx.Int32,\n        r2t_stride: fx.Int32,\n        scale2: fx.Float32,\n    ):\n        tid = fx.Int32(gpu.thread_id(\"x\"))\n        warp = tid // WAVE\n        lane = tid % WAVE\n        g = lane // 16\n        s = lane % 16\n        row = fx.Int32(gpu.block_id(\"x\"))\n        kvh = fx.Int32(gpu.block_id(\"y\"))\n        split = fx.Int32(gpu.block_id(\"z\"))\n        num_splits = fx.Int32(gpu.grid_dim.z)\n\n        q = _gptr(q_ptr, fx.BFloat16, 16)\n        kv_elem = fx.Int8 if kv_fp8 else fx.BFloat16\n        k_cache = _gptr(k_ptr, kv_elem, 16)\n        v_cache = _gptr(v_ptr, kv_elem, 16)\n        r2t = _gptr(r2t_ptr, fx.Int32, 4)\n        idx = _gptr(idx_ptr, fx.Int32, 4)\n        v8_bf16 = fx.Vector.make_type(8, fx.BFloat16)\n        # every K/V load is 16 bytes a lane: 8 bf16 dims, or 16 fp8 dims (two MFMA steps' worth)\n        per_load = 16 if kv_fp8 else 8\n        n_loads = HEAD_DIM // (4 * per_load)\n        v_kv = fx.Vector.make_type(per_load, kv_elem)\n\n        def _kv_load_raw(cache, elem_off):\n            return fx.ptr_load(fx.add_offset(cache, elem_off), result_type=v_kv)\n\n        unit_scale = fx.Float32(1.0)\n\n        def _fp8_to_bf16(raw, half):\n            # the pool has no scales: an fp8 row is a plain conversion to bf16; 8 of the 16 loaded values\n            words = fx.Vector(raw).bitcast(fx.Int32)\n            halves = []\n            for w in range_constexpr(2 * half, 2 * half + 2):\n                for hi_half in (False, True):\n                    pair = fx.Vector(\n                        rocdl.cvt_scalef32_pk_bf16_fp8(\n                            T.vec(2, T.bf16), words[w].ir_value(), unit_scale.ir_value(), hi_half\n                        )\n                    )\n                    halves += [pair[0], pair[1]]\n            return fx.Vector.from_elements(halves, dtype=fx.BFloat16)\n\n        def _operand(raws, step):\n            \"\"\"The bf16 x 8 of MFMA step (or V chunk pair half) `step` from the loaded vectors.\"\"\"\n            if const_expr(kv_fp8):\n                return _fp8_to_bf16(raws[step // 2], step % 2)\n            return fx.Vector(raws[step])\n\n        def _k_dim(step):\n            # lane (g, s)'s first dim of MFMA step `step`: the same for its K and Q operands\n            if const_expr(kv_fp8):\n                return 64 * (step // 2) + 16 * g + 8 * (step % 2)\n            return 32 * step + 8 * g\n\n        lds = fx.SharedAllocator().allocate(SharedStorage).peek()\n        lds_base = fx.recast_iter(fx.Uint8, lds.buf.ptr)\n\n        def _lds_ptr(byte_off, elem_ty):\n            p = fx.add_offset(lds_base, fx.make_int_tuple(byte_off))\n            ptr_ty = fx.PointerType.get(elem_ty.ir_type, fx.AddressSpace.Shared, dsl_size_of(elem_ty))\n            return fx.recast_iter(ptr_ty, p)\n\n        def _lds_load(byte_off, elem_ty):\n            return fx.ptr_load(_lds_ptr(byte_off, elem_ty))\n\n        def _lds_load_vec(byte_off, elem_ty, n):\n            return fx.ptr_load(_lds_ptr(byte_off, elem_ty), result_type=fx.Vector.make_type(n, elem_ty))\n\n        def _lds_store(byte_off, elem_ty, value):\n            fx.ptr_store(value, _lds_ptr(byte_off, elem_ty))\n\n        zero_i32 = fx.Int32(0)\n        hq = num_kv_heads * G\n        if const_expr(not kv_fp8):\n            # bf16: the QK B operands stay in VGPRs, loaded first so they overlap the slot chain below; lane (g, s)\n            # holds head s (heads >= G alias head 0), dims 32 * step + 8g .. +8\n            q_src = (row * hq + kvh * G + (s < G).select(s, zero_i32)) * HEAD_DIM + 8 * g\n            q_ops = [\n                fx.ptr_load(fx.add_offset(q, q_src + 32 * step), result_type=v8_bf16)\n                for step in range_constexpr(HEAD_DIM // 32)\n            ]\n\n        # ---- prologue: the split's expanded positions -> pool slots (-1: none), in LDS ----\n        req = fx.ptr_load(fx.add_offset(_gptr(req_ptr, fx.Int32, 4), row))\n        seq_len = fx.ptr_load(fx.add_offset(_gptr(len_ptr, fx.Int32, 4), row))\n        split_start = split * tokens_per_split\n        idx_row = fx.Int64(row) * fx.Int64(n_entries)\n        r2t_row = fx.Int64(req) * fx.Int64(r2t_stride)\n        if const_expr(ratio > 1):\n            tail_start = (seq_len // ratio) * ratio\n        else:\n            # positions: sglang packs a row's valid entries as its first `count` columns, so a valid entry past\n            # them (after a -1 hole) is not attended; every split counts the whole row\n            count = zero_i32\n            for j in range_constexpr(-(-n_entries // BLOCK_THREADS)):\n                col = tid + j * BLOCK_THREADS\n                in_row = col < n_entries\n                entry = fx.ptr_load(fx.add_offset(idx, idx_row + fx.Int64(in_row.select(col, zero_i32))))\n                named = in_row & (entry >= 0) & (entry < seq_len)\n                count = count + named.select(fx.Int32(1), zero_i32)\n            for sh in (32, 16, 8, 4, 2, 1):\n                count = count + count.shuffle_xor(sh, WAVE)\n            if lane == 0:\n                _lds_store(count_off + warp * 4, fx.Int32, count)\n            gpu.barrier()\n            count_w = _lds_load_vec(count_off, fx.Int32, NUM_WAVES)\n            count = (count_w[0] + count_w[1]) + (count_w[2] + count_w[3])\n        # three phases, so the round trips overlap: every iteration's idx load, then every req_to_token load, then\n        # the LDS stores (the table covers whole iterations: none is guarded)\n        p_local = []\n        p_tok = []\n        p_range = []\n        p_raw = []\n        for j in range_constexpr(prologue_iters):\n            local = tid + j * BLOCK_THREADS\n            tok = split_start + local\n            in_range = (local < tokens_per_split) & (tok < n_tokens)\n            p_local.append(local)\n            p_tok.append(tok)\n            p_range.append(in_range)\n            if const_expr(ratio == 1):\n                safe_tok = fx.Int64(in_range.select(tok, zero_i32))\n                p_raw.append(fx.ptr_load(fx.add_offset(idx, idx_row + safe_tok)))\n            else:\n                in_blocks = tok < n_entries * ratio\n                entry = in_blocks.select(tok // ratio, zero_i32)\n                safe_entry = fx.Int64(in_range.select(entry, zero_i32))\n                p_raw.append(fx.ptr_load(fx.add_offset(idx, idx_row + safe_entry)))\n        p_slot = []\n        p_valid = []\n        for j in range_constexpr(prologue_iters):\n            tok = p_tok[j]\n            in_range = p_range[j]\n            if const_expr(ratio == 1):\n                pos = p_raw[j]\n                ok = in_range & (tok < count)\n            else:\n                block = p_raw[j]\n                in_blocks = tok < n_entries * ratio\n                tail_pos = tail_start + (tok - n_entries * ratio)\n                pos = in_blocks.select(block * ratio + tok % ratio, tail_pos)\n                ok = in_range & (in_blocks.select(block, zero_i32) >= 0)\n            valid = ok & (pos >= 0) & (pos < seq_len)\n            safe_pos = fx.Int64(valid.select(pos, zero_i32))\n            slot = fx.ptr_load(fx.add_offset(r2t, r2t_row + safe_pos))\n            p_slot.append(valid.select(slot, fx.Int32(-1)))\n            p_valid.append(valid)\n        hi = zero_i32\n        for j in range_constexpr(prologue_iters):\n            local = p_local[j]\n            _lds_store(slot_off + local * 4, fx.Int32, p_slot[j])\n            # tiles run up to the last valid token: holes anywhere are fine\n            hi = fx.max(hi, p_valid[j].select(local + 1, zero_i32))\n        for sh in (32, 16, 8, 4, 2, 1):\n            hi = fx.max(hi, hi.shuffle_xor(sh, WAVE))\n\n        if const_expr(kv_fp8):\n            # ---- fp8: Q in LDS as [16 heads][256] bf16, the QK B operand; heads >= G alias head 0 ----\n            q_row = tid // 16\n            q_col = (tid % 16) * 16\n            q_src = (row * hq + kvh * G + (q_row < G).select(q_row, zero_i32)) * HEAD_DIM\n            for half in range_constexpr(2):\n                _lds_store(\n                    q_off + (q_row * HEAD_DIM + q_col + 8 * half) * 2,\n                    fx.BFloat16,\n                    fx.ptr_load(fx.add_offset(q, q_src + q_col + 8 * half), result_type=v8_bf16),\n                )\n        if lane == 0:\n            _lds_store(hi_off + warp * 4, fx.Int32, hi)\n        gpu.barrier()\n        hi_w = _lds_load_vec(hi_off, fx.Int32, NUM_WAVES)\n        hi = fx.max(fx.max(hi_w[0], hi_w[1]), fx.max(hi_w[2], hi_w[3]))\n        num_tiles = (hi + (TILE_TOKENS - 1)) // TILE_TOKENS\n\n        slot_stride = fx.Int64(num_kv_heads) * fx.Int64(HEAD_DIM)\n        kv_head_off = fx.Int64(kvh) * fx.Int64(HEAD_DIM)\n        wave_v_off = v_off + warp * V_TILE_BYTES\n        # ds_read_b64_tr_b16 source for O^T rows 16m..16m+15: lane (g, s) reads token 4g + s//4,\n        # dims 16m + 4 * (s % 4) .. +4\n        v_read_off = wave_v_off + ((s % 4) // 2) * 256 + (4 * g + s // 4) * 16 + (s % 2) * 8\n        neg_inf = fx.Float32(float(\"-inf\"))\n        zero_f = fx.Float32(0.0)\n        zero_v8 = fx.Vector.filled(8, 0.0, fx.BFloat16)\n        n_iters = (num_tiles - warp + (NUM_WAVES - 1)) // NUM_WAVES\n\n        def _tile_row_base(tile_tok):\n            slot = _lds_load(slot_off + (tile_tok + s) * 4, fx.Int32)\n            safe_slot = fx.Int64((slot >= 0).select(slot, zero_i32))\n            return safe_slot * slot_stride + kv_head_off\n\n        def _load_tile(tile_tok):\n            # lane (g, s) reads token s: K dims 32 * step + 8g, V chunks 4i + g\n            row_base = _tile_row_base(tile_tok)\n            k_raw = [\n                _kv_load_raw(k_cache, row_base + _k_dim(per_load // 8 * i)) for i in range_constexpr(n_loads)\n            ]\n            v_raw = [\n                _kv_load_raw(v_cache, row_base + per_load * (4 * i + g)) for i in range_constexpr(n_loads)\n            ]\n            return k_raw + v_raw\n\n        # bf16: line-contiguous gather. Load i of lane (h, c) = (lane // 32, lane % 32) reads 16 B chunk c of token\n        # 8h + i (K and V), so one instruction covers two whole 512 B rows; the tile is staged token-major in the\n        # wave's LDS tiles and read back in the MFMA operand layouts.\n        ld_h = lane // 32\n        ld_c = lane % 32\n        wave_kv = v_off + warp * WAVE_KV_BYTES\n        wave_vt = wave_kv + TILE_TOKENS * K_ROW_BYTES\n        k_wr = wave_kv + 8 * ld_h * K_ROW_BYTES + 16 * ld_c\n        v_wr = wave_vt + 8 * ld_h * V_ROW_BYTES + 16 * ld_c\n        # QK A operand: lane (g, s) reads token s, dims 32 * step + 8g .. +8\n        k_rd = wave_kv + s * K_ROW_BYTES + 16 * g\n        # P.V A operand (transposed read): lane (g, s) reads token 4g + s//4, dims 16m + 4 * (s % 4) .. +4\n        v_rd = wave_vt + (4 * g + s // 4) * V_ROW_BYTES + 8 * (s % 4)\n        ld_elem = fx.Int64(8 * ld_c)\n\n        def _slots8(tile_tok):\n            base = slot_off + (tile_tok + 8 * ld_h) * 4\n            lo4 = _lds_load_vec(base, fx.Int32, 4)\n            hi4 = _lds_load_vec(base + 16, fx.Int32, 4)\n            return [lo4[0], lo4[1], lo4[2], lo4[3], hi4[0], hi4[1], hi4[2], hi4[3]]\n\n        def _load8(slots):\n            k_raw = []\n            v_raw = []\n            for i in range_constexpr(8):\n                sl = slots[i]\n                elem = fx.Int64((sl >= 0).select(sl, zero_i32)) * slot_stride + kv_head_off + ld_elem\n                k_raw.append(_kv_load_raw(k_cache, elem))\n                v_raw.append(_kv_load_raw(v_cache, elem))\n            return k_raw + v_raw\n\n        # software pipeline: tile i+1's loads are in flight while tile i computes; the last trip\n        # reloads its own (cache-hot) tile rather than branch around the prefetch\n        if const_expr(kv_fp8):\n            first = _load_tile(warp * TILE_TOKENS)\n        else:\n            first = _load8(_slots8(warp * TILE_TOKENS))\n        init = [neg_inf, zero_f] + [fx.Vector.filled(4, 0.0, fx.Float32) for _ in range_constexpr(16)] + first\n        n_carry = len(first)\n        for it, state in range(fx.Int32(0), n_iters, fx.Int32(1), init=init):\n            m_old = state[0]\n            l_old = state[1]\n            o_acc = [fx.Vector(state[2 + m]) for m in range_constexpr(16)]\n            it_i32 = fx.Int32(it)\n            tile_tok = (warp + it_i32 * NUM_WAVES) * TILE_TOKENS\n            next_it = (it_i32 + 1 < n_iters).select(it_i32 + 1, it_i32)\n            next_tok = (warp + next_it * NUM_WAVES) * TILE_TOKENS\n            acc = fx.Vector.filled(4, 0.0, fx.Float32)\n            if const_expr(kv_fp8):\n                k_cur = [state[18 + i] for i in range_constexpr(n_loads)]\n                v_cur = [state[18 + n_loads + i] for i in range_constexpr(n_loads)]\n                prefetched = _load_tile(next_tok)\n\n                for step in range_constexpr(HEAD_DIM // 32):\n                    q_op = _lds_load_vec(q_off + (s * HEAD_DIM + _k_dim(step)) * 2, fx.BFloat16, 8)\n                    acc = fx.Vector(\n                        rocdl.mfma_f32_16x16x32_bf16(T.f32x4, [_operand(k_cur, step), q_op, acc, 0, 0, 0])\n                    )\n\n                # a row read for an invalid token may hold any bits; 0 * NaN would poison P.V\n                my_valid = _lds_load(slot_off + (tile_tok + s) * 4, fx.Int32) >= 0\n                for c in range_constexpr(HEAD_DIM // 32):\n                    # load i covers chunks (8-dim groups) per_load // 8 * (4i + g) + half\n                    i, half = c // (per_load // 8), c % (per_load // 8)\n                    chunk = per_load // 8 * (4 * i + g) + half\n                    v_row = my_valid.select(_operand(v_cur, c), zero_v8)\n                    _lds_store(wave_v_off + chunk * 256 + s * 16, fx.BFloat16, v_row)\n            else:\n                raw = [state[18 + i] for i in range_constexpr(n_carry)]\n                cur = _slots8(tile_tok)\n                nxt = _slots8(next_tok)\n                # stage this tile (loaded during the previous trip); a row read for an invalid token may hold\n                # any bits, and 0 * NaN would poison P.V, so its V row is zeroed\n                for i in range_constexpr(8):\n                    _lds_store(k_wr + i * K_ROW_BYTES, fx.BFloat16, fx.Vector(raw[i]))\n                    _lds_store(\n                        v_wr + i * V_ROW_BYTES,\n                        fx.BFloat16,\n                        (cur[i] >= 0).select(fx.Vector(raw[8 + i]), zero_v8),\n                    )\n                # the next tile's loads reuse the registers just staged: one tile in flight across the back-edge\n                rocdl.sched_barrier(0)\n                prefetched = _load8(nxt)\n                rocdl.sched_barrier(0)\n                for step in range_constexpr(HEAD_DIM // 32):\n                    k_op = _lds_load_vec(k_rd + 64 * step, fx.BFloat16, 8)\n                    acc = fx.Vector(rocdl.mfma_f32_16x16x32_bf16(T.f32x4, [k_op, q_ops[step], acc, 0, 0, 0]))\n\n            tok_slots = _lds_load_vec(slot_off + (tile_tok + 4 * g) * 4, fx.Int32, 4)\n            # raw q . k: the scale (sm_scale * log2(e), an argument) multiplies differences of scores, never a\n            # score, so no product passes float32 that q . k does not\n            scores = [(tok_slots[v] >= 0).select(acc[v], neg_inf) for v in range_constexpr(4)]\n            tile_max = fx.maxnumf(fx.maxnumf(scores[0], scores[1]), fx.maxnumf(scores[2], scores[3]))\n            tile_max = fx.maxnumf(tile_max, tile_max.shuffle_xor(16, WAVE))\n            tile_max = fx.maxnumf(tile_max, tile_max.shuffle_xor(32, WAVE))\n            m_new = fx.maxnumf(m_old, tile_max)\n            m_safe = (m_new > neg_inf).select(m_new, zero_f)\n            alpha = fx.exp2((m_old - m_safe) * scale2, fastmath=\"fast\")\n            probs = [fx.exp2((scores[v] - m_safe) * scale2, fastmath=\"fast\") for v in range_constexpr(4)]\n            l_new = l_old * alpha + ((probs[0] + probs[1]) + (probs[2] + probs[3]))\n            p_op = fx.Vector.from_elements(probs, dtype=fx.Float32).to(fx.BFloat16).bitcast(fx.Int16)\n            new_o = []\n            for m in range_constexpr(16):\n                if const_expr(kv_fp8):\n                    v_src = v_read_off + m * 512\n                else:\n                    v_src = v_rd + 32 * m\n                v_op = rocdl.ds_read_tr16_b64(\n                    fx.Vector.make_type(4, fx.BFloat16),\n                    fx.to_llvm_ptr(_lds_ptr(v_src, fx.BFloat16)),\n                ).result\n                v_op = fx.Vector(v_op).bitcast(fx.Int16)\n                new_o.append(\n                    fx.Vector(\n                        rocdl.mfma_f32_16x16x16bf16_1k(T.f32x4, [v_op, p_op, o_acc[m] * alpha, 0, 0, 0])\n                    )\n                )\n            results = yield [m_new, l_new] + new_o + prefetched\n\n        m_w = results[0]\n        l_w = results[1]\n        o_w = [fx.Vector(results[2 + m]) for m in range_constexpr(16)]\n\n        # ---- epilogue: merge the four waves, then store ----\n        def _max4(xs):\n            return fx.maxnumf(fx.maxnumf(xs[0], xs[1]), fx.maxnumf(xs[2], xs[3]))\n\n        def _per_wave(base_off, head):\n            return [_lds_load(base_off + (w * 16 + head) * 4, fx.Float32) for w in range_constexpr(NUM_WAVES)]\n\n        l_w = l_w + l_w.shuffle_xor(16, WAVE)\n        l_w = l_w + l_w.shuffle_xor(32, WAVE)\n        part_m = _gptr(pm_ptr, fx.Float32, 4)\n        part_l = _gptr(pl_ptr, fx.Float32, 4)\n        if const_expr(not kv_fp8):\n            # bf16: one barrier. Each wave writes m, l ([head][wave]) and its unscaled O into its own K/V tiles (its\n            # own earlier reads of them retire first: one wave's LDS operations complete in order); after the\n            # barrier wave w combines heads w, w + 4, ... with lane owning dims 4 * lane .. +4, the weights\n            # exp2((m_w - m_max) * scale2) applied in wave order\n            if g == 0:\n                _lds_store(m_off + (s * NUM_WAVES + warp) * 4, fx.Float32, m_w)\n                _lds_store(l_off + (s * NUM_WAVES + warp) * 4, fx.Float32, l_w)\n            if s < G:\n                for m in range_constexpr(16):\n                    _lds_store(wave_kv + (s * O_STRIDE + 16 * m + 4 * g) * 4, fx.Float32, o_w[m])\n            gpu.barrier()\n            out4 = _gptr(out_ptr, fx.BFloat16, 8)\n            part_o4 = _gptr(po_ptr, fx.Float32, 16)\n            zero_f4 = fx.Vector.filled(4, 0.0, fx.Float32)\n            for k in range_constexpr(-(-G // NUM_WAVES)):\n                h = warp + k * NUM_WAVES\n\n                def _combine(h=h):\n                    hm = _lds_load_vec(m_off + h * (NUM_WAVES * 4), fx.Float32, NUM_WAVES)\n                    hl = _lds_load_vec(l_off + h * (NUM_WAVES * 4), fx.Float32, NUM_WAVES)\n                    h_max = _max4([hm[w] for w in range_constexpr(NUM_WAVES)])\n                    h_max_safe = (h_max > neg_inf).select(h_max, zero_f)\n                    h_sum = zero_f\n                    o_sum = zero_f4\n                    for w in range_constexpr(NUM_WAVES):\n                        e_w = fx.exp2((hm[w] - h_max_safe) * scale2, fastmath=\"fast\")\n                        h_sum = h_sum + hl[w] * e_w\n                        o_w4 = _lds_load_vec(\n                            v_off + w * WAVE_KV_BYTES + (h * O_STRIDE + 4 * lane) * 4, fx.Float32, 4\n                        )\n                        o_sum = o_sum + o_w4 * e_w\n                    o_val = (h_sum > zero_f).select(o_sum / h_sum, zero_f4)\n                    if const_expr(single_split):\n                        fx.ptr_store(\n                            o_val.to(fx.BFloat16),\n                            fx.add_offset(out4, (row * hq + kvh * G + h) * HEAD_DIM + 4 * lane),\n                        )\n                    else:\n                        part = ((row * num_kv_heads + kvh) * num_splits + split) * G + h\n                        fx.ptr_store(o_val, fx.add_offset(part_o4, fx.Int64(part) * HEAD_DIM + 4 * lane))\n                        if lane == 0:\n                            fx.ptr_store(h_max, fx.add_offset(part_m, part))\n                            fx.ptr_store(h_sum, fx.add_offset(part_l, part))\n\n                if const_expr((k + 1) * NUM_WAVES <= G):\n                    _combine()\n                else:\n                    if h < G:\n                        _combine()\n        else:\n            if g == 0:\n                _lds_store(m_off + (warp * 16 + s) * 4, fx.Float32, m_w)\n                _lds_store(l_off + (warp * 16 + s) * 4, fx.Float32, l_w)\n            # also retires every wave's V-tile reads before the merge reuses the region\n            gpu.barrier()\n            m_max = _max4(_per_wave(m_off, s))\n            m_max_safe = (m_max > neg_inf).select(m_max, zero_f)\n            own_scale = fx.exp2((m_w - m_max_safe) * scale2, fastmath=\"fast\")\n            if s < G:\n                for m in range_constexpr(16):\n                    _lds_store(\n                        v_off + ((warp * G + s) * HEAD_DIM + 16 * m + 4 * g) * 4,\n                        fx.Float32,\n                        o_w[m] * own_scale,\n                    )\n            gpu.barrier()\n\n            d = tid\n            out = _gptr(out_ptr, fx.BFloat16, 2)\n            part_o = _gptr(po_ptr, fx.Float32, 4)\n            for h in range_constexpr(G):\n                hm = _per_wave(m_off, h)\n                hl = _per_wave(l_off, h)\n                h_max = _max4(hm)\n                h_max_safe = (h_max > neg_inf).select(h_max, zero_f)\n                h_sum = zero_f\n                o_sum = zero_f\n                for w in range_constexpr(NUM_WAVES):\n                    h_sum = h_sum + hl[w] * fx.exp2((hm[w] - h_max_safe) * scale2, fastmath=\"fast\")\n                    o_sum = o_sum + _lds_load(v_off + ((w * G + h) * HEAD_DIM + d) * 4, fx.Float32)\n                o_val = (h_sum > zero_f).select(o_sum / h_sum, zero_f)\n                if const_expr(single_split):\n                    fx.ptr_store(\n                        o_val.to(fx.BFloat16), fx.add_offset(out, (row * hq + kvh * G + h) * HEAD_DIM + d)\n                    )\n                else:\n                    part = ((row * num_kv_heads + kvh) * num_splits + split) * G + h\n                    fx.ptr_store(o_val, fx.add_offset(part_o, fx.Int64(part) * HEAD_DIM + d))\n                    if tid == 0:\n                        fx.ptr_store(h_max, fx.add_offset(part_m, part))\n                        fx.ptr_store(h_sum, fx.add_offset(part_l, part))\n\n    @flyc.jit\n    def launch(\n        q_ptr: fx.Pointer,\n        k_ptr: fx.Pointer,\n        v_ptr: fx.Pointer,\n        r2t_ptr: fx.Pointer,\n        req_ptr: fx.Pointer,\n        idx_ptr: fx.Pointer,\n        len_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        pm_ptr: fx.Pointer,\n        pl_ptr: fx.Pointer,\n        po_ptr: fx.Pointer,\n        num_rows: fx.Int32,\n        num_kv_heads: fx.Int32,\n        num_splits: fx.Int32,\n        tokens_per_split: fx.Int32,\n        r2t_stride: fx.Int32,\n        scale2: fx.Float32,\n        stream: fx.Stream = fx.Stream(None),  # noqa: B008\n    ):\n        with CompilationContext.compile_hints({\"fastmath\": \"contract\"}):\n            qsa_sparse_decode_attn(\n                q_ptr,\n                k_ptr,\n                v_ptr,\n                r2t_ptr,\n                req_ptr,\n                idx_ptr,\n                len_ptr,\n                out_ptr,\n                pm_ptr,\n                pl_ptr,\n                po_ptr,\n                num_kv_heads,\n                tokens_per_split,\n                r2t_stride,\n                scale2,\n            ).launch(grid=(num_rows, num_kv_heads, num_splits), block=(BLOCK_THREADS, 1, 1), stream=stream)\n\n    return launch\n\n\n@functools.cache\ndef _build_reduce(group, num_splits):\n    \"\"\"Merge of the splits' partials: one workgroup per (row, query head), thread d owns dim d.\"\"\"\n    G = group\n    NS = num_splits\n\n    @flyc.kernel(known_block_size=(HEAD_DIM, 1, 1))\n    def qsa_sparse_decode_reduce(\n        pm_ptr: fx.Pointer,\n        pl_ptr: fx.Pointer,\n        po_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        num_kv_heads: fx.Int32,\n        scale2: fx.Float32,\n    ):\n        d = fx.Int32(gpu.thread_id(\"x\"))\n        row = fx.Int32(gpu.block_id(\"x\"))\n        q_head = fx.Int32(gpu.block_id(\"y\"))\n        kvh = q_head // G\n        h = q_head % G\n        part_m = _gptr(pm_ptr, fx.Float32, 4)\n        part_l = _gptr(pl_ptr, fx.Float32, 4)\n        part_o = _gptr(po_ptr, fx.Float32, 4)\n        out = _gptr(out_ptr, fx.BFloat16, 2)\n        first = (row * num_kv_heads + kvh) * (NS * G) + h\n        neg_inf = fx.Float32(float(\"-inf\"))\n        zero_f = fx.Float32(0.0)\n        parts = [first + sp * G for sp in range_constexpr(NS)]\n        m_split = [fx.ptr_load(fx.add_offset(part_m, p)) for p in parts]\n        l_split = [fx.ptr_load(fx.add_offset(part_l, p)) for p in parts]\n        o_split = [fx.ptr_load(fx.add_offset(part_o, fx.Int64(p) * HEAD_DIM + fx.Int64(d))) for p in parts]\n        m_max = m_split[0]\n        for sp in range_constexpr(1, NS):\n            m_max = fx.maxnumf(m_max, m_split[sp])\n        m_safe = (m_max > neg_inf).select(m_max, zero_f)\n        o_sum = zero_f\n        l_sum = zero_f\n        for sp in range_constexpr(NS):\n            weight = l_split[sp] * fx.exp2((m_split[sp] - m_safe) * scale2, fastmath=\"fast\")\n            o_sum = o_sum + weight * o_split[sp]\n            l_sum = l_sum + weight\n        o_val = (l_sum > zero_f).select(o_sum / l_sum, zero_f)\n        fx.ptr_store(\n            o_val.to(fx.BFloat16), fx.add_offset(out, (row * (num_kv_heads * G) + q_head) * HEAD_DIM + d)\n        )\n\n    @flyc.jit\n    def launch(\n        pm_ptr: fx.Pointer,\n        pl_ptr: fx.Pointer,\n        po_ptr: fx.Pointer,\n        out_ptr: fx.Pointer,\n        num_rows: fx.Int32,\n        num_kv_heads: fx.Int32,\n        scale2: fx.Float32,\n        stream: fx.Stream = fx.Stream(None),  # noqa: B008\n    ):\n        with CompilationContext.compile_hints({\"fastmath\": \"contract\"}):\n            qsa_sparse_decode_reduce(pm_ptr, pl_ptr, po_ptr, out_ptr, num_kv_heads, scale2).launch(\n                grid=(num_rows, num_kv_heads * G, 1), block=(HEAD_DIM, 1, 1), stream=stream\n            )\n\n    return launch\n\n\n@functools.cache\ndef _num_cus(index):\n    return torch.cuda.get_device_properties(index).multi_processor_count\n\n\n# Splits per (row, KV head) measured fastest on MI355X (256 CUs), cold, for 2051 tokens a row (any count of the same\n# 64-token rounds: 2055 too) and two KV heads, at the row counts sglang captures for Qwen3.8: where rows * 2 * splits\n# passes a multiple of the CUs by a little, the extra workgroups run as a second, mostly idle round, so the best count\n# jumps between neighbours. The fewest splits within 2% of the fastest.\n# fmt: off\n_MEASURED_ROWS = (\n    1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88,\n    96, 104, 112, 120, 128, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512,\n)\n_MEASURED_SPLITS = {\n    False: (  # bf16 pool\n        17, 17, 17, 17, 17, 11, 17, 11, 11, 9, 8, 8, 7, 6, 5, 5, 4, 4, 4, 4, 3, 2, 2, 2, 2, 2, 2, 3, 1, 1, 1, 1, 1,\n        1, 1, 3, 2, 2, 1, 1, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1,\n    ),\n    True: (  # fp8 pool\n        11, 17, 11, 17, 11, 17, 9, 17, 7, 7, 6, 9, 5, 5, 5, 5, 5, 4, 3, 3, 3, 2, 5, 2, 4, 2, 2, 3, 3, 2, 1, 2, 1, 1,\n        1, 1, 1, 1, 1, 1, 1, 1, 3, 2, 2, 1, 1, 1, 1, 1,\n    ),\n}\n# fmt: on\n_MEASURED_TOKENS, _MEASURED_KV_HEADS, _MEASURED_CUS = 2051, 2, 256\n\n\ndef _split_layout(n_tokens, rows, num_kv_heads, cus, kv_fp8=False):\n    \"\"\"(tokens per split, splits), a split whole wave rounds of tiles: the measured count for the shapes\n    measured (the nearest measured row count), else about one workgroup a CU without a second round.\"\"\"\n    measured = _round_up(n_tokens, SPLIT_TOKEN_ALIGN) == _round_up(_MEASURED_TOKENS, SPLIT_TOKEN_ALIGN)\n    if measured and (num_kv_heads, cus) == (_MEASURED_KV_HEADS, _MEASURED_CUS):\n        nearest = min(range(len(_MEASURED_ROWS)), key=lambda i: (abs(_MEASURED_ROWS[i] - rows), i))\n        wanted = _MEASURED_SPLITS[kv_fp8][nearest]\n    else:\n        pairs = max(1, rows * num_kv_heads)\n        wanted = max(1, (CTAS_PER_CU * cus) // pairs)\n        wanted = max(1, min(wanted, -(-n_tokens // MIN_TOKENS_PER_SPLIT)))\n    per_split = _round_up(-(-n_tokens // wanted), SPLIT_TOKEN_ALIGN)\n    return per_split, -(-n_tokens // per_split)\n\n\ndef _ptr(t, dtype):\n    return flyc.from_c_void_p(dtype, t.data_ptr())\n\n\ndef run(\n    *,\n    q,\n    k_cache,\n    v_cache,\n    req_to_token,\n    req_pool_indices,\n    topk_indices,\n    seq_lens,\n    sm_scale,\n    compress_ratio,\n    output,\n):\n    rows, n_q_heads, _ = q.shape\n    num_kv_heads = k_cache.shape[1]\n    group = n_q_heads // num_kv_heads\n    n_entries = topk_indices.shape[1]\n    ratio = int(compress_ratio)\n    n_tokens = n_entries * ratio + ratio - 1\n    kv_fp8 = k_cache.dtype == torch.float8_e4m3fn\n    per_split, splits = _split_layout(n_tokens, rows, num_kv_heads, _num_cus(q.device.index or 0), kv_fp8)\n    single = splits == 1\n    if single:\n        pm = pl = po = output\n    else:\n        partials = rows * n_q_heads * splits\n        pm = torch.empty(partials, dtype=torch.float32, device=q.device)\n        pl = torch.empty(partials, dtype=torch.float32, device=q.device)\n        po = torch.empty(partials * HEAD_DIM, dtype=torch.float32, device=q.device)\n    attn = _build_attn(group, n_entries, ratio, single, kv_fp8, per_split)\n    kv_ty = fx.Int8 if kv_fp8 else fx.BFloat16\n    # exp2's exponent per unit of q . k; a scale past float32's largest value / log2(e) saturates there\n    scale2 = min(float(sm_scale) * LOG2E, FLOAT32_MAX)\n    with torch.cuda.device(q.device):\n        stream = fx.Stream(torch.cuda.current_stream(q.device))\n        attn(\n            _ptr(q, fx.BFloat16),\n            _ptr(k_cache, kv_ty),\n            _ptr(v_cache, kv_ty),\n            _ptr(req_to_token, fx.Int32),\n            _ptr(req_pool_indices, fx.Int32),\n            _ptr(topk_indices, fx.Int32),\n            _ptr(seq_lens, fx.Int32),\n            _ptr(output, fx.BFloat16),\n            _ptr(pm, fx.Float32),\n            _ptr(pl, fx.Float32),\n            _ptr(po, fx.Float32),\n            rows,\n            num_kv_heads,\n            splits,\n            per_split,\n            req_to_token.stride(0),\n            scale2,\n            stream,\n        )\n        if not single:\n            _build_reduce(group, splits)(\n                _ptr(pm, fx.Float32),\n                _ptr(pl, fx.Float32),\n                _ptr(po, fx.Float32),\n                _ptr(output, fx.BFloat16),\n                rows,\n                num_kv_heads,\n                scale2,\n                stream,\n            )\n"
+      }
+    ]
+  }
+}
