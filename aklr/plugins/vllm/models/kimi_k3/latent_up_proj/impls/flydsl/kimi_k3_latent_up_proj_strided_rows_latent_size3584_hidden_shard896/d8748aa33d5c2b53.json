@@ -1,0 +1,367 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_latent_up_proj_strided_rows_latent_size3584_hidden_shard896",
+  "contract_id": "kimi_k3_latent_up_proj@1.0",
+  "description": "normed = bf16(latent * rsqrt(mean(latent**2) + eps) * norm_weight), the mean over the latent axis (vLLM's latent RMSNorm, one rounding); shared becomes bf16(shared + normed @ up_weight.T), in place (vLLM's addmm into this rank's columns of the shared output, its epilogue adding the shared partial in float32).",
+  "op_type": "latent_up_proj",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step."
+    },
+    "latent_size": {
+      "type": "const",
+      "value": 3584,
+      "description": "Width of the latent rows."
+    },
+    "hidden_shard": {
+      "type": "const",
+      "value": 896,
+      "description": "Hidden columns this rank up-projects."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "latent": {
+      "shape": [
+        "n_tokens",
+        "latent_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The all-reduced latent rows (the first all-reduce's output)."
+    },
+    "norm_weight": {
+      "shape": [
+        "latent_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The latent RMSNorm's weight (vLLM's routed_expert_norm)."
+    },
+    "up_weight": {
+      "shape": [
+        "hidden_shard",
+        "latent_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 3584
+      },
+      "description": "This rank's rows of the routed up-projection."
+    },
+    "shared": {
+      "shape": [
+        "n_tokens",
+        "hidden_shard"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's columns of the shared experts' output partial, in place: a column slice of vLLM's shared_output, its rows hidden_size apart."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The latent RMSNorm's epsilon (vLLM's variance_epsilon)."
+    }
+  },
+  "outputs": {
+    "normed": {
+      "shape": [
+        "n_tokens",
+        "latent_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The latent RMSNorm's output, what vLLM's norm layer returns."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 15
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 55
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 65
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 75
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 85
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 95
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 105
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 115
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 125
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      },
+      "scalars": {
+        "eps": 9.999999747378752e-06
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "shared": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Kimi-K3's latent RMSNorm and up-projection into this rank's columns of the shared output, one FlyDSL launch.\n\nshared = bf16(shared + rstd * (latent @ bf16(up_weight * norm_weight).T)) and normed = bf16(latent * rstd *\nnorm_weight), rstd = rsqrt(mean(latent**2) + eps). A workgroup owns 16 output columns of one row tile and one of S\nslices of K: four waves split each K stage, A and B go by DMA into an LDS ring, the norm weight is applied to the\nweight fragment (once a k step) and the rows' squares come from a second MFMA of the A fragment with itself. Each\nworkgroup publishes its fp32 partial and its rows' partial sums of squares and counts in on its tile's counter, whose\nhigh bits tag the launch (a stale tag is reset by compare-and-swap); the last one in adds the S partials in slice order\n(so the result is bitwise fixed), takes the rows' 1/rms from the S sums, adds the shared partial in float32 and rounds\nonce, and writes the normalized rows over its column tile's share of K. No workgroup waits for another. eps and the\nshared rows' pitch are kernel arguments: one build a shape.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl._mlir.dialects import scf\nfrom flydsl._mlir.dialects import vector as _vector\nfrom flydsl.expr import arith, range_constexpr, rocdl\nfrom flydsl.expr.typing import T, as_ir_value\n\nWARP = 64\nWAVES = 4\nBT = WAVES * WARP\nMFMA = 16\nCHUNK = 16  # bytes: one DMA lane\nXCDS = 8\nTILE_N = 16\nLDS_LIMIT = 160 * 1024\n_OOB = 0x7FFFFFC0\n_SC01 = (\n    1 << 4\n) | 1  # sc1 | sc0: past the non-coherent caches, for what another workgroup reads\n_TAG_MUL = 0x9E3779B97F4A7C15\n_COUNT_BITS = 8\n_TAG_MASK = (1 << (64 - _COUNT_BITS)) - 1\n_CTR_STRIDE = 256\n\n\ndef _ceil(a, b):\n    return (a + b - 1) // b\n\n\ndef _cfg(m):\n    \"\"\"(rows a tile, row tiles, K slices, BLOCK_K, stages): 56 column tiles x row tiles x slices = 224 workgroups.\"\"\"\n    if m <= 128:\n        mt, m_tiles, s = MFMA * _ceil(m, MFMA), 1, 4\n    else:\n        mt, m_tiles, s = MFMA * _ceil(_ceil(m, 2), MFMA), 2, 2\n    assert mt <= 128, f\"no tile for {m} rows\"\n    bk = 128\n    stages = min(6, (LDS_LIMIT - 8 * 1024) // ((mt + TILE_N) * bk * 2))\n    return mt, m_tiles, s, bk, stages\n\n\ndef _aux(v):\n    return ir.IntegerAttr.get(T.i32, v)\n\n\ndef _c32(v):\n    return arith.constant(v, type=T.i32)\n\n\ndef _i64c(v):\n    if v >= (1 << 63):\n        v -= 1 << 64\n    return std_arith.ConstantOp(T.i64, ir.IntegerAttr.get(T.i64, v)).result\n\n\ndef _i32(v):\n    return arith.index_cast(T.i32, v)\n\n\ndef _asm(text, constraints=\"\"):\n    llvm.InlineAsmOp(None, [], text, constraints, has_side_effects=True)\n\n\ndef _make_rsrc(addr_i64, num_records):\n    \"\"\"A buffer of ``num_records`` bytes at ``addr_i64``: a constant, or an fx.Int64 the kernel computes.\"\"\"\n    base_ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr\"), as_ir_value(addr_i64)).result\n    records = fx.Int64(num_records) if isinstance(num_records, int) else num_records\n    return rocdl_d.MakeBufferRsrcOp(\n        ir.Type.parse(\"!llvm.ptr<8>\"),\n        base_ptr,\n        arith.constant(0, type=T.i16),\n        as_ir_value(records),\n        _c32((7 << 12) | (4 << 15)),\n    ).result\n\n\ndef _lds_ptr(addr_i64):\n    return llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), as_ir_value(addr_i64)).result\n\n\ndef _bload(ty, rsrc, off, aux=0):\n    return rocdl_d.RawPtrBufferLoadOp(\n        ty, rsrc, as_ir_value(off), _c32(0), aux=_aux(aux)\n    ).result\n\n\ndef _bstore(v, rsrc, off, aux=0):\n    rocdl_d.RawPtrBufferStoreOp(\n        as_ir_value(v), rsrc, as_ir_value(off), _c32(0), aux=_aux(aux)\n    )\n\n\n@functools.cache\ndef _compile(m, n, k):\n    MT, M_TILES, S, BLOCK_K, STAGES = _cfg(m)\n    KB16 = BLOCK_K * 2 // CHUNK  # chunks per tile row\n    ROW_BYTES = BLOCK_K * 2\n    N_TILES = n // TILE_N\n    TILES = N_TILES * M_TILES\n    GRID = TILES * S\n    KS = k // S  # K of a slice\n    assert n % TILE_N == 0 and N_TILES % XCDS == 0 and k % S == 0 and KS % BLOCK_K == 0\n    assert (\n        (MT * KB16) % BT == 0 and (TILE_N * KB16) % BT == 0 and S < (1 << _COUNT_BITS)\n    )\n    A_CNT = MT * KB16 // BT\n    B_CNT = TILE_N * KB16 // BT\n    G_CNT = -(-(k * 2 // CHUNK) // BT)\n    WAIT = A_CNT + B_CNT\n    assert (STAGES - 2) * WAIT + G_CNT + 1 < 63\n    K_LOOPS = KS // BLOCK_K\n    assert K_LOOPS >= STAGES >= 2\n    K_SLICE = BLOCK_K // WAVES\n    WK_STEPS = K_SLICE // 32\n    assert WK_STEPS >= 1\n    M_STEPS = MT // MFMA\n    A_STAGE = MT * ROW_BYTES\n    STAGE_BYTES = A_STAGE + TILE_N * ROW_BYTES\n    G_OFF = STAGES * STAGE_BYTES\n    G_BYTES = G_CNT * BT * CHUNK\n    C_STRIDE = TILE_N + 4\n    SQ_OFF = WAVES * MT * C_STRIDE * 4\n    RS_OFF = SQ_OFF + WAVES * M_STEPS * MFMA * 4\n    FLAG_OFF = RS_OFF + MT * 4\n    assert FLAG_OFF + 16 <= G_OFF\n    LDS_BYTES = G_OFF + G_BYTES\n    assert LDS_BYTES <= LDS_LIMIT\n    NCOLS = k // N_TILES\n    assert NCOLS % 8 == 0 and NCOLS * N_TILES == k\n    N_VECS = MT * NCOLS // 8\n    PPR = TILE_N // 2\n    OUT_PASSES = -(-(MT * PPR) // BT)\n    # workspace: [tile][slice] fp32 partial tiles, then [tile][slice] row sums of squares, then a counter a tile\n    TILE_P = MT * TILE_N * 4\n    SQ_BASE = TILES * S * TILE_P\n    CTR_BASE = -(-(SQ_BASE + TILES * S * MT * 4) // _CTR_STRIDE) * _CTR_STRIDE\n    WS_BYTES = CTR_BASE + TILES * _CTR_STRIDE\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.BFloat16, LDS_BYTES // 2, 16]\n\n    @flyc.kernel(known_block_size=[BT, 1, 1])\n    def kimi_k3_latent_up_proj_kernel(\n        NORMED: fx.Pointer,\n        C: fx.Pointer,\n        A: fx.Pointer,\n        B: fx.Pointer,\n        G: fx.Pointer,\n        W: fx.Pointer,\n        ldc: fx.Int32,\n        eps: fx.Float32,\n    ):\n        lds = fx.SharedAllocator().allocate(SharedStorage)\n        lds_base = fx.Int64(fx.ptrtoint(lds.buf.peek().ptr))\n\n        tid = fx.thread_idx.x\n        wid = tid // WARP\n        lane = tid % WARP\n        bid = fx.Index(fx.block_idx.x)\n        # Workgroup i runs on XCD i % XCDS: every slice and row tile of a column tile on one XCD and its L2.\n        j = bid // XCDS\n        sl = j % S\n        m_tile = (j // S) % M_TILES\n        n_tile = (j // (S * M_TILES)) * XCDS + bid % XCDS\n        tile = n_tile * M_TILES + m_tile\n        n_off = n_tile * TILE_N\n        m_off = m_tile * MT\n        k_base = sl * (KS * 2)\n\n        a_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(A)), m * k * 2)\n        b_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(B)), n * k * 2)\n        g_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(G)), k * 2)\n        # the shared rows ldc apart: run holds their bytes to _OOB, below which every offset here stays\n        c_rsrc = _make_rsrc(\n            fx.Int64(fx.ptrtoint(C)), fx.Int64(ldc) * fx.Int64((m - 1) * 2) + fx.Int64(n * 2)\n        )\n        o_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(NORMED)), m * k * 2)\n        w_rsrc = _make_rsrc(fx.Int64(fx.ptrtoint(W)), WS_BYTES)\n        ldc_i = fx.Index(ldc)\n\n        # The launch tag and the tile's old counter word, before any DMA.\n        ctr_off = _i32(fx.Index(CTR_BASE) + tile * _CTR_STRIDE)\n        w0 = _bload(T.i64, w_rsrc, ctr_off, _SC01)\n        did = llvm.call_intrinsic(T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n        qp = llvm.call_intrinsic(\n            ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], []\n        )\n        qpi = llvm.PtrToIntOp(T.i64, qp).result\n        tag = std_arith.AndIOp(\n            std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL)).result).result,\n            _i64c(_TAG_MASK),\n        ).result\n        tag_word = std_arith.ShLIOp(tag, _i64c(_COUNT_BITS)).result\n\n        warp_off = rocdl.readfirstlane(\n            T.i64, arith.index_cast(T.i64, fx.Index(wid) * (WARP * CHUNK))\n        )\n\n        a_goff = []\n        for i in range_constexpr(A_CNT):\n            g = BT * i + tid\n            row = g // KB16\n            ch = (g % KB16) ^ (row % KB16)\n            a_goff.append(\n                _i32((m_off + fx.Index(row)) * (k * 2) + fx.Index(ch) * CHUNK + k_base)\n            )\n        b_goff = []\n        for i in range_constexpr(B_CNT):\n            g = BT * i + tid\n            row = g // KB16\n            ch = (g % KB16) ^ (row % KB16)\n            b_goff.append(\n                _i32((n_off + fx.Index(row)) * (k * 2) + fx.Index(ch) * CHUNK + k_base)\n            )\n\n        def dma(rsrc, lds_ptr, goff, pol=\"sc0\"):\n            llvm.InlineAsmOp(\n                None,\n                [lds_ptr, goff, rsrc],\n                \"s_mov_b32 m0, $0\\n\\tbuffer_load_dwordx4 $1, $2, 0 offen \"\n                + pol\n                + \" lds\",\n                \"s,v,s\",\n                has_side_effects=True,\n            )\n\n        def stage_base_of(stage):\n            return lds_base + fx.Int64(\n                arith.index_cast(T.i64, fx.Index(stage) * STAGE_BYTES)\n            )\n\n        def issue_stage(kt, stage):\n            k_off_bytes = kt * fx.Int32(BLOCK_K * 2)\n            stage_base = stage_base_of(stage)\n            a_base = _lds_ptr(stage_base + fx.Int64(warp_off))\n            b_base = _lds_ptr(stage_base + fx.Int64(A_STAGE) + fx.Int64(warp_off))\n            for i in range_constexpr(A_CNT):\n                p = llvm.GEPOp(\n                    a_base.type, a_base, [], [i * BT * CHUNK], T.i8, None\n                ).result\n                dma(a_rsrc, p, as_ir_value(a_goff[i] + k_off_bytes))\n            for i in range_constexpr(B_CNT):\n                p = llvm.GEPOp(\n                    b_base.type, b_base, [], [i * BT * CHUNK], T.i8, None\n                ).result\n                dma(\n                    b_rsrc,\n                    p,\n                    as_ir_value(b_goff[i] + k_off_bytes),\n                    pol=\"sc0 nt\" if M_TILES == 1 else \"sc0\",\n                )\n\n        def barrier(vmcnt):\n            _asm(f\"s_waitcnt vmcnt({vmcnt})\\n\\ts_barrier\")\n\n        lrow = lane % MFMA\n        lk = lane // MFMA\n        wk = wid\n        b_roff = []\n        a_roff = []\n        g_roff = []\n        for kk in range_constexpr(WK_STEPS):\n            chunk = wk * (K_SLICE // 8) + kk * 4 + lk\n            b_roff.append(A_STAGE + lrow * ROW_BYTES + (chunk ^ (lrow % KB16)) * CHUNK)\n            g_roff.append(chunk * CHUNK)\n            offs = []\n            for mi in range_constexpr(M_STEPS):\n                r = mi * MFMA + lrow\n                offs.append(r * ROW_BYTES + (chunk ^ (r % KB16)) * CHUNK)\n            a_roff.append(offs)\n\n        vec8_bf16 = T.vec(8, T.bf16)\n        vec8_f32 = T.vec(8, T.f32)\n        vec4_f32 = T.vec(4, T.f32)\n        vec2_f32 = T.vec(2, T.f32)\n\n        def lds_load(addr_i64, ty, alignment=16):\n            return llvm.LoadOp(ty, _lds_ptr(addr_i64), alignment=alignment).result\n\n        def lds_at(base, off):\n            return base + fx.Int64(arith.index_cast(T.i64, fx.Index(off)))\n\n        g_slice = (\n            lds_base\n            + fx.Int64(G_OFF)\n            + fx.Int64(arith.index_cast(T.i64, sl * (KS * 2)))\n        )\n\n        def compute_stage(kt, stage, accs, sqs):\n            stage_base = stage_base_of(stage)\n            g_base = g_slice + fx.Int64(\n                arith.index_cast(T.i64, fx.Index(kt) * (BLOCK_K * 2))\n            )\n            acc_new = list(accs)\n            sq_new = list(sqs)\n            for kk in range_constexpr(WK_STEPS):\n                bf = lds_load(lds_at(stage_base, b_roff[kk]), vec8_bf16)\n                gf = lds_load(lds_at(g_base, g_roff[kk]), vec8_bf16)\n                afs = []\n                for mi in range_constexpr(M_STEPS):\n                    afs.append(lds_load(lds_at(stage_base, a_roff[kk][mi]), vec8_bf16))\n                rocdl.sched_barrier(0)\n                # the norm weight rides on the weight fragment (one per k step, whatever the rows)\n                bg = std_arith.TruncFOp(\n                    vec8_bf16,\n                    std_arith.MulFOp(\n                        std_arith.ExtFOp(vec8_f32, bf).result,\n                        std_arith.ExtFOp(vec8_f32, gf).result,\n                    ).result,\n                ).result\n                for mi in range_constexpr(M_STEPS):\n                    acc_new[mi] = rocdl.mfma_f32_16x16x32_bf16(\n                        vec4_f32, [afs[mi], bg, acc_new[mi], 0, 0, 0]\n                    )\n                    # the rows' squares by the MFMA: the diagonal of A A^T\n                    sq_new[mi] = rocdl.mfma_f32_16x16x32_bf16(\n                        vec4_f32, [afs[mi], afs[mi], sq_new[mi], 0, 0, 0]\n                    )\n            return acc_new, sq_new\n\n        # The norm weight into LDS first: its DMA is older than every stage's, so each stage's wait covers it.\n        g_base_ptr = _lds_ptr(lds_base + fx.Int64(G_OFF) + fx.Int64(warp_off))\n        for i in range_constexpr(G_CNT):\n            p = llvm.GEPOp(\n                g_base_ptr.type, g_base_ptr, [], [i * BT * CHUNK], T.i8, None\n            ).result\n            dma(g_rsrc, p, as_ir_value(_i32(fx.Index(BT * i + tid) * CHUNK)))\n\n        accs = [arith.constant_vector(0.0, vec4_f32)] * M_STEPS\n        sqs = [arith.constant_vector(0.0, vec4_f32)] * M_STEPS\n\n        for s in range_constexpr(STAGES - 1):\n            issue_stage(fx.Int32(s), s)\n        rocdl.sched_barrier(0)\n\n        init_state = [fx.Int32(0), arith.constant(0, index=True)] + accs + sqs\n        for _, state in range(0, K_LOOPS - (STAGES - 1), 1, init=init_state):\n            k_off = state[0]\n            cur = fx.Index(state[1])\n            cs = state[2 : 2 + M_STEPS]\n            ss = state[2 + M_STEPS :]\n            nxt = (cur + 1) % STAGES\n            wr = (cur + STAGES - 1) % STAGES\n            barrier((STAGES - 2) * WAIT)\n            issue_stage(k_off + fx.Int32(STAGES - 1), wr)\n            cs_new, ss_new = compute_stage(\n                fx.Index(arith.index_cast(T.index, as_ir_value(k_off))), cur, cs, ss\n            )\n            for _ in range_constexpr(WAIT):\n                rocdl.sched_vmem(1)\n            rocdl.sched_barrier(0)\n            results = yield [k_off + fx.Int32(1), nxt] + cs_new + ss_new\n        k_off = results[0]\n        cur = fx.Index(results[1])\n        accs = results[2 : 2 + M_STEPS]\n        sqs = results[2 + M_STEPS :]\n        for s in range_constexpr(STAGES - 1):\n            barrier((STAGES - 2 - s) * WAIT)\n            accs, sqs = compute_stage(\n                fx.Index(arith.index_cast(T.index, as_ir_value(k_off + fx.Int32(s)))),\n                cur,\n                accs,\n                sqs,\n            )\n            cur = (cur + 1) % STAGES\n\n        # The waves' partials and their lanes' sums of squares into LDS (the ring is free now).\n        barrier(0)\n        for mi in range_constexpr(M_STEPS):\n            val = as_ir_value(accs[mi])\n            for i in range_constexpr(4):\n                row = mi * MFMA + lk * 4 + i\n                off = ((wk * MT + row) * C_STRIDE + lrow) * 4\n                llvm.StoreOp(\n                    llvm.ExtractElementOp(val, _c32(i)).result,\n                    _lds_ptr(lds_at(lds_base, off)),\n                    alignment=4,\n                )\n            # the diagonal: lane (lrow, lk) holds rows lk * 4 .. + 3 of column lrow\n            on_diag = arith.cmpi(\n                arith.CmpIPredicate.eq, fx.Index(lrow // 4), fx.Index(lk)\n            )\n            if on_diag:\n                d = llvm.ExtractElementOp(\n                    as_ir_value(sqs[mi]), as_ir_value(_i32(fx.Index(lrow % 4)))\n                ).result\n                off = SQ_OFF + ((wk * M_STEPS + mi) * MFMA + lrow) * 4\n                llvm.StoreOp(d, _lds_ptr(lds_at(lds_base, off)), alignment=4)\n        barrier(0)\n\n        # This slice's partial tile (the waves in order) and its rows' sums of squares, published for the folder.\n        tile_p = tile * (S * TILE_P)\n        for p in range_constexpr(OUT_PASSES):\n            t = fx.Index(tid) + p * BT\n            ok_t = arith.cmpi(arith.CmpIPredicate.ult, t, fx.Index(MT * PPR))\n            t_c = arith.select(ok_t, t, fx.Index(0))\n            orow = t_c // PPR\n            pc = (t_c % PPR) * 2\n            tot = None\n            for w in range_constexpr(WAVES):\n                off = ((fx.Index(w * MT) + orow) * C_STRIDE + pc) * 4\n                v = lds_load(lds_at(lds_base, off), vec2_f32, alignment=8)\n                tot = v if tot is None else std_arith.AddFOp(tot, v).result\n            p_off = arith.select(\n                ok_t,\n                _i32(tile_p + sl * TILE_P + (orow * TILE_N + pc) * 4),\n                fx.Int32(_OOB),\n            )\n            _bstore(tot, w_rsrc, p_off, _SC01)\n        if tid < fx.Int32(MT):\n            r = fx.Index(tid)\n            mi_r = r // MFMA\n            lr = r % MFMA\n            s_ = None\n            for w in range_constexpr(WAVES):\n                off = SQ_OFF + ((fx.Index(w * M_STEPS) + mi_r) * MFMA + lr) * 4\n                v = lds_load(lds_at(lds_base, off), T.f32, alignment=4)\n                s_ = v if s_ is None else std_arith.AddFOp(s_, v).result\n            _bstore(\n                s_,\n                w_rsrc,\n                _i32(fx.Index(SQ_BASE) + ((tile * S + sl) * MT + r) * 4),\n                _SC01,\n            )\n\n        # What the folder needs of global memory beyond the partials, loaded by every workgroup before it counts in\n        # (nobody writes it during the call): the shared partial's columns of the tile and the latent rows' share\n        # of K the column tile normalizes.\n        c_offs, c_olds = [], []\n        for p in range_constexpr(OUT_PASSES):\n            t = fx.Index(tid) + p * BT\n            ok_t = arith.cmpi(arith.CmpIPredicate.ult, t, fx.Index(MT * PPR))\n            t_c = arith.select(ok_t, t, fx.Index(0))\n            grow = m_off + t_c // PPR\n            ok = arith.select(\n                ok_t, arith.cmpi(arith.CmpIPredicate.ult, grow, fx.Index(m)), False\n            )\n            c_off = arith.select(\n                ok, _i32((grow * ldc_i + n_off + (t_c % PPR) * 2) * 2), fx.Int32(_OOB)\n            )\n            c_offs.append(c_off)\n            c_olds.append(_bload(T.vec(2, T.bf16), c_rsrc, c_off))\n        x_offs, x8s = [], []\n        for p in range_constexpr(-(-N_VECS // BT)):\n            t = fx.Index(tid) + p * BT\n            ok_t = arith.cmpi(arith.CmpIPredicate.ult, t, fx.Index(N_VECS))\n            t_c = arith.select(ok_t, t, fx.Index(0))\n            grow = m_off + t_c // (NCOLS // 8)\n            col = n_tile * NCOLS + (t_c % (NCOLS // 8)) * 8\n            ok = arith.select(\n                ok_t, arith.cmpi(arith.CmpIPredicate.ult, grow, fx.Index(m)), False\n            )\n            x_off = arith.select(ok, _i32((grow * k + col) * 2), fx.Int32(_OOB))\n            x_offs.append(x_off)\n            x8s.append(_bload(vec8_bf16, a_rsrc, x_off))\n\n        # Count in: a stale tag is reset first; the store acknowledgements come before the count.\n        gptr = llvm.IntToPtrOp(\n            ir.Type.parse(\"!llvm.ptr<1>\"),\n            std_arith.AddIOp(\n                llvm.PtrToIntOp(T.i64, W.llvm_ptr).result,\n                std_arith.ExtSIOp(T.i64, as_ir_value(ctr_off)).result,\n            ).result,\n        ).result\n        is_t0 = arith.cmpi(\n            arith.CmpIPredicate.eq, as_ir_value(fx.Int32(tid)), as_ir_value(fx.Int32(0))\n        )\n        stale = std_arith.CmpIOp(\n            std_arith.CmpIPredicate.ne,\n            std_arith.ShRUIOp(w0, _i64c(_COUNT_BITS)).result,\n            tag,\n        ).result\n        if_r = scf.IfOp(\n            std_arith.AndIOp(as_ir_value(is_t0), stale).result, [], has_else=False\n        )\n        with ir.InsertionPoint(if_r.then_block):\n            llvm.AtomicCmpXchgOp(\n                gptr,\n                w0,\n                tag_word,\n                llvm.AtomicOrdering.monotonic,\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n            )\n            scf.YieldOp([])\n        _asm(\"s_waitcnt vmcnt(0)\\n\\ts_barrier\", \"~{memory}\")\n        flag_ptr = _lds_ptr(lds_base + fx.Int64(FLAG_OFF))\n        if_a = scf.IfOp(as_ir_value(is_t0), [], has_else=False)\n        with ir.InsertionPoint(if_a.then_block):\n            old = llvm.atomicrmw(\n                llvm.AtomicBinOp.add,\n                gptr,\n                _i64c(1),\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n            )\n            last = std_arith.CmpIOp(\n                std_arith.CmpIPredicate.eq,\n                old,\n                std_arith.OrIOp(tag_word, _i64c(S - 1)).result,\n            ).result\n            llvm.StoreOp(std_arith.ExtUIOp(T.i32, last).result, flag_ptr, alignment=4)\n            scf.YieldOp([])\n        _asm(\"s_waitcnt lgkmcnt(0)\\n\\ts_barrier\", \"~{memory}\")\n        is_last = std_arith.CmpIOp(\n            std_arith.CmpIPredicate.ne,\n            llvm.LoadOp(T.i32, flag_ptr, alignment=4).result,\n            as_ir_value(_c32(0)),\n        ).result\n        if_f = scf.IfOp(is_last, [], has_else=False)\n        with ir.InsertionPoint(if_f.then_block):\n            # Every slice's partials and sums of squares in flight together, then 1/rms of the tile's rows.\n            parts = []\n            for p in range_constexpr(OUT_PASSES):\n                t = fx.Index(tid) + p * BT\n                t_c = arith.select(\n                    arith.cmpi(arith.CmpIPredicate.ult, t, fx.Index(MT * PPR)),\n                    t,\n                    fx.Index(0),\n                )\n                parts.append(\n                    [\n                        _bload(\n                            vec2_f32,\n                            w_rsrc,\n                            _i32(\n                                tile_p\n                                + z * TILE_P\n                                + ((t_c // PPR) * TILE_N + (t_c % PPR) * 2) * 4\n                            ),\n                            _SC01,\n                        )\n                        for z in range(S)\n                    ]\n                )\n            if tid < fx.Int32(MT):\n                r = fx.Index(tid)\n                vals = [\n                    _bload(\n                        T.f32,\n                        w_rsrc,\n                        _i32(fx.Index(SQ_BASE) + ((tile * S + z) * MT + r) * 4),\n                        _SC01,\n                    )\n                    for z in range(S)\n                ]\n                s_ = vals[0]\n                for z in range_constexpr(1, S):\n                    s_ = std_arith.AddFOp(s_, vals[z]).result\n                mean = std_arith.MulFOp(\n                    s_, as_ir_value(arith.constant(1.0 / k, type=T.f32))\n                ).result\n                var = std_arith.AddFOp(mean, as_ir_value(eps)).result\n                rs = llvm.call_intrinsic(T.f32, \"llvm.amdgcn.rsq.f32\", [var], [], [])\n                llvm.StoreOp(\n                    rs, _lds_ptr(lds_at(lds_base, RS_OFF + r * 4)), alignment=4\n                )\n            _asm(\"s_waitcnt lgkmcnt(0)\\n\\ts_barrier\", \"~{memory}\")\n\n            # shared += rstd * (the slices' partials in order), two columns a thread, rounded once.\n            for p in range_constexpr(OUT_PASSES):\n                t = fx.Index(tid) + p * BT\n                t_c = arith.select(\n                    arith.cmpi(arith.CmpIPredicate.ult, t, fx.Index(MT * PPR)),\n                    t,\n                    fx.Index(0),\n                )\n                tot = parts[p][0]\n                for z in range_constexpr(1, S):\n                    tot = std_arith.AddFOp(tot, parts[p][z]).result\n                rs = lds_load(\n                    lds_at(lds_base, RS_OFF + (t_c // PPR) * 4), T.f32, alignment=4\n                )\n                rs2 = _vector.BroadcastOp(vec2_f32, rs).result\n                res = std_arith.AddFOp(\n                    std_arith.ExtFOp(vec2_f32, c_olds[p]).result,\n                    std_arith.MulFOp(rs2, tot).result,\n                ).result\n                _bstore(\n                    std_arith.TruncFOp(T.vec(2, T.bf16), res).result, c_rsrc, c_offs[p]\n                )\n\n            # normed rows of the tile over this column tile's share of K.\n            for p in range_constexpr(-(-N_VECS // BT)):\n                t = fx.Index(tid) + p * BT\n                t_c = arith.select(\n                    arith.cmpi(arith.CmpIPredicate.ult, t, fx.Index(N_VECS)),\n                    t,\n                    fx.Index(0),\n                )\n                col = n_tile * NCOLS + (t_c % (NCOLS // 8)) * 8\n                g8 = lds_load(lds_at(lds_base, fx.Index(G_OFF) + col * 2), vec8_bf16)\n                rs = lds_load(\n                    lds_at(lds_base, RS_OFF + (t_c // (NCOLS // 8)) * 4),\n                    T.f32,\n                    alignment=4,\n                )\n                rs8 = _vector.BroadcastOp(vec8_f32, rs).result\n                xs = std_arith.MulFOp(\n                    std_arith.ExtFOp(vec8_f32, x8s[p]).result, rs8\n                ).result\n                nv = std_arith.TruncFOp(\n                    vec8_bf16,\n                    std_arith.MulFOp(xs, std_arith.ExtFOp(vec8_f32, g8).result).result,\n                ).result\n                _bstore(nv, o_rsrc, x_offs[p])\n            scf.YieldOp([])\n\n    @flyc.jit\n    def launch(\n        NORMED: fx.Pointer, C: fx.Pointer, A: fx.Pointer, B: fx.Pointer, G: fx.Pointer, W: fx.Pointer,\n        ldc: fx.Int32, eps: fx.Float32, stream: fx.Stream,\n    ):  # fmt: skip\n        kimi_k3_latent_up_proj_kernel(NORMED, C, A, B, G, W, ldc, eps).launch(\n            grid=(GRID, 1, 1), block=(BT, 1, 1), stream=stream\n        )\n\n    return launch, WS_BYTES\n\n\ndef _ptr(t):\n    return flyc.from_c_void_p(fx.Uint8, t.data_ptr())\n\n\ndef run(*, latent, norm_weight, up_weight, shared, eps, normed, storage):\n    \"\"\"normed, and shared in place: one launch.\"\"\"\n    m, k = latent.shape\n    n = up_weight.shape[0]\n    ldc = shared.stride(0)\n    assert (\n        shared.stride(1) == 1 and latent.is_contiguous() and up_weight.is_contiguous()\n    )\n    # the shared rows' pitch an int32, their bytes 32-bit offsets below _OOB, where the stores of absent rows go\n    assert ldc < 2**31 and ((m - 1) * ldc + n) * 2 <= _OOB\n    launch, ws_bytes = _compile(m, n, k)\n    # this call's own partials and counters; their contents start undefined\n    ws = torch.empty((ws_bytes // 4,), dtype=torch.float32, device=latent.device)\n    stream = fx.Stream(torch.cuda.current_stream(latent.device))\n    launch(\n        _ptr(normed),\n        _ptr(shared),\n        _ptr(latent),\n        _ptr(up_weight),\n        _ptr(norm_weight),\n        _ptr(ws),\n        int(ldc),\n        float(eps),\n        stream,\n    )\n"
+      }
+    ]
+  }
+}
