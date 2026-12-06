@@ -29,7 +29,7 @@ from e2e_perf.model_config import (
     load_config,
 )
 from e2e_perf.report import TITLE, entry, render_group, render_index
-from e2e_perf.utils import SCHEMA, read_json, utc_now, write_json
+from e2e_perf.utils import SCHEMA, pair, read_json, utc_now, write_json
 
 
 def git_descends(commit: str, ancestor: str) -> bool:
@@ -71,12 +71,36 @@ def index_workloads(section: Path, rows: list[dict], configured: list[dict]) -> 
     return list(measured.values()) or configured
 
 
-def archive(site: Path, section: Path, relative: Path, run_id: str) -> None:
-    """Keep this run's results of a group under runs/<run id>/, where the group's history reads them."""
+def archive(site: Path, section: Path, key: str, row: dict, source: dict) -> None:
+    """Keep this run's results of a group under runs/<run id>/, where the group's history reads them.
+
+    An attempt that saved no results is kept as attempt.json. A retry of a run keeps the same run id,
+    so an incomplete retry does not replace complete results archived by an earlier attempt of it.
+    """
+    relative = group_path(*key.split("/"))
+    folder = section / "runs" / source["run_id"] / relative
+    archived = folder / "results.json"
     if (site / relative / "results.json").is_file():
-        path = section / "runs" / run_id / relative / "results.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(site / relative / "results.json", path)
+        if archived.is_file() and not row.get("complete") and pair(read_json(archived))["complete"]:
+            print(f"{key}: kept the complete results archived by this run")
+            return
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(site / relative / "results.json", archived)
+        (folder / "attempt.json").unlink(missing_ok=True)
+    elif not archived.is_file():
+        write_json(
+            folder / "attempt.json",
+            {
+                "schema": 1,
+                "run_id": source["run_id"],
+                "run_url": row.get("run_url") or source["run_url"],
+                "at": utc_now(),
+                "commit": source["commit"],
+                "status": row["status"],
+                "error": row.get("error"),
+                "expected": row.get("expected"),
+            },
+        )
 
 
 def render_history(
@@ -175,8 +199,8 @@ def merge(
         if key in newer:
             print(f"{key}: kept the result of newer commit {entries[key]['source']['commit'][:12]}")
             continue
+        archive(site, section, key, row, source)
         relative = group_path(*key.split("/"))
-        archive(site, section, relative, source["run_id"])
         prior_row = entries.get(key)
         if not row.get("complete") and usable(prior_row) and (section / relative / "results.json").is_file():
             entries[key] = {**prior_row, "last_attempt": attempt(row, source)}

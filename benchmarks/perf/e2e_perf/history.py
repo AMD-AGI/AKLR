@@ -4,6 +4,7 @@
 Only on / off ratios are kept: the CI machines change from run to run, so absolute throughput is not
 comparable across runs. A segment is everything a run's measurement depends on but the AKLR commit;
 a change against the previous run is shown only within a segment and between two complete runs.
+An attempt that saved no results is archived as attempt.json; it belongs to no segment.
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ def related(title: str, keys: list[str], model_quants: set[str]) -> bool:
     for key in keys:
         start = text.find(key)
         while start >= 0:
-            after = BEFORE_QUANT.match(text[start + len(key) :][:12])
+            after = BEFORE_QUANT.match(text[start + len(key) :])
             if not after or not model_quants or same_quant(after.group(1)) in model_quants:
                 return True
             start = text.find(key, start + 1)
@@ -65,9 +66,37 @@ def related(title: str, keys: list[str], model_quants: set[str]) -> bool:
 
 
 def segment(run: dict) -> str:
-    """What the measurement depends on but the AKLR commit: image, recipe, workloads, client, weights, GPUs."""
+    """What the measurement depends on but the AKLR commit: image, recipe, workloads, client, weights, GPUs,
+    the server's installed packages (an AITER pin installed over the image) and its environment overrides."""
     parts = ("image", "recipe_sha256", "workloads", "client", "weights", "gpus")
-    return sha256_json({part: run.get(part) for part in parts})[:12]
+    overrides = ((run.get("execution") or {}).get("server_environment") or {}).get("overrides")
+    found = {part: run.get(part) for part in parts}
+    return sha256_json({**found, "server_packages": run.get("server_packages"), "overrides": overrides})[:12]
+
+
+def segment_starts(runs: list[dict]) -> set[int]:
+    """The indexes of runs whose segment differs from the last run before them that has one."""
+    starts, last = set(), None
+    for i, run in enumerate(runs):
+        if run["segment"] is None:
+            continue
+        if last is not None and run["segment"] != last:
+            starts.add(i)
+        last = run["segment"]
+    return starts
+
+
+def latest_segment(runs: list[dict]) -> list[dict]:
+    """The runs since the latest segment began; runs without a segment inside it are kept."""
+    known = [run["segment"] for run in runs if run["segment"] is not None]
+    if not known:
+        return []
+    tail = []
+    for run in reversed(runs):
+        if run["segment"] not in (None, known[-1]):
+            break
+        tail.append(run)
+    return tail[::-1]
 
 
 def record(results: dict, repo_url: str) -> dict:
@@ -93,16 +122,39 @@ def record(results: dict, repo_url: str) -> dict:
     }
 
 
+def failed_record(attempt: dict) -> dict:
+    """One attempt of a group that saved no results, from its archived attempt.json."""
+    return {
+        "run_id": str(attempt["run_id"]),
+        "run_url": attempt.get("run_url"),
+        "at": attempt.get("at"),
+        "commit": attempt.get("commit"),
+        "segment": None,
+        "status": attempt["status"],
+        "error": attempt.get("error"),
+        "matched": 0,
+        "expected": attempt.get("expected"),
+        "tput": None,
+        "intvty": None,
+        "points": [],
+    }
+
+
 def collect(section: Path, key: str, repo_url: str) -> list[dict]:
-    """The group's archived runs, oldest first; unreadable archives are skipped."""
+    """The group's archived runs and attempts without results, oldest first; unreadable archives are skipped."""
     relative = group_path(*key.split("/"))
-    runs = []
-    for path in sorted(section.glob(f"runs/*/{relative.as_posix()}/results.json")):
+    runs: dict[str, dict] = {}
+    for path in sorted(section.glob(f"runs/*/{relative.as_posix()}/*.json")):
+        if path.name not in ("results.json", "attempt.json"):
+            continue
         try:
-            runs.append(record(read_json(path), repo_url))
+            if path.name == "results.json":
+                runs[path.parent.relative_to(section).parts[1]] = record(read_json(path), repo_url)
+            else:
+                runs.setdefault(path.parent.relative_to(section).parts[1], failed_record(read_json(path)))
         except (OSError, ValueError, KeyError, TypeError) as error:
             print(f"{key}: skipped {path.relative_to(section)}: {type(error).__name__}: {error}")
-    return sorted(runs, key=lambda run: (run["at"] or "", run["run_id"]))
+    return sorted(runs.values(), key=lambda run: (run["at"] or "", run["run_id"]))
 
 
 def delta(current: dict, previous: dict | None) -> dict | None:

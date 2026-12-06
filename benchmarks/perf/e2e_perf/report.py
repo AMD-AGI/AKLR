@@ -14,7 +14,7 @@ from pathlib import Path
 
 from perf_utils.gh import repo_url
 
-from e2e_perf.history import WINDOW_DAYS, parse, window
+from e2e_perf.history import WINDOW_DAYS, latest_segment, parse, segment_starts, window
 from e2e_perf.model_config import DEFAULT_CONFIG, group_key, group_path, load_config
 from e2e_perf.utils import INTERACTIVITY, SCHEMA, THROUGHPUT, pair, read_json, utc_now, write_json
 
@@ -298,8 +298,9 @@ def change_cell(change: dict | None, lang: str) -> str:
     if change.get("cross"):
         why = tr(
             lang,
-            "The image, recipe, workloads, client, weights or GPU count changed since that run",
-            "与那次 run 相比，镜像、recipe、负载、client、权重或 GPU 数有变化",
+            "The image, recipe, workloads, client, weights, GPU count, server packages or server environment "
+            "overrides changed since that run",
+            "与那次 run 相比，镜像、recipe、负载、client、权重、GPU 数、server 依赖包版本或 server 环境变量覆盖有变化",
         )
         badge = tr(lang, "new segment", "跨段")
         return f'<td><span class="muted">{text}</span> <span class="badge new-segment" title="{why}">{badge}</span></td>'
@@ -453,7 +454,7 @@ def run_tooltip(run: dict, lang: str) -> str:
     lines = [
         f"{tr(lang, 'run', '运行')} {run['run_id']}",
         f"{day(run['at'])} · {(run['commit'] or '—')[:10]} · {status_label(lang, run['status'])} "
-        f"{run['matched']}/{run['expected']}",
+        f"{run['matched']}/{run['expected'] or '—'}",
         f"{tr(lang, 'Throughput', '吞吐')} {times(run['tput'])} · P90 tok/s/user {times(run['intvty'])}",
     ]
     lines += [f"#{pr['number']} {pr['title']}" for pr in related_prs(run)]
@@ -481,6 +482,7 @@ def trend_chart(runs: list[dict], lang: str) -> str:
         return top + (high - v) / (high - low) * (height - top - bottom)
 
     title = tr(lang, "AKLR on / off gain per run", "每次 run 的 AKLR 开启 / 关闭提升")
+    starts = segment_starts(runs)
     out = [f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" aria-label="{title}">']
     for i in range(round((high - low) / step) + 1):
         v = low + i * step
@@ -497,7 +499,7 @@ def trend_chart(runs: list[dict], lang: str) -> str:
             f'<text x="{sx(i):.1f}" y="{height - bottom + 30}" class="tick" text-anchor="middle" '
             f'font-family="JetBrains Mono,ui-monospace,monospace">{escape((run["commit"] or "—")[:7])}</text>'
         )
-        if i and run["segment"] != runs[i - 1]["segment"]:
+        if i in starts:
             x = (sx(i - 1) + sx(i)) / 2
             out.append(
                 f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top}" y2="{height - bottom}" stroke="{SEGMENT_COLOR}" '
@@ -583,6 +585,7 @@ def point_chart(runs: list[dict], workload: str, conc: int, label: str, lang: st
     def sy(v: float) -> float:
         return top + (high - v) / (high - low) * (height - top - bottom)
 
+    starts = segment_starts(runs)
     out = [
         f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" aria-label="{escape(label)}">',
         f'<line x1="4" x2="{width - 4}" y1="{sy(1):.1f}" y2="{sy(1):.1f}" stroke="#2b3d5c" stroke-dasharray="3 3"/>',
@@ -593,7 +596,7 @@ def point_chart(runs: list[dict], workload: str, conc: int, label: str, lang: st
                 f'<line x1="{sx(i):.1f}" x2="{sx(i):.1f}" y1="{top - 6}" y2="{height - bottom}" '
                 f'stroke="{PR_COLOR}" stroke-opacity=".4"/>'
             )
-        if i and run["segment"] != runs[i - 1]["segment"]:
+        if i in starts:
             x = (sx(i - 1) + sx(i)) / 2
             out.append(
                 f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{height - bottom}" stroke="{SEGMENT_COLOR}" '
@@ -616,7 +619,7 @@ def point_chart(runs: list[dict], workload: str, conc: int, label: str, lang: st
                 f'data-point-tooltip="{tip}"/>'
             )
     out.append("</svg>")
-    segment = [g for run, g in zip(runs, gains) if run["segment"] == runs[-1]["segment"] and g is not None]
+    segment = [g for run in latest_segment(runs) if (g := point_gain(run, workload, conc)) is not None]
     change = ""
     if len(segment) > 1:
         r = segment[-1] / segment[0]
@@ -655,17 +658,22 @@ def history_section(found: dict | None, lang: str, repo_url: str) -> str:
     if not runs:
         return ""
     recent = window(runs)
-    end = parse(recent[-1]["at"])
-    start = end - timedelta(days=WINDOW_DAYS - 1)
-    span = tr(lang, f"last {WINDOW_DAYS} days", f"最近 {WINDOW_DAYS} 天") + f" · {start:%m-%d} – {end:%m-%d}"
+    span = ""
+    if recent:
+        end = parse(recent[-1]["at"])
+        start = end - timedelta(days=WINDOW_DAYS - 1)
+        span = (
+            tr(lang, f"last {WINDOW_DAYS} days", f"最近 {WINDOW_DAYS} 天") + f" · {start:%m-%d} – {end:%m-%d}"
+        )
     lead = tr(
         lang,
         "AKLR on / off gain of every published run of this group; CI machines differ between runs, so only "
-        "the gain is compared. A segment is a run's image, recipe, workloads, client, weights and GPU count; "
+        "the gain is compared. A segment is a run's image, recipe, workloads, client, weights, GPU count, server "
+        "packages and server environment overrides; "
         "vs last run is shown only between two complete runs of one segment. Related PRs landed since the "
         "previous complete run and name this model in their title.",
         "该组每次发布的 run 的 AKLR 开启 / 关闭提升；CI 机器每次不同，所以只比较提升。镜像、recipe、负载、client、"
-        "权重和 GPU 数相同的 run 属于同一段；相比上次只在同一段内、两次 run 都完整成功时计算。"
+        "权重、GPU 数、server 依赖包版本和 server 环境变量覆盖都相同的 run 属于同一段；相比上次只在同一段内、两次 run 都完整成功时计算。"
         "相关 PR 是自上一次完整成功的 run 以来合入、且标题提到该模型的 PR。",
     )
     parts = [f"<h2>{tr(lang, 'History', '历史')}</h2>", f'<p class="muted">{lead}</p>']
@@ -681,23 +689,22 @@ def history_section(found: dict | None, lang: str, repo_url: str) -> str:
             f'<h3>{tr(lang, "Gain and related PRs", "提升趋势与相关 PR")} <span class="badge no-baseline">{span}</span></h3>'
             f'<div class="card">{trend_chart(recent, lang)}{legend}</div>'
         )
-        latest = recent[-1]["points"]
-        several = len({p["workload"] for p in latest}) > 1
+        workloads = list(dict.fromkeys(p["workload"] for run in recent for p in run["points"]))
+        points = sorted(
+            {(p["workload"], p["conc"]) for run in recent for p in run["points"]},
+            key=lambda p: (workloads.index(p[0]), p[1]),
+        )
         minis = "".join(
             point_chart(
-                recent,
-                p["workload"],
-                p["conc"],
-                f"{p['workload']} c{p['conc']}" if several else f"c{p['conc']}",
-                lang,
+                recent, workload, conc, f"{workload} c{conc}" if len(workloads) > 1 else f"c{conc}", lang
             )
-            for p in latest
+            for workload, conc in points
         )
         parts.append(
             f'<h3>{tr(lang, "Throughput gain per point", "各并发点的吞吐提升")} <span class="badge no-baseline">{span}</span></h3>'
             f'<div class="minis">{minis}</div>'
         )
-    else:
+    elif recent:
         parts.append(
             f'<p class="muted">{tr(lang, f"One run in the {span}; the charts need two.", f"{span}内只有一次 run，至少两次才画图。")}</p>'
         )
@@ -707,7 +714,7 @@ def history_section(found: dict | None, lang: str, repo_url: str) -> str:
         rows.append(
             f'<tr><td style="white-space:nowrap">{day(run["at"])}<br><span style="font-size:12px">{link}</span></td>'
             f"<td>{commit_link(run['commit'], repo_url)}</td>"
-            f"<td>{escape(status_label(lang, run['status']))} {run['matched']}/{run['expected']}</td>"
+            f"<td>{escape(status_label(lang, run['status']))} {run['matched']}/{run['expected'] or '—'}</td>"
             f"<td>{times(run['tput'])}</td><td>{times(run['intvty'])}</td>"
             f"{change_cell(run.get('delta'), lang)}{prs_cell(run, lang)}</tr>"
         )
