@@ -447,7 +447,7 @@ def _dcp_verify_tail(attn, q, k_pe, k_nope, forward_batch):
 
 
 # every rank's W_UV of an MLA attention, [the group's heads, kv_lora_rank, v_head_dim] in rank order, by the
-# attention: gathered at the first eager step whose exchange projects first
+# attention: gathered at the first eager step whose exchange projects first (False: not to be had, _gather_w_uv)
 _GROUP_W_UV: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 # the backends whose next DCP target verify leaves its empty-shard masking to kimi_k3_dcp_verify_exchange
 _UNMASKED: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
@@ -517,8 +517,11 @@ def _exchange_plan(attn, rows, base_e, parallel, metadata) -> _Plan | None:
             weights = _GROUP_W_UV.get(attn)
             if weights is None and not capturing:
                 weights = _gather_w_uv(attn, group, heads)
-            if weights is None:
-                _once(f"kimi_k3_dcp_verify_exchange ({kind}): the group's W_UV is not as the bmm takes it")
+            if weights is None or weights is False:
+                _once(
+                    f"kimi_k3_dcp_verify_exchange ({kind}): the group's W_UV is not as the bmm takes it, or its "
+                    "gather did not hold every rank's"
+                )
                 continue
         key = (device, rows, kind, base_e)
         if not capturing:
@@ -544,14 +547,31 @@ def _bf16_value_path(attn) -> bool:
 
 
 def _gather_w_uv(attn, group, heads):
-    """Every rank's W_UV of ``attn`` in rank order, [heads, kv_lora_rank, v_head_dim] bf16, gathered over the DCP
-    group (collective: every rank's exchange plan asks at the same eager step); None where this rank's is not
-    [heads / ranks, kv_lora_rank, v_head_dim], as the bmm takes it."""
+    """Every rank's W_UV of ``attn`` in rank order, [heads, kv_lora_rank, v_head_dim] bf16, kept for the attention;
+    False (kept too: no later step asks again) where some rank's is not [heads / ranks, kv_lora_rank, v_head_dim],
+    as the bmm takes it, or the gather did not bring some rank's own heads back as it sent them. Collective: every
+    rank's exchange plan asks at the same eager step.
+
+    The gather runs over torch.distributed's default group, whose ranks are the DCP group's in order
+    (_exchange_plan checks), not over sglang's GroupCoordinator: the eager steps that ask are sglang's CUDA-graph
+    warm-ups, inside graph_capture, where its all_gather_into_tensor takes aiter's custom all-gather and, the
+    stream not capturing, only zeroes the output."""
+    import torch
+    import torch.distributed as dist
+
     mine = attn.w_vc.contiguous()
-    if tuple(mine.shape) != (heads // group.world_size, attn.kv_lora_rank, attn.w_vc.shape[-1]):
-        return None
+    local = heads // group.world_size
+    if tuple(mine.shape) != (local, attn.kv_lora_rank, attn.w_vc.shape[-1]):
+        _GROUP_W_UV[attn] = False
+        return False
     weights = mine.new_empty((heads, *mine.shape[1:]))
-    group.all_gather_into_tensor(weights, mine)
+    dist.all_gather_into_tensor(weights, mine)
+    start = dist.get_rank() * local
+    held = torch.tensor([int(torch.equal(weights[start : start + local], mine))], dtype=torch.int32)
+    held = held.to(mine.device)
+    dist.all_reduce(held, op=dist.ReduceOp.MIN)
+    if not bool(held.item()):
+        weights = False
     _GROUP_W_UV[attn] = weights
     return weights
 
