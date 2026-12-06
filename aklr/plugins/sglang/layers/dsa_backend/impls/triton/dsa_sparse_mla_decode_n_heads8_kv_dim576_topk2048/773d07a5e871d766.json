@@ -100,7 +100,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.134,
+      "speedup": 1.135,
       "microseconds": 11.5
     },
     {
@@ -112,7 +112,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.087,
+      "speedup": 1.074,
       "microseconds": 12.1
     },
     {
@@ -124,8 +124,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.364,
-      "microseconds": 12.9
+      "speedup": 1.414,
+      "microseconds": 12.8
     },
     {
       "axes": {
@@ -136,8 +136,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.346,
-      "microseconds": 13.9
+      "speedup": 1.339,
+      "microseconds": 13.8
     },
     {
       "axes": {
@@ -148,8 +148,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.293,
-      "microseconds": 14.1
+      "speedup": 1.299,
+      "microseconds": 14.0
     },
     {
       "axes": {
@@ -161,7 +161,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.277,
-      "microseconds": 15.5
+      "microseconds": 15.7
     },
     {
       "axes": {
@@ -172,8 +172,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.43,
-      "microseconds": 17.1
+      "speedup": 1.48,
+      "microseconds": 16.8
     },
     {
       "axes": {
@@ -184,7 +184,7 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.484,
+      "speedup": 1.478,
       "microseconds": 19.0
     },
     {
@@ -196,8 +196,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.434,
-      "microseconds": 17.4
+      "speedup": 1.46,
+      "microseconds": 17.3
     },
     {
       "axes": {
@@ -208,8 +208,8 @@
         "sm_scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.448,
-      "microseconds": 19.8
+      "speedup": 1.43,
+      "microseconds": 20.5
     }
   ],
   "layout_variants": {
