@@ -81,13 +81,20 @@ def kimi_k3_latent_moe_front_small(
 ): ...
 
 
+def image_chain(moe):
+    """The state of amd_kernels' chain the Kimi-K3.1 image set up on the KimiMoE layer ``moe`` (its ``_akr_state``,
+    read here alone): whether the chain calls the router's entry (``router_ok``) and the down projection's
+    (``down_ok``); None where the image set none up."""
+    return getattr(moe, "_akr_state", None)
+
+
 @vllm_route(
     "vllm.models.kimi_k3.amd.linear.KimiMoE.forward", f"{_AKR_MOE}.forward", versions=_VERSIONS, group=_GROUP
 )
 def _forward(moe, x):
     """vLLM's own ``akr_moe.forward``, with the layer's weights known to the two entries' routes while it runs. A
     layer whose chain does not call both entries (``router_ok`` and ``down_ok``) is left to vLLM untouched."""
-    state = getattr(moe, "_akr_state", None)
+    state = image_chain(moe)
     if state is None or not (state.router_ok and state.down_ok):
         return FallbackReason.OUT_OF_CONTRACT
     # the parameters' plain tensors, as akr_moe.forward hands them to the entries

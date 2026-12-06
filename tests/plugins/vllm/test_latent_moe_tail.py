@@ -727,9 +727,10 @@ def test_the_routes_of_kimi_k31s_moe_ops_are_on_its_image_alone(op):
 
 
 def k31_layer(router_ok=True, down_ok=True):
-    """KimiMoE as akr_moe.forward and the routes read it: its chain's state and its three weights."""
+    """KimiMoE as akr_moe.forward and the routes read it: its three weights, and its chain's state as ``chain``,
+    where image_chain reads it once chained() patched it."""
     return SimpleNamespace(
-        _akr_state=SimpleNamespace(router_ok=router_ok, down_ok=down_ok),
+        chain=SimpleNamespace(router_ok=router_ok, down_ok=down_ok),
         gate=SimpleNamespace(
             weight=torch.nn.Parameter(torch.zeros(48, 8, dtype=BF16)),
             e_score_correction_bias=torch.nn.Parameter(torch.zeros(48)),
@@ -738,6 +739,11 @@ def k31_layer(router_ok=True, down_ok=True):
             routed_input_transform=SimpleNamespace(weight=torch.nn.Parameter(torch.zeros(64, 8, dtype=BF16)))
         ),
     )
+
+
+def chained(monkeypatch):
+    """The image's chain state of a layer, as small_api.image_chain reads it: the state k31_layer gave it, else none."""
+    monkeypatch.setattr(small_api, "image_chain", lambda moe: getattr(moe, "chain", None))
 
 
 def akr_moe_forward(entries):
@@ -766,6 +772,7 @@ def test_a_k31_layers_forward_runs_the_small_front_once_for_both_of_amd_kernels_
 
     monkeypatch.setattr(small_api, "kimi_k3_latent_moe_front_small", op)
     monkeypatch.setattr(small_api, "original", lambda route: akr_moe_forward(entries))
+    chained(monkeypatch)
     moe, x = k31_layer(), torch.zeros(5, 8, dtype=BF16)
     assert k31_route(f"{AKR_MOE}.forward")(moe, x) == "the layer's output"
     ((args, kwargs),) = calls
@@ -817,6 +824,7 @@ def test_a_k31_layers_forward_runs_the_small_front_once_for_both_of_amd_kernels_
 def test_a_call_that_is_not_a_k31_layers_own_goes_back_to_vllm(monkeypatch, callee, call):
     """Each route of the two fronts and of the routed op answers for the layer and rows its chain entered alone:
     amd_kernels' warm-up calls, another layer's and a layer vLLM keeps are vLLM's own, and no op is asked."""
+    chained(monkeypatch)
     for module, op in (
         (small_api, "kimi_k3_latent_moe_front_small"),
         (routed_api, "kimi_k3_latent_moe_routed_shared"),
