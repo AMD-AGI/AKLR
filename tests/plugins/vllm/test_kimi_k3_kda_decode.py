@@ -405,9 +405,9 @@ def staged_spec_batch(monkeypatch, requests=2, window=5, slots=5):
     gdn.GDNAttentionMetadata = SimpleNamespace
     monkeypatch.setitem(sys.modules, gdn.__name__, gdn)
     rows = requests * window
+    monkeypatch.setattr(meta_api, "stage_spec_decode", lambda builder, *counts: True)
+    monkeypatch.setattr(meta_api, "adaptive_verification", lambda builder: False)
     builder = spec_builder(
-        _stage_spec_decode=lambda *args: True,
-        _adaptive_verification=False,
         num_spec=slots - 1,
         kv_cache_spec=SimpleNamespace(num_speculative_blocks=slots - 1, block_size=64),
         spec_state_indices_tensor=torch.zeros(4, slots, dtype=torch.int32),

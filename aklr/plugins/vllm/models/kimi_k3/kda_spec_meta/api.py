@@ -79,6 +79,19 @@ def _int32_rows(tensor, rows: int, dims: int = 1) -> bool:
     )
 
 
+def stage_spec_decode(builder, num_spec_decodes: int, num_spec_decode_tokens: int) -> bool:
+    """vLLM's staging of ``num_spec_decodes`` speculative decodes (``num_spec_decode_tokens`` tokens) into its GDN
+    metadata builder's buffers for a full CUDA graph (the Kimi-K3.1 image's ``_stage_spec_decode``, called here
+    alone): False where vLLM does not stage the batch."""
+    return bool(builder._stage_spec_decode(0, 0, num_spec_decodes, num_spec_decode_tokens))
+
+
+def adaptive_verification(builder) -> bool:
+    """Whether the Kimi-K3.1 image's GDN metadata builder verifies adaptively (its ``_adaptive_verification``, read
+    here alone): its speculative rows then have no one length."""
+    return bool(builder._adaptive_verification)
+
+
 def staged_build(builder, common_attn_metadata, num_accepted_tokens, num_decode_draft_tokens_cpu):
     """vLLM's ``GDNAttentionMetadataBuilder.build`` of a batch of speculative decodes staged for a full CUDA graph:
     ``builder``'s five buffers written by ``kimi_k3_kda_spec_meta`` and the ``GDNAttentionMetadata`` vLLM returns for
@@ -118,7 +131,7 @@ def staged_build(builder, common_attn_metadata, num_accepted_tokens, num_decode_
     if num_spec_decodes < batch_size and bool((query_lens_cpu[num_spec_decodes:] != 0).any()):
         return _stands_aside("a prefill or a plain decode among the rows", rows)
     num_spec_decode_tokens = int(query_lens_cpu.sum())
-    if not builder._stage_spec_decode(0, 0, num_spec_decodes, num_spec_decode_tokens):
+    if not stage_spec_decode(builder, num_spec_decodes, num_spec_decode_tokens):
         return _stands_aside("a batch vLLM does not stage for a full CUDA graph", rows)
     num_slots = builder.num_spec + 1
     block_table, seq_lens, query_start_loc = m.block_table_tensor, m.seq_lens, m.query_start_loc
@@ -143,7 +156,7 @@ def staged_build(builder, common_attn_metadata, num_accepted_tokens, num_decode_
         return _stands_aside("vLLM's GDNAttentionMetadata is not where the route reads it", rows)
 
     uniform_spec_sequence_length = None
-    if not builder._adaptive_verification:
+    if not adaptive_verification(builder):
         first = int(query_lens_cpu[0])
         if first > 0 and bool(torch.all(query_lens_cpu[:num_spec_decodes] == first)):
             uniform_spec_sequence_length = first
