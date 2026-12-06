@@ -39,7 +39,7 @@ def _register() -> None:
         enable("AKLR sglang plugin, AKLR_AITER_PLUGIN=1")
     layer_routes = not env.is_all_disabled and env.is_sglang_plugin_enabled
     if layer_routes:
-        # inert unless a server runs with --enable-amd-monokernel
+        # inert unless a server runs with --enable-amd-monokernel, or a spec is on without it (monokernels/flag.py)
         monokernels.register_specs()
         # imports this package's api modules, which declare its routes, and its other routes
         for package in op_packages():

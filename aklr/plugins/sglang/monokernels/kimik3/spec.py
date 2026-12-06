@@ -41,6 +41,16 @@ RESIDENT_BLOCKS = 256
 # the bank rows the launch's read mixes at most
 MAX_BLOCKS = 8
 
+# what a layer's launch is built for (``variant``): the bank rows its MLP side reads, and whether it started a
+# block. The bank's first row is the embedding, so a layer that starts a block reads two rows at least: 15 in all,
+# a schema file each
+VARIANTS = tuple(
+    (n_blocks, new_block)
+    for n_blocks in range(1, MAX_BLOCKS + 1)
+    for new_block in (False, True)
+    if not (new_block and n_blocks == 1)
+)
+
 # SGLang reads the kind alone, and wants a bound with it. The contract bounds the launch against its reference
 # (the layer's out at 30 dB); a launch and SGLang's own layer, both within that, are this close
 NUMERICS = Numerics(NumericsKind.TOLERANCE, {"layer.out.rel": 0.06})
@@ -293,6 +303,113 @@ def _unserved(covered: dict, widths, tp_size: int) -> dict:
                 reasons[rows] = (n_blocks, new_block, reason)
                 break
     return reasons
+
+
+def variant_point(rows: int, n_blocks: int, new_block: bool, tp_size: int):
+    """The Point of a layer variant's kimik3_post_attn call at ``rows`` (the contract's coordinates of
+    ``stand_in_call`` on a Kimi-K3 layer's weights): Kimi-K3's sizes on a rank of ``tp_size``, the experts in
+    aiter's gate-up-interleaved layout."""
+    from aklr.core.contract.spec import PointSpec
+    from aklr.plugins.sglang.monokernels.kimik3.contract import KIMIK3_POST_ATTN as contract
+
+    dtypes = {name: "bfloat16" for name in contract.tensors()}
+    dtypes |= {"correction_bias": "float32", "w1": "float4_e2m1", "w2": "float4_e2m1"}
+    dtypes |= {"w1_scale": "float8_e8m0", "w2_scale": "float8_e8m0"}
+    intermediate = HF_CONFIG["moe_intermediate_size"] // tp_size
+    return PointSpec(
+        contract_id=contract.contract_id,
+        axes={
+            "n_tokens": rows,
+            "model_dim": HF_CONFIG["hidden_size"],
+            "o_cols": HF_CONFIG["num_attention_heads"] * HF_CONFIG["v_head_dim"] // tp_size,
+            "n_bank_rows": MAX_BLOCKS,
+            "latent_dim": HF_CONFIG["routed_expert_hidden_size"],
+            "n_routed": HF_CONFIG["num_experts"],
+            "inter_dim": intermediate,
+            "shared_inter_dim": HF_CONFIG["num_shared_experts"] * intermediate,
+        },
+        dtypes=dtypes,
+        attrs={
+            "topk": HF_CONFIG["num_experts_per_token"],
+            "tp_size": tp_size,
+            "n_blocks": n_blocks,
+            "new_block": new_block,
+        },
+        layout_variant_name="gate_up_interleaved",
+    )
+
+
+def unserved_before_load(tp_size: int) -> dict:
+    """``_unserved`` before the load: each routed width at which AKLR serves some layer variant's
+    kimik3_post_attn no kernel, with the first such variant and the dispatcher's reason. There is no layer to
+    call with yet, so every variant's Point is looked up in the dispatcher's table of this process, which is
+    started here as each rank starts its own (the committed schema files, their measurements, AKLR_DISABLE and
+    AKLR_MIN_SPEEDUP as the ranks will read them)."""
+    from aklr.core.contract.fastkey import FastKeyCodec
+    from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
+    from aklr.plugins.sglang.monokernels.kimik3.contract import KIMIK3_POST_ATTN as contract
+
+    registry = DispatcherRegistry.default()
+    registry.init_once()
+    dispatcher = registry.dispatcher(contract)
+    table, codec = dispatcher.table, FastKeyCodec.from_contract(contract)
+    reasons = {}
+    for rows in ROWS:
+        for n_blocks, new_block in VARIANTS:
+            if table is None:
+                reason = dispatcher.closed_reason
+            else:
+                key = table.match_key(codec.to_fast_key(variant_point(rows, n_blocks, new_block, tp_size)))
+                if key in table.runnables:
+                    continue
+                reason = table.fallback_reasons.get(key, FallbackReason.NO_WORKLOAD)
+            reasons[rows] = (n_blocks, new_block, reason)
+            break
+    return reasons
+
+
+def without_flag_reasons(cfg, hf_config) -> list[str]:
+    """For a server started without --enable-amd-monokernel (``monokernels/flag.py``), which must start whether
+    it gets the monokernel or not: what ``_model_disable_reasons`` refuses for once the weights are loaded, asked
+    before the load.
+
+    - Whether AKLR serves kimik3_post_attn (``unserved_before_load``). A width counts where all 15 variants are
+      served, and one width is enough, as after the load. Until a schema file is measured, with
+      ``AKLR_DISABLE=kimik3_post_attn@1.0``, or with a file missing, no width is served: the flag stays off and
+      the routes serve the layers. kimik3_kda_front is not asked: a layer it does not serve keeps SGLang's
+      attention inside the step.
+    - The settings behind ``layer_reasons``' checks that ``SPEC.requires`` and ``config_disable_reasons`` do not
+      already refuse: an a2a backend (SP-MoE), the fused attention all-reduce, experts in another layout than
+      aiter's gate-up-interleaved one.
+
+    What only the loaded model shows (a layer's weights in another dtype, shape or quantization than the config
+    gives) is not here."""
+    from sglang.srt.environ import envs
+    from sglang.srt.utils.common import get_bool_env_var
+
+    reasons = []
+    backend = getattr(cfg, "moe_a2a_backend", None)
+    if backend not in (None, "none"):
+        reasons.append(f"--moe-a2a-backend {backend}: the MoE's rows are not the TP group's (SP-MoE)")
+    if envs.SGLANG_K3_AR_FUSION.get():
+        reasons.append("SGLANG_K3_AR_FUSION is on: the fused attention all-reduce")
+    # the layout SGLang gives SiTU experts for aiter: gate-up-interleaved under a8w4, and where a4w4 is not asked
+    interleaved = get_bool_env_var("AITER_SITUV2_A8W4") or not get_bool_env_var("AITER_SITUV2_A4W4")
+    if not envs.SGLANG_USE_AITER.get() or not interleaved:
+        reasons.append(
+            "the experts are not in aiter's gate-up-interleaved MXFP4 layout (SGLANG_USE_AITER=1, "
+            "AITER_SITUV2_A8W4=1)"
+        )
+    if reasons:
+        return reasons
+    unserved = unserved_before_load(cfg.tp_size)
+    if len(unserved) < len(ROWS):
+        return []
+    return [
+        f"kimik3_post_attn at {rows} rows, {n_blocks} bank rows{' of a starting block' if new_block else ''}: "
+        f"no AKLR kernel serves it ({reason.value})"
+        for rows, (n_blocks, new_block, reason) in unserved.items()
+    ]
 
 
 def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:

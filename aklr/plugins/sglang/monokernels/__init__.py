@@ -13,13 +13,13 @@ import os
 from importlib.metadata import entry_points
 
 from aklr.plugins.sglang import hook
+from aklr.plugins.sglang.monokernels import flag
+from aklr.plugins.sglang.monokernels.flag import BACKEND, FLAG_STEPS
 
-__all__ = ["register_specs"]
+__all__ = ["BACKEND", "FLAG_STEPS", "register_specs"]
 
 _LOGGER = logging.getLogger(__name__)
 
-# the backend SGLang's --enable-amd-monokernel looks specs up under
-BACKEND = "amd"
 # each spec by HF architecture, and the SGLang releases it was tested on
 SPECS = {
     "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23",)),
@@ -32,8 +32,9 @@ SPECS = {
 
 def register_specs() -> None:
     """Register with SGLang every spec tested on the installed release; on another, none, and no spec module
-    is imported (a release before the monokernel interface lacks it). Beside sgl-amd-mono, none either: SGLang
-    takes one spec an architecture (``_ask_for_one_plugin``)."""
+    is imported (a release before the monokernel interface lacks it). Beside sgl-amd-mono, of which SGLang takes
+    one spec an architecture, none either, but a spec whose package declares it on without the flag
+    (``flag.register``)."""
     installed = hook.sglang_version()
     tested = {arch: path for arch, (path, versions) in SPECS.items() if installed in versions}
     if untested := [arch for arch in SPECS if arch not in tested]:
@@ -45,34 +46,7 @@ def register_specs() -> None:
         )
     if not tested:
         return
-    if _loads_sgl_amd_mono():
-        _ask_for_one_plugin(tested)
-        return
-    from sglang.kernels.plugin_kernels.amd.spec import register
-
-    for architecture, path in tested.items():
-        register(backend=BACKEND, architecture=architecture, path=path)
-
-
-def _ask_for_one_plugin(tested: dict) -> None:
-    """Beside sgl-amd-mono: --enable-amd-monokernel on a model aklr has a spec for stops start-up and asks for
-    one plugin."""
-    from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
-
-    @register_resolution_hook("handle_amd_monokernel")
-    def one_plugin(server_args, previous):
-        # as SGLang's own step reads them
-        from sglang.srt.arg_groups.overrides import model_config_of, resolving_view
-
-        if resolving_view(server_args).enable_amd_monokernel:
-            architectures = model_config_of(server_args).hf_config.architectures or ()
-            if served := [arch for arch in architectures if arch in tested]:
-                raise ValueError(
-                    f"--enable-amd-monokernel: aklr (AKLR_SGLANG_PLUGIN=1, a spec for {', '.join(served)}) and "
-                    "sgl_amd_mono are both loaded, and SGLang takes one. Choose with SGLANG_PLUGINS=aklr or "
-                    "SGLANG_PLUGINS=sgl_amd_mono (or AKLR_SGLANG_PLUGIN=0)"
-                )
-        previous(server_args)
+    flag.register(tested, is_beside=_loads_sgl_amd_mono())
 
 
 def _loads_sgl_amd_mono() -> bool:
