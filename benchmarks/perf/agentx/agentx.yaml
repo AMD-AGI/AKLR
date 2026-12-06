@@ -62,7 +62,7 @@ models:
                 runner_pattern: mi355x
   dsv41flash-fp4:
     enabled: true
-    display_name: DeepSeek-V4.1-Flash
+    display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek
     precision: fp4
     weights:
