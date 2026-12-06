@@ -12,7 +12,9 @@ from aklr.plugins.aiter.provider.topk.reference import AnyOrderInFullRowsReferen
 __all__ = [
     "KV_ROW_BYTES",
     "ROPE_DIM",
+    "DsaDcpDecodeAbsorbPrepReference",
     "DsaDcpDecodePrepReference",
+    "DsaDcpGlobalTopkAbsorbPrepReference",
     "DsaKvStoreFp8Reference",
     "DsaSparseMlaReference",
     "DsaTopkTransformReference",
@@ -99,6 +101,22 @@ class DsaDcpDecodePrepReference(OpReference):
         }
 
 
+class DsaDcpDecodeAbsorbPrepReference(DsaDcpDecodePrepReference):
+    def reference(self, *, slots, q_nope, w_kc, q_rope, rank=0, cp_world_size=8, **_):
+        """DsaDcpDecodePrepReference's outputs for the absorbed queries. Rounding points: each head's
+        q_nope . w_kc^T, a float32 product, to bf16; then the prep's."""
+        heads = w_kc.shape[0]
+        q = q_nope.reshape(-1, heads, q_nope.shape[-1]).float()
+        absorbed = torch.einsum("rhk,hnk->rhn", q, w_kc.float()).to(q_nope.dtype)
+        return super().reference(
+            slots=slots,
+            q_nope=absorbed.reshape(-1, 1, absorbed.shape[-1]),
+            q_rope=q_rope,
+            rank=rank,
+            cp_world_size=cp_world_size,
+        )
+
+
 class DsaKvStoreFp8Reference(OpReference):
     def reference(self, *, k_nope, k_rope, loc, kv_buffer, rank=0, cp_world_size=8, **_):
         """Nothing, and kv_buffer with this rank's tokens' rows stored. Rounding points: each 128-value tile
@@ -121,3 +139,46 @@ class DsaKvStoreFp8Reference(OpReference):
         own = (loc != 0) & (loc % cp_world_size == rank)
         stored[torch.div(loc[own], cp_world_size, rounding_mode="floor")] = rows[own]
         return {"no_values": torch.zeros(0, device=kv_buffer.device), "kv_buffer": stored}
+
+
+class DsaDcpGlobalTopkAbsorbPrepReference(OpReference):
+    def reference(
+        self, *, gathered, positions, global_lens, page_table, q_nope, w_kc, q_rope, span=512, rank=0, **_
+    ):
+        """out: each row's highest candidates by their float32 bits ordered as numbers (sglang's key: -0 under
+        +0), of equal ones at the cut the first in sglang's order (candidate c = rank * topk + entry by c % 1024,
+        then c // 1024: its 1024-thread block's), their slots as this rank maps its own; then
+        DsaDcpDecodeAbsorbPrepReference's outputs with out as the slots."""
+        rows, topk = positions.shape
+        world = gathered.shape[0] // max(rows, 1)
+        device = gathered.device
+        bits = gathered.view(world, rows, topk).transpose(0, 1).reshape(rows, -1).view(torch.int32).long()
+        keys = torch.where(bits < 0, -1 - bits, bits + 2**31)
+        ranks = torch.arange(world, device=device)[:, None]
+        counts = ((global_lens.long()[:, None, None] + world - 1 - ranks[None]) // world).clamp(max=topk)
+        valid = (torch.arange(topk, device=device)[None, None, :] < counts).reshape(rows, -1)
+        threads = 1024
+        order = torch.arange(world * topk // threads, device=device)[None, :] * threads
+        order = (order + torch.arange(threads, device=device)[:, None]).reshape(-1)
+        ranked = (
+            keys[:, order].masked_fill(~valid[:, order], -1).argsort(dim=-1, descending=True, stable=True)
+        )
+        chosen = order[ranked[:, :topk]]
+        taken = torch.arange(topk, device=device) < valid.sum(-1, keepdim=True)
+        p = positions.long().gather(1, chosen % topk)
+        page = (p // span).clamp(0, page_table.shape[1] - 1)
+        slots = page_table.long().gather(1, page) * span + p % span
+        out = torch.where(taken & (chosen // topk == rank), slots, -1).to(torch.int32)
+        prep = DsaDcpDecodeAbsorbPrepReference().reference(
+            slots=out, q_nope=q_nope, w_kc=w_kc, q_rope=q_rope, rank=rank, cp_world_size=world
+        )
+        return {"out": out, **prep}
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check`` on out's and local_slots' rows sorted: their order is the kernel's."""
+        ordered = ("out", "local_slots")
+        return super().check(
+            {**outputs, **{n: outputs[n].sort(dim=-1).values for n in ordered}},
+            {**expected, **{n: expected[n].sort(dim=-1).values for n in ordered}},
+            schema,
+        )

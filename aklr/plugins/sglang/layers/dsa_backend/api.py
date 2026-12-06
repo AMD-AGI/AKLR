@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
+from torch.utils.weak import WeakTensorKeyDictionary
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_backend.contract import (
+    DSA_DCP_DECODE_ABSORB_PREP,
     DSA_DCP_DECODE_PREP,
+    DSA_DCP_GLOBAL_TOPK_ABSORB_PREP,
     DSA_KV_STORE_FP8,
     DSA_SPARSE_MLA_DECODE,
     DSA_SPARSE_MLA_PREFILL,
@@ -14,12 +18,19 @@ from aklr.plugins.sglang.layers.dsa_backend.contract import (
 )
 
 __all__ = [
+    "absorb_seen",
     "dcp_size",
+    "dsa_dcp_decode_absorb_prep",
     "dsa_dcp_decode_prep",
+    "dsa_dcp_global_topk_absorb_prep",
     "dsa_kv_store_fp8",
     "dsa_sparse_mla_decode",
     "dsa_sparse_mla_prefill",
     "dsa_topk_transform",
+    "kv_store_done",
+    "kv_store_operands",
+    "leave_absorb",
+    "offer_absorb",
 ]
 
 # sglang's short-sequence path in triton_sparse_mla_fwd
@@ -170,19 +181,165 @@ def dsa_dcp_decode_prep(
 ): ...
 
 
+@api(DSA_DCP_GLOBAL_TOPK_ABSORB_PREP)
+def dsa_dcp_global_topk_absorb_prep(
+    gathered,
+    positions,
+    global_lens,
+    page_table,
+    q_nope,
+    w_kc,
+    q_rope,
+    span=512,
+    rank=0,
+    storage="row_major",
+    out=None,
+    local_slots=None,
+    lengths=None,
+    q_fp8=None,
+    q_scale=None,
+    q_rope_out=None,
+): ...
+
+
+@api(DSA_DCP_DECODE_ABSORB_PREP)
+def dsa_dcp_decode_absorb_prep(
+    slots,
+    q_nope,
+    w_kc,
+    q_rope,
+    cp_world_size=8,
+    storage="row_major",
+    rank=0,
+    local_slots=None,
+    lengths=None,
+    q_fp8=None,
+    q_scale=None,
+    q_rope_out=None,
+): ...
+
+
+# The forward modes in which this process has seen the absorbed queries forward_absorb_rocm_prepare returned
+# arrive at forward_triton_dcp_partial as they left: where the absorption can wait for the decode's prep.
+_ABSORB_SEEN: set = set()
+# a DCP replica's key rows, 512 first, per replica, with the replica's version when they were copied: the kernel
+# reads 128 values a row
+_KEY_ROWS = WeakTensorKeyDictionary()
+
+
+def absorb_seen(mode) -> bool:
+    """Whether a DSA layer's prepare in forward mode ``mode`` may leave its queries' absorption to the decode."""
+    return mode in _ABSORB_SEEN
+
+
+def leave_absorb(layer, mode, absorbed, queries=None, replica=None) -> None:
+    """Note on ``layer`` (the attention layer the backend is called with) what its prepare returned as the
+    absorbed queries in forward mode ``mode``: sglang's own, for forward_triton_dcp_partial's route to learn
+    that they reach it (``queries`` None), or an unfilled buffer with the queries [rows, heads, 128] and the
+    replica w_kc_qrep whose torch.bmm would fill it, for that route's prep op to absorb them in its launch."""
+    layer._aklr_absorb = (mode, absorbed, queries, replica)
+
+
+# A sparse layer's queries before absorption, offered by its prepare while its indexer runs: the global top-k's
+# route then absorbs and quantizes them in its own launch (dsa_dcp_global_topk_absorb_prep) and leaves the
+# attention's inputs on the layer for forward_triton_dcp_partial's route
+_ABSORB_OFFER = None
+
+
+def offer_absorb(layer, queries=None, q_rope=None, replica=None) -> None:
+    """Offer (``queries`` given) or withdraw a layer's queries [rows, heads, 128], RoPE parts [rows, heads, 64]
+    and replica w_kc_qrep to the global top-k's route."""
+    global _ABSORB_OFFER
+    _ABSORB_OFFER = None if queries is None else (layer, queries, q_rope, replica)
+
+
+def _key_rows(replica):
+    """The replica's rows turned 512 first: a copy made at the first call outside a CUDA graph capture, and
+    again once the replica was written in place since (its version moved; an inference tensor has none, and
+    its writes are not seen). None where the copy is missing or stale inside a capture."""
+    import torch
+
+    if replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
+        return None
+    version = None if replica.is_inference() else replica._version
+    kept = _KEY_ROWS.get(replica)
+    if kept is not None and kept[0] == version:
+        return kept[1]
+    if torch.cuda.is_current_stream_capturing():
+        return None
+    rows = replica.transpose(1, 2).contiguous()
+    _KEY_ROWS[replica] = (version, rows)
+    return rows
+
+
+def _absorb_owed(layer, q_nope):
+    """(queries, replica) where ``q_nope`` is a buffer its layer's prepare left unfilled; else None. A buffer
+    left and not this call's is filled late and its forward mode forgotten."""
+    kept, layer._aklr_absorb = getattr(layer, "_aklr_absorb", None), None
+    if kept is None:
+        return None
+    mode, absorbed, queries, replica = kept
+    same = absorbed.data_ptr() == q_nope.data_ptr() and absorbed.shape == q_nope.shape
+    if queries is None:
+        if same:
+            _ABSORB_SEEN.add(mode)
+        return None
+    if same:
+        return queries, replica
+    _ABSORB_SEEN.discard(mode)
+    _absorb_late(absorbed, queries, replica)
+    return None
+
+
+def _absorb_late(absorbed, queries, replica) -> None:
+    """forward_absorb_rocm_prepare's torch.bmm, into the buffer the layer's prepare returned."""
+    import torch
+
+    torch.bmm(queries.transpose(0, 1), replica, out=absorbed.transpose(0, 1))
+
+
+def _absorb_prep(queries, replica, q_rope, **operands):
+    """dsa_dcp_decode_absorb_prep on the replica's rows turned 512 first: a copy made at the op's first call
+    with a replica, outside a CUDA graph capture."""
+    import torch
+
+    q_nope = _head_rows(queries)
+    if q_nope is None or replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = _key_rows(replica)
+    if rows is None:
+        return FallbackReason.NOT_WARMED
+    return dsa_dcp_decode_absorb_prep(
+        q_nope=q_nope,
+        w_kc=rows,
+        q_rope=q_rope,
+        storage="row_major" if q_nope.is_contiguous() and q_rope.is_contiguous() else "strided_rows",
+        **operands,
+    )
+
+
+# eager: where Dynamo compiles the caller, sglang's own code would read the buffer a prepare left unfilled
 @sglang_route(
-    "sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial", versions=("0.5.24.dev809",)
+    "sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial",
+    versions=("0.5.24.dev809",),
+    eager=True,
 )
 def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1, layer):
     """forward_triton_dcp_partial on gfx950's sparse MLA decode kernel: the op prepares the attention's inputs
     (this rank's slots and the MXFP8 queries) in one call, then sglang's kernel and its split-K merge run as
-    sparse_mla_decode_gfx950 runs them."""
+    sparse_mla_decode_gfx950 runs them. Where the global top-k's route made those inputs in its launch from this
+    call's slots, they are taken as they are. Where the layer's prepare left the queries' absorption
+    (leave_absorb), the prep op that absorbs them in its launch is asked first; when it or this route declines,
+    sglang's torch.bmm fills the buffer before anything reads it."""
     import torch
     from sglang.kernels.ops.attention.dsa import sparse_mla_decode_gfx950 as decode
     from sglang.srt.layers.attention.dsa import dsa_backend_hip
     from sglang.srt.runtime_context import get_parallel
 
-    if not (
+    prepped, layer._aklr_prepped = getattr(layer, "_aklr_prepped", None), None
+    owed = _absorb_owed(layer, q_nope)
+    query_heads = None
+    if (
         dsa_backend_hip._gfx950_decode_enabled()
         and decode.supports_sparse_mla_decode_gfx950(q_nope, kv_cache, layer.v_head_dim)
         and page_table_1.dim() == 2
@@ -190,17 +347,17 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
         and page_table_1.shape[0] == q_nope.shape[0]
         and q_rope.shape[:2] == q_nope.shape[:2]
     ):
+        query_heads = [_head_rows(t) for t in (q_nope, q_rope)]
+    if query_heads is None or None in query_heads:
+        if owed is not None:
+            _absorb_late(q_nope, *owed)
         return FallbackReason.OUT_OF_CONTRACT
     rows, heads = q_nope.shape[:2]
-    query_heads = [_head_rows(t) for t in (q_nope, q_rope)]
-    if None in query_heads:
-        return FallbackReason.OUT_OF_CONTRACT
     topk = page_table_1.shape[-1]
     world = backend.attn_dcp_size
     device = q_nope.device
-    out = dsa_dcp_decode_prep(
+    operands = dict(
         slots=page_table_1,
-        q_nope=query_heads[0],
         q_rope=query_heads[1],
         local_slots=torch.empty((rows, topk), dtype=torch.int32, device=device),
         lengths=torch.empty((rows,), dtype=torch.int32, device=device),
@@ -208,11 +365,32 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
         q_scale=torch.empty((rows, heads, decode.D_V // 32), dtype=torch.uint8, device=device),
         q_rope_out=torch.empty((rows, heads, decode.D_ROPE), dtype=torch.bfloat16, device=device),
         cp_world_size=world,
-        storage="row_major" if all(t.is_contiguous() for t in query_heads) else "strided_rows",
         rank=get_parallel().attn_dcp_rank,
     )
+    out = FallbackReason.OUT_OF_CONTRACT
+    # the global top-k's route made these inputs from this very top-k, the queries whose absorption this call
+    # is owed and this call's RoPE parts
+    if (
+        prepped is not None
+        and owed is not None
+        and _same(prepped[0], page_table_1)
+        and _same(prepped[6], owed[0])
+        and _same(prepped[7], q_rope)
+        and prepped[3].shape == operands["q_fp8"].shape
+    ):
+        out = prepped[1:6]
+    elif owed is not None:
+        out = _absorb_prep(*owed, **operands)
+        if isinstance(out, FallbackReason):
+            _absorb_late(q_nope, *owed)
     if isinstance(out, FallbackReason):
-        return out
+        out = dsa_dcp_decode_prep(
+            q_nope=query_heads[0],
+            storage="row_major" if all(t.is_contiguous() for t in query_heads) else "strided_rows",
+            **operands,
+        )
+        if isinstance(out, FallbackReason):
+            return out
     local_slots, lengths, q_fp8, q_scale, q_rope_out = out
     # as forward_triton_dcp_partial bounds the rows by their share and sparse_mla_decode_gfx950 splits them
     splits = decode.num_splits_for(rows, min(-(-topk // world), topk))
@@ -273,17 +451,18 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
         and dst_buffer.is_contiguous()
         and dst_buffer.shape[-1] == KV_ROW_BYTES
     ):
-        return FallbackReason.OUT_OF_CONTRACT
+        # a write being resolved is not made: sglang's own is left to its own call
+        return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
     n_tokens = loc.shape[0]
     k_nope, k_rope = (_token_rows(t, n_tokens) for t in (cache_k_nope, cache_k_rope))
     if k_nope is None or k_rope is None:
-        return FallbackReason.OUT_OF_CONTRACT
+        return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
     # as _scatter_mla_rows picks its kernel's owner rule
     if self.write_loc_is_dcp_resolved or self.dcp_replicated:
         world, rank = 1, 0
     else:
         world, rank = get_parallel().attn_dcp_size, get_parallel().attn_dcp_rank
-    out = dsa_kv_store_fp8(
+    operands = dict(
         k_nope=k_nope,
         k_rope=k_rope,
         loc=loc,
@@ -292,8 +471,49 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
         storage="row_major" if k_nope.is_contiguous() and k_rope.is_contiguous() else "strided_rows",
         rank=rank,
     )
+    if _KV_RESOLVING is not None:
+        _KV_RESOLVING.append((operands, self, dst_buffer, cache_k_nope))
+        return None
+    made, self._aklr_kv_stored = getattr(self, "_aklr_kv_stored", None), None
+    if (
+        made is not None
+        and all(_same(made[name], operands[name]) for name in ("kv_buffer", "loc", "k_nope", "k_rope"))
+        and all(made[name] == operands[name] for name in ("cp_world_size", "rank", "storage"))
+    ):
+        # this write went with an earlier launch (kv_store_done): the same buffer, slots, key parts and shards
+        return None
+    out = dsa_kv_store_fp8(**operands)
     # _write_mla_kv_buffer returns nothing
     return out if isinstance(out, FallbackReason) else None
+
+
+# What the route above is resolving sglang's store_mla calls into instead of making them (kv_store_operands).
+_KV_RESOLVING: list | None = None
+
+
+def kv_store_operands(store):
+    """dsa_kv_store_fp8's operands for the write ``store()`` makes (a call of sglang's store_mla on an fp8_ds_mla
+    pool), with the pool, its buffer and the key that identify the write to kv_store_done; None when the write
+    is not this route's. Nothing is stored: ``store`` runs with the route resolving instead of writing."""
+    global _KV_RESOLVING
+    _KV_RESOLVING = resolved = []
+    try:
+        store()
+    finally:
+        _KV_RESOLVING = None
+    return resolved[0] if len(resolved) == 1 else None
+
+
+def kv_store_done(write) -> None:
+    """Note on its pool that ``write`` (kv_store_operands' result) was made by another launch: the route skips
+    sglang's next call when it is that same write (its buffer, slots, key parts and shards)."""
+    operands, pool, _, _ = write
+    pool._aklr_kv_stored = operands
+
+
+def _same(a, b) -> bool:
+    """Whether a and b are one tensor's values: the same address, shape and strides."""
+    return a.data_ptr() == b.data_ptr() and a.shape == b.shape and a.stride() == b.stride()
 
 
 def _token_rows(t, n_tokens):
@@ -313,3 +533,69 @@ def _head_rows(t):
     if t.stride(2) != 1 or (rows > 1 and t.stride(0) != heads * t.stride(1)):
         return None
     return t.as_strided((rows * heads, 1, width), (t.stride(1), width, 1), t.storage_offset())
+
+
+# The DSA indexer's global top-k under decode context parallelism on ROCm (dsa_dcp_sharded_hip.dcp_global_topk
+# calls it after the scores' all-gather, a decode or target verify step's every sparse layer)
+@sglang_route(
+    "sglang.kernels.ops.attention.dsa.dcp_topk_hip.dcp_global_slots_hip", versions=("0.5.24.dev809",)
+)
+def _dcp_global_slots_hip(gathered, positions, global_lens, page_table, out, span, world, rank):
+    """dcp_global_slots_hip where its layer's prepare offered the queries (offer_absorb): the top-k into sglang's
+    out, which the route returns, and the attention's inputs in the same launch
+    (dsa_dcp_global_topk_absorb_prep), left on the layer for forward_triton_dcp_partial's route. Any other call,
+    and one the op declines, is sglang's kernel."""
+    import torch
+
+    global _ABSORB_OFFER
+    offer, _ABSORB_OFFER = _ABSORB_OFFER, None
+    rows = out.shape[0]
+    if (
+        offer is None
+        or world != 8
+        or rows == 0
+        or global_lens.shape[0] < rows
+        or page_table.shape[0] < rows
+        or not out.is_contiguous()
+        or not page_table[:rows].is_contiguous()
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    layer, queries, q_rope, replica = offer
+    if queries.dim() != 3 or queries.shape[0] != rows or q_rope.shape[:2] != queries.shape[:2]:
+        return FallbackReason.OUT_OF_CONTRACT
+    query_heads = [_head_rows(t) for t in (queries, q_rope)]
+    w_kc = _key_rows(replica)
+    if None in query_heads or w_kc is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    heads, device = queries.shape[1], out.device
+    prepped = (
+        out,
+        torch.empty((rows, 2048), dtype=torch.int32, device=device),
+        torch.empty((rows,), dtype=torch.int32, device=device),
+        torch.empty((rows, heads, 512), dtype=torch.float8_e4m3fn, device=device),
+        torch.empty((rows, heads, 16), dtype=torch.uint8, device=device),
+        torch.empty((rows, heads, 64), dtype=torch.bfloat16, device=device),
+    )
+    done = dsa_dcp_global_topk_absorb_prep(
+        gathered=gathered,
+        positions=positions,
+        global_lens=global_lens[:rows],
+        page_table=page_table[:rows],
+        q_nope=query_heads[0],
+        w_kc=w_kc,
+        q_rope=query_heads[1],
+        span=span,
+        rank=rank,
+        storage="row_major" if all(t.is_contiguous() for t in query_heads) else "strided_rows",
+        out=out,
+        local_slots=prepped[1],
+        lengths=prepped[2],
+        q_fp8=prepped[3],
+        q_scale=prepped[4],
+        q_rope_out=prepped[5],
+    )
+    if isinstance(done, FallbackReason):
+        return done
+    # with the queries they were made of, for forward_triton_dcp_partial's route to know its own
+    layer._aklr_prepped = (*prepped, queries, q_rope)
+    return out
