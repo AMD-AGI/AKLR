@@ -1279,6 +1279,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"renormalize": True},
         layout_variant_name="row_major",
     ),
+    # and with aiter's BM = 16 sort of the routes and the experts' zeroed output in the call as well: 80 routes
+    # of 80 experts at most, so 80 blocks of 16 sorted rows
+    PointSpec(
+        contract_id="kimi_k3_moe_fused_front_sorted@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+            "n_routes": 80,
+            "sort_blocks": 80,
+            "sort_rows": 1280,
+            "sort_counts": 2,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "front_weight": "bfloat16",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "moe_out": "bfloat16",
+            "sorted_token_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "m_indices": "int32",
+            "reverse_sorted": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA prefill on sglang's Triton backend shrunk to two heads: two sequences in sglang's state pool,
     # beta a column slice of the [f_a | b] projection
     PointSpec(

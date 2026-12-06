@@ -25,7 +25,11 @@ allocates (hipBLASLt on ROCm).
 
 kimi_k3_moe_fused_front: the two launches that serve the step on sglang 0.5.24.dev809's ROCm decode path with
 AKLR on, asked of AKLR's dispatch: kimi_k3_moe_front_gemm, then kimi_k3_moe_front_shared (or
-kimi_k3_moe_front_split and sglang's down projection), each sglang's own where the op declines the call."""
+kimi_k3_moe_front_split and sglang's down projection), each sglang's own where the op declines the call.
+
+kimi_k3_moe_fused_front_sorted: the front as AKLR's routes make it (kimi_k3_moe_fused_front, or its two
+launches where that declines), then the sort of the routes aiter's fused_moe makes for its BM = 16 experts
+(moe_sorting, which also zeroes the experts' output)."""
 
 import functools
 import logging
@@ -35,6 +39,8 @@ import torch
 from aklr.core.contract.baseline import OpBaseline
 
 _LOGGER = logging.getLogger(__name__)
+# the block of the sort aiter's fused_moe makes for its BM = 16 experts
+_AITER_SORT_BLOCK = 16
 _NOTED: set = set()
 
 __all__ = [
@@ -45,6 +51,7 @@ __all__ = [
     "KimiK3MoeFrontGemmBaseline",
     "KimiK3MoeFrontSplitBaseline",
     "KimiK3MoeFusedFrontBaseline",
+    "KimiK3MoeFusedFrontSortedBaseline",
 ]
 
 
@@ -409,3 +416,87 @@ class KimiK3MoeFusedFrontBaseline(OpBaseline):
             f"kimi_k3_moe_fused_front's baseline at {rows} rows: the front GEMM is {gemm}, the SiTU launch {situ}"
         )
         return {"shared_out": shared_out, **outputs}
+
+
+class KimiK3MoeFusedFrontSortedBaseline(KimiK3MoeFusedFrontBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        moe_out,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        shared_out=None,
+        **_,
+    ):
+        """The launches that serve the step on sglang 0.5.24's ROCm decode path with AKLR on, where aiter's BM =
+        16 kernels run the experts: the front as AKLR's routes make it (kimi_k3_moe_fused_front where it serves
+        the call, else KimiK3MoeFusedFrontBaseline's two launches), then the sort aiter's fused_moe makes of that
+        routing before its first stage, by fused_moe's own call (moe_sorting with the aux arrays, accumulating
+        into the output it is handed: one launch below 75 rows, two from 75, which also zero that output). Which
+        front a row count gets is noted once."""
+        from aiter import fused_moe
+
+        from aklr.core.runtime.dispatch import FallbackReason
+        from aklr.plugins.sglang.models.kimi_k3 import api
+
+        rows = x.shape[0]
+        if shared_out is None:
+            shared_out = x.new_empty((rows, shared_w2.shape[0]))
+        call = {
+            "x": x,
+            "front_weight": front_weight,
+            "correction_bias": correction_bias,
+            "shared_w2": shared_w2,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+            "renormalize": renormalize,
+            "beta": beta,
+            "linear_beta": linear_beta,
+            "routed_scaling_factor": routed_scaling_factor,
+        }
+        front = "kimi_k3_moe_fused_front"
+        outputs = {"routed_input": routed_input, "topk_weights": topk_weights, "topk_ids": topk_ids}
+        out = api.kimi_k3_moe_fused_front(**call, shared_out=shared_out)
+        if isinstance(out, FallbackReason):
+            front = f"its two launches (kimi_k3_moe_fused_front: {out.value})"
+            outputs = super().baseline(**call, shared_out=shared_out)
+            shared_out = outputs.pop("shared_out")
+        sort = fused_moe.moe_sorting(
+            outputs["topk_ids"],
+            outputs["topk_weights"],
+            correction_bias.shape[0],
+            moe_out.shape[1],
+            moe_out.dtype,
+            _AITER_SORT_BLOCK,
+            accumulate=True,
+            output_aux=fused_moe.AUX_SORT_OPUS,
+            output=moe_out,
+        )
+        _note_once(
+            f"kimi_k3_moe_fused_front_sorted's baseline at {rows} rows: the front is {front}, the sort aiter's "
+            "moe_sorting"
+        )
+        sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids, moe_buf, m_indices, reverse_sorted = (
+            sort[:7]
+        )
+        return {
+            "shared_out": shared_out,
+            **outputs,
+            "moe_out": moe_buf,
+            "sorted_token_ids": sorted_ids,
+            "sorted_weights": sorted_weights,
+            "sorted_expert_ids": sorted_expert_ids,
+            "num_valid_ids": num_valid_ids,
+            "m_indices": m_indices,
+            "reverse_sorted": reverse_sorted,
+        }

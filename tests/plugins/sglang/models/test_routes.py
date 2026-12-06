@@ -3,7 +3,8 @@
 
 """What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23 and, for
 Kimi-K3.1, 0.5.24. And Kimi-K3.1's MoE front as one op inside the route on its fused forward: what it takes,
-what it leaves, and the routing it stages for sglang's top-k."""
+what it leaves, the routing it stages for sglang's top-k, and the sort of the routes it registers with aiter
+for the experts' call and for no other."""
 
 import contextlib
 import sys
@@ -13,11 +14,13 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.moe_topk import api as moe_topk
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.kimi_k3 import api as kimi_k3
+from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MOE_FUSED_FRONT_SORTED
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -410,10 +413,10 @@ class UpProjection:
         return "up", None
 
 
-def k3_moe(**changed):
+def k3_moe(experts_raise=False, **changed):
     """sglang's KimiK3MoE on its ROCm decode path as the route reads it, and what its own steps were handed:
     (the layer, the record); ``changed`` replace what the route reads of the layer or of its top-k's config."""
-    seen = SimpleNamespace(routed=None, routing=None)
+    seen = SimpleNamespace(routed=None, routing=None, presort=None)
     bias = torch.zeros(EXPERTS)
     config = SimpleNamespace(
         use_grouped_topk=True,
@@ -431,10 +434,15 @@ def k3_moe(**changed):
     situ = type("SituAndMul", (), {"beta": 4.0, "linear_beta": 25.0})()
 
     def forward_routed(hidden_states, router_logits, routed_input, latent):
-        """sglang's _forward_routed: its top-k asks route_radix4 for the routing of the logits, then the
-        experts."""
+        """sglang's _forward_routed: its top-k asks route_radix4 for the routing of the logits, then the experts,
+        whose aiter call takes off whatever sort was registered for it."""
         seen.routed = (hidden_states, router_logits, routed_input, latent)
         seen.routing = ROUTE_RADIX4(router_logits, bias, 16, True, 1.0)
+        if experts_raise:
+            raise RuntimeError("the experts failed")
+        presorted = sys.modules.get("aiter.presorted_moe")
+        if presorted is not None:
+            seen.presort = presorted.pop_presorted_moe()
 
     layer = {
         "_a8w4_moe_min_tokens": None,
@@ -467,7 +475,8 @@ def k3_moe(**changed):
 
 @pytest.fixture
 def k3_rocm(monkeypatch):
-    """sglang 0.5.24's modules the route on Kimi-K3's fused forward reads, as stand-ins, and the front op's."""
+    """sglang 0.5.24's modules the route on Kimi-K3's fused forward reads, as stand-ins, and the front op's; and
+    an aiter before its presort API, whatever aiter is installed, so that the routes' sort stays aiter's."""
 
     def module(name, **members):
         made = ModuleType(name)
@@ -502,6 +511,8 @@ def k3_rocm(monkeypatch):
     state = SimpleNamespace(op=FrontOp(), radix4=radix4, hip_moe=hip_moe, runtime=False)
     monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: state.runtime)
     monkeypatch.setattr(kimi_k3, "kimi_k3_moe_fused_front", state.op)
+    monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))
+    monkeypatch.delitem(sys.modules, "aiter.presorted_moe", raising=False)
     return state
 
 
@@ -575,3 +586,109 @@ def test_rows_the_fused_front_has_no_workload_for_are_sglangs_before_anything_ru
     assert seen.routed is None and (k3_rocm.op.asked, k3_rocm.op.calls) == ([rows], [])
     # nothing was staged: the next route_radix4 call asks the router op
     assert not moe_topk.staged_routing_taken()
+
+
+class SortedFrontOp(FrontOp):
+    """kimi_k3_moe_fused_front_sorted's stand-in: its dispatcher takes a call of the op's contract (the
+    contract's own key of it: dtypes, shapes, the sort's sizes, no two written tensors sharing a byte) at the
+    rows at which aiter's BM = 16 kernels run the experts, 15 and 70 to 120 in steps of 10."""
+
+    contract_key = staticmethod(
+        FastKeyFnGenerator(
+            FastKeyCodec.from_contract(KIMI_K3_MOE_FUSED_FRONT_SORTED), torch.device("cpu")
+        ).generate()
+    )
+
+    def fallback_reason(self, **operands):
+        call = {param.name: param.default for param in KIMI_K3_MOE_FUSED_FRONT_SORTED.api_params} | operands
+        if self.contract_key(call) is None:
+            return FallbackReason.OUT_OF_CONTRACT
+        return None if operands["x"].shape[0] in (15, *range(70, 121, 10)) else FallbackReason.NO_WORKLOAD
+
+    def __call__(self, **call):
+        assert self.fallback_reason(**call) is None
+        super().__call__(**call)
+
+
+@pytest.fixture
+def k3_presort(monkeypatch, k3_rocm):
+    """aiter's presort module as a stand-in (one registration, taken off by whoever pops it; a check of it against
+    a routing's pointers and sizes) and the sorted front op's, beside ``k3_rocm``'s."""
+    held = []
+
+    def match(aux, topk_ids, topk_weight, *, block_m, num_experts, topk):
+        keys = (topk_ids.data_ptr(), topk_weight.data_ptr(), topk_ids.shape[0], block_m, num_experts, topk)
+        names = ("topk_ids_ptr", "topk_weights_ptr", "M", "block_m", "num_experts", "topk")
+        return aux if tuple(aux[name] for name in names) == keys else None
+
+    presorted = ModuleType("aiter.presorted_moe")
+    vars(presorted).update(
+        PRESORTED_MOE_BLOCK_M=16,
+        aux_sort_capacity=lambda rows, topk, experts, block: (
+            (rows * topk + min(experts, rows * topk) * (block - 1) + block - 1) // block * block
+        ),
+        match_presorted_moe=match,
+        register_presorted_moe=lambda aux: held.__setitem__(slice(None), [] if aux is None else [aux]),
+        pop_presorted_moe=lambda: held.pop() if held else None,
+    )
+    aiter = ModuleType("aiter")
+    aiter.presorted_moe = presorted
+    monkeypatch.setitem(sys.modules, "aiter", aiter)
+    monkeypatch.setitem(sys.modules, "aiter.presorted_moe", presorted)
+    op = SortedFrontOp()
+    monkeypatch.setattr(kimi_k3, "kimi_k3_moe_fused_front_sorted", op)
+    return SimpleNamespace(op=op, plain=k3_rocm.op, registered=presorted.pop_presorted_moe)
+
+
+@pytest.mark.parametrize("rows", [15, 80, 120])
+def test_the_fused_front_sorts_the_routes_for_aiters_experts_and_registers_the_sort_for_their_call(
+    k3_presort, rows
+):
+    """Where the sorted front op takes the rows, its launch also writes aiter's BM = 16 sort of the routes and
+    zeroes the experts' output rows: the experts' call finds the six arrays registered with the routing they
+    are of and the zeroed output, and nothing is registered once it returned."""
+    layer, seen = k3_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(rows, HIDDEN, dtype=BF16), prefix_sum="prefix")
+    (call,) = k3_presort.op.calls
+    assert k3_presort.plain.calls == []
+    latent = seen.routed[3]
+    assert call["moe_out"] is latent and call["routed_input"] is seen.routed[2]
+    sort_rows = (rows * 16 + min(EXPERTS, rows * 16) * 15 + 15) // 16 * 16
+    sizes = {
+        "sorted_token_ids": sort_rows,
+        "sorted_weights": sort_rows,
+        "sorted_expert_ids": sort_rows // 16,
+        "num_valid_ids": 2,
+        "m_indices": sort_rows,
+        "reverse_sorted": rows * 16,
+    }
+    for name, size in sizes.items():
+        assert seen.presort[name] is call[name] and tuple(call[name].shape) == (size,)
+        assert call[name].dtype == (torch.float32 if name == "sorted_weights" else torch.int32)
+    assert seen.routing[0] is call["topk_weights"] and seen.routing[1] is call["topk_ids"]
+    assert (seen.presort["topk_ids_ptr"], seen.presort["topk_weights_ptr"]) == (
+        call["topk_ids"].data_ptr(),
+        call["topk_weights"].data_ptr(),
+    )
+    assert [seen.presort[name] for name in ("M", "block_m", "num_experts", "topk")] == [rows, 16, EXPERTS, 16]
+    assert seen.presort["moe_buf_zeroed"] is True and seen.presort["moe_buf_ptr"] == latent.data_ptr()
+    assert k3_presort.registered() is None
+
+
+def test_rows_the_sorted_front_does_not_take_get_the_front_alone_and_no_sort_is_registered(k3_presort):
+    """At rows where aiter's experts sort inside their own first stage the sorted op has no workload: the front
+    is kimi_k3_moe_fused_front's launch, and the experts' call finds nothing registered."""
+    layer, seen = k3_moe()
+    K3_FUSED_FORWARD(layer, torch.zeros(40, HIDDEN, dtype=BF16), prefix_sum=None)
+    assert k3_presort.op.calls == [] and len(k3_presort.plain.calls) == 1
+    assert seen.routed is not None and seen.presort is None and k3_presort.registered() is None
+
+
+def test_no_sort_stays_registered_when_the_experts_raise(k3_presort):
+    """A registration is for the experts' call it was made before: when that call raises before aiter took it
+    off, it is taken off on the way out, so that no later call finds a sort of other routes."""
+    layer, seen = k3_moe(experts_raise=True)
+    with pytest.raises(RuntimeError, match="the experts failed"):
+        K3_FUSED_FORWARD(layer, torch.zeros(80, HIDDEN, dtype=BF16), prefix_sum=None)
+    assert len(k3_presort.op.calls) == 1 and seen.presort is None
+    assert k3_presort.registered() is None

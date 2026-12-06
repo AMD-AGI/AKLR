@@ -18,6 +18,7 @@ __all__ = [
     "KimiK3MoeFrontGemmReference",
     "KimiK3MoeFrontSplitReference",
     "KimiK3MoeFusedFrontReference",
+    "KimiK3MoeFusedFrontSortedReference",
 ]
 
 
@@ -268,3 +269,114 @@ class KimiK3MoeFusedFrontReference(OpReference):
         accepted["topk_ids"] = torch.where(is_allowed, outputs["topk_ids"], expected["topk_ids"])
         accepted["topk_weights"] = torch.where(is_allowed, weights * scale, expected["topk_weights"])
         return super().check(outputs, accepted, schema)
+
+
+# aiter's BM = 16 sort of the routes: the arrays a caller registers with aiter.presorted_moe, and their block
+_SORTED = (
+    "sorted_token_ids",
+    "sorted_weights",
+    "sorted_expert_ids",
+    "num_valid_ids",
+    "m_indices",
+    "reverse_sorted",
+)
+_SORT_BLOCK = 16
+
+
+def _bm16_sort(topk_ids, topk_weights, n_experts: int):
+    """aiter's BM = 16 sort of a routing, each expert's routes in token order, in arrays of aiter's capacity
+    (aux_sort_capacity): the experts in use ascending, each from a row that is a multiple of 16 on; a row's
+    sorted_token_ids is token | slot << 24, its sorted_weights the route's weight and its m_indices the token; a
+    padding row has token n_tokens and weight 0, as every row past those in use here; sorted_expert_ids has each
+    block's expert (0 past those in use), reverse_sorted each route's row, num_valid_ids the rows in use and
+    n_tokens."""
+    n_tokens, topk = topk_ids.shape
+    routes = n_tokens * topk
+    capacity = (
+        (routes + min(n_experts, routes) * (_SORT_BLOCK - 1) + _SORT_BLOCK - 1) // _SORT_BLOCK * _SORT_BLOCK
+    )
+    experts = topk_ids.reshape(-1).long()
+    counts = torch.bincount(experts, minlength=n_experts)
+    blocks = (counts + _SORT_BLOCK - 1) // _SORT_BLOCK
+    first_row = (torch.cumsum(blocks, 0) - blocks) * _SORT_BLOCK
+    # a stable sort by expert keeps the routes of one in token order; a route's place among its expert's
+    order = torch.argsort(experts, stable=True)
+    place = torch.arange(routes, device=experts.device) - (torch.cumsum(counts, 0) - counts)[experts[order]]
+    rows = first_row[experts[order]] + place
+    token = order // topk
+    ids = torch.full((capacity,), n_tokens, dtype=torch.int32, device=experts.device)
+    ids[rows] = (token | (order % topk) << 24).int()
+    weights = torch.zeros(capacity, dtype=torch.float32, device=experts.device)
+    weights[rows] = topk_weights.reshape(-1).float()[order]
+    m_indices = torch.full_like(ids, n_tokens)
+    m_indices[rows] = token.int()
+    reverse = torch.empty(routes, dtype=torch.int32, device=experts.device)
+    reverse[order] = rows.int()
+    block_experts = torch.zeros(capacity // _SORT_BLOCK, dtype=torch.int32, device=experts.device)
+    in_use = int(blocks.sum())
+    block_experts[:in_use] = torch.repeat_interleave(
+        torch.arange(n_experts, device=experts.device), blocks
+    ).int()
+    num_valid = torch.tensor([in_use * _SORT_BLOCK, n_tokens], dtype=torch.int32, device=experts.device)
+    return dict(zip(_SORTED, (ids, weights, block_experts, num_valid, m_indices, reverse), strict=True))
+
+
+def _is_bm16_sort(outputs, n_experts: int) -> bool:
+    """Whether ``outputs``' six sorted arrays are a BM = 16 sort of its topk_ids and topk_weights that aiter's
+    stages read as aiter's own: ``_bm16_sort``'s up to the order of an expert's routes among its rows, and to
+    what lies past the rows in use."""
+    topk_ids, topk_weights = outputs["topk_ids"], outputs["topk_weights"]
+    ids, weights, block_experts, num_valid, m_indices, reverse = (outputs[name] for name in _SORTED)
+    n_tokens, topk = topk_ids.shape
+    experts = topk_ids.reshape(-1).long()
+    if bool(((experts < 0) | (experts >= n_experts)).any()):
+        return False
+    counts = torch.bincount(experts, minlength=n_experts)
+    blocks = (counts + _SORT_BLOCK - 1) // _SORT_BLOCK
+    in_use = int(blocks.sum()) * _SORT_BLOCK
+    if num_valid.tolist() != [in_use, n_tokens] or in_use > ids.numel():
+        return False
+    wanted_blocks = torch.repeat_interleave(torch.arange(n_experts, device=experts.device), blocks)
+    if not torch.equal(block_experts[: in_use // _SORT_BLOCK].long(), wanted_blocks):
+        return False
+    # every route's row: one of its expert's first rows, as many as the expert has routes, and its own
+    rows = reverse.long()
+    first_row = (torch.cumsum(blocks, 0) - blocks) * _SORT_BLOCK
+    place = rows - first_row[experts]
+    if bool(((place < 0) | (place >= counts[experts])).any()) or torch.unique(rows).numel() != rows.numel():
+        return False
+    route = torch.arange(rows.numel(), device=experts.device)
+    token = route // topk
+    is_padding = torch.ones(in_use, dtype=torch.bool, device=experts.device)
+    is_padding[rows] = False
+    return bool(
+        torch.equal(ids[rows].long(), token | (route % topk) << 24)
+        # to the bit: the second stage scales by the weight the top-k stored
+        and torch.equal(weights[rows].view(torch.int32), topk_weights.reshape(-1).view(torch.int32))
+        and torch.equal(m_indices[rows].long(), token)
+        and (ids[:in_use][is_padding] == n_tokens).all()
+        and (weights[:in_use][is_padding] == 0).all()
+        and (m_indices[:in_use][is_padding] == n_tokens).all()
+    )
+
+
+class KimiK3MoeFusedFrontSortedReference(KimiK3MoeFusedFrontReference):
+    def reference(self, *, moe_out, correction_bias, **call):
+        """kimi_k3_moe_fused_front's outputs and what its check reads; moe_out zero; and aiter's BM = 16 sort of
+        the reference's own routing (``_bm16_sort``)."""
+        out = super().reference(correction_bias=correction_bias, **call)
+        sort = _bm16_sort(out["topk_ids"], out["topk_weights"], correction_bias.shape[0])
+        return {**out, "moe_out": torch.zeros_like(moe_out), **sort}
+
+    def check(self, outputs, expected, schema):
+        """kimi_k3_moe_fused_front's check of the front and the routing, and the sort against the routing the
+        kernel itself wrote, since the experts read both: the six arrays pass as they are where they are a BM =
+        16 sort of the kernel's topk_ids and topk_weights (``_is_bm16_sort``: the order of an expert's routes and
+        what lies past the rows in use are the kernel's), and are held to ``_bm16_sort`` of them otherwise."""
+        n_experts = expected["biased"].shape[-1]
+        if _is_bm16_sort(outputs, n_experts):
+            sort = {name: outputs[name] for name in _SORTED}
+        else:
+            ids = outputs["topk_ids"].clamp(0, n_experts - 1)
+            sort = _bm16_sort(ids, outputs["topk_weights"], n_experts)
+        return super().check(outputs, {**expected, **sort}, schema)

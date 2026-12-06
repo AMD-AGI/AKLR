@@ -19,6 +19,7 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_MOE_FRONT_SHARED,
     KIMI_K3_MOE_FRONT_SPLIT,
     KIMI_K3_MOE_FUSED_FRONT,
+    KIMI_K3_MOE_FUSED_FRONT_SORTED,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ __all__ = [
     "kimi_k3_moe_front_shared",
     "kimi_k3_moe_front_split",
     "kimi_k3_moe_fused_front",
+    "kimi_k3_moe_fused_front_sorted",
 ]
 
 
@@ -226,8 +228,43 @@ def kimi_k3_moe_fused_front(
 ): ...
 
 
+@api(KIMI_K3_MOE_FUSED_FRONT_SORTED)
+def kimi_k3_moe_fused_front_sorted(
+    x,
+    front_weight,
+    correction_bias,
+    shared_w2,
+    routed_input,
+    topk_weights,
+    topk_ids,
+    moe_out,
+    sorted_token_ids,
+    sorted_weights,
+    sorted_expert_ids,
+    num_valid_ids,
+    m_indices,
+    reverse_sorted,
+    renormalize,
+    beta=4.0,
+    linear_beta=25.0,
+    routed_scaling_factor=1.0,
+    shared_out=None,
+): ...
+
+
 # set where sglang did not ask route_radix4 for a routing the fused front staged: the front is sglang's from then on
 _FUSED_FRONT_OFF = [False]
+# set where aiter did not take a sort the fused front registered: the front leaves the sort to aiter from then on
+_FRONT_SORT_OFF = [False]
+# the arrays of aiter's BM = 16 sort of the routes, under the names aiter.presorted_moe registers them by
+_FRONT_SORT = (
+    "sorted_token_ids",
+    "sorted_weights",
+    "sorted_expert_ids",
+    "num_valid_ids",
+    "m_indices",
+    "reverse_sorted",
+)
 
 
 def _front_said(line: str) -> None:
@@ -237,13 +274,75 @@ def _front_said(line: str) -> None:
         _LOGGER.warning("aklr kimi_k3 fused MoE front %s", line)
 
 
+def _front_sort(rows, operands, n_experts):
+    """The front's launch as kimi_k3_moe_fused_front_sorted would make it for these operands of
+    kimi_k3_moe_fused_front: (aiter's presort module, what to register with it) where that op takes the call and
+    aiter would take its sort, else None. The registration is the launch's six sorted arrays, unwritten here,
+    under aiter's names, and the routing and sizes they are of; aiter's own check of it (match_presorted_moe:
+    pointers, sizes, dtypes) is asked here, before anything runs, with the block of aiter's presort."""
+    import torch
+
+    max_rows = KIMI_K3_MOE_FUSED_FRONT_SORTED.axes["n_tokens"].hi
+    if _FRONT_SORT_OFF[0] or rows > max_rows:
+        return None
+    try:
+        from aiter import presorted_moe
+    except ImportError:  # an aiter before its presort API
+        return None
+    ids, weights = operands["topk_ids"], operands["topk_weights"]
+    topk, block = ids.shape[1], presorted_moe.PRESORTED_MOE_BLOCK_M
+    sort_rows = presorted_moe.aux_sort_capacity(rows, topk, n_experts, block)
+    sizes = (sort_rows, sort_rows, sort_rows // block, 2, sort_rows, rows * topk)
+    sort = {
+        name: torch.empty(
+            size, dtype=torch.float32 if name == "sorted_weights" else torch.int32, device=ids.device
+        )
+        for name, size in zip(_FRONT_SORT, sizes, strict=True)
+    }
+    # the experts' output rows are of the buffer allocated once an op takes the call: rows as wide and of their
+    # dtype stand for them where the op is asked, in memory of their own (a call whose outputs share bytes is
+    # outside the contract)
+    reason = kimi_k3_moe_fused_front_sorted.fallback_reason(
+        **operands, **sort, moe_out=torch.empty_like(operands["routed_input"])
+    )
+    if reason is not None:
+        _front_said(f"leaves the routes' sort to aiter at {rows} rows: {reason.value}")
+        return None
+    registration = {
+        **sort,
+        "topk_ids_ptr": ids.data_ptr(),
+        "topk_weights_ptr": weights.data_ptr(),
+        "M": rows,
+        "block_m": block,
+        "num_experts": n_experts,
+        "topk": topk,
+    }
+    if (
+        presorted_moe.match_presorted_moe(
+            registration, ids, weights, block_m=block, num_experts=n_experts, topk=topk
+        )
+        is None
+    ):
+        _FRONT_SORT_OFF[0] = True
+        _LOGGER.error(
+            "aklr kimi_k3 fused MoE front: aiter would not take the launch's sort of the routes at %d rows (its "
+            "own line says why); the sort is aiter's from now on",
+            rows,
+        )
+        return None
+    return presorted_moe, registration
+
+
 def _fused_front(self, hidden_states, prefix_sum):
     """The layer's front as one op (kimi_k3_moe_fused_front: sglang's fp32 front GEMM and
     kimi_k3_moe_front_shared in one launch), then sglang's experts through its own _forward_routed, its
     all-reduce and its tail. The launch writes no router logits: the routing it computed is staged for the
     route_radix4 call _forward_routed's top-k makes on the logits it is handed (layers.moe_topk), an unwritten
-    tensor here, and a call whose top-k did not take it is handed back whole. Where the layer is not the op's or
-    the op does not take the batch: why, before anything ran."""
+    tensor here, and a call whose top-k did not take it is handed back whole. Where
+    kimi_k3_moe_fused_front_sorted takes the call the same launch also sorts the routes for aiter's BM = 16
+    experts and zeroes their output: the sort is registered with aiter for the fused_moe call _forward_routed
+    makes (aiter.presorted_moe), and nothing stays registered when _forward_routed returns or raises. Where the
+    layer is not the op's or no front op takes the batch: why, before anything ran."""
     import torch
     from sglang.kernels.ops.moe import moe_route_radix4
     from sglang.srt.layers.moe import topk as sglang_topk
@@ -288,11 +387,13 @@ def _fused_front(self, hidden_states, prefix_sum):
         "topk_weights": torch.empty((rows, config.top_k), dtype=torch.float32, device=hidden_states.device),
         "topk_ids": torch.empty((rows, config.top_k), dtype=torch.int32, device=hidden_states.device),
     }
-    # asked first, so that a call the op does not serve allocates no symmetric buffer
-    reason = kimi_k3_moe_fused_front.fallback_reason(**operands)
-    if reason is not None:
-        _front_said(f"stands aside at {rows} rows: {reason.value}")
-        return reason
+    # asked first, so that a call no op serves allocates no symmetric buffer
+    presort = _front_sort(rows, operands, self.experts.num_experts)
+    if presort is None:
+        reason = kimi_k3_moe_fused_front.fallback_reason(**operands)
+        if reason is not None:
+            _front_said(f"stands aside at {rows} rows: {reason.value}")
+            return reason
     # the router logits' place: sglang's top-k checks and hands on a tensor of them, which no launch reads
     logits = hidden_states.new_empty((rows, self.experts.num_experts), dtype=torch.float32)
     if not moe_route_radix4.covered(
@@ -302,7 +403,16 @@ def _fused_front(self, hidden_states, prefix_sum):
         return FallbackReason.OUT_OF_CONTRACT
     buf, latent, shared_out = _latent_and_shared(self, hidden_states)
     routed, weights, ids = operands["routed_input"], operands["topk_weights"], operands["topk_ids"]
-    out = kimi_k3_moe_fused_front(**operands, shared_out=shared_out)
+    if presort is None:
+        out = kimi_k3_moe_fused_front(**operands, shared_out=shared_out)
+    else:
+        presorted_moe, registration = presort
+        out = kimi_k3_moe_fused_front_sorted(
+            **operands,
+            **{name: registration[name] for name in _FRONT_SORT},
+            moe_out=latent,
+            shared_out=shared_out,
+        )
     if isinstance(out, FallbackReason):
         _front_said(f"stands aside at {rows} rows: {out.value}")
         return out
@@ -314,7 +424,25 @@ def _fused_front(self, hidden_states, prefix_sum):
         operands["renormalize"],
         operands["routed_scaling_factor"],
     )
-    self._forward_routed(hidden_states, logits, routed, latent)
+    is_sort_left = False
+    if presort is not None:
+        # the launch zeroed the experts' output rows, which aiter's second stage then accumulates into as they are
+        presorted_moe.register_presorted_moe(
+            {**registration, "moe_buf_zeroed": True, "moe_buf_ptr": latent.data_ptr()}
+        )
+    try:
+        self._forward_routed(hidden_states, logits, routed, latent)
+    finally:
+        if presort is not None:
+            # aiter's fused_moe takes a registration off as it starts: one still there was not for any call
+            is_sort_left = presorted_moe.pop_presorted_moe() is not None
+    if is_sort_left:
+        _FRONT_SORT_OFF[0] = True
+        _LOGGER.error(
+            "aklr kimi_k3 fused MoE front: the experts did not reach aiter's fused_moe at %d rows, for which the "
+            "launch sorted the routes; the sort is left out from now on",
+            rows,
+        )
     if not moe_topk_api.staged_routing_taken():
         _FUSED_FRONT_OFF[0] = True
         _LOGGER.error(
@@ -323,7 +451,10 @@ def _fused_front(self, hidden_states, prefix_sum):
             rows,
         )
         return FallbackReason.OUT_OF_CONTRACT
-    _front_said(f"serves {rows} rows: one launch for sglang's front GEMM and kimi_k3_moe_front_shared")
+    served = "sglang's front GEMM and kimi_k3_moe_front_shared"
+    if presort is not None:
+        served = "sglang's front GEMM, kimi_k3_moe_front_shared and aiter's sort of the routes"
+    _front_said(f"serves {rows} rows: one launch for {served}")
     return _reduce_and_tail(self, buf, hidden_states, prefix_sum)
 
 

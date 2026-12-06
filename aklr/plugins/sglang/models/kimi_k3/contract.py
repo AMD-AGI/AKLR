@@ -52,6 +52,7 @@ from aklr.plugins.sglang.models.kimi_k3.baseline import (
     KimiK3MoeFrontSharedBaseline,
     KimiK3MoeFrontSplitBaseline,
     KimiK3MoeFusedFrontBaseline,
+    KimiK3MoeFusedFrontSortedBaseline,
 )
 from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3LatentMoeReference,
@@ -62,6 +63,7 @@ from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3MoeFrontSharedReference,
     KimiK3MoeFrontSplitReference,
     KimiK3MoeFusedFrontReference,
+    KimiK3MoeFusedFrontSortedReference,
 )
 
 __all__ = [
@@ -74,6 +76,7 @@ __all__ = [
     "KIMI_K3_MOE_FRONT_SHARED",
     "KIMI_K3_MOE_FRONT_SPLIT",
     "KIMI_K3_MOE_FUSED_FRONT",
+    "KIMI_K3_MOE_FUSED_FRONT_SORTED",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -703,6 +706,95 @@ KIMI_K3_MOE_FUSED_FRONT = OpContract(
     baseline=KimiK3MoeFusedFrontBaseline(),
 )
 
+_FUSED = KIMI_K3_MOE_FUSED_FRONT
+_I32 = DTypeSpec(any_of=(DType.INT32,))
+_EXACT = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
+# 16-row blocks of aiter's BM = 16 sort of the routes (aiter.presorted_moe.aux_sort_capacity): every route, and
+# 15 padding rows for each expert that can be active
+_SORT_BLOCKS = "ceil_div(n_tokens * topk + min(n_routed, n_tokens * topk) * 15, 16)"
+
+KIMI_K3_MOE_FUSED_FRONT_SORTED = OpContract(
+    contract_id="kimi_k3_moe_fused_front_sorted@1.0",
+    description=(
+        "kimi_k3_moe_fused_front and what aiter's routed experts launch a sort for, in one call: where aiter runs "
+        "Kimi-K3's experts on its BM = 16 kernels (sglang 0.5.24's ROCm decode path at 16 rows or fewer and from 65 "
+        "rows), its fused_moe first sorts the routes by expert and zeroes the experts' output, in one launch or "
+        "two, unless a caller registered that sort (aiter.presorted_moe). shared_out, routed_input, topk_ids and "
+        "topk_weights are kimi_k3_moe_fused_front's. moe_out is zero. The six sorted arrays are aiter's sort of "
+        "topk_ids and topk_weights as this call wrote them: the experts in use ascending, each one's routes in "
+        "rows from a multiple of 16 on and padding rows up to the next one (token n_tokens, weight 0); a row is "
+        "sorted_token_ids = token | slot << 24, sorted_weights the route's weight, m_indices the token; "
+        "sorted_expert_ids has the expert of each 16-row block in use, reverse_sorted the row of route token * "
+        "topk + slot, num_valid_ids the rows in use and n_tokens. The order of an expert's routes among its rows "
+        "is the kernel's (aiter's own sort leaves it to a race), and what lies past the rows in use is not read: "
+        "the reference's check accepts any such sort."
+    ),
+    op_type="kimi_k3",
+    axes={
+        **_FUSED.axes,
+        "n_routes": axis("Routes: a token's topk experts.", 16, 2048, multiple_of=16, is_var=True),
+        "sort_blocks": axis("16-row blocks of the sorted arrays.", 16, 968, is_var=True),
+        "sort_rows": axis("Rows of the sorted arrays.", 256, 15488, multiple_of=16, is_var=True),
+        "sort_counts": axis("num_valid_ids' two counts.", 2, 2),
+    },
+    constraints=(
+        "n_routes == n_tokens * topk",
+        f"sort_blocks == {_SORT_BLOCKS}",
+        "sort_rows == sort_blocks * 16",
+    ),
+    attrs=dict(_FUSED.attrs),
+    inputs=dict(_FUSED.inputs),
+    outputs={
+        **_FUSED.outputs,
+        "moe_out": TensorSpec(
+            description="The routed experts' output rows, zeroed: aiter's second stage accumulates into them.",
+            shape=("n_tokens", "latent_dim"),
+            dtype=_BF16,
+            error_bounds=_EXACT,
+        ),
+        "sorted_token_ids": TensorSpec(
+            description="Per sorted row: token | slot << 24 of its route; n_tokens in a padding row.",
+            shape=("sort_rows",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "sorted_weights": TensorSpec(
+            description="Per sorted row: its route's weight of topk_weights, to the bit; 0 in a padding row.",
+            shape=("sort_rows",),
+            dtype=_FP32,
+            error_bounds=_EXACT,
+        ),
+        "sorted_expert_ids": TensorSpec(
+            description="Per 16-row block in use: its expert.",
+            shape=("sort_blocks",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "num_valid_ids": TensorSpec(
+            description="The sorted rows in use (padding rows counted), then n_tokens.",
+            shape=("sort_counts",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "m_indices": TensorSpec(
+            description="Per sorted row: its route's token; n_tokens in a padding row.",
+            shape=("sort_rows",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "reverse_sorted": TensorSpec(
+            description="Per route token * topk + slot: its sorted row.",
+            shape=("n_routes",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=KimiK3MoeFusedFrontSortedReference(),
+    baseline=KimiK3MoeFusedFrontSortedBaseline(),
+)
+
 CONTRACTS = (
     KIMI_K3_LATENT_MOE,
     KIMI_K3_MOE_FRONT_GEMM,
@@ -712,4 +804,5 @@ CONTRACTS = (
     KIMI_K3_MOE_FRONT_SPLIT,
     KIMI_K3_MOE_FRONT_SHARED,
     KIMI_K3_MOE_FUSED_FRONT,
+    KIMI_K3_MOE_FUSED_FRONT_SORTED,
 )
