@@ -163,14 +163,23 @@ def runner(preshard=True, rank=0, reduced=False, final_reduce=None, **others):
     )
 
 
-def deferring(min_rows=4, quantized=True, has_token_group=True):
+def image(monkeypatch, defers_final=False, quantized=False, token_group=False, min_rows=0):
+    """What vLLM's Kimi-K3.1 image sets on the runner beyond vLLM's own, as the route reads it (api.image_tail)."""
+    tail = api.ImageTail(
+        defers_final_all_reduce=defers_final,
+        quantized_routed_input=quantized,
+        token_group=token_group,
+        min_sharded_tokens=min_rows,
+    )
+    monkeypatch.setattr(api, "image_tail", lambda run: tail)
+
+
+def deferring(monkeypatch, min_rows=4, quantized=True, has_token_group=True):
     """The runner as vLLM's Kimi-K3.1-Pro image sets it up at TP8 DCP8: a quantized routed input resolved, and a
     routed down-projection that shards the tokens of at least ``min_sharded_tokens`` rows over the DCP group (8192
     in vLLM; lowered here to rows the kernel takes, so that only the route's own condition can decline them)."""
-    transform = SimpleNamespace(
-        _token_group=object() if has_token_group else None, min_sharded_tokens=min_rows
-    )
-    return runner(_quantized_routed_input=quantized, routed_input_transform=transform)
+    image(monkeypatch, quantized=quantized, token_group=has_token_group, min_rows=min_rows)
+    return runner()
 
 
 def outputs(n, seed=0):
@@ -182,7 +191,7 @@ def test_the_route_takes_vllms_parameters():
     assert list(inspect.signature(TAIL).parameters) == ["self", "fused_output", "shared_output", "trunc_size"]
 
 
-def changed(case):
+def changed(case, monkeypatch=None):
     run, (fused, shared), trunc = runner(), outputs(4), None
     if case == "padded":
         trunc = HIDDEN - 256
@@ -193,9 +202,10 @@ def changed(case):
     elif case == "final_all_reduce_skipped":
         run.moe_config = SimpleNamespace(skip_final_all_reduce=True)
     elif case == "final_all_reduce_deferred":
-        run = runner(_akr_defer_final=True)
+        run = runner()
+        image(monkeypatch, defers_final=True)
     elif case == "projection_deferred":
-        run = deferring()
+        run = deferring(monkeypatch)
     elif case == "rows_0":
         fused, shared = outputs(0)
     elif case == "fp16":
@@ -220,13 +230,13 @@ def changed(case):
         "projection_deferred",
     ],
 )
-def test_what_no_contract_states_goes_back_to_vllm_untouched(op, case):
+def test_what_no_contract_states_goes_back_to_vllm_untouched(op, monkeypatch, case):
     """vLLM's tail computing something else than the op (padded columns stripped, a routed output reduced already,
     no latent norm, the final all-reduce left to the caller, or deferred to the next layer's as vLLM's Kimi-K3.1
     image does under amd_kernels' fused all-reduce, or a routed input projected inside the experts' prepare, whose
     output that image cuts to the hidden width): declined before the dispatcher is asked, the group set up or the
     op run."""
-    run, fused, shared, trunc = changed(case)
+    run, fused, shared, trunc = changed(case, monkeypatch)
     assert TAIL(run, fused, shared, trunc) is FallbackReason.OUT_OF_CONTRACT
     assert op.asked == [] and op.calls == [] and op.setups == []
 
@@ -244,14 +254,14 @@ def test_operands_the_contract_does_not_state_are_its_dispatchers_to_decline(vll
 
 @pytest.mark.parametrize(
     "setup",
-    [{"min_rows": 5}, {"quantized": False}, {"quantized": None}, {"has_token_group": False}],
-    ids=["fewer_rows_than_the_projection_shards", "a_bf16_routed_input", "unresolved", "no_token_group"],
+    [{"min_rows": 5}, {"quantized": False}, {"has_token_group": False}],
+    ids=["fewer_rows_than_the_projection_shards", "a_bf16_or_unresolved_routed_input", "no_token_group"],
 )
-def test_a_call_that_cannot_have_deferred_the_projection_reaches_the_dispatcher(op, setup):
+def test_a_call_that_cannot_have_deferred_the_projection_reaches_the_dispatcher(op, monkeypatch, setup):
     """The Kimi-K3.1 image defers the projection from ``min_sharded_tokens`` rows of a quantized routed input with a
     token group alone: its decode steps, far under that, are the op's to serve."""
     op.reason = FallbackReason.NOT_QUALIFIED
-    assert TAIL(deferring(**setup), *outputs(4), HIDDEN) is FallbackReason.NOT_QUALIFIED
+    assert TAIL(deferring(monkeypatch, **setup), *outputs(4), HIDDEN) is FallbackReason.NOT_QUALIFIED
     assert len(op.asked) == 1 and op.calls == [] and op.setups == []
 
 

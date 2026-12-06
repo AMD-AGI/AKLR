@@ -25,6 +25,7 @@ import functools
 import importlib
 import json
 import logging
+from typing import NamedTuple
 
 import torch
 import torch.distributed as dist
@@ -110,21 +111,41 @@ def _up_shard(runner, rank: int) -> torch.Tensor:
     return weight.narrow(0, rank * shard, shard)
 
 
+class ImageTail(NamedTuple):
+    """What vLLM's Kimi-K3.1 image sets on a ROCmLatentMoERunner beyond vLLM 0.34.0's own runner, as the route reads
+    it: whether the decoder layer defers the tail's final all-reduce to the next layer's (amd_kernels' fused all-reduce
+    and attention residual), and what its deferred routed projection (``defer_projection``) takes: a resolved quantized
+    routed input, a token group on the down-projection, and the rows it shards from."""
+
+    defers_final_all_reduce: bool
+    quantized_routed_input: bool
+    token_group: bool
+    min_sharded_tokens: int
+
+
+def image_tail(runner) -> ImageTail:
+    """``runner``'s ImageTail, read off the image's attributes on it (here alone); vLLM 0.34.0's own runner sets
+    none of them, and an earlier image no ``_quantized_routed_input``."""
+    transform = getattr(runner, "routed_input_transform", None)
+    return ImageTail(
+        defers_final_all_reduce=bool(getattr(runner, "_akr_defer_final", False)),
+        quantized_routed_input=bool(getattr(runner, "_quantized_routed_input", None)),
+        token_group=getattr(transform, "_token_group", None) is not None,
+        min_sharded_tokens=getattr(transform, "min_sharded_tokens", 0),
+    )
+
+
 def _deferred_projection(runner, n: int) -> bool:
     """Whether ``_fused_forward`` may have taken Kimi-K3.1's ``defer_projection`` branch for this call (vLLM's
     Kimi-K3.1-Pro image, latent_moe_runner.py:202): the routed input's down-projection, sharded over the DCP ranks'
     tokens, runs inside the experts' MXFP4 prepare (``KimiLatentPrepare``) and the tail gets the experts' output cut to
     ``moe_config.hidden_dim`` columns, with the model's hidden width as its trunc_size. That branch takes a
     resolved quantized routed input, a token group on the down-projection and at least its ``min_sharded_tokens``
-    (8192) rows; the route reads those three, the same on every rank (not the caller's ``shared_experts_input`` and
-    dtype, which it cannot see), and leaves every call that may come from it to vLLM: 8192 rows are past the kernel's
-    MAX_ROWS anyway. Earlier releases set no ``_quantized_routed_input``."""
-    if not getattr(runner, "_quantized_routed_input", None):
-        return False
-    transform = getattr(runner, "routed_input_transform", None)
-    if getattr(transform, "_token_group", None) is None:
-        return False
-    return n >= getattr(transform, "min_sharded_tokens", 0)
+    (8192) rows; the route reads those three (image_tail), the same on every rank (not the caller's
+    ``shared_experts_input`` and dtype, which it cannot see), and leaves every call that may come from it to vLLM:
+    8192 rows are past the kernel's MAX_ROWS anyway."""
+    tail = image_tail(runner)
+    return tail.quantized_routed_input and tail.token_group and n >= tail.min_sharded_tokens
 
 
 def _out_of_contract(runner, fused_output, shared_output, trunc_size) -> list[str]:
@@ -147,9 +168,9 @@ def _out_of_contract(runner, fused_output, shared_output, trunc_size) -> list[st
         # vLLM's tail then leaves the output unreduced; the op always reduces it
         ("the final all-reduce is skipped", bool(getattr(config, "skip_final_all_reduce", False))),
         # vLLM's Kimi-K3.1 image: with amd_kernels' fused all-reduce + attention residual on, the decoder layer defers
-        # the tail's final all-reduce to the next layer's (_akr_final_reduce returns the TP partial); the op's output
+        # the tail's final all-reduce to the next layer's (its final reduce returns the TP partial); the op's output
         # is reduced, so the next layer would add it up again
-        ("the decoder layer defers the final all-reduce", bool(getattr(runner, "_akr_defer_final", False))),
+        ("the decoder layer defers the final all-reduce", image_tail(runner).defers_final_all_reduce),
         # only the last stage's output leaves its workers, through the fail-stop's check (failstop.after_step)
         ("pipeline parallel", _stages() != 1),
     )
