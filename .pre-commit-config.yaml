@@ -91,3 +91,11 @@ repos:
         language: system
         pass_filenames: false
         files: ^tests/
+      - id: shepherd-workflows
+        name: gh aw lint on the shepherd's workflows (gh extension install github/gh-aw@v1.2.2)
+        entry: gh aw lint
+        args:
+          - --rules
+          - secret-leak,otlp-secret-leak,job-timeout,needs-consistency,step-reference,template-injection,workflow-run-scope,permission-scope,version-check,conditional-import,private-to-public,install-scripts,allowed-labels,network-scope,push-target,tool-scope,sandbox-config,image-argument,checkout-mode,fork-association,pull-request-target-roles,safe-output-shell-expansion,firewall-ssl-bump,custom-job-detection,grader-file-io,grader-shell-file-write,pull-request-target-checkout,prompt-expression,gateway-dispatch-literals,artipacked,cache-poisoning,excessive-permissions,obfuscation,bash-case-pattern,privileged-checkout,artifact-execution
+        language: system
+        files: ^harness/automations/shepherd/workflows/.*\.md$

@@ -51,7 +51,8 @@ A lock compiled outside `.github/workflows/` would look for its source there at 
 false` drops the lock's own check that it is its source's, which `--check` replaces
 (`harness/tests/shepherd/test_workflows.py` runs it where gh-aw is installed). `inlined-imports: true` puts the
 prompt in the lock, so a change to the prompt needs a compile too. A step written by hand names its action by
-version tag, the one gh-aw uses for its own steps: the compiler writes the tag's commit into the lock.
+version tag, the one gh-aw uses for its own steps: the compiler writes the tag's commit into the lock. A
+pre-commit hook runs `gh aw lint` on a changed source, every rule but `action-pin`, which wants a commit there.
 
 Four workflows, each a run of its own. Nothing runs on a timer: the foreman's runs start on a `shepherd`
 issue's events and when another workflow's run ends, by a dispatch from that run's last step.
