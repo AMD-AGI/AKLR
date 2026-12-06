@@ -595,10 +595,10 @@ def kimi_k3_moe_front_shared(
 ): ...
 
 
-# the rows kimi_k3_moe_front_shared is asked for: its kernel holds every token's SiTU product in one block's
-# LDS, and past these rows sglang's GEMM streams the weight as fast, so the split alone, then sglang's down
-# projection
-_FRONT_SHARED_MAX_TOKENS = 32
+# the rows kimi_k3_moe_front_shared is asked for: 256 is the most tokens its FlyDSL kernel's flags and scratch
+# hold (Kimi-K3.1's decode at 48 requests of 5 tokens is 240 rows); past them the split alone, then sglang's
+# down projection
+_FRONT_SHARED_MAX_TOKENS = 256
 
 
 @sglang_route(
@@ -608,7 +608,7 @@ _FRONT_SHARED_MAX_TOKENS = 32
 def _forward_shared_casting_routed(self, gate_up, shared_output, routed_input):
     """Kimi-K3.1's decode MoE between its fp32 front GEMM and its experts on sglang 0.5.24: the SiTU, the
     routed input's cast and the routing as one op on the front output gate_up and routed_input are columns
-    of, with the shared down projection in the same op up to 32 tokens (kimi_k3_moe_front_shared) and
+    of, with the shared down projection in the same op up to 256 tokens (kimi_k3_moe_front_shared) and
     sglang's own after the split past them or where that op declines; the routing is staged for the
     route_radix4 call that _forward_routed makes next on the same router columns (layers.moe_topk), which
     returns it. A layer sglang would not route through route_radix4 stays with sglang."""

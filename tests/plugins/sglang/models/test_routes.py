@@ -212,14 +212,15 @@ def k31_moe_call(rows, **changes):
     [
         (8, set(), ["front_shared"]),
         (8, {"front_shared"}, ["front_shared", "front_split", "sglang_down"]),
-        (40, set(), ["front_split", "sglang_down"]),
+        (240, set(), ["front_shared"]),
+        (260, set(), ["front_split", "sglang_down"]),
     ],
-    ids=["one_op", "the_one_op_declines", "past_32_tokens"],
+    ids=["one_op", "the_one_op_declines", "kimi_k31s_largest_decode", "past_256_tokens"],
 )
 def test_a_kimi_k31_moe_front_is_one_op_or_the_split_and_sglangs_down_projection(
     k31_moe, rows, declines, asked
 ):
-    """Up to 32 tokens the SiTU, the cast, the routing and the shared down projection are one op; past them,
+    """Up to 256 tokens the SiTU, the cast, the routing and the shared down projection are one op; past them,
     or where that op declines, the split and then sglang's own down projection. Either way the routing goes
     to the route_radix4 call sglang makes next on the router columns, once."""
     k31_moe.declines = declines
