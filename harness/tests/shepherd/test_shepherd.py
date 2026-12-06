@@ -1196,7 +1196,7 @@ def test_the_manuals_front_matter_holds_what_a_batchs_job_is_made_of():
     limits = front["limits"]
     assert limits["max_nodes"] == 1 and limits["queued_batches"] == 2
     assert job["node_minutes"] <= 48 * 60 and job["node_minutes"] >= limits["batch_hours"] * 60 + 30
-    node = yaml.safe_load((ROOT.parents[2] / ".github/workflows/shepherd-node.yml").read_text())
+    node = yaml.safe_load((ROOT.parents[2] / ".github/workflows/shepherd-spur.yml").read_text())
     assert node["jobs"]["node"]["timeout-minutes"] >= job["watch_minutes"] + 30
     assert not (ROOT / "policy.yaml").exists()
 

@@ -5,7 +5,7 @@ description: >-
   (foreman.md) started it for. Its agent turns the request into schema targets with a goal, judges what
   a batch returned, delivers what passes as draft pull requests and asks for the next batches. A batch is a
   job on a spur cluster in which a KernelForge forge-loop campaign optimizes each target: the request's node
-  (.github/workflows/shepherd-node.yml) runs it from the specs the agent asked for, one batch after another on
+  (.github/workflows/shepherd-spur.yml) runs it from the specs the agent asked for, one batch after another on
   one machine, while this run's agent judges the batch before it.
 
 on:
@@ -268,7 +268,7 @@ jobs:
           [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
           after=$(python3 -I "$SHEPHERD" after --config "$POLICY" --issue "$ISSUE") && echo "$after"
           ! jq -e .doctor <<< "$after" > /dev/null || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
-          ! jq -e .node <<< "$after" > /dev/null || gh workflow run shepherd-node.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
+          ! jq -e .node <<< "$after" > /dev/null || gh workflow run shepherd-spur.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
           gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main
 ---
 

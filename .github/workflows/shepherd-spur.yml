@@ -1,4 +1,4 @@
-name: shepherd-node
+name: shepherd-spur
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
         type: string
 
 concurrency:
-  group: shepherd-node-${{ inputs.issue }}
+  group: shepherd-spur-${{ inputs.issue }}
   cancel-in-progress: false
 
 permissions:
@@ -107,4 +107,4 @@ jobs:
           [[ -n "$NODE" ]] || start diagnose-stops.lock.yml -f run="$GITHUB_RUN_ID"
           [[ "$DOCTOR" != true ]] || start diagnose-stops.lock.yml -f issue="$ISSUE"
           [[ "$FOREMAN" != true ]] || start foreman.lock.yml
-          [[ "$NODE" != true ]] || start shepherd-node.yml -f issue="$ISSUE"
+          [[ "$NODE" != true ]] || start shepherd-spur.yml -f issue="$ISSUE"

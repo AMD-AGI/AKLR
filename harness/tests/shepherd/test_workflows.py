@@ -13,7 +13,7 @@ SOURCES = sorted((SHEPHERD / "workflows").glob("*.md"))
 LOCKS = REPOSITORY / ".github/workflows"
 FOREMAN, PLAYBOOK, DOCTOR = "foreman", "optimize-and-deliver-kernels", "diagnose-stops"
 APP = "aklr-shepherd[bot]"
-NODE = yaml.safe_load((LOCKS / "shepherd-node.yml").read_text())
+NODE = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
 
 
 def source(name):
@@ -31,7 +31,7 @@ def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
     assert sorted(path.name for path in LOCKS.glob("*.lock.yml")) == [
         f"{path.stem}.lock.yml" for path in SOURCES
     ]
-    assert [path.name for path in LOCKS.glob("shepherd*")] == ["shepherd-node.yml"]
+    assert [path.name for path in LOCKS.glob("shepherd*")] == ["shepherd-spur.yml"]
     assert not (SHEPHERD.parent / ".github").exists()
 
 
@@ -173,7 +173,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     ]
 
 
-DOCTOR_LOCK, FOREMAN_LOCK, NODE_FILE = "diagnose-stops.lock.yml", "foreman.lock.yml", "shepherd-node.yml"
+DOCTOR_LOCK, FOREMAN_LOCK, NODE_FILE = "diagnose-stops.lock.yml", "foreman.lock.yml", "shepherd-spur.yml"
 
 
 def start(workflow):
@@ -262,7 +262,7 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_no_job_of_its_run
 def test_the_nodes_workflow_holds_one_requests_node_and_starts_what_comes_next():
     assert set(NODE[True]) == {"workflow_dispatch"}
     assert NODE[True]["workflow_dispatch"]["inputs"]["issue"]["required"] is True
-    assert NODE["concurrency"] == {"group": "shepherd-node-${{ inputs.issue }}", "cancel-in-progress": False}
+    assert NODE["concurrency"] == {"group": "shepherd-spur-${{ inputs.issue }}", "cancel-in-progress": False}
     assert NODE["permissions"] == {"contents": "read"} and set(NODE["jobs"]) == {"node", "after"}
     node, after = NODE["jobs"]["node"], NODE["jobs"]["after"]
     for job in (node, after):

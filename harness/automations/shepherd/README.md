@@ -35,7 +35,7 @@ looks), `needs-owner` (waits for you) or `done`.
    for what it changed, and an answer to the owner.
 3. **Plan.** The playbook's agent turns the text into targets (schemas, or some of their Points) with a goal, and
    asks for **batches**. Its run is over in minutes; it never waits for a batch.
-4. **Run.** `shepherd-node.yml`, written by hand with no agent, takes one GPU **node** on spur for the request
+4. **Run.** `shepherd-spur.yml`, written by hand with no agent, takes one GPU **node** on spur for the request
    and runs its batches there one after another. A batch is a container with several **campaigns**, one per GPU:
    a script prepares each, an agent runs its KernelForge forge-loop, and a script checks the result in a fresh
    clone with no model access. When spur ends a node at its time limit and batches remain, the script takes the
@@ -48,7 +48,7 @@ looks), `needs-owner` (waits for you) or `done`.
 
 Nothing runs on a timer: every run starts from an issue event or from the last step of another run. The agents
 hold no key and write only through gh-aw safe outputs. The scripts own the records, comment, labels and limits,
-in jobs that hold the GitHub App's token. Only `shepherd-node.yml` holds the SSH key of the spur login node, and
+in jobs that hold the GitHub App's token. Only `shepherd-spur.yml` holds the SSH key of the spur login node, and
 that key runs one program there, `scripts/spur_gate.py`.
 
 ## When it stops
@@ -70,7 +70,7 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 | | |
 |---|---|
 | [`workflows/`](workflows) | The foreman, the playbook and the doctor, compiled to `.github/workflows/`. |
-| [`shepherd-node.yml`](../../../.github/workflows/shepherd-node.yml) | The node's workflow: holds a request's node, runs its batches. |
+| [`shepherd-spur.yml`](../../../.github/workflows/shepherd-spur.yml) | The node's workflow: holds a request's node, runs its batches. |
 | [`INTERFACE.md`](INTERFACE.md) | How agents and scripts meet: request states, inbox, answers, what a batch returns. |
 | [`RESOURCES.md`](RESOURCES.md) | Every limit and what a batch's job is made of; the scripts read its front matter. |
 | [`scripts/`](scripts) | `shepherd.py` does everything deterministic; `spur.py` and `spur_gate.py` reach spur; `targets.py`, `roofline.py`, `model_calls.py` list targets; `campaign-runner/` is what a batch runs. |
@@ -155,7 +155,7 @@ next one waits for it.
 ## Change the workflows
 
 Each workflow's source is in `workflows/`; the `.lock.yml` gh-aw compiles from it is in `.github/workflows/`.
-Both are committed. `shepherd-node.yml` is written by hand and not compiled. After changing a source's front
+Both are committed. `shepherd-spur.yml` is written by hand and not compiled. After changing a source's front
 matter or prompt, compile:
 
 ```sh

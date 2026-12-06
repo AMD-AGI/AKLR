@@ -194,7 +194,7 @@ safe-outputs:
               --verdict "$(jq -r .verdict <<< "$said")" --message "$(jq -r .message <<< "$said")")
             echo "$done"
             python3 -I "$SHEPHERD" progress --config "$POLICY" || true
-            ! jq -e .node <<< "$done" > /dev/null || gh workflow run shepherd-node.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
+            ! jq -e .node <<< "$done" > /dev/null || gh workflow run shepherd-spur.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$ISSUE"
             ! jq -e .foreman <<< "$done" > /dev/null || gh workflow run foreman.lock.yml --repo "$GITHUB_REPOSITORY" --ref main
 ---
 
@@ -226,7 +226,7 @@ This prompt. Issues, pull requests, comments, logs and every file under `/var/tm
   warning above it, the campaign table, and the log it quotes. What each run's agent was given is in
   `/var/tmp/shepherd/work/inbox/<run>/inbox.json`, and what a batch returned in
   `/var/tmp/shepherd/work/batches/<batch>/`, both kept three days. A batch that returned nothing left the
-  record's `ended` and the log of the run of `shepherd-node` that waited for it
+  record's `ended` and the log of the run of `shepherd-spur` that waited for it
   (`harness/automations/shepherd/INTERFACE.md`).
 - **A failed run.** List the run's jobs and read the logs of the failed ones.
 

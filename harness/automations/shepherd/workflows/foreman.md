@@ -253,7 +253,7 @@ jobs:
         run: |
           [[ "$FAILED" != true ]] || gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
           for issue in $(python3 -I "$SHEPHERD" leftovers --config "$POLICY" | jq -r ".nodes[]"); do
-            gh workflow run shepherd-node.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$issue"
+            gh workflow run shepherd-spur.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue="$issue"
           done
 ---
 

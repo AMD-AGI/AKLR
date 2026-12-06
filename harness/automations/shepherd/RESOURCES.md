@@ -42,7 +42,7 @@ publication:
 # A batch's resources
 
 A request holds one node of a spur cluster, a whole GPU node, and its batches run on it one after another, one
-campaign per card. The node's workflow (`.github/workflows/shepherd-node.yml`) does both with
+campaign per card. The node's workflow (`.github/workflows/shepherd-spur.yml`) does both with
 `scripts/shepherd.py node`, over SSH at the cluster's login node (`scripts/spur.py`), from the specs the
 playbook's agent asked for and the values of the front matter above. No agent chooses any of them, and none
 reaches the cluster: the node's job is the only one that holds the SSH key, and that key runs one program

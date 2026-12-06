@@ -11,7 +11,7 @@ Two workflows' agents decide, and `scripts/shepherd.py` owns the rest.
 - **`shepherd.py`** owns who may ask, freezing the text, the record of every batch, the limits, the batch's
   machine, the progress comment, the status label, pull request records and stopping. A batch is a
   job on a spur cluster, and spur is the script's alone: the node's workflow
-  (`.github/workflows/shepherd-node.yml`, `shepherd.py node`) holds one node for a request, runs on it the
+  (`.github/workflows/shepherd-spur.yml`, `shepherd.py node`) holds one node for a request, runs on it the
   batches the agent asked for ([`RESOURCES.md`](RESOURCES.md)), one after another, and keeps what each returned.
 
 ## How a request moves
