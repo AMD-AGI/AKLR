@@ -367,6 +367,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"max_seq_len": 1024},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's KDA input projection shrunk: [q, k, v, g], [f_a | b | pad] and f_b on f_a
+    PointSpec(
+        contract_id="kimi_k3_kda_in_proj@1.0",
+        axes={"n_tokens": 4, "model_dim": 128, "qkvg_dim": 64, "bfa_dim": 24, "fa_dim": 16, "fb_dim": 32},
+        dtypes={
+            "x": "bfloat16",
+            "w_qkvg": "bfloat16",
+            "w_bfa": "bfloat16",
+            "w_fb": "bfloat16",
+            "qkvg": "bfloat16",
+            "bfa": "bfloat16",
+            "forget_gate": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's DCP target-verify query shrunk: three heads a token (96 at TP8 under DCP 8) tiled to a
     # kernel of four (128), the rotated values a column slice of the query projection
     PointSpec(
