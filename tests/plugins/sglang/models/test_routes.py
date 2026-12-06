@@ -795,6 +795,51 @@ def test_a_sparse_layers_latent_call_of_few_rows_makes_its_indexers_projection_f
     assert PREPARE_LATENT(layer, longer, "batch") is two[1]["latent"]
 
 
+@pytest.mark.parametrize("change", ["written_in_place", "replaced"])
+@pytest.mark.parametrize("source", ["fused_qkv_a_proj_with_mqa", "g_proj", "indexer"])
+def test_a_weight_written_in_place_or_replaced_has_the_latent_gate_rows_made_again(
+    monkeypatch, source, change
+):
+    """The ops read one tensor of the layer's weights' rows, kept on the layer: the same tensor at every call
+    while the weights it was made of are as they were. Once one of them (the latent projection's, the output
+    gate's or the indexer's merged weight) is written in place or is another tensor, the rows are made again
+    of the weights as they are; inside a graph capture, where none can be made, the call is sglang's."""
+    prologue = SimpleNamespace(k_gate_weight=torch.randn(132, 16).to(torch.bfloat16))
+    layer, hidden, two = gated_layer(monkeypatch, indexer=SimpleNamespace(rocm_nope_prologue=prologue))
+    three, longer = [], torch.zeros(40, 16, dtype=torch.bfloat16)
+    monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate_index", lambda **operands: three.append(operands))
+    owner, name = (prologue, "k_gate_weight") if source == "indexer" else (getattr(layer, source), "weight")
+
+    def changed():
+        if change == "written_in_place":
+            getattr(owner, name).mul_(2)
+        else:
+            setattr(owner, name, getattr(owner, name) * 2)
+
+    def handed():
+        """What a call of five rows hands the three-output op and one of 40 rows the two-output op."""
+        for rows in (hidden, longer):
+            vars(layer).update(_gate_hidden_states=rows)
+            PREPARE_LATENT(layer, rows, "batch")
+        return three[-1]["weight"], two[-1]["weight"]
+
+    first = handed()
+    again = handed()
+    assert again[0] is first[0] and again[1] is first[1]
+    changed()
+    made = handed()
+    assert made[0] is not first[0] and made[1] is not first[1]
+    own = torch.cat([layer.fused_qkv_a_proj_with_mqa.weight, layer.g_proj.weight])
+    assert torch.equal(made[1], own) and torch.equal(made[0], torch.cat([own, prologue.k_gate_weight]))
+    again = handed()
+    assert again[0] is made[0] and again[1] is made[1]
+    changed()
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    asked = len(three) + len(two)
+    assert PREPARE_LATENT(layer, longer, "batch") is FallbackReason.OUT_OF_CONTRACT
+    assert len(three) + len(two) == asked
+
+
 @pytest.mark.parametrize(
     ("loaded", "pad"), [({}, 0), ({"intermediate_pad": None}, 0), ({"intermediate_pad": 128}, 128)]
 )

@@ -729,8 +729,11 @@ def _latent_gate_weight(attn, hidden_states):
     """[fused_qkv_a_proj_with_mqa's rows | g_proj's] for a call in which both are plain bf16 linears of
     ``hidden_states`` and the gate is g_proj's on sglang's main stream, and that tensor with the layer's
     indexer's merged [wk | weights_proj] rows after them (None where it has none); None for any other call.
-    One tensor holds all the rows, the first of the pair its leading rows; it is made at the layer's first
-    such call outside a graph capture and kept on the layer."""
+    One tensor holds all the rows, the first of the pair its leading rows: a copy made at the layer's first
+    such call outside a graph capture and kept on the layer with the weights it was made of and their
+    versions, and made again once one of them is another tensor or was written in place since (its version
+    moved; an inference tensor has none and a write through ``.data`` moves none, and those are not seen).
+    None where the copy is missing or stale inside a capture."""
     import torch
     from sglang.srt.runtime_context import get_forward
 
@@ -751,23 +754,30 @@ def _latent_gate_weight(attn, hidden_states):
         or get_forward().sp_active
     ):
         return None
-    weights = getattr(attn, "_aklr_latent_gate_weight", None)
-    if weights is not None:
-        return weights
+    linears = [getattr(attn, name, None) for name in ("fused_qkv_a_proj_with_mqa", "g_proj")]
+    sources = [*(getattr(linear, "weight", None) for linear in linears), _indexer_key_gate_weight(attn)]
+    versions = [
+        None if not isinstance(source, torch.Tensor) or source.is_inference() else source._version
+        for source in sources
+    ]
+    kept = getattr(attn, "_aklr_latent_gate_weight", None)
+    if kept is not None and kept[1] == versions and all(a is b for a, b in zip(kept[0], sources)):
+        return kept[2]
     if torch.cuda.is_current_stream_capturing():
         return None
-    rows = [_plain_bf16_weight(getattr(attn, name, None)) for name in ("fused_qkv_a_proj_with_mqa", "g_proj")]
+    rows = [_plain_bf16_weight(linear) for linear in linears]
     if rows[0] is None or rows[1] is None or rows[0].shape[1] != rows[1].shape[1]:
         return None
     n_rows = rows[0].shape[0] + rows[1].shape[0]
-    key_gate = _indexer_key_gate_weight(attn)
+    key_gate = sources[2]
     if key_gate is not None and key_gate.shape[1] == rows[0].shape[1]:
         rows.append(key_gate)
     every = torch.cat(rows)
     if every.is_cuda:
         # filled before it is kept: every stream (a graph capture's too) reads the kept tensor
         torch.cuda.current_stream(every.device).synchronize()
-    weights = attn._aklr_latent_gate_weight = (every[:n_rows], every if len(rows) == 3 else None)
+    weights = (every[:n_rows], every if len(rows) == 3 else None)
+    attn._aklr_latent_gate_weight = (sources, versions, weights)
     return weights
 
 
