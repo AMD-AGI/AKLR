@@ -22,8 +22,8 @@ from aklr.core.contract.spec import (
     DTypeSpec,
     LayoutVariant,
     LayoutVariantsSpec,
-    ScalarSpec,
     TensorSpec,
+    attr,
     axis,
 )
 from aklr.plugins.vllm.models.kimi_k3.kda_spec_meta.baseline import KimiK3KdaSpecMetaBaseline
@@ -84,6 +84,15 @@ KIMI_K3_KDA_SPEC_META = OpContract(
             any_size=True,
         ),
     },
+    attrs={
+        # the window starts at the block of a row's last token: the size bounds the sequence lengths drawn
+        "block_size": attr(
+            "Tokens of a state block (the KDA group's KV cache spec's block_size).",
+            16,
+            1152,
+            param_name="block_size",
+        ),
+    },
     constraints=(
         "n_spec <= n_reqs",
         "n_spec_offsets == n_spec + 1",
@@ -104,8 +113,8 @@ KIMI_K3_KDA_SPEC_META = OpContract(
             ),
             shape=("n_spec",),
             dtype=_INT32,
-            # the window's first column is at most seq_len - 1, whatever the block size
-            distribution=IntRangeDistribution(lo=0, hi="table_width - n_slots + 1"),
+            # the window's first column, floor((seq_len - 1) / block_size), at most table_width - n_slots
+            distribution=IntRangeDistribution(lo=0, hi="(table_width - n_slots + 1) * block_size"),
         ),
         "query_start_loc": TensorSpec(
             description="The speculative decodes' token offsets in the batch: where each row's tokens start, and the end.",
@@ -118,12 +127,6 @@ KIMI_K3_KDA_SPEC_META = OpContract(
             shape=("n_spec",),
             dtype=_INT32,
             distribution=IntRangeDistribution(lo=1, hi="n_slots"),
-        ),
-        "block_size": ScalarSpec(
-            description="Tokens of a state block (the KDA group's KV cache spec's block_size); 1: a block a token.",
-            dtype=DType.INT32,
-            interval=(1, 2**31 - 1),
-            default=1,
         ),
     },
     outputs={

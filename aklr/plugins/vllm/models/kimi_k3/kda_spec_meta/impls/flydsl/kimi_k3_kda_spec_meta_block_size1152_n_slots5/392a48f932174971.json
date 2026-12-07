@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "kimi_k3_kda_spec_meta_n_slots5",
+  "name": "kimi_k3_kda_spec_meta_block_size1152_n_slots5",
   "contract_id": "kimi_k3_kda_spec_meta@1.0",
   "description": "A batch of n_reqs rows whose first n_spec are speculative decodes, the rest padding. For a speculative row r, first = max(floor((seq_lens[r] - 1) / block_size), 0), the block of its last token (vLLM's \"align\" Mamba cache mode), and staged_state_indices[r, s] = block_table[r, first + s] for each of its n_slots slots; a padding row's slots are 0 (vLLM's null block). staged_sequence_masks[r] = r < n_spec. staged_token_indx[t] = t. staged_query_start_loc[r] = query_start_loc[min(r, n_spec)] for r of 0 to n_reqs. staged_num_accepted_tokens[r] = num_accepted_tokens[r] for a speculative row, 1 for a padding row. Nothing else is written.",
   "op_type": "kda_spec_meta",
@@ -35,7 +35,9 @@
       "description": "Tokens of the speculative decodes (vLLM stages min(n_spec * n_slots, the batch's tokens))."
     }
   },
-  "attrs": {},
+  "attrs": {
+    "block_size": 1152
+  },
   "inputs": {
     "block_table": {
       "shape": [
@@ -59,7 +61,7 @@
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": "table_width - n_slots + 1",
+        "hi": "(table_width - n_slots + 1) * block_size",
         "distinct": false
       },
       "description": "Each speculative decode's sequence length with this step's tokens; its window of n_slots blocks lies within its block-table row."
@@ -88,11 +90,6 @@
         "distinct": false
       },
       "description": "The tokens each speculative decode accepted at its last step."
-    },
-    "block_size": {
-      "shape": null,
-      "dtype": "int32",
-      "description": "Tokens of a state block (the KDA group's KV cache spec's block_size); 1: a block a token."
     }
   },
   "outputs": {
@@ -142,9 +139,6 @@
         "n_spec_offsets": 2,
         "n_offsets": 2,
         "n_tokens": 5
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -155,9 +149,6 @@
         "n_spec_offsets": 2,
         "n_offsets": 3,
         "n_tokens": 5
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -168,9 +159,6 @@
         "n_spec_offsets": 3,
         "n_offsets": 3,
         "n_tokens": 10
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -181,9 +169,6 @@
         "n_spec_offsets": 6,
         "n_offsets": 9,
         "n_tokens": 25
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -194,9 +179,6 @@
         "n_spec_offsets": 9,
         "n_offsets": 9,
         "n_tokens": 40
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -207,9 +189,6 @@
         "n_spec_offsets": 17,
         "n_offsets": 17,
         "n_tokens": 80
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -220,9 +199,6 @@
         "n_spec_offsets": 41,
         "n_offsets": 49,
         "n_tokens": 200
-      },
-      "scalars": {
-        "block_size": 16
       }
     },
     {
@@ -233,9 +209,6 @@
         "n_spec_offsets": 49,
         "n_offsets": 49,
         "n_tokens": 240
-      },
-      "scalars": {
-        "block_size": 16
       }
     }
   ],
