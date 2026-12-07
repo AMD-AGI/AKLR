@@ -4,8 +4,8 @@
 # run's; the newest measurement of a file wins. The commit body lists "<sha> <path>" per
 # published file (the next run's carry) and one Measured-SHA trailer per sha (lint's check).
 # %q escapes newlines, so an artifact name cannot inject workflow commands.
-# Reads BOT_LOGIN, GH_TOKEN, AITER_IMAGE, SGLANG_IMAGE, SGLANG_K31_IMAGE, AKLR_STACK_AITER, VLLM_IMAGE and
-# AKLR_MEASUREMENT_CURRENT; writes committed and prev to $GITHUB_OUTPUT.
+# Reads BOT_LOGIN, GH_TOKEN, AITER_IMAGE, SGLANG_IMAGE, VLLM_IMAGE and AKLR_MEASUREMENT_CURRENT; writes
+# committed and prev to $GITHUB_OUTPUT.
 set -eo pipefail
 
 reports=()
@@ -89,8 +89,6 @@ git config user.email "$bot_id+$BOT_LOGIN@users.noreply.github.com"
   echo
   echo "aklr/plugins/aiter: $AITER_IMAGE"
   echo "aklr/plugins/sglang: $SGLANG_IMAGE"
-  # sglang-k31-test's: timed in Kimi-K3.1's sglang, stack.json's AITER installed over it
-  echo "aklr/plugins/sglang, the schemas that require sglang: $SGLANG_K31_IMAGE with ROCm/aiter@$AKLR_STACK_AITER"
   echo "aklr/plugins/vllm: $VLLM_IMAGE"
   echo
   echo "$published"

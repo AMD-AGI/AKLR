@@ -31,10 +31,8 @@ from aklr.core.platform.device import DeviceTarget
 Language = Literal["flydsl", "hip", "hsaco", "triton"]
 LANGUAGES: Final = get_args(Language)
 # a library a kernel imports beyond torch, named in kernel.requires: a new one is a code PR first,
-# with its distribution in aklr/core/platform/toolchain.py. sglang: a kernel whose op exists only in
-# a version of sglang (its baseline is that sglang's code) names the versions, so dispatch and each
-# CI image's validation take it only where that sglang is installed
-Library = Literal["aiter", "mori", "sglang"]
+# with its distribution in aklr/core/platform/toolchain.py
+Library = Literal["aiter", "mori"]
 LIBRARIES: Final = get_args(Library)
 # each language's source suffixes, the entry file's first
 SOURCE_SUFFIXES: Final = {"flydsl": (".py",), "hip": (".hip", ".h"), "hsaco": (".py",), "triton": (".py",)}

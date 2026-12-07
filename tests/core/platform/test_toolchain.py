@@ -28,9 +28,7 @@ def test_toolchain_version_of_no_module_is_none() -> None:
     assert toolchain.toolchain_version("no_such_toolchain") is None
 
 
-@pytest.mark.parametrize(
-    ("library", "distribution"), [("aiter", "amd-aiter"), ("mori", "amd_mori"), ("sglang", "sglang")]
-)
+@pytest.mark.parametrize(("library", "distribution"), [("aiter", "amd-aiter"), ("mori", "amd_mori")])
 @pytest.mark.parametrize(
     ("installed", "version"), [(True, "1.2.4"), (False, None)], ids=["installed", "missing"]
 )
@@ -38,7 +36,7 @@ def test_a_library_is_its_distribution_not_imported(
     monkeypatch: pytest.MonkeyPatch, library: str, distribution: str, installed: bool, version: str | None
 ) -> None:
     """A library's version comes from its distribution's metadata: importing aiter loads its JIT
-    modules, importing mori sizes its heap, importing sglang its runtime."""
+    modules, importing mori sizes its heap."""
     import importlib.metadata
 
     def metadata_version(name: str) -> str:

@@ -109,11 +109,8 @@ class TestSchemaFile:
         parsed = parse(with_requires({"flydsl": ">=0.3.2"}), "a.json")
         assert parsed.kernel.requires == {"flydsl": ">=0.3.2"}
         assert parsed.relative_path() != schema.relative_path()
-        for library in ({"mori": ">=1.2.4"}, {"sglang": ">=0.5.24"}):
-            with_library = {"flydsl": ">=0.3.2", **library}
-            round_trip = parse(with_requires(with_library), "a.json")
-            assert round_trip.kernel.requires == with_library
-            assert parse(round_trip.schema_text().encode(), "a.json") == round_trip
+        with_library = {"flydsl": ">=0.3.2", "mori": ">=1.2.4"}
+        assert parse(with_requires(with_library), "a.json").kernel.requires == with_library
         for bad in ({"flydsl": ""}, {"flydsl": "0.3.2"}, {"cuda": ">=12"}):
             with pytest.raises(ValueError, match=r"^a\.json: kernel\.requires"):
                 parse(with_requires(bad), "a.json")
@@ -153,25 +150,21 @@ class TestSchemaFile:
         assert kernel.model_copy(update={"sources": ()}).requires_error is None
 
     @pytest.mark.parametrize(
-        ("line", "library", "imports"),
+        ("line", "imports"),
         [
-            ("import mori.shmem as ms", "mori", True),
-            ("import torch, mori", "mori", True),
-            ("if True: from mori.shmem import mori_shmem_create_tensor", "mori", True),
-            ('"""import mori"""', "mori", False),
-            ("from sglang.srt.layers.attention import nsa", "sglang", True),
-            ("# import sglang", "sglang", False),
+            ("import mori.shmem as ms", True),
+            ("import torch, mori", True),
+            ("if True: from mori.shmem import mori_shmem_create_tensor", True),
+            ('"""import mori"""', False),
         ],
     )
-    def test_kernel_requires_the_libraries_its_sources_import(
-        self, line: str, library: str, imports: bool
-    ) -> None:
+    def test_kernel_requires_the_libraries_its_sources_import(self, line: str, imports: bool) -> None:
         kernel = OpCase.of("gemm@1.0").schema(language="flydsl").kernel
         entry, *rest = kernel.sources
         sources = (entry.model_copy(update={"content": f"{entry.content}\n{line}\n"}), *rest)
         importing = kernel.model_copy(update={"requires": {"flydsl": ">=0.3.2"}, "sources": sources})
-        assert (f"names no {library} version" in (importing.requires_error or "")) == imports
-        pinned = importing.model_copy(update={"requires": {"flydsl": ">=0.3.2", library: ">=1.2.4"}})
+        assert ("names no mori version" in (importing.requires_error or "")) == imports
+        pinned = importing.model_copy(update={"requires": {"flydsl": ">=0.3.2", "mori": ">=1.2.4"}})
         assert pinned.requires_error is None
 
     def test_kernel_author(self) -> None:

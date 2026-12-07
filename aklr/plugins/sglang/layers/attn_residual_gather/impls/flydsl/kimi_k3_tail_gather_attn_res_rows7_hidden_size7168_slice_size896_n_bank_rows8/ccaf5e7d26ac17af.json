@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "kimi_k3_tail_gather_attn_res_rows3_write_hidden_size7168_slice_size896_n_bank_rows8",
+  "name": "kimi_k3_tail_gather_attn_res_rows7_hidden_size7168_slice_size896_n_bank_rows8",
   "contract_id": "kimi_k3_tail_gather_attn_res@1.0",
   "description": "Every rank q of the TP group calls the op once with its own operands. Its slice of the stream is columns slice_size q .. slice_size (q + 1) - 1: bf16((part + shared[:, those]) + prefix[:, those]), the sum in float32 rounded once; stream is every rank's slice in rank order, the same on every rank. Then the read of the stream (attn_res@1.0's with the stream as its prefix): rows = this rank's bank[:, :n_valid_rows] and the stream; each row r scores (r . score_weight) * rsqrt(mean(r**2) + score_eps); the softmax of the scores weights the rows into mix; normalized = mix * rsqrt(mean(mix**2) + norm_eps) * norm_weight. With write_bank, bank[:, n_valid_rows] = stream. Every rank calls it with the same n_tokens and attrs, at the same point.",
   "op_type": "attn_residual_gather",
@@ -26,8 +26,8 @@
     }
   },
   "attrs": {
-    "n_valid_rows": 3,
-    "write_bank": true,
+    "n_valid_rows": 7,
+    "write_bank": false,
     "tp_size": 8
   },
   "inputs": {
@@ -267,8 +267,7 @@
       }
     ],
     "requires": {
-      "flydsl": ">=0.5.0",
-      "sglang": ">=0.5.24"
+      "flydsl": ">=0.5.0"
     },
     "author": "kyle-256",
     "entry_point": "kernel.py::run",

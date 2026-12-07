@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import functools
-import json
 import os
 import re
 import subprocess
@@ -131,11 +130,6 @@ class ValidationScope:
         bench = tuple(p for p in self.bench_paths if p in kept)
         return replace(self, schema_paths=kept, bench_paths=bench)
 
-    def requiring(self, library: str) -> ValidationScope:
-        kept = tuple(p for p in self.schema_paths if library in _kernel_requires(p))
-        bench = tuple(p for p in self.bench_paths if p in kept)
-        return replace(self, schema_paths=kept, bench_paths=bench)
-
     def changed_paths(self) -> tuple[str, ...]:
         if self.base_sha is None:
             return ()
@@ -191,16 +185,6 @@ class ValidationScope:
         if path.startswith(f"{traces.DIRECTORY}/") or traces.is_adapter(path):
             return "trace"
         return "other"
-
-
-def _kernel_requires(path: Path) -> dict[str, str]:
-    try:
-        data = json.loads(Path(path).read_bytes())
-    except (OSError, ValueError):
-        return {}
-    kernel = data.get("kernel") if isinstance(data, dict) else None
-    requires = kernel.get("requires") if isinstance(kernel, dict) else None
-    return requires if isinstance(requires, dict) else {}
 
 
 def _all_schema_paths(root: Path) -> tuple[Path, ...]:

@@ -97,7 +97,6 @@ jobs:
       validation_base: ${{ steps.lint.outputs.validation_base }}
       measured_by_bot: ${{ steps.lint.outputs.measured_by_bot }}
       sglang_image: ${{ steps.stack.outputs.sglang_image }}
-      sglang_k31_image: ${{ steps.stack.outputs.sglang_k31_image }}
       vllm_image: ${{ steps.stack.outputs.vllm_image }}
       aiter_image: ${{ steps.stack.outputs.aiter_image }}
       aiter: ${{ steps.stack.outputs.aiter }}
@@ -106,7 +105,7 @@ jobs:
         run: |
           if [[ $GPU_ENABLED == true ]]; then
             [[ $AKLR_GPU_RUNNER != aklr-safe ]] || priority=" at $AKLR_GPU_PRIORITY priority"
-            echo "🟢 GPU jobs use $AKLR_GPU_RUNNER${priority:-}: aiter-test, sglang-test, sglang-k31-test and vllm-test." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "🟢 GPU jobs use $AKLR_GPU_RUNNER${priority:-}: aiter-test, sglang-test and vllm-test." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo '⏭️ PR GPU jobs require ci:gpu (SaFE) or ci:gpu-direct (local Docker).' | tee -a "$GITHUB_STEP_SUMMARY"
           fi
@@ -122,18 +121,16 @@ jobs:
         run: |
           image='select(test("^[A-Za-z0-9._/:@-]+$"))'
           sglang_image=$(jq -er ".sglang_image | $image" stack.json)
-          sglang_k31_image=$(jq -er ".sglang_k31_image | $image" stack.json)
           vllm_image=$(jq -er ".vllm_image | $image" stack.json)
           aiter_image=$(jq -er ".aiter_image | $image" stack.json)
           aiter=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)
           {
             echo "sglang_image=$sglang_image"
-            echo "sglang_k31_image=$sglang_k31_image"
             echo "vllm_image=$vllm_image"
             echo "aiter_image=$aiter_image"
             echo "aiter=$aiter"
           } >> "$GITHUB_OUTPUT"
-          echo "🧱 Stack: aiter-test $aiter_image, ROCm/aiter@$aiter; sglang-test $sglang_image; sglang-k31-test $sglang_k31_image with ROCm/aiter@$aiter; vllm-test $vllm_image" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "🧱 Stack: aiter-test $aiter_image, ROCm/aiter@$aiter; sglang-test $sglang_image; vllm-test $vllm_image" | tee -a "$GITHUB_STEP_SUMMARY"
       - &setup_python
         name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -223,7 +220,7 @@ jobs:
         name: Run unit tests (${{ env.TESTS }}) and validation on a GPU node
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
-          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER AKLR_STACK_AITER PLUGINS CHECK_AITER
+          PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
           VALIDATE: ${{ needs.code-lint.outputs.has_bench_paths }}
           BASE: ${{ needs.code-lint.outputs.validation_base }}
           MEASURED_BY_BOT: ${{ needs.code-lint.outputs.measured_by_bot }}
@@ -244,20 +241,18 @@ jobs:
           # Bench task directories need a local disk (peak len(devices) × 16 GiB): flock, atomic renames, real free space.
           export TMPDIR=$state
 
-          # aiter-test's baseline AITER, or the AITER sglang-k31-test's image serves with: stack.json's either way
-          aiter_commit=${AKLR_BASELINE_AITER:-${AKLR_STACK_AITER:-}}
-          if [[ -n $aiter_commit ]]; then
+          if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
             echo '::group::Install the baseline AITER and AKLR'
             # Not aiter's default, its site-packages tree.
             export AITER_JIT_DIR=$cache/aiter-jit
             # Keep the image's Triton: otherwise aiter's setup.py swaps in the one it pins.
             image_triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
-            AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$aiter_commit"
+            AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AKLR_BASELINE_AITER"
             python3 -m pip install -e .
             triton=$(python3 -c 'import torch, triton; print(triton.__version__)')
             [[ $triton == "$image_triton" ]] || { echo "::error::The image's Triton $image_triton became $triton"; exit 1; }
             # The aiter Python imports is the one just installed, not the image's copy on sys.path.
-            AITER_COMMIT=$aiter_commit python3 - <<'PY'
+            python3 - <<'PY'
           import json
           import os
           from importlib.metadata import distribution, version
@@ -268,7 +263,7 @@ jobs:
           assert Path(aiter.__file__).resolve() == installed, aiter.__file__
           # pip's record of the commit it built: a release tag's version carries none
           commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
-          assert commit == os.environ["AITER_COMMIT"], commit
+          assert commit == os.environ["AKLR_BASELINE_AITER"], commit
           print("amd-aiter", version("amd-aiter"), "at", installed)
           PY
           else
@@ -314,10 +309,8 @@ jobs:
             # shellcheck disable=SC2086 # PLUGINS is a list of flags
             python3 -m aklr validate "${flags[@]}" $PLUGINS --out "$reports/validation-report" \
               2>&1 | tee "$state/validation-report.log" || plugins=$?
-            if [[ ${CHECK_AITER:-true} == true ]]; then
-              python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --no-timing --out "$reports/validation-check" \
-                2>&1 | tee "$state/validation-check.log" || ops=$?
-            fi
+            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --no-timing --out "$reports/validation-check" \
+              2>&1 | tee "$state/validation-check.log" || ops=$?
             echo '::endgroup::'
             # The log ends with the second validation's conclusion: repeat what failed in each.
             failures() { # <exit code> <what was validated> <its log>
@@ -399,32 +392,6 @@ jobs:
           path: ${{ runner.temp }}/gpu-reports/validation-check/
           retention-days: 90
 
-  # sglang-k31-test: Kimi-K3.1's sglang (stack.json's sglang_k31_image) with stack.json's AITER installed over
-  # it, as Kimi-K3.1 is served. It times the sglang schemas whose kernel.requires names sglang (an op only that
-  # sglang has, timed against that sglang's code); sglang-test skips them on the version it lacks, and skips
-  # the routes declared for this sglang, whose parameters are checked against their targets' here. The aiter
-  # plugins are checked in sglang-test and vllm-test.
-  sglang-k31-test:
-    needs: code-lint
-    if: needs.code-lint.outputs.gpu_enabled == 'true'
-    runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
-    timeout-minutes: 480
-    env:
-      TIMEOUT_MINUTES: 150
-      IMAGE: ${{ needs.code-lint.outputs.sglang_k31_image }}
-      TESTS: tests/core/platform tests/plugins/sglang/test_hook.py::test_every_route_takes_its_targets_parameters
-      PLUGINS: --under aklr/plugins/sglang --requires sglang
-      AKLR_STACK_AITER: ${{ needs.code-lint.outputs.aiter }}
-      CHECK_AITER: 'false'
-    steps:
-      - *checkout_source
-      - *gpu_tests
-      - *finish_gpu_tests
-      - *upload_coverage
-      - *upload_test_logs
-      - *summarize
-      - *upload_report
-
   # vllm-test: the vllm image as it ships, AKLR alone installed. aklr/plugins/vllm is timed in it;
   # aklr/plugins/aiter is built and checked only, as in sglang-test.
   vllm-test:
@@ -448,7 +415,7 @@ jobs:
       - *upload_check
 
   coverage-report:
-    needs: [code-lint, aiter-test, sglang-test, sglang-k31-test, vllm-test]
+    needs: [code-lint, aiter-test, sglang-test, vllm-test]
     # The required check: always runs, since a skipped job would satisfy one on its own.
     if: always()
     runs-on: ubuntu-latest
@@ -457,11 +424,11 @@ jobs:
       - name: Note missing coverage
         env:
           GPU_ENABLED: ${{ needs.code-lint.outputs.gpu_enabled }}
-          TEST_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.sglang-k31-test.result }} ${{ needs.vllm-test.result }}
+          TEST_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.vllm-test.result }}
         run: |
           if [[ "$GPU_ENABLED" != true ]]; then
             echo '⏭️ GPU tests require the ci:gpu label; no coverage data was collected.' | tee -a "$GITHUB_STEP_SUMMARY"
-          elif [[ "$TEST_RESULTS" != 'success success success success' ]]; then
+          elif [[ "$TEST_RESULTS" != 'success success success' ]]; then
             echo "ℹ️ The test jobs ended $TEST_RESULTS. Merge the available data; coverage does not imply the tests passed." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Checkout source for coverage reports
@@ -533,12 +500,12 @@ jobs:
         env:
           LINT: ${{ needs.code-lint.result }}
           GPU_ENABLED: ${{ needs.code-lint.outputs.gpu_enabled }}
-          GPU_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.sglang-k31-test.result }} ${{ needs.vllm-test.result }}
+          GPU_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.vllm-test.result }}
         run: |
           [[ $LINT == success ]] || { echo '::error::code-lint did not succeed'; exit 1; }
           [[ $GPU_ENABLED == true ]] || exit 0
-          [[ $GPU_RESULTS == 'success success success success' ]] ||
-            { echo "::error::aiter-test, sglang-test, sglang-k31-test, vllm-test: $GPU_RESULTS"; exit 1; }
+          [[ $GPU_RESULTS == 'success success success' ]] ||
+            { echo "::error::aiter-test, sglang-test, vllm-test: $GPU_RESULTS"; exit 1; }
 
   # Publishes a main push run's measurements through one rolling bot PR, aklr-perf/main
   # -> main; no GPU, never runs PR code. The artifact is untrusted: only measured-field
@@ -548,12 +515,11 @@ jobs:
   # the subject, otherwise main's push run fails with PERF_EDITED.
   # No job concurrency: main push runs already share the workflow group.
   publish-measurement:
-    needs: [code-lint, aiter-test, sglang-test, sglang-k31-test, vllm-test]
+    needs: [code-lint, aiter-test, sglang-test, vllm-test]
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AKLR_BOT_LOGIN != '' &&
       (contains(fromJSON('["success", "failure"]'), needs.aiter-test.result) ||
        contains(fromJSON('["success", "failure"]'), needs.sglang-test.result) ||
-       contains(fromJSON('["success", "failure"]'), needs.sglang-k31-test.result) ||
        contains(fromJSON('["success", "failure"]'), needs.vllm-test.result))
     runs-on: ubuntu-latest
     environment: bot
@@ -585,8 +551,7 @@ jobs:
       - *install_cpu_deps
       # A missed measurement is not retried; the next aklr/core or stack.json change on main re-benches every schema.
       # A test job can fail before write_schemas: no artifact is nothing to write. aklr/plugins/aiter is
-      # aiter-test's, aklr/plugins/vllm vllm-test's, aklr/plugins/sglang sglang-test's (validate --under) but the
-      # schemas that require sglang, sglang-k31-test's (--requires sglang).
+      # aiter-test's, aklr/plugins/vllm vllm-test's, aklr/plugins/sglang sglang-test's (validate --under).
       - name: Download aiter-test's validation report
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -599,12 +564,6 @@ jobs:
         with:
           name: validation-report-sglang-test-${{ github.run_attempt }}
           path: ${{ runner.temp }}/validation-report-sglang
-      - name: Download sglang-k31-test's validation report
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: validation-report-sglang-k31-test-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/validation-report-sglang-k31
       - name: Download vllm-test's validation report
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -618,12 +577,10 @@ jobs:
           BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
           AITER_IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
           SGLANG_IMAGE: ${{ needs.code-lint.outputs.sglang_image }}
-          SGLANG_K31_IMAGE: ${{ needs.code-lint.outputs.sglang_k31_image }}
-          AKLR_STACK_AITER: ${{ needs.code-lint.outputs.aiter }}
           VLLM_IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
         run: >-
           bash .github/scripts/publish_measurement.sh "$RUNNER_TEMP/validation-report-aiter"
-          "$RUNNER_TEMP/validation-report-sglang" "$RUNNER_TEMP/validation-report-sglang-k31" "$RUNNER_TEMP/validation-report-vllm"
+          "$RUNNER_TEMP/validation-report-sglang" "$RUNNER_TEMP/validation-report-vllm"
       # An empty PREV leases on the branch not existing. A lost lease (a bot squash merged
       # and the branch was deleted mid-run) drops this run's values until the next publish-measurement.
       - name: Push and update the bot PR
