@@ -373,7 +373,7 @@ class DsaIndexerNopeTailReference(_IndexKCacheReference):
 class DsaIndexerNopeTailKvStoreReference(DsaIndexerNopeTailReference):
     def reference(self, *, k_nope, k_rope, kv_buffer, out_cache_loc, rank, cp_world_size, **tail):
         """DsaIndexerNopeTailReference's entries, and kv_buffer with this rank's tokens' fp8_ds_mla rows
-        stored (dsa_backend's DsaKvStoreFp8Reference, the slots the tail's)."""
+        stored (dsa_backend's DsaKvStoreFp8Reference, the slots the tail's) with those rows, for check."""
         from aklr.plugins.sglang.layers.dsa_backend.reference import DsaKvStoreFp8Reference
 
         stored = DsaKvStoreFp8Reference().reference(
@@ -387,4 +387,15 @@ class DsaIndexerNopeTailKvStoreReference(DsaIndexerNopeTailReference):
         entries = super().reference(
             out_cache_loc=out_cache_loc, rank=rank, cp_world_size=cp_world_size, **tail
         )
-        return {**entries, "kv_buffer": stored["kv_buffer"]}
+        return {**entries, "kv_buffer": stored["kv_buffer"], "written_rows": stored["written_rows"]}
+
+    def check(self, outputs, expected, schema):
+        """DsaIndexerNopeTailReference's check, and kv_buffer byte for byte outside the fp8 values of the rows
+        written, as DsaKvStoreFp8Reference's check holds it (dsa_backend's ``kv_bytes_failure``)."""
+        from aklr.plugins.sglang.layers.dsa_backend.reference import kv_bytes_failure
+
+        failures = super().check(outputs, expected, schema)
+        why = kv_bytes_failure(outputs["kv_buffer"], expected["kv_buffer"], expected["written_rows"])
+        if why is not None:
+            failures.setdefault("kv_buffer", why)
+        return failures

@@ -18,6 +18,7 @@ __all__ = [
     "DsaKvStoreFp8Reference",
     "DsaSparseMlaReference",
     "DsaTopkTransformReference",
+    "kv_bytes_failure",
 ]
 
 # The RoPE part of a query head and of a KV row: the DSA models' (sglang's kernel takes a
@@ -25,6 +26,8 @@ __all__ = [
 ROPE_DIM = 64
 # an fp8_ds_mla KV row: 512 fp8 values, a float32 scale per 128 of them, the RoPE part in bf16
 KV_ROW_BYTES = 512 + 4 * 4 + 2 * ROPE_DIM
+# its fp8 values: the row's first bytes
+_KV_FP8_BYTES = 512
 # tokens a step: a chunk gathers [tokens, topk, kv_dim] rows
 _CHUNK_TOKENS = 16
 
@@ -75,17 +78,24 @@ class DsaTopkTransformReference(AnyOrderInFullRowsReference):
         return {"out_page_indices": out.to(out_page_indices.dtype)}
 
 
+def _localized(slots, cp_world_size, rank):
+    """(local_slots, lengths) of ``slots``: each row's slots of this rank (slot >= 0, slot % cp_world_size ==
+    rank) as local rows slot // cp_world_size at its front, in order, -1 after, and their count."""
+    own = (slots >= 0) & (slots % cp_world_size == rank)
+    lengths = own.sum(dim=-1, dtype=torch.int32)
+    # owned slots first, in order (a stable sort of the not-owned flag), then -1
+    order = (~own).to(torch.int8).argsort(dim=-1, stable=True)
+    picked = slots.gather(-1, order)
+    kept = torch.arange(slots.shape[-1], device=slots.device) < lengths[:, None]
+    local = torch.where(kept, torch.div(picked, cp_world_size, rounding_mode="floor"), -1).to(torch.int32)
+    return local, lengths
+
+
 class DsaDcpDecodePrepReference(OpReference):
     def reference(self, *, slots, q_nope, q_rope, rank=0, cp_world_size=8, **_):
         """local_slots, lengths, q_fp8, q_scale and q_rope_out. Rounding points: each 32-value block of
         q_nope to fp8 at 2^-e, e from the float32 amax."""
-        own = (slots >= 0) & (slots % cp_world_size == rank)
-        lengths = own.sum(dim=-1, dtype=torch.int32)
-        # owned slots first, in order (a stable sort of the not-owned flag), then -1
-        order = (~own).to(torch.int8).argsort(dim=-1, stable=True)
-        picked = slots.gather(-1, order)
-        kept = torch.arange(slots.shape[-1], device=slots.device) < lengths[:, None]
-        local = torch.where(kept, torch.div(picked, cp_world_size, rounding_mode="floor"), -1).to(torch.int32)
+        local, lengths = _localized(slots, cp_world_size, rank)
         rows, d = slots.shape[0], q_nope.shape[-1]
         heads = q_nope.shape[0] // rows
         blocks = q_nope.float().reshape(rows, heads, d // 32, 32)
@@ -117,10 +127,28 @@ class DsaDcpDecodeAbsorbPrepReference(DsaDcpDecodePrepReference):
         )
 
 
+def kv_bytes_failure(kv_buffer, expected, written_rows):
+    """Why ``kv_buffer`` is not ``expected``, the reference's, byte for byte outside the fp8 values of its
+    rows ``written_rows``; None when it is. The contract's bound of one code is for an fp8 value at a rounding
+    tie. Declared on the whole byte buffer, it would also pass a scale byte or a RoPE byte of a written row,
+    or any byte of a row not written, one off: those are held exactly here."""
+    exact = torch.ones_like(expected, dtype=torch.bool)
+    exact[written_rows, :_KV_FP8_BYTES] = False
+    differ = (kv_buffer != expected) & exact
+    if not bool(differ.any()):
+        return None
+    row, byte = (int(i) for i in differ.nonzero()[0])
+    return (
+        f"{int(differ.sum())} bytes outside the written rows' fp8 values differ, the first at "
+        f"({row}, {byte}): {int(kv_buffer[row, byte]):#04x}, expected {int(expected[row, byte]):#04x}"
+    )
+
+
 class DsaKvStoreFp8Reference(OpReference):
     def reference(self, *, k_nope, k_rope, loc, kv_buffer, rank=0, cp_world_size=8, **_):
-        """Nothing, and kv_buffer with this rank's tokens' rows stored. Rounding points: each 128-value tile
-        of k_nope to fp8 at its power-of-two scale (the smallest at or above max(amax / 448, 1e-4))."""
+        """Nothing, kv_buffer with this rank's tokens' rows stored, and those rows, for check. Rounding
+        points: each 128-value tile of k_nope to fp8 at its power-of-two scale (the smallest at or above
+        max(amax / 448, 1e-4))."""
         n_tokens = k_nope.shape[0]
         tiles = k_nope.reshape(n_tokens, -1, 128).float()
         mantissa, exponent = torch.frexp((tiles.abs().amax(dim=-1) / 448.0).clamp(min=1e-4))
@@ -137,8 +165,22 @@ class DsaKvStoreFp8Reference(OpReference):
         )
         stored = kv_buffer.clone()
         own = (loc != 0) & (loc % cp_world_size == rank)
-        stored[torch.div(loc[own], cp_world_size, rounding_mode="floor")] = rows[own]
-        return {"no_values": torch.zeros(0, device=kv_buffer.device), "kv_buffer": stored}
+        written = torch.div(loc[own], cp_world_size, rounding_mode="floor")
+        stored[written] = rows[own]
+        return {
+            "no_values": torch.zeros(0, device=kv_buffer.device),
+            "kv_buffer": stored,
+            "written_rows": written,
+        }
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check``, and kv_buffer byte for byte outside the fp8 values of the rows written
+        (``kv_bytes_failure``)."""
+        failures = super().check(outputs, expected, schema)
+        why = kv_bytes_failure(outputs["kv_buffer"], expected["kv_buffer"], expected["written_rows"])
+        if why is not None:
+            failures.setdefault("kv_buffer", why)
+        return failures
 
 
 class DsaDcpGlobalTopkAbsorbPrepReference(OpReference):
@@ -148,7 +190,8 @@ class DsaDcpGlobalTopkAbsorbPrepReference(OpReference):
         """out: each row's highest candidates by their float32 bits ordered as numbers (sglang's key: -0 under
         +0), of equal ones at the cut the first in sglang's order (candidate c = rank * topk + entry by c % 1024,
         then c // 1024: its 1024-thread block's), their slots as this rank maps its own; then
-        DsaDcpDecodeAbsorbPrepReference's outputs with out as the slots."""
+        DsaDcpDecodeAbsorbPrepReference's outputs with out as the slots; and the group's ranks and this rank
+        (``shard``), for check."""
         rows, topk = positions.shape
         world = gathered.shape[0] // max(rows, 1)
         device = gathered.device
@@ -172,13 +215,23 @@ class DsaDcpGlobalTopkAbsorbPrepReference(OpReference):
         prep = DsaDcpDecodeAbsorbPrepReference().reference(
             slots=out, q_nope=q_nope, w_kc=w_kc, q_rope=q_rope, rank=rank, cp_world_size=world
         )
-        return {"out": out, **prep}
+        return {"out": out, **prep, "shard": torch.tensor([world, rank])}
 
     def check(self, outputs, expected, schema):
-        """``OpReference.check`` on out's and local_slots' rows sorted: their order is the kernel's."""
+        """``OpReference.check`` on out's and local_slots' rows sorted: their order is the kernel's. Sorted
+        rows pass slots compacted in another order than out's, so local_slots and lengths are also held, value
+        for value, to the compaction of the kernel's own out in its order (``_localized``)."""
         ordered = ("out", "local_slots")
-        return super().check(
+        failures = super().check(
             {**outputs, **{n: outputs[n].sort(dim=-1).values for n in ordered}},
             {**expected, **{n: expected[n].sort(dim=-1).values for n in ordered}},
             schema,
         )
+        world, rank = (int(v) for v in expected["shard"])
+        for name, wanted in zip(("local_slots", "lengths"), _localized(outputs["out"], world, rank)):
+            differing = int((outputs[name] != wanted).sum())
+            if differing:
+                failures.setdefault(
+                    name, f"{differing} of {wanted.numel()} values are not the compaction of the kernel's out"
+                )
+        return failures

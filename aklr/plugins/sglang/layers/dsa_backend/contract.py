@@ -481,7 +481,10 @@ DSA_DCP_GLOBAL_TOPK_ABSORB_PREP = OpContract(
         "span": ScalarSpec(
             description="Positions a page holds over the group: the page size times 8.",
             dtype=DType.INT32,
-            interval=(1, 2**20),
+            # from 512, sglang's own: positions run up to 512 * n_pages - 1, which a narrower page carries
+            # past page_table, where the reference (clamps the page), the op's kernel (-1) and sglang's
+            # (reads on) differ
+            interval=(512, 2**20),
             default=512,
         ),
         "rank": DSA_DCP_DECODE_PREP.inputs["rank"],
@@ -558,7 +561,8 @@ DSA_KV_STORE_FP8 = OpContract(
             dtype=_UINT8,
             distribution=_FINITE,
             mutable=True,
-            # a value at a rounding tie may land on the next fp8 code of the reference's
+            # a value at a rounding tie may land on the next fp8 code of the reference's; the scales, the
+            # RoPE part and the rows not written are held byte for byte (the reference's check)
             error_bounds=ToleranceBound(absolute_tolerance=1, relative_tolerance=0),
         ),
         "rank": ScalarSpec(

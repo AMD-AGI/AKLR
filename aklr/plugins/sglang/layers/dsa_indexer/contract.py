@@ -536,7 +536,8 @@ DSA_INDEXER_NOPE_TAIL_KV_STORE = OpContract(
             dtype=DTypeSpec(any_of=(DType.UINT8,)),
             distribution=_FINITE,
             mutable=True,
-            # a value at a rounding tie may land on the next fp8 code of the reference's
+            # a value at a rounding tie may land on the next fp8 code of the reference's; the scales, the
+            # RoPE part and the rows not written are held byte for byte (the reference's check)
             error_bounds=ToleranceBound(absolute_tolerance=1, relative_tolerance=0),
         ),
         "rank": DSA_INDEXER_NOPE_TAIL.inputs["rank"],
