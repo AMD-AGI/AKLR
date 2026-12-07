@@ -165,6 +165,11 @@ def _forward(self, hidden_states):
         ("a routed scaling factor", getattr(self.experts, "routed_scaling_factor", 1.0) != 1.0),
         # only the last stage's output leaves its workers, through the fail-stop's check
         ("pipeline parallel", _stages() != 1),
+        # vLLM's LoRA wrappers: their weight is the base layer's alone, their forward adds the adapters' share
+        (
+            "LoRA on the experts or unpooler",
+            any(hasattr(getattr(self, name), "base_layer") for name in ("experts", "unpooler")),
+        ),
     )
     failed = [name for name, bad in checks if bad]
     if failed:

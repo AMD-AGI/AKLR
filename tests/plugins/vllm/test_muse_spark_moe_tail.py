@@ -270,10 +270,12 @@ def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     assert layer.ran == [] and op.asked == []
 
 
-@pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler"])
+@pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler", "lora"])
 def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case):
     layer = moe()
-    if case == "sequence_parallel":
+    if case == "lora":
+        layer.unpooler.base_layer = SimpleNamespace(weight=layer.unpooler.weight)
+    elif case == "sequence_parallel":
         layer.is_sequence_parallel = True
     elif case == "bf16_experts":
         vars(layer).update(_experts_take_expanded_input=False)
