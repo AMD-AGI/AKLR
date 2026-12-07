@@ -133,9 +133,6 @@ def draft_layer(monkeypatch, tokens=5, heads=3, pool=None, **changes):
     partials, lse = torch.zeros(tokens, heads, 512), torch.zeros(tokens, heads)
     reduced = torch.ones(tokens, 2, 8, dtype=torch.bfloat16)
     module = SimpleNamespace(
-        _use_aiter=True,
-        _use_aiter_gfx95=True,
-        _is_block_scale_fp8=lambda linear: False,
         is_in_tc_piecewise_cuda_graph=lambda: False,
         FORWARD_ABSORB_CORE_ATTENTION_BACKENDS=["dsa"],
         KVWriteLoc=SimpleNamespace(for_batch=lambda batch: ("loc", batch)),
@@ -150,6 +147,9 @@ def draft_layer(monkeypatch, tokens=5, heads=3, pool=None, **changes):
     monkeypatch.setitem(
         sys.modules, "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm", module
     )
+    rocm = SimpleNamespace(use_aiter=True, use_aiter_gfx95=True, is_block_scale_fp8=lambda linear: False)
+    monkeypatch.setattr(dflash, "mla_rocm_module", lambda module: rocm)
+    monkeypatch.setattr(dflash, "dflash_attention", lambda attn: attn.routes_read)
 
     def rotary_emb(positions, q_pe, k_pe):
         calls["rotary_emb"] = (positions, q_pe, k_pe)
@@ -168,11 +168,19 @@ def draft_layer(monkeypatch, tokens=5, heads=3, pool=None, **changes):
         next_skip_topk=None,
         attn_mqa=SimpleNamespace(layer_id=2),
         attn_mqa_for_dcp_decode=recorded("attention", (partials, lse)),
-        _dcp_project_before_merge=lambda: True,
-        _dcp_project_partials=lambda attn_output: ("projected", attn_output),
         o_proj=lambda x: (("o_proj", x), None),
     )
-    layer = SimpleNamespace(**(state | changes))
+    # what the routes read of the layer through dflash.dflash_attention
+    routes_read = dict(
+        mono_pre=None,
+        dcp_project_before_merge=lambda: True,
+        dcp_project_partials=lambda attn_output: ("projected", attn_output),
+        split_q_nope_pe=None,
+        applies_rope_in_prepare=None,
+    )
+    routes_read |= {name: value for name, value in changes.items() if name in routes_read}
+    changes = {name: value for name, value in changes.items() if name not in routes_read}
+    layer = SimpleNamespace(**(state | changes), routes_read=SimpleNamespace(**routes_read))
     batch = SimpleNamespace(forward_mode=SimpleNamespace(is_target_verify=lambda: True))
     q = torch.arange(tokens * heads * 192, dtype=torch.float32).reshape(tokens, heads, 192).to(torch.bfloat16)
     latent = torch.zeros(tokens, 576 + 16, dtype=torch.bfloat16)
@@ -305,7 +313,7 @@ def test_a_dflash_mla_draft_block_the_op_does_not_take_is_rotated_by_sglang_befo
         dict(rotary_emb=None),
         dict(kv_lora_rank=256),
         dict(next_skip_topk=False),
-        dict(_dcp_project_before_merge=lambda: False),
+        dict(dcp_project_before_merge=lambda: False),
     ],
     ids=["no_dcp", "a_core_backend", "no_rope", "another_latent", "topk_handed_on", "merge_before_project"],
 )
@@ -352,9 +360,9 @@ def absorbing_draft(monkeypatch, tokens=5, heads=8, capturing=False, **changes):
         alt_stream=None,
         q_a_layernorm=SimpleNamespace(weight="q norm weight", variance_epsilon=1e-6),
         kv_a_layernorm=SimpleNamespace(weight="kv norm weight", variance_epsilon=1e-5),
-        _split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 512:].unsqueeze(1)),
+        split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 512:].unsqueeze(1)),
         # sglang's own, through its route
-        _applies_rope_in_prepare=lambda batch: DRAFT_ROPE_IN_PREPARE(made[0], batch) is True,
+        applies_rope_in_prepare=lambda batch: DRAFT_ROPE_IN_PREPARE(made[0], batch) is True,
     )
     made = []
     layer, batch, tensors, calls = draft_layer(
@@ -461,7 +469,7 @@ def test_a_draft_absorption_left_and_not_taken_is_sglangs_bmm_before_the_packing
     [
         {"is_dcp_q_replicate_phase": lambda batch: False},
         {"use_dsa": True},
-        {"_mono_pre": {}},
+        {"mono_pre": {}},
         {"alt_stream": "side", "capturing": True},
         {"current_attention_backend": "dsa"},
         {"w_kc_qrep": torch.zeros(8, 128, 512, dtype=torch.float8_e4m3fn)},
@@ -557,13 +565,13 @@ def verifying_worker(monkeypatch, **changes):
     backend = SimpleNamespace(
         update_mamba_state_after_mtp_verify=lambda **commit: calls.update(commit=commit)
     )
-    state = dict(
-        _need_mamba_verify_commit=True,
-        _use_commit_metadata=False,
-        _megakernel_kda=None,
+    # what the route reads of the worker through dflash.dflash_worker
+    routes_read = dict(need_mamba_verify_commit=True, use_commit_metadata=False, megakernel_kda=None)
+    worker = SimpleNamespace(
         target_worker=SimpleNamespace(model_runner=SimpleNamespace(attn_backend=backend, model="model")),
+        routes_read=SimpleNamespace(**(routes_read | changes)),
     )
-    worker = SimpleNamespace(**(state | changes))
+    monkeypatch.setattr(dflash, "dflash_worker", lambda worker: worker.routes_read)
     batch = SimpleNamespace(
         mamba_track_indices=torch.arange(3),
         tree_cache=SimpleNamespace(page_size=64),
@@ -604,9 +612,9 @@ def test_a_dflash_verifys_commit_steps_come_from_one_op_call(monkeypatch):
 @pytest.mark.parametrize(
     ("changes", "tracks", "declines"),
     [
-        ({"_use_commit_metadata": True}, True, False),
-        ({"_megakernel_kda": "megakernel"}, True, False),
-        ({"_need_mamba_verify_commit": False}, True, False),
+        ({"use_commit_metadata": True}, True, False),
+        ({"megakernel_kda": "megakernel"}, True, False),
+        ({"need_mamba_verify_commit": False}, True, False),
         ({}, False, False),
         ({}, True, True),
     ],
@@ -657,12 +665,9 @@ def grouped_conv(monkeypatch, linear=None):
     ):
         monkeypatch.setitem(sys.modules, name, SimpleNamespace(**{attr: globals()[attr]}))
     convolved = []
-    conv = SimpleNamespace(
-        taps=3,
-        num_groups=4,
-        kernel_projection=linear or ReplicatedLinear(),
-        _convolve=lambda hidden, delta, side: convolved.append((hidden, delta, side)) or "convolved",
-    )
+    conv = SimpleNamespace(taps=3, num_groups=4, kernel_projection=linear or ReplicatedLinear())
+    convolve = lambda hidden, delta, side: convolved.append((hidden, delta, side)) or "convolved"  # noqa: E731
+    monkeypatch.setattr(dflash, "grouped_conv", lambda module: SimpleNamespace(convolve=convolve))
     return conv, convolved
 
 
@@ -1193,11 +1198,14 @@ def sampling(**changed):
     ids=["sampling", "logprobs", "grammar", "logit_processor", "logit_bias", "penalties"],
 )
 @pytest.mark.parametrize("sglangs", [True, False], ids=["skips", "gathers"])
-def test_whether_a_step_skips_its_verify_logits_stays_sglangs_answer(caplog, batch, info, why, sglangs):
+def test_whether_a_step_skips_its_verify_logits_stays_sglangs_answer(
+    monkeypatch, caplog, batch, info, why, sglangs
+):
     """The route returns what sglang's own function returns, whatever the step; where that is no it says once a
     process why the step is not plain greedy."""
     caplog.set_level(logging.WARNING)
-    worker = SimpleNamespace(**{"_selector_sample": None})
+    worker = SimpleNamespace(routes_read=SimpleNamespace(selector_sample=None))
+    monkeypatch.setattr(dflash, "dflash_worker", lambda worker: worker.routes_read)
     step = SimpleNamespace(**({"has_grammar": False, "return_logprob": False} | batch))
     lines, skips = new_lines(caplog, lambda: CAN_SKIP(lambda self, batch, info: sglangs, worker, step, info))
     assert skips is sglangs and len(lines) <= 1
@@ -1297,10 +1305,11 @@ def test_the_ranks_candidates_gathered_and_picked_are_the_whole_rows_k_first(ver
     rows = (torch.randn(5, WORLD * SHARD, generator=torch.Generator().manual_seed(3)) * 4).to(BF16)
     rows[1, 70], rows[1, 300] = 99.0, 99.0
     stand_in = SimpleNamespace(
-        _project_candidate_logits=lambda hidden, lm_head, num_org, use_quant_head: hidden,
-        _radix_topk=lambda logits, k: torch.topk(logits, k, dim=-1),
+        project_candidate_logits=lambda hidden, lm_head, num_org, use_quant_head: hidden,
+        radix_topk=lambda logits, k: torch.topk(logits, k, dim=-1),
     )
-    monkeypatch.setitem(sys.modules, "sglang.srt.models.dflash", stand_in)
+    monkeypatch.setattr(dflash, "sglang_dflash", lambda: stand_in)
+    monkeypatch.setitem(sys.modules, "sglang.srt.models.dflash", SimpleNamespace())
 
     def shard(logits, col_offset, out):
         if group.rank_in_group == 3:

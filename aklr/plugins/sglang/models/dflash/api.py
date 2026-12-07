@@ -28,21 +28,92 @@ from aklr.plugins.sglang.models.dflash.contract import (
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM, SCORE_TABLE_SIZE
 
 __all__ = [
+    "DflashAttention",
+    "DflashGroupedConv",
+    "DflashWorker",
+    "MlaRocmModule",
+    "SglangDflash",
     "dflash_argmax_pick",
+    "dflash_attention",
     "dflash_commit_steps",
     "dflash_conv_kernel_projection",
     "dflash_shard_argmax",
     "dflash_shard_topk",
     "dflash_topk_pick",
+    "dflash_worker",
+    "grouped_conv",
     "mla_kv_store_fp8_cast",
     "mla_qk_absorb_rope_cat",
     "mla_qk_rope_cat",
+    "mla_rocm_module",
+    "sglang_dflash",
 ]
 
 _DFLASH = "sglang.srt.models.dflash"
 _ATTN = "sglang.srt.models.dflash.DFlashMLAAttention"
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
 _VERSIONS = ("0.5.24.dev809",)
+
+
+class DflashAttention:
+    """sglang 0.5.24's DFlashMLAAttention as the DFLASH routes read it: what the layer keeps or runs under
+    sglang's private names, each read when the route reads it (``dflash_attention``)."""
+
+    def __init__(self, attn):
+        self.attn = attn
+
+    @property
+    def mono_pre(self):
+        """The monokernel front the layer was given, or None (sgl-amd-mono sets it on the instance)."""
+        return self.attn.__dict__.get("_mono_pre")
+
+    def dcp_project_before_merge(self):
+        """Whether the layer's DCP reduce projects the partials before it merges them."""
+        return self.attn._dcp_project_before_merge()
+
+    def dcp_project_partials(self, attn_output):
+        """The layer's projection of the ranks' attention partials before the reduce."""
+        return self.attn._dcp_project_partials(attn_output)
+
+    def split_q_nope_pe(self, q, latent_cache):
+        """The layer's split of the queries and the latent cache: (q_nope, q_pe, k_pe)."""
+        return self.attn._split_q_nope_pe(q, latent_cache)
+
+    def applies_rope_in_prepare(self, forward_batch):
+        """Whether the layer's prepare rotates q_pe and k_pe (with AKLR on, through the route on it)."""
+        return self.attn._applies_rope_in_prepare(forward_batch)
+
+
+def dflash_attention(attn) -> DflashAttention:
+    """``attn`` (sglang 0.5.24's DFlashMLAAttention) as the DFLASH routes read it."""
+    return DflashAttention(attn)
+
+
+class MlaRocmModule:
+    """sglang 0.5.24's forward_mla_rocm module's private names the DFLASH routes read, each when the route reads
+    it (``mla_rocm_module``)."""
+
+    def __init__(self, module):
+        self.module = module
+
+    @property
+    def use_aiter(self):
+        """Whether sglang's MLA forward takes aiter's path."""
+        return self.module._use_aiter
+
+    @property
+    def use_aiter_gfx95(self):
+        """Whether it takes aiter's gfx95 path."""
+        return self.module._use_aiter_gfx95
+
+    def is_block_scale_fp8(self, linear):
+        """Whether ``linear`` holds block-scaled FP8 weights."""
+        return self.module._is_block_scale_fp8(linear)
+
+
+def mla_rocm_module(module) -> MlaRocmModule:
+    """``module`` (sglang 0.5.24's forward_mla_rocm) as the DFLASH routes read it."""
+    return MlaRocmModule(module)
 
 
 @api(MLA_QK_ROPE_CAT)
@@ -190,7 +261,7 @@ def _forward_absorb_rocm_core(
     attn_output = attn_output.view(-1, self.num_local_heads * self.dcp_size, self.kv_lora_rank)
     parallel = module.get_parallel()
     reduced = module.dcp_a2a_lse_reduce(
-        self._dcp_project_partials(attn_output),
+        dflash_attention(self).dcp_project_partials(attn_output),
         lse.contiguous(),
         parallel.dcp_group,
         is_lse_base_on_e=module.is_mla_dcp_lse_base_on_e(self.current_attention_backend),
@@ -253,10 +324,10 @@ def _forward_absorb_rocm_prepare(
     q = module.a16w16_linear(q, self.q_b_proj_qrep_weight).view(
         -1, self.num_local_heads * self.dcp_size, self.qk_head_dim
     )
-    q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
+    q_nope, q_pe, k_pe = dflash_attention(self).split_q_nope_pe(q, latent_cache)
     q_nope_out = q_nope.new_empty((q_nope.shape[0], q_nope.shape[1], self.w_kc_qrep.shape[-1]))
     self._aklr_absorb = (mode, q_nope_out, q_nope, self.w_kc_qrep)
-    if self._applies_rope_in_prepare(forward_batch):
+    if dflash_attention(self).applies_rope_in_prepare(forward_batch):
         q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
     return (
         q_pe,
@@ -279,21 +350,21 @@ def _absorb_waits(module, attn, forward_batch) -> bool:
     restates."""
     from sglang.srt.model_executor.runner import get_is_capture_mode
 
-    replica = attn.w_kc_qrep
+    replica, rocm = attn.w_kc_qrep, mla_rocm_module(module)
     return bool(
         attn.is_dcp_q_replicate_phase(forward_batch)
         and not attn.use_deep_gemm_bmm
         and replica is not None
         and attn.q_b_proj_qrep_weight is not None
-        and attn.__dict__.get("_mono_pre") is None
+        and dflash_attention(attn).mono_pre is None
         and attn.q_lora_rank is not None
         and not attn.use_dsa
         # the q and kv norms: not forked to a side stream, not a quantized q_b's
         and not (attn.alt_stream is not None and get_is_capture_mode())
-        and module._use_aiter
+        and rocm.use_aiter
         and not (
-            module._use_aiter_gfx95
-            and (attn.q_b_proj.weight.dtype == torch.uint8 or module._is_block_scale_fp8(attn.q_b_proj))
+            rocm.use_aiter_gfx95
+            and (attn.q_b_proj.weight.dtype == torch.uint8 or rocm.is_block_scale_fp8(attn.q_b_proj))
         )
         and not module.is_in_tc_piecewise_cuda_graph()
         and replica.dtype == torch.bfloat16
@@ -335,7 +406,7 @@ def _core_is_restated(attn, forward_batch) -> bool:
     module = sys.modules[_MODULE]
     rotary = attn.rotary_emb
     return bool(
-        module._use_aiter
+        mla_rocm_module(module).use_aiter
         and attn.dcp_size > 1
         and forward_batch.forward_mode.is_target_verify()
         and attn.current_attention_backend not in module.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
@@ -343,7 +414,7 @@ def _core_is_restated(attn, forward_batch) -> bool:
         and not rotary.is_neox_style
         and all(_table(getattr(rotary, name, None)) is not None for name in ("cos_cache", "sin_cache"))
         and (attn.kv_lora_rank, attn.qk_rope_head_dim) == (NOPE_DIM, ROPE_DIM)
-        and attn._dcp_project_before_merge()
+        and dflash_attention(attn).dcp_project_before_merge()
         and attn.next_skip_topk is None
         and not module.get_in_autotune_dummy_run()
     )
@@ -455,6 +526,39 @@ def dflash_commit_steps(
 _WORKER = "sglang.srt.speculative.dflash_worker_v2"
 
 
+class DflashWorker:
+    """sglang 0.5.24's DFlashWorkerV2 as the DFLASH routes read it: what the worker keeps under sglang's private
+    names, each read when the route reads it (``dflash_worker``)."""
+
+    def __init__(self, worker):
+        self.worker = worker
+
+    @property
+    def need_mamba_verify_commit(self):
+        """Whether a verify step commits a recurrent target's states."""
+        return self.worker._need_mamba_verify_commit
+
+    @property
+    def use_commit_metadata(self):
+        """Whether sglang's fused commit kernel computes the commit's steps."""
+        return self.worker._use_commit_metadata
+
+    @property
+    def megakernel_kda(self):
+        """The megakernel that commits the states, or None."""
+        return self.worker._megakernel_kda
+
+    @property
+    def selector_sample(self):
+        """The draft's sampler, or None for a greedy draft."""
+        return self.worker._selector_sample
+
+
+def dflash_worker(worker) -> DflashWorker:
+    """``worker`` (sglang 0.5.24's DFlashWorkerV2) as the DFLASH routes read it."""
+    return DflashWorker(worker)
+
+
 @sglang_route(
     f"{_WORKER}.DFlashWorkerV2._update_target_mamba_state_after_verify", versions=_VERSIONS, around=True
 )
@@ -465,11 +569,12 @@ def _update_target_mamba_state_after_verify(
     calls (its fused kernel off, the batch tracking states, no megakernel commit): the indices from one op
     call, then the backend's commit as sglang calls it. Every other state is sglang's whole."""
     backend = self.target_worker.model_runner.attn_backend
+    worker = dflash_worker(self)
     steps = FallbackReason.OUT_OF_CONTRACT
     if (
-        self._need_mamba_verify_commit
-        and not self._use_commit_metadata
-        and self._megakernel_kda is None
+        worker.need_mamba_verify_commit
+        and not worker.use_commit_metadata
+        and worker.megakernel_kda is None
         and batch.mamba_track_indices is not None
         and hasattr(backend, "update_mamba_state_after_mtp_verify")
     ):
@@ -502,6 +607,22 @@ def _update_target_mamba_state_after_verify(
 def dflash_conv_kernel_projection(hidden_states, weight, coefficients=None): ...
 
 
+class DflashGroupedConv:
+    """sglang 0.5.24's DFlashGroupedConv as its route reads it (``grouped_conv``)."""
+
+    def __init__(self, conv):
+        self.conv = conv
+
+    def convolve(self, hidden_states, coefficients, side):
+        """The module's convolution of ``hidden_states`` by ``coefficients``, on ``side``."""
+        return self.conv._convolve(hidden_states, coefficients, side=side)
+
+
+def grouped_conv(conv) -> DflashGroupedConv:
+    """``conv`` (sglang 0.5.24's DFlashGroupedConv) as its route reads it."""
+    return DflashGroupedConv(conv)
+
+
 @sglang_route("sglang.srt.models.dflash.DFlashGroupedConv.prepare", versions=_VERSIONS)
 def _conv_prepare(self, hidden_states):
     """DFlashGroupedConv.prepare with its kernel projection as the op (sglang's linear runs hipBLASLt at this
@@ -518,7 +639,8 @@ def _conv_prepare(self, hidden_states):
     if isinstance(coefficients, FallbackReason):
         return coefficients
     coefficients = coefficients.reshape(hidden_states.shape[0], 2, self.taps, self.num_groups)
-    return self._convolve(hidden_states, coefficients[..., 0, :, :], side=0), coefficients[..., 1, :, :]
+    convolved = grouped_conv(self).convolve(hidden_states, coefficients[..., 0, :, :], side=0)
+    return convolved, coefficients[..., 1, :, :]
 
 
 def _plain_bf16_weight(linear):
@@ -735,7 +857,7 @@ def _not_plain_greedy(worker, batch, sampling_info) -> str:
     """What of a verify step DFlashWorkerV2._can_skip_verify_logits (sglang 0.5.24) reads keeps its logits."""
     penalizer = getattr(sampling_info, "penalizer_orchestrator", None)
     reasons = {
-        "a sampled draft": worker._selector_sample is not None,
+        "a sampled draft": dflash_worker(worker).selector_sample is not None,
         "a grammar": batch.has_grammar,
         "logprobs": batch.return_logprob,
         "sampling": sampling_info is not None and not sampling_info.is_all_greedy,
@@ -767,6 +889,29 @@ def _can_skip_verify_logits(orig, self, batch, sampling_info):
 
 @api(DFLASH_SHARD_TOPK)
 def dflash_shard_topk(logits, col_offset=0, out=None): ...
+
+
+class SglangDflash:
+    """sglang 0.5.24's dflash module's private functions the candidates route calls, each looked up when the
+    route calls it (``sglang_dflash``)."""
+
+    def project_candidate_logits(self, hidden, lm_head, num_org, use_quant_head):
+        """sglang's head GEMM of the rank's vocabulary shard."""
+        return sys.modules[_DFLASH]._project_candidate_logits(
+            hidden, lm_head, num_org=num_org, use_quant_head=use_quant_head
+        )
+
+    def radix_topk(self, logits, k):
+        """sglang's top-k of a shard's logits: (values, ids)."""
+        return sys.modules[_DFLASH]._radix_topk(logits, k)
+
+
+_SGLANG_DFLASH = SglangDflash()
+
+
+def sglang_dflash() -> SglangDflash:
+    """sglang 0.5.24's dflash module's private functions the candidates route calls."""
+    return _SGLANG_DFLASH
 
 
 @api(DFLASH_TOPK_PICK)
@@ -807,10 +952,10 @@ def _candidate_topk(orig, hidden, lm_head, k, *, with_partition=False):
     if why is not None:
         _say("aklr dflash candidates: sglang's candidate_topk takes %d rows, top %d: %s", rows, k, why)
         return orig(hidden, lm_head, k, with_partition=with_partition)
-    module = sys.modules[_DFLASH]
+    module = sglang_dflash()
     shards = lm_head.shard_indices
     start = int(shards.org_vocab_start_index)
-    logits = module._project_candidate_logits(
+    logits = module.project_candidate_logits(
         hidden, lm_head, num_org=int(shards.num_org_elements), use_quant_head=False
     )
     local = torch.empty((rows, k, 2), dtype=torch.float32, device=logits.device)
@@ -818,7 +963,7 @@ def _candidate_topk(orig, hidden, lm_head, k, *, with_partition=False):
     shard = shard.value if isinstance(shard, FallbackReason) else "served"
     if shard != "served":
         # sglang's top-k of the shard, in the payload every rank sends
-        values, ids = module._radix_topk(logits, k)
+        values, ids = module.radix_topk(logits, k)
         local[..., 0], local[..., 1] = values, ids + start
     gathered = torch.empty((group.world_size, rows, k, 2), dtype=torch.float32, device=logits.device)
     group.all_gather_into_tensor(gathered.view(-1, 2 * k), local.view(rows, 2 * k))
