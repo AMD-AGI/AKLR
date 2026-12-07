@@ -19,7 +19,9 @@ from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.layers import dcp
 from aklr.plugins.vllm.models.kimi_k3.dsa_back import api as dsa_back
 from aklr.plugins.vllm.models.kimi_k3.dsa_mid import api as dsa_mid
+from aklr.plugins.vllm.models.kimi_k3.fp4_indexer_decode_prep.contract import KIMI_K3_FP4_INDEXER_DECODE
 from aklr.plugins.vllm.models.kimi_k3.indexer_decode_meta import api as indexer_meta
+from tests.op_case import OpCase
 
 CALLEE = "vllm.distributed.parallel_state.GroupCoordinator.all_gather"
 (GATHER,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -293,3 +295,46 @@ def test_a_k31_decode_steps_indexer_metadata_is_the_ops_into_vllms_buffers(monke
         return
     assert (built.num_decodes, built.num_decode_tokens, built.num_prefills) == (1, 5, 0)
     assert built.decode.block_table is args[2] and built.decode.decode_is_uniform
+
+
+def top_k_row(scores, magnitudes, topk=64):
+    """The indexer reference's expected outputs of one row of ``len(scores)`` keys, these its keys' reference scores
+    and magnitudes: its ``topk`` highest keys by descending score."""
+    by_key = torch.tensor([scores], dtype=torch.float32)
+    ranked = by_key.argsort(dim=-1, descending=True, stable=True)[:, :topk]
+    return dict(
+        indices=ranked.to(torch.int32),
+        scores=by_key.gather(-1, ranked),
+        cache=torch.zeros(4, dtype=torch.uint8),
+        scores_by_key=by_key,
+        scores_magnitude=torch.tensor([magnitudes], dtype=torch.float32),
+        row_keys=torch.tensor([len(scores)]),
+    )
+
+
+@pytest.mark.parametrize(
+    ("last_two", "first_magnitude", "reported_score", "failing"),
+    [
+        ((1.0, 1.0 - 2**-17), 1.0, None, []),
+        ((200.0, 63.0), 2.0**23, None, ["indices", "scores"]),
+        ((1.0, 0.99998), 1.0, 1.0, ["scores"]),
+    ],
+    ids=[
+        "a_key_within_both_keys_tolerances_of_the_topkth_takes_its_place",
+        "a_key_far_below_the_topkth_does_not_beside_a_key_of_large_magnitude",
+        "a_score_off_its_own_keys_fails_where_it_equals_the_one_it_displaced",
+    ],
+)
+def test_the_k31_indexers_check_holds_a_taken_key_and_its_score_to_their_own_tolerances(
+    last_two, first_magnitude, reported_score, failing
+):
+    """A row of 65 keys, top 64: keys 0 to 62 far ahead, key 63 the reference's 64th, key 64 the kernel's in its
+    place with its own score (or ``reported_score``); key 0's magnitude widens only its own tolerance."""
+    expected = top_k_row([1000.0 + i for i in range(63)] + list(last_two), [first_magnitude] + [1.0] * 64)
+    ids = torch.tensor([list(range(63)) + [64]], dtype=torch.int32)
+    scores = expected["scores_by_key"].gather(-1, ids.long())
+    if reported_score is not None:
+        scores[0, -1] = reported_score
+    outputs = dict(indices=ids, scores=scores, cache=expected["cache"].clone())
+    schema = OpCase.of(KIMI_K3_FP4_INDEXER_DECODE.contract_id).schema()
+    assert sorted(KIMI_K3_FP4_INDEXER_DECODE.reference.check(outputs, expected, schema)) == failing

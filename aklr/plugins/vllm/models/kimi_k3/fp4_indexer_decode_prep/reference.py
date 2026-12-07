@@ -217,10 +217,11 @@ class KimiK3Fp4IndexerDecodeReference(OpReference):
         its key (SCORE_ABSOLUTE_TOLERANCE + SCORE_RELATIVE_TOLERANCE * the key's magnitude) stands for it: a kernel
         sums a head's products and the heads in another order than the reference's. A row of at most topk keys must
         hold every key in order, then -1 and -inf. A row of more holds its topk keys in any order (as vLLM's top-k
-        leaves them): both sides are put in one order, by descending reference score, then by key, and a key that
-        differs from the reference's there stands for it where the two keys' reference scores are within the
-        tolerance of each other (a key tying the row's topk-th may take its place), in a row whose keys are
-        distinct and among its own."""
+        leaves them): both sides are put in one order, by descending reference score, then by key, and the keys
+        that differ from the reference's there stand for them where scores within each key's own tolerance can rank
+        every key the row takes in place of one at least as high as every key it leaves out (a key tying the row's
+        topk-th may take its place), in a row whose keys are distinct and among its own. A score off its own key's
+        reference score by more than that key's tolerance fails, whatever its place."""
         import torch
 
         by_key, magnitude, ends = (
@@ -244,12 +245,21 @@ class KimiK3Fp4IndexerDecodeReference(OpReference):
         ids, got, own, bound, known = (t.gather(-1, order) for t in (ids, got, own, bound, known))
         ordered = ids.sort(-1).values
         distinct = (ordered[:, 1:] != ordered[:, :-1]).all(-1, keepdim=True)
-        row_tolerance = tolerance.amax(-1, keepdim=True)
-        tied = full & distinct & known & ((own - want).abs() <= 2 * row_tolerance)
+        # a full row's keys that are not the reference's stand for the ones they displace where scores within each
+        # key's own tolerance can rank them so: every key taken in place of one is, at its score's highest, at
+        # least every displaced key at its lowest
+        chosen = torch.zeros_like(by_key, dtype=torch.int32).scatter_add_(
+            -1, want_ids.clamp(0, n - 1), (want_ids >= 0).to(torch.int32)
+        )
+        taken = torch.zeros_like(chosen).scatter_add_(-1, ids.clamp(0, n - 1), known.to(torch.int32))
+        added, displaced = (taken > 0) & (chosen == 0), (chosen > 0) & (taken == 0)
+        lowest_added = torch.where(added, by_key + tolerance, torch.inf).amin(-1, keepdim=True)
+        highest_displaced = torch.where(displaced, by_key - tolerance, -torch.inf).amax(-1, keepdim=True)
+        tied = full & distinct & known & (lowest_added >= highest_displaced)
         same = (ids == want_ids) | tied
         # a score stands for the reference's where it is its own key's within the bound; -inf where there is no key
         close = torch.where(known, (got - own).abs() <= bound, got == own)
-        return super().check(
+        failures = super().check(
             {
                 **outputs,
                 "indices": torch.where(tied, want_ids, ids).to(outputs["indices"].dtype),
@@ -258,3 +268,10 @@ class KimiK3Fp4IndexerDecodeReference(OpReference):
             expected,
             schema,
         )
+        # a score off its own key's is wrong even where it happens to equal the reference's score at its place
+        if not bool(close.all()):
+            failures.setdefault(
+                "scores",
+                f"{int((~close).sum())} scores off their own keys' reference scores past the tolerance",
+            )
+        return failures
