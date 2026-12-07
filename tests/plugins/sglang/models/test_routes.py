@@ -542,6 +542,22 @@ def fp8_ds_mla_pool(monkeypatch):
     return pool, write, asked
 
 
+def declared_kv_write(pool, result=None):
+    """A write declared with kv_write, as a model's api module declares its own for a pool that is not
+    fp8_ds_mla, and the calls it was asked. It takes ``pool``'s writes alone and returns ``result``: writes
+    declare for the process, so a pool of its own keeps a test's apart."""
+    asked = []
+
+    @dsa_backend.kv_write
+    def write(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
+        if self is not pool:
+            return FallbackReason.OUT_OF_CONTRACT
+        asked.append((dst_buffer, loc, cache_k_nope, cache_k_rope))
+        return result
+
+    return asked
+
+
 def test_a_kv_write_resolved_is_not_made_and_once_another_launch_makes_it_the_pool_skips_it(monkeypatch):
     """kv_store_operands runs the store with the pool's route resolving: the store op's operands come back and
     nothing is written. Once kv_store_done reports the write made, the pool's next call of that write is
@@ -585,10 +601,12 @@ def test_a_write_other_than_the_one_another_launch_made_is_the_pools(monkeypatch
 
 
 def test_a_write_that_is_not_the_pool_routes_resolves_to_nothing(monkeypatch):
+    """Nor is it made while it is resolved: it reaches no write declared with kv_write."""
     pool, write, asked = fp8_ds_mla_pool(monkeypatch)
     pool.kv_scale_ue8m0 = False
+    declared = declared_kv_write(pool)
     assert dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)) is None
-    assert not asked
+    assert not asked and not declared
 
 
 def test_a_kv_write_of_nope_rows_at_a_pitch_the_store_kernels_do_not_load_is_sglangs(monkeypatch):
@@ -600,6 +618,33 @@ def test_a_kv_write_of_nope_rows_at_a_pitch_the_store_kernels_do_not_load_is_sgl
     assert dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, buffer, loc, k_nope, k_rope)) is None
     assert POOL_WRITE(pool, buffer, loc, k_nope, k_rope) is FallbackReason.OUT_OF_CONTRACT
     assert not asked
+
+
+@pytest.mark.parametrize("fp8_ds_mla", [False, True], ids=["another_pool", "an_fp8_ds_mla_pool"])
+def test_the_pools_route_asks_the_store_op_or_the_write_declared_for_another_pool(monkeypatch, fp8_ds_mla):
+    """The pool has one route. A write its own check does not take (here a pool that keeps no DSA rows) goes
+    to the writes declared with kv_write, called as the target is: the one that takes it makes the write, the
+    store op is not asked, and sglang's own does not run. An fp8_ds_mla pool's write is the store op's and
+    reaches no declared write."""
+    pool, write, asked = fp8_ds_mla_pool(monkeypatch)
+    pool.dsa_kv_cache_store_fp8 = fp8_ds_mla
+    declared = declared_kv_write(pool)
+    assert POOL_WRITE(pool, *write) is None
+    assert (len(asked), len(declared)) == ((1, 0) if fp8_ds_mla else (0, 1))
+    assert fp8_ds_mla or all(passed is given for passed, given in zip(declared[0], write, strict=True))
+
+
+def test_a_declared_kv_write_that_takes_none_of_a_call_leaves_it_to_the_next_and_then_to_sglang(monkeypatch):
+    """A declared write returns OUT_OF_CONTRACT for a call it takes none of: the next declared is asked, and
+    the call is sglang's when none takes it. The reason the op of the one that takes it gives goes back."""
+    pool, write, asked = fp8_ds_mla_pool(monkeypatch)
+    pool.dsa_kv_cache_store_fp8 = False
+    takes_none = declared_kv_write(pool, FallbackReason.OUT_OF_CONTRACT)
+    assert POOL_WRITE(pool, *write) is FallbackReason.OUT_OF_CONTRACT
+    declined = declared_kv_write(pool, FallbackReason.NO_WORKLOAD)
+    after = declared_kv_write(pool)
+    assert POOL_WRITE(pool, *write) is FallbackReason.NO_WORKLOAD
+    assert (len(takes_none), len(declined), len(after), len(asked)) == (2, 1, 0, 0)
 
 
 def test_a_sparse_layers_prepare_resolves_its_kv_write_while_the_indexer_runs_and_makes_none(monkeypatch):

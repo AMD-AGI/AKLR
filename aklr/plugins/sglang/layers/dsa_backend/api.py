@@ -29,6 +29,7 @@ __all__ = [
     "dsa_topk_transform",
     "kv_store_done",
     "kv_store_operands",
+    "kv_write",
     "leave_absorb",
     "offer_absorb",
 ]
@@ -430,7 +431,8 @@ def dsa_kv_store_fp8(
 def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
     """_write_mla_kv_buffer's fp8_ds_mla branch with power-of-two scales (Kimi-K3.1) as the op: the quantization
     and the scatter at this rank's rows in one call. The raw FP8 layout, the cast-on-store and the bf16 layouts,
-    scales that are not powers of two, and any other shapes stay with sglang."""
+    scales that are not powers of two, and any other shapes go to the writes declared with ``kv_write`` (the
+    target has this one route), and stay with sglang where none takes them."""
     import torch
     from sglang.srt.runtime_context import get_parallel
 
@@ -452,7 +454,9 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
         and dst_buffer.shape[-1] == KV_ROW_BYTES
     ):
         # a write being resolved is not made: sglang's own is left to its own call
-        return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
+        if _KV_RESOLVING is not None:
+            return None
+        return _other_kv_write(self, dst_buffer, loc, cache_k_nope, cache_k_rope)
     n_tokens = loc.shape[0]
     k_nope, k_rope = _token_rows(cache_k_nope, n_tokens, _NOPE_PITCH), _token_rows(cache_k_rope, n_tokens)
     if k_nope is None or k_rope is None:
@@ -485,6 +489,30 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
     out = dsa_kv_store_fp8(**operands)
     # _write_mla_kv_buffer returns nothing
     return out if isinstance(out, FallbackReason) else None
+
+
+# The pool's writes of other kinds than the route above takes, each called as the target is (kv_write).
+_KV_WRITES: list = []
+
+
+def kv_write(write):
+    """Declare ``write``, called as MLATokenToKVPool._write_mla_kv_buffer is, for the KV writes the fp8_ds_mla
+    route does not take. The target has that one route, which asks each declared write in turn, on the sglang
+    builds the route is declared for, before it hands the call back to sglang: a write returns what a route
+    does, and FallbackReason.OUT_OF_CONTRACT for a call it takes none of. A write being resolved
+    (kv_store_operands) reaches none."""
+    _KV_WRITES.append(write)
+    return write
+
+
+def _other_kv_write(pool, *write):
+    """What the first declared write that takes this one returns (nothing, or the reason its op gives); else
+    FallbackReason.OUT_OF_CONTRACT."""
+    for other in _KV_WRITES:
+        out = other(pool, *write)
+        if out is not FallbackReason.OUT_OF_CONTRACT:
+            return out
+    return FallbackReason.OUT_OF_CONTRACT
 
 
 # What the route above is resolving sglang's store_mla calls into instead of making them (kv_store_operands).
