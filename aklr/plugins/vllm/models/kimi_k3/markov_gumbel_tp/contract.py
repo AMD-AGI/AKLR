@@ -138,7 +138,9 @@ KIMI_K3_MARKOV_GUMBEL_TP = OpContract(
             ),
             shape=("n_slots",),
             dtype=DTypeSpec(any_of=(DType.INT32,)),
-            distribution=IntRangeDistribution(lo=-1, hi="n_cache_rows - 1", distinct=True),
+            # not distinct: a batch-sharded cache maps every slot another rank caches to -1, and the reference leaves a
+            # row several slots take unspecified
+            distribution=IntRangeDistribution(lo=-1, hi="n_cache_rows - 1"),
         ),
         "cache": TensorSpec(
             description="This rank's draft logits cache: a request's logits before temperature, a column a step.",

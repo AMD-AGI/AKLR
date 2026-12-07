@@ -164,7 +164,7 @@
         "kind": "int_range",
         "lo": -1,
         "hi": "n_cache_rows - 1",
-        "distinct": true
+        "distinct": false
       },
       "description": "Each slot's row in this rank's cache, -1 where another rank caches it (vLLM's batch-sharded DraftLogitsCache.row_mapping; a replicated cache's is the identity)."
     },
