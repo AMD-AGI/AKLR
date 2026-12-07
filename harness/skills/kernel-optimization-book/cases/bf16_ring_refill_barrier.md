@@ -28,10 +28,9 @@ delivered in or the kernel's own entry there.
 
 | File under `sources/bf16_ring_refill_barrier/` | Kernel | Lines |
 |---|---|---|
-| `kernel_1.py` | FlyDSL, N 4096 × K 8192, m 1–248 (9 sizes) | 1,297 |
-| `kernel_2.py` | FlyDSL, N 8192 × K 4096, m 2–176 (13 sizes) | 1,297 |
-| `kernel_3.py` | FlyDSL, N 4096 × K 8192, m 581–896 (24 sizes), all on the four-wave AGPR builder; its two other builders, which no stored size runs, still hold the `vmcnt`-only barrier of § Code 1's "Not this" | 1,302 |
-| `kernel_4.py` | FlyDSL, N 2304 × K 8192, m 7–3073 (129 sizes): the same source, its table using all three builders: a 9-column ring strip to m 16, split-8 tiles with reducer workgroups to m 192, the four-wave AGPR builder to m 1024 and, in turn with plain tiles, above | 1,267 |
+| `kernel_1.py` | FlyDSL, N 4096 × K 8192, m 1, 4 and 8 (3 sizes) | 1,297 |
+| `kernel_2.py` | FlyDSL, N 8192 × K 4096, m 2, 8, 16, 168 and 176 (5 sizes) | 1,297 |
+| `kernel_4.py` | FlyDSL, N 2304 × K 8192, m 7–16 and 2480–3073 (17 sizes): the same source, its table using all three builders: a 9-column ring strip to m 16, split-8 tiles with reducer workgroups to m 192, the four-wave AGPR builder to m 1024 and, in turn with plain tiles, above; only the ring strip and the unsplit tiles are delivered | 1,267 |
 
 ## Applies when
 
@@ -39,10 +38,11 @@ delivered in or the kernel's own entry there.
   (N, K) = (4096, 8192) or (8192, 4096).
 - m is on the ring builder's rows of the kernel's per-m table: m ≤ 8 for N 4096 × K 8192, m ≤ 16 for
   N 8192 × K 4096. Of the sizes the kernels are written for, m 1, 4 and 8 are on those rows in the first and m 2, 8
-  and 16 in the second; their other sizes, m 72 and up, run tile builders that this page does not describe.
-- `kernel_4.py` is delivered for a third shape, N 2304 × K 8192, at m 7–3073: 129 stored sizes at 1.044–1.618
-  over aiter's tuned bf16 GEMM, five under 1.05, one run *(field, E4)*. Only m 7, 8, 14 and 16 run the ring builder;
-  the others run tiles, among them 64 sizes at m 98–512 that store 1.045–1.369. § N 2304 × K 8192 has its structure and stored
+  and 16 in the second; the second's other sizes, m 168 and 176, run a tile builder that this page does not describe.
+- `kernel_4.py` is delivered for a third shape, N 2304 × K 8192, at m 7–16 and 2480–3073 (17 sizes). It stored 129
+  sizes at m 7–3073, 1.044–1.618 over aiter's tuned bf16 GEMM, five under 1.05, one run *(field, E4)*, before its
+  split-K sizes were withdrawn (§ N 2304 × K 8192). Only m 7, 8, 14 and 16 run the ring builder; the others ran
+  tiles, among them 64 sizes at m 98–512 that stored 1.045–1.369. § N 2304 × K 8192 has its structure and stored
   values per m, and what a move to another N or K has to re-derive.
 - More widely: any loop in which the waves of a workgroup read a ring slot and a DMA issued after the next barrier
   refills that slot (`../gemm/datapath.md` §4).
@@ -130,8 +130,8 @@ The rows of the two tables; a row covers every m above the row before it, up to 
 | | 16 | 4 | 128 (1) | 32 | 8 | 16 (512) | 2 | 1 |
 
 The source has two more builders with a ring and a barrier each: the tile builder of the larger sizes, and one that
-no row of these two tables selects. All three barriers wait `vmcnt(N) lgkmcnt(0)` in `kernel_1.py`, `kernel_2.py` and `kernel_4.py`; in `kernel_3.py`
-only the four-wave builder's does (read from the sources).
+no row of these two tables selects. All three barriers wait `vmcnt(N) lgkmcnt(0)` in `kernel_1.py`, `kernel_2.py` and `kernel_4.py` (read from the
+sources).
 
 ## Code
 
@@ -195,7 +195,7 @@ and with their times with and without the wait, is in `../gemm/datapath.md` §4.
 
 A third delivery of this source (`kernel_4.py`) differs from the N 4096 × K 8192 kernel in N, in its per-m table
 and in a strip fixed at 9 rows of B, so that the ring builder launches 256 workgroups. Its table selects all three
-builders, among them the one "that no row of these two tables selects" above, and its 129 stored sizes span
+builders, among them the one "that no row of these two tables selects" above, and the 129 sizes it stored span
 m 7–3073. Read from the source and the values stored with the kernel, one run, the ruler's settings not stored
 *(field, E4)*; not timed for this page. `run` builds one kernel per m, from the first row of `_CONFIGS` at or above
 `a.shape[0]`; N and K are the module constants `_N` and `_K`. Every K split is folded in a fixed order with flags
@@ -225,7 +225,9 @@ source's expressions evaluated for every m of a row; an MI355X has 256 CUs.
   until the 8 flags of its tile are raised, then adds the 8 partials over an eighth of the tile and stores bf16.
 - **A poll that runs out stores NaN.** A poll is at most 65,536 rounds of `s_sleep 1` and a read of the flags. If
   they are not all raised by then, the reducer or the split stores NaN in place of every sum of its share; a
-  comment in `_build` counts on the accuracy check to catch it.
+  comment in `_build` counts on the accuracy check to catch it. Workgroups go to the eight XCDs in turn, so a split
+  can wait on one that another stream keeps off the GPU until the poll runs out: the delivered file no longer lists
+  the sizes that split K, m 21–2160, which run aiter's kernel; the table's speedups for them are as stored before.
 - Five stored sizes are under 1.05, none under 1: m 385 (1.045), the first size of the 256-row split-8 row, and
   m 2480, 2488, 2496 and 2560 (1.044–1.049) on the unsplit tiles.
 - The four-wave builder emits its MFMAs in program order and places the stage's DMA issues and the next K step's
