@@ -214,14 +214,13 @@ def test_a_served_step_is_one_op_call_on_vllms_operands(op):
     assert len(op.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
 
 
-def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, monkeypatch):
-    """The scope runs vLLM's experts on the front's rows and its stand-in for the logits, inside the front's
-    routing; vLLM's router and pooler do not run."""
-    layer = moe()
+def served_front(layer, n, monkeypatch):
+    """A front op that serves steps of ``n`` rows of ``layer``: what its routing was entered for and whether vLLM's
+    experts got its rows and its stand-in for the logits (``seen``)."""
     seen = []
 
     class Front:
-        pooled, router_logits = torch.zeros(8, POOLED, dtype=BF16), torch.zeros(8, 256)
+        pooled, router_logits = torch.zeros(n, POOLED, dtype=BF16), torch.zeros(n, 256)
 
         def routing(self):
             seen.append("routing")
@@ -235,10 +234,28 @@ def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, m
 
     layer.experts_forward = with_front
     monkeypatch.setattr(api.moe_front, "front", lambda moe, hidden_states: Front())
-    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({8}))
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({n}))
+    return seen
+
+
+def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, monkeypatch):
+    """The scope runs vLLM's experts on the front's rows and its stand-in for the logits, inside the front's
+    routing; vLLM's router and pooler do not run."""
+    layer = moe()
+    seen = served_front(layer, 8, monkeypatch)
     out = FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
     assert out.shape == (8, HIDDEN) and seen == ["routing", (True, True)]
     assert "router" not in layer.ran and "pool" not in layer.ran
+
+
+def test_a_step_only_the_front_op_serves_hands_its_experts_to_vllms_tail(op, monkeypatch):
+    """A row count the front serves and the tail's schemas do not: vLLM's experts run on the front's rows and
+    stand-in, then vLLM's finalize, all-reduce and unpooler; the tail op is not asked."""
+    layer = moe()
+    seen = served_front(layer, 24, monkeypatch)
+    out = FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16))
+    assert out.shape == (24, HIDDEN) and seen == ["routing", (True, True)] and op.asked == []
+    assert layer.ran == ["experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
 
 
 def test_a_step_only_the_front_op_serves_runs_vllms_tail(op, monkeypatch):
