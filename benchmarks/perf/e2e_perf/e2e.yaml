@@ -105,7 +105,7 @@ models:
     weights:
       repo: amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8
       revision: bd6e49d9abfe0ce1da53a45593daaee83580035b
-    concurrency: [1, 8, 16, 48]
+    concurrency: [1, 2, 8, 16, 48]
     targets:
       mi355x:
         hardware:
