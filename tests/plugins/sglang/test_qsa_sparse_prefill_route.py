@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""The QSA sparse prefill route (around QwenSparseAttnBackend.forward_extend, sglang 0.5.23) on a stand-in backend: a
+plain prefill chunk is written to the pool, then goes to the op with the batch's requests, offsets and lengths; the
+speculative branches, a chunk not written and a chunk without a cached prefix on an fp8 pool go to sglang's own call,
+and when the op declines after the write, sglang's call runs without writing the chunk again."""
+
+import inspect
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.sglang import hook
+from aklr.plugins.sglang.layers.qsa_sparse_prefill import api
+
+TARGET = "sglang.srt.layers.attention.qwen_sparse_attn_backend.QwenSparseAttnBackend.forward_extend"
+(ROUTE,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
+
+HEADS, KV_HEADS, DIM, SLOTS, REQS, CONTEXT, TOPK = 4, 2, 16, 64, 3, 64, 7
+EXTEND = [3, 5]
+ROWS = sum(EXTEND)
+
+
+class Op:
+    """The op's api: records each call, returns ``result``."""
+
+    def __init__(self, result=None):
+        self.result, self.calls = result, []
+
+    def __call__(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.result is not None:
+            return self.result
+        return torch.ones_like(kwargs["q"])
+
+
+class Orig:
+    """sglang's own forward_extend: records each call's save_kv_cache."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(
+        self, backend, q, k, v, layer, forward_batch, save_kv_cache=True, topk_indices=None, **kwargs
+    ):
+        self.calls.append(save_kv_cache)
+        return "sglang"
+
+
+class Pool:
+    def __init__(self, dtype):
+        self.k_cache = torch.zeros(SLOTS, KV_HEADS, DIM, dtype=dtype)
+        self.v_cache = torch.zeros(SLOTS, KV_HEADS, DIM, dtype=dtype)
+        self.writes = []
+
+    def get_key_buffer(self, layer_id):
+        return self.k_cache
+
+    def get_value_buffer(self, layer_id):
+        return self.v_cache
+
+    def set_kv_buffer(self, layer, loc, k, v):
+        self.writes.append(loc)
+
+
+class Backend:
+    """QwenSparseAttnBackend as the route reads it."""
+
+    def __init__(self, dtype=torch.bfloat16):
+        self.token_to_kv_pool = Pool(dtype)
+        self.req_to_token_pool = SimpleNamespace(req_to_token=torch.zeros(REQS, CONTEXT, dtype=torch.int32))
+
+    @staticmethod
+    def _is_speculative_paged_mode(forward_mode):
+        return forward_mode == "verify"
+
+    @staticmethod
+    def _pad_extend_output(output, num_rows):
+        output = output.reshape(output.shape[0], -1)
+        padded = output.new_zeros((num_rows, output.shape[1]))
+        padded[: output.shape[0]] = output
+        return padded
+
+
+LAYER = SimpleNamespace(layer_id=0, scaling=DIM**-0.5, tp_q_head_num=HEADS, head_dim=DIM)
+
+
+def batch(prefix=(10, 20), mode="extend"):
+    lengths = [p + e for p, e in zip(prefix, EXTEND)]
+    return SimpleNamespace(
+        forward_mode=mode,
+        extend_seq_lens_cpu=list(EXTEND),
+        seq_lens_cpu=lengths,
+        extend_seq_lens=torch.tensor(EXTEND, dtype=torch.int64),
+        seq_lens=torch.tensor(lengths, dtype=torch.int64),
+        req_pool_indices=torch.tensor([2, 0], dtype=torch.int64),
+        out_cache_loc=torch.arange(ROWS, dtype=torch.int64),
+        attn_cp_metadata=None,
+    )
+
+
+def call(backend, forward_batch, rows=ROWS, save_kv_cache=True, orig=None):
+    q = torch.zeros(rows, HEADS * DIM, dtype=torch.bfloat16)
+    k = torch.zeros(rows, KV_HEADS, DIM, dtype=torch.bfloat16)
+    indices = torch.zeros(ROWS, TOPK, dtype=torch.int64)
+    return ROUTE(
+        orig or Orig(),
+        backend,
+        q,
+        k,
+        k,
+        LAYER,
+        forward_batch,
+        save_kv_cache=save_kv_cache,
+        topk_indices=indices,
+    )
+
+
+def test_the_route_takes_sglangs_parameters():
+    assert list(inspect.signature(ROUTE).parameters) == [
+        "orig",
+        "self",
+        "q",
+        "k",
+        "v",
+        "layer",
+        "forward_batch",
+        "save_kv_cache",
+        "topk_indices",
+        "kwargs",
+    ]
+
+
+def test_a_prefill_chunk_is_written_then_goes_to_the_op(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    backend = Backend()
+
+    output = call(backend, batch())
+
+    assert len(backend.token_to_kv_pool.writes) == 1
+    (c,) = op.calls
+    assert (
+        c["k_cache"] is backend.token_to_kv_pool.k_cache and c["v_cache"] is backend.token_to_kv_pool.v_cache
+    )
+    assert c["req_to_token"] is backend.req_to_token_pool.req_to_token
+    assert c["q"].shape == (ROWS, HEADS, DIM)
+    assert c["cu_seqlens_q"].tolist() == [0, 3, 8] and c["cu_seqlens_q"].dtype == torch.int32
+    assert c["seq_lens"].tolist() == [13, 25] and c["seq_lens"].dtype == torch.int32
+    assert c["req_pool_indices"].tolist() == [2, 0] and c["req_pool_indices"].dtype == torch.int32
+    assert c["topk_indices"].dtype == torch.int32 and c["topk_indices"].is_contiguous()
+    assert c["sm_scale"] == LAYER.scaling
+    assert output.shape == (ROWS, HEADS * DIM)
+
+
+def test_dp_padding_rows_come_back_zero(monkeypatch):
+    monkeypatch.setattr(api, "qsa_sparse_prefill", Op())
+
+    output = call(Backend(), batch(), rows=ROWS + 4)
+
+    assert output.shape == (ROWS + 4, HEADS * DIM)
+    assert bool((output[:ROWS] == 1).all()) and bool((output[ROWS:] == 0).all())
+
+
+@pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float8_e4m3fn], ids=["bf16", "fp8"])
+def test_no_cached_prefix_goes_to_the_op_only_from_a_bf16_pool(monkeypatch, dtype):
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    backend, orig = Backend(dtype), Orig()
+
+    result = call(backend, batch(prefix=(0, 0)), orig=orig)
+
+    if dtype == torch.bfloat16:
+        assert len(op.calls) == 1 and orig.calls == []
+    else:
+        # sglang attends the chunk's own bf16 K/V there, not the pool's fp8 copy
+        assert result == "sglang" and orig.calls == [True]
+        assert op.calls == [] and backend.token_to_kv_pool.writes == []
+
+
+@pytest.mark.parametrize(
+    ("mode", "save"), [("verify", True), ("extend", False)], ids=["speculative", "chunk-not-written"]
+)
+def test_other_branches_go_to_sglang_as_they_came(monkeypatch, mode, save):
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    backend, orig = Backend(), Orig()
+
+    assert call(backend, batch(mode=mode), save_kv_cache=save, orig=orig) == "sglang"
+    assert orig.calls == [save]
+    assert op.calls == [] and backend.token_to_kv_pool.writes == []
+
+
+def test_top_k_rows_that_are_not_the_chunks_go_to_sglang(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    forward_batch = batch()
+    forward_batch.extend_seq_lens_cpu = [3, 6]
+    orig = Orig()
+
+    assert call(Backend(), forward_batch, orig=orig) == "sglang"
+    assert op.calls == [] and orig.calls == [True]
+
+
+def test_the_ops_fallback_runs_sglang_without_writing_the_chunk_again(monkeypatch):
+    monkeypatch.setattr(api, "qsa_sparse_prefill", Op(FallbackReason.NO_WORKLOAD))
+    backend, orig = Backend(), Orig()
+
+    assert call(backend, batch(), orig=orig) == "sglang"
+    assert len(backend.token_to_kv_pool.writes) == 1 and orig.calls == [False]
