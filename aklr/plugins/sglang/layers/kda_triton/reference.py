@@ -144,10 +144,39 @@ class KimiK3SglKdaVerifyGatedReference(OpReference):
     def reference(self, *, f_a, fb_weight, gate, norm_weight, eps, **operands):
         """The gate's input a = f_a @ fb_weight^T in float32, rounded to bf16 as f_b_proj's output is; the chain
         verify's reference on it, its output rounded to bf16 as the verify leaves it; then o_norm in float32:
-        o * rsqrt(mean(o**2) + eps) * norm_weight * sigmoid(gate), rounded to bf16."""
+        o * rsqrt(mean(o**2) + eps) * norm_weight * sigmoid(gate), rounded to bf16. Also the ring_g entries the
+        call writes (``ring_g_written``), which the check reads."""
         heads = gate.shape[1]
         a = (f_a.flatten(1).float() @ fb_weight.float().T).to(torch.bfloat16).unflatten(-1, (heads, -1))
         verified = KimiK3SglKdaVerifyReference().reference(a=a, **operands)
         o = verified["output"].float()
         normed = o * (o.square().mean(-1, keepdim=True) + eps).rsqrt() * norm_weight.float()
-        return {**verified, "output": (normed * torch.sigmoid(gate.float())).to(torch.bfloat16)}
+        ring_g, steps = operands["ring_g"], operands["conv_window"].shape[1]
+        written = torch.zeros(ring_g.shape, dtype=torch.bool)
+        written[[s for s in operands["cache_indices"].tolist() if s >= 0], :, :steps] = True
+        return {
+            **verified,
+            "output": (normed * torch.sigmoid(gate.float())).to(torch.bfloat16),
+            "ring_g_written": written.to(ring_g.device),
+        }
+
+    def check(self, outputs, expected, schema):
+        """Each tensor under its bound, ring_g's over the rows the call writes only (``ring_g_written``): over the
+        whole pool the untouched entries would dilute it. Those entries word for word as they were."""
+        failures = {}
+        written = expected["ring_g_written"]
+        for name, spec in schema.tensors().items():
+            if not spec.error_bounds:
+                continue
+            actual, wanted = outputs[name], expected[name]
+            if name == "ring_g":
+                kept = ~written
+                changed = int((actual[kept].view(torch.int32) != wanted[kept].view(torch.int32)).sum())
+                if changed:
+                    failures[name] = f"{changed} of the {int(kept.sum())} gates no token writes changed"
+                    continue
+                actual, wanted = actual[written], wanted[written]
+            is_passed, why = spec.error_bounds[0][1].compare(actual, wanted)
+            if not is_passed:
+                failures[name] = why
+        return failures

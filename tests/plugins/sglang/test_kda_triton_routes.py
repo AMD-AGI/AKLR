@@ -944,6 +944,39 @@ def test_a_declined_gated_op_leaves_f_b_and_o_norm_to_the_layer(gated, declines)
         assert call["a"].data_ptr() == gated.in_proj.op.outputs[2].data_ptr()
 
 
+class OddRowsFaOp(InProjFaOp):
+    """kimi_k3_kda_in_proj_fa with one output's rows an odd number of elements apart (a column of a wider buffer)."""
+
+    def __init__(self, odd):
+        super().__init__()
+        self.odd = odd
+
+    def __call__(self, **kwargs):
+        out = super().__call__(**kwargs)
+        if not isinstance(out, FallbackReason):
+            rows = dict(zip(("qkvg", "bfa"), out, strict=True))
+            wider = torch.zeros(rows[self.odd].shape[0], rows[self.odd].shape[1] + 1, dtype=torch.bfloat16)
+            wider[:, :-1] = rows[self.odd]
+            rows[self.odd] = wider[:, :-1]
+            self.outputs = out = (rows["qkvg"], rows["bfa"])
+        return out
+
+
+@pytest.mark.parametrize("odd", ["qkvg", "bfa"])
+def test_rows_an_odd_number_apart_leave_f_b_and_o_norm_to_the_layer(gated, monkeypatch, odd):
+    """The gated kernel loads the convolution input's and f_a's channels in pairs: rows of [q, k, v, g] or of
+    [f_a | b] an odd number of elements apart keep the call from the gated op, f_b runs as sglang runs it and the
+    verify takes the gate as before."""
+    fa_op = OddRowsFaOp(odd)
+    monkeypatch.setattr(in_proj_api, "kimi_k3_kda_in_proj_fa", fa_op)
+    assert gated.run().shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is True
+    assert not gated.op.calls
+    ((_, call),) = gated.verify.op.calls
+    assert call["mixed_qkv"].stride(0) == QKVG + (odd == "qkvg")
+    f_b = tiny_gemm(fa_op.outputs[1][:, :DIM], gated.in_proj.weights[2])
+    assert torch.equal(call["a"], f_b.unflatten(-1, (HEADS, DIM)))
+
+
 # what keeps a KDA forward on sglang's own hand-offs, each named for the setup
 FORWARD_STAYS_WITH_SGLANG = {
     "decode": lambda g: setattr(

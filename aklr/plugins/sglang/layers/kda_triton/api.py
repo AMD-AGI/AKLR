@@ -402,6 +402,8 @@ def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
                 "o_norm gate",
                 gate is not None and (tuple(gate.shape) != (seq_len, heads * dim) or gate.stride(-1) != 1),
             ),
+            # the kernel loads mixed_qkv's and f_a's channels in pairs: their rows an even number of channels apart
+            ("convolution input rows an odd number apart", mixed_qkv.stride(0) % 2 != 0),
             ("f_a", tuple(f_a.shape) != (seq_len, dim) or f_a.stride(-1) != 1 or f_a.stride(0) % 2 != 0),
             ("f_b weight", tuple(fb_weight.shape) != (heads * dim, dim) or not fb_weight.is_contiguous()),
             ("no gate lower bound", layer.lower_bound is None),
