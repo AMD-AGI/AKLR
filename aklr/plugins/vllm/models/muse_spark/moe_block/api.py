@@ -157,6 +157,11 @@ def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
         ("pipeline parallel", _stages() != 1),
         # a rank's scratch and mailbox tags hold one call at a time, the ranks' calls paired in launch order
         ("dual-batch overlap", _microbatched()),
+        # vLLM's LoRA wrappers: their weight is the base layer's alone, their forward adds the adapters' share
+        (
+            "LoRA on the router, pooler, unpooler or experts",
+            any(hasattr(getattr(moe, name), "base_layer") for name in ("router", "pooler", "unpooler", "experts")),
+        ),
     )  # fmt: skip
     failed = [name for name, bad in checks if bad]
     if failed:

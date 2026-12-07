@@ -239,6 +239,8 @@ def test_other_row_counts_are_declined_before_anything(op):
         {"pre_expert_norm.applies_weight_before_norm": True},
         {"post_expert_norm.applies_weight_before_norm": False},
         {"post_expert_norm": None},
+        {"router.base_layer": None},
+        {"experts.base_layer": None},
     ],
     ids=[
         "sequence-parallel",
@@ -251,6 +253,8 @@ def test_other_row_counts_are_declined_before_anything(op):
         "pre-norm-weight-before",
         "post-norm-weight-after",
         "no-post-norm",
+        "lora-router",
+        "lora-experts",
     ],
 )
 def test_a_layer_the_op_does_not_state_is_declined(op, change):
