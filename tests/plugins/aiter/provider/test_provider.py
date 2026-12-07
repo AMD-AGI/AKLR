@@ -4,8 +4,11 @@
 """AKLR as aiter's kernel plugin: what each selector takes, what it declines, the AKLR call its run
 makes, and, with an aiter that has the plugin interface, the route aiter takes."""
 
+import enum
 import importlib
 import inspect
+import sys
+import types
 from types import SimpleNamespace
 
 import pytest
@@ -616,3 +619,109 @@ def test_a_call_in_declining_is_never_offered_to_aklr(aklr_serves):
     with provider.declining():
         assert _select("rmsnorm") is None
     assert _select("rmsnorm")[0] is KERNEL
+
+
+moe_selector = importlib.import_module("aklr.plugins.aiter.provider.fused_moe.selector")
+FP4 = torch.float4_e2m1fn_x2
+
+
+class ActivationType(enum.IntEnum):
+    """aiter's activations, by value."""
+
+    Silu = 0
+    Situv2 = 1
+
+
+class QuantType(enum.IntEnum):
+    """aiter's quantization types, by value."""
+
+    No = 0
+    per_1x32 = 1
+
+
+def stubbed_aiter(monkeypatch):
+    """An aiter whose fused MoE rounds SiTUv2's activations to MXFP4 at 1 x 32 (its Kimi-K3 path) and keeps every
+    other call's in bf16."""
+    aiter = types.ModuleType("aiter")
+    aiter.ActivationType, aiter.QuantType, aiter.dtypes = (
+        ActivationType,
+        QuantType,
+        SimpleNamespace(fp4x2=FP4),
+    )
+    fused = types.ModuleType("aiter.fused_moe")
+
+    def resolve_activation_dtype(
+        quant_type, w_dtype, *, activation, gate_mode, M, hidden_dtype, has_a1_scale, gate_up_interleave=None
+    ):
+        return FP4 if (activation, quant_type) == (ActivationType.Situv2, QuantType.per_1x32) else BF16
+
+    fused.resolve_activation_dtype = resolve_activation_dtype
+    aiter.fused_moe = fused
+    monkeypatch.setitem(sys.modules, "aiter", aiter)
+    monkeypatch.setitem(sys.modules, "aiter.fused_moe", fused)
+
+
+def fused_moe_args(**changes):
+    """aiter's fused_moe call, positionally, of SiTUv2 experts with MXFP4 weights on 4 tokens vLLM rounded to MXFP4
+    itself (vLLM's Kimi-K3 sequence-parallel prefill): fp4 tokens with their e8m0 scales and a named output dtype."""
+    z = torch.zeros
+    call = dict.fromkeys(AITER_CONTRACTS["fused_moe"][1]) | {
+        "hidden_states": z(4, 64, dtype=torch.uint8).view(FP4),
+        "w1": z(2, 256, 64, dtype=torch.uint8).view(FP4),
+        "w2": z(2, 128, 64, dtype=torch.uint8).view(FP4),
+        "topk_weight": z(4, 2),
+        "topk_ids": z(4, 2, dtype=torch.int32),
+        "activation": int(ActivationType.Situv2),
+        "quant_type": int(QuantType.per_1x32),
+        "doweight_stage1": False,
+        "w1_scale": z(512, 4, dtype=torch.uint8),
+        "w2_scale": z(256, 4, dtype=torch.uint8),
+        "a1_scale": z(4, 4, dtype=torch.uint8),
+        "block_size_M": -1,
+        "dtype": BF16,
+        "hidden_pad": 0,
+        "intermediate_pad": 0,
+        "swiglu_limit": 0.0,
+        "beta": 4.0,
+        "linear_beta": 25.0,
+        "gate_mode": "separated",
+        "herd_topk": False,
+        "deterministic": False,
+    }
+    call.update(changes)
+    return tuple(call[name] for name in AITER_CONTRACTS["fused_moe"][1])
+
+
+@pytest.mark.parametrize(
+    ("changes", "offered"),
+    [
+        ({}, True),
+        ({"hidden_states": torch.zeros(4, 128, dtype=BF16)}, False),
+        ({"dtype": None}, False),
+        ({"activation": int(ActivationType.Silu)}, False),
+    ],
+    ids=["rounded_tokens", "bf16_tokens_with_scales", "no_output_dtype", "silu_with_scales"],
+)
+def test_a_fused_moe_call_with_token_scales_goes_to_the_prequantized_situv2_op(
+    monkeypatch, aklr_serves, changes, offered
+):
+    """A call with ``a1_scale`` is SiTUv2's on tokens already rounded to MXFP4: offered to situv2_a4w4_moe_prequant
+    with those scales where the tokens are fp4 and the output's dtype is named; declined otherwise (bf16 tokens,
+    which aiter rounds itself, no output dtype, another activation), and never offered to another op."""
+    stubbed_aiter(monkeypatch)
+    asked = []
+    monkeypatch.setattr(
+        moe_selector.situv2_a4w4_moe_prequant, "serving", lambda *a, **k: asked.append((a, k)) or KERNEL
+    )
+    for op in (moe_selector.situv2_a4w4_moe, moe_selector.fused_moe):
+        monkeypatch.setattr(op, "serving", lambda *a, **k: pytest.fail("another op was asked"))
+    args = fused_moe_args(**changes)
+    picked = provider.provider.select(SimpleNamespace(name="fused_moe"), args, {})
+    if not offered:
+        assert picked is None and asked == []
+        return
+    assert picked[0] is KERNEL
+    ((given, kwargs),) = asked
+    assert all(a is b for a, b in zip(given, args[:5], strict=True))
+    assert kwargs["a1_scale"] is args[11] and kwargs["out_dtype"] is BF16
+    assert (kwargs["beta"], kwargs["linear_beta"]) == (4.0, 25.0)
