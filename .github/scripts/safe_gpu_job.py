@@ -122,6 +122,12 @@ class Deployment:
     # longer than a DNS or gateway outage, which would otherwise fail a job that waited hours for a
     # node and leave its workload to take one.
     RETRY_SECONDS = 600
+    # SHA-256 of the two certificates (DER): what the download must hold, and nothing else. The URLs
+    # follow a branch, and whoever changes it would otherwise choose which server receives the key.
+    CA_SHA256 = {
+        "747d15a5638904b098ee1c8d0430ab37e7a9f2d2d7a4c2c9cbcd7e896e0532c4",  # AMD Corporate Root CA
+        "c1699315e5cf6e46a00154ef760e398570dea6487ddf4ad0139ff470767bd0b4",  # AMD-com Issuing CA
+    }
     WORKSPACE = "crusoe-hyperloom-cicd"
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
@@ -138,7 +144,7 @@ class Deployment:
         """The CA certificates, downloaded once a job: the step that deletes the workload reads the
         copy the step that created it left, and needs no other host than SaFE."""
         kept = Path(os.environ["RUNNER_TEMP"], "safe-ca.crt")
-        if kept.is_file():
+        if kept.is_file() and self.pinned(kept.read_text()):
             return kept.read_text()
         fetch = ["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", *self.CA_URLS]
         deadline = time.monotonic() + self.RETRY_SECONDS
@@ -150,11 +156,22 @@ class Deployment:
                 if time.monotonic() > deadline:
                     raise
             time.sleep(min(2**retry, 30))
+        if not self.pinned(certs):
+            raise ValueError(f"{self.CA_URLS} no longer hold the certificates of CA_SHA256")
         # Renamed into place: a killed step leaves no half of a file for the next one.
         partial = kept.with_name(f"{kept.name}.{os.getpid()}")
         partial.write_text(certs)
         partial.replace(kept)
         return certs
+
+    @classmethod
+    def pinned(cls, certs):
+        blocks = re.findall(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", certs, re.DOTALL)
+        try:
+            found = {hashlib.sha256(ssl.PEM_cert_to_DER_cert(block)).hexdigest() for block in blocks}
+        except ValueError:  # not base64
+            return False
+        return found == cls.CA_SHA256
 
     def api(self, method, suffix="", payload=None, allow=()):
         request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
