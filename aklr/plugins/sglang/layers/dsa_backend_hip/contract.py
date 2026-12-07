@@ -36,7 +36,8 @@ __all__ = ["CONTRACTS", "DSA_SPARSE_MLA_FP8_DS_PREFILL", "KV_ROW_BYTES"]
 KV_ROW_BYTES = 656
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FINITE = FiniteDistribution()
-_POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
+# the kernel takes sm_scale * log2(e) as a float32 launch argument: half the largest float32 keeps it finite
+_SM_SCALES = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value / 2)
 # sglang's gfx950 kernel, the baseline, addresses the pool by 31-bit byte offsets
 # (supports_sparse_mla_prefill_gfx950); a larger pool stays on triton, which the route leaves to sglang
 _POOL_ROWS = (2**31 - 1) // KV_ROW_BYTES
@@ -98,7 +99,7 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
         "sm_scale": ScalarSpec(
             description="Multiplies every score: Kimi-K3.1's 192**-0.5.",
             dtype=DType.FLOAT32,
-            interval=_POSITIVE_FLOAT32,
+            interval=_SM_SCALES,
             default=192**-0.5,
         ),
     },

@@ -314,8 +314,7 @@ KIMI_K3_ROUTED_MOE_MXFP8 = OpContract(
             description="The routed experts' weighed sum, in the latent space.",
             shape=("n_tokens", "latent_dim"),
             dtype=_BF16.model_copy(update={"param_name": "out_dtype"}),
-            # past 1024 tokens the kernel stores each route's down row as MXFP6 (e2m3, 1 x 64) before the sum,
-            # which the reference keeps fp32: 30.5 dB from that alone (K3.1's shape, CPU)
+            # the bound of every MoE contract on an MXFP8 input (aiter's fused_moe, mega_moe)
             error_bounds=MOE_MXFP8_SNR,
         )
     },
