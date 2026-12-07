@@ -113,10 +113,11 @@ def print_diagnostics():
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
     URL = "https://global.primus-safe.amd.com/api/v1/workloads"
-    # SaFE's certificate is signed by AMD's own CA: its root and issuing certificates, from
-    # AMD-AGI/Primus-SaFE Scripts/setup-certs. In the checkout: a download would be one more host
-    # whose outage keeps the workload from being deleted.
-    CA_FILE = Path(__file__).with_name("amd-ca.crt")
+    # SaFE's certificate is signed by AMD's own CA.
+    CA_URLS = (
+        "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
+        "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
+    )
     # How long a request is tried again while SaFE cannot be reached or answers a transient error:
     # longer than a DNS or gateway outage, which would otherwise fail a job that waited hours for a
     # node and leave its workload to take one.
@@ -131,8 +132,29 @@ class Deployment:
         # SAFE_JOB_NAME tells a matrix job's legs apart: they share GITHUB_JOB.
         job = env.get("SAFE_JOB_NAME") or env["GITHUB_JOB"]
         self.name = f"aklr-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{job}"
-        certs = self.CA_FILE.read_text()
-        self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
+        self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=self.certificates())))
+
+    def certificates(self):
+        """The CA certificates, downloaded once a job: the step that deletes the workload reads the
+        copy the step that created it left, and needs no other host than SaFE."""
+        kept = Path(os.environ["RUNNER_TEMP"], "safe-ca.crt")
+        if kept.is_file():
+            return kept.read_text()
+        fetch = ["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", *self.CA_URLS]
+        deadline = time.monotonic() + self.RETRY_SECONDS
+        for retry in range(1 << 30):
+            try:
+                certs = subprocess.check_output(fetch, text=True)
+                break
+            except subprocess.CalledProcessError:
+                if time.monotonic() > deadline:
+                    raise
+            time.sleep(min(2**retry, 30))
+        # Renamed into place: a killed step leaves no half of a file for the next one.
+        partial = kept.with_name(f"{kept.name}.{os.getpid()}")
+        partial.write_text(certs)
+        partial.replace(kept)
+        return certs
 
     def api(self, method, suffix="", payload=None, allow=()):
         request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
