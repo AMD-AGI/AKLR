@@ -92,6 +92,23 @@ def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others
     assert "Older" in caplog.text and "Newer" not in caplog.text and "0.5.23" in caplog.text
 
 
+@pytest.mark.parametrize(
+    "release, registers",
+    [("1.0.0.dev20261206", True), ("1.0.0", True), ("1.0.0.dev20261130", False), ("1.0.1", False)],
+)
+def test_a_spec_tested_on_a_range_registers_on_the_releases_inside_it(
+    monkeypatch, installed, registered, release, registers
+):
+    """A dev build's release, such as an image's 1.0.0.dev<date>, matches a range of releases."""
+    installed("aklr")
+    monkeypatch.setattr(
+        monokernels, "SPECS", {"Ranged": ("package.ranged:SPEC", (">=1.0.0.dev20261206,<=1.0.0",))}
+    )
+    monkeypatch.setattr(hook, "sglang_version", lambda: release)
+    monokernels.register_specs()
+    assert bool(registered) is registers
+
+
 @pytest.fixture(params=["handle_amd_monokernel", "handle_monokernel"], ids=["0.5.23", "0.5.24"])
 def resolution_steps(monkeypatch, request):
     """SGLang's server-argument resolution: the steps plugins wrap, by name, on server arguments that name
@@ -242,7 +259,7 @@ def test_every_spec_was_tested_on_the_installed_sglang():
         installed = hook.sglang_version()
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("sglang is not installed")
-    assert [path for path, versions in _entries() if installed not in versions] == []
+    assert [path for path, versions in _entries() if not hook.sglang_version_matches(installed, versions)] == []
 
 
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():

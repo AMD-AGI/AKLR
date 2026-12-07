@@ -23,6 +23,7 @@ _LOGGER = logging.getLogger(__name__)
 BACKEND = "amd"
 # SGLang's resolution step that reads --enable-amd-monokernel: its name from 0.5.24, and in 0.5.23
 FLAG_STEPS = ("handle_monokernel", "handle_amd_monokernel")
+_DSV41_VERSIONS = ("0.5.23", ">=1.0.0.dev20261206,<=1.0.0")
 # each spec by HF architecture, and the SGLang releases it was tested on; an architecture several models share
 # maps each model's config model_type to its spec (family.py)
 SPECS = {
@@ -35,11 +36,11 @@ SPECS = {
     ),
     "Qwen4ExpForCausalLMMTP": ("aklr.plugins.sglang.monokernels.qwen38_flash_next.draft:SPEC", ("0.5.23",)),
     "DeepseekV4ForCausalLM": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23",)),
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", _DSV41_VERSIONS),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23",)),
     },
     "DeepseekV4ForCausalLMDSpark": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23",)),
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", _DSV41_VERSIONS),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.draft:SPEC", ("0.5.23",)),
     },
 }
@@ -54,9 +55,9 @@ def register_specs() -> None:
     for arch, entry in SPECS.items():
         if isinstance(entry, dict):
             # models sharing the architecture, by model_type: SGLang gets their family (family.py)
-            if any(installed in versions for _, versions in entry.values()):
+            if any(hook.sglang_version_matches(installed, versions) for _, versions in entry.values()):
                 tested[arch] = f"{__name__}.family:{arch}"
-        elif installed in entry[1]:
+        elif hook.sglang_version_matches(installed, entry[1]):
             tested[arch] = entry[0]
     if untested := [arch for arch in SPECS if arch not in tested]:
         # a warning, as hook.install's: the line shows at any sglang log level

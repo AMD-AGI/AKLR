@@ -37,6 +37,8 @@ SGLANG_READS = {
         "PAGE_INDEX_ALIGNED_SIZE",
         "_create_flashmla_metadata",
         "target_verify_num_draft_tokens",
+        # aklr: SGLang 1.0 renamed MAX_SEQ_LEN_FOR_CAPTURE to max_kv_len
+        "max_kv_len",
         "MAX_SEQ_LEN_FOR_CAPTURE",
         "need_compress",
         "has_c4",
@@ -256,9 +258,8 @@ def _fused(backend, raw, inputs):
     qo, page = backend.target_verify_num_draft_tokens, backend.page_size
     bs = raw.seq_lens.shape[0]
     rows, dev, w = bs * qo, raw.seq_lens.device, hip.SWA_WINDOW
-    num_cols = max(
-        0, (min(backend.MAX_SEQ_LEN_FOR_CAPTURE, r2t.shape[1]) + page - 1) // page
-    )
+    max_kv_len = getattr(backend, "max_kv_len", None) or backend.MAX_SEQ_LEN_FOR_CAPTURE
+    num_cols = max(0, (min(max_kv_len, r2t.shape[1]) + page - 1) // page)
     align = hip.PAGE_INDEX_ALIGNED_SIZE
     c128p = page // 128
     w128 = -(-(num_cols * c128p) // align) * align

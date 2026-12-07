@@ -36,7 +36,7 @@ def _family(architecture: str):
     installed = hook.sglang_version()
     members = {}
     for model_type, (path, releases) in monokernels.SPECS[architecture].items():
-        if installed in releases:
+        if hook.sglang_version_matches(installed, releases):
             module, _, attr = path.partition(":")
             members[model_type] = getattr(importlib.import_module(module), attr)
     return compose(architecture, members)
