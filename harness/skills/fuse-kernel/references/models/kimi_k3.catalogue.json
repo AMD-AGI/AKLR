@@ -1,0 +1,281 @@
+{
+ "model": "Kimi-K3 / Kimi-K3.1-Pro, TP8 + DCP8: SGLang 0.5.24.dev809 (K3.1 image, traces of 2026-11-28) and vLLM (K3.1 image, traces of 2026-11-19)",
+ "read": "sglang v0.5.23 (297e54fd), vllm v0.34.0 (62d4bc3c), aiter a6c759b1f, AKLR main bbf6a308. Paths: S/ is sglang/python/sglang/, V/ is vllm/vllm/, A/ is the aiter checkout, P/ is AKLR's aklr/plugins/. A kernel that exists only in the K3.1 images is marked (inferred): its kind is the report's reading of its name, its place in the trace and the closest K3 code. Left out: k3_ag_attn_res_kernel (K3.1 only; it crosses GPUs, and the tools do not cut at its name), and dcp_global_slots_kernel, _localize_compact_kernel, _pack_valid_rows, _dcp_vup_rs_mask_lse_kernel (K3.1 only, no kind in the report).",
+ "segments": {
+  "moe": "moe|expert|gemm[12]_a\\d|_front_decode|_down_and_reduce|_shared_",
+  "attention": "mla|attn_core|attention|delta_rule|hl_kda_verify|kda_verify|layer_norm_gated|mqa|rope|conv1d|part_kernel|_dcp_"
+ },
+ "kernels": {
+  "^_agg_kernel$": {
+   "kind": "whole",
+   "why": "writes state (prefix_out, a bank row). One workgroup per token computes that token's whole AttnRes readout: scores of 8 bank rows and the prefix, softmax, mix, RMSNorm (S/kernels/ops/attention/attn_res_hip.py:38-131). The tier A rule puts it in the launch of the GEMM after it: not real, every GEMM workgroup would re-read about 115 KB a row (report S5)"
+  },
+  "^_attn_res_regtile_kernel$": {
+   "kind": "whole",
+   "why": "(inferred) K3.1 name; writes state (a bank row). K3's _attn_res_kernel is one program per row with the same readout and an optional per-token FP8 emit (V/models/kimi_k3/amd/ops/attn_res.py:18-147). Not a prologue of the GEMMs after it, as _agg_kernel"
+  },
+  "^_latent_tail_partial_kernel$": {
+   "kind": "heavy",
+   "why": "(inferred) K3.1 only: latent norm and this rank's column shard of the up-projection, [B,3584] x [896,3584]; at 80 rows the trace has add_rmsnorm_quant_kernel and hgemm_bf16 in its place"
+  },
+  "^_latent_up_proj_partial_kernel$": {
+   "kind": "heavy",
+   "why": "(inferred) K3.1 only: split partials of the latent up-projection (closest K3 code: V/models/kimi_k3/amd/latent_moe_runner.py:64-102)"
+  },
+  "^_latent_up_proj_finish_kernel$": {
+   "kind": "whole",
+   "why": "(inferred) K3.1 only: folds the partials of _latent_up_proj_partial_kernel"
+  },
+  "^hgemm_bf16(_fp32c)?$": {
+   "kind": "heavy",
+   "why": "aiter's FlyDSL bf16 GEMM; _fp32c is its fp32-output build (A/aiter/ops/flydsl/kernels/gemm_a16w16_gfx950.py:321-323)"
+  },
+  "^gemm_(0|tile_0|band_stream_0|family_splitk_0)$": {
+   "kind": "heavy",
+   "why": "bf16 GEMMs: gemm_band_stream is aiter's (A/aiter/ops/flydsl/kernels/gemm_a16w16_band_gfx950.py:157); gemm_0, gemm_tile_0 and gemm_family_splitk_0 are kernel names of AKLR's gemm@1.0 FlyDSL schemas (census: gemm_0 in gemm_n7168_k1536, gemm_tile_0 in gemm_n1536_k7168)"
+  },
+  "^_gemm_a16_w16_kernel$": {
+   "kind": "heavy",
+   "why": "aiter's Triton bf16 GEMM (A/aiter/ops/triton/_triton_kernels/gemm/basic/gemm_a16w16.py:46)"
+  },
+  "^wvSplitKrc_$": {
+   "kind": "heavy",
+   "why": "vLLM's ROCm split-K GEMM (vllm checkout, csrc/rocm/skinny_gemms.cuh:1635); in the trace the shared experts' down projection at batch 2-4"
+  },
+  "^part_kernel$": {
+   "kind": "heavy",
+   "why": "AKLR mla_decode_fwd_cprr's split attention over the keys (P/aiter/provider/mla), FlyDSL"
+  },
+  "^comb_kernel$": {
+   "kind": "whole",
+   "why": "the same op's combine of the splits' partials: it reads them all back, tens of MB at 8-16 requests, so it is priced by its time, not as a light fold"
+  },
+  "_PostGSU": {
+   "kind": "whole",
+   "why": "hipBLASLt's reduction of a split-K GEMM's partial sums (Cijk_..._PostGSU16_VW4): it sums the splits"
+  },
+  "^Cijk_": {
+   "kind": "heavy",
+   "why": "hipBLASLt GEMM and bmm kernels: SGLang's MLA absorb bmms (S/srt/models/deepseek_common/attention_forward_methods/forward_mla_rocm.py:723, :1074), vLLM's fp32-output router gate (V/model_executor/layers/fused_moe/router/gate_linear.py:145-162)"
+  },
+  "^situ_and_mul_kernel$": {
+   "kind": "each",
+   "why": "element by element on (gate[j], up[j]) of one row, rows may be strided (S/kernels/jit/csrc/kimi_k3/situ_and_mul.cuh:68-104). An epilogue of the front GEMM only where one workgroup owns columns j and j+768 (report S1)"
+  },
+  "^mla_output_gate_kernel$": {
+   "kind": "each",
+   "why": "x * sigmoid(gate), element by element (S/kernels/jit/csrc/kimi_k3/mla_output_gate.cuh:27-47)"
+  },
+  "^route_radix4_kernel$": {
+   "kind": "whole",
+   "why": "one block routes one token: top-16 of its 896 scores (S/kernels/jit/csrc/moe/route_radix4_hip.cuh:3, :188-202)"
+  },
+  "^topk_reg_kernel$": {
+   "kind": "whole",
+   "why": "one block per token: top-k over its router row (A/csrc/kernels/topk_softmax_kernels_group.cu:752-779)"
+  },
+  "^opus_moe_sorting_entry$": {
+   "kind": "whole",
+   "why": "sorts all routes of the step, one workgroup per expert (A/csrc/include/moe_sorting_opus.h:131; A/aiter/fused_moe.py:124-131)"
+  },
+  "^sort_quant_kernel_impl$": {
+   "kind": "whole",
+   "why": "block 0 sorts all routes, the other blocks quantize the token rows to MXFP4 (A/csrc/kernels/mxfp4_moe/moe_aux/moe_sort_quant.cuh:324-345)"
+  },
+  "^mfma_moe1_silu_mul_": {
+   "kind": "heavy",
+   "why": "MoE stage 1 (name built at A/aiter/ops/flydsl/kernels/mixed_moe_gemm_2stage_common.py:279-285); AKLR's fused_moe build of it also sorts the routes and quantizes the tokens (_fold<tokens> in its name)"
+  },
+  "^gemm1_a4w4_port_": {
+   "kind": "heavy",
+   "why": "MoE stage 1 on MXFP4 weights (A/aiter/ops/flydsl/kernels/mxfp4_gemm1.py:1580, :1708)"
+  },
+  "^gemm2_a4w4_port": {
+   "kind": "heavy",
+   "why": "MoE stage 2 (A/aiter/ops/flydsl/kernels/mxmoe_dispatcher.py:119, :340)"
+  },
+  "^kda_verify$": {
+   "kind": "heavy",
+   "why": "writes state (ReplaySSM ring rows, conv windows). sglang 0.5.24.dev809's kda_verify_gfx950_kernel: conv, gates and the recurrence over the T verify tokens in one wave per (V tile, request, head); read from AKLR's copy of its source (P/sglang/layers/kda_backend_hip/_kda_verify_gfx950.hip:2-11, :205-208, :407)"
+  },
+  "^hl_kda_verify_kernel$": {
+   "kind": "heavy",
+   "why": "writes state (ReplaySSM ring rows, conv windows). AKLR's kda_chain_verify_ring kernel: one block of 4 waves per (request, head) holding all 128 value columns (header of kernel.hip in P/sglang/layers/kda_backend_hip/impls/hip/kda_chain_verify_ring_n_verify_tokens5_n_heads12/1ae242d085b7961d.json)"
+  },
+  "^layer_norm_gated_fwd_kernel$": {
+   "kind": "whole",
+   "why": "RMSNorm over the 128 channels of each (token, head) row, then the gate (S/kernels/ops/attention/fla/fused_norm_gate.py:27). It can ride in the KDA verify launch where one workgroup owns a head's 128 outputs (report S2), or in o_proj's prologue"
+  },
+  "^fused_qk_rmsnorm_kernel$": {
+   "kind": "whole",
+   "why": "one block per row and per q / k: RMSNorm over the row (A/csrc/kernels/fused_qk_norm.cu:26-49)"
+  },
+  "^add_rmsnorm_quant_kernel$": {
+   "kind": "whole",
+   "why": "RMSNorm over a row, with an optional add and quantizer (A/csrc/kernels/rmsnorm_quant_kernels.cu:24)"
+  },
+  "^_layer_norm_fwd_1pass_kernel$": {
+   "kind": "whole",
+   "why": "LayerNorm over the N columns of a row (S/kernels/ops/attention/fla/layernorm_gated.py:75); an epilogue only if the GEMM tile before it owns the indexer key's 64 columns (report S3)"
+  },
+  "^indexer_k_quant_and_cache_kernel$": {
+   "kind": "whole",
+   "why": "writes state (the paged index cache). Per token and quant block: amax, scale and FP8 values (A/csrc/kernels/cache_kernels.cu:1413-1470)"
+  },
+  "^_indexer_q_quant_head_gate_kernel$": {
+   "kind": "whole",
+   "why": "(inferred) K3.1 only: FP8 query per head and the head-gate weights (closest K3 code: S/srt/layers/attention/dsa/dsa_indexer.py:594-602)"
+  },
+  "^_gluon_deepgemm_fp8_paged_mqa_logits": {
+   "kind": "heavy",
+   "why": "indexer logits over the rank's paged index cache (A/aiter/ops/triton/gluon/pa_mqa_logits.py:572)"
+  },
+  "^dcp_local_candidates_kernel$": {
+   "kind": "whole",
+   "why": "(inferred) K3.1 only: this rank's top-k candidates of each row for the DCP merge"
+  },
+  "^_quantize_k_cache_fast_kernel$": {
+   "kind": "whole",
+   "why": "per token and group: FP8 values and one scale per group of k_nope, copy of k_rope (S/kernels/ops/quantization/dsa_quant_k_cache.py:238-290)"
+  },
+  "^set_mla_kv_buffer_kernel$": {
+   "kind": "once",
+   "why": "writes state: copies each new token's key into the KV cache (S/kernels/ops/kvcache/mla_buffer.py:14)"
+  },
+  "^_mxfp8_quant_kernel$": {
+   "kind": "whole",
+   "why": "per 32-value group: E8M0 scale and E4M3 values (S/kernels/ops/quantization/mxfp8_quant.py:20-60)"
+  },
+  "^sparse_mla_decode_kernel$": {
+   "kind": "heavy",
+   "why": "(inferred) sglang 0.5.24.dev809's sparse_mla_decode_gfx950: the sparse MLA attention over the rank's KV shard"
+  },
+  "^_merge_kernel$": {
+   "kind": "whole",
+   "why": "(inferred) K3.1 only: folds the splits of sparse_mla_decode_kernel (in the 10-row trace, absent from the 80-row one)"
+  },
+  "^_dcp_pack_a2a_send_kernel$": {
+   "kind": "each",
+   "why": "copies each (token, head) partial and its LSE into the peer's send slot (S/kernels/ops/attention/dcp_kernels.py:436-480)"
+  },
+  "^_dcp_lse_combine_kernel$": {
+   "kind": "whole",
+   "why": "per (token, head): LSE-weighted sum of the 8 ranks' partials (S/kernels/ops/attention/dcp_kernels.py:534-613)"
+  },
+  "^elementwise_kernel_manual_unroll$": {
+   "kind": "each",
+   "why": "torch element-wise kernels; before hl_kda_verify_kernel they are the two .contiguous() copies of AKLR's route (P/sglang/layers/kda_backend_hip/api.py:113-123)"
+  },
+  "^radix_topk_one_block_decode_mixed$": {
+   "kind": "whole",
+   "why": "(inferred) K3.1 ROCm only: top-k, one block per row"
+  },
+  "^_select_owned_slots$": {
+   "kind": "each",
+   "why": "(inferred) K3.1 ROCm only: per row, keeps the slots this rank owns"
+  },
+  "^_sparse_mla_reduce": {
+   "kind": "whole",
+   "why": "folds the splits of _sparse_mla (A/aiter/ops/triton/_gluon_kernels/gfx950/attention/sparse_mla.py:2801)"
+  },
+  "^_sparse_mla": {
+   "kind": "heavy",
+   "why": "sparse MLA attention (A/aiter/ops/triton/_gluon_kernels/gfx950/attention/sparse_mla.py:2166)"
+  }
+ },
+ "floors": {
+  "_front_fused|_shared_split_front": {
+   "mb": 86.2,
+   "why": "latent MoE front: [shared gate_up 2x768 | router 896 | latent down 3584] = 6016 x 7168 bf16 a rank. No cross-CU fold in the served schedules: _m64_front_fused is one 64x32 panel over all of K per workgroup (kernel.py:1534-1611); _m128_shared_split_front splits only the shared columns in 2 K partitions and stores fp32 partials that the NEXT launch (_shared_finish_router) folds (kernel.py:159-191, 533-536). AKLR_k3s19 (6f7cb4bcc) kimi_k3_latent_moe triton schema b787f9cfbabead30 (served at 64 and 128 rows, hash 975899f09b2b), kernel.py"
+  },
+  "_m64_route_shared": {
+   "mb": 11.0,
+   "kb_per_row": 3.6,
+   "why": "router top-16 of each row's 896 fp32 probabilities, and in the same launch the shared experts' down projection 768 -> 7168 bf16, 11.0 MB (kernel.py:1949-1961, 2034-2038)"
+  },
+  "_shared_finish_router": {
+   "kb_per_row": 15.6,
+   "why": "folds the front's 2 fp32 shared partials (2 x 1536 x 4 B a row), SiTU, router top-16 over 896 bf16 logits, writes 768 bf16 (kernel.py:518-536): light, a launch's worth"
+  },
+  "_m64_finish": {
+   "kb_per_row": 236,
+   "why": "weighted sum of each row's 16 fp32 expert partials over 3584 (16 x 3584 x 4 B) into bf16 (kernel.py:1965-1985); the partials were just written by _m64_expert_down, so they come from L2/MALL, not HBM: this HBM floor is above what the kernel needs"
+  },
+  "_m128_reduce": {
+   "kb_per_row": 122,
+   "why": "the same fold over bf16 partials (16 x 3584 x 2 B a row, kernel.py:202-215, 529); read from L2/MALL as _m64_finish"
+  },
+  "^gemm_family_splitk$": {
+   "mb": 90.1,
+   "fold": true,
+   "why": "kimi_k3_kda_in_proj_fa (schema 23d5dd7a1a8ae788, hash f045f4bd0ef9, served at 64 and 128): [q,k,v,g 6144 | f_a,b 144] x 7168 bf16 a rank = 6288 x 7168 x 2 B; split-K 3 at 64 rows, 5 at 128, the last arriver on a launch-tagged counter folds the fp32 planes (kernel.py header, _GEMM_CFG)"
+  },
+  "^k3_sgl_kda_verify_gated$": {
+   "mb": 0.39,
+   "kb_per_row": 157,
+   "stages": 2,
+   "why": "kimi_k3_sgl_kda_verify_gated (schema 1eef13de179e3b08): f_b 128 -> 1536 bf16 (0.39 MB once), then per request (8 rows): fp32 state 12 x 128 x 128 x 4 B = 786 KB read (ring mode: not written), conv state 3 x 4608 x 2 B, conv windows 8 x 3 x 4608 x 2 B written, rings 12 x 8 x (128 x 2 + 128 x 2 + 128 x 4 + 4) B written, mixed_qkv, gate and output 8 x (4608 + 1536 + 1536) x 2 B: 1.26 MB a request (kda_backend_hip/contract.py:105-186). The 8-token serial recurrence is not in the format: the floor at 64 rows is a byte floor only"
+  },
+  "k3_sgl_kda_verify_gated>^(_gemm_a16_w16_kernel|gemm)$>": {
+   "mb": 22.0,
+   "scenario": "gemm_n7168_k1536",
+   "why": "KDA o_proj 1536 -> 7168 bf16 a rank (the gated norm now inside the verify launch)"
+  },
+  "^kda_replayssm_exact_fold_kernel$": {
+   "kb_per_row": 14400,
+   "why": "sglang 0.5.23 kernels/ops/attention/linear/kda_replayssm_spec_decode.py:257-333, launched once a verify cycle (commit_kda_replayssm_after_verify, eager, all 69 KDA layers in one launch, num_warps=1): per request reads and writes every layer's fp32 checkpoint state 69 x 12 x 128 x 128 x 4 B = 54.3 MB each way, plus the accepted ring rows (<= 8 x 1 KB a head and layer); 115 MB a request, 14.4 MB a row at 8 rows a request; writes counted at the read rate"
+  },
+  "fused_qk_rmsnorm_kernel>^Cijk_Alik>": {
+   "mb": 56.6,
+   "why": "MLA q_b with DCP's replicated Q projection: 1536 -> 96 heads x 192 = 18432 bf16, every rank (sglang model_runner.py:1133-1161 all-gathers q_b_proj into q_b_proj_qrep_weight; forward_mla_rocm.py:633 calls F.linear on it, i.e. hipBLASLt, outside aiter's gemm dispatch)"
+  },
+  "^\\|$>^(_gemm_a16_w16_kernel|gemm)$>": {
+   "mb": 22.0,
+   "scenario": "gemm_n7168_k1536",
+   "why": "MLA o_proj 1536 -> 7168 bf16 a rank, right after the DCP exchange (k3_dcpc_*, a collective here); a site of its own chain"
+  },
+  "add_rmsnorm_quant_kernel>^(hgemm_bf16|gemm)$>^add3": {
+   "mb": 51.4,
+   "scenario": "gemm_n7168_k3584",
+   "why": "latent MoE up-projection 3584 -> 7168 bf16, REPLICATED on every rank (sglang kimi_k3.py:663-685, 1474-1475: ReplicatedLinear routed_expert_up_proj); the NVIDIA path's gemm_ag tail reads 1/8 of it (kimi_k3.py:696-709, 1446-1455)"
+  },
+  "^add_rmsnorm_quant_kernel$": {
+   "kb_per_row": 14.3,
+   "why": "aiter add_rmsnorm_quant over the 3584-wide latent (read and write 3584 x 2 B a row): light"
+  },
+  "^k_attn_res_rows$": {
+   "kb_per_row": 143,
+   "why": "AKLR attn_res / add_attn_res (FlyDSL): per row, 8 bank rows x 7168 x 2 B read, the row's input and output (attn_res_block_size 12, n_bank_rows 8); read from L2/MALL in part"
+  },
+  "k_attn_res_rows>^(gemm|hgemm_bf16)$>Cijk_Alik": {
+   "mb": 88.1,
+   "why": "KDA in-projection [q,k,v,g] at TP8: 6144 x 7168 bf16 a rank",
+   "scenario": "gemm_n6144_k7168"
+  },
+  "^(gemm|hgemm_bf16)$>Cijk_Alik>": {
+   "mb": 2.06,
+   "why": "KDA [f_a|b]: 144 x 7168 bf16 (same input as the in-projection)"
+  },
+  ">Cijk_Alik>hl_kda_verify": {
+   "mb": 0.39,
+   "why": "KDA f_b: 128 -> 1536 bf16 a rank"
+  },
+  "set_mla_kv_buffer>^part_kernel$>": {
+   "gflop_per_row": 0.306,
+   "dtype": "fp8",
+   "why": "MLA decode at 8K/1K under DCP8: about 1.1K keys a request a rank, 16 query rows x 128 heads per request row group, (576+512) x 2 FLOP a query-key pair; compute-bound (bytes under 1 us)"
+  },
+  "layer_norm_gated_fwd>_gemm_a16_w16>": {
+   "mb": 22.0,
+   "why": "KDA o_proj at TP8: 1536 -> 7168 bf16 a rank"
+  },
+  "mla_output_gate>_gemm_a16_w16>": {
+   "mb": 22.0,
+   "why": "MLA o_proj at TP8: 1536 -> 7168 bf16 a rank"
+  },
+  "k_attn_res_rows>^hgemm_bf16$>fused_qk_rmsnorm": {
+   "mb": 30.3,
+   "why": "MLA q_a + kv_a (+ rope): 7168 -> 2112 bf16, every rank"
+  }
+ }
+}
