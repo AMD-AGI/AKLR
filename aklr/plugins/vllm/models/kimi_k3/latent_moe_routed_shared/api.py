@@ -45,7 +45,8 @@ not taken at those rows again. Every other call is left to vLLM: a layer without
 (``KimiMoE.forward`` does not ask ``eligible`` for it), another gate, rows or runner than the remembered layer's,
 a stock path that would not make these calls for the layer. What was kept is dropped when the layer's
 ``_fused_forward`` returns and at the next ``eligible``. A token whose forward returns without the experts' route
-having run ends the step: the experts ran on logits nobody computed.
+having run ends the step: the experts ran on logits nobody computed; so does a latent handed out that reaches the
+experts' route as another tensor: vLLM made those rows from a latent nobody computed.
 ``AKLR_DISABLE=kimi_k3_latent_moe_routed_shared@1.0`` runs vLLM's own calls.
 
 Each worker's log says what the routes do, at warning level, each line once: ``aklr routed latent-MoE route
@@ -63,6 +64,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import logging
+import threading
 import weakref
 
 import torch
@@ -125,8 +127,9 @@ class _Step:
 _STEP = _Step()
 
 
-class _Call:
-    """The layer ``KimiMoE.forward`` sends down the stock path (the layer, its rows), and what is kept for it."""
+class _Call(threading.local):
+    """The layer ``KimiMoE.forward`` sends down the stock path (the layer, its rows), and what is kept for it: a
+    thread's own (micro-batches may run their layers on threads of their own)."""
 
     layer: tuple | None = None
     kept: _Kept | None = None
@@ -319,7 +322,13 @@ def _experts(
     runner = moe.experts
     owed, kept.owed = kept.owed, None
     is_latent = kept.latent is not None and _same(hidden_states, kept.latent)
-    other = "another latent than the route's"
+    if kept.latent is not None and not is_latent:
+        # vLLM made these rows from the latent tensor nobody wrote: no call of vLLM's own can run on them
+        raise RuntimeError(
+            "aklr: the routed latent-MoE op's latent reached the experts as another tensor: "
+            "vLLM made it from rows nobody computed"
+        )
+    other = "a latent the route did not hand out"
     if is_latent:
         other = _not_the_ops(
             self,
@@ -514,36 +523,51 @@ def _not_handed_over(moe, x) -> str | None:
     nothing between them that reads the tensors nobody wrote (the first that applies, in the route's log's words),
     or None where it makes them:
 
-    - bf16 rows in one piece, no more than the experts' kernel takes;
-    - the gate returning float32 logits beside ``None``, as ``KimiMoE.forward`` unpacks them;
+    - bf16 rows in one piece, no more than the experts' kernel takes, a step that is not split into micro-batches
+      (each micro-batch's layer would run the op beside the other's) and not batch-invariant (vLLM's gate is then
+      a bf16 GEMM cast to float32);
+    - the gate returning float32 logits of the rows as they are (an unquantized bf16 weight, no bias) beside
+      ``None``, as ``KimiMoE.forward`` unpacks them;
     - the runner's ``_fused_forward`` (a shardable tail, the fused output not reduced), no gate or dispatch of
       its own between the logits and the router, modular experts that take int32 ids and the latent rows as the
-      projection returns them (``_maybe_pad_hidden_states`` copies rows it pads), a projection without a bias;
+      projection returns them (``_maybe_pad_hidden_states`` copies rows it pads), a projection that is the rows
+      times its unquantized weight (no bias);
     - a router whose choice is the op's: sigmoid scores, this layer's bias, one group, renormalized, with nothing
       done to the ids after (no padding rows, no hash table, no vision bias, no EPLB map, no capture)."""
     gate, runner = moe.gate, moe.experts
     router, transform = runner.router, runner.routed_input_transform
-    method = runner._quant_method
     checks = (
         ("rows that are not bf16", lambda: x.dtype != torch.bfloat16),
         ("rows in more than one piece", lambda: not x.is_contiguous()),
         (f"more than {_MAX_ROWS} rows", lambda: x.shape[0] > _MAX_ROWS),
+        ("micro-batches", _micro_batched),
+        ("batch-invariant mode", lambda: _vllm_flag("VLLM_BATCH_INVARIANT")),
         ("a gate whose logits are not float32", lambda: gate.out_dtype != torch.float32),
+        ("a gate with a bias", lambda: getattr(gate, "bias", None) is not None),
+        ("a gate that is quantized", lambda: not getattr(gate, "is_unquantized", False)),
         ("a gate that returns no bias slot", lambda: not gate.return_bias),
         ("a tail that is not shardable", lambda: not runner._tail_shardable),
         ("a fused output that comes reduced", lambda: runner._fused_output_is_reduced),
         ("a gate inside the runner", lambda: runner.gate is not None),
         ("dispatch and combine around the experts", lambda: runner.do_naive_dispatch_combine),
         ("prefill context parallel", lambda: runner.moe_config.pcp_size != 1),
-        ("monolithic experts", lambda: method.is_monolithic),
-        ("expert ids that are not int32", lambda: method.topk_indices_dtype not in (None, torch.int32)),
+        ("monolithic experts", lambda: runner._quant_method.is_monolithic),
+        (
+            "expert ids that are not int32",
+            lambda: runner._quant_method.topk_indices_dtype not in (None, torch.int32),
+        ),
         (
             "a latent padded for the experts",
             lambda: (
-                not method.skip_forward_padding and runner.moe_config.hidden_dim != transform.weight.shape[0]
+                not runner._quant_method.skip_forward_padding
+                and runner.moe_config.hidden_dim != transform.weight.shape[0]
             ),
         ),
         ("a projection with a bias", lambda: getattr(transform, "bias", None) is not None),
+        (
+            "a projection that is quantized",
+            lambda: type(getattr(transform, "quant_method", None)).__name__ != "UnquantizedLinearMethod",
+        ),
         (f"another router ({type(router).__name__})", lambda: type(router).__name__ not in _ROUTERS),
         ("scores that are not sigmoid", lambda: router.scoring_func != "sigmoid"),
         ("weights that are not renormalized", lambda: not router.renormalize),
@@ -669,6 +693,24 @@ def _not_skipped(shared_experts, x) -> str | None:
     if shared_experts._output[shared_experts._output_idx] is not None:
         return "an output of the shared experts nobody took"
     return None
+
+
+def _micro_batched() -> bool:
+    """Whether the step runs as micro-batches (dual-batch overlap or vLLM's ubatching)."""
+    try:
+        from vllm.forward_context import get_forward_context, is_forward_context_available
+    except ImportError:
+        return False
+    return is_forward_context_available() and get_forward_context().ubatch_slices is not None
+
+
+def _vllm_flag(name: str) -> bool:
+    """vLLM's environment switch ``name``; off where there is no vLLM."""
+    try:
+        from vllm import envs
+    except ImportError:
+        return False
+    return bool(getattr(envs, name, False))
 
 
 def _capturing(x) -> bool:

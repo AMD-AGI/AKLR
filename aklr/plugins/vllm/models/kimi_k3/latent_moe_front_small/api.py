@@ -28,6 +28,8 @@ that one does not serve."""
 
 from __future__ import annotations
 
+import threading
+
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
@@ -50,9 +52,10 @@ _SORT = (
 )
 
 
-class _Call:
+class _Call(threading.local):
     """The layer ``akr_moe.forward`` is running (its gate weight, correction bias and down-projection weight), and
-    what the router's entry kept for the down projection's: the rows and weight the codes and scales are of."""
+    what the router's entry kept for the down projection's: the rows and weight the codes and scales are of. A
+    thread's own (micro-batches may run their layers on threads of their own)."""
 
     layer: tuple | None = None
     kept: tuple | None = None
@@ -93,9 +96,10 @@ def image_chain(moe):
 )
 def _forward(moe, x):
     """vLLM's own ``akr_moe.forward``, with the layer's weights known to the two entries' routes while it runs. A
-    layer whose chain does not call both entries (``router_ok`` and ``down_ok``) is left to vLLM untouched."""
+    layer whose chain does not call both entries (``router_ok`` and ``down_ok``), and a step split into
+    micro-batches (each one's layer would run the op beside the other's), are left to vLLM untouched."""
     state = image_chain(moe)
-    if state is None or not (state.router_ok and state.down_ok):
+    if state is None or not (state.router_ok and state.down_ok) or _micro_batched():
         return FallbackReason.OUT_OF_CONTRACT
     # the parameters' plain tensors, as akr_moe.forward hands them to the entries
     _CALL.layer = (
@@ -177,6 +181,15 @@ def _down_quant(x, w, out=None, *, shuffled=False, out_bf16=None):
     ):
         return FallbackReason.OUT_OF_CONTRACT
     return codes, scales
+
+
+def _micro_batched() -> bool:
+    """Whether the step runs as micro-batches (dual-batch overlap or vLLM's ubatching)."""
+    try:
+        from vllm.forward_context import get_forward_context, is_forward_context_available
+    except ImportError:
+        return False
+    return is_forward_context_available() and get_forward_context().ubatch_slices is not None
 
 
 def _same(a, b) -> bool:

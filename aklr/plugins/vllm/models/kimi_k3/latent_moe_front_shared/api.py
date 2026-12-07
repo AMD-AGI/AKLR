@@ -24,7 +24,8 @@ A vLLM callee has one route, and the two entries and ``akr_moe.forward`` have th
 Everything else is what runs today: the small front's op where this one does not serve (a row count without a
 workload, a disabled op), then amd_kernels' kernels; vLLM's own ``_shared`` wherever nothing was kept for the call
 (another ``shared_mode``: "start" calls ``_shared`` before the router, "inline" is vLLM's own choice of its three
-launches; a layer without the shared experts' two plain bf16 weights; a call from elsewhere). What was kept is
+launches; a layer whose shared experts are not the runner's ``KimiMLP`` of two plain bf16 weights around SiTU 4 /
+25 with its partial unreduced; a call from elsewhere). What was kept is
 dropped at the next router call, at the next call of ``_shared`` (whether it is for those rows or not) and when
 the layer's forward returns.
 ``AKLR_DISABLE=kimi_k3_latent_moe_front_shared@1.0`` runs the small front's op and vLLM's shared experts, as
@@ -38,10 +39,14 @@ or declined."""
 from __future__ import annotations
 
 import logging
+import threading
+
+import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_shared.contract import KIMI_K3_LATENT_MOE_FRONT_SHARED
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_shared.reference import SITU_BETA, SITU_LINEAR_BETA
 
 __all__ = ["dropped", "entered", "front", "kimi_k3_latent_moe_front_shared", "left"]
 
@@ -54,9 +59,10 @@ _GROUP = "kimi_k3.latent_moe_front_small"
 _AKR_MOE = "vllm.models.kimi_k3.amd.akr_moe"
 
 
-class _Call:
+class _Call(threading.local):
     """The layer ``akr_moe.forward`` is running, and what the op kept at its router's entry for ``akr_moe._shared``:
-    the rows the shared partial is of, and the partial."""
+    the rows the shared partial is of, and the partial. A thread's own (micro-batches may run their layers on
+    threads of their own)."""
 
     moe: object | None = None
     kept: tuple | None = None
@@ -113,9 +119,11 @@ def front(x, gate_weight, correction_bias, down_weight, topk_weights, topk_ids, 
     if moe is None:
         return FallbackReason.OUT_OF_CONTRACT
     rows = x.shape[0]
-    weights = _shared_weights(moe)
+    weights = _shared_weights(moe, x)
     if weights is None:
-        return _stands_aside("the layer has no shared experts of two plain weights", rows)
+        return _stands_aside(
+            "the layer's shared experts are not two plain bf16 weights around SiTU 4 / 25, unreduced", rows
+        )
     mode = _shared_mode()
     if mode is None:
         return _stands_aside("vLLM has no akr_switch to say where its shared experts start", rows)
@@ -153,16 +161,27 @@ def _shared(moe, x):
     return moe.experts._shared_experts, shared
 
 
-def _shared_weights(moe):
+def _shared_weights(moe, x):
     """The layer's shared experts' two weights as the op takes them (the parameters' plain tensors), or None for a
-    layer without them."""
+    layer whose shared experts are not the op's: vLLM's ``KimiMLP`` behind the runner's shared experts (the ones
+    ``_shared``'s route hands back), two bf16 weights of the rows' device without a bias, the rank's partial left
+    unreduced, SiTU with the contract's constants."""
     mlp = getattr(moe, "shared_experts", None)
     gate_up, down = getattr(mlp, "gate_up_proj", None), getattr(mlp, "down_proj", None)
-    if gate_up is None or down is None:
+    act = getattr(mlp, "act_fn", None)
+    runner_shared = getattr(getattr(moe, "experts", None), "_shared_experts", None)
+    if gate_up is None or down is None or getattr(runner_shared, "_layer", None) is not mlp:
         return None
     if getattr(gate_up, "bias", None) is not None or getattr(down, "bias", None) is not None:
         return None
-    return gate_up.weight.data, down.weight.data
+    if getattr(down, "reduce_results", False):
+        return None
+    if (getattr(act, "beta", None), getattr(act, "linear_beta", None)) != (SITU_BETA, SITU_LINEAR_BETA):
+        return None
+    weights = gate_up.weight.data, down.weight.data
+    if any(w.dtype != torch.bfloat16 or w.device != x.device or w.dim() != 2 for w in weights):
+        return None
+    return weights
 
 
 def _shared_mode() -> str | None:

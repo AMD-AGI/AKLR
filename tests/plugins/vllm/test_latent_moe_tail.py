@@ -11,6 +11,7 @@ package of its own, and vLLM's tail always agrees with the op, so that no test m
 
 import inspect
 import itertools
+import logging
 import sys
 import types
 from types import SimpleNamespace
@@ -28,6 +29,7 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_small import api as small_api
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_small.contract import KIMI_K3_LATENT_MOE_FRONT_SMALL
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_routed_shared import api as routed_api
 from tests.op_case import OpCase
 
@@ -652,8 +654,8 @@ def front_call(n_tokens=2, hidden=1024):
     }
 
 
-def front_outputs(expected):
-    return {name: expected[name].clone() for name in KIMI_K3_LATENT_MOE_FRONT.outputs}
+def front_outputs(expected, contract=KIMI_K3_LATENT_MOE_FRONT):
+    return {name: expected[name].clone() for name in contract.outputs}
 
 
 def test_the_front_logits_bound_holds_a_sum_that_cancels():
@@ -671,21 +673,45 @@ def test_the_front_logits_bound_holds_a_sum_that_cancels():
     assert list(reference.check(lost, expected, schema)) == ["logits"]
 
 
-def test_the_front_check_holds_equal_scores_to_aiters_rank():
-    """All-zero rows and bias score every expert alike: aiter's rank alone chooses, expert 252 first, in its order."""
-    reference = KIMI_K3_LATENT_MOE_FRONT.reference
-    expected = reference.reference(**front_call())
+@pytest.mark.parametrize(
+    "contract", [KIMI_K3_LATENT_MOE_FRONT, KIMI_K3_LATENT_MOE_FRONT_SMALL], ids=["front", "small_front"]
+)
+def test_the_front_check_holds_equal_scores_to_aiters_rank(contract):
+    """All-zero rows and bias score every expert alike: aiter's rank alone chooses, expert 252 first, in its order.
+    Kimi-K3.1's small front (and with it the front with the shared experts, whose check it is) holds its choice
+    there as Kimi-K3's front does."""
+    call = front_call()
+    if contract is KIMI_K3_LATENT_MOE_FRONT_SMALL:
+        call["sorted_token_ids"] = torch.zeros(1024, dtype=torch.int32)
+    reference = contract.reference
+    expected = reference.reference(**call)
     chosen = expected["topk_ids"][0]
     assert chosen[0] == 252
-    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT.contract_id).schema()
-    assert reference.check(front_outputs(expected), expected, schema) == {}
+    schema = OpCase.of(contract.contract_id).schema()
+    assert reference.check(front_outputs(expected, contract), expected, schema) == {}
     for ids in (
         torch.arange(FRONT_TOPK, dtype=torch.int32).repeat(2, 1),  # the first 16 experts, equal scores
         expected["topk_ids"].flip(-1),  # aiter's 16, out of its order
     ):
-        other = front_outputs(expected)
+        other = front_outputs(expected, contract)
         other["topk_ids"] = ids
         assert "topk_ids" in reference.check(other, expected, schema)
+
+
+def test_the_small_front_check_holds_a_groups_codes_to_the_scale_they_were_written_under():
+    """bf16 6.0 is e2m1 code 7 at scale 2**0, the reference's. Scale 2**1 is one a projection a bf16 step away
+    (6.03125) gives, but code 7 under it is 12.0: the group's scale and codes fail together."""
+    call = front_call()
+    call["sorted_token_ids"] = torch.zeros(1024, dtype=torch.int32)
+    call["x"][0, 0], call["down_weight"][0, 0] = 6.0, 1.0
+    reference = KIMI_K3_LATENT_MOE_FRONT_SMALL.reference
+    expected = reference.reference(**call)
+    assert (expected["scales"][0, 0].item(), expected["codes"][0, 0].item()) == (127, 7)
+    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT_SMALL.contract_id).schema()
+    assert reference.check(front_outputs(expected, KIMI_K3_LATENT_MOE_FRONT_SMALL), expected, schema) == {}
+    other = front_outputs(expected, KIMI_K3_LATENT_MOE_FRONT_SMALL)
+    other["scales"][0, 0] = 128
+    assert "scales" in reference.check(other, expected, schema)
 
 
 # Kimi-K3.1's front on its image: amd_kernels' router and down-projection entries inside akr_moe.forward
@@ -833,3 +859,64 @@ def test_a_call_that_is_not_a_k31_layers_own_goes_back_to_vllm(monkeypatch, call
     # the stock path's three routes hand their calls to the routed op's functions on the image
     monkeypatch.setattr(latent_moe_stock_path, "installed_vllm", lambda: K31)
     assert k31_route(callee)(*call(torch.zeros(5, 8, dtype=BF16))) is FallbackReason.OUT_OF_CONTRACT
+
+
+def vllm_step(monkeypatch, *, micro_batches=False, batch_invariant=False):
+    """vLLM's environment switches and forward context of a step, as the routes read them."""
+    vllm = types.ModuleType("vllm")
+    vllm.envs = SimpleNamespace(VLLM_BATCH_INVARIANT=batch_invariant)
+    context = types.ModuleType("vllm.forward_context")
+    context.is_forward_context_available = lambda: True
+    context.get_forward_context = lambda: SimpleNamespace(
+        ubatch_slices=[object(), object()] if micro_batches else None
+    )
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "vllm.forward_context", context)
+
+
+def test_a_micro_batched_step_leaves_a_k31_layers_chain_to_amd_kernels(monkeypatch):
+    """Micro-batches would run two layers' fronts at once, each waiting for all of its workgroups: the layer's
+    forward is vLLM's own, untouched, and neither front is asked."""
+    chained(monkeypatch)
+    vllm_step(monkeypatch, micro_batches=True)
+    monkeypatch.setattr(
+        small_api, "kimi_k3_latent_moe_front_small", lambda *a, **k: pytest.fail("the op ran")
+    )
+    route = k31_route(f"{AKR_MOE}.forward")
+    assert route(k31_layer(), torch.zeros(5, 8, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("micro_batches", "micro-batches"),
+        ("batch_invariant", "batch-invariant mode"),
+        ("gate_bias", "a gate with a bias"),
+        ("quantized_gate", "a gate that is quantized"),
+    ],
+)
+def test_a_k31_stock_path_whose_gate_the_op_would_not_reproduce_stays_with_vllm(
+    monkeypatch, caplog, case, reason
+):
+    """Past amd_kernels' rows: micro-batches (two layers' ops at once), vLLM's batch-invariant gate (a bf16 GEMM
+    cast to float32), a gate with a bias or a quantized gate. The gate's route hands nothing over: vLLM's gate
+    computes the logits and the layer stays on vLLM's stock path."""
+    monkeypatch.setattr(latent_moe_stock_path, "installed_vllm", lambda: K31)
+    # vLLM's own answer: the layer goes down the stock path
+    monkeypatch.setattr(routed_api, "original", lambda route: lambda moe, x: False)
+    monkeypatch.setattr(
+        routed_api, "kimi_k3_latent_moe_routed_shared", lambda *a, **k: pytest.fail("the op ran")
+    )
+    vllm_step(monkeypatch, micro_batches=case == "micro_batches", batch_invariant=case == "batch_invariant")
+    moe, x = k31_layer(), torch.zeros(200, 8, dtype=BF16)
+    vars(moe.gate).update(out_dtype=torch.float32, bias=None, is_unquantized=True, return_bias=True)
+    moe.experts.router = GroupedTopKRouter()
+    if case == "gate_bias":
+        moe.gate.bias = torch.zeros(48)
+    elif case == "quantized_gate":
+        moe.gate.is_unquantized = False
+    assert k31_route(f"{AKR_MOE}.eligible")(moe, x) is False
+    with caplog.at_level(logging.WARNING):
+        gate = k31_route(f"{FUSED_MOE}.router.gate_linear.GateLinear.forward")
+        assert gate(moe.gate, x) is FallbackReason.OUT_OF_CONTRACT
+    assert f"the layer stays on vLLM's path, {reason}" in caplog.text

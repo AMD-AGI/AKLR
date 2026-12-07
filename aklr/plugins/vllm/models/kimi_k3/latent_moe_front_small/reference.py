@@ -9,9 +9,9 @@ layout) and the down projection's ``gemm/bf16_latent_down_mxfp4_quant_k7168_n358
 rounded to bf16 once, aiter's per-32 MXFP4 quantizer).
 
 A kernel sums each product in float32 in its own order, so its choice and its bf16 projection may round apart from
-these: the check holds the choice to these scores within ``SCORE_SLACK``, the sort bit for bit to the kernel's own
-choice sorted, and the codes and scales element by element to those of a projection within one bf16 step of this
-one."""
+these: the check holds the choice to these scores within ``SCORE_SLACK`` and to aiter's rank among experts whose
+logits and biased scores are equal (``tie_rank``), the sort bit for bit to the kernel's own choice sorted, and each
+32 columns' scale and codes together to those of a projection within one bf16 step of this one."""
 
 import torch
 
@@ -21,6 +21,7 @@ __all__ = [
     "SCORE_SLACK",
     "KimiK3LatentMoeFrontSmallReference",
     "allowed_quantization",
+    "out_of_tie_order",
     "quantized",
     "renormalized",
     "sorted_rows",
@@ -149,7 +150,7 @@ class KimiK3LatentMoeFrontSmallReference(OpReference):
         **_,
     ):
         """The ten outputs, and for the check: each token's unbiased ``scores`` and ``biased`` scores of every expert,
-        the bf16 ``latent`` projection the codes are of, and ``routed_scaling_factor``."""
+        the bf16 ``latent`` projection the codes are of, the float32 ``logits`` and ``routed_scaling_factor``."""
         rows = x.double()
         logits = (rows @ gate_weight.double().T).float()
         scores = 1.0 / (1.0 + torch.exp2((logits.double() * -_LOG2_E).float()))
@@ -172,17 +173,19 @@ class KimiK3LatentMoeFrontSmallReference(OpReference):
             "scores": scores,
             "biased": biased,
             "latent": latent,
+            "logits": logits,
             "routed_scaling_factor": torch.tensor(float(routed_scaling_factor)),
         }
 
     def check(self, outputs, expected, schema):
         """``OpReference.check`` of the kernel's outputs against what the reference allows of them: a token's choice
         where its experts are distinct and their biased scores, here, descend and are the best within
-        ``SCORE_SLACK`` (its weights then these scores of the kernel's experts); the sort of the kernel's own choice
-        and weights, bit for bit; each group's scale where some projection within one bf16 step of this one gives
-        it, and each code where one of the element's three values gives it under the kernel's scale. Anything else
-        is held to the reference's own output."""
-        ids, biased = outputs["topk_ids"].long(), expected["biased"]
+        ``SCORE_SLACK``, and where experts tie (equal logits, so equal biased scores in any engine) the one aiter
+        ranks first comes first and is chosen before an unchosen one (its weights then these scores of the kernel's
+        experts); the sort of the kernel's own choice and weights, bit for bit; each group's scale and codes where
+        some projection within one bf16 step of this one gives that scale and, under it, each code from one of the
+        element's three values. Anything else is held to the reference's own output."""
+        ids, biased, logits = outputs["topk_ids"].long(), expected["biased"], expected["logits"]
         n_experts = biased.shape[-1]
         are_experts = ((ids >= 0) & (ids < n_experts)).all(dim=-1)
         ids = ids.clamp(0, n_experts - 1)
@@ -196,6 +199,7 @@ class KimiK3LatentMoeFrontSmallReference(OpReference):
                 picked.min(dim=-1).values
                 >= biased.masked_fill(is_chosen, -torch.inf).max(dim=-1).values - SCORE_SLACK
             )
+            & ~out_of_tie_order(ids, biased, logits, is_chosen)
         ).unsqueeze(-1)
         accepted = dict(expected)
         accepted["topk_ids"] = torch.where(is_allowed, outputs["topk_ids"], expected["topk_ids"])
@@ -217,6 +221,25 @@ class KimiK3LatentMoeFrontSmallReference(OpReference):
         return super().check(outputs, accepted, schema)
 
 
+def out_of_tie_order(ids, biased, logits, is_chosen):
+    """Per token, whether its choice ``ids`` breaks aiter's rank among tied experts (equal logits and biased
+    scores): a later slot ranked before an earlier one, or an unchosen expert ranked before a chosen one."""
+    picked, picked_logits, ranks = biased.gather(-1, ids), logits.gather(-1, ids), tie_rank(ids)
+    ties = (picked.unsqueeze(-1) == picked.unsqueeze(-2)) & (
+        picked_logits.unsqueeze(-1) == picked_logits.unsqueeze(-2)
+    )
+    later = torch.ones_like(ties[0], dtype=torch.bool).triu(diagonal=1)
+    slots_out_of_order = (ties & later & (ranks.unsqueeze(-1) > ranks.unsqueeze(-2))).flatten(1).any(dim=-1)
+    all_ranks = tie_rank(torch.arange(biased.shape[-1], device=biased.device))
+    unchosen_ties = (
+        (biased.unsqueeze(-2) == picked.unsqueeze(-1))
+        & (logits.unsqueeze(-2) == picked_logits.unsqueeze(-1))
+        & ~is_chosen.unsqueeze(-2)
+    )
+    passed_over = (unchosen_ties & (all_ranks < ranks.unsqueeze(-1))).flatten(1).any(dim=-1)
+    return slots_out_of_order | passed_over
+
+
 def renormalized(scores, chosen, routed_scaling_factor):
     """The chosen experts' unbiased scores times scale / sum, the sum in slot order; zeros where it is not positive."""
     picked = scores.gather(-1, chosen.long())
@@ -228,8 +251,10 @@ def renormalized(scores, chosen, routed_scaling_factor):
 
 
 def allowed_quantization(scales, codes, latent, reference_scales, reference_codes):
-    """(scales, codes) a kernel is held to: its own where a projection within one bf16 step of ``latent`` gives
-    them, the reference's elsewhere."""
+    """(scales, codes) a kernel is held to, a group of 32 columns at a time: its own where a projection within one
+    bf16 step of ``latent`` gives its scale and, under that scale, each of its codes; the reference's scale and
+    codes of the group elsewhere (a code no value gives under the kernel's scale fails with the scale it was
+    written under)."""
     rows, columns = latent.shape
     grouped = (rows, columns // _GROUP, _GROUP)
     toward, away = (t.view(grouped) for t in _steps(latent))
@@ -241,6 +266,6 @@ def allowed_quantization(scales, codes, latent, reference_scales, reference_code
     code_allowed = torch.zeros_like(given, dtype=torch.bool)
     for values in (toward, latent.float().view(grouped), away):
         code_allowed |= _codes(values, used) == given
-    code_allowed &= scale_allowed.unsqueeze(-1)
-    held = torch.where(code_allowed, given, _unpacked(reference_codes).view(grouped)).view(rows, columns)
-    return torch.where(scale_allowed, scales, reference_scales), _packed(held)
+    group_allowed = scale_allowed & code_allowed.all(dim=-1)
+    held = torch.where(group_allowed.unsqueeze(-1), given, _unpacked(reference_codes).view(grouped))
+    return torch.where(group_allowed, scales, reference_scales), _packed(held.view(rows, columns))

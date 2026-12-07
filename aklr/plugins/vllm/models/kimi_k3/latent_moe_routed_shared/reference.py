@@ -12,8 +12,8 @@ on one rank, each step rounded to bf16.
 A kernel sums the gate's products in float32 in its own order, so where two experts' biased scores are closer than
 a float32 sum can tell apart it may choose the other one, and the experts' output of that token is then another
 tensor altogether: no noise around the reference's. The check therefore takes a token's choice exactly as the
-small front's does (distinct experts, their biased scores, here, descending and the best within ``SCORE_SLACK``;
-its weights then these scores of the kernel's experts), and holds ``out`` to the experts' output of the choice it
+small front's does (distinct experts, their biased scores, here, descending and the best within ``SCORE_SLACK``,
+tied experts in aiter's rank; its weights then these scores of the kernel's experts), and holds ``out`` to the experts' output of the choice it
 took: of the kernel's own experts and those weights for such a token, of the reference's for every other. A choice
 it does not take fails as a choice, and its token's row of ``out`` is held to the reference's. So a wrong expert,
 a wrong weight and a wrong output each still fail: the first two exactly, the last at situv2_a4w4_moe's bound on
@@ -27,6 +27,7 @@ from aklr.plugins.aiter.provider.situv2_a4w4_moe_prequant.reference import Situv
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_shared.reference import shared_partial
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front_small.reference import (
     SCORE_SLACK,
+    out_of_tie_order,
     quantized,
     renormalized,
     tie_rank,
@@ -42,7 +43,7 @@ _LOG2_E = 1.4426950408889634
 def _front(x, gate_weight, correction_bias, down_weight, topk_ids, routed_scaling_factor):
     """The choice (``topk_weights``, ``topk_ids``) and the latent projection rounded to MXFP4 (``codes`` and
     ``scales``, as bytes), and for the check: each token's unbiased ``scores`` and ``biased`` scores of every
-    expert, and ``routed_scaling_factor``."""
+    expert, the float32 ``logits`` and ``routed_scaling_factor``."""
     rows = x.double()
     logits = (rows @ gate_weight.double().T).float()
     scores = 1.0 / (1.0 + torch.exp2((logits.double() * -_LOG2_E).float()))
@@ -61,6 +62,7 @@ def _front(x, gate_weight, correction_bias, down_weight, topk_ids, routed_scalin
         "scales": scales,
         "scores": scores,
         "biased": biased,
+        "logits": logits,
         "routed_scaling_factor": torch.tensor(float(routed_scaling_factor)),
     }
 
@@ -100,7 +102,7 @@ class KimiK3LatentMoeRoutedSharedReference(OpReference):
         **_,
     ):
         """The four outputs, and for the check: each token's unbiased ``scores`` and ``biased`` scores of every
-        expert, ``routed_scaling_factor``, and what the experts' output of another choice is computed from (the
+        expert, the float32 ``logits``, ``routed_scaling_factor``, and what the experts' output of another choice is computed from (the
         rounded rows' ``codes`` and ``scales``, the experts' weights and scales, the two betas). The MXFP4 and e8m0
         tensors among those are bytes: a caller may take every entry to float32, and torch converts neither."""
         front = _front(x, gate_weight, correction_bias, down_weight, topk_ids, routed_scaling_factor)
@@ -113,7 +115,7 @@ class KimiK3LatentMoeRoutedSharedReference(OpReference):
             "linear_beta": torch.tensor(float(linear_beta)),
         }
         out = _experts(front["codes"], front["scales"], front["topk_weights"], front["topk_ids"], call)
-        kept = ("codes", "scales", "scores", "biased", "routed_scaling_factor")
+        kept = ("codes", "scales", "scores", "biased", "logits", "routed_scaling_factor")
         return {
             "topk_weights": front["topk_weights"],
             "topk_ids": front["topk_ids"],
@@ -127,9 +129,11 @@ class KimiK3LatentMoeRoutedSharedReference(OpReference):
     def check(self, outputs, expected, schema):
         """``OpReference.check`` of the kernel's outputs against what the reference allows of them: a token's choice
         where its experts are distinct and their biased scores, here, descend and are the best within
-        ``SCORE_SLACK`` (its weights then these scores of the kernel's experts, its row of ``out`` the experts'
-        output of that choice). Anything else is held to the reference's own output."""
-        ids, biased = outputs["topk_ids"].long(), expected["biased"]
+        ``SCORE_SLACK``, and where experts tie (equal logits, so equal biased scores in any engine) the one aiter
+        ranks first comes first and is chosen before an unchosen one (its weights then these scores of the kernel's
+        experts, its row of ``out`` the experts' output of that choice). Anything else is held to the reference's
+        own output."""
+        ids, biased, logits = outputs["topk_ids"].long(), expected["biased"], expected["logits"]
         n_experts = biased.shape[-1]
         are_experts = ((ids >= 0) & (ids < n_experts)).all(dim=-1)
         ids = ids.clamp(0, n_experts - 1)
@@ -143,6 +147,7 @@ class KimiK3LatentMoeRoutedSharedReference(OpReference):
                 picked.min(dim=-1).values
                 >= biased.masked_fill(is_chosen, -torch.inf).max(dim=-1).values - SCORE_SLACK
             )
+            & ~out_of_tie_order(ids, biased, logits, is_chosen)
         )
         accepted = dict(expected)
         weights = renormalized(expected["scores"], ids, expected["routed_scaling_factor"])
