@@ -496,6 +496,31 @@ def test_a_replica_written_in_place_has_its_key_rows_copied_again(monkeypatch, c
     assert torch.equal(absorbed, torch.bmm(queries.transpose(0, 1), layer.w_kc_qrep).transpose(0, 1))
 
 
+@pytest.mark.parametrize("route", ["decode", "global_top_k"])
+@pytest.mark.parametrize(
+    ("nope_gap", "rope_gap", "asked"),
+    [(8, 4, True), (4, 4, False), (8, 2, False)],
+    ids=["a_pitch_the_kernels_load", "nope_heads_not_8_values_apart", "rope_heads_not_4_values_apart"],
+)
+def test_query_heads_at_a_pitch_the_prep_kernels_do_not_load_are_sglangs(
+    monkeypatch, route, nope_gap, rope_gap, asked
+):
+    """The prep kernels load a NoPE head 16 bytes at a time and the absorbing ones a RoPE head 8, and raise on
+    heads that are not a multiple of 8 values apart (4 for the RoPE part): the decode's and the global top-k's
+    routes leave such a call to sglang instead of asking an op."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    nope = 512 if route == "decode" else 128
+    q_nope = torch.zeros(5, 16, nope + nope_gap, dtype=torch.bfloat16)[..., :nope]
+    q_rope = torch.zeros(5, 16, 64 + rope_gap, dtype=torch.bfloat16)[..., :64]
+    if route == "decode":
+        result, op = decoded((q_rope, "k_pe", q_nope), decode), "dsa_dcp_decode_prep"
+    else:
+        dsa_backend.offer_absorb(layer, q_nope, q_rope, layer.w_kc_qrep)
+        result, op = GLOBAL_TOPK(**top_k_call(decode[1])), "dsa_dcp_global_topk_absorb_prep"
+    assert (op in calls) == asked
+    assert (result is FallbackReason.OUT_OF_CONTRACT) != asked
+
+
 def fp8_ds_mla_pool(monkeypatch):
     """An fp8_ds_mla KV pool of sglang 0.5.24 with power-of-two scales on DCP rank 3 of 8, a write of five tokens'
     key parts (columns of wider projections, as sglang's) and what the store op was asked."""
@@ -563,6 +588,17 @@ def test_a_write_that_is_not_the_pool_routes_resolves_to_nothing(monkeypatch):
     pool, write, asked = fp8_ds_mla_pool(monkeypatch)
     pool.kv_scale_ue8m0 = False
     assert dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)) is None
+    assert not asked
+
+
+def test_a_kv_write_of_nope_rows_at_a_pitch_the_store_kernels_do_not_load_is_sglangs(monkeypatch):
+    """The store kernels load a token's NoPE key 16 bytes at a time and raise on rows that are not a multiple
+    of 8 values apart: such a write resolves to nothing for another launch, and the pool's own call is
+    sglang's."""
+    pool, (buffer, loc, _, k_rope), asked = fp8_ds_mla_pool(monkeypatch)
+    k_nope = torch.zeros(5, 516, dtype=torch.bfloat16)[:, :512]
+    assert dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, buffer, loc, k_nope, k_rope)) is None
+    assert POOL_WRITE(pool, buffer, loc, k_nope, k_rope) is FallbackReason.OUT_OF_CONTRACT
     assert not asked
 
 

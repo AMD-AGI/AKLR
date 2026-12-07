@@ -303,7 +303,7 @@ def _absorb_prep(queries, replica, q_rope, **operands):
     with a replica, outside a CUDA graph capture."""
     import torch
 
-    q_nope = _head_rows(queries)
+    q_nope = _head_rows(queries, _NOPE_PITCH)
     if q_nope is None or replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
         return FallbackReason.OUT_OF_CONTRACT
     rows = _key_rows(replica)
@@ -347,7 +347,7 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
         and page_table_1.shape[0] == q_nope.shape[0]
         and q_rope.shape[:2] == q_nope.shape[:2]
     ):
-        query_heads = [_head_rows(t) for t in (q_nope, q_rope)]
+        query_heads = [_head_rows(q_nope, _NOPE_PITCH), _head_rows(q_rope, _ROPE_PITCH)]
     if query_heads is None or None in query_heads:
         if owed is not None:
             _absorb_late(q_nope, *owed)
@@ -454,7 +454,7 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
         # a write being resolved is not made: sglang's own is left to its own call
         return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
     n_tokens = loc.shape[0]
-    k_nope, k_rope = (_token_rows(t, n_tokens) for t in (cache_k_nope, cache_k_rope))
+    k_nope, k_rope = _token_rows(cache_k_nope, n_tokens, _NOPE_PITCH), _token_rows(cache_k_rope, n_tokens)
     if k_nope is None or k_rope is None:
         return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
     # as _scatter_mla_rows picks its kernel's owner rule
@@ -516,21 +516,29 @@ def _same(a, b) -> bool:
     return a.data_ptr() == b.data_ptr() and a.shape == b.shape and a.stride() == b.stride()
 
 
-def _token_rows(t, n_tokens):
+# How far apart, in values, the HIP kernels take the rows they read: a multiple of 8 for a NoPE part (they
+# load it 16 bytes at a time) and, for the absorbing preps, of 4 for a RoPE part (8 bytes at a time). They
+# raise on any other pitch, so a route leaves such rows to sglang.
+_NOPE_PITCH, _ROPE_PITCH = 8, 4
+
+
+def _token_rows(t, n_tokens, pitch=1):
     """t as [tokens, 1, width], a view whose rows are any distance apart: sglang passes [tokens, width] or
-    [tokens, 1, width], columns of a wider projection; None for other shapes."""
+    [tokens, 1, width], columns of a wider projection; None for other shapes, and for rows that are not a
+    multiple of ``pitch`` values apart."""
     if t.dim() == 3 and t.shape[:2] == (n_tokens, 1):
         t = t[:, 0]
-    if t.dim() == 2 and t.shape[0] == n_tokens:
+    if t.dim() == 2 and t.shape[0] == n_tokens and t.stride(0) % pitch == 0:
         return t.unsqueeze(1)
     return None
 
 
-def _head_rows(t):
+def _head_rows(t, pitch):
     """q [rows, heads, width] as [rows * heads, 1, width], a view: head h of row r at r * heads + h, the heads
-    evenly apart across rows (columns of dense [rows, heads, wider] heads); None when they are not."""
+    evenly apart across rows (columns of dense [rows, heads, wider] heads); None when they are not, or are not
+    a multiple of ``pitch`` values apart."""
     rows, heads, width = t.shape
-    if t.stride(2) != 1 or (rows > 1 and t.stride(0) != heads * t.stride(1)):
+    if t.stride(2) != 1 or t.stride(1) % pitch or (rows > 1 and t.stride(0) != heads * t.stride(1)):
         return None
     return t.as_strided((rows * heads, 1, width), (t.stride(1), width, 1), t.storage_offset())
 
@@ -563,7 +571,7 @@ def _dcp_global_slots_hip(gathered, positions, global_lens, page_table, out, spa
     layer, queries, q_rope, replica = offer
     if queries.dim() != 3 or queries.shape[0] != rows or q_rope.shape[:2] != queries.shape[:2]:
         return FallbackReason.OUT_OF_CONTRACT
-    query_heads = [_head_rows(t) for t in (queries, q_rope)]
+    query_heads = [_head_rows(queries, _NOPE_PITCH), _head_rows(q_rope, _ROPE_PITCH)]
     w_kc = _key_rows(replica)
     if None in query_heads or w_kc is None:
         return FallbackReason.OUT_OF_CONTRACT
