@@ -3,7 +3,8 @@
 
 """The QSA sparse prefill route (around QwenSparseAttnBackend.forward_extend, sglang 0.5.23) on a stand-in backend: a
 plain prefill chunk is written to the pool, then goes to the op with the batch's requests, offsets and lengths; the
-speculative branches, a chunk not written and a chunk without a cached prefix on an fp8 pool go to sglang's own call,
+speculative branches, a chunk not written and a chunk without a cached prefix on an fp8 pool (or with few rows) go to
+sglang's own call,
 and when the op declines after the write, sglang's call runs without writing the chunk again."""
 
 import inspect
@@ -169,6 +170,7 @@ def test_dp_padding_rows_come_back_zero(monkeypatch):
 def test_no_cached_prefix_goes_to_the_op_only_from_a_bf16_pool(monkeypatch, dtype):
     op = Op()
     monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    monkeypatch.setattr(api, "NO_PREFIX_MIN_ROWS", ROWS)
     backend, orig = Backend(dtype), Orig()
 
     result = call(backend, batch(prefix=(0, 0)), orig=orig)
@@ -179,6 +181,18 @@ def test_no_cached_prefix_goes_to_the_op_only_from_a_bf16_pool(monkeypatch, dtyp
         # sglang attends the chunk's own bf16 K/V there, not the pool's fp8 copy
         assert result == "sglang" and orig.calls == [True]
         assert op.calls == [] and backend.token_to_kv_pool.writes == []
+
+
+def test_a_short_chunk_without_a_cached_prefix_goes_to_sglang(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_prefill", op)
+    monkeypatch.setattr(api, "NO_PREFIX_MIN_ROWS", ROWS + 1)
+    backend, orig = Backend(), Orig()
+
+    result = call(backend, batch(prefix=(0, 0)), orig=orig)
+
+    assert result == "sglang" and orig.calls == [True]
+    assert op.calls == [] and backend.token_to_kv_pool.writes == []
 
 
 @pytest.mark.parametrize(
