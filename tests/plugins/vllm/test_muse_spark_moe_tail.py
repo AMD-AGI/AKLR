@@ -276,6 +276,7 @@ def test_a_step_only_the_front_op_serves_runs_vllms_tail(op, monkeypatch):
     assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
 
 
+
 def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp, monkeypatch):
     """Against vLLM's finalize, its all-reduce and its unpooler as vLLM's own method runs it (F.linear on the
     weight), not through the unpooler module, whose call another route answers with another kernel."""
