@@ -505,7 +505,7 @@ def _exchange_plan(attn, rows, base_e, parallel, metadata) -> _Plan | None:
             "out": empty_of(rows, local, dim),
         }
 
-    gated = attn._gate_hidden_states is not None and _bf16_value_path(attn)
+    gated = _gate_pending(attn) and _bf16_value_path(attn)
     kinds = (("projected first", call(v_dim, True)),) if gated else ()
     for kind, exchange in (*kinds, ("latent", call(width, False))):
         reason = kimi_k3_dcp_verify_exchange.fallback_reason(**exchange)
@@ -531,6 +531,12 @@ def _exchange_plan(attn, rows, base_e, parallel, metadata) -> _Plan | None:
         _serves(f"kimi_k3_dcp_verify_exchange ({kind}) at {rows} rows{'' if capturing else ', eagerly once'}")
         return _Plan(exchange, weights)
     return None
+
+
+def _gate_pending(attn) -> bool:
+    """Whether ``attn``'s o_proj wrapper has a gate to apply: sglang sets the gate input (and the wrapper) only on an
+    attention with the output gate (mla_use_output_gate)."""
+    return getattr(attn, "use_output_gate", False) and attn._gate_hidden_states is not None
 
 
 def _bf16_value_path(attn) -> bool:
@@ -607,7 +613,7 @@ def _vc_output_gate(attn, latent):
     """o_proj's input from the merged latent [rows, heads, kv_lora_rank] by kimi_k3_mla_vc_output_gate (the value
     absorption and the o_proj wrapper's gate in one op), as the plain backend's branch takes them; None where a gate
     is not pending or AKLR does not serve the call, for rocm_absorb_v_bmm and the wrapper's gate."""
-    if attn._gate_hidden_states is None or not _bf16_value_path(attn):
+    if not _gate_pending(attn) or not _bf16_value_path(attn):
         return None
     vc_weight = attn.w_vc.transpose(1, 2)
     stand_in = latent.new_empty((latent.shape[0], attn.num_local_heads * vc_weight.shape[1]))
