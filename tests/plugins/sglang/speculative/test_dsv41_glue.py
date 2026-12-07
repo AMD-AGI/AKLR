@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from aklr.core.platform import env
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.monokernels.deepseek_v41 import HF_CONFIG
 from aklr.plugins.sglang.speculative import dsv41_glue
@@ -17,8 +18,8 @@ MODEL_INIT = {declared.target: declared.route for declared in hook.routes()}[
     "sglang.srt.models.deepseek_v4.DeepseekV4ForCausalLM.__init__"
 ]
 SWITCHES = {
-    dsv41_glue.PRESHUFFLE_ENV: (dsv41_glue.SGLANG_PRESHUFFLE_KNOB,),
-    dsv41_glue.KNOBS_ENV: dsv41_glue.SGLANG_KNOBS,
+    "AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE": (dsv41_glue.SGLANG_PRESHUFFLE_KNOB,),
+    "AKLR_SGLANG_DSV41_DSPARK_FOLDS": dsv41_glue.SGLANG_KNOBS,
 }
 KNOBS = [knob for knobs in SWITCHES.values() for knob in knobs]
 FLASH = SimpleNamespace(**HF_CONFIG)
@@ -32,7 +33,8 @@ def knobs_unset(monkeypatch):
     for knob in KNOBS:
         monkeypatch.setenv(knob, "")
         monkeypatch.delenv(knob)
-    monkeypatch.setenv(dsv41_glue.ENV, "0")
+    monkeypatch.setenv("AKLR_SGLANG_DSV41_GLUE", "0")
+    env.reset_cache()
 
 
 def build(config):
@@ -58,6 +60,7 @@ def test_a_knob_the_server_set_stays(monkeypatch, switch):
 @pytest.mark.parametrize("switch", SWITCHES, ids=["preshuffle", "dspark_folds"])
 def test_aklrs_switch_at_0_leaves_its_knobs_to_the_server(monkeypatch, switch):
     monkeypatch.setenv(switch, "0")
+    env.reset_cache()
     build(FLASH)
     assert not any(knob in os.environ for knob in SWITCHES[switch])
     assert all(os.environ[knob] == "1" for other in SWITCHES if other != switch for knob in SWITCHES[other])

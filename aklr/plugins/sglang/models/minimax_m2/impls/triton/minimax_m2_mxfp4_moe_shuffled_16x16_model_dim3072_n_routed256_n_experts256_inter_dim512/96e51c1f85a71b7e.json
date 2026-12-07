@@ -161,8 +161,8 @@
         "expert_offset": 0
       },
       "accuracy": "passed",
-      "speedup": 2.387,
-      "microseconds": 20.7
+      "speedup": 2.337,
+      "microseconds": 21.1
     },
     {
       "axes": {
@@ -172,8 +172,8 @@
         "expert_offset": 0
       },
       "accuracy": "passed",
-      "speedup": 1.869,
-      "microseconds": 30.2
+      "speedup": 1.883,
+      "microseconds": 30.0
     },
     {
       "axes": {
@@ -183,7 +183,7 @@
         "expert_offset": 0
       },
       "accuracy": "passed",
-      "speedup": 1.506,
+      "speedup": 1.493,
       "microseconds": 50.7
     }
   ],
