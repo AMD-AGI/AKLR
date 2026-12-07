@@ -25,11 +25,16 @@ def qsa_sparse_prefill(
 ): ...
 
 
+# A chunk with no cached prefix attends only its own rows, which sglang's kernel reads from the chunk's K/V without
+# packing anything: below this many rows it is faster than the op (measured on MI355X).
+NO_PREFIX_MIN_ROWS = 1024
+
+
 def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
     """Whether the op takes forward_extend's call: the plain prefill branch, whose current chunk is written to the
     pool. The speculative branches (verify, draft extend), context parallelism and a call that does not write the
     chunk stay with sglang; so does a chunk with no cached prefix on an fp8 pool, which sglang attends with the
-    chunk's own bf16 K/V rather than the pool's fp8 copy."""
+    chunk's own bf16 K/V rather than the pool's fp8 copy, and one with no cached prefix and few rows."""
     import torch
 
     if topk_indices is None or not save_kv_cache:
@@ -46,7 +51,10 @@ def _takes(self, layer, forward_batch, save_kv_cache, topk_indices):
     if extend is None or lengths is None or sum(int(x) for x in extend) != topk_indices.shape[0]:
         return False
     has_prefix = any(int(n) != int(e) for n, e in zip(lengths, extend))
-    return has_prefix or self.token_to_kv_pool.get_key_buffer(layer.layer_id).dtype == torch.bfloat16
+    if has_prefix:
+        return True
+    bf16_pool = self.token_to_kv_pool.get_key_buffer(layer.layer_id).dtype == torch.bfloat16
+    return bf16_pool and topk_indices.shape[0] >= NO_PREFIX_MIN_ROWS
 
 
 # QwenSparseAttnBackend's sparse attention for prefill (forward_extend's non-speculative branch): the chunk's K/V go

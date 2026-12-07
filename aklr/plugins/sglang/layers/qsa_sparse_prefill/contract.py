@@ -53,9 +53,8 @@ QSA_SPARSE_PREFILL = OpContract(
     op_type="qsa_sparse_prefill",
     axes={
         "n_rows": axis(
-            "Query rows of the chunk, every request's: at least 1024 (sglang's own kernel keeps smaller chunks, which "
-            "fill the GPU with one row a program).",
-            1024,
+            "Query rows of the chunk, every request's.",
+            1,
             1 << 20,
             is_var=True,
             any_size=True,
