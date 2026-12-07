@@ -51,8 +51,11 @@ def all_ranks(ok: bool, cpu_group) -> bool:
 
 def agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     """Whether a kernel's bf16 out is vLLM's within bf16 roundings: 2**-7 of each value plus 2**-5 of its row's rms
-    (a missing or doubled reduction is off by whole rows)."""
-    ours, theirs = ours.float(), theirs.float()
+    (a missing or doubled reduction is off by whole rows); never where either is not finite. In float64, whose
+    squares of bf16 values do not overflow."""
+    if not (ours.isfinite().all() and theirs.isfinite().all()):
+        return False
+    ours, theirs = ours.double(), theirs.double()
     rms = theirs.square().mean(-1, keepdim=True).sqrt()
     bound = 2.0**-7 * theirs.abs() + 2.0**-5 * rms
     return bool(((ours - theirs).abs() <= bound).all())

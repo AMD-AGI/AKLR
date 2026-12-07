@@ -124,6 +124,22 @@ def test_a_missing_reduction_does_not_agree():
     assert not ranks.agrees(theirs / 8, theirs)
 
 
+def test_rows_whose_squares_overflow_float32_are_still_compared():
+    """A row of 2**68 squares past float32's range: a zero or doubled row must still not agree."""
+    theirs = torch.full((2, 64), 2.0**68, dtype=torch.bfloat16)
+    assert ranks.agrees(theirs, theirs)
+    assert not ranks.agrees(torch.zeros_like(theirs), theirs)
+    assert not ranks.agrees(theirs * 2, theirs)
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("nan")])
+def test_an_out_that_is_not_finite_does_not_agree(bad):
+    theirs = torch.randn(4, 64).to(torch.bfloat16)
+    ours = theirs.clone()
+    ours[1, 3] = bad
+    assert not ranks.agrees(ours, theirs) and not ranks.agrees(theirs, ours)
+
+
 class Hip:
     """The kernel runtime's copy of a group's FAILED word to the host."""
 
