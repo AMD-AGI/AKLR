@@ -1,0 +1,809 @@
+{
+  "schema_version": 5,
+  "name": "muse_spark_draft_boundary_width8192",
+  "contract_id": "muse_spark_draft_boundary@1.0",
+  "description": "With rms(x, eps) = x * rsqrt(mean(x ** 2 over the width) + eps), every step in float32: b = float32(branch), scaled by (post_weight + post_gain) where a post_weight is passed; n = bf16(rms(b, post_eps)); stream = alpha * stream + beta * n, the two products and their sum each rounded to float32, written in place; out = bf16(rms(bf16(stream), pre_eps) * (pre_weight + pre_gain)).",
+  "op_type": "draft_boundary",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows: the draft's positions of a step."
+    },
+    "width": {
+      "type": "const",
+      "value": 8192,
+      "description": "Hidden width."
+    }
+  },
+  "attrs": {
+    "has_post_weight": false
+  },
+  "inputs": {
+    "branch": {
+      "shape": [
+        "n_rows",
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "A sublayer's output."
+    },
+    "stream": {
+      "shape": [
+        "n_rows",
+        "width"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual stream; the call leaves the new stream in it."
+    },
+    "alpha": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The stream's coefficient of the gated add, a value a channel."
+    },
+    "beta": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The branch's coefficient of the gated add, a value a channel."
+    },
+    "pre_weight": {
+      "shape": [
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The weight of the next sublayer's input norm, applied after the norm."
+    },
+    "post_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The epsilon of the branch's post-norm."
+    },
+    "post_gain": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to post_weight: the centre of a zero-centred gain."
+    },
+    "pre_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The epsilon of the input norm."
+    },
+    "pre_gain": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to pre_weight: the centre of a zero-centred gain."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The next sublayer's input."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 7
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 2.755,
+      "microseconds": 5.9
+    },
+    {
+      "axes": {
+        "n_rows": 14
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 2.86,
+      "microseconds": 5.82
+    },
+    {
+      "axes": {
+        "n_rows": 21
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 2.858,
+      "microseconds": 5.83
+    },
+    {
+      "axes": {
+        "n_rows": 28
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 2.962,
+      "microseconds": 5.83
+    },
+    {
+      "axes": {
+        "n_rows": 35
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 2.927,
+      "microseconds": 5.82
+    },
+    {
+      "axes": {
+        "n_rows": 42
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.014,
+      "microseconds": 5.86
+    },
+    {
+      "axes": {
+        "n_rows": 49
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 2.949,
+      "microseconds": 5.94
+    },
+    {
+      "axes": {
+        "n_rows": 56
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.121,
+      "microseconds": 5.96
+    },
+    {
+      "axes": {
+        "n_rows": 63
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.078,
+      "microseconds": 6.0
+    },
+    {
+      "axes": {
+        "n_rows": 70
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.163,
+      "microseconds": 6.02
+    },
+    {
+      "axes": {
+        "n_rows": 77
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.16,
+      "microseconds": 6.07
+    },
+    {
+      "axes": {
+        "n_rows": 84
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.239,
+      "microseconds": 6.15
+    },
+    {
+      "axes": {
+        "n_rows": 91
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.245,
+      "microseconds": 6.18
+    },
+    {
+      "axes": {
+        "n_rows": 98
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.258,
+      "microseconds": 6.23
+    },
+    {
+      "axes": {
+        "n_rows": 105
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.292,
+      "microseconds": 6.29
+    },
+    {
+      "axes": {
+        "n_rows": 112
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.275,
+      "microseconds": 6.36
+    },
+    {
+      "axes": {
+        "n_rows": 119
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.342,
+      "microseconds": 6.42
+    },
+    {
+      "axes": {
+        "n_rows": 126
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.367,
+      "microseconds": 6.48
+    },
+    {
+      "axes": {
+        "n_rows": 133
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.438,
+      "microseconds": 6.53
+    },
+    {
+      "axes": {
+        "n_rows": 140
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.448,
+      "microseconds": 6.59
+    },
+    {
+      "axes": {
+        "n_rows": 147
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.511,
+      "microseconds": 6.67
+    },
+    {
+      "axes": {
+        "n_rows": 154
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.547,
+      "microseconds": 6.73
+    },
+    {
+      "axes": {
+        "n_rows": 161
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.594,
+      "microseconds": 6.78
+    },
+    {
+      "axes": {
+        "n_rows": 168
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.642,
+      "microseconds": 6.88
+    },
+    {
+      "axes": {
+        "n_rows": 175
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.612,
+      "microseconds": 6.94
+    },
+    {
+      "axes": {
+        "n_rows": 182
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.583,
+      "microseconds": 7.02
+    },
+    {
+      "axes": {
+        "n_rows": 189
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.645,
+      "microseconds": 7.07
+    },
+    {
+      "axes": {
+        "n_rows": 196
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.853,
+      "microseconds": 7.14
+    },
+    {
+      "axes": {
+        "n_rows": 203
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.837,
+      "microseconds": 7.21
+    },
+    {
+      "axes": {
+        "n_rows": 210
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.849,
+      "microseconds": 7.27
+    },
+    {
+      "axes": {
+        "n_rows": 217
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.851,
+      "microseconds": 7.35
+    },
+    {
+      "axes": {
+        "n_rows": 224
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.875,
+      "microseconds": 7.42
+    },
+    {
+      "axes": {
+        "n_rows": 238
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.815,
+      "microseconds": 7.64
+    },
+    {
+      "axes": {
+        "n_rows": 252
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.819,
+      "microseconds": 7.73
+    },
+    {
+      "axes": {
+        "n_rows": 266
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.165,
+      "microseconds": 10.2
+    },
+    {
+      "axes": {
+        "n_rows": 280
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.157,
+      "microseconds": 10.4
+    },
+    {
+      "axes": {
+        "n_rows": 294
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.157,
+      "microseconds": 10.6
+    },
+    {
+      "axes": {
+        "n_rows": 308
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.174,
+      "microseconds": 10.6
+    },
+    {
+      "axes": {
+        "n_rows": 322
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.243,
+      "microseconds": 10.8
+    },
+    {
+      "axes": {
+        "n_rows": 336
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.274,
+      "microseconds": 11.0
+    },
+    {
+      "axes": {
+        "n_rows": 350
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.301,
+      "microseconds": 11.0
+    },
+    {
+      "axes": {
+        "n_rows": 364
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.338,
+      "microseconds": 11.0
+    },
+    {
+      "axes": {
+        "n_rows": 378
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.392,
+      "microseconds": 11.1
+    },
+    {
+      "axes": {
+        "n_rows": 392
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.433,
+      "microseconds": 11.3
+    },
+    {
+      "axes": {
+        "n_rows": 406
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.485,
+      "microseconds": 11.3
+    },
+    {
+      "axes": {
+        "n_rows": 420
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.473,
+      "microseconds": 11.5
+    },
+    {
+      "axes": {
+        "n_rows": 434
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.485,
+      "microseconds": 11.7
+    },
+    {
+      "axes": {
+        "n_rows": 448
+      },
+      "scalars": {
+        "post_eps": 9.99999993922529e-09,
+        "post_gain": 0.0,
+        "pre_eps": 9.999999747378752e-06,
+        "pre_gain": 0.0
+      },
+      "accuracy": "passed",
+      "speedup": 3.528,
+      "microseconds": 11.9
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"A boundary of Muse Spark's DSpark draft backbone as one launch.\n\nA program a row, the whole row as one tile: the branch's post-norm (its weight, where it has one, scales the\nbranch before the norm) rounded to the branch's dtype, the gated add into the float32 stream (stored in place),\nthe stream rounded to the branch's dtype and the next sublayer's input norm. Each norm's sum of squares is one\nsum over the row, as vLLM's RMSNorm kernel takes it.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit(do_not_specialize=[\"zero\"])\ndef _boundary(\n    branch_ptr,\n    stream_ptr,\n    post_w_ptr,\n    alpha_ptr,\n    beta_ptr,\n    pre_w_ptr,\n    out_ptr,\n    post_eps,\n    post_gain,\n    pre_eps,\n    pre_gain,\n    zero,\n    D: tl.constexpr,\n    POST_WEIGHT: tl.constexpr,\n    BLOCK: tl.constexpr,\n):\n    d = tl.arange(0, BLOCK)\n    in_row = d < D\n    idx = tl.program_id(0) * D + d\n    x = tl.load(branch_ptr + idx, mask=in_row, other=0.0).to(tl.float32)\n    if POST_WEIGHT:\n        x = x * (tl.load(post_w_ptr + d, mask=in_row, other=0.0).to(tl.float32) + post_gain)\n    normed = x * tl.rsqrt(tl.sum(x * x, axis=0) * (1.0 / D) + post_eps)\n    normed = normed.to(branch_ptr.dtype.element_ty).to(tl.float32)\n    stream = tl.load(stream_ptr + idx, mask=in_row, other=0.0)\n    alpha = tl.load(alpha_ptr + d, mask=in_row, other=0.0)\n    beta = tl.load(beta_ptr + d, mask=in_row, other=0.0)\n    # the add is three float32 operations, each rounded: the two products pass through an integer the compiler\n    # cannot see through (zero is a launch argument), so that neither is contracted into the sum\n    scaled_stream = ((alpha * stream).to(tl.int32, bitcast=True) ^ zero).to(tl.float32, bitcast=True)\n    scaled_branch = ((beta * normed).to(tl.int32, bitcast=True) ^ zero).to(tl.float32, bitcast=True)\n    stream = scaled_stream + scaled_branch\n    tl.store(stream_ptr + idx, stream, mask=in_row)\n    y = stream.to(out_ptr.dtype.element_ty).to(tl.float32)\n    y = y * tl.rsqrt(tl.sum(y * y, axis=0) * (1.0 / D) + pre_eps)\n    y = y * (tl.load(pre_w_ptr + d, mask=in_row, other=0.0).to(tl.float32) + pre_gain)\n    tl.store(out_ptr + idx, y.to(out_ptr.dtype.element_ty), mask=in_row)\n\n\ndef run(*, branch, stream, alpha, beta, pre_weight, post_weight, post_eps, post_gain, pre_eps, pre_gain, out):\n    rows, width = branch.shape\n    _boundary[(rows,)](\n        branch,\n        stream,\n        post_weight if post_weight is not None else pre_weight,\n        alpha,\n        beta,\n        pre_weight,\n        out,\n        post_eps,\n        post_gain,\n        pre_eps,\n        pre_gain,\n        0,\n        D=width,\n        POST_WEIGHT=post_weight is not None,\n        BLOCK=triton.next_power_of_2(width),\n        num_warps=8,\n    )\n"
+      }
+    ]
+  }
+}

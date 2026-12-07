@@ -11,7 +11,12 @@ the ops vLLM's own test of the launch compares it to
 
 vLLM's Kimi-K3.1 image runs the stretch after the in-projection as one amd_kernels launch where that is installed
 (``kda_decode_fb_gate_spec``), and aiter's fused spec decode otherwise where aiter has it: fewer launches than
-these stock pieces. AKLR's CI image has no amd_kernels."""
+these stock pieces. AKLR's CI image has no amd_kernels.
+
+kimi_k3_kda_pre_fp8's (``KimiK3KdaPreFp8Baseline``): vLLM 0.34.0's fp8_per_channel in-projection on ROCm with
+aiter (``Fp8PtpcOnlineLinearMethod``, ``AiterPreshuffledPerTokenFp8ScaledMMLinearKernel``), the attention
+residual quantizing its rows for it (``_apply_attn_res`` with ``quant_dtype``) and aiter's
+``gemm_a8w8_bpreshuffle`` on them."""
 
 import torch
 import torch.nn.functional as F
@@ -39,6 +44,12 @@ def _gated_norm(dim, eps, device):
 
 
 class KimiK3KdaPreBaseline(OpBaseline):
+    def projected(self, mixed_rows, in_weight, **_):
+        """vLLM's in-projection of the attention residual's rows (``attn_res``'s arguments, ``mixed_rows``)."""
+        from aklr.plugins.vllm.models.kimi_k3.attn_res._triton import attn_res
+
+        return F.linear(attn_res(*mixed_rows), in_weight)
+
     def baseline(
         self,
         *,
@@ -63,6 +74,7 @@ class KimiK3KdaPreBaseline(OpBaseline):
         eps=1e-5,
         lower_bound=-5.0,
         core=None,
+        in_scale=None,
     ):
         """vLLM's core [n_tokens, proj]; the prefix, a starting block's bank row, the convolution's state and the
         tokens' recurrent states are written in place, as in vLLM: its two views of the pool's rows."""
@@ -71,8 +83,6 @@ class KimiK3KdaPreBaseline(OpBaseline):
             from vllm.models.kimi_k3.amd.ops.third_party.kda import fused_recurrent_kda
         except ImportError as e:
             raise NotImplementedError("vLLM's layer needs vLLM") from e
-        from aklr.plugins.vllm.models.kimi_k3.attn_res._triton import attn_res
-
         n_tokens, heads = prefix.shape[0], a_log.shape[0]
         conv_state, state_cache = state_views(states, heads)
         dim = state_cache.shape[-1]
@@ -81,7 +91,7 @@ class KimiK3KdaPreBaseline(OpBaseline):
         key = (prefix.device, n_seqs, steps)
         if key not in _OFFSETS:
             _OFFSETS[key] = torch.arange(n_seqs + 1, dtype=torch.int32, device=prefix.device) * steps
-        x = attn_res(
+        mixed_rows = (
             prefix,
             delta,
             bank,
@@ -93,7 +103,7 @@ class KimiK3KdaPreBaseline(OpBaseline):
             eps,
             eps,
         )
-        projected = F.linear(x, in_weight)
+        projected = self.projected(mixed_rows, in_weight, in_scale=in_scale)
         mixed, gate, f_a, b = projected.split(
             [3 * proj, proj, dim, in_weight.shape[0] - 4 * proj - dim], dim=-1
         )
@@ -136,3 +146,17 @@ class KimiK3KdaPreBaseline(OpBaseline):
         normed = norm.forward_cuda(out, gate.unflatten(-1, (heads, dim)).unsqueeze(0))
         result = normed.reshape(n_tokens, proj)
         return {"core": result if core is None else core.copy_(result)}
+
+
+class KimiK3KdaPreFp8Baseline(KimiK3KdaPreBaseline):
+    def projected(self, mixed_rows, in_weight, *, in_scale, **_):
+        """vLLM's fp8_per_channel in-projection: the attention residual's rows quantized per token by the residual's
+        kernel, then aiter's preshuffled per-token GEMM against the shuffled weight and its row scales."""
+        try:
+            from aiter import gemm_a8w8_bpreshuffle
+        except ImportError as e:
+            raise NotImplementedError("vLLM's fp8 in-projection needs aiter") from e
+        from aklr.plugins.vllm.models.kimi_k3.attn_res._triton import attn_res
+
+        quantized, scale = attn_res(*mixed_rows, quant_dtype=torch.float8_e4m3fn)
+        return gemm_a8w8_bpreshuffle(quantized, in_weight, scale, in_scale, None, torch.bfloat16)

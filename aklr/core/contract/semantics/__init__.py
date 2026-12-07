@@ -18,7 +18,9 @@ from ._distributions import (
     LogUniformDistribution,
     Mxfp8NopeRowsDistribution,
     PermutationDistribution,
+    SparseTopkDistribution,
     TopkStaticPlanDistribution,
+    VisibleLengthDistribution,
     contains,
 )
 from ._dtypes import (
@@ -91,10 +93,12 @@ __all__ = [
     "PermutationDistribution",
     "Preshuffle",
     "RowMajor",
+    "SparseTopkDistribution",
     "SqnrBound",
     "StridedRows",
     "ToleranceBound",
     "TopkStaticPlanDistribution",
+    "VisibleLengthDistribution",
     "contains",
     "default_scalar",
     "derive_seed",

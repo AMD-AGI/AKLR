@@ -58,7 +58,7 @@ models:
   # SGLang serves this model at TP4 and vLLM at TP2, and e2e.yaml carries concurrency per
   # model rather than per framework, so the two frameworks need an entry each
   dsv41flash-fp4:
-    display_name: DeepSeek-V4.1-Flash
+    display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek
     weights:
       repo: deepseek-ai/DeepSeek-V4.1-Flash
@@ -72,7 +72,7 @@ models:
           gpu_count: 8
         frameworks: [vllm]
   dsv41flash-fp4-tp4:
-    display_name: DeepSeek-V4.1-Flash TP4
+    display_name: DeepSeek-V4.1-Flash MXFP4
     family: DeepSeek
     weights:
       repo: deepseek-ai/DeepSeek-V4.1-Flash
