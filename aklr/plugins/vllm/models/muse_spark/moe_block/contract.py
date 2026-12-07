@@ -139,8 +139,9 @@ MUSE_SPARK_MOE_BLOCK = OpContract(
             description="Added to the scores for the selection only.",
             shape=("routed_experts",),
             dtype=_FP32,
-            # some experts ahead of the others, as a served step's routes are: a few experts a rank, not every one
-            distribution=LogUniformDistribution(log2_lo="-6", log2_hi="-1"),
+            # any finite bias, of either sign (vLLM starts it at zeros); drawn N(0, 1/32), so that some experts are
+            # ahead of the others, as a served step's routes are: a few experts a rank, not every one
+            distribution=LecunNormalDistribution(fan_in=32),
             lifetime="weight",
             shared=True,
         ),

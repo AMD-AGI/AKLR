@@ -89,9 +89,8 @@
       ],
       "dtype": "float32",
       "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -6,
-        "log2_hi": -1
+        "kind": "lecun_normal",
+        "fan_in": 32
       },
       "description": "Added to the scores for the selection only."
     },
