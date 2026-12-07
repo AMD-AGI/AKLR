@@ -182,7 +182,7 @@ python3 -m e2e_perf report \
         └── results.json
 ```
 
-`<mode>` 为 `disabled`（AKLR off）或 `enabled`（AKLR on）。每个点记录 total tok/s/GPU（`total_token_throughput` / `gpus`）和 P90 tok/s/user（1000 / P90 TPOT）；只有全部请求都完成时该点才计入。
+`<mode>` 为 `disabled`（AKLR off）或 `enabled`（AKLR on）。每个点记录 total tok/s/GPU（`total_token_throughput` / `gpus`）和 P90 tok/s/user（1000 / P90 TPOT）；只有全部请求都完成时该点才计入。SGLang 的点还记录 `late_compiles`：服务端“serving 开始后才编译或加载 Triton kernel”告警（每个 rank 一条；`SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS=0` 使每次未命中缓存的编译都告警）落在客户端 warm-up 阶段和测量窗口内的条数。warm-up 请求用来承接各模式的首次编译；测量窗口内的编译会让等待它的 step 停顿，sweep 会打印警告。每个点还记录 `cache_writes`：kernel 缓存目录（`TRITON_CACHE_DIR`、`FLYDSL_*_CACHE_DIR`、`AKLR_KERNEL_CACHE_DIR`，以及 AITER 不用镜像自带版本时的 `AITER_JIT_DIR`）在这两个时间窗口内新增的文件数，覆盖 SGLang 不监控的编译器（FlyDSL、AKLR、AITER JIT），测量窗口内有新增时同样告警。
 
 ## 3. 配置介绍
 
@@ -240,7 +240,7 @@ models:
 | `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count`（target 内） | 每块可见 GPU 须匹配名称正则与架构，GPU 数量须等于 `gpu_count` |
 | `frameworks`（target 内） | `sglang`、`vllm` 列表；每个框架是一个独立的组，使用独立的 recipe |
 
-所有已配置的组都会测量，没有 `enabled` 开关。服务镜像由 plan 从 [`stack.json`](../../../stack.json) 读取对应框架的 CI 镜像。
+所有已配置的组都会测量，没有 `enabled` 开关。服务镜像由 plan 从 [`stack.json`](../../../stack.json) 读取对应框架的 CI 镜像；recipe 自带 `image` 时使用该镜像。
 
 ### 3.2 新增模型
 
@@ -250,10 +250,12 @@ models:
 | --- | --- |
 | `schema` | `1` |
 | `gpus` | 服务使用的 GPU 数；须等于命令中唯一的张量并行大小（`--tp`、`--tp-size`、`--tensor-parallel-size` 或 `-tp`），且不超过 `gpu_count` |
-| `served_model_name` | 客户端请求的模型名 |端口 |
-| `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` 和 `AKLR_
+| `served_model_name` | 客户端请求的模型名 |
+| `image` | 可选：该组的服务镜像，须为 `tag@sha256:...`；缺省时使用 `stack.json` 中对应框架的 CI 镜像。用于某个模型先行切换到新版框架镜像 |
 | `aiter` | 可选：`image`（默认）使用镜像自带的 AITER；`stack` 在其上安装 `stack.json` 中的 AITER |
-| `launch.command` | 服务启动参数；`${E2E_MODEL_PATH}`、`${E2E_PORT}` 会被替换为 snapshot 路径和空闲AITER_PLUGIN` 由 sweep 按模式设置 |
+| `launch.command` | 服务启动参数；`${E2E_MODEL_PATH}`、`${E2E_PORT}` 会被替换为 snapshot 路径和空闲端口 |
+| `launch.env` | 服务环境变量。`AKLR_DISABLE`、`AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` 和 `AKLR_AITER_PLUGIN` 由 sweep 按模式设置 |
+| `launch.mode_env` | 可选：`{"disabled": {...}, "enabled": {...}}`，仅对该模式叠加在 `launch.env` 之上的环境变量，例如 AKLR off 时用 `SGLANG_PLUGINS` 选镜像自带插件、AKLR on 时选 AKLR 的插件 |
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |
 | `notes` | 命令来源及所做的修改 |
 

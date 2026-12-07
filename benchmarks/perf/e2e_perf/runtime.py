@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from perf_utils.identity import aklr_sha, observed_hardware, server_packages, source_dirty
@@ -101,6 +103,75 @@ def start_server(command: list[str], env: dict[str, str], log: Path) -> subproce
         )
 
 
+# SGLang (sglang.srt.utils.triton_load_watch) warns of a Triton kernel compiled or device-loaded once serving has
+# started; at threshold 0 every uncached compile is reported, not just those past a second
+LATE_COMPILE_ENV = {"sglang": {"SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS": "0"}}
+LATE_COMPILE = re.compile(
+    r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^\]]*\] Triton kernel '[^']*' "
+    r"(?:took [\d.]+ s to compile|device-loaded) after serving started"
+)
+
+
+def server_env(recipe: dict, framework: str, mode: str, image_env: dict[str, str]) -> dict[str, str]:
+    """The image's defaults, the late-compile report, the recipe's env, its mode_env for this mode, then the sweep's
+    AKLR switches."""
+    return {
+        **execution_env(image_env),
+        **LATE_COMPILE_ENV.get(framework, {}),
+        **recipe["launch"]["env"],
+        **recipe["launch"].get("mode_env", {}).get(mode, {}),
+        **switches(framework, mode),
+    }
+
+
+def late_compiles(log: Path, began: datetime, measured_from: datetime, until: datetime) -> dict[str, int]:
+    """The server's late-compile warnings (one a rank) in a point's warm-up, [began, measured_from), and in its
+    measured window, [measured_from, until]. A kernel compiled while measured stalls the steps that wait for it."""
+    counts = {"warmup": 0, "measured": 0}
+    try:
+        text = log.read_text(errors="replace")
+    except OSError:
+        return counts
+    for match in LATE_COMPILE.finditer(text):
+        at = datetime.fromisoformat(match.group(1))
+        if began.replace(microsecond=0) <= at < measured_from.replace(microsecond=0):
+            counts["warmup"] += 1
+        elif measured_from.replace(microsecond=0) <= at <= until:
+            counts["measured"] += 1
+    return counts
+
+
+# where the servers keep the kernels they build (install_aklr.sh); AITER_JIT_DIR only when AITER is not the image's
+KERNEL_CACHE_ENV = (
+    "TRITON_CACHE_DIR",
+    "FLYDSL_RUNTIME_CACHE_DIR",
+    "FLYDSL_AUTOTUNE_CACHE_DIR",
+    "AKLR_KERNEL_CACHE_DIR",
+    "AITER_JIT_DIR",
+)
+
+
+def cache_writes(
+    roots: list[Path], began: datetime, measured_from: datetime, until: datetime
+) -> dict[str, int]:
+    """Files the kernel caches gained in a point's warm-up, [began, measured_from), and in its measured window,
+    [measured_from, until]: kernels built then by any compiler, Triton's or not (FlyDSL, AKLR's, AITER's JIT)."""
+    counts = {"warmup": 0, "measured": 0}
+    began_s, measured_s, until_s = began.timestamp(), measured_from.timestamp(), until.timestamp()
+    for root in roots:
+        for directory, _, files in os.walk(root):
+            for file in files:
+                try:
+                    written = os.stat(os.path.join(directory, file)).st_mtime
+                except OSError:
+                    continue
+                if began_s <= written < measured_s:
+                    counts["warmup"] += 1
+                elif measured_s <= written <= until_s:
+                    counts["measured"] += 1
+    return counts
+
+
 def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: Callable[[], None]) -> None:
     """Start one server and run every workload point against it; a dead server leaves the rest not completed."""
     recipe = plan["recipe"]
@@ -117,11 +188,7 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
     base_url = f"http://127.0.0.1:{port}"
     placeholders = {"${E2E_MODEL_PATH}": host["model_path"], "${E2E_PORT}": str(port)}
     command = [placeholders.get(arg, arg) for arg in recipe["launch"]["command"]]
-    env = {
-        **execution_env(host["image_env"]),
-        **recipe["launch"]["env"],
-        **switches(plan["framework"]["id"], mode),
-    }
+    env = server_env(recipe, plan["framework"]["id"], mode, host["image_env"])
     server = start_server(command, env, out / "server.log")
     try:
         down = None
@@ -143,7 +210,7 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
                 "error": None,
                 "started_at": utc_now(),
             }
-            began = time.monotonic()
+            began, began_at = time.monotonic(), datetime.now()
             if down is None and server.poll() is not None:
                 down = f"server exited with code {server.returncode}"
             if down is not None:
@@ -164,6 +231,17 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
                     raw = read_json(result)
                     requests = client.num_prompts(workload, conc)
                     point.update(metrics_of(raw, recipe["gpus"], requests), raw=scalars(raw))
+                    ended = datetime.now()
+                    measured_from = ended - timedelta(seconds=float(raw.get("duration") or 0))
+                    point["late_compiles"] = late_compiles(out / "server.log", began_at, measured_from, ended)
+                    caches = [Path(os.environ[key]) for key in KERNEL_CACHE_ENV if os.environ.get(key)]
+                    point["cache_writes"] = cache_writes(caches, began_at, measured_from, ended)
+                    if point["late_compiles"]["measured"] or point["cache_writes"]["measured"]:
+                        print(
+                            f"  WARNING: {name} compiled kernels while measured: late_compiles "
+                            f"{point['late_compiles']}, cache_writes {point['cache_writes']}",
+                            flush=True,
+                        )
                 except CleanupError:
                     raise
                 except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:

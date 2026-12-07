@@ -183,7 +183,7 @@ python3 -m e2e_perf report \
         └── results.json
 ```
 
-`<mode>` is `disabled` (AKLR off) or `enabled` (AKLR on). Each point records total tok/s/GPU (`total_token_throughput` / `gpus`) and P90 tok/s/user (1000 / P90 TPOT); a point counts only when every request completed.
+`<mode>` is `disabled` (AKLR off) or `enabled` (AKLR on). Each point records total tok/s/GPU (`total_token_throughput` / `gpus`) and P90 tok/s/user (1000 / P90 TPOT); a point counts only when every request completed. On SGLang a point also records `late_compiles`: how many of the server's warnings of a Triton kernel compiled or loaded after serving started (one a rank; `SGLANG_TRITON_SLOW_COMPILE_THRESHOLD_SECS=0` reports every uncached compile) fell in the client's warm-up and how many in its measured window. The warm-up requests are there to take a mode's first compiles; one in the measured window stalls the steps that wait for it, and the sweep prints a warning. Every point also records `cache_writes`, the files the kernel caches (`TRITON_CACHE_DIR`, `FLYDSL_*_CACHE_DIR`, `AKLR_KERNEL_CACHE_DIR`, and `AITER_JIT_DIR` when AITER is not the image's) gained in the same two windows: kernels built by a compiler SGLang does not watch, warned of the same way.
 
 ## 3. Configuration
 
@@ -241,7 +241,7 @@ models:
 | Target-level `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count` | Every visible GPU must match the name regex and architecture, and the GPU count must equal `gpu_count` |
 | Target-level `frameworks` | List of `sglang` and/or `vllm`; each is one group with its own recipe |
 
-Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json).
+Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json), unless the recipe pins its own `image`.
 
 ### 3.2 Add a Model
 
@@ -252,9 +252,11 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `schema` | `1` |
 | `gpus` | GPUs the server uses; must equal the single tensor-parallel size in the command (`--tp`, `--tp-size`, `--tensor-parallel-size` or `-tp`) and not exceed `gpu_count` |
 | `served_model_name` | Model name the client requests |
+| `image` | Optional: the group's server image, pinned as `tag@sha256:...`; without it the framework's CI image in `stack.json`. For a model that moves to a newer framework image ahead of the others |
 | `aiter` | Optional: `image` (default) serves on the image's AITER; `stack` installs `stack.json`'s AITER over it |
 | `launch.command` | Server argv; `${E2E_MODEL_PATH}` and `${E2E_PORT}` are replaced with the snapshot path and a free port |
 | `launch.env` | Server environment. The sweep sets `AKLR_DISABLE`, `AKLR_SGLANG_PLUGIN` / `AKLR_VLLM_PLUGIN` and `AKLR_AITER_PLUGIN` per mode |
+| `launch.mode_env` | Optional: `{"disabled": {...}, "enabled": {...}}`, environment added over `launch.env` for that mode only, such as a `SGLANG_PLUGINS` that picks the image's plugin with AKLR off and AKLR's with AKLR on |
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |
 | `notes` | Where the command comes from and what was changed |
 
