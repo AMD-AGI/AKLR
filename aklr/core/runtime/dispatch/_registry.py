@@ -16,8 +16,8 @@ import torch
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import CONTRACT_ID_PATTERN, ContractId
+from aklr.core.platform import env
 from aklr.core.platform.device import DeviceTarget
-from aklr.core.platform.env import ENV_DISABLE, RuntimeEnv
 from aklr.core.platform.toolchain import unmet_requirement
 from aklr.core.runtime import LoadError
 from aklr.core.runtime.builder import BuilderRegistry, BuildError
@@ -72,23 +72,24 @@ class DispatcherRegistry:
     def init(self) -> None:
         """Set every dispatcher from the committed schemas (``ContractRegistry.default().read_schemas``)."""
         try:
-            runtime_env = RuntimeEnv()
+            is_all_disabled, disabled_contracts = env.all_disabled(), env.disabled_contracts()
+            measured_dir, is_export_enabled = env.AKLR_MEASURED_DIR, env.AKLR_EXPORT
+            min_speedup = env.AKLR_MIN_SPEEDUP
+            export_dir = env.AKLR_EXPORT_DIR if is_export_enabled else None
         except ValueError as e:
             raise LoadError(str(e)) from e
         malformed_ids = sorted(
             contract_id
-            for contract_id in runtime_env.disabled_contracts
+            for contract_id in disabled_contracts
             if not CONTRACT_ID_PATTERN.fullmatch(contract_id)
         )
         if malformed_ids:  # every AKLR_DISABLE item but '1' and '0' is a contract id
-            raise LoadError(f"{ENV_DISABLE}: expected '1', '0' or contract ids, got {malformed_ids}")
+            raise LoadError(f"AKLR_DISABLE: expected '1', '0' or contract ids, got {malformed_ids}")
         for contract in ContractRegistry.default().contracts():
             self.dispatcher(contract)
         registered_contract_ids = frozenset(self._dispatchers)
         disabled_contract_ids = (
-            registered_contract_ids
-            if runtime_env.is_all_disabled
-            else runtime_env.disabled_contracts & registered_contract_ids
+            registered_contract_ids if is_all_disabled else disabled_contracts & registered_contract_ids
         )
         live_contracts = {
             contract_id: dispatcher.contract
@@ -101,7 +102,7 @@ class DispatcherRegistry:
             op_schemas, op_errors = contract_registry.read_schemas(
                 op_package,
                 skipped_contract_ids=disabled_contract_ids,
-                measured_dir=runtime_env.measured_dir,
+                measured_dir=measured_dir,
             )
             # a definition (no kernel sources) declares a scenario; it serves nothing
             schemas += [(p, s) for p, s in op_schemas if s.kernel.sources]
@@ -109,7 +110,7 @@ class DispatcherRegistry:
         if errors:
             raise LoadError("\n".join(errors))
         device = target = None
-        if schemas or (runtime_env.is_export_enabled and live_contracts):
+        if schemas or (is_export_enabled and live_contracts):
             device, target = self._probe_device()
         schema_runnables = {contract_id: [] for contract_id in live_contracts}
         n_skipped = 0
@@ -132,16 +133,16 @@ class DispatcherRegistry:
                 contract,
                 device,
                 schema_runnables[contract_id],
-                min_speedup=runtime_env.min_speedup,
+                min_speedup=min_speedup,
             )
             for contract_id, contract in live_contracts.items()
             # an empty table while exporting: it records the calls no kernel serves yet
-            if schema_runnables[contract_id] or runtime_env.is_export_enabled
+            if schema_runnables[contract_id] or is_export_enabled
         }
         recorder = None
-        if runtime_env.is_export_enabled:
+        if export_dir is not None:
             recorder = CallRecorder(
-                runtime_env.export_dir,
+                export_dir,
                 target,
                 previous_recorder=self.recorder,
             )
@@ -187,7 +188,7 @@ class DispatcherRegistry:
 
     @staticmethod
     def _probe_device() -> tuple[torch.device, DeviceTarget]:
-        hint = f"schemas and call records need the device target; {ENV_DISABLE}=1 starts without AKLR"
+        hint = "schemas and call records need the device target; AKLR_DISABLE=1 starts without AKLR"
         if not torch.cuda.is_available():
             raise LoadError(f"no GPU visible: {hint}")
         device = torch.device("cuda", torch.cuda.current_device())

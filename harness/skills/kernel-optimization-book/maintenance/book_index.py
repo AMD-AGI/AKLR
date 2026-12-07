@@ -24,7 +24,7 @@ from book_lint import read_page
 START, END = "<!-- generated:start (maintenance/book_index.py) -->", "<!-- generated:end -->"
 
 # folder -> (heading, one line on what the folder holds, the columns of its table: front-matter fields, and
-# `toolchain`, what the page's kernels are written with)
+# `toolchain`, what the page's kernels are written with, and `kernels`, how many whole kernels the page carries)
 FOLDERS = {
     "patterns": (
         "Patterns",
@@ -34,8 +34,9 @@ FOLDERS = {
     "cases": (
         "Cases",
         "Worked cases, one kernel or kernel family each: the op, its shapes and dtypes, what made it fast or what went "
-        "wrong, its code, and what was measured.",
-        ("ops", "dtypes", "regimes", "toolchain", "accuracy", "basis"),
+        "wrong, its code, and what was measured. Under Whole kernels, how many kernels the page carries in "
+        "`sources/<page>/`: a run starts from one of them.",
+        ("ops", "dtypes", "regimes", "toolchain", "kernels", "accuracy", "basis"),
     ),
     "pitfalls": (
         "Pitfalls",
@@ -54,10 +55,19 @@ def _cell(value: object) -> str:
 
 
 def _toolchain(front: dict) -> str:
-    """What a page's kernels are written with, from the version it pins: `flydsl: 0.3.2` or `triton: 3.8.0`."""
-    return ", ".join(
-        f"{name} {front[key]}" for key, name in (("flydsl", "FlyDSL"), ("triton", "Triton")) if front.get(key)
-    )
+    """What a page's kernels are written with, from the versions it pins: `flydsl: 0.3.2`, `triton: 3.8.0`,
+    `hip: 7.15`."""
+    pins = (("flydsl", "FlyDSL"), ("triton", "Triton"), ("hip", "HIP"))
+    return ", ".join(f"{name} {front[key]}" for key, name in pins if front.get(key))
+
+
+def _whole_kernels(page: Path) -> str:
+    """How many whole kernels a case page carries under `sources/<page>/`: files, and folders of kernels of several
+    files. The entries the page's `analysis/cases/<page>.json` maps when it has `sources`, else those of the
+    committed folder (`book_lint.carried_kernels`): the count needs no generated file on disk. Empty when the page
+    carries none."""
+    count = len(book_lint.carried_kernels(page))
+    return str(count) if count else ""
 
 
 def render(folder: str) -> str:
@@ -68,9 +78,17 @@ def render(folder: str) -> str:
             continue
         front = read_page(path).front or {}
         title = _cell(front.get("title")) or path.stem
-        cells = (_toolchain(front) if c == "toolchain" else _cell(front.get(c)) for c in columns)
+        cells = (
+            _toolchain(front)
+            if c == "toolchain"
+            else _whole_kernels(path)
+            if c == "kernels"
+            else _cell(front.get(c))
+            for c in columns
+        )
         rows.append(f"| [{title}]({path.name}) | " + " | ".join(cells) + " |")
-    head = "| Page | " + " | ".join("FlyDSL" if c == "flydsl" else c.capitalize() for c in columns) + " |"
+    labels = {"flydsl": "FlyDSL", "kernels": "Whole kernels"}
+    head = "| Page | " + " | ".join(labels.get(c, c.capitalize()) for c in columns) + " |"
     rule = "|---" * (len(columns) + 1) + "|"
     body = "\n".join(rows) if rows else "| *(none yet)* |" + " |" * len(columns)
     return f"{START}\n{head}\n{rule}\n{body}\n{END}"

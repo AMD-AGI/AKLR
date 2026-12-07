@@ -58,8 +58,8 @@ class Op:
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
     finalize and all-reduce, which the first call of a row count is checked against, recorded in ``calls``; the
-    row counts a committed schema of the op serves (8 and 16), none of the front op's; no step watch registered; and what the routes agreed and set
-    up forgotten after the test."""
+    row counts a committed schema of the op serves (8 and 16), none of the front op's; no step watch registered;
+    and what the routes agreed and set up forgotten after the test."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
     distributed = types.ModuleType("vllm.distributed")
@@ -367,6 +367,19 @@ def test_a_step_first_reached_in_a_capture_runs_vllms_tail(op, monkeypatch):
     layer.experts.routed_scaling_factor = 1.0
     FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
     assert FallbackReason.NOT_WARMED in layer.ran and op.calls == []
+
+
+def test_a_row_count_first_reached_in_a_capture_is_not_served_unchecked(op, monkeypatch):
+    """On a device whose group another row count's eager call set up, a row count first reached inside a capture
+    stays with vLLM in that graph: its first call's check runs eagerly, and graph replays never reach it."""
+    layer = moe()
+    FORWARD(layer, torch.zeros(16, HIDDEN, dtype=BF16))
+    calls = len(op.calls)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer.ran.clear()
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran[-3:] == ["vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    assert len(op.calls) == calls and len(op.setups) == 1
 
 
 def test_another_kernels_group_is_not_set_up_inside_a_capture(op, monkeypatch):

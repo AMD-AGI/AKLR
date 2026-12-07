@@ -1,0 +1,108 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      },
+      "accuracy": "passed",
+      "speedup": 3.009,
+      "microseconds": 2.05
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=16, K=2048 on gfx950, scheduled for M=32: b is (n, k),\nproducts accumulate in FP32 and round to BF16 once.\n\nShape-specialized BF16 projections for AMD MI355, implemented in Gluon.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _contiguous_projection(\n    W, X, Y, M: gl.constexpr, VECTOR_WIDTH: gl.constexpr, DOT_K: gl.constexpr,\n):\n    \"\"\"One wave computes two rows and reuses their common weight vector.\"\"\"\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, VECTOR_WIDTH], [1, 64], [1, 1], [1, 0]\n    )\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [VECTOR_WIDTH // DOT_K, 1, 1], [64, 1, 1],\n        [1, 1, 1], [0, 2, 1],\n    )\n    row_tile = gl.program_id(0) % (M // 2)\n    col = gl.program_id(0) // (M // 2)\n    rows = row_tile * 2 + gl.arange(0, 2, gl.SliceLayout(1, load_layout))\n    k = gl.arange(0, 2048, gl.SliceLayout(0, load_layout))\n    if M == 16:\n        weight = gl.amd.cdna3.buffer_load(W, col * 2048 + k)\n    else:\n        weight = gl.amd.cdna3.buffer_load(W + col * 2048, k)\n    if M == 16:\n        x = gl.amd.cdna3.buffer_load(X, rows[:, None] * 2048 + k[None, :])\n    else:\n        x = gl.load(X + rows[:, None] * 2048 + k[None, :])\n    groups: gl.constexpr = 2048 // DOT_K\n    lhs = gl.reshape(weight, (groups, 1, DOT_K))\n    rhs = gl.permute(gl.reshape(x, (2, groups, DOT_K)), (1, 2, 0))\n    partial = gl.dot_fma(\n        gl.convert_layout(lhs, gl.DotOperandLayout(0, dot_layout, 0)),\n        gl.convert_layout(rhs, gl.DotOperandLayout(1, dot_layout, 0)),\n        gl.zeros((groups, 1, 2), gl.float32, dot_layout),\n    )\n    value = gl.sum(gl.reshape(partial, (groups, 2)), axis=0)\n    value = gl.convert_layout(value, gl.SliceLayout(1, load_layout))\n    if M == 16:\n        gl.store(Y + rows * 16 + col, value)\n    else:\n        gl.amd.cdna3.buffer_store(value.to(gl.bfloat16), Y, rows * 16 + col)\n\n\n@gluon.jit\ndef _folded_projection(W, X, Y):\n    \"\"\"Compute a 2x2 output tile using eight diagonal K folds of one MFMA tile.\n\n    Virtual rows/columns encode (real row/column, K fold). Only entries with\n    equal K folds contribute; summing that diagonal recovers all 2048 products.\n    Interleaving folds in eight-element packs makes the input loads coalesced\n    while matching the MFMA operand layout without shared memory.\n    \"\"\"\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[1, 1],\n    )\n    a_layout: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    b_layout: gl.constexpr = gl.BlockedLayout([8, 1], [4, 16], [1, 1], [1, 0])\n    row_tile = gl.program_id(0) % 32\n    col_tile = gl.program_id(0) // 32\n    virtual_m = gl.arange(0, 16, gl.SliceLayout(1, a_layout))\n    virtual_n = gl.arange(0, 16, gl.SliceLayout(0, b_layout))\n    ka = gl.arange(0, 256, gl.SliceLayout(0, a_layout))\n    kb = gl.arange(0, 256, gl.SliceLayout(1, b_layout))\n    a_offsets = (\n        (row_tile * 2 + virtual_m // 8)[:, None] * 2048\n        + (virtual_m % 8)[:, None] * 8\n        + (ka // 8)[None, :] * 64 + (ka % 8)[None, :]\n    )\n    b_offsets = (\n        (col_tile * 2 + virtual_n // 8)[None, :] * 2048\n        + (virtual_n % 8)[None, :] * 8\n        + (kb // 8)[:, None] * 64 + (kb % 8)[:, None]\n    )\n    a = gl.amd.cdna3.buffer_load(X, a_offsets)\n    b = gl.amd.cdna3.buffer_load(W, b_offsets)\n    acc = gl.amd.cdna4.mfma(\n        gl.convert_layout(a, gl.DotOperandLayout(0, mma_layout, 8)),\n        gl.convert_layout(b, gl.DotOperandLayout(1, mma_layout, 8)),\n        gl.zeros((16, 16), gl.float32, mma_layout),\n    )\n    diagonal_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 4], [16, 4], [1, 1], [0, 1]\n    )\n    acc = gl.convert_layout(acc, diagonal_layout)\n    rm = gl.arange(0, 16, gl.SliceLayout(1, diagonal_layout))\n    rn = gl.arange(0, 16, gl.SliceLayout(0, diagonal_layout))\n    diagonal = gl.where(rm[:, None] % 8 == rn[None, :] % 8, acc, 0.)\n    values = gl.sum(gl.sum(gl.reshape(diagonal, (2, 8, 2, 8)), 3), 1)\n    # Preserve the reduction layout to avoid a final wave-wide permutation.\n    store_layout: gl.constexpr = values.type.layout\n    rows = row_tile * 2 + gl.arange(0, 2, gl.SliceLayout(1, store_layout))\n    cols = col_tile * 2 + gl.arange(0, 2, gl.SliceLayout(0, store_layout))\n    gl.amd.cdna3.buffer_store(\n        values.to(gl.bfloat16), Y, rows[:, None] * 16 + cols[None, :]\n    )\n\n\n@gluon.jit\ndef _paired_row_projection(\n    W, X, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    STRIDE_WN: gl.constexpr, STRIDE_WK: gl.constexpr,\n    STRIDE_XM: gl.constexpr, STRIDE_XK: gl.constexpr,\n    BLOCK_K: gl.constexpr, ELEMENTS_PER_THREAD: gl.constexpr,\n    GROUP_K: gl.constexpr, LINEAR_GRID: gl.constexpr,\n):\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, ELEMENTS_PER_THREAD], [1, 64], [1, 1], [1, 0]\n    )\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [ELEMENTS_PER_THREAD // GROUP_K, 1, 1], [64, 1, 1],\n        [1, 1, 1], [0, 2, 1],\n    )\n    if LINEAR_GRID:\n        row_tile = gl.program_id(0) % gl.cdiv(M, 2)\n        col = gl.program_id(0) // gl.cdiv(M, 2)\n    else:\n        row_tile = gl.program_id(0)\n        col = gl.program_id(1)\n    row = row_tile * 2 + gl.arange(0, 2, gl.SliceLayout(1, load_layout))\n    k = gl.arange(0, BLOCK_K, gl.SliceLayout(0, load_layout))\n    row_mask = (row < M) | (M % 2 == 0)\n    weight = gl.amd.cdna3.buffer_load(\n        W, col * STRIDE_WN + k * STRIDE_WK, k < K, other=0\n    )\n    x = gl.amd.cdna3.buffer_load(\n        X, row[:, None] * STRIDE_XM + k[None, :] * STRIDE_XK,\n        row_mask[:, None] & (k[None, :] < K), other=0,\n    )\n    groups: gl.constexpr = BLOCK_K // GROUP_K\n    lhs = gl.reshape(weight, (groups, 1, GROUP_K))\n    rhs = gl.permute(gl.reshape(x, (2, groups, GROUP_K)), (1, 2, 0))\n    partial = gl.dot_fma(\n        gl.convert_layout(lhs, gl.DotOperandLayout(0, dot_layout, 0)),\n        gl.convert_layout(rhs, gl.DotOperandLayout(1, dot_layout, 0)),\n        gl.zeros((groups, 1, 2), gl.float32, dot_layout),\n    )\n    value = gl.sum(gl.reshape(partial, (groups, 2)), axis=0)\n    value = gl.convert_layout(value, gl.SliceLayout(1, load_layout))\n    gl.store(Y + row * N + col, value, row_mask)\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    if (\n        m in (16, 32, 64) and n == 16 and k == 2048\n        and x.stride() == (2048, 1) and weight.stride() == (2048, 1)\n    ):\n        if m == 64:\n            _folded_projection[(256,)](weight, x, out, num_warps=1)\n        else:\n            _contiguous_projection[(m // 2 * n,)](\n                weight, x, out, m, 4 if m == 16 else 16,\n                2 if m == 16 else 16,\n                num_warps=1, waves_per_eu=3 if m == 32 else 0,\n            )\n        return\n    # Positive-stride inputs and non-power-of-two tails use masked loads.\n    elements_per_thread = 4 if m == 16 else 8\n    group_k = 2 if m in (16, 32) else 4\n    linear_grid = m != 32\n    tiles_m = triton.cdiv(m, 2)\n    grid = (tiles_m * n,) if linear_grid else (tiles_m, n)\n    _paired_row_projection[grid](\n        weight, x, out, m, n, k,\n        weight.stride(0), weight.stride(1), x.stride(0), x.stride(1),\n        max(group_k, triton.next_power_of_2(k)), elements_per_thread,\n        group_k, linear_grid, num_warps=1,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

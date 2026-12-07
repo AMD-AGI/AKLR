@@ -1,0 +1,30 @@
+{
+  "contracts": [
+    "fused_moe"
+  ],
+  "kernels": [
+    "fused_moe_interleave_*_model_dim7168_n_experts384_topk6_*",
+    "fused_moe_interleave_*_model_dim7168_n_experts96_topk6_*",
+    "fused_moe_interleave_*_model_dim7168_n_experts48_topk6_*",
+    "fused_moe_interleave_*_model_dim7168_n_experts385_topk7_*",
+    "fused_moe_interleave_*_model_dim5120_n_experts129_topk4_*",
+    "fused_moe_interleave_*_model_dim5120_n_experts385_topk7_*"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_expert_mask_has_num_local_tokens_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts96_topk6_inter_dim3072_global_experts384/e882ad95f20841e8.json"
+    },
+    "kernel_2.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_expert_mask_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts96_topk6_inter_dim3072_global_experts384/d2b807e1d9f19a38.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim384/15ab9c1502094957.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim768/99a7b2a5e2ed6119.json"
+    },
+    "kernel_5.py": {
+      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts385_topk7_inter_dim384/a5b1572174168a73.json"
+    }
+  }
+}
