@@ -14,8 +14,10 @@ kernel would read what nothing wrote.
 As for every op its ranks call together (``aklr.plugins.vllm.ranks``), a step is served only where every rank's
 dispatcher agrees, the first eager call of a row count is checked against vLLM's own router, pooler and routing
 kernel, and a rank whose in-kernel wait gives up stops the step. In a server that first call is vLLM's capture
-warm-up, whose rows are all the same token at the same position: the check covers a row's arithmetic and routes on
-the model's weights, not rows that changed places (the op's bench, on rows drawn apart, covers those).
+warm-up, where from the first layer on the rows are a buffer vLLM's custom all-reduce did not write
+(``torch.empty_like``): zeros in the runs so far, on which the check proves the plumbing, not a row's arithmetic.
+Rows that differ by rank fail the check on every rank alike (the ranks agree on the verdict) and keep that row
+count with vLLM: slower, never wrong. The arithmetic rests on the op's validation and bench, on rows drawn apart.
 ``AKLR_DISABLE=muse_spark_moe_front@1.0`` hands every step to vLLM's front."""
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ _VERSIONS = ("0.34.0",)
 _WHAT = "Muse Spark MoE front"
 _ID = MUSE_SPARK_MOE_FRONT.contract_id
 _IN_A_CAPTURE = "first reached inside a graph capture: the peer memory is set up outside one"
+_UNCHECKED_IN_A_CAPTURE = "a row count first reached inside a graph capture: its check runs outside one"
 # the first eager call of each row count is checked against vLLM's front (``_agrees_with_vllm``)
 _CHECK = True
 _SEEN: set[str] = set()
@@ -161,6 +164,10 @@ def front(moe, hidden_states) -> Front | FallbackReason:
     capturing = torch.cuda.is_current_stream_capturing()
     if capturing and all(d != device for d, _ in _GROUPS):
         _once(_IN_A_CAPTURE)
+        return FallbackReason.NOT_WARMED
+    if capturing and _CHECK and (device, n) not in _CHECKED:
+        # the first call's check runs eagerly; graph replays never reach it
+        _once(_UNCHECKED_IN_A_CAPTURE)
         return FallbackReason.NOT_WARMED
     from vllm.distributed import get_tp_group
 
