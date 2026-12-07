@@ -2245,12 +2245,13 @@ def markov_route(monkeypatch):
     """A draft step of the image's Markov route, ``step(requests)``, on a TP group of 8 ranks that this process
     speaks for alone (no CPU group), vLLM's step timeout 300 s. The op's dispatcher is ``seen.serve(requests, cache
     rows)`` (None: it serves the call), the kernel's runtime sets up ``seen.setup()`` (None: the ranks could not);
-    ``seen`` counts the base logits computed and keeps the groups set up. ``seen.capturing`` says whether a graph
-    is being captured."""
+    ``seen`` counts the base logits computed and keeps the groups set up and the op's calls (``calls``: their
+    tensors). ``seen.capturing`` says whether a graph is being captured; ``seen.speculator`` is the speculator."""
     seen = SimpleNamespace(
         serve=lambda rows, cache_rows: None,
         setup=lambda: SimpleNamespace(wait_seconds=10),
         groups=[],
+        calls=[],
         projections=0,
         capturing=False,
     )
@@ -2279,6 +2280,7 @@ def markov_route(monkeypatch):
             )
 
         def __call__(self, *args, **kwargs):
+            seen.calls.append(args)
             return seen.serve(args[0].shape[0], args[10].shape[0])
 
     monkeypatch.setattr(markov_api, "kimi_k3_markov_gumbel_tp", Op())
@@ -2312,8 +2314,27 @@ def markov_route(monkeypatch):
         draft_tokens=torch.zeros(MARKOV_SLOTS, 4, dtype=torch.int64),
     )
     hidden = torch.zeros(samples, 8, dtype=torch.bfloat16)
+    seen.speculator = speculator
     seen.step = lambda requests: k31_route(MARKOV)(speculator, requests, hidden)
     return seen
+
+
+@pytest.mark.parametrize("cache", ["replicated", "batch_sharded"])
+def test_a_markov_step_hands_the_op_the_draft_logits_caches_row_mapping(markov_route, cache):
+    """A replicated draft logits cache (no row mapping) keeps a request's logits at its slot's row: the op is
+    handed the identity. A batch-sharded one keeps on this rank only the requests it owns, every other slot mapped
+    to -1, which repeats: the op is handed vLLM's mapping as it is, and writes no row for a slot of -1."""
+    mapping = None
+    if cache == "batch_sharded":
+        slots = torch.arange(MARKOV_SLOTS, dtype=torch.int32)
+        mapping = torch.where(slots % 8 == 0, slots // 8, torch.full_like(slots, -1))
+        markov_route.speculator.draft_logits.row_mapping = mapping
+    assert markov_route.step(3) is True
+    handed = markov_route.calls[-1][9]
+    if mapping is None:
+        assert torch.equal(handed, torch.arange(MARKOV_SLOTS, dtype=torch.int32))
+    else:
+        assert handed is mapping and int((handed == -1).sum()) == MARKOV_SLOTS - MARKOV_SLOTS // 8
 
 
 @pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])
