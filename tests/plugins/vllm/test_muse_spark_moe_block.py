@@ -292,6 +292,32 @@ def test_a_dispatcher_that_declines_runs_nothing(op):
     assert api.block(layer, rows()) is FallbackReason.NO_WORKLOAD and len(op.asked) == 1
 
 
+@pytest.mark.parametrize(
+    "path, change",
+    [
+        ("routed_experts.w13_weight", lambda w: setattr(w, "is_shuffled", True)),
+        ("routed_experts.w2_weight", lambda w: w.view(torch.int8)),
+        ("routed_experts.w2_weight", lambda w: w.transpose(1, 2).contiguous().transpose(1, 2)),
+    ],
+    ids=["layout-fact", "dtype", "strides"],
+)
+def test_a_verdict_is_kept_by_what_the_dispatcher_reads(op, path, change):
+    """Operands of the same shapes that differ in a layout fact, a dtype or strides are another Point: asked again
+    and checked again, so a Point the dispatcher declines goes back to the scope instead of raising."""
+    layer = moe()
+    assert api.block(layer, rows()).shape == (8, HIDDEN)
+    holder = layer.experts
+    *parents, name = path.split(".")
+    for parent in parents:
+        holder = getattr(holder, parent)
+    tensor = getattr(holder, name)
+    changed = change(tensor)
+    setattr(holder, name, tensor if changed is None else changed)
+    op.reason = FallbackReason.OUT_OF_CONTRACT
+    assert api.block(layer, rows()) is FallbackReason.OUT_OF_CONTRACT
+    assert len(op.asked) == 2 and len(op.calls) == 1
+
+
 def test_a_first_call_inside_a_capture_is_not_warmed(op, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
     assert api.block(moe(), rows()) is FallbackReason.NOT_WARMED

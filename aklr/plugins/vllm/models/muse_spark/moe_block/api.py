@@ -46,9 +46,9 @@ _MIN_ROW_SQNR_DB = 10.0
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
-# the first-call check's agreed verdict by (device, rows)
-_CHECKED: dict[tuple[torch.device, int], bool] = {}
-# the dispatcher's agreed verdict by (device, rows, the operands' shapes, the layer's scalars, capturing)
+# the first-call check's agreed verdict by the call's Point (``_point``)
+_CHECKED: dict[tuple, bool] = {}
+# the dispatcher's agreed verdict by (the call's Point, tp_size, capturing)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 
 
@@ -189,13 +189,14 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
         return FallbackReason.OUT_OF_CONTRACT
     args, kwargs = operands
     device = hidden_states.device
-    if _CHECKED.get((device, n)) is False:
+    point = _point(device, args, kwargs)
+    if _CHECKED.get(point) is False:
         return FallbackReason.INACCURATE
     capturing = torch.cuda.is_current_stream_capturing()
     if capturing and all(d != device for d, _ in _GROUPS):
         _once("first reached inside a graph capture: the peer memory is set up outside one")
         return FallbackReason.NOT_WARMED
-    if capturing and _CHECK and (device, n) not in _CHECKED:
+    if capturing and _CHECK and point not in _CHECKED:
         # the first call's check runs eagerly; graph replays never reach it
         _once("a row count first reached inside a graph capture: its check runs outside one")
         return FallbackReason.NOT_WARMED
@@ -203,7 +204,7 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
 
     tp = get_tp_group()
     kwargs["tp_size"] = tp.world_size
-    key = (device, n, tuple(a.shape for a in args), *sorted(kwargs.items()), capturing)
+    key = (point, tp.world_size, capturing)
     reason, package = ranks.agreed(muse_spark_moe_block, args, kwargs, key, tp.cpu_group, _VERDICTS)
     if reason is not None:
         _once(f"the dispatcher's verdict at {n} rows: {reason.value}")
@@ -213,11 +214,11 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
         _once("the group's peer memory could not be set up")
         return FallbackReason.OUT_OF_CONTRACT
     ours = ranks.served(muse_spark_moe_block, args, kwargs, _WHAT, _ID)
-    if _CHECK and not capturing and (device, n) not in _CHECKED:
+    if _CHECK and not capturing and point not in _CHECKED:
         agreed = ranks.all_ranks(
             _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, group.cpu_group), group.cpu_group
         )
-        _CHECKED[(device, n)] = agreed
+        _CHECKED[point] = agreed
         if not agreed:
             _LOGGER.warning(
                 "aklr %s: the kernel's out for %d rows differs from vLLM's on some TP rank (the bound: %.0f dB a "
@@ -229,6 +230,13 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
             )
             return _vllm(moe, hidden_states)
     return ours
+
+
+def _point(device: torch.device, args: tuple, kwargs: dict) -> tuple:
+    """What the dispatcher reads of a call, the key of its verdict and its first call's check: the device, each
+    operand's shape, strides, dtype and layout fact (``is_shuffled``), and the layer's scalars."""
+    layouts = tuple((tuple(a.shape), a.stride(), a.dtype, getattr(a, "is_shuffled", None)) for a in args)
+    return device, layouts, *sorted(kwargs.items())
 
 
 def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, cpu_group) -> bool:
