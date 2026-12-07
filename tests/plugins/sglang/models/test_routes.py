@@ -128,9 +128,6 @@ def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
     latent = torch.arange(tokens * 88, dtype=torch.float32).reshape(tokens, 88).to(torch.bfloat16) / 64
     topk = torch.zeros(tokens, 2048, dtype=torch.int32)
     module = SimpleNamespace(
-        _use_aiter=True,
-        _use_aiter_gfx95=True,
-        _is_block_scale_fp8=lambda linear: False,
         is_in_tc_piecewise_cuda_graph=lambda: False,
         FORWARD_ABSORB_CORE_ATTENTION_BACKENDS=["dsa"],
         get_attn_tp_context=lambda: SimpleNamespace(fetch_qkv_latent=lambda: latent),
@@ -165,6 +162,9 @@ def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
     for name, stand_in in stand_ins.items():
         monkeypatch.setitem(sys.modules, name, stand_in)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+    rocm = SimpleNamespace(use_aiter=True, use_aiter_gfx95=True, is_block_scale_fp8=lambda linear: False)
+    monkeypatch.setattr(kimi_k3, "mla_rocm_module", lambda module: rocm)
+    monkeypatch.setattr(kimi_k3, "mla_attention", lambda attn: attn.routes_read)
     for op in ("dsa_dcp_decode_absorb_prep", "dsa_dcp_decode_prep", "dsa_dcp_global_topk_absorb_prep"):
         monkeypatch.setattr(
             dsa_backend,
@@ -198,15 +198,20 @@ def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
         current_attention_backend="dsa",
         q_a_layernorm=SimpleNamespace(weight="q norm weight", variance_epsilon=1e-6),
         kv_a_layernorm=SimpleNamespace(weight="kv norm weight", variance_epsilon=1e-5),
-        _applies_rope_in_prepare=lambda batch: False,
-        _skip_rope_for_dsa_tilelang_fused=lambda: False,
-        _run_or_reuse_indexer=recorded("indexer", topk),
-        _split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 16:].unsqueeze(1)),
         attn_mqa_for_dcp_decode=SimpleNamespace(v_head_dim=128, scaling=0.0625, layer_id=7),
         indexer=SimpleNamespace(),
     )
-    state.update(changes)
-    layer = SimpleNamespace(**state)
+    # what the route reads of the layer through kimi_k3.mla_attention
+    routes_read = dict(
+        mono_pre=None,
+        applies_rope_in_prepare=lambda batch: False,
+        skip_rope_for_dsa_tilelang_fused=lambda: False,
+        run_or_reuse_indexer=recorded("indexer", topk),
+        split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 16:].unsqueeze(1)),
+    )
+    for name, value in changes.items():
+        (routes_read if name in routes_read else state)[name] = value
+    layer = SimpleNamespace(**state, routes_read=SimpleNamespace(**routes_read))
     batch = SimpleNamespace(forward_mode=object(), out_cache_loc=torch.arange(tokens))
     own = (
         torch.zeros(tokens, heads, 64, dtype=torch.bfloat16),
@@ -323,10 +328,10 @@ def test_an_absorption_left_that_another_tensor_arrives_for_is_filled_late_and_i
     [
         {"is_dcp_q_replicate_phase": lambda batch: False},
         {"use_dsa": False},
-        {"_mono_pre": {}},
+        {"mono_pre": {}},
         {"alt_stream": "side", "capturing": True},
         {"current_attention_backend": "triton"},
-        {"_applies_rope_in_prepare": lambda batch: True},
+        {"applies_rope_in_prepare": lambda batch: True},
         {"w_kc_qrep": torch.zeros(16, 128, 512, dtype=torch.float8_e4m3fn)},
     ],
     ids=[
@@ -375,7 +380,7 @@ def indexing_layer(monkeypatch, **top_k):
         held["calls"]["top-k"] = GLOBAL_TOPK(**top_k_call(top_k.pop("out", held["topk"]), **top_k))
         return held["topk"]
 
-    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch, _run_or_reuse_indexer=indexer)
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch, run_or_reuse_indexer=indexer)
     held.update(calls=calls, topk=decode[1])
     decoded(prepared(layer, batch, prepare), decode)
     calls.clear()
@@ -461,10 +466,10 @@ def test_a_sparse_layers_offer_ends_with_an_indexer_that_raises(monkeypatch):
     def indexer(*args):
         raise RuntimeError("the indexer failed")
 
-    vars(layer).update(_run_or_reuse_indexer=indexer)
+    layer.routes_read.run_or_reuse_indexer = indexer
     with pytest.raises(RuntimeError, match="the indexer failed"):
         prepared(layer, batch, prepare)
-    assert vars(layer.indexer) == {"_aklr_kv_write": None}
+    assert dsa_indexer.take_kv_write(layer.indexer) is None
     assert GLOBAL_TOPK(**top_k_call(decode[1])) is FallbackReason.OUT_OF_CONTRACT
     assert "dsa_dcp_global_topk_absorb_prep" not in calls
 
@@ -641,8 +646,8 @@ def nope_prologue(monkeypatch, shards=(8, 3)):
         n_heads=4,
         wk=SimpleNamespace(quant_method=SimpleNamespace(apply=lambda layer, hidden: "key_gate")),
         wq_b=lambda q_lora: (torch.zeros(5, 4 * 128, dtype=torch.bfloat16),),
-        _aklr_kv_write=dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)),
     )
+    dsa_indexer.hand_kv_write(indexer, dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)))
     batch = SimpleNamespace(out_cache_loc=write[1], attn_cp_metadata=None)
     hidden, q_lora = torch.zeros(5, 16, dtype=torch.bfloat16), torch.zeros(5, 8, dtype=torch.bfloat16)
     call = (SimpleNamespace(k_gate_weight="k gate weight"), indexer, hidden, q_lora, batch, 7, None)
@@ -732,15 +737,15 @@ def gated_layer(monkeypatch, hidden=None, **changes):
         return module
 
     hidden = torch.zeros(5, 16, dtype=torch.bfloat16) if hidden is None else hidden
-    state = dict(
-        use_output_gate=True,
-        _gate_hidden_states=hidden,
-        _gate_alt_stream=None,
-        _use_min_latency_fused_a_gemm=False,
-        fused_qkv_a_proj_with_mqa=linear(8),
-        g_proj=linear(4),
+    state = dict(use_output_gate=True, fused_qkv_a_proj_with_mqa=linear(8), g_proj=linear(4))
+    # what the route reads of the layer through kimi_k3.mla_attention
+    routes_read = dict(
+        mono_pre=None, gate_hidden_states=hidden, gate_alt_stream=None, use_min_latency_fused_a_gemm=False
     )
-    return SimpleNamespace(**(state | changes)), hidden, asked
+    for name, value in changes.items():
+        (routes_read if name in routes_read else state)[name] = value
+    monkeypatch.setattr(kimi_k3, "mla_attention", lambda attn: attn.routes_read)
+    return SimpleNamespace(**state, routes_read=SimpleNamespace(**routes_read)), hidden, asked
 
 
 def test_a_gated_layers_latent_call_makes_its_gate_too_and_hands_it_over_for_that_input_once(monkeypatch):
@@ -764,7 +769,7 @@ def test_a_gated_layers_latent_call_makes_its_gate_too_and_hands_it_over_for_tha
     monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate", lambda **_: FallbackReason.NO_WORKLOAD)
     assert PREPARE_LATENT(layer, hidden, "batch") is FallbackReason.NO_WORKLOAD
     assert OUTPUT_GATE(layer, hidden) is FallbackReason.OUT_OF_CONTRACT
-    vars(layer).update(_gate_alt_stream="side")
+    layer.routes_read.gate_alt_stream = "side"
     monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate", lambda **_: pytest.fail("the op was asked"))
     assert PREPARE_LATENT(layer, hidden, "batch") is FallbackReason.OUT_OF_CONTRACT
 
@@ -803,7 +808,7 @@ def test_a_sparse_layers_latent_call_of_few_rows_makes_its_indexers_projection_f
     NOPE_PROLOGUE(*call)
     assert ops.plain.operands["key_gate"] == "key_gate"
     longer = torch.zeros(40, 16, dtype=torch.bfloat16)
-    vars(layer).update(_gate_hidden_states=longer)
+    layer.routes_read.gate_hidden_states = longer
     monkeypatch.setattr(kimi_k3, "kimi_k3_mla_latent_gate_index", lambda **_: pytest.fail("the op was asked"))
     assert PREPARE_LATENT(layer, longer, "batch") is two[1]["latent"]
 
@@ -832,7 +837,7 @@ def test_a_weight_written_in_place_or_replaced_has_the_latent_gate_rows_made_aga
     def handed():
         """What a call of five rows hands the three-output op and one of 40 rows the two-output op."""
         for rows in (hidden, longer):
-            vars(layer).update(_gate_hidden_states=rows)
+            layer.routes_read.gate_hidden_states = rows
             PREPARE_LATENT(layer, rows, "batch")
         return three[-1]["weight"], two[-1]["weight"]
 

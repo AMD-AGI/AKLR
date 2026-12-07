@@ -21,6 +21,8 @@ __all__ = [
     "dsa_indexer_nope_tail_kv_store",
     "dsa_indexer_prepare",
     "dsa_indexer_prepare_fp8",
+    "hand_kv_write",
+    "take_kv_write",
 ]
 
 # Indexer's quantization, as deepseek_v2 builds it: one scale per 128 values, rounded up to a
@@ -101,6 +103,20 @@ def dsa_indexer_nope_tail(
     q_fp8=None,
     head_weights=None,
 ): ...
+
+
+def hand_kv_write(indexer, kv_write) -> None:
+    """Offer ``indexer``'s NoPE prologue route the layer's MLA KV write its prepare resolved
+    (dsa_backend's kv_store_operands), or withdraw it (None): kept on the indexer until that route
+    takes it (``take_kv_write``)."""
+    indexer._aklr_kv_write = kv_write
+
+
+def take_kv_write(indexer):
+    """The MLA KV write offered to ``indexer``'s NoPE prologue route (``hand_kv_write``), or None;
+    taken, it is offered no more."""
+    kv_write, indexer._aklr_kv_write = getattr(indexer, "_aklr_kv_write", None), None
+    return kv_write
 
 
 @api(DSA_INDEXER_NOPE_TAIL_KV_STORE)
@@ -437,7 +453,7 @@ def _nope_prologue_forward(self, indexer, x, q_lora, forward_batch, layer_id, ac
     # the layer's latent call's projection of this input (kimi_k3_mla_latent_gate_index), where it made one
     kept, indexer._aklr_key_gate = getattr(indexer, "_aklr_key_gate", None), None
     # the layer's MLA KV write its prepare resolved (dsa_backend's kv_store_operands), where it offers one
-    kv_write, indexer._aklr_kv_write = getattr(indexer, "_aklr_kv_write", None), None
+    kv_write = take_kv_write(indexer)
     if (
         hidden is None
         or not isinstance(q_lora, torch.Tensor)

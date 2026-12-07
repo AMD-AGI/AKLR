@@ -15,6 +15,7 @@ from aklr.plugins.sglang.layers.dsa_backend.api import (
     leave_absorb,
     offer_absorb,
 )
+from aklr.plugins.sglang.layers.dsa_indexer.api import hand_kv_write
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
@@ -48,13 +49,95 @@ def _once(reason: str) -> None:
 
 
 __all__ = [
+    "KimiK3MlaAttention",
+    "MlaRocmModule",
     "kimi_k3_latent_moe",
     "kimi_k3_mla_latent_gate",
     "kimi_k3_mla_latent_gate_index",
     "kimi_k3_mla_prefill_gate",
     "kimi_k3_mla_vc_output_gate",
     "kimi_k3_mla_verify_q",
+    "mla_attention",
+    "mla_rocm_module",
 ]
+
+
+class KimiK3MlaAttention:
+    """sglang 0.5.24's KimiK3MLAAttention as the sparse prepare and latent gate routes read it: what the layer
+    keeps or runs under sglang's private names, each read when the route reads it (``mla_attention``)."""
+
+    def __init__(self, attn):
+        self.attn = attn
+
+    @property
+    def mono_pre(self):
+        """The monokernel front the layer was given, or None (sgl-amd-mono sets it on the instance)."""
+        return self.attn.__dict__.get("_mono_pre")
+
+    def applies_rope_in_prepare(self, forward_batch):
+        """Whether the layer's prepare rotates q_pe and k_pe."""
+        return self.attn._applies_rope_in_prepare(forward_batch)
+
+    def skip_rope_for_dsa_tilelang_fused(self):
+        """Whether the layer leaves the rotation to DSA's tilelang fused kernel."""
+        return self.attn._skip_rope_for_dsa_tilelang_fused()
+
+    def split_q_nope_pe(self, q, latent_cache):
+        """The layer's split of the queries and the latent cache: (q_nope, q_pe, k_pe)."""
+        return self.attn._split_q_nope_pe(q, latent_cache)
+
+    def run_or_reuse_indexer(self, hidden_states, q_lora, positions, forward_batch, prev_topk_indices):
+        """The layer's indexer call, or the top-k it reuses: the top-k indices."""
+        return self.attn._run_or_reuse_indexer(
+            hidden_states, q_lora, positions, forward_batch, prev_topk_indices
+        )
+
+    @property
+    def gate_hidden_states(self):
+        """The input the layer's output gate is to be computed from, or None."""
+        return self.attn._gate_hidden_states
+
+    @property
+    def gate_alt_stream(self):
+        """The side stream the layer's output gate is forked to, or None."""
+        return self.attn._gate_alt_stream
+
+    @property
+    def use_min_latency_fused_a_gemm(self):
+        """The layer's fused-a GEMM choice: None until its first call resolves it."""
+        return self.attn._use_min_latency_fused_a_gemm
+
+
+def mla_attention(attn) -> KimiK3MlaAttention:
+    """``attn`` (sglang 0.5.24's KimiK3MLAAttention) as the sparse prepare and latent gate routes read it."""
+    return KimiK3MlaAttention(attn)
+
+
+class MlaRocmModule:
+    """sglang 0.5.24's forward_mla_rocm module's private names the sparse prepare route reads, each when the
+    route reads it (``mla_rocm_module``)."""
+
+    def __init__(self, module):
+        self.module = module
+
+    @property
+    def use_aiter(self):
+        """Whether sglang's MLA forward takes aiter's path."""
+        return self.module._use_aiter
+
+    @property
+    def use_aiter_gfx95(self):
+        """Whether it takes aiter's gfx95 path."""
+        return self.module._use_aiter_gfx95
+
+    def is_block_scale_fp8(self, linear):
+        """Whether ``linear`` holds block-scaled FP8 weights."""
+        return self.module._is_block_scale_fp8(linear)
+
+
+def mla_rocm_module(module) -> MlaRocmModule:
+    """``module`` (sglang 0.5.24's forward_mla_rocm) as the sparse prepare route reads it."""
+    return MlaRocmModule(module)
 
 
 @api(KIMI_K3_LATENT_MOE)
@@ -644,7 +727,8 @@ def _forward_absorb_rocm_prepare(
     q = module.a16w16_linear(q, self.q_b_proj_qrep_weight).view(
         -1, self.num_local_heads * self.dcp_size, self.qk_head_dim
     )
-    q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
+    view = mla_attention(self)
+    q_nope, q_pe, k_pe = view.split_q_nope_pe(q, latent_cache)
     # the queries before absorption, for the global top-k's route to absorb and quantize in its launch
     offer_absorb(layer, q_nope, q_pe, self.w_kc_qrep)
     # withdrawn however the indexer ends: an offer or a write left behind would be a later call's
@@ -652,18 +736,21 @@ def _forward_absorb_rocm_prepare(
         # The layer's KV write, which the attention backend makes of this key once it is reached: resolved here,
         # for the indexer's prologue route to take into its tail's launch (it then tells the pool's route the
         # write is made); not taken, it is the backend's as ever.
-        self.indexer._aklr_kv_write = kv_store_operands(
-            lambda: (
-                module.get_kv_layers()
-                .layer(layer.layer_id)
-                .store_mla(layer, forward_batch.out_cache_loc, k_nope, k_pe)
-            )
+        hand_kv_write(
+            self.indexer,
+            kv_store_operands(
+                lambda: (
+                    module.get_kv_layers()
+                    .layer(layer.layer_id)
+                    .store_mla(layer, forward_batch.out_cache_loc, k_nope, k_pe)
+                )
+            ),
         )
-        topk_indices = self._run_or_reuse_indexer(
+        topk_indices = view.run_or_reuse_indexer(
             hidden_states, q_lora, positions, forward_batch, prev_topk_indices
         )
     finally:
-        self.indexer._aklr_kv_write = None
+        hand_kv_write(self.indexer, None)
         offer_absorb(layer)
     q_nope_out = q_nope.new_empty((q_nope.shape[0], q_nope.shape[1], self.w_kc_qrep.shape[-1]))
     leave_absorb(layer, mode, q_nope_out, q_nope, self.w_kc_qrep)
@@ -688,29 +775,29 @@ def _absorb_waits(module, attn, forward_batch) -> bool:
     import torch
     from sglang.srt.model_executor.runner import get_is_capture_mode
 
-    replica = attn.w_kc_qrep
+    replica, view, rocm = attn.w_kc_qrep, mla_attention(attn), mla_rocm_module(module)
     return (
         attn.is_dcp_q_replicate_phase(forward_batch)
         and not attn.use_deep_gemm_bmm
         and replica is not None
         and attn.q_b_proj_qrep_weight is not None
-        and attn.__dict__.get("_mono_pre") is None
+        and view.mono_pre is None
         and attn.q_lora_rank is not None
         and attn.use_dsa
         # the q and kv norms: not forked to a side stream, not a quantized q_b's
         and not (attn.alt_stream is not None and get_is_capture_mode())
-        and module._use_aiter
+        and rocm.use_aiter
         and not (
-            module._use_aiter_gfx95
-            and (attn.q_b_proj.weight.dtype == torch.uint8 or module._is_block_scale_fp8(attn.q_b_proj))
+            rocm.use_aiter_gfx95
+            and (attn.q_b_proj.weight.dtype == torch.uint8 or rocm.is_block_scale_fp8(attn.q_b_proj))
         )
         and not module.is_in_tc_piecewise_cuda_graph()
         and replica.dtype == torch.bfloat16
-        and not attn._applies_rope_in_prepare(forward_batch)
+        and not view.applies_rope_in_prepare(forward_batch)
         and attn.is_dcp_mla_decode_phase(forward_batch)
         # core's branch that hands q_nope_out to the backend untouched
         and attn.current_attention_backend in module.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
-        and not (attn._skip_rope_for_dsa_tilelang_fused() and attn.rotary_emb is not None)
+        and not (view.skip_rope_for_dsa_tilelang_fused() and attn.rotary_emb is not None)
     )
 
 
@@ -737,19 +824,20 @@ def _latent_gate_weight(attn, hidden_states):
     import torch
     from sglang.srt.runtime_context import get_forward
 
+    view = mla_attention(attn)
     if (
         not getattr(attn, "use_output_gate", False)
-        or attn._gate_hidden_states is not hidden_states
+        or view.gate_hidden_states is not hidden_states
         # the gate forked to a side stream, or a monokernel front's
-        or attn._gate_alt_stream is not None
-        or attn.__dict__.get("_mono_pre") is not None
+        or view.gate_alt_stream is not None
+        or view.mono_pre is not None
         or hidden_states.dim() != 2
         or not 0 < hidden_states.shape[0] <= _LATENT_GATE_ROWS
         or hidden_states.dtype != torch.bfloat16
         # prepare_qkv_latent's other branches: the split projections, and the fused-a GEMM it resolves at
         # the layer's first call (until then the call is sglang's)
         or hasattr(attn, "q_a_proj")
-        or attn._use_min_latency_fused_a_gemm is not False
+        or view.use_min_latency_fused_a_gemm is not False
         # a column-parallel linear gathers the sequence first
         or get_forward().sp_active
     ):
