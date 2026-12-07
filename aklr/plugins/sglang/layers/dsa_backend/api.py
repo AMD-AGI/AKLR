@@ -3,8 +3,12 @@
 
 from __future__ import annotations
 
+import logging
+import weakref
+
 from torch.utils.weak import WeakTensorKeyDictionary
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_backend.contract import (
@@ -223,22 +227,43 @@ def dsa_dcp_decode_absorb_prep(
 # The forward modes in which this process has seen the absorbed queries forward_absorb_rocm_prepare returned
 # arrive at forward_triton_dcp_partial as they left: where the absorption can wait for the decode's prep.
 _ABSORB_SEEN: set = set()
+# The forward modes where a buffer left unfilled never reached that route: their prepares are sglang's whole.
+_ABSORB_BARRED: set = set()
 # a DCP replica's key rows, 512 first, per replica, with the replica's version when they were copied: the kernel
 # reads 128 values a row
 _KEY_ROWS = WeakTensorKeyDictionary()
+_LOGGER = logging.getLogger(__name__)
+_LOGGED: set[str] = set()
+
+
+def _once(message: str, level=logging.WARNING) -> None:
+    """Log each distinct message about where the queries' absorption is made, once per process."""
+    if message not in _LOGGED:
+        _LOGGED.add(message)
+        _LOGGER.log(level, "aklr dsa_backend absorption: %s", message)
 
 
 def absorb_seen(mode) -> bool:
-    """Whether a DSA layer's prepare in forward mode ``mode`` may leave its queries' absorption to the decode."""
-    return mode in _ABSORB_SEEN
+    """Whether a DSA layer's prepare in forward mode ``mode`` may leave its queries' absorption to the decode:
+    not where AKLR_DISABLE lists dsa_dcp_decode_absorb_prep@1.0."""
+    return mode in _ABSORB_SEEN and DSA_DCP_DECODE_ABSORB_PREP.contract_id not in env.disabled_contracts()
 
 
 def leave_absorb(layer, mode, absorbed, queries=None, replica=None) -> None:
     """Note on ``layer`` (the attention layer the backend is called with) what its prepare returned as the
     absorbed queries in forward mode ``mode``: sglang's own, for forward_triton_dcp_partial's route to learn
     that they reach it (``queries`` None), or an unfilled buffer with the queries [rows, heads, 128] and the
-    replica w_kc_qrep whose torch.bmm would fill it, for that route's prep op to absorb them in its launch."""
-    layer._aklr_absorb = (mode, absorbed, queries, replica)
+    replica w_kc_qrep whose torch.bmm would fill it, for that route's prep op to absorb them in its launch.
+    An unfilled buffer an earlier prepare left that the route was never handed is not this call's: it gets its
+    torch.bmm where something still holds it, and its forward mode's prepares are sglang's from then."""
+    kept = getattr(layer, "_aklr_absorb", None)
+    if kept is not None and kept[2] is not None:
+        _bar(kept[0], "a buffer left unfilled was never handed to its decode; the next prepare dropped it")
+        earlier = kept[1]()
+        if earlier is not None:
+            _absorb_late(earlier, *kept[2:])
+    # the buffer by a weak reference: once sglang holds it no more, its call is over
+    layer._aklr_absorb = (mode, weakref.ref(absorbed), queries, replica)
 
 
 # A sparse layer's queries before absorption, offered by its prepare while its indexer runs: the global top-k's
@@ -273,23 +298,57 @@ def _key_rows(replica):
     return rows
 
 
-def _absorb_owed(layer, q_nope):
-    """(queries, replica) where ``q_nope`` is a buffer its layer's prepare left unfilled; else None. A buffer
-    left and not this call's is filled late and its forward mode forgotten."""
+def _absorb_owed(layer, q_nope, q_rope):
+    """(queries, replica) where ``q_nope`` is the buffer its layer's prepare left unfilled, or a copy of it
+    (another address, its shape, dtype and device, beside ``q_rope`` of the prepare's queries); else None. A
+    buffer left that no longer exists is an earlier call's whose decode never ran: ``q_nope`` is sglang's own,
+    and the buffer's forward mode is sglang's from then. Any other ``q_nope`` raises: no one computed it."""
     kept, layer._aklr_absorb = getattr(layer, "_aklr_absorb", None), None
     if kept is None:
         return None
-    mode, absorbed, queries, replica = kept
-    same = absorbed.data_ptr() == q_nope.data_ptr() and absorbed.shape == q_nope.shape
+    mode, buffer, queries, replica = kept
+    absorbed = buffer()
+    same = absorbed is not None and _at(absorbed) == _at(q_nope)
     if queries is None:
-        if same:
+        if same and mode not in _ABSORB_BARRED:
             _ABSORB_SEEN.add(mode)
+            _once(f"the prepares of {mode!r} leave the absorption to the decode", logging.INFO)
         return None
     if same:
         return queries, replica
+    if absorbed is None:
+        _bar(mode, "a buffer left unfilled was never handed to its decode; the next decode dropped it")
+        return None
+    # the RoPE parts are columns of the queries the prepare kept: this call's own record
+    mine = q_rope.untyped_storage().data_ptr() == queries.untyped_storage().data_ptr()
+    if mine and _like(q_nope) == _like(absorbed):
+        _once(f"the decodes of {mode!r} are handed a copy of the buffer left unfilled, and absorb into it")
+        return queries, replica
+    found = (
+        f"{_like(q_nope)} for its buffer of {_like(absorbed)}"
+        if mine
+        else "queries whose RoPE parts are not those of the queries it kept"
+    )
+    raise RuntimeError(
+        f"forward_triton_dcp_partial was handed {found}, while the layer's prepare left that buffer unfilled in "
+        f"{mode!r}: no one computed what it was handed. AKLR_DISABLE={DSA_DCP_DECODE_ABSORB_PREP.contract_id} "
+        "keeps the absorption in sglang's forward_absorb_rocm_prepare."
+    )
+
+
+def _at(t):
+    return t.data_ptr(), t.shape
+
+
+def _like(t):
+    return tuple(t.shape), t.dtype, t.device
+
+
+def _bar(mode, why) -> None:
+    """Keep forward mode ``mode``'s prepares sglang's whole from now on."""
     _ABSORB_SEEN.discard(mode)
-    _absorb_late(absorbed, queries, replica)
-    return None
+    _ABSORB_BARRED.add(mode)
+    _once(f"{why}; the prepares of {mode!r} are sglang's whole from now on")
 
 
 def _absorb_late(absorbed, queries, replica) -> None:
@@ -331,14 +390,15 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
     sparse_mla_decode_gfx950 runs them. Where the global top-k's route made those inputs in its launch from this
     call's slots, they are taken as they are. Where the layer's prepare left the queries' absorption
     (leave_absorb), the prep op that absorbs them in its launch is asked first; when it or this route declines,
-    sglang's torch.bmm fills the buffer before anything reads it."""
+    sglang's torch.bmm fills what the route was handed (the buffer, or a copy of it) before anything reads it.
+    Handed other queries than that buffer's, the route raises."""
     import torch
     from sglang.kernels.ops.attention.dsa import sparse_mla_decode_gfx950 as decode
     from sglang.srt.layers.attention.dsa import dsa_backend_hip
     from sglang.srt.runtime_context import get_parallel
 
     prepped, layer._aklr_prepped = getattr(layer, "_aklr_prepped", None), None
-    owed = _absorb_owed(layer, q_nope)
+    owed = _absorb_owed(layer, q_nope, q_rope)
     query_heads = None
     if (
         dsa_backend_hip._gfx950_decode_enabled()

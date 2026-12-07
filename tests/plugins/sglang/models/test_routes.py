@@ -10,6 +10,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.dsa_backend import api as dsa_backend
@@ -311,16 +312,92 @@ def test_an_absorption_left_and_not_taken_is_sglangs_bmm_before_anything_reads_i
         assert calls["dsa_dcp_decode_prep"]["q_nope"].data_ptr() == absorbed.data_ptr()
 
 
-def test_an_absorption_left_that_another_tensor_arrives_for_is_filled_late_and_its_mode_forgotten(
-    monkeypatch,
-):
+def unabsorbed_queries(layer, q_pe):
+    """sglang's torch.bmm of the queries before absorption, the 128 columns ahead of ``q_pe``, on the replica."""
+    queries = torch.as_strided(q_pe, (5, 16, 128), q_pe.stride(), q_pe.storage_offset() - 128)
+    return torch.bmm(queries.transpose(0, 1), layer.w_kc_qrep).transpose(0, 1)
+
+
+@pytest.mark.parametrize("declines", [False, True], ids=["the_op_absorbs", "the_op_declines"])
+def test_a_copy_of_the_buffer_a_prepare_left_is_given_the_absorbed_queries(monkeypatch, declines):
+    """A decode handed a copy of the buffer its prepare left unfilled (another address, the buffer's shape, dtype
+    and device, beside the RoPE parts of the prepare's queries) takes the absorption the buffer is owed: the
+    absorbing op absorbs the queries, or the copy gets sglang's torch.bmm before the unabsorbing prep reads it.
+    The forward mode's absorption still waits."""
     layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
     decoded(prepared(layer, batch, prepare), decode)
+    if declines:
+        monkeypatch.setattr(dsa_backend, "dsa_dcp_decode_absorb_prep", lambda **_: FallbackReason.NOT_WARMED)
+    calls.clear()
     q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
-    absorbed.zero_()
-    decoded((q_pe, k_pe, absorbed.clone()), decode)
-    assert absorbed.float().abs().sum() > 0
+    copy = torch.full_like(absorbed, float("nan"))
+    decoded((q_pe, k_pe, copy), decode)
+    if declines:
+        assert torch.equal(copy, unabsorbed_queries(layer, q_pe))
+        assert calls["dsa_dcp_decode_prep"]["q_nope"].data_ptr() == copy.data_ptr()
+    else:
+        assert calls["dsa_dcp_decode_absorb_prep"]["q_nope"].data_ptr() == q_pe.data_ptr() - 128 * 2
+        assert "dsa_dcp_decode_prep" not in calls
+    assert dsa_backend.absorb_seen(batch.forward_mode)
+
+
+@pytest.mark.parametrize(
+    "next_prepare",
+    ["waits", "waits_held", "sglangs"],
+    ids=["absorption_left", "buffer_still_held", "sglangs_whole"],
+)
+def test_a_buffer_left_for_a_decode_that_never_ran_is_dropped_and_its_mode_no_longer_waits(
+    monkeypatch, next_prepare
+):
+    """A prepare's unfilled buffer that its decode was never handed is not a later call's: the next prepare
+    that leaves its own drops it (filled first where something still holds it), and a decode handed sglang's
+    own queries runs on them as they are. From then the forward mode's prepare is sglang's whole."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    earlier = prepared(layer, batch, prepare)
+    if next_prepare != "waits_held":
+        del earlier
+    if next_prepare == "sglangs":
+        layer.is_dcp_q_replicate_phase = lambda batch: False
+    calls.clear()
+    state = prepared(layer, batch, prepare)
+    if next_prepare == "waits_held":
+        assert torch.equal(earlier[2], unabsorbed_queries(layer, earlier[0]))
+    queries = state[2].clone()
+    decoded(state, decode)
+    assert torch.equal(state[2], queries)
+    if next_prepare == "sglangs":
+        assert calls["dsa_dcp_decode_prep"]["q_nope"].data_ptr() == state[2].data_ptr()
+    else:
+        assert calls["dsa_dcp_decode_absorb_prep"]["q_nope"].data_ptr() == state[0].data_ptr() - 128 * 2
     assert not dsa_backend.absorb_seen(batch.forward_mode)
+    layer.is_dcp_q_replicate_phase = lambda batch: True
+    for _ in range(2):
+        calls.clear()
+        decoded(prepared(layer, batch, prepare), decode)
+        assert "prepare" in calls and not dsa_backend.absorb_seen(batch.forward_mode)
+
+
+@pytest.mark.parametrize("arrives", ["other_rows", "other_dtype", "other_queries"])
+def test_a_decode_handed_what_is_not_its_prepares_buffer_raises(monkeypatch, arrives):
+    """A decode whose prepare left its buffer unfilled, handed neither that buffer nor a copy of it to take the
+    absorption into (other rows or dtype, or RoPE parts of other queries), raises rather than run on queries no
+    one computed; AKLR_DISABLE=dsa_dcp_decode_absorb_prep@1.0 keeps the absorption in sglang's prepare."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    calls.clear()
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    q_nope = {"other_rows": absorbed[:4], "other_dtype": absorbed.float()}.get(arrives, absorbed).clone()
+    q_rope = q_pe.clone() if arrives == "other_queries" else q_pe
+    with pytest.raises(RuntimeError, match=r"AKLR_DISABLE=dsa_dcp_decode_absorb_prep@1\.0"):
+        decoded((q_rope, k_pe, q_nope), decode)
+    assert "dsa_dcp_decode_prep" not in calls and "decode" not in calls
+    monkeypatch.setenv("AKLR_DISABLE", "dsa_dcp_decode_absorb_prep@1.0")
+    env.reset_cache()
+    assert not dsa_backend.absorb_seen(batch.forward_mode)
+    calls.clear()
+    decoded(prepared(layer, batch, prepare), decode)
+    assert "prepare" in calls
 
 
 @pytest.mark.parametrize(
@@ -439,8 +516,8 @@ def test_a_global_top_k_the_route_does_not_fuse_leaves_the_decode_to_its_absorbi
 @pytest.mark.parametrize("other", ["top_k", "rope_parts", "nope_buffer"])
 def test_inputs_made_from_another_top_k_or_other_queries_are_not_the_decodes(monkeypatch, other):
     """A decode handed other slots than the top-k the fused op wrote, or other RoPE parts than the ones it
-    read, runs its absorbing prep on its own; one handed another tensor than the buffer its prepare left has
-    that buffer filled late and runs the unabsorbing prep on what it was handed."""
+    read, runs its absorbing prep on its own; one handed a copy of the buffer its prepare left, beside the
+    RoPE parts the fused op read, takes what the op made."""
     layer, batch, prepare, decode, calls = indexing_layer(monkeypatch)
     q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
     slots = decode[1].clone() if other == "top_k" else decode[1]
@@ -448,8 +525,8 @@ def test_inputs_made_from_another_top_k_or_other_queries_are_not_the_decodes(mon
     q_nope = torch.zeros_like(absorbed) if other == "nope_buffer" else absorbed
     decoded((q_rope, k_pe, q_nope), (decode[0], slots, decode[2]))
     if other == "nope_buffer":
-        assert "dsa_dcp_decode_absorb_prep" not in calls
-        assert calls["dsa_dcp_decode_prep"]["q_nope"].data_ptr() == q_nope.data_ptr()
+        assert "dsa_dcp_decode_absorb_prep" not in calls and "dsa_dcp_decode_prep" not in calls
+        assert calls["decode"][0][0] is calls["dsa_dcp_global_topk_absorb_prep"]["q_fp8"]
         return
     asked = calls["dsa_dcp_decode_absorb_prep"]
     assert asked["slots"] is slots and asked["q_rope"].data_ptr() == q_rope.data_ptr()
