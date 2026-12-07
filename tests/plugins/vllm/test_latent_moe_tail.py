@@ -920,3 +920,299 @@ def test_a_k31_stock_path_whose_gate_the_op_would_not_reproduce_stays_with_vllm(
         gate = k31_route(f"{FUSED_MOE}.router.gate_linear.GateLinear.forward")
         assert gate(moe.gate, x) is FallbackReason.OUT_OF_CONTRACT
     assert f"the layer stays on vLLM's path, {reason}" in caplog.text
+
+
+# Kimi-K3.1's stock path, call by call as vLLM makes them (KimiMoE.forward, ROCmLatentMoERunner._fused_forward,
+# MoERunner._forward_impl), each asking its route first: the routed op's chain from the gate to the shared experts'
+# slot vLLM reads after the experts
+
+ROWS, WIDTH, ROUTED_LATENT, EXPERTS, TOPK = 6, 8, 4, 6, 2
+SITU = 4.0, 25.0  # Kimi-K3.1's SiTU beta and linear beta
+STOCK_PATH = {
+    "eligible": f"{AKR_MOE}.eligible",
+    "gate": f"{FUSED_MOE}.router.gate_linear.GateLinear.forward",
+    "fused_forward": "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._fused_forward",
+    "routed_input": f"{FUSED_MOE}.runner.moe_runner.MoERunner.apply_routed_input_transform",
+    "shared_start": f"{FUSED_MOE}.runner.shared_experts.SharedExperts.maybe_forward_async",
+    "select_experts": f"{FUSED_MOE}.router.fused_moe_router.FusedMoERouter.select_experts",
+    "experts": f"{FUSED_MOE}.experts.rocm_aiter_moe.AiterExperts.apply",
+}
+
+
+class KimiMoE(SimpleNamespace):
+    """vLLM's KimiMoE, a layer the routes remember by (weakly)."""
+
+    __hash__ = object.__hash__  # a module's, by identity
+
+
+class SharedMLP(SimpleNamespace):
+    """vLLM's KimiMLP behind the shared experts: its calls counted, its output twos."""
+
+    def __call__(self, x):
+        self.calls += 1
+        return torch.full((x.shape[0], WIDTH), 2.0, dtype=BF16)
+
+
+class SharedExperts(SimpleNamespace):
+    """vLLM's SharedExperts as the routes use it (routed_api.shared_slot): the MLP, the order vLLM works out, and
+    the one slot vLLM reads after the experts, which holds one output at a time."""
+
+    def order(self, x):
+        return SimpleNamespace(name="MULTI_STREAM_OVERLAPPED")
+
+    @property
+    def taken(self):
+        return self.slot is not None
+
+    def fill(self, output):
+        assert self.slot is None, "two producers for one slot"
+        self.slot = output
+
+    def read(self):
+        assert self.slot is not None, "a slot vLLM reads that nobody filled"
+        output, self.slot = self.slot, None
+        return output
+
+
+def routed_layer():
+    """KimiMoE on the stock path as the routes read it, every check of the routed op's passing."""
+    gen = torch.Generator().manual_seed(11)
+    bias = torch.nn.Parameter(torch.randn(EXPERTS, generator=gen))
+    gate = SimpleNamespace(
+        weight=torch.nn.Parameter(torch.randn(EXPERTS, WIDTH, generator=gen).to(BF16)),
+        e_score_correction_bias=bias,
+        out_dtype=torch.float32,
+        bias=None,
+        is_unquantized=True,
+        return_bias=True,
+    )
+    router = GroupedTopKRouter(
+        top_k=TOPK,
+        scoring_func="sigmoid",
+        renormalize=True,
+        e_score_correction_bias=bias,
+        routed_scaling_factor=1.0,
+        bias_vl=None,
+        eplb_state=None,
+        capture_fn=None,
+    )
+    transform = SimpleNamespace(
+        weight=torch.nn.Parameter(torch.randn(ROUTED_LATENT, WIDTH, generator=gen).to(BF16)),
+        bias=None,
+        quant_method=UnquantizedLinearMethod(),
+    )
+    mlp = SharedMLP(
+        calls=0,
+        gate_up_proj=SimpleNamespace(
+            weight=torch.nn.Parameter(torch.zeros(2 * WIDTH, WIDTH, dtype=BF16)), bias=None
+        ),
+        down_proj=SimpleNamespace(
+            weight=torch.nn.Parameter(torch.zeros(WIDTH, WIDTH, dtype=BF16)), bias=None, reduce_results=False
+        ),
+        act_fn=SimpleNamespace(beta=SITU[0], linear_beta=SITU[1]),
+    )
+    shared = SharedExperts(layer=mlp, slot=None, enable_dbo=False)
+    stock = SimpleNamespace(
+        tail_shardable=True,
+        fused_output_is_reduced=False,
+        quant_method=SimpleNamespace(is_monolithic=False, topk_indices_dtype=None, skip_forward_padding=True),
+        shared_experts=shared,
+        hash_indices_table=None,
+        routing_replay_out=None,
+    )
+    moe_config = SimpleNamespace(
+        pcp_size=1,
+        hidden_dim=ROUTED_LATENT,
+        hidden_dim_unpadded=ROUTED_LATENT,
+        intermediate_pad=0,
+        swiglu_limit=None,
+        activation_situ_beta=SITU[0],
+        activation_situ_linear_beta=SITU[1],
+    )
+    aiter = SimpleNamespace(
+        quant_config=SimpleNamespace(
+            use_mxfp4_w4a4=False,
+            use_mxfp4_w4a16=True,
+            w1_bias=None,
+            w2_bias=None,
+            w1_scale=torch.ones(1),
+            w2_scale=torch.ones(1),
+            a1_scale=None,
+            a2_scale=None,
+        ),
+        moe_config=moe_config,
+        calls=0,
+    )
+    runner = SimpleNamespace(
+        router=router,
+        routed_input_transform=transform,
+        stock=stock,
+        aiter=aiter,
+        gate=None,
+        do_naive_dispatch_combine=False,
+        moe_config=moe_config,
+    )
+    return KimiMoE(gate=gate, experts=runner, shared_experts=mlp, layer_idx=5)
+
+
+class RoutedOp:
+    """The routed op: its calls, and its outputs (the top-k tensors it was handed, outs of ones, shared of threes)
+    or the reason it declines."""
+
+    def __init__(self, reason=None):
+        self.calls, self.reason = 0, reason
+
+    def __call__(self, x, *args, **kwargs):
+        self.calls += 1
+        if self.reason is not None:
+            return self.reason
+        out = torch.ones(x.shape[0], ROUTED_LATENT, dtype=BF16)
+        return args[9], args[10], out, torch.full((x.shape[0], WIDTH), 3.0, dtype=BF16)
+
+
+def stock_path_ask(name, own, *args, **kwargs):
+    """vLLM's call ``name`` as the hook makes it: its route's answer, vLLM's own where the route gives the call
+    back."""
+    answer = k31_route(STOCK_PATH[name])(*args, **kwargs)
+    return own(*args, **kwargs) if answer is FallbackReason.OUT_OF_CONTRACT else answer
+
+
+@pytest.fixture
+def stock_path(monkeypatch):
+    """vLLM's stock path on the Kimi-K3.1 image: ``forward(moe, x)`` runs a layer as KimiMoE.forward, the
+    runner's _fused_forward and MoERunner._forward_impl do, returning the shared experts' output vLLM reads from
+    their slot and the experts' output; ``skip_experts`` makes a forward that does not reach the experts' route."""
+    monkeypatch.setattr(latent_moe_stock_path, "installed_vllm", lambda: K31)
+    vllm_step(monkeypatch)
+    monkeypatch.setattr(routed_api, "stock_runner", lambda runner: runner.stock)
+    monkeypatch.setattr(routed_api, "shared_slot", lambda shared: shared)
+    monkeypatch.setattr(routed_api, "aiter_rounds_rows_to_mxfp4", lambda w1, rows: None)
+    path = SimpleNamespace(skip_experts=False, op=RoutedOp())
+    monkeypatch.setattr(routed_api, "kimi_k3_latent_moe_routed_shared", lambda *a, **k: path.op(*a, **k))
+
+    def gate(gate, x):
+        return x.float() @ gate.weight.float().T, None
+
+    def routed_input(runner, x):
+        return x @ runner.routed_input_transform.weight.T, x
+
+    def shared_start(shared, x):
+        shared.fill(shared.layer(x))
+        return True
+
+    def select_experts(router, latent, logits, dtype=None, *, input_ids=None):
+        return torch.full((logits.shape[0], TOPK), 0.5), torch.zeros(logits.shape[0], TOPK, dtype=torch.int32)
+
+    def experts(aiter, output, *args):
+        aiter.calls += 1
+        output.fill_(-1.0)
+
+    def fused_forward(runner, hidden_states, router_logits, input_ids, shared_experts_input):
+        latent, shared_rows = stock_path_ask("routed_input", routed_input, runner, hidden_states)
+        shared = runner.stock.shared_experts
+        stock_path_ask("shared_start", shared_start, shared, shared_rows)
+        weights, ids = stock_path_ask(
+            "select_experts", select_experts, runner.router, latent, router_logits, None, input_ids=input_ids
+        )
+        output = torch.empty(latent.shape[0], ROUTED_LATENT, dtype=BF16)
+        w1 = w2 = torch.zeros(1)
+        call = (
+            output,
+            latent,
+            w1,
+            w2,
+            weights,
+            ids,
+            SimpleNamespace(name="SITU"),
+            EXPERTS,
+            *(None,) * 6,
+            False,
+        )
+        if path.skip_experts:
+            experts(runner.aiter, *call)
+        else:
+            stock_path_ask("experts", experts, runner.aiter, *call)
+        return shared.read(), output
+
+    owns = {
+        latent_moe_stock_path.gate: gate,
+        latent_moe_stock_path.routed_input: routed_input,
+        latent_moe_stock_path.select_experts: select_experts,
+    }
+    routes = {"eligible": lambda moe, x: False, "fused_forward": fused_forward, "experts": experts}
+    for name, own in routes.items():
+        owns[k31_route(STOCK_PATH[name])] = own
+    monkeypatch.setattr(
+        routed_api, "original", lambda route: owns.get(route) or pytest.fail(f"{route} has no own")
+    )
+
+    def forward(moe, x):
+        assert k31_route(STOCK_PATH["eligible"])(moe, x) is False
+        logits, _ = stock_path_ask("gate", gate, moe.gate, x)
+        return stock_path_ask("fused_forward", fused_forward, moe.experts, x, logits, None, None)
+
+    path.forward = forward
+    return path
+
+
+def rows(n=ROWS):
+    return torch.randn(n, WIDTH, generator=torch.Generator().manual_seed(n)).to(BF16)
+
+
+def test_a_k31_layers_first_eager_call_learns_beside_vllms_shared_experts_and_the_next_skips_their_start(
+    stock_path,
+):
+    """The first eager call of a layer at its rows runs the op beside vLLM's shared experts, whose output vLLM
+    reads; at the next call of those rows vLLM's start is skipped, the op fills the slot, and vLLM's experts, gate
+    and shared MLP do not run. Each slot vLLM reads had one producer (SharedExperts.fill)."""
+    moe, x = routed_layer(), rows()
+    shared, out = stock_path.forward(moe, x)
+    assert stock_path.op.calls == 1 and moe.shared_experts.calls == 1 and moe.experts.aiter.calls == 0
+    assert torch.equal(shared, torch.full_like(shared, 2.0)) and torch.equal(out, torch.ones_like(out))
+    shared, out = stock_path.forward(moe, x)
+    assert stock_path.op.calls == 2 and moe.shared_experts.calls == 1 and moe.experts.aiter.calls == 0
+    assert torch.equal(shared, torch.full_like(shared, 3.0)) and torch.equal(out, torch.ones_like(out))
+    # other rows of the layer learn on their own
+    stock_path.forward(moe, rows(ROWS + 1))
+    assert moe.shared_experts.calls == 2
+
+
+def test_a_k31_layer_the_op_declines_after_a_skipped_start_runs_vllms_shared_experts_inline_then_stays_vllms(
+    stock_path,
+):
+    """Where the op declines once the shared experts' start was skipped, vLLM's shared MLP fills the slot on the
+    calling stream and vLLM's experts run; later calls of those rows are vLLM's own, start included, and the op is
+    not asked again."""
+    moe, x = routed_layer(), rows()
+    stock_path.forward(moe, x)
+    stock_path.op.reason = FallbackReason.NOT_MEASURED
+    shared, out = stock_path.forward(moe, x)
+    assert stock_path.op.calls == 2 and moe.shared_experts.calls == 2 and moe.experts.aiter.calls == 1
+    assert torch.equal(shared, torch.full_like(shared, 2.0)) and torch.equal(out, torch.full_like(out, -1.0))
+    shared, out = stock_path.forward(moe, x)
+    assert stock_path.op.calls == 2 and moe.shared_experts.calls == 3 and moe.experts.aiter.calls == 2
+    assert torch.equal(shared, torch.full_like(shared, 2.0))
+
+
+def test_a_k31_layer_the_op_declines_at_its_first_call_stays_with_vllm(stock_path):
+    """An op that declines at a layer's first eager call: vLLM's own steps run late on that call, and the layer's
+    later calls at those rows are vLLM's, start included, without asking the op."""
+    stock_path.op = RoutedOp(FallbackReason.NOT_MEASURED)
+    moe, x = routed_layer(), rows()
+    for calls in (1, 2):
+        shared, out = stock_path.forward(moe, x)
+        assert moe.shared_experts.calls == calls and moe.experts.aiter.calls == calls
+        assert torch.equal(out, torch.full_like(out, -1.0))
+    assert stock_path.op.calls == 1
+
+
+def test_a_k31_forward_that_misses_the_experts_route_stops(stock_path):
+    """A forward whose experts never reach their route ran on logits nobody computed: it stops rather than
+    returning them, and the next forward starts clean."""
+    moe, x = routed_layer(), rows()
+    stock_path.skip_experts = True
+    with pytest.raises(RuntimeError, match="did not reach the experts' route"):
+        stock_path.forward(moe, x)
+    stock_path.skip_experts = False
+    shared, out = stock_path.forward(routed_layer(), x)
+    assert torch.equal(out, torch.ones_like(out))

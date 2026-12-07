@@ -77,7 +77,14 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe_routed_shared.contract import (
     KIMI_K3_LATENT_MOE_ROUTED_SHARED,
 )
 
-__all__ = ["kimi_k3_latent_moe_routed_shared"]
+__all__ = [
+    "SharedSlot",
+    "StockRunner",
+    "aiter_rounds_rows_to_mxfp4",
+    "kimi_k3_latent_moe_routed_shared",
+    "shared_slot",
+    "stock_runner",
+]
 
 _LOGGER = logging.getLogger(__name__)
 # what the routes have said in this process: each line once (``_said``)
@@ -136,6 +143,81 @@ class _Call(threading.local):
 
 
 _CALL = _Call()
+
+
+class StockRunner:
+    """vLLM's ``ROCmLatentMoERunner`` (and its router) as the routes read what it keeps under private names, each
+    read when the route reads it (``stock_runner``)."""
+
+    def __init__(self, runner):
+        self.runner = runner
+
+    @property
+    def tail_shardable(self):
+        """Whether the runner's tail shards its rows (``_fused_forward`` is its path)."""
+        return self.runner._tail_shardable
+
+    @property
+    def fused_output_is_reduced(self):
+        """Whether the experts' output comes reduced over the TP group."""
+        return self.runner._fused_output_is_reduced
+
+    @property
+    def quant_method(self):
+        """The experts' quantization method (its ``is_monolithic``, ``topk_indices_dtype``,
+        ``skip_forward_padding``)."""
+        return self.runner._quant_method
+
+    @property
+    def shared_experts(self):
+        """The runner's shared experts (vLLM's ``SharedExperts``), None where it has none."""
+        return getattr(self.runner, "_shared_experts", None)
+
+    @property
+    def hash_indices_table(self):
+        """The router's hash table, or None."""
+        return getattr(self.runner.router, "_hash_indices_table", None)
+
+    @property
+    def routing_replay_out(self):
+        """The router's routing replay buffer, or None."""
+        return self.runner.router._routing_replay_out
+
+
+def stock_runner(runner) -> StockRunner:
+    """``runner`` (vLLM's ``ROCmLatentMoERunner``) as the routes read it."""
+    return StockRunner(runner)
+
+
+class SharedSlot:
+    """vLLM's ``SharedExperts`` as the routes use what it keeps under private names: its layer, the order it works
+    out for rows, and the slot vLLM reads their output from (``shared_slot``)."""
+
+    def __init__(self, shared):
+        self.shared = shared
+
+    @property
+    def layer(self):
+        """The shared experts' MLP: called on rows, their output."""
+        return self.shared._layer
+
+    def order(self, x):
+        """The order vLLM works out for ``x``'s rows (``SharedExpertsOrder``)."""
+        return self.shared._determine_shared_experts_order(x)
+
+    @property
+    def taken(self) -> bool:
+        """Whether the slot holds an output nobody took yet."""
+        return self.shared._output[self.shared._output_idx] is not None
+
+    def fill(self, output) -> None:
+        """Put ``output`` in the slot vLLM reads the shared experts' output from."""
+        self.shared._output[self.shared._output_idx] = output
+
+
+def shared_slot(shared) -> SharedSlot:
+    """``shared`` (vLLM's ``SharedExperts``) as the routes use it."""
+    return SharedSlot(shared)
 
 
 @api(KIMI_K3_LATENT_MOE_ROUTED_SHARED)
@@ -256,7 +338,7 @@ def _shared_start(self, shared_experts_input):
         return FallbackReason.OUT_OF_CONTRACT
     kept.owed = None
     moe = kept.moe
-    if self is not _shared_experts(moe) or _rows(shared_experts_input) != _rows(kept.x):
+    if self is not stock_runner(moe.experts).shared_experts or _rows(shared_experts_input) != _rows(kept.x):
         return FallbackReason.OUT_OF_CONTRACT
     n = shared_experts_input.shape[0]
     if not _TAKEN.get(moe, {}).get(n):
@@ -384,7 +466,8 @@ def _experts(
         _falls_back(f"vLLM's own steps run late, {result}", f"first at {x.shape[0]} rows")
     if owed is not None:
         # vLLM's shared experts on the calling stream, into the slot their start would have filled
-        owed._output[owed._output_idx] = owed._layer(x)
+        slot = shared_slot(owed)
+        slot.fill(slot.layer(x))
     # vLLM's own callables of the stock path's three callees, whose routes are latent_moe_stock_path's
     logits = original(latent_moe_stock_path.gate)(moe.gate, x)[0]
     latent = original(latent_moe_stock_path.routed_input)(runner, x)[0] if is_latent else hidden_states
@@ -464,7 +547,7 @@ def _served(
                 # the eager call that learns: vLLM's shared experts ran beside the op, whose partial is not used
                 asked[n] = True
             else:
-                owed._output[owed._output_idx] = outputs["shared"]
+                shared_slot(owed).fill(outputs["shared"])
                 where = " in a graph capture" if _capturing(x) else ""
                 _said(f"with shared experts serves: first at {n} rows{where}")
             return outputs["out"]
@@ -535,7 +618,7 @@ def _not_handed_over(moe, x) -> str | None:
     - a router whose choice is the op's: sigmoid scores, this layer's bias, one group, renormalized, with nothing
       done to the ids after (no padding rows, no hash table, no vision bias, no EPLB map, no capture)."""
     gate, runner = moe.gate, moe.experts
-    router, transform = runner.router, runner.routed_input_transform
+    router, transform, stock = runner.router, runner.routed_input_transform, stock_runner(runner)
     checks = (
         ("rows that are not bf16", lambda: x.dtype != torch.bfloat16),
         ("rows in more than one piece", lambda: not x.is_contiguous()),
@@ -546,20 +629,20 @@ def _not_handed_over(moe, x) -> str | None:
         ("a gate with a bias", lambda: getattr(gate, "bias", None) is not None),
         ("a gate that is quantized", lambda: not getattr(gate, "is_unquantized", False)),
         ("a gate that returns no bias slot", lambda: not gate.return_bias),
-        ("a tail that is not shardable", lambda: not runner._tail_shardable),
-        ("a fused output that comes reduced", lambda: runner._fused_output_is_reduced),
+        ("a tail that is not shardable", lambda: not stock.tail_shardable),
+        ("a fused output that comes reduced", lambda: stock.fused_output_is_reduced),
         ("a gate inside the runner", lambda: runner.gate is not None),
         ("dispatch and combine around the experts", lambda: runner.do_naive_dispatch_combine),
         ("prefill context parallel", lambda: runner.moe_config.pcp_size != 1),
-        ("monolithic experts", lambda: runner._quant_method.is_monolithic),
+        ("monolithic experts", lambda: stock.quant_method.is_monolithic),
         (
             "expert ids that are not int32",
-            lambda: runner._quant_method.topk_indices_dtype not in (None, torch.int32),
+            lambda: stock.quant_method.topk_indices_dtype not in (None, torch.int32),
         ),
         (
             "a latent padded for the experts",
             lambda: (
-                not runner._quant_method.skip_forward_padding
+                not stock.quant_method.skip_forward_padding
                 and runner.moe_config.hidden_dim != transform.weight.shape[0]
             ),
         ),
@@ -582,11 +665,11 @@ def _not_handed_over(moe, x) -> str | None:
         ),
         ("fused shared experts", lambda: getattr(router, "num_fused_shared_experts", 0)),
         ("padding rows skipped", lambda: getattr(router, "skip_padding", False)),
-        ("a hash table", lambda: getattr(router, "_hash_indices_table", None) is not None),
+        ("a hash table", lambda: stock.hash_indices_table is not None),
         ("a vision bias", lambda: router.bias_vl is not None),
         ("EPLB", lambda: router.eplb_state is not None),
         ("a routing capture", lambda: router.capture_fn is not None),
-        ("a routing replay", lambda: router._routing_replay_out is not None),
+        ("a routing replay", lambda: stock.routing_replay_out is not None),
     )
     return next((what for what, applies in checks if applies()), None)
 
@@ -633,6 +716,13 @@ def _not_the_ops(
     other = next((what for what, applies in checks if applies), None)
     if other is not None:
         return other
+    return aiter_rounds_rows_to_mxfp4(w1, output.shape[0])
+
+
+def aiter_rounds_rows_to_mxfp4(w1, rows: int) -> str | None:
+    """aiter's own answer for its fused MoE on ``w1`` at ``rows`` rows, as ``rocm_aiter_fused_experts`` asks it: None
+    where it rounds bf16 rows to MXFP4 with gate and up rows separated (the op's experts), else what it does
+    instead, in the route's log's words."""
     from aiter import ActivationType, QuantType, dtypes
     from aiter.fused_moe import resolve_activation_dtype
     from vllm._aiter_ops import rocm_aiter_ops
@@ -647,17 +737,12 @@ def _not_the_ops(
         w1.dtype,
         activation=ActivationType.Situv2,
         gate_mode="separated",
-        M=output.shape[0],
+        M=rows,
         hidden_dtype=torch.bfloat16,
         has_a1_scale=False,
         **extra,
     )
     return None if picked == dtypes.fp4x2 else "rows aiter keeps bf16"
-
-
-def _shared_experts(moe):
-    """The runner's shared experts (vLLM's ``SharedExperts``) of a layer, None where it has none."""
-    return getattr(moe.experts, "_shared_experts", None)
 
 
 def _shared_weights(moe, x):
@@ -668,7 +753,8 @@ def _shared_weights(moe, x):
     mlp = getattr(moe, "shared_experts", None)
     gate_up, down = getattr(mlp, "gate_up_proj", None), getattr(mlp, "down_proj", None)
     act = getattr(mlp, "act_fn", None)
-    if gate_up is None or down is None or getattr(_shared_experts(moe), "_layer", None) is not mlp:
+    shared = stock_runner(moe.experts).shared_experts
+    if gate_up is None or down is None or shared is None or shared_slot(shared).layer is not mlp:
         return None
     if getattr(gate_up, "bias", None) is not None or getattr(down, "bias", None) is not None:
         return None
@@ -687,10 +773,11 @@ def _not_skipped(shared_experts, x) -> str | None:
     would start them on their own stream for these rows, into a free slot that is the step's only one."""
     if getattr(shared_experts, "enable_dbo", False):
         return "micro-batches, each with a slot of its own"
-    order = shared_experts._determine_shared_experts_order(x)
+    slot = shared_slot(shared_experts)
+    order = slot.order(x)
     if getattr(order, "name", None) != _TWO_STREAMS:
         return f"vLLM's shared experts do not start on their own stream ({getattr(order, 'name', order)})"
-    if shared_experts._output[shared_experts._output_idx] is not None:
+    if slot.taken:
         return "an output of the shared experts nobody took"
     return None
 
