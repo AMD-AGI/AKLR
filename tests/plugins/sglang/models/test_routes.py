@@ -161,16 +161,16 @@ def k31_moe(monkeypatch):
     moe_ops = ModuleType("sglang.kernels.ops.moe")
     moe_ops.moe_route_radix4 = radix4
     topk = ModuleType("sglang.srt.layers.moe.topk")
-    radix4_env = SimpleNamespace(get=lambda: True)
-    topk.__dict__.update({"_use_aiter": True, "envs": SimpleNamespace(SGLANG_K3_RADIX4_TOPK=radix4_env)})
+    topk.envs = SimpleNamespace(SGLANG_K3_RADIX4_TOPK=SimpleNamespace(get=lambda: True))
     moe_layers = ModuleType("sglang.srt.layers.moe")
     moe_layers.topk = topk
-    model = ModuleType("sglang.srt.models.kimi_k3")
-    model.__dict__["_k3_bf16_gemm"] = lambda x, weight, out=None: state.asked.append("sglang_down")
-    models = ModuleType("sglang.srt.models")
-    models.kimi_k3 = model
-    for module in (radix4, moe_ops, topk, moe_layers, model, models):
+    for module in (radix4, moe_ops, topk, moe_layers):
         monkeypatch.setitem(sys.modules, module.__name__, module)
+    sglang = SimpleNamespace(
+        topk_uses_aiter=True, k3_bf16_gemm=lambda x, weight, out: state.asked.append("sglang_down")
+    )
+    monkeypatch.setattr(kimi_k3, "sglang_kimi_k3", lambda: sglang)
+    monkeypatch.setattr(kimi_k3, "moe_layer", lambda moe: moe.routes_read)
     monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: state.runtime)
 
     def op(name, first):
@@ -218,7 +218,8 @@ def k31_moe_call(rows, **changes):
         shared_experts=SimpleNamespace(act_fn=activation, down_proj=SimpleNamespace(weight=torch.zeros(1))),
         topk=SimpleNamespace(topk_config=config, waterfill_balancer=None, enable_waterfill=False),
         experts=SimpleNamespace(num_experts=K31_EXPERTS),
-        **{"_route_quant_fuse_eligible": changes.pop("route_quant_fuse", False)},
+        # what the route reads of the layer through kimi_k3.moe_layer
+        routes_read=SimpleNamespace(route_quant_fuse_eligible=changes.pop("route_quant_fuse", False)),
     )
     views = {"gate_up": gate_up, "routed_input": routed_input, **changes}
     shared_output = torch.zeros(rows, 7, dtype=torch.bfloat16)
@@ -456,18 +457,21 @@ def k3_moe(experts_raise=False, **changed):
         if presorted is not None:
             seen.presort = presorted.pop_presorted_moe()
 
+    # what the route reads of the layer through kimi_k3.moe_layer
+    routes_read = {
+        "a8w4_moe_min_tokens": None,
+        "prefill_up_proj_cols": None,
+        "row_sharded_tail_eligible": lambda rows, has_prefix: False,
+        "defer_routed_cast_eligible": True,
+        "route_quant_fuse_eligible": False,
+        "front_weight": torch.empty(2 * SHARED + EXPERTS + LATENT, HIDDEN, dtype=BF16),
+        "front_sizes": (2 * SHARED, EXPERTS, LATENT),
+        "forward_routed": forward_routed,
+        "reduce_latent_and_shared": lambda buf: buf,
+        "fused_latent_tail_eligible": False,
+        "latent_norm": lambda latent: latent,
+    }
     layer = {
-        "_a8w4_moe_min_tokens": None,
-        "_prefill_up_proj_cols": None,
-        "_row_sharded_tail_eligible": lambda rows, has_prefix: False,
-        "_defer_routed_cast_eligible": True,
-        "_route_quant_fuse_eligible": False,
-        "_front_w": torch.empty(2 * SHARED + EXPERTS + LATENT, HIDDEN, dtype=BF16),
-        "_front_sizes": (2 * SHARED, EXPERTS, LATENT),
-        "_forward_routed": forward_routed,
-        "_reduce_latent_and_shared": lambda buf: buf,
-        "_fused_latent_tail_eligible": False,
-        "_latent_norm": lambda latent: latent,
         "moe_hidden_size": LATENT,
         "next_attn_read": None,
         "experts": SimpleNamespace(num_experts=EXPERTS),
@@ -480,9 +484,11 @@ def k3_moe(experts_raise=False, **changed):
     for name, value in changed.items():
         if name in vars(config):
             vars(config)[name] = value
+        elif name in routes_read:
+            routes_read[name] = value
         else:
             layer[name] = value
-    return SimpleNamespace(**layer), seen
+    return SimpleNamespace(**layer, routes_read=SimpleNamespace(**routes_read)), seen
 
 
 @pytest.fixture
@@ -496,15 +502,11 @@ def k3_rocm(monkeypatch):
         monkeypatch.setitem(sys.modules, name, made)
         return made
 
-    hip_moe = module(
+    module(
         "sglang.srt.models.kimi_k3_amd.moe",
         use_symmetric_memory=lambda group, disabled: contextlib.nullcontext(),
         get_parallel=lambda: SimpleNamespace(tp_group=None),
         is_allocation_symmetric=lambda: False,
-        **{"_UP_PROJ_COLUMN_SPLIT_MIN_TOKENS": 4096},
-    )
-    module(
-        "sglang.srt.models.kimi_k3", **{"_add3": lambda up, shared, prefix, prefetch_bc: (up, shared, prefix)}
     )
     radix4 = module(
         "sglang.kernels.ops.moe.moe_route_radix4",
@@ -512,15 +514,21 @@ def k3_rocm(monkeypatch):
         covered=lambda scores, bias, topk, groups, topk_group: True,
     )
     radix4_on = SimpleNamespace(SGLANG_K3_RADIX4_TOPK=SimpleNamespace(get=lambda: True))
-    module("sglang.srt.layers.moe.topk", envs=radix4_on, **{"_use_aiter": True})
+    module("sglang.srt.layers.moe.topk", envs=radix4_on)
     for package, member in (
         ("sglang.srt.models.kimi_k3_amd", "moe"),
-        ("sglang.srt.models", "kimi_k3"),
         ("sglang.kernels.ops.moe", "moe_route_radix4"),
         ("sglang.srt.layers.moe", "topk"),
     ):
         module(package, **{member: sys.modules[f"{package}.{member}"]})
-    state = SimpleNamespace(op=FrontOp(), radix4=radix4, hip_moe=hip_moe, runtime=False)
+    sglang = SimpleNamespace(
+        topk_uses_aiter=True,
+        up_proj_column_split_min_tokens=4096,
+        add3=lambda up, shared, prefix, prefetch_bc: (up, shared, prefix),
+    )
+    state = SimpleNamespace(op=FrontOp(), radix4=radix4, sglang=sglang, runtime=False)
+    monkeypatch.setattr(kimi_k3, "sglang_kimi_k3", lambda: sglang)
+    monkeypatch.setattr(kimi_k3, "moe_layer", lambda moe: moe.routes_read)
     monkeypatch.setattr(kimi_k3.moe_blocks, "runtime_falls_back", lambda: state.runtime)
     monkeypatch.setattr(kimi_k3, "kimi_k3_moe_fused_front", state.op)
     monkeypatch.setitem(sys.modules, "aiter", ModuleType("aiter"))
@@ -537,7 +545,7 @@ def test_the_fused_front_takes_a_decode_batch_and_hands_sglangs_experts_its_rows
     hidden = torch.zeros(rows, HIDDEN, dtype=BF16)
     up, shared, prefix = K3_FUSED_FORWARD(layer, hidden, prefix_sum="prefix")
     (call,) = k3_rocm.op.calls
-    assert call["x"] is hidden and call["front_weight"] is vars(layer)["_front_w"]
+    assert call["x"] is hidden and call["front_weight"] is layer.routes_read.front_weight
     assert call["shared_w2"] is layer.shared_experts.down_proj.weight
     assert (call["renormalize"], call["beta"], call["linear_beta"], call["routed_scaling_factor"]) == (
         True,
@@ -558,15 +566,15 @@ def test_the_fused_front_takes_a_decode_batch_and_hands_sglangs_experts_its_rows
 @pytest.mark.parametrize(
     "changed",
     [
-        dict(_a8w4_moe_min_tokens=20),
-        dict(_prefill_up_proj_cols=4, column_split_from=20),
-        dict(_row_sharded_tail_eligible=lambda rows, has_prefix: True),
+        dict(a8w4_moe_min_tokens=20),
+        dict(prefill_up_proj_cols=4, column_split_from=20),
+        dict(row_sharded_tail_eligible=lambda rows, has_prefix: True),
         dict(runtime=True),
         dict(renormalize=False),
         dict(scoring_func="softmax"),
-        dict(_defer_routed_cast_eligible=False),
-        dict(_route_quant_fuse_eligible=True),
-        dict(_front_sizes=(2 * SHARED, EXPERTS, LATENT // 2)),
+        dict(defer_routed_cast_eligible=False),
+        dict(route_quant_fuse_eligible=True),
+        dict(front_sizes=(2 * SHARED, EXPERTS, LATENT // 2)),
         dict(radix4_off=True),
     ],
     ids=lambda changed: next(iter(changed)),
@@ -580,7 +588,7 @@ def test_a_batch_that_is_not_the_fused_fronts_is_sglangs_with_no_op_asked(k3_roc
     if changed.pop("radix4_off", False):
         k3_rocm.radix4.available = lambda: False
     if "column_split_from" in changed:
-        vars(k3_rocm.hip_moe)["_UP_PROJ_COLUMN_SPLIT_MIN_TOKENS"] = changed.pop("column_split_from")
+        k3_rocm.sglang.up_proj_column_split_min_tokens = changed.pop("column_split_from")
     layer, seen = k3_moe(**changed)
     assert K3_FUSED_FORWARD(layer, torch.zeros(25, HIDDEN, dtype=BF16), prefix_sum=None) is (
         FallbackReason.OUT_OF_CONTRACT
