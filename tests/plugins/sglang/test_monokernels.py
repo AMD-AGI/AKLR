@@ -92,6 +92,23 @@ def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others
     assert "Older" in caplog.text and "Newer" not in caplog.text and "0.5.23" in caplog.text
 
 
+@pytest.mark.parametrize(
+    "release, registers",
+    [("1.0.0.dev20261206", True), ("1.0.0", True), ("1.0.0.dev20261130", False), ("1.0.1", False)],
+)
+def test_a_spec_tested_on_a_range_registers_on_the_releases_inside_it(
+    monkeypatch, installed, registered, release, registers
+):
+    """A dev build's release, such as an image's 1.0.0.dev<date>, matches a range of releases."""
+    installed("aklr")
+    monkeypatch.setattr(
+        monokernels, "SPECS", {"Ranged": ("package.ranged:SPEC", (">=1.0.0.dev20261206,<=1.0.0",))}
+    )
+    monkeypatch.setattr(hook, "sglang_version", lambda: release)
+    monokernels.register_specs()
+    assert bool(registered) is registers
+
+
 @pytest.fixture
 def resolution_steps(monkeypatch):
     """SGLang's server-argument resolution: the steps plugins wrap, by name, on server arguments that name
@@ -122,7 +139,7 @@ def test_beside_sgl_amd_mono_the_flag_on_a_model_it_has_a_spec_for_asks_for_one_
     assert registered == []
     ran = []
     with pytest.raises(ValueError, match="aklr.*Newer.*sgl_amd_mono.*SGLANG_PLUGINS"):
-        resolution_steps["handle_amd_monokernel"](
+        resolution_steps[monokernels.flag_step()](
             SimpleNamespace(enable_amd_monokernel=True, architectures=["Newer"]), ran.append
         )
     assert ran == []
@@ -143,7 +160,7 @@ def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
     monokernels.register_specs()
     server_args = SimpleNamespace(enable_amd_monokernel=flag, architectures=architectures)
     ran = []
-    resolution_steps["handle_amd_monokernel"](server_args, ran.append)
+    resolution_steps[monokernels.flag_step()](server_args, ran.append)
     assert ran == [server_args]
 
 
@@ -153,7 +170,26 @@ def test_every_spec_was_tested_on_the_installed_sglang():
         installed = hook.sglang_version()
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("sglang is not installed")
-    assert [arch for arch, (_, versions) in monokernels.SPECS.items() if installed not in versions] == []
+    untested = [
+        arch
+        for arch, (_, versions) in monokernels.SPECS.items()
+        if not hook.sglang_version_matches(installed, versions)
+    ]
+    assert untested == []
+
+
+@pytest.mark.parametrize(
+    "release, step",
+    [
+        ("0.5.23", "handle_amd_monokernel"),
+        ("1.0.0.dev20261206", "handle_monokernel"),
+        ("1.0.0", "handle_monokernel"),
+    ],
+)
+def test_the_flag_s_resolution_step_is_named_as_the_installed_release_names_it(monkeypatch, release, step):
+    """SGLang 1.0 renamed the step that resolves --enable-amd-monokernel."""
+    monkeypatch.setattr(hook, "sglang_version", lambda: release)
+    assert monokernels.flag_step() == step
 
 
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
@@ -162,7 +198,7 @@ def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
     hooks = pytest.importorskip(_RESOLUTION_HOOKS_MODULE)
     overrides = pytest.importorskip(_OVERRIDES_MODULE)
     # SGLang checks the name before it takes a wrapper, so naming the step wraps nothing
-    hooks.register_resolution_hook("handle_amd_monokernel")
+    hooks.register_resolution_hook(monokernels.flag_step())
     assert callable(overrides.model_config_of) and callable(overrides.resolving_view)
 
 

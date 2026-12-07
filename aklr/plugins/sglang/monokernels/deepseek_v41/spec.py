@@ -437,18 +437,6 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
         )
     if importlib.util.find_spec("flydsl") is None:
         reasons.append("needs FlyDSL")
-    else:
-        # aklr: FlyDSL 0.5 traces a launch again at every call, where 0.4 kept each
-        # specialization: a graph capture's launches then take minutes each
-        from importlib.metadata import version
-
-        from packaging.version import Version
-
-        if Version(version("flydsl")).release >= (0, 5):
-            reasons.append(
-                f"needs FlyDSL before 0.5 (installed: {version('flydsl')}), which keeps "
-                "a compiled launch across calls"
-            )
     return reasons
 
 

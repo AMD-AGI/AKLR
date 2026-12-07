@@ -48,7 +48,10 @@ def deepseek_v4_hc_boundary_post(
 ): ...
 
 
-@sglang_route("sglang.kernels.ops.layernorm.mhc_boundary_hip._hc_boundary_partials", versions=("0.5.23",))
+@sglang_route(
+    "sglang.kernels.ops.layernorm.mhc_boundary_hip._hc_boundary_partials",
+    versions=("0.5.23", ">=1.0.0.dev20261206,<=1.0.0"),
+)
 def _hc_boundary_partials(
     x, residual, post_in, comb_in, pre_prev, hc_fn, residual_out, y, *, hc_mult, prefill=None
 ):

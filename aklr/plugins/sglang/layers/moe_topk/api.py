@@ -31,7 +31,7 @@ def deepseek_v4_router(
 ): ...
 
 
-@sglang_route("sglang.srt.layers.moe.topk.select_experts", versions=("0.5.23",))
+@sglang_route("sglang.srt.layers.moe.topk.select_experts", versions=("0.5.23", ">=1.0.0.dev20261206,<=1.0.0"))
 def _select_experts(
     hidden_states,
     router_logits,

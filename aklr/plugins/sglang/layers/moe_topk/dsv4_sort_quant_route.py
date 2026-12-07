@@ -175,7 +175,7 @@ def _install():
 
 @sglang_route(
     "sglang.kernels.ops.moe.moe_sorting_small.apply_aiter_small_moe_sort_patch",
-    versions=("0.5.23",),
+    versions=("0.5.23", ">=1.0.0.dev20261206,<=1.0.0"),
     around=True,
 )
 def _apply_small_sort_patch(orig):
