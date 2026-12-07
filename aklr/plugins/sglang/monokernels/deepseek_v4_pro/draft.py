@@ -38,7 +38,7 @@ class _Built:
 SPEC = MonoSpec(
     name="deepseek_v4_dspark_draft_aklr",
     devices=target.SPEC.devices,
-    features=frozenset({Feature.SPECULATIVE_DECODING, Feature.CONTEXT_PARALLEL}),
+    features=frozenset({Feature.SPECULATIVE_DECODING, Feature.CONTEXT_PARALLEL, Feature.KV_OFFLOAD}),
     requires=Requirements(attention_backends=target.SPEC.requires.attention_backends),
     numerics=target.NUMERICS,
     model_disable_reasons=lambda model, hf_config, copies: [],

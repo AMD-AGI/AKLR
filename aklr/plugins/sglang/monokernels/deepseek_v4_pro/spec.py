@@ -112,7 +112,9 @@ SPEC = MonoSpec(
         "gfx950": DeviceLimits(widths=tuple(range(1, MAX_ROWS + 1)), tp_sizes=(TP_SIZE,), resident_blocks=256)
     },
     # prefill context parallelism leaves a verify step unsplit (each rank runs TP8's decode work)
-    features=frozenset({Feature.SPECULATIVE_DECODING, Feature.CONTEXT_PARALLEL}),
+    # KV offload (HiCache) moves prefixes between host and device around extends; the pieces act on decode
+    # steps over device KV only
+    features=frozenset({Feature.SPECULATIVE_DECODING, Feature.CONTEXT_PARALLEL, Feature.KV_OFFLOAD}),
     requires=Requirements(
         dtypes=frozenset({"bfloat16"}),
         attention_backends=frozenset({"dsv4"}),
