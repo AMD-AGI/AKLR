@@ -235,6 +235,20 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, vllm_tp, monkeypatch)
     assert len(op.calls) == 1
 
 
+def test_another_point_of_a_row_count_is_asked_and_checked_anew(op, vllm_tp, monkeypatch):
+    """The dispatcher's verdict and the first call's check hold for the call's Point, not its row count: a call of
+    another width at the same rows (here the unpooler's) is asked again and checked again, though the first Point's
+    check failed."""
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    FORWARD(moe(), x)
+    other = moe()
+    other.unpooler.weight = torch.randn(HIDDEN // 2, POOLED).to(BF16)
+    FORWARD(other, x)
+    assert len(op.asked) == 2 and len(op.calls) == 2
+    assert vllm_tp.calls == ["finalize", "all_reduce"] * 2
+
+
 @pytest.mark.parametrize("n", [1, 24, 64, 8192])
 def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     layer = moe()

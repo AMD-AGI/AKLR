@@ -31,7 +31,18 @@ import torch.distributed as dist
 
 from aklr.core.runtime.dispatch import FallbackReason
 
-__all__ = ["after_step", "agreed", "agrees", "aligned", "all_ranks", "forget", "group", "served", "watch"]
+__all__ = [
+    "after_step",
+    "agreed",
+    "agrees",
+    "aligned",
+    "all_ranks",
+    "forget",
+    "group",
+    "layout",
+    "served",
+    "watch",
+]
 
 # the dispatcher declines an operand whose address is not a multiple of this (its fast key's MIN_PTR_ALIGN_BYTES)
 ALIGN = 16
@@ -59,6 +70,12 @@ def agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     rms = theirs.square().mean(-1, keepdim=True).sqrt()
     bound = 2.0**-7 * theirs.abs() + 2.0**-5 * rms
     return bool(((ours - theirs).abs() <= bound).all())
+
+
+def layout(*tensors: torch.Tensor) -> tuple:
+    """The shape, strides and dtype of each of ``tensors``: with a call's device and scalars, the key of the verdicts
+    (``agreed``) and checks a route keeps for the call's Point."""
+    return tuple((tuple(t.shape), t.stride(), t.dtype) for t in tensors)
 
 
 def aligned(*tensors: torch.Tensor) -> tuple[torch.Tensor, ...]:

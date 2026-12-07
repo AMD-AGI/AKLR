@@ -57,9 +57,10 @@ _CHECK = True
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
-# the first-call check's agreed verdict by (device, rows)
-_CHECKED: dict[tuple[torch.device, int], bool] = {}
-# the dispatcher's agreed verdict by (device, rows, eps, gain_center, capturing)
+# the first-call check's agreed verdict by the call's Point: (device, the operands' ranks.layout, tp_size, eps,
+# gain_center)
+_CHECKED: dict[tuple, bool] = {}
+# the dispatcher's agreed verdict by (the call's Point, capturing)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # the open contexts, innermost last: one a ``_forward`` in flight
 _CONTEXTS: list[_Context] = []
@@ -93,9 +94,10 @@ class _Context:
 
     def __init__(self, up_weight: torch.Tensor) -> None:
         self.up_weight = up_weight
-        # the op's operands and scalars, the group state: set by _finalize where it defers
+        # the op's operands and scalars, their Point, the group state: set by _finalize where it defers
         self.args: tuple | None = None
         self.kwargs: dict | None = None
+        self.point: tuple | None = None
         self.group = None
         # vLLM's finalize as it was called, for the first call's check
         self.vllm: tuple | None = None
@@ -178,9 +180,8 @@ def _forward(self, hidden_states):
             f"aklr {_WHAT}: vLLM's MoE did not hand the deferred finalize's buffer through its all-reduce "
             f"(AKLR_DISABLE={_ID} runs vLLM's tail)"
         )
-    key = (hidden_states.device, n)
-    if _CHECK and not torch.cuda.is_current_stream_capturing() and key not in _CHECKED:
-        return _checked(self, context, key)
+    if _CHECK and not torch.cuda.is_current_stream_capturing() and context.point not in _CHECKED:
+        return _checked(self, context, n)
     return ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
 
 
@@ -216,16 +217,6 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
         return FallbackReason.OUT_OF_CONTRACT
     n, topk = topk_ids.shape
     device = output.device
-    if _CHECKED.get((device, n)) is False:
-        return FallbackReason.INACCURATE
-    capturing = torch.cuda.is_current_stream_capturing()
-    if capturing and all(d != device for d, _ in _GROUPS):
-        _once(_IN_A_CAPTURE)
-        return FallbackReason.NOT_WARMED
-    if capturing and _CHECK and (device, n) not in _CHECKED:
-        # the first call's check runs eagerly; graph replays never reach it
-        _once(_UNCHECKED_IN_A_CAPTURE)
-        return FallbackReason.NOT_WARMED
     from vllm.distributed import get_tp_group
 
     tp = get_tp_group()
@@ -233,14 +224,26 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
     # the experts' own buffer unless a route parked its output: read without taking it, vLLM's finalize takes it
     routed = getattr(getattr(parked, "__self__", None), "_route_output", None) if parked is not None else None
     routed = (fused_expert_output if routed is None else routed).view(n, topk, -1)
-    args = ranks.aligned(routed, topk_weights, norm.weight, context.up_weight)
     kwargs = {
         "tp_size": tp.world_size,
         "eps": float(norm.variance_epsilon),
         "gain_center": float(norm.fused_gain_center),
     }
-    key = (device, n, kwargs["eps"], kwargs["gain_center"], capturing)
-    reason, package = ranks.agreed(muse_spark_moe_tail, args, kwargs, key, tp.cpu_group, _VERDICTS)
+    point = (device, ranks.layout(routed, topk_weights, norm.weight, context.up_weight), *kwargs.values())
+    if _CHECKED.get(point) is False:
+        return FallbackReason.INACCURATE
+    capturing = torch.cuda.is_current_stream_capturing()
+    if capturing and all(d != device for d, _ in _GROUPS):
+        _once(_IN_A_CAPTURE)
+        return FallbackReason.NOT_WARMED
+    if capturing and _CHECK and point not in _CHECKED:
+        # the first call's check runs eagerly; graph replays never reach it
+        _once(_UNCHECKED_IN_A_CAPTURE)
+        return FallbackReason.NOT_WARMED
+    args = ranks.aligned(routed, topk_weights, norm.weight, context.up_weight)
+    reason, package = ranks.agreed(
+        muse_spark_moe_tail, args, kwargs, (point, capturing), tp.cpu_group, _VERDICTS
+    )
     if reason is not None:
         _once(f"the dispatcher's verdict at {n} rows: {reason.value}")
         return reason
@@ -254,7 +257,8 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
         return FallbackReason.OUT_OF_CONTRACT
     if parked is not None:
         parked()  # taken, as vLLM's finalize would
-    context.args, context.kwargs, context.group, context.output = args, kwargs, group, output
+    context.args, context.kwargs, context.point = args, kwargs, point
+    context.group, context.output = group, output
     context.vllm = (self, routed, topk_weights, topk_ids)
     return output
 
@@ -276,24 +280,24 @@ def _all_reduce(input_):
     return input_
 
 
-def _checked(moe, context: _Context, key) -> torch.Tensor:
-    """The op's out, checked against vLLM's tail on the same operands; the ranks agree on the verdict, and where any
-    rank's differs the row count stays with vLLM (this call returns vLLM's out). The operands are the call's: a
-    capture warm-up's identical rows show a wrong row and a wrong sum over the ranks, not rows in each other's
-    place."""
+def _checked(moe, context: _Context, n: int) -> torch.Tensor:
+    """The op's out on ``n`` rows, checked against vLLM's tail on the same operands; the ranks agree on the verdict,
+    and where any rank's differs the call's Point stays with vLLM (this call returns vLLM's out). The operands are
+    the call's: a capture warm-up's identical rows show a wrong row and a wrong sum over the ranks, not rows in each
+    other's place."""
     ours = ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
     reducer, routed, topk_weights, topk_ids = context.vllm
     pooled = original(_finalize)(reducer, context.output, routed, topk_weights, topk_ids, False)
     theirs, _ = moe.unpooler(original(_all_reduce)(pooled))
     agreed = ranks.all_ranks(ranks.agrees(ours, theirs), context.group.cpu_group)
-    _CHECKED[key] = agreed
+    _CHECKED[context.point] = agreed
     if not agreed:
         _LOGGER.warning(
             "aklr %s: the kernel's out for %d rows differs from vLLM's on some TP rank; steps of %d rows stay with "
             "vLLM",
             _WHAT,
-            key[1],
-            key[1],
+            n,
+            n,
         )
         return theirs
     return ours
