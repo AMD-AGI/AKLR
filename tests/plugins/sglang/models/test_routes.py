@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23. And Kimi-K3.1's MoE
-tail gathered into the next attention read (sglang 0.5.24): the tails the op takes, the one verdict the TP ranks agree
-on, and the sizes it serves keyed to its schemas."""
+"""What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23 (and of 0.5.22's forward
+context, for a route that declares both). And Kimi-K3.1's MoE tail gathered into the next attention read (sglang
+0.5.24): the tails the op takes, the one verdict the TP ranks agree on, and the sizes it serves keyed to its schemas."""
 
 import sys
 from types import ModuleType, SimpleNamespace
@@ -43,11 +43,16 @@ def moe_checks(monkeypatch):
     return reached
 
 
-def forward_context(monkeypatch, bound):
-    """sglang's forward context, its MoE padding bound ``bound``."""
+def padding_bound(bound):
+    """sglang 0.5.23's forward context, its MoE padding bound ``bound``."""
+    return SimpleNamespace(moe_num_token_non_padded=lambda: bound)
+
+
+def forward_context(monkeypatch, context):
+    """sglang's forward context module, ``context`` the active context."""
     module = ModuleType("sglang.srt.model_executor.forward_context")
     module.has_forward_context = lambda: True
-    module.get_forward_context = lambda: SimpleNamespace(moe_num_token_non_padded=lambda: bound)
+    module.get_forward_context = lambda: context
     monkeypatch.setitem(sys.modules, module.__name__, module)
 
 
@@ -58,7 +63,7 @@ def test_a_deepseek_v2_moe_whose_padded_rows_sglang_masks_stays_on_sglang(
     monkeypatch, moe_checks, bound, masked
 ):
     """sglang 0.5.23's top-k masks padded rows by the forward context's bound, no longer an argument."""
-    forward_context(monkeypatch, bound)
+    forward_context(monkeypatch, padding_bound(bound))
     assert DEEPSEEK_V2_MOE(SimpleNamespace(), torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
     assert moe_checks == ([] if masked else [True])
 
@@ -73,15 +78,22 @@ def test_a_deepseek_v2_moe_whose_output_sum_is_left_stays_on_sglang(moe_checks):
 
 
 @pytest.mark.parametrize(
-    ("bound", "masked"), [(None, False), (torch.tensor([3]), True)], ids=["no_padding", "padded_rows"]
+    ("context", "masked"),
+    [
+        (padding_bound(None), False),
+        (padding_bound(torch.tensor([3])), True),
+        # 0.5.22's ForwardContext holds only the attention backend, and its top-k masks no rows
+        (SimpleNamespace(attn_backend=None), False),
+    ],
+    ids=["no_padding", "padded_rows", "sglang_0_5_22"],
 )
-def test_a_qwen3_moe_whose_padded_rows_sglang_masks_stays_on_sglang(monkeypatch, bound, masked):
+def test_a_qwen3_moe_whose_padded_rows_sglang_masks_stays_on_sglang(monkeypatch, context, masked):
     """sglang 0.5.23's top-k masks padded rows by the forward context's bound, a bound 0.5.22's
     Qwen3-MoE forward_normal never passed it."""
     reached = []
     monkeypatch.setattr(qwen3_moe.moe_blocks, "runtime_falls_back", lambda: reached.append(True) or True)
     monkeypatch.setattr(qwen3_moe, "qwen3_moe_fp8_moe", lambda **_: pytest.fail("an op was asked"))
-    forward_context(monkeypatch, bound)
+    forward_context(monkeypatch, context)
     assert QWEN3_MOE(SimpleNamespace(), torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
     assert reached == ([] if masked else [True])
 
