@@ -947,3 +947,42 @@ def test_requirement_only_checks_selected_points(case):
 def test_requirement_rejects_invalid_or_overridden_values(case, options):
     with pytest.raises(plan.ConfigError, match="--require-recipe-duration"):
         case.plan(**options)
+
+
+def test_named_trace_selection_overrides_default_trace(case):
+    case.definition["models"]["first"]["trace"] = "256k"
+    case.write_config()
+    spec = sc.build_run(case.recipe(), case.definition_of())
+    fixed = sc.template()
+    expected = fixed["traces"]["256k"]
+    assert expected["loader"] == "semianalysis_cc_traces_weka_062126_256k"
+    assert spec["points"][0]["trace"] == expected
+    assert spec["points"][0]["client_env"]["WEKA_LOADER_OVERRIDE"] == expected["loader"]
+
+
+def test_unknown_trace_id_is_rejected(case):
+    case.definition["models"]["first"]["trace"] = "nonexistent"
+    case.write_config()
+    with pytest.raises(sc.RecipeError, match="unknown trace 'nonexistent'"):
+        sc.build_run(case.recipe(), case.definition_of())
+
+
+def test_invalid_traces_map_in_schema_is_rejected(case):
+    broken = json.loads(sc.RECIPE_SCHEMA.read_text())
+    broken["$defs"]["traces"]["const"]["256k"]["revision"] = "bad"
+    path = case.root / "serving.schema.json"
+    path.write_text(json.dumps(broken))
+    with pytest.raises(sc.RecipeError, match=r"\$defs\.traces\.const\.256k needs loader"):
+        sc.template(path)
+
+
+@pytest.mark.usefixtures("case")
+def test_qwen38next_recipe_uses_256k_capped_trace():
+    config = plan.load_config(AGENTX / "agentx.yaml")
+    definition = plan.model_config(config, "qwen38next-fp4", "mi355x", "sglang")
+    spec = sc.build_run(plan.read_json(sc.recipe_path(AGENTX / "agentx.yaml", definition)), definition)
+    assert definition["trace"] == "256k"
+    for point in spec["points"]:
+        assert point["trace"]["loader"] == "semianalysis_cc_traces_weka_062126_256k"
+        assert point["client_env"]["WEKA_LOADER_OVERRIDE"] == "semianalysis_cc_traces_weka_062126_256k"
+        assert "--enable-amd-monokernel" not in point["launch"]["command"]

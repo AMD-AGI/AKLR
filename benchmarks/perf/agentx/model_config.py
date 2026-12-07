@@ -204,6 +204,9 @@ def model_config(
         aiter = serving.get("aiter", "image")
         if aiter not in AITER_SOURCES:
             raise ConfigError(f"{location}.aiter must be one of {', '.join(AITER_SOURCES)}")
+        trace = entry.get("trace")
+        if trace is not None and (not isinstance(trace, str) or not trace.strip()):
+            raise ConfigError(f"models.{model_id}.trace must be a nonempty string when set")
         runner = target.get("runner_label")
         if not isinstance(runner, str) or not runner.strip() or any(c in runner for c in "\0\n\r"):
             raise ConfigError(
@@ -223,6 +226,7 @@ def model_config(
                 "recipe_source": source,
                 "weights": entry["weights"],
                 "hardware": hardware_config(target.get("hardware")),
+                **({"trace": trace.strip()} if trace is not None else {}),
                 "advisory_env": {
                     **validate_env(config.get("advisory_env", {})),
                     **validate_env(entry.get("advisory_env", {})),

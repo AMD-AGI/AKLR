@@ -63,9 +63,9 @@ def execution_env(image_defaults: dict[str, str] | None = None) -> dict[str, str
     }
 
 
-def http_ok(url: str) -> bool:
+def http_ok(url: str, timeout: float = 10.0) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
             return response.status < 400
     except (urllib.error.URLError, OSError):
         return False
@@ -156,11 +156,44 @@ def stop(server: subprocess.Popen, grace_s: float = 120) -> None:
         ) from error
 
 
-def run_client(command: list[str], *, timeout: float, **kwargs) -> int:
-    """Stop the client's process group on exit or timeout."""
+def run_client(
+    command: list[str],
+    *,
+    timeout: float,
+    server: subprocess.Popen | None = None,
+    health_url: str | None = None,
+    health_poll_s: float = 30.0,
+    health_timeout_s: float = 30.0,
+    max_health_failures: int = 6,
+    **kwargs,
+) -> int:
+    """Stop the client's process group on exit, timeout, or unhealthy server."""
     process = subprocess.Popen(command, start_new_session=True, **kwargs)
     try:
-        return process.wait(timeout=timeout)
+        if server is None and health_url is None:
+            return process.wait(timeout=timeout)
+        deadline = time.monotonic() + timeout
+        health_failures = 0
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout)
+            try:
+                return process.wait(timeout=min(health_poll_s, remaining))
+            except subprocess.TimeoutExpired:
+                pass
+            if server is not None and server.poll() is not None:
+                raise RuntimeError(f"server exited with code {server.returncode} while client was running")
+            if health_url is not None:
+                if http_ok(health_url, timeout=health_timeout_s):
+                    health_failures = 0
+                else:
+                    health_failures += 1
+                    if health_failures >= max_health_failures:
+                        raise RuntimeError(
+                            f"server health check {health_url} failed {health_failures} consecutive times "
+                            "while client was running"
+                        )
     finally:
         stop(process)
 

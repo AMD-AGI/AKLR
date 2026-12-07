@@ -2,15 +2,22 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/AMD-AGI/AKLR/benchmarks/perf/agentx/recipes/serving.schema.json",
  "title": "AgentX recipe serving.json (schema 4)",
- "description": "Written by the recipe module to recipes/<family>/<target-id>/<framework>/serving.<model-id>.json and reviewed in a PR. model, target, framework, weights and hardware come from agentx.yaml, and every point's client_env.FRAMEWORK must equal that framework; plan pins the framework's CI image from stack.json (sglang_image for sglang, vllm_image for vllm) as image.run; client and trace are fixed in $defs below and updated by maintainers; plan adds them, arms, advisory env, devices, per-point trace, hashes and the sealed selection. None of those fields may appear here.",
+ "description": "Written by the recipe module to recipes/<family>/<target-id>/<framework>/serving.<model-id>.json and reviewed in a PR. model, target, framework, weights and hardware come from agentx.yaml, and every point's client_env.FRAMEWORK must equal that framework; plan pins the framework's CI image from stack.json (sglang_image for sglang, vllm_image for vllm) as image.run; client and trace datasets are fixed in $defs below and updated by maintainers (models in agentx.yaml default to $defs.trace or may select a named entry in $defs.traces via `trace`); plan adds them, arms, advisory env, devices, per-point trace, hashes and the sealed selection. None of those fields may appear here.",
  "$defs": {
   "client": {
    "description": "InferenceX checkout providing the AgentX client and trace loaders (inferencex-e2e), shared by every recipe. Maintainers bump it; plan copies it into every run.",
    "const": {"repo": "SemiAnalysisAI/InferenceX", "sha": "8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4"}
   },
   "trace": {
-   "description": "Agent trace dataset replayed at every point of every recipe. Maintainers bump it; plan copies it into each point and sets client_env.WEKA_LOADER_OVERRIDE to loader.",
+   "description": "Default agent trace dataset replayed when a model in agentx.yaml does not set `trace`. Maintainers bump it; plan copies it into each point and sets client_env.WEKA_LOADER_OVERRIDE to loader.",
    "const": {"loader": "semianalysis_cc_traces_weka_062126", "repo": "semianalysisai/cc-traces-weka-062126", "revision": "23f152f6f0f9399a85901b89a6458def0ef16729"}
+  },
+  "traces": {
+   "description": "Named agent trace datasets pinned by maintainers. A model in agentx.yaml may select one by key via `trace` (for example `256k` for the 256k-capped corpus).",
+   "const": {
+    "uncapped": {"loader": "semianalysis_cc_traces_weka_062126", "repo": "semianalysisai/cc-traces-weka-062126", "revision": "23f152f6f0f9399a85901b89a6458def0ef16729"},
+    "256k": {"loader": "semianalysis_cc_traces_weka_062126_256k", "repo": "semianalysisai/cc-traces-weka-062126-256k", "revision": "8fecd2fc56694469f758f0afbbb6335ad3043740"}
+   }
   }
  },
  "type": "object",

@@ -163,3 +163,33 @@ models:
               kind: cookbook
               framework: sglang
               url: https://docs.sglang.io/cookbook/autoregressive/Moonshotai/Kimi-K3
+  qwen38next-fp4:
+    enabled: true
+    display_name: Qwen3.8-Flash-Next MXFP4
+    family: Qwen
+    precision: mxfp4
+    trace: 256k
+    weights:
+      repo: amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8
+      revision: bd6e49d9abfe0ce1da53a45593daaee83580035b
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: conductor-mi355x
+        frameworks:
+          sglang:
+            recipe_source:
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              ref: main
+              config_key: qwen3.8next-fp4-mi355x-sglang-agentic-mtp
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/qwen3.8next/sglang/mi355x-fp4-mtp/agentic.yaml
+                model: amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8
+                model-prefix: qwen3.8next
+                framework: sglang
+                runner_pattern: mi355x

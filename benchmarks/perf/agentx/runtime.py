@@ -241,6 +241,8 @@ def run_live(point: dict, out: Path, host: dict) -> dict:
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 timeout=max(0, budget - (time.monotonic() - started)),
+                server=server,
+                health_url=f"{base_url}/health",
             )
         if code:
             raise RuntimeError(f"AgentX client exited with code {code}")

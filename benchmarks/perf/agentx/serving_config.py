@@ -152,8 +152,17 @@ def _check_source(source: dict, configured: dict) -> None:
     )
 
 
+def _check_trace_entry(trace, label: str) -> None:
+    _expect(
+        isinstance(trace, dict)
+        and all(isinstance(trace.get(key), str) and trace[key] for key in ("loader", "repo"))
+        and SHA1.fullmatch(str(trace.get("revision"))),
+        f"{label} needs loader, repo and a pinned revision",
+    )
+
+
 def template(path: Path | None = None) -> dict:
-    """The client and trace every recipe runs with, fixed in the recipe schema's $defs."""
+    """The client and trace datasets fixed in the recipe schema's $defs."""
     path = Path(path or RECIPE_SCHEMA)
     defs = json.loads(path.read_text(encoding="utf-8")).get("$defs") or {}
     fixed = {key: (defs.get(key) or {}).get("const") for key in TEMPLATE_TOP}
@@ -165,13 +174,34 @@ def template(path: Path | None = None) -> dict:
         and SHA1.fullmatch(str(client.get("sha"))),
         f"{path.name} $defs.client.const needs an owner/name repo and a 40-character sha",
     )
-    _expect(
-        isinstance(trace, dict)
-        and all(isinstance(trace.get(key), str) and trace[key] for key in ("loader", "repo"))
-        and SHA1.fullmatch(str(trace.get("revision"))),
-        f"{path.name} $defs.trace.const needs loader, repo and a pinned revision",
-    )
+    _check_trace_entry(trace, f"{path.name} $defs.trace.const")
+    traces_raw = (defs.get("traces") or {}).get("const")
+    traces: dict[str, dict] = {}
+    if traces_raw is not None:
+        _expect(
+            isinstance(traces_raw, dict) and bool(traces_raw),
+            f"{path.name} $defs.traces.const must be a nonempty mapping of trace ids",
+        )
+        for name, entry in traces_raw.items():
+            _expect(
+                isinstance(name, str) and bool(name), f"{path.name} $defs.traces.const keys must be strings"
+            )
+            _check_trace_entry(entry, f"{path.name} $defs.traces.const.{name}")
+        traces = traces_raw
+    fixed["traces"] = traces
     return fixed
+
+
+def resolve_trace(fixed: dict, trace_id: str | None) -> dict:
+    """Resolve the model's trace dataset: default $defs.trace or a named key in $defs.traces."""
+    if trace_id is None:
+        return fixed["trace"]
+    traces = fixed.get("traces") or {}
+    _expect(
+        trace_id in traces,
+        f"unknown trace {trace_id!r}; choose from {', '.join(sorted(traces)) or '<none>'}",
+    )
+    return traces[trace_id]
 
 
 def check_recipe(recipe: dict, definition: dict) -> None:
@@ -263,7 +293,7 @@ def build_run(recipe: dict, definition: dict, image: str | None = None) -> dict:
     spec.update(copy.deepcopy(recipe))
     fixed = template()
     spec["client"] = fixed["client"]
-    trace = fixed["trace"]
+    trace = resolve_trace(fixed, definition.get("trace"))
     advisory = definition.get("advisory_env") or {}
     for point in spec["points"]:
         point["exp_name"] = exp_name(definition["model"]["id"], point)

@@ -248,3 +248,56 @@ def test_container_failure_remains_failed_even_after_a_successful_point(docker_c
     assert not results["run"]["completed"]
     assert "Container exited with status 1" in results["run"]["error"]
     assert results["control"]["points"][0]["status"] == "ok"
+
+
+def test_run_client_aborts_hung_client_when_server_exits(monkeypatch):
+    import sys
+
+    from perf_utils import server as srv
+
+    dead_server = SimpleNamespace(poll=lambda: 134, returncode=134)
+    with pytest.raises(RuntimeError, match="server exited with code 134"):
+        srv.run_client(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            timeout=30,
+            server=dead_server,
+            health_url="http://127.0.0.1:1/health",
+            health_poll_s=0.05,
+        )
+
+
+def test_run_client_aborts_hung_client_after_consecutive_health_failures(monkeypatch):
+    import sys
+
+    from perf_utils import server as srv
+
+    alive_server = SimpleNamespace(poll=lambda: None, returncode=None)
+    monkeypatch.setattr(srv, "http_ok", lambda _url, timeout=30.0: False)
+    with pytest.raises(RuntimeError, match="failed 3 consecutive times"):
+        srv.run_client(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            timeout=30,
+            server=alive_server,
+            health_url="http://127.0.0.1:1/health",
+            health_poll_s=0.02,
+            max_health_failures=3,
+        )
+
+
+def test_run_client_recovers_from_transient_health_failures(monkeypatch):
+    import sys
+
+    from perf_utils import server as srv
+
+    alive_server = SimpleNamespace(poll=lambda: None, returncode=None)
+    outcomes = iter([False, False, True, True, True, True])
+    monkeypatch.setattr(srv, "http_ok", lambda _url, timeout=30.0: next(outcomes, True))
+    code = srv.run_client(
+        [sys.executable, "-c", "import time; time.sleep(0.15)"],
+        timeout=30,
+        server=alive_server,
+        health_url="http://127.0.0.1:1/health",
+        health_poll_s=0.03,
+        max_health_failures=3,
+    )
+    assert code == 0
