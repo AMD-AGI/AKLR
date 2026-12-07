@@ -29,6 +29,9 @@ __all__ = ["ACT_BITS", "HEAD_DIM", "Kimik3KdaFrontReference", "Kimik3PostAttnRef
 # experts under AITER_SITUV2_A8W4
 ACT_BITS = 8
 _SITU_BETA, _SITU_LINEAR_BETA = 4.0, 25.0
+# the states' entries as words, to hold the ones a call does not write as they were
+_WORDS = {torch.bfloat16: torch.int16, torch.float32: torch.int32}
+_RINGS = ("ring_v", "ring_k", "ring_g", "ring_beta")
 
 
 def share(rank: int, tp_size: int, rows: int) -> slice:
@@ -214,10 +217,61 @@ class Kimik3KdaFrontReference(OpReference):
         # a live request's slot: its last three convolution inputs, the state's rows before its tokens
         steps = conv_window.shape[1]
         state = conv_state.clone()
-        for r, slot in enumerate(cache_indices.tolist()):
+        slots, lines = cache_indices.tolist(), window_indices.tolist()
+        written_slots = torch.zeros(conv_state.shape[0], dtype=torch.bool, device=conv_state.device)
+        written_lines = torch.zeros(conv_window.shape[0], dtype=torch.bool, device=conv_window.device)
+        for r, (slot, line) in enumerate(zip(slots, lines, strict=True)):
             if slot >= 0:
                 inputs = torch.cat(
                     (conv_state[slot], mixed[r * steps : (r + 1) * steps].to(conv_state.dtype))
                 )
                 state[slot] = inputs[-3:]
-        return {"core": core.to(prefix.dtype), "bank": seam["bank"], "conv_state": state, **chain}
+                written_slots[slot] = written_lines[line] = True
+        return {
+            "core": core.to(prefix.dtype),
+            "bank": seam["bank"],
+            "conv_state": state,
+            **chain,
+            "written_slots": written_slots,
+            "written_lines": written_lines,
+        }
+
+    @staticmethod
+    def written(name, expected):
+        """Which entries of state ``name`` the call writes, a flag an entry, from the reference's ``expected``:
+        a live request's slot of conv_state, its line of conv_window, rows 0 to n_verify_tokens - 1 of its slot
+        of each ring. None for a tensor the call writes whole."""
+        slots, lines = expected["written_slots"], expected["written_lines"]
+        shape = expected[name].shape
+        if name == "conv_state":
+            return slots.view(-1, 1, 1).expand(shape)
+        if name == "conv_window":
+            return lines.view(-1, 1, 1, 1).expand(shape)
+        if name not in _RINGS:
+            return None
+        rows = torch.zeros(shape, dtype=torch.bool, device=slots.device)
+        rows[slots, :, : expected["conv_window"].shape[1]] = True
+        return rows
+
+    def check(self, outputs, expected, schema):
+        """Each tensor under its bound; a state's (``written``) over the entries the call writes only, and every
+        other entry word for word as it was: over the whole pool the untouched entries would dilute the bound."""
+        failures = {}
+        for name, spec in schema.tensors().items():
+            if not spec.error_bounds:
+                continue
+            actual, wanted = outputs[name], expected[name]
+            written = self.written(name, expected)
+            if written is not None:
+                kept, words = ~written, _WORDS[actual.dtype]
+                changed = int((actual[kept].view(words) != wanted[kept].view(words)).sum())
+                if changed:
+                    failures[name] = f"{changed} of the {int(kept.sum())} entries no token writes changed"
+                    continue
+                if not written.any():
+                    continue
+                actual, wanted = actual[written], wanted[written]
+            is_passed, why = spec.error_bounds[0][1].compare(actual, wanted)
+            if not is_passed:
+                failures[name] = why
+        return failures

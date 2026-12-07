@@ -2,7 +2,8 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """register_specs(): the specs tested on the installed SGLang, unless SGLang loads sgl-amd-mono, which
-registers the same backend; and a spec that is on for a server started without --enable-amd-monokernel."""
+registers the same backend; a spec that is on for a server started without --enable-amd-monokernel; and the check
+of kimik3_kda_front, Kimi-K3's KDA launch."""
 
 import importlib
 import importlib.metadata
@@ -515,3 +516,39 @@ def test_every_declaration_names_a_model_type_and_a_function_of_its_spec_s_modul
         module, _, function = declaration["reasons"].partition(":")
         assert isinstance(declaration["model_type"], str), architecture
         assert callable(getattr(importlib.import_module(module), function)), architecture
+
+
+_KDA_FRONT_STATES = ("conv_state", "conv_window", "ring_v", "ring_k", "ring_g", "ring_beta")
+
+
+@pytest.mark.parametrize("state", _KDA_FRONT_STATES)
+def test_kimi_k3_s_kda_launch_leaves_every_state_entry_it_does_not_write_word_for_word(state):
+    """kimik3_kda_front's states are bounded over the entries the call writes; every other entry of a pool must stay
+    as it was. One such entry moved by an ulp stays under the bound over the whole pool (its other entries dilute
+    the noise) and fails the check; a written entry's rounding within the bound passes it."""
+    import torch
+
+    from aklr.core.contract.reference import OpReference
+    from tests.op_case import OpCase
+
+    point = OpCase.of("kimik3_kda_front@1.0").point
+    # a line the two requests do not write
+    case = OpCase(point.model_copy(update={"axes": {**point.axes, "n_lines": 3}}))
+    reference, schema = case.contract.reference, case.schema()
+    expected = reference.reference(**case.inputs(), **case.point.attrs)
+    written = reference.written(state, expected)
+    assert written.any() and not written.all()
+
+    def outputs():
+        return {name: expected[name].clone() for name, spec in schema.tensors().items() if spec.error_bounds}
+
+    assert reference.check(outputs(), expected, schema) == {}
+    if expected[state].dtype == torch.float32:
+        noisy = outputs()
+        noisy[state][written] *= 1 + 2**-20
+        assert reference.check(noisy, expected, schema) == {}
+    moved = outputs()
+    words = moved[state].view(torch.int16 if moved[state].dtype == torch.bfloat16 else torch.int32)
+    words[tuple((~written).nonzero()[0])] += 1
+    assert OpReference.check(reference, moved, expected, schema) == {}
+    assert list(reference.check(moved, expected, schema)) == [state]

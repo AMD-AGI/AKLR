@@ -285,18 +285,22 @@ KIMIK3_POST_ATTN = OpContract(
 
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
 _EXACT = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
-# The states are bounded over the whole pool, of which a call writes one request's rows and leaves the rest as
-# they were. A convolution input is a projection's output rounded to bf16 and a convolution output the SiLU of
-# four taps' sum rounded to bf16: a kernel that sums either in another order lands, next to a rounding midpoint, on
-# the other neighbour, an ulp away, and near zero that is many times the value, which no per-element bound fits.
-# Measured on MI355X at the bench's pool sizes (64 to 78 slots, 16 lines, rings of 16 rows): the convolution's
-# state 87 dB and windows 83 dB at the least, the rings' values, keys and gates 85 to 86 dB, their betas 108 dB;
-# a row written wrong leaves a pool below 45 dB. SGLang's own path (the baseline) must meet these too: a few dB
-# under the kernel's least rejects it on some draws, so the bounds keep that margin.
-_CONV_STATE = SqnrBound(min_sqnr_db=70.0)
-_CONV_WINDOW = SqnrBound(min_sqnr_db=65.0)
-_RING = SqnrBound(min_sqnr_db=70.0)
-_RING_BETA = SqnrBound(min_sqnr_db=90.0)
+# A call writes a live request's slot, line and ring rows 0 to n_verify_tokens - 1 and leaves every other entry of
+# the pools as it was: the check (Kimik3KdaFrontReference.check) holds those word for word and bounds the states
+# over the entries the call writes only. A convolution input is a projection's output rounded to bf16 and a
+# convolution output the SiLU of four taps' sum rounded to bf16: a kernel that sums either in another order lands,
+# next to a rounding midpoint, on the other neighbour, an ulp away, and near zero that is many times the value,
+# which no per-element bound fits. Measured on MI355X over the whole pools of the bench's workloads (64 slots, 16
+# lines, rings of 16 rows): the convolution's state 87 dB and windows 83 dB at the least, the rings' values, keys
+# and gates 85 to 86 dB, their betas 108 dB; SGLang's own path (the baseline) needed bounds of 70 / 65 / 70 / 90 dB
+# there. The written entries of a one-request workload hold 18.6 / 12.5 / 19.4 (values, keys) / 12.5 (gates) /
+# 27 dB (betas) less than the whole pool's energy at the most (17 draws), so each bound here is the whole-pool one
+# less that, rounded down: written entries that met the whole-pool bound meet it.
+_CONV_STATE = SqnrBound(min_sqnr_db=50.0)
+_CONV_WINDOW = SqnrBound(min_sqnr_db=50.0)
+_RING = SqnrBound(min_sqnr_db=50.0)
+_RING_G = SqnrBound(min_sqnr_db=55.0)
+_RING_BETA = SqnrBound(min_sqnr_db=60.0)
 
 
 def _state(description, shape, dtype, bound, distribution=_FINITE):
@@ -460,7 +464,7 @@ KIMIK3_KDA_FRONT = OpContract(
             _BF16,
             _RING,
         ),
-        "ring_g": _ring("gates (log decays)", ("n_slots", "n_heads", "ring_len", HEAD_DIM), _FP32, _RING),
+        "ring_g": _ring("gates (log decays)", ("n_slots", "n_heads", "ring_len", HEAD_DIM), _FP32, _RING_G),
         "ring_beta": _ring("betas", ("n_slots", "n_heads", "ring_len"), _FP32, _RING_BETA),
         "onorm_weight": _tensor("o_norm's weight.", (HEAD_DIM,), _BF16, _NORM_WEIGHT, weight=True),
         "eps": ScalarSpec(
