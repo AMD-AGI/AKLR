@@ -90,9 +90,8 @@
       ],
       "dtype": "float32",
       "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": 1,
-        "log2_hi": 10
+        "kind": "lecun_normal",
+        "fan_in": 2688
       },
       "description": "Per-expert bias added to the sigmoids for ranking only."
     },

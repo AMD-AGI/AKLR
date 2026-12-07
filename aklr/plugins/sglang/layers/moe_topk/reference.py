@@ -5,7 +5,14 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["DeepseekV4RouterReference", "KimiK3RouterReference", "kimi_k3_routing"]
+__all__ = [
+    "RANKING_SLACK",
+    "DeepseekV4RouterReference",
+    "KimiK3RouterReference",
+    "kimi_k3_accepted_routing",
+    "kimi_k3_routing",
+    "kimi_k3_routing_operands",
+]
 
 
 class DeepseekV4RouterReference(OpReference):
@@ -127,19 +134,106 @@ def kimi_k3_routing(logits, correction_bias, topk, renormalize, routed_scaling_f
     priority, lower first), a NaN below every number; the weights the winners' sigmoids times
     routed_scaling_factor, divided by their float32 sum when renormalize and the sum is positive."""
     logits = logits.float()
-    n_tokens, n_experts = logits.shape
     sig = torch.sigmoid(logits)
     key = _sortable(sig + correction_bias.float())
     # descending by key, then ascending by tie priority: priorities are distinct below 2**20
-    priority = _tie_priority(n_experts, logits.device)
+    priority = _tie_priority(logits.shape[-1], logits.device)
     order = (key * (1 << 20) + ((1 << 20) - 1 - priority)).argsort(dim=-1, descending=True)
     ids = order[:, :topk]
+    return _weights(sig, ids, renormalize, routed_scaling_factor), ids
+
+
+def _weights(sig, ids, renormalize, routed_scaling_factor):
+    """Each token's sigmoids of its experts ``ids`` times routed_scaling_factor, divided by their float32 sum
+    when renormalize and the sum is positive."""
     weights = sig.gather(-1, ids)
-    scale = torch.full((n_tokens, 1), float(routed_scaling_factor), dtype=torch.float32, device=logits.device)
+    scale = torch.full(
+        (ids.shape[0], 1), float(routed_scaling_factor), dtype=torch.float32, device=sig.device
+    )
     if renormalize:
         total = weights.sum(dim=-1, keepdim=True)
         scale = scale / torch.where(total > 0, total, torch.ones_like(total))
-    return weights * scale, ids
+    return weights * scale
+
+
+# What two experts' ranking values, as the reference has them, may differ by and still rank either way in a
+# kernel. A kernel's sigmoid is rcp(1 + exp2(float32(-log2(e) x))) on the hardware's exp2 and reciprocal, taken
+# as within an ulp each: the product's rounding moves a sigmoid s by at most 2**-23 |x| s (1 - s), under 0.23 *
+# 2**-23, exp2's ulp by 0.25 * 2**-23, the sum's rounding and the reciprocal's ulp by 2**-24 each, so the sigmoid
+# is within 1.5 * 2**-23 of the true one; torch's is within an ulp, 2**-24; and each side rounds sigmoid + bias,
+# by 2**-24 at most where that is below 2 (the model's biases and validation's are about 0.02 across). So a
+# kernel's ranking value of an expert is within 3 * 2**-23 of the reference's, under 2**-21, and it can rank two
+# experts the other way only where the reference has them within 2**-20: 16 ulps of a sigmoid past 0.5. Of
+# validation's tokens about one in a thousand has its 16th and 17th experts that close.
+RANKING_SLACK = 2.0**-20
+
+
+def kimi_k3_routing_operands(logits, correction_bias, renormalize, routed_scaling_factor):
+    """What ``kimi_k3_accepted_routing`` reads beside a reference's topk_ids and topk_weights: each token's
+    ``logits`` and the ``bias`` in float32, and (renormalize, routed_scaling_factor) as ``routing``."""
+    routing = torch.tensor([float(bool(renormalize)), float(routed_scaling_factor)], dtype=torch.float64)
+    return {"logits": logits.float(), "bias": correction_bias.float(), "routing": routing}
+
+
+def kimi_k3_accepted_routing(outputs, expected):
+    """``expected`` with, token by token, the kernel's topk_ids and the weights of its experts in place of the
+    reference's where a kernel within the sigmoid's error may return them. By the reference's ranking values
+    (``kimi_k3_routing``'s) a token's topk_ids are the kernel's where they are distinct experts and none ranks
+    more than ``RANKING_SLACK`` below one in a later slot or one not chosen; and where experts of one logit and
+    one bias, whose ranking values are equal in every kernel, keep aiter's traversal order (the tie priority):
+    the earlier first, and chosen before one that is not. Its topk_weights are then the reference's sigmoids of
+    those experts, scaled as ``kimi_k3_routing`` scales its own. Any other token, one with a NaN ranking value
+    among them, is held to the reference's routing."""
+    logits, bias = expected["logits"], expected["bias"]
+    sig = torch.sigmoid(logits)
+    biased = sig + bias
+    ids = outputs["topk_ids"].long()
+    n_experts = biased.shape[-1]
+    are_experts = ((ids >= 0) & (ids < n_experts)).all(dim=-1)
+    ids = ids.clamp(0, n_experts - 1)
+    is_chosen = torch.zeros_like(biased, dtype=torch.bool).scatter_(-1, ids, True)
+    picked = biased.gather(-1, ids)
+    is_allowed = (
+        are_experts
+        & (is_chosen.sum(dim=-1) == ids.shape[-1])
+        # a slot against every earlier one: the least ranking value before it
+        & (picked.cummin(dim=-1).values[:, :-1] >= picked[:, 1:] - RANKING_SLACK).all(dim=-1)
+        & (
+            picked.min(dim=-1).values
+            >= biased.masked_fill(is_chosen, -torch.inf).max(dim=-1).values - RANKING_SLACK
+        )
+        & ~_out_of_tie_order(ids, logits, bias, is_chosen)
+    ).unsqueeze(-1)
+    renormalize, scale = expected["routing"].tolist()
+    accepted = dict(expected)
+    accepted["topk_ids"] = torch.where(is_allowed, outputs["topk_ids"], expected["topk_ids"])
+    accepted["topk_weights"] = torch.where(
+        is_allowed, _weights(sig, ids, bool(renormalize), scale), expected["topk_weights"]
+    )
+    return accepted
+
+
+def _out_of_tie_order(ids, logits, bias, is_chosen):
+    """Per token, whether its experts ``ids`` break aiter's traversal order among experts of one logit and one
+    bias: a later slot's expert comes before an earlier slot's, or one not chosen before a chosen one."""
+    priority = _tie_priority(logits.shape[-1], logits.device)
+    picked_logits, picked_bias, picked_priority = logits.gather(-1, ids), bias[ids], priority[ids]
+    ties = (picked_logits.unsqueeze(-1) == picked_logits.unsqueeze(-2)) & (
+        picked_bias.unsqueeze(-1) == picked_bias.unsqueeze(-2)
+    )
+    later = torch.ones_like(ties[0]).triu(diagonal=1)
+    slots_out_of_order = (
+        (ties & later & (picked_priority.unsqueeze(-1) > picked_priority.unsqueeze(-2)))
+        .flatten(1)
+        .any(dim=-1)
+    )
+    unchosen_ties = (
+        (logits.unsqueeze(-2) == picked_logits.unsqueeze(-1))
+        & (bias == picked_bias.unsqueeze(-1))
+        & ~is_chosen.unsqueeze(-2)
+    )
+    passed_over = (unchosen_ties & (priority < picked_priority.unsqueeze(-1))).flatten(1).any(dim=-1)
+    return slots_out_of_order | passed_over
 
 
 class KimiK3RouterReference(OpReference):
@@ -148,12 +242,16 @@ class KimiK3RouterReference(OpReference):
     ):
         """topk_weights and topk_ids (kimi_k3_routing). Rounding points of the op: the sigmoid and
         the ranking value sigmoid + bias are float32; the weights' sum is float32, its order the
-        kernel's."""
+        kernel's. And what the check reads (``kimi_k3_routing_operands``)."""
+        logits = router_logits.reshape(router_logits.shape[0], -1)
         weights, ids = kimi_k3_routing(
-            router_logits.reshape(router_logits.shape[0], -1),
-            correction_bias,
-            topk_ids.shape[-1],
-            renormalize,
-            routed_scaling_factor,
+            logits, correction_bias, topk_ids.shape[-1], renormalize, routed_scaling_factor
         )
-        return {"topk_weights": weights, "topk_ids": ids.to(topk_ids.dtype)}
+        operands = kimi_k3_routing_operands(logits, correction_bias, renormalize, routed_scaling_factor)
+        return {"topk_weights": weights, "topk_ids": ids.to(topk_ids.dtype), **operands}
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check`` of the kernel's outputs against the routing the reference allows of it
+        (``kimi_k3_accepted_routing``): experts whose ranking values are within the sigmoid's error of each other
+        rank either way."""
+        return super().check(outputs, kimi_k3_accepted_routing(outputs, expected), schema)

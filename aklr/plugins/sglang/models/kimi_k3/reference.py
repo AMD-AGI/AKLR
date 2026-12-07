@@ -139,8 +139,9 @@ class KimiK3MoeFrontSplitReference(OpReference):
         **_,
     ):
         """shared_act, routed_input, topk_weights and topk_ids. Rounding points: the SiTU in float32 to
-        bf16, the latent to bf16, the routing as kimi_k3_routing."""
-        from aklr.plugins.sglang.layers.moe_topk.reference import kimi_k3_routing
+        bf16, the latent to bf16, the routing as kimi_k3_routing. And what the check reads
+        (``kimi_k3_routing_operands``)."""
+        from aklr.plugins.sglang.layers.moe_topk.reference import kimi_k3_routing, kimi_k3_routing_operands
 
         si, latent_dim = shared_act.shape[-1], routed_input.shape[-1]
         n_routed = correction_bias.shape[0]
@@ -160,7 +161,16 @@ class KimiK3MoeFrontSplitReference(OpReference):
             "routed_input": latent.to(routed_input.dtype),
             "topk_weights": weights,
             "topk_ids": ids.to(topk_ids.dtype),
+            **kimi_k3_routing_operands(logits, correction_bias, renormalize, routed_scaling_factor),
         }
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check`` of the kernel's outputs against the routing the reference allows of it
+        (``kimi_k3_accepted_routing``): experts whose ranking values are within the sigmoid's error of each other
+        rank either way."""
+        from aklr.plugins.sglang.layers.moe_topk.reference import kimi_k3_accepted_routing
+
+        return super().check(outputs, kimi_k3_accepted_routing(outputs, expected), schema)
 
 
 class KimiK3MoeFrontSharedReference(OpReference):
@@ -180,7 +190,8 @@ class KimiK3MoeFrontSharedReference(OpReference):
         **_,
     ):
         """kimi_k3_moe_front_split's outputs with shared_out in place of the SiTU product: the product
-        rounded to bf16, times shared_w2's rows summed in float32, rounded to bf16."""
+        rounded to bf16, times shared_w2's rows summed in float32, rounded to bf16. And what the check reads, as
+        kimi_k3_moe_front_split's."""
         split = KimiK3MoeFrontSplitReference().reference(
             front=front,
             correction_bias=correction_bias,
@@ -194,6 +205,12 @@ class KimiK3MoeFrontSharedReference(OpReference):
         )
         down = split.pop("shared_act").float() @ shared_w2.float().t()
         return {"shared_out": down.to(shared_w2.dtype), **split}
+
+    def check(self, outputs, expected, schema):
+        """kimi_k3_moe_front_split's check: the routing as ``kimi_k3_accepted_routing`` allows it."""
+        from aklr.plugins.sglang.layers.moe_topk.reference import kimi_k3_accepted_routing
+
+        return super().check(outputs, kimi_k3_accepted_routing(outputs, expected), schema)
 
 
 # what two ranking values may differ by and still rank either way: the order of a float32 sum moves a score by

@@ -9,7 +9,7 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
-    LogUniformDistribution,
+    LecunNormalDistribution,
     PermutationDistribution,
     StridedRows,
     ToleranceBound,
@@ -170,15 +170,16 @@ KIMI_K3_ROUTER = OpContract(
             ),
             shape=("n_tokens", 1, "n_experts"),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
-            # distinct logits a row, and biases spread over octaves (below): ranking values a row far apart, so
-            # that the reference's sigmoid and the kernel's (a ulp apart) rank alike
+            # distinct logits a row; with biases of the model's size (below) two experts' ranking values can still
+            # be within the sigmoids' error of each other, which the reference's check lets rank either way
             distribution=PermutationDistribution(),
         ),
         "correction_bias": TensorSpec(
             description="Per-expert bias added to the sigmoids for ranking only.",
             shape=("n_experts",),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
-            distribution=LogUniformDistribution(log2_lo=1, log2_hi=10),
+            # about 0.02 across, Kimi-K3's spread
+            distribution=LecunNormalDistribution(fan_in="3 * n_experts"),
             lifetime="weight",
         ),
         "routed_scaling_factor": ScalarSpec(
@@ -199,6 +200,7 @@ KIMI_K3_ROUTER = OpContract(
             description="Per token: the 16 experts of highest ranking value, highest first.",
             shape=("n_tokens", "topk"),
             dtype=DTypeSpec(any_of=(DType.INT32,)),
+            # the reference's check lets experts within RANKING_SLACK of each other rank either way, then bit for bit
             error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
         ),
     },
