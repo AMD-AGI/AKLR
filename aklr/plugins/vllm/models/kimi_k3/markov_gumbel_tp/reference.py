@@ -18,8 +18,8 @@ rows of the call take one cache row at one step, that cache row of that step is 
 
 The bias's sum order is torch's, not a kernel's: a kernel's bias may be one bf16 unit off, its logits two, and a token
 drawn on a near tie (the noised values within that error) may differ, after which the row's chain is another's.
-``check`` reads the extra entries (``bias``, ``noised``, ``scale``, ``cache_bias``, ``targets``, ``target_of``) for
-that."""
+``check`` reads the extra entries (``bias``, ``logits``, ``noised``, ``scale``, ``cache_bias``, ``targets``,
+``target_of``) for that."""
 
 import torch
 
@@ -31,6 +31,8 @@ _M32 = 0xFFFFFFFF
 _DRAFT_SALT = 1 << 30
 # a bias or logit one bf16 unit apart: 2**-7 of its value (8 significand bits, the last one free)
 _BF16_UNIT = 2.0**-7
+# past the largest magnitude of a float32 uniform's Gumbel noise (about 22.2 at u = 2**-32, 2.8 at the clamp near 1)
+_GUMBEL_BOUND = 32.0
 
 
 def _rotl(x: torch.Tensor, s: int) -> torch.Tensor:
@@ -76,10 +78,10 @@ def gumbel_noise(u: torch.Tensor) -> torch.Tensor:
 
 class KimiK3MarkovGumbelTpReference(DistOpReference):
     def reference(self, calls, rank):
-        """tokens [n_rows, n_steps] and ``rank``'s cache, with the extra entries ``check`` reads: the bias and the
-        noised values [n_rows, n_steps, vocab] (float32), each step's largest 1 / T over the owners [n_rows, n_steps],
-        the bias of each cache element the reference wrote (float32, as the cache), the number of call rows that take
-        each cache row's step [n_cache_rows, n_steps] and each call row's cache row of a step (-1: none)."""
+        """tokens [n_rows, n_steps] and ``rank``'s cache, with the extra entries ``check`` reads: the bias, the logits
+        and the noised values [n_rows, n_steps, vocab] (float32), each step's largest 1 / T over the owners [n_rows,
+        n_steps], the bias of each cache element the reference wrote (float32, as the cache), the number of call rows
+        that take each cache row's step [n_cache_rows, n_steps] and each call row's cache row of a step (-1: none)."""
         world = len(calls)
         call = calls[rank]
         device = call["base"].device
@@ -132,6 +134,7 @@ class KimiK3MarkovGumbelTpReference(DistOpReference):
             "tokens": tokens,
             "cache": cache,
             "bias": bias,
+            "logits": logits.float(),
             "noised": noised,
             "scale": scale,
             "cache_bias": cache_bias,
@@ -140,15 +143,23 @@ class KimiK3MarkovGumbelTpReference(DistOpReference):
         }
 
     def check(self, outputs, expected, schema):
-        """Token by token, each row in step order: a token equal to the reference's, else one whose noised value is
-        within a near tie of the step's largest (the logits' error times the row's largest scale 1 / T, and the
-        noise's float32 log against float64) ends the comparison of its row (its chain is another one from there).
-        The cache: a row and step one row of the call takes, where that row's chain still matches, within one bf16
-        unit of the logit plus one of the bias; one no row takes exactly as the call left it; the rest unspecified."""
+        """Every token within the vocabulary. Token by token, each row in step order: a token equal to the
+        reference's, else one whose noised value is within a near tie of the step's largest (the logits' error,
+        bf16 units of the unscaled bias and logits, times the row's largest scale 1 / T, and float32 roundings of
+        the noised value and of its noise against float64) ends the comparison of its row (its chain is another one
+        from there). The cache: a row and step one row of the call takes, where that row's chain still matches,
+        within one bf16 unit of the logit plus one of the bias (a NaN never is); one no row takes exactly as the call
+        left it; the rest unspecified."""
         failures = {}
         got_tokens, want_tokens = outputs["tokens"].cpu(), expected["tokens"].cpu()
         noised, bias, scale = expected["noised"].cpu(), expected["bias"].cpu(), expected["scale"].cpu()
+        logits = expected["logits"].cpu()
         n, k = want_tokens.shape
+        outside = (got_tokens < 0) | (got_tokens >= noised.shape[-1])
+        if outside.any():
+            r, s = (int(i) for i in outside.nonzero()[0])
+            failures["tokens"] = f"tokens[{r}, {s}] is {int(got_tokens[r, s])}, outside the vocabulary"
+            return failures
         free = torch.zeros(expected["targets"].shape, dtype=torch.bool)
         target_of = expected["target_of"].cpu()
         for r in range(n):
@@ -156,12 +167,10 @@ class KimiK3MarkovGumbelTpReference(DistOpReference):
                 got, ref = int(got_tokens[r, s]), int(want_tokens[r, s])
                 if got == ref:
                     continue
-                if not 0 <= got < noised.shape[-1]:
-                    failures["tokens"] = f"tokens[{r}, {s}] is {got}, outside the vocabulary"
-                    return failures
                 top = noised[r, s, ref]
-                ulps = _BF16_UNIT * (2 * bias[r, s].abs().max() + noised[r, s].abs().max())
-                tie = float(ulps) * float(scale[r, s]) + 2.0**-20 * float(top.abs()) + 1e-6
+                ulps = _BF16_UNIT * (2 * bias[r, s].abs().max() + logits[r, s].abs().max())
+                # the logits' error at 1 / T, then float32 roundings of the noised value and of its noise
+                tie = float(ulps) * float(scale[r, s]) + 2.0**-20 * (float(top.abs()) + _GUMBEL_BOUND)
                 if float(top - noised[r, s, got]) > tie:
                     failures["tokens"] = (
                         f"tokens[{r}, {s}] is {got}, not {ref}: its noised value {float(noised[r, s, got]):.6g} is "
@@ -179,7 +188,7 @@ class KimiK3MarkovGumbelTpReference(DistOpReference):
         taken = ((targets == 1) & ~free)[..., None]
         kept = (targets == 0)[..., None]
         diff = (cache - want).abs()
-        bad = (taken & (diff > bound)) | (kept & (diff != 0))
+        bad = (taken & ~(diff <= bound)) | (kept & (diff != 0))
         if bad.any():
             row, s, v = (int(i) for i in bad.nonzero()[0])
             failures["cache"] = (
