@@ -247,9 +247,11 @@ def main() -> None:
                 want = reference.reference(calls, rank)
                 right &= agree(torch, (outs["ours"][i][0].cpu(), outs["ours"][i][1].cpu()),
                                (want["slots"], want["indptr"]))  # fmt: skip
-            failed = int(group.health[runtime.FAILED])
             times = {"ours": timed(torch, dist, [lambda i=i: ours(i) for i in range(args.sets)], args.sets,
                                    args.repeats)}  # fmt: skip
+            # after the timed runs too: a wait that gave up there is in the line, and so is the sticky word's
+            # shortening of every wait after it
+            failed = int(group.health[runtime.FAILED])
             if comm is not None:
                 times["amd_kernels"] = timed(
                     torch, dist, [lambda i=i: upstream(i) for i in range(args.sets)], args.sets, args.repeats
