@@ -8,16 +8,10 @@ from types import SimpleNamespace
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
-from aklr.plugins.vllm.models.muse_spark._tp_shard import (
-    ENV_TP_SHARD,
-    LAST_ROWS,
-    SHARDED_ROWS,
-    SKINNY_ROWS,
-    sharded,
-)
+from aklr.plugins.vllm.models.muse_spark._tp_shard import LAST_ROWS, SHARDED_ROWS, SKINNY_ROWS, sharded
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
-__all__ = ["ENV_TP_SHARD", "LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
+__all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"

@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.platform import env
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark import api
 
@@ -210,7 +211,8 @@ def test_a_shard_vllms_skinny_gemm_does_not_take_is_not_cut(ranks, monkeypatch, 
 
 
 def test_the_switch_keeps_the_skinny_row_counts_on_the_whole_weight_too(ranks, monkeypatch):
-    monkeypatch.setenv(api.ENV_TP_SHARD, "0")
+    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "0")
+    env.reset_cache()
     layer, x = pooler(), rows(SKINNY_ROWS[0])
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards and not ranks.skinny
@@ -303,15 +305,17 @@ def test_what_is_not_the_measured_pooler_call_multiplies_the_whole_weight(ranks,
 
 
 def test_the_switch_keeps_every_rank_on_the_whole_weight(ranks, monkeypatch):
-    monkeypatch.setenv(api.ENV_TP_SHARD, "0")
+    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "0")
+    env.reset_cache()
     layer, x = pooler(), rows(FIRST_ROWS)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards and not ranks.own
 
 
 def test_a_value_the_switch_does_not_document_is_an_error(ranks, monkeypatch):
-    monkeypatch.setenv(api.ENV_TP_SHARD, "off")
-    with pytest.raises(ValueError, match=api.ENV_TP_SHARD):
+    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "off")
+    env.reset_cache()
+    with pytest.raises(ValueError, match="AKLR_MUSE_TP_SHARD"):
         LINEAR(None, pooler(), rows(FIRST_ROWS))
 
 

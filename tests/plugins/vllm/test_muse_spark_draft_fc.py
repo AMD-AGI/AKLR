@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark import api
@@ -142,6 +143,7 @@ def test_what_is_not_the_measured_fc_call_is_vllms_combine(ranks, case):
 
 
 def test_the_switch_keeps_vllms_combine(ranks, monkeypatch):
-    monkeypatch.setenv(api.ENV_TP_SHARD, "0")
+    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "0")
+    env.reset_cache()
     assert isinstance(COMBINE(drafter(ranks), rows(FIRST_ROWS)), FallbackReason)
     assert not ranks.shards

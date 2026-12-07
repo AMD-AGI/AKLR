@@ -24,16 +24,16 @@ layer's first call and in its tests. ``AKLR_MUSE_TP_SHARD=0`` turns it off."""
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Callable
 
 import torch
 import torch.distributed as dist
 
-__all__ = ["ENV_TP_SHARD", "LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "sharded"]
+from aklr.core.platform import env
+
+__all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "sharded"]
 
 _LOGGER = logging.getLogger(__name__)
-ENV_TP_SHARD = "AKLR_MUSE_TP_SHARD"
 _TP_SIZE = 8
 # (output columns, input columns) of a replicated projection -> the rows from which it is sharded (MI355X x8, vLLM
 # 0.34.0). The pooler: below 72 rows the collective (5 to 6 us) costs more than the smaller multiply saves over the
@@ -72,7 +72,7 @@ def sharded(
     against. ``skinny`` is vLLM's skinny GEMM (``wvSplitKrc(x, weight, cu_count, bias)``), which takes the shard at
     SKINNY_ROWS' rows."""
     first_rows = SHARDED_ROWS.get(tuple(weight.shape))
-    if first_rows is None or not _switched_on():
+    if first_rows is None or not env.AKLR_MUSE_TP_SHARD:
         return None
     if bias is not None or x.dim() != 2:
         return None
@@ -164,14 +164,6 @@ def _all_gather(tp, shard: torch.Tensor) -> torch.Tensor:
         if out is not None:
             return out
     return tp.all_gather(shard, -1)
-
-
-def _switched_on() -> bool:
-    """The switch's value, checked against the two it documents: a typo must not read as on or off."""
-    value = os.environ.get(ENV_TP_SHARD) or "1"
-    if value not in ("0", "1"):
-        raise ValueError(f"{ENV_TP_SHARD}={value!r}: expected '0' or '1'")
-    return value == "1"
 
 
 def _probe(x: torch.Tensor) -> torch.Tensor:

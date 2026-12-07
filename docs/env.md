@@ -47,6 +47,12 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | `AKLR_VLLM_PLUGIN` | `bool` | `0` | "1": the vllm plugin sends the vLLM calls it routes to AKLR. |
 | `AKLR_AITER_PLUGIN` | `str` | `0` | "1": the sglang and vllm plugins enable AKLR as a provider of aiter's kernel plugin interface, whatever AKLR_SGLANG_PLUGIN and AKLR_VLLM_PLUGIN say. "capture" (sglang only; the vllm plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels. |
 
+## vLLM routes
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `AKLR_MUSE_TP_SHARD` | `bool` | `1` | Muse Spark's replicated projections under TP8 (the MoE pooler and unpooler, the DSpark draft's fc) as each rank's eighth of the weight and the TP group's all-gather (`models/muse_spark/_tp_shard.py`), on by default; "0" leaves every rank the whole projection. |
+
 ## Diagnostics
 
 | Variable | Type | Default | Description |
