@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+import torch.nn.functional as F
 
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
@@ -35,8 +36,8 @@ SERIAL = itertools.count(1)
 
 
 class Op:
-    """The op as the routes see it: its calls, what its dispatcher answers, its out; served by a kernel in a package
-    of its own."""
+    """The op as the routes see it: its calls, what its dispatcher answers, its out (vLLM's unpooler on the rows of
+    ones vLLM's finalize and all-reduce leave in ``vllm_tp``); served by a kernel in a package of its own."""
 
     def __init__(self, reason=None):
         self.calls, self.asked, self.reason, self.out = [], [], reason, None
@@ -44,7 +45,10 @@ class Op:
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
-        return torch.ones(args[0].shape[0], HIDDEN) if self.out is None else self.out
+        if self.out is not None:
+            return self.out
+        up_weight = args[3]
+        return F.linear(torch.ones(args[0].shape[0], up_weight.shape[1], dtype=BF16), up_weight)
 
     def serving(self, *args, **kwargs):
         """The kernel that serves the call (aklr's Python builders' metadata), else the reason."""
@@ -57,9 +61,9 @@ class Op:
 @pytest.fixture
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
-    finalize and all-reduce, which the first call of a row count is checked against, recorded in ``calls``; the
-    row counts a committed schema serves (8 and 16); no step watch registered; and what the routes agreed and set
-    up forgotten after the test."""
+    finalize (rows of ones) and all-reduce, which the first call of a row count is checked against, recorded in
+    ``calls``; the row counts a committed schema serves (8 and 16); no step watch registered; and what the routes
+    agreed and set up forgotten after the test."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
     distributed = types.ModuleType("vllm.distributed")
@@ -71,7 +75,7 @@ def vllm_tp(monkeypatch):
     def vllms(route):
         def finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_router_weight_on_input):
             tp.calls.append("finalize")
-            return output
+            return output.fill_(1)
 
         def all_reduce(input_):
             tp.calls.append("all_reduce")
@@ -140,7 +144,7 @@ class Moe(SimpleNamespace):
 
     def unpool(self, x):
         self.ran.append("vllm unpooler")
-        return torch.ones(x.shape[0], HIDDEN), None  # as the op's out
+        return torch.ones(x.shape[0], HIDDEN), None
 
 
 def moe():
@@ -215,11 +219,18 @@ def test_a_served_step_is_one_op_call_on_vllms_operands(op):
     assert len(op.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
 
 
-def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp):
+def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp, monkeypatch):
+    """Against vLLM's finalize, its all-reduce and its unpooler as vLLM's own method runs it (F.linear on the
+    weight), not through the unpooler module, whose call another route answers with another kernel."""
+    compared = []
+    agrees = ranks.agrees
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: compared.append(theirs) or agrees(ours, theirs))
     layer = moe()
     x = torch.zeros(16, HIDDEN, dtype=BF16)
     FORWARD(layer, x)
-    assert vllm_tp.calls == ["finalize", "all_reduce"] and layer.ran[-1] == "vllm unpooler"
+    assert vllm_tp.calls == ["finalize", "all_reduce"] and "vllm unpooler" not in layer.ran
+    vllms = F.linear(torch.ones(16, POOLED, dtype=BF16), layer.unpooler.weight)
+    assert len(compared) == 1 and torch.equal(compared[0], vllms)
     FORWARD(layer, x)
     assert vllm_tp.calls == ["finalize", "all_reduce"] and len(op.calls) == 2
 
@@ -230,8 +241,8 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, vllm_tp, monkeypatch)
     layer = moe()
     x = torch.zeros(8, HIDDEN, dtype=BF16)
     monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
-    FORWARD(layer, x)
-    assert layer.ran[-1] == "vllm unpooler"
+    out = FORWARD(layer, x)
+    assert torch.equal(out, F.linear(torch.ones(8, POOLED, dtype=BF16), layer.unpooler.weight))
     layer.ran.clear()
     FORWARD(layer, x)
     assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]

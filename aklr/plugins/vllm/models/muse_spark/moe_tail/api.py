@@ -181,7 +181,7 @@ def _forward(self, hidden_states):
             f"(AKLR_DISABLE={_ID} runs vLLM's tail)"
         )
     if _CHECK and not torch.cuda.is_current_stream_capturing() and context.point not in _CHECKED:
-        return _checked(self, context, n)
+        return _checked(context, n)
     return ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
 
 
@@ -280,7 +280,7 @@ def _all_reduce(input_):
     return input_
 
 
-def _checked(moe, context: _Context, n: int) -> torch.Tensor:
+def _checked(context: _Context, n: int) -> torch.Tensor:
     """The op's out on ``n`` rows, checked against vLLM's tail on the same operands; the ranks agree on the verdict,
     and where any rank's differs the call's Point stays with vLLM (this call returns vLLM's out). The operands are
     the call's: a capture warm-up's identical rows show a wrong row and a wrong sum over the ranks, not rows in each
@@ -288,7 +288,8 @@ def _checked(moe, context: _Context, n: int) -> torch.Tensor:
     ours = ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
     reducer, routed, topk_weights, topk_ids = context.vllm
     pooled = original(_finalize)(reducer, context.output, routed, topk_weights, topk_ids, False)
-    theirs, _ = moe.unpooler(original(_all_reduce)(pooled))
+    # vLLM's unpooler as its MuseSparkTorchLinearMethod.apply runs it: the module's call may be another route's
+    theirs = torch.nn.functional.linear(original(_all_reduce)(pooled), context.up_weight)
     agreed = ranks.all_ranks(ranks.agrees(ours, theirs), context.group.cpu_group)
     _CHECKED[context.point] = agreed
     if not agreed:
