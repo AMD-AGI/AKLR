@@ -17,6 +17,7 @@ shuffle for aiter's preshuffled MXFP8 GEMM (``SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 
@@ -36,7 +37,6 @@ SGLANG_KNOBS = (
 # read when the dense layers' weights are processed after loading, so after the model is built
 SGLANG_PRESHUFFLE_KNOB = "SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE"
 _VERSIONS = ("0.5.23",)
-_DONE: list = []
 # the keys that tell DeepSeek-V4.1-Flash from DeepSeek-V4's other configs, as its monokernel spec builds them
 _NAMES = ("hidden_size", "n_routed_experts", "num_experts_per_tok", "hc_mult", "q_lora_rank", "index_topk")
 
@@ -48,17 +48,10 @@ def is_dsv41_flash(config) -> bool:
     return all(getattr(config, key, None) == HF_CONFIG[key] for key in _NAMES)
 
 
-@sglang_route("sglang.srt.models.deepseek_v4.DeepseekV4ForCausalLM.__init__", versions=_VERSIONS, around=True)
-def _model_init(orig, self, config, quant_config=None, prefix=""):
-    orig(self, config, quant_config=quant_config, prefix=prefix)
-    if not is_dsv41_flash(config):
-        return
-    for knob in SGLANG_KNOBS:
-        os.environ.setdefault(knob, "1")
-    os.environ.setdefault(SGLANG_PRESHUFFLE_KNOB, "1")
-    if _DONE:
-        return
-    _DONE.append(True)
+@functools.cache
+def install_glue() -> None:
+    """Install the DeepSeek-V4.1 monokernel's glue on SGLang's forward, and prewarm it on the current device: once a
+    process."""
     import torch
 
     from aklr.plugins.sglang.monokernels.deepseek_v41 import glue
@@ -67,3 +60,14 @@ def _model_init(orig, self, config, quant_config=None, prefix=""):
     if torch.cuda.is_available():
         glue.prewarm(torch.device("cuda", torch.cuda.current_device()))
     _LOGGER.warning("aklr installs DeepSeek-V4.1's DSpark step glue on SGLang's forward")
+
+
+@sglang_route("sglang.srt.models.deepseek_v4.DeepseekV4ForCausalLM.__init__", versions=_VERSIONS, around=True)
+def _model_init(orig, self, config, quant_config=None, prefix=""):
+    orig(self, config, quant_config=quant_config, prefix=prefix)
+    if not is_dsv41_flash(config):
+        return
+    for knob in SGLANG_KNOBS:
+        os.environ.setdefault(knob, "1")
+    os.environ.setdefault(SGLANG_PRESHUFFLE_KNOB, "1")
+    install_glue()

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from aklr.plugins.sglang import hook
-from aklr.plugins.sglang.monokernels.deepseek_v41 import HF_CONFIG, glue
+from aklr.plugins.sglang.monokernels.deepseek_v41 import HF_CONFIG
 from aklr.plugins.sglang.speculative import dsv41_glue
 
 MODEL_INIT = {declared.target: declared.route for declared in hook.routes()}[
@@ -27,14 +27,15 @@ OTHER_V4 = SimpleNamespace(**{**HF_CONFIG, "hidden_size": 7168})
 
 
 @pytest.fixture(autouse=True)
-def knobs_unset(monkeypatch):
-    """Every knob unset, restored after the test, and the step glue's install and prewarm stubbed: these tests build
-    no model on a GPU."""
+def installs(monkeypatch):
+    """Every knob unset, restored after the test, and the step glue's install stubbed: these tests build no model on
+    a GPU and leave no glue installed. Yields the installs asked for."""
     for knob in KNOBS:
         monkeypatch.setenv(knob, "")
         monkeypatch.delenv(knob)
-    monkeypatch.setattr(glue, "install", lambda: None)
-    monkeypatch.setattr(glue, "prewarm", lambda device: None)
+    calls = []
+    monkeypatch.setattr(dsv41_glue, "install_glue", lambda: calls.append(True))
+    yield calls
 
 
 def build(config):
@@ -57,6 +58,12 @@ def test_a_knob_the_server_set_stays(monkeypatch, group):
     assert all(os.environ[knob] == "0" for knob in KNOB_GROUPS[group])
 
 
-def test_another_deepseek_v4_config_turns_no_knob_on():
+def test_building_deepseek_v41_flash_installs_the_glue(installs):
+    build(FLASH)
+    assert installs == [True]
+
+
+def test_another_deepseek_v4_config_turns_no_knob_on_and_installs_no_glue(installs):
     build(OTHER_V4)
     assert not any(knob in os.environ for knob in KNOBS)
+    assert installs == []
