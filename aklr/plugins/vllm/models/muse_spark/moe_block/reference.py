@@ -25,7 +25,8 @@ def _bf16(x):
 
 class MuseSparkMoeBlockReference(DistOpReference):
     def reference(self, calls, rank):
-        """out, every rank's; and for the check, the rows whose routes are a float32 rounding from others."""
+        """out, every rank's; and for the check, the rows whose routes are a float32 rounding from others, with the
+        out of their other routes (the topk-th expert swapped for the next)."""
         call = calls[rank]
         dtype, topk = call["x"].dtype, call["topk"]
         x = call["x"].float()
@@ -35,39 +36,57 @@ class MuseSparkMoeBlockReference(DistOpReference):
         # torch.topk orders equal values as its algorithm happens to: a stable sort fixes them
         order = biased.sort(dim=-1, descending=True, stable=True)
         ids = order.indices[..., :topk]
-        picked = scores.gather(-1, ids)
-        weights = picked / (picked.sum(-1, keepdim=True) + call["division_eps"]) * call["route_scale"]
-        gain = call["post_norm_weight"].float() + call["post_gain_center"]
-        total = None
-        for c in calls:  # in rank order: each rank's experts, then its finalize
-            routed = MuseSparkMoeReference().reference(
-                hidden_states=pooled,
-                norm_weight=call["pre_norm_weight"],
-                topk_ids=ids.to(torch.int32),
-                expert_mask=c["expert_mask"],
-                w1=c["w1"],
-                w1_scale=c["w1_scale"],
-                w2=c["w2"],
-                w2_scale=c["w2_scale"],
-                eps=call["pre_eps"],
-                gain_center=call["pre_gain_center"],
-            )["out"]
-            y = routed.float() * gain
-            scale = (y.square().mean(-1) + call["post_eps"]).rsqrt() * weights
-            partial = _bf16((y * scale.unsqueeze(-1)).sum(1))
-            total = partial if total is None else total + partial
-        out = _bf16(total) @ call["up_weight"].float().T
-        kth, after = order.values[..., topk - 1], order.values[..., min(topk, biased.shape[-1] - 1)]
-        tied = (kth - after) <= _TIE * (1 + kth.abs())
-        return {
-            "out": out.to(dtype),
-            "tied_rows": tied if topk < biased.shape[-1] else torch.zeros_like(tied),
-        }
+        out = _routed_out(calls, call, pooled, scores, ids)
+        if topk < biased.shape[-1]:
+            kth, after = order.values[..., topk - 1], order.values[..., topk]
+            tied = (kth - after) <= _TIE * (1 + kth.abs())
+        else:
+            tied = torch.zeros(biased.shape[:-1], dtype=torch.bool, device=biased.device)
+        alternate = out.clone()
+        if bool(tied.any()):
+            swapped = ids[tied].clone()
+            swapped[..., topk - 1] = order.indices[tied][..., topk]
+            alternate[tied] = _routed_out(calls, call, pooled[tied], scores[tied], swapped)
+        return {"out": out.to(dtype), "tied_rows": tied, "alternate_out": alternate.to(dtype)}
 
     def check(self, outputs, expected, schema):
-        """``DistOpReference.check`` over the rows whose routes do not hang on a rounding of a logit (``_TIE``)."""
+        """``DistOpReference.check``, each row whose routes hang on a rounding of a logit (``_TIE``) against the out
+        of whichever of its two routes it is closer to."""
         tied = expected["tied_rows"]
         if bool(tied.any()):
-            out = torch.where(tied.unsqueeze(-1), expected["out"], outputs["out"])
-            outputs = {**outputs, "out": out}
+            ours = outputs["out"].double()
+
+            def distance(out):
+                return (ours - out.double()).square().sum(-1)
+
+            out, alternate = expected["out"], expected["alternate_out"]
+            other = tied & (distance(alternate) < distance(out))
+            expected = {**expected, "out": torch.where(other.unsqueeze(-1), alternate, out)}
         return super().check(outputs, expected, schema)
+
+
+def _routed_out(calls, call, pooled, scores, ids):
+    """The block's out in float32 for the rows of ``pooled`` routed to ``ids``: every rank's experts and finalize, in
+    rank order, the sum rounded to bf16 once, then the unpooler."""
+    picked = scores.gather(-1, ids)
+    weights = picked / (picked.sum(-1, keepdim=True) + call["division_eps"]) * call["route_scale"]
+    gain = call["post_norm_weight"].float() + call["post_gain_center"]
+    total = None
+    for c in calls:  # in rank order: each rank's experts, then its finalize
+        routed = MuseSparkMoeReference().reference(
+            hidden_states=pooled,
+            norm_weight=call["pre_norm_weight"],
+            topk_ids=ids.to(torch.int32),
+            expert_mask=c["expert_mask"],
+            w1=c["w1"],
+            w1_scale=c["w1_scale"],
+            w2=c["w2"],
+            w2_scale=c["w2_scale"],
+            eps=call["pre_eps"],
+            gain_center=call["pre_gain_center"],
+        )["out"]
+        y = routed.float() * gain
+        scale = (y.square().mean(-1) + call["post_eps"]).rsqrt() * weights
+        partial = _bf16((y * scale.unsqueeze(-1)).sum(1))
+        total = partial if total is None else total + partial
+    return _bf16(total) @ call["up_weight"].float().T
