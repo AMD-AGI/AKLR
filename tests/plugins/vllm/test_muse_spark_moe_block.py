@@ -283,6 +283,17 @@ def test_experts_the_op_does_not_state_are_declined(op, path, value):
     assert not op.asked and not op.calls
 
 
+def test_a_microbatch_of_dual_batch_overlap_is_declined(op, monkeypatch):
+    """Two microbatches of a step overlap on a rank, while the kernel's scratch and tags hold one call at a time."""
+    for name in ("vllm.v1", "vllm.v1.worker"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    ubatching = types.ModuleType("vllm.v1.worker.ubatching")
+    ubatching.dbo_enabled = lambda: True
+    monkeypatch.setitem(sys.modules, ubatching.__name__, ubatching)
+    assert api.block(moe(), rows()) is FallbackReason.OUT_OF_CONTRACT
+    assert not op.asked and not op.calls
+
+
 def test_a_dispatcher_that_declines_runs_nothing(op):
     op.reason = FallbackReason.NO_WORKLOAD
     layer = moe()

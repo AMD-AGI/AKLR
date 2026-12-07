@@ -112,6 +112,15 @@ def _stages() -> int:
     return get_pp_group().world_size
 
 
+def _microbatched() -> bool:
+    """Whether vLLM runs this forward as one of a step's overlapped microbatches (``--enable-dbo``)."""
+    try:
+        from vllm.v1.worker.ubatching import dbo_enabled
+    except ImportError:
+        return False
+    return dbo_enabled()
+
+
 def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
     """The op's operands and scalars of ``moe`` on ``hidden_states``, else why vLLM's forward is not the op (what
     the op states that this layer does otherwise)."""
@@ -146,6 +155,8 @@ def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
         ("hidden rows that are not bf16", hidden_states.dtype != torch.bfloat16),
         # only the last stage's output leaves its workers, through the fail-stop's check
         ("pipeline parallel", _stages() != 1),
+        # a rank's scratch and mailbox tags hold one call at a time, the ranks' calls paired in launch order
+        ("dual-batch overlap", _microbatched()),
     )  # fmt: skip
     failed = [name for name, bad in checks if bad]
     if failed:
