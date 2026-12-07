@@ -372,6 +372,28 @@ def test_the_first_call_allows_what_mxfp4_activations_allow(op, ours, served):
     assert (api.block(layer, rows()) is FallbackReason.INACCURATE) is not served
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        # squares past float32's range: a doubled row would score inf over inf
+        lambda theirs, ours: (theirs[1].mul_(2.0**70), ours[1].copy_(2 * theirs[1])),
+        lambda theirs, ours: theirs[1, 0].fill_(float("nan")),
+    ],
+    ids=["past-float32", "vllms-not-finite"],
+)
+def test_a_row_the_check_cannot_score_is_no_agreement(op, row):
+    """Every other row is vLLM's bit for bit; the one row is wrong past float32's squares, or not finite on vLLM's
+    side: the rows stay with vLLM."""
+    theirs = torch.randn(8, HIDDEN, generator=torch.Generator().manual_seed(0))
+    ours = theirs.clone()
+    row(theirs, ours)
+    layer = moe()
+    _vllm_out(layer, theirs)
+    op.out = ours
+    assert api.block(layer, rows()) is theirs
+    assert api.block(layer, rows()) is FallbackReason.INACCURATE
+
+
 def test_warm_up_rows_of_zeros_are_checked_on_rows_of_the_checks_own(op):
     """A graph capture's warm-up may hand rows of zeros, which every path maps to zeros: the check runs the op and
     vLLM's path on rows of its own, none of them zeros, and the call returns the op's out for the call's rows."""

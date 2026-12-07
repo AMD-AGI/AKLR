@@ -316,11 +316,12 @@ def _vllm(moe, hidden_states) -> torch.Tensor:
 def _row_sqnr(ours: torch.Tensor, theirs: torch.Tensor) -> list[float]:
     """Each row's SQNR of the kernel's out against vLLM's, in dB, to one decimal: inf for a row that is vLLM's bit
     for bit (a row of zeros among a step's rows is zeros on both sides), -inf where a value of the row is not
-    finite."""
-    ours, theirs = ours.float(), theirs.float()
+    finite on either side. In float64, whose sums of squares of bf16 values do not overflow."""
+    finite = (torch.isfinite(ours) & torch.isfinite(theirs)).all(-1)
+    ours, theirs = ours.double(), theirs.double()
     signal = theirs.square().sum(-1)
     noise = (ours - theirs).square().sum(-1)
-    db = 10.0 * torch.log10(signal.clamp_min(1e-30) / noise.clamp_min(1e-30))
+    db = 10.0 * torch.log10(signal.clamp_min(1e-300) / noise.clamp_min(1e-300))
     db = torch.where(noise == 0, float("inf"), db)
-    db = torch.where(torch.isfinite(ours).all(-1), db, float("-inf"))
+    db = torch.where(finite, db, float("-inf"))
     return [round(float(x), 1) for x in db]
