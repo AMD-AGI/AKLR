@@ -197,6 +197,14 @@
         "n_rows": 1,
         "n_tokens": 64,
         "n_slots": 64,
+        "n_cache_rows": 8
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 1,
+        "n_tokens": 64,
+        "n_slots": 64,
         "n_cache_rows": 64
       }
     },
@@ -222,6 +230,14 @@
         "n_tokens": 64,
         "n_slots": 64,
         "n_cache_rows": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_tokens": 64,
+        "n_slots": 64,
+        "n_cache_rows": 8
       }
     },
     {
@@ -294,6 +310,14 @@
         "n_tokens": 64,
         "n_slots": 64,
         "n_cache_rows": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 14,
+        "n_tokens": 64,
+        "n_slots": 64,
+        "n_cache_rows": 8
       }
     },
     {
