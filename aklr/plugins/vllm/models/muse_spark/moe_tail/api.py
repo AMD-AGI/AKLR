@@ -27,7 +27,14 @@ bench, on rows drawn apart, covers those).
 
 The kernel keeps its group's state in its own sources (their ``runtime.py``); a rank whose in-kernel wait gives up
 (after ``runtime.WAIT_SECONDS``, 10 s) fails the whole group, and the step's check stops vLLM before that step's
-output leaves it. ``AKLR_DISABLE=muse_spark_moe_tail@1.0`` hands every call to vLLM's tail."""
+output leaves it. ``AKLR_DISABLE=muse_spark_moe_tail@1.0`` hands every call to vLLM's tail.
+
+What the routes give a call, the op's api alone does not: the kernel keeps one mailbox state a device, so the calls
+on a device are serialized on one stream (vLLM's forward stream, which its graph replays run on too), and a launch
+whose wait gave up writes an out made of stale data, which only the step's check stops. A caller of
+``muse_spark_moe_tail`` outside the routes (validation's ranks) calls it on one stream a device, the same number of
+times on every rank, and reads the group's FAILED word (``runtime.GROUPS[device].failed_word``) before it trusts an
+out."""
 
 from __future__ import annotations
 
