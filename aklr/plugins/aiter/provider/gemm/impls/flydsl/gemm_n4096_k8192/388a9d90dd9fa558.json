@@ -61,43 +61,18 @@
   "workloads": [
     {
       "axes": {
-        "m": 56
-      },
-      "accuracy": "passed",
-      "speedup": 1.109,
-      "microseconds": 16.6
+        "m": 1
+      }
     },
     {
       "axes": {
-        "m": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.117,
-      "microseconds": 16.7
+        "m": 4
+      }
     },
     {
       "axes": {
-        "m": 96
-      },
-      "accuracy": "passed",
-      "speedup": 1.101,
-      "microseconds": 19.1
-    },
-    {
-      "axes": {
-        "m": 168
-      },
-      "accuracy": "passed",
-      "speedup": 1.15,
-      "microseconds": 26.3
-    },
-    {
-      "axes": {
-        "m": 384
-      },
-      "accuracy": "passed",
-      "speedup": 1.082,
-      "microseconds": 38.1
+        "m": 8
+      }
     }
   ],
   "layout_variants": {
