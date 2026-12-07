@@ -5,6 +5,7 @@
 its operands and launches nothing and the all-reduce's route hands the buffer on, so that the scope makes the three
 one op call; and vLLM's own tail wherever the op does not serve."""
 
+import functools
 import inspect
 import itertools
 import sys
@@ -98,6 +99,8 @@ def op(monkeypatch, vllm_tp):
 
     runtime = types.ModuleType(f"{fake.package}.runtime")
     runtime.setup = setup
+    # what forget clears of the kernel's runtime
+    runtime.GROUPS, runtime.default_group = {}, functools.cache(lambda device_index: None)
     monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
     monkeypatch.setattr(api, "muse_spark_moe_tail", fake)
     return fake

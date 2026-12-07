@@ -4,6 +4,7 @@
 """What the route of an op that vLLM's TP ranks call together decides with (``aklr.plugins.vllm.ranks``): verdicts
 every rank of the TP group's CPU group gets alike, and the watch that stops a step once a rank gave up a wait."""
 
+import functools
 import sys
 import types
 from types import SimpleNamespace
@@ -152,8 +153,9 @@ class Hip:
 
 @pytest.fixture
 def runtime(monkeypatch):
-    """A kernel package's runtime, whose ``setup`` hands out a group state; vLLM's TP group; no graph being
-    captured; no step watch but the test's."""
+    """A kernel package's runtime, whose ``setup`` hands out a group state and keeps it as the device's (``GROUPS``,
+    as the kernel's runtime does; ``default_group`` its cached group over torch.distributed's default group); vLLM's
+    TP group; no graph being captured; no step watch but the test's."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=8, cpu_group=None)
     distributed = types.ModuleType("vllm.distributed")
@@ -162,12 +164,18 @@ def runtime(monkeypatch):
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
     module = types.ModuleType("tests_ranks_kernel.runtime")
     module.setups, module.state = [], SimpleNamespace(hip=Hip(), failed_word=0, peer_table=torch.zeros(1))
+    module.GROUPS = {}
 
     def setup(cpu_group, rank, world, device):
+        if device in module.GROUPS:
+            return module.GROUPS[device]
         module.setups.append((cpu_group, rank, world, device))
+        if module.state is not None:
+            module.GROUPS[device] = module.state
         return module.state
 
     module.setup = setup
+    module.default_group = functools.cache(lambda device_index: setup(None, 0, 8, torch.device("cpu")))
     monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
     groups: dict = {}
@@ -203,6 +211,20 @@ def test_a_forgotten_group_is_no_longer_watched(runtime):
     module.state.hip.failed = 1
     ranks.forget(groups)
     assert groups == {} and ranks.after_step() is None
+
+
+def test_a_forgotten_group_is_set_up_anew_by_its_kernels_runtime(runtime):
+    """After a reload the next call gets a new group, not the runtime's old one with its peer mappings and FAILED
+    word: the runtime's group of the device and its cached default group are forgotten too."""
+    module, groups = runtime
+    device = torch.device("cpu")
+    old = ranks.group(device, "tests_ranks_kernel", groups, "an op", "an_op@1.0")
+    assert module.default_group(0) is old
+    ranks.forget(groups)
+    assert module.GROUPS == {} and module.default_group.cache_info().currsize == 0
+    module.state = SimpleNamespace(hip=Hip(), failed_word=0, peer_table=torch.zeros(1))
+    assert ranks.group(device, "tests_ranks_kernel", groups, "an op", "an_op@1.0") is module.state
+    assert len(module.setups) == 2
 
 
 def test_inside_a_graph_capture_a_step_has_no_check(runtime, monkeypatch):
