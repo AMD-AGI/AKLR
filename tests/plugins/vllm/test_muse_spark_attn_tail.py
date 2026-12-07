@@ -4,8 +4,8 @@
 """Muse Spark's decoder layer on vLLM (MuseSparkDecoderLayer.forward) to AKLR's muse_spark_attn_tail: which layers
 and steps the route takes, what it hands the op, what it runs of vLLM's around it, and which tails go back to vLLM.
 
-The route keeps, for the process, the dispatcher's verdict by rows and epsilons, the group set up by serving kernel,
-each row count's first-call check and each layer's judgement; every test starts from none (``api.forget``)."""
+The route keeps, for the process, the dispatcher's verdict by operands and scalars, the group set up by serving
+kernel, each row count's first-call check and each layer's judgement; every test starts from none (``api.forget``)."""
 
 import inspect
 import itertools
@@ -403,6 +403,20 @@ def test_a_tail_the_dispatcher_declines_is_vllms(vllm, op):
         assert names(vllm) == [*FRONT, "back", "norm_residual_then_norm", "feed_forward"]
         assert out.branch is made.moe
     assert len(op.asked) == 1 and op.calls == [] and op.setups == []
+
+
+def test_a_layer_of_other_operands_asks_the_dispatcher_anew(vllm, op):
+    """The verdict is kept by what the dispatcher reads of the call: a layer of the same epsilons whose output
+    projection has another dtype is asked about again, a layer of the same operands is not."""
+    first, _ = layer(vllm)
+    same, _ = layer(vllm)
+    other, _ = layer(vllm)
+    for decoder in (same, other):
+        decoder.self_attn.rms_norm_eps = first.self_attn.rms_norm_eps
+    other.self_attn.o_proj.weight = other.self_attn.o_proj.weight.float()
+    for decoder in (first, same, other):
+        LAYER(decoder, None, before())
+    assert [args[2].dtype for args, _ in op.asked] == [BF16, torch.float32]
 
 
 def test_another_tp_size_is_the_dispatchers_to_judge(vllm, op):

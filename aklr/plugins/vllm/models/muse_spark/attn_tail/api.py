@@ -48,7 +48,7 @@ _GROUPS: dict[tuple[torch.device, str], object | None] = {}
 # the first-call check's agreed verdict by (device, rows): the op against vLLM's tail on the first eager call of the
 # row count whose rows are finite. A row count without a verdict is not captured into a graph with the op.
 _CHECKED: dict[tuple[torch.device, int], bool] = {}
-# the dispatcher's agreed verdict by (device, rows, the scalars, capturing)
+# the dispatcher's agreed verdict by (device, capturing, the scalars, the operands' dtypes, shapes and strides)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # what keeps a layer's tail from being the op's, by the layer (its id): its modules do not change once loaded
 _LAYERS: dict[int, tuple[str, ...]] = {}
@@ -224,7 +224,8 @@ def _tail(layer, vllm_model, stream, attn_output, gate):
     if capturing and all(d != device for d, _ in _GROUPS):
         _once("first reached inside a graph capture: the peer memory is set up outside one")
         return _vllm_tail(layer, vllm_model, stream, attn_output, gate)
-    key = (device, n, *(kwargs[name] for name in ("o_eps", "post_eps", "pre_eps", "gain_center")), capturing)
+    # what the dispatcher reads of the call, alike on every rank: a layer of other operands agrees anew
+    key = (device, capturing, *kwargs.values(), *((t.dtype, t.shape, t.stride()) for t in args))
     reason, package = ranks.agreed(
         muse_spark_attn_tail, args, kwargs, key, get_tp_group().cpu_group, _VERDICTS
     )
