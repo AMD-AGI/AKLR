@@ -21,9 +21,10 @@ from aklr.core.contract.baseline import DistOpBaseline
 __all__ = ["KimiK3MlaFrontBaseline"]
 
 FP8_MAX = 448.0
-# fused_qkv_a's one weight [query | KV | rope | gate rows], as vLLM holds it, by the operands' addresses: made once,
-# not in a timed call
-_FUSED: dict = {}
+# fused_qkv_a's one weight [query | KV | rope | gate rows], as vLLM holds it: made at a bound call's first call, which
+# is not timed, and kept for that call's two weights alone (held with it, so no other tensor takes their addresses
+# while it is kept), until another call's
+_FUSED: list = []
 _SOURCE = "kimi_k3_mla_front's baseline: AKLR as in a served process"
 
 
@@ -37,10 +38,10 @@ def _gemm(x, weight):
 
 
 def _fused_weight(qkv_a_weight, g_weight):
-    key = (qkv_a_weight.data_ptr(), g_weight.data_ptr(), qkv_a_weight.shape, g_weight.shape)
-    if key not in _FUSED:
-        _FUSED[key] = torch.cat([qkv_a_weight, g_weight])
-    return _FUSED[key]
+    versions = (qkv_a_weight._version, g_weight._version)
+    if not (_FUSED and _FUSED[0] is qkv_a_weight and _FUSED[1] is g_weight and _FUSED[2] == versions):
+        _FUSED[:] = [qkv_a_weight, g_weight, versions, torch.cat([qkv_a_weight, g_weight])]
+    return _FUSED[3]
 
 
 def _fused_qk_rmsnorm(q, q_weight, k, k_weight, eps):
@@ -152,9 +153,11 @@ class KimiK3MlaFrontBaseline(DistOpBaseline):
             every = mine
         kernel_heads = q_packed.shape[1]
         reps = -(-kernel_heads // every.shape[1])
+        # the k rope rows and the gate as vLLM hands them on: views of the projection (its cache write and its gate
+        # read them strided)
         return {
             "q_packed": every.repeat(1, reps, 1)[:, :kernel_heads].contiguous(),
             "k_nope": kv_normed,
-            "k_pe": latent[:, q_lora + kv_lora :].contiguous(),
-            "gate": gate_out.contiguous(),
+            "k_pe": latent[:, q_lora + kv_lora :],
+            "gate": gate_out,
         }

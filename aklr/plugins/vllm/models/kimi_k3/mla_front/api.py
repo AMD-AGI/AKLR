@@ -20,13 +20,15 @@ The front serves inside graph captures only, where vLLM records its decode steps
 count of rows the op serves (the route's check step, vLLM's warm-up pass in front of a capture) checks it: the op on
 copies of the step's operands against vLLM's own front on the same, at the step's rows and at every multiple of them
 the op serves (each row that many times over: a two-request step has no eager call of its own before its capture),
-and the ranks agree on the verdict; a count of rows a layer's check failed on stays vLLM's. The check's floors are
-gross-error ones (vLLM's own GEMMs at ten rows and more are a rounding apart from both the op and its reference).
+and the ranks agree on the verdict; a count of rows a layer's check failed on, or the dispatcher declined there,
+stays vLLM's. The check's floors are gross-error ones (vLLM's own GEMMs at ten rows and more are a rounding apart
+from both the op and its reference).
 
 The kernel keeps its runtime (its scratch, peer buffer, guard words and launch counters) in its own sources, one a
 device and kernel package; the committed schemas share one package, so the group has one. A package's runtime is set
-up at its first eager launch, which first gives its waits as long as vLLM lets a step run and watches the words a
-failed wait leaves after every step (``failstop``): they stop vLLM before that step's output leaves it. A package no
+up at its first eager launch, which first gives its waits no less than vLLM lets a step run, nor than the kernel's own
+first-launch allowance (the ranks' builds compile at their first launches), and watches the words a failed wait
+leaves after every step (``failstop``): they stop vLLM before that step's output leaves it. A package no
 eager launch has set up is not launched in a graph capture. Each distinct thing the front does is logged once
 (``aklr MLA front ...``). ``AKLR_DISABLE=kimi_k3_mla_front@1.0`` hands every layer to vLLM.
 
@@ -77,10 +79,8 @@ _GROUP_HEADS = _HEADS * _TP  # 96
 _LAYERS: dict[int, Any] = {}
 # every layer's value projection + gate on kimi_k3_mla_vc_output_gate, or why it is vLLM's, by id(layer)
 _VALUE_GATES: dict[int, Any] = {}
-# the agreed verdict of each layer's check, by (id(layer), rows)
+# the agreed verdict of each layer's check, by (id(layer), rows): False also where the dispatcher declined it there
 _CHECKED: dict[tuple[int, int], bool] = {}
-# the dispatcher's agreed verdict by key: (None, the serving kernel's package) where it serves, else (reason, None)
-_VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # the kernel runtimes set up, with their deadline and fail-stop: by (device, kernel package)
 _WATCHED: set[tuple[torch.device, str]] = set()
 # the check's floors: only a gross error trips them (a rounding apart is far above)
@@ -335,46 +335,38 @@ def _call(st: _Layer, prefix, delta, bank, kernel_heads, gate=None) -> dict:
 
 def _agreed(call: dict, capturing: bool) -> FallbackReason | None:
     """The dispatcher's verdict on the call, the same on every rank: None where every rank's serves it, else the
-    reason of the first rank, in rank order, whose declines it. Agreed at a key's first call, which every rank
-    reaches at the same point, and kept for its later calls, but for NOT_WARMED. Where it serves with a kernel
-    package whose runtime is not set up yet, an eager call sets it up (collective: every rank at the same point) with
-    its deadline and its fail-stop watch before its first launch, and a call in a graph capture is NOT_WARMED: no
-    launch of the op is ever outside the watch."""
+    reason of the first rank, in rank order, whose declines it. Asked of this call and agreed at every call that
+    gets here, which every rank reaches at the same point: a layer's check, or a graph capture (a replayed step runs
+    no host code), so what the dispatcher reads of the call's own tensors (strides, addresses) is this call's. Where
+    it serves with a kernel package whose runtime is not set up yet, an eager call sets it up (collective: every
+    rank at the same point) with its deadline and its fail-stop watch before its first launch, and a call in a graph
+    capture is NOT_WARMED: no launch of the op is ever outside the watch."""
     from vllm.distributed import get_tp_group
 
-    rows = call["prefix"].shape[0]
-    key = (
-        call["prefix"].device,
-        rows,
-        call["n_blocks"],
-        call["write_bank"],
-        call["q_packed"].shape[1],
-        capturing,
-    )
-    if key not in _VERDICTS:
-        served = kimi_k3_mla_front.serving(**call)
-        local = served.value if isinstance(served, FallbackReason) else None
-        cpu_group = get_tp_group().cpu_group
-        reasons = [None] * dist.get_world_size(cpu_group)
-        dist.all_gather_object(reasons, local, group=cpu_group)
-        verdict = next((FallbackReason(r) for r in reasons if r is not None), None)
-        package = None if verdict is not None else served.misc["module_name"].rpartition(".")[0]
-        if verdict is FallbackReason.NOT_WARMED:
-            return verdict
-        _VERDICTS[key] = (verdict, package)
-    verdict, package = _VERDICTS[key]
+    served = kimi_k3_mla_front.serving(**call)
+    local = served.value if isinstance(served, FallbackReason) else None
+    cpu_group = get_tp_group().cpu_group
+    reasons = [None] * dist.get_world_size(cpu_group)
+    dist.all_gather_object(reasons, local, group=cpu_group)
+    verdict = next((FallbackReason(r) for r in reasons if r is not None), None)
+    if verdict is not None:
+        return verdict
+    package = served.misc["module_name"].rpartition(".")[0]
     device = call["prefix"].device
-    if verdict is None and (device, package) not in _WATCHED:
+    if (device, package) not in _WATCHED:
         if capturing:
+            rows = call["prefix"].shape[0]
             _once(
                 f"declines {rows} rows in a graph capture: kernel package {package} is set up at an eager call first"
             )
             return FallbackReason.NOT_WARMED
         kernel = importlib.import_module(f"{package}.kernel")
-        kernel.set_wait_seconds(device, _TP, _step_seconds())
+        # no shorter than the kernel's own allowance for the ranks' first launches, which compile (as latent_moe's
+        # and layer_post's watches keep their kernels' waits: the longer of the two)
+        kernel.set_wait_seconds(device, _TP, max(kernel.DEADLINE_SECONDS, _step_seconds()))
         failstop.watch(kernel.failed_words(device, _TP))
         _WATCHED.add((device, package))
-    return verdict
+    return None
 
 
 def _served(call: dict) -> dict:
@@ -417,7 +409,7 @@ def front(model, i: int, positions, prefix, bank, delta):
             _VALUE_GATES[id(layer)] = _value_gate(layer, i)
         return None
     if not _CHECKED.get((id(layer), rows), False):
-        state = "its check failed" if (id(layer), rows) in _CHECKED else "unchecked"
+        state = "its check failed or was declined" if (id(layer), rows) in _CHECKED else "unchecked"
         _once(f"declines {rows} rows on layer {i}: {state}")
         return None
     # the gate's rows as many as kimi_k3_mla_vc_output_gate's where it takes the step (the front writes the first)
@@ -672,23 +664,29 @@ def _rep(t, times: int):
 
 def _check(layer, i: int, st: _Layer, prefix, bank, delta, step: _Step) -> None:
     """The op against vLLM's own front on copies of the step's operands, at the step's rows and each multiple of them
-    the op serves (every row that many times over): the verdict of every rank together, by rows (``_CHECKED``)."""
+    the op serves (every row that many times over): the verdict of every rank together, by rows (``_CHECKED``). A
+    count of rows the dispatcher declines (unmeasured, disabled: a verdict of the process's) is recorded as not
+    served, so no later eager call runs vLLM's front for it again; vLLM's front runs only where the op does."""
     rows = prefix.shape[0]
     p0, b0, d0 = prefix.clone(), bank.clone(), delta.clone()
-    ref = _vllms(layer, p0, b0, d0)
+    ref = None
     for more in sorted(r for r in _committed_rows() if r % rows == 0):
         times = more // rows
         call = _call(st, _rep(prefix, times), _rep(delta, times), _rep(bank, times), step.kernel_heads)
         reason = _agreed(call, False)
         if reason is not None:
+            _CHECKED[(id(layer), more)] = False
             _once(f"declines {more} rows: the dispatcher's verdict {reason.value}")
             continue
+        if ref is None:
+            ref = _vllms(layer, p0, b0, d0)
         _served(call)
         q8 = call["q_packed"]
         tiled = q8[:, torch.arange(q8.shape[1], device=q8.device) % _GROUP_HEADS]
         exact = {
             "prefix": torch.equal(call["prefix"], _rep(p0, times)),
-            "bank": torch.equal(call["bank"], _rep(b0, times)),
+            # bit for bit: the bank's rows past the layer's are never written (``new_empty``) and may hold NaN bits
+            "bank": torch.equal(call["bank"].view(torch.int16), _rep(b0, times).view(torch.int16)),
             "heads past 96": torch.equal(q8.view(torch.uint8), tiled.view(torch.uint8)),
         }
         figures = {
