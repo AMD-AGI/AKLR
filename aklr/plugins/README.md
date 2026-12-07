@@ -109,6 +109,18 @@ A step here is an `around` route with no op behind it: it changes when SGLang's 
   - The same step turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`), which SGLang keeps off by default and reads at every call; a value the server sets stays.
   - It also keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading).
 
+## Steps around SGLang's prefill
+
+Steps of the same kind (`around` routes, no op behind them) that put SGLang's own prefill under CUDA graphs where
+SGLang does not yet. Each ports an open SGLang change, pinned to the SGLang release it was checked on, and goes once
+SGLang carries it.
+
+- `prefill/dsv4_cp_graphs.py` (DeepSeek-V4's interleave prefill CP on breakable CUDA graphs on ROCm, sgl-project/sglang#43819, SGLang 0.5.23): eager CP launches ~4,900 kernels an extend, so a 2K-token extend on a cached prefix takes ~190 ms for ~80 ms of GPU work; under the graphs it takes ~95 ms.
+  - On where the recipe asks for it: `--cuda-graph-backend-prefill breakable` beside `--enable-prefill-cp --cp-strategy interleave`, DSV4 prefill attention, one DP and EP rank, on ROCm. SGLang turns CP prefill graphs on by default for a configuration it supports, so the support route admits DeepSeek-V4 only where the recipe set the backend itself.
+  - In a CP prefill graph the prefill metadata's global KV write fields take the bucket-sized `out_cache_loc`, the CP reindex CP's `local_index`, and SWA replay starts are padded to the CP layout, as #43819 changes SGLang's ROCm backend.
+  - DSpark beside prefill graphs needs SGLang's WAR barrier, which ROCm leaves off (`SGLANG_ENABLE_WAR_BARRIER`); after every step it costs decode the overlap scheduler's CPU/GPU overlap (10-17% a step at 4-8 requests), so the step fences after a forward that ran an extend only. The server's own `SGLANG_ENABLE_WAR_BARRIER=1` still fences every step.
+  - Checked with `--mem-fraction-static 0.80`, which leaves room for the graphs' capture pool (the recipe without the graphs runs 0.86).
+
 ## DeepSeek-V4.1's routes with no op behind them
 
 Two routes of SGLang's standard forward (no monokernel, or a batch the monokernel does not serve) that call aiter's

@@ -20,12 +20,14 @@ from aklr.core.contract.locate import op_packages
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 
-# at collection, as the plugin does at start-up: importing an api module, or a speculative step's, declares its routes
+# at collection, as the plugin does at start-up: importing an api module, or a speculative or prefill step's,
+# declares its routes
 for package in op_packages():
     if package.startswith("aklr.plugins.sglang."):
         importlib.import_module(f"{package}.api")
 for step in ("dspark_step_logits", "dspark_verify_logits", "dsv41_glue"):
     importlib.import_module(f"aklr.plugins.sglang.speculative.{step}")
+importlib.import_module("aklr.plugins.sglang.prefill.dsv4_cp_graphs")
 DECLARED = hook.routes()  # before any test declares its own
 
 

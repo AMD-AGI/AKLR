@@ -45,7 +45,8 @@ def _register() -> None:
         for package in op_packages():
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
-        # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
+        # declares its steps around SGLang's speculative decoding and prefill, which capture-only mode leaves to SGLang
+        from aklr.plugins.sglang.prefill import dsv4_cp_graphs  # noqa: F401
         from aklr.plugins.sglang.speculative import (  # noqa: F401
             dspark_step_logits,
             dspark_verify_logits,
