@@ -18,6 +18,9 @@ _LOGGER = logging.getLogger(__name__)
 # outcome is logged at its first _SIZES_LOGGED of them
 _LOGGED: dict[tuple[str, str], set[int]] = {}
 _SIZES_LOGGED = 8
+# whether the pool's scales are powers of two, by the process_model_config it was read from (a server has one)
+_POWER_OF_TWO_SCALES: dict[object, bool] = {}
+_NOT_POWER_OF_TWO = "the pool's scales are not powers of two: sglang rounds them so for Kimi-K3.1 alone"
 
 
 @api(DSA_SPARSE_MLA_FP8_DS_PREFILL)
@@ -37,6 +40,26 @@ def _query(q_nope, q_rope):
     ):
         return None
     return q_nope.as_strided((tokens, heads, 576), whole)
+
+
+def _scales_are_powers_of_two():
+    """Whether this server's fp8_ds_mla pool holds power-of-two scales, as the kernel needs (its QK takes a scale's
+    exponent alone, so a mantissa would be dropped). sglang rounds them so (kv_scale_ue8m0, set from is_kimi_k31 in
+    kv_cache_configurator.py) for Kimi-K3.1 alone: another model's pool on the same build keeps amax / 448 as it is.
+    Before sglang has published its configuration there is no verdict yet, and the call stays on sglang."""
+    try:
+        from sglang.srt.configs.model_config import is_kimi_k31
+        from sglang.srt.runtime_context import process_model_config
+    except ImportError:
+        return False
+    verdict = _POWER_OF_TWO_SCALES.get(process_model_config)
+    if verdict is None:
+        try:
+            verdict = bool(is_kimi_k31(process_model_config().hf_config))
+        except (RuntimeError, ValueError):
+            return False
+        _POWER_OF_TWO_SCALES[process_model_config] = verdict
+    return verdict
 
 
 def _log(does, what, q_nope, q_rope, kv, indices, d_v):
@@ -74,8 +97,12 @@ def _sparse_mla_prefill_gfx950(q_nope, q_rope, kv, indices, sm_scale, d_v=512, r
     (forward_absorb_rocm_core without the fused RoPE), the absorb's [heads, tokens, 512] output transposed and
     a q_rope of its own, which the op takes copied into one query. Indices that are not dense int32 are made so,
     as the target's wrapper makes them. The copies are made once the op has said it takes the call. The
-    pipeline depth (stages) is the target's own choice, not the op's. Each outcome is logged (see _log)."""
+    pipeline depth (stages) is the target's own choice, not the op's. A pool whose scales are not powers of two (a
+    model other than Kimi-K3.1 on this build) stays on sglang. Each outcome is logged (see _log)."""
     said = (q_nope, q_rope, kv, indices, d_v)
+    if not _scales_are_powers_of_two():
+        _log("stands aside", _NOT_POWER_OF_TWO, *said)
+        return FallbackReason.OUT_OF_CONTRACT
     tokens, heads = q_nope.shape[:2]
     if (
         d_v != 512

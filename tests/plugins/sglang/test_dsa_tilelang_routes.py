@@ -23,6 +23,7 @@ HEADS, WIDTH, LATENT, TOPK, SLOTS = 2, 576, 512, 64, 128
 TARGET = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang"
 TRITON_DECODE = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_triton_decode"
 HIP_PREFILL = "sglang.kernels.ops.attention.dsa.sparse_mla_prefill_gfx950.sparse_mla_prefill_gfx950"
+KIMI_K31 = "KimiK31ForConditionalGeneration"
 ROUTES = {declared.target: declared.route for declared in hook.routes()}
 
 
@@ -211,8 +212,32 @@ def hip_prefill_dcp_call(**changes):
 
 
 @pytest.fixture
-def hip_prefill(monkeypatch):
-    """dsa_sparse_mla_fp8_ds_prefill, recording its calls and returning ``result``."""
+def server_model(monkeypatch):
+    """sglang's process configuration and is_kimi_k31: the server's model (``arch``, Kimi-K3.1's unless a test
+    sets another), or no configuration published yet (``published`` False)."""
+    state = SimpleNamespace(arch=KIMI_K31, published=True)
+
+    def process_model_config():
+        if not state.published:
+            raise ValueError("model is not published")
+        return SimpleNamespace(hf_config=SimpleNamespace(architectures=[state.arch]))
+
+    modules = {
+        "sglang.srt.runtime_context": dict(process_model_config=process_model_config),
+        "sglang.srt.configs.model_config": dict(
+            is_kimi_k31=lambda config: config.architectures[0] == KIMI_K31
+        ),
+    }
+    for name, attrs in modules.items():
+        module = ModuleType(name)
+        module.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+    return state
+
+
+@pytest.fixture
+def hip_prefill(monkeypatch, server_model):
+    """dsa_sparse_mla_fp8_ds_prefill, recording its calls and returning ``result``, on a Kimi-K3.1 server."""
     output, lse = torch.ones(3, HEADS, LATENT, dtype=torch.bfloat16), torch.ones(3, HEADS)
     op = Op(result=(output, lse))
     monkeypatch.setattr(hip_api, "dsa_sparse_mla_fp8_ds_prefill", op)
@@ -310,3 +335,24 @@ def test_a_gfx950_sparse_mla_prefill_the_op_declines_stays_on_sglang(hip_prefill
     assert ROUTES[HIP_PREFILL](**call(), return_lse=True) is FallbackReason.NO_WORKLOAD
     asked_then_run = (1, 0) if call is hip_prefill_dcp_call else (0, 1)
     assert (len(hip_prefill.asked), len(hip_prefill.calls)) == asked_then_run
+
+
+@pytest.mark.parametrize("call", [hip_prefill_call, hip_prefill_dcp_call], ids=["one_query", "dcp"])
+def test_a_gfx950_sparse_mla_prefill_of_another_model_stays_on_sglang(hip_prefill, server_model, call):
+    """Another model on the same build (here DeepSeek-V3.2): sglang writes its pool's scales as amax / 448, not
+    powers of two, which the kernel's QK would read by their exponent alone; the call stays on sglang, the op not
+    asked."""
+    server_model.arch = "DeepseekV32ForCausalLM"
+    assert ROUTES[HIP_PREFILL](**call(), return_lse=True) is FallbackReason.OUT_OF_CONTRACT
+    assert hip_prefill.calls == [] and hip_prefill.asked == []
+
+
+def test_a_gfx950_sparse_mla_prefill_waits_for_sglang_to_publish_its_model(hip_prefill, server_model):
+    """Before sglang has published its configuration a call stays on sglang; once it has, Kimi-K3.1's call is
+    the op's."""
+    server_model.published = False
+    assert ROUTES[HIP_PREFILL](**hip_prefill_call()) is FallbackReason.OUT_OF_CONTRACT
+    assert hip_prefill.calls == []
+    server_model.published = True
+    ROUTES[HIP_PREFILL](**hip_prefill_call())
+    assert len(hip_prefill.calls) == 1
