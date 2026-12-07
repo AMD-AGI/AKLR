@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM runs on every rank: the router's logits as ``MuseSparkMoE._router_logits`` computes them (below 16
-rows the fp32 router GEMM that ``GateLinear`` picks on gfx950, from 16 rows the bf16x3 GEMM on the router's planes),
-the pooler as ``MuseSparkTorchLinearMethod.apply`` runs it (``F.linear``), and ``MuseSparkRouter``'s routing kernel
+"""What vLLM runs on every rank: the router's logits as ``MuseSparkMoE._router_logits`` computes them (from 16
+rows the bf16x3 GEMM on the router's planes where its configs tile the router, else ``GateLinear``'s fp32 router
+GEMM on gfx950 where it takes the shape and the rows, else ``F.linear`` in fp32), the pooler as ``MuseSparkTorchLinearMethod.apply`` runs it (``F.linear``), and ``MuseSparkRouter``'s routing kernel
 (``fused_muse_spark_routing``). No collective: every rank computes all of it."""
 
 from aklr.core.contract.baseline import DistOpBaseline
@@ -37,19 +37,30 @@ class MuseSparkMoeFrontBaseline(DistOpBaseline):
 
         try:
             from vllm.model_executor.layers.fused_moe.router.rocm_fp32_router_gemm import (
+                can_use_rocm_fp32_router_gemm,
                 rocm_fp32_router_gemm,
             )
-            from vllm.models.muse_spark.amd.ops.router_bf16x3 import router_bf16x3_gemm, split_fp32_to_bf16x3
+            from vllm.models.muse_spark.amd.ops.router_bf16x3 import (
+                router_bf16x3_gemm,
+                split_fp32_to_bf16x3,
+                supports_router_bf16x3,
+            )
             from vllm.models.muse_spark.common.ops.fused_routing import fused_muse_spark_routing
         except ImportError as e:
             raise NotImplementedError("vLLM's MoE front needs vLLM's Muse Spark") from e
-        if x.shape[0] >= _BF16X3_MIN_TOKENS:
+        if (
+            x.shape[0] >= _BF16X3_MIN_TOKENS
+            and supports_router_bf16x3(*router_weight.shape)
+            and x.is_contiguous()
+        ):
             key = (router_weight.data_ptr(), router_weight.shape)
             if key not in _PLANES:
                 _PLANES[key] = (router_weight, split_fp32_to_bf16x3(router_weight))
             logits = router_bf16x3_gemm(x, _PLANES[key][1])
+        elif can_use_rocm_fp32_router_gemm(x.contiguous(), router_weight):
+            logits = rocm_fp32_router_gemm(x.contiguous(), router_weight)
         else:
-            logits = rocm_fp32_router_gemm(x, router_weight)
+            logits = F.linear(x.float(), router_weight)
         result = F.linear(x, pool_weight)
         weights, ids = fused_muse_spark_routing(
             logits,
