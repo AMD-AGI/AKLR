@@ -66,8 +66,19 @@ flowchart TD
 
 - 替换本次运行的组，保留本次跳过或未选中的组；
 - 保留已由更新的 `main` commit 发布的组；
-- 删除 `e2e.yaml` 中已不存在的组，并把每组的 `results.json` 归档到 `e2e/runs/<run-id>/`；
+- 删除 `e2e.yaml` 中已不存在的组，并把每组的 `results.json` 归档到 `e2e/runs/<run-id>/`；未完成、因而保留旧结果的尝试也会归档；没有保存结果的尝试归档为 `attempt.json`；同一 run 重试时，未完成的重试不会覆盖它已归档的完整结果；
+- 根据这些归档重建每个已发布组的 `history.json`，并展示在该组页面上；
 - 重写 `e2e/latest.json`、`e2e/index.html` 和 `e2e/section.json`。
+
+#### 性能历史
+
+CI 机器每次不同，所以历史只记录 AKLR 开启 / 关闭的提升，不记录绝对吞吐。每组的每次归档 run 记录吞吐和 P90 tok/s/user 的几何平均，以及各测量点的吞吐提升。镜像、recipe、负载、client、权重、GPU 数、server 依赖包版本（含在镜像之上安装的 AITER pin）和 server 环境变量覆盖都相同的 run 属于同一段；没有保存结果的尝试不属于任何段。
+
+- **相比上次**（首页和 Run 历史表）：吞吐几何平均相对该组上一次完整成功 run 的变化。未完整成功的 run 显示“不比较”；跨段的变化显示为灰色并带「跨段」标记；|Δ| ≥ 3% 才着色。
+- **组页面的「历史」区块**：以该组最近一次 run 为终点的最近 7 天提升趋势，青色竖线标出包含相关 PR 的 run，黄色虚线标出新段的开始；这几天测过的每个测量点各一张小图，并标出最新一段开始以来的变化；以及全部 run 的表格，最新的在前，每页 7 条。
+- **相关 PR**：自上一次完整成功的 run 以来合入 `main`（first-parent）、且标题提到该模型的 PR。关键词取 `display_name` 去掉量化格式、`Open` 和 TP 大小后的部分（忽略大小写和标点），加上系列名（`GLM-5.2` → `glm52`）。模型名后紧跟其他量化格式的提及（MXFP4 组遇到 `GLM-5.2 FP8`）不算。
+
+前端改动合入 `main` 后，[site-render.yaml](../../../.github/workflows/site-render.yaml) 会重建所有组的历史；首次上线时手动触发一次，即可用已有归档回填历史。
 
 [site.yaml](../../../.github/workflows/site.yaml) 在 `main` 上的每次定时或手动 `AKLR-e2e-perf-ci` 运行结束后触发，把最新的 `site-data` 部署到 GitHub Pages。
 

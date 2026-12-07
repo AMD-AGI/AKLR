@@ -9,7 +9,15 @@ import pytest
 from e2e_perf import publish, report
 from e2e_perf.utils import geomean, pair, read_json, write_json
 
-from tests.benchmarks.e2e_results import CONCS, WORKLOAD, point, results
+from tests.benchmarks.e2e_results import (
+    CONCS,
+    WORKLOAD,
+    no_changes,
+    point,
+    publish_run,
+    results,
+    site_from,
+)
 
 GROUP = "models/glm52-fp4/targets/mi355x/frameworks/sglang"
 GROUP_KEY = "glm52-fp4/mi355x/sglang"
@@ -79,30 +87,6 @@ def test_runs_with_no_matched_pair_fail_and_unfinished_runs_are_incomplete():
     assert pair(empty)["complete"] is False and pair(empty)["status"] == "failed"
 
 
-def site_from(tmp_path, groups, *, run_id="101", name="site"):
-    """Report one run: groups maps a group path to results, or None for a group without results."""
-    manifest = {"schema": 1, "run_id": run_id, "groups": []}
-    for path, value in groups.items():
-        parts = path.split("/")
-        manifest["groups"].append(
-            {
-                "model": {"id": parts[1], "display_name": parts[1].upper()},
-                "target": {"id": parts[3]},
-                "framework": {"id": parts[5]},
-                "status": "planned",
-                "run_key": f"key-{path}-{run_id}",
-                "gpus": 8,
-                "error": None,
-            }
-        )
-        if value is not None:
-            value["run"].update(id=run_id, run_key=manifest["groups"][-1]["run_key"])
-            write_json(tmp_path / f"results-{name}" / path / "results.json", value)
-    plan = write_json(tmp_path / f"plan-{name}.json", manifest)
-    url = f"https://example.invalid/runs/{run_id}"
-    return report.build(plan, tmp_path / f"results-{name}", tmp_path / name, url, report.DEFAULT_CONFIG)
-
-
 def test_report_writes_group_pages_and_an_index(tmp_path):
     site = site_from(tmp_path, {GROUP: results()})
     row = site["groups"][0]
@@ -162,16 +146,6 @@ def test_results_of_another_group_run_or_plan_are_rejected(tmp_path, change, rea
     row = site["groups"][0]
     assert row["report"] is False and row["status"] == "failed" and reason in row["error"]
     assert not (tmp_path / "out" / GROUP).exists()
-
-
-def publish_run(tmp_path, site, run_id, commit="c" * 40, newer=()):
-    source = {"run_id": run_id, "run_url": f"https://example.invalid/runs/{run_id}", "commit": commit}
-    return publish.merge(
-        site,
-        tmp_path / "section",
-        {**source, "ref": "refs/heads/main", "event": "schedule"},
-        descends=lambda child, parent: (child, parent) in newer,
-    )
 
 
 def test_publish_replaces_only_the_measured_groups_and_rebuilds_the_index(tmp_path):
@@ -241,7 +215,7 @@ def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tm
     write_json(section / "latest.json", stale)
     summary = read_json(section / "section.json")
     write_json(section / "section.json", {**summary, "status_counts": {"failed": 1}})
-    latest = publish.rerender(section)
+    latest = publish.rerender(section, changes=no_changes)
     assert latest["groups"][GROUP_KEY]["status"] == "ok"
     assert latest["groups"][GROUP_KEY]["source"]["run_id"] == "1"
     rerendered = read_json(section / "section.json")

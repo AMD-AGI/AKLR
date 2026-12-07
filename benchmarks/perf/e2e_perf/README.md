@@ -67,8 +67,19 @@ Every result on the site comes from `main`; PR runs only upload the `e2e-site` a
 
 - replaces this run's groups and keeps the groups the run skipped or did not select;
 - keeps a group already published from a newer `main` commit;
-- drops groups no longer in `e2e.yaml`, and archives each group's `results.json` under `e2e/runs/<run-id>/`;
+- drops groups no longer in `e2e.yaml`, and archives each group's `results.json` under `e2e/runs/<run-id>/`, an incomplete attempt that kept the earlier results included, and an `attempt.json` for an attempt that saved no results; an incomplete retry of a run does not replace the complete results it archived;
+- rebuilds each published group's `history.json` from those archives and renders it on the group's page;
 - rewrites `e2e/latest.json`, `e2e/index.html` and `e2e/section.json`.
+
+#### Performance History
+
+CI machines differ between runs, so the history keeps only AKLR on / off gains, never absolute throughput. Each archived run of a group gives its throughput and P90 tok/s/user geomeans and each point's throughput gain. Runs with the same image, recipe, workloads, client, weights, GPU count, server packages (an AITER pin installed over the image included) and server environment overrides form a segment; an attempt that saved no results belongs to none.
+
+- **vs last run** (index and history table): the throughput geomean against the group's last complete run. An incomplete run shows "not compared"; a change across segments is grey with a "new segment" badge; |Δ| ≥ 3% is colored.
+- **Group page, History**: the gain per run over the last 7 days up to the group's latest run, with cyan lines at runs that landed related PRs and a yellow line where a segment begins; a small chart per workload point measured in those days, with its change since the latest segment began; and a table of every run, newest first, 7 to a page.
+- **Related PRs**: the PRs landed on `main`'s first-parent history since the previous complete run whose title names the model: its `display_name` without quantization, `Open` or a TP size, matched ignoring case and punctuation, plus its series (`GLM-5.2` → `glm52`). A mention followed by another quantization (`GLM-5.2 FP8` for an MXFP4 group) does not count.
+
+[site-render.yaml](../../../.github/workflows/site-render.yaml) rebuilds the history of every group after a front-end change on `main`; run it once by hand to fill the history from the existing archives.
 
 [site.yaml](../../../.github/workflows/site.yaml) runs after each scheduled or manual `AKLR-e2e-perf-ci` run on `main` completes and deploys the newest `site-data` to GitHub Pages.
 
