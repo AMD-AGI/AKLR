@@ -11,7 +11,9 @@ rounded to bf16 once, aiter's per-32 MXFP4 quantizer).
 A kernel sums each product in float32 in its own order, so its choice and its bf16 projection may round apart from
 these: the check holds the choice to these scores within ``SCORE_SLACK`` and to aiter's rank among experts whose
 logits and biased scores are equal (``tie_rank``), the sort bit for bit to the kernel's own choice sorted, and each
-32 columns' scale and codes together to those of a projection within one bf16 step of this one."""
+32 columns' scale and codes together to those of a projection within one bf16 step of this one, a zero code of
+either sign where that projection's is a zero code: a sum that cancels to less than its float32 rounding has no
+sign to keep."""
 
 import torch
 
@@ -184,7 +186,8 @@ class KimiK3LatentMoeFrontSmallReference(OpReference):
         ranks first comes first and is chosen before an unchosen one (its weights then these scores of the kernel's
         experts); the sort of the kernel's own choice and weights, bit for bit; each group's scale and codes where
         some projection within one bf16 step of this one gives that scale and, under it, each code from one of the
-        element's three values. Anything else is held to the reference's own output."""
+        element's three values (a zero code of either sign where one of them gives a zero code). Anything else is
+        held to the reference's own output."""
         ids, biased, logits = outputs["topk_ids"].long(), expected["biased"], expected["logits"]
         n_experts = biased.shape[-1]
         are_experts = ((ids >= 0) & (ids < n_experts)).all(dim=-1)
@@ -254,7 +257,10 @@ def allowed_quantization(scales, codes, latent, reference_scales, reference_code
     """(scales, codes) a kernel is held to, a group of 32 columns at a time: its own where a projection within one
     bf16 step of ``latent`` gives its scale and, under that scale, each of its codes; the reference's scale and
     codes of the group elsewhere (a code no value gives under the kernel's scale fails with the scale it was
-    written under)."""
+    written under). A zero code's sign is not held: where an element's products cancel to less than the rounding
+    of a float32 sum, the kernel's sum may fall on the other side of zero from the exact one, no bf16 step crosses
+    zero, and the two zero codes are one value, 0, to whoever reads them. A code that is not zero is held to its
+    sign, and to a value that gives it."""
     rows, columns = latent.shape
     grouped = (rows, columns // _GROUP, _GROUP)
     toward, away = (t.view(grouped) for t in _steps(latent))
@@ -265,7 +271,8 @@ def allowed_quantization(scales, codes, latent, reference_scales, reference_code
     given = _unpacked(codes).view(grouped)
     code_allowed = torch.zeros_like(given, dtype=torch.bool)
     for values in (toward, latent.float().view(grouped), away):
-        code_allowed |= _codes(values, used) == given
+        candidate = _codes(values, used)
+        code_allowed |= (candidate == given) | (((candidate | given) & 7) == 0)
     group_allowed = scale_allowed & code_allowed.all(dim=-1)
     held = torch.where(group_allowed.unsqueeze(-1), given, _unpacked(reference_codes).view(grouped))
     return torch.where(group_allowed, scales, reference_scales), _packed(held.view(rows, columns))

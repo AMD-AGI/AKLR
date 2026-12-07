@@ -714,6 +714,41 @@ def test_the_small_front_check_holds_a_groups_codes_to_the_scale_they_were_writt
     assert "scales" in reference.check(other, expected, schema)
 
 
+@pytest.mark.parametrize(
+    ("byte", "codes", "failing"),
+    [
+        (0, 0x07, []),  # column 1: 0 where the reference has -0
+        (1, 0x08, []),  # column 2: -0 where the reference has 0
+        (0, 0x8F, ["codes"]),  # column 0: -6 where the reference has 6
+        (0, 0x80, ["codes"]),  # column 0: 0 where the reference has 6
+        (0, 0x88, ["codes"]),  # column 0: -0 where the reference has 6
+    ],
+    ids=[
+        "zero_for_negative_zero",
+        "negative_zero_for_zero",
+        "six_negated",
+        "zero_for_six",
+        "negative_zero_for_six",
+    ],
+)
+def test_the_small_front_check_asks_no_sign_of_a_zero_code(byte, codes, failing):
+    """A row's group of 6.0, -2**-10 and 2**-10 at scale 2**0: e2m1 codes 7, 8 (zero, negative) and 0. A kernel's
+    float32 sum of products that cancel may land on the other side of zero, and both zero codes are 0 to whoever
+    reads them: either is taken where the reference's is a zero code. A code that is not zero keeps its sign, and
+    no zero code stands for it."""
+    call = front_call()
+    call["sorted_token_ids"] = torch.zeros(1024, dtype=torch.int32)
+    call["x"][0, 0], call["down_weight"][0, 0] = 1.0, 6.0
+    call["down_weight"][1, 0], call["down_weight"][2, 0] = -(2.0**-10), 2.0**-10
+    reference = KIMI_K3_LATENT_MOE_FRONT_SMALL.reference
+    expected = reference.reference(**call)
+    assert (expected["scales"][0, 0].item(), expected["codes"][0, :2].tolist()) == (127, [0x87, 0x00])
+    other = front_outputs(expected, KIMI_K3_LATENT_MOE_FRONT_SMALL)
+    other["codes"][0, byte] = codes
+    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT_SMALL.contract_id).schema()
+    assert list(reference.check(other, expected, schema)) == failing
+
+
 # Kimi-K3.1's front on its image: amd_kernels' router and down-projection entries inside akr_moe.forward
 # (kimi_k3_latent_moe_front_small, with the layer's shared experts kimi_k3_latent_moe_front_shared), and the stock
 # path's gate, projection, top-k, experts and shared experts (kimi_k3_latent_moe_routed_shared)
