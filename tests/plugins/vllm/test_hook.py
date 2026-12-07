@@ -2225,3 +2225,152 @@ def test_a_draft_logits_cache_of_2_gib_is_out_of_the_markov_chains_contract():
     table = DispatchTable.from_schemas(KIMI_K3_MARKOV_GUMBEL_TP, torch.device("cpu"), (), min_speedup=0.0)
     assert table.lookup(markov_call(1638))[2] is FallbackReason.NO_SCHEMA
     assert table.lookup(markov_call(1639))[2] is FallbackReason.OUT_OF_CONTRACT
+
+
+# Kimi-K3.1's Markov route on a CPU stand-in of the image: what it agrees with the other ranks, and when
+
+MARKOV_VOCAB, MARKOV_SLOTS, MARKOV_CACHE_ROWS = 256, 32, 48
+
+
+class Speculator(SimpleNamespace):
+    """The image's DSpark speculator as the Markov route reads it; vLLM's other buffers (an attribute not set here)
+    a zero index of each request slot."""
+
+    def __getattr__(self, name):
+        return torch.zeros(MARKOV_SLOTS, dtype=torch.int64)
+
+
+@pytest.fixture
+def markov_route(monkeypatch):
+    """A draft step of the image's Markov route, ``step(requests)``, on a TP group of 8 ranks that this process
+    speaks for alone (no CPU group), vLLM's step timeout 300 s. The op's dispatcher is ``seen.serve(requests, cache
+    rows)`` (None: it serves the call), the kernel's runtime sets up ``seen.setup()`` (None: the ranks could not);
+    ``seen`` counts the base logits computed and keeps the groups set up. ``seen.capturing`` says whether a graph
+    is being captured."""
+    seen = SimpleNamespace(
+        serve=lambda rows, cache_rows: None,
+        setup=lambda: SimpleNamespace(wait_seconds=10),
+        groups=[],
+        projections=0,
+        capturing=False,
+    )
+    vllm = ModuleType("vllm")
+    vllm.envs, vllm.distributed = ModuleType("vllm.envs"), ModuleType("vllm.distributed")
+    vllm.envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = 300
+    vllm.distributed.get_tp_group = lambda: SimpleNamespace(world_size=8, rank_in_group=0, cpu_group=None)
+    kernel, runtime = ModuleType("markov_kernel_stub"), ModuleType("markov_kernel_stub.runtime")
+
+    def setup(cpu_group, rank, world, device):
+        group = seen.setup()
+        seen.groups.append(group)
+        return group
+
+    runtime.setup = setup
+    for module in (vllm, vllm.envs, vllm.distributed, kernel, runtime):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+
+    class Op:
+        def serving(self, *args, **kwargs):
+            reason = seen.serve(args[0].shape[0], args[10].shape[0])
+            return (
+                SimpleNamespace(misc={"module_name": "markov_kernel_stub.kernel"})
+                if reason is None
+                else reason
+            )
+
+        def __call__(self, *args, **kwargs):
+            return seen.serve(args[0].shape[0], args[10].shape[0])
+
+    monkeypatch.setattr(markov_api, "kimi_k3_markov_gumbel_tp", Op())
+    monkeypatch.setattr(markov_api, "ROUTE", markov_api.RouteState())
+    monkeypatch.setattr(markov_api.failstop, "watch", lambda group: None)
+    # amd_kernels' chain declines every warm-up call: nothing to compare against
+    monkeypatch.setattr(markov_api, "markov_chain", lambda spec: (None, lambda *args: "declined", None, 16))
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: seen.capturing)
+
+    def projection(hidden):
+        seen.projections += 1
+        return torch.zeros(hidden.shape[0], MARKOV_VOCAB, dtype=torch.bfloat16)
+
+    weight = SimpleNamespace(weight=torch.zeros(MARKOV_VOCAB, 32, dtype=torch.bfloat16))
+    samples = MARKOV_SLOTS * 4
+    speculator = Speculator(
+        num_speculative_steps=4,
+        draft_logits=SimpleNamespace(
+            values=torch.zeros(MARKOV_CACHE_ROWS, 4, MARKOV_VOCAB, dtype=torch.bfloat16), row_mapping=None
+        ),
+        model=SimpleNamespace(
+            compute_draft_logits=projection,
+            model=SimpleNamespace(markov_head=SimpleNamespace(markov_w1=weight, markov_w2=weight)),
+        ),
+        sample_indices=torch.arange(samples),
+        input_buffers=SimpleNamespace(input_ids=torch.zeros(samples, dtype=torch.int32)),
+        sample_idx_mapping=torch.zeros(samples, dtype=torch.int64),
+        sample_pos=torch.ones(samples, dtype=torch.int64),
+        temperature=torch.ones(MARKOV_SLOTS),
+        seeds=torch.zeros(MARKOV_SLOTS, dtype=torch.int64),
+        draft_tokens=torch.zeros(MARKOV_SLOTS, 4, dtype=torch.int64),
+    )
+    hidden = torch.zeros(samples, 8, dtype=torch.bfloat16)
+    seen.step = lambda requests: k31_route(MARKOV)(speculator, requests, hidden)
+    return seen
+
+
+@pytest.mark.parametrize(("step_seconds", "waits"), [(300, 300), (1200, 1200), (5, 10)])
+def test_the_markov_kernels_waits_last_as_long_as_vllm_lets_a_step_run(markov_route, step_seconds, waits):
+    """The TP Markov chain's launch waits in the kernel on every other rank, and a wait that gives up stops the
+    engine. A TP rank late to a step delays vLLM's own layers as long, and stops the server only at vLLM's timeout
+    on the step: the group the route sets up waits no less, and never less than the kernel's own timeout."""
+    sys.modules["vllm.envs"].VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = step_seconds
+    assert markov_route.step(1) is True
+    assert [group.wait_seconds for group in markov_route.groups] == [waits]
+
+
+def test_a_markov_step_the_dispatcher_declines_after_the_warm_up_served_its_count_goes_back_to_vllm(
+    markov_route,
+):
+    """The first served step runs every committed request count on operands of the route's own (the warm-up). A
+    later step's call is agreed on its own operands: where the dispatcher declines them (the speculator's cache,
+    not the warm-up's), every rank hands the step back to vLLM rather than raising."""
+    markov_route.serve = lambda rows, cache_rows: (
+        FallbackReason.OUT_OF_CONTRACT if (rows, cache_rows) == (2, MARKOV_CACHE_ROWS) else None
+    )
+    assert markov_route.step(1) is True
+    assert markov_route.step(2) is FallbackReason.OUT_OF_CONTRACT
+    assert markov_route.step(3) is True
+
+
+@pytest.mark.parametrize(
+    ("environ", "serve", "setup", "steps", "reason"),
+    [
+        (
+            {"AKLR_DISABLE": "kimi_k3_markov_gumbel_tp@1.0"},
+            lambda rows, cache_rows: FallbackReason.DISABLED,
+            None,
+            [(1, False), (1, True)],
+            FallbackReason.DISABLED,
+        ),
+        ({}, lambda rows, cache_rows: FallbackReason.NOT_QUALIFIED, None, [(15, False), (15, True)], None),
+        ({}, None, lambda: None, [(1, False), (1, False), (1, True)], None),
+    ],
+    ids=["the_op_disabled", "a_count_not_qualified_eagerly_then_captured", "no_group_set_up"],
+)
+def test_a_markov_step_the_ranks_already_refused_goes_back_before_its_base_logits(
+    markov_route, monkeypatch, environ, serve, setup, steps, reason
+):
+    """vLLM's chain computes a step's base logits again on any call the route hands back, and a captured graph
+    replays every one: a call whose refusal the ranks already agreed (the op disabled, a request count the
+    dispatcher refused eagerly, a kernel group the ranks could not set up) goes back before they are computed,
+    the disabled op's at its first call, any other at its count's first eager one alone."""
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    env.reset_cache()
+    markov_route.serve = serve or markov_route.serve
+    markov_route.setup = setup or markov_route.setup
+    reasons = []
+    for requests, capturing in steps:
+        markov_route.capturing = capturing
+        reasons.append(markov_route.step(requests))
+    assert len(set(reasons)) == 1 and reasons[0] is not True
+    assert reason is None or reasons[0] is reason
+    assert markov_route.projections == (0 if environ else 1)

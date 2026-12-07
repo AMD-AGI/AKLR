@@ -26,6 +26,7 @@ import torch
 import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp import failstop
@@ -34,6 +35,20 @@ from aklr.plugins.vllm.models.kimi_k3.markov_gumbel_tp.contract import KIMI_K3_M
 __all__ = ["ROUTE", "RouteState", "kimi_k3_markov_gumbel_tp", "markov_sequential"]
 
 _LOGGER = logging.getLogger(__name__)
+# the last item of the warm-up's verdict keys in place of ``capturing``: its operands are its own, not a step's
+_WARM_UP = "warm-up"
+# the dispatcher's refusals that read a call's Point (its requests and draft steps) alone, not its operands: agreed
+# at one call of a Point (eager, captured or the warm-up's), they hold for every call of it
+_POINT_REFUSALS = frozenset(
+    (
+        FallbackReason.DISABLED,
+        FallbackReason.NO_SCHEMA,
+        FallbackReason.NO_WORKLOAD,
+        FallbackReason.NOT_MEASURED,
+        FallbackReason.INACCURATE,
+        FallbackReason.NOT_QUALIFIED,
+    )
+)
 
 
 class RouteState:
@@ -49,8 +64,9 @@ class RouteState:
         self.checked: dict[tuple[torch.device, int, int], bool] = {}
         # the (device, steps) whose committed request counts every rank has run eagerly
         self.warmed: set[tuple[torch.device, int]] = set()
-        # the dispatcher's agreed verdict by (device, requests, steps, capturing): (None, the serving kernel's
-        # package) where it serves the call, else (the reason, None)
+        # the dispatcher's agreed verdict by (device, requests, steps, capturing), the warm-up's by (device,
+        # requests, steps, _WARM_UP): (None, the serving kernel's package) where it serves the call, else (the
+        # reason, None)
         self.verdicts: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
         # an identity row mapping by (device, slots): a replicated cache's rows are the request slots
         self.identity: dict[tuple[torch.device, int], torch.Tensor] = {}
@@ -103,15 +119,25 @@ def _tp():
     return get_tp_group()
 
 
+def _step_seconds() -> int:
+    """How long vLLM lets a step run: its executor's timeout on a worker's execute_model."""
+    from vllm import envs
+
+    return int(envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS)
+
+
 def _group(device: torch.device, package: str, tp):
     """The group state on ``device`` of the kernel in ``package``, set up through that kernel's runtime over vLLM's
     TP group by the first call that gets here (every rank's, outside a capture), its fail-stop watched after every
-    step; None where the ranks agreed it cannot be."""
+    step; None where the ranks agreed it cannot be. The kernel's waits give up no sooner than vLLM gives up on the
+    step (a rank late by more than the runtime's own 10 s delays vLLM's own layers as long), as the latent-MoE
+    tail's do."""
     key = (device, package)
     if key not in ROUTE.groups:
         runtime = importlib.import_module(f"{package}.runtime")
         group = runtime.setup(tp.cpu_group, tp.rank_in_group, tp.world_size, device)
         if group is not None:
+            group.wait_seconds = max(group.wait_seconds, _step_seconds())
             failstop.watch(group)
         ROUTE.groups[key] = group
     return ROUTE.groups[key]
@@ -152,11 +178,16 @@ def markov_sequential(spec, num_reqs, head_hidden):
     outside one. So the first call every rank's dispatcher agrees to serve, eagerly, sets the kernel's group up and
     runs every committed request count against amd_kernels' chain on the same operands before anything else
     (``_warm``): every rank reaches it at the same point, and no capture then finds a count unwarmed. A count whose
-    tokens or cached logits differ on any rank stays with the image."""
+    tokens or cached logits differ on any rank stays with the image.
+
+    What the ranks already agreed on a call's Point goes back before its base logits are computed (``_known``): the
+    image computes them again on any call handed back, and a captured graph would replay both."""
     state = markov_chain(spec)
     if state is None:
         _once("the image has no fused Markov chain for this speculator")
         return FallbackReason.OUT_OF_CONTRACT
+    if KIMI_K3_MARKOV_GUMBEL_TP.contract_id in env.disabled_contracts():
+        return FallbackReason.DISABLED
     steps = spec.num_speculative_steps
     rows, served_steps = _committed()
     if num_reqs not in rows or steps not in served_steps:
@@ -172,11 +203,9 @@ def markov_sequential(spec, num_reqs, head_hidden):
     device = head_hidden.device
     capturing = torch.cuda.is_current_stream_capturing()
     key = (device, num_reqs, steps, capturing)
-    # what the ranks already agreed goes back before the base logits are computed
-    if ROUTE.verdicts.get(key, (None, None))[0] is not None:
-        return ROUTE.verdicts[key][0]
-    if not ROUTE.checked.get((device, num_reqs, steps), True):
-        return FallbackReason.INACCURATE
+    known = _known(key)
+    if known is not None:
+        return known
     sample_hidden = head_hidden[spec.sample_indices[: num_reqs * steps]]
     base = spec.model.compute_draft_logits(sample_hidden)
     args, kwargs = _call(spec, base, num_reqs, tp.world_size)
@@ -197,6 +226,31 @@ def markov_sequential(spec, num_reqs, head_hidden):
         return FallbackReason.INACCURATE
     _served(args, kwargs)
     return True
+
+
+def _known(key) -> FallbackReason | None:
+    """What the ranks already agreed for a call of ``key`` (device, requests, steps, capturing): its own verdict's
+    refusal; a refusal of its Point agreed at another call of it (eager, captured or the warm-up's,
+    ``_POINT_REFUSALS``); a group of the serving kernel that the ranks could not set up; the warm-up check's
+    verdict. None where the call is to be agreed."""
+    device, rows, steps, capturing = key
+    own, *others = (
+        ROUTE.verdicts.get(k, (None, None))
+        for k in (key, (device, rows, steps, not capturing), (device, rows, steps, _WARM_UP))
+    )
+    if own[0] is not None:
+        return own[0]
+    for reason, _ in others:
+        if reason in _POINT_REFUSALS:
+            return reason
+    if any(
+        package is not None and ROUTE.groups.get((device, package), True) is None
+        for _, package in (own, *others)
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    if not ROUTE.checked.get((device, rows, steps), True):
+        return FallbackReason.INACCURATE
+    return None
 
 
 def _call(spec, base, rows: int, world: int):
@@ -240,7 +294,8 @@ def _warm(spec, device: torch.device, steps: int, tp, state) -> None:
     a Point inside a graph capture only once it ran outside one), each checked where ``ROUTE.check`` against amd_kernels'
     chain (the image's ``spec._akr_markov``) on the same private operands: on every rank at the same point, in the
     same order. Its operands are the same on every rank: the speculator's Markov weights, base logits drawn from a
-    seeded generator, requests 0..rows - 1 at temperatures 1, 0.7 and 0 in turn, a replicated cache of their own."""
+    seeded generator, requests 0..rows - 1 at temperatures 1, 0.7 and 0 in turn, a replicated cache of their own.
+    Their verdicts are kept apart from the steps' (``_WARM_UP``): a step's call agrees on its own operands."""
     ROUTE.warmed.add((device, steps))
     fused, reason_of, scratch, _ = state
     head = spec.model.model.markov_head
@@ -261,7 +316,7 @@ def _warm(spec, device: torch.device, steps: int, tp, state) -> None:
         tokens = torch.zeros(rows, steps, dtype=torch.int64, device=device)
         args = (base, w1, w2, ids, slots, idx, pos, temperature, seeds, mapping, ours)
         kwargs = {"tp_size": tp.world_size, "tokens": tokens}
-        reason, _ = _agreed(args, kwargs, (device, rows, steps, False), tp.cpu_group)
+        reason, _ = _agreed(args, kwargs, (device, rows, steps, _WARM_UP), tp.cpu_group)
         if reason is not None:
             continue
         _served(args, kwargs)

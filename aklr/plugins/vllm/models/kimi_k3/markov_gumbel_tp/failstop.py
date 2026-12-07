@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The TP-split Markov chain's fail-stop in vLLM: after every step's launches, this rank's group FAILED word (the
-kernel's, ``ChainGroup.failed_word`` of its runtime) is copied to the host, and the step's output leaves the worker
-only through a check of that copy, which raises once the word is set (the vLLM plugin's ``AFTER_STEP``). A wait of any
-rank that gave up sets the word on every rank before anything more is stored, so a step whose launches read anything
-made from such a wait never reaches the scheduler."""
+"""The TP-split Markov chain's fail-stop in vLLM: after every step's forward (``execute_model``), this rank's group
+FAILED word (the kernel's, ``ChainGroup.failed_word`` of its runtime) is copied to the host, and the step's output
+leaves the worker only through a check of that copy, which raises once the word is set (the vLLM plugin's
+``AFTER_STEP``). A wait of any rank that gave up sets the word on every rank before anything more is stored, and the
+word is sticky.
+
+The chain itself runs in the draft proposal, which vLLM's GPU model runner launches in ``sample_tokens``, after that
+copy was queued and after the step's sampled tokens were taken: a launch's word is read by the next step's copy, on
+the same stream behind it. Its draft tokens and cached logits are read by the next step's verification alone, whose
+output leaves through that next check, so no token sampled from anything made from a given-up wait reaches the
+scheduler. (Draft token ids go to the scheduler for a grammar's validation only, and are verified before any is
+accepted.)"""
 
 from __future__ import annotations
 
