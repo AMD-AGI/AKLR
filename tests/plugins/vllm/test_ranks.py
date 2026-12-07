@@ -5,8 +5,10 @@
 every rank of the TP group's CPU group gets alike, and the watch that stops a step once a rank gave up a wait."""
 
 import functools
+import gc
 import sys
 import types
+import weakref
 from types import SimpleNamespace
 
 import pytest
@@ -154,8 +156,9 @@ class Hip:
 @pytest.fixture
 def runtime(monkeypatch):
     """A kernel package's runtime, whose ``setup`` hands out a group state and keeps it as the device's (``GROUPS``,
-    as the kernel's runtime does; ``default_group`` its cached group over torch.distributed's default group); vLLM's
-    TP group; no graph being captured; no step watch but the test's."""
+    as the kernel's runtime does; ``default_group`` its cached group over torch.distributed's default group;
+    ``every_rank_compiled`` its barrier after a build's first launch, cached by group and build); vLLM's TP group; no
+    graph being captured; no step watch but the test's."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=8, cpu_group=None)
     distributed = types.ModuleType("vllm.distributed")
@@ -176,6 +179,7 @@ def runtime(monkeypatch):
 
     module.setup = setup
     module.default_group = functools.cache(lambda device_index: setup(None, 0, 8, torch.device("cpu")))
+    module.every_rank_compiled = functools.cache(lambda group, launch: None)
     monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
     groups: dict = {}
@@ -225,6 +229,31 @@ def test_a_forgotten_group_is_set_up_anew_by_its_kernels_runtime(runtime):
     module.state = SimpleNamespace(hip=Hip(), failed_word=0, peer_table=torch.zeros(1))
     assert ranks.group(device, "tests_ranks_kernel", groups, "an op", "an_op@1.0") is module.state
     assert len(module.setups) == 2
+
+
+def test_a_forgotten_group_is_freed(runtime):
+    """Nothing of the kernel's runtime keeps a forgotten group, so its device memory goes: not the cache of its
+    barrier after a build's first launch, whose key is the group."""
+
+    class State:
+        hip, failed_word, peer_table = Hip(), 0, torch.zeros(1)
+
+    module, groups = runtime
+    module.state = State()
+    state = weakref.ref(ranks.group(torch.device("cpu"), "tests_ranks_kernel", groups, "an op", "an_op@1.0"))
+    module.every_rank_compiled(state(), "a build")
+    module.state = None
+    ranks.forget(groups)
+    gc.collect()
+    assert state() is None
+
+
+def test_a_runtime_without_the_barrier_is_forgotten_too(runtime):
+    module, groups = runtime
+    del module.every_rank_compiled
+    ranks.group(torch.device("cpu"), "tests_ranks_kernel", groups, "an op", "an_op@1.0")
+    ranks.forget(groups)
+    assert groups == {} and module.GROUPS == {}
 
 
 def test_inside_a_graph_capture_a_step_has_no_check(runtime, monkeypatch):
