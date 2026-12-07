@@ -11,9 +11,11 @@ The two projections are aiter's GEMM as the routes on vLLM's skinny GEMMs call i
 ``kimi_k3_attn_res`` (``linear._apply_attn_res``) and ``kimi_k3_dsa_prologue`` (``akr_dsa.prologue_a``). Each is
 asked as a server asks it, through a dispatcher set from its committed kernels under this process's AKLR
 environment (``AKLR_MEASURED_DIR``'s measurements, the bar ``AKLR_MIN_SPEEDUP``, ``AKLR_DISABLE``), and runs the
-kernel that serves the call: with the measurements a served run has, the stretch is four launches. Where the
-dispatcher declines, the server runs vLLM's own for that op and so does the baseline: vLLM's ``attn_res`` kernel
-(one launch), and for the prologue aiter's two RMS norms, ``concat_and_cache_mla`` and ``F.layer_norm``
+kernel that serves the call: the stretch is four launches. A workload not measured yet counts as one that reaches
+the bar (as a kernel committed beside this one is, before validation first measures it), so that the baseline does
+not depend on which of the stretch's files were measured first; a measured one serves where it reached the bar.
+Where the dispatcher declines, the server runs vLLM's own for that op and so does the baseline: vLLM's ``attn_res``
+kernel (one launch), and for the prologue aiter's two RMS norms, ``concat_and_cache_mla`` and ``F.layer_norm``
 (``kimi_k3_dsa_prologue``'s baseline, four launches). A line says once which of the two each op ran on."""
 
 from __future__ import annotations
@@ -30,10 +32,20 @@ _DISPATCHERS: dict = {}
 _SAID: set = set()
 
 
+def _as_measured(workload, min_speedup: float):
+    """``workload`` as the baseline's dispatchers read it: a workload not measured yet as one that just reaches
+    ``min_speedup``, a measured one as it is."""
+    if workload.accuracy is not None or min_speedup <= 0:
+        return workload
+    return workload.model_copy(update={"accuracy": "passed", "speedup": min_speedup})
+
+
 def _dispatcher(contract, device):
     """``contract``'s dispatcher on ``device`` as a server sets it at start (``DispatcherRegistry.init``): its
     committed kernels for this GPU and these toolchains, each workload as ``AKLR_MEASURED_DIR`` or its file
-    measured it, served from ``AKLR_MIN_SPEEDUP`` on; closed where ``AKLR_DISABLE`` names the contract or AKLR."""
+    measured it, served from ``AKLR_MIN_SPEEDUP`` on, a workload not measured yet as one that reaches it; closed
+    where ``AKLR_DISABLE`` names the contract or AKLR. The baselines of kimi_k3_dsa_pre, kimi_k3_dsa_mid,
+    kimi_k3_dsa_back and kimi_k3_fp4_indexer_decode ask their AKLR stretches of these."""
     key = (contract.contract_id, device)
     if key in _DISPATCHERS:
         return _DISPATCHERS[key]
@@ -55,7 +67,11 @@ def _dispatcher(contract, device):
         contract.op_package, measured_dir=env.AKLR_MEASURED_DIR
     )
     served = [
-        (schema, BuilderRegistry.get_instance().build(schema), schema.workloads)
+        (
+            schema,
+            BuilderRegistry.get_instance().build(schema),
+            [_as_measured(w, env.AKLR_MIN_SPEEDUP) for w in schema.workloads],
+        )
         for _, schema in schemas
         if schema.contract_id == contract.contract_id
         and schema.kernel.sources
@@ -83,7 +99,7 @@ def _served(contract, device, **given):
     if said not in _SAID:
         _SAID.add(said)
         _LOGGER.warning(
-            "kimi_k3_dsa_pre's baseline runs %s %s",
+            "a Kimi-K3.1 DSA baseline runs %s %s",
             contract.contract_id,
             f"as vLLM's own launches (AKLR's dispatcher: {result.value})"
             if declined
