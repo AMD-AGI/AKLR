@@ -198,6 +198,18 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, monkeypatch):
     assert len(op.calls) == 1
 
 
+def test_another_point_of_a_row_count_is_asked_and_checked_anew(op, monkeypatch):
+    """The dispatcher's verdict and the first call's check hold for the call's Point, not its row count: a call of
+    another top-k at the same rows is asked again and checked again, though the first Point's check failed."""
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    assert api.front(moe(), rows()) is FallbackReason.INACCURATE
+    other = moe()
+    other.top_k = 4
+    assert api.front(other, rows()) is FallbackReason.INACCURATE
+    assert len(op.asked) == 2 and len(op.calls) == 2
+    assert op.asked[1][1]["topk_ids"].shape == (8, 4)
+
+
 @pytest.mark.parametrize("n", [1, 20, 300, 8192])
 def test_other_row_counts_are_vllms(op, n):
     assert api.front(moe(), rows(n)) is FallbackReason.NO_WORKLOAD
