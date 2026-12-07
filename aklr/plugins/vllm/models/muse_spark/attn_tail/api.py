@@ -120,6 +120,8 @@ def _out_of_contract(layer) -> tuple[str, ...]:
         checks = (
             ("the o-norm and its gate are not one kernel", not getattr(attention, "fuse_o_norm_gate", False)),
             ("the output projection has a bias", getattr(o_proj, "bias", None) is not None),
+            # vLLM's LoRA wrapper: its weight is the base layer's alone, its forward adds the adapters' share
+            ("the output projection carries LoRA", hasattr(o_proj, "base_layer")),
             # vLLM's row-parallel linear then leaves the partial unreduced; the op always reduces it
             ("the output projection is not reduced", not getattr(o_proj, "reduce_results", True)),
             ("the attention's residual has no cached coefficients", not getattr(connection, "_coefficients_ready", False)),

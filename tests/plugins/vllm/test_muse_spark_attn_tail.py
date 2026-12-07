@@ -230,6 +230,8 @@ def changed(vllm, case):
         decoder.self_attn.fuse_o_norm_gate = False
     elif case == "bias":
         decoder.self_attn.o_proj.bias = torch.zeros(HIDDEN)
+    elif case == "lora":
+        decoder.self_attn.o_proj.base_layer = SimpleNamespace(weight=decoder.self_attn.o_proj.weight)
     elif case == "unreduced":
         decoder.self_attn.o_proj.reduce_results = False
     elif case == "plain_residual":
@@ -254,6 +256,7 @@ def changed(vllm, case):
     [
         "no_gate",
         "bias",
+        "lora",
         "unreduced",
         "plain_residual",
         "scalar_alpha",
@@ -265,9 +268,9 @@ def changed(vllm, case):
     ],
 )
 def test_a_layer_whose_tail_is_not_the_ops_goes_back_to_vllm_untouched(vllm, op, case):
-    """A layer computing something else than the op (no o-gate, a biased or unreduced projection, a plain residual, a
-    post-attention norm with a weight or over a part of the row, a pre-FFN norm without a weight or applying it
-    first, pipeline stages): declined before anything of the layer runs."""
+    """A layer computing something else than the op (no o-gate, a biased, LoRA-wrapped or unreduced projection, a
+    plain residual, a post-attention norm with a weight or over a part of the row, a pre-FFN norm without a weight or
+    applying it first, pipeline stages): declined before anything of the layer runs."""
     decoder = changed(vllm, case)
     assert LAYER(decoder, None, before()) is FallbackReason.OUT_OF_CONTRACT
     assert vllm.calls == [] and op.asked == [] and op.calls == [] and op.setups == []
