@@ -144,8 +144,8 @@ class Deployment:
         """The CA certificates, downloaded once a job: the step that deletes the workload reads the
         copy the step that created it left, and needs no other host than SaFE."""
         kept = Path(os.environ["RUNNER_TEMP"], "safe-ca.crt")
-        if kept.is_file() and self.pinned(kept.read_text()):
-            return kept.read_text()
+        if kept.is_file() and (certs := self.pinned(kept.read_text())):
+            return certs
         fetch = ["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", *self.CA_URLS]
         deadline = time.monotonic() + self.RETRY_SECONDS
         for retry in range(1 << 30):
@@ -156,7 +156,8 @@ class Deployment:
                 if time.monotonic() > deadline:
                     raise
             time.sleep(min(2**retry, 30))
-        if not self.pinned(certs):
+        certs = self.pinned(certs)
+        if not certs:
             raise ValueError(f"{self.CA_URLS} no longer hold the certificates of CA_SHA256")
         # Renamed into place: a killed step leaves no half of a file for the next one.
         partial = kept.with_name(f"{kept.name}.{os.getpid()}")
@@ -166,12 +167,17 @@ class Deployment:
 
     @classmethod
     def pinned(cls, certs):
+        """The two pinned certificates written again from the bytes that were hashed, or None when
+        the text holds any other set: OpenSSL never reads the text itself, where it could find a
+        certificate this did not."""
         blocks = re.findall(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", certs, re.DOTALL)
         try:
-            found = {hashlib.sha256(ssl.PEM_cert_to_DER_cert(block)).hexdigest() for block in blocks}
+            found = {hashlib.sha256(der).hexdigest(): der for der in map(ssl.PEM_cert_to_DER_cert, blocks)}
         except ValueError:  # not base64
-            return False
-        return found == cls.CA_SHA256
+            return None
+        if found.keys() != cls.CA_SHA256:
+            return None
+        return "".join(ssl.DER_cert_to_PEM_cert(found[digest]) for digest in sorted(found))
 
     def api(self, method, suffix="", payload=None, allow=()):
         request = Request(self.URL + suffix, method=method, data=payload and json.dumps(payload).encode())
