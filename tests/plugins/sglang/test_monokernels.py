@@ -194,6 +194,61 @@ def resolution_steps(monkeypatch, request):
     return steps
 
 
+@pytest.fixture
+def kimik3_spec(monkeypatch):
+    """Kimi-K3's spec module, imported on a stand-in of SGLang's monokernel API and dropped after the test."""
+    api = ModuleType(_SPEC_MODULE)
+    for name in ("DeviceLimits", "MonoSpec", "Numerics", "Requirements"):
+        setattr(api, name, lambda *args, **kwargs: SimpleNamespace(**kwargs))
+    api.Feature = SimpleNamespace(SPECULATIVE_DECODING="speculative", CONTEXT_PARALLEL="context parallel")
+    api.NumericsKind = SimpleNamespace(TOLERANCE="tolerance")
+    monkeypatch.setitem(sys.modules, _SPEC_MODULE, api)
+    name = "aklr.plugins.sglang.monokernels.kimik3.spec"
+    package = importlib.import_module("aklr.plugins.sglang.monokernels.kimik3")
+    monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.setattr(package, "spec", None, raising=False)
+    del sys.modules[name]
+    return importlib.import_module(name)
+
+
+def kimi_k3_mla_layer(dcp_size):
+    """A Kimi-K3 MLA decoder layer stand-in: the tensors kimik3_mla_front reads, in bf16, under ``dcp_size``."""
+    import torch
+
+    def weight(*shape):
+        return SimpleNamespace(weight=torch.zeros(shape, dtype=torch.bfloat16))
+
+    attn = SimpleNamespace(
+        dcp_size=dcp_size,
+        fused_qkv_a_proj_with_mqa=weight(4, 8),
+        q_b_proj=weight(6, 2),
+        g_proj=weight(4, 8),
+        w_kc=torch.zeros(2, 1, 3, dtype=torch.bfloat16),
+        q_a_layernorm=weight(2),
+        kv_a_layernorm=weight(1),
+    )
+    return SimpleNamespace(
+        self_attn=attn,
+        self_attention_res_proj=weight(1, 8),
+        self_attention_res_norm=weight(8),
+        input_layernorm=SimpleNamespace(weight=weight(8).weight, variance_epsilon=1e-5),
+    )
+
+
+@pytest.mark.parametrize(
+    "dcp_size, takes", [(8, True), (4, False), (1, False)], ids=["DCP8", "DCP4", "no DCP"]
+)
+def test_kimi_k3_s_mla_launch_takes_an_mla_layer_only_where_decode_context_parallelism_spans_the_tp_group(
+    kimik3_spec, dcp_size, takes
+):
+    """kimik3_mla_front packs every TP rank's heads for the DCP verify, which reads its own DCP group's: at TP8 a
+    layer under DCP4 (the verify reads 48 heads) or without DCP gets no tensors, so it is neither built nor routed."""
+    args = kimik3_spec.mla_call_args(kimi_k3_mla_layer(dcp_size), 8)
+    assert (args is not None) is takes
+    if takes:
+        assert args["kc_weight"].shape == (2, 3, 1) and args["eps"] == 1e-5
+
+
 def test_beside_sgl_amd_mono_the_flag_on_a_model_it_has_a_spec_for_asks_for_one_plugin(
     monkeypatch, installed, registered, specs, resolution_steps
 ):

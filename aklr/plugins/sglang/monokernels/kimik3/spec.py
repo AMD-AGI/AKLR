@@ -262,15 +262,18 @@ def front_stand_in(rows: int, steps: int, n_blocks: int, write_bank: bool, heads
 MLA_KERNEL_HEADS = 128
 
 
-def mla_call_args(layer) -> dict | None:
-    """Layer's tensors by kimik3_mla_front's names, or None for a layer the op does not take: a KDA one, or an MLA one
-    that is not as the op reads it (fused_qkv_a, q_b and the output gate in bf16, w_kc, no rotary embedding applied).
-    kc_weight is w_kc with its last two dimensions swapped, made once; the rest are SGLang's own."""
+def mla_call_args(layer, tp_size: int) -> dict | None:
+    """Layer's tensors by kimik3_mla_front's names, or None for a layer the op does not take: a KDA one, an MLA one
+    whose decode context parallelism does not span the ``tp_size`` ranks (the launch packs every rank's heads for the
+    verify, which reads its DCP group's), or one that is not as the op reads it (fused_qkv_a, q_b and the output gate
+    in bf16, w_kc, no rotary embedding applied). kc_weight is w_kc with its last two dimensions swapped, made once; the
+    rest are SGLang's own."""
     attn = layer.self_attn
     qkv_a, q_b = getattr(attn, "fused_qkv_a_proj_with_mqa", None), getattr(attn, "q_b_proj", None)
     g_proj, w_kc = getattr(attn, "g_proj", None), getattr(attn, "w_kc", None)
     if (
-        qkv_a is None
+        getattr(attn, "dcp_size", 1) != tp_size
+        or qkv_a is None
         or q_b is None
         or g_proj is None
         or w_kc is None
@@ -830,7 +833,7 @@ def _build(model, hf_config, ctx) -> _Built:
                 if _front_op().fallback_reason(**call) is None:
                     _front_op()(**call)
     # kimik3_mla_front likewise, on stand-in rows (collective: every rank's launch takes the others' heads)
-    mlas = {i: mla_call_args(layer) for i, layer in covered.items()}
+    mlas = {i: mla_call_args(layer, tp_size) for i, layer in covered.items()}
     first_mla = next((i for i in sorted(mlas) if mlas[i] is not None), None)
     if first_mla is not None:
         variants = sorted(
