@@ -1,0 +1,884 @@
+{
+  "schema_version": 5,
+  "name": "dsa_dcp_global_topk_absorb_prep_strided_rows_n_heads96_topk2048",
+  "contract_id": "dsa_dcp_global_topk_absorb_prep@1.0",
+  "description": "What a DSA layer's decode or target verify under decode context parallelism over 8 ranks runs on sglang 0.5.24's ROCm path from the all-gathered candidate scores to its attention kernel, in one call where sglang makes up to four. out is dcp_global_slots_hip's: row r's candidates are rank k's first min((global_lens[r] + 7 - k) // 8, topk) scores of gathered[k * n_rows + r]; out[r] holds its topk highest (all of them when fewer), page_table[r, p // span] * span + p % span for one of this rank's (p: positions[r] at its entry), -1 for another rank's, then -1. Scores rank by their float32 bits as numbers (-0 under +0); of equal ones at the cut, the first in sglang's order are taken; a row's order is the kernel's (the reference's check). The other outputs are dsa_dcp_decode_absorb_prep's with out as its slots.",
+  "op_type": "dsa_backend",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows: tokens."
+    },
+    "n_gathered": {
+      "type": "var",
+      "description": "Rows of the gathered scores: 8 a query row."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Page table columns."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 96,
+      "description": "Query heads every DCP rank attends."
+    },
+    "n_queries": {
+      "type": "var",
+      "description": "Query heads of every row: the rows of q_nope and q_rope."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Slots per row, 2048: all the kernel takes."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "gathered": {
+      "shape": [
+        "n_gathered",
+        "topk"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each rank's candidate scores, rank-major: rank k's of row r at k * n_rows + r."
+    },
+    "positions": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "512 * n_pages - 1",
+        "distinct": false
+      },
+      "description": "This rank's candidates' positions in their sequence."
+    },
+    "global_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "448 * n_pages",
+        "hi": "512 * n_pages",
+        "distinct": false
+      },
+      "description": "Each row's visible keys over the whole group."
+    },
+    "page_table": {
+      "shape": [
+        "n_rows",
+        "n_pages"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1048576,
+        "distinct": false
+      },
+      "description": "This rank's physical pages of each row's request."
+    },
+    "q_nope": {
+      "shape": [
+        "n_queries",
+        1,
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's queries before absorption, 128 values a head, a head after a head: head h of row r at r * n_heads + h (heads any distance apart: sglang's are the first columns of q_b's [nope | rope] heads)."
+    },
+    "w_kc": {
+      "shape": [
+        "n_heads",
+        512,
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 128
+      },
+      "description": "Per head, kv_b_proj's key rows as the absorption's weights: 512 rows of 128 values (sglang holds a DCP replica of them as their (heads, 128, 512) transpose, contiguous)."
+    },
+    "q_rope": {
+      "shape": [
+        "n_queries",
+        1,
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's RoPE queries, 64 values a head, laid out as q_nope's."
+    },
+    "span": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Positions a page holds over the group: the page size times 8."
+    },
+    "rank": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "This rank in the decode context parallel group."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Each row's winners as this rank's slots, -1 for another rank's, then -1."
+    },
+    "local_slots": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "This rank's slots as local rows at the front of each row, in order; -1 after."
+    },
+    "lengths": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "description": "This rank's slot count per row."
+    },
+    "q_fp8": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        512
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "The absorbed queries in fp8 at their MXFP8 block scales."
+    },
+    "q_scale": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        16
+      ],
+      "dtype": "uint8",
+      "description": "The MXFP8 block scales' exponents plus 127, 16 a head."
+    },
+    "q_rope_out": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        64
+      ],
+      "dtype": "bfloat16",
+      "description": "q_rope packed dense."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_gathered": 40,
+        "n_pages": 2,
+        "n_queries": 480
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_gathered": 40,
+        "n_pages": 4,
+        "n_queries": 480
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_gathered": 40,
+        "n_pages": 18,
+        "n_queries": 480
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_gathered": 80,
+        "n_pages": 18,
+        "n_queries": 960
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_gathered": 120,
+        "n_pages": 18,
+        "n_queries": 1440
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_gathered": 160,
+        "n_pages": 18,
+        "n_queries": 1920
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_gathered": 200,
+        "n_pages": 18,
+        "n_queries": 2400
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_gathered": 240,
+        "n_pages": 18,
+        "n_queries": 2880
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35,
+        "n_gathered": 280,
+        "n_pages": 18,
+        "n_queries": 3360
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_gathered": 320,
+        "n_pages": 18,
+        "n_queries": 3840
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 45,
+        "n_gathered": 360,
+        "n_pages": 18,
+        "n_queries": 4320
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 50,
+        "n_gathered": 400,
+        "n_pages": 18,
+        "n_queries": 4800
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 55,
+        "n_gathered": 440,
+        "n_pages": 18,
+        "n_queries": 5280
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_gathered": 480,
+        "n_pages": 18,
+        "n_queries": 5760
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 65,
+        "n_gathered": 520,
+        "n_pages": 18,
+        "n_queries": 6240
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70,
+        "n_gathered": 560,
+        "n_pages": 18,
+        "n_queries": 6720
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 75,
+        "n_gathered": 600,
+        "n_pages": 18,
+        "n_queries": 7200
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_gathered": 640,
+        "n_pages": 18,
+        "n_queries": 7680
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 85,
+        "n_gathered": 680,
+        "n_pages": 18,
+        "n_queries": 8160
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 90,
+        "n_gathered": 720,
+        "n_pages": 18,
+        "n_queries": 8640
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 95,
+        "n_gathered": 760,
+        "n_pages": 18,
+        "n_queries": 9120
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 100,
+        "n_gathered": 800,
+        "n_pages": 18,
+        "n_queries": 9600
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 105,
+        "n_gathered": 840,
+        "n_pages": 18,
+        "n_queries": 10080
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 110,
+        "n_gathered": 880,
+        "n_pages": 18,
+        "n_queries": 10560
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 115,
+        "n_gathered": 920,
+        "n_pages": 18,
+        "n_queries": 11040
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_gathered": 960,
+        "n_pages": 2,
+        "n_queries": 11520
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_gathered": 960,
+        "n_pages": 4,
+        "n_queries": 11520
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_gathered": 960,
+        "n_pages": 18,
+        "n_queries": 11520
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 125,
+        "n_gathered": 1000,
+        "n_pages": 18,
+        "n_queries": 12000
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 130,
+        "n_gathered": 1040,
+        "n_pages": 18,
+        "n_queries": 12480
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 135,
+        "n_gathered": 1080,
+        "n_pages": 18,
+        "n_queries": 12960
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 140,
+        "n_gathered": 1120,
+        "n_pages": 18,
+        "n_queries": 13440
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 145,
+        "n_gathered": 1160,
+        "n_pages": 18,
+        "n_queries": 13920
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 150,
+        "n_gathered": 1200,
+        "n_pages": 18,
+        "n_queries": 14400
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 155,
+        "n_gathered": 1240,
+        "n_pages": 18,
+        "n_queries": 14880
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160,
+        "n_gathered": 1280,
+        "n_pages": 18,
+        "n_queries": 15360
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 165,
+        "n_gathered": 1320,
+        "n_pages": 18,
+        "n_queries": 15840
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 170,
+        "n_gathered": 1360,
+        "n_pages": 18,
+        "n_queries": 16320
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 175,
+        "n_gathered": 1400,
+        "n_pages": 18,
+        "n_queries": 16800
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 180,
+        "n_gathered": 1440,
+        "n_pages": 18,
+        "n_queries": 17280
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 185,
+        "n_gathered": 1480,
+        "n_pages": 18,
+        "n_queries": 17760
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 190,
+        "n_gathered": 1520,
+        "n_pages": 18,
+        "n_queries": 18240
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 195,
+        "n_gathered": 1560,
+        "n_pages": 18,
+        "n_queries": 18720
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 200,
+        "n_gathered": 1600,
+        "n_pages": 18,
+        "n_queries": 19200
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 205,
+        "n_gathered": 1640,
+        "n_pages": 18,
+        "n_queries": 19680
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 210,
+        "n_gathered": 1680,
+        "n_pages": 18,
+        "n_queries": 20160
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 215,
+        "n_gathered": 1720,
+        "n_pages": 18,
+        "n_queries": 20640
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 220,
+        "n_gathered": 1760,
+        "n_pages": 18,
+        "n_queries": 21120
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 225,
+        "n_gathered": 1800,
+        "n_pages": 18,
+        "n_queries": 21600
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 230,
+        "n_gathered": 1840,
+        "n_pages": 18,
+        "n_queries": 22080
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 235,
+        "n_gathered": 1880,
+        "n_pages": 18,
+        "n_queries": 22560
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_gathered": 1920,
+        "n_pages": 2,
+        "n_queries": 23040
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_gathered": 1920,
+        "n_pages": 4,
+        "n_queries": 23040
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_gathered": 1920,
+        "n_pages": 18,
+        "n_queries": 23040
+      },
+      "scalars": {
+        "span": 512,
+        "rank": 3
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "q_nope": {
+            "kind": "strided_rows"
+          },
+          "q_rope": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0",
+      "sglang": ">=0.5.24"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// dsa_dcp_global_topk_absorb_prep@1.0 on gfx950: what a Kimi-K3.1 sparse layer's decode under DCP (8 ranks) runs on\n// sglang 0.5.24 from the gathered candidate scores to its attention kernel, in one launch where sglang makes two to\n// four (dcp_global_slots_hip; then forward_absorb_rocm_prepare's torch.bmm of the replicated queries,\n// dcp_localize_compact and sparse_mla_decode_gfx950's MXFP8 quantization, or AKLR's dsa_dcp_decode_absorb_prep):\n//   gathered [8 R, 2048] fp32 rank-major, positions [R, 2048] int32, global_lens [R], page_table [R, pages] ->\n//   out [R, 2048]: the global top-2048 as sglang's kernel writes it (this rank's winners as KV slots\n//   page_table[p / span] * span + p % span, -1 for another rank's, -1 after the winners: the same bits, in order);\n//   local_slots, lengths: out's slots s >= 0 with s % 8 == rank as local rows s / 8 at the front in order, -1\n//   after, and their count; q_nope [R H, 1, 128], w_kc [H, 512, 128], q_rope [R H, 1, 64] -> q_fp8, q_scale,\n//   q_rope_out: bf16(q_nope . w_kc^T) to MXFP8 per 32 values, q_rope repacked (dsa_dcp_decode_absorb_prep's).\n// Grid H + R blocks of 1024 threads. Block H + r selects row r as sglang's block does (thread t its 16 candidates,\n// in their order): the row's range, exact radix passes of 11 bits, the winners written in sglang's order; this\n// rank's pages are read at the start, and the winners that are this rank's are also written compacted. Block h\n// absorbs head h for every row (16 waves, one 32-value MXFP8 block each: MFMA 16x16x32 on the weights held in\n// registers, the rows 16 at a time, 32 rows' queries read together; the block scale's exponent off the amax's\n// bits; waves 0-3 repack the head's RoPE parts). The absorbing blocks need no selection: they run beside it on the\n// CUs the rows leave idle.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kThreads = 1024;\nconstexpr int kWaves = kThreads / 64;\nconstexpr int kWorld = 8;\nconstexpr int kTopK = 2048;\nconstexpr int kVirt = 1024;            // sglang's block: the order of its threads is the winners' order\nconstexpr int kPer = 16;               // candidates a sglang thread holds\nconstexpr int kKeys = kPer;            // a thread here is sglang's thread t\nconstexpr int kDigitBits = 11;\nconstexpr int kBins = 1 << kDigitBits;\n// absorption\nconstexpr int kDv = 512;\nconstexpr int kNope = 128;\nconstexpr int kRope = 64;\nconstexpr int kTiles = 2;              // a wave's 32 values: one MXFP8 block\nconstexpr int kSteps = kNope / 32;\nconstexpr int kChunk = 2;\n\ntypedef __bf16 bf16x8_t __attribute__((ext_vector_type(8)));\ntypedef float float4_t __attribute__((ext_vector_type(4)));\n\nstruct Smem {\n  uint32_t hist[2][kBins];\n  uint32_t wa[kWaves], wb[kWaves], wc[kWaves];\n  uint64_t wd[kWaves];\n  uint32_t pick[3];\n  uint32_t len;\n};\n\n__device__ __forceinline__ uint32_t ordered_key(float x) {\n  const uint32_t b = __float_as_uint(x);\n  return (b & 0x80000000u) ? ~b : (b | 0x80000000u);\n}\n\n__device__ __forceinline__ uint32_t high_bits(uint32_t u, int shift) { return shift >= 32 ? 0u : (u >> shift); }\n\n__device__ __forceinline__ void lds_barrier() { asm volatile(\"s_waitcnt lgkmcnt(0)\\n\\ts_barrier\" ::: \"memory\"); }\n\n__device__ __forceinline__ uint32_t wave_min(uint32_t v) {\n#pragma unroll\n  for (int o = 32; o > 0; o >>= 1) v = min(v, static_cast<uint32_t>(__shfl_xor(v, o)));\n  return v;\n}\n__device__ __forceinline__ uint32_t wave_max(uint32_t v) {\n#pragma unroll\n  for (int o = 32; o > 0; o >>= 1) v = max(v, static_cast<uint32_t>(__shfl_xor(v, o)));\n  return v;\n}\n__device__ __forceinline__ uint32_t wave_sum(uint32_t v) {\n#pragma unroll\n  for (int o = 32; o > 0; o >>= 1) v += __shfl_xor(v, o);\n  return v;\n}\n\n// Exclusive scan of one 64-bit value a thread (lanes of 16 bits each summed apart: counts below 65536) in thread\n// order; *total the block's sum.\n__device__ __forceinline__ uint64_t block_scan64(uint64_t v, Smem& sm, uint64_t* total) {\n  const int lane = threadIdx.x & 63, wave = threadIdx.x >> 6;\n  uint64_t x = v;\n#pragma unroll\n  for (int o = 1; o < 64; o <<= 1) {\n    const uint64_t y = __shfl_up(x, o);\n    if (lane >= o) x += y;\n  }\n  if (lane == 63) sm.wd[wave] = x;\n  lds_barrier();\n  uint64_t base = 0, sum = 0;\n#pragma unroll\n  for (int w = 0; w < kWaves; ++w) {\n    const uint64_t s = sm.wd[w];\n    base += w < wave ? s : 0ull;\n    sum += s;\n  }\n  *total = sum;\n  return base + x - v;\n}\n\n__device__ __forceinline__ uint32_t lane16(uint64_t v, int i) { return static_cast<uint32_t>(v >> (16 * i)) & 0xFFFFu; }\n\n// Inclusive scan of one 32-bit value a thread in thread order; *excl the exclusive prefix.\n__device__ __forceinline__ uint32_t block_scan32(uint32_t v, Smem& sm, uint32_t* excl) {\n  const int lane = threadIdx.x & 63, wave = threadIdx.x >> 6;\n  uint32_t x = v;\n#pragma unroll\n  for (int o = 1; o < 64; o <<= 1) {\n    const uint32_t y = __shfl_up(x, o);\n    if (lane >= o) x += y;\n  }\n  if (lane == 63) sm.wa[wave] = x;\n  lds_barrier();\n  uint32_t base = 0;\n#pragma unroll\n  for (int w = 0; w < kWaves; ++w) base += w < wave ? sm.wa[w] : 0u;\n  *excl = base + x - v;\n  return base + x;\n}\n\n// The digit whose descending suffix count first reaches `need`: pick = {digit, count above, count in it}. Thread t\n// owns bins bins - 1 - 2 t and bins - 2 - 2 t.\n__device__ __forceinline__ void pick_digit(const uint32_t* hist, Smem& sm, int bins, uint32_t need) {\n  const int hi = bins - 1 - 2 * static_cast<int>(threadIdx.x);\n  const uint32_t c_hi = hi >= 0 ? hist[hi] : 0u;\n  const uint32_t c_lo = hi >= 1 ? hist[hi - 1] : 0u;\n  uint32_t excl;\n  const uint32_t incl = block_scan32(c_hi + c_lo, sm, &excl);\n  if (hi >= 0 && excl < need && incl >= need) {\n    if (excl + c_hi >= need) {\n      sm.pick[0] = hi;\n      sm.pick[1] = excl;\n      sm.pick[2] = c_hi;\n    } else {\n      sm.pick[0] = hi - 1;\n      sm.pick[1] = excl + c_hi;\n      sm.pick[2] = c_lo;\n    }\n  }\n}\n\nstruct Threshold {\n  uint32_t kmin;\n  int shift;\n  uint32_t prefix;\n  uint32_t remaining;\n};\n\n// sglang's radix passes from the row's (kmin, kmax) for its top-2048.\n__device__ Threshold radix_passes(const uint32_t (&key)[kKeys], uint32_t valid, uint32_t kmin, uint32_t kmax,\n                                  Smem& sm) {\n  const int tid = threadIdx.x;\n  Threshold t{kmin, 32, 0u, static_cast<uint32_t>(kTopK)};\n  const uint32_t range = kmax - kmin;\n  t.shift = range == 0 ? 0 : 32 - __clz(range);\n  for (int b = tid; b < kBins; b += kThreads) sm.hist[0][b] = 0;\n  lds_barrier();\n  for (int pass = 0; t.shift > 0; ++pass) {\n    const int width = min(kDigitBits, t.shift);\n    const int s = t.shift - width;\n    const uint32_t mask = (1u << width) - 1u;\n    uint32_t* hist = sm.hist[pass & 1];\n    for (int b = tid; b < kBins; b += kThreads) sm.hist[(pass + 1) & 1][b] = 0;\n#pragma unroll\n    for (int q = 0; q < kKeys; ++q) {\n      const uint32_t u = key[q] - t.kmin;\n      if (((valid >> q) & 1u) && high_bits(u, t.shift) == t.prefix) atomicAdd(&hist[(u >> s) & mask], 1u);\n    }\n    lds_barrier();\n    pick_digit(hist, sm, static_cast<int>(mask) + 1, t.remaining);\n    lds_barrier();\n    const uint32_t digit = sm.pick[0], above = sm.pick[1], in_digit = sm.pick[2];\n    t.prefix = (t.prefix << width) | digit;\n    t.remaining -= above;\n    t.shift = s;\n    if (in_digit == t.remaining || s == 0) break;\n  }\n  return t;\n}\n\n// Float32 to the nearest bf16, ties to even (torch's cast), as a float.\n__device__ __forceinline__ float bf16_round(float f) {\n  uint32_t u = __float_as_uint(f);\n  if ((u & 0x7fffffffu) > 0x7f800000u) return __uint_as_float((u | 0x00400000u) & 0xffff0000u);\n  u += 0x7fffu + ((u >> 16) & 1u);\n  return __uint_as_float(u & 0xffff0000u);\n}\n\n// Head h's absorption and MXFP8 quantization for all R rows, and its RoPE repack (waves 0-3).\n__device__ void absorb_head(int h, int R, int H, const uint16_t* __restrict__ q_nope, int64_t qn_r, int64_t qn_h,\n                            const uint16_t* __restrict__ w_kc, const uint16_t* __restrict__ q_rope, int64_t qr_r,\n                            int64_t qr_h, uint8_t* __restrict__ q8, uint8_t* __restrict__ qs,\n                            uint16_t* __restrict__ qr) {\n  const int tid = threadIdx.x, lane = tid & 63, wave = tid >> 6;\n  const int n0 = wave * 32;  // this wave's 32 values: one MXFP8 block\n  const int frag = lane & 15, quad = lane >> 4;\n  const bool roper = tid < 256;\n  bf16x8_t a[kTiles][kSteps];\n  const uint16_t* wp =\n      w_kc + (static_cast<int64_t>(h) * kDv + n0 + 8 * (frag >> 2) + (frag & 3)) * kNope + 8 * quad;\n#pragma unroll\n  for (int u = 0; u < kTiles; ++u) {\n#pragma unroll\n    for (int s = 0; s < kSteps; ++s) {\n      a[u][s] = *reinterpret_cast<const bf16x8_t*>(wp + (32 * (u >> 1) + 4 * (u & 1)) * kNope + 32 * s);\n    }\n  }\n  const uint16_t* qh = q_nope + static_cast<int64_t>(h) * qn_h + 8 * quad;\n  const uint16_t* rh = q_rope + static_cast<int64_t>(h) * qr_h + 4 * (tid & 15);\n  for (int c0 = 0; c0 < R; c0 += 16 * kChunk) {\n    bf16x8_t b[kChunk][kSteps];\n    uint2 rope[kChunk];\n#pragma unroll\n    for (int c = 0; c < kChunk; ++c) {\n      const int row = c0 + 16 * c + frag;\n#pragma unroll\n      for (int s = 0; s < kSteps; ++s) {\n        b[c][s] = row < R ? *reinterpret_cast<const bf16x8_t*>(qh + static_cast<int64_t>(row) * qn_r + 32 * s)\n                          : bf16x8_t{};\n      }\n      const int rr = c0 + 16 * c + (tid >> 4);\n      rope[c] = roper && rr < R ? *reinterpret_cast<const uint2*>(rh + static_cast<int64_t>(rr) * qr_r)\n                                : make_uint2(0u, 0u);\n    }\n#pragma unroll\n    for (int c = 0; c < kChunk; ++c) {\n      const int row = c0 + 16 * c + frag;\n      if (c0 + 16 * c >= R) break;\n      float4_t acc[kTiles];\n#pragma unroll\n      for (int u = 0; u < kTiles; ++u) {\n        acc[u] = float4_t{};\n#pragma unroll\n        for (int s = 0; s < kSteps; ++s) {\n          acc[u] = __builtin_amdgcn_mfma_f32_16x16x32_bf16(a[u][s], b[c][s], acc[u], 0, 0, 0);\n        }\n      }\n      uint32_t fp8[kTiles], scales = 0u;\n#pragma unroll\n      for (int g = 0; g < kTiles / 2; ++g) {\n        float v[8], amax = 0.0f;\n#pragma unroll\n        for (int i = 0; i < 4; ++i) {\n          v[i] = bf16_round(acc[2 * g][i]);\n          v[4 + i] = bf16_round(acc[2 * g + 1][i]);\n          amax = fmaxf(amax, fmaxf(fabsf(v[i]), fabsf(v[4 + i])));\n        }\n        amax = fmaxf(amax, __shfl_xor(amax, 16, 64));\n        amax = fmaxf(amax, __shfl_xor(amax, 32, 64));\n        // e = clamp(ceil(log2(amax / 448)), -127, 127). 448 = 1.75 * 2^8, so a finite amax gives its exponent less\n        // 8, one more past 1.75: -108 (at 1e-30) to 120, inside the clamp. An infinite amax (an absorption past\n        // float32) has no such exponent: its log2 is infinite, which the clamp makes 127, and 2^-127 is subnormal.\n        const uint32_t bits = __float_as_uint(fmaxf(amax, 1e-30f));\n        const bool infinite = bits >= 0x7f800000u;\n        const int e = infinite ? 127 : static_cast<int>(bits >> 23) - 135 + ((bits & 0x7fffffu) > 0x600000u ? 1 : 0);\n        const float m = __uint_as_float(infinite ? 0x00400000u : static_cast<uint32_t>(127 - e) << 23);  // 2^-e\n        int lo = __builtin_amdgcn_cvt_pk_fp8_f32(v[0] * m, v[1] * m, 0, false);\n        lo = __builtin_amdgcn_cvt_pk_fp8_f32(v[2] * m, v[3] * m, lo, true);\n        int hi = __builtin_amdgcn_cvt_pk_fp8_f32(v[4] * m, v[5] * m, 0, false);\n        hi = __builtin_amdgcn_cvt_pk_fp8_f32(v[6] * m, v[7] * m, hi, true);\n        fp8[2 * g] = static_cast<uint32_t>(lo);\n        fp8[2 * g + 1] = static_cast<uint32_t>(hi);\n        scales |= static_cast<uint32_t>(e + 127) << (8 * g);\n      }\n      if (row < R) {\n        const int64_t dense = static_cast<int64_t>(row) * H + h;\n        uint8_t* dst = q8 + dense * kDv + n0 + 8 * quad;\n        *reinterpret_cast<uint2*>(dst) = make_uint2(fp8[0], fp8[1]);\n        if (quad == 0) qs[dense * (kDv / 32) + (n0 >> 5)] = static_cast<uint8_t>(scales);\n      }\n      const int64_t rr = c0 + 16 * c + (tid >> 4);\n      if (roper && rr < R) *reinterpret_cast<uint2*>(qr + (rr * H + h) * kRope + 4 * (tid & 15)) = rope[c];\n    }\n  }\n}\n\n// Row r's selection: out as sglang's kernel writes it, and this rank's winners compacted.\n__device__ void select_row(int row, int R, int rank, const float* __restrict__ gathered,\n                           const int32_t* __restrict__ positions, const int32_t* __restrict__ global_lens,\n                           const int32_t* __restrict__ page_table, int64_t pt_stride, int n_pages, int span,\n                           int32_t* __restrict__ out, int32_t* __restrict__ local, int32_t* __restrict__ lengths,\n                           Smem& sm) {\n  const int tid = threadIdx.x, lane = tid & 63, wave = tid >> 6;\n  const int len = global_lens[row];\n  // every entry is read (all lie inside gathered: a rank's 2048), then those past the rank's count are dropped:\n  // the loads go out together instead of one branch each\n  float raw[kKeys];\n#pragma unroll\n  for (int j = 0; j < kPer; ++j) {\n    const int r = j >> 1, e = (j & 1) * kVirt + tid;\n    raw[j] = gathered[(static_cast<int64_t>(r) * R + row) * kTopK + e];\n  }\n  // this rank's candidates (entries tid and 1024 + tid): their positions now, their pages after the row's range\n  // (used at the end); a position off the page table is never a winner\n  const int32_t* pos = positions + static_cast<int64_t>(row) * kTopK;\n  const int32_t* pt = page_table + static_cast<int64_t>(row) * pt_stride;\n  int p[2];\n#pragma unroll\n  for (int hh = 0; hh < 2; ++hh) p[hh] = pos[hh * kVirt + tid];\n  uint32_t key[kKeys];\n  uint32_t valid = 0;\n#pragma unroll\n  for (int j = 0; j < kPer; ++j) {\n    const int r = j >> 1, e = (j & 1) * kVirt + tid;\n    const int n = min((len + kWorld - 1 - r) / kWorld, kTopK);\n    const bool ok = e < n;\n    key[j] = ok ? ordered_key(raw[j]) : 0u;\n    valid |= ok ? 1u << j : 0u;\n  }\n  uint32_t lo = 0xFFFFFFFFu, hi = 0, cnt = 0;\n#pragma unroll\n  for (int q = 0; q < kKeys; ++q) {\n    if ((valid >> q) & 1u) {\n      lo = min(lo, key[q]);\n      hi = max(hi, key[q]);\n      ++cnt;\n    }\n  }\n  lo = wave_min(lo);\n  hi = wave_max(hi);\n  cnt = wave_sum(cnt);\n  if (lane == 0) {\n    sm.wa[wave] = lo;\n    sm.wb[wave] = hi;\n    sm.wc[wave] = cnt;\n  }\n  lds_barrier();\n  uint32_t kmin = 0xFFFFFFFFu, kmax = 0, nvalid = 0;\n#pragma unroll\n  for (int w = 0; w < kWaves; ++w) {\n    kmin = min(kmin, sm.wa[w]);\n    kmax = max(kmax, sm.wb[w]);\n    nvalid += sm.wc[w];\n  }\n  // the pages of this rank's two candidates, asked now: the radix passes wait on LDS only, so these reads land\n  // while they run\n  int32_t page[2];\n  int idx[2];\n  uint32_t placed = 0;\n#pragma unroll\n  for (int hh = 0; hh < 2; ++hh) {\n    const int pg = p[hh] / span;\n    const bool ok = ((valid >> (2 * rank + hh)) & 1u) && p[hh] >= 0 && pg < n_pages;\n    idx[hh] = ok ? pg : 0;\n    placed |= ok ? 1u << hh : 0u;\n  }\n#pragma unroll\n  for (int hh = 0; hh < 2; ++hh) page[hh] = pt[idx[hh]];\n  // a winner's slot, -1 for another rank's; whether compaction keeps it (this rank's, s >= 0, s % 8 == rank)\n  int32_t slot[2];\n  int32_t* o = out + static_cast<int64_t>(row) * kTopK;\n  int32_t* lo_out = local + static_cast<int64_t>(row) * kTopK;\n  Threshold t{kmin, 32, 0u, nvalid};\n  if (nvalid > static_cast<uint32_t>(kTopK)) {\n    t = radix_passes(key, valid, kmin, kmax, sm);\n  }\n  // this rank's two slots, combined once the pages are in (the selection gave them the time)\n#pragma unroll\n  for (int hh = 0; hh < 2; ++hh) slot[hh] = ((placed >> hh) & 1u) ? page[hh] * span + p[hh] % span : -1;\n  auto slot_of = [&](int j) -> int32_t { return (j >> 1) == rank ? slot[j & 1] : -1; };\n  // counts in order: greater, equal, and of those the ones compaction keeps\n  uint32_t ng = 0, ne = 0, nkg = 0, nke = 0;\n#pragma unroll\n  for (int q = 0; q < kKeys; ++q) {\n    if ((valid >> q) & 1u) {\n      const uint32_t m = high_bits(key[q] - t.kmin, t.shift);\n      const int32_t s = slot_of(q);\n      const bool keep = s >= 0 && (s % kWorld) == rank;\n      ng += m > t.prefix;\n      ne += m == t.prefix;\n      nkg += (m > t.prefix) && keep;\n      nke += (m == t.prefix) && keep;\n    }\n  }\n  uint64_t total;\n  const uint64_t before = block_scan64(static_cast<uint64_t>(ng) | (static_cast<uint64_t>(ne) << 16) |\n                                           (static_cast<uint64_t>(nkg) << 32) | (static_cast<uint64_t>(nke) << 48),\n                                       sm, &total);\n  uint32_t og = lane16(before, 0), oe = lane16(before, 1), okg = lane16(before, 2), oke = lane16(before, 3);\n  const uint32_t tg = lane16(total, 0), te = lane16(total, 1), tkg = lane16(total, 2), tke = lane16(total, 3);\n  // this rank's count: all its equal keys, or those before the first equal key past the cut\n  const bool cut = te > t.remaining;\n#pragma unroll\n  for (int q = 0; q < kKeys; ++q) {\n    if ((valid >> q) & 1u) {\n      const uint32_t m = high_bits(key[q] - t.kmin, t.shift);\n      const int32_t s = slot_of(q);\n      const bool keep = s >= 0 && (s % kWorld) == rank;\n      const bool g = m > t.prefix, eq = m == t.prefix;\n      if (g) {\n        o[og] = s;\n        if (keep) lo_out[okg] = s / kWorld;\n      } else if (eq) {\n        if (oe < t.remaining) {\n          o[tg + oe] = s;\n          if (keep) lo_out[tkg + oke] = s / kWorld;\n        } else if (oe == t.remaining) {\n          sm.len = tkg + oke;\n        }\n      }\n      og += g;\n      oe += eq;\n      okg += g && keep;\n      oke += eq && keep;\n    }\n  }\n  uint32_t n_local = tkg + tke;\n  if (cut) {\n    lds_barrier();\n    n_local = sm.len;\n  }\n  const uint32_t filled = min(nvalid, static_cast<uint32_t>(kTopK));\n  for (int e = static_cast<int>(filled) + tid; e < kTopK; e += kThreads) o[e] = -1;\n  for (int e = static_cast<int>(n_local) + tid; e < kTopK; e += kThreads) lo_out[e] = -1;\n  if (tid == 0) lengths[row] = static_cast<int32_t>(n_local);\n}\n\n__global__ __launch_bounds__(kThreads) void topk_absorb_prep_kernel(\n    const float* __restrict__ gathered, const int32_t* __restrict__ positions,\n    const int32_t* __restrict__ global_lens, const int32_t* __restrict__ page_table, int64_t pt_stride,\n    int n_pages, const uint16_t* __restrict__ q_nope, int64_t qn_r, int64_t qn_h, const uint16_t* __restrict__ w_kc,\n    const uint16_t* __restrict__ q_rope, int64_t qr_r, int64_t qr_h, int span, int rank, int R, int H,\n    int32_t* __restrict__ out, int32_t* __restrict__ local, int32_t* __restrict__ lengths, uint8_t* __restrict__ q8,\n    uint8_t* __restrict__ qs, uint16_t* __restrict__ qr) {\n  __shared__ Smem sm;\n  // the heads first: at many rows the selection blocks fill the CUs, and an absorbing block queued behind them\n  // would start only when they end\n  const int b = blockIdx.x;\n  if (b < H) {\n    absorb_head(b, R, H, q_nope, qn_r, qn_h, w_kc, q_rope, qr_r, qr_h, q8, qs, qr);\n  } else {\n    select_row(b - H, R, rank, gathered, positions, global_lens, page_table, pt_stride, n_pages, span, out, local,\n               lengths, sm);\n  }\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& gathered, const at::Tensor& positions, const at::Tensor& global_lens,\n         const at::Tensor& page_table, const at::Tensor& q_nope, const at::Tensor& w_kc, const at::Tensor& q_rope,\n         int64_t span, int64_t rank, c10::string_view storage, at::Tensor& out, at::Tensor& local_slots,\n         at::Tensor& lengths, at::Tensor& q_fp8, at::Tensor& q_scale, at::Tensor& q_rope_out) {\n  (void)storage;  // heads any distance apart either way\n  const int64_t R = positions.size(0);\n  TORCH_CHECK(R > 0, \"dsa_dcp_global_topk_absorb_prep: no rows\");\n  const int64_t H = w_kc.size(0);\n  TORCH_CHECK(gathered.dim() == 2 && gathered.size(0) == kWorld * R && gathered.size(1) == kTopK &&\n                  gathered.is_contiguous() && gathered.scalar_type() == at::kFloat && positions.dim() == 2 &&\n                  positions.size(1) == kTopK && positions.is_contiguous() && global_lens.size(0) == R &&\n                  global_lens.is_contiguous() && page_table.dim() == 2 && page_table.size(0) == R &&\n                  page_table.stride(1) == 1 && q_nope.dim() == 3 && q_nope.size(0) == R * H &&\n                  q_nope.size(1) == 1 && q_nope.size(2) == kNope && q_nope.stride(2) == 1 &&\n                  q_nope.stride(0) % 8 == 0 && w_kc.dim() == 3 && w_kc.size(1) == kDv && w_kc.size(2) == kNope &&\n                  w_kc.is_contiguous() && q_rope.dim() == 3 && q_rope.size(0) == R * H && q_rope.size(1) == 1 &&\n                  q_rope.size(2) == kRope && q_rope.stride(2) == 1 && q_rope.stride(0) % 4 == 0 &&\n                  out.is_contiguous() && out.size(0) == R && local_slots.is_contiguous() &&\n                  local_slots.size(0) == R && lengths.is_contiguous() && q_fp8.is_contiguous() &&\n                  q_scale.is_contiguous() && q_rope_out.is_contiguous() && q_fp8.size(0) == R &&\n                  q_fp8.size(1) == H && span >= 1 && rank >= 0 && rank < kWorld,\n              \"dsa_dcp_global_topk_absorb_prep: operands\");\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(gathered.device());\n  hipLaunchKernelGGL(topk_absorb_prep_kernel, dim3(H + R), dim3(kThreads), 0,\n                     at::hip::getCurrentHIPStreamMasqueradingAsCUDA(), gathered.data_ptr<float>(),\n                     positions.data_ptr<int32_t>(), global_lens.data_ptr<int32_t>(), page_table.data_ptr<int32_t>(),\n                     page_table.stride(0), static_cast<int>(page_table.size(1)),\n                     reinterpret_cast<const uint16_t*>(q_nope.data_ptr()), H * q_nope.stride(0), q_nope.stride(0),\n                     reinterpret_cast<const uint16_t*>(w_kc.data_ptr()),\n                     reinterpret_cast<const uint16_t*>(q_rope.data_ptr()), H * q_rope.stride(0), q_rope.stride(0),\n                     static_cast<int>(span), static_cast<int>(rank), static_cast<int>(R), static_cast<int>(H),\n                     out.data_ptr<int32_t>(), local_slots.data_ptr<int32_t>(), lengths.data_ptr<int32_t>(),\n                     reinterpret_cast<uint8_t*>(q_fp8.data_ptr()), reinterpret_cast<uint8_t*>(q_scale.data_ptr()),\n                     reinterpret_cast<uint16_t*>(q_rope_out.data_ptr()));\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor gathered, Tensor positions, Tensor global_lens, Tensor page_table, Tensor q_nope, Tensor w_kc, \"\n        \"Tensor q_rope, int span, int rank, str storage, Tensor(a!) out, Tensor(b!) local_slots, \"\n        \"Tensor(c!) lengths, Tensor(d!) q_fp8, Tensor(e!) q_scale, Tensor(f!) q_rope_out) -> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}
