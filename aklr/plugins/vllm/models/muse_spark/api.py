@@ -61,9 +61,9 @@ def muse_spark_moe(
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
-    accumulate in bf16). Under TP8 the pooler of a step of SHARDED_ROWS' rows or more, and the unpooler from
-    SHARDED_ROWS' to LAST_ROWS' rows, is this rank's eighth through vLLM's own projection and vLLM's TP
-    all-gather; the pooler of SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard)."""
+    accumulate in bf16). Under TP8 the pooler and the unpooler of a step of SHARDED_ROWS' to LAST_ROWS' rows are
+    this rank's eighth through vLLM's own projection and vLLM's TP all-gather; the pooler of SKINNY_ROWS' rows
+    this rank's eighth through vLLM's skinny GEMM (_tp_shard)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     def own(rows):

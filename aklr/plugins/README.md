@@ -145,18 +145,23 @@ and by running the model. Each has a switch.
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
-projection. From 72 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view) with
-vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
+projection. From 72 to 512 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view)
+with vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
 changes which GEMMs and which of vLLM's collectives run, not what they compute, so it has no contract and no
 `aklr validate`: it is checked against vLLM's own projection in its tests
 (`tests/plugins/vllm/test_muse_spark_shard.py`), at each layer's first call (below) and by running the model.
 
 - Measured on MI355X x8 across the eight ranks, in captured graphs of 62 distinct weights, the slowest rank, us
   per call, the whole projection as AKLR serves it today against the sharded one: 72 rows 19.5 against 16.4,
-  128 rows 21.5 against 18.2, 384 rows 41.1 against 27.1, 8192 rows (eager) 371 against 242. The all-gather alone
+  128 rows 21.5 against 18.2, 384 rows 41.1 against 27.1. The all-gather alone
   is 5.4 us at 8 rows and 11.9 us at 384. Below 72 rows the collective costs more than the smaller multiply saves:
   at 64 rows AKLR's whole kernel takes 16.9 us against 17.8 sharded, at 8 rows 12.2 against 14.7. Those steps
   are unchanged, but for 16 to 32 rows (below).
+- Above 512 rows (eager steps, which carry a chunk of a prompt) the pooler stays whole, which keeps the prompt's
+  rounding vLLM's. With one request at a time (300 requests, every other route the same) the pooler's shard at
+  the prompt's steps was the one route that changed which texts are generated: 2.801 tokens a step with it against
+  2.707 without it, the same as with every route off, request block by request block; on two earlier builds the
+  same shard moved it by -1.5% and -4.1%.
 - At 16 to 32 rows (the decode steps of two to four requests) the pooler is sharded too, its shard through vLLM's
   own skinny GEMM (`wvSplitKrc`, where vLLM's dispatch would take the shard): 14.2 us whole against 12.1 sharded
   at 16 rows, 15.4 against 12.2 at 24, 15.7 against 12.4 at 32. AKLR's route on that dispatch hands a skinny GEMM

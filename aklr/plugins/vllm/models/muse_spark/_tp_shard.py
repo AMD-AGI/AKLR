@@ -40,11 +40,14 @@ _TP_SIZE = 8
 # fastest whole kernel (measured at every multiple of 8 rows from 64 to 136 and up to 8192). The DSpark draft's fc:
 # 640 MiB of weight whole, 80 MiB sharded; measured from 8 rows up.
 SHARDED_ROWS = {(4096, 8192): 72, (8192, 40960): 8, (8192, 4096): 192}
-# The last rows at which a projection of SHARDED_ROWS is sharded, where there are such. The unpooler (its input, the
-# all-reduced output of the experts, is the same on every rank): from 192 to 416 rows its 1024 columns a rank
-# through vLLM's own projection and the all-gather take 23.2 to 36.7 us against 25.5 to 39.2 for the whole unpooler
-# as AKLR serves it (6 to 13% less at each of the 15 captured row counts measured); outside it under 5%.
-LAST_ROWS = {(8192, 4096): 416}
+# The last rows at which a projection of SHARDED_ROWS is sharded, where there are such. The pooler: the decode verify
+# steps, up to 512 rows. A larger step is eager and carries a chunk of a prompt, and there the whole pooler keeps the
+# prompt's rounding vLLM's: at one request at a time, the pooler's shard at the prompt's steps is the one route
+# that changed which texts are generated. The unpooler (its input, the all-reduced output of the experts, is the
+# same on every rank): from 192 to 416 rows its 1024 columns a rank through vLLM's own projection and the all-gather
+# take 23.2 to 36.7 us against 25.5 to 39.2 for the whole unpooler as AKLR serves it (6 to 13% less at each of the
+# 15 captured row counts measured); outside it under 5%.
+LAST_ROWS = {(4096, 8192): 512, (8192, 4096): 416}
 # The rows under SHARDED_ROWS' at which a projection is sharded all the same, its shard through vLLM's skinny GEMM
 # (wvSplitKrc, the one AKLR's route on vLLM's dispatch replaced: that route hands the call to aiter, whose tuned
 # kernel for the shard is its split-K one, 8.9 to 10.7 us). The pooler at 16, 24 and 32 rows: 6.5 to 6.6 us for the

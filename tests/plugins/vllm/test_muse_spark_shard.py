@@ -127,11 +127,19 @@ def whole_weights(tp):
     return all(b.shape == (OUT, IN) for b in tp.gemms + tp.own_weights)
 
 
-def test_the_pooler_of_tp8_is_sharded_from_72_rows():
+def test_the_pooler_of_tp8_is_sharded_from_72_to_512_rows():
     """Measured on MI355X x8 at every multiple of 8 rows from 64 to 136: from 72 rows the shard and the all-gather
     beat every whole kernel; at 64 rows (c8's decode step) AKLR's whole kernel is faster, and at 8 rows (c1) the
-    whole projection is."""
-    assert api.SHARDED_ROWS[4096, 8192] == 72
+    whole projection is. Above 512 rows a step carries a chunk of a prompt, and the whole pooler keeps the prompt's
+    rounding vLLM's."""
+    assert (api.SHARDED_ROWS[4096, 8192], api.LAST_ROWS[4096, 8192]) == (72, 512)
+
+
+def test_above_its_last_rows_every_rank_multiplies_the_whole_pooler(ranks, monkeypatch):
+    monkeypatch.setitem(api.LAST_ROWS, (OUT, IN), FIRST_ROWS)
+    layer, x = pooler(), rows(FIRST_ROWS + 1)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and not ranks.shards
 
 
 def test_the_pooler_of_tp8_is_also_sharded_at_16_to_32_rows_with_vllms_skinny_gemm():
