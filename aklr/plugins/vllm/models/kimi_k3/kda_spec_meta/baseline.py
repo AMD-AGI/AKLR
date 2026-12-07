@@ -27,8 +27,9 @@ _MASKS: dict = {}
 def spec_mask(n_spec: int, device: torch.device) -> torch.Tensor:
     """The mask [n_spec] of a batch's speculative rows on ``device``, every one True: copied from the host as
     vLLM's ``async_tensor_h2d`` copies it (a pinned buffer, without blocking) at the first call for that many rows
-    on the device, and kept. Inside a graph capture that finds none staged it is made on the device and not kept:
-    a capture takes no host memory, and what it allocates is the graph's."""
+    on the device, and kept once the copy has landed, so a call on any stream reads it whole. Inside a graph capture
+    that finds none staged it is made on the device and not kept: a capture takes no host memory, and what it
+    allocates is the graph's."""
     mask = _MASKS.get((n_spec, device))
     if mask is not None:
         return mask
@@ -39,6 +40,8 @@ def spec_mask(n_spec: int, device: torch.device) -> torch.Tensor:
     else:
         host = torch.empty(n_spec, dtype=torch.bool, device="cpu", pin_memory=True).fill_(True)
         mask = host.to(device=device, non_blocking=True)
+        # kept only once landed: another stream's call would otherwise copy bytes the copy has not written yet
+        torch.cuda.current_stream(device).synchronize()
     _MASKS[n_spec, device] = mask
     return mask
 
