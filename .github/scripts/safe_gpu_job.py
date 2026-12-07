@@ -113,11 +113,14 @@ def print_diagnostics():
 class Deployment:
     # Here, not repository variables: a fork's pull request reads none.
     URL = "https://global.primus-safe.amd.com/api/v1/workloads"
-    # SaFE's certificate is signed by AMD's own CA.
-    CA_URLS = (
-        "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
-        "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
-    )
+    # SaFE's certificate is signed by AMD's own CA: its root and issuing certificates, from
+    # AMD-AGI/Primus-SaFE Scripts/setup-certs. In the checkout: a download would be one more host
+    # whose outage keeps the workload from being deleted.
+    CA_FILE = Path(__file__).with_name("amd-ca.crt")
+    # How long a request is tried again while SaFE cannot be reached or answers a transient error:
+    # longer than a DNS or gateway outage, which would otherwise fail a job that waited hours for a
+    # node and leave its workload to take one.
+    RETRY_SECONDS = 600
     WORKSPACE = "crusoe-hyperloom-cicd"
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
@@ -128,8 +131,7 @@ class Deployment:
         # SAFE_JOB_NAME tells a matrix job's legs apart: they share GITHUB_JOB.
         job = env.get("SAFE_JOB_NAME") or env["GITHUB_JOB"]
         self.name = f"aklr-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{job}"
-        fetch = ["curl", "-fsSL", "--retry", "3", "--proto", "=https", "--proto-redir", "=https"]
-        certs = subprocess.check_output([*fetch, *self.CA_URLS], text=True)
+        certs = self.CA_FILE.read_text()
         self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
 
     def api(self, method, suffix="", payload=None, allow=()):
@@ -137,7 +139,8 @@ class Deployment:
         request.add_header("Content-Type", "application/json")
         # Unredirected: a redirect never receives the key.
         request.add_unredirected_header("Authorization", "Bearer " + os.environ["USER_APIKEY"])
-        for retry in range(6):
+        deadline = time.monotonic() + self.RETRY_SECONDS
+        for retry in range(1 << 30):
             try:
                 with self.http.open(request, timeout=60) as response:
                     return json.loads(response.read() or "{}")
@@ -149,13 +152,20 @@ class Deployment:
                 # 409 on a retry: the first try had arrived.
                 if not transient and (error.code in allow or (error.code == 409 and retry)):
                     return None
-                if retry == 5 or not transient:
+                if not transient or time.monotonic() > deadline:
                     error.msg = f"{error.msg} from {method} {suffix or self.name}: {reason}"
                     raise
-            except (OSError, HTTPException):  # HTTPException: the connection dropped during the answer
-                if retry == 5:
+                failure = f"HTTP {error.code}"
+            # HTTPException: the connection dropped during the answer
+            except (OSError, HTTPException) as error:
+                if time.monotonic() > deadline:
                     raise
-            time.sleep(2**retry)
+                failure = repr(error)
+            if not retry:
+                print(
+                    f"::warning::SaFE did not answer {method} ({failure}), retrying for {self.RETRY_SECONDS} s"
+                )
+            time.sleep(min(2**retry, 30))
 
     def create(self, script):
         env = os.environ
