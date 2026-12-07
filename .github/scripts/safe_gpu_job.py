@@ -193,9 +193,11 @@ class Deployment:
                 reason = error.read().decode(errors="replace")[:500]
                 # A 404 without SaFE's errorCode is a gateway's: the workload may still be there.
                 gateway = error.code == 404 and "errorCode" not in reason
-                transient = gateway or error.code in {408, 429} or error.code >= 500
+                # A status the caller expects is its answer, never an outage to wait out.
+                expected = error.code in allow and not gateway
+                transient = not expected and (gateway or error.code in {408, 429} or error.code >= 500)
                 # 409 on a retry: the first try had arrived.
-                if not transient and (error.code in allow or (error.code == 409 and retry)):
+                if expected or (not transient and error.code == 409 and retry):
                     return None
                 if not transient or time.monotonic() > deadline:
                     error.msg = f"{error.msg} from {method} {suffix or self.name}: {reason}"
@@ -290,11 +292,16 @@ class Deployment:
                 pod = pods[0]["podId"]
                 logs = f"/{self.name}/pods/{quote(pod, safe='')}/logs?tailLines="
                 try:
-                    lines = self.api("GET", logs + "4000").get("logs") or []
+                    # HTTP 500 until the container has started: the next round asks again, and sees
+                    # a pod that failed or was replaced meanwhile.
+                    answer = self.api("GET", logs + "4000", allow=(500,))
+                    if answer is None:
+                        status += " (pod log: HTTP 500, not there yet)"
+                    lines = (answer or {}).get("logs") or []
                     done = [line for line in lines if line.startswith("AKLR_DONE ")]
                     if done:  # the pod's last line: read again, far enough back for every chunk
                         lines = self.api("GET", logs + str(int(done[0].split()[2]) + 4000))["logs"]
-                except OSError as error:  # HTTP 500 until the container has started
+                except OSError as error:  # SaFE out of reach for longer than RETRY_SECONDS
                     if getattr(error, "code", 0) in {401, 403}:
                         raise
                     status += f" (pod log: {error})"
