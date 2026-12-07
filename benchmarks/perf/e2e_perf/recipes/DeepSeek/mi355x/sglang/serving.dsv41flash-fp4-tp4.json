@@ -2,6 +2,7 @@
  "schema": 1,
  "gpus": 4,
  "served_model_name": "deepseek-ai/DeepSeek-V4.1-Flash",
+ "image": "lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73",
  "launch": {
   "command": [
    "sglang",
@@ -34,6 +35,9 @@
    "--disable-radix-cache",
    "--watchdog-timeout",
    "3600",
+   "--enable-amd-monokernel",
+   "--engram-config",
+   "{\"placement\": \"cpu\"}",
    "--host",
    "127.0.0.1",
    "--port",
@@ -41,18 +45,22 @@
   ],
   "env": {
    "HF_HUB_OFFLINE": "1",
-   "SGLANG_PLUGINS": "aklr",
-   "SGLANG_ENABLE_DSV41_ENGRAM_HOST_TABLE": "1",
-   "SGLANG_DSV41_ENGRAM_HOST_TABLE_LAYOUT": "per_rank",
    "SGLANG_USE_ROCM700A": "0",
    "TORCH_BLAS_PREFER_HIPBLASLT": "1",
    "SGLANG_OPT_HIP_OPUS_SPARSE_PREFILL": "true",
-   "SGLANG_OPT_HIP_FLYDSL_MXFP8": "1",
    "SGLANG_HIP_FP4_INDEXER_ROWGROUP": "1",
-   "SGLANG_HIP_DSV41_INDEX_K_PAGE8": "1",
+   "SGLANG_HIP_DSV41_INDEX_K_PAGE8": "0",
    "SGLANG_SIMULATE_ACC_LEN": "4.07",
    "SGLANG_SIMULATE_ACC_METHOD": "match-expected",
    "SGLANG_SIMULATE_ACC_TOKEN_MODE": "real-draft-token"
+  },
+  "mode_env": {
+   "disabled": {
+    "SGLANG_PLUGINS": "sgl_amd_mono"
+   },
+   "enabled": {
+    "SGLANG_PLUGINS": "aklr"
+   }
   }
  },
  "runtime": {
@@ -60,5 +68,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "SGLang v0.5.23 cookbook's MI355X High-Throughput command at TP4 with the radix cache off; DSpark at InferenceX's golden AL 4.07. TP4 over the TP2 point: this model's decode steps measured faster sharded four ways at every concurrency swept here. SGLANG_PLUGINS=aklr leaves the image's sgl-amd-mono out, so that AKLR on registers its own DeepSeek-V4.1 spec."
+ "notes": "Served on the recipe's image, SGLang v1.0.0, ahead of stack.json's v0.5.23. SGLang v1.0.0 cookbook's MI355X High-Throughput command at TP4 with the radix cache off and --enable-amd-monokernel; DSpark at InferenceX's golden AL 4.07. TP4 over the TP2 point: this model's decode steps measured faster sharded four ways at every concurrency swept here. The engram host table is --engram-config placement cpu (1.0 dropped the SGLANG_*ENGRAM_HOST_TABLE* env), and SGLANG_HIP_DSV41_INDEX_K_PAGE8=0 (1.0's default) in both modes, since the image's sgl-amd-mono refuses PAGE8. mode_env picks one monokernel plugin a mode: AKLR off serves the image's sgl-amd-mono spec, AKLR on AKLR's own DeepSeek-V4.1 spec."
 }
