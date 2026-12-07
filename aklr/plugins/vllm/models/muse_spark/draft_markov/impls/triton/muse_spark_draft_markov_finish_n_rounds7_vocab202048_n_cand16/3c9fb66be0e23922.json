@@ -1,0 +1,774 @@
+{
+  "schema_version": 5,
+  "name": "muse_spark_draft_markov_finish_n_rounds7_vocab202048_n_cand16",
+  "contract_id": "muse_spark_draft_markov_finish@1.0",
+  "description": "After the last Markov round: out[r] is picked[r], the tokens of the rounds before, with the token of candidates[r] in its last column; and a request with a slot s = slots[r] >= 0 stores, for every round i, cache[s, i] = x of biased[r, i], the rounds' biased logits on the whole vocabulary: x = bf16(soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap))), every step in float32 and the result rounded to the logits' dtype. The finish caches the x a round samples from, and vLLM's rejection sampler verifies each draft token against it: a round kernel and a finish kernel served together compute x by the same operations in the same order, bit for bit, which their bounds against the reference do not compare.",
+  "op_type": "draft_markov",
+  "axes": {
+    "n_reqs": {
+      "type": "var",
+      "description": "Requests drafted in this call."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Request slots: rows of temperature, seeds and cache."
+    },
+    "n_rounds": {
+      "type": "const",
+      "value": 7,
+      "description": "Draft tokens a request: the Markov rounds."
+    },
+    "vocab": {
+      "type": "const",
+      "value": 202048,
+      "description": "Vocabulary size."
+    },
+    "n_cand": {
+      "type": "const",
+      "value": 16,
+      "description": "Candidates a request: every rank's bests of one round, side by side."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "biased": {
+      "shape": [
+        "n_reqs",
+        "n_rounds",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Every round's biased logits, the ranks' columns side by side."
+    },
+    "slots": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's distinct slot, or -1 for a padding request."
+    },
+    "candidates": {
+      "shape": [
+        "n_reqs",
+        "n_cand",
+        2
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Of the last round, the bests of a round, every rank's side by side: (score, token as a float) pairs. A request's token of that round is the token of its first largest score, cut to an integer in [0, vocab - 1]."
+    },
+    "cache": {
+      "shape": [
+        "n_slots",
+        "n_rounds",
+        "vocab"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The draft logits kept for verification, before temperature: the rows of each request with a slot are written, every other row is left as it is."
+    },
+    "picked": {
+      "shape": [
+        "n_reqs",
+        "n_rounds"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 202047,
+        "distinct": false
+      },
+      "description": "Each request's tokens of the rounds before the last; its last column is not read."
+    },
+    "multiplier": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The output multiplier of the draft's logits."
+    },
+    "soft_cap": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The soft cap of the draft's logits."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_reqs",
+        "n_rounds"
+      ],
+      "dtype": "int64",
+      "description": "Each request's draft tokens."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_reqs": 1,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 33.847,
+      "microseconds": 4.25
+    },
+    {
+      "axes": {
+        "n_reqs": 2,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 28.389,
+      "microseconds": 5.19
+    },
+    {
+      "axes": {
+        "n_reqs": 3,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 28.752,
+      "microseconds": 5.64
+    },
+    {
+      "axes": {
+        "n_reqs": 4,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 25.81,
+      "microseconds": 6.49
+    },
+    {
+      "axes": {
+        "n_reqs": 5,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 24.838,
+      "microseconds": 7.12
+    },
+    {
+      "axes": {
+        "n_reqs": 6,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 22.618,
+      "microseconds": 8.64
+    },
+    {
+      "axes": {
+        "n_reqs": 7,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 22.044,
+      "microseconds": 9.52
+    },
+    {
+      "axes": {
+        "n_reqs": 8,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 20.398,
+      "microseconds": 10.5
+    },
+    {
+      "axes": {
+        "n_reqs": 9,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 21.132,
+      "microseconds": 11.2
+    },
+    {
+      "axes": {
+        "n_reqs": 10,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 21.955,
+      "microseconds": 12.3
+    },
+    {
+      "axes": {
+        "n_reqs": 11,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 22.296,
+      "microseconds": 12.8
+    },
+    {
+      "axes": {
+        "n_reqs": 12,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 21.357,
+      "microseconds": 14.3
+    },
+    {
+      "axes": {
+        "n_reqs": 13,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 22.387,
+      "microseconds": 14.4
+    },
+    {
+      "axes": {
+        "n_reqs": 14,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 20.343,
+      "microseconds": 15.6
+    },
+    {
+      "axes": {
+        "n_reqs": 15,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 20.437,
+      "microseconds": 16.5
+    },
+    {
+      "axes": {
+        "n_reqs": 16,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 20.312,
+      "microseconds": 16.9
+    },
+    {
+      "axes": {
+        "n_reqs": 17,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.556,
+      "microseconds": 18.4
+    },
+    {
+      "axes": {
+        "n_reqs": 18,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.972,
+      "microseconds": 18.9
+    },
+    {
+      "axes": {
+        "n_reqs": 19,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.885,
+      "microseconds": 19.7
+    },
+    {
+      "axes": {
+        "n_reqs": 20,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.426,
+      "microseconds": 20.4
+    },
+    {
+      "axes": {
+        "n_reqs": 21,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.16,
+      "microseconds": 21.9
+    },
+    {
+      "axes": {
+        "n_reqs": 22,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.104,
+      "microseconds": 22.5
+    },
+    {
+      "axes": {
+        "n_reqs": 23,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.109,
+      "microseconds": 23.2
+    },
+    {
+      "axes": {
+        "n_reqs": 24,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.233,
+      "microseconds": 23.7
+    },
+    {
+      "axes": {
+        "n_reqs": 25,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.754,
+      "microseconds": 24.8
+    },
+    {
+      "axes": {
+        "n_reqs": 26,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.523,
+      "microseconds": 26.0
+    },
+    {
+      "axes": {
+        "n_reqs": 27,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 19.298,
+      "microseconds": 26.0
+    },
+    {
+      "axes": {
+        "n_reqs": 28,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.416,
+      "microseconds": 28.0
+    },
+    {
+      "axes": {
+        "n_reqs": 29,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.292,
+      "microseconds": 28.1
+    },
+    {
+      "axes": {
+        "n_reqs": 30,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.259,
+      "microseconds": 29.3
+    },
+    {
+      "axes": {
+        "n_reqs": 31,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.091,
+      "microseconds": 29.6
+    },
+    {
+      "axes": {
+        "n_reqs": 32,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.244,
+      "microseconds": 30.1
+    },
+    {
+      "axes": {
+        "n_reqs": 34,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.797,
+      "microseconds": 32.1
+    },
+    {
+      "axes": {
+        "n_reqs": 36,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.159,
+      "microseconds": 34.0
+    },
+    {
+      "axes": {
+        "n_reqs": 38,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 18.347,
+      "microseconds": 35.3
+    },
+    {
+      "axes": {
+        "n_reqs": 40,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.782,
+      "microseconds": 36.4
+    },
+    {
+      "axes": {
+        "n_reqs": 42,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.368,
+      "microseconds": 38.5
+    },
+    {
+      "axes": {
+        "n_reqs": 44,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.055,
+      "microseconds": 40.9
+    },
+    {
+      "axes": {
+        "n_reqs": 46,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.831,
+      "microseconds": 40.9
+    },
+    {
+      "axes": {
+        "n_reqs": 48,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.874,
+      "microseconds": 42.5
+    },
+    {
+      "axes": {
+        "n_reqs": 50,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.364,
+      "microseconds": 44.9
+    },
+    {
+      "axes": {
+        "n_reqs": 52,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.264,
+      "microseconds": 45.9
+    },
+    {
+      "axes": {
+        "n_reqs": 54,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.227,
+      "microseconds": 47.6
+    },
+    {
+      "axes": {
+        "n_reqs": 56,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.746,
+      "microseconds": 48.4
+    },
+    {
+      "axes": {
+        "n_reqs": 58,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.201,
+      "microseconds": 50.9
+    },
+    {
+      "axes": {
+        "n_reqs": 60,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.336,
+      "microseconds": 52.4
+    },
+    {
+      "axes": {
+        "n_reqs": 62,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.311,
+      "microseconds": 54.1
+    },
+    {
+      "axes": {
+        "n_reqs": 64,
+        "n_slots": 128
+      },
+      "scalars": {
+        "multiplier": 0.1767766922712326,
+        "soft_cap": 20.0
+      },
+      "accuracy": "passed",
+      "speedup": 17.397,
+      "microseconds": 55.7
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The finish of the Markov rounds of Muse Spark's DSpark draft, as one launch.\n\nA grid of (request, round, block of the vocabulary): a program transforms a block of the round's biased logits in\nfloat32 (``* multiplier``, then the soft cap ``cap * tanh(x * (1 / cap))``) and stores it in the request's cache row\nwhen the request has a slot. The first block's program of each (request, round) also writes the request's token of\nthat round: ``picked``'s, or in the last round the token of the first largest score among ``candidates``, cut to\nan integer in [0, vocab - 1].\n\"\"\"\n\nimport triton\nimport triton.language as tl\nfrom triton.language.extra import libdevice\n\n\n@triton.jit\ndef _finish(\n    biased_ptr,\n    slots_ptr,\n    candidates_ptr,\n    cache_ptr,\n    picked_ptr,\n    out_ptr,\n    multiplier,\n    cap,\n    V: tl.constexpr,\n    ROUNDS: tl.constexpr,\n    N_CAND: tl.constexpr,\n    N_CAND_PAD: tl.constexpr,\n    BLOCK: tl.constexpr,\n):\n    row = tl.program_id(0).to(tl.int64)\n    round_idx = tl.program_id(1)\n    block = tl.program_id(2)\n    if block == 0:\n        if round_idx == ROUNDS - 1:\n            entries = tl.arange(0, N_CAND_PAD)\n            scores = tl.load(\n                candidates_ptr + row * (2 * N_CAND) + 2 * entries, mask=entries < N_CAND, other=float(\"-inf\")\n            )\n            _, winner = tl.max(scores, axis=0, return_indices=True)\n            token = tl.load(candidates_ptr + row * (2 * N_CAND) + 2 * winner + 1)\n            tl.store(out_ptr + row * ROUNDS + round_idx, tl.minimum(tl.maximum(token, 0.0), V - 1).to(tl.int64))\n        else:\n            tl.store(out_ptr + row * ROUNDS + round_idx, tl.load(picked_ptr + row * ROUNDS + round_idx))\n    slot = tl.load(slots_ptr + row)\n    if slot >= 0:\n        inv_cap = 1.0 / cap\n        columns = block * BLOCK + tl.arange(0, BLOCK)\n        in_vocab = columns < V\n        biased = tl.load(biased_ptr + (row * ROUNDS + round_idx) * V + columns, mask=in_vocab, other=0.0)\n        x = biased.to(tl.float32) * multiplier\n        x = cap * libdevice.tanh(x * inv_cap)\n        tl.store(cache_ptr + (slot * ROUNDS + round_idx) * V + columns, x, mask=in_vocab)\n\n\ndef run(*, biased, slots, candidates, cache, picked, multiplier, soft_cap, out):\n    n_reqs, rounds, vocab = biased.shape\n    n_cand = candidates.shape[1]\n    block = 4096\n    _finish[(n_reqs, rounds, triton.cdiv(vocab, block))](\n        biased,\n        slots,\n        candidates,\n        cache,\n        picked,\n        out,\n        multiplier,\n        soft_cap,\n        V=vocab,\n        ROUNDS=rounds,\n        N_CAND=n_cand,\n        N_CAND_PAD=triton.next_power_of_2(n_cand),\n        BLOCK=block,\n    )\n"
+      }
+    ]
+  }
+}

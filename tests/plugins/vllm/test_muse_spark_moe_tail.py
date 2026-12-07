@@ -58,8 +58,8 @@ class Op:
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
     finalize and all-reduce, which the first call of a row count is checked against, recorded in ``calls``; the
-    row counts a committed schema of the op serves (8 and 16), none of the front op's; no step watch registered; and what the routes agreed and set
-    up forgotten after the test."""
+    row counts a committed schema of the op serves (8 and 16), none of the front op's; no step watch registered;
+    and what the routes agreed and set up forgotten after the test."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
     distributed = types.ModuleType("vllm.distributed")
@@ -214,14 +214,13 @@ def test_a_served_step_is_one_op_call_on_vllms_operands(op):
     assert len(op.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
 
 
-def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, monkeypatch):
-    """The scope runs vLLM's experts on the front's rows and its stand-in for the logits, inside the front's
-    routing; vLLM's router and pooler do not run."""
-    layer = moe()
+def served_front(layer, n, monkeypatch):
+    """A front op that serves steps of ``n`` rows of ``layer``: what its routing was entered for and whether vLLM's
+    experts got its rows and its stand-in for the logits (``seen``)."""
     seen = []
 
     class Front:
-        pooled, router_logits = torch.zeros(8, POOLED, dtype=BF16), torch.zeros(8, 256)
+        pooled, router_logits = torch.zeros(n, POOLED, dtype=BF16), torch.zeros(n, 256)
 
         def routing(self):
             seen.append("routing")
@@ -235,10 +234,28 @@ def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, m
 
     layer.experts_forward = with_front
     monkeypatch.setattr(api.moe_front, "front", lambda moe, hidden_states: Front())
-    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({8}))
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({n}))
+    return seen
+
+
+def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, monkeypatch):
+    """The scope runs vLLM's experts on the front's rows and its stand-in for the logits, inside the front's
+    routing; vLLM's router and pooler do not run."""
+    layer = moe()
+    seen = served_front(layer, 8, monkeypatch)
     out = FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
     assert out.shape == (8, HIDDEN) and seen == ["routing", (True, True)]
     assert "router" not in layer.ran and "pool" not in layer.ran
+
+
+def test_a_step_only_the_front_op_serves_hands_its_experts_to_vllms_tail(op, monkeypatch):
+    """A row count the front serves and the tail's schemas do not: vLLM's experts run on the front's rows and
+    stand-in, then vLLM's finalize, all-reduce and unpooler; the tail op is not asked."""
+    layer = moe()
+    seen = served_front(layer, 24, monkeypatch)
+    out = FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16))
+    assert out.shape == (24, HIDDEN) and seen == ["routing", (True, True)] and op.asked == []
+    assert layer.ran == ["experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
 
 
 def test_a_step_only_the_front_op_serves_runs_vllms_tail(op, monkeypatch):
@@ -275,7 +292,7 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, vllm_tp, monkeypatch)
     assert len(op.calls) == 1
 
 
-@pytest.mark.parametrize("n", [1, 24, 64, 8192])
+@pytest.mark.parametrize("n", [1, 20, 300, 8192])
 def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
@@ -350,6 +367,19 @@ def test_a_step_first_reached_in_a_capture_runs_vllms_tail(op, monkeypatch):
     layer.experts.routed_scaling_factor = 1.0
     FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
     assert FallbackReason.NOT_WARMED in layer.ran and op.calls == []
+
+
+def test_a_row_count_first_reached_in_a_capture_is_not_served_unchecked(op, monkeypatch):
+    """On a device whose group another row count's eager call set up, a row count first reached inside a capture
+    stays with vLLM in that graph: its first call's check runs eagerly, and graph replays never reach it."""
+    layer = moe()
+    FORWARD(layer, torch.zeros(16, HIDDEN, dtype=BF16))
+    calls = len(op.calls)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer.ran.clear()
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran[-3:] == ["vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    assert len(op.calls) == calls and len(op.setups) == 1
 
 
 def test_another_kernels_group_is_not_set_up_inside_a_capture(op, monkeypatch):

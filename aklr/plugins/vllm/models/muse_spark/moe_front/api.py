@@ -14,8 +14,10 @@ kernel would read what nothing wrote.
 As for every op its ranks call together (``aklr.plugins.vllm.ranks``), a step is served only where every rank's
 dispatcher agrees, the first eager call of a row count is checked against vLLM's own router, pooler and routing
 kernel, and a rank whose in-kernel wait gives up stops the step. In a server that first call is vLLM's capture
-warm-up, whose rows are all the same token at the same position: the check covers a row's arithmetic and routes on
-the model's weights, not rows that changed places (the op's bench, on rows drawn apart, covers those).
+warm-up, where from the first layer on the rows are a buffer vLLM's custom all-reduce did not write
+(``torch.empty_like``): zeros in the runs so far, on which the check proves the plumbing, not a row's arithmetic.
+Rows that differ by rank fail the check on every rank alike (the ranks agree on the verdict) and keep that row
+count with vLLM: slower, never wrong. The arithmetic rests on the op's validation and bench, on rows drawn apart.
 ``AKLR_DISABLE=muse_spark_moe_front@1.0`` hands every step to vLLM's front."""
 
 from __future__ import annotations
@@ -40,14 +42,16 @@ _VERSIONS = ("0.34.0",)
 _WHAT = "Muse Spark MoE front"
 _ID = MUSE_SPARK_MOE_FRONT.contract_id
 _IN_A_CAPTURE = "first reached inside a graph capture: the peer memory is set up outside one"
+_UNCHECKED_IN_A_CAPTURE = "a row count first reached inside a graph capture: its check runs outside one"
 # the first eager call of each row count is checked against vLLM's front (``_agrees_with_vllm``)
 _CHECK = True
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
-# the first-call check's agreed verdict by (device, rows)
-_CHECKED: dict[tuple[torch.device, int], bool] = {}
-# the dispatcher's agreed verdict by (device, rows, division eps, route scale, capturing)
+# the first-call check's agreed verdict by the call's Point: (device, each operand's shape, strides and dtype, top-k,
+# tp_size, division eps, route scale)
+_CHECKED: dict[tuple, bool] = {}
+# the dispatcher's agreed verdict by (the call's Point, capturing)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # the routes of the fronts in flight, innermost last: what _compute_routing hands vLLM's runner
 _ROUTINGS: list[Front] = []
@@ -117,6 +121,11 @@ def committed_rows() -> frozenset[int]:
     )
 
 
+def _layout(*tensors: torch.Tensor) -> tuple:
+    """The shape, strides and dtype of each of ``tensors``: with the call's device, top-k and scalars, its Point."""
+    return tuple((tuple(t.shape), t.stride(), t.dtype) for t in tensors)
+
+
 def _routed() -> bool:
     """Whether vLLM's router reaches ``_compute_routing`` in this process (the route is installed: this vLLM is one
     of its versions, and the plugin's routes are in)."""
@@ -155,27 +164,34 @@ def front(moe, hidden_states) -> Front | FallbackReason:
     if failed:
         _once(f"out of contract ({', '.join(failed)})")
         return FallbackReason.OUT_OF_CONTRACT
-    device = hidden_states.device
-    if _CHECKED.get((device, n)) is False:
-        return FallbackReason.INACCURATE
-    capturing = torch.cuda.is_current_stream_capturing()
-    if capturing and all(d != device for d, _ in _GROUPS):
-        _once(_IN_A_CAPTURE)
-        return FallbackReason.NOT_WARMED
     from vllm.distributed import get_tp_group
 
     tp = get_tp_group()
-    args = ranks.aligned(hidden_states, moe.router.weight, moe.expert_bias, moe.pooler.weight)
+    device = hidden_states.device
+    operands = (hidden_states, moe.router.weight, moe.expert_bias, moe.pooler.weight)
     kwargs = {
         "tp_size": tp.world_size,
         "division_eps": float(router.router_score_division_eps or 0.0),
         "route_scale": float(router.route_scale),
     }
-    key = (device, n, kwargs["division_eps"], kwargs["route_scale"], capturing)
+    point = (device, _layout(*operands), moe.top_k, *kwargs.values())
+    if _CHECKED.get(point) is False:
+        return FallbackReason.INACCURATE
+    capturing = torch.cuda.is_current_stream_capturing()
+    if capturing and all(d != device for d, _ in _GROUPS):
+        _once(_IN_A_CAPTURE)
+        return FallbackReason.NOT_WARMED
+    if capturing and _CHECK and point not in _CHECKED:
+        # the first call's check runs eagerly; graph replays never reach it
+        _once(_UNCHECKED_IN_A_CAPTURE)
+        return FallbackReason.NOT_WARMED
+    args = ranks.aligned(*operands)
     # the routes' buffers are the call's: no input states how many routes a row has
     kwargs["topk_weights"] = hidden_states.new_empty((n, moe.top_k), dtype=torch.float32)
     kwargs["topk_ids"] = hidden_states.new_empty((n, moe.top_k), dtype=torch.int32)
-    reason, package = ranks.agreed(muse_spark_moe_front, args, kwargs, key, tp.cpu_group, _VERDICTS)
+    reason, package = ranks.agreed(
+        muse_spark_moe_front, args, kwargs, (point, capturing), tp.cpu_group, _VERDICTS
+    )
     if reason is not None:
         _once(f"the dispatcher's verdict at {n} rows: {reason.value}")
         return reason
@@ -188,11 +204,11 @@ def front(moe, hidden_states) -> Front | FallbackReason:
         _once("the group's peer memory could not be set up")
         return FallbackReason.OUT_OF_CONTRACT
     pooled, topk_weights, topk_ids = ranks.served(muse_spark_moe_front, args, kwargs, _WHAT, _ID)
-    if _CHECK and not capturing and (device, n) not in _CHECKED:
+    if _CHECK and not capturing and point not in _CHECKED:
         agreed = ranks.all_ranks(
             _agrees_with_vllm(moe, hidden_states, pooled, topk_weights, topk_ids), group.cpu_group
         )
-        _CHECKED[(device, n)] = agreed
+        _CHECKED[point] = agreed
         if not agreed:
             _LOGGER.warning(
                 "aklr %s: the kernel's outputs for %d rows differ from vLLM's on some TP rank; steps of %d rows "

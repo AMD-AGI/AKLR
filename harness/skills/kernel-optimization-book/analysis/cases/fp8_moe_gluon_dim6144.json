@@ -1,0 +1,26 @@
+{
+  "contracts": [
+    "deepseek_v2_fp8_moe"
+  ],
+  "kernels": [
+    "deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim*",
+    "deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim*"
+  ],
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/107facc44d3ab286.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim512/9a91008294ffe703.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/eff5dc117ee7e6ad.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/12869976966148c7.json"
+    },
+    "kernel_5": {
+      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim512/581248e21122f6a0.json"
+    }
+  }
+}

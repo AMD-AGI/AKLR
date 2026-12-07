@@ -41,9 +41,10 @@ class MuseSparkMoeFrontReference(DistOpReference):
 
     def check(self, outputs, expected, schema):
         """``DistOpReference.check``, but a row's experts may differ from the reference's where the biased scores
-        of the ones it swaps are a rounding apart (``_TIE``): the experts a kernel picked must be distinct, each
-        within a rounding of the reference's k-th score or above, in falling order within a rounding; and its
-        weights are compared with the recipe's on its own experts."""
+        of the ones it swaps are a rounding apart (``_TIE``): the experts a kernel picked must be distinct, their
+        biased scores in falling order each within a rounding of the reference's at that place, and in falling
+        order within a rounding as the kernel lists them; and its weights are compared with the recipe's on its own
+        experts."""
         ids = outputs["topk_ids"].long()
         biased, scores = expected["biased_scores"], expected["scores"]
         failures = {}
@@ -51,11 +52,11 @@ class MuseSparkMoeFrontReference(DistOpReference):
         if not in_range:
             return {"topk_ids": "an expert id out of range"}
         picked = biased.gather(-1, ids)
-        kth = biased.gather(-1, expected["topk_ids"].long())[..., -1:]
-        slack = _TIE * (1 + kth.abs())
+        top = biased.gather(-1, expected["topk_ids"].long())
+        slack = _TIE * (1 + top.abs())
         distinct = bool((ids.sort(-1).values.diff(dim=-1) != 0).all())
-        chosen = bool((picked >= kth - slack).all())
-        ordered = bool((picked[..., :-1] >= picked[..., 1:] - slack).all())
+        chosen = bool(((picked.sort(-1, descending=True).values - top).abs() <= slack).all())
+        ordered = bool((picked[..., :-1] >= picked[..., 1:] - slack[..., 1:]).all())
         if not (distinct and chosen and ordered):
             failures["topk_ids"] = f"distinct {distinct}, among the top {chosen}, in falling order {ordered}"
             return failures
