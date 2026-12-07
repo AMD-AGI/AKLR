@@ -323,6 +323,22 @@ def test_a_served_tail_hands_vllms_operands_over(vllm, op):
     assert ranks.after_step() is None  # the forgotten group is no longer watched
 
 
+@pytest.mark.parametrize("fused", [True, False])
+def test_the_attention_takes_what_the_qk_norm_rope_kv_insert_leaves(vllm, op, fused):
+    """Fused, the KV insert has written k and v, so vLLM's attention takes q alone; else q, k and v, in order. The op
+    takes the attention's output either way."""
+    decoder, made = layer(vllm)
+    decoder.self_attn.fused_qk_norm_rope_kv_insert = fused
+    LAYER(decoder, None, before())
+    q, k, v, _ = made.qkv.split([WIDTH, 128, 128, WIDTH], dim=-1)
+    name, *given = vllm.calls[3]
+    expected = (q, None, None) if fused else (q, k, v)
+    assert name == "attn" and len(given) == 3
+    for got, want in zip(given, expected, strict=True):
+        assert got is None if want is None else (got.data_ptr(), got.shape) == (want.data_ptr(), want.shape)
+    assert op.calls[0][0][0].data_ptr() == made.attn_output.data_ptr()
+
+
 def test_the_first_layer_takes_the_embedded_rows(vllm, op):
     """The first layer's input is a tensor, not a deferred boundary: vLLM's input norm alone, then as any layer."""
     decoder, _ = layer(vllm)
