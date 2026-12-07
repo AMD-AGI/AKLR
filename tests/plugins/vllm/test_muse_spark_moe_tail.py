@@ -320,7 +320,7 @@ def test_another_point_of_a_row_count_is_asked_and_checked_anew(op, vllm_tp, mon
     assert vllm_tp.calls == ["finalize", "all_reduce"] * 2
 
 
-@pytest.mark.parametrize("n", [1, 20, 300, 8192])
+@pytest.mark.parametrize("n", [1, 24, 64, 8192])
 def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
