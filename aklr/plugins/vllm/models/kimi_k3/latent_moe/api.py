@@ -34,6 +34,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
+from aklr.plugins.vllm.models.kimi_k3.latent_up_proj import kimi_k3_latent_up_proj
 
 __all__ = ["kimi_k3_latent_moe_tail"]
 
@@ -50,6 +51,9 @@ _CHECKED: dict[tuple[torch.device, int], bool] = {}
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 # the dispatcher declines an operand whose address is not a multiple of this (its fast key's MIN_PTR_ALIGN_BYTES)
 _ALIGN = 16
+# kimi_k3_latent_up_proj's kernel takes the shared rows' pitch as an int32 and reaches them through 32-bit byte
+# offsets, the stores of absent rows at 2**31 - 64: the rows' bytes stay at or below that
+_MAX_PITCH, _SPAN_BYTES = 2**31 - 1, 2**31 - 64
 
 
 @api(KIMI_K3_LATENT_MOE_TAIL)
@@ -192,9 +196,11 @@ def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
         _once(f"out of contract ({', '.join(failed)})")
         return FallbackReason.OUT_OF_CONTRACT
     device, n = fused_output.device, fused_output.shape[0]
-    if not 1 <= n <= _committed_rows():
-        _once(f"rows past the committed schemas' 1 to {_committed_rows()}")
+    if n < 1:
         return FallbackReason.NO_WORKLOAD
+    if n > _committed_rows():
+        _once(f"rows past the committed schemas' 1 to {_committed_rows()}: the norm and up-projection's op")
+        return _up_proj(self, fused_output, shared_output, trunc_size)
     world, rank = _tp()
     norm = self.routed_output_transform.norm
     args = _alike(fused_output, shared_output, _up_shard(self, rank), norm.weight)
@@ -218,6 +224,38 @@ def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
     if not _CHECKED.get(key, True):
         return FallbackReason.INACCURATE
     return _served(args, kwargs)
+
+
+def _up_proj(runner, fused_output, shared_output, trunc_size):
+    """A call of rows the tail op does not take: vLLM's two all-reduces stay vLLM's, the latent norm and the
+    up-projection into this rank's columns between them are ``kimi_k3_latent_up_proj``'s (no rank waits for another
+    in it, so each rank decides alone). Its dispatcher is asked before the first all-reduce, on the routed partial,
+    whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is. Before that,
+    and before any rank takes its columns, what every rank reads alike (the shapes, the shared rows' pitch) hands
+    back a shared output that is not the TP group's columns, or whose rows the kernel's 32-bit offsets cannot
+    reach."""
+    world, rank = _tp()
+    norm = runner.routed_output_transform.norm
+    up = _up_shard(runner, rank)
+    shard, rows = up.shape[0], len(shared_output)
+    width, pitch = shared_output.shape[-1], shared_output.stride(0)
+    if width != world * shard:
+        _once(f"a shared output of {width} columns, not {world} ranks' {shard}")
+        return FallbackReason.OUT_OF_CONTRACT
+    if pitch > _MAX_PITCH or ((rows - 1) * pitch + shard) * shared_output.element_size() > _SPAN_BYTES:
+        _once(f"shared rows {pitch} apart: {rows} of them past the up-projection kernel's 32-bit offsets")
+        return FallbackReason.OUT_OF_CONTRACT
+    hidden_shard = shared_output.narrow(-1, rank * shard, shard)
+    kwargs = {"eps": float(norm.variance_epsilon), "storage": "strided_rows"}
+    served = kimi_k3_latent_up_proj.serving(fused_output, norm.weight, up, hidden_shard, **kwargs)
+    if isinstance(served, FallbackReason):
+        return served
+    from vllm.distributed import tensor_model_parallel_all_reduce
+
+    latent = tensor_model_parallel_all_reduce(fused_output)
+    if isinstance(kimi_k3_latent_up_proj(latent, norm.weight, up, hidden_shard, **kwargs), FallbackReason):
+        hidden_shard.addmm_(norm(latent), up.t())  # past the first all-reduce: vLLM's own two steps
+    return runner._maybe_reduce_final_output(shared_output, trunc_size, output_is_reduced=False)
 
 
 def _alike(routed, shared, up_weight, norm_weight) -> tuple[torch.Tensor, ...]:
