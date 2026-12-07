@@ -427,6 +427,26 @@ def test_a_row_buckets_check_waits_for_an_eager_pass_vllms_all_reduce_reduces_on
     assert len(op.calls) == 1
 
 
+@pytest.mark.parametrize("rank", [0, 3])
+def test_every_rank_sends_both_all_reduce_probes_when_the_first_comes_back_unreduced(vllm_tp, op, rank):
+    """A rank whose first probe comes back unreduced still all-reduces the second, as every other rank does, or the
+    TP group would hang on it: rank 0 sends ones, the others zeros, a tensor like the routed partial and one like the
+    shared output."""
+    sent = []
+
+    def all_reduce(probe):
+        sent.append(probe.clone())
+        return torch.zeros_like(probe) if len(sent) == 1 else torch.ones_like(probe)
+
+    sys.modules["vllm.distributed"].tensor_model_parallel_all_reduce = all_reduce
+    vllm_tp.rank_in_group = rank
+    fused, shared = outputs(10)
+    assert TAIL(runner(rank=rank), fused, shared, None) is FallbackReason.NOT_WARMED
+    assert [probe.shape for probe in sent] == [fused.shape, shared.shape]
+    assert all(bool((probe == (1 if rank == 0 else 0)).all()) for probe in sent)
+    assert op.calls == []
+
+
 def test_a_graph_capture_of_rows_no_eager_call_has_checked_keeps_vllms_tail(vllm_tp, op, monkeypatch):
     """The kernel is not captured unchecked: where the window's eager pass could not check it (vLLM's all-reduce did
     not reduce on it), the capture of those rows goes back to vLLM too."""

@@ -231,12 +231,14 @@ def _reduces(*likes: torch.Tensor) -> bool:
     runs every graph size once eagerly before it captures it, and on that pass its custom all-reduce may only stand
     in for the allocation: it returns zeros (aiter's) or unwritten memory (vLLM's own) without reducing, by size
     (aiter's Lamport kernels, which take small tensors, do reduce there). vLLM's tail reduces the routed partial and
-    the shared output with it, so a tensor like each is asked."""
+    the shared output with it, so a tensor like each is asked; every probe is all-reduced on every rank before the
+    answers are combined, so that a rank whose first probe came back unreduced still joins the others' second."""
     from vllm.distributed import get_tp_group, tensor_model_parallel_all_reduce
 
     first = get_tp_group().rank_in_group == 0
     probes = [torch.ones_like(like) if first else torch.zeros_like(like) for like in likes]
-    return all(bool((tensor_model_parallel_all_reduce(probe) == 1).all()) for probe in probes)
+    reduced = [bool((tensor_model_parallel_all_reduce(probe) == 1).all()) for probe in probes]
+    return all(reduced)
 
 
 @vllm_route(
