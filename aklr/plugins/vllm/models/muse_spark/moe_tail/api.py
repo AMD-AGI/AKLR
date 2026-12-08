@@ -7,7 +7,9 @@ vLLM runs the tail in three places: the finalize inside ``vllm::moe_forward`` (`
 the all-reduce in ``MoERunner._maybe_reduce_final_output`` and the unpooler in ``MuseSparkMoE.forward``. Three routes
 make them one op call:
 
-- ``_forward`` (``MuseSparkMoE.forward``) is the scope: for a step the op may serve it opens a context and runs
+- ``_forward`` (``MuseSparkMoE.forward``) is the scope: it asks the MoE block op first (``moe_block.block``), which
+  runs the whole MoE as one launch where it serves the step and otherwise declines before anything is launched;
+  for a step the block declines and the op may serve it opens a context and runs
   vLLM's own forward up to the experts, so the router, the pooler and the experts run as they do without this op
   (or, where the front op serves the step, ``moe_front.front`` in place of the router and the pooler);
 - ``_finalize`` and ``_all_reduce``, inside an open context, launch nothing: the first keeps the routes' outputs, the
@@ -49,6 +51,7 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark.moe_block import api as moe_block
 from aklr.plugins.vllm.models.muse_spark.moe_front import api as moe_front
 from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE_TAIL
 
@@ -151,9 +154,13 @@ def _same_buffer(a: torch.Tensor, b: torch.Tensor) -> bool:
     group=_GROUP,
 )
 def _forward(self, hidden_states):
-    """Muse Spark's MoE block of a step its fused ops may serve: the front op (``moe_front``) or vLLM's router and
-    pooler, vLLM's experts as they are, then the finalize, the all-reduce and the unpooler as one op call. Returns
-    what vLLM's forward does, the MoE's output [n, hidden], the same on every rank."""
+    """Muse Spark's MoE block of a step its fused ops may serve: the block op (``moe_block``) where it serves the
+    step; else the front op (``moe_front``) or vLLM's router and pooler, vLLM's experts as they are, then the
+    finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
+    [n, hidden], the same on every rank."""
+    out = moe_block.block(self, hidden_states)
+    if not isinstance(out, FallbackReason):
+        return out
     n = hidden_states.shape[0]
     tail_rows, front_rows = n in committed_rows(), n in moe_front.committed_rows()
     if not (tail_rows or front_rows):
