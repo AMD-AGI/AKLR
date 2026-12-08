@@ -46,9 +46,9 @@ _WATCHES: list[_FailStop] = []
 def watch(group: Any, cpu_group: Any, rank: int, world: int) -> None:
     """Watch ``group``'s FAILED word (the first of its ``health`` words) after every step from now on
     (``after_step`` among the plugin's step watches). Every rank of ``cpu_group`` (``world`` ranks, this one
-    ``rank``) calls it at the same step, before the group's first launch: a group whose launches wait on the other
-    ranks (it keeps ``wait_seconds``) has them wait as long as vLLM lets a step run from now on, where that is
-    longer."""
+    ``rank``) calls it at the same step, before the group's first launch: a group that keeps ``wait_seconds``
+    (its launches' in-kernel waits, on the other ranks or within one card) has them wait as long as vLLM lets a step
+    run from now on, where that is longer."""
     from aklr.plugins import vllm as plugin
 
     if hasattr(group, "wait_seconds"):
