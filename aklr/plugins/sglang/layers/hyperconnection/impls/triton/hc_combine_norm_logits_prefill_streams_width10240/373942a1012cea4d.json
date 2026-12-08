@@ -1,0 +1,244 @@
+{
+  "schema_version": 5,
+  "name": "hc_combine_norm_logits_prefill_streams_width10240",
+  "contract_id": "hc_combine_norm_logits_prefill@1.0",
+  "description": "hc_combine_norm given its gate's logits: g[s] = 2 * sigmoid(inject_logits[:, s]); residual_out[:, s] = residual[:, s] + block_output * g[s], rounded to the residual's dtype; normed_out[:, s] = residual_out[:, s] * rsqrt(mean(residual_out[:, s] ** 2) + eps) * (1 + norm_weight[s]), each stream s its own group of hidden_size columns.",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of a prefill chunk; one schema serves every count."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The streams before this sublayer's write-back."
+    },
+    "block_output": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The sublayer's output."
+    },
+    "inject_logits": {
+      "shape": [
+        "n_tokens",
+        "inject_rows"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's logits per token and stream, (x_normed @ w_inject.T) / hc_count."
+    },
+    "norm_weight": {
+      "shape": [
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The next sublayer's grouped Gemma RMSNorm weight (scales by 1 + weight)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each stream's mean square."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams after the write-back."
+    },
+    "normed_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "residual_out normalized for the next sublayer's read."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 257
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 300
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1000
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1536
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3000
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual write-back fused with the next sublayer's grouped Gemma RMSNorm, given the injection logits,\nBF16 gfx950, one launch.\n\nFor each token row (HC = 4 streams of HS = 2560, K = HC * HS):\n  g[s]          = 2 * sigmoid(inject_logits[s])\n  residual_out  = bf16(residual[s] + block_output * g[s])\n  normed_out[s] = bf16(residual_out[s] * rsqrt(mean(residual_out[s]^2) + eps) * (1 + norm_weight[s]))\n\nThe logits come with the mix that read these streams, so the normalized streams are not read again: per row the\nkernel reads the residual, the block output and four floats, and writes the two outputs. One program owns one\nstream of one row; the rounded residual_out is what the norm reads. From GROUPS_FIRST_ROWS rows on the four streams\nof a row are consecutive programs, so the block output the four read is fetched once into L2.\n\"\"\"\n\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\n\n_HC = 4\n\n\n@triton.jit(do_not_specialize=(\"eps\",))\ndef _combine_norm(\n    R, Y, LG, NW, RO, NO, eps,\n    HS: tl.constexpr, HC: tl.constexpr, BLOCK: tl.constexpr, GROUPS_FIRST: tl.constexpr,\n):  # fmt: skip\n    if GROUPS_FIRST:\n        s = tl.program_id(0)\n        row = tl.program_id(1)\n    else:\n        row = tl.program_id(0)\n        s = tl.program_id(1)\n    offs = tl.arange(0, BLOCK)\n    mask = offs < HS\n    pos = row.to(tl.int64) * (HC * HS) + s * HS + offs\n    residual = tl.load(R + pos, mask=mask, other=0.0).to(tl.float32)\n    weight = tl.load(NW + s * HS + offs, mask=mask, other=0.0).to(tl.float32)\n    block = tl.load(Y + row.to(tl.int64) * HS + offs, mask=mask, other=0.0).to(tl.float32)\n    logit = tl.load(LG + row * HC + s)\n    combined = (residual + block * (2.0 / (1.0 + tl.exp(-logit)))).to(tl.bfloat16)\n    tl.store(RO + pos, combined, mask=mask)\n    c = tl.where(mask, combined.to(tl.float32), 0.0)\n    rms = tl.rsqrt(tl.sum(c * c, axis=0) / HS + eps)\n    tl.store(NO + pos, (c * rms * (1.0 + weight)).to(tl.bfloat16), mask=mask)\n\n\n# rows from which the four streams of a row are consecutive programs; warps per program in each grid order;\n# measured on MI355X\n_GROUPS_FIRST_ROWS = 4096\n_WARPS = {False: 4, True: 8}\n\n\n@functools.cache\ndef _compiled(hs, dev):\n    \"\"\"Compiles both grid orders on the first call; later calls launch them (the token count is the grid only).\"\"\"\n    bf = dict(dtype=torch.bfloat16, device=dev)\n    r, y, nw = torch.empty((1, _HC * hs), **bf), torch.empty((1, hs), **bf), torch.empty((_HC * hs,), **bf)\n    lg = torch.empty((1, _HC), dtype=torch.float32, device=dev)\n    block = triton.next_power_of_2(hs)\n    for gf, warps in _WARPS.items():\n        _combine_norm.warmup(r, y, lg, nw, r, r, 1e-6, HS=hs, HC=_HC, BLOCK=block, GROUPS_FIRST=gf, num_warps=warps,\n                             grid=(1, 1))  # fmt: skip\n    return block\n\n\ndef _run(residual, block_output, inject_logits, norm_weight, eps, residual_out, normed_out, cfg=None):\n    m, k = residual.shape\n    if m == 0:\n        return\n    hs = k // _HC\n    block = _compiled(hs, residual.device)\n    gf_rows, warps = cfg or (_GROUPS_FIRST_ROWS, None)\n    gf = m >= gf_rows\n    warps = warps or _WARPS[gf]\n    _combine_norm[(_HC, m) if gf else (m, _HC)](\n        residual, block_output, inject_logits, norm_weight, residual_out, normed_out, float(eps),\n        HS=hs, HC=_HC, BLOCK=block, GROUPS_FIRST=gf, num_warps=warps,\n    )  # fmt: skip\n\n\ndef run(*, residual, block_output, inject_logits, norm_weight, hc_count, eps, residual_out, normed_out):\n    \"\"\"residual_out and normed_out for residual [M, 4*HS], block_output [M, HS], inject_logits [M, 4] float32.\"\"\"\n    _run(residual, block_output, inject_logits, norm_weight, eps, residual_out, normed_out)\n"
+      }
+    ]
+  }
+}

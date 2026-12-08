@@ -1,0 +1,206 @@
+{
+  "schema_version": 5,
+  "name": "hc_mix_inject_prefill_streams_width10240_lowrank320",
+  "contract_id": "hc_mix_inject_prefill@1.0",
+  "description": "hc_mix's out, and inject_logits = (x @ w_inject.T) / hc_count in float32: the logits of the gate of the write-back after this sublayer, whose g = 2 * sigmoid(inject_logits) (hc_combine_norm_logits_prefill).",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of a prefill chunk; one schema serves every count."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams the sublayer reads."
+    },
+    "w_down": {
+      "shape": [
+        "lowrank",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The gate's down projection, as nn.Linear holds it."
+    },
+    "w_inject": {
+      "shape": [
+        "inject_rows",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The write-back's injection gate projection, as nn.Linear holds it."
+    },
+    "w_up": {
+      "shape": [
+        "streams_width",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 320
+      },
+      "description": "The gate's up projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sublayer's input: the gated mean of the streams."
+    },
+    "inject_logits": {
+      "shape": [
+        "n_tokens",
+        "inject_rows"
+      ],
+      "dtype": "float32",
+      "description": "The write-back's gate logits, x @ w_inject.T over hc_count, one per stream."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 257
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 300
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1536
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3000
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual HC mix for prefill-sized row counts, with the injection logits of the write-back that follows,\nBF16 gfx950.\n\nout[m, j] = mean_s sigmoid(gate[m, s*HS + j]) * x[m, s*HS + j],  gate = bf16(t @ w_up.T),\nt = bf16(silu((x @ w_down.T) / HC)); inject_logits[m] = (x @ w_inject.T)[m] / HC in FP32. Weights are read as the\nmodel holds them.\n\n1. ``_down`` (Triton): one GEMM of x against the R rows of w_down and, as one more column tile, the HC rows of\n   w_inject, so the logits ride on the read of x the down projection makes anyway. Programs own BM rows by one\n   BN-column tile over one K split; the column tiles of a row tile are dealt to one XCD so that its x rows are read\n   from that XCD's L2. Unsplit, the epilogue writes t and the logits; split, it writes an FP32 plane that\n   ``_reduce`` sums in split order (bitwise reproducible).\n2. ``_up`` (Gluon): a program owns BM rows and BH hidden units of every stream, one MFMA tile of BM x HC*BH gate\n   columns. It streams t and w_up's rows through STAGES LDS buffers in BK slices (async copies, the next slices\n   in flight during each slice's MFMAs) while the x tile [BM, HC, BH] loads into registers; the epilogue rounds the\n   gate to BF16 as the separate GEMM would, gates x and takes the mean over the streams in registers, so the gate\n   never reaches memory. Each XCD takes a contiguous range of the hidden tiles and reads only its slice of w_up.\n\"\"\"\n\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n_HC = 4\n_XCDS = 8\n_cdna4 = gl.amd.cdna4\n_async = gl.amd.cdna4.async_copy\n\n\n@triton.jit(do_not_specialize=(\"M\",))\ndef _down(\n    X, WD, WI, P, T, LG, M,\n    K: tl.constexpr, R: tl.constexpr, HC: tl.constexpr, NP: tl.constexpr,\n    BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr, SPLIT: tl.constexpr,\n):  # fmt: skip\n    NT: tl.constexpr = R // BN + 1  # column tiles: R // BN of w_down, then w_inject's\n    pid = tl.program_id(0)\n    sp = tl.program_id(1)\n    total = tl.cdiv(M, BM) * NT\n    # deal consecutive tiles to one XCD (hardware: program i on XCD i % 8) when the count divides evenly\n    per = total // 8\n    lid = tl.where(total % 8 == 0, (pid % 8) * per + pid // 8, pid)\n    m_tile = lid // NT\n    n_tile = lid % NT\n    rows = m_tile * BM + tl.arange(0, BM)\n    rmask = rows < M\n    cols = tl.arange(0, BN)\n    is_inject = n_tile == NT - 1\n    wrow = n_tile * BN + cols\n    kspan: tl.constexpr = K // SPLIT\n    k0 = sp * kspan\n    ks = tl.arange(0, BK)\n    xp = X + rows.to(tl.int64)[:, None] * K + (k0 + ks)[None, :]\n    if is_inject:\n        wp = WI + cols[:, None] * K + (k0 + ks)[None, :]\n        wmask = (cols < HC)[:, None]\n    else:\n        wp = WD + wrow[:, None] * K + (k0 + ks)[None, :]\n        wmask = (cols < BN)[:, None]\n    acc = tl.zeros((BM, BN), dtype=tl.float32)\n    for _ in range(0, kspan, BK):\n        a = tl.load(xp, mask=rmask[:, None], other=0.0)\n        b = tl.load(wp, mask=wmask, other=0.0)\n        acc = tl.dot(a, tl.trans(b), acc)\n        xp += BK\n        wp += BK\n    if SPLIT == 1:\n        v = acc * (1.0 / HC)\n        if is_inject:\n            tl.store(LG + rows[:, None] * HC + cols[None, :], v, mask=rmask[:, None] & (cols < HC)[None, :])\n        else:\n            t = (v / (1.0 + tl.exp(-v))).to(tl.bfloat16)\n            tl.store(T + rows.to(tl.int64)[:, None] * R + wrow[None, :], t, mask=rmask[:, None])\n    else:\n        pp = P + (sp * M + rows).to(tl.int64)[:, None] * NP + (n_tile * BN + cols)[None, :]\n        tl.store(pp, acc, mask=rmask[:, None])\n\n\n@triton.jit(do_not_specialize=(\"M\",))\ndef _reduce(\n    P, T, LG, M, R: tl.constexpr, HC: tl.constexpr, NP: tl.constexpr, SPLIT: tl.constexpr, BLOCK: tl.constexpr\n):\n    \"\"\"t = bf16(silu(sum / HC)) over columns [0, R), logits = sum / HC over [R, R + HC); splits summed in order.\"\"\"\n    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)\n    row = i // (R + HC)\n    col = i % (R + HC)\n    live = row < M\n    acc = tl.zeros((BLOCK,), dtype=tl.float32)\n    for s in tl.static_range(SPLIT):\n        acc += tl.load(P + (s * M + row).to(tl.int64) * NP + col, mask=live, other=0.0)\n    v = acc * (1.0 / HC)\n    is_t = col < R\n    tl.store(T + row.to(tl.int64) * R + col, (v / (1.0 + tl.exp(-v))).to(tl.bfloat16), mask=live & is_t)\n    tl.store(LG + row * HC + (col - R), v, mask=live & (col >= R))\n\n\n@gluon.constexpr_function\ndef _a_layout(bm, bk, warps):\n    lanes_k = min(64, bk // 8)\n    return gl.BlockedLayout([1, 8], [64 // lanes_k, lanes_k], [warps, 1], [1, 0])\n\n\n@gluon.constexpr_function\ndef _b_layout(bk, bn, warps):\n    lanes_k = min(64, bk // 8)\n    return gl.BlockedLayout([8, 1], [lanes_k, 64 // lanes_k], [1, warps], [0, 1])\n\n\n@gluon.constexpr_function\ndef _a_shared(bm, bk):\n    bases = [[0, 1 << i] for i in range(bk.bit_length() - 1)] + [[1 << i, 0] for i in range(bm.bit_length() - 1)]\n    return gl.PaddedSharedLayout([[512, 16]], bases, [], [bm, bk])\n\n\n@gluon.constexpr_function\ndef _b_shared(bk, bn):\n    bases = [[1 << i, 0] for i in range(bk.bit_length() - 1)] + [[0, 1 << i] for i in range(bn.bit_length() - 1)]\n    return gl.PaddedSharedLayout([[512, 16]], bases, [], [bk, bn])\n\n\n@gluon.constexpr_function\ndef _x_layout(hc, bh, warps):\n    lanes_h = min(64, bh // 8)\n    return gl.BlockedLayout([1, hc, 8], [64 // lanes_h, 1, lanes_h], [warps, 1, 1], [2, 1, 0])\n\n\n@gluon.jit(do_not_specialize=(\"M\",))\ndef _up(\n    T, W, X, O, M,\n    R: gl.constexpr, HS: gl.constexpr, HC: gl.constexpr,\n    BM: gl.constexpr, BH: gl.constexpr, BK: gl.constexpr, STAGES: gl.constexpr,\n    WARPS_M: gl.constexpr, WARPS_N: gl.constexpr,\n):  # fmt: skip\n    pid = gl.program_id(0)\n    H_TILES: gl.constexpr = HS // BH\n    PER_XCD: gl.constexpr = H_TILES // 8\n    local = pid // 8\n    h_tile = (pid % 8) * PER_XCD + local % PER_XCD\n    m_tile = local // PER_XCD\n    BN: gl.constexpr = HC * BH\n    WARPS: gl.constexpr = WARPS_M * WARPS_N\n    STEPS: gl.constexpr = R // BK\n    K: gl.constexpr = HC * HS\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                              warps_per_cta=[WARPS_M, WARPS_N])  # fmt: skip\n    dot_a: gl.constexpr = gl.DotOperandLayout(operand_index=0, parent=mfma, k_width=8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(operand_index=1, parent=mfma, k_width=8)\n    a_l: gl.constexpr = _a_layout(BM, BK, WARPS)\n    b_l: gl.constexpr = _b_layout(BK, BN, WARPS)\n    sa = gl.allocate_shared_memory(T.dtype.element_ty, [STAGES, BM, BK], _a_shared(BM, BK))\n    sb = gl.allocate_shared_memory(W.dtype.element_ty, [STAGES, BK, BN], _b_shared(BK, BN))\n\n    row0 = m_tile * BM\n    left = M - row0\n    T += row0.to(gl.int64) * R\n    X += row0.to(gl.int64) * K\n    O += row0.to(gl.int64) * HS\n    ar = gl.arange(0, BM, gl.SliceLayout(1, a_l))\n    amask = gl.expand_dims(ar < left, 1)\n    aoff = gl.expand_dims(ar * R, 1) + gl.expand_dims(gl.arange(0, BK, gl.SliceLayout(0, a_l)), 0)\n    # tile column c: stream c // BH, hidden unit h_tile * BH + c % BH\n    bc = gl.arange(0, BN, gl.SliceLayout(0, b_l))\n    boff = gl.expand_dims(gl.arange(0, BK, gl.SliceLayout(1, b_l)), 1) + gl.expand_dims(\n        ((bc // BH) * HS + h_tile * BH + bc % BH) * R, 0\n    )\n    for s in gl.static_range(STAGES):\n        _async.buffer_load_to_shared(sa.index(s), T, aoff + s * BK, mask=amask)\n        _async.buffer_load_to_shared(sb.index(s), W, boff + s * BK)\n        _async.commit_group()\n\n    # the x tile, in flight during the GEMM\n    x_l: gl.constexpr = _x_layout(HC, BH, WARPS)\n    er = gl.arange(0, BM, gl.SliceLayout(1, gl.SliceLayout(2, x_l)))\n    es = gl.arange(0, HC, gl.SliceLayout(0, gl.SliceLayout(2, x_l)))\n    eh = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, gl.SliceLayout(1, x_l)))\n    r3 = gl.expand_dims(gl.expand_dims(er, 1), 2)\n    xv = _cdna4.buffer_load(\n        X,\n        r3 * K + gl.expand_dims(gl.expand_dims(es * HS, 0), 2) + gl.expand_dims(gl.expand_dims(eh, 0), 1),\n        mask=r3 < left,\n        other=0.0,\n    )\n\n    acc = gl.zeros([BM, BN], gl.float32, mfma)\n    for k in gl.static_range(STEPS):\n        if STEPS - 1 - k < STAGES - 1:\n            _async.wait_group(STEPS - 1 - k)\n        else:\n            _async.wait_group(STAGES - 1)\n        a = sa.index(k % STAGES).load(dot_a)\n        b = sb.index(k % STAGES).load(dot_b)\n        if k + STAGES < STEPS:\n            _async.buffer_load_to_shared(sa.index(k % STAGES), T, aoff + (k + STAGES) * BK, mask=amask)\n            _async.buffer_load_to_shared(sb.index(k % STAGES), W, boff + (k + STAGES) * BK)\n            _async.commit_group()\n        acc = _cdna4.mfma(a, b, acc)\n\n    gate = gl.convert_layout(gl.reshape(acc.to(gl.bfloat16), [BM, HC, BH]), x_l).to(gl.float32)\n    mixed = gl.sum(xv.to(gl.float32) / (1.0 + gl.exp(-gate)), axis=1) * (1.0 / HC)\n    o_l: gl.constexpr = gl.SliceLayout(1, x_l)\n    orow = gl.arange(0, BM, gl.SliceLayout(1, o_l))\n    ocol = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, o_l))\n    _cdna4.buffer_store(\n        mixed.to(gl.bfloat16),\n        O,\n        gl.expand_dims(orow * HS, 1) + gl.expand_dims(ocol, 0),\n        mask=gl.expand_dims(orow < left, 1),\n    )\n\n\n_BN = 64\n_SPLITS = (1, 2, 4, 5, 8, 10, 16, 20, 40)  # K splits of the down GEMM: the first that gives >= _MIN_PROGRAMS programs\n_MIN_PROGRAMS = 512\n_DOWN = dict(BM=128, BK=64, num_warps=4, num_stages=2)  # measured on MI355X\n_UP = dict(BM=128, BH=32, BK=32, STAGES=3, WARPS_M=2, WARPS_N=2)\n_REDUCE_BLOCK = 1024\n\n\ndef _split(m, k, down=None):\n    down = down or _DOWN\n    tiles = -(-m // down[\"BM\"]) * (320 // _BN + 1)\n    return next((s for s in _SPLITS if tiles * s >= _MIN_PROGRAMS and (k // s) % down[\"BK\"] == 0), _SPLITS[-1])\n\n\n@functools.cache\ndef _compiled(k, r, dev, down=None, up=None):\n    \"\"\"Compiles every variant on the first call: each split the token count may pick, the reduce of each, the up\n    projection. Later calls launch them (the token count is not a compile-time constant).\"\"\"\n    down = dict(down or _DOWN)\n    up = dict(up or _UP)\n    bf = dict(dtype=torch.bfloat16, device=dev)\n    f32 = dict(dtype=torch.float32, device=dev)\n    x, wd, wi, wu = (torch.empty(s, **bf) for s in ((1, k), (r, k), (_HC, k), (k, r)))\n    t, lg, o = torch.empty((1, r), **bf), torch.empty((1, _HC), **f32), torch.empty((1, k // _HC), **bf)\n    np_ = (r // _BN + 1) * _BN\n    p = torch.empty((1, np_), **f32)\n    nw, ns = down.pop(\"num_warps\"), down.pop(\"num_stages\")\n    for s in _SPLITS:\n        if (k // s) % down[\"BK\"] == 0:\n            _down.warmup(x, wd, wi, p, t, lg, 1, K=k, R=r, HC=_HC, NP=np_, BN=_BN, SPLIT=s, num_warps=nw,\n                         num_stages=ns, grid=(1, s), **down)  # fmt: skip\n            if s > 1:\n                _reduce.warmup(p, t, lg, 1, R=r, HC=_HC, NP=np_, SPLIT=s, BLOCK=_REDUCE_BLOCK, num_warps=4, grid=(1,))\n    _up.warmup(t, wu, x, o, 1, R=r, HS=k // _HC, HC=_HC, num_warps=up[\"WARPS_M\"] * up[\"WARPS_N\"], grid=(1,), **up)\n    return dict(down=down, nw=nw, ns=ns, up=up, np=np_)\n\n\ndef _run(x, w_down, w_inject, w_up, out, inject_logits, split=None, down=None, up=None):\n    m, k = x.shape\n    r = w_down.shape[0]\n    if m == 0:\n        return\n    c = _compiled(k, r, x.device, tuple(sorted(down.items())) if down else None,\n                  tuple(sorted(up.items())) if up else None)  # fmt: skip\n    d, u, np_ = c[\"down\"], c[\"up\"], c[\"np\"]\n    s = split or _split(m, k, {**d, \"num_warps\": c[\"nw\"]})\n    t = torch.empty((m, r), device=x.device, dtype=x.dtype)\n    p = torch.empty((s, m, np_), device=x.device, dtype=torch.float32) if s > 1 else inject_logits\n    tiles = -(-m // d[\"BM\"]) * (r // _BN + 1)\n    _down[(tiles, s)](x, w_down, w_inject, p, t, inject_logits, m, K=k, R=r, HC=_HC, NP=np_, BN=_BN, SPLIT=s,\n                      num_warps=c[\"nw\"], num_stages=c[\"ns\"], **d)  # fmt: skip\n    if s > 1:\n        _reduce[(-(-m * (r + _HC) // _REDUCE_BLOCK),)](p, t, inject_logits, m, R=r, HC=_HC, NP=np_, SPLIT=s,\n                                                       BLOCK=_REDUCE_BLOCK, num_warps=4)  # fmt: skip\n    hs = k // _HC\n    _up[(-(-m // u[\"BM\"]) * (hs // u[\"BH\"]),)](t, w_up, x, out, m, R=r, HS=hs, HC=_HC,\n                                               num_warps=u[\"WARPS_M\"] * u[\"WARPS_N\"], **u)  # fmt: skip\n\n\ndef run(*, x, w_down, w_inject, w_up, out, inject_logits, hc_count):\n    \"\"\"out[M, HS] and inject_logits[M, HC] (FP32) for x [M, HC*HS] (HC = 4), w_down [L, HC*HS], w_inject [HC, HC*HS],\n    w_up [HC*HS, L] as nn.Linear holds them.\"\"\"\n    _run(x, w_down, w_inject, w_up, out, inject_logits)\n"
+      }
+    ]
+  }
+}
