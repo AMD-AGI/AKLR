@@ -240,6 +240,10 @@ def entry(item: dict, results: dict | None, run_url: str | None) -> dict:
         "expected": None,
         "tput_geomean_ratio": None,
         "intvty_geomean_ratio": None,
+        "disabled_tput_geomean": None,
+        "enabled_tput_geomean": None,
+        "disabled_intvty_geomean": None,
+        "enabled_intvty_geomean": None,
         "min_ratio": None,
         "max_ratio": None,
         "measured_at": None,
@@ -263,6 +267,10 @@ def entry(item: dict, results: dict | None, run_url: str | None) -> dict:
         {key: comparison[key] for key in ("complete", "status", "matched", "expected")},
         tput_geomean_ratio=comparison["tput_geomean_ratio"],
         intvty_geomean_ratio=comparison["intvty_geomean_ratio"],
+        disabled_tput_geomean=comparison["disabled_tput_geomean"],
+        enabled_tput_geomean=comparison["enabled_tput_geomean"],
+        disabled_intvty_geomean=comparison["disabled_intvty_geomean"],
+        enabled_intvty_geomean=comparison["enabled_intvty_geomean"],
         min_ratio=comparison["min_ratio"],
         max_ratio=comparison["max_ratio"],
         measured_at=run.get("finished_at"),
@@ -311,7 +319,9 @@ def index_page(
             f"<tr><td>{label}{detail}</td>"
             f"<td>{escape(status_label(lang, row['status']))}{error_line if error else ''}</td>"
             f"<td>{row.get('matched', 0)}/{row.get('expected') or '—'}</td>"
+            f"<td>{num(row.get('disabled_tput_geomean'))}</td><td>{num(row.get('enabled_tput_geomean'))}</td>"
             f'<td class="{delta_class(gain)}">{times(gain)}</td>'
+            f"<td>{num(row.get('disabled_intvty_geomean'))}</td><td>{num(row.get('enabled_intvty_geomean'))}</td>"
             f'<td class="{delta_class(intvty)}">{times(intvty)}</td><td>{span}</td>'
             f"<td>{measured}{'<br>' + link if link else ''}</td>"
             f"<td>{commit_link(row.get('aklr_sha'), repo_url)}</td></tr>"
@@ -320,7 +330,11 @@ def index_page(
         tr(lang, "Model", "模型"),
         tr(lang, "Status", "状态"),
         tr(lang, "Matched", "匹配点"),
+        tr(lang, "Off tok/s/GPU geomean", "关闭 tok/s/GPU 几何平均"),
+        tr(lang, "On tok/s/GPU geomean", "开启 tok/s/GPU 几何平均"),
         tr(lang, "Throughput geomean", "吞吐几何平均"),
+        tr(lang, "Off P90 tok/s/user geomean", "关闭 P90 tok/s/user 几何平均"),
+        tr(lang, "On P90 tok/s/user geomean", "开启 P90 tok/s/user 几何平均"),
         tr(lang, "P90 tok/s/user geomean", "P90 tok/s/user 几何平均"),
         tr(lang, "Range", "范围"),
         tr(lang, "Measured", "测量时间"),
@@ -332,13 +346,15 @@ def index_page(
     lead = tr(
         lang,
         f"Random input, workloads {shapes}. Total tok/s/GPU counts input + output throughput; "
-        "P90 tok/s/user is 1 / P90 TPOT. Throughput geomean and P90 tok/s/user geomean are AKLR on / off "
-        "over the matched points of every workload and concurrency; Range is that of throughput.",
+        "P90 tok/s/user is 1 / P90 TPOT. Off and On geomeans are those of AKLR off and on total tok/s/GPU and "
+        "P90 tok/s/user over the matched points of every workload and concurrency. Throughput geomean and "
+        "P90 tok/s/user geomean are AKLR on / off over the same points; Range is that of throughput.",
         f"随机输入，负载 {shapes}。总 tok/s/GPU 为输入+输出吞吐，P90 tok/s/user 为 1 / P90 TPOT。"
-        "吞吐几何平均与 P90 tok/s/user 几何平均为所有负载与并发下匹配测量点的 AKLR 开启 / 关闭之比；"
-        "范围指吞吐之比的范围。",
+        "关闭 / 开启几何平均为所有负载与并发下匹配测量点上 AKLR 关闭 / 开启时总 tok/s/GPU 与 P90 tok/s/user 的"
+        "几何平均；"
+        "吞吐几何平均与 P90 tok/s/user 几何平均为同一组测量点上 AKLR 开启 / 关闭之比；范围指吞吐之比的范围。",
     )
-    empty = f'<tr><td colspan="8" class="muted">{tr(lang, "No results yet.", "暂无结果。")}</td></tr>'
+    empty = f'<tr><td colspan="12" class="muted">{tr(lang, "No results yet.", "暂无结果。")}</td></tr>'
     return f"""<div class="page" data-page="{lang}" lang="{tr(lang, "en", "zh-CN")}">
 {header(lang, TITLE[lang], home, HOME[lang], generated)}
 <main><p>{lead}</p>
