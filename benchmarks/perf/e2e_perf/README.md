@@ -53,7 +53,7 @@ Notes:
 
 ### 1.3 Scheduled Runs
 
-Set the repository variable `AKLR_E2E_PERF_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_E2E_PERF_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `23 2 * * *` (02:23 UTC daily). The workflow wakes at minute 23 of every hour and runs when the cron matches a minute in the hour up to that tick, so `23 2 */2 * *` runs at 02:23 UTC on odd days of the month. Scheduled runs use the default branch and its configuration.
+Set the repository variable `AKLR_E2E_PERF_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_E2E_PERF_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `23 2 * * *` (02:23 UTC daily).
 
 | Trigger | Groups | Skips unchanged groups | Publish Pages |
 | --- | --- | --- | --- |

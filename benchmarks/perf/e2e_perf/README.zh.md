@@ -52,7 +52,7 @@ flowchart TD
 
 ### 1.3 定时运行
 
-将仓库变量 `AKLR_E2E_PERF_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_E2E_PERF_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `23 2 * * *`（每天 UTC 02:23）。workflow 每小时第 23 分钟唤醒一次，cron 命中到这次唤醒为止的一小时内任一分钟就运行，因此 `23 2 */2 * *` 在每月奇数日 UTC 02:23 运行。定时使用默认分支及其配置。
+将仓库变量 `AKLR_E2E_PERF_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_E2E_PERF_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `23 2 * * *`（每天 UTC 02:23）。
 
 | 触发方式 | 测试组 | 跳过未变化的组 | 发布 Pages |
 | --- | --- | --- | --- |
