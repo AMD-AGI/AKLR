@@ -288,6 +288,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # Muse Spark's MoE front shrunk, a one-rank group
+    PointSpec(
+        contract_id="muse_spark_moe_front@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256, "model_dim": 128, "n_experts": 16, "topk": 2},
+        dtypes={
+            "x": "bfloat16",
+            "router_weight": "float32",
+            "expert_bias": "float32",
+            "pool_weight": "bfloat16",
+            "pooled": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE tail shrunk, a one-rank group (the generic tests draw one rank's inputs)
     PointSpec(
         contract_id="muse_spark_moe_tail@1.0",
