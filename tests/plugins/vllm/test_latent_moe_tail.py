@@ -458,11 +458,16 @@ def front_layer(**router_changes):
     return SimpleNamespace(gate=gate, experts=runner, layer_idx=3)
 
 
+# the package of the kernel the op's dispatcher serves the front with, as the routes see it
+FRONT_PACKAGE = "aklr_test_front_kernel"
+
+
 class FrontOp:
-    """The op as the routes see it: its calls, and its outputs (or a reason)."""
+    """The op as the routes see it: its calls, and its outputs (or a reason); the rows of each call its dispatcher
+    was asked about without a launch (``asked``)."""
 
     def __init__(self, reason=None):
-        self.calls, self.reason = [], reason
+        self.calls, self.reason, self.asked = [], reason, []
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
@@ -470,13 +475,25 @@ class FrontOp:
             return self.reason
         return kwargs["logits"], args[4], args[5], kwargs["latent"]
 
+    def serving(self, *args, **kwargs):
+        self.asked.append(args[0].shape[0])
+        if self.reason is not None:
+            return self.reason
+        return SimpleNamespace(misc={"module_name": f"{FRONT_PACKAGE}.kernel"})
+
 
 @pytest.fixture
-def front(monkeypatch):
+def front(monkeypatch, vllm_tp):
     """The op, and vLLM's own KimiMoE.forward, which asks the routes for the gate's logits, the latent rows and the
-    top-k as vLLM's forward and runner do (``seen``)."""
+    top-k as vLLM's forward and runner do (``seen``); the serving kernel's runtime, whose state by device index
+    (``states``) holds its waits' timeout as the runtime makes it (10 s)."""
     fake = FrontOp()
     monkeypatch.setattr(front_api, "kimi_k3_latent_moe_front", fake)
+    fake.states = {}
+    runtime = types.ModuleType(f"{FRONT_PACKAGE}.runtime")
+    runtime.state = lambda index: fake.states.setdefault(index, SimpleNamespace(wait_seconds=10))
+    monkeypatch.setitem(sys.modules, FRONT_PACKAGE, types.ModuleType(FRONT_PACKAGE))
+    monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
     seen = []
 
     def vllms_forward(moe, hidden_states):
@@ -587,6 +604,39 @@ def test_a_step_that_would_not_take_the_ops_outputs_stays_with_vllm(front, monke
         is FallbackReason.OUT_OF_CONTRACT
     )
     assert front.calls == []
+
+
+def test_the_front_kernels_waits_last_as_long_as_vllm_lets_a_step_run(front, vllm_tp):
+    """The op's kernels wait inside a launch, one workgroup for another, and a wait that gives up fails its tokens:
+    before a row count's first launch the route raises the waits of the kernel that serves it to vLLM's timeout on
+    a step, asking the dispatcher once a row count."""
+    vllm_tp.step_seconds = 1200
+    moe = front_layer()
+    for rows in (10, 10, 12):
+        assert (
+            FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(rows, HIDDEN).to(BF16)) == "vLLM's output"
+        )
+    assert front.asked == [10, 12] and len(front.calls) == 3
+    assert front.states[None].wait_seconds == 1200  # CPU rows: no device index
+
+
+def test_the_front_kernels_waits_are_never_shorter_than_their_own(front, vllm_tp):
+    vllm_tp.step_seconds = 5
+    FRONT_ROUTES["KimiMoE.forward"].route(front_layer(), torch.randn(14, HIDDEN).to(BF16))
+    assert front.states[None].wait_seconds == 10
+
+
+def test_a_row_count_the_dispatcher_has_not_warmed_is_asked_again(front):
+    """A Point warms at its first eager call: the route raises the waits at the row count's first served call."""
+    moe = front_layer()
+    front.reason = FallbackReason.NOT_WARMED
+    assert FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(15, HIDDEN).to(BF16)) is (
+        FallbackReason.OUT_OF_CONTRACT
+    )
+    assert front.states == {}
+    front.reason = None
+    assert FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(15, HIDDEN).to(BF16)) == "vLLM's output"
+    assert front.asked == [15, 15] and front.states[None].wait_seconds == 300
 
 
 def test_a_layer_the_op_declines_runs_vllms_forward_untouched(front):
