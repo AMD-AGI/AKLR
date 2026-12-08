@@ -40,6 +40,26 @@ def test_failed_points_are_unmatched_and_excluded_from_the_geomean():
     assert math.isclose(comparison["enabled_tput_geomean"], geomean([120.0] + [110.0] * 5))
 
 
+def test_p90_geomeans_skip_points_without_a_positive_p90():
+    disabled = [point(conc, 100.0 * (index + 1), 10.0 * (index + 1)) for index, conc in enumerate(CONCS)]
+    enabled = [point(conc, 150.0 * (index + 1), 20.0 * (index + 1) ** 2) for index, conc in enumerate(CONCS)]
+    disabled[6]["p90_full_response_intvty"] = 0.0
+    comparison = pair(results(disabled=disabled, enabled=enabled))
+    assert comparison["matched"] == 7 and comparison["rows"][6]["intvty_ratio"] is None
+    assert math.isclose(comparison["disabled_tput_geomean"], geomean([100.0 * n for n in range(1, 8)]))
+    assert math.isclose(comparison["enabled_tput_geomean"], geomean([150.0 * n for n in range(1, 8)]))
+    assert math.isclose(comparison["disabled_intvty_geomean"], geomean([10.0 * n for n in range(1, 7)]))
+    assert math.isclose(comparison["enabled_intvty_geomean"], geomean([20.0 * n**2 for n in range(1, 7)]))
+    assert math.isclose(
+        comparison["enabled_intvty_geomean"] / comparison["disabled_intvty_geomean"],
+        comparison["intvty_geomean_ratio"],
+    )
+    assert math.isclose(
+        comparison["enabled_tput_geomean"] / comparison["disabled_tput_geomean"],
+        comparison["tput_geomean_ratio"],
+    )
+
+
 def test_points_pair_by_workload_and_concurrency():
     data = results(
         disabled=[point(1), point(1, 50.0, workload="100k1k"), point(8, workload="100k1k")],
