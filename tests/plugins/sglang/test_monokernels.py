@@ -217,6 +217,19 @@ def test_every_spec_is_a_monospec_of_the_installed_api():
         assert isinstance(spec, amd.MonoSpec) and spec.api_version == amd.MONOKERNEL_API_VERSION, path
 
 
+def test_kimi_k3_s_spec_is_registered_on_0_5_23_and_the_flag_s_step_is_left_alone(
+    monkeypatch, installed, registered, resolution_steps
+):
+    """Without sgl-amd-mono, Kimi-K3's spec is registered as every other is and SGLang's step for
+    --enable-amd-monokernel is not wrapped: a server started without the flag runs without the monokernel."""
+    installed("aklr")
+    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.23")
+    monokernels.register_specs()
+    path = monokernels.SPECS["KimiK3ForConditionalGeneration"][0]
+    assert {"backend": "amd", "architecture": "KimiK3ForConditionalGeneration", "path": path} in registered
+    assert resolution_steps == {}
+
+
 _KDA_FRONT_STATES = ("conv_state", "conv_window", "ring_v", "ring_k", "ring_g", "ring_beta")
 
 
