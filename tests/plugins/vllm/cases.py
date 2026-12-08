@@ -288,6 +288,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same experts writing only the rank's own routes of vLLM's buffer
+    PointSpec(
+        contract_id="muse_spark_moe_owned@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 2048,
+            "topk": 2,
+            "n_experts": 2,
+            "inter_dim": 256,
+            "global_experts": 5,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "norm_weight": "bfloat16",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "routed": "bfloat16",
+            "route_slots": "int32",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
     # Muse Spark's MoE front shrunk, a one-rank group
     PointSpec(
         contract_id="muse_spark_moe_front@1.0",
