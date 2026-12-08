@@ -1,0 +1,162 @@
+{
+  "schema_version": 5,
+  "name": "muse_spark_moe_finalize_topk8_model_dim4096_global_experts257",
+  "contract_id": "muse_spark_moe_finalize@1.0",
+  "description": "One expert-parallel rank's finalize of the MoE's routes. A route k of a row is the rank's when expert_mask[topk_ids[:, k]] is 1. With g = norm_weight + gain_center and y = routed[:, k] * g: out = bf16(sum over the row's routes k that are the rank's of topk_weights[:, k] * y * rsqrt(mean(y**2) + eps)), the mean over the pooled axis, the sum in float32. The other routes are not read and may hold anything, NaN and Inf included: a row without a route of the rank's is zeros.",
+  "op_type": "moe_finalize",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step."
+    },
+    "topk": {
+      "type": "const",
+      "value": 8,
+      "description": "Routes per row."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 4096,
+      "description": "The pooled width: the experts' hidden size."
+    },
+    "global_experts": {
+      "type": "const",
+      "value": 257,
+      "description": "expert_mask's length: the group's routed experts, then vLLM's always-masked slot."
+    }
+  },
+  "attrs": {
+    "ep_size": 8
+  },
+  "inputs": {
+    "routed": {
+      "shape": [
+        "n_tokens",
+        "topk",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each route's expert output on this rank, unweighted (vLLM's route output), finite on the rank's own routes; the routes to other ranks' experts are not read and may hold anything."
+    },
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each route's router weight."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 255,
+        "distinct": true
+      },
+      "description": "Each row's routed experts, distinct within a row: global ids."
+    },
+    "expert_mask": {
+      "shape": [
+        "global_experts"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "expert_mask",
+        "local_experts": 32
+      },
+      "description": "1 for the experts this rank holds, 0 elsewhere and in the last slot (the experts' mask)."
+    },
+    "norm_weight": {
+      "shape": [
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The post-expert RMSNorm's gain, before gain_center is added; applied before the norm."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The post-expert RMSNorm's epsilon."
+    },
+    "gain_center": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to norm_weight: 1 for a zero-centered gain."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "The rank's finalized rows, before the all-reduce over the ranks."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 752
+      },
+      "scalars": {
+        "eps": 9.99999993922529e-09,
+        "gain_center": 1.0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "eps": 9.99999993922529e-09,
+        "gain_center": 1.0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "fanxingran",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Muse Spark's MoE finalize on one expert-parallel rank, reading only this rank's routes.\n\nOne program per row: the row's expert ids pick, through ``expert_mask``, the routes whose experts this rank holds;\nonly those routes' outputs are read (one in eight on average under EP8, where vLLM's finalize reads all eight). The\nroutes to other ranks' experts are never loaded, so they may hold anything: zeros, or whatever the buffer held where\nthe experts left them unwritten. Each read route is scaled by the gain (``norm_weight + gain_center``, before the norm), its RMS\ntaken over the row in float32, and the route added to a float32 accumulator, weighted by its router weight, in route\norder; the row is rounded once to the output's dtype. A row with no local route is written as zeros.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _finalize(\n    routed,\n    topk_weights,\n    topk_ids,\n    expert_mask,\n    norm_weight,\n    out,\n    eps,\n    gain_center,\n    stride_rt,\n    stride_rk,\n    stride_wt,\n    stride_it,\n    stride_ot,\n    TOPK: tl.constexpr,\n    H: tl.constexpr,\n    BLOCK_H: tl.constexpr,\n):\n    t = tl.program_id(0).to(tl.int64)\n    offs = tl.arange(0, BLOCK_H)\n    hmask = offs < H\n    g = tl.load(norm_weight + offs, mask=hmask, other=0.0).to(tl.float32) + gain_center\n    acc = tl.zeros([BLOCK_H], dtype=tl.float32)\n    for k in tl.static_range(TOPK):\n        expert = tl.load(topk_ids + t * stride_it + k)\n        if tl.load(expert_mask + expert) != 0:\n            x = tl.load(routed + t * stride_rt + k * stride_rk + offs, mask=hmask, other=0.0).to(tl.float32) * g\n            scale = tl.rsqrt(tl.sum(x * x, axis=0) / H + eps) * tl.load(topk_weights + t * stride_wt + k)\n            acc += x * scale\n    tl.store(out + t * stride_ot + offs, acc.to(out.dtype.element_ty), mask=hmask)\n\n\ndef run(*, routed, topk_weights, topk_ids, expert_mask, norm_weight, ep_size, eps, gain_center, out_dtype, out):\n    # out_dtype is fixed by the schema's Point: out is allocated in it; ep_size only says how many experts the mask holds\n    n, topk, h = routed.shape\n    if n == 0:\n        return\n    block_h = triton.next_power_of_2(h)\n    _finalize[(n,)](\n        routed,\n        topk_weights,\n        topk_ids,\n        expert_mask,\n        norm_weight,\n        out,\n        eps,\n        gain_center,\n        routed.stride(0),\n        routed.stride(1),\n        topk_weights.stride(0),\n        topk_ids.stride(0),\n        out.stride(0),\n        TOPK=topk,\n        H=h,\n        BLOCK_H=block_h,\n        num_warps=4 if block_h <= 4096 else 8,\n    )\n"
+      }
+    ]
+  }
+}

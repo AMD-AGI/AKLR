@@ -314,6 +314,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # Muse Spark's MoE finalize shrunk: one rank of two, holding two of four routed experts
+    PointSpec(
+        contract_id="muse_spark_moe_finalize@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 128, "global_experts": 5},
+        dtypes={
+            "routed": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "norm_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 2},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE front shrunk, a one-rank group
     PointSpec(
         contract_id="muse_spark_moe_front@1.0",
