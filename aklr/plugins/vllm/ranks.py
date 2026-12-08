@@ -148,9 +148,12 @@ def forget(groups: dict) -> None:
         if state is None:
             continue
         runtime = importlib.import_module(f"{package}.runtime")
-        if runtime.GROUPS.get(device) is state:
-            del runtime.GROUPS[device]
-        runtime.default_group.cache_clear()
+        # a runtime that keeps neither (a stand-in's) has nothing of the group to drop
+        kept = getattr(runtime, "GROUPS", {})
+        if kept.get(device) is state:
+            del kept[device]
+        if hasattr(runtime, "default_group"):
+            runtime.default_group.cache_clear()
     groups.clear()
 
 
