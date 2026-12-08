@@ -53,6 +53,7 @@ _GROUP = "muse_spark.moe_tail"
 _WHAT = "Muse Spark MoE tail"
 _ID = MUSE_SPARK_MOE_TAIL.contract_id
 _IN_A_CAPTURE = "first reached inside a graph capture: the peer memory is set up outside one"
+_UNCHECKED_IN_A_CAPTURE = "a row count first reached inside a graph capture: its check runs outside one"
 # the first eager call of each row count is checked against vLLM's tail (``_checked``)
 _CHECK = True
 _SEEN: set[str] = set()
@@ -230,6 +231,10 @@ def _finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_r
     capturing = torch.cuda.is_current_stream_capturing()
     if capturing and all(d != device for d, _ in _GROUPS):
         _once(_IN_A_CAPTURE)
+        return FallbackReason.NOT_WARMED
+    if capturing and _CHECK and (device, n) not in _CHECKED:
+        # the first call's check runs eagerly; graph replays never reach it
+        _once(_UNCHECKED_IN_A_CAPTURE)
         return FallbackReason.NOT_WARMED
     from vllm.distributed import get_tp_group
 

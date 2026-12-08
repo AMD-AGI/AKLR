@@ -9,13 +9,17 @@ triton: 3.8.0
 sources:
   - cases/a8w8_gluon_n3072_n7168.md
   - cases/a8w8_n4096_k_sweep.md
+  - cases/a8w8_shuffled_b_n6144_n2048.md
   - cases/bf16_triton_small_m.md
+  - cases/dsa_indexer_prepare_gluon_dim6144.md
   - cases/fp8_moe_gluon_dim3072.md
+  - cases/mla_absorb_fp8_weight_gluon.md
+  - cases/mla_qkv_a_norm_gluon_hidden6144.md
 ---
+
 # GEMM in Triton and Gluon (gfx950)
-The Triton side of [`../gemm/`](../gemm/INDEX.md): how 24 Gluon fp8 block-scaled (a8w8 blockwise) GEMMs and two plain-Triton bf16 GEMMs for M ≤ 64 of the library (154 Triton and Gluon kernels for gfx950: [kernels/kernel_library.md](kernels/kernel_library.md) §1) are cut by M, how their K loops feed the matrix core, and what was measured on them. The `../gemm/` cards cover the related mechanisms. The fp8 shapes are named n3072 and n7168 after their N, the bf16 ones by N × K (§1's table); m or M is the row count of `a`.
-A speedup here is the ruler's stored value for one size against aiter's GEMM for the same operands ([tuning.md](tuning.md) §1), one run of the ruler per size; repeat
-runs on the unchanged kernels moved most of them (n7168 m = 1: 1.664, then 1.728 in a later run) *(field, E1)*.
+The Triton side of [`../gemm/`](../gemm/INDEX.md): how the library's 24 Gluon fp8 block-scaled (a8w8 blockwise) GEMMs and two plain-Triton bf16 GEMMs for M ≤ 64 ([kernels/kernel_library.md](kernels/kernel_library.md) §1) are cut by M, how their K loops feed the matrix core, and what was measured on them. The fp8 shapes are named n3072 and n7168 after their N, the bf16 ones by N × K; m or M is the row count of `a`.
+A speedup here is the ruler's stored value for one size against aiter's GEMM for the same operands ([tuning.md](tuning.md) §1), one run per size; repeat runs on unchanged kernels moved most of them *(field, E1)*.
 ## Route here when
 - You write or tune a Triton or Gluon kernel for an fp8 block-scaled GEMM (fp8 e4m3 operands, fp32 block
   scales, bf16 out) or a bf16 GEMM and want the example kernel closest to your size (§3) or a K loop (§5).
@@ -33,33 +37,24 @@ rounding, `numerics.md`; writing and checking a kernel, `authoring.md`; loop des
 | n7168: N 7168 × K 2048 | same | m = 1, 2, 4, 8, 16, 32, 64, 128, 256; one kernel each | Gluon | 1.114–1.840 *(field, E1)* |
 | N 2624 × K 6144 | bf16 (bitwise) | m = 2, 4, 8, 64; one kernel | plain `tl.*` | 1.048–1.174 *(field, E1)* |
 | N 6144 × K 2048 | bf16 (bitwise) | m = 2, 4, 8, 16, 32, 64; one kernel | plain `tl.*` | 1.064–1.292 *(field, E1)* |
-- **The fp8 block-scaled operands (a8w8).** `a (m, k)` and `b (n, k)` in `float8_e4m3fn`, an fp32 scale per 1 × 128 block of `a` and per 128 × 128 block of `b`, bf16 `out = a @ b.T`, no bias. The operands come in three layouts: `b` as stored with a row-major `a_scale (m, K/128)`, all 24 Triton kernels, measured against aiter's `gemm_a8w8_blockscale`; `b` 16 × 16-preshuffled with a column-major `a_scale` (`S_a[i, kb] = a_scale_flat[kb·m + i]`), and that `b` with a row-major `a_scale`, the FlyDSL kernels, against `gemm_a8w8_blockscale_bpreshuffle`. The MiniMax-M2 source precedent loads preshuffled `b` into registers and converts it to the B operand layout (`gluon/memory.md` §13), unlike §5's explicit LDS loop; whether the conversion needs LDS depends on the load and operand layouts, not preshuffling alone.
-- **The accuracy requirement decides how K may be summed.** A bounded-error check (a8w8) judges each run on its own, so K may be reordered or split only while each output still meets its error bound; a bitwise requirement (the bf16 GEMMs, against aiter's tuned `gemm_a16w16`) wants every run byte-identical to the first. A fixed-order split-K fold is one way to meet that requirement (§9).
-- **Read a constant with its M.** Each fp8 kernel's host picks the kernel function and its constexprs in `if m == …` branches written for several M,
-  so a constant holds for the M it is quoted with (per-size configurations: §10), not for a neighbouring M.
-- **These kernels need Triton ≥ 3.8.** From m = 16 up no n3072 kernel compiles with a Triton 3.7.0 build for gfx950: `_reinterpret` without the `dtype` 3.7.0 requires (m = 16–64; m = 32 fails first, on a tuple index), `buffer_load_to_shared` offsets in a `DistributedLinearLayout` (m = 128), `compute_efficient_padded_shared_layout`, absent (m ≥ 256) (S3).
-- **What has no Triton precedent.** A dense fp8 block-scaled GEMM with K > 2048 or a shuffled `b`. Nearest in Triton: the MoE expert GEMMs, folding the same 1 × 128 / 128 × 128 scales per 128-K group on 16 × 16-preshuffled fp8 weights in registers: the gate-up of MM64-FP8 (MiniMax-M2 FP8 on a rank holding 64 of its experts; MoE layer labels: [moe.md](moe.md) §1) at K = 3072 (`mfma_scaled`; the kernel for 32–64 tokens), the Qwen2-MoE FP8 experts' kernel for 64 tokens at K = 4096 (fp8 widened to fp16) (`moe.md` §7, also for MXFP4). In FlyDSL: the preshuffled-`b` kernels, N = 4096 at K 256–8192 (`../cases/a8w8_n4096_k_sweep.md`), K 7168 at N 768, 1536, 2048, 6144. bf16 long K: `gemm/small_m_gemm.md` §5–§6. The operand formats of aiter's `gemm_a8w8` and `gemm_a4w4` and the batched bf16 GEMM have no Triton kernel here. Start from §3's last three bullets.
+- **The fp8 block-scaled operands (a8w8).** `a (m, k)` and `b (n, k)` in `float8_e4m3fn`, an fp32 scale per 1 × 128 block of `a` and per 128 × 128 block of `b`, bf16 `out = a @ b.T`, no bias. The 24 Triton kernels take `b` as stored with a row-major `a_scale (m, K/128)`, against aiter's `gemm_a8w8_blockscale`; 16 × 16-preshuffled `b` (column-major `a_scale`, `S_a[i, kb] = a_scale_flat[kb·m + i]`, or row-major) is the FlyDSL kernels', against `gemm_a8w8_blockscale_bpreshuffle`. The MiniMax-M2 kernels load preshuffled `b` into registers and convert it to the B operand layout (`gluon/memory.md` §13).
+- **The accuracy requirement decides how K may be summed.** A bounded-error check (a8w8) allows reordering or splitting K while each output meets its bound; a bitwise requirement (the bf16 GEMMs) wants every run byte-identical to the first: use a fixed-order split-K fold (§9).
+- **Read a constant with its M.** Each fp8 kernel's host picks the kernel function and constexprs in `if m == …` branches, so a constant holds for the M it is quoted with (§10).
+- **These kernels need Triton ≥ 3.8.** From m = 16 up no n3072 kernel compiles with Triton 3.7.0 (S3).
+- **What has no Triton precedent.** A dense fp8 block-scaled GEMM with K > 2048 or a shuffled `b`. Nearest in Triton: the MoE expert GEMMs, folding the same scales per 128-K group on 16 × 16-preshuffled fp8 weights in registers (MM64-FP8's gate-up at K = 3072; the Qwen2-MoE FP8 experts at K = 4096; [moe.md](moe.md) §1, §7). In FlyDSL: the preshuffled-`b` kernels, N = 4096 at K 256–8192 (`../cases/a8w8_n4096_k_sweep.md`), K 7168 at N 768–6144. bf16 long K: `gemm/small_m_gemm.md` §5–§6. aiter's `gemm_a8w8`, `gemm_a4w4` and the batched bf16 GEMM have no Triton kernel here. Start from §3's last three bullets.
 ## 2. One launch, one output tile per program, one partial per 128-K group
-All 24 a8w8 GEMMs launch one kernel per call, one program per output tile, no persistent loop, all of K in each program, no split-K, no atomics; dequantization is fused into the K loop, and the epilogue sums what a kernel kept apart (folded groups at M ≤ 8, m = 8 and 32's second accumulator, m = 256's delayed folds), rounds to bf16 and stores (§12). Weight-versus-FLOP estimates at M ≤ 256 use 4.5 MiB (n3072) or 14 MiB (n7168) of fp8 weight: n7168 at M = 256 is 7.52 GFLOP, about 1.53 µs at 4923 TFLOP/s against 2.45 µs to read 14 MiB at 6 TB/s (estimated). Timed only to M = 64: n3072 4.13–4.50 µs at M = 2–64; n7168 4.19–4.67 µs to M = 32 and 6.27–6.34 µs at M = 64, 4 runs *(field, E21)*. M = 128 and 256 were not timed, nor was the grid sizing; classify a call site with `../gemm/small_m.md` §2, `../gemm/grid_pricing.md` §1.
-Each logical 128-K scale-group contribution is scaled in fp32 before it joins the running sum. Tiny-M kernels
-extract that contribution from packed products (§4), and 32 × 32 kernels may chain two 64-K instructions (below).
-For n3072 M = 16, the group starts from zero and is folded (code: `../cases/a8w8_gluon_n3072_n7168.md` §2).
-`LC` is `AMDMFMALayout(4, [16, 16, 128], transposed=True, warps_per_cta=[1, 1])`; `a` and `b` carry
-`DotOperandLayout(0 or 1, LC, k_width)`, `k_width` 16 at m = 16 and 32 at m = 32 and 64: one instruction per 128-K
-group either way (`gluon/mfma.md` §5). §5's skeleton writes all of it out.
-- **Use `mfma_scaled` with `None` scales for plain fp8.** Gluon fills both scales with the E8M0 unit `0x7F` and
-  emits a scaled dot (S6): the K = 128 (16 × 16) or K = 64 (32 × 32) F8F6F4 instruction, at plain fp8 `mfma`'s error
-  (bit-identical on one 16 × 16, K = 128 tile) and 2.0× its rate (1.995–2.012× over 16×16×32 and 32×32×16, 4 runs)
-  *(field, E20, E7)*. Every a8w8 kernel compiles to the 16x16x128 or 32x32x64 `v_mfma_scale_f32_*_f8f6f4` *(field, E17)*.
-- **Keep the block scales out of the instruction.** They are arbitrary fp32 values (the test inputs draw them
-  log-uniform), not powers of two:
-  rounded to the E8M0 scale operands they gave a 17 % error on a test tile, an fp32 fold per 128-K group 7.2e-6
-  *(field, E7)*. The fold's spelling differs per kernel (`fma(partial * sx, sw, acc)` in 8, `fma(partial, sx * sw,
-  acc)` in 2, a first group seeding `acc` in 9); in a test kernel each stays within the bound (`numerics.md`).
-- **32 × 32 tiles: chain two instructions per group.** n7168 M = 128 issues two `mfma_scaled` over the two 64-K halves
-  on one accumulator, then folds once (`gluon/mfma.md` §2): a test kernel took 148 fold VALU ops, 277 folding each half *(field, E7)*.
-- **Tune 16 × 16 versus 32 × 32 in the kernel.** Register-resident chained `mfma_scaled` e4m3 ran 4899–4934 TFLOP/s
-  at [16, 16, 128] and 4907–4949 at [32, 32, 64] (ratio 0.997–1.000, 4 runs) *(field, E20)*; no GEMM shape A/B.
+All 24 a8w8 GEMMs launch one kernel per call, one program per output tile, all of K in each program, no split-K, no atomics; dequantization is fused into the K loop, and the epilogue sums what a kernel kept apart, rounds to bf16 and stores (§12). The fp8 weight is 4.5 MiB (n3072) or 14 MiB (n7168); timed only to M = 64: n3072 4.13–4.50 µs at M = 2–64, n7168 6.27–6.34 µs at M = 64 *(field, E21)*; classify a call site with `../gemm/small_m.md` §2, `../gemm/grid_pricing.md` §1.
+Each 128-K scale group's contribution is scaled in fp32 before it joins the running sum (code at n3072 M = 16: `../cases/a8w8_gluon_n3072_n7168.md` §2). `LC` is `AMDMFMALayout(4, [16, 16, 128], transposed=True, warps_per_cta=[1, 1])`; `a` and `b` carry `DotOperandLayout(0 or 1, LC, k_width)`, one instruction per 128-K group (`gluon/mfma.md` §5).
+- **Use `mfma_scaled` with `None` scales for plain fp8.** Gluon fills both scales with the E8M0 unit `0x7F` and emits
+  the K = 128 (16 × 16) or K = 64 (32 × 32) F8F6F4 instruction (S6), at plain fp8 `mfma`'s error (bit-identical on
+  one tile) and 2.0× its rate *(field, E20, E7)*.
+- **Keep the block scales out of the instruction.** They are arbitrary fp32 values, not powers of two: rounded to the
+  E8M0 scale operands they gave a 17 % error on a test tile, an fp32 fold per 128-K group 7.2e-6 *(field, E7)*.
+  Every fold spelling in the kernels stays within the bound in a test kernel (`numerics.md`).
+- **32 × 32 tiles: chain two instructions per group** over the two 64-K halves on one accumulator, then fold once
+  (n7168 M = 128; `gluon/mfma.md` §2): 148 fold VALU ops against 277 folding each half *(field, E7)*.
+- **16 × 16 against 32 × 32** ran at the same chained `mfma_scaled` e4m3 rate (4899–4949 TFLOP/s) *(field, E20)*; no
+  GEMM shape A/B.
 ## 3. Tile and grid by M
 Start from the kernel of the nearest size: its design is the regime's, its shape constants are not (last three bullets).
 | M | n3072: programs × waves, output tile | Speedup over aiter *(field, E1)* | n7168: programs × waves, output tile | Speedup over aiter *(field, E1)* | Design |
@@ -76,58 +71,33 @@ Start from the kernel of the nearest size: its design is the regime's, its shape
 | 1024–8192 | five kernels, 512–1152 × 4, 64 × 96 to 128 × 192 (§10) | 1.191–1.356 | — | — | single-buffered LDS, column panels, M bands (§7) |
 | 8193 | 1560 × 4, 128 × 128 and a 16-row tail | 1.486 | — | — | bulk compiled at M = 8192 (§7) |
 - **At M ≤ 64: one wave per program (two or four in some kernels) and 192–768 programs,** each owning a 4- to
-  32-column slice of the weight over all of K (traced program counts match these tiles); `a` is at most 128 KiB.
-  n7168 halves the tile to 16 columns at M ≤ 8, 448 programs against 224 at M = 16–64.
-- **At M = 128–256: four waves per program** on 32 × 64 or 64 × 64 tiles with an LDS ring (§5); from m = 1024,
-  64–128-row by 96–192-column tiles, single-buffered (§7).
-- **The margin is smallest in the middle.** n3072 is lowest at m = 256 (1.199) and m = 1024 (1.191), n7168 at
-  M = 128–256 (1.114–1.138) against 1.66–1.84 at M ≤ 32 *(field, E1)*. n3072 m = 128 and 256 differ
-  in MFMA shape, A prefetch distance, scale timing and tile order at once: their gap is not assigned to any of them.
-- **Do not rank sizes by small gaps.** The speedups of the M ≤ 64 sizes measured more than once moved
-  4–12 % between repeat measurements of the unchanged kernels *(field, E9)*: compare candidates in one session, alternating runs (§11).
-- **A new N or K: turn every shape constant into a constexpr first.** A kernel written for one (N, K) carries the shape as literals well past its host assert. In these: N in the stripe count and the store offsets (`192 // STRIPES`, `3072`; n3072 m = 16 and 32); K / 128 = 12 in loop bounds, slot indices and wait counts (`gl.static_range(12)`, `11 - group`,
-  `12 - PREFETCH`); 3 K panels in a wait (`wait_group(2 - panel)`; m = 1–4); 8 K stages and 16 scale columns (n7168); a tile permutation that covers 224 tiles only (n7168
-  M = 64's `tile * 8 - ((tile * 293) >> 13) * 223`; on 128 tiles it reaches 219). With only the
-  host asserts relaxed, doubled K broke n3072 m = 1, 2, 4, 16, 32 and n7168 M = 64, doubled N all but m = 1–4 (MI355X).
-- **Budget LDS against K.** A private 4 KiB slot per K group (§5's skeleton, the scheme of m = 16 and 32) costs K / 128 × 4 KiB: 48 KiB at K = 1536, 224 KiB at K = 7168; past K = 5120 that is over the 160 KiB a CDNA4 workgroup may allocate (S25). Triton 3.8.0 compiles the skeleton with 56 slots for gfx950 without an error (229376 bytes, 20 VGPRs spilled at `waves_per_eu` 3); only the launch raises `OutOfResources` (S25), so a compile-only check passes it. A fixed-slot ring is a tested option for the measured long-K shapes, not a cost-equivalence guarantee: with 8 slots the skeleton keeps 32 KiB, its output in bound at the tested K = 1024–7168 *(field, E11, E25)*; n7168 M = 16/32/64's ring takes 64/64/72 KiB. At M = 16, K = 4096, `PREFETCH` 5 and N = 4096 / 7168, 32 private slots were also correct but used 128 KiB (8 VGPRs spilled at `waves_per_eu` 3) and took 1.22–1.24 / 1.47–1.62× the ring's median time in two runs on two timers *(field, E25, E30)*; at K = 3072 (96 KiB, no spill) 1.02 / 1.33×, and at N = 7168, K = 2048 and N = 3072, K = 1536 within 0.2 % of the ring *(field, E30)*. Unrolled code also grows (8 slots: 385 instructions and 100 registers at 12 groups, 1587 and 167 at 56); a rolled `[SLOTS, …]` allocation indexed `.index(t % SLOTS)` is a source precedent in the Qwen2-MoE router kernel for 2232 tokens, a projection at K = 4096 (`gluon/memory.md` §10, §12), whose long-K speed was not measured here.
-- **Long K at small M: compare split placement and the actual K loops.** The n7168 ring's 32-column tiles (M = 16–64) make N / 32 programs, 128 at N = 4096: one per two CUs, a grid that read 0.75 (0.750–0.756, 3 runs) against one per CU on the Qwen2-MoE router projection (`tuning.md` §3) *(field, E23)*. FlyDSL splits K over eight waves at N = 4096, K = 4096, m = 1–2, and four waves at m = 4–32; at K = 8192 it uses four waves for m ≤ 32 (`../cases/a8w8_n4096_k_sweep.md`). In Gluon: one K slice per wave in a rank-3 `AMDMFMALayout(4, [16, 16, 32], True, warps_per_cta=[SK, 1, 1])` with plain fp8 `mfma` (`mfma_scaled` aborts on rank 3, `gluon/mfma.md` §10; at half §2's rate, an estimated 0.8 µs of MFMA against 4.9 µs of weight reads at M = 32), an fp32 fold per group, then `gl.sum(acc, 0)` (the gate-up of MM256-FP8, MiniMax-M2 FP8 with all 256 experts on the rank, splits K this way at 64 tokens; `gluon/layouts.md` §6.7). In register-operand micro-kernels at M = 32, N = 4096, K = 7168, 256 such 16-column workgroups of 4 waves ran 2.2× faster than 128 32-column or 256 16-column programs without the split, and a split across workgroups with a reduce kernel took 1.06–1.08× their time (3 runs); with `gl.load` operands and an `sx * sw` fold the wave split compiles to 74 VGPRs, no spill, 4 KiB of LDS *(field, E8)*. A separate rotating-buffer sweep (M = 16 / 32 / 64 × seven (N, K), one run, 12 balanced cycles per configuration) measured that M = 32, N = 4096, K = 7168 split at 15.36 µs against 40.63 / 40.44 µs unsplit, but at M = 16 it took 1.277× a deep-prefetch skeleton at N = 2048, K = 7168 and 1.191 / 1.256× at N = 4096, K = 4096 / 7168. At M = 64, N = 4096 the unsplit-over-split gain was 1.554 at K = 7168, below 1.627 at K = 2048. All 112 arms were accurate. These compare loops and shapes; they do not show that long K should be split first, nor which change gives the gain *(field, E25)*.
+  32-column slice of the weight over all of K. **At M = 128–256: four waves** on 32 × 64 or 64 × 64 tiles with an LDS
+  ring (§5); from m = 1024, 64–128 × 96–192 tiles, single-buffered (§7).
+- **The margin is smallest in the middle**: n3072 at m = 256 and 1024 (1.191–1.199), n7168 at M = 128–256
+  (1.114–1.138) against 1.66–1.84 at M ≤ 32 *(field, E1)*. n3072 m = 128 and 256 differ in several design choices at
+  once; their gap is not assigned to any.
+- **Do not rank sizes by small gaps.** Speedups at M ≤ 64 moved 4–12 % between repeat measurements of the unchanged
+  kernels *(field, E9)*: compare candidates in one session, alternating runs (§11).
+- **A new N or K: turn every shape constant into a constexpr first.** The kernels carry the shape as literals well past their host assert: N in stripe counts and store offsets (`192 // STRIPES`, `3072`), K / 128 = 12 in loop bounds, slot indices and wait counts (`gl.static_range(12)`, `12 - PREFETCH`), 3 K panels in a wait (`wait_group(2 - panel)`), n7168 M = 64's 224-tile permutation `tile * 8 - ((tile * 293) >> 13) * 223`. With only the host asserts relaxed, doubled K broke most kernels, doubled N all but m = 1–4.
+- **Budget LDS against K.** A private 4 KiB slot per K group (§5's skeleton, m = 16 and 32) costs K / 128 × 4 KiB: past K = 5120 that is over the 160 KiB a CDNA4 workgroup may allocate (S25), and Triton 3.8.0 compiles it without an error; only the launch raises `OutOfResources`, so a compile-only check passes it. A fixed 8-slot ring keeps 32 KiB and was in bound at K = 1024–7168 *(field, E11, E25)*. At M = 16, K = 4096, 32 private slots were correct but took 1.22–1.62× the ring's time *(field, E25, E30)*; at K ≤ 2048 within 0.2 % *(field, E30)*. A rolled `[SLOTS, …]` allocation indexed `.index(t % SLOTS)` is a source precedent in the Qwen2-MoE router kernel for 2232 tokens (`gluon/memory.md` §10, §12).
+- **Long K at small M: compare split placement and the actual K loops.** The n7168 ring's 32-column tiles make N / 32 programs, 128 at N = 4096: one per two CUs, a grid that read 0.75 against one per CU on another projection (`tuning.md` §3) *(field, E23)*. In Gluon, split K over waves with a rank-3 `AMDMFMALayout(4, [16, 16, 32], True, warps_per_cta=[SK, 1, 1])` and plain fp8 `mfma` (`mfma_scaled` aborts on rank 3, `gluon/mfma.md` §10), an fp32 fold per group, then `gl.sum(acc, 0)` (MM256-FP8's gate-up at 64 tokens; `gluon/layouts.md` §6.7): in register-operand micro-kernels at M = 32, N = 4096, K = 7168 it ran 2.2× faster than unsplit programs *(field, E8)*, but at M = 16 it took 1.191–1.277× a deep-prefetch skeleton at some shapes *(field, E25)*: time it at your shape (FlyDSL's choice: `../cases/a8w8_n4096_k_sweep.md`).
 ## 4. Tiny M: fold K groups into the MFMA rows
-With M < 16, a 16 × 16 × 128 instruction carrying M token rows wastes the other rows. In the same-PG A-and-B folding scheme used by n3072 M ≤ 8 and n7168 M = 8, the kernels fill them
-with (token, K group) pairs (the other n7168 variants are described below): row `i` of the A tile holds token `i // PG`, K group `i % PG` of the current K panel;
-row `j` of the B tile holds output column `j // PG`, group `j % PG`. The instruction computes every (A group,
-B group) product; the kernel keeps the diagonal where the groups match, scales it, and sums the `PG` groups at the
-end. Three bounds pick `PG`: M × PG ≤ 16 A rows; 16 / PG output columns per 16-row B instruction (4 at PG = 4, 8 per
-wave at m = 8's PG = 2); PG divides K / 128. In the code of the n3072 m = 1 kernel (`PG = 4`, 4 output columns, 3 panels
-of 4 groups; `../cases/a8w8_gluon_n3072_n7168.md` §3), `group` gets the split diagonal's layout from a zero tile put
-through the reshape and the two levels of `gl.split` that each MFMA result goes through, the carrier.
-- **Variants.** n3072 m = 2 and 4 run the same kernel with `VM = M · PG` rows (m = 4 fills all 16, adds an LDS
-  read-ahead and preloads its scales); m = 8 folds two groups on both operands, its 6 two-group products issued
-  before the loop in 3 commit groups. n7168 M = 8 folds the same way (`PG = 2`) and picks the diagonal with
-  `gl.amd.slice`, `reshape`, `permute` and `convert_layout(..., assert_trivial=True)`, which fails to compile if the
-  selection would move data between lanes (S19; code: `../cases/a8w8_gluon_n3072_n7168.md` §4). n7168 M = 2 and 4 fold only A (4 K groups × M tokens) and take
-  one 128-K group of 16 weight columns per MFMA, keeping that group's rows; M = 1 packs 4 groups on A and 2 on B,
-  with a zero example tile as carrier.
-- **Confirm the selection stays in registers.** Compiled (Triton 3.8.0, gfx950), m = 1 has 131 instructions:
-  3 `v_mfma_scale_f32_16x16x128_f8f6f4`, 9 `buffer_load_dwordx4 … lds`, 12 `ds_read_b128`, 10 `v_cndmask_b32` (9 for
-  the selection, 1 masking the store's duplicate lanes), 2 DPP adds for the group sum, no `ds_bpermute`, no
-  `s_barrier`. A selection moving data between lanes takes LDS or lane shuffles (cost: `gluon/layouts.md` §8).
-- **Cost.** In the same-PG A-and-B scheme above, the instruction computes `PG` times the useful group products, but
-  the MFMA count is tiny (3 per program at m = 1) and the call streams its weight. n3072 issues every K panel before
-  the first wait. In the n7168 M = 1, 2, 4 kernels, 8 of B's 16 K groups are primed; M = 8 instead primes 3
-  two-group panels (6 groups). The remaining panels are refilled in the loop.
-- **Measured only on these micro-kernel sizes.** The full kernels' 1.307–1.435 (n3072) and 1.664–1.840 (n7168) over aiter *(field, E1)* do not separate folding. An M = 2, N = 7168, K = 2048 A-only fold took 0.925–0.934× the one-group time in 3 runs *(field, E8)*. A register-operand sweep over M = 1 / 2 / 4 / 8 × (N, K) = (3072, 1536), (7168, 2048), (7168, 7168), with A-only (FA), A-and-B diagonal (FAB) and one-group (U) arms, was accurate in all 36 (error / max|reference| 1.4e-5–1.8e-5). In one run of 12 balanced cycles per configuration, min(FA, FAB) / U was 0.309–0.512 at M ≤ 4; the M = 8 gains 1.594 / 1.516 / 2.832 were below the M = 1 gains 2.368 / 1.953 / 3.013, and the gain did not fall at every step of M; FA alone at M = 1, N = 7168, K = 2048 took 0.98585× (nominal paired 95 % interval 0.98459–0.98711) *(field, E25)*. An independent rewrite of the three kernels reproduced the FAB results but not the FA arm: 0.885× at M = 1, N = 7168, K = 2048, and over twice the first run's time at (7168, 7168), M = 4 and 8 *(field, E31)*. The A-only fold's time follows the compiled kernel, not the folding scheme alone. These do not carry over to other folds or tiny-M operators. `gemm/small_m_gemm.md` §7 compares unfolded bf16 16-row tiles with GEMV kernels at M = 1.
+With M < 16, a 16 × 16 × 128 instruction carrying M token rows wastes the other rows. n3072 M ≤ 8 and n7168 M = 8 fill them with (token, K group) pairs: row `i` of A holds token `i // PG`, K group `i % PG` of the current K panel; row `j` of B holds output column `j // PG`, group `j % PG`. The instruction computes every (A group, B group) product; the kernel keeps the diagonal where the groups match, scales it, and sums the `PG` groups at the end. `PG` is bounded by M × PG ≤ 16 A rows, 16 / PG output columns per B instruction, and PG dividing K / 128. Code (n3072 m = 1, `PG = 4`): `../cases/a8w8_gluon_n3072_n7168.md` §3.
+- **Variants.** n3072 m = 2 and 4 run the same kernel with `VM = M · PG` rows; m = 8 folds two groups on both
+  operands. n7168 M = 8 picks the diagonal with `gl.amd.slice`, `reshape`, `permute` and `convert_layout(...,
+  assert_trivial=True)`, which fails to compile if the selection would move data between lanes (S19; code:
+  `../cases/a8w8_gluon_n3072_n7168.md` §4). n7168 M = 2 and 4 fold only A; M = 1 packs 4 groups on A and 2 on B.
+- **Confirm the selection stays in registers**: m = 1 compiles to 3 MFMAs, 10 `v_cndmask_b32`, 2 DPP adds, no
+  `ds_bpermute`, no `s_barrier`. A selection moving data between lanes takes LDS or shuffles (`gluon/layouts.md` §8).
+- **Cost.** The instruction computes `PG` times the useful products, but the MFMA count is tiny (3 per program at
+  m = 1) and the call streams its weight.
+- **Measured only on micro-kernels.** The full kernels' speedups do not separate folding. In register-operand
+  micro-kernels min(A-only, A-and-B fold) took 0.309–0.512× the one-group time at M ≤ 4 *(field, E25)*; an
+  independent rewrite reproduced the A-and-B fold but not the A-only arm *(field, E31)*: the A-only fold's time
+  follows the compiled kernel, not the scheme. `gemm/small_m_gemm.md` §7 compares unfolded bf16 tiles with GEMV
+  kernels at M = 1.
 ## 5. The K loop: async direct-to-LDS K groups with PREFETCH in flight
-Gluon has no software pipeliner: `gluon_to_ttgir` runs no loop-scheduling or pipelining pass but `add_warp_pipeline`,
-which left loops without `gl.amd.warp_pipeline_stage` blocks unpipelined, and `num_stages` changed only plain Triton's
-`tl.dot` loop (S9; compiled). The a8w8 K loops inspected are written by hand; their main K loops up to m = 256
-use `gl.static_range` so that a tuple can hold the LDS buffers (`gluon/memory.md` §12). The skeleton is the m = 16
-design reduced to its parts: one wave per 16 × 16 tile, each 128-K group one commit group of four 1 KiB copies
-(16 rows × 64 bytes of A and of B), `PREFETCH` groups ahead in a ring of `SLOTS` buffers, one fold per group
-(compiles with Triton 3.8.0 for gfx950). Its ring was in bound at M = 16, N = 256, K = 1024–7168 *(field, E11)*, and
-at M = 16 and (N, K) = (3072, 1536), (7168, 2048), (3072, 4096), (4096, 7168), 3 input seeds per shape, 8 ring slots
-passed 12 tests and private slots 9 at K ≤ 4096 (private slots at K = 7168 exceed the LDS), with no bounded-compare
-violation and error / max|reference| 0.00172–0.00302, in each of two runs *(field, E25)*. It is a starting point
-tested on these shapes, not proven for other inputs or shapes:
+Gluon has no software pipeliner: only `add_warp_pipeline` runs, which leaves loops without `gl.amd.warp_pipeline_stage` blocks unpipelined, and `num_stages` changes only plain Triton's `tl.dot` loop (S9; compiled). The a8w8 K loops are written by hand, their main loops up to m = 256 with `gl.static_range` so a tuple can hold the LDS buffers (`gluon/memory.md` §12). The skeleton is the m = 16 design reduced to its parts: one wave per 16 × 16 tile, each 128-K group one commit group of four 1 KiB copies, `PREFETCH` groups ahead in a ring of `SLOTS` buffers, one fold per group. It was in bound at M = 16 on the shapes tested, 8 ring slots and private slots *(field, E11, E25)*; a starting point, not proven for other shapes:
 ```python
 """fp8 block-scaled GEMM at M = 16: one wave per 16 x 16 output tile, K groups copied to LDS PREFETCH ahead."""
 from triton.experimental import gluon
@@ -196,120 +166,76 @@ def run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bi
     _a8w8_m16[(n // 16,)](a, a_scale, b, b_scale, out, N=n, K=k, PREFETCH=5, SLOTS=min(k // 128, 8),
                           num_warps=1, waves_per_eu=3)
 ```
-Compiled offline (Triton 3.8.0, gfx950) at N = 3072, K = 1536, `PREFETCH` 5, one warp and `waves_per_eu` 3, SLOTS 8
-and SLOTS 12 both emit 12 MFMAs and 48 direct-to-LDS copies, use 84 architectural VGPRs + 16 AGPRs (100) and 24
-SGPRs, with no spill and no `s_barrier`; LDS is 32 KiB at SLOTS 8 and 48 KiB at SLOTS 12. Both wait `vmcnt(24)` eight
-times, then 18 / 12 / 6 / 0, in 385 instructions each, but the ISA differs (SLOTS 12 replaces 15 `s_movk_i32` with
-`s_mov_b32` and changes LDS addressing); not run. The host above picks SLOTS 8 at this K. The n3072 m = 16 kernel
-has three switches the skeleton lacks, `READ_AHEAD` 2 (operands read two groups early), `REFILL_BEFORE` (the next
-group's copy issued before the wait) and `EARLY_MFMA` (the MFMA issued before that copy), so its wait is
-`min(PREFETCH - READ_AHEAD - (0 if REFILL_BEFORE else 1), …)`.
-- **Depth is measured per loop and size, not a universal PREFETCH or byte threshold.** The n3072 M16 kernel's loop (`PREFETCH` 5) compiles to steady `vmcnt(12)`, 3 to `vmcnt(4)`, 7 to `vmcnt(20)`; its read-ahead differs from the skeleton. In two runs P4/P5 time was 0.9979/0.9974, P3/P5 1.146/1.135, and P7/P5 0.9998/0.9968; individual P7 pairs ranged 0.990–1.004 and 0.969–1.019, not all within 1% *(field, E10)*. Three further runs measured P3/P5 1.115–1.140 and P7/P5 0.969–1.001 *(field, E18)*. The estimated 0.8/1.6/2.4 MB at P3/4/5 describes this size only; n3072 M64 waits at `vmcnt(8)`, about 6 MB grid-wide (compiled; bytes estimated). In the skeleton at M = 16, SLOTS 12, N = 4096 and K = 4096 / 7168, one sweep of 12 balanced cycles per configuration measured P4/P5=1.434/1.651, P7/P5=1.186/1.218 (nominal paired 95% intervals 1.184–1.189/1.216–1.221), and P8/P5=0.881/0.847. P7 is not generally equivalent to P5, nor is P4 generally enough *(field, E25)*. Across N1024/2048/4096/7168/14336 and PREFETCH1–11, the median-defined knee (smallest depth within 3% of the measured minimum) was [8,8,8,5,3] at K4096 and [8,8,8,5,5] at K7168: 1.84–14.68 MB estimated outstanding. Configurations below 0.8 MB took 1.68–4.49× their shape's measured minimum. All 110 arms were accurate, but depth also changes scheduling and registers, so neither a fixed grid-wide byte count nor a per-wave one is shown to be the cause *(field, E25)*. In a pure read stream (three runs) about 1 MB in flight read 2.2–2.3 TB/s and 4 MB 5.7–6.3 TB/s *(field, E18)*: a stream property, not a GEMM threshold.
+Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MFMAs, 48 direct-to-LDS copies, 100 VGPRs, no spill, no `s_barrier`, 32 KiB of LDS at SLOTS 8; not run. The n3072 m = 16 kernel adds `READ_AHEAD` 2, `REFILL_BEFORE` and `EARLY_MFMA`, so its wait is `min(PREFETCH - READ_AHEAD - (0 if REFILL_BEFORE else 1), …)`.
+- **Depth is measured per loop and size, not a universal PREFETCH or byte threshold.** In the n3072 M16 kernel `PREFETCH` 3 against 5 took 1.115–1.146× the time and 4 or 7 were close *(field, E10, E18)*; in the skeleton at N = 4096 P4 took 1.434–1.651× and P7 1.186–1.218× P5, and P8 0.847–0.881× *(field, E25)*. Across N 1024–14336 and PREFETCH 1–11 the knee (smallest depth within 3% of the minimum) ran from 3 to 8, and configurations with below 0.8 MB estimated in flight took 1.68–4.49× their shape's minimum *(field, E25)*: sweep depth at your shape; depth also changes scheduling and registers, so no byte count is shown to be the cause.
 - **The read after the wait is synchronized for you; the refill after the read is not.** Membar puts a barrier after
   each `wait_group`, but its AMD filter drops the one between an async copy and a `load_shared_relaxed` read of one
   buffer, so a refill's write-after-read is yours (S9; `gluon/memory.md` §11, §12). By buffer scheme:
   - private slots (m = 16, 32): nothing is refilled, nothing to guard;
-  - one-wave ring (m = 64, 9 slots, `PREFETCH` 4): barrier before a reused slot's refill; the kernel has one at
-    first reuse, no `s_barrier`, and the same read-before-refill order without it (compiled). This is not
-    generally optional: in a one-wave toy refilling the just-read slot, omission moved DMA before the relaxed read
-    and 2.8–5.1% of 2048 programs read refilled data in every launch (200 per delay setting, 4 settings, 2 runs).
-    Keeping it preserved the order, still with no `s_barrier`, and gave zero wrong in 1600 launches of that toy
-    *(field, E26)*. In one wave `gl.barrier()` keeps the refill after the read but emits no wait for the read to
-    return: in 2-slot rings of bank-conflicted 16 KiB tiles 10–16% of programs still read refilled data with it,
-    while an `s_waitcnt lgkmcnt(0)` before the refill gave zero wrong at no measurable cost *(field, E32)*; the
-    m = 64 kernel's refill of a slot read five groups earlier was not tested.
-  - four-wave ring with relaxed reads (m = 128, 256): refill, wait, `gl.barrier()`, read.
-    `SLOTS >= AHEAD + 2` (A: 4/2 at m128, 3/1 at m256; B: 4/2) puts the prior step's barrier between read/refill
-    (compiled). A four-wave toy with 2 groups ahead and 3 slots gave wrong sums in every launch (200 per delay, four
-    delays, two runs), including a pinned variant (48–89% of outputs wrong) whose refill stayed behind its own wave's
-    earlier read. Four slots, or three plus a barrier before the refill, gave zero wrong *(field, E26)*; these toys
-    show that AHEAD + 1 slots is not enough, not that the m = 128 / 256 kernels fail (code:
+  - one-wave ring (m = 64, 9 slots, `PREFETCH` 4): barrier before a reused slot's refill. In a one-wave toy refilling
+    the just-read slot, omitting it let 2.8–5.1% of programs read refilled data *(field, E26)*. In one wave
+    `gl.barrier()` orders the refill but emits no wait for the read to return: in 2-slot rings of bank-conflicted
+    tiles 10–16% of programs still read refilled data, while an `s_waitcnt lgkmcnt(0)` before the refill gave zero
+    wrong at no measurable cost *(field, E32)*;
+  - four-wave ring with relaxed reads (m = 128, 256): refill, wait, `gl.barrier()`, read, with `SLOTS >= AHEAD + 2`
+    so the prior step's barrier sits between read and refill. AHEAD + 1 slots gave wrong sums in every launch of a
+    toy (48–89% of outputs in a pinned variant); four slots, or three plus a barrier before the refill, zero
+    *(field, E26)*; the toys show AHEAD + 1 slots is not enough, not that the m = 128 / 256 kernels fail (code:
     `../cases/a8w8_gluon_n3072_n7168.md` §5);
-  - n7168 M = 64 reads with plain `.load` (3 slots, `PREFETCH` 2), so Membar guards its refill (8 source stages; the M = 64 launch emits eight barriers). The same source's M = 32 path uses 4 slots, `PREFETCH` 3, an explicit `gl.barrier()` after the wait and relaxed reads: the plain-load guard does not apply there. n7168 M = 16 uses plain shared loads, 4 A slots and 4 or 6 B slots depending on strides; source order is not timing or race evidence. n7168 M = 128 and M = 256 add an inline `s_waitcnt lgkmcnt(0)` before `wait_group` + `gl.barrier()`. Compiled offline with Triton 3.8.0 at their own launch settings (`num_warps` 4, `num_stages` 2, `waves_per_eu` 0), removing only those inline calls still leaves `lgkmcnt(0)` before every barrier with no LGKM-producing instruction in between: 16 barriers at M = 128, 18 at M = 256 (scale setup, 16 K groups, output conversion); at M = 256 the K-group drain can come well before `vmcnt(4)` + `s_barrier`. The inline drain is thus redundant for that barrier, read from the ISA only (not run): M = 128 goes from 236 to 238 VGPRs and 961 to 937 instructions with scheduling changes, M = 256 stays at 62 VGPRs and goes from 1175 to 1159 instructions; LDS stays 53264 / 53920 bytes, no spills;
-  - single buffer (m ≥ 1024): barrier between last read and refill, unguarded by relaxed reads (compiled;
-    §7; `../gemm/correctness.md` §4). A four-wave toy where waves refill rows others read gave wrong sums in
-    all 200 launches at each of four delays (0–16 µs, two runs, 38–72% of outputs); with the barrier, zero wrong
-    in 1600 launches *(field, E26)*. The m = 8192 kernel without it passed its accuracy check in six runs: the failure is the toy's.
-
-  The four-wave ring's step, as the n3072 m = 128 kernel writes it (four slots per operand, refilled two groups ahead), is in
-  `../cases/a8w8_gluon_n3072_n7168.md` §5. Not this: one slot fewer at the same depth, where a
-  refill lands in the slot read in the previous step with no barrier between the two (the toy's failing arm).
-- **Count waits in committed groups** (`gluon/memory.md` §8): a toy with consecutive committed groups of 3, 2 and 1
-  copies gave `vmcnt(0/1/3)` at `wait_group(0/1/2)` *(field, E27)*; n7168 M = 64's per-stage wait counts `(1, 2, 2, 2, 2, 2, 2, 0)`
-  survive as eight waits in its Triton 3.8.0 IR for gfx950. Its M = 64 launch emits 48 direct-to-LDS instructions and
-  eight barriers; startup commits B and A together, refills commit A and B apart. Machine waits can be strengthened or
-  subsumed, so raw `vmcnt` counts need not map one to one to the tuple. An
-  uncommitted copy is not waited for, even by `wait_group(0)`.
-- **Scale-before-copy is an A/B candidate, not a proven speedup.** A compiled two-copy toy waited at `vmcnt(1)` after copies (retiring them) or `vmcnt(3)` before; a four-copy toy at `vmcnt(0)` / `vmcnt(4)`. A timed 192-program, one-wave, eight-group toy took 6.078 µs with scales first against 6.030 after (1.008×, one run) *(field, E27)*. The skeleton's own scale waits were not read from its ISA, and no full GEMM kernel was A/B tested. m = 16 loads all 12 groups' scales first; m = 64 copies both tables into LDS as one unmasked commit group, `xs` at 16 bytes per lane (columns 12–15 redirected by `gl.where`), `ws` at 4; m = 128 keeps a 4-group register window; m ≥ 1024 gathers them from LDS; m = 32 loads them through an SGPR pointer, and how these kernels' launches lower the loads was not read from their ISA. m = 1 and 8 load scales behind their copies.
-- **Fold-delay measurements did not show a general benefit.** The kernels defer each group's fold by 1–3 groups
-  (n3072 m = 256: 2; n7168 M = 2: 2, M = 4: 3), alternate two accumulators (n3072 m = 8 by product parity, m = 32 over
-  a permuted K order), or pin it with an empty tied `gl.inline_asm_elementwise` (n7168 M = 256;
-  `gluon/wave_ops.md`). Without its delay m = 256 compiles to the same 24 `s_nop` wait cycles and 1 VALU read of an
-  MFMA result within 8 instructions, and removing the delay gave B/A time per pair of 0.996–1.036 at m = 256 and
-  0.974–1.049 at n7168 M = 2, over 3 runs of 4 pairs with no A/A control, so neither a gain nor equivalence is shown
-  *(field, E23)*; the other forms are untested.
-- **Unsetting `waves_per_eu` at m = 16:** 4.25–4.26 → 4.26–4.31 µs, speedup ratio 0.990–0.997 in 2 runs
-  *(field, E13)*, at the floor of the ruler's timer (§11), so not an equivalence test; compiled, 88 → 84 VGPRs (AGPRs 8 → 0)
-  *(field, E17)*. M ≤ 64 grids launch at most 896 waves (§3's table) for 1024 SIMDs, so there the hint acts through
-  register allocation rather than occupancy (estimated from launch counts, not proof that register allocation is its only effect; `tuning.md` §8).
+  - n7168 M = 64 reads with plain `.load` (3 slots, `PREFETCH` 2), so Membar guards its refill; its M = 32 path (4
+    slots, relaxed reads) has an explicit `gl.barrier()` after the wait. n7168 M = 128 and 256 add an inline
+    `s_waitcnt lgkmcnt(0)` before `wait_group` + `gl.barrier()`, which the ISA shows redundant (compiled, not run);
+  - single buffer (m ≥ 1024): barrier between last read and refill (§7; `../gemm/correctness.md` §4); without it a
+    four-wave toy gave wrong sums in all launches *(field, E26)*, while the m = 8192 kernel without it passed its
+    accuracy check in six runs: the failure is the toy's.
+- **Count waits in committed groups** (`gluon/memory.md` §8): consecutive committed groups of 3, 2 and 1 copies gave
+  `vmcnt(0/1/3)` at `wait_group(0/1/2)` *(field, E27)*. An uncommitted copy is not waited for, even by
+  `wait_group(0)`; machine waits can be strengthened or subsumed, so raw `vmcnt` counts need not map one to one.
+- **Scale-before-copy is an A/B candidate, not a proven speedup**: in a toy, scales first took 1.008× the time
+  *(field, E27)*; no full kernel was A/B tested. The kernels place scale loads differently per size (m = 16 all 12
+  groups first; m = 64 into LDS as one commit group; m ≥ 1024 gathered from LDS).
+- **Fold delay showed no general benefit.** The kernels defer each group's fold by 1–3 groups, alternate two
+  accumulators, or pin it with an empty tied asm (`gluon/wave_ops.md`); removing m = 256's delay gave B/A 0.996–1.036
+  and n7168 M = 2's 0.974–1.049, neither a gain nor equivalence *(field, E23)*.
+- **`waves_per_eu` at M ≤ 64** acts through register allocation, not occupancy (estimated from launch counts): those
+  grids launch at most 896 waves for 1024 SIMDs; unsetting it at m = 16 read 0.990–0.997 at the earlier timer's floor
+  *(field, E13, E17)* (`tuning.md` §8).
 ## 6. LDS layout: swizzle and padding
 - **m = 16–64 (n3072): plain buffers read through a linear view.** Each K group's 16 rows × 128 bytes land as two
   (16, 64) halves in `SwizzledSharedLayout(1, 1, 1, [1, 0])` buffers, read as one 16 × 128 operand through a
-  `SharedLinearLayout` `_reinterpret` view (B also `permute`d). A gfx950 byte probe checked every A and B
-  coordinate with three jointly unique patterns: zero mismatched bytes in both views, in two runs *(field, E25)*; that
-  covers this layout only. The copy stays lane-linear, the only LDS DMA Triton 3.8.0 lowers on gfx950: 16 or 4 bytes
-  per lane, consecutive lanes on consecutive LDS bytes (S14; `../hardware/gfx950/memory_and_sync.md` §3). A 16 ×
-  64-byte copy layout into one (16, 128) row-major buffer breaks
-  it: `LLVM Translation failed for operation: builtin.unrealized_conversion_cast` (compiled, Triton 3.8.0, gfx950).
-- **Bank XOR: a swizzle written on the global side, measured at m = 16.** The m = 16 kernel carries a variant it
-  launches switched off: `copy_rows = r[:, None] ^ ((k[None, :] & 32) >> 3)` sends the lanes that write
-  bytes 32–63 of row `r` to global row `r ^ 4`, the read view's basis `[4, 32]` undoes it, and both offsets then pass
-  through `gl.max_contiguous(gl.multiple_of(offsets, [1, 16]), [1, 16])`. The hints are part of the recipe: the
-  XOR hides the 16-byte runs from axis analysis, and without them the copy fails with the same error, while the
-  n7168 XOR copy `((kk // 16) ^ (rows % 16)) * 16 + kk % 16` kept the runs visible without hints (compiled;
-  `gluon/memory.md` §5). At m = 16, at the floor of the ruler's timer (§11), two runs read 4.245 → 4.263 and 4.301 → 4.241 µs
-  *(field, E12)*, which resolves neither a difference nor equivalence: same 48 copies, 48 `ds_read_b128` and 12 MFMAs, 6 more
-  instructions, 336 → 342 (compiled). Whether that loop is LDS-bound this cannot tell; swizzle against padding on an
-  LDS-bound microbenchmark: `gluon/layouts.md` §5. Do not plan on counting conflicts on these workloads: in the
-  image they were measured in, `rocprofv3` failed or timed out, and `gl.bank_conflicts` aborted (`debugging.md` §7; pricing a conflict:
+  `SharedLinearLayout` `_reinterpret` view (B also `permute`d); a byte probe found zero mismatches *(field, E25)*.
+  The copy must stay lane-linear, the only LDS DMA Triton 3.8.0 lowers on gfx950 (S14;
+  `../hardware/gfx950/memory_and_sync.md` §3): a 16 × 64-byte copy layout into one (16, 128) buffer fails with `LLVM
+  Translation failed … unrealized_conversion_cast`.
+- **Bank XOR written on the global side.** The m = 16 kernel's switched-off variant
+  `copy_rows = r[:, None] ^ ((k[None, :] & 32) >> 3)` sends bytes 32–63 of row `r` to global row `r ^ 4`, the read
+  view's basis `[4, 32]` undoes it, and both offsets pass through
+  `gl.max_contiguous(gl.multiple_of(offsets, [1, 16]), [1, 16])`: without the hints the copy fails with the same
+  error (n7168's XOR `((kk // 16) ^ (rows % 16)) * 16 + kk % 16` needed none; `gluon/memory.md` §5). At m = 16 it was
+  timed only at the earlier ruler's floor *(field, E12)*: no result. Swizzle against padding on an LDS-bound
+  microbenchmark: `gluon/layouts.md` §5. Conflict counters failed on these workloads (`debugging.md` §7; pricing:
   `../gemm/datapath.md` §3).
-- **m ≥ 128 (n3072): padded layouts, one padding interval per wave instruction.** The operand buffers are
-  `PaddedSharedLayout`s, written by hand (m = 128) or from `gl.amd.cdna4.compute_efficient_padded_shared_layout`
-  (m ≥ 256), and the copy layout is `gl.DistributedLinearLayout(reg_bases=bases[:4] + bases[12:],
-  lane_bases=bases[4:10], warp_bases=bases[10:12], block_bases=[], shape=shared_layout.shape)` of the shared layout's
-  `offset_bases`: 16 contiguous bytes per lane, 64 lanes, 4 warps, one 1 KiB padding interval per wave
-  instruction (on the helper's fp8 [128, 64] layout: 2 per wave, the copy bitwise on the MI355X). Bases from 12 on go
-  back to registers as further copies; tiles over 4 KiB have them (m = 128's 128 × 64 B tile, both m = 256 tiles), and
-  without them Triton 3.8.0 aborted on a 128 × 64 fp8 tile: `LLVM ERROR: Layout is expected to be surjective`. The
-  helper returns `None` for `k_width` 32 (S5), so m = 256 passes a `k_width = 16` operand layout and reads with 32; the
-  padding choice: `gluon/memory.md` §9.
-- **n7168 M = 16–64: global-side XOR into a swizzled layout.** The XOR copy offsets above, copied into a linear
-  `_reinterpret` view and read through `SwizzledSharedLayout(16, 1, 16, [1, 0])`; not measured alone.
+- **m ≥ 128 (n3072): padded layouts, one padding interval per wave instruction.** `PaddedSharedLayout`s by hand
+  (m = 128) or from `gl.amd.cdna4.compute_efficient_padded_shared_layout` (m ≥ 256); the copy layout is
+  `gl.DistributedLinearLayout(reg_bases=bases[:4] + bases[12:], lane_bases=bases[4:10], warp_bases=bases[10:12],
+  block_bases=[], shape=shared_layout.shape)` of the shared layout's `offset_bases`: 16 contiguous bytes per lane,
+  one 1 KiB padding interval per wave instruction. Tiles over 4 KiB need the bases from 12 on (without them: `LLVM
+  ERROR: Layout is expected to be surjective`). The helper returns `None` for `k_width` 32 (S5), so m = 256 passes a
+  `k_width = 16` operand layout and reads with 32; the padding choice: `gluon/memory.md` §9.
+- **n7168 M = 16–64: global-side XOR into a swizzled layout**, read through `SwizzledSharedLayout(16, 1, 16, [1, 0])`;
+  not measured alone.
 ## 7. Large and ragged M
-From m = 1024 (n3072) a program is four waves on a 64–128-row by 96–192-column tile, the K loop is a rolled
-`range`, and LDS is single-buffered, with `wait_group(0)` per K group. The three-column-panel loops read their operands,
-barrier and refill before the last panel's MFMAs; m = 6144's generic loop refills before its MFMAs, while
-m = 8193's rowwise bulk refills A and B separately after each buffer's last read. The m = 8192 loop (not this: the
-refill without the barrier, the failing arm of §5's single-buffer toy) is in `../cases/a8w8_gluon_n3072_n7168.md` §6.
-- **Cut a 192-column tile into three 64-column panels**, each with its own accumulator. 192 columns span one and a
-  half 128-column weight-scale blocks, so the middle panel takes one of two scale rows,
-  `w1 = gl.where(pn % 2 == 0, w0, w2)` at m = 8192; m = 1024's 96-column tile picks it by `pn % 4`.
-- **The large-M kernels use no ring:** 512–1560 four-wave programs, one LDS buffer set and `wait_group(0)` at every
-  wait in the source (the refill before the last panel's MFMAs; the compiled waits were not read for every
-  path); that other resident programs hide the K latency is inferred.
-  Whether a ring would lift m = 1024 (1.191) and m = 6144 (1.246), two of the three lowest n3072 ratios *(field, E1)*,
-  is not measured (`../gemm/mainloop.md` §1). The m = 6144 source runs that size on a generic 128 × 128 kernel
-  and sends m = 2048, 4096, 8192 and m = 6145's bulk to a strip kernel, which was within 3 % of the generic one at
-  m = 6144 (B/A 0.981–0.992, 3 runs) *(field, E23)*.
-- **Band the M tiles.** m = 4096 and m = 8192 walk bands of 4 M tiles per
-  N tile, then interleave N (code: `../cases/a8w8_gluon_n3072_n7168.md` §7); m = 2048 and 6144 use bands of 2 and 4, m = 1024 none. A band of 1
-  instead of 4 made m = 4096 1.86 % slower in one run of 4 balanced pairs *(field, E28)* (§8).
-- **Ragged M: compile the bulk at a divisible M.** m = 8193 launches `cdiv(8193, 128) · 24 = 1560` programs; the 24 of the last M tile run a tail kernel on 16 rows, the others the bulk kernel compiled with M = 8192, so every row mask folds away (code: `../cases/a8w8_gluon_n3072_n7168.md` §8); compiled at 8193 the bulk was 9–10 % slower (§11). Its 1.486 over aiter was the highest of the n3072 sizes *(field, E1)*, partly the baseline's doing: one row more took the baseline 61.77–62.81 → 68.75–70.25 µs (10.9–12.7 % longer), the kernel 46.91–49.22 → 46.32–48.59 µs (1.2–1.6 % less), 4 runs *(field, E21)*. A 65th 128-row baseline tile may explain it; not tested. The tail gets no padded layout at 16 rows (`compute_efficient_padded_shared_layout` returns `None` for a [16, 128] fp8 A operand of a 16 × 16 × 128 4-warp layout, a layout from 32 rows; compiled): it copies 32 A rows, masked by `(am[:, None] < M) | (M % AM == 0)`, and keeps 16 with `gl.amd.slice`. A buffer descriptor is not a tensor-bounds check: an unmasked address past the logical tensor but inside the descriptor's byte range may read the backing storage; past that range, or through another descriptor, it was not tested (`gluon/memory.md` §3).
+From m = 1024 (n3072) a program is four waves on a 64–128 × 96–192 tile, the K loop a rolled `range`, LDS single-buffered with `wait_group(0)` per K group; loops barrier between their last read and the refill (code, m = 8192: `../cases/a8w8_gluon_n3072_n7168.md` §6).
+- **Cut a 192-column tile into three 64-column panels**, each with its own accumulator; the middle panel spans two
+  128-column weight-scale blocks and picks one, `w1 = gl.where(pn % 2 == 0, w0, w2)`.
+- **No ring at large M**: 512–1560 four-wave programs, one buffer set; that other resident programs hide the K latency
+  is inferred. Whether a ring would lift m = 1024 (1.191) and m = 6144 (1.246) is not measured
+  (`../gemm/mainloop.md` §1). A strip kernel was within 3 % of the generic one at m = 6144 *(field, E23)*.
+- **Band the M tiles.** m = 4096 and 8192 walk bands of 4 M tiles per N tile, then interleave N (code:
+  `../cases/a8w8_gluon_n3072_n7168.md` §7); a band of 1 made m = 4096 1.86 % slower *(field, E28)* (§8).
+- **Ragged M: compile the bulk at a divisible M.** m = 8193 runs the bulk compiled with M = 8192, so every row mask folds away, and a 16-row tail kernel for the last M tile (code: `../cases/a8w8_gluon_n3072_n7168.md` §8); compiled at 8193 the bulk was 9–10 % slower (§11). Its 1.486 is partly the baseline's: one row more took the baseline 10.9–12.7 % longer *(field, E21)*. The tail copies 32 A rows (no padded layout exists below 32 rows), masked by `(am[:, None] < M) | (M % AM == 0)`, and keeps 16 with `gl.amd.slice`. A buffer descriptor is not a tensor-bounds check: an unmasked address past the tensor but inside the descriptor's range may read the backing storage (`gluon/memory.md` §3).
 ## 8. Tile order across XCDs
-On the 10 launch grids tested, on the default stream, workgroup `i` ran on XCD `i % 8`, and each XCD has its own 4 MiB L2 *(field, E22)*
-(`../gemm/schedule_and_locality.md` §2). On a new stream, such as the one the ruler's graph replays run on, the index rotates by a constant c ([gluon/memory.md](gluon/memory.md) §14); the placements below hold up to that rotation. The a8w8 kernels remap the program
-id by regime (placement derived from the formulas, each a permutation of its grid; on multi-axis grids axis 0 is
-dispatched fastest, measured on the same 10 grids *(field, E22)*):
+On the default stream workgroup `i` ran on XCD `i % 8`, each XCD with its own 4 MiB L2 *(field, E22)* (`../gemm/schedule_and_locality.md` §2); on another stream, such as the ruler's graph replays', the index rotates by a constant c ([gluon/memory.md](gluon/memory.md) §14). On multi-axis grids axis 0 is dispatched fastest *(field, E22)*. The a8w8 kernels remap the program id by regime (placements derived from the formulas):
 | Size | Remap | Placement |
 |---|---|---|
 | n3072 m = 1–4 | `pid_n = (pid % 8) * (N // (BN * 8)) + pid // 8` | XCD (x + c) % 8 streams columns [384x, 384x + 384), c a per-stream constant |
@@ -321,66 +247,39 @@ dispatched fastest, measured on the same 10 grids *(field, E22)*):
 | n7168 M = 128 | `tile_n = program_id(0) * 2 + parity` with a parity XOR, (56, 4) grid | both M tiles of an N tile on one XCD |
 | n7168 M = 256 | 16-tile N clusters, N interleaved, (16, 4, 7) grid | all 4 M tiles of an N tile on one XCD |
 | n3072 m ≥ 2048 | bands of 2 or 4 M tiles per N tile (§7), N interleaved at m = 4096 and 8192 | consecutive programs share a B panel; each XCD's programs touch a block of A tiles and B panels |
-- **Measure the actual tile order.** At n3072, m = 4096, M bands of 4 → 1 increased mean call time
-  25.981 → 26.465 µs (mean B/A 1.01862; paired 95 % t interval 1.0181–1.0191), 4 balanced AB/BA pairs in one run,
-  every B report slower than every A report *(field, E28)*; an earlier fixed-order run gave 25.38 → 25.87 µs, B/A
-  1.019–1.020 in all 4 pairs *(field, E14)*. A CPU mapping estimates total fill 30 → 52.5 MiB while weight-reader XCDs
-  fall 4 → 1: the edit trades A and B locality, not simply weight-reader concentration. In the same run, other edits
-  of the tile order alone were slower too (4 pairs each): n3072 m = 64 without its stripes 1.120×; m = 2048 and
-  m = 8192 with M bands of 1, 1.007× and 1.009×; m = 128, which has no remap (table), with m = 256's
-  `pn ^ (pm * 2)` applied, 1.059×; and n7168 M = 128 with the N tile index rotated by the M tile, its parity XOR
-  kept, 1.040×. By the model the last two edits put the 4 and the 2 M tiles of an N tile on as many XCDs instead of
-  one *(field, E28)*.
-- **One weight reader does not imply zero remap effect.** At n7168, M = 64 (A shared across N tiles),
-  removing the permutation was equivalent within the ±1.5 % band set beforehand: mean B/A 0.99305, paired 95 % t
-  interval 0.9856–1.0005, 4 balanced pairs in one run, which is not an exactly zero effect *(field, E28)*; an earlier
-  fixed-order run read 6.262 µs in both arms *(field, E15)*. M = 2 (12 balanced pairs) changed by +2.35 % (mean
-  B/A 1.02350; interval 1.0101–1.0372) despite mixed pair signs. n3072 M = 1 and M = 16, 12 pairs each,
-  stayed unresolved: their intervals 0.9895–1.0196 and 0.9953–1.0211 are wider than the ±1.5 % and ±1.3 % bands set
-  beforehand *(field, E28)*. Neither sample ranges nor pair signs alone decide a mean effect.
-- **m = 256 was tested directly, not inferred from m = 128.** On the n3072 kernel (1.199 over aiter) *(field, E1)*,
-  replacing `pn ^ (pm * 2)` with `pn` puts the four weight consumers on one modeled XCD instead of
-  four; CPU fill 21 → 7.5 MiB. Accuracy passed; 4 balanced pairs in one run gave 6.0875 → 5.906 µs, mean B/A 0.97012,
-  paired 95 % t interval 0.9689–0.9713 *(field, E28)*, and three earlier runs of 4 pairs also favored the edit (B/A
-  0.937–0.988) *(field, E23)*. This holds for the measured size only.
-- **The locality mechanism is unknown.** An eight-reader probe favored congruent ids by 1.76–2.17× (3 runs)
-  *(field, E22)*, but real-kernel timing and CPU maps do not isolate L2 as the cause. Prove each launched grid's
-  permutation (`gemm/small_m_gemm.md` §3).
+- **Measure the actual tile order.** These edits of the tile order alone were slower: n3072 m = 4096 with
+  M bands of 1, 1.019× (paired interval 1.0181–1.0191); m = 64 without its stripes 1.120×; m = 128 with m = 256's XOR
+  1.059×; n7168 M = 128 with the N tile rotated by the M tile 1.040× *(field, E14, E28)*. The m = 4096 edit raised the
+  modeled fill while concentrating weight readers: it trades A and B locality.
+- **One weight reader does not imply zero remap effect.** At n7168 M = 64 removing the permutation was equivalent
+  within ±1.5 % (0.9856–1.0005), at M = 2 2.35 % slower despite mixed pair signs; n3072 M = 1 and 16 stayed unresolved
+  at 12 pairs *(field, E15, E28)*. Neither sample ranges nor pair signs alone decide a mean effect.
+- **m = 256 was tested directly**: replacing `pn ^ (pm * 2)` with `pn` was faster (B/A 0.97012, 0.9689–0.9713),
+  consistent with three earlier runs *(field, E23, E28)*; for the measured size only.
+- **The locality mechanism is unknown.** An eight-reader probe favored congruent ids by 1.76–2.17× *(field, E22)*,
+  but kernel timings and CPU maps do not isolate L2. Prove each launched grid's permutation
+  (`gemm/small_m_gemm.md` §3).
 ## 9. The bf16 GEMMs at M ≤ 64 and split-K under a bitwise requirement
-The two plain-Triton kernels, measured against aiter's tuned `gemm_a16w16`, give a workgroup one N tile across all rows of
-`a`: over all of K at N 6144 × K 2048 (192 workgroups) and at N 2624 × K 6144 for m ≤ 8 (164), over a sixth of K at N 2624 × K 6144 for m = 64 (41
-tiles × 6 splits = 246, then a reduce launch; counts traced). They read the weight once with `.cg`, remap workgroups
-per XCD and at some sizes rotate each one's K start; choices and numbers: `gemm/small_m_gemm.md` §1–§8. Their
-speedups were 1.116 / 1.129 / 1.292 (N 6144 × K 2048, M = 2 / 4 / 8) and 1.048 / 1.070 / 1.062 (N 2624 × K 6144) *(field, E1)*; how much of
-the spread over M is the baseline's was not separated. What Triton 3.8.0 adds on gfx950:
-
-- **`num_stages=3` pipelines a plain `tl.dot` loop with direct-to-LDS copies:** the m = 16 path of the N 2624 × K 6144 kernel compiles to 48
-  `buffer_load_dwordx4 … lds`, half `sc0 nt` (the `.cg` weight), none at `num_stages=1`; Gluon gets none (§5).
-- **Warps beyond the tile replicate it.** The N 2624 × K 6144 kernel at m ≤ 8 runs a 16 × 16 tile on 4 warps, compiled to
-  `warpsPerCTA = [4, 1]`, every wave issuing all 192 MFMAs: extra warps add copy bandwidth, not MFMA parallelism
-  (kept, not separated).
-- **`schedule_hint` has no effect in the tested Triton 3.8.0 build.** The N 6144 × K 2048 kernel passes `schedule_hint="memory-bound-attention"` at m = 32
-  (kept in `gemm/small_m_gemm.md`); Triton 3.8.0 reads it nowhere ("right now no effect"), 3.7.0 made it the
-  `iterative-ilp` scheduler (S22): ask for that with `llvm_fn_attrs=[["amdgpu-sched-strategy", "iterative-ilp"]]`.
-- **One M tile covers all rows.** `offs_m = tl.arange(0, BLOCK_M)` with `BLOCK_M` ≤ 64 is all of M and the host
-  checks no upper bound: at m = 96 and 128 both kernels ran but left rows above 63 uncomputed. The N 6144 × K 2048
-  output kept the NaNs the test had prefilled there; the N 2624 × K 6144 reduce read unwritten scratch rows and did not retain NaNs in every element. Add M tiling before a size above 64.
-- **m = 2, 4 and 8 run one binary in each kernel:** M is a runtime argument, nothing else changes.
-- **Split K only with a fixed-order fold.** At m = 64 the N 2624 × K 6144 kernel splits K six ways: each split stores its fp32 partial
-  tile to `[split][m][n]` scratch (`torch.empty` per call, which holds undefined bytes, so every element is written
-  before it is read), and a reduce kernel adds planes 0 … 5 in order and rounds once
-  (`../cases/bf16_triton_small_m.md` §4).
-- **XCD runs cross split boundaries.** The XCD remap over the 246-tile grid (`pid_k = pid // N_TILES`) hands each XCD
-  30–31 consecutive split-major tiles; 41-tile splits do not align, so five XCDs straddle two splits (computed from
-  the remap). One split per XCD (`../gemm/schedule_and_locality.md` §2) needs runs aligned to the splits.
-- **Price the reduce launch under the ruler that judges it.** The ruler's timer (`tuning.md` §1) sums a call's per-kernel device durations from a profiler trace: Kineto in the runs quoted, a rocprofiler-sdk collector in later ones. Read from Kineto, a trivial or empty `zero_()` kernel took about 4.1–4.2 µs, and at N 2624 × K 6144, M = 64 the whole call read 4.2 µs more than its split GEMM kernel alone: the timer's cost per kernel, not the reduce kernel's own duration *(field, E19)*. In a bare graph replay an extra chained trivial kernel added about 1.8 µs *(field, E19)* (`authoring.md` §7). The kernel splits K at M = 64 only; split against no split was measured at M = 16 and 64 (`gemm/small_m_gemm.md` §6). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but, with per-call counters, not the node that zeroes them: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4.
-- **The a8w8 GEMMs do not split K** (12 or 16 groups; a bounded-error check permits reordering only while each output meets its
-  error bound). At M = 32, N = 4096, K = 7168, register-operand micro-kernels, the wave split took 20.8–21.0 µs
-  against 22.3–22.6 µs for a split across workgroups plus a reduction (3 runs) *(field, E8)*. A rotating-buffer sweep
-  (one run, 12 balanced cycles per configuration) kept that direction there (wave over cross-workgroup 0.863) but
-  reversed it at K = 7168, N = 2048, M = 32 / 64: 1.149 / 1.380, nominal paired 95 % intervals 1.148–1.151 /
-  1.377–1.383; at M = 32, N = 7168, K = 7168 the interval 0.99840–1.00178 picks no winner *(field, E25)*. An extra
-  reduction launch does not imply a slower call; placement is shape-specific.
+The two plain-Triton kernels give a workgroup one N tile across all rows of `a`: over all of K at N 6144 × K 2048 (192 workgroups) and N 2624 × K 6144 for m ≤ 8 (164), over a sixth of K at N 2624 × K 6144, m = 64 (246, then a reduce launch). They read the weight once with `.cg`, remap workgroups per XCD and at some sizes rotate each one's K start; choices and numbers: `gemm/small_m_gemm.md` §1–§8. What Triton 3.8.0 adds on gfx950:
+- **`num_stages=3` pipelines a plain `tl.dot` loop with direct-to-LDS copies** (48 `buffer_load_dwordx4 … lds` at
+  N 2624 × K 6144, m = 16; none at `num_stages=1`); Gluon gets none (§5).
+- **Warps beyond the tile replicate it**: a 16 × 16 tile on 4 warps compiles to `warpsPerCTA = [4, 1]`, every wave
+  issuing all MFMAs: extra warps add copy bandwidth, not MFMA parallelism.
+- **`schedule_hint` has no effect in Triton 3.8.0** (S22); 3.7.0 made it the `iterative-ilp` scheduler: ask for that
+  with `llvm_fn_attrs=[["amdgpu-sched-strategy", "iterative-ilp"]]`.
+- **One M tile covers all rows, unchecked.** `offs_m = tl.arange(0, BLOCK_M)` with `BLOCK_M` ≤ 64 and no host upper
+  bound: at m = 96 and 128 both kernels ran but left rows above 63 uncomputed (the reduce read unwritten scratch).
+  Add M tiling before a size above 64.
+- **m = 2, 4 and 8 run one binary**: M is a runtime argument.
+- **Split K only with a fixed-order fold.** At m = 64 each of six splits stores its fp32 partial to `[split][m][n]`
+  scratch (`torch.empty`, every element written before it is read), and a reduce kernel adds planes 0 … 5 in order
+  and rounds once (`../cases/bf16_triton_small_m.md` §4).
+- **XCD runs cross split boundaries**: the remap hands each XCD 30–31 consecutive split-major tiles, so five XCDs
+  straddle two 41-tile splits. One split per XCD (`../gemm/schedule_and_locality.md` §2) needs aligned runs.
+- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the ruler then, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7); the ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
+- **The a8w8 GEMMs do not split K.** In register-operand micro-kernels, wave split against cross-workgroup split +
+  reduce flipped with shape: 0.863 at M = 32, N = 4096, K = 7168, but 1.149 / 1.380 at N = 2048, M = 32 / 64
+  *(field, E8, E25)*. An extra reduction launch does not imply a slower call; placement is shape-specific.
 ## 10. Per-size configuration
 Each size's configuration is Python: host `if m == …` branches choose the kernel and its constexprs, or a
 `@gluon.constexpr_function` feeds kernel and launch (m = 32); `tuning.md`, `authoring.md`.
@@ -410,43 +309,45 @@ Each size's configuration is Python: host `if m == …` branches choose the kern
 | 64 | same, 64 × 32 | 224 × 4 | 8 stages of 256 K; 3 slots, 2 ahead | 2 | 152 (24) | 72.0 | 1.488 (one run) |
 | 128 | four-wave ring, swizzled layouts, 64 × 64, 32 × 32 × 64 | 224 × 4 | 3 slots, 2 groups ahead | — | 236 (0) | 52.0 | 1.114 (one run) |
 | 256 | four-wave ring, padded layouts, 64 × 64, 32 × 32 × 64 | 448 × 4 | 3 slots, 2 groups ahead | — | 62 (0) | 52.7 | 1.138 (one run) |
-VGPRs, AGPRs and LDS come from the compiled census *(field, E17)*; each speedup is one measurement and each
-range that of the repeat measurements of the unchanged kernel *(field, E1, E9)*. n7168 M = 16–64 walk K in 8 stages of `BK = 256`
-split into two 128-K groups with `gl.amd.slice`; M = 256 writes its padded layouts by hand, M = 128 uses swizzled ones.
-- **What changes as M grows.** Waves per program 1 (n3072 m = 8: 2; n7168 M = 16: 2, M = 32, 64: 4) up to M = 64, then
-  4; K groups issued ahead (`PREFETCH`): all of K (n3072 m ≤ 8), 5 (m = 16, 32), 4 (m = 64), 1–2 in a four-wave ring
-  (m = 128, 256), a single buffer from m = 1024; `waves_per_eu` only at M ≤ 64; `iterative-ilp` only at m = 2; 32 × 32
-  × 64 only at n3072 m = 256, n7168 M ≥ 128; no spills *(field, E17)*.
+VGPRs, AGPRs and LDS from the compiled census *(field, E17)*; speedups and their repeat ranges *(field, E1, E9)*. n7168 M = 16–64 walk K in 8 stages of `BK = 256` split into two 128-K groups with `gl.amd.slice`.
 - **Which constants are measured:** those in §11, the fold delays (§5), m = 256's tile order (§8) and m = 6144's
-  kernel (§7); the other constants are kept, not separated.
+  kernel (§7); the others are kept, not separated.
 ## 11. What the measurements say
-Runs of the ruler ([tuning.md](tuning.md) §1; kernel durations read from Kineto with queue profiling forced) on one idle MI355X, the unchanged kernel (A) against a copy with one change (B), 4 runs per arm alternated ([tuning.md](tuning.md) §2). Speedups are the ruler's against aiter's GEMM for the same operands; kernel times are the ruler's timer:
-| Change (B against A) | B/A statistic (speedup ratio unless marked mean time) | Kernel time A → B | Use | Evidence |
-|---|---|---|---|---|
-| n3072 m = 16: `PREFETCH` 5 → 3; 5 → 4; 5 → 7 | 0.87–0.88; 1.00; 1.00 | 4.23–4.27 → 4.85 µs, all 8 pairs of 2 runs; 4.27–4.31 → 4.26–4.30; 4.29–4.31 → 4.29–4.30 µs | this size only: 4/5 close; not a universal depth (§5) | *(field, E10)* |
-| n3072 m = 16: bank XOR on; `waves_per_eu` 3 → unset | 0.995/1.014; 0.990–0.997 | 4.245 → 4.263 and 4.301 → 4.241 µs; 4.251 → 4.258 and 4.264 → 4.307 µs, 2 runs per change | finite observations at the floor of the ruler's timer, not an equivalence test (§6; §5) | *(field, E12, E13)* |
-| n3072 m = 4096: M bands of 4 → 1 | mean time B/A 1.01862 | 25.981 → 26.465 µs; N=4 balanced pairs, one run | measured size only; paired 95% t interval 1.0181–1.0191 (§8) | *(field, E28)* |
-| n3072 m = 8193: bulk compiled at M = 8193, not 8192 | 0.91 | 46.66–47.62 → 51.38–52.07 µs, 2 runs | compile the bulk at 8192 (§7) | *(field, E5)* |
-| n7168 m = 64: tile permutation removed | mean time B/A 0.99305 | 6.280 → 6.2365 µs; N=4 balanced pairs, one run | equivalent within ±1.5%, not zero; paired 95% t interval 0.9856–1.0005 (§8) | *(field, E28)* |
-- **The m = 16 call read at the floor of the ruler's timer (Kineto).** Its kernel read 4.2–4.3 µs *(field, E10, E13, E16)*, and a trivial kernel or an empty `zero_()` read about 4.17 µs under the same timer *(field, E19)*; see [../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md). These runs forced queue profiling; whether that alone set the floor was not separated. At m = 16 `PREFETCH` 3 still showed a loss, but similar readings for other edits show neither a gain nor equivalence without a paired uncertainty, and the reading's rate (4.8 MB in 4.3 µs, about 1.1 TB/s, estimated) is a lower bound. The A arm's 4-run means read 1.449–1.472 over four sessions in one job (1.5–1.6 % apart; single runs within a session 2.0–3.1 %), in 2 runs *(field, E16)*. Test a speed-up at a size above the floor (n7168 M = 64: 6.38–6.40 µs; m = 4096: 25.39–25.65 µs), where an identical copy alternated with A in one job read the same kernel time to 0.08 % and 0.03 % in these runs, not a general error bound; compare the paired uncertainty of the two arms (`tuning.md` §2) *(field, E16)*.
-- **Budget the sizes above the floor** (`tuning.md` §13, `../gemm/mainloop.md` §9; numbers estimated). m = 4096 does 38.66 GFLOP and moves 36.18 MB (bf16 out 25.17): estimated 7.85 µs at 4923 TFLOP/s, 6.03 µs at 6 TB/s; measured 25.16–25.74 µs, 30.51–31.20% of MFMA peak and 1.406–1.438 TB/s. n7168 M = 64 moves 15.73 MB in 6.272–6.343 µs, 2.480–2.508 TB/s (4 runs) *(field, E21)*. Multiplying the partial by one `xs * sw` product per group instead of by `xs` then `sw` took m = 4096 from 25.18–25.77 → 23.47–23.87 µs, 6.4–7.6 % less time (1.069–1.082×; 4 runs, 4 alternating rounds per arm) *(field, E21)*. A second buffer and a barrier per group were not tried; this fold does not explain the whole gap to the roofline. At n7168, M = 64, a correctly waited 4-slot, `PREFETCH` 3 variant passed 24 fresh seeds and the accuracy check of all 24 timed runs; 12 balanced AB/BA pairs measured 6.315 → 6.187 µs, geometric B/A 0.9798 (nominal paired 95 % interval 0.9792–0.9805), the slowest pairs 0.9816 and 0.9822; six A/A pairs gave 1.0007 (0.9991–1.0022) *(field, E25)*. With four slots fixed, `PREFETCH` 2 and 3 took 0.700–0.707× and 0.727–0.735× the time of `PREFETCH` 1 under both padding settings tested, 12 pairs each *(field, E29)*. These variants are faster, but LDS, live ranges, waits and scheduling change with the depth, so bytes in flight is not shown to be the bottleneck; variants that waited too little were inaccurate and are not timing evidence.
-- **Not measured on these kernels:** the K-group folding, the LDS read-ahead, where the scale loads go, the store hint at the other sizes (§12), the weight copy's cache policy (only the m = 8193 kernel puts `.ca` on it, compiled like no modifier to `buffer_load_dwordx4 … lds` without cache bits, `.cg` to `… lds sc0 nt` *(field, E17)*; the other 23 kernels' ISA bits are unread; `.cg` sped up a 1 GiB Gluon register-load stream 13.2–13.5 % in 3 runs *(field, E18)*, `gluon/memory.md` §6, and moved MoE weight streams either way (at 256 tokens removing it cost MM64-FP4, MiniMax-M2 MXFP4 on a 64-expert rank, 2.9–3.5 %, and adding it cost DS512, DeepSeek-V2 on a rank of intermediate dimension 512, 0.5–0.7 %, 2 runs) *(field, E24)*, `moe.md` §7), remaps at sizes other than §8's, 16 × 16 against 32 × 32 in one kernel, async copies against register loads (async 0.96–1.01× register-only's throughput on a Gluon tile stream of 1024 and 2048 four-wave programs, 1.3–4.3 % below it at 2048, within 1.5 % on the 8-token Qwen2-MoE router call, 4 runs *(field, E18)*, further behind with fewer programs, `gluon/memory.md` §8; in FlyDSL, staging through VGPRs lost to DMA on a bf16 loop at M = 16384, `../gemm/mainloop.md`), and `gl.amd.warp_pipeline_stage`, which these GEMM kernels do not use, for the four-wave kernels (`gluon/memory.md` §12). FlyDSL results for such knobs: `../gemm/epilogue.md` §5, `../gemm/small_m.md` §6.
+Runs of the ruler ([tuning.md](tuning.md) §1; Kineto) on one idle MI355X, the unchanged kernel (A) against a copy with one change (B), runs alternated ([tuning.md](tuning.md) §2):
+| Change (B against A) | B/A | Use | Evidence |
+|---|---|---|---|
+| n3072 m = 16: `PREFETCH` 5 → 3; 5 → 4; 5 → 7 | speedup 0.87–0.88; 1.00; 1.00 | this size only (§5) | *(field, E10)* |
+| n3072 m = 16: bank XOR on; `waves_per_eu` 3 → unset | speedup 0.995/1.014; 0.990–0.997 | at the timer floor: no result (§6; §5) | *(field, E12, E13)* |
+| n3072 m = 4096: M bands of 4 → 1 | mean time 1.01862 | measured size only (§8) | *(field, E28)* |
+| n3072 m = 8193: bulk compiled at M = 8193, not 8192 | speedup 0.91 | compile the bulk at 8192 (§7) | *(field, E5)* |
+| n7168 m = 64: tile permutation removed | mean time 0.99305 | equivalent within ±1.5%, not zero (§8) | *(field, E28)* |
+- **The m = 16 call read at the floor of the ruler's earlier timer (Kineto).** Its kernel read 4.2–4.3 µs *(field, E10, E13, E16)*,
+  where a trivial kernel read about 4.17 µs *(field, E19)* ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md));
+  the ruler's timer since it signals only the timed kernels no longer holds such sizes at that floor (E9 there).
+  Test a speed-up at a size above the floor (n7168 M = 64, m = 4096), where an identical copy alternated with A read
+  the same kernel time to 0.08 % and 0.03 % *(field, E16)*, and compare the paired uncertainty (`tuning.md` §2).
+- **Budget the sizes above the floor** (`tuning.md` §13, `../gemm/mainloop.md` §9): m = 4096 ran at 30.51–31.20 % of MFMA
+  peak and 1.406–1.438 TB/s; n7168 M = 64 at 2.480–2.508 TB/s *(field, E21)*. Multiplying the partial by one `xs * sw`
+  product per group instead of by `xs` then `sw` took m = 4096 6.4–7.6 % less time *(field, E21)*. At n7168 M = 64 a
+  correctly waited 4-slot, `PREFETCH` 3 variant was faster (B/A 0.9798, A/A 1.0007) *(field, E25)*, and with four
+  slots `PREFETCH` 2–3 took 0.700–0.735× the time of 1 *(field, E29)*. Variants that waited too little were inaccurate
+  and are not timing evidence.
+- **Not measured on these kernels:** the K-group folding, the LDS read-ahead, where the scale loads go, the store hint at other sizes (§12), the weight copy's cache policy (`.cg` compiles to `… lds sc0 nt` *(field, E17)*; on other streams it moved time either way *(field, E18, E24)*, `gluon/memory.md` §6, `moe.md` §7), remaps at sizes other than §8's, 16 × 16 against 32 × 32 in one kernel, async copies against register loads (within a few percent on a Gluon tile stream *(field, E18)*, `gluon/memory.md` §8), and `gl.amd.warp_pipeline_stage` (`gluon/memory.md` §12). FlyDSL results for such knobs: `../gemm/epilogue.md` §5, `../gemm/small_m.md` §6.
 ## 12. Epilogue: round, then store
-- **Round to bf16 before a layout change:** a [32, 64] exchange then takes 4096 bytes of LDS, not 8192, for the same
-  output (compiled; MI355X). m = 128 goes through an XOR-swizzled exchange into `BlockedLayout([1, 8], [8, 8], [4, 1],
-  [1, 0])`, stores with `cache=".wt"` and calls `_keep_alive()`; what removing it changes was not compiled
-  (`gluon/memory.md` §15). n7168 M = 64 converts `acc.to(gl.bfloat16)` to a 16-byte-per-lane layout. A lane stores
-  2 or 4 bytes at M ≤ 8, 8 at M = 16–64 (n7168 M = 64: 16), 16 from M = 128 *(field, E17)*; `../gemm/epilogue.md`.
-- **The store hint is chosen per size; measured only at m = 6144 and 8193.** Compiled: no cache bits at n3072 m = 1–4,
-  16–64 and n7168 M = 2, 4, 16, 32; `.wt` (`sc0 sc1`) at n3072 m = 8, 128, 256, 1024, 4096, 8192 and n7168 M = 1, 8, 64,
-  256; `.cs` (`nt`, through `gl.store`) at m = 2048, 6144, 8193 and n7168 M = 128 *(field, E17)*. On a Gluon write stream
-  no hinted store beat the unhinted one by more than 0.7 %, within the 0.3–1.5 % that identically compiled stores differ,
-  and `.cs` was slowest, 5.5–7.2 % below it (3 runs) *(field, E18)*; with another mapping of programs to the
-  tensor `.wt` through `gl.store` beat the unhinted store by far, `gluon/memory.md` §6; `.cs` → none (36 and 48 MiB of
-  bf16 output) cost 1.7–1.9 % at m = 6144 and gained 0.1–0.7 % at m = 8193 (runs overlapping), all 8 pairs of 2 runs
-  *(field, E24)*. In a four-store toy, `.wt` through `gl.store` inserted a wait after each store; `buffer_store` did not.
+- **Round to bf16 before a layout change**: a [32, 64] exchange then takes 4096 bytes of LDS, not 8192. m = 128 goes
+  through an XOR-swizzled exchange into `BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0])`, stores with `cache=".wt"`
+  and calls `_keep_alive()` (`gluon/memory.md` §15). A lane stores 2 or 4 bytes at M ≤ 8, 8 at M = 16–64, 16 from
+  M = 128 *(field, E17)*; `../gemm/epilogue.md`.
+- **The store hint is chosen per size; measured only at m = 6144 and 8193.** The kernels mix none, `.wt` and `.cs`
+  *(field, E17)*. On a Gluon write stream no hinted store beat the unhinted one by more than the 0.3–1.5 % noise and
+  `.cs` was slowest, 5.5–7.2 % below *(field, E18)*; `.cs` → none cost 1.7–1.9 % at m = 6144 and gained 0.1–0.7 % at
+  m = 8193 *(field, E24)*. `.wt` through `gl.store` inserted a wait after each store; `buffer_store` did not
+  (`gluon/memory.md` §6).
+
 ## Evidence
+
 Triton paths are `triton-lang/triton@c01b677` unless a line names a wheel. n3072 and n7168 are the fp8 shapes of §1's table; "the ruler", its timer and its speedups are [tuning.md](tuning.md) §1's; MM64-FP4, DS256 and DS512 are MoE layer labels ([moe.md](moe.md) §1).
+
 - E1 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 per value, the ruler (Kineto), speedups as tuning.md §1 defines them, against aiter's `gemm_a8w8_blockscale` for the fp8 block-scaled GEMMs and `gemm_a16w16` for bf16] one measurement per size, from five measurement runs: n3072 m = 1, 2, 4, 8, 16, 32, 128: 1.429, 1.397, 1.307, 1.435, 1.406, 1.418, 1.477 and n7168 m = 1, 2, 8, 16: 1.664, 1.811, 1.840, 1.725 (one run); n3072 m = 64, 256, 8193: 1.412, 1.199, 1.486, N 2624 × K 6144 m = 2, 4, 8, 64: 1.048, 1.070, 1.062, 1.174 and N 6144 × K 2048 m = 2, 4, 8, 16, 32, 64: 1.116, 1.129, 1.292, 1.138, 1.064, 1.116 (a second); n3072 m = 6144, 8192: 1.246, 1.298 (a third); n3072 m = 1024, 2048, 4096: 1.191, 1.339, 1.356 and n7168 m = 32, 64, 128, 256: 1.759, 1.488, 1.114, 1.138 (a fourth); n7168 m = 4: 1.679 (a fifth); a later run read n7168 m = 1 at 1.728
 - E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the ruler (Kineto), one GPU, 4 runs per arm alternated] n3072 m = 8193, the bulk compiled at M = 8193 instead of M − M % BM = 8192: kernel 47.62 → 52.07 µs, speedup 1.468 → 1.343 (0.91); the other run 46.66 → 51.38 µs, speedup 1.492 → 1.354 (0.91)
 - E7 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, Gluon test kernels against a float64 reference, error relative to Σ|a·b|] `mfma_scaled` with `None` scales at 16 × 16 × 128, 4 seeds: worst error 1.031e-05, plain fp8 `mfma` 1.031e-05 (32 × 32 × 64: 1.013e-05); block scales drawn 2^U[−3, 0] rounded to the E8M0 scale operands: error 0.1688 on one 16 × 16 × 128 tile, one instruction per 128-K group and an fp32 fold: 7.223e-06; the three fold spellings in a 64 × 256, K = 1024 kernel with fp32 output differ bitwise in 11.0–52.7 % of elements, each within an fp32 dot-product rounding bound at K = 1024; 32 × 32 × 64 halves chained 8 of 8, error 5.081e-06, 148 fold VALU instructions against 277 folding each half

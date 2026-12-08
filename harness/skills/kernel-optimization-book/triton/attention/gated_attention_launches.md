@@ -12,116 +12,109 @@ sources:
 
 # Qwen3.5 gated attention in Gluon: K and V into LDS, the merge launch, the prologue (gfx950)
 
-Three parts of the Qwen3.5 gated-attention kernels that [../attention.md](../attention.md) §6 describes: 9 Gluon
-kernels for MI355X, one per row count from 1 to 256, with one query token per sequence and 8 query heads on one fp8 KV
-head, each a prologue launch, a split-KV partials launch and a finish launch. This page covers how the partials launch
-gets K and V into LDS (§1), the gate and the fp8 group quantization fused into the finish (§2), and the prologue (§3).
-The op, the sizes, the producer and its merge, the split count and the precisions are on that page, whose §8, §9 and
-§11 point here. The 9 kernels belong to the library (154 Triton and Gluon kernels for gfx950:
-[../kernels/kernel_library.md](../kernels/kernel_library.md) §1; this family: §12). The A/B call times come from runs
-of the ruler ([../tuning.md](../tuning.md) §1); numbers were measured on these Gluon kernels unless the sentence says
-otherwise.
+Three parts of the Qwen3.5 gated-attention kernels of [../attention.md](../attention.md) §6: 9 Gluon kernels for
+MI355X, one per row count from 1 to 256 (one query token per sequence, 8 query heads on one fp8 KV head), each a
+prologue, a split-KV partials launch and a finish. A kernel named by its row count here is one of those nine, measured
+in 2026-11 and since rebuilt; the delivered ones are on `../../cases/gated_attention_gluon.md` (§ Mechanism), which
+keeps the nine's speedups and whose §8, §9 and §11 point here. The nine belong to the library
+([../kernels/kernel_library.md](../kernels/kernel_library.md) §1, §12); A/B call times come from the ruler
+([../tuning.md](../tuning.md) §1).
 
 ## Route here when
 
-- You stage gathered K and V rows in LDS for the MFMA: async copies in commit groups and what the wait before QK
-  leaves in flight, pre-swizzled source offsets, relaxed reads, V through padded LDS, cache bits per size (§1).
+- You stage gathered K and V rows in LDS for the MFMA: commit groups and what the pre-QK wait leaves in flight,
+  pre-swizzled source offsets, relaxed reads, V through padded LDS, cache bits per size (§1).
 - You put work that follows attention (an output gate, a group quantization) into the merge launch (§2).
 - You write the launch before attention: Q/K RMSNorm, RoPE or mRoPE and the fp8 KV-cache write as a grid of one-wave
   programs (§3).
 
-Elsewhere: the split-KV producer and its merge, the grids, the split count and the precision of QK and P·V,
-[../attention.md](../attention.md) §2, §6, §7, §10; DSA sparse MLA, the same page's §3–§5; async copies, waits and LDS
-in general, `../gluon/memory.md` §8–§11; the mechanisms measured on FlyDSL kernels, `../../attention/INDEX.md`.
+Elsewhere: the split-KV producer, merge, grids, split count and precisions, [../attention.md](../attention.md) §2, §6,
+§7, §10; DSA sparse MLA, its §3–§5; async copies, waits and LDS in general, `../gluon/memory.md` §8–§11; mechanisms
+measured on FlyDSL kernels, `../../attention/INDEX.md`.
 
 ## 1. K and V into LDS
+
+The nine kernels' staging (the delivered kernels': the case page's §4, §5, §12):
 
 | Rows | K | V |
 |---|---|---|
 | 1–4 | gathered into registers | gathered into registers |
 | 8 | async copy into a swizzled LDS tile | async copy into a second LDS tile; with the next tile's slot prefetch after V's commit the pre-QK wait leaves no V copy outstanding *(field, E16, E22)* |
 | 16–64 | gathered into registers, converted to the QK operand | gathered into registers, stored to padded LDS, read as the P·V operand |
-| 128–256 | async copy at pre-swizzled offsets (Q joins K's first group) | async copy at pre-swizzled offsets; the compiled pre-QK wait leaves eight LDS-direct copies outstanding, overlap not measured *(field, E16)* |
+| 128–256 | async copy at pre-swizzled offsets (Q joins K's first group) | async copy at pre-swizzled offsets; the pre-QK wait leaves eight LDS-direct copies outstanding, overlap not measured *(field, E16)* |
 
-- **Two K/V commit groups do not guarantee V–QK overlap: the 8-row kernel shows it.** There the next tile's slot prefetch is issued after V's commit (`PREFETCH_STAGE == 2` in `../../cases/gated_attention_gluon.md` §4), so the compiled pre-QK `vmcnt(4)` leaves only those prefetch loads outstanding, no LDS-direct V copy (the kernel's early-V switch is not read on this direct-to-LDS path); with `PREFETCH_STAGE=1` or `0` the same wait leaves the 4 V copies outstanding *(field, E16, E22)*; one group uses `vmcnt(0)`. One group took about 1.019× the call time of two (2 runs, 8 pairs; 22.33–22.35 against 21.93–21.94 µs; accuracy passed), no evidence of V overlap or a resolved mean difference. At 128 rows the run-mean ratios were 1.167–1.169 (2 runs, 8 pairs; accuracy passed); at 256 1.102–1.108 (6 runs, 24 pairs; accuracy passed in 5 of the 6 runs). There the compiled pre-QK `vmcnt(8)` leaves eight LDS-direct copies outstanding, none with one group; the overlap at run time and its share of the gain were not measured *(field, E16)*. The 8-row kernel's K and V copies, with the prefetch stages (0 is after the K read), are in `../../cases/gated_attention_gluon.md` §4.
-
-  The 256-row kernel's copies after its pre-swizzled offsets are in `../../cases/gated_attention_gluon.md` §5.
-
-  The partial tile passes the mask `valid[:, None]` and no `other`: masked lanes read 0 with no branch. `other` adds a
-  branch per copy and, by build, a store of `other` (S33): the MI355X image's Triton 3.8.0 made none, so masked rows
-  kept stale LDS (`../gluon/memory.md` §4). The copy needs 128 or 32 bits per lane and coalesced writes; `wait_group(n)`
-  returns when at most n committed groups of this wave are outstanding (S34); Membar puts an `s_barrier` after it unless
-  a barrier comes first (S35; a 4-warp stand-in with its own `gl.barrier()` after the wait still got one; the 8-row kernel also had one barrier after `wait_group(1)` in the compiled launch; `../gluon/memory.md` §8, §11).
+- **Two K/V commit groups do not guarantee V–QK overlap.** In the 8-row kernel the next tile's prefetch is issued
+  after V's commit, so the pre-QK `vmcnt(4)` leaves only the prefetch loads outstanding; with the prefetch earlier the
+  same wait leaves the 4 V copies outstanding *(field, E16, E22)*. One group there took about 1.019× the call time of
+  two, no resolved difference; at 128 and 256 rows one group took 1.102–1.169× (accuracy passed in 5 of 6 runs at 256; the overlap and its
+  share of the gain not measured) *(field, E16)*. Read the compiled wait
+  to see what it leaves in flight. The delivered kernels for 96–256 rows copy K and V as one group, a tile ahead (case
+  page §5).
+- **A ragged tile**: the nine pass the mask `valid[:, None]` and no `other`, so masked lanes read 0 with no branch.
+  `other` adds a branch per copy and should store `other` (S33), but the MI355X image's Triton 3.8.0 made none, so
+  masked rows kept stale LDS (`../gluon/memory.md` §4). The copy needs 128 or 32 bits per lane and coalesced writes;
+  `wait_group(n)` returns at n committed groups outstanding (S34), and Membar adds an `s_barrier` after it unless one
+  comes first (S35; `../gluon/memory.md` §8, §11).
 - **Pre-swizzle the global side, copy into a linear alias.** A direct-to-LDS copy writes LDS lane by lane in order
-  (`../../hardware/gfx950/memory_and_sync.md` §3); into a `SwizzledSharedLayout` with `max_phase` above 1, Triton swizzles
-  the source instead, one `ds_bpermute_b32` per copy (S33; compiled at `max_phase` 8). The 128- and 256-row kernels and
-  the DSA 8-head kernels ([../attention.md](../attention.md) §3) XOR the global column with the consumer's swizzle, copy into a linear alias and restate the
-  16-byte runs with `gl.max_contiguous(gl.multiple_of(offsets, [1, 16]), [1, 16])`; the 8-row kernel pays the
-  shuffles. Code and cost: `../../cases/gated_attention_gluon.md` §12 and `../gluon/memory.md` §5, §9; the swizzle to match: `../gluon/layouts.md` §4. Untimed.
-- **Read async-copied tiles with a plain `.load()`.** The 128- and 256-row kernels (Q, K) and the DSA 8-head kernels
-  use `gl.amd.cdna4.async_copy.load_shared_relaxed`, whose tag makes Membar drop the barrier between that read and
-  any async copy into the same buffer, in either order (S34, S36). Compiled, a straight-line kernel copying K and V as
-  two groups and reading K after `wait_group(1)` gets the same `s_waitcnt vmcnt(4)`, `s_barrier` and instructions with a
-  plain `.load()`. With the relaxed read, the next copy into a buffer relies on the barrier after `wait_group(0)`:
-  a K prefetch placed above that wait compiles ahead of the K reads with no `s_barrier`, so it can overwrite K while
-  other waves still read it (inferred; `../gluon/memory.md` §11).
-- **V through padded LDS.** The 16–64-row kernels store the gathered V `[TILE, 256]` in the padded layout that
+  (`../../hardware/gfx950/memory_and_sync.md` §3); into a `SwizzledSharedLayout` with `max_phase` above 1 Triton
+  swizzles the source instead, one `ds_bpermute_b32` per copy (S33). The 128- and 256-row kernels and the DSA 8-head
+  kernels ([../attention.md](../attention.md) §3) XOR the global column with the consumer's swizzle, copy into a linear
+  alias and restate the 16-byte runs with `gl.max_contiguous(gl.multiple_of(offsets, [1, 16]), [1, 16])`. Code and
+  cost: case page §12, `../gluon/memory.md` §5, §9; the swizzle: `../gluon/layouts.md` §4. Untimed.
+- **Read async-copied tiles with a plain `.load()`.** `load_shared_relaxed` makes Membar drop the barrier between that
+  read and any async copy into the same buffer (S34, S36); on a straight-line test kernel a plain `.load()` compiled to the same waits and
+  barrier. With
+  the relaxed read, a K prefetch placed above `wait_group(0)` compiles ahead of the K reads with no `s_barrier` and can
+  overwrite K while other waves read it (inferred; `../gluon/memory.md` §11). The delivered 96–256-row kernels read K
+  and V with `.load()` after `wait_group(0)`, between two barriers (case page §5).
+- **V through padded LDS.** The 16–64-row kernels store gathered V `[TILE, 256]` in the layout
   `gl.amd.cdna4.compute_efficient_padded_shared_layout(b_layout, [TILE, 256], gl.float8e4nv, is_k_contig=False)`
-  returns, and read it back as the P·V operand (a stand-in matched torch *(field, E13)*). Every producer that
-  stages V in an LDS tile (all DSA producers, the Qwen3.5 ones from 8 rows), padded or swizzled, reads it with gfx950's
-  transposing `ds_read_b64_tr_b8`, 16 to 80 per producer *(field, E8)*; the instruction is in `../../attention/lds.md` §1.
-- **Cache bits are chosen per size.** Qwen3.5 loads V `.cg` at 32 and 64 rows, K `.cg` at 64; the 64-head DSA
-  producers store partials `.cs`, read `.cg` by the 8- to 16-token merges and unhinted at 24 and 32 tokens;
-  the 8-head kernels copy the RoPE panel `.cv`, store any partials `.wt`. Without V's `.cg` at 32 rows or K's
-  at 64 the call ran 0.6–1.9% faster *(field, E7)*: test them at your size (`../gluon/memory.md` §6, `../tuning.md` §11).
+  returns and read it back as the P·V operand *(field, E13)*. Every producer staging V in LDS, padded or swizzled,
+  reads it with gfx950's transposing `ds_read_b64_tr_b8` *(field, E8)* (`../../attention/lds.md` §1).
+- **Cache bits are chosen per size** (V `.cg` at 32 and 64 rows, K `.cg` at 64; `.cs` / `.cg` / `.cv` / `.wt` on DSA
+  partials and panels); without V's `.cg` at 32 rows or K's at 64 the call ran 0.6–1.9% faster *(field, E7)*: test them
+  at your size (`../gluon/memory.md` §6, `../tuning.md` §11).
 
 ## 2. The gate and fp8 group quantization in the merge launch
 
-The finish merges the splits of a (row, head) ([../attention.md](../attention.md) §2), then applies the gate and quantizes each group of 128 channels while
-the merged values are in registers. The 16-row kernel's epilogue is in `../../cases/gated_attention_gluon.md` §6.
+The nine's finish merges the splits of a (row, head) ([../attention.md](../attention.md) §2), then applies the gate and
+quantizes each 128-channel group while the merged values are in registers (a delivered epilogue: case page §6; the
+delivered Qwen3.5 kernels quantize in a fourth launch).
 
-- **Give one wave whole groups,** so the amax reduces in registers: in one wave it takes no LDS or `s_barrier`, over two
-  waves an LDS round trip and an `s_barrier` (compiled); the finishes map groups per size.
-- **Keep the reference's rounding points.** The reference rounds the attention output and the gated product to bf16;
-  the kernels also round the sigmoid to bf16, which the reference does not, and pass *(field, E3)*; without the
-  two roundings the 32-row kernel still passed but moved 2060 of 65,536 fp8 codes *(field, E13)*. Quantization forms
-  (`gl.div_rn` in `../../cases/gated_attention_gluon.md` §6, `values * (1 / scale)` at 128 and 256 rows), the clamp and the op's accuracy bounds: `../numerics.md` §2.
-- **Drop the bf16 `Gated` store when you copy the epilogue.** Every finish writes it, and the host code discards it.
-- **In the 256-row finish the compiler kept the gate load first.** The 256-row finish loads the gate before the statistics; moved
-  below the merge, the gate load still issues first and the finish takes 0.98–1.00× as long over 4 runs *(field, E2)*.
+- **Give one wave whole groups,** so the amax reduces in registers; over two waves it takes an LDS round trip and an
+  `s_barrier`.
+- **Keep the reference's rounding points**: the attention output and the gated product round to bf16; the kernels
+  also round the sigmoid and pass *(field, E3)*; without the two roundings the 32-row kernel passed but moved 2060 of
+  65,536 fp8 codes *(field, E13)*. Quantization forms, clamp and bounds: `../numerics.md` §2.
+- **Drop the bf16 `Gated` store when you copy the epilogue**: the nine write it and the host discards it (case page
+  §6 and § Counter-signals).
+- **The compiler kept the gate load first** in the 256-row finish wherever it was written: 0.98–1.00× *(field, E2)*.
 
 ## 3. The prologue
 
 The first launch RMS-normalizes Q and K, applies mRoPE, writes K and V into the e4m3 pools and copies the gate, in
-one-wave programs that each own one job of a row. The start of the 32-row kernel's head job
-is in `../../cases/gated_attention_gluon.md` §7.
+one-wave programs that each own one job of a row (the delivered ones: case page §7 and § Mechanism).
 
 - **A head per wave or sub-wave**, so the RMS sum stays in the wave: `BlockedLayout([1], [64], [1], [0])` for one head,
   threads per warp `[heads_per_wave, 64 // heads_per_wave]` for 2 or 4.
-- **Long jobs on low program ids:** two prologues' comments read "Schedule the longer KV-cache work before the query-only programs" and "Issue the
-  longer cache-scatter programs first in the single launch". A 16384-program 1-D toy grid had id/start-rank
-  correlation 0.9968–0.9982; its 256 jobs 40× longer than the rest finished in 178.1–180.1 µs on low ids versus
-  243.4–244.7 µs on high ids (26.4–26.9% sooner, N=4). Resident-at-once grids and the Qwen3.5 prologue were not tested
-  *(field, E14)*. At 8 rows four programs per token each load the whole K row for the RMS but
-  write only their 64 channels of K, V and both pools; only the first quarter rotates.
-- **NeoX partner by XOR:** channel c < 64 pairs with c ^ 32. A 64-value one-wave gather compiles to one
-  `ds_bpermute_b32`; the 256-value normalized-head gather in the 32-row prologue compiles to four, with no LDS
-  (`../gluon/wave_ops.md` §5). `gl.gather` needs an index of the source's rank and returns the index's layout (S43): a
-  2-D source takes `gl.broadcast((columns ^ 32)[None, :], source)[0]`. One 64-lane load of 32 cosines then 32
-  sines and the same gather give every lane both. With 4 heads per wave the 256-row kernel pairs the halves in
-  registers with `gl.amd.slice`, `split` and `join`; `gl.amd.slice` takes whole CTA tiles only (S45).
+- **Long jobs on low program ids.** In a 16384-program 1-D toy grid, 256 jobs 40× longer than the rest finished
+  26.4–26.9% sooner on low ids *(field, E14)*; resident-at-once grids and the prologue itself were not tested.
+- **NeoX partner by XOR:** channel c < 64 pairs with c ^ 32; a 64-value one-wave gather compiles to one
+  `ds_bpermute_b32` (`../gluon/wave_ops.md` §5), and the delivered prologues keep the partner in the channel's own
+  thread. `gl.gather` needs an index of the source's rank and returns the index's layout (S43): for a 2-D source,
+  `gl.broadcast((columns ^ 32)[None, :], source)[0]`. With 4 heads per wave, pair the halves with `gl.amd.slice`,
+  `split` and `join`; `gl.amd.slice` takes whole CTA tiles only (S45).
 - **mRoPE axis from constants.** Frequency f reads `positions[1]` when `f % 3 == 1 and f < 33`, `positions[2]` when
-  `f % 3 == 2 and f < 30`, else `positions[0]`. Encodings include two `uint32` masks the host builds from
-  `mrope_section`, the same masks as Python ints, written signed as 0x92492492 does not fit an int32, and a
-  `uint64` table of two-bit axis ids; each gives the rule, and every kernel's key cache follows it. The two masks in
-  the 32-row prologue, one bit per frequency, are in `../../cases/gated_attention_gluon.md` §8.
+  `f % 3 == 2 and f < 30`, else `positions[0]`; encode it as two `uint32` masks from `mrope_section` (as Python ints,
+  0x92492492 written signed) or a `uint64` table of two-bit axis ids (case page §8).
+- **The reference's rounding points.** The RMSNorm result rounds to bf16 before RoPE, unrotated channels included;
+  the cache value is `gl.div_rn(x, scale)` rounded to bf16, then the fp8 store. Without one rounding or the other,
+  948 or 1028 of 130,816 key bytes differ *(field, E13)*.
+- **Prove every int32 index intermediate, not just the buffer size**: int8 `row * stride = 2^31 + 4096` wrapped and
+  read a wrong value, while `buffer_load` returned zero out of byte range *(field, E17)*; stores and negative indices
+  were not tested.
+- **Drop the dead outputs when you copy one:** the bf16 K, and in some kernels a V copy, are never read.
 
-- **The reference's rounding points.** The RMSNorm result rounds to bf16 before RoPE, the 192 unrotated channels included.
-  The cache value is `gl.div_rn(x, scale)` rounded to bf16, which the fp8 store then converts; with
-  the unit scales the host code passes, the division is exact, and every kernel's caches equal that chain bitwise: without
-  one bf16 rounding or the other, 948 or 1028 of 130,816 key bytes differ *(field, E13)*.
-- **Prove every int32 index intermediate and the final valid index, not just buffer size.** In two runs, bf16/fp32 buffers larger than 2^31 bytes gave identical `gl.load`/`tl.load` results with int32 and int64 element indices; int8 `row * stride = 2^31 + 4096` wrapped to −2147479552 and read 62 instead of −86 from a mapped view. `buffer_load` returned zero at all three tested out-of-byte-range locations *(field, E17)*. Stores, negative-index behavior and complex intermediate overflow were not tested by this comparison.
-- **Drop the dead outputs when you copy one:** the bf16 K, and in some kernels a V copy, are written and never read.
 
 ## Evidence
 

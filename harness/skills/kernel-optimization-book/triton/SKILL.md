@@ -41,7 +41,7 @@ number's conditions.
 |Split-KV attention|[attention](attention.md) §1–§2, §5, §10; [gated-attention launches](attention/gated_attention_launches.md)|
 |GDN, 1 token/step or chunks (schedule per size: §8)|[GDN](gdn.md)|
 |Ruler|[tuning](tuning.md) §1|
-|Cross-language|[the book](../SKILL.md)|
+|Cross-language; cases by op|[the book](../SKILL.md) § By task|
 
 ## Rules for every Triton or Gluon kernel
 

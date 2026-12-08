@@ -8,8 +8,15 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=3 (§2–§6 gfx950 results: lane and register counts of one-wave hipcc-built inline-asm probes, the assembler's accept/reject, LDS microkernel time, barrier wait in s_memrealtime ticks; every check an evidence line names run again on a second GPU); the rest is source-semantics, read from the CDNA4 ISA chapters"
 sources:
+  - cases/attn_residual_inplace_prefix_hidden7168.md
+  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/bmm_bf16_one_launch.md
+  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/dsa_sparse_mla_8_heads.md
+  - cases/kda_chain_verify_hip.md
+  - cases/kda_chunked_flydsl.md
+  - cases/mla_query_heads_fp8_pack.md
+  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # Memory instructions and synchronization in the CDNA4 ISA

@@ -4,10 +4,23 @@ kind: pitfall
 scope: [speedups timed in CUDA-graph replays, kernels called outside a CUDA graph, launchers that run Python on every call (FlyDSL `@flyc.jit`)]
 gens: [gfx950]
 flydsl: 0.3.2
-basis: measured N=3 (graph timer with the cache flushed and eager calls back to back timed on the host, every check run again on a second GPU) for § Symptom and § Scope; the host cost of § Root cause rests on a field record (E1, its N under Evidence) and on source-semantics (S2)
+basis: measured N=3 (flushed graph timer and back-to-back eager calls timed on the host, rerun on a second GPU); the host cost rests on E1 and source-semantics (S2)
 sources:
   - "ROCm/FlyDSL@dd8373349:python/flydsl/compiler/jit_function.py:1358"
+  - cases/attn_residual_inplace_prefix_hidden7168.md
+  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/biased_topk_eager_host_time.md
+  - cases/bmm_bf16_output_gate_gluon.md
+  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
+  - cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md
+  - cases/fused_moe_situv2_a4w4_dim3584.md
+  - cases/fused_moe_situv2_a8w4_dim3584.md
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
+  - cases/fused_moe_top1_shuffled_16x16_dim4096.md
+  - cases/kda_chunked_flydsl.md
+  - cases/kda_conv_bf16_proj1536_width4.md
+  - cases/mla_query_heads_fp8_pack.md
+  - cases/topk_page_slots_radix_select.md
 ---
 
 # Host time outside the graph ruler
@@ -16,49 +29,35 @@ sources:
 
 A kernel faster than its baseline in CUDA-graph replays can be slower where it is called eagerly: when its
 launcher's host time per call exceeds both its own GPU time and the baseline's eager cost, and nothing is queued
-ahead of the call. What decides is the launcher's host µs per call against the baseline's eager µs per call, and
-the GPU work queued ahead of each call against that host time. The Kimi-K3 biased top-16-of-896 router kernel
-(FlyDSL 0.5.0, called through a host-side launch cache of another project) beats aiter's `biased_grouped_topk` in
-flushed graph replays at every n_tokens tested: 4.39 against 4.82 µs (1.11×) at 64, 1.29× at 893, 1.60× at 2732,
-2.15× at 9397 and 7.70 against 20.22 µs (2.63×) at 16384 *(field, E2)*. Called eagerly back to back it takes
-44.0–45.1 µs per call at every n_tokens from 64 to 16384, flat, against aiter's 18.6–21.8 µs: 0.42–0.49× of
-aiter's speed *(field, E2)*. The eager cost is a constant host cost that does not grow with n_tokens.
+ahead of the call. The Kimi-K3 biased top-16-of-896 router kernel (FlyDSL 0.5.0) beats aiter's
+`biased_grouped_topk` in flushed graph replays at every n_tokens tested, 1.11× at 64 to 2.63× at 16384, but called
+eagerly back to back it takes 44.0–45.1 µs per call at every n_tokens, flat, against aiter's 18.6–21.8 µs *(field, E2)*.
+Behind GPU work queued ahead of each call (a 4096³ bf16 matmul) the host time is hidden and the graph order returns:
+no difference at 2732, router 1.10× faster at 16384 *(field, E2)*.
 
-Behind GPU work queued ahead of each call the host time is hidden and the graph order returns: with a
-4096×4096×4096 bf16 matmul (108–110 µs alone) before each eager call, matmul plus router against matmul plus aiter
-is no difference at n_tokens 2732 (117.7 against 118.1 µs per iteration) and the router 1.10× faster at 16384
-(117.4 against 131.7 µs) *(field, E2)*.
+Re-time the baseline at the version the call site runs: aiter a6c759b1f takes 20.22 µs at 16384 tokens where the
+older aiter of E1 took 71.6 µs *(field, E2)*.
 
-A speedup over a baseline is tied to the baseline's version: aiter a6c759b1f's kernel takes 20.22 µs at 16384
-tokens in flushed graph replays *(field, E2)*, against 71.6 µs for the older aiter of E1, so the router's lead is
-the 1.11–2.63× above, well under what was recorded over the older one. Re-time the baseline at the version the call
-site runs.
-
-The router's ids match a float64 reference exactly at n_tokens 64–16384; aiter's differ from it in 1.5e-4 to
-5.6e-4 of ordered ids, all on tied scores, so an id mismatch between the two is tie order *(field, E2)*. Whether
-tie order may differ is the caller's rule: this op puts the lower expert first on a tie and its ids are compared
-exactly and in order, so under that rule a tie-order mismatch is an error.
+An id mismatch between the router and aiter here is tie order (aiter differs from float64 only on tied scores)
+*(field, E2)*; whether tie order may differ is the caller's rule, and this op's rule (lower expert first, compared
+in order) makes it an error.
 
 ## Root cause
 
-- **The recorded speedup is GPU time in CUDA-graph replays** (a lower-bound speedup, `../gemm/measurement.md` §1;
-  `../flydsl/gemm.md` § autotune §6); a replay runs no Python,
-  so a launcher's host work is outside it.
+- **The recorded speedup is GPU time in CUDA-graph replays** (`../gemm/measurement.md` §1); a replay runs no
+  Python, so a launcher's host work is outside it.
 - **A `@flyc.jit` launcher does host work on every call:** it checks captured globals, binds the signature and
   rebuilds the cache key before it reaches the cached call state (`JitFunction.__call__`, S2). `flyc.compile[hints]`
-  applied to a launcher with no other arguments returns the launcher itself, so one wrapped that way still pays it
-  (S2). The router kernel's entry point calls such a launcher with 15 arguments: 85.8–96.1 µs per eager call, close at both token
-  counts, against 5.8–9.5 µs of GPU time per replayed call *(field, E1)*. The cost on launchers with other argument
-  counts is measured in `../flydsl/attention.md` § measurement §6 and `../flydsl/gemm.md` § autotune §6.
-- The eager readings were taken with nothing queued ahead of the calls, so the host set the pace; behind enough
-  queued GPU work the host time is hidden.
+  applied to a launcher with no other arguments returns the launcher itself, so it still pays it (S2). The router's
+  15-argument launcher: 85.8–96.1 µs per eager call against 5.8–9.5 µs of GPU time per replayed call
+  *(field, E1)*. Other argument counts: `../flydsl/attention.md` § measurement §6, `../flydsl/gemm.md` § autotune §6.
 
 The router kernel's launch path, the shape to look for, is in `../cases/biased_topk_eager_host_time.md` §1.
 
 ## How to detect
 
 - Ask how the call site runs: in a captured graph, or eagerly. For an eager call site, time eager calls back to back
-  against the baseline called the same way, as well as the graph ruler (E1's eager reading).
+  against the baseline called the same way, beside the graph ruler.
 - Read the launch path: a `@flyc.jit` function called directly, or wrapped by `flyc.compile[hints]` with no other
   arguments, re-binds and rebuilds its cache key on every call (S2).
 
@@ -71,18 +70,12 @@ The router kernel's launch path, the shape to look for, is in `../cases/biased_t
 
 ## Scope
 
-- Any launcher that runs Python on every call; observed on one FlyDSL kernel with FlyDSL 0.3.2.
-- Call sites that replay a CUDA graph do not pay it. On the router kernel at n_tokens 8–16384 a replayed call
-  costs 2.75–7.06 µs with a warm cache and 4.25–7.69 µs with the cache flushed, against 43.6–44.8 µs for an eager
-  call: 6.6× (16384) to 17.0× (8) less *(field, E3)*. The kernel's lead over aiter holds on both graph rulers and
-  grows with n_tokens: flushed 1.09× at 8, 1.13× at 112, 1.30× at 893, 1.57× at 2732, 2.15× at 9397, 2.63× at 16384;
-  warm 1.35–1.45× at 8–2732, 2.24× at 9397, 2.85× at 16384 (7.06 against 19.72 µs) *(field, E3)*. Eagerly it loses
-  at every n_tokens, 0.41–0.48× (aiter 18.7–21.9 µs per call) *(field, E3)*. An eager call site with nothing queued
-  loses whenever the launcher's host time (44 µs here) exceeds the baseline's eager cost; at another shape or
-  launcher, time back-to-back eager calls of both arms beside the graph reading.
+- Any launcher that runs Python on every call; observed on one FlyDSL kernel.
+- Call sites that replay a CUDA graph do not pay it: a replayed router call costs 6.6× (16384) to 17.0× (8) less
+  than an eager one, and the lead over aiter holds on both graph rulers while eagerly it loses at every n_tokens,
+  0.41–0.48× *(field, E3)*.
 - At n_tokens 8–893 the flushed graph timer reads the router flat at 4.25–4.32 µs while warm replays read
-  2.75–3.25 µs, so the small-n_tokens leads on the flushed ruler (1.09–1.30×) sit on that ruler's floor and are
-  lower bounds *(field, E3)*.
+  2.75–3.25 µs, so small-n_tokens leads on the flushed ruler are lower bounds *(field, E3)*.
 - Not this trap: the floor that timing under profiling puts under kernels shorter than about 4.5 µs (`profiled_timer_floor.md`).
 
 ## Evidence

@@ -198,16 +198,30 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, monkeypatch):
     assert len(op.calls) == 1
 
 
-@pytest.mark.parametrize("n", [1, 24, 64, 8192])
+def test_another_point_of_a_row_count_is_asked_and_checked_anew(op, monkeypatch):
+    """The dispatcher's verdict and the first call's check hold for the call's Point, not its row count: a call of
+    another top-k at the same rows is asked again and checked again, though the first Point's check failed."""
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    assert api.front(moe(), rows()) is FallbackReason.INACCURATE
+    other = moe()
+    other.top_k = 4
+    assert api.front(other, rows()) is FallbackReason.INACCURATE
+    assert len(op.asked) == 2 and len(op.calls) == 2
+    assert op.asked[1][1]["topk_ids"].shape == (8, 4)
+
+
+@pytest.mark.parametrize("n", [1, 20, 300, 8192])
 def test_other_row_counts_are_vllms(op, n):
     assert api.front(moe(), rows(n)) is FallbackReason.NO_WORKLOAD
     assert op.asked == []
 
 
-@pytest.mark.parametrize("case", ["multiplier", "softmax", "no_pooler", "no_norm", "plain_experts"])
+@pytest.mark.parametrize("case", ["multiplier", "softmax", "no_pooler", "no_norm", "plain_experts", "lora"])
 def test_what_no_contract_states_is_vllms(op, case):
     layer = moe()
-    if case == "multiplier":
+    if case == "lora":
+        layer.router.base_layer = SimpleNamespace(weight=layer.router.weight)
+    elif case == "multiplier":
         layer.moe_router.router_output_multiplier = 0.17
     elif case == "softmax":
         layer.moe_router.router_score_normalization = "softmax"
@@ -234,6 +248,17 @@ def test_a_step_first_reached_in_a_capture_is_vllms(op, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
     assert api.front(moe(), rows()) is FallbackReason.NOT_WARMED
     assert op.asked == [] and op.setups == []
+
+
+def test_a_row_count_first_reached_in_a_capture_is_not_served_unchecked(op, monkeypatch):
+    """On a device whose group another row count's eager call set up, a row count first reached inside a capture
+    stays with vLLM in that graph: its first call's check runs eagerly, and graph replays never reach it."""
+    layer = moe()
+    assert isinstance(api.front(layer, rows(16)), api.Front)
+    calls = len(op.calls)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert api.front(layer, rows(8)) is FallbackReason.NOT_WARMED
+    assert len(op.calls) == calls and len(op.setups) == 1
 
 
 def test_another_kernels_group_is_not_set_up_inside_a_capture(op, monkeypatch):
