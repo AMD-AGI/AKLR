@@ -117,27 +117,46 @@ def kimi_k3_dcp_verify_exchange(part, lse, empty, gate=None, tp_size=1, base_e=T
 def _forward_fused(self, hidden_states, *, prefix_sum):
     """The front, routing, routed and shared experts as one op writing both partial sums into
     the buffer sglang all-reduces; then sglang's all-reduce, latent norm, up projection and
-    tail add, as its single-collective branch runs them. A prefill block of at least
-    ``TAIL_ROWS_MIN`` rows runs the tail on this rank's eighth of the rows instead
+    tail add, as its single-collective branch runs them. A prefill block of
+    ``TAIL_ROWS_MIN`` to ``TAIL_ROWS_MAX`` rows whose collectives kimi_k3_reduce_scatter and
+    kimi_k3_all_gather serve runs the tail on this rank's eighth of the rows instead
     (``_tail_on_rows``), off the op's partial sums or, where the op does not serve, sglang's."""
+    if moe_blocks.runtime_falls_back():
+        return FallbackReason.OUT_OF_CONTRACT
     num_tokens, hidden_size = hidden_states.shape
-    on_rows = _tail_on_rows_taken(self, num_tokens)
-    op_falls_back = moe_blocks.runtime_falls_back() or latent_moe_falls_back(self)
+    # once the ranks have agreed the collectives do not serve, sglang's single all-reduce
+    on_rows = _tail_on_rows_taken(self, num_tokens) and TAIL_OPS.get(hidden_states.device, True)
+    op_falls_back = latent_moe_falls_back(self)
     if op_falls_back and not on_rows:
         return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.models import kimi_k3
 
     latent_dim = self.moe_hidden_size
+
+    def partial_sums(rows):
+        with kimi_k3.use_symmetric_memory(
+            kimi_k3.get_parallel().tp_group, disabled=not kimi_k3.is_allocation_symmetric()
+        ):
+            buf = hidden_states.new_empty(rows * (latent_dim + hidden_size))
+        return (
+            buf,
+            buf[: rows * latent_dim].view(rows, latent_dim),
+            buf[rows * latent_dim :].view(rows, hidden_size),
+        )
+
     # on a rank's rows the block is padded to a multiple of the TP size with zero rows, which the
     # reduce-scatter carries and the all-gather's slice drops
     padded = num_tokens + (-num_tokens % TAIL_TP_SIZE if on_rows else 0)
-    latent_numel = padded * latent_dim
-    with kimi_k3.use_symmetric_memory(
-        kimi_k3.get_parallel().tp_group, disabled=not kimi_k3.is_allocation_symmetric()
-    ):
-        buf = hidden_states.new_empty(latent_numel + padded * hidden_size)
-    latent_all = buf[:latent_numel].view(padded, latent_dim)
-    shared_all = buf[latent_numel:].view(padded, hidden_size)
+    buf, latent_all, shared_all = partial_sums(padded)
+    tail = _tail_calls(latent_all, shared_all) if on_rows else None
+    if tail is not None and not _tail_collectives(*tail):
+        # the ranks' first block: the collectives do not serve
+        tail, on_rows = None, False
+        if op_falls_back:
+            return FallbackReason.OUT_OF_CONTRACT
+        if padded > num_tokens:
+            padded = num_tokens
+            buf, latent_all, shared_all = partial_sums(padded)
     if padded > num_tokens:
         latent_all[num_tokens:].zero_()
         shared_all[num_tokens:].zero_()
@@ -172,7 +191,8 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
             _LOGGER.info(
                 "aklr kimi_k3 MoE tail on a rank's eighth of %d rows padded to %d", num_tokens, padded
             )
-        return _tail_on_rows(self, latent_all, shared_all, prefix_sum, num_tokens)
+        return _tail_on_rows(self, *tail, prefix_sum, num_tokens)
+    latent_numel = num_tokens * latent_dim
     buf = self._reduce_latent_and_shared(buf)
     latent = self._latent_norm(buf[:latent_numel].view(num_tokens, latent_dim))
     up, _ = self.routed_expert_up_proj(latent)
@@ -182,14 +202,16 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
 # A prefill block's rows from which the MoE tail runs on a rank's eighth of them: ATOM's floor for the same split
 # (_MOE_ROW_SHARD_MIN_TOKENS); the daily recipe's blocks are 8192 or 16384 rows.
 TAIL_ROWS_MIN = 4096
+# the most rows the collectives' contracts take (n_tokens), the block padded
+TAIL_ROWS_MAX = 65536
 TAIL_TP_SIZE = 8
 # the sglang release whose single-collective branch _sglang_partial_sums repeats
 _TAIL_ROWS_VERSIONS = ("0.5.23",)
 
 
 def _tail_on_rows_taken(moe, num_tokens: int) -> bool:
-    """Whether the MoE tail runs on this rank's eighth of the rows: an eager block of at least
-    TAIL_ROWS_MIN rows at TP8 on sglang 0.5.23's single-collective branch (no K3 all-reduce
+    """Whether the MoE tail runs on this rank's eighth of the rows: an eager block of
+    TAIL_ROWS_MIN to TAIL_ROWS_MAX rows (padded) at TP8 on sglang 0.5.23's single-collective branch (no K3 all-reduce
     fusion), with a latent norm and an unquantized up projection."""
     import torch
     from sglang.srt.layers.communication import k3_ar_fusion
@@ -197,7 +219,7 @@ def _tail_on_rows_taken(moe, num_tokens: int) -> bool:
 
     parallel = get_parallel()
     return (
-        num_tokens >= TAIL_ROWS_MIN
+        TAIL_ROWS_MIN <= num_tokens <= TAIL_ROWS_MAX - (-num_tokens % TAIL_TP_SIZE)
         and parallel.tp_size == TAIL_TP_SIZE
         and parallel.tp_group.world_size == TAIL_TP_SIZE
         and parallel.moe_ep_size == 1
@@ -229,38 +251,44 @@ def _sglang_partial_sums(moe, hidden_states, latent, shared) -> None:
     moe._forward_routed(hidden_states, router_logits, routed_input, latent)
 
 
-def _tail_on_rows(moe, latent, shared, prefix_sum, num_tokens):
-    """The tail of sglang's single-collective branch with the latent norm and the up projection
-    on this rank's eighth of the rows: the [latent | shared] partial sums, padded to a multiple
-    of the TP size, reduce-scattered by row, bf16(up + shared) on the rank's rows, gathered,
-    the first ``num_tokens`` rows kept, then the pending prefix added, the roundings of sglang's
-    _add3. The collectives are torch.distributed's over the TP device group (sglang's group
-    all-gather writes zeros in its warm-up)."""
-    import torch.distributed as dist
-    from sglang.srt.runtime_context import get_parallel
-
-    group = get_parallel().tp_group.device_group
+def _tail_calls(latent, shared) -> tuple[dict, dict]:
+    """The tail's reduce-scatter and all-gather calls on the padded partial sums: their outputs, a rank's rows and
+    the gathered block."""
     rows = latent.shape[0] // TAIL_TP_SIZE
     latent_rows = latent.new_empty(rows, latent.shape[1])
     shared_rows = shared.new_empty(rows, shared.shape[1])
     rs = {"latent": latent, "shared": shared, "latent_out": latent_rows, "shared_out": shared_rows}
     rs |= {"tp_size": TAIL_TP_SIZE, "codec": TAIL_CODEC}
-    out = shared.new_empty(shared.shape)
-    ops = _tail_collectives(
-        rs, {"inp": shared_rows, "out": out, "tp_size": TAIL_TP_SIZE, "codec": TAIL_CODEC}
-    )
-    if ops:
-        kimi_k3_reduce_scatter(**rs)
-    else:
-        dist.reduce_scatter_tensor(latent_rows, latent, group=group)
-        dist.reduce_scatter_tensor(shared_rows, shared, group=group)
+    ag = {
+        "inp": shared_rows,
+        "out": shared.new_empty(shared.shape),
+        "tp_size": TAIL_TP_SIZE,
+        "codec": TAIL_CODEC,
+    }
+    return rs, ag
+
+
+def _tail_on_rows(moe, rs, ag, prefix_sum, num_tokens):
+    """The tail of sglang's single-collective branch with the latent norm and the up projection
+    on this rank's eighth of the rows: the [latent | shared] partial sums, padded to a multiple
+    of the TP size, reduce-scattered by row, bf16(up + shared) on the rank's rows, gathered,
+    the first ``num_tokens`` rows kept, then the pending prefix added, the roundings of sglang's
+    _add3. A call a collective declines (every rank alike: the same shapes, the same kernels)
+    runs torch.distributed's over the TP device group instead (sglang's group all-gather writes
+    zeros in its warm-up)."""
+    import torch.distributed as dist
+    from sglang.srt.runtime_context import get_parallel
+
+    tp = get_parallel().tp_group
+    latent_rows, shared_rows, out = rs["latent_out"], rs["shared_out"], ag["out"]
+    if isinstance(kimi_k3_reduce_scatter(**rs), FallbackReason):
+        dist.reduce_scatter_tensor(latent_rows, rs["latent"], group=tp.device_group)
+        dist.reduce_scatter_tensor(shared_rows, rs["shared"], group=tp.device_group)
     up, _ = moe.routed_expert_up_proj(moe._latent_norm(latent_rows))
     tail_rows = up + shared_rows
-    if ops:
-        kimi_k3_all_gather(inp=tail_rows, out=out, tp_size=TAIL_TP_SIZE, codec=TAIL_CODEC)
-        failstop.check(latent.device, get_parallel().tp_group.cpu_group)
-    else:
-        dist.all_gather_into_tensor(out, tail_rows, group=group)
+    if isinstance(kimi_k3_all_gather(**(ag | {"inp": tail_rows})), FallbackReason):
+        dist.all_gather_into_tensor(out, tail_rows, group=tp.device_group)
+    failstop.check(out.device, tp.cpu_group)
     out = out[:num_tokens]
     return out if prefix_sum is None else out + prefix_sum
 
@@ -268,8 +296,8 @@ def _tail_on_rows(moe, latent, shared, prefix_sum, num_tokens):
 # the wire format of the tail's reduce-scatter and all-gather (kimi_k3_reduce_scatter, kimi_k3_all_gather)
 TAIL_CODEC = "int8"
 # by device: whether every rank serves both collectives and set their groups up; their groups
-_TAIL_OPS: dict = {}
-_TAIL_GROUPS: dict = {}
+TAIL_OPS: dict = {}
+TAIL_GROUPS: dict = {}
 # an in-kernel wait gives up after this long (the kernels' own 10 s; a prefill rank can be late by more)
 _TAIL_WAIT_SECONDS = 600
 
@@ -278,16 +306,16 @@ def _tail_collectives(rs: dict, ag: dict) -> bool:
     """Whether the tail's collectives run as kimi_k3_reduce_scatter and kimi_k3_all_gather, decided once a device
     by every rank of the TP group alike (their kernels wait on each other inside): each rank asks its dispatcher
     with the call's tensors (the ops serve any row count) and the ranks agree over the TP group's CPU group; then
-    the serving kernels' groups are set up through their runtimes. Else torch.distributed's over the device
-    group."""
+    the serving kernels' groups are set up through their runtimes, and the ranks agree they all were. Else the
+    MoE runs sglang's single all-reduce (``_forward_fused``)."""
     import importlib
 
     import torch.distributed as dist
     from sglang.srt.runtime_context import get_parallel
 
     device = rs["latent"].device
-    if device in _TAIL_OPS:
-        return _TAIL_OPS[device]
+    if device in TAIL_OPS:
+        return TAIL_OPS[device]
     tp = get_parallel().tp_group
     packages, why = [], ""
     for op, call in ((kimi_k3_reduce_scatter, rs), (kimi_k3_all_gather, ag)):
@@ -304,18 +332,20 @@ def _tail_collectives(rs: dict, ag: dict) -> bool:
     ok = not why
     if ok:
         for package in packages:
-            if (device, package) not in _TAIL_GROUPS:
+            if (device, package) not in TAIL_GROUPS:
                 runtime = importlib.import_module(f"{package}.runtime")
-                _TAIL_GROUPS[(device, package)] = runtime.setup(
+                TAIL_GROUPS[(device, package)] = runtime.setup(
                     tp.cpu_group, tp.rank_in_group, tp.world_size, device
                 )
-        groups = [_TAIL_GROUPS[(device, package)] for package in packages]
-        ok = all(group is not None for group in groups)
-        why = "" if ok else "a collective's group could not be set up"
+        groups = [TAIL_GROUPS[(device, package)] for package in packages]
+        set_up = [None] * tp.world_size
+        dist.all_gather_object(set_up, all(group is not None for group in groups), group=tp.cpu_group)
+        ok = all(set_up)
+        why = "" if ok else "a rank's collective group could not be set up"
         for group in groups if ok else ():
             group.wait_seconds = max(group.wait_seconds, _TAIL_WAIT_SECONDS)
             failstop.watch(group, device)
-    _TAIL_OPS[device] = ok
+    TAIL_OPS[device] = ok
     if ok:
         _LOGGER.info(
             "aklr kimi_k3 MoE tail on rows: kimi_k3_reduce_scatter / kimi_k3_all_gather (%s) by %s",
@@ -323,7 +353,7 @@ def _tail_collectives(rs: dict, ag: dict) -> bool:
             ", ".join(packages),
         )
     else:
-        _LOGGER.warning("aklr kimi_k3 MoE tail on rows: torch.distributed's collectives: %s", why)
+        _LOGGER.warning("aklr kimi_k3 MoE tail on rows not taken, sglang's all-reduce: %s", why)
     return ok
 
 
