@@ -20,6 +20,10 @@ Each of these is a value vLLM's own call computes from the same rows, so a call 
 caller, a router the op is not) computes it as before: every route answers only for the memory of the rows and
 logits the op was given and wrote. ``AKLR_DISABLE=kimi_k3_latent_moe_front@1.0`` runs vLLM's own calls.
 
+The three calls after ``KimiMoE.forward`` are callees another op's routes answer on vLLM's Kimi-K3.1 image, and a
+callee has one route: they are declared in ``latent_moe_stock_path``, which hands them to this module's functions
+on vLLM 0.34.0 (``answers``, at the end of this file).
+
 The op's kernels wait inside a launch, one workgroup for another, and a wait that gives up fails its tokens and goes
 on. Before the first launch of a row count the route makes the waits of the kernel that serves it last as long as
 vLLM lets a step run (``_raise_waits``): one gives up only after vLLM has stopped the step, never in a step whose
@@ -43,6 +47,7 @@ import torch
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.kimi_k3 import latent_moe_stock_path
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
 
 __all__ = ["kimi_k3_latent_moe_front"]
@@ -52,8 +57,6 @@ _K3 = "0.34.0"
 _GROUP = "kimi_k3.latent_moe_front"
 _KIMI = "vllm.models.kimi_k3.amd"
 _KIMI_MOE = f"{_KIMI}.linear.KimiMoE"
-_RUNNER = f"{_KIMI}.latent_moe_runner.ROCmLatentMoERunner"
-_FUSED_MOE = "vllm.model_executor.layers.fused_moe"
 # vLLM's routers whose choice is the op's for sigmoid scores, the layer's bias and one group
 _ROUTERS = ("GroupedTopKRouter", "FusedTopKBiasRouter")
 
@@ -112,12 +115,6 @@ def _moe(self, hidden_states):
         _CALL.kept = None
 
 
-@vllm_route(
-    f"{_KIMI_MOE}.forward",
-    f"{_FUSED_MOE}.router.gate_linear.GateLinear.forward",
-    versions=(_K3,),
-    group=_GROUP,
-)
 def _gate(self, x):
     """The op's logits for the kept layer's gate and rows, as ``GateLinear.forward`` returns them; any other call
     is vLLM's GEMM. No function of vLLM's names ``forward`` where it calls the gate (the call goes through
@@ -129,12 +126,6 @@ def _gate(self, x):
     return (kept.logits, None) if self.return_bias else kept.logits
 
 
-@vllm_route(
-    f"{_RUNNER}._fused_forward",
-    f"{_FUSED_MOE}.runner.moe_runner.MoERunner.apply_routed_input_transform",
-    versions=(_K3,),
-    group=_GROUP,
-)
 def _routed_input(self, hidden_states):
     """The op's latent rows for the kept layer's runner and rows, beside the rows for the shared experts, as vLLM's
     own returns them; any other call is vLLM's projection."""
@@ -144,12 +135,6 @@ def _routed_input(self, hidden_states):
     return kept.latent, hidden_states
 
 
-@vllm_route(
-    f"{_FUSED_MOE}.runner.moe_runner.MoERunner._apply_quant_method",
-    f"{_FUSED_MOE}.router.fused_moe_router.FusedMoERouter.select_experts",
-    versions=(_K3,),
-    group=_GROUP,
-)
 def _select_experts(self, hidden_states, router_logits, topk_indices_dtype=None, *, input_ids=None):
     """The op's top-k tensors for the kept layer's router and the op's logits, where the router asks for int32 ids;
     any other call is vLLM's routing (from the same logits)."""
@@ -358,3 +343,7 @@ def _rows(x) -> tuple:
 def _same(a, b) -> bool:
     """Whether ``a`` is ``b``'s bytes: a parameter's ``.data`` is a new tensor at each read."""
     return a.data_ptr() == b.data_ptr() and a.shape == b.shape and a.dtype == b.dtype
+
+
+# the stock path's three calls on vLLM 0.34.0: this module's answers
+latent_moe_stock_path.answers(_K3, gate=_gate, routed_input=_routed_input, select_experts=_select_experts)

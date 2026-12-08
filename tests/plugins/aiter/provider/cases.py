@@ -725,10 +725,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             ("row_major", 5, 4, (2047, 0), 8, 1, 128, 32, 96),
         )
     ),
-    # Kimi-K3's a4w4 experts shrunk, laid out as vLLM holds them for aiter
+    # Kimi-K3's a4w4 experts shrunk, laid out as vLLM holds them for aiter: the best 4 of 128 experts of 3072 x 384,
+    # the smallest shape with Kimi-K3's 384-wide intermediate that aiter serves with the MXMOE kernels it runs for
+    # Kimi-K3 (aiter.is_mxfp4_moe_shape_supported). On a shape outside that list aiter takes its legacy two-stage
+    # path, which on gfx950 is 5 dB from the reference where this shape is 28-30 dB (aiter a6c759b1)
     PointSpec(
         contract_id="situv2_a4w4_moe@1.0",
-        axes={"n_tokens": 4, "model_dim": 256, "n_experts": 4, "topk": 2, "inter_dim": 128},
+        axes={"n_tokens": 4, "model_dim": 3072, "n_experts": 128, "topk": 4, "inter_dim": 384},
         dtypes={
             "hidden_states": "bfloat16",
             "w1": "float4_e2m1",
@@ -737,6 +740,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_ids": "int32",
             "w1_scale": "float8_e8m0",
             "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="a16w4_shuffled",
+    ),
+    # the same experts on tokens vLLM's sequence-parallel prefill rounded to MXFP4 itself
+    PointSpec(
+        contract_id="situv2_a4w4_moe_prequant@1.0",
+        axes={"n_tokens": 4, "model_dim": 3072, "n_experts": 128, "topk": 4, "inter_dim": 384},
+        dtypes={
+            "hidden_states": "float4_e2m1",
+            "w1": "float4_e2m1",
+            "w2": "float4_e2m1",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "w1_scale": "float8_e8m0",
+            "w2_scale": "float8_e8m0",
+            "a1_scale": "float8_e8m0",
             "out": "bfloat16",
         },
         attrs={},
