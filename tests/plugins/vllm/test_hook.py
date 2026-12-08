@@ -23,7 +23,6 @@ from packaging.version import Version
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
-from aklr.core.platform import env
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
@@ -984,52 +983,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
     assert "the first layer 2 (KDA): the stream " in measured
 
 
-@pytest.mark.parametrize(
-    ("environ", "rows"),
-    [
-        ({}, ({5, 10}, {5})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5, 10}, {5, 10})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "0"}, ({5, 10}, set())),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "0"}, (set(), set())),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": ""}, ({5, 10}, {5})),
-        (
-            {"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "ten"},
-            "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS='ten' is not a count of rows",
-        ),
-        (
-            {"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "-5"},
-            "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS='-5' is not a count of rows",
-        ),
-    ],
-    ids=[
-        "the_recipe",
-        "the_kda_launch_at_two_requests_too",
-        "no_kda_launch",
-        "one_request_steps_alone",
-        "one_request_steps_alone_whatever_the_kda_launch_may",
-        "no_step",
-        "an_empty_value_is_none",
-        "not_a_number",
-        "not_a_count",
-    ],
-)
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(
-    environ, rows, monkeypatch
-):
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
     requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
     ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
-    behind vLLM's own KDA attention. Two variables of the server's environment move the two limits, so that
-    served arms of one build tell what each launch is worth at ten rows; a value that is no count of rows takes
-    every step back to vLLM, with the reason."""
-    for name in ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"):
-        monkeypatch.delenv(name, raising=False)
-    for name, value in environ.items():
-        monkeypatch.setenv(name, value)
-    env.reset_cache()
-    assert served_rows() == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
+    behind vLLM's own KDA attention."""
+    assert served_rows() == (frozenset({5, 10}), frozenset({5}))
 
 
 @pytest.mark.parametrize(
@@ -2140,7 +2099,8 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     """kimi_k3_layer_post's launch waits in the kernel on every other rank, and a wait that gives up stops the
     engine. A TP rank late to a step delays vLLM's own layers as long, and stops the server only at vLLM's timeout
     on the step: from the watch on the group's waits give up no sooner, and never sooner than the kernel's own
-    timeout. A group that keeps no such wait (kimi_k3_kda_pre's state: its waits are one card's) is left as it is."""
+    timeout; so do kimi_k3_kda_pre's, one card's, whose state keeps the same ``wait_seconds``. A group that keeps
+    none is left as it is."""
     vllm = ModuleType("vllm")
     vllm.envs = ModuleType("vllm.envs")
     vllm.envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = step_seconds
@@ -2151,3 +2111,108 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     layer_fail_stop.watch(group, None, 0, 1)
     layer_fail_stop.watch(one_cards, None, 0, 1)
     assert group.wait_seconds == waits and vars(one_cards) == {"health": health}
+
+
+def test_the_layer_kernels_fail_stop_checks_the_failed_word_of_every_group_it_watches(step_watches):
+    """The route sets up and watches one group state a kernel package it serves (kimi_k3_layer_post's and
+    kimi_k3_kda_pre's: a package a kernel's sources), however many, some from a later step than the first launch's:
+    a wait that gave up in the last group watched stops the engine as one in the first does."""
+    healths = [torch.zeros(4, dtype=torch.int32) for _ in range(12)]
+    for health in healths[:3]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    for health in healths[3:]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    healths[-1][0] = 1
+    with pytest.raises(RuntimeError, match=r"TP ranks \[0\] gave up an in-kernel wait"):
+        after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+
+
+# An MLA layer's front in the layer route on kimi_k3_mla_front (models/kimi_k3/mla_front)
+
+
+def test_the_mla_front_writes_the_stream_and_the_bank_in_place_as_vllms_attention_residual():
+    """vLLM's attn_res stores the stream with the delta back and banks it where the layer starts a block: the op
+    says so, so that vLLM's ops are its baseline as the layer route calls them."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
+
+    assert KIMI_K3_MLA_FRONT.mutable_inputs == ("prefix", "bank")
+    assert KIMI_K3_MLA_FRONT.ranks == "tp_size"
+
+
+def test_a_layer_without_mla_attention_or_first_reached_inside_a_capture_keeps_vllms_front(monkeypatch):
+    """A layer whose attention is not vLLM's MLA wrapper is never the op's; an MLA layer first reached inside a graph
+    capture is not set up there (its peer memory and its check are an eager call's), and stays vLLM's."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.api import front
+
+    kda = SimpleNamespace(self_attn=SimpleNamespace())
+    mla = SimpleNamespace(self_attn=SimpleNamespace(mla_attn=object()))
+    model = SimpleNamespace(layers=[kda, mla])
+    rows = torch.zeros(5, 8)
+    assert front(model, 0, None, rows, rows, rows) is None
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert front(model, 1, None, rows, rows, rows) is None
+
+
+def test_each_kimi_k3_op_waiting_across_ranks_keeps_one_runtime_a_group_and_each_runtime_set_up_is_watched(
+    monkeypatch,
+):
+    """kimi_k3_mla_front's launches wait on the other ranks and keep their runtime (the scratch, the peer buffer, the
+    words a failed wait leaves) in their kernel's sources, one a kernel package. The op's committed schemas share one
+    kernel (one content hash, which aklr builds once), so a TP group holds one runtime however many of its schemas a
+    process loads. A runtime of another package is set up and watched on its own: a wait that gave up in the second
+    runtime watched stops the step as one in the first."""
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
+
+    schemas, errors = ContractRegistry.default().read_schemas(KIMI_K3_MLA_FRONT.op_package)
+    assert len(schemas) > 1 and not errors
+    assert len({schema.kernel.content_hash for _, schema in schemas}) == 1
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    # steps outside a graph capture, with no GPU to ask
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    # two runtimes' words: the guard's error words and the peers' flags
+    words = [[torch.zeros(3, dtype=torch.int32), torch.zeros(8, dtype=torch.int32)] for _ in range(2)]
+    try:
+        # set up and first run inside inference mode (vLLM's kernel warm-up), then the engine's steps outside it
+        with torch.inference_mode():
+            for each in words:
+                failstop.watch(each)
+            failstop.after_step()()
+        assert plugin.AFTER_STEP == [failstop.after_step]
+        failstop.after_step()()
+        words[1][1][5] = 1
+        with pytest.raises(RuntimeError, match="gave up an in-kernel wait"):
+            failstop.after_step()()
+    finally:
+        for each in words:
+            for word in each:
+                word.zero_()
+
+
+def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sglangs_kimi_k3_op():
+    """Below 8 rows vLLM 0.34.0 merges every DCP rank's latent of this rank's 12 heads first, then projects them by
+    W_UV (its [96, 512, 128] of every rank's heads), then its MLA wrapper gates them. Where the MLA front serves such
+    a step (one request's 5 rows) the projection and the gate are kimi_k3_mla_vc_output_gate, SGLang's Kimi-K3 op,
+    which AKLR loads in a vLLM process as it is. Its committed schemas run 1, 2, 4, 8, .. rows: the front hands it the
+    step's 5 rows in 8 (the latent's and the gate's), and this rank's heads of W_UV dense as the op takes them; the 5
+    rows alone, or the heads as a view of vLLM's W_UV, are not a Point of them."""
+    from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
+
+    op = KeyedOp(KIMI_K3_MLA_VC_OUTPUT_GATE, "kimi_k3_mla_vc_output_gate")
+    rank = 3
+    heads = torch.randn(96, 512, 128).bfloat16()[rank * 12 : (rank + 1) * 12]
+
+    def call(rows, vc_weight):
+        return {
+            "latent": torch.empty(rows, 12, 512, dtype=torch.bfloat16),
+            "vc_weight": vc_weight,
+            "gate": torch.empty(rows, 12 * 128, dtype=torch.bfloat16),
+            "output": None,
+        }
+
+    assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
+    assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
+    assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT

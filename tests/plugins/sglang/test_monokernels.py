@@ -2,7 +2,8 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """register_specs(): the specs tested on the installed SGLang, unless SGLang loads sgl-amd-mono, which
-registers the same backend; and a spec that is on for a server started without --enable-amd-monokernel."""
+registers the same backend; a spec that is on for a server started without --enable-amd-monokernel; and the check
+of kimik3_kda_front, Kimi-K3's KDA launch."""
 
 import ast
 import importlib
@@ -72,6 +73,82 @@ def specs(monkeypatch):
     }
     monkeypatch.setattr(monokernels, "SPECS", declared)
     return lambda release: monkeypatch.setattr(hook, "sglang_version", lambda: release)
+
+
+@pytest.fixture
+def kimik3_dispatcher(monkeypatch):
+    """AKLR's dispatcher of kimik3_post_attn in this process, as its registry would set it from the committed
+    schema files: ``serve(min_speedup, without=(), closed=None)`` makes the table (a schema file left out, the
+    dispatcher closed with a reason) and returns the Kimi-K3 spec module."""
+    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimik3.spec")
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.core.runtime.dispatch import DispatcherRegistry, DispatchTable
+    from aklr.plugins.sglang.monokernels.kimik3.contract import KIMIK3_POST_ATTN as contract
+
+    schemas, errors = ContractRegistry.default().read_schemas(contract.op_package)
+    assert not errors
+    own = [
+        schema
+        for _, schema in schemas
+        if schema.contract_id == contract.contract_id and schema.kernel.sources
+    ]
+
+    def serve(min_speedup, without=(), closed=None):
+        kept = [schema for schema in own if schema.name not in without]
+        table = DispatchTable.from_schemas(
+            contract, None, [(schema, object(), schema.workloads) for schema in kept], min_speedup=min_speedup
+        )
+        dispatcher = SimpleNamespace(table=None if closed else table, closed_reason=closed)
+        registry = SimpleNamespace(init_once=lambda: None, dispatcher=lambda contract: dispatcher)
+        monkeypatch.setattr(DispatcherRegistry, "default", lambda: registry)
+        return spec
+
+    serve.schemas = [schema.name for schema in own]
+    return serve
+
+
+def test_kimi_k3_asks_for_all_15_layer_variants_at_both_widths_and_they_are_the_schema_files_points(
+    kimik3_dispatcher,
+):
+    """Every variant's Point at 8 and at 16 rows is a workload of a committed schema file: served where
+    unmeasured kernels are (AKLR_MIN_SPEEDUP=0), no width is left without a kernel."""
+    spec = kimik3_dispatcher(min_speedup=0.0)
+    assert len(spec.VARIANTS) == 15 == len(kimik3_dispatcher.schemas)
+    assert spec.unserved_before_load(8) == {}
+
+
+def test_kimi_k3_s_monokernel_waits_for_its_schema_files_to_be_measured(kimik3_dispatcher):
+    """The tree right after a merge: the schema files are there and none is measured, so AKLR serves the launch
+    at no width. With the flag passed that stops start-up after the load; a server started without it is told
+    before, and keeps the flag off."""
+    from aklr.core.runtime.dispatch import FallbackReason
+
+    spec = kimik3_dispatcher(min_speedup=1.05)
+    unserved = spec.unserved_before_load(8)
+    assert sorted(unserved) == [8, 16]
+    assert {reason for _, _, reason in unserved.values()} == {FallbackReason.NOT_MEASURED}
+
+
+def test_kimi_k3_needs_every_variant_s_schema_file_at_a_width(kimik3_dispatcher):
+    """A routed step runs every covered layer, so one variant without a kernel leaves the width unserved."""
+    from aklr.core.runtime.dispatch import FallbackReason
+
+    missing = next(name for name in kimik3_dispatcher.schemas if "blocks5_new" in name)
+    spec = kimik3_dispatcher(min_speedup=0.0, without=(missing,))
+    assert spec.unserved_before_load(8) == {
+        8: (5, True, FallbackReason.NO_WORKLOAD),
+        16: (5, True, FallbackReason.NO_WORKLOAD),
+    }
+
+
+def test_kimi_k3_s_monokernel_is_off_where_its_contract_is_disabled(kimik3_dispatcher):
+    """AKLR_DISABLE=kimik3_post_attn@1.0 closes the op's dispatcher: no width is served, so the flag stays off
+    for a server started without it, and AKLR's routes go on serving the layers."""
+    from aklr.core.runtime.dispatch import FallbackReason
+
+    spec = kimik3_dispatcher(min_speedup=0.0, closed=FallbackReason.DISABLED)
+    unserved = spec.unserved_before_load(8)
+    assert sorted(unserved) == [8, 16] and unserved[8][2] is FallbackReason.DISABLED
 
 
 def test_a_release_no_spec_was_tested_on_registers_none_and_needs_no_spec_module(
@@ -313,6 +390,33 @@ def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
     assert ran == [server_args]
 
 
+def _entries():
+    """Every declared spec's (path, releases), those of an architecture's family included."""
+    for entry in monokernels.SPECS.values():
+        yield from entry.values() if isinstance(entry, dict) else [entry]
+
+
+def test_registers_a_shared_architecture_as_the_family_of_its_members_tested_on_the_release(
+    monkeypatch, installed, registered, caplog
+):
+    """SGLang takes one spec an architecture: models sharing one stand behind their family."""
+    installed("aklr")
+    monkeypatch.setattr(
+        monokernels,
+        "SPECS",
+        {
+            "Shared": {"a": ("package.a:SPEC", ("0.5.23",)), "b": ("package.b:SPEC", ("0.5.22",))},
+            "Untested": {"c": ("package.c:SPEC", ("0.5.22",))},
+        },
+    )
+    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.23")
+    monokernels.register_specs()
+    assert registered == [
+        {"backend": "amd", "architecture": "Shared", "path": "aklr.plugins.sglang.monokernels.family:Shared"}
+    ]
+    assert "Untested" in caplog.text and "Shared" not in caplog.text
+
+
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
     """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by one of the names it knows, with
     the server arguments read as that step reads them: a new sglang image needs them as they are there."""
@@ -334,7 +438,7 @@ def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
 def test_every_spec_is_a_monospec_of_the_installed_api():
     """Each spec imports on the installed SGLang, written against its MONOKERNEL_API_VERSION."""
     amd = pytest.importorskip(_SPEC_MODULE)
-    for path, _ in monokernels.SPECS.values():
+    for path, _ in _entries():
         module, _, attr = path.partition(":")
         spec = getattr(importlib.import_module(module), attr)
         assert isinstance(spec, amd.MonoSpec) and spec.api_version == amd.MONOKERNEL_API_VERSION, path
@@ -580,11 +684,47 @@ def test_every_declaration_names_a_model_type_and_a_function_of_its_spec_s_modul
     function is that tells, before the load, what the spec would refuse a server for."""
     pytest.importorskip(_SPEC_MODULE)
     declarations = {}
-    for architecture, (path, _) in monokernels.SPECS.items():
+    for path, _ in _entries():
         package = importlib.import_module(path.partition(":")[0].rpartition(".")[0])
         if hasattr(package, flag.DECLARATION):
-            declarations[architecture] = getattr(package, flag.DECLARATION)
-    for architecture, declaration in declarations.items():
+            declarations[path] = getattr(package, flag.DECLARATION)
+    for path, declaration in declarations.items():
         module, _, function = declaration["reasons"].partition(":")
-        assert isinstance(declaration["model_type"], str), architecture
-        assert callable(getattr(importlib.import_module(module), function)), architecture
+        assert isinstance(declaration["model_type"], str), path
+        assert callable(getattr(importlib.import_module(module), function)), path
+
+
+_KDA_FRONT_STATES = ("conv_state", "conv_window", "ring_v", "ring_k", "ring_g", "ring_beta")
+
+
+@pytest.mark.parametrize("state", _KDA_FRONT_STATES)
+def test_kimi_k3_s_kda_launch_leaves_every_state_entry_it_does_not_write_word_for_word(state):
+    """kimik3_kda_front's states are bounded over the entries the call writes; every other entry of a pool must stay
+    as it was. One such entry moved by an ulp stays under the bound over the whole pool (its other entries dilute
+    the noise) and fails the check; a written entry's rounding within the bound passes it."""
+    import torch
+
+    from aklr.core.contract.reference import OpReference
+    from tests.op_case import OpCase
+
+    point = OpCase.of("kimik3_kda_front@1.0").point
+    # a line the two requests do not write
+    case = OpCase(point.model_copy(update={"axes": {**point.axes, "n_lines": 3}}))
+    reference, schema = case.contract.reference, case.schema()
+    expected = reference.reference(**case.inputs(), **case.point.attrs)
+    written = reference.written(state, expected)
+    assert written.any() and not written.all()
+
+    def outputs():
+        return {name: expected[name].clone() for name, spec in schema.tensors().items() if spec.error_bounds}
+
+    assert reference.check(outputs(), expected, schema) == {}
+    if expected[state].dtype == torch.float32:
+        noisy = outputs()
+        noisy[state][written] *= 1 + 2**-20
+        assert reference.check(noisy, expected, schema) == {}
+    moved = outputs()
+    words = moved[state].view(torch.int16 if moved[state].dtype == torch.bfloat16 else torch.int32)
+    words[tuple((~written).nonzero()[0])] += 1
+    assert OpReference.check(reference, moved, expected, schema) == {}
+    assert list(reference.check(moved, expected, schema)) == [state]

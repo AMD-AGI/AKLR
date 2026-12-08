@@ -36,7 +36,13 @@ aklr = "aklr.plugins.aiter.provider:provider"
 include = ["aklr", "aklr.*"]
 
 [tool.setuptools.package-data]
-"aklr.plugins" = ["*/*/*/impls/*/*/*.json", "*/*/*/*.hip", "sglang/monokernels/*/*/*/*.hip"]
+"aklr.plugins" = [
+    "*/*/*/impls/*/*/*.json",
+    "*/*/*/*.hip",
+    "sglang/monokernels/*/*/*/*.hip",
+    "sglang/monokernels/deepseek_v4_pro/gfx950/*.cuh",
+    "sglang/monokernels/deepseek_v4_pro/gfx950/*.hip",
+]
 
 # The version is AKLR's commit: 0.1.devN+g<sha> before the first tag.
 [tool.setuptools_scm]
