@@ -38,7 +38,7 @@ request:
 publication:
   ci_gpu_label: ci:gpu
 release:
-  anchor: 2027-01-08
+  anchor: 2026-12-25
 ---
 
 # A batch's resources

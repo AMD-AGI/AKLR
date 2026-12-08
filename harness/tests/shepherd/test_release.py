@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 REPO = "o/r"
 APP, ACTIONS = "aklr-shepherd[bot]", "github-actions[bot]"
-ANCHOR = date(2027, 1, 8)
+ANCHOR = date(2026, 12, 25)
 MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY = (date(2027, 1, day) for day in (4, 5, 6, 7, 8))
 VERSION = "v27.1.0"
 HEAD, MERGE, MAIN = "a" * 40, "b" * 40, "c" * 40
@@ -203,7 +203,11 @@ def test_the_anchor_and_the_floor_are_what_the_owner_fixed(release):
 
 def test_a_release_friday_is_the_anchor_or_a_whole_number_of_fortnights_after_it(release):
     before = phase(release, date(2026, 12, 8))
-    assert (before["phase"], before["version"], before["friday"]) == ("off", VERSION, "2027-01-08")
+    assert (before["phase"], before["version"], before["friday"]) == ("off", "v26.52.0", "2026-12-25")
+    first = phase(release, date(2026, 12, 21))
+    assert (first["phase"], first["version"], first["friday"]) == ("prepare", "v26.52.0", "2026-12-25")
+    after = phase(release, date(2026, 12, 28))
+    assert (after["phase"], after["version"], after["friday"]) == ("off", VERSION, "2027-01-08")
     assert phase(release, MONDAY)["phase"] == "prepare"
     between = phase(release, date(2027, 1, 11))
     assert (between["phase"], between["version"], between["friday"]) == ("off", "v27.3.0", "2027-01-22")
