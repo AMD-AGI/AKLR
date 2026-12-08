@@ -1,0 +1,308 @@
+#!/bin/bash
+# gpu_task.sh: on a GPU node's host, run one task in a container under one gpulock card lock, in the background.
+#
+#   gpu_task.sh box   --name C --image IMAGE@sha256:... --work DIR --gpu N [--tree DIR] [--recipe JSON] [--framework sglang|vllm]
+#                     [--ro DIR[,DIR...]]
+#                     [--memory 1900g]
+#   gpu_task.sh run   --name C --work DIR --gpu N --tag T [--tree DIR] [--recipe JSON] [--minutes 15] [--turn] -- CMD...
+#   gpu_task.sh weights --work DIR --src HUB_SNAPSHOT_DIR
+#   gpu_task.sh warm  --model WORK/models/<hub dir> [--readers 48]   (no card, no lock: on the host)
+#   gpu_task.sh cpu   --name C --work DIR --tag T [--tree DIR] -- CMD   (no card, no lock)
+#   gpu_task.sh poll  --work DIR --tag T
+#   gpu_task.sh stop  --name C --work DIR --tag T   (its command's session: TERM, then KILL after 20 s; the lock goes
+#                     back as on a normal end, once the cards' memory has; a task still waiting for its lock: the wait
+#                     ends, no --name needed)
+#   gpu_task.sh look  [--name C] [--work DIR]   (read only: before a lock, or to see where a copy or a box stands)
+#   gpu_task.sh keep  --work DIR --tag T --to DIR
+#
+# box: a container that sees only the job's cards (a job that sees some cards: the render nodes it sees; one that
+#   sees every card: those of --gpu N or N,M,..., which rocm-smi in the box then lists alone), capped at the job's cores, DIR mounted at the same path, the lock directory mounted, no core dumps; with --tree, AKLR's stack
+#   for the framework installed from that checkout into DIR/cache (a checkout without .git is git-initialized
+#   first: the install reads its version from git). --memory caps the container's host memory as the daily CI pod's
+#   is (1900 GiB): a server that registers its host KV with the GPU driver (vLLM's CPU offload, about 209 GB a rank
+#   on Kimi-K3) filled a bare node, and the pages' migration once it was ready held the first prefill 1.5 s to over
+#   10 minutes, ranks spinning at 0% GPU; under the cap nothing migrates.
+#   --ro: directories mounted read-only at the same path: weights already on the node in another's directory, served
+#   from there with nothing written into it (a draft copied into WORK/models: serve_trace --hub WORK/models).
+# run: checks that no other owner waits for a card ("wanted by"; --turn where the cards' owner gave this task its
+#   turn ahead of them: it queues anyway), takes card N's lock for at most --minutes, and
+#   runs CMD in the container from the tree with the stack's environment, the recipe's launch.env (the baseline
+#   times the path serving takes only with it), the skill's tools on PYTHONPATH, `ulimit -c 0` and no GPU core
+#   dumps. Output in DIR/logs/T.log, the exit code in DIR/logs/T.rc. One lock per task: never chain them.
+# weights: the model to the node's disk before serving. A serving trace: `run ... -- bash
+#   $TOOLS/fuse_kernel/serve_trace.sh --recipe ... --model WORK/models/... --out ... --client ...`.
+# warm: the weights into the page cache before a server's lock (warm.py, which says how much the cache holds):
+#   read under the lock, Kimi-K3's 1.5 TB kept 8 cards idle 21 minutes.
+# look: the node at a glance, read only: every card's lock (who, since when, who waits), the load and free memory,
+#   the box and the processes in it, the work dir's disk, each model copied or still copying, the newest logs. A
+#   lock is taken only beside fillers or nothing: a measured arm next to a build or a parse reads wrong.
+# poll: the task's state and its last lines. keep: copies what validate wrote since the task began (measured
+#   schemas, report) to --to, keeping the repository's relative paths, and lists any core file in the tree.
+set -uo pipefail
+usage() { awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0"; }
+case ${1:-} in -h | --help) usage; exit 0;; "") usage; exit 2;; esac
+# the per-card lock (the gpu-share skill's gpulock): GPULOCK is its command where it is not on PATH
+GL=${GPULOCK:-gpulock}
+# only run takes a lock (warm, weights, box and the rest take none: a Kimi-K3 test's warm stopped here for want of it)
+if [ "$1" = run ]; then
+  command -v "${GL%% *}" > /dev/null || { echo "no gpulock: set GPULOCK to its command (e.g. 'python3 <path>/gpulock.py')" >&2; exit 2; }
+fi
+TOOLS=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)   # harness/scripts: fuse_kernel and op_census
+mode=${1:-}; shift || true
+NAME=; IMAGE=; WORK=; GPU=; TREE=; FRAMEWORK=; TAG=; RECIPE=; MINUTES=15; TO=; MEMORY=; MODEL=; READERS=48; RO=; TURN=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --name) NAME=$2; shift 2;; --image) IMAGE=$2; shift 2;; --work) WORK=$2; shift 2;; --gpu) GPU=$2; shift 2;;
+    --tree) TREE=$2; shift 2;; --framework) FRAMEWORK=$2; shift 2;; --tag) TAG=$2; shift 2;;
+    --recipe) RECIPE=$2; shift 2;; --minutes) MINUTES=$2; shift 2;; --to) TO=$2; shift 2;; --src) SRC=$2; shift 2;;
+    --turn) TURN=1; shift;; --memory) MEMORY=$2; shift 2;; --model) MODEL=$2; shift 2;; --readers) READERS=$2; shift 2;; --ro) RO=$2; shift 2;;
+    --) shift; break;; *) echo "unknown argument $1" >&2; exit 2;;
+  esac
+done
+die() { echo "gpu_task: $*" >&2; exit 2; }
+
+case $mode in
+box)
+  { [ -n "$NAME" ] && [ -n "$IMAGE" ] && [ -n "$WORK" ] && [ -n "$GPU" ]; } || die "box needs --name --image --work --gpu"
+  case $IMAGE in *@sha256:*) ;; *) die "pin the image by digest";; esac
+  # docker run pulls a missing image itself, with no time limit and no word: tens of GB on a node others measure on
+  docker image inspect "$IMAGE" > /dev/null 2>&1 \
+    || die "$IMAGE is not on this node: pull it first, with a time limit (timeout 1800 docker pull $IMAGE)"
+  mkdir -p "$WORK/cache" "$WORK/logs"
+  # mounted below: a path docker has to create is root's, mode 755, and no gpulock can write its lock files there
+  LOCKS=${GPULOCK_DIR:-/mnt/m2m_nobackup/.gpulock}
+  mkdir -p "$LOCKS" && chmod a+rwx "$LOCKS" 2> /dev/null; [ -w "$LOCKS" ] || die "$LOCKS is not writable"
+  # while this runs, a task started beside it (run, as soon as a slot opens) holds its lock and waits for the box
+  touch "$WORK/logs/box.$NAME.building"
+  trap 'rm -f "$WORK/logs/box.$NAME.building"' EXIT
+  timeout 20 docker image inspect "$IMAGE" > /dev/null 2>&1 || timeout 3600 docker pull "$IMAGE" || die "pull failed"
+  docker rm -f "$NAME" > /dev/null 2>&1
+  # a scheduler's job may see only its own card: the container is made by dockerd, outside the job's device
+  # cgroup, so map exactly the render nodes the job sees; a job that sees all of them maps --gpu's alone
+  renders=(/dev/dri/renderD*)
+  # card i's render node, by the KFD topology (a GPU node has a gfx target; the CPU's has none)
+  mapfile -t minors < <(for n in $(find /sys/class/kfd/kfd/topology/nodes -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -n); do
+    awk '/gfx_target_version/ {g = $2} /drm_render_minor/ {m = $2} END {if (g != 0) print m}' \
+      "/sys/class/kfd/kfd/topology/nodes/$n/properties" 2> /dev/null
+  done)
+  if [ ${#renders[@]} -lt "${NODE_CARDS:-8}" ]; then # the job's cards (one, or several for a TP>1 recipe)
+    DEVICES=(); for d in "${renders[@]}" /dev/dri/card*; do DEVICES+=(--device="$d"); done; VISIBLE=()
+    # the job's cards in the container's order (its device 0 is the first): run maps --gpu onto them; with no
+    # ROCR_VISIBLE_DEVICES in the job, the cards whose render nodes it sees (an empty list made every run fail)
+    cards=${ROCR_VISIBLE_DEVICES:-$(for i in "${!minors[@]}"; do [ -e "/dev/dri/renderD${minors[$i]}" ] && echo "$i"; done | paste -sd,)}
+    [ -n "$cards" ] || die "cannot tell the job's cards: no ROCR_VISIBLE_DEVICES, render nodes ${renders[*]}"
+    echo "$cards" > "$WORK/cards"
+  else # the job sees every card: map the --gpu ones alone (rocm-smi in the container then lists them only)
+    DEVICES=(); VISIBLE=()
+    for g in ${GPU//,/ }; do
+      m=${minors[$g]:-}
+      [ -n "$m" ] || die "no render node for card $g (topology: ${minors[*]})"
+      DEVICES+=(--device="/dev/dri/renderD$m")
+      [ -e "/dev/dri/card$((m - 128))" ] && DEVICES+=(--device="/dev/dri/card$((m - 128))")
+    done
+    echo "$GPU" > "$WORK/cards"
+  fi
+  MOUNTS=()
+  IFS=, read -ra ro_dirs <<< "$RO"
+  for d in "${ro_dirs[@]}"; do [ -d "$d" ] || die "no directory $d (--ro)"; MOUNTS+=(-v "$d:$d:ro"); done
+  # --init: an init reaps a stopped server's orphans (with sleep as pid 1 a capture run left 20 defunct workers)
+  docker run -d --init --name "$NAME" --network host --ipc=host --device=/dev/kfd "${DEVICES[@]}" --group-add video \
+    --security-opt seccomp=unconfined --ulimit memlock=-1:-1 --ulimit core=0 --cpus "${CPUS:-$(nproc)}" \
+    ${MEMORY:+--memory "$MEMORY" --memory-swap "$MEMORY"} \
+    "${VISIBLE[@]}" -e HSA_COREDUMP_PATTERN=/dev/null -e PYTHONDONTWRITEBYTECODE=1 -e HF_HUB_OFFLINE=1 \
+    -e AITER_JIT_DIR="$WORK/cache/aiter-jit" -e TRITON_CACHE_DIR="$WORK/cache/triton" \
+    -e FLYDSL_RUNTIME_CACHE_DIR="$WORK/cache/flydsl-runtime" -e AKLR_KERNEL_CACHE_DIR="$WORK/cache/aklr-kernels" \
+    -v "$LOCKS:$LOCKS" -v "$WORK:$WORK" -v /shared_nfs:/shared_nfs "${MOUNTS[@]}" \
+    --entrypoint sleep "$IMAGE" infinity > /dev/null || die "docker run failed"
+  if [ ${#renders[@]} -lt "${NODE_CARDS:-8}" ]; then want=${#renders[@]}; else want=$(echo "$GPU" | tr ',' '\n' | wc -l); fi
+  docker exec "$NAME" python3 -c "import torch; n = torch.cuda.device_count(); assert n == $want, n; print(n, 'card(s):', torch.cuda.get_device_name(0))" || { docker rm -f "$NAME" > /dev/null 2>&1; die "the container does not see exactly $want card(s): removed it"; }
+  if [ -n "$TREE" ]; then
+    # a tree sent without .git becomes one commit tagged `base`: apply a branch's commits on it (git am) and run
+    # `validate --base base`; a shallow clone of the branch (with the base commit) serves as well
+    [ -d "$TREE/.git" ] || (cd "$TREE" && git init -q && git add -A && git -c user.name=gpu_task -c user.email=gpu_task@localhost commit -qm base && git tag base)
+    # the serving AITER as the daily recipe has it: the recipe's "aiter" key (stack.json's for Kimi-K3 and Muse),
+    # the image's own where it has none (DeepSeek, GLM, Qwen: every box ran stack.json's before, not the recipe's)
+    AITER=image
+    if [ -n "$RECIPE" ]; then
+      read -r FROM_RECIPE AITER < <(python3 -c "import json, sys; r = json.load(open(sys.argv[1])); c = ' '.join(r['launch']['command']); print('vllm' if 'vllm' in c else 'sglang', r.get('aiter', 'image'))" "$RECIPE") \
+        || die "cannot read $RECIPE"
+      FRAMEWORK=${FRAMEWORK:-$FROM_RECIPE}
+    else
+      echo "(no --recipe: the image's own AITER and ${FRAMEWORK:-sglang}; pass the recipe to install as the daily e2e does)"
+    fi
+    FRAMEWORK=${FRAMEWORK:-sglang}
+    docker exec -w "$TREE" "$NAME" bash -c "scripts/install_aklr.sh $WORK/cache $FRAMEWORK $AITER" > "$WORK/logs/install.log" 2>&1 \
+      || die "install failed: $WORK/logs/install.log"
+    echo "AKLR installed from $TREE ($(git -C "$TREE" log -1 --format=%h)) for $FRAMEWORK, serving AITER: $AITER"
+  fi
+  ;;
+run)
+  { [ -n "$NAME" ] && [ -n "$WORK" ] && [ -n "$GPU" ] && [ -n "$TAG" ] && [ $# -gt 0 ]; } || die "run needs --name --work --gpu --tag -- CMD"
+  # another owner's wait only: this owner's own earlier task waiting for its lock (an 8-card lock, and a one-card
+  # task queued behind it) refused the second one
+  locks=$($GL status 2>&1) || die "gpulock does not run ($GL): set GPULOCK to its command (e.g. 'python3 <path>/gpulock.py')"
+  others=$(echo "$locks" | grep -o "wanted by [^ |]*" | grep -v "^wanted by ${GPULOCK_OWNER:-fuse-kernel}\$" | sort -u | paste -sd,)
+  if [ -n "$others" ] && [ "$TURN" != 1 ]; then echo "$locks"; die "another session waits for a card ($others): not now (--turn if the cards' owner gave you this turn)"; fi
+  mkdir -p "$WORK/logs" || die "cannot write $WORK/logs"
+  ENV=
+  if [ -n "$RECIPE" ]; then
+    ENV=$(python3 -c "import json, shlex, sys; print(' '.join(f'{k}={shlex.quote(str(v))}' for k, v in json.load(open(sys.argv[1]))['launch'].get('env', {}).items()))" "$RECIPE") \
+      || die "no launch.env in $RECIPE"
+  fi
+  CMD=$(printf '%q ' "$@")
+  # a box over several of the job's cards: the task sees the locked ones only (container device numbers)
+  INSIDE=
+  if [ -n "$(tr -d '[:space:]' < "$WORK/cards" 2> /dev/null)" ]; then
+    INSIDE=$(python3 -c "import sys; cards = open(sys.argv[1]).read().split()[0].split(','); want = sys.argv[2].split(','); print(','.join(str(cards.index(g)) for g in want) if len(cards) > len(want) else '')" "$WORK/cards" "$GPU") \
+      || die "--gpu $GPU is not among the job's cards $(cat "$WORK/cards")"
+  fi
+  cat > "$WORK/logs/$TAG.sh" << EOF
+ulimit -c 0; export HSA_COREDUMP_PATTERN=/dev/null GPU_TASK_TAG=$TAG ${INSIDE:+HIP_VISIBLE_DEVICES=$INSIDE}
+[ -f $WORK/cache/aklr.env ] && { set -a; . $WORK/cache/aklr.env; set +a; }
+export $ENV PYTHONPATH=${TREE:+$TREE:}$TOOLS\${PYTHONPATH:+:\$PYTHONPATH}
+cd ${TREE:-$WORK}
+# a JIT build killed mid-way (a lock's end, a stop) leaves its lock file, and the next server waits on it for good
+# ("waiting for baton release"): with no other task of this box alive, no build is running
+alive=\$(for f in $WORK/logs/*.sid; do [ "\$f" = $WORK/logs/$TAG.sid ] && continue; s=\$(cat "\$f" 2> /dev/null); [ -n "\$s" ] && ps -eo sid= | awk -v s="\$s" '\$1 == s' ; done | head -1)
+[ -z "\$alive" ] && find $WORK/cache/aiter-jit -maxdepth 2 -name 'lock_*' -print -delete 2> /dev/null | sed 's/^/stale JIT lock removed: /'
+touch $WORK/logs/$TAG.began
+setsid $CMD &
+pid=\$!
+echo \$pid > $WORK/logs/$TAG.sid
+# the time limit is kept here, inside the container: a timeout around docker exec kills only the client, and the
+# task's server and clients ran on holding the card after its lock was gone
+( sleep $((MINUTES * 60)); kill -TERM -- -\$pid 2> /dev/null; sleep 20; kill -9 -- -\$pid 2> /dev/null ) &
+watchdog=\$!
+trap 'kill -9 -- -\$pid 2> /dev/null' TERM INT
+wait \$pid; rc=\$?
+# the watchdog's subshell first, then its sleep: a sleep killed first lets the subshell run on into its kills of a
+# process group whose number may be another's by then; and a subshell killed alone left its sleep in the container
+sleeper=\$(pgrep -P \$watchdog 2> /dev/null)
+kill \$watchdog 2> /dev/null
+[ -n "\$sleeper" ] && kill \$sleeper 2> /dev/null
+# a server's workers outlive the command (a drain after SIGTERM): stop the whole session and wait for it, so the
+# lock is not released while the card still holds their memory
+kill -9 -- -\$pid 2> /dev/null
+for i in \$(seq 120); do ps -eo sid=,stat= | awk -v s=\$pid '\$1 == s && \$2 !~ /Z/' | grep -q . || break; sleep 1; done
+# and their memory comes back tens of seconds after they are gone (a server killed at 95% VRAM)
+for i in \$(seq 90); do
+  # the task's every card, the fullest of them: the first card alone released an 8-card lock with four cards still at
+  # 91-92% (Kimi-K3 vLLM); its own cards only, as a one-card task in a box of eight sees the others' fillers
+  used=\$(rocm-smi ${INSIDE:+-d ${INSIDE//,/ }} --showmemuse 2> /dev/null | awk -F: '/VRAM%/ {gsub(/ /, "", \$NF); if (\$NF + 0 > m) m = \$NF + 0; n++} END {if (n) print m}')
+  [ -z "\$used" ] || [ "\$used" -le 5 ] && break; sleep 1
+done
+exit \$rc
+EOF
+  rm -f "$WORK/logs/$TAG.rc" "$WORK/logs/$TAG.began" "$WORK/logs/$TAG.sid"
+  # in the lock, on the host: a box still being built beside this run (both started at once, so that the lock is
+  # asked for at once: another owner's lock taken in the 2 minutes a box takes queued a one-card check, twice) is
+  # waited for, 10 minutes at most
+  cat > "$WORK/logs/$TAG.host.sh" << EOF
+for i in \$(seq 600); do [ -e $WORK/logs/box.$NAME.building ] || break; sleep 1; done
+exec timeout $((MINUTES * 60 + 240)) docker exec $NAME bash $WORK/logs/$TAG.sh
+EOF
+  setsid nohup bash -c "$GL run --gpus $GPU --owner \${GPULOCK_OWNER:-fuse-kernel} --purpose 'fuse-kernel $TAG' --wait 1800 \
+    --cleanup 'docker exec $NAME bash -c \"kill -9 -- -\\\$(cat $WORK/logs/$TAG.sid) 2> /dev/null\"' -- \
+    bash $WORK/logs/$TAG.host.sh; echo \$? > $WORK/logs/$TAG.rc" \
+    > "$WORK/logs/$TAG.log" 2>&1 < /dev/null &
+  echo $! > "$WORK/logs/$TAG.host" # the host session that waits for the lock: stop ends it before the task begins
+  echo "started $TAG: $WORK/logs/$TAG.log"
+  ;;
+weights)
+  # weights: copy a hub snapshot (symlinks followed) to the node's local disk in the background; WORK/models/<name>.
+  # A recipe's other hub models (a draft) are copied the same way: serve_trace takes their names to these copies
+  { [ -n "$WORK" ] && [ -n "${SRC:-}" ]; } || die "weights needs --work --src SNAPSHOT_DIR"
+  dst="$WORK/models/$(basename "$(dirname "$(dirname "$SRC")")")"
+  mkdir -p "$dst" "$WORK/logs"
+  # one copy a file, 24 at once: a single stream read the cluster NFS at about 70 MB/s, parallel ones at GB/s.
+  # Each source file leaves the page cache once copied (dd's nocache): Kimi-K3's 1.5 TB read and 1.5 TB written are
+  # more than a 2.75 TB node holds, and the reclaim that follows takes the copy's own pages (and --warm's) as well
+  rm -f "$dst/.copied"
+  setsid nohup bash -c "cd '$SRC' && find -L . -type d -exec mkdir -p '$dst'/{} \; && find -L . -type f -print0 \
+    | xargs -0 -P 24 -I{} sh -c 'cp -L \"\$1\" \"\$2\" && dd if=\"\$1\" iflag=nocache count=0 status=none' _ {} '$dst'/{} \
+    && touch '$dst/.copied'" > "$WORK/logs/weights.$(basename "$dst").log" 2>&1 < /dev/null &
+  echo $! > "$WORK/logs/weights.$(basename "$dst").pid"
+  echo "copying to $dst (done when $dst/.copied exists)"
+  ;;
+warm)
+  [ -n "$MODEL" ] || die "warm needs --model WORK/models/<hub dir>"
+  # a copy weights started into it still running: wait for it, or the read takes half the files
+  pidf="$(dirname "$(dirname "$MODEL")")/logs/weights.$(basename "$MODEL").pid"
+  if [ ! -e "$MODEL/.copied" ] && [ -f "$pidf" ]; then
+    echo "waiting for the copy to $MODEL"
+    while [ ! -e "$MODEL/.copied" ] && kill -0 "$(cat "$pidf")" 2> /dev/null; do sleep 5; done
+    [ -e "$MODEL/.copied" ] || die "the copy to $MODEL ended with no .copied: see logs/weights.$(basename "$MODEL").log"
+  fi
+  python3 "$TOOLS/fuse_kernel/warm.py" "$MODEL" "$READERS"
+  ;;
+cpu)
+  # cpu: a task in the container with no card and no lock (hits over a capture, a census parse): no GPU visible
+  { [ -n "$NAME" ] && [ -n "$WORK" ] && [ -n "$TAG" ] && [ $# -gt 0 ]; } || die "cpu needs --name --work --tag -- CMD"
+  mkdir -p "$WORK/logs"
+  CMD=$(printf '%q ' "$@")
+  setsid nohup bash -c "docker exec -e HIP_VISIBLE_DEVICES= -e ROCR_VISIBLE_DEVICES=-1 -e CUDA_VISIBLE_DEVICES= -w ${TREE:-$WORK} $NAME bash -c 'export PYTHONPATH=${TREE:+$TREE:}$TOOLS; $CMD'; echo \$? > $WORK/logs/$TAG.rc" \
+    > "$WORK/logs/$TAG.log" 2>&1 < /dev/null &
+  echo "started $TAG (no card): $WORK/logs/$TAG.log"
+  ;;
+look)
+  echo "--- locks"; $GL status 2>&1 || echo "(gpulock does not run: set GPULOCK to its command)"
+  echo "--- load"; uptime; free -g | sed -n '1,2p'
+  if [ -n "$NAME" ]; then
+    echo "--- box $NAME"; docker ps -a --filter "name=^${NAME}\$" --format '{{.Names}} {{.Status}} {{.Image}}'
+    docker exec "$NAME" ps -eo pid,etime,stat,args 2> /dev/null | awk 'NR == 1 || $4 !~ /^(ps|sleep|\/sbin\/docker-init)/' | cut -c1-140
+  fi
+  if [ -n "$WORK" ]; then
+    echo "--- $WORK"; df -h "$WORK" | tail -1
+    for m in "$WORK"/models/*/; do
+      [ -d "$m" ] && echo "  $(du -sh "$m" 2> /dev/null | cut -f1)  $(basename "$m")  $([ -f "$m/.copied" ] && echo copied || echo copying)"
+    done
+    find "$WORK/logs" -maxdepth 1 -type f -printf '%T@ %f\n' 2> /dev/null | sort -rn | head -6 | cut -d' ' -f2- \
+      | sed 's/^/  log: /'
+  fi
+  ;;
+poll)
+  { [ -n "$WORK" ] && [ -n "$TAG" ]; } || die "poll needs --work --tag"
+  if [ -f "$WORK/logs/$TAG.rc" ]; then echo "$TAG finished: rc=$(cat "$WORK/logs/$TAG.rc")"; else echo "$TAG running"; fi
+  tail -n "${LINES_SHOWN:-15}" "$WORK/logs/$TAG.log"
+  ;;
+stop)
+  # a task to end early (a hung server, a wrong arm): its command's session, recorded at its start, from inside the
+  # box; the task script then waits for the cards' memory and gpulock releases the lock (Kimi-K3 vLLM: three by hand)
+  { [ -n "$WORK" ] && [ -n "$TAG" ]; } || die "stop needs --work --tag (and --name once the task has begun)"
+  if [ ! -f "$WORK/logs/$TAG.began" ]; then
+    # still waiting for its lock (a manager reordered the node: Kimi-K3's one-card check queued behind an 8-card
+    # lock): end the host session that waits, which holds no card; gpulock drops its "wanted by"
+    { host=$(cat "$WORK/logs/$TAG.host" 2> /dev/null) && [ -n "$host" ]; } || die "$TAG has not begun and records no waiting session"
+    kill -TERM -- -"$host" 2> /dev/null
+    for i in $(seq 20); do ps -eo sid=,stat= | awk -v s="$host" '$1 == s && $2 !~ /Z/' | grep -q . || break; sleep 1; done
+    kill -9 -- -"$host" 2> /dev/null
+    echo "stopped $TAG before it began: its wait for the lock ended"
+    exit 0
+  fi
+  [ -n "$NAME" ] || die "$TAG has begun: stop needs --name, its box"
+  { sid=$(cat "$WORK/logs/$TAG.sid" 2> /dev/null) && [ -n "$sid" ]; } || die "$TAG has no session recorded"
+  docker exec "$NAME" bash -c "kill -TERM -- -$sid 2> /dev/null; for i in \$(seq 20); do ps -eo sid= | grep -qw $sid || exit 0; sleep 1; done; kill -9 -- -$sid 2> /dev/null" \
+    || die "docker exec failed"
+  for i in $(seq 180); do [ -f "$WORK/logs/$TAG.rc" ] && break; sleep 1; done
+  echo "stopped $TAG: rc $(cat "$WORK/logs/$TAG.rc" 2> /dev/null || echo 'not yet written')"
+  ;;
+keep)
+  { [ -n "$WORK" ] && [ -n "$TAG" ] && [ -n "$TO" ]; } || die "keep needs --work --tag --to"
+  began="$WORK/logs/$TAG.began"; [ -f "$began" ] || die "$TAG never began"
+  mkdir -p "$TO"
+  root=$(realpath -m "${TREE:-$WORK}")
+  # validate writes its report and the measured schemas under aklr_validation/ (or its --out) and the tree; a tree
+  # inside WORK is read once, as itself (read again through WORK, its files were kept twice)
+  inside=$(realpath -m --relative-to="$(realpath -m "$WORK")" "$root")
+  for base in "$root" "$(realpath -m "$WORK")"; do
+    [ "$base" != "$root" ] && [ "$inside" = . ] && continue
+    kept=$(realpath -m --relative-to="$base" "$TO")
+    (cd "$base" && find . -newer "$began" -type f \( -path "*/impls/*.json" -o -path "*/schemas/*.json" -o -name "report.*" \) \
+      -not -path "./.git/*" -not -path "./$kept/*" -not -path "./logs/*" -not -path "./$inside/*" -print0 \
+      | xargs -0 -r cp --parents -t "$TO")
+  done
+  echo "kept $(find "$TO" -type f | wc -l) files in $TO"
+  find "$root" -maxdepth 3 -name "core*" -size +1M -newer "$began" 2>/dev/null | sed 's/^/core file: /'
+  ;;
+*) usage; echo "unknown mode $mode" >&2; exit 2;;
+esac

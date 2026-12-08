@@ -1,0 +1,150 @@
+{
+  "model": "DeepSeek-V4.1-Flash on MI355X at TP2, ordinary (non-monokernel) decode path: SGLang v0.5.23 and vLLM v0.34.0; plus the aiter and AKLR mHC seam kernels of the traced stand-in (GLM-5.3 / GLM-5.3-Flash on SGLang)",
+  "read": "sglang v0.5.23 (297e54fd), vllm v0.34.0 (62d4bc3c), aiter a6c759b1, AKLR main bbf6a308. There is no DeepSeek-V4.1 trace: the DeepSeek-V4.1 family names are the kernels' names in source and have not been seen in a trace; check them against the first trace. Entries marked (inferred) were not read in source.",
+  "segments": {
+    "moe": "mfma_moe|gemm[12]_a4w4|moe_sort|fmoe|topkGating",
+    "attention": "mla|attn|attention|mqa|rope|wo_a|compress"
+  },
+  "kernels": {
+    "^_hc_boundary_partial_kernel$": {
+      "kind": "heavy",
+      "why": "SGLang mHC boundary: one program per (16- or 32-row tile, 64-wide hidden slice) computes that slice's split-K partial of the 24-row mix projection, with the pending post and the collapse on the same slice; sglang kernels/ops/layernorm/mhc_boundary_hip.py:476-584, launched :685"
+    },
+    "^_rmsnorm_sinkhorn_kernel$": {
+      "kind": "once",
+      "why": "SGLang: one program per row does the RMSNorm of the whole row (and emits the next GEMM's fp8-grid or MXFP8 operand); one more program per row reduces the boundary's split-K partials and runs Sinkhorn; mhc_boundary_hip.py:177-260, launched :435"
+    },
+    "^_hc_mix_reduce_sinkhorn_vec_kernel$": {
+      "kind": "whole",
+      "why": "SGLang: the boundary's reduce + Sinkhorn launched alone, one program per row, when no norm hosts it; mhc_boundary_hip.py:134-173, launched :284"
+    },
+    "^_rmsnorm_fake_quant_fp8_kernel$": {
+      "kind": "whole",
+      "why": "SGLang q_norm: one program per row, RMSNorm of the row + fp8-grid / MXFP8 emit for wq_b; sglang kernels/ops/layernorm/rmsnorm_fake_quant_amd_gfx95.py:103, launched :197"
+    },
+    "^_gemm_afp8wfp8_reduce_kernel$": {
+      "kind": "whole",
+      "why": "aiter group32 GEMM: the separate split-K reduce, only when FUSED_SPLITK is off (name from KERNEL_NAME); aiter/ops/triton/gemm/basic/gemm_afp8wfp8.py:322-350"
+    },
+    "^_gemm_afp8wfp8(_packed)?_kernel$": {
+      "kind": "heavy",
+      "why": "aiter's MXFP8 (e8m0 per 32) GEMM behind gemm_a8w8_blockscale: SGLang's wqkv_a, wq_b, wo_b; with FUSED_SPLITK its K splits are folded in the same launch by arrival counters; aiter/ops/triton/gemm/basic/gemm_afp8wfp8.py:205-321"
+    },
+    "^apply_rotary_emb_(triton|flat)_kernel": {
+      "kind": "each",
+      "why": "SGLang q RoPE on HIP: rotates the 64 rope dims of each (token, head) in place; sglang kernels/ops/attention/dsv4/rope.py:88,144,210, reached from fused_rope_inplace (norm_rope.py:158-164)"
+    },
+    "^fused_k_norm_rope_flashmla": {
+      "kind": "whole",
+      "why": "SGLang K store: per token, RMSNorm of its 512-wide kv row, RoPE, write into the paged SWA cache (with q given it also ropes the query heads); sglang kernels/jit/csrc/deepseek_v4/main_norm_rope.cuh:464,572-697"
+    },
+    "^_compact_attention_kernel$": {
+      "kind": "heavy",
+      "why": "SGLang sparse MLA over the packed V41 / V41_FP4 pages, grid (rows, KV splits, heads / 16); with one split it also folds the sink and the inverse RoPE; sglang kernels/ops/attention/dsv4/compact_attention_hip.py:228, launched :425"
+    },
+    "^_gfx_sparse_decode_reduce_kernel$": {
+      "kind": "whole",
+      "why": "SGLang: merges the split-KV parts of every (row, head), with the sink and the inverse RoPE; sglang kernels/ops/attention/sparse_decode_reduce_hip.py:17, launched :110"
+    },
+    "^_batched_gemm_bf16_split_k_partial_kernel$": {
+      "kind": "heavy",
+      "why": "SGLang wo_a (bf16 batched GEMM) up to 64 rows: fp32 partial of one of 8 K slices; sglang kernels/ops/gemm/gfx95_batched_gemm_bf16_fp8_grid.py:166, launched :318"
+    },
+    "^_batched_gemm_split_k_reduce_kernel$": {
+      "kind": "whole",
+      "why": "SGLang wo_a: sums the 8 parts of an output tile in split order and emits wo_b's fp8-grid / MXFP8 operand; gfx95_batched_gemm_bf16_fp8_grid.py:230, launched :341"
+    },
+    "^_batched_gemm_bf16_fp8_grid_kernel$": {
+      "kind": "heavy",
+      "why": "SGLang wo_a above 64 rows: one launch, the emit in its epilogue; gfx95_batched_gemm_bf16_fp8_grid.py:40, launched :399"
+    },
+    "^_router_gemv_split_k_kernel$": {
+      "kind": "heavy",
+      "why": "SGLang router up to 64 rows: bf16 GEMV as fp32 split-K partials [K / 512, rows, 384]; sglang kernels/ops/gemm/router_gemv_hip.py:38, launched :90"
+    },
+    "^_router_gate_kernel$": {
+      "kind": "whole",
+      "why": "SGLang router gate: one program per row sums the GEMV partials in order, then sqrtsoftplus + bias, top-k and the shared column; sglang kernels/ops/moe/rocm_router_gate.py:216, launched :300"
+    },
+    "^_fused_router_gate_kernel$": {
+      "kind": "whole",
+      "why": "AKLR deepseek_v4_router: one wave per row scores, sorts, picks the top-k and writes the shared columns in one launch; kernel docstring in aklr/plugins/sglang/layers/moe_topk/impls/triton/*/*.json"
+    },
+    "^topk_gating_kernel_opt$": {
+      "kind": "whole",
+      "why": "aiter's sqrtsoftplus top-k per row, the first of the two baseline launches of deepseek_v4_router (census) (inferred: kernel source not read)"
+    },
+    "^_fused_append_shared_experts_kernel$": {
+      "kind": "each",
+      "why": "SGLang: one program per row copies the routed ids and weights and appends the shared columns; sglang kernels/ops/moe/fused_moe_triton_kernels.py:1335"
+    },
+    "^opus_moe_sorting_entry$": {
+      "kind": "whole",
+      "why": "aiter fused_moe: routing sort by expert (inferred from the name; seen as baseline kernel of AKLR's fused_moe in the census)"
+    },
+    "^fused_mx_quant_moe_sort_kernel$": {
+      "kind": "whole",
+      "why": "aiter fused_moe: MX quantization of the token rows with the sort (inferred from the name; census baseline kernel)"
+    },
+    "^moe_reduction_": {
+      "kind": "whole",
+      "why": "aiter fused_moe: reduction of the top-k parts per token (inferred from the name; census baseline kernel)"
+    },
+    "^(mfma_moe1_|mfma_moe2_|gemm2_a4w4_port|opus_moe_stage2)": {
+      "kind": "heavy",
+      "why": "aiter fused_moe stage 1 (up/gate GEMM + SiLU) and stage 2 (down GEMM) (inferred from the names; census baseline kernels)"
+    },
+    "^_mhc_fused_post_pre_delayed_rmsnorm_reduce_kernel$": {
+      "kind": "whole",
+      "why": "vLLM seam (aiter Triton): one program per row reduces the split-K partials, computes the gates with Sinkhorn and the RMSNorm of the collapse; aiter/ops/triton/fusions/mhc_fused_post_pre_delayed_rmsnorm.py:140-158"
+    },
+    "^_mhc_fused_post_pre_delayed_rmsnorm_main_kernel$": {
+      "kind": "heavy",
+      "why": "vLLM seam (aiter Triton): post + collapse + split-K partials of the gate projection, grid (row tiles, K splits); aiter/ops/triton/fusions/mhc_fused_post_pre_delayed_rmsnorm.py:118-138"
+    },
+    "^_mhc_post_collapse_rms_norm_kernel$": {
+      "kind": "whole",
+      "why": "vLLM seam overlap path (up to 128 rows): one program per row does post, collapse and the RMSNorm of the row; vllm/model_executor/kernels/mhc/triton.py:167, called from models/deepseek_v41/amd/mhc.py:110"
+    },
+    "^_block32_splitk_reduce_kernel$": {
+      "kind": "whole",
+      "why": "vLLM MXFP8 GEMM: the separate split-K reduce, only when the arrival counters are unavailable; vllm/model_executor/kernels/linear/mxfp8/rocm_block32_gemm.py:400, launched :866"
+    },
+    "^_block32_(tiled|packed|packed_quant)_kernel$": {
+      "kind": "heavy",
+      "why": "vLLM MXFP8 GEMM on 32 x 32 block scales (wqkv, wq_b, wo_b, shared expert); K splits folded in the launch by the last arrival; the packed_quant one also quantizes the activation in its K loop (rows <= 8); rocm_block32_gemm.py:107,188,292, launched :825-864"
+    },
+    "^_kernel$": {
+      "kind": "whole",
+      "why": "vLLM MXFP8 activation quant, one e8m0 scale per row and 32 values: a nested Triton function named `_kernel`, so the family name is ambiguous, check it in the trace; vllm/model_executor/layers/quantization/utils/mxfp8_utils.py:124-169"
+    },
+    "^_rocm_fp32_router_gemm_kernel$": {
+      "kind": "heavy",
+      "why": "vLLM router GEMM with fp32 output, up to 32 rows only; vllm/model_executor/layers/fused_moe/router/rocm_fp32_router_gemm.py:19, launched :162"
+    },
+    "^mhc_post_kernel": {
+      "kind": "each",
+      "why": "stand-in (aiter HIP mhc_post): new residual per token, stream and column from x, the residual and that token's mixes; aiter/ops/mhc.py:790-803, csrc/kernels/mhc_kernels.cu:1563"
+    },
+    "^mhc_(fused_post_)?pre_gemm_sqrsum_kernel$": {
+      "kind": "heavy",
+      "why": "stand-in (aiter HIP): split-K GEMM of the gate projection with the sums of squares (the fused_post one applies the post first); aiter/ops/mhc.py:736-744, csrc/kernels/mhc_kernels.cu:204,2542"
+    },
+    "^mhc_pre_big_fuse(_rmsnorm)?_kernel$": {
+      "kind": "whole",
+      "why": "stand-in (aiter HIP): sums the K splits, gates + Sinkhorn, collapse of the residual (+ RMSNorm); aiter/ops/mhc.py:751-784, csrc/kernels/mhc_kernels.cu:1001,1910"
+    },
+    "^k_(mm|proj)": {
+      "kind": "heavy",
+      "why": "AKLR mhc_fused_post_pre (FlyDSL): next residual + per-slice projection and Gram partials; kernel docstring in aklr/plugins/aiter/provider/mhc/impls/flydsl/*/*.json"
+    },
+    "^k_fin": {
+      "kind": "whole",
+      "why": "AKLR mhc_fused_post_pre (FlyDSL): reduces the partials into the gates, Sinkhorn, layer input with RMSNorm; same docstring"
+    },
+    "^k_fused": {
+      "kind": "heavy",
+      "why": "AKLR mhc_fused_post_pre hidden 7168 (FlyDSL), up to 4 rows: k_mm and k_fin in one launch; same docstring (_FUSED_MAX_T = 4)"
+    }
+  }
+}

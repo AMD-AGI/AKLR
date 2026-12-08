@@ -1,0 +1,142 @@
+{
+  "model": "GLM-5.2 FP8 and MXFP4, SGLang 0.5.23, TP8, AKLR on",
+  "read": "sglang v0.5.23 (forward_mla_rocm.py, fp8_utils.py), aiter a6c759b1f, AKLR main bbf6a308 (deepseek_v2, deepseek_common, dsa_backend kernels)",
+  "segments": {
+    "moe": "moe|expert|^_local_(up|down)|^_up_project|^_grouped_down|^_router_linear|^_shared_a_down|^_select_mfma_routes",
+    "attention": "mla|attn|attention|mqa|rope|k_scatter|logits_hist|indexer"
+  },
+  "kernels": {
+    "^dynamic_per_group_scaled_quant_kernel$": {
+      "kind": "whole",
+      "why": "aiter's 1 x 128 group quantizer of a row; the GEMM after it can redo it for the rows it reads"
+    },
+    "^_gemm_a8w8_blockscale_preshuffle_kernel": {
+      "kind": "heavy",
+      "why": "aiter's Triton split-K FP8 GEMM (qkv_a)"
+    },
+    "^_gemm_a8w8_blockscale_reduce_kernel$": {
+      "kind": "whole",
+      "why": "the fold of that GEMM's split parts"
+    },
+    "^fused_qk_rmsnorm_kernel$": {
+      "kind": "whole",
+      "why": "RMSNorm over the whole q and kv latent rows (forward_mla_rocm.py:584)"
+    },
+    "^kernel_gemm_xdl_cshuffle_v3_multi_d_blockscale_b_preshuffle$": {
+      "kind": "heavy",
+      "why": "CK FP8 block-scale GEMM (q_b, o_proj)"
+    },
+    "^smallm_fp8_bs": {
+      "kind": "heavy",
+      "why": "SGLang's fused quant + FP8 GEMM"
+    },
+    "^fp8lin_": {
+      "kind": "heavy",
+      "why": "AKLR block_fp8_linear: the 1 x 128 quantizer and the FP8 GEMM in one FlyDSL launch"
+    },
+    "^_fused_fp8_bmm_rope_cat_and_cache_mla_kernel$": {
+      "kind": "once",
+      "why": "q-absorb bmm per head, RoPE, concat and the KV cache write: writes state"
+    },
+    "^_panel_partials$": {
+      "kind": "heavy",
+      "why": "AKLR dsa_sparse_mla_decode, split attention"
+    },
+    "^_split_attention$": {
+      "kind": "heavy",
+      "why": "AKLR dsa_sparse_mla_decode at 32 rows and more"
+    },
+    "^_merge(_pair|_attention|_native)?$": {
+      "kind": "whole",
+      "why": "the merge of the attention's split parts"
+    },
+    "^_sparse_mla_split_k_kernel$": {
+      "kind": "heavy",
+      "why": "SGLang's own sparse MLA decode (MXFP4: the AKLR route falls back)"
+    },
+    "^_sparse_mla_reduce_kernel$": {
+      "kind": "whole",
+      "why": "its merge"
+    },
+    "^_batched_gemm_a8w8_a_per_token_group_prequant": {
+      "kind": "heavy",
+      "why": "v absorb: a batched FP8 GEMM per head"
+    },
+    "^_prepare(_vector)?$": {
+      "kind": "whole",
+      "why": "AKLR deepseek_v2_fp8_moe: router, top-8, sort"
+    },
+    "^_select_rank$": {
+      "kind": "whole",
+      "why": "AKLR deepseek_v2_fp8_moe at 9-12 rows"
+    },
+    "^_local_up$|^_project$|^_gate_up$|^_up_projection$": {
+      "kind": "heavy",
+      "why": "the experts' up projection"
+    },
+    "^_act_quant$|^_activation_quan": {
+      "kind": "whole",
+      "why": "activation and the quantization of a route's whole intermediate"
+    },
+    "^_local_down$|^_down_(packed|compact|grouped|projection)$": {
+      "kind": "heavy",
+      "why": "the experts' down projection"
+    },
+    "^_combine$": {
+      "kind": "whole",
+      "why": "the sum over a token's routes"
+    },
+    "^_project_(async|split_k|grouped|private)": {
+      "kind": "heavy",
+      "why": "AKLR mla_qkv_a_norm: the BF16 projection, split-K"
+    },
+    "^_finish(_two|_compact)?$": {
+      "kind": "whole",
+      "why": "AKLR mla_qkv_a_norm: the fold and the two RMSNorms"
+    },
+    "^_gemm_a16_w16_kernel$": {
+      "kind": "heavy",
+      "why": "aiter's Triton BF16 GEMM (MXFP4 checkpoint: q_b, o_proj)"
+    },
+    "^_router_(linear|pair_pac|projecti)": {
+      "kind": "heavy",
+      "why": "AKLR deepseek_v2_mxfp4_moe: the router GEMV"
+    },
+    "^_select_and_(up|quan)": {
+      "kind": "heavy",
+      "why": "top-8 and the up projection in one kernel"
+    },
+    "^_fused_gate_up$|^_complete_expert|^_expert_tiles$|^_experts$": {
+      "kind": "heavy",
+      "why": "expert stages of the MXFP4 MoE kernels"
+    },
+    "^_activate_quantize$": {
+      "kind": "whole",
+      "why": "activation and quantization of a route's intermediate"
+    },
+    "^_padded_down$|^_token_local_down|^_shared_a_down|^_routed_down$|^_shared_down$": {
+      "kind": "heavy",
+      "why": "down projections"
+    },
+    "^_reduce_parts$": {
+      "kind": "whole",
+      "why": "the sum of the expert tiles' parts"
+    },
+    "^wv_splitk_small_fp16_bf16_kernel$|^dual_gemv_kernel$": {
+      "kind": "heavy",
+      "why": "indexer projections (inferred from the names)"
+    },
+    "^qk_rope_hadamard_quant_kernel$": {
+      "kind": "whole",
+      "why": "indexer q and k: RoPE, Hadamard, row quantization (inferred)"
+    },
+    "^logits_hist_m$": {
+      "kind": "heavy",
+      "why": "indexer logits over the context (inferred)"
+    },
+    "^k_scatter$": {
+      "kind": "once",
+      "why": "writes the selected keys (inferred)"
+    }
+  }
+}
