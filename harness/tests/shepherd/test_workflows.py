@@ -381,6 +381,7 @@ def test_the_release_runs_on_a_timer_and_only_a_script_with_no_model_publishes()
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False and front["tools"]["cli-proxy"] is True
     assert front["checkout"] == {"fetch-depth": 0, "fetch": [script.BRANCH + "*"]}
+    assert front["max-ai-credits"] == -1
 
     outputs = front["safe-outputs"]
     assert set(outputs) - {"github-app", "threat-detection", "report-failure-as-issue", "mentions"} == {
@@ -393,7 +394,8 @@ def test_the_release_runs_on_a_timer_and_only_a_script_with_no_model_publishes()
     manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
     pull, push = outputs["create-pull-request"], outputs["push-to-pull-request-branch"]
     assert pull["labels"] == [script.LABEL, manual["publication"]["ci_gpu_label"]]
-    assert (pull["max"], pull["base-branch"], pull["draft"]) == (1, "main", False)
+    assert (pull["max"], pull["base-branch"]) == (1, "main")
+    assert pull["draft"] == "${{ inputs.today != '' }}"
     assert pull["preserve-branch-name"] is True and pull["recreate-ref"] is True
     assert pull["branch-prefix"] == script.BRANCH
     assert pull["fallback-as-issue"] is False and push["fallback-as-pull-request"] is False

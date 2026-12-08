@@ -69,12 +69,15 @@ of fortnights, and only its week has work, Monday to Friday by the date in Beiji
 Code owners sign a release by approving and merging its pull request; nothing else confirms it. A pull request
 not merged by its Friday is closed by the next period's, which starts again from `main`. The agent follows the
 skills `release` and `upgrade-stack` (`harness/skills/`); `scripts/release.py` decides what a run is for and
-publishes. PyPI is not published to yet.
+publishes. PyPI is not published to yet. A release run has no AI-credit cap (`max-ai-credits: -1`): adapting
+AKLR to a new stack passed gh-aw's default of 1000 a run in its first minutes. Its jobs' time limits are what
+bound it.
 
 - **Stop it** by disabling the workflow `release` on GitHub. `mode` in `RESOURCES.md` does not reach it.
 - **Try it** by running the workflow by hand with a day: `gh workflow run release.lock.yml --ref main -f
   today=2030-01-14` decides the phase as if that day were today, the Monday of a release week far away. A run
-  given a day publishes nothing, declines nothing, rebases nothing and closes no other release pull request;
+  given a day opens its pull request as a draft, and publishes nothing, declines nothing, rebases nothing and
+  closes no other release pull request;
   the runs a finished CI starts go by the real date, so nothing tends or reminds on a trial's pull request. The
   pull request a trial opens is a real one, with a full GPU CI, and it is that version's: afterwards close it
   and take its label `release` off, or its period finds a closed release pull request and opens none. A day in

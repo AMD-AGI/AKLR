@@ -59,7 +59,8 @@ When `phase` is `prepare`: this version has had no release PR yet.
    - title `release: <version>` (this title, not `open-pr`'s Conventional Commits form);
    - labels `release` and `ci:gpu`;
    - ready for review, not a draft: only a ready PR gets its reviewers requested from
-     `.github/CODEOWNERS`.
+     `.github/CODEOWNERS`. The workflow decides this, not the agent: a trial (a run given a day)
+     opens its PR as a draft.
 6. **Write the body** as `open-pr` asks for the kinds the diff has, with these differences:
    - It stays one PR: do not split kernels, contracts or CI changes out of it.
    - `Scope` lists what changed by directory, and for each entry why this release needs it.

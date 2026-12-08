@@ -21,8 +21,8 @@ on:
       today:
         description: >-
           A trial: take this day (YYYY-MM-DD) for today when deciding the phase. Empty runs by the calendar.
-          A run given a day publishes nothing, declines nothing, rebases nothing and closes no other release
-          pull request.
+          A run given a day opens its pull request as a draft, and publishes nothing, declines nothing,
+          rebases nothing and closes no other release pull request.
         type: string
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
@@ -35,6 +35,7 @@ inlined-imports: true
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
+max-ai-credits: -1
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}
 
@@ -90,7 +91,7 @@ safe-outputs:
     max: 1
     base-branch: main
     labels: [release, "ci:gpu"]
-    draft: false
+    draft: ${{ inputs.today != '' }}
     preserve-branch-name: true
     recreate-ref: true
     branch-prefix: release/
