@@ -45,12 +45,13 @@ def _moe_forward_normal(self, hidden_states):
 
 def _masks_padded_rows() -> bool:
     """Whether sglang's top-k masks padded rows here: since 0.5.23 it takes the bound from the
-    forward context (resolve_routing_inputs), and the op routes every row."""
+    forward context (resolve_routing_inputs), and the op routes every row. 0.5.22's context has
+    no such field, and its top-k masks no rows."""
     from sglang.srt.model_executor.forward_context import get_forward_context, has_forward_context
 
     if not has_forward_context():
         return False
-    get_bound = get_forward_context().moe_num_token_non_padded
+    get_bound = getattr(get_forward_context(), "moe_num_token_non_padded", None)
     return get_bound is not None and get_bound() is not None
 
 

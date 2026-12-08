@@ -22,6 +22,10 @@ def test_complete_runs_pair_every_concurrency():
     assert math.isclose(comparison["tput_geomean_ratio"], 1.1)
     assert math.isclose(comparison["intvty_geomean_ratio"], 1.1)
     assert math.isclose(comparison["rows"][0]["intvty_ratio"], 1.1)
+    assert math.isclose(comparison["disabled_tput_geomean"], 100.0)
+    assert math.isclose(comparison["enabled_tput_geomean"], 110.0)
+    assert math.isclose(comparison["disabled_intvty_geomean"], 50.0)
+    assert math.isclose(comparison["enabled_intvty_geomean"], 55.0)
 
 
 def test_failed_points_are_unmatched_and_excluded_from_the_geomean():
@@ -32,6 +36,28 @@ def test_failed_points_are_unmatched_and_excluded_from_the_geomean():
     assert comparison["rows"][6]["tput_ratio"] is None
     assert math.isclose(comparison["max_ratio"], 1.2)
     assert math.isclose(comparison["tput_geomean_ratio"], geomean([1.2] + [1.1] * 5))
+    assert math.isclose(comparison["disabled_tput_geomean"], 100.0)
+    assert math.isclose(comparison["enabled_tput_geomean"], geomean([120.0] + [110.0] * 5))
+
+
+def test_p90_geomeans_skip_points_without_a_positive_p90():
+    disabled = [point(conc, 100.0 * (index + 1), 10.0 * (index + 1)) for index, conc in enumerate(CONCS)]
+    enabled = [point(conc, 150.0 * (index + 1), 20.0 * (index + 1) ** 2) for index, conc in enumerate(CONCS)]
+    disabled[6]["p90_full_response_intvty"] = 0.0
+    comparison = pair(results(disabled=disabled, enabled=enabled))
+    assert comparison["matched"] == 7 and comparison["rows"][6]["intvty_ratio"] is None
+    assert math.isclose(comparison["disabled_tput_geomean"], geomean([100.0 * n for n in range(1, 8)]))
+    assert math.isclose(comparison["enabled_tput_geomean"], geomean([150.0 * n for n in range(1, 8)]))
+    assert math.isclose(comparison["disabled_intvty_geomean"], geomean([10.0 * n for n in range(1, 7)]))
+    assert math.isclose(comparison["enabled_intvty_geomean"], geomean([20.0 * n**2 for n in range(1, 7)]))
+    assert math.isclose(
+        comparison["enabled_intvty_geomean"] / comparison["disabled_intvty_geomean"],
+        comparison["intvty_geomean_ratio"],
+    )
+    assert math.isclose(
+        comparison["enabled_tput_geomean"] / comparison["disabled_tput_geomean"],
+        comparison["tput_geomean_ratio"],
+    )
 
 
 def test_points_pair_by_workload_and_concurrency():
@@ -118,6 +144,8 @@ def test_report_writes_group_pages_and_an_index(tmp_path):
     assert '<td class="delta good">1.100×</td>' in index and "8k1k (ISL 8192 / OSL 1024)" in index
     assert index.count('<td class="delta good">1.100×</td>') == 2 * 2
     assert "P90 tok/s/user geomean" in index and "P90 tok/s/user 几何平均" in index
+    assert "<td>100.0</td><td>110.0</td>" in index and "On tok/s/GPU geomean" in index
+    assert "<td>50.0</td><td>55.0</td>" in index and "Off P90 tok/s/user geomean" in index
     assert "<td>8k1k</td><td>1</td>" in page
     assert page.count('<td class="delta good">+10.0%</td>') == 2 * 2 * 7
     assert "<svg" not in index + page

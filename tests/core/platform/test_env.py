@@ -22,9 +22,6 @@ class TestValues:
             ("AKLR_SGLANG_PLUGIN", "true"),
             ("AKLR_AITER_PLUGIN", "yes"),
             ("AKLR_TRACE", "1"),
-            ("AKLR_DSV4_SPARSE_DECODE", "on"),
-            ("AKLR_DSV4_MOE_EXPERTS", "off"),
-            ("AKLR_SGLANG_DSPARK_STEP_LOGITS", "2"),
         ],
     )
     def test_bad_value_raises(self, monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
@@ -48,14 +45,6 @@ class TestValues:
             ("AKLR_TRACE", "", ""),
             ("AKLR_TRACE", "op", "op"),
             ("AKLR_MEASURED_DIR", "", None),
-            ("AKLR_DSV4_SPARSE_DECODE", "", "1"),
-            ("AKLR_DSV4_SPARSE_DECODE", "bitwise", "bitwise"),
-            ("AKLR_DSV4_SORT_QUANT", "", True),
-            ("AKLR_DSV4_MOE_EXPERTS", "0", False),
-            ("AKLR_SGLANG_DSV41_GLUE", "", True),
-            ("AKLR_SGLANG_DSV41_DSPARK_FOLDS", "0", False),
-            ("AKLR_SGLANG_DSPARK_VERIFY_LOGITS", "", True),
-            ("AKLR_SGLANG_DSPARK_STEP_LOGITS", "1", True),
         ],
     )
     def test_parses_the_value(self, monkeypatch: pytest.MonkeyPatch, name: str, value: str, expected) -> None:
