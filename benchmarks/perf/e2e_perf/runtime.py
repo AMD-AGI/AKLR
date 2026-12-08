@@ -166,6 +166,11 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
                         point["dry_run_s"] = round(time.monotonic() - began, 1)
                         if code:
                             raise RuntimeError(f"dry run client exited with code {code}")
+                        completed = read_json(dry_run).get("completed")
+                        if completed != client.dry_run_prompts(workload, conc):
+                            raise ValueError(
+                                f"dry run: {completed} of {client.dry_run_prompts(workload, conc)} requests completed"
+                            )
                     code = client.run(
                         client.client_argv(*served, result),
                         host["inferencex"],

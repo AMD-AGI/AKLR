@@ -232,7 +232,7 @@ models:
 | `workloads[].num_prompts_per_conc` | 每点请求数 = max(该值 × 并发数, `min_num_prompts`)，正整数 |
 | `workloads[].min_num_prompts` | 每点请求数下界，正整数；避免低并发点请求太少、误差偏大 |
 | `workloads[].warmups_per_conc` | 每点预热请求数 = 该值 × 并发数 |
-| `workloads[].dry_run_prompts_per_conc` | 每点正式测量前，在同一个服务里先空跑一轮（不计分）：发该值 × 并发数个 prompt，种子为 `seed + 并发数 + 1000000`，让该点各种 batch 形状的 kernel 在计分前编译好。客户端自带的预热只有一两波同起同落的请求，碰不到多波请求错开后 prefill 与 decode 混合出的 batch 形状；单独的种子避免空跑的 prompt 进入前缀缓存。整数且 ≥ 0，0 表示不空跑；空跑耗时记在该点的 `dry_run_s` |
+| `workloads[].dry_run_prompts_per_conc` | 每点正式测量前，在同一个服务里先空跑一轮（不计分）：发该值 × 并发数个 prompt，种子为 `(seed + 并发数 + 1000000) mod 2³²`，且须全部完成，让该点各种 batch 形状的 kernel 在计分前编译好。客户端自带的预热只有一两波同起同落的请求，碰不到多波请求错开后 prefill 与 decode 混合出的 batch 形状；单独的种子避免空跑的 prompt 进入前缀缓存。整数且 ≥ 0，0 表示不空跑；空跑耗时记在该点的 `dry_run_s` |
 | `workloads[].seed` | 客户端随机种子，整数；每点实际用 `seed + 并发数`，AKLR 两个模式下相同，使请求数相同的点不会重复同一批 prompt 而命中前缀缓存 |
 | `models.<id>` | 模型标识，用于 CLI 选择、目录与结果；1–64 位小写字母、数字、`_`、`-`，首位须为字母或数字 |
 | `display_name` | 必填，报告展示名 |
