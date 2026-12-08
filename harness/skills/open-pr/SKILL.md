@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Open a AKLR pull request whose body carries the evidence each kind of change needs (contracts, kernels, code, withdrawn kernels, documents), following .github/pull_request_template.md. Use when committing a AKLR change and opening or updating its PR.
+description: Open or update a AKLR pull request, draft or ready, whose body carries the evidence each kind of change needs (contracts, kernels, code, withdrawn kernels, documents), following .github/pull_request_template.md. Use before any `gh pr create` or `gh pr edit` in AKLR, and whenever the user asks to open, create, submit, raise or update a PR or draft PR, in any language, even when the change is already committed or pushed.
 ---
 
 # Open a AKLR Pull Request
@@ -52,6 +52,7 @@ them before opening the pull request.
    `Risk` names what is affected, how it fails if wrong, and how to undo it.
 5. **Title**: Conventional Commits, `type(scope): subject`, e.g. `feat(flydsl): ...`.
 6. **Open or update** with `gh pr create --base main --body-file <file>` or `gh pr edit`. Add
+   `--draft` when the user asked for a draft; a draft carries the same body and evidence. Add
    `ci:gpu` for kernels and code.
 7. **Check** `gh pr checks <number>`: report each check's real state, pending included.
 
