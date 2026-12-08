@@ -1,6 +1,6 @@
 name: AKLR-e2e-perf-ci
 
-# Daily end-to-end performance: AKLR on / off at random 8K/1K input, c1, c2, c8, c16, c48, per model × target ×
+# Scheduled end-to-end performance: AKLR on / off at random 8K/1K input, c1, c2, c8, c16, c48, per model × target ×
 # framework group (benchmarks/perf/e2e_perf). A scheduled run measures only the groups whose
 # run key changed since site-data's e2e/latest.json; a manual run measures every selected group unless
 # force is off; a PR run (the ci:e2e-perf-mi355x label) measures the models an allowlisted reviewer's
@@ -10,7 +10,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
   schedule:
-    - cron: '23 2 * * *'
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_E2E_PERF_SCHEDULE_CRON,
+    # default 02:23 UTC daily, whether this hour should run.
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       models:
@@ -41,8 +43,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Not AgentX's group: a group holds one pending run, so sharing it would let a daily run replace a
+  # Not AgentX's group: a group holds one pending run, so sharing it would let a scheduled run replace a
   # queued AgentX run. Ignored PR events and refused manual runs must not replace a requested run either.
+  # Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
   # The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it); the plan job still
   # authorizes against main's.
   group: >-
@@ -58,6 +61,7 @@ concurrency:
          !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256"]'),
                    github.triggering_actor)) &&
         format('e2e-perf-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'e2e-perf-schedule' ||
         'e2e-perf' }}
   # A new commit on a labeled PR, or ci:priority-high added to it, supersedes its running e2e
   # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
@@ -80,9 +84,37 @@ env:
         'medium' }}
 
 jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule' && vars.AKLR_E2E_PERF_SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ vars.AKLR_E2E_PERF_SCHEDULE_CRON }}
+          SCHEDULE_DEFAULT: '23 2 * * *'
+          SCHEDULE_TICK_MINUTE: '23'
+        run: |
+          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          export SCHEDULE_AT
+          python3 .github/scripts/schedule_due.py
+        working-directory: .
+
   plan:
+    needs: schedule-gate
     if: >-
-      (github.event_name != 'schedule' || vars.AKLR_E2E_PERF_SCHEDULE_ENABLED == 'true') &&
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' ||
+       (vars.AKLR_E2E_PERF_SCHEDULE_ENABLED == 'true' && needs.schedule-gate.outputs.due == 'true')) &&
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
