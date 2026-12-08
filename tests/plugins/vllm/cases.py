@@ -251,6 +251,20 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # Muse Spark's MoE tail shrunk, a one-rank group (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="muse_spark_moe_tail@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 128, "hidden_size": 256},
+        dtypes={
+            "routed": "bfloat16",
+            "topk_weights": "float32",
+            "norm_weight": "bfloat16",
+            "up_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
     PointSpec(
