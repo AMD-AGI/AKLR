@@ -9,7 +9,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
 from aklr.plugins.vllm.models.muse_spark import _row_stream
-from aklr.plugins.vllm.models.muse_spark._row_stream import ROW_STREAM_ROWS
+from aklr.plugins.vllm.models.muse_spark._row_stream import ROW_STREAM_ROWS, ROW_WEIGHTS_ROWS
 from aklr.plugins.vllm.models.muse_spark._tp_shard import (
     LAST_ROWS,
     SHARDED_ROWS,
@@ -19,7 +19,14 @@ from aklr.plugins.vllm.models.muse_spark._tp_shard import (
 )
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
-__all__ = ["LAST_ROWS", "ROW_STREAM_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
+__all__ = [
+    "LAST_ROWS",
+    "ROW_STREAM_ROWS",
+    "ROW_WEIGHTS_ROWS",
+    "SHARDED_ROWS",
+    "SKINNY_ROWS",
+    "muse_spark_moe",
+]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
@@ -131,6 +138,60 @@ def _model_forward(self, input_ids, positions, intermediate_tensors, inputs_embe
         theirs = original(_model_forward)(self, input_ids, positions, intermediate_tensors, inputs_embeds)
         return _row_stream.compared(self, out, theirs)
     return out
+
+
+@vllm_route(
+    "vllm.v1.worker.gpu_worker.Worker.reload_weights",
+    "vllm.v1.worker.gpu.model_runner.GPUModelRunner.reload_weights",
+    versions=_VERSIONS,
+)
+def _weights_reloading(self, weights_iterator=None, weights_path=None, is_checkpoint_format=True):
+    """A reload of the model's weights starts, on every worker (``Worker.reload_weights``): vLLM writes them into
+    the parameters in place from here on, so the row-kept stream's copies of the other ranks' attention weights
+    are dropped before the first write (a reload that fails midway has changed weights too), then vLLM's reload
+    runs."""
+    _row_stream.weights_changed(self.get_model())
+    return FallbackReason.OUT_OF_CONTRACT
+
+
+@vllm_route(
+    "vllm.v1.worker.gpu.model_runner.GPUModelRunner.reload_weights",
+    "vllm.v1.worker.gpu.model_runner.GPUModelRunner.reset_lora_state",
+    versions=_VERSIONS,
+)
+def _weights_replaced(self):
+    """vLLM's own hook for "the target's weights were replaced": ``GPUModelRunner.reload_weights`` (weights in
+    checkpoint or in kernel format, written into the parameters in place) and the worker's
+    ``finish_weight_update`` (a weight transfer) call it on every worker. The row-kept stream's copies of the
+    other ranks' attention weights are of the old weights: dropped (_row_stream), then vLLM's own reset runs."""
+    _row_stream.weights_changed(self.get_model())
+    return FallbackReason.OUT_OF_CONTRACT
+
+
+@vllm_route(
+    "vllm.v1.worker.gpu_worker.Worker.start_weight_update",
+    "vllm.v1.worker.gpu_worker.Worker._start_weight_update",
+    versions=_VERSIONS,
+)
+def _weight_update_started(self, is_draft=False):
+    """A weight transfer into the target model starts, on every worker: its engine may move weights from here on
+    and writes them chunk by chunk until ``finish_weight_update``, so the row-kept stream's copies are dropped
+    before the first of them, not at the end. A transfer into the draft model leaves the target's weights."""
+    if not is_draft:
+        _row_stream.weights_changed(self.model_runner.get_model())
+    return FallbackReason.OUT_OF_CONTRACT
+
+
+@vllm_route(
+    "vllm.v1.worker.gpu_worker.Worker.reset_weights",
+    "vllm.v1.worker.gpu_worker.zero_weights",
+    versions=_VERSIONS,
+)
+def _weights_zeroed(model):
+    """The worker zeroes the model's weights in place (``reset_weights``, on every worker): the row-kept
+    stream's copies are dropped first."""
+    _row_stream.weights_changed(model)
+    return FallbackReason.OUT_OF_CONTRACT
 
 
 @vllm_route(
