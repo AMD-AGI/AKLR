@@ -216,10 +216,12 @@ def test_other_row_counts_are_vllms(op, n):
     assert op.asked == []
 
 
-@pytest.mark.parametrize("case", ["multiplier", "softmax", "no_pooler", "no_norm", "plain_experts"])
+@pytest.mark.parametrize("case", ["multiplier", "softmax", "no_pooler", "no_norm", "plain_experts", "lora"])
 def test_what_no_contract_states_is_vllms(op, case):
     layer = moe()
-    if case == "multiplier":
+    if case == "lora":
+        layer.router.base_layer = SimpleNamespace(weight=layer.router.weight)
+    elif case == "multiplier":
         layer.moe_router.router_output_multiplier = 0.17
     elif case == "softmax":
         layer.moe_router.router_score_normalization = "softmax"

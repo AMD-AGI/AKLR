@@ -159,6 +159,11 @@ def front(moe, hidden_states) -> Front | FallbackReason:
             getattr(router, "router_output_multiplier", 1) is not None,
         ),
         ("scores that are not sigmoids", getattr(router, "router_score_normalization", None) != "sigmoid"),
+        # vLLM's LoRA wrappers: their weight is the base layer's alone, their forward adds the adapters' share
+        (
+            "LoRA on the router or pooler",
+            any(hasattr(getattr(moe, name), "base_layer") for name in ("router", "pooler")),
+        ),
     )
     failed = [name for name, bad in checks if bad]
     if failed:
