@@ -1,0 +1,4 @@
+interface:
+  display_name: "Upgrade AKLR Stack"
+  short_description: "Move AKLR to new SGLang, vLLM and aiter and adapt it"
+  default_prompt: "Use $upgrade-stack to upgrade AKLR's stack.json and adapt AKLR to it."

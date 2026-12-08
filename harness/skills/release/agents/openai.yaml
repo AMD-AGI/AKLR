@@ -1,0 +1,4 @@
+interface:
+  display_name: "Release AKLR"
+  short_description: "Prepare and tend AKLR's fortnightly release pull request"
+  default_prompt: "Use $release to prepare or tend this fortnight's AKLR release pull request."
