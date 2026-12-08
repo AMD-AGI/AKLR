@@ -37,6 +37,8 @@ request:
   backends: [flydsl, triton]
 publication:
   ci_gpu_label: ci:gpu
+release:
+  anchor: 2027-01-08
 ---
 
 # A batch's resources
@@ -73,6 +75,7 @@ of a node and a batch come from; the others are:
 | `request.models` | The first is the default. |
 | `request.backends` | Schema languages forge_task can drive. |
 | `publication.ci_gpu_label` | Put on each pull request shepherd opens, to run its GPU CI. null: none. |
+| `release.anchor` | The first release Friday; a release follows every 14 days after it. `scripts/release.py` reads it and nothing else of this file: the release does not follow `mode`, and is stopped by disabling its workflow. |
 
 A request never changes this file; a change to it is reviewed by its code owners. Never write host names,
 usernames or credentials here.
