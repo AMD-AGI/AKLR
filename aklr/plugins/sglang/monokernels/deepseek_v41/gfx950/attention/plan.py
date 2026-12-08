@@ -128,9 +128,9 @@ def front_scratch(s: int, d: Dims) -> dict:
             ("x8s", s * HIDDEN // 32 * 4),  # an i32 code a group
             ("xrdy", WQKV_KPARTS * s * PAIR),  # a flag a (token, K half)
             ("qkvp", WQKV_KPARTS * s * QKV_ROWS * PAIR),
-            ("qx8", s * Q_RANK),  # e4m3 words
-            ("qx8s", s * Q_RANK // 32 * 4),  # an i32 code a group
-            ("qrdy", s * PAIR),
+            # tagged words: e4m3 words, then an i32 code a group
+            ("qx8", s * Q_RANK // 4 * PAIR),
+            ("qx8s", s * Q_RANK // 32 * PAIR),
             # an index source's ``index_query``: bf16 IQ, a flag a (token tile, 16-column task)
             ("iq", s * 4096 * 2),
             ("iqrdy", cdiv(s, 16) * 256 * PAIR),
@@ -150,9 +150,9 @@ def back_scratch(s: int, d: Dims, start: int = 0) -> dict:
             ("srdy", s * nchunk * PAIR),
             ("xo", s * d.q_rows * 2),  # bf16: wo_a reads it unquantized
             ("crdy", s * d.heads // 8 * PAIR),
-            ("x8b", s * d.o_rows),
-            ("x8bs", s * d.o_rows // 32 * 4),
-            ("ardy", d.woa_tasks * cdiv(s, ROWS) * PAIR),  # a flag a wo_a unit
+            # wo_a's MXFP8 output as tagged words (a word of four codes, a scale word)
+            ("x8b", s * d.o_rows // 4 * PAIR),
+            ("x8bs", s * d.o_rows // 32 * PAIR),
         ],
         start=start,
     )

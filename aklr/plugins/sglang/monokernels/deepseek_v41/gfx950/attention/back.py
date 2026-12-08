@@ -52,7 +52,7 @@ from .gemv import (
     bf16_gemv_mfmas,
     gemv_loads,
     gemv_mfmas,
-    rows_loads,
+    rows_polls,
     rows_store,
     words_loads,
     words_store,
@@ -511,7 +511,7 @@ def stage_combine(c, unit):
 @flyc.jit
 def stage_woa(c, task, acc, t0, n):
     """Rows 32 task .. of wo_a from the waves' accumulators (``bf16_gemv_mfmas``)
-    -> bf16 -> vLLM's MXFP8 of the 32 -> X8B, wo_b's input."""
+    -> bf16 -> vLLM's MXFP8 of the 32 -> X8B / X8BS mailboxes, wo_b's input."""
     tid, red, d, lane = c["tid"], c["red"], c["d"], c["lane"]
     split = WOA_SPLIT_K
     fx.ptr_store(acc, red + (c["wave"] * 64 + lane) * 4)
@@ -534,17 +534,11 @@ def stage_woa(c, task, acc, t0, n):
             for k in (1, 2, 3)
         ],
     )
+    # tagged words: wo_b polls the rows themselves, no flag behind a store wait
     if mine & (row % 4 == 0):
-        bo.buffer_store(
-            w,
-            rsrc(c["x8b"]),
-            t * (d.o_rows // 4) + (task * WOA_ROWS + row) // 4,
-            cache_modifier=CM_DEV,
-        )
+        c["mb"].put_words(c["x8b"], t * (d.o_rows // 4) + (task * WOA_ROWS + row) // 4, [w])
     if mine & (row == 0):
-        bo.buffer_store(
-            code, rsrc(c["x8bs"]), t * (d.o_rows // 32) + task, cache_modifier=CM_DEV
-        )
+        c["mb"].put(c["x8bs"], t * (d.o_rows // 32) + task, code)
     gpu.barrier()
 
 
@@ -784,40 +778,24 @@ def run_back(c, key, bid):
                 if woa_unit // woa_tasks == ti:
                     woa_tile(ti, tiles[ti][1])
             stamp(c, 10)
-            publish(c, c["ardy"], woa_unit)
         else:
             # every token tile in turn, the first waiting on every row's flags
             for ti in range_constexpr(nt):
                 woa_tile(ti, s if ti == 0 else 0)
             stamp(c, 10)
-            publish(c, c["ardy"], woa_t)
     stamp(c, 3)
     if const_expr(not early_wob):
         wops = wob_weights()
     stamp(c, 11)
-    if const_expr(woa_spread):
-        # this tile's wo_a units
-        await_flags(c, c["ardy"], woa_tasks, lambda u: wob_tile * woa_tasks + u)
-    else:
-        await_flags(c, c["ardy"], woa_tasks, lambda u: u)
-    stamp(c, 12)
-    x8b = (
-        c["x8b"],
-        c["x8bs"],
-        o_rows // 4,
-        0,
-        o_rows // 4,
-        o_rows // 32,
-        0,
-        o_rows // 32,
-    )
 
     def wob_tile_run(ti):
         # every wo_b task of this CTA on token tile ``ti``, two at a time
         t0, n = tiles[ti]
+        rows = rows_polls(c, c["x8b"], c["x8bs"], o_rows // 4, o_rows // 32, t0, n)
+        stamp(c, 12)
         rows_store(
             c,
-            rows_loads(c, *x8b, t0, n),
+            rows,
             o_rows // 4,
             o_rows // 32,
             c["xl"],

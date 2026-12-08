@@ -270,6 +270,26 @@ def rows_loads(
     return out
 
 
+def rows_polls(c, words_mb, codes_mb, words, groups, t0, n):
+    """``rows_loads`` of rows published as tagged pairs (``Mailbox.put_words``):
+    each 16 B item polled until current, so the data is its own flag."""
+    tid = c["tid"]
+    specs, rounds = [], []
+    for base, width in ((words_mb, words), (codes_mb, groups)):
+        wq, rpr, r = span_items(width, n)
+        row0, col = tile_map(tid, wq)
+        for i in range(r):
+            at = (t0 + fx.min(row0 + rpr * i, n - 1)) * width + col * 4
+            specs += [(base, at, 2), (base, at + 2, 2)]
+        rounds.append(r)
+    got = c["mb"].poll(specs)
+    items = [
+        fx.Vector.from_elements(got[2 * i] + got[2 * i + 1], fx.Int32)
+        for i in range(len(specs) // 2)
+    ]
+    return [items[: rounds[0]], items[rounds[0] :]]
+
+
 @flyc.jit
 def _store_span(c, regs, width, dst, n, lrow=None):
     tid = c["tid"]

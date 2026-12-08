@@ -63,6 +63,7 @@ from .gemv import (
     gemv_loads,
     gemv_mfmas,
     rows_loads,
+    rows_polls,
     rows_store,
 )
 from .plan import (
@@ -261,23 +262,10 @@ def stage_qkv(c, t):
                 if tt % 4 == 0:
                     c["mb"].put(codes_dst, tg * QX_GROUPS + tt // 4, code)
         else:
-            bo.buffer_store(
-                fx.Vector.from_elements([w0, w1], fx.Int32),
-                rsrc(c["qx8"]),
-                t * QX_WORDS + 2 * tt,
-                cache_modifier=CM_DEV,
-            )
+            # tagged words: wq_b polls the rows themselves, no flag behind a store wait
+            c["mb"].put_words(c["qx8"], t * QX_WORDS + 2 * tt, [w0, w1])
             if tt % 4 == 0:
-                bo.buffer_store(
-                    code,
-                    rsrc(c["qx8s"]),
-                    t * (Q_RANK // 32) + tt // 4,
-                    cache_modifier=CM_DEV,
-                )
-    if const_expr(not tok_par):
-        # QRDY once QX8 landed: the qr and KV record stores after it are read only past
-        # this launch, and the publish's vmcnt(0) would wait on them too
-        publish(c, c["qrdy"], t)
+                c["mb"].put(c["qx8s"], t * (Q_RANK // 32) + tt // 4, code)
     if const_expr(c.get("index", False)):  # noqa: SIM102
         # the bf16 qr, SGLang's indexer's input (an index source's K1)
         if mine & (tt * 8 < Q_RANK):
@@ -749,15 +737,14 @@ def run_front(
             stage_wqb(c, wqb_task, bops, t0, n, ropes[ti])
             index_tile(ti, t0, n)
     else:
-        await_flags(c, c["qrdy"], s, lambda u: u)
+        qx = (c["qx8"], c["qx8s"], QX_WORDS, Q_RANK // 32)
+        regs = rows_polls(c, *qx, *tiles[0])
         stamp(c, 38)
-        qx = (c["qx8"], c["qx8s"], QX_WORDS, 0, QX_WORDS, Q_RANK // 32, 0, Q_RANK // 32)
-        regs = rows_loads(c, *qx, *tiles[0])
         for ti in range_constexpr(len(tiles)):
             t0, n = tiles[ti]
             rows_store(c, regs, QX_WORDS, Q_RANK // 32, c["qxl"], c["qxsl"], n)
             if const_expr(ti + 1 < len(tiles)):
-                regs = rows_loads(c, *qx, *tiles[ti + 1])
+                regs = rows_polls(c, *qx, *tiles[ti + 1])
             stage_wqb(c, wqb_task, bops, t0, n, ropes[ti])
             index_tile(ti, t0, n)
     if const_expr(after_wqb is not None):
