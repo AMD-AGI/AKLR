@@ -21,7 +21,7 @@ def mla_v_absorb(attn_output, w_vc, output=None): ...
 
 
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
-@sglang_route(f"{_MODULE}.rocm_absorb_v_bmm", versions=("0.5.24.dev809",))
+@sglang_route(f"{_MODULE}.rocm_absorb_v_bmm", versions=("0.5.24.dev809", "1.0.0"))
 def _rocm_absorb_v_bmm(attn, attn_output):
     """rocm_absorb_v_bmm's buffered torch.bmm branch as one op call, then the function's own hand-off of the
     (tokens, heads, v) product to o_proj; every other branch stays sglang's."""

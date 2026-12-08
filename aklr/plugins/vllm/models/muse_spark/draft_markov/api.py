@@ -66,7 +66,7 @@ def muse_spark_draft_markov_finish(
 @vllm_route(
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._generate_draft",
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_sequential",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _sample_sequential(self, num_reqs, head_hidden):
     """The sequential sampling of Muse Spark's DSpark draft with the vocabulary left split over the

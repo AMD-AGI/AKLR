@@ -12,7 +12,8 @@ rows are all greedy reads nothing else of them.
 
 Here a static verify graph keeps the shard on the rank, and its tail's argmax is the best of each rank's
 best -- ``(value, index)`` pairs per block of the shard, gathered, then the best of them, NaN first and the
-lowest index among equals as SGLang's ``row_argmax`` -- so the graph leaves the logits buffer unwritten.
+lowest index among equals as ``torch.argmax``, which SGLang's ``sampling.argmax`` runs on ROCm -- so the graph
+leaves the logits buffer unwritten.
 After a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is
 not folded), the shards are gathered into the buffer before anything reads it, as SGLang's graph would have
 left it.
@@ -21,7 +22,12 @@ Taken only where SGLang's own code path is the plain one: a DSpark static verify
 accept tail at every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which the DeepSeek-V4.1 monokernel's
 glue turns on) and no ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no
 quantized or fp32 head), no logit scale, soft cap or bias; TP without DP attention; none of SGLang's
-observers of the verify logits. Anything else runs SGLang's code."""
+observers of the verify logits; a processor whose verify gather SGLang does not defer itself
+(``defer_verify_gather``, DFlash's). The shard is the head's GEMM as SGLang's ``_compute_lm_head`` runs it
+(aiter's on ROCm). Anything else runs SGLang's code.
+
+SGLang 1.0.0 only: its epilogue takes the deferred draft KV store and no argmax option, and its accept tail
+takes ``sampling.argmax`` where 0.5.23 took ``_row_argmax``."""
 
 from __future__ import annotations
 
@@ -36,7 +42,7 @@ __all__: list[str] = []
 _LOGGER = logging.getLogger(__name__)
 
 # DeepSeek-V4.1's glue (``dsv41_glue``) turns the fused accept tail on on SGLang's forward too
-_VERSIONS = ("0.5.23",)
+_VERSIONS = ("1.0.0",)
 _LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
 _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
 # SGLang's observers that read a step's verify logits after its accept
@@ -82,7 +88,8 @@ def _capturing() -> bool:
 
 
 def _head_is_plain(processor, hidden_states, lm_head) -> bool:
-    """Whether SGLang's ``_compute_lm_head`` is ``matmul(hidden_states, weight.T)`` in bf16."""
+    """Whether SGLang's ``_compute_lm_head`` is one bf16 GEMM of ``hidden_states`` by ``weight.T`` (torch's,
+    or aiter's on ROCm)."""
     import torch
 
     module = sys.modules[type(processor).__module__]
@@ -177,13 +184,12 @@ def _epilogue_init(
     device,
     tp_sync,
     commit_ctx=None,
-    fused_argmax=False,
     simulated_correct_len=None,
     simulate_fold=False,
     fused_accept_tail=False,
     accept_tail_min_bs=1,
     accept_tail_max_bs=0,
-    deferred_commit=None,
+    deferred_draft_kv=None,
     post_fold=False,
 ):
     """The process's verify epilogue: its graphs are the ones whose logits may stay on the shards."""
@@ -194,13 +200,12 @@ def _epilogue_init(
         device=device,
         tp_sync=tp_sync,
         commit_ctx=commit_ctx,
-        fused_argmax=fused_argmax,
         simulated_correct_len=simulated_correct_len,
         simulate_fold=simulate_fold,
         fused_accept_tail=fused_accept_tail,
         accept_tail_min_bs=accept_tail_min_bs,
         accept_tail_max_bs=accept_tail_max_bs,
-        deferred_commit=deferred_commit,
+        deferred_draft_kv=deferred_draft_kv,
         post_fold=post_fold,
     )
     _STATE.__init__()
@@ -219,7 +224,13 @@ def _get_logits(
         return orig(self, hidden_states, lm_head, logits_metadata, embedding_bias, use_logits_buffer)
 
     state = _STATE
-    if state.epilogue is None or state.off is not None or not logits_metadata.forward_mode.is_target_verify():
+    if (
+        state.epilogue is None
+        or state.off is not None
+        # SGLang leaves this processor's verify logits on the shards itself
+        or getattr(self, "defer_verify_gather", False)
+        or not logits_metadata.forward_mode.is_target_verify()
+    ):
         return sglang()
     why = _why_not(self, hidden_states, lm_head, logits_metadata, embedding_bias, use_logits_buffer)
     buf = logits_metadata.next_token_logits_buffer
@@ -243,12 +254,15 @@ def _get_logits(
         state.off = why
         _LOGGER.info("aklr: DSpark verify logits are gathered at every step: %s", why)
         return sglang()
-    import torch
 
     if state.pending is not None:
         # the capture before this one never reached the tail hook: nothing settled its buffer
         raise RuntimeError("aklr: a DSpark verify graph ended without its epilogue's capture hook")
-    torch.matmul(hidden_states, lm_head.weight.T, out=state.shards[:rows])
+    shard = state.shards[:rows]
+    # SGLang's head GEMM for the shard (aiter's on ROCm, which writes a tensor of its own)
+    logits = self._compute_lm_head(hidden_states, lm_head, out=shard)
+    if logits.data_ptr() != shard.data_ptr():
+        shard.copy_(logits)
     state.pending = buf
     return buf
 
@@ -294,12 +308,13 @@ def _capture_hook(orig, self, runner, out, forward_batch, num_tokens):
     return result
 
 
-@sglang_route(f"{_VERIFY}._row_argmax", versions=_VERSIONS, around=True)
-def _row_argmax(orig, logits, fused=False):
-    """The tail's argmax of the buffer its graph left to the shards: the best of the ranks' bests."""
+@sglang_route(f"{_VERIFY}.sampling_argmax", versions=_VERSIONS, around=True)
+def _row_argmax(orig, logits):
+    """The tail's argmax of the buffer its graph left to the shards: the best of the ranks' bests. SGLang's
+    ``sampling.argmax`` everywhere else (the hook reaches every module that imported it)."""
     buf = _STATE.fusing
     if buf is None or logits.data_ptr() != buf.data_ptr() or logits.shape != buf.shape or not _capturing():
-        return orig(logits, fused=fused)
+        return orig(logits)
     from sglang.srt.runtime_context import get_parallel
 
     _STATE.fusing = None

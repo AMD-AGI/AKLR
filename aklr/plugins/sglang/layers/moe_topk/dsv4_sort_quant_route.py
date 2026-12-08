@@ -4,7 +4,7 @@
 """Route: DeepSeek-V4.1's MoE sort + stage-1 mxfp8 quant in one launch (dsv4_sort_quant).
 
 sglang 0.5.23 patches aiter's fused_moe with its small-batch sort (apply_aiter_small_moe_sort_patch), which fuses
-the stage-1 quant only for hidden sizes that are multiples of 2048. Around that patch, this route adds one more
+the stage-1 quant only for hidden sizes that are multiples of 2048 (1.0.0: of 512, up to 256 pairs at 385 experts). Around that patch, this route adds one more
 layer: for DeepSeek-V4.1's shape (385 experts, top 7, hidden 5120, mxfp8 activations, block 32) the sort hands
 aiter both the sorted metadata and the quantized activations, and aiter's quant-sort call for that same input
 returns them. Anything else goes to sglang's patch and aiter unchanged."""
@@ -174,11 +174,14 @@ def _install():
 
 @sglang_route(
     "sglang.kernels.ops.moe.moe_sorting_small.apply_aiter_small_moe_sort_patch",
-    versions=("0.5.23",),
+    versions=("0.5.23", "1.0.0"),
     around=True,
 )
 def _apply_small_sort_patch(orig):
-    """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process)."""
+    """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process). Where sglang 1.0.0
+    says it left aiter's sort alone (False: off gfx950, or an aiter whose sort or quant leads with other
+    parameters than the wrappers name), aiter stays as it is; 0.5.23's patch returns nothing."""
     out = orig()
-    _install()
+    if out is not False:
+        _install()
     return out

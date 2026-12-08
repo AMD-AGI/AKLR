@@ -146,3 +146,17 @@ def test_without_a_qsa_profile_the_top_k_is_positions(monkeypatch):
     ROUTE(backend, query(), LAYER, BATCH, torch.zeros(ROWS, BLOCKS, dtype=torch.int32))
 
     assert op.calls[0]["compress_ratio"] == 1
+
+
+def test_on_sglang_1_0_the_pool_is_read_through_its_layer_router(monkeypatch):
+    """sglang 1.0.0 reads a layer's K and V through the pool's layer router, not the pool's own buffers."""
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_decode", op)
+    backend = Backend()
+    k_cache, v_cache = torch.ones_like(backend.k_cache), torch.ones_like(backend.v_cache)
+    layer_kv = SimpleNamespace(key=lambda: k_cache, value=lambda: v_cache)
+    router = SimpleNamespace(read={LAYER.layer_id: layer_kv}.__getitem__)
+    backend.token_to_kv_pool = SimpleNamespace(layer_router=router)
+    ROUTE(backend, query(), LAYER, BATCH, torch.zeros(ROWS, BLOCKS, dtype=torch.int32))
+    (call,) = op.calls
+    assert call["k_cache"] is k_cache and call["v_cache"] is v_cache

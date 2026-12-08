@@ -44,25 +44,25 @@ def _run_gemm_a8w8_blockscale(xq, wq, x_scale, w_scale, dtype, is_b_preshuffled,
     return served(gemm_a8w8_blockwise_scaled(xq, wq, x_scale, w_scale, out_dtype=dtype))
 
 
-@selector("gemm_a8w8_blockscale_bpreshuffle")
+@selector("gemm_a8w8_blockscale_bpreshuffle", version=2)
 def _select_gemm_a8w8_blockscale_bpreshuffle(args, kwargs):
-    xq, wq, x_scale, w_scale, dtype, out = args
+    xq, wq, x_scale, w_scale, dtype = args
     # aiter reads x_scale's bytes column-major; AKLR's is_row_major marker would read them row-major
     if not _fp32_scales(x_scale, w_scale) or getattr(x_scale, "is_row_major", False):
         return None
     # x_scale holds aiter's column-major bytes, AKLR's default for a shuffled weight
     return offer(
         gemm_a8w8_blockwise_scaled.serving(
-            xq, wq, x_scale, w_scale, out_dtype=dtype, out=out, operand_format="none:preshuffled"
+            xq, wq, x_scale, w_scale, out_dtype=dtype, operand_format="none:preshuffled"
         ),
         _run_gemm_a8w8_blockscale_bpreshuffle,
     )
 
 
-def _run_gemm_a8w8_blockscale_bpreshuffle(xq, wq, x_scale, w_scale, dtype, out):
+def _run_gemm_a8w8_blockscale_bpreshuffle(xq, wq, x_scale, w_scale, dtype):
     return served(
         gemm_a8w8_blockwise_scaled(
-            xq, wq, x_scale, w_scale, out_dtype=dtype, out=out, operand_format="none:preshuffled"
+            xq, wq, x_scale, w_scale, out_dtype=dtype, operand_format="none:preshuffled"
         )
     )
 

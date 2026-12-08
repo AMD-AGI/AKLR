@@ -19,7 +19,8 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
-# the sglang releases whose aiter backend the packed verify query was run on
+# the sglang releases whose aiter backend the packed verify query was run on: 1.0.0's DCP branch writes the KV
+# cache through its KV layers and can project before the merge, which _dcp_verify_core does not follow
 _PACKED_QUERY_VERSIONS = ("0.5.23",)
 
 
@@ -67,7 +68,7 @@ def kimi_k3_mla_verify_q(q_nope, q_pe, q, storage="row_major"): ...
 def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_seq_len=8192, output=None): ...
 
 
-@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23"))
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23", "1.0.0"))
 def _forward_fused(self, hidden_states, *, prefix_sum):
     """The front, routing, routed and shared experts as one op writing both partial sums into
     the buffer sglang all-reduces; then sglang's all-reduce, latent norm, up projection and
@@ -190,7 +191,8 @@ def _experts_fall_back(experts) -> bool:
 
 
 @sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core",
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _forward_absorb_rocm_core(
     self,
@@ -380,7 +382,7 @@ def _scale(device, value: float):
 
 @sglang_route(
     "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     """The backend's DCP target verify. The query _dcp_verify_core packed (float8_e4m3fn at the kernel's
@@ -402,7 +404,7 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     out = q.new_empty((n_rows, kernel_heads, layer.v_head_dim), dtype=self.input_dtype)
     _, lse = aiter_backend.mla_decode_fwd(
         q,
-        self.token_to_kv_pool.get_key_buffer(layer.layer_id).view(-1, 1, 1, layer.qk_head_dim),
+        _key_buffer(self, layer).view(-1, 1, 1, layer.qk_head_dim),
         out,
         fm.qo_indptr,
         fm.cprr_kv_indptr,
@@ -432,6 +434,15 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     return out, lse
 
 
+def _key_buffer(backend, layer):
+    """The layer's MLA key buffer as the backend reads it: through its KV layers from sglang 1.0.0, else its
+    token-to-KV pool."""
+    layers = getattr(backend, "kv_layers", None)
+    if layers is not None:
+        return layers.read(layer.layer_id).key()
+    return backend.token_to_kv_pool.get_key_buffer(layer.layer_id)
+
+
 def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsorbed) -> bool:
     """Whether ``attn`` runs a branch of forward_absorb_rocm_core other than the plain one
     (cat, attention, value absorption on bf16 weights, gated o_proj), or no gate is pending."""
@@ -444,6 +455,8 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
         or attn.dcp_size > 1
         or attn.is_dcp_mla_decode_phase(forward_batch)
         or attn._skip_rope_for_aiter_fused_mla()
+        # sglang 1.0.0 fuses RoPE into the KV write on gfx1250, in the branch the route takes
+        or (hasattr(attn, "_fuse_rope_for_gfx1250_mla") and attn._fuse_rope_for_gfx1250_mla(forward_batch))
         or llama_4_scaling is not None
         or q_nope_unabsorbed is not None
         or attn.next_skip_topk is not None
@@ -460,7 +473,7 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
 
 
 @sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23", "1.0.0")
 )
 def _forward_normal_core(self, q, k, v, forward_batch, gate=None, key_value_num_tokens=None):
     """A Kimi-K3 prefill without cached prefix on the triton backend: the attention and the

@@ -9,7 +9,7 @@ from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
 __all__ = ["muse_spark_moe"]
 
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.34.0", "0.35.0")
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
 # set on the pooled rows whose pre-expert norm the experts apply: (weight, eps, gain_center)
 _DEFERRED_NORM = "_aklr_muse_deferred_norm"
@@ -41,20 +41,6 @@ def muse_spark_moe(
     out_dtype=None,
     out=None,
 ): ...
-
-
-@vllm_route(
-    "vllm.model_executor.layers.linear.ReplicatedLinear.forward",
-    "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply",
-    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0"),
-)
-def _torch_linear(self, layer, x, bias=None):
-    """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
-    provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
-    accumulate in bf16)."""
-    from aiter.tuned_gemm import gemm_a16w16
-
-    return gemm_a16w16(x, layer.weight, bias)
 
 
 @vllm_route(

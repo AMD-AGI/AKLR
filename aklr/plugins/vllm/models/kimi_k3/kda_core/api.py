@@ -127,6 +127,11 @@ def _layer(attn, window):
     states = pooled_states(*attn.kv_cache)
     if isinstance(states, str):
         return states
+    recurrent = attn.kv_cache[1]
+    # vLLM 0.35.0 keeps aiter's fused decode off states that are not whole rows of a head's dim apart unless aiter
+    # reads them, and runs its own HIP decode, which the op was not measured against (0.34.0 has no such flag)
+    if not getattr(attn, "aiter_supports_strided_state", True) and recurrent.stride(0) % recurrent.shape[-1]:
+        return "recurrent states aiter's fused decode does not read: vLLM runs its HIP decode"
     if states.shape[1] != heads * (3 * (window + 2) + 2 * dim):
         return f"a slot of {states.shape[1]} rows: not a convolution state of {window + 2} inputs and {heads} heads"
     pitch = states.stride(0)
@@ -193,7 +198,7 @@ def _serve_reason(attn, states, n_tokens, n_seqs, window, slots, accepted) -> Fa
     # ``KimiDecoderLayer.forward``'s source, as latent_moe_front's route on ``KimiMoE.forward`` does
     "vllm.models.kimi_k3.amd.linear.KimiDecoderLayer.forward",
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention.forward",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _forward(self, hidden_states, positions):
     """A KDA layer's attention in a pure speculative verify step: vLLM's in-projection, then the op in place of

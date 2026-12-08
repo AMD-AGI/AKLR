@@ -6,7 +6,9 @@
 vLLM 0.34.0 runs every MoE layer of Kimi-K3 on its stock path (``KimiMoE.forward``, ``models/kimi_k3/amd/linear.py``):
 the gate's GEMM, then in the runner the latent down projection's GEMM and, after the shared experts have started on
 their own stream, the router's top-k and aiter's fused MoE. The op computes the gate's logits, the top-k and the
-latent rows in one launch; the routes run it where the layer starts and hand its outputs to vLLM's own calls:
+latent rows in one launch; the routes run it where the layer starts and hand its outputs to vLLM's own calls.
+vLLM 0.35.0 runs the same path, except where it merges the shared experts' gate-up, the gate and the projection into
+one GEMM on gfx950 (``merged_front_weight``): that layer stays vLLM's.
 
 - ``KimiMoE.forward`` (the decoder layer calls it as ``self.mlp(hidden_states)``): the op on the layer's rows where
   it serves them, then vLLM's own forward, with the outputs kept while it runs;
@@ -48,7 +50,7 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_L
 __all__ = ["kimi_k3_latent_moe_front"]
 
 _LOGGER = logging.getLogger(__name__)
-_K3 = "0.34.0"
+_K3 = ("0.34.0", "0.35.0")
 _GROUP = "kimi_k3.latent_moe_front"
 _KIMI = "vllm.models.kimi_k3.amd"
 _KIMI_MOE = f"{_KIMI}.linear.KimiMoE"
@@ -96,7 +98,7 @@ _SAID: set[str] = set()
 _RAISED: set[tuple[torch.device, int]] = set()
 
 
-@vllm_route(f"{_KIMI}.linear.KimiDecoderLayer.forward", f"{_KIMI_MOE}.forward", versions=(_K3,), group=_GROUP)
+@vllm_route(f"{_KIMI}.linear.KimiDecoderLayer.forward", f"{_KIMI_MOE}.forward", versions=_K3, group=_GROUP)
 def _moe(self, hidden_states):
     """vLLM's own ``KimiMoE.forward``, with the op's outputs for the layer's rows kept for the routes below where
     the op serves them; else vLLM's forward untouched. The decoder layer calls it from ``forward`` and from
@@ -115,7 +117,7 @@ def _moe(self, hidden_states):
 @vllm_route(
     f"{_KIMI_MOE}.forward",
     f"{_FUSED_MOE}.router.gate_linear.GateLinear.forward",
-    versions=(_K3,),
+    versions=_K3,
     group=_GROUP,
 )
 def _gate(self, x):
@@ -132,7 +134,7 @@ def _gate(self, x):
 @vllm_route(
     f"{_RUNNER}._fused_forward",
     f"{_FUSED_MOE}.runner.moe_runner.MoERunner.apply_routed_input_transform",
-    versions=(_K3,),
+    versions=_K3,
     group=_GROUP,
 )
 def _routed_input(self, hidden_states):
@@ -147,7 +149,7 @@ def _routed_input(self, hidden_states):
 @vllm_route(
     f"{_FUSED_MOE}.runner.moe_runner.MoERunner._apply_quant_method",
     f"{_FUSED_MOE}.router.fused_moe_router.FusedMoERouter.select_experts",
-    versions=(_K3,),
+    versions=_K3,
     group=_GROUP,
 )
 def _select_experts(self, hidden_states, router_logits, topk_indices_dtype=None, *, input_ids=None):
@@ -249,6 +251,9 @@ def _not_the_ops(moe, x) -> str | None:
         ("rows in more than one piece", lambda: not x.is_contiguous()),
         ("micro-batches", _micro_batched),
         ("batch-invariant mode", lambda: _vllm_flag("VLLM_BATCH_INVARIANT")),
+        # vLLM 0.35.0's one GEMM for the shared experts' gate-up, the gate and the projection: its forward then asks
+        # none of the routes for the op's outputs
+        ("vLLM's merged front", lambda: getattr(moe, "merged_front_weight", None) is not None),
         ("a gate inside the runner", lambda: getattr(runner, "gate", None) is not None),
         (
             "dispatch and combine around the experts",

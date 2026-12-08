@@ -27,7 +27,8 @@ KERNEL = RunnableMetadata(
     build_type="flydsl", contract_id="any@1.0", schema_name="any_schema", content_hash="0123456789abcdef0123"
 )
 
-# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 78a14ae5d): version, positional parameters
+# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 1bba3f6fa, stack.json's aiter): version, positional
+# parameters
 AITER_CONTRACTS = {
     "rmsnorm": (2, ("input", "weight", "epsilon", "use_model_sensitive_rmsnorm")),
     "rmsnorm_with_add": (
@@ -44,7 +45,7 @@ AITER_CONTRACTS = {
         ),
     ),
     "gemm_a8w8_blockscale": (1, ("XQ", "WQ", "x_scale", "w_scale", "dtype", "isBpreshuffled", "split_k")),
-    "gemm_a8w8_blockscale_bpreshuffle": (1, ("XQ", "WQ", "x_scale", "w_scale", "dtype", "out")),
+    "gemm_a8w8_blockscale_bpreshuffle": (2, ("XQ", "WQ", "x_scale", "w_scale", "dtype")),
     "gemm_a8w8_bpreshuffle": (1, ("XQ", "WQ", "x_scale", "w_scale", "bias", "dtype", "check")),
     "per_group_quant": (
         1,
@@ -103,7 +104,7 @@ AITER_CONTRACTS = {
         ("x", "w", "x_scale", "w_scale", "dtype", "y", "config", "skip_reduce", "kernel_type"),
     ),
     "fused_moe": (
-        1,
+        2,
         (
             "hidden_states",
             "w1",
@@ -145,6 +146,8 @@ AITER_CONTRACTS = {
             "herd_topk",
             "herd_routed_scaling_factor",
             "deterministic",
+            "w1_global_scale",
+            "w2_global_scale",
         ),
     ),
     "biased_grouped_topk": (
@@ -374,7 +377,7 @@ def _served_calls():
             "use_model_sensitive_rmsnorm": 0,
         },
         "gemm_a8w8_blockscale": {**blockscale, "isBpreshuffled": False, "split_k": None},
-        "gemm_a8w8_blockscale_bpreshuffle": {**blockscale, "out": None},
+        "gemm_a8w8_blockscale_bpreshuffle": blockscale,
         "per_group_quant_fp8": {**quant, "group_size": 128, "transpose_scale": True, "scale_type": F32},
         "per_group_quant_mxfp8": {**quant, "group_size": 32, "transpose_scale": False, "scale_type": E8M0},
         "mhc_pre": {
@@ -563,7 +566,32 @@ def test_runs_hand_aklr_aiters_layouts(monkeypatch, aklr_serves):
     monkeypatch.setattr(gemm, "gemm_a8w8_blockwise_scaled", _api(lambda *a, **k: calls.append(k) or "y"))
     _, run = _select("gemm_a8w8_blockscale_bpreshuffle")
     assert run(*_args("gemm_a8w8_blockscale_bpreshuffle")) == "y"
-    assert calls == [{"out_dtype": BF16, "out": None, "operand_format": "none:preshuffled"}]
+    assert calls == [{"out_dtype": BF16, "operand_format": "none:preshuffled"}]
+
+
+@pytest.mark.parametrize("scale", ["w1_global_scale", "w2_global_scale"])
+def test_fused_moe_with_a_global_weight_scale_stays_aiters(monkeypatch, aklr_serves, scale):
+    """A per-tensor scale over the per-block weight scales (fused_moe 2) has no counterpart in AKLR's
+    fused_moe: the call is declined before anything maps it."""
+    moe = importlib.import_module("aklr.plugins.aiter.provider.fused_moe.selector")
+    neutral = {name: None for name in AITER_CONTRACTS["fused_moe"][1]}
+    neutral.update(
+        block_size_M=-1,
+        hidden_pad=0,
+        intermediate_pad=0,
+        ep_arena_handle=0,
+        ep_combine_input_offset=0,
+        ep_slot_stride_bytes=0,
+        ep_max_tokens_per_rank=0,
+        ep_world_size=0,
+        ep_combine_quant=0,
+        herd_topk=0,
+        deterministic=False,
+    )
+    neutral[scale] = torch.ones(1)
+    monkeypatch.setattr(moe, "offer", lambda *a: pytest.fail("offered a call it declines"))
+    args = tuple(neutral[name] for name in AITER_CONTRACTS["fused_moe"][1])
+    assert provider.provider.select(SimpleNamespace(name="fused_moe"), args, {}) is None
 
 
 def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):

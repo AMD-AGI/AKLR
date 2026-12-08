@@ -1,31 +1,29 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""vLLM's GEMMs that go to aiter's (CPU): its skinny GEMM and Muse Spark's pooler linear call aiter's
-gemm_a16w16, which AKLR's aiter provider answers; without the provider vLLM keeps its own."""
+"""vLLM's GEMMs that go to aiter's (CPU): its skinny GEMM calls aiter's gemm_a16w16, which AKLR's aiter provider
+answers; without the provider vLLM keeps its own. Muse Spark's pooler and unpooler need no route: vLLM 0.35.0 runs
+them through its own unquantized GEMM on gfx942 and gfx950."""
 
 import sys
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 
 import pytest
 import torch
 
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.layers.utils import api as utils
-from aklr.plugins.vllm.models.muse_spark import api as muse_spark
 
 A, B, BIAS = torch.zeros(16, 8), torch.zeros(4, 8), torch.zeros(4)
 # importing the api modules declares their routes
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
-assert {utils.__name__, muse_spark.__name__} <= {route.__module__ for route in DECLARED.values()}
+assert utils.__name__ in {route.__module__ for route in DECLARED.values()}
 WV_SPLIT_KRC = DECLARED["vllm._custom_ops.wvSplitKrc"]
 WV_SPLIT_K = DECLARED["vllm._custom_ops.wvSplitK"]
-TORCH_LINEAR = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"]
 ROUTES = {
     "wv_split_krc": lambda: WV_SPLIT_KRC(A, B, 80, BIAS),
     # vLLM's wvSplitK takes the weight first: aiter's GEMM takes the rows first
     "wv_split_k": lambda: WV_SPLIT_K(B, A, 80, BIAS),
-    "muse_spark_linear": lambda: TORCH_LINEAR(None, SimpleNamespace(weight=B), A, BIAS),
 }
 
 
@@ -45,3 +43,9 @@ def test_the_route_calls_aiters_gemm(aiter_calls, name):
     assert ROUTES[name]() == "aiter"
     ((a, b, bias),) = aiter_calls
     assert a is A and b is B and bias is BIAS
+
+
+def test_muse_spark_pooler_linear_is_vllms():
+    """vLLM 0.35.0 no longer gives Muse Spark's pooler and unpooler its PyTorch linear method on gfx942 and gfx950,
+    and calls the method through ``apply_flattened``: AKLR declares no route on it."""
+    assert not any(callee.endswith("MuseSparkTorchLinearMethod.apply") for callee in DECLARED)

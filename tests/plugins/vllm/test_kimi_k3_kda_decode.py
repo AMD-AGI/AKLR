@@ -319,6 +319,25 @@ def test_slots_the_kernel_cannot_address_go_back_before_the_op_is_asked(core_op)
     assert core_op.asked == [] and core_op.calls == [] and layer.in_projected == []
 
 
+@pytest.mark.parametrize("aiter_reads_strided_states", [False, True])
+def test_a_step_vllm_takes_off_aiters_fused_decode_goes_back_before_the_op_is_asked(
+    core_op, aiter_reads_strided_states
+):
+    """vLLM 0.35.0 keeps aiter's fused decode off a layer whose recurrent states are not whole rows of 128 floats
+    apart unless aiter says it reads such states (``aiter_supports_strided_state``): it runs its own HIP decode,
+    which the op was not measured against, and the step stays vLLM's. Where aiter reads them the op serves."""
+    n_seqs = next(REQUESTS)
+    layer, metadata, hidden = kda_layer(n_seqs, extra_pitch=8)
+    layer.aiter_supports_strided_state = aiter_reads_strided_states
+    core_op.metadata[layer.prefix] = metadata
+    out = KDA_LAYER(layer, hidden, None)
+    if aiter_reads_strided_states:
+        assert out[0] == "o_proj" and core_op.calls == [layer.kv_cache[0].data_ptr()]
+    else:
+        assert out is FallbackReason.OUT_OF_CONTRACT
+        assert core_op.asked == [] and core_op.calls == [] and layer.in_projected == []
+
+
 def test_a_layers_own_decline_is_not_kept_for_the_next_layer(core_op):
     """The dispatcher's OUT_OF_CONTRACT reads the layer's own tensors (their strides and addresses): the next layer of
     the same shape is asked again, and served."""

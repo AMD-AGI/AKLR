@@ -13,7 +13,7 @@ from aklr.plugins.vllm.hook import original, vllm_route
 
 __all__: list[str] = []
 
-_VERSIONS = ("0.34.0", "0.32.1rc1.dev276")
+_VERSIONS = ("0.35.0", "0.34.0", "0.32.1rc1.dev276")
 _CALLER = "vllm.model_executor.layers.fused_moe.router.gate_linear.fp32_router_gemm_dispatch_impl"
 _ROUTER = "vllm.model_executor.layers.fused_moe.router.rocm_fp32_router_gemm"
 
