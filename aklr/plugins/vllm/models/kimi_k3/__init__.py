@@ -14,6 +14,7 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     latent_moe_front,
     latent_up_proj,
     layer_post,
+    mla_front,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "latent_moe_front",
     "latent_up_proj",
     "layer_post",
+    "mla_front",
 ]

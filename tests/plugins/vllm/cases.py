@@ -118,6 +118,43 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3's MLA front shrunk, a one-rank group: 2 heads of a 128-wide latent, the packed query tiled to 4 heads,
+    # a layer reading one bank row
+    PointSpec(
+        contract_id="kimi_k3_mla_front@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "q_lora_rank": 128,
+            "kv_lora_rank": 128,
+            "rope_dim": 16,
+            "nope_dim": 16,
+            "n_heads": 2,
+            "kernel_heads": 4,
+            "n_bank_rows": 2,
+            "gate_rows": 32,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "delta": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "qkv_a_weight": "bfloat16",
+            "q_a_norm_weight": "bfloat16",
+            "kv_a_norm_weight": "bfloat16",
+            "q_b_weight": "bfloat16",
+            "kc_weight": "bfloat16",
+            "g_weight": "bfloat16",
+            "q_packed": "float8_e4m3fn",
+            "k_nope": "bfloat16",
+            "k_pe": "bfloat16",
+            "gate": "bfloat16",
+        },
+        attrs={"tp_size": 1, "n_blocks": 1, "write_bank": False},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent-MoE front shrunk: 4 tokens choosing 4 of 32 experts
     PointSpec(
         contract_id="kimi_k3_latent_moe_front@1.0",
@@ -250,6 +287,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={},
         layout_variant_name="shuffled_16x16",
+    ),
+    # Muse Spark's MoE front shrunk, a one-rank group
+    PointSpec(
+        contract_id="muse_spark_moe_front@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256, "model_dim": 128, "n_experts": 16, "topk": 2},
+        dtypes={
+            "x": "bfloat16",
+            "router_weight": "float32",
+            "expert_bias": "float32",
+            "pool_weight": "bfloat16",
+            "pooled": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
     ),
     # Muse Spark's MoE tail shrunk, a one-rank group (the generic tests draw one rank's inputs)
     PointSpec(
