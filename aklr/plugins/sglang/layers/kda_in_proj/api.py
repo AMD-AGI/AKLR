@@ -7,15 +7,20 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ
+from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ, KIMI_K3_KDA_IN_PROJ_FA
+from aklr.plugins.sglang.layers.kda_triton.api import gated_verify_takes_f_a
 
-__all__ = ["kimi_k3_kda_in_proj"]
+__all__ = ["kimi_k3_kda_in_proj", "kimi_k3_kda_in_proj_fa"]
 
 _MODULE = "sglang.srt.models.kimi_k3"
 
 
 @api(KIMI_K3_KDA_IN_PROJ)
 def kimi_k3_kda_in_proj(x, w_qkvg, w_bfa, w_fb, qkvg=None, bfa=None, forget_gate=None): ...
+
+
+@api(KIMI_K3_KDA_IN_PROJ_FA)
+def kimi_k3_kda_in_proj_fa(x, w_qkvg, w_bfa, qkvg=None, bfa=None): ...
 
 
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
@@ -26,13 +31,22 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     splits of the two projections, as views."""
     if _falls_back(self, hidden_states, defer_f_b):
         return FallbackReason.OUT_OF_CONTRACT
+    n_fa, n_b = self._bfa_fa_size, self._bfa_b_size
+    if gated_verify_takes_f_a(self):
+        # the verify applies f_b (kimi_k3_sgl_kda_verify_gated): f_a goes on as the forget gate
+        out = kimi_k3_kda_in_proj_fa(x=hidden_states, w_qkvg=self.fused_qkvg_proj.weight, w_bfa=self._bfa_w)
+        if not isinstance(out, FallbackReason):
+            qkvg, bfa = out
+            f_a = bfa[..., :n_fa]
+            gated_verify_takes_f_a(self, f_a)
+            qkv, g_proj_states = torch.split(qkvg, self.split_sizes, dim=-1)
+            return qkv, bfa[..., n_fa : n_fa + n_b], f_a, g_proj_states
     out = kimi_k3_kda_in_proj(
         x=hidden_states, w_qkvg=self.fused_qkvg_proj.weight, w_bfa=self._bfa_w, w_fb=self._bfa_f_b_w
     )
     if isinstance(out, FallbackReason):
         return out
     qkvg, bfa, forget_gate = out
-    n_fa, n_b = self._bfa_fa_size, self._bfa_b_size
     qkv, g_proj_states = torch.split(qkvg, self.split_sizes, dim=-1)
     return qkv, bfa[..., n_fa : n_fa + n_b], forget_gate, g_proj_states
 

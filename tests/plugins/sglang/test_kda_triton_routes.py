@@ -4,7 +4,8 @@
 """The routes of Kimi-K3's KDA on sglang's Triton backend: the prefill (TritonKDAKernel.extend, on stand-ins of
 sglang 0.5.22 and 0.5.23, whose extend takes the same parameters) and 0.5.23's chain verify in ReplaySSM ring mode
 (KDAAttnBackend._forward_target_verify); and the KDA layer's input projection in front of them on 0.5.23
-(KimiK3DeltaAttention.forward_qkvbfg_fused, its merged in-projection off). How the KDA backend's and the layer's
+(KimiK3DeltaAttention.forward_qkvbfg_fused, its merged in-projection off); and the layer's forward in a dense chain
+verify, f_b and o_norm taken into the verify (KimiK3DeltaAttention.forward). How the KDA backend's and the layer's
 calls map onto the ops and which calls stay with sglang."""
 
 import inspect
@@ -20,7 +21,10 @@ from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.kda_in_proj import api as in_proj_api
 from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ
 from aklr.plugins.sglang.layers.kda_triton import api
-from aklr.plugins.sglang.layers.kda_triton.contract import KIMI_K3_SGL_KDA_VERIFY
+from aklr.plugins.sglang.layers.kda_triton.contract import (
+    KIMI_K3_SGL_KDA_VERIFY,
+    KIMI_K3_SGL_KDA_VERIFY_GATED,
+)
 
 TARGET = "sglang.srt.layers.attention.linear.kernels.kda_triton.TritonKDAKernel.extend"
 (EXTEND,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
@@ -785,3 +789,212 @@ def test_a_declined_in_projection_goes_back_to_sglang(in_proj, reason):
     in_proj.op.reason = reason
     assert in_proj.run() is reason
     assert len(in_proj.op.calls) == 1
+
+
+# ---- f_b and o_norm in the verify (sglang 0.5.23, a dense chain verify)
+
+FORWARD_TARGET = "sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward"
+(FORWARD,) = (declared.route for declared in hook.routes() if declared.target == FORWARD_TARGET)
+# sglang's own call first (an around route), then sglang 0.5.23's KimiK3DeltaAttention.forward (srt/models/kimi_k3.py)
+SGLANG_KDA_FORWARD = [
+    (n, P, EMPTY) for n in ("orig", "self", "hidden_states", "positions", "forward_batch", "zero_allocator")
+]
+GATED_CODEC = FastKeyCodec.from_contract(KIMI_K3_SGL_KDA_VERIFY_GATED)
+GATED_FAST_KEY = FastKeyFnGenerator(GATED_CODEC, torch.device("cpu")).generate()
+
+
+def test_the_kda_forward_route_takes_sglangs_parameters():
+    assert parameters(FORWARD) == SGLANG_KDA_FORWARD
+
+
+def tiny_gemm(x, w):
+    """sglang's kimi_k3_tiny_gemm, as far as the route uses it: x @ w^T in bf16."""
+    return (x.float() @ w.float().T).to(torch.bfloat16)
+
+
+class InProjFaOp(InProjOp):
+    """kimi_k3_kda_in_proj_fa as the route sees it: kimi_k3_kda_in_proj's qkvg and bfa, no forget gate."""
+
+    def __call__(self, **kwargs):
+        out = super().__call__(**kwargs)
+        if not isinstance(out, FallbackReason):
+            self.outputs = out = out[:2]
+        return out
+
+
+class OutputNorm:
+    """The layer's o_norm (sglang's FusedRMSNormGated), by default as on Kimi-K3: the sigmoid gate, no bias, bf16."""
+
+    def __init__(self, activation="sigmoid", bias=None, dtype=torch.bfloat16):
+        self.activation, self.bias, self.weight, self.eps = (
+            activation,
+            bias,
+            torch.ones(DIM, dtype=dtype),
+            1e-5,
+        )
+
+
+class LinearAttention(SimpleNamespace):
+    """The layer's attention as the verify route reads it, with sglang's o_norm hand-off: a forward offers the gate,
+    then takes back whether the verify consumed it."""
+
+    def offer(self, gate):
+        self._k3_onorm_gate, self._k3_onorm_consumed = gate, False
+
+    def withdraw(self):
+        self._k3_onorm_gate = None
+        return self._k3_onorm_consumed
+
+
+class KDAAttnBackend(SimpleNamespace):
+    """The KDA backend as the verify route reads it, its _forward_target_verify the route (as installed)."""
+
+    def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
+        return VERIFY(self, layer, forward_batch, mixed_qkv, a, b)
+
+
+class KdaLayer(KimiK3DeltaAttention):
+    """sglang 0.5.23's KDA layer on HIP (its fused-decode flag down), its forward in a target verify as sglang's as
+    far as the routes see it: the in-projection; o_norm's gate offered to the verify where the flag is up; the verify;
+    o_norm where the verify did not consume the gate (``normed``)."""
+
+    def __init__(self, weights, attn, backend):
+        super().__init__(weights)
+        self.attn, self.backend, self.o_norm, self.normed = attn, backend, OutputNorm(), None
+        self._kda_fused_decode_ready = False
+
+    def fused_decode_ready(self):
+        return self._kda_fused_decode_ready
+
+    def ready_fused_decode(self):
+        """sglang's own fused decode set up, as it is off HIP only."""
+        self._kda_fused_decode_ready = True
+
+    def forward(self, hidden_states, positions, forward_batch, zero_allocator):
+        qkv, beta, forget_gate, g = IN_PROJ(self, hidden_states, False)
+        offered = self.fused_decode_ready()
+        if offered:
+            self.attn.offer(g)
+        a = forget_gate.unflatten(-1, (-1, DIM)).unsqueeze(0)
+        out = VERIFY(self.backend, self.attn, forward_batch, qkv, a, beta.unsqueeze(0))
+        self.normed = not (offered and self.attn.withdraw())
+        return out
+
+
+@pytest.fixture
+def gated(verify, in_proj, monkeypatch):
+    """A KDA layer's forward in a dense chain verify: ``in_proj``'s in-projection of the step's rows and ``verify``'s
+    chain verify in one layer, on the branch the gated op takes. The in-projection without f_b and the gated op take
+    every call; ``run`` calls the route around the layer's forward, ``orig`` sglang's own (the layer's by default)."""
+    gemm = ModuleType("sglang.kernels.ops.gemm")
+    gemm.kimi_k3_tiny_gemm = tiny_gemm
+    monkeypatch.setitem(sys.modules, gemm.__name__, gemm)
+    fa_op, op = InProjFaOp(), Op()
+    monkeypatch.setattr(in_proj_api, "kimi_k3_kda_in_proj_fa", fa_op)
+    monkeypatch.setattr(api, "kimi_k3_sgl_kda_verify_gated", op)
+    verify.batch.forward_mode = SimpleNamespace(is_target_verify=lambda: True)
+    layer = KdaLayer(
+        in_proj.weights, LinearAttention(**vars(verify.layer)), KDAAttnBackend(**vars(verify.backend))
+    )
+    hidden_states = randn(torch.Generator().manual_seed(9), TOKENS, MODEL)
+    call = SimpleNamespace(fa_op=fa_op, op=op, in_proj=in_proj, verify=verify, layer=layer)
+    call.run = lambda orig=KdaLayer.forward: FORWARD(orig, layer, hidden_states, None, verify.batch, None)
+    return call
+
+
+def test_a_dense_chain_verify_takes_f_b_and_o_norm_into_the_gated_op(gated):
+    """The in-projection leaves f_b out and hands f_a on as the forget gate; the verify runs the gated op on f_a,
+    f_b_proj's weight and o_norm's weight and gate, all where the layer holds them, and sglang skips o_norm. The
+    fused-decode flag is up for the forward only."""
+    out = gated.run()
+    assert out.shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is False
+    assert not gated.in_proj.op.calls and not gated.verify.op.calls
+    (projection,) = gated.fa_op.calls
+    assert projection.keys() == {"x", "w_qkvg", "w_bfa"}
+    ((args, call),) = gated.op.calls
+    assert not args and "a" not in call
+    qkvg, bfa = gated.fa_op.outputs
+    f_a, gate = call["f_a"], call["gate"]
+    assert f_a.shape == (TOKENS, 1, DIM) and f_a.stride(0) == BFA and f_a.data_ptr() == bfa.data_ptr()
+    assert gate.shape == (TOKENS, HEADS, DIM) and gate.data_ptr() == qkvg[:, 3 * HEADS * DIM :].data_ptr()
+    assert call["fb_weight"] is gated.in_proj.weights[2] and call["norm_weight"] is gated.layer.o_norm.weight
+    scalars = {n: v for n, v in call.items() if not isinstance(v, torch.Tensor)}
+    assert scalars == {"storage": "strided_rows", "scale": DIM**-0.5, "lower_bound": -5.0, "eps": 1e-5}
+    point = GATED_CODEC.to_point(
+        GATED_FAST_KEY({p.name: call.get(p.name, p.default) for p in KIMI_K3_SGL_KDA_VERIFY_GATED.api_params})
+    )
+    assert point.layout_variant_name == "strided_rows" and point.axes["n_tokens"] == TOKENS
+    assert not gated.layer.fused_decode_ready() and not api.gated_verify_takes_f_a(gated.layer)
+
+
+@pytest.mark.parametrize("declines", ["gated_op", "in_projection_without_f_b"])
+def test_a_declined_gated_op_leaves_f_b_and_o_norm_to_the_layer(gated, declines):
+    """Where the gated op declines, f_b runs as sglang runs it (kimi_k3_tiny_gemm on f_a) and the verify takes the
+    gate as before; where the in-projection without f_b declines, kimi_k3_kda_in_proj applies f_b. sglang runs o_norm
+    either way."""
+    (gated.op if declines == "gated_op" else gated.fa_op).reason = FallbackReason.NOT_WARMED
+    assert gated.run().shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is True
+    ((_, call),) = gated.verify.op.calls
+    if declines == "gated_op":
+        assert len(gated.op.calls) == 1
+        f_b = tiny_gemm(gated.fa_op.outputs[1][:, :DIM], gated.in_proj.weights[2])
+        assert torch.equal(call["a"], f_b.unflatten(-1, (HEADS, DIM)))
+    else:
+        assert not gated.op.calls
+        assert call["a"].data_ptr() == gated.in_proj.op.outputs[2].data_ptr()
+
+
+class OddRowsFaOp(InProjFaOp):
+    """kimi_k3_kda_in_proj_fa with one output's rows an odd number of elements apart (a column of a wider buffer)."""
+
+    def __init__(self, odd):
+        super().__init__()
+        self.odd = odd
+
+    def __call__(self, **kwargs):
+        out = super().__call__(**kwargs)
+        if not isinstance(out, FallbackReason):
+            rows = dict(zip(("qkvg", "bfa"), out, strict=True))
+            wider = torch.zeros(rows[self.odd].shape[0], rows[self.odd].shape[1] + 1, dtype=torch.bfloat16)
+            wider[:, :-1] = rows[self.odd]
+            rows[self.odd] = wider[:, :-1]
+            self.outputs = out = (rows["qkvg"], rows["bfa"])
+        return out
+
+
+@pytest.mark.parametrize("odd", ["qkvg", "bfa"])
+def test_rows_an_odd_number_apart_leave_f_b_and_o_norm_to_the_layer(gated, monkeypatch, odd):
+    """The gated kernel loads the convolution input's and f_a's channels in pairs: rows of [q, k, v, g] or of
+    [f_a | b] an odd number of elements apart keep the call from the gated op, f_b runs as sglang runs it and the
+    verify takes the gate as before."""
+    fa_op = OddRowsFaOp(odd)
+    monkeypatch.setattr(in_proj_api, "kimi_k3_kda_in_proj_fa", fa_op)
+    assert gated.run().shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is True
+    assert not gated.op.calls
+    ((_, call),) = gated.verify.op.calls
+    assert call["mixed_qkv"].stride(0) == QKVG + (odd == "qkvg")
+    f_b = tiny_gemm(fa_op.outputs[1][:, :DIM], gated.in_proj.weights[2])
+    assert torch.equal(call["a"], f_b.unflatten(-1, (HEADS, DIM)))
+
+
+# what keeps a KDA forward on sglang's own hand-offs, each named for the setup
+FORWARD_STAYS_WITH_SGLANG = {
+    "decode": lambda g: setattr(
+        g.verify.batch, "forward_mode", SimpleNamespace(is_target_verify=lambda: False)
+    ),
+    # off HIP sglang folds o_norm into its own fused kernels
+    "own_fused_decode": lambda g: g.layer.ready_fused_decode(),
+    "low_rank_gate": lambda g: setattr(g.layer, "use_full_rank_gate", False),
+    "o_norm_silu": lambda g: setattr(g.layer, "o_norm", OutputNorm(activation="silu")),
+    "o_norm_bias": lambda g: setattr(g.layer, "o_norm", OutputNorm(bias=torch.zeros(DIM))),
+    "o_norm_float32": lambda g: setattr(g.layer, "o_norm", OutputNorm(dtype=torch.float32)),
+}
+
+
+@pytest.mark.parametrize("change", FORWARD_STAYS_WITH_SGLANG.values(), ids=list(FORWARD_STAYS_WITH_SGLANG))
+def test_other_kda_forwards_stay_with_sglang(gated, change):
+    """sglang's forward runs as it is: its fused-decode flag as it was, no f_a handed to the verify."""
+    change(gated)
+    ready = gated.layer.fused_decode_ready()
+    seen = gated.run(lambda layer, *args: (layer.fused_decode_ready(), api.gated_verify_takes_f_a(layer)))
+    assert seen == (ready, False) and gated.layer.fused_decode_ready() == ready
