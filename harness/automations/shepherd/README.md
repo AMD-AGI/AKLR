@@ -46,10 +46,47 @@ looks), `needs-owner` (waits for you) or `done`.
 6. **Finish.** When nothing is left, the agent closes the request or asks the owner. Each pull request gets the
    label `ci:gpu`; its GPU CI is the independent check.
 
-Nothing runs on a timer: every run starts from an issue event or from the last step of another run. The agents
+Nothing of a request runs on a timer: every run starts from an issue event or from the last step of another run.
+The one workflow on a timer is [the release](#the-release). The agents
 hold no key and write only through gh-aw safe outputs. The scripts own the records, comment, labels and limits,
 in jobs that hold the GitHub App's token. Only `shepherd-spur.yml` holds the SSH key of the spur login node, and
 that key runs one program there, `scripts/spur_gate.py`.
+
+## The release
+
+`workflows/release.md` publishes AKLR every two weeks. No issue asks for it and the foreman does not start it:
+it runs on a timer. A release Friday is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number
+of fortnights, and only its week has work, Monday to Friday by the date in Beijing.
+
+| When (Beijing time) | Who | What |
+|---|---|---|
+| Monday 09:00 | agent | Opens the release pull request from `release/<version>`: `stack.json` on the newest SGLang and vLLM release images and their aiter, AKLR adapted to them, and the version's section of `RELEASE-NOTES.md`. It is ready for review and labeled `release` and `ci:gpu`. A Monday that opened none is made up from Tuesday to Thursday. |
+| Tuesday to Thursday 09:00, and each time `AKLR-CI` finishes on the branch | agent | Reads the CI of the pull request's head, fixes what the new stack broke, demotes a kernel that no longer qualifies, and writes the head's evidence into the body. |
+| Wednesday and Thursday 09:00 | agent | Reminds the reviewers GitHub requested, and once more when the CI of the final head turns green. |
+| Thursday 09:00 | script | Rebases the branch on `main`, once a period. |
+| Friday 10:00 | script, no model | The pull request is merged into `main` and `AKLR-CI` was green on the head it was merged at: tags the merge commit `v<year>.<ISO week>.0`, builds the wheel and creates the GitHub Release from the notes. Otherwise it says on the pull request that this period has no release. |
+
+Code owners sign a release by approving and merging its pull request; nothing else confirms it. A pull request
+not merged by its Friday is closed by the next period's, which starts again from `main`. The agent follows the
+skills `release` and `upgrade-stack` (`harness/skills/`); `scripts/release.py` decides what a run is for and
+publishes. PyPI is not published to yet.
+
+- **Stop it** by disabling the workflow `release` on GitHub. `mode` in `RESOURCES.md` does not reach it.
+- **Try it** by running the workflow by hand with a day: `gh workflow run release.lock.yml --ref main -f
+  today=2030-01-14` decides the phase as if that day were today, the Monday of a release week far away. A run
+  given a day publishes nothing, declines nothing, rebases nothing and closes no other release pull request;
+  the runs a finished CI starts go by the real date, so nothing tends or reminds on a trial's pull request. The
+  pull request a trial opens is a real one, with a full GPU CI, and it is that version's: afterwards close it
+  and take its label `release` off, or its period finds a closed release pull request and opens none. A day in
+  a real period (`today=2027-01-04`) opens that period's own pull request early.
+- **A Friday whose timer did not fire**: run the workflow by hand that day, with `today` empty. Before 10:00 a
+  run publishes nothing and declines nothing; after that day the period is over.
+- **A release pull request closed by mistake**: reopen it. While it is closed its week has no work.
+- The CI run that counts is the one of this repository's `release/<version>` branch. When the head shows only
+  runs of other pull requests (a fork's, on the same commit), the publish job fails instead of declining the
+  period: delete those runs, then run the workflow again that day. A run that started after the merge does
+  not count either.
+- A run whose gate, agent, safe outputs or publish job fails starts the doctor, as a failed shepherd run does.
 
 ## When it stops
 
@@ -75,17 +112,18 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 
 | | |
 |---|---|
-| [`workflows/`](workflows) | The foreman, the playbook and the doctor, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, tools and App all three import. |
+| [`workflows/`](workflows) | The foreman, the playbook, the doctor and the release, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, tools and App all four import. |
 | [`shepherd-spur.yml`](../../../.github/workflows/shepherd-spur.yml) | The node's workflow: holds a request's node, runs its batches. |
 | [`RESOURCES.md`](RESOURCES.md) | Every limit, what a batch's job is made of and what it returns; the scripts read its front matter. |
-| [`scripts/`](scripts) | `shepherd.py` does everything deterministic; `spur.py` and `spur_gate.py` reach spur; `targets.py` lists targets; `campaign-runner/` is what a batch runs. |
+| [`scripts/`](scripts) | `shepherd.py` does everything deterministic for a request; `release.py` does it for the release; `spur.py` and `spur_gate.py` reach spur; `targets.py` lists targets; `campaign-runner/` is what a batch runs. |
 
 ## Enable it
 
 Give the repository the runner (see [The runner](#the-runner)), the issue label `shepherd` (the script creates
-the `shepherd:<status>` labels itself), and a GitHub App installed on it with issues, pull requests, contents and
-actions write. The foreman starts workflows as the App, and the workflows expect its bot login to be
-`aklr-shepherd[bot]`. Then add:
+the `shepherd:<status>` labels itself), the label `release`, and a GitHub App installed on it with issues, pull
+requests, contents, actions and workflows write. The release asks for workflows write on every run: its pull
+request may change CI's files. The foreman starts workflows as the App, and the workflows expect its bot login to
+be `aklr-shepherd[bot]`. Then add:
 
 - The secrets `SHEPHERD_LLM_API_KEY` (the model gateway's subscription key, for the workflows' agents),
   `SHEPHERD_SPUR_SSH_KEY` (the private key the spur login node knows, below) and `SHEPHERD_APP_PRIVATE_KEY`.
@@ -130,7 +168,8 @@ shepherd where the cluster has one.
 ## The runner
 
 A self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
-shepherd's or calls a model runs on it; gh-aw's housekeeping jobs run on GitHub's runners. It must reach GitHub,
+shepherd's or calls a model runs on it; gh-aw's housekeeping jobs run on GitHub's runners, and so does the
+release's `publish` job, which installs what builds the wheel. It must reach GitHub,
 the spur login node (SSH) and the model gateway.
 
 The node's job holds a runner for as long as batches are queued, and with one runner nothing else of the
