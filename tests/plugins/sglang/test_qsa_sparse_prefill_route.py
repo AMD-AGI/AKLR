@@ -4,8 +4,7 @@
 """The QSA sparse prefill route (around QwenSparseAttnBackend.forward_extend, sglang 0.5.23) on a stand-in backend: a
 plain prefill chunk is written to the pool, then goes to the op with the batch's requests, offsets and lengths; the
 speculative branches, a chunk not written and a chunk without a cached prefix on an fp8 pool (or with few rows) go to
-sglang's own call,
-and when the op declines after the write, sglang's call runs without writing the chunk again."""
+sglang's own call, and when the op declines after the write, sglang's call runs without writing the chunk again."""
 
 import inspect
 from types import SimpleNamespace
