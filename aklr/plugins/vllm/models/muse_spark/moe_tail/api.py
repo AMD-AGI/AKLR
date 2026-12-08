@@ -58,7 +58,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE
 __all__ = ["committed_rows", "forget", "muse_spark_moe_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.34.0", "0.35.0")
 _GROUP = "muse_spark.moe_tail"
 _WHAT = "Muse Spark MoE tail"
 _ID = MUSE_SPARK_MOE_TAIL.contract_id
@@ -153,11 +153,23 @@ def _same_buffer(a: torch.Tensor, b: torch.Tensor) -> bool:
     versions=_VERSIONS,
     group=_GROUP,
 )
-def _forward(self, hidden_states):
+def _forward(self, hidden_states, shard=None):
     """Muse Spark's MoE block of a step its fused ops may serve: the block op (``moe_block``) where it serves the
     step; else the front op (``moe_front``) or vLLM's router and pooler, vLLM's experts as they are, then the
     finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
-    [n, hidden], the same on every rank."""
+    [n, hidden], the same on every rank.
+
+    vLLM 0.35.0's forward has paths of its own that no contract states, which stay vLLM's: a token-sharded step
+    (``shard``: it gathers the rows and routes, then reduce-scatters the output), its decode MoE kernels where they
+    take the step, and the all-reduce it defers to the forward under expert parallelism (``defer_reduce``)."""
+    decode_moe = getattr(self, "decode_moe", None)
+    if (
+        shard is not None
+        or getattr(self, "defer_reduce", False)
+        or (decode_moe is not None and decode_moe.kernels(self, hidden_states.shape[0]) is not None)
+    ):
+        _once("a token-sharded step, vLLM's decode MoE kernels or its deferred all-reduce")
+        return FallbackReason.OUT_OF_CONTRACT
     out = moe_block.block(self, hidden_states)
     if not isinstance(out, FallbackReason):
         return out
@@ -317,7 +329,8 @@ def _checked(context: _Context, n: int) -> torch.Tensor:
     ours = ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
     reducer, routed, topk_weights, topk_ids = context.vllm
     pooled = original(_finalize)(reducer, context.output, routed, topk_weights, topk_ids, False)
-    # vLLM's unpooler as its MuseSparkTorchLinearMethod.apply runs it: the module's call may be another route's
+    # vLLM's unpooler's product (F.linear, within the check's roundings of vLLM's GEMM): the module's call may be
+    # another route's
     theirs = torch.nn.functional.linear(original(_all_reduce)(pooled), context.up_weight)
     agreed = ranks.all_ranks(ranks.agrees(ours, theirs), context.group.cpu_group)
     _CHECKED[context.point] = agreed

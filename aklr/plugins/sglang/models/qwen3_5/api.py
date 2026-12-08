@@ -272,7 +272,9 @@ def gated_attention_prefill(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("0.5.22", "0.5.23"))
+@sglang_route(
+    "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("0.5.22", "0.5.23", "1.0.0")
+)
 def _gdn_forward(self, hidden_states, forward_batch):
     # sglang 0.5.23 relabels a decode under DP attention a one-token extend, the decode kept as
     # logical_forward_mode: such a batch stays on sglang (0.5.22 has no logical mode)
@@ -731,7 +733,8 @@ def _no_bias(size, dtype, device):
 
 
 @sglang_route(
-    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention",
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_fused_gate, the aiter backend's forward_decode,

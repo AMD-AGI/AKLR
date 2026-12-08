@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on ROCm for qsa_sparse_decode: QwenSparseAttnBackend._forward_paged_attention itself,
+"""What sglang 0.5.23 and 1.0.0 run on ROCm for qsa_sparse_decode: QwenSparseAttnBackend._forward_paged_attention itself,
 on a backend that holds only what the method reads, set up as a decode or verify CUDA graph sets it (the FA2
 counts and offsets preallocated, the packed K/V scratch zeroed once and kept). Its chain: the blocks' expansion
 (compress_ratio 4), the valid counts and their prefix sum, the gather of the selected K/V rows into the scratch
@@ -69,8 +69,12 @@ class QsaSparseDecodeBaseline(OpBaseline):
 
         rows, topk = topk_indices.shape
         backend, buffers, made = _backend(q.device, rows, topk, int(compress_ratio))
+        # 0.5.23 reads the pool's buffers, 1.0.0 the layer's through the pool's layer router
+        layer_kv = SimpleNamespace(key=lambda: k_cache, value=lambda: v_cache)
         backend.token_to_kv_pool = SimpleNamespace(
-            get_key_buffer=lambda layer_id: k_cache, get_value_buffer=lambda layer_id: v_cache
+            get_key_buffer=lambda layer_id: k_cache,
+            get_value_buffer=lambda layer_id: v_cache,
+            layer_router=SimpleNamespace(read=lambda layer_id: layer_kv),
         )
         backend.req_to_token_pool = SimpleNamespace(req_to_token=req_to_token)
         lengths = seq_lens.to(torch.int32)

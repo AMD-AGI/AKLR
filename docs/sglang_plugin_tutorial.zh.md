@@ -36,7 +36,7 @@ SGLang 在调用 `fused_moe` 之前，会将第 1–3 步作为独立算子依�
 
 ### 1. 确定目标替换函数
 
-目标函数为 SGLang `srt/models/deepseek_v2.py` 中的 `DeepseekV2MoE.forward_normal`。它完成上表第 1–10 步并返回该层输出；当 `self.reduce_results` 为真时，输出已完成跨卡求和。其在 SGLang 0.5.23 中的函数签名如下，route 须保持完全一致：
+目标函数为 SGLang `srt/models/deepseek_v2.py` 中的 `DeepseekV2MoE.forward_normal`。它完成上表第 1–10 步并返回该层输出；当 `self.reduce_results` 为真时，输出已完成跨卡求和。其在 SGLang 1.0.0 中的函数签名如下，route 须保持完全一致：
 
 ```python
 def forward_normal(self, hidden_states, gemm_output_zero_allocator=None, input_ids=None, input_ids_global=None,
@@ -65,7 +65,7 @@ def forward_normal(self, hidden_states, gemm_output_zero_allocator=None, input_i
 route 定义在 `api.py` 中，紧邻算子入口函数（下文省略部分参数）：
 
 ```python
-@sglang_route("sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal", versions=("0.5.23",))
+@sglang_route("sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal", versions=("0.5.23", "1.0.0"))
 def _moe_forward_normal(self, hidden_states, ...):  # 参数签名与目标函数完全一致
     # AKLR 不支持的 SGLang 配置
     if _forward_normal_falls_back(self, ...):
@@ -136,7 +136,7 @@ SGLANG_USE_AITER=1 AKLR_SGLANG_PLUGIN=1 python -m sglang.launch_server \
     --model-path <GLM-5 MXFP4 checkpoint> --tensor-parallel-size 8 --trust-remote-code
 ```
 
-启动日志会打印已挂载的函数数量（`aklr hooks N sglang functions on sglang 0.5.23`），模型输出须保持正确。
+启动日志会打印已挂载的函数数量（`aklr hooks N sglang functions on sglang 1.0.0`），模型输出须保持正确。
 
 新增 route 还须提供端到端性能数据：在同一服务配置下，分别关闭该算子（`AKLR_DISABLE=deepseek_v2_mxfp4_moe@1.0`）与开启算子运行 benchmark，将对比结果写入 PR 的 `End to end` 小节。合入标准为在声明的 workload 下端到端性能提升 ≥ 2%（详见[合入标准](acceptance_criteria.zh.md)）。
 

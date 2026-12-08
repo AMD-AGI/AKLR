@@ -152,7 +152,7 @@ def _sglang_hip_prefill() -> bool:
     return hip is not None and bool(hip.available())
 
 
-@sglang_route(f"{_TRITON_KDA}.extend", versions=("0.5.22", "0.5.23"))
+@sglang_route(f"{_TRITON_KDA}.extend", versions=("0.5.22", "0.5.23", "1.0.0"))
 def _extend(
     self,
     q,
@@ -319,7 +319,9 @@ def gated_verify_takes_f_a(module, f_a=None) -> bool:
     return True
 
 
-@sglang_route("sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward", versions=("0.5.23",), around=True)
+@sglang_route(
+    "sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward", versions=("0.5.23", "1.0.0"), around=True
+)
 def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_allocator):
     """KimiK3DeltaAttention.forward in a dense chain verify, as sglang runs it with two of its own hand-offs taken up
     by AKLR's gated verify: the in-projection leaves f_b to the verify (its f_a passes as the forget gate), and
@@ -330,6 +332,7 @@ def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_alloc
         not _gated_enabled()
         or not forward_batch.forward_mode.is_target_verify()
         or self._kda_fused_decode_ready
+        or _sglang_verifies_on_gfx950()
         or not self.use_full_rank_gate
         or getattr(self, "_bfa_w", None) is None
         or getattr(norm, "activation", None) != "sigmoid"
@@ -349,7 +352,7 @@ def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_alloc
 
 @sglang_route(
     "sglang.srt.layers.attention.linear.kda_backend.KDAAttnBackend._forward_target_verify",
-    versions=("0.5.23",),
+    versions=("0.5.23", "1.0.0"),
 )
 def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     """sglang 0.5.23's chain verify under --enable-linear-replayssm-spec: on gfx950 its fused
@@ -357,7 +360,9 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     (the Triton verify kernel's, also where the nv_cutedsl backend falls to it off CUDA); the op
     takes the same pools as they are stored and the projections where they are. Trees, ragged
     windows, the per-step snapshot mode, a convolution bias, the other verify kernels and
-    projections laid out otherwise stay on sglang.
+    projections laid out otherwise stay on sglang. sglang 1.0.0 runs its own gfx950 chain verify
+    (kda_chain_verify_gfx950) before the Triton kernel: those calls stay on sglang too, as do its
+    request-scoped rings.
 
     Where the in-projection left f_b to the verify (a is the layer's f_a), the gated op runs f_b,
     the verify and o_norm with the gate sglang offered, and marks it consumed; where it declines,
@@ -384,6 +389,17 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
         _once(_with_shapes(output, arguments))
         return output
     return output.view(1, mixed_qkv.shape[0], layer.num_v_heads, layer.head_k_dim)
+
+
+def _sglang_verifies_on_gfx950() -> bool:
+    """Whether the forward's KDA backend runs sglang's own gfx950 chain verify (sglang 1.0.0's
+    kda_chain_verify_gfx950, before its Triton kernel), which the verify route leaves to it."""
+    from sglang.srt.model_executor.forward_context import get_attn_backend, has_forward_context
+
+    if not has_forward_context():
+        return False
+    backend = get_attn_backend()
+    return getattr(getattr(backend, "linear_attn_backend", backend), "_hip_chain_verify_fn", None) is not None
 
 
 def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
@@ -436,14 +452,29 @@ def _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=None):
 
     fm = self.forward_metadata
     dispatcher = self.kernel_dispatcher
-    cache = self.req_to_token_pool.mamba2_layer_cache(layer.layer_id)
+    # sglang 1.0.0 slices the layer's state from its state pool, 0.5.23 from the request pool
+    layer_cache = getattr(self, "state_layer_cache", None) or self.req_to_token_pool.mamba2_layer_cache
+    cache = layer_cache(layer.layer_id)
     spec = forward_batch.spec_info
     steps, seq_len = spec.draft_token_num, mixed_qkv.shape[0]
     heads, dim = layer.num_v_heads, layer.head_k_dim
     checks = [
+        # sglang 1.0.0's own gfx950 chain verify takes the chain before its Triton kernel
+        ("sglang's gfx950 chain verify", getattr(self, "_hip_chain_verify_fn", None) is not None),
+        ("no tokens", seq_len == 0),
         ("no ReplaySSM ring", getattr(cache, "replayssm_rawv", None) is None),
+        # sglang 1.0.0: a request-scoped ring has rows of its own, resolved with the forward's metadata
+        (
+            "request-scoped ring",
+            getattr(getattr(self, "state_pool", None), "replayssm_request_ring", False),
+        ),
         ("per-step state snapshots", getattr(cache, "intermediate_ssm", None) is not None),
-        ("ragged verify layout", spec.ragged_verify_layout is not None),
+        # on the batch from sglang 1.0.0, on the speculative info before
+        (
+            "ragged verify layout",
+            getattr(forward_batch, "ragged_verify_layout", None) is not None
+            or getattr(spec, "ragged_verify_layout", None) is not None,
+        ),
         (
             "tree verify",
             fm.retrieve_next_token is not None

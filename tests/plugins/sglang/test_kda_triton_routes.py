@@ -578,6 +578,18 @@ STAYS_WITH_SGLANG = {
     "beta_heads_apart": changed(b=torch.zeros(TOKENS, 2 * HEADS, dtype=torch.bfloat16)[:, ::2]),
     "wide_a_log": changed(layer__A_log=torch.zeros(1, 1, HEADS + 1, 1)),
     "short_dt_bias": changed(layer__dt_bias=torch.zeros(HEADS * DIM - 1)),
+    # sglang 1.0.0: its own gfx950 chain verify (kda_chain_verify_gfx950) takes the chain before the Triton kernel
+    "sglang_gfx950_chain_verify": changed(backend___hip_chain_verify_fn=lambda *args, **kwargs: None),
+    # sglang 1.0.0 keeps the ragged layout on the batch
+    "ragged_on_the_batch": changed(batch__ragged_verify_layout=object()),
+    # sglang 1.0.0: a request-scoped ring has rows of its own, not the slots
+    "request_scoped_ring": changed(backend__state_pool=SimpleNamespace(replayssm_request_ring=True)),
+    # sglang 1.0.0 returns an empty output itself
+    "no_tokens": changed(
+        mixed_qkv=torch.zeros(0, CONV, dtype=torch.bfloat16),
+        a=torch.zeros(0, HEADS * DIM, dtype=torch.bfloat16),
+        b=torch.zeros(0, HEADS, dtype=torch.bfloat16),
+    ),
 }
 
 
@@ -586,6 +598,17 @@ def test_other_verifies_stay_with_sglang(verify, change):
     change(verify)
     assert verify.run() is FallbackReason.OUT_OF_CONTRACT
     assert not verify.op.calls
+
+
+def test_on_sglang_1_0_the_verify_reads_the_layers_state_where_the_backend_slices_it(verify):
+    """sglang 1.0.0's backend slices a layer's recurrent state from its state pool (state_layer_cache), no longer
+    from the request pool: the op takes the pools it gives."""
+    stale = SimpleNamespace(**{**vars(verify.cache), "conv": [torch.zeros_like(verify.cache.conv[0])]})
+    verify.backend.req_to_token_pool = SimpleNamespace(mamba2_layer_cache=lambda layer_id: stale, size=POOL)
+    verify.backend.state_layer_cache = {verify.layer.layer_id: verify.cache}.__getitem__
+    verify.run()
+    ((_, call),) = verify.op.calls
+    assert call["conv_state"] is verify.cache.conv[0] and call["ssm_state"] is verify.cache.temporal
 
 
 def test_a_declined_verify_goes_back_to_sglang(verify, monkeypatch):
@@ -896,6 +919,11 @@ def gated(verify, in_proj, monkeypatch):
     layer = KdaLayer(
         in_proj.weights, LinearAttention(**vars(verify.layer)), KDAAttnBackend(**vars(verify.backend))
     )
+    # the forward's attention backend, sglang's hybrid one around the KDA backend
+    context = ModuleType("sglang.srt.model_executor.forward_context")
+    context.has_forward_context = lambda: True
+    context.get_attn_backend = lambda: SimpleNamespace(linear_attn_backend=layer.backend)
+    monkeypatch.setitem(sys.modules, context.__name__, context)
     hidden_states = randn(torch.Generator().manual_seed(9), TOKENS, MODEL)
     call = SimpleNamespace(fa_op=fa_op, op=op, in_proj=in_proj, verify=verify, layer=layer)
     call.run = lambda orig=KdaLayer.forward: FORWARD(orig, layer, hidden_states, None, verify.batch, None)

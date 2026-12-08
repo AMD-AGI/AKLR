@@ -3,9 +3,9 @@
 
 """What vLLM runs: its finalize kernel on this rank's routes (``fused_post_expert_finalize``, as
 ``MuseSparkTopKWeightAndReduce.apply`` calls it under expert parallelism), the all-reduce of the pooled rows on vLLM's
-own TP group (its custom all-reduce, as the deployment's), and the unpooler as ``MuseSparkTorchLinearMethod.apply``
-runs it (``F.linear`` on the whole weight). vLLM's TP group is set up over the caller's process group on the first
-call."""
+own TP group (its custom all-reduce, as the deployment's), and the unpooler as vLLM's unquantized GEMM
+(``dispatch_unquantized_gemm``: from vLLM 0.35.0 the pooling projections' on gfx942 and gfx950) on the whole weight.
+vLLM's TP group is set up over the caller's process group on the first call."""
 
 from aklr.plugins.vllm.models.muse_spark.tp_baseline import VllmTpBaseline, vllm_tp
 
@@ -28,9 +28,9 @@ class MuseSparkMoeTailBaseline(VllmTpBaseline):
     ):
         """vLLM's out [n_tokens, hidden_size]."""
         import torch
-        import torch.nn.functional as F
 
         try:
+            from vllm.model_executor.layers.utils import dispatch_unquantized_gemm
             from vllm.models.muse_spark.common.ops.fused_finalize import fused_post_expert_finalize
         except ImportError as e:
             raise NotImplementedError("vLLM's MoE tail needs vLLM's Muse Spark") from e
@@ -40,5 +40,5 @@ class MuseSparkMoeTailBaseline(VllmTpBaseline):
         )
         # the post-expert norm applies its weight before the norm (MuseSparkRMSNormWithInputScale)
         fused_post_expert_finalize(routed, norm_weight, topk_weights, eps, gain_center, True, pooled)
-        result = F.linear(all_reduce(pooled), up_weight)
+        result = dispatch_unquantized_gemm()(None, all_reduce(pooled), up_weight)
         return {"out": result if out is None else out.copy_(result)}

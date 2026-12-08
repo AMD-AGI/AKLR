@@ -177,3 +177,20 @@ def test_the_triton_decode_route_reads_attn_dcp_size(sglang, monkeypatch):
     assert triton_decode(Backend([1, 1], 9000), *args).shape == (2, HEADS, LATENT)
     assert triton_decode(Backend([1, 1], 9000, attn_dcp_size=2), *args) is (FallbackReason.OUT_OF_CONTRACT)
     assert len(decode.calls) == 1
+
+
+TRITON_FWD = "sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd"
+
+
+@pytest.mark.parametrize("option", [{"return_lse": True}, {"bf16_dot": True}], ids=["return_lse", "bf16_dot"])
+def test_sglang_1_0s_lse_and_bf16_dot_calls_of_the_triton_sparse_mla_stay_on_sglang(sglang, ops, option):
+    """sglang 1.0.0's triton_sparse_mla_fwd also returns the LSE (DCP and the HIP draft merge partials with it),
+    and runs the dots in BF16 on an unscaled FP8 KV: neither is a call the ops answer."""
+    sglang.backend = Backend([3], seq_lens_sum=3)
+    q_all = torch.randn(3, HEADS, WIDTH, dtype=torch.bfloat16)
+    kv = torch.zeros(SLOTS, 1, WIDTH, dtype=torch.float8_e4m3fn)
+    indices = torch.randint(0, SLOTS, (3, 1, TOPK), dtype=torch.int32)
+    route = ROUTES[TRITON_FWD]
+    q_nope, q_rope = q_all[..., :LATENT], q_all[..., LATENT:]
+    assert route(q_nope, q_rope, kv, indices, 0.0625, LATENT, **option) is FallbackReason.OUT_OF_CONTRACT
+    assert not ops.prefill.calls and not ops.verify.calls

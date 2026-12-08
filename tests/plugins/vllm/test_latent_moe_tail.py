@@ -509,14 +509,14 @@ def front(monkeypatch, vllm_tp):
     return fake
 
 
-def test_the_front_routes_are_one_group_on_vllm_0_34_0():
+def test_the_front_routes_are_one_group_on_vllm_0_34_0_and_0_35_0():
     assert sorted(FRONT_ROUTES) == [
         "FusedMoERouter.select_experts",
         "GateLinear.forward",
         "KimiMoE.forward",
         "MoERunner.apply_routed_input_transform",
     ]
-    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0",)}
+    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0", "0.35.0")}
 
 
 def test_the_front_contract_returns_what_vllms_calls_return():
@@ -572,6 +572,19 @@ def test_what_the_op_does_not_compute_goes_back_before_the_dispatcher(front, cas
     elif case == "gate_bias":
         moe.gate.bias = torch.zeros(FRONT_EXPERTS)
     assert FRONT_ROUTES["KimiMoE.forward"].route(moe, x) is FallbackReason.OUT_OF_CONTRACT
+    assert front.calls == []
+
+
+def test_a_layer_vllm_runs_through_its_merged_front_stays_with_vllm(front):
+    """vLLM 0.35.0 merges the shared experts' gate-up, the gate and the latent projection into one GEMM on gfx950
+    (``merged_front_weight``), and its forward then asks none of the routes for their outputs: the op does not
+    run."""
+    moe = front_layer()
+    moe.merged_front_weight = torch.empty(0)
+    assert (
+        FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(6, HIDDEN).to(BF16))
+        is FallbackReason.OUT_OF_CONTRACT
+    )
     assert front.calls == []
 
 

@@ -42,8 +42,11 @@ def _why(orig, *args) -> str | None:
     return None if ulps <= 1.0 else f"{ulps:.1f} bf16 ulps from SGLang's"
 
 
-def _hc_head(orig, x, hc_fn, hc_scale, hc_base, norm_eps, hc_eps):
+def _hc_head(orig, x, hc_fn, hc_scale, hc_base, norm_eps, hc_eps, eps_outside_sqrt=False):
     args = (x, hc_fn, hc_scale, hc_base, norm_eps, hc_eps)
+    # SGLang 1.0.0's eps outside the root (mhc_pre's normalization) is not the mixer checked here: SGLang's code
+    if eps_outside_sqrt:
+        return orig(*args, eps_outside_sqrt=True)
     if not routed() or refused(NAME) or x.shape[0] == 0 or not agreed(NAME, lambda: _why(orig, *args)):
         return orig(*args)
     return run(*args)
