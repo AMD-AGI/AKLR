@@ -75,3 +75,9 @@ def test_only_the_ranks_of_a_group_share_an_input() -> None:
     """A contract without ``ranks`` has no group to share an input."""
     with pytest.raises(ValueError, match="shared: only the inputs of a ranks contract are shared"):
         OpContract(**_declared_shared("gemm@1.0", "inputs", "a"))
+
+
+def test_a_shared_input_is_not_part_of_a_schema_files_text() -> None:
+    """``shared`` is the Python contract's, as ``mutable`` is: the schema file does not carry it."""
+    schema = OpCase.of("muse_spark_moe_tail@1.0").schema()
+    assert schema.inputs["up_weight"].shared and '"shared"' not in schema.schema_text()
