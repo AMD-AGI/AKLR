@@ -15,13 +15,22 @@ __all__ = [
 ]
 
 
-def runtime_falls_back() -> bool:
-    """Whether sglang's graph mode or config keeps MoE calls on sglang."""
-    from sglang.srt.environ import envs
-    from sglang.srt.layers.moe import get_moe_a2a_backend
+def in_breakable_cuda_graph() -> bool:
+    """Whether sglang is running this forward for its breakable prefill CUDA graph (warm-up or capture): what an op
+    launches here is replayed later for every chunk padded to the same bucket, with no Python in between."""
     from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph.context import (
         is_in_breakable_cuda_graph,
     )
+
+    return is_in_breakable_cuda_graph()
+
+
+def runtime_falls_back(*, allow_breakable: bool = False) -> bool:
+    """Whether sglang's graph mode or config keeps MoE calls on sglang. ``allow_breakable``: the caller's ops
+    record into a breakable prefill CUDA graph (fixed launch shapes per bucket, no host sync), so that graph
+    alone does not keep them off."""
+    from sglang.srt.environ import envs
+    from sglang.srt.layers.moe import get_moe_a2a_backend
     from sglang.srt.model_executor.runner_backend_utils.tc_piecewise_cuda_graph.context_manager import (
         is_in_tc_piecewise_cuda_graph,
     )
@@ -31,7 +40,7 @@ def runtime_falls_back() -> bool:
     moe = exec_.moe
     return (
         is_in_tc_piecewise_cuda_graph()
-        or is_in_breakable_cuda_graph()
+        or (not allow_breakable and in_breakable_cuda_graph())
         or not get_moe_a2a_backend().is_none()
         or moe.ep_join_mode is not None
         or parallel.dwdp_size > 1

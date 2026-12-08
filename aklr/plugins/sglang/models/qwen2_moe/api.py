@@ -149,12 +149,17 @@ def _forward_router_experts(self, hidden_states, *, defer_finalize=False):
         # a quantized tuple
         or not torch.is_tensor(hidden_states)
         or moe_blocks.masks_padded_rows()
-        or moe_blocks.runtime_falls_back()
+        or moe_blocks.runtime_falls_back(allow_breakable=True)
         or _block_falls_back(self)
     ):
         return FallbackReason.OUT_OF_CONTRACT
     experts, topk = self.experts, self.topk.topk_config.top_k
-    if moe_blocks.experts_format(experts) == "QuarkW4A4MXFp4MoE":
+    mxfp4 = moe_blocks.experts_format(experts) == "QuarkW4A4MXFp4MoE"
+    # a breakable prefill graph records prefill chunks: of these ops only the MXFP4 prefill op is meant for it
+    in_graph = moe_blocks.in_breakable_cuda_graph()
+    if in_graph and not mxfp4:
+        return FallbackReason.OUT_OF_CONTRACT
+    if mxfp4:
         mxfp4_args = {
             "hidden_states": hidden_states,
             "router_weight": self.gate.weight,
@@ -168,6 +173,8 @@ def _forward_router_experts(self, hidden_states, *, defer_finalize=False):
             "intermediate_pad": getattr(experts, "intermediate_pad", 0) or 0,
         }
         # verify batches and prefill chunks are separate ops: the first lists its token counts, the second takes any
+        if in_graph:
+            return qwen2_moe_mxfp4_router_experts_prefill(**mxfp4_args)
         out = qwen2_moe_mxfp4_router_experts(**mxfp4_args)
         if not isinstance(out, FallbackReason):
             return out

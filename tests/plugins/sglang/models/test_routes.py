@@ -125,7 +125,7 @@ def mxfp4_block(monkeypatch, **loaded):
     module.get_parallel = lambda: SimpleNamespace(moe_ep_size=1)
     monkeypatch.setitem(sys.modules, module.__name__, module)
     forward_context(monkeypatch, padding_bound(None))
-    for check in ("runtime_falls_back", "topk_falls_back", "experts_fall_back"):
+    for check in ("runtime_falls_back", "topk_falls_back", "experts_fall_back", "in_breakable_cuda_graph"):
         monkeypatch.setattr(qwen2_moe.moe_blocks, check, lambda *args, **kwargs: False)
     weight = torch.zeros(1)
     experts = SimpleNamespace(
@@ -500,5 +500,39 @@ def test_a_qwen2_moe_block_whose_gates_are_not_plain_linears_stays_on_sglang(mon
     block = mxfp4_block(monkeypatch, intermediate_pad=128)
     vars(block).update(gates)
     for op in ("qwen2_moe_mxfp4_router_experts", "qwen2_moe_mxfp4_router_experts_prefill"):
+        monkeypatch.setattr(qwen2_moe, op, lambda **_: pytest.fail("an op was asked"))
+    assert QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
+
+
+@pytest.mark.parametrize(
+    "prefill", ["out", FallbackReason.OUT_OF_CONTRACT], ids=["served", "below_its_range"]
+)
+def test_a_breakable_prefill_graph_records_the_mxfp4_prefill_op_alone(monkeypatch, prefill):
+    """sglang's breakable prefill CUDA graph records prefill chunks, one graph per padded bucket: an MXFP4 block
+    there asks the prefill op only (the verify op lists decode batch sizes), and where the prefill op does not
+    serve the bucket, sglang's own path is recorded."""
+    block = mxfp4_block(monkeypatch, intermediate_pad=128)
+    falls_back = []
+    monkeypatch.setattr(
+        qwen2_moe.moe_blocks, "runtime_falls_back", lambda **kwargs: falls_back.append(kwargs) or False
+    )
+    monkeypatch.setattr(qwen2_moe.moe_blocks, "in_breakable_cuda_graph", lambda: True)
+    monkeypatch.setattr(
+        qwen2_moe, "qwen2_moe_mxfp4_router_experts", lambda **_: pytest.fail("verify op asked")
+    )
+    asked = []
+    monkeypatch.setattr(
+        qwen2_moe, "qwen2_moe_mxfp4_router_experts_prefill", lambda **call: asked.append(call) or prefill
+    )
+    assert QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8)) == prefill
+    assert len(asked) == 1 and falls_back == [{"allow_breakable": True}]
+
+
+def test_a_breakable_prefill_graph_keeps_fp8_qwen2_moe_blocks_on_sglang(monkeypatch):
+    """The FP8 ops are not meant for a breakable prefill graph: such a block stays on sglang there."""
+    block = mxfp4_block(monkeypatch)
+    block.experts.scheme = type("Fp8MoEMethod", (), {})()
+    monkeypatch.setattr(qwen2_moe.moe_blocks, "in_breakable_cuda_graph", lambda: True)
+    for op in ("qwen2_moe_fp8_router_experts", "qwen2_moe_router", "qwen2_moe_fp8_experts"):
         monkeypatch.setattr(qwen2_moe, op, lambda **_: pytest.fail("an op was asked"))
     assert QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT
