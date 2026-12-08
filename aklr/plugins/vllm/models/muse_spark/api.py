@@ -65,7 +65,8 @@ def _torch_linear(self, layer, x, bias=None):
 )
 def _defer_norm(x, weight, eps, gain_center, input_scale, repeats):
     """The pooled rows as they are, for the experts (_experts_apply) to normalize as they
-    gather them; only MuseSparkMoE._pool calls it, for experts that take one row per route."""
+    gather them; MuseSparkMoE._pool calls it, and the MoE front's op where it stands in for _pool, for experts
+    that take one row per route."""
     import torch
 
     if weight is None or input_scale or x.dtype != torch.bfloat16 or x.shape[0] == 0:

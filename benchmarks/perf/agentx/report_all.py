@@ -10,6 +10,7 @@ import urllib.request
 from html import escape
 from pathlib import Path
 
+from perf_utils.frameworks import framework_name, framework_order
 from perf_utils.gh import repo_url
 
 from agentx.model_config import validate_framework_id, validate_model_id, validate_target_id
@@ -211,7 +212,7 @@ def source_commits(manifest: dict) -> list[str]:
 
 
 def index_page(manifest: dict, lang: str, title: str, home: str | None = None) -> str:
-    rows = []
+    rows: dict[str, list[str]] = {}
     for item in manifest["targets"]:
         model_id, target_id, framework_id = target_key(item)
         label = escape(item["model"]["display_name"])
@@ -240,9 +241,8 @@ def index_page(manifest: dict, lang: str, title: str, home: str | None = None) -
             error = str(item.get("error") or "")
             hint = f' title="{escape(error[:300])}"' if error else ""
             status = f'<a href="{escape(source["run_url"])}"{hint}>{status}</a>'
-        rows.append(
+        rows.setdefault(framework_id, []).append(
             f"<tr><td>{label}<br><code>{model_id}</code></td><td><code>{target_id}</code></td>"
-            f"<td><code>{framework_id}</code></td>"
             f"<td>{status}</td>"
             f"<td>{item.get('points_ok', 0)}/{item.get('points_total', 0)}</td>"
             f"<td>{measured}</td><td>{commit}</td></tr>"
@@ -250,13 +250,18 @@ def index_page(manifest: dict, lang: str, title: str, home: str | None = None) -
     headers = (
         tr(lang, "Model", "模型"),
         tr(lang, "Target", "测试目标"),
-        tr(lang, "Framework", "框架"),
         tr(lang, "Status", "本轮状态"),
         tr(lang, "Points OK", "成功点"),
         tr(lang, "Measured", "测量时间"),
         tr(lang, "main", "main"),
     )
     back = f'<a href="{escape(home)}">← {tr(lang, "AKLR Dashboard", "AKLR 看板")}</a> · ' if home else ""
+    head = f"<thead><tr>{''.join(f'<th>{label}</th>' for label in headers)}</tr></thead>"
+    tables = "\n".join(
+        f"<h2>{escape(framework_name(framework))}</h2>\n"
+        f'<div class="card" style="overflow-x:auto"><table>{head}<tbody>{"".join(rows[framework])}</tbody></table></div>'
+        for framework in framework_order(rows)
+    )
     return f"""<div class="page" data-page="{lang}" lang="{tr(lang, "en", "zh-CN")}">
 <header><div class="top"><h1>{escape(title)}</h1>{language_switch(lang)}</div>
 <div class="meta">{back}{tr(lang, "Run", "运行")} {escape(manifest["run_id"])} · {
@@ -282,10 +287,7 @@ def index_page(manifest: dict, lang: str, title: str, home: str | None = None) -
             "失败点保留记录，比较使用成功且匹配的点，选点、镜像或依赖变化时比较 Pareto 前沿；硬件、AgentX client 或 trace 数据集变化时不作比较；冒烟验证保留原基线。",
         )
     }</p>
-<div class="card" style="overflow-x:auto"><table><thead><tr>{
-        "".join(f"<th>{label}</th>" for label in headers)
-    }</tr>
-</thead><tbody>{"".join(rows)}</tbody></table></div></main></div>"""
+{tables}</main></div>"""
 
 
 def collect(

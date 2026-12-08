@@ -3,21 +3,30 @@
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import importlib
 import logging
 
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.kda_triton.contract import (
     KIMI_K3_SGL_KDA_PREFILL,
     KIMI_K3_SGL_KDA_PREFILL_TRACK,
     KIMI_K3_SGL_KDA_VERIFY,
+    KIMI_K3_SGL_KDA_VERIFY_GATED,
 )
 
-__all__ = ["kimi_k3_sgl_kda_prefill", "kimi_k3_sgl_kda_prefill_track", "kimi_k3_sgl_kda_verify"]
+__all__ = [
+    "gated_verify_takes_f_a",
+    "kimi_k3_sgl_kda_prefill",
+    "kimi_k3_sgl_kda_prefill_track",
+    "kimi_k3_sgl_kda_verify",
+    "kimi_k3_sgl_kda_verify_gated",
+]
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
@@ -249,6 +258,95 @@ def kimi_k3_sgl_kda_verify(
 ): ...
 
 
+@api(KIMI_K3_SGL_KDA_VERIFY_GATED)
+def kimi_k3_sgl_kda_verify_gated(
+    mixed_qkv,
+    conv_weight,
+    conv_state,
+    cache_indices,
+    conv_window,
+    window_indices,
+    f_a,
+    fb_weight,
+    b,
+    a_log,
+    dt_bias,
+    ssm_state,
+    ring_v,
+    ring_k,
+    ring_g,
+    ring_beta,
+    gate,
+    norm_weight,
+    storage="row_major",
+    scale=128**-0.5,
+    lower_bound=None,
+    eps=1e-5,
+    output=None,
+): ...
+
+
+class _Gated:
+    """A KDA layer's forward in a dense chain verify that the gated op may take whole: the layer, and its f_a once
+    the in-projection left f_b to the verify (sglang's own _k3_onorm_gate then carries o_norm's gate)."""
+
+    __slots__ = ("layer", "f_a")
+
+    def __init__(self, layer):
+        self.layer = layer
+        self.f_a = None
+
+
+_GATED: contextvars.ContextVar[_Gated | None] = contextvars.ContextVar(
+    "aklr_k3_kda_verify_gated", default=None
+)
+
+
+@functools.cache
+def _gated_enabled() -> bool:
+    """Whether AKLR_DISABLE leaves the gated verify on, read once."""
+    return KIMI_K3_SGL_KDA_VERIFY_GATED.contract_id not in env.disabled_contracts()
+
+
+def gated_verify_takes_f_a(module, f_a=None) -> bool:
+    """Whether the gated verify takes module's f_a in place of its forget gate (f_b left to it), in the forward the
+    route around KimiK3DeltaAttention.forward opened; given f_a, the in-projection has left it so."""
+    gated = _GATED.get()
+    if gated is None or gated.layer is not module or gated.f_a is not None:
+        return False
+    if f_a is not None:
+        gated.f_a = f_a
+    return True
+
+
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward", versions=("0.5.23",), around=True)
+def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_allocator):
+    """KimiK3DeltaAttention.forward in a dense chain verify, as sglang runs it with two of its own hand-offs taken up
+    by AKLR's gated verify: the in-projection leaves f_b to the verify (its f_a passes as the forget gate), and
+    sglang offers o_norm's gate to the verify (its fused-decode flag, which sglang sets only off HIP, held for the
+    call) and runs o_norm only where the verify did not. Everything else is sglang's forward as it is."""
+    norm = self.o_norm
+    if (
+        not _gated_enabled()
+        or not forward_batch.forward_mode.is_target_verify()
+        or self._kda_fused_decode_ready
+        or not self.use_full_rank_gate
+        or getattr(self, "_bfa_w", None) is None
+        or getattr(norm, "activation", None) != "sigmoid"
+        or getattr(norm, "bias", None) is not None
+        or norm.weight is None
+        or norm.weight.dtype != torch.bfloat16
+    ):
+        return orig(self, hidden_states, positions, forward_batch, zero_allocator)
+    token = _GATED.set(_Gated(self))
+    self._kda_fused_decode_ready = True
+    try:
+        return orig(self, hidden_states, positions, forward_batch, zero_allocator)
+    finally:
+        self._kda_fused_decode_ready = False
+        _GATED.reset(token)
+
+
 @sglang_route(
     "sglang.srt.layers.attention.linear.kda_backend.KDAAttnBackend._forward_target_verify",
     versions=("0.5.23",),
@@ -259,7 +357,81 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     (the Triton verify kernel's, also where the nv_cutedsl backend falls to it off CUDA); the op
     takes the same pools as they are stored and the projections where they are. Trees, ragged
     windows, the per-step snapshot mode, a convolution bias, the other verify kernels and
-    projections laid out otherwise stay on sglang."""
+    projections laid out otherwise stay on sglang.
+
+    Where the in-projection left f_b to the verify (a is the layer's f_a), the gated op runs f_b,
+    the verify and o_norm with the gate sglang offered, and marks it consumed; where it declines,
+    f_b runs as sglang's forward_qkvbfg_fused runs it and the verify goes on without it."""
+    gated = _GATED.get()
+    if gated is not None and gated.f_a is not None and gated.layer.attn is layer:
+        f_a, module = gated.f_a, gated.layer
+        gated.f_a = None
+        if a.data_ptr() == f_a.data_ptr() and a.numel() == f_a.numel():
+            out = _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module)
+            if not isinstance(out, FallbackReason):
+                layer._k3_onorm_consumed = True
+                return out
+            from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
+
+            a = kimi_k3_tiny_gemm(f_a, module._bfa_f_b_w).unflatten(-1, (-1, layer.head_k_dim)).unsqueeze(0)
+            return self._forward_target_verify(layer, forward_batch, mixed_qkv, a, b)
+    failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=a)
+    if failed:
+        _once(", ".join(failed))
+        return FallbackReason.OUT_OF_CONTRACT
+    output = kimi_k3_sgl_kda_verify(**arguments)
+    if isinstance(output, FallbackReason):
+        _once(_with_shapes(output, arguments))
+        return output
+    return output.view(1, mixed_qkv.shape[0], layer.num_v_heads, layer.head_k_dim)
+
+
+def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
+    """The gated op on the verify's operands, f_a, f_b_proj's weight and o_norm's (its gate as sglang offers it on
+    layer._k3_onorm_gate): the normalized and gated output [1, n_tokens, heads, dim], or why not."""
+    failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b)
+    heads, dim = layer.num_v_heads, layer.head_k_dim
+    seq_len = mixed_qkv.shape[0]
+    gate = getattr(layer, "_k3_onorm_gate", None)
+    fb_weight, norm = module._bfa_f_b_w, module.o_norm
+    failed += [
+        name
+        for name, bad in (
+            ("no o_norm gate offered", gate is None),
+            (
+                "o_norm gate",
+                gate is not None and (tuple(gate.shape) != (seq_len, heads * dim) or gate.stride(-1) != 1),
+            ),
+            # the kernel loads mixed_qkv's and f_a's channels in pairs: their rows an even number of channels apart
+            ("convolution input rows an odd number apart", mixed_qkv.stride(0) % 2 != 0),
+            ("f_a", tuple(f_a.shape) != (seq_len, dim) or f_a.stride(-1) != 1 or f_a.stride(0) % 2 != 0),
+            ("f_b weight", tuple(fb_weight.shape) != (heads * dim, dim) or not fb_weight.is_contiguous()),
+            ("no gate lower bound", layer.lower_bound is None),
+        )
+        if bad
+    ]
+    if failed:
+        _once("gated: " + ", ".join(failed))
+        return FallbackReason.OUT_OF_CONTRACT
+    arguments.pop("softplus_beta", None)
+    arguments.pop("softplus_threshold", None)
+    arguments.update(
+        f_a=f_a.unsqueeze(1),
+        fb_weight=fb_weight,
+        gate=gate.unflatten(-1, (heads, dim)),
+        norm_weight=norm.weight,
+        eps=float(norm.eps),
+    )
+    output = kimi_k3_sgl_kda_verify_gated(**arguments)
+    if isinstance(output, FallbackReason):
+        _once("gated: " + _with_shapes(output, arguments))
+        return output
+    return output.view(1, seq_len, heads, dim)
+
+
+def _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=None):
+    """(what keeps the call from the verify ops, their arguments): the pools as the backend holds them, the
+    projections' rows, the gate's input a where given."""
     from sglang.srt.layers.attention.linear import kda_backend, utils
 
     fm = self.forward_metadata
@@ -268,7 +440,7 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     spec = forward_batch.spec_info
     steps, seq_len = spec.draft_token_num, mixed_qkv.shape[0]
     heads, dim = layer.num_v_heads, layer.head_k_dim
-    checks = (
+    checks = [
         ("no ReplaySSM ring", getattr(cache, "replayssm_rawv", None) is None),
         ("per-step state snapshots", getattr(cache, "intermediate_ssm", None) is not None),
         ("ragged verify layout", spec.ragged_verify_layout is not None),
@@ -294,17 +466,19 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
             mixed_qkv.dim() != 2 or mixed_qkv.shape[1] != 3 * heads * dim,
         ),
         ("convolution channels not dense", mixed_qkv.stride(-1) != 1),
-        (f"gate of {tuple(a.shape)}", a.numel() != seq_len * heads * dim),
-        ("gate not dense", not a.is_contiguous()),
         ("beta's heads not dense", b.stride(-1) != 1),
         (f"beta of {tuple(b.shape)}", b.numel() != seq_len * heads),
         ("A_log", layer.A_log.numel() != heads),
         ("dt_bias", layer.dt_bias.numel() != heads * dim),
-    )
+    ]
+    if a is not None:
+        checks += [
+            (f"gate of {tuple(a.shape)}", a.numel() != seq_len * heads * dim),
+            ("gate not dense", not a.is_contiguous()),
+        ]
     failed = [name for name, bad in checks if bad]
     if failed:
-        _once(", ".join(failed))
-        return FallbackReason.OUT_OF_CONTRACT
+        return failed, {}
     requests = seq_len // steps
     slots = fm.mamba_cache_indices
     # sglang's select_verify_intermediate_state_indices, its mask computed only where it is read
@@ -321,7 +495,6 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
         # outputs (a dense tensor is such rows too), the gate dense
         "storage": "strided_rows",
         "mixed_qkv": mixed_qkv.unflatten(-1, (3 * heads, dim)),
-        "a": a.reshape(seq_len, heads, dim),
         "b": b.reshape(seq_len, heads).unsqueeze(-1),
         "conv_weight": layer.conv_weights,
         "conv_state": cache.conv[0],
@@ -342,11 +515,9 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
             else {"softplus_beta": 1.0, "softplus_threshold": 20.0}
         ),
     }
-    output = kimi_k3_sgl_kda_verify(**arguments)
-    if isinstance(output, FallbackReason):
-        _once(_with_shapes(output, arguments))
-        return output
-    return output.view(1, seq_len, heads, dim)
+    if a is not None:
+        arguments["a"] = a.reshape(seq_len, heads, dim)
+    return [], arguments
 
 
 def _with_shapes(reason, arguments) -> str:
