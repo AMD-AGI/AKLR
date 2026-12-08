@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: MIT
+"""Plan builds a reference only where none holds, and skips groups whose run is already published."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+from accuracy import plan
+from accuracy.model_config import DEFAULT_CONFIG
+from utils.files import read_json
+from utils.gh import load_reviewers
+
+COMMIT = "c" * 40
+GLM = "glm52-fp8/mi355x/sglang"
+
+
+def run_plan(tmp_path, *extra, latest=None, out="plan", commit=COMMIT):
+    argv = ["--commit", commit, "--out", str(tmp_path / out), "--run-id", "7", *extra]
+    if latest is not None:
+        path = tmp_path / f"{out}-latest.json"
+        path.write_text(json.dumps(latest))
+        argv += ["--latest", str(path)]
+    assert plan.main(argv) == 0
+    return read_json(tmp_path / out / "manifest.json")
+
+
+def by_key(manifest):
+    return {f"{g['model']['id']}/{g['target']['id']}/{g['framework']['id']}": g for g in manifest["groups"]}
+
+
+def published(manifest, *, complete=True, reference=True, reference_complete=True):
+    groups = {}
+    for key, group in by_key(manifest).items():
+        entry = {"run_key": group["run_key"], "complete": complete}
+        if reference:
+            entry["reference"] = {"key": group["reference_key"], "complete": reference_complete}
+        groups[key] = entry
+    return {"schema": 1, "groups": groups}
+
+
+def names(group):
+    return [(p["name"], p["mode"], p["repeats"]) for p in group["phases"]]
+
+
+REFERENCE_THEN_DAILY = [("reference", "disabled", 3), ("daily", "enabled", 1)]
+DAILY = [("daily", "enabled", 1)]
+
+
+def test_without_a_reference_auto_builds_one_before_daily(tmp_path):
+    manifest = run_plan(tmp_path)
+    groups = by_key(manifest)
+    assert {"glm52-fp4/mi355x/sglang", GLM} <= groups.keys()
+    assert all(g["status"] == "planned" and names(g) == REFERENCE_THEN_DAILY for g in groups.values())
+    spec = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
+    assert spec["reference"] is None and spec["aklr_sha"] == COMMIT
+    assert spec["max_model_len"] == 132096 and spec["recipe_path"].endswith("accuracy.glm52-fp8.json")
+    assert spec["image"]["run"].split("@")[1].startswith("sha256:")
+
+
+def test_a_holding_reference_is_reused_and_only_daily_runs(tmp_path):
+    first = run_plan(tmp_path, out="first")
+    again = run_plan(tmp_path, latest=published(first, complete=False), out="again", commit="d" * 40)
+    assert all(names(g) == DAILY for g in again["groups"])
+    spec = read_json(tmp_path / "again/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
+    assert spec["reference"]["key"] == by_key(first)[GLM]["reference_key"]
+
+
+def test_an_incomplete_or_stale_reference_is_rebuilt(tmp_path):
+    first = run_plan(tmp_path, out="first")
+    incomplete = run_plan(tmp_path, latest=published(first, reference_complete=False), out="incomplete")
+    assert all(names(g) == REFERENCE_THEN_DAILY for g in incomplete["groups"])
+    stale = published(first)
+    stale["groups"][GLM]["reference"]["key"] = "stale"
+    again = run_plan(tmp_path, latest=stale, out="again", commit="d" * 40)
+    assert names(by_key(again)[GLM]) == REFERENCE_THEN_DAILY
+    assert all(names(g) == DAILY for key, g in by_key(again).items() if key != GLM)
+
+
+def test_daily_mode_never_builds_and_reference_mode_always_rebuilds(tmp_path):
+    daily = run_plan(tmp_path, "--mode", "daily", out="daily")
+    assert all(names(g) == DAILY for g in daily["groups"])
+    rebuilt = run_plan(tmp_path, "--mode", "reference", latest=published(daily), out="rebuilt")
+    assert all(g["status"] == "planned" and names(g) == REFERENCE_THEN_DAILY for g in rebuilt["groups"])
+
+
+def test_a_published_complete_run_is_skipped_unless_forced(tmp_path):
+    first = run_plan(tmp_path, out="first")
+    again = run_plan(tmp_path, latest=published(first), out="again")
+    assert {g["status"] for g in again["groups"]} == {"skipped"}
+    assert not (tmp_path / "again/models").exists()
+    forced = run_plan(tmp_path, "--force", latest=published(first), out="forced")
+    assert {g["status"] for g in forced["groups"]} == {"planned"}
+    incomplete = run_plan(tmp_path, latest=published(first, complete=False), out="incomplete")
+    assert {g["status"] for g in incomplete["groups"]} == {"planned"}
+
+
+def test_the_reference_key_ignores_the_aklr_commit_and_the_run_key_does_not(tmp_path):
+    first = by_key(run_plan(tmp_path, out="first"))[GLM]
+    other = by_key(run_plan(tmp_path, out="other", commit="d" * 40))[GLM]
+    assert first["reference_key"] == other["reference_key"]
+    assert first["run_key"] != other["run_key"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"gpu_runner": "aklr-safe"},
+        {"image": "example.invalid/x@sha256:" + "e" * 64},
+        {"recipe": {"launch": {"command": ["other"]}}},
+        {"group": {"weights": {"revision": "0" * 40}, "concurrency": 48}},
+        {"group": {"weights": {"revision": "2" * 40}, "concurrency": 64}},
+        {"config": {"suites": {"gsm8k": {"num_fewshot": 8}}, "client": {}, "reference": {}}},
+        {"config": {"suites": {}, "client": {"lm_eval": "f" * 40}, "reference": {}}},
+        {"config": {"suites": {}, "client": {}, "reference": {"repeats": 5}}},
+    ],
+    ids=["gpu_runner", "image", "recipe", "weights", "concurrency", "suites", "client", "reference"],
+)
+def test_the_reference_key_changes_with_every_input(change):
+    base = {
+        "gpu_runner": "aklr-gpu",
+        "image": "example.invalid/x@sha256:" + "a" * 64,
+        "recipe": {"launch": {"command": ["sglang"]}},
+        "group": {"weights": {"revision": "2" * 40}, "concurrency": 48},
+        "config": {"suites": {}, "client": {}, "reference": {}},
+    }
+    assert plan.reference_key(**base) != plan.reference_key(**{**base, **change})
+
+
+def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
+    real = plan.load_recipe
+
+    def load(group):
+        if group["model"]["id"] == "glm52-fp8":
+            raise FileNotFoundError("no recipe")
+        return real(group)
+
+    monkeypatch.setattr(plan, "load_recipe", load)
+    failed = [g for g in run_plan(tmp_path)["groups"] if g["status"] != "planned"]
+    assert [(g["model"]["id"], g["status"]) for g in failed] == [("glm52-fp8", "resolve-failed")]
+    assert "no recipe" in failed[0]["error"]
+
+
+def test_manual_runs_need_an_allowlisted_reviewer(tmp_path):
+    allowlist = tmp_path / "allowlist.yaml"
+    allowlist.write_text("reviewers: [alice]\n")
+    argv = ["--commit", COMMIT, "--out", str(tmp_path / "plan"), "--allowlist", str(allowlist)]
+    assert plan.main([*argv, "--manual-actor", "mallory", "--manual-ref", "refs/heads/main"]) == 1
+    assert plan.main([*argv, "--manual-actor", "alice", "--manual-ref", "refs/heads/main"]) == 0
+
+
+def run_pr(tmp_path, comments, out="plan"):
+    allowlist = tmp_path / "allowlist.yaml"
+    allowlist.write_text("reviewers: [alice, bob]\n")
+    path = tmp_path / f"{out}-comments.json"
+    path.write_text(json.dumps(comments))
+    argv = ["--commit", COMMIT, "--out", str(tmp_path / out), "--run-id", "7", "--force"]
+    return plan.main([*argv, "--pr-comments", str(path), "--allowlist", str(allowlist)])
+
+
+def test_the_latest_reviewer_comment_selects_the_pr_models(tmp_path):
+    comments = [
+        {"user": "alice", "body": "/accuracy-mi355x all"},
+        {"user": "BOB", "body": "/accuracy-mi355x GLM52-FP8, missing"},
+        {"user": "mallory", "body": "/accuracy-mi355x glm52-fp4"},
+        {"user": "alice", "body": "/e2e-perf-mi355x glm52-fp4"},
+    ]
+    assert run_pr(tmp_path, comments) == 0
+    manifest = read_json(tmp_path / "plan/manifest.json")
+    assert [g["model"]["id"] for g in manifest["groups"]] == ["glm52-fp8"]
+
+
+@pytest.mark.parametrize(
+    "comments",
+    [
+        [],
+        [{"user": "mallory", "body": "/accuracy-mi355x all"}],
+        [{"user": "alice", "body": "/e2e-perf-mi355x all"}],
+    ],
+    ids=["none", "outsider", "e2e-command"],
+)
+def test_a_pr_run_needs_an_allowlisted_reviewers_request(tmp_path, capsys, comments):
+    assert run_pr(tmp_path, comments) == 1
+    assert not (tmp_path / "plan").exists()
+    assert "No accuracy reviewer has authorized this PR" in capsys.readouterr().err
+
+
+def accuracy_workflow():
+    return yaml.safe_load(
+        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/accuracy-ci.yaml").read_text()
+    )
+
+
+def test_a_labeled_pr_from_this_repository_starts_the_workflow_and_never_publishes():
+    workflow = accuracy_workflow()
+    assert workflow["name"] == "AKLR-accuracy-ci"
+    assert workflow[True]["pull_request"] == {
+        "branches": ["main"],
+        "types": ["opened", "synchronize", "reopened", "labeled"],
+    }
+    gate = workflow["jobs"]["plan"]["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
+    assert gate.count("'ci:accuracy-mi355x'") == 2
+    assert "vars.AKLR_ACCURACY_SCHEDULE_ENABLED == 'true'" in gate
+    assert "needs.schedule-gate.outputs.due == 'true'" in gate
+    assert workflow[True]["schedule"] == [{"cron": "47 * * * *"}]
+    cron = next(step for step in workflow["jobs"]["schedule-gate"]["steps"] if step.get("id") == "cron")
+    assert cron["env"]["SCHEDULE_CRON"] == "${{ vars.AKLR_ACCURACY_SCHEDULE_CRON }}"
+    assert (cron["env"]["SCHEDULE_DEFAULT"], cron["env"]["SCHEDULE_TICK_MINUTE"]) == ("47 4 * * *", "47")
+    resolve = next(step for step in workflow["jobs"]["plan"]["steps"] if step.get("id") == "resolve")
+    assert (
+        '--mode "$MODE"' in resolve["run"] and '--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"' in resolve["run"]
+    )
+    publish = workflow["jobs"]["publish"]["if"]
+    assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
+
+
+def test_workflow_queue_allowlist_matches_the_allowlist_file():
+    concurrency = accuracy_workflow()["concurrency"]
+    lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", concurrency["group"])
+    assert len(lists) == 1 and json.loads(lists[0]) == load_reviewers()
+    assert "format('accuracy-pr-{0}', github.event.pull_request.number)" in concurrency["group"]
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

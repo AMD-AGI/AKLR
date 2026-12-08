@@ -1,7 +1,7 @@
 name: AKLR-e2e-perf-ci
 
 # Scheduled end-to-end performance: AKLR on / off at random 8K/1K input, c1, c2, c8, c16, c48, per model × target ×
-# framework group (benchmarks/perf/e2e_perf). A scheduled run measures only the groups whose
+# framework group (benchmarks/e2e_perf). A scheduled run measures only the groups whose
 # run key changed since site-data's e2e/latest.json; a manual run measures every selected group unless
 # force is off; a PR run (the ci:e2e-perf-mi355x label) measures the models an allowlisted reviewer's
 # /e2e-perf-mi355x comment names and never publishes.
@@ -46,7 +46,7 @@ concurrency:
   # Not AgentX's group: a group holds one pending run, so sharing it would let a scheduled run replace a
   # queued AgentX run. Ignored PR events and refused manual runs must not replace a requested run either.
   # Hourly schedule ticks have a group of their own, so a tick never replaces a queued manual run.
-  # The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it); the plan job still
+  # The allowlist here must match benchmarks/allowlist.yaml (a test checks it); the plan job still
   # authorizes against main's.
   group: >-
     ${{ github.event_name == 'pull_request' &&
@@ -70,7 +70,7 @@ concurrency:
 defaults:
   run:
     shell: bash
-    working-directory: benchmarks/perf
+    working-directory: benchmarks
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
@@ -147,7 +147,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/benchmarks/perf/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
       - name: Read the PR comments that may authorize e2e perf
         # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
         if: github.event_name == 'pull_request'
@@ -280,7 +280,7 @@ jobs:
           scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$E2E_AITER" 2>&1 | tee "$out/install.log"
           set -a; . "$state/cache/aklr.env"; set +a
           code=0
-          (cd benchmarks/perf && python3 -m e2e_perf sweep --in-container --plan "$state/plan.json" \
+          (cd benchmarks && python3 -m e2e_perf sweep --in-container --plan "$state/plan.json" \
             --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
           # The reports return through the pod's log, which the node rotates past about 10 MiB: past
           # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.
@@ -416,7 +416,7 @@ jobs:
           BOT_LOGIN: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          bash ../../.github/scripts/commit_site_data.sh e2e \
+          bash ../.github/scripts/commit_site_data.sh e2e \
             "e2e: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
             python3 -m e2e_perf publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
             --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

@@ -24,10 +24,15 @@ STATUS_LABELS = {
     "not-run": ("Not selected", "本轮未选择"),
     "not-served": ("Not served", "未生效"),
     "not-measured": ("Not measured", "未测量"),
+    "pass": ("Pass", "达标"),
+    "fail": ("Fail", "未达标"),
+    "error": ("Run failed", "运行失败"),
+    "pending": ("Reference pending", "待建参考运行"),
+    "n/a": ("N/A", "不适用"),
 }
 
 # Dark console theme. The palette, header and language switch are copied in
-# benchmarks/perf/agentx/report.py (STYLE); keep the two in sync.
+# benchmarks/agentx/report.py (STYLE); keep the two in sync.
 STYLE = """
 :root{color-scheme:dark;--bg:#070b14;--panel:#0e1525;--panel2:#121b2e;--fg:#e6edf7;--muted:#8a97ad;--line:#1e2a40;--edge:#2b3d5c;--cyan:#22d3ee;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
 *{box-sizing:border-box}
@@ -59,6 +64,9 @@ tbody tr:hover td{background:#ffffff05}
 .st.ok{color:var(--ok)}.st.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .st.partial{color:var(--warn)}.st.partial i{background:var(--warn);box-shadow:0 0 8px var(--warn)}
 .st.failed,.st.resolve-failed{color:var(--bad)}.st.failed i,.st.resolve-failed i{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.st.pass{color:var(--ok)}.st.pass i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.st.fail{color:var(--warn)}.st.fail i{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.st.error{color:var(--bad)}.st.error i{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .empty{padding:18px 22px;color:var(--muted)}
 .section{font-weight:600}.counts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.counts .sep{color:var(--edge)}
 .st b{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--fg);font-weight:600}
@@ -67,7 +75,7 @@ footer{color:var(--muted);font-size:12px;padding:0 0 40px}
 """
 
 
-# Language choice shared with the AgentX pages (benchmarks/perf/agentx/report.py SCRIPT): ?lang=
+# Language choice shared with the AgentX pages (benchmarks/agentx/report.py SCRIPT): ?lang=
 # first, then localStorage "agentx-lang"; on a first visit the browser language, where the AgentX pages
 # take English. Links marked data-href carry the choice on as ?lang=.
 SCRIPT = """

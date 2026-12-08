@@ -12,8 +12,9 @@ import yaml
 from e2e_perf import client, launcher, plan
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
-from e2e_perf.utils import read_into_page_cache, read_json
-from perf_utils.gh import ConfigError, load_reviewers
+from e2e_perf.utils import read_into_page_cache
+from utils.files import read_json
+from utils.gh import ConfigError, load_reviewers
 
 COMMIT = "c" * 40
 
@@ -307,7 +308,7 @@ def test_a_request_that_selects_no_model_skips_the_pr_run(tmp_path, monkeypatch)
 
 def e2e_workflow():
     return yaml.safe_load(
-        (Path(DEFAULT_CONFIG).parents[3] / ".github/workflows/e2e-perf-ci.yaml").read_text()
+        (Path(DEFAULT_CONFIG).parents[2] / ".github/workflows/e2e-perf-ci.yaml").read_text()
     )
 
 

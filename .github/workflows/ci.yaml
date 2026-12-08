@@ -653,6 +653,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           sha=$(git rev-parse HEAD)
-          PYTHONPATH=benchmarks/kernels bash .github/scripts/commit_site_data.sh kernels \
+          PYTHONPATH=benchmarks bash .github/scripts/commit_site_data.sh kernels \
             "kernels: main ${sha::12} (run $GITHUB_RUN_ID)" \
             python3 -m kernels_report --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL"

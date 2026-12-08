@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 from agentx import pipeline, report_all, serving_config, utils
+from utils.files import read_json, write_json
 
 from tests.benchmarks.agentx_results import REPO
 
@@ -69,7 +70,7 @@ class ReportOutcomeCase:
         }
         self.results["control"] = copy.deepcopy(self.results)
         self.results["control"]["run"]["aklr_mode"] = "disabled"
-        utils.write_json(self.results_path, self.results)
+        write_json(self.results_path, self.results)
         self.plan = {
             "schema": 4,
             "run_id": "fixture-run",
@@ -104,7 +105,7 @@ class ReportOutcomeCase:
             REPO,
         )
         assert (site / "index.html").is_file()
-        assert utils.read_json(site / "manifest.json") == manifest
+        assert read_json(site / "manifest.json") == manifest
         return site, manifest["targets"][0]
 
     def check(self, site, *, download_outcome="success"):
@@ -125,8 +126,8 @@ class ReportOutcomeCase:
         previous = self.root / "previous"
         manifest = copy.deepcopy(self.plan)
         manifest["targets"][0].update(status="failed", failure_stage="report")
-        utils.write_json(previous / "manifest.json", manifest)
-        utils.write_json(previous / self.relative / "results.json", self.results)
+        write_json(previous / "manifest.json", manifest)
+        write_json(previous / self.relative / "results.json", self.results)
         return report_all.PreviousSite(previous, None)
 
 
@@ -149,7 +150,7 @@ def test_measurement_outcomes_do_not_fail_the_report_check(case, statuses, statu
     points = current["control"]["points"] + current["points"]
     for point, outcome in zip(points, statuses):
         point.update(status=outcome, error="measurement failed" if outcome == "failed" else None)
-    utils.write_json(case.results_path, current)
+    write_json(case.results_path, current)
     site, target = case.render()
     assert target["status"] == status
     assert (target["points_ok"], target["points_total"]) == (ok, 4)
@@ -204,7 +205,7 @@ def test_missing_or_invalid_modes_fail_the_report_check(case, invalid):
         current["control"]["run"]["aklr_mode"] = "enabled"
     else:
         current["control"]["run"]["mode"] = "mock"
-    utils.write_json(case.results_path, current)
+    write_json(case.results_path, current)
     site, target = case.render()
     assert target["status"] == "failed"
     assert target["failure_stage"] == "report"
@@ -216,7 +217,7 @@ def test_an_empty_or_partial_mode_keeps_successful_measurements(case, kept):
     current = copy.deepcopy(case.results)
     current["control"]["points"] = current["control"]["points"][:kept]
     current["control"]["run"]["completed"] = False
-    utils.write_json(case.results_path, current)
+    write_json(case.results_path, current)
     site, target = case.render()
     assert target["status"] == "partial"
     assert (target["points_ok"], target["points_total"]) == (2 + kept, 4)

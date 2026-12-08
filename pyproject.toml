@@ -75,9 +75,9 @@ ignore = [
 "__init__.py" = ["F401"]
 
 [tool.pytest.ini_options]
-# The AgentX tests import the agentx package from benchmarks/perf, the kernels report tests
-# kernels_report from benchmarks/kernels.
-pythonpath = ["benchmarks/perf", "benchmarks/kernels"]
+# The benchmark tests import their packages (agentx, e2e_perf, accuracy, kernels_report, utils)
+# from benchmarks/.
+pythonpath = ["benchmarks"]
 
 [tool.coverage.run]
 branch = true

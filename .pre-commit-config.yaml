@@ -46,10 +46,10 @@ repos:
       # Checks every recipe, not only the changed ones: a schema edit can break the others.
       - id: agentx-recipes
         name: check AgentX serving recipes
-        entry: env PYTHONPATH=benchmarks/perf python -m agentx check-recipes
+        entry: env PYTHONPATH=benchmarks python -m agentx check-recipes
         language: python
         additional_dependencies: [pyyaml==6.0.3, jsonschema==4.25.1]
-        files: ^benchmarks/perf/agentx/(recipes/|agentx\.yaml$)
+        files: ^benchmarks/agentx/(recipes/|agentx\.yaml$)
         pass_filenames: false
       # Checks the whole book, not only the changed pages: an edit can break another page's link or section number.
       - id: kernel-optimization-book

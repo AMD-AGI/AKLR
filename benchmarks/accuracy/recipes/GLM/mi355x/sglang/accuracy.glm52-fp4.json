@@ -1,0 +1,49 @@
+{
+ "schema": 1,
+ "gpus": 8,
+ "served_model_name": "amd/GLM-5.2-MXFP4",
+ "launch": {
+  "command": [
+   "sglang",
+   "serve",
+   "--trust-remote-code",
+   "--model-path",
+   "${ACC_MODEL_PATH}",
+   "--served-model-name",
+   "amd/GLM-5.2-MXFP4",
+   "--tp",
+   "8",
+   "--ep-size",
+   "1",
+   "--kv-cache-dtype",
+   "fp8_e4m3",
+   "--dsa-prefill-backend",
+   "triton",
+   "--dsa-decode-backend",
+   "triton",
+   "--disable-radix-cache",
+   "--chunked-prefill-size",
+   "131072",
+   "--mem-fraction-static",
+   "0.80",
+   "--watchdog-timeout",
+   "1200",
+   "--context-length",
+   "132096",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "${ACC_PORT}"
+  ],
+  "env": {
+   "HF_HUB_OFFLINE": "1",
+   "SGLANG_OPT_USE_TOPK_V2": "1"
+  }
+ },
+ "runtime": {
+  "ready_timeout_s": 7200,
+  "poll_s": 10,
+  "suite_timeout_s": 14400
+ },
+ "notes": "The e2e SGLang recipe (serving.glm52-fp4.json) with --context-length 132096 (128K plus headroom) added so NIAH reaches 128K; TP8, no MTP, radix cache disabled."
+}

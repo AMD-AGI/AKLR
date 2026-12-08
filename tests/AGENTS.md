@@ -22,10 +22,12 @@
    can show is validation's to show.
 7. **Layout.** `tests/<path>/test_<what>.py` tests code in `aklr/<path>/`; every directory has an
    `__init__.py`. The exception: `tests/benchmarks/` tests `benchmarks/` at the repository root,
-   outside `aklr/` (`test_agentx_*.py` test `benchmarks/perf/agentx/`, `test_e2e_perf_*.py` test
-   `benchmarks/perf/e2e_perf/`, `test_kernels_report.py` tests `benchmarks/kernels/`). Code
+   outside `aklr/` (`test_agentx_*.py` test `benchmarks/agentx/`, `test_e2e_perf_*.py` test
+   `benchmarks/e2e_perf/`, `test_accuracy_*.py` test `benchmarks/accuracy/`,
+   `test_kernels_report.py` tests `benchmarks/kernels_report/`). Code
    shared by test modules that is not a fixture goes in a plain module beside
-   them (`agentx_results.py`, `e2e_results.py`). No module imports a `test_*.py` or a `conftest.py`.
+   them (`agentx_results.py`, `e2e_results.py`, `accuracy_results.py`). No module imports a
+   `test_*.py` or a `conftest.py`.
 8. **Fixtures.** A fixture starts in the test module that uses it. When a second module needs it,
    move it to the `conftest.py` of their nearest common directory. A `conftest.py` holds fixtures
    and hooks only.

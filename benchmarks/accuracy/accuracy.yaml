@@ -1,0 +1,78 @@
+# AKLR accuracy: does each model × target × framework group still meet its bar with AKLR on.
+# A reference run (AKLR off, every suite `reference.repeats` times) fixes each group's baseline; it runs
+# again only when its reference key changes (image, recipe, weights, suites or clients). Daily runs serve
+# AKLR on once and judge each score against threshold = mean − max(sigmas × σ, min_tolerance).
+# Each group serves with recipes/<family>/<target>/<framework>/accuracy.<model>.json.
+client:
+  inferencex: # GSM8K's lm-eval task and its chat-completions patch (infx/evals), as InferenceX runs them
+    repo: SemiAnalysisAI/InferenceX
+    sha: 8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4
+  lm_eval: # the lm-eval InferenceX pins; RULER's NIAH tasks come from the same commit
+    repo: EleutherAI/lm-evaluation-harness
+    sha: b315ef3b05176acc9732bb7fdec116abe1ecc476
+reference:
+  repeats: 3
+  sigmas: 3
+suites:
+  gsm8k:
+    num_fewshot: 5
+    samples: 1319
+    metric: strict-match # judged; flexible-extract is recorded beside it
+    min_tolerance: 1.0 # points
+    dataset:
+      repo: openai/gsm8k
+      revision: 740312add88f781978c0658806c59bc2815b9866
+  niah:
+    tasks: [niah_single_2, niah_multikey_2, niah_multivalue]
+    lengths: [8192, 32768, 131072]
+    samples: 100 # per task and length
+    max_gen_toks: 128
+    max_conc: 8
+    kv_fraction: 0.8 # concurrency = clamp(floor(kv_fraction × KV tokens / (length + max_gen_toks)), 1, max_conc)
+    min_tolerance: 2.0 # points, per length
+    dataset: # the haystack RULER's essay tasks read
+      repo: baber/paul_graham_essays
+      revision: 792d672b77d1a67720f7e9820d646358fc18792e
+models:
+  glm52-fp4:
+    display_name: GLM-5.2 MXFP4
+    family: GLM
+    weights:
+      repo: amd/GLM-5.2-MXFP4
+      revision: 386bd0e4ec821f7b07975701cec3c3b953a5576a
+    concurrency: 48 # GSM8K
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]
+  glm52-fp8:
+    display_name: GLM-5.2 FP8
+    family: GLM
+    weights:
+      repo: zai-org/GLM-5.2-FP8
+      revision: f33c6dc501ee5a2c7e35155653b1b1abbc320951
+    concurrency: 48
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]
+  qwen38next-fp4:
+    display_name: Qwen3.8-Flash-Next MXFP4
+    family: Qwen
+    weights:
+      repo: amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8
+      revision: bd6e49d9abfe0ce1da53a45593daaee83580035b
+    concurrency: 48
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]

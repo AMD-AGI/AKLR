@@ -7,7 +7,8 @@ import math
 
 import pytest
 from e2e_perf import publish, report
-from e2e_perf.utils import geomean, pair, read_json, write_json
+from e2e_perf.utils import geomean, pair
+from utils.files import read_json, write_json
 
 from tests.benchmarks.e2e_results import CONCS, WORKLOAD, point, results
 

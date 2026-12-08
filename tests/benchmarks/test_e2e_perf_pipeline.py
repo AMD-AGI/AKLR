@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from e2e_perf import pipeline
-from e2e_perf.utils import read_json
+from utils.files import read_json
 
 COMMIT = "c" * 40
 
