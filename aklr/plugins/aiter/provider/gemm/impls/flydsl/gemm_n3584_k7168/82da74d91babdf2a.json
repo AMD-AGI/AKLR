@@ -61,19 +61,13 @@
   "workloads": [
     {
       "axes": {
-        "m": 65
-      },
-      "accuracy": "passed",
-      "speedup": 1.208,
-      "microseconds": 14.2
+        "m": 7
+      }
     },
     {
       "axes": {
-        "m": 75
-      },
-      "accuracy": "passed",
-      "speedup": 1.2,
-      "microseconds": 14.4
+        "m": 14
+      }
     }
   ],
   "layout_variants": {
