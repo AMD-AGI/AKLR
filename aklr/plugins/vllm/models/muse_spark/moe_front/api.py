@@ -38,7 +38,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_front.contract import MUSE_SPARK_MO
 __all__ = ["Front", "committed_rows", "forget", "front", "muse_spark_moe_front"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.34.0", "0.35.0")
 _WHAT = "Muse Spark MoE front"
 _ID = MUSE_SPARK_MOE_FRONT.contract_id
 _IN_A_CAPTURE = "first reached inside a graph capture: the peer memory is set up outside one"

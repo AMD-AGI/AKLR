@@ -119,7 +119,7 @@ def _packed(q, k, v, heads, dim):
 @vllm_route(
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention._forward",
     "vllm.models.kimi_k3.amd.kda.fused_recurrent_kda",
-    versions=("0.34.0", "0.32.1rc1.dev276"),
+    versions=("0.35.0", "0.34.0", "0.32.1rc1.dev276"),
 )
 def _fused_recurrent_kda(
     q,

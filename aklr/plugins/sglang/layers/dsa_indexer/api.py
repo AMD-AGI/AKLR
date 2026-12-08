@@ -78,7 +78,9 @@ def dsa_indexer_key_prepare(
 ): ...
 
 
-@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("0.5.23",))
+@sglang_route(
+    "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("0.5.23", "1.0.0")
+)
 def _forward_cuda(
     self, x, q_lora, positions, forward_batch, layer_id, return_indices=True, use_cuda_graph=True
 ):
@@ -104,6 +106,9 @@ def _forward_cuda(
         # the key-only branch, whose route is _forward_cuda_k_only's
         or self._should_skip_logits_computation(forward_batch)
         or _gfx950_fused_decode_may_serve(self, mode, hidden)
+        # sglang 1.0.0's bf16 head gate (and the gfx950 NoPE prologue that needs it) scales the head
+        # weights other than the op
+        or getattr(self, "bf16_head_gate", False)
     ):
         return FallbackReason.OUT_OF_CONTRACT
     enable_dual_stream = (
@@ -154,7 +159,7 @@ def _forward_cuda(
 
 @sglang_route(
     "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer._forward_cuda_k_only",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _forward_cuda_k_only(
     self,
@@ -301,6 +306,9 @@ def _module_falls_back(module, linears) -> bool:
             for t in tables
         )
         or any(getattr(getattr(module, name, None), "set_lora", False) for name in linears)
+        # sglang 1.0.0: MXFP4 index keys (stored and searched apart), or keys without the Hadamard rotation
+        or getattr(module, "fp4_index_k", False)
+        or not getattr(module, "apply_hadamard", True)
     )
 
 
@@ -314,6 +322,8 @@ def _batch_falls_back(indexer, forward_batch) -> bool:
         or indexer.is_cp_active(forward_batch)
         or not (indexer._use_aiter and indexer._use_aiter_preshuffle)
         or indexer._is_fp8_fnuz
+        # sglang 1.0.0 shards the index keys over the DCP ranks, each storing its own
+        or getattr(indexer, "dsa_shards_index_k", lambda: False)()
     )
 
 

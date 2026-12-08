@@ -76,7 +76,9 @@ def qwen3_next_gated_attention_decode_group_fp8_quant(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward", versions=("0.5.22", "0.5.23"))
+@sglang_route(
+    "sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward", versions=("0.5.22", "0.5.23", "1.0.0")
+)
 def _gdn_forward(self, hidden_states, forward_batch):
     # sglang 0.5.23 relabels a decode under DP attention a one-token extend, the decode kept as
     # logical_forward_mode: such a batch stays on sglang (0.5.22 has no logical mode)
@@ -243,7 +245,7 @@ def _no_bias(size, dtype, device):
 
 @sglang_route(
     "sglang.srt.models.qwen3_next.Qwen3HybridAttentionDecoderLayer.self_attention",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_native, the aiter backend's forward_decode,
@@ -286,12 +288,20 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
     reason = op.fallback_reason(projected_qkv=_qkv_stand_in(self, hidden), **arguments)
     if reason is not None:
         return reason
-    qkv, _ = self.qkv_proj(hidden_states)
+    qkv, _ = self.qkv_proj(_qkv_proj_input(model, self, hidden_states))
     result = op(projected_qkv=qkv, **arguments)
     if isinstance(result, FallbackReason):
         return result
     values, scales = result
     return self.o_proj((values.view(rows, -1), scales))[0]
+
+
+def _qkv_proj_input(model, layer, hidden_states):
+    """What qkv_proj takes of the decoder layer's input: from sglang 1.0.0 the member of AMD's fused AR+norm tuple
+    the projection consumes, as self_attention picks it; before, the input whole, as forward_prepare_native hands
+    it."""
+    select = getattr(model, "_select_fused_ar_input_for_linear", None)
+    return hidden_states if select is None else select(hidden_states, layer.qkv_proj)
 
 
 def _capacity(context_len):

@@ -168,7 +168,7 @@ def _contiguous_stand_in(x):
 @vllm_route(
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention._forward",
     "vllm.models.kimi_k3.amd.kda.chunk_kda_prefill",
-    versions=("0.34.0", "0.32.1rc1.dev276"),
+    versions=("0.35.0", "0.34.0", "0.32.1rc1.dev276"),
 )
 def _chunk_kda_prefill(
     q,

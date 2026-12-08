@@ -19,7 +19,7 @@ from aklr.plugins.aiter.provider.fused_moe.reference import SWIGLU_BF16_ROWS
 from aklr.plugins.aiter.provider.situv2_a4w4_moe.api import situv2_a4w4_moe
 
 
-@selector("fused_moe")
+@selector("fused_moe", version=2)
 def _select_fused_moe(args, kwargs):
     (
         hidden_states,
@@ -62,11 +62,14 @@ def _select_fused_moe(args, kwargs):
         herd_topk,
         _herd_routed_scaling_factor,
         deterministic,
+        w1_global_scale,
+        w2_global_scale,
     ) = args
     # block_size_M other than -1 pins aiter's tile; the stage-2 scatter (ep_*) writes the rows into the peers'
     # buffers, where AKLR returns them; deterministic asks for a fixed order of the top-k sums, which AKLR's
     # is not. aiter's sorting policy only schedules its own sort, the HERD routing factor only scales
-    # herd_topk's candidates, and splitk asks aiter for a split of K, which moves only the order of the sums.
+    # herd_topk's candidates, and splitk asks aiter for a split of K, which moves only the order of the sums. A
+    # global weight scale (fused_moe 2) multiplies the per-block scales, which AKLR's contracts do not take.
     if (
         block_size_M != -1
         or hidden_pad
@@ -87,6 +90,8 @@ def _select_fused_moe(args, kwargs):
         or quant_dtype_a2 is not None
         or herd_topk
         or deterministic
+        or w1_global_scale is not None
+        or w2_global_scale is not None
     ):
         return None
     a4w4 = _situv2_a4w4_kwargs(
@@ -280,6 +285,8 @@ def _run_fused_moe(
     herd_topk,
     herd_routed_scaling_factor,
     deterministic,
+    w1_global_scale,
+    w2_global_scale,
 ):
     # first, so that no failure below leaves it registered
     _drop_presort()

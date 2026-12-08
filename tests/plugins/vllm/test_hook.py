@@ -609,7 +609,7 @@ def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_laye
     callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
     (declaration,) = [d for d in DECLARED if d.callee == callee]
     assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
-    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
 
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():

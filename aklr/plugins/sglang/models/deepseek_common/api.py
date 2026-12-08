@@ -23,7 +23,7 @@ def mla_qkv_a_norm_fp8(hidden_states, w_qkv_a, w_qkv_a_scale, q_norm_weight, kv_
 @sglang_route(
     "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm."
     "DeepseekMLARocmForwardMixin.forward_absorb_rocm_prepare",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _forward_absorb_rocm_prepare(
     self,
@@ -40,7 +40,10 @@ def _forward_absorb_rocm_prepare(
     block-fp8 one (its q latent also in fp8, q_b_proj's input), for the qkv latent's
     projection, split and norms, then the original's steps (q_b_proj, the indexer, the query
     absorb unless the core fuses it, RoPE where prepare applies it). sglang keeps the call when
-    the op declines it."""
+    the op declines it, and where a monokernel plugin already ran the projection front (sglang
+    1.0.0's ``_mono_pre``)."""
+    if self.__dict__.get("_mono_pre") is not None:
+        return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.model_executor.runner import get_is_capture_mode
     from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm as rocm
 
@@ -99,22 +102,7 @@ def _forward_absorb_rocm_prepare(
     else:
         q_nope_out = rocm.rocm_absorb_q_bmm(self, q_nope, is_capture_mode=get_is_capture_mode())
         q_nope_out = q_nope_out.transpose(0, 1)
-    fuse_rope_for_trtllm_mla = self._fuse_rope_for_trtllm_mla(forward_batch)
-    # the original's DCP decode term is false without DCP
-    if self.rotary_emb is not None and (
-        (not fuse_rope_for_trtllm_mla)
-        and (not self._skip_rope_for_dsa_tilelang_fused())
-        and (not self._skip_rope_for_aiter_fused_mla())
-        and (
-            not rocm._use_aiter
-            or not rocm._is_gfx95_supported
-            or self.use_dsa
-            or (
-                self.current_attention_backend not in rocm.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
-                and self.current_attention_backend != "aiter"
-            )
-        )
-    ):
+    if _applies_rope(self, forward_batch, rocm):
         q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
     return (
         q_pe,
@@ -127,6 +115,29 @@ def _forward_absorb_rocm_prepare(
         topk_indices,
         llama_4_scaling,
         q_nope if fuse_bmm_rope_cache else None,
+    )
+
+
+def _applies_rope(attn, forward_batch, rocm) -> bool:
+    """Whether prepare applies RoPE to the query and key, as sglang decides it: its own predicate from 1.0.0
+    (which adds gfx1250's fused RoPE), else the condition 0.5.22 and 0.5.23 write inline; the DCP decode term of
+    either is false without DCP."""
+    applies = getattr(attn, "_applies_rope_in_prepare", None)
+    if applies is not None:
+        return applies(forward_batch)
+    return attn.rotary_emb is not None and (
+        (not attn._fuse_rope_for_trtllm_mla(forward_batch))
+        and (not attn._skip_rope_for_dsa_tilelang_fused())
+        and (not attn._skip_rope_for_aiter_fused_mla())
+        and (
+            not rocm._use_aiter
+            or not rocm._is_gfx95_supported
+            or attn.use_dsa
+            or (
+                attn.current_attention_backend not in rocm.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
+                and attn.current_attention_backend != "aiter"
+            )
+        )
     )
 
 

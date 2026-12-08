@@ -127,6 +127,17 @@ def test_a_graph_capture_recomputes_the_warm_up_lengths(rank, op, monkeypatch):
     assert captured is not warm_up and next_layer is captured
 
 
+def test_on_sglang_1_0_the_verify_reads_the_layers_keys_through_kv_layers(rank, op):
+    """sglang 1.0.0's aiter backend reads a layer's key buffer through its KV layer router, not the pool."""
+    attn, layer, q = backend()
+    keys = torch.zeros(4097, 1, 576, dtype=torch.uint8)
+    attn.kv_layers = SimpleNamespace(read={layer.layer_id: SimpleNamespace(key=lambda: keys)}.__getitem__)
+    attn.token_to_kv_pool = SimpleNamespace()
+    api.dcp_target_verify(attn, q, layer, None, q.shape[0])
+    (call,) = op.calls
+    assert call["kv_cache"].untyped_storage().data_ptr() == keys.untyped_storage().data_ptr()
+
+
 def test_a_logit_cap_stays_on_sglang(rank, op):
     attn, layer, q = backend(logit_cap=30.0)
     assert VERIFY(attn, q, layer, None, q.shape[0]) is FallbackReason.OUT_OF_CONTRACT

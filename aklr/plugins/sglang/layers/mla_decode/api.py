@@ -8,7 +8,7 @@ from aklr.plugins.aiter.provider.mla import flash_mla_with_kvcache
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.mla_decode.contract import MLA_DECODE
 
-__all__ = ["mla_decode"]
+__all__ = ["dcp_target_verify", "key_buffer", "mla_decode"]
 
 
 @api(MLA_DECODE)
@@ -17,7 +17,7 @@ def mla_decode(q, kv_cache, kv_indptr, kv_indices, sm_scale=192**-0.5, output=No
 
 @sglang_route(
     "sglang.srt.layers.attention.triton_backend.TritonAttnBackend.forward_decode",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _forward_decode(
     self, q, k, v, layer, forward_batch, save_kv_cache=True, sinks=None, score_mod=None, aux_tensors=None
@@ -42,7 +42,7 @@ def _forward_decode(
     metadata = self.forward_metadata
     arguments = {
         "q": q.reshape(-1, layer.tp_q_head_num, layer.qk_head_dim),
-        "kv_cache": self.token_to_kv_pool.get_key_buffer(layer.layer_id),
+        "kv_cache": key_buffer(self, layer.layer_id),
         "kv_indptr": metadata.kv_indptr,
         "kv_indices": metadata.kv_indices,
         "sm_scale": layer.scaling,
@@ -53,8 +53,13 @@ def _forward_decode(
     if save_kv_cache:
         from sglang.srt.layers.attention.triton_backend import KVWriteLoc
 
-        loc = KVWriteLoc.for_batch(forward_batch, swa_loc=metadata.swa_out_cache_loc)
-        self.token_to_kv_pool.set_kv_buffer(layer, loc, k, v)
+        if getattr(self, "kv_layers", None) is not None:
+            # sglang 1.0.0: through the layer's KV router, with every window sub-pool's write ids
+            loc = KVWriteLoc.for_batch(forward_batch, window_locs=self._window_write_locs())
+            self.kv_layers.layer(layer.layer_id).store(layer, loc, k, v)
+        else:
+            loc = KVWriteLoc.for_batch(forward_batch, swa_loc=metadata.swa_out_cache_loc)
+            self.token_to_kv_pool.set_kv_buffer(layer, loc, k, v)
     output = mla_decode(**arguments)
     if isinstance(output, FallbackReason):
         raise RuntimeError(f"mla_decode declined after its KV write: {output}")
@@ -77,7 +82,7 @@ def dcp_target_verify(self, q, layer, k_descale, n_rows):
         return FallbackReason.OUT_OF_CONTRACT
     metadata = self.forward_metadata
     heads, table = layer.tp_q_head_num, metadata.verify_token_table
-    kv_cache = self.token_to_kv_pool.get_key_buffer(layer.layer_id)
+    kv_cache = key_buffer(self, layer.layer_id)
     if kv_cache.dtype == torch.uint8:
         kv_cache = kv_cache.view(self.kv_cache_dtype)
     arguments = {
@@ -102,6 +107,15 @@ def dcp_target_verify(self, q, layer, k_descale, n_rows):
     # sglang masks only requests whose whole shard is empty, not rows empty under the causal limit
     output = output.view(n_rows, heads, -1).masked_fill_(empty[:, None, None], 0)
     return output, lse.view(n_rows, heads).masked_fill_(empty[:, None], _EMPTY_LSE)
+
+
+def key_buffer(backend, layer_id):
+    """The layer's key buffer as the attention backend reads it: through its KV layer router (sglang 1.0.0), else
+    from its pool."""
+    layers = getattr(backend, "kv_layers", None)
+    if layers is not None:
+        return layers.read(layer_id).key()
+    return backend.token_to_kv_pool.get_key_buffer(layer_id)
 
 
 def _causal_shard_lens(backend, metadata, n_rows):

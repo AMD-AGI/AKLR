@@ -3,8 +3,9 @@
 
 """What vLLM runs on every rank: the router's logits as ``MuseSparkMoE._router_logits`` computes them (from 16
 rows the bf16x3 GEMM on the router's planes where its configs tile the router, else ``GateLinear``'s fp32 router
-GEMM on gfx950 where it takes the shape and the rows, else ``F.linear`` in fp32), the pooler as ``MuseSparkTorchLinearMethod.apply`` runs it (``F.linear``), and ``MuseSparkRouter``'s routing kernel
-(``fused_muse_spark_routing``). No collective: every rank computes all of it."""
+GEMM on gfx950 where it takes the shape and the rows, else ``F.linear`` in fp32), the pooler as vLLM's unquantized
+GEMM (``dispatch_unquantized_gemm``: from vLLM 0.35.0 the pooling projections' on gfx942 and gfx950), and
+``MuseSparkRouter``'s routing kernel (``fused_muse_spark_routing``). No collective: every rank computes all of it."""
 
 from aklr.core.contract.baseline import DistOpBaseline
 
@@ -41,6 +42,7 @@ class MuseSparkMoeFrontBaseline(DistOpBaseline):
                 can_use_rocm_fp32_router_gemm,
                 rocm_fp32_router_gemm,
             )
+            from vllm.model_executor.layers.utils import dispatch_unquantized_gemm
             from vllm.models.muse_spark.amd.ops.router_bf16x3 import (
                 router_bf16x3_gemm,
                 split_fp32_to_bf16x3,
@@ -63,7 +65,7 @@ class MuseSparkMoeFrontBaseline(DistOpBaseline):
             logits = rocm_fp32_router_gemm(x.contiguous(), router_weight)
         else:
             logits = F.linear(x.float(), router_weight)
-        result = F.linear(x, pool_weight)
+        result = dispatch_unquantized_gemm()(None, x, pool_weight)
         weights, ids = fused_muse_spark_routing(
             logits,
             expert_bias,

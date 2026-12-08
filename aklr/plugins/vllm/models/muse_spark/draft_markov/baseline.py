@@ -68,7 +68,7 @@ class _Draft:
         return dispatch_unquantized_gemm()(None, markov_embed, self.proj_weight, None)
 
     def apply_output_logit_transform(self, logits):
-        from vllm.models.muse_spark.common.dspark import MuseSparkDSparkForCausalLM
+        from vllm.models.muse_spark.amd.dspark import MuseSparkDSparkForCausalLM
 
         return MuseSparkDSparkForCausalLM.apply_output_logit_transform(self, logits)
 

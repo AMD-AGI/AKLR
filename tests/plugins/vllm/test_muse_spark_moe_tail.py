@@ -192,7 +192,7 @@ class _Unpooler:
 
 
 def test_the_routes_take_vllms_parameters():
-    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states"]
+    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states", "shard"]
     assert list(inspect.signature(FINALIZE).parameters) == [
         "self",
         "output",
@@ -342,6 +342,29 @@ def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case
         layer.unpooler = None
     assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
     assert layer.ran == [] and op.asked == []
+
+
+@pytest.mark.parametrize("case", ["token_shard", "decode_moe", "deferred_reduce"])
+def test_vllms_own_moe_paths_go_back_to_vllm_before_anything_runs(op, case):
+    """vLLM 0.35.0's MoE forward takes paths the contract does not state: a token-sharded step (it gathers the
+    rows and routes, then reduce-scatters), its own decode MoE kernels, and the all-reduce it defers to the
+    forward under expert parallelism."""
+    layer, shard = moe(), None
+    if case == "token_shard":
+        shard = SimpleNamespace(num_tokens=8)
+    elif case == "decode_moe":
+        layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: object())
+    else:
+        layer.defer_reduce = True
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16), shard) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_step_vllms_decode_moe_kernels_do_not_take_is_the_routes(op):
+    layer = moe()
+    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: None)
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran[:3] == ["router", "pool", "experts"]
 
 
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):
