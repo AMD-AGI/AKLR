@@ -10,6 +10,7 @@ import sys
 from html import escape
 from pathlib import Path
 
+from perf_utils.frameworks import framework_name, framework_order
 from perf_utils.gh import repo_url
 
 from e2e_perf.model_config import DEFAULT_CONFIG, group_key, group_path, load_config
@@ -296,7 +297,7 @@ def header(lang: str, title: str, back: str, back_label: str, generated: str) ->
 def index_page(
     entries: list[dict], lang: str, repo_url: str, workloads: list[dict], generated: str, home: str
 ) -> str:
-    rows = []
+    rows: dict[str, list[str]] = {}
     for row in entries:
         ids = (row["model"]["id"], row["target"]["id"], row["framework"]["id"])
         label = escape(row["model"]["display_name"])
@@ -315,7 +316,7 @@ def index_page(
         intvty = row.get("intvty_geomean_ratio")
         measured = escape((row.get("measured_at") or "—")[:10])
         link = run_link(lang, row.get("run_id"), row.get("run_url"))
-        rows.append(
+        rows.setdefault(row["framework"]["id"], []).append(
             f"<tr><td>{label}{detail}</td>"
             f"<td>{escape(status_label(lang, row['status']))}{error_line if error else ''}</td>"
             f"<td>{row.get('matched', 0)}/{row.get('expected') or '—'}</td>"
@@ -355,11 +356,19 @@ def index_page(
         "吞吐几何平均与 P90 tok/s/user 几何平均为同一组测量点上 AKLR 开启 / 关闭之比；范围指吞吐之比的范围。",
     )
     empty = f'<tr><td colspan="12" class="muted">{tr(lang, "No results yet.", "暂无结果。")}</td></tr>'
+    head = f"<thead><tr>{''.join(f'<th>{h}</th>' for h in headers)}</tr></thead>"
+    tables = (
+        "\n".join(
+            f"<h2>{escape(framework_name(framework))}</h2>\n"
+            f'<div class="card" style="overflow-x:auto"><table>{head}<tbody>{"".join(rows[framework])}</tbody></table></div>'
+            for framework in framework_order(rows)
+        )
+        or f'<div class="card" style="overflow-x:auto"><table>{head}<tbody>{empty}</tbody></table></div>'
+    )
     return f"""<div class="page" data-page="{lang}" lang="{tr(lang, "en", "zh-CN")}">
 {header(lang, TITLE[lang], home, HOME[lang], generated)}
 <main><p>{lead}</p>
-<div class="card" style="overflow-x:auto"><table><thead><tr>{"".join(f"<th>{h}</th>" for h in headers)}</tr></thead>
-<tbody>{"".join(rows) or empty}</tbody></table></div></main></div>"""
+{tables}</main></div>"""
 
 
 def render_index(
