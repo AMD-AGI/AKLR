@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The reduce-scatter's sums, every rank's rows in float32 added in rank order and rounded to bf16 once, and the
-all-gather's rows in rank order. The int8 codec's roundings are left to the contracts' bounds."""
+all-gather's rows in rank order. The int8 and int4 codecs' roundings are left to the contracts' bounds."""
 
 from aklr.core.contract.reference import DistOpReference
 

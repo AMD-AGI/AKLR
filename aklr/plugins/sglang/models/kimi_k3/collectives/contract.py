@@ -10,7 +10,8 @@ added, and the rows all-gathered back (``torch.distributed``'s ``reduce_scatter_
 Both have ``ranks="tp_size"``: every rank of the group calls the op once, on its own rows. Rank r's share is the
 rows r * n_local .. (r + 1) * n_local - 1 (n_tokens = n_local * tp_size). The codec is how a rank's rows cross to
 another: ``bf16`` as they are, ``int8`` in half the bytes, every 32 consecutive values of a row (32-aligned) as one
-bf16 scale s = bf16(amax / 127) and the codes clamp(round(x / s), -127, 127) (none where s is 0)."""
+bf16 scale s = bf16(amax / 127) and the codes clamp(round(x / s), -127, 127) (none where s is 0), ``int4`` in about
+a quarter, the same with s = bf16(amax / 7) and the codes clamp(round(x / s), -7, 7), two to a byte."""
 
 from __future__ import annotations
 
@@ -55,9 +56,10 @@ def _attrs() -> dict:
             "Ranks of the tensor-parallel group.", 8, 1, 2, 4, default=8, param_name="tp_size", abbrev="tp"
         ),
         "codec": attr(
-            "How a rank's rows cross to another: as they are, or in the 8-bit wire format.",
+            "How a rank's rows cross to another: as they are, or in the 8-bit or the 4-bit wire format.",
             "bf16",
             "int8",
+            "int4",
             default="bf16",
             param_name="codec",
         ),
@@ -79,8 +81,8 @@ KIMI_K3_REDUCE_SCATTER = OpContract(
         "Every rank r of the tensor-parallel group calls the op once, with its own latent and shared rows. "
         "latent_out and shared_out = rank r's share (rows r * n_local on) of the sums over ranks of latent and of "
         "shared, each in float32 in rank order, rounded to bf16 once. codec 'bf16': the rows cross between ranks as "
-        "they are. codec 'int8': every other rank's rows cross in the 8-bit wire format and are decoded before the "
-        "sum; rank r's own as they are."
+        "they are. codec 'int8' (or 'int4'): every other rank's rows cross in the 8-bit (or 4-bit) wire format and are "
+        "decoded before the sum; rank r's own as they are."
     ),
     op_type="collectives",
     axes=_axes(latent_size="Width of a latent row.", hidden_size="Width of a shared row."),
@@ -99,6 +101,9 @@ KIMI_K3_REDUCE_SCATTER = OpContract(
                 # one rounding to the wire format of every other rank's rows: past 40 dB on N(0, 1) rows at eight
                 # ranks; a missing or doubled rank is under 20
                 ("codec == 'int8'", SqnrBound(min_sqnr_db=38.0)),
+                # the same rounding with 15 levels a side: about 21 dB on N(0, 1) rows; a missing or doubled rank
+                # is about 9
+                ("codec == 'int4'", SqnrBound(min_sqnr_db=17.0)),
                 # another order of the float32 sum, rounded once: past 60 dB; RCCL's ring, rounding each partial
                 # sum to bf16, about 49
                 (None, SqnrBound(min_sqnr_db=45.0)),
@@ -110,6 +115,7 @@ KIMI_K3_REDUCE_SCATTER = OpContract(
             dtype=DTypeSpec(same_as_tensor="shared"),
             error_bounds=(
                 ("codec == 'int8'", SqnrBound(min_sqnr_db=38.0)),
+                ("codec == 'int4'", SqnrBound(min_sqnr_db=17.0)),
                 (None, SqnrBound(min_sqnr_db=45.0)),
             ),
         ),
@@ -126,8 +132,8 @@ KIMI_K3_ALL_GATHER = OpContract(
     description=(
         "Every rank r of the tensor-parallel group calls the op once, with its own share inp of the rows. out = "
         "every rank's inp in rank order (rank r's at rows r * n_local on), bitwise the same on every rank. codec "
-        "'bf16': the rows as they are. codec 'int8': every rank's rows, rank r's own included on every rank, as "
-        "decoded from the 8-bit wire format."
+        "'bf16': the rows as they are. codec 'int8' (or 'int4'): every rank's rows, rank r's own included on every rank, as "
+        "decoded from the 8-bit (or 4-bit) wire format."
     ),
     op_type="collectives",
     axes=_axes(hidden_size="Width of a row."),
@@ -150,6 +156,8 @@ KIMI_K3_ALL_GATHER = OpContract(
                 # one rounding to the wire format: past 40 dB on N(0, 1) rows; a missing or misplaced share is
                 # under 20
                 ("codec == 'int8'", SqnrBound(min_sqnr_db=38.0)),
+                # the same with 15 levels a side: about 20 dB on N(0, 1) rows
+                ("codec == 'int4'", SqnrBound(min_sqnr_db=17.0)),
                 # the rows as they are
                 (None, SqnrBound(min_sqnr_db=60.0)),
             ),

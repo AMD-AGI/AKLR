@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_all_gather_hidden_size7168",
   "contract_id": "kimi_k3_all_gather@1.0",
-  "description": "Every rank r of the tensor-parallel group calls the op once, with its own share inp of the rows. out = every rank's inp in rank order (rank r's at rows r * n_local on), bitwise the same on every rank. codec 'bf16': the rows as they are. codec 'int8': every rank's rows, rank r's own included on every rank, as decoded from the 8-bit wire format.",
+  "description": "Every rank r of the tensor-parallel group calls the op once, with its own share inp of the rows. out = every rank's inp in rank order (rank r's at rows r * n_local on), bitwise the same on every rank. codec 'bf16': the rows as they are. codec 'int8' (or 'int4'): every rank's rows, rank r's own included on every rank, as decoded from the 8-bit (or 4-bit) wire format.",
   "op_type": "collectives",
   "axes": {
     "n_tokens": {

@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "kimi_k3_reduce_scatter_int8_latent_size3584_hidden_size7168",
   "contract_id": "kimi_k3_reduce_scatter@1.0",
-  "description": "Every rank r of the tensor-parallel group calls the op once, with its own latent and shared rows. latent_out and shared_out = rank r's share (rows r * n_local on) of the sums over ranks of latent and of shared, each in float32 in rank order, rounded to bf16 once. codec 'bf16': the rows cross between ranks as they are. codec 'int8': every other rank's rows cross in the 8-bit wire format and are decoded before the sum; rank r's own as they are.",
+  "description": "Every rank r of the tensor-parallel group calls the op once, with its own latent and shared rows. latent_out and shared_out = rank r's share (rows r * n_local on) of the sums over ranks of latent and of shared, each in float32 in rank order, rounded to bf16 once. codec 'bf16': the rows cross between ranks as they are. codec 'int8' (or 'int4'): every other rank's rows cross in the 8-bit (or 4-bit) wire format and are decoded before the sum; rank r's own as they are.",
   "op_type": "collectives",
   "axes": {
     "n_tokens": {
