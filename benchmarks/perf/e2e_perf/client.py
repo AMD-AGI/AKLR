@@ -9,15 +9,31 @@ from pathlib import Path
 
 from perf_utils.server import execution_env, run_client
 
+# A dry run's seed is this far past its point's, so its prompts are none of any point's a prefix cache would serve.
+DRY_RUN_SEED_OFFSET = 1_000_000
+
 
 def num_prompts(workload: dict, conc: int) -> int:
     return max(workload["num_prompts_per_conc"] * conc, workload["min_num_prompts"])
 
 
 def client_argv(
-    base_url: str, served_model_name: str, tokenizer: str, workload: dict, conc: int, result: Path
+    base_url: str,
+    served_model_name: str,
+    tokenizer: str,
+    workload: dict,
+    conc: int,
+    result: Path,
+    dry_run: bool = False,
 ) -> list[str]:
-    """--backend vllm requests OpenAI /v1/completions, which SGLang and vLLM both serve."""
+    """--backend vllm requests OpenAI /v1/completions, which SGLang and vLLM both serve.
+
+    A dry run sends dry_run_prompts_per_conc × conc prompts of its own seed and no warm-ups. The client's warm-ups
+    are a wave or two that start and finish together; only waves that drift apart make the server meet, and compile,
+    the mixes of prefills and decodes the point will measure."""
+    seed = workload["seed"] + conc + (DRY_RUN_SEED_OFFSET if dry_run else 0)
+    prompts = workload["dry_run_prompts_per_conc"] * conc if dry_run else num_prompts(workload, conc)
+    warmups = 0 if dry_run else workload["warmups_per_conc"] * conc
     return [
         sys.executable, "-m", "infx.bench_serving.benchmark_serving",
         "--backend", "vllm",
@@ -29,12 +45,12 @@ def client_argv(
         "--random-input-len", str(workload["isl"]),
         "--random-output-len", str(workload["osl"]),
         "--random-range-ratio", str(workload["random_range_ratio"]),
-        "--seed", str(workload["seed"] + conc),
-        "--num-prompts", str(num_prompts(workload, conc)),
+        "--seed", str(seed),
+        "--num-prompts", str(prompts),
         "--max-concurrency", str(conc),
         "--request-rate", "inf",
         "--ignore-eos",
-        "--num-warmups", str(workload["warmups_per_conc"] * conc),
+        "--num-warmups", str(warmups),
         "--percentile-metrics", "ttft,tpot,itl,e2el",
         "--save-result",
         "--result-dir", str(result.parent),

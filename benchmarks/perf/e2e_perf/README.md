@@ -174,7 +174,8 @@ python3 -m e2e_perf report \
 │       ├── server.log
 │       └── <workload>/c<conc>/
 │           ├── result.json
-│           └── client.log
+│           ├── client.log
+│           └── dry-run/           # The point's unscored dry run: result.json, client.log
 └── site/
     ├── index.html
     ├── manifest.json
@@ -203,6 +204,7 @@ workloads:
     num_prompts_per_conc: 10
     min_num_prompts: 300
     warmups_per_conc: 2
+    dry_run_prompts_per_conc: 10
     seed: 0
 models:
   glm52-fp4:
@@ -231,6 +233,7 @@ models:
 | `workloads[].num_prompts_per_conc` | Prompts per point = max(this × concurrency, `min_num_prompts`); a positive integer |
 | `workloads[].min_num_prompts` | Floor on prompts per point, a positive integer, so low-concurrency points are not too noisy |
 | `workloads[].warmups_per_conc` | Warm-up requests per point = this × concurrency |
+| `workloads[].dry_run_prompts_per_conc` | Before each point, on the same server and unscored, a dry run sends this × concurrency prompts of seed `seed + concurrency + 1000000`, so the point is not the first to compile its batches' kernels; the client's warm-ups, a wave or two that start and finish together, do not meet the mixes of prefills and decodes that drifting waves make, and its own seed keeps its prompts out of a prefix cache. An int ≥ 0; 0 is no dry run. The point records it in `dry_run_s` |
 | `workloads[].seed` | Client random seed, an int; each point sends `seed + concurrency`, the same in both AKLR modes, so points with the same prompt count do not repeat prompts a prefix cache would serve |
 | `models.<id>` | Model identity for CLI selection, directories and results; 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` | Required name shown in reports |
