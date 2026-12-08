@@ -5,6 +5,7 @@
 its operands and launches nothing and the all-reduce's route hands the buffer on, so that the scope makes the three
 one op call; and vLLM's own tail wherever the op does not serve."""
 
+import contextlib
 import functools
 import inspect
 import itertools
@@ -62,8 +63,8 @@ class Op:
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
     finalize (rows of ones) and all-reduce, which the first call of a row count is checked against, recorded in
-    ``calls``; the row counts a committed schema serves (8 and 16); no step watch registered; and what the routes
-    agreed and set up forgotten after the test."""
+    ``calls``; the row counts a committed schema of the tail op serves (8 and 16), none of the front op's; no step
+    watch registered; and what the routes agreed and set up forgotten after the test."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
     distributed = types.ModuleType("vllm.distributed")
@@ -85,6 +86,7 @@ def vllm_tp(monkeypatch):
 
     monkeypatch.setattr(api, "original", vllms)
     monkeypatch.setattr(api, "committed_rows", lambda: frozenset({8, 16}))
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset())
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
     yield tp
     api.forget()
@@ -219,6 +221,61 @@ def test_a_served_step_is_one_op_call_on_vllms_operands(op):
     assert len(op.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
 
 
+def served_front(layer, n, monkeypatch):
+    """A front op that serves steps of ``n`` rows of ``layer``: what its routing was entered for and whether vLLM's
+    experts got its rows and its stand-in for the logits (``seen``)."""
+    seen = []
+
+    class Front:
+        pooled, router_logits = torch.zeros(n, POOLED, dtype=BF16), torch.zeros(n, 256)
+
+        def routing(self):
+            seen.append("routing")
+            return contextlib.nullcontext()
+
+    experts_forward = layer.experts_forward
+
+    def with_front(hidden_states, router_logits):
+        seen.append((hidden_states is Front.pooled, router_logits is Front.router_logits))
+        return experts_forward(hidden_states, router_logits)
+
+    layer.experts_forward = with_front
+    monkeypatch.setattr(api.moe_front, "front", lambda moe, hidden_states: Front())
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({n}))
+    return seen
+
+
+def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, monkeypatch):
+    """The scope runs vLLM's experts on the front's rows and its stand-in for the logits, inside the front's
+    routing; vLLM's router and pooler do not run."""
+    layer = moe()
+    seen = served_front(layer, 8, monkeypatch)
+    out = FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert out.shape == (8, HIDDEN) and seen == ["routing", (True, True)]
+    assert "router" not in layer.ran and "pool" not in layer.ran
+
+
+def test_a_step_only_the_front_op_serves_hands_its_experts_to_vllms_tail(op, monkeypatch):
+    """A row count the front serves and the tail's schemas do not: vLLM's experts run on the front's rows and
+    stand-in, then vLLM's finalize, all-reduce and unpooler; the tail op is not asked."""
+    layer = moe()
+    seen = served_front(layer, 24, monkeypatch)
+    out = FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16))
+    assert out.shape == (24, HIDDEN) and seen == ["routing", (True, True)] and op.asked == []
+    assert layer.ran == ["experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+
+
+def test_a_step_only_the_front_op_serves_runs_vllms_tail(op, monkeypatch):
+    """A row count the front's schemas serve and the tail's do not: no context is opened, vLLM's finalize,
+    all-reduce and unpooler run."""
+    layer = moe()
+    monkeypatch.setattr(api.moe_front, "front", lambda moe, hidden_states: FallbackReason.NOT_QUALIFIED)
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({24}))
+    out = FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16))
+    assert out.shape == (24, HIDDEN) and op.asked == []
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+
+
 def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp, monkeypatch):
     """Against vLLM's finalize, its all-reduce and its unpooler as vLLM's own method runs it (F.linear on the
     weight), not through the unpooler module, whose call another route answers with another kernel."""
@@ -263,7 +320,7 @@ def test_another_point_of_a_row_count_is_asked_and_checked_anew(op, vllm_tp, mon
     assert vllm_tp.calls == ["finalize", "all_reduce"] * 2
 
 
-@pytest.mark.parametrize("n", [1, 24, 64, 8192])
+@pytest.mark.parametrize("n", [1, 20, 24, 64, 300, 8192])
 def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
