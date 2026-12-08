@@ -14,6 +14,7 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.kimi_k3 import api as kimi_k3
+from aklr.plugins.sglang.models.kimi_k3 import failstop
 from aklr.plugins.sglang.models.qwen2_moe import api as qwen2_moe
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -167,3 +168,54 @@ def test_a_dcp_target_verify_masks_its_empty_shards_where_no_exchange_takes_them
         DCP_VERIFY(AiterBackend(), torch.zeros(8, 128, 576), None, None, None)
         is FallbackReason.OUT_OF_CONTRACT
     )
+
+
+CPU = torch.device("cpu")
+
+
+@pytest.fixture
+def tail_ranks(monkeypatch):
+    """Kimi-K3's MoE tail collectives on this rank, one watched group whose health words are on the CPU, beside the
+    other ranks' votes (the TP group's CPU all-reduce takes the max of them all): this rank's group and the others'
+    votes."""
+    others = [0]
+
+    def all_reduce(vote, op, group):
+        assert group == "tp cpu group" and op == torch.distributed.ReduceOp.MAX
+        vote.copy_(torch.clamp(vote, min=max(others)))
+
+    monkeypatch.setattr(torch.distributed, "all_reduce", all_reduce)
+    monkeypatch.setattr(failstop, "WATCHES", {})
+    group = SimpleNamespace(health=torch.zeros(4, dtype=torch.int32))
+    failstop.watch(group, CPU)
+    return group, others
+
+
+def test_kimi_k3_s_tail_collectives_run_on_while_no_rank_s_wait_gave_up(tail_ranks):
+    for _ in range(3):
+        failstop.check(CPU, "tp cpu group")
+
+
+def test_kimi_k3_s_tail_collectives_stop_the_rank_whose_wait_gave_up_a_call_on(tail_ranks):
+    """The rank's FAILED word, copied behind a call's launches, is voted on at the next call."""
+    group, _ = tail_ranks
+    group.health[0] = 1
+    failstop.check(CPU, "tp cpu group")
+    with pytest.raises(RuntimeError, match="FAILED word is set"):
+        failstop.check(CPU, "tp cpu group")
+
+
+def test_kimi_k3_s_tail_collectives_stop_every_rank_where_another_rank_s_wait_gave_up(tail_ranks):
+    """A rank whose own word is clear raises at the same call as the rank whose word is set: alone, it would wait
+    in its next collective for the stopped one."""
+    _, others = tail_ranks
+    failstop.check(CPU, "tp cpu group")
+    others.append(1)
+    with pytest.raises(RuntimeError, match="stopping every rank"):
+        failstop.check(CPU, "tp cpu group")
+
+
+def test_kimi_k3_s_tail_collectives_without_a_watched_group_vote_on_nothing(monkeypatch):
+    monkeypatch.setattr(failstop, "WATCHES", {})
+    monkeypatch.setattr(torch.distributed, "all_reduce", lambda *_, **__: pytest.fail("a vote was taken"))
+    failstop.check(CPU, "tp cpu group")
