@@ -53,7 +53,7 @@ Notes:
 
 ### 1.3 Scheduled Runs
 
-Set the repository variable `AKLR_E2E_PERF_SCHEDULE_ENABLED` to `true` to enable the daily schedule (cron `23 2 * * *`, 02:23 UTC). Scheduled runs use the default branch and its configuration.
+Set the repository variable `AKLR_E2E_PERF_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_E2E_PERF_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `23 2 * * *` (02:23 UTC daily). The workflow wakes at minute 23 of every hour and runs when the cron matches a minute in the hour up to that tick, so `0 15 */2 * *` runs at the 15:23 UTC tick on odd days of the month. Scheduled runs use the default branch and its configuration.
 
 | Trigger | Groups | Skips unchanged groups | Publish Pages |
 | --- | --- | --- | --- |
@@ -268,6 +268,7 @@ Any change to a recipe, the weights, the workloads, the client or the GPU backen
 | --- | --- | --- |
 | `AKLR_SHARED_HF_HUB_DIR` | Yes | Absolute path to the HF hub cache under `/shared_nfs` that each group's SaFE pod reads the weights from, mounted read-only; the sweep fails without it |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
+| `AKLR_E2E_PERF_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `0 15 */2 * *`. When unset, 02:23 UTC daily |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | To hide the e2e section | Set to `false` (any case) to omit the e2e section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
 
 2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job runs in the `e2e-perf-bot` environment (deployment branches allow only `main`) and pushes as the `aklr-e2e-perf-ci` GitHub App:
