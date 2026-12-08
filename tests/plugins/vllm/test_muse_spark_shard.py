@@ -6,8 +6,8 @@ count SHARDED_ROWS states for the weight's shape each rank multiplies its own ei
 vLLM's TP all-gather hands every rank the whole projection; below it, for any other shape, and wherever the ranks do
 not agree with vLLM's own projection, every rank multiplies the whole weight as before.
 
-The route keeps, for the process, a layer's first-call verdict by its weight and row bucket: every test here has a
-weight of its own, kept alive, so that no test meets what another left."""
+The route keeps a weight's first-call verdict of a row bucket on the weight itself: every test here has a weight of
+its own."""
 
 import sys
 import types
@@ -34,7 +34,6 @@ CU_COUNT = 256
 UNPOOLED, POOLED, LAST_ROWS = 256, 64, 24
 SHARD = OUT // TP
 BF16 = torch.bfloat16
-WEIGHTS = []
 
 
 def project(a, b, bias=None):
@@ -46,8 +45,7 @@ def project(a, b, bias=None):
 def pooler(dtype=BF16, out=OUT, width=IN):
     """A pooler of its own: row j of the weight holds (j + 1) / out, so a column tells which row made it."""
     column = torch.arange(1, out + 1, dtype=torch.float32)[:, None] / out
-    WEIGHTS.append(column.expand(out, width).to(dtype).contiguous())
-    return SimpleNamespace(weight=WEIGHTS[-1])
+    return SimpleNamespace(weight=column.expand(out, width).to(dtype).contiguous())
 
 
 def unpooler():
@@ -65,7 +63,10 @@ def ranks(monkeypatch):
     was given, and keeps that shard by rank (``shards``). No graph is being captured. aiter's GEMM and vLLM's own
     projection are ``project``; ``gemms`` keeps the weight each aiter call was handed, ``own`` the rows of vLLM's
     calls and ``own_weights`` their weights. vLLM's skinny GEMM (what AKLR's route on it replaced) is ``project``
-    too: ``skinny`` keeps the weight and the compute units of each call, ``fits`` is what vLLM's dispatch says of a shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch."""
+    too: ``skinny`` keeps the weight and the compute units of each call, ``fits`` is what vLLM's dispatch says of a
+    shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch. The installed vLLM is ``version``; the
+    call is inside a forward (``forward``) whose context carries ``dp_metadata`` (None: no data parallelism and no
+    sequence-parallel MoE)."""
     tp = SimpleNamespace(
         rank_in_group=0,
         world_size=TP,
@@ -79,6 +80,9 @@ def ranks(monkeypatch):
         asked=[],
         fits=True,
         skinny_on=True,
+        version="0.34.0",
+        forward=True,
+        dp_metadata=None,
     )
 
     def all_gather(x, dim=-1):
@@ -93,6 +97,11 @@ def ranks(monkeypatch):
     distributed.get_tp_group = lambda: tp
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+    forward_context = types.ModuleType("vllm.forward_context")
+    forward_context.is_forward_context_available = lambda: tp.forward
+    forward_context.get_forward_context = lambda: SimpleNamespace(dp_metadata=tp.dp_metadata)
+    monkeypatch.setitem(sys.modules, "vllm.forward_context", forward_context)
+    monkeypatch.setattr(hook, "vllm_version", lambda: tp.version)
     envs, utils, rocm = (
         types.ModuleType(name)
         for name in ("vllm.envs", "vllm.model_executor.layers.utils", "vllm.platforms.rocm")
@@ -255,15 +264,181 @@ def test_a_layers_first_call_of_a_row_bucket_is_checked_against_vllms_projection
     assert [w is layer.weight for w in ranks.own_weights].count(True) == 1 and all(a is x for a in ranks.own)
 
 
-def test_where_the_ranks_hold_other_rows_the_bucket_stays_on_the_whole_projection(ranks):
-    """Sequence parallelism: the other ranks' columns are of other rows than this rank's, so the gathered projection
-    is not vLLM's; the call returns vLLM's and later calls of the bucket multiply the whole weight."""
+def test_where_the_gathered_projection_is_not_the_whole_one_the_bucket_stays_on_the_whole_projection(ranks):
+    """The other ranks' columns are not this rank's whole projection's (they hold other rows, or the collective is
+    not one over the output columns): the call multiplies the whole weight and so do later calls of the bucket."""
     layer, x = pooler(), rows(FIRST_ROWS)
     ranks.others = project(2 * x, layer.weight)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert [b is layer.weight for b in ranks.gemms] == [True]
     ranks.gemms.clear(), ranks.own_weights.clear(), ranks.shards.clear()
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
-    assert whole_weights(ranks) and not ranks.shards
+    assert whole_weights(ranks) and not ranks.shards and not ranks.own_weights
+
+
+@pytest.mark.parametrize("layer_of", ["pooler", "unpooler"])
+def test_under_sequence_parallel_moe_every_rank_multiplies_the_whole_weight(ranks, layer_of):
+    """vLLM's sequence-parallel MoE cuts the rows by rank before the pooler and gathers them after the unpooler,
+    and vLLM warms a step up on rows that are zero or alike: a first call there would pass the check on every rank,
+    and the bucket would then gather columns each rank made from its own rows. The route reads the configuration
+    instead (a forward under data parallelism or sequence-parallel MoE carries dp_metadata) and runs no check."""
+    layer = pooler() if layer_of == "pooler" else unpooler()
+    width = layer.weight.shape[1]
+    ranks.dp_metadata = object()
+    warm_up = torch.zeros((FIRST_ROWS, width), dtype=BF16)
+    gathers_from_the_shard(ranks, layer.weight)  # rows of the check's own would agree
+    assert not LINEAR(None, layer, warm_up).any()
+    live = rows(FIRST_ROWS, width=width)
+    assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
+    assert [b is layer.weight for b in ranks.gemms] == [True, True]
+    assert not ranks.shards and not ranks.own
+    # the same weight where the rows are the same on every rank: checked then, and sharded
+    ranks.dp_metadata = None
+    assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
+    assert (
+        ranks.shards
+        and [w is layer.weight for w in ranks.own_weights].count(True) == 1
+        and len(ranks.gemms) == 2
+    )
+
+
+def test_outside_a_forward_every_rank_multiplies_the_whole_weight(ranks):
+    """With no forward context the route cannot tell how vLLM hands out the rows."""
+    ranks.forward = False
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards and not ranks.own
+
+
+def huge(layer):
+    """The layer's weight with 2**68 in every row: a whole projection that is finite in bf16 and whose square is
+    not in float32."""
+    layer.weight = torch.full_like(layer.weight, 2.0**68)
+    return layer
+
+
+@pytest.mark.parametrize("others", ["zeros", "doubled"])
+def test_a_check_on_values_whose_square_overflows_float32_still_tells_a_wrong_projection(ranks, others):
+    """In float32 the row's rms of such values is infinite and so is the tolerance: zeros, or the projection
+    doubled, in the other ranks' columns would pass and the bucket would be sharded unchecked."""
+    layer, x = huge(pooler()), torch.ones((FIRST_ROWS, IN), dtype=BF16)
+    whole = project(x, layer.weight)
+    assert bool(torch.isfinite(whole).all()) and not bool(torch.isfinite(whole.float().square()).all())
+    ranks.others = torch.zeros_like(whole) if others == "zeros" else 2 * whole
+    assert torch.equal(LINEAR(None, layer, x), whole)
+    ranks.shards.clear(), ranks.gemms.clear()
+    assert torch.equal(LINEAR(None, layer, x), whole)
+    assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards
+
+
+def test_a_check_on_such_values_passes_the_right_projection(ranks):
+    layer, x = huge(pooler()), torch.ones((FIRST_ROWS, IN), dtype=BF16)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    ranks.shards.clear()
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    assert ranks.shards and not ranks.gemms
+
+
+@pytest.mark.parametrize("side", ["the whole projection", "the gathered one"])
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_a_value_that_is_not_finite_on_either_side_agrees_with_nothing(ranks, side, value):
+    """An infinite value of the whole projection would make its row's tolerance infinite and any finite value in
+    its place pass; the bucket stays whole instead."""
+    layer, x = pooler(), rows(FIRST_ROWS)
+    whole = project(x, layer.weight)
+    ranks.others = whole.clone()
+    column = OUT - 1  # another rank's
+    if side == "the whole projection":
+        layer.weight[column] = value
+        ranks.others[:, column] = 1.0
+    else:
+        ranks.others[:, column] = value
+    LINEAR(None, layer, x)
+    ranks.shards.clear(), ranks.gemms.clear()
+    LINEAR(None, layer, x)
+    assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards
+
+
+def a_group_whose_ranks_found(tp, monkeypatch, flags):
+    """vLLM's TP group with a CPU group, over which the ranks exchange what each found (``flags``, by rank; this
+    rank's own is put in its place). ``exchanged`` keeps what this rank sent."""
+    tp.cpu_group, tp.exchanged = object(), []
+
+    def all_gather_object(out, local, group=None):
+        assert group is tp.cpu_group and len(out) == TP
+        tp.exchanged.append(local)
+        out[:] = flags
+        out[tp.rank_in_group] = local
+
+    monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: TP)
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+
+
+def test_where_another_rank_found_a_difference_this_rank_stays_on_the_whole_projection_too(
+    ranks, monkeypatch
+):
+    """A gather needs every rank on one path: this rank's own check passed, rank 5's did not."""
+    a_group_whose_ranks_found(ranks, monkeypatch, [True] * 5 + [False] + [True] * 2)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert ranks.exchanged == [True] and [b is layer.weight for b in ranks.gemms] == [True]
+    ranks.shards.clear(), ranks.gemms.clear()
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert (
+        ranks.exchanged == [True] and [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards
+    )
+
+
+def test_where_every_rank_agreed_the_bucket_is_sharded(ranks, monkeypatch):
+    a_group_whose_ranks_found(ranks, monkeypatch, [True] * TP)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    ranks.shards.clear()
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    assert ranks.exchanged == [True] and ranks.shards and not ranks.gemms
+
+
+def test_this_ranks_own_difference_is_what_it_tells_the_others(ranks, monkeypatch):
+    a_group_whose_ranks_found(ranks, monkeypatch, [True] * TP)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(2 * x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert ranks.exchanged == [False] and [b is layer.weight for b in ranks.gemms] == [True]
+
+
+def test_a_weight_at_the_address_of_one_that_is_gone_is_checked_anew(ranks, monkeypatch):
+    """A model loaded again in the process can put a weight where an old one was (the same ``id``). The verdicts
+    are kept on the weight, not by its address: the old weight's (the bucket stays whole) is not the new one's."""
+    monkeypatch.setattr(sys.modules[api.sharded.__module__], "id", lambda weight: 7, raising=False)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(2 * x, layer.weight)
+    LINEAR(None, layer, x)
+    again = pooler()
+    ranks.others = project(x, again.weight)
+    ranks.shards.clear(), ranks.own_weights.clear()
+    assert torch.equal(LINEAR(None, again, x), ranks.others)
+    assert ranks.shards and [w is again.weight for w in ranks.own_weights].count(True) == 1
+
+
+@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.35.0"])
+@pytest.mark.parametrize("n", [FIRST_ROWS, SKINNY_ROWS[0]])
+def test_on_a_vllm_the_route_was_not_run_on_every_rank_multiplies_the_whole_weight(
+    ranks, monkeypatch, version, n
+):
+    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 alone, and what it reads of
+    vLLM's skinny dispatch need not exist elsewhere."""
+    ranks.version = version
+    monkeypatch.delattr(sys.modules["vllm.model_executor.layers.utils"], "wvsplitkrc_dispatch")
+    layer, x = pooler(), rows(n)
+    ranks.others = project(x, layer.weight)
+    for _ in range(2):
+        assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert [b is layer.weight for b in ranks.gemms] == [True, True]
+    assert not ranks.shards and not ranks.own and not ranks.skinny
 
 
 def test_a_first_call_inside_a_graph_capture_multiplies_the_whole_weight(ranks, monkeypatch):

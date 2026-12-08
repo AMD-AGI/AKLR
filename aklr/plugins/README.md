@@ -181,21 +181,30 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
 - The shards go through aiter's own all-gather where vLLM's TP communicator has it (it reads a captured graph's
   shard in place; vLLM's `tp.all_gather` stages it through a copy), and through vLLM's otherwise.
 - Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's
-  shape, whether a graph is being captured) and from a verdict they agree on over the TP group: a layer's first
-  call of a row bucket (the rows' bit length) runs vLLM's own projection beside the sharded one, within 2^-7 of
-  each value plus 2^-5 of its row's rms (and again on rows of the check's own where the call's are all zero, as in
-  a capture's warm-up on empty buffers). Where any rank's differs (ranks that do not hold the same rows, as under
-  sequence parallelism) the bucket stays on the whole projection on every rank; so does a call first reached
-  inside a graph capture.
+  shape, vLLM's release and parallel configuration, whether a graph is being captured) and from a verdict they
+  agree on over the TP group: a weight's first call of a row bucket (the rows' bit length) runs the whole
+  projection (`F.linear`) beside the sharded one and compares them in float64, within 2^-7 of each value plus 2^-5
+  of its row's rms, both finite everywhere (and again on rows of the check's own where the call's are all zero, as
+  in a capture's warm-up on empty buffers). Where any rank's differs the bucket stays on the whole projection on
+  every rank; so does a call first reached inside a graph capture. The verdicts are kept on the weight, so a model
+  loaded again is checked again.
+- Where vLLM runs the MoE sequence-parallel (`use_sequence_parallel_moe`: expert parallelism with data
+  parallelism), each rank's pooler and unpooler get that rank's own rows, and the route leaves them whole without
+  a check: it takes the MoE's projections only in a forward that carries no `dp_metadata`, which also leaves data
+  parallelism alone (not run). The draft's fc reads the target's hidden states, the same on every rank.
+- Run on vLLM 0.34.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank multiplies the
+  whole weight.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
-- `AKLR_MUSE_TP_SHARD=0` turns it off.
+- `AKLR_MUSE_TP_SHARD=0` turns it off ([`docs/env.md`](../../docs/env.md)).
 
 The DSpark draft's fc is sharded the same way, by the same code. On ROCm vLLM builds it as a replicated linear
 (8192 x 40960, 640 MiB of weight; its column-parallel form belongs to the specialized decode, which ROCm does not
 run), and every rank multiplies it whole once a step on the target's concatenated hidden states. The route on
 `DFlashQwen3ForCausalLM.combine_hidden_states`, as Muse Spark's drafter calls it (`_combine_hidden_states`), has
-rank r multiply rows `1024 r` to `1024 r + 1023` of the weight with vLLM's own unquantized GEMM and gathers.
+rank r multiply rows `1024 r` to `1024 r + 1023` of the weight with vLLM's own unquantized GEMM and gathers. A fc that
+is not vLLM's plain replicated linear with its unquantized method (a LoRA-wrapped one, a quantized one, one with a
+bias) is vLLM's.
 
 - Measured the same way (four distinct weights a graph): 8 rows 106 us whole against 25 sharded, 64 rows 123
   against 30, 384 rows 231 against 67, 8192 rows (eager) 3551 against 780. Sharded from 8 rows, the smallest step.

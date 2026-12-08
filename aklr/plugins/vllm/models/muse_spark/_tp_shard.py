@@ -11,15 +11,19 @@ replicated linear on ROCm, once a step) is sharded the same way, and so is the 8
 rows: its input is the all-reduced output of the experts, the same on every rank.
 
 A rank that sharded while another did not would wait in the collective, so every decision reads only what the ranks
-have alike (the rows, the weight's shape, whether a graph is being captured) and a verdict they agree on: a
-layer's first call of a row bucket runs both the sharded projection and vLLM's own (on rows of the check's own
-too where the call's are all zero, as in a capture's warm-up) and the ranks exchange whether theirs agreed. Where
-any rank's differed (the ranks do not hold the same rows, as under sequence parallelism, or the collective is not
-one over the output columns) the bucket stays on the whole projection on every rank.
+have alike (the rows, the weight's shape, vLLM's release and its parallel configuration, whether a graph is being
+captured) and a verdict they agree on. Two things keep ranks that hold different rows off the route:
+
+- the configuration: where vLLM runs the MoE sequence-parallel, each rank's pooler and unpooler get that rank's own
+  rows, and the MoE's projections stay whole (``rows_by_rank``, asked by the caller before ``sharded``);
+- a check: a weight's first call of a row bucket runs both the sharded projection and the whole one (on rows of the
+  check's own too where the call's are all zero, as in a capture's warm-up) and the ranks exchange whether theirs
+  agreed. Where any rank's differed the bucket stays on the whole projection on every rank.
 
 This is a route with no op behind it: it changes which GEMMs and which of vLLM's collectives run, not what they
-compute, so it has no contract and no ``aklr validate``; it is checked against vLLM's own projection at each
-layer's first call and in its tests. ``AKLR_MUSE_TP_SHARD=0`` turns it off."""
+compute, so it has no contract and no ``aklr validate``; it is checked against the whole projection at each
+weight's first call and in its tests. Tested on vLLM 0.34.0 and left to the whole projection on any other release.
+``AKLR_MUSE_TP_SHARD=0`` turns it off."""
 
 from __future__ import annotations
 
@@ -30,8 +34,9 @@ import torch
 import torch.distributed as dist
 
 from aklr.core.platform import env
+from aklr.plugins.vllm import hook
 
-__all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "sharded"]
+__all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "rows_by_rank", "sharded"]
 
 _LOGGER = logging.getLogger(__name__)
 _TP_SIZE = 8
@@ -54,9 +59,28 @@ LAST_ROWS = {(4096, 8192): 512, (8192, 4096): 416}
 # shard and 5.4 to 5.6 for the all-gather against 14.2, 15.4 and 15.7 for the whole projection; from 33 rows vLLM's
 # dispatch does not take the shard.
 SKINNY_ROWS = {(4096, 8192): range(16, 33)}
-# (the weight's id, the rows' bit length) -> whether the ranks agreed, at that layer's first call of the bucket, that
-# the sharded projection is vLLM's; absent until that call
-_VERDICTS: dict[tuple[int, int], bool] = {}
+# vLLM's releases the route was run on: the all-gather's layout, vLLM's skinny dispatch and the functions the
+# shard is handed to are that release's
+_VERSIONS = ("0.34.0",)
+# the attribute of a weight that holds its verdicts: (the rows' bit length, whether the shard goes through the
+# skinny GEMM) -> whether the ranks agreed, at the weight's first call of that bucket, that the sharded projection
+# is the whole one. Kept on the weight, so that a model loaded again is checked again and nothing outlives it.
+_VERDICTS = "_aklr_tp_shard_verdicts"
+# the rows a first call's check compares at a time, in float64
+_CHECK_ROWS = 512
+
+
+def rows_by_rank() -> bool:
+    """Whether vLLM may hand Muse Spark's MoE rows of this rank's own instead of the same rows on every rank:
+    sequence-parallel MoE (``ParallelConfig.use_sequence_parallel_moe``), under which ``MuseSparkMoE.forward`` cuts
+    the rows by rank before the router and the pooler and gathers them after the unpooler. vLLM 0.34.0 turns it on
+    only together with data parallelism, and with either every forward of a MoE model carries ``dp_metadata``
+    (``set_forward_context``): the route reads that, the same on every rank, so it also leaves data parallelism
+    without sequence parallelism, which it was not run on, to the whole projection. Outside a forward it cannot
+    tell, and says yes."""
+    from vllm.forward_context import get_forward_context, is_forward_context_available
+
+    return not is_forward_context_available() or get_forward_context().dp_metadata is not None
 
 
 def sharded(
@@ -64,69 +88,80 @@ def sharded(
     weight: torch.Tensor,
     bias,
     gemm: Callable,
-    own: Callable,
+    whole: Callable,
     skinny: Callable | None = None,
 ) -> torch.Tensor | None:
     """``x @ weight.T`` as this rank's shard (``gemm(x, its rows of weight, None)``) and vLLM's TP all-gather, or None
-    where every rank multiplies the whole weight; ``own(x)`` is vLLM's own projection, which a first call is checked
-    against. ``skinny`` is vLLM's skinny GEMM (``wvSplitKrc(x, weight, cu_count, bias)``), which takes the shard at
-    SKINNY_ROWS' rows."""
-    first_rows = SHARDED_ROWS.get(tuple(weight.shape))
+    where every rank multiplies the whole weight. ``whole(x)`` is the whole projection as torch computes it
+    (``F.linear``, no route of AKLR's or kernel of aiter's in it), which a first call is checked against. ``skinny``
+    is vLLM's skinny GEMM (``wvSplitKrc(x, weight, cu_count, bias)``), which takes the shard at SKINNY_ROWS' rows.
+    The caller answers for the rows being the same on every rank (``rows_by_rank``)."""
+    shape = tuple(weight.shape)
+    first_rows = SHARDED_ROWS.get(shape)
     if first_rows is None or not env.AKLR_MUSE_TP_SHARD:
         return None
     if bias is not None or x.dim() != 2:
         return None
     if x.dtype != torch.bfloat16 or weight.dtype != x.dtype:
         return None
-    if x.shape[0] > LAST_ROWS.get(tuple(weight.shape), x.shape[0]):
+    rows = x.shape[0]
+    if rows > LAST_ROWS.get(shape, rows):
         return None
-    if x.shape[0] < first_rows:
-        if x.shape[0] not in SKINNY_ROWS.get(tuple(weight.shape), ()):
-            return None
-        gemm = _vllms_skinny_gemm(skinny, x.shape[0], weight.shape[0] // _TP_SIZE, weight.shape[1])
-        if gemm is None:
-            return None
+    through_skinny = rows < first_rows
+    if through_skinny and rows not in SKINNY_ROWS.get(shape, ()):
+        return None
     from vllm.distributed import get_tp_group
 
     tp = get_tp_group()
     if tp.world_size != _TP_SIZE:
         return None
-    key = (id(weight), x.shape[0].bit_length())
-    verdict = _VERDICTS.get(key)
+    verdicts = getattr(weight, _VERDICTS, None)
+    if verdicts is None:
+        verdicts = {}
+        setattr(weight, _VERDICTS, verdicts)
+    key = (rows.bit_length(), through_skinny)
+    verdict = verdicts.get(key)
+    if verdict is None and hook.vllm_version() not in _VERSIONS:
+        # the same on every rank; before anything of vLLM's that another release may not have is imported
+        verdict = verdicts[key] = False
     if verdict is False:
         return None
-    width = weight.shape[0] // _TP_SIZE
+    width = shape[0] // _TP_SIZE
+    if through_skinny:
+        gemm = _vllms_skinny_gemm(skinny, rows, width, shape[1])
+        if gemm is None:
+            return None
     shard = weight.narrow(0, tp.rank_in_group * width, width)
     if verdict:
         return _all_gather(tp, gemm(x, shard, None))
     if torch.cuda.is_current_stream_capturing():
-        # the first call is checked against vLLM's, which a capture must not record
+        # the first call is checked against the whole projection, which a capture must not record
         _LOGGER.debug(
             "aklr Muse Spark: %d rows of the %d x %d projection first met inside a graph capture: whole",
-            x.shape[0],
-            *weight.shape,
+            rows,
+            *shape,
         )
         return None
-    ours, theirs = _all_gather(tp, gemm(x, shard, None)), own(x)
+    ours, theirs = _all_gather(tp, gemm(x, shard, None)), whole(x)
     ok = _agrees(ours, theirs)
     if ok and not theirs.any():
         # a capture's warm-up on buffers that hold nothing yet: zeros agree with anything
         probe = _probe(x)
-        ok = _agrees(_all_gather(tp, gemm(probe, shard, None)), own(probe))
+        ok = _agrees(_all_gather(tp, gemm(probe, shard, None)), whole(probe))
     agreed = _all_ranks(ok, tp.cpu_group)
-    _VERDICTS[key] = agreed
+    verdicts[key] = agreed
     if not agreed:
         _LOGGER.warning(
-            "aklr Muse Spark: the sharded %d x %d projection of %d rows differs from vLLM's on some TP rank; these "
-            "rows stay on the whole projection",
-            *weight.shape,
-            x.shape[0],
+            "aklr Muse Spark: the sharded %d x %d projection of %d rows differs from the whole one on some TP rank; "
+            "these rows stay on the whole projection",
+            *shape,
+            rows,
         )
-        return theirs
+        return None
     _LOGGER.debug(
         "aklr Muse Spark: the %d x %d projection is sharded at %d rows (and the rows of its bucket)",
-        *weight.shape,
-        x.shape[0],
+        *shape,
+        rows,
     )
     return ours
 
@@ -186,11 +221,18 @@ def _all_ranks(ok: bool, cpu_group) -> bool:
 
 
 def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
-    """Whether ours is vLLM's within bf16 roundings: 2**-7 of each value plus 2**-5 of its row's rms (columns of
-    another rank's rows, or a shard out of place, are off by whole values)."""
+    """Whether ours is the whole projection within bf16 roundings: 2**-7 of each value plus 2**-5 of its row's rms
+    (columns of another rank's rows, or a shard out of place, are off by whole values). Compared in float64, where
+    the square of a finite bf16 value is finite, and only where both are finite everywhere: a value that is not
+    agrees with nothing."""
     if ours.shape != theirs.shape:
         return False
-    ours, theirs = ours.float(), theirs.float()
-    rms = theirs.square().mean(-1, keepdim=True).sqrt()
-    bound = 2.0**-7 * theirs.abs() + 2.0**-5 * rms
-    return bool(((ours - theirs).abs() <= bound).all())
+    for start in range(0, ours.shape[0], _CHECK_ROWS):
+        a = ours[start : start + _CHECK_ROWS].double()
+        b = theirs[start : start + _CHECK_ROWS].double()
+        if not bool(torch.isfinite(a).all()) or not bool(torch.isfinite(b).all()):
+            return False
+        rms = b.square().mean(-1, keepdim=True).sqrt()
+        if not bool(((a - b).abs() <= 2.0**-7 * b.abs() + 2.0**-5 * rms).all()):
+            return False
+    return True

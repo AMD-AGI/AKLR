@@ -8,7 +8,13 @@ from types import SimpleNamespace
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
-from aklr.plugins.vllm.models.muse_spark._tp_shard import LAST_ROWS, SHARDED_ROWS, SKINNY_ROWS, sharded
+from aklr.plugins.vllm.models.muse_spark._tp_shard import (
+    LAST_ROWS,
+    SHARDED_ROWS,
+    SKINNY_ROWS,
+    rows_by_rank,
+    sharded,
+)
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
 __all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
@@ -55,12 +61,14 @@ def muse_spark_moe(
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
-    accumulate in bf16). Under TP8 the pooler and the unpooler of a step of SHARDED_ROWS' to LAST_ROWS' rows are
-    this rank's eighth through vLLM's own projection and vLLM's TP all-gather; the pooler of SKINNY_ROWS' rows
-    this rank's eighth through vLLM's skinny GEMM (_tp_shard)."""
+    accumulate in bf16). Under TP8 on vLLM 0.34.0 the pooler and the unpooler of a step of SHARDED_ROWS' to
+    LAST_ROWS' rows are this rank's eighth through vLLM's own projection and vLLM's TP all-gather; the pooler of
+    SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard). Not where vLLM hands the MoE each
+    rank's own rows (sequence-parallel MoE)."""
     from aiter.tuned_gemm import gemm_a16w16
 
-    def own(rows):
+    def whole(rows):
+        # vLLM's own projection: F.linear
         return original(_torch_linear)(self, layer, rows, bias)
 
     def own_shard(rows, shard, bias):
@@ -68,18 +76,19 @@ def _torch_linear(self, layer, x, bias=None):
         return original(_torch_linear)(self, SimpleNamespace(weight=shard), rows, bias)
 
     # A shard is not handed to aiter's tuned GEMM: for the unpooler's it is the split-K kernel at most row counts,
-    # and for the pooler's (512 x 8192) its table (aiter a6c759b1) has FlyDSL kernels from 2049 rows, with which
-    # one long-prompt text in 64 was not the text served without this route. vLLM's own is exact, and what the
-    # shard's times were measured with.
-    out = sharded(
-        x,
-        layer.weight,
-        bias,
-        own_shard,
-        own,
-        # vLLM's own skinny GEMM, not the route that hands it to aiter
-        skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
-    )
+    # and the pooler's (512 x 8192) has kernels of its own in aiter's table at some row counts. vLLM's own is
+    # exact, and what the shard's times were measured with.
+    out = None
+    if tuple(layer.weight.shape) in SHARDED_ROWS and not rows_by_rank():
+        out = sharded(
+            x,
+            layer.weight,
+            bias,
+            own_shard,
+            whole,
+            # vLLM's own skinny GEMM, not the route that hands it to aiter
+            skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
+        )
     return gemm_a16w16(x, layer.weight, bias) if out is None else out
 
 
@@ -91,12 +100,17 @@ def _torch_linear(self, layer, x, bias=None):
 def _combine_hidden_states(self, hidden_states):
     """The DSpark draft's fc, once a step on the target's concatenated hidden states: on ROCm a replicated
     8192 x 40960 linear every rank multiplies whole. Under TP8, from SHARDED_ROWS' rows, this rank's eighth of
-    it with vLLM's own unquantized GEMM and the TP group's all-gather (_tp_shard); any other drafter, fc or call
-    is vLLM's."""
+    it with vLLM's own unquantized GEMM and the TP group's all-gather (_tp_shard); any other drafter, fc (a
+    LoRA-wrapped or quantized one, one with a bias) or call is vLLM's. Its rows are the target's hidden states
+    after the last layer, the same on every rank under any parallel configuration of the MoE."""
+    import torch.nn.functional as F
+
     model = getattr(self, "model", None)
     fc = getattr(model, "fc", None)
     if (
         type(fc).__name__ != "ReplicatedLinear"
+        # the shard is handed to the method with a stand-in layer that has a weight alone
+        or type(getattr(fc, "quant_method", None)).__name__ != "UnquantizedLinearMethod"
         or not model.use_aux_hidden_state
         or hidden_states.dim() != 2
         or hidden_states.shape[1] != fc.weight.shape[1]
@@ -112,7 +126,8 @@ def _combine_hidden_states(self, hidden_states):
         fc.weight,
         fc.bias,
         gemm,
-        lambda rows: original(_combine_hidden_states)(self, rows),
+        # torch's own: vLLM's fc goes through its ROCm GEMM dispatch, which AKLR routes to aiter at some row counts
+        lambda rows: F.linear(rows, fc.weight),
     )
     return FallbackReason.OUT_OF_CONTRACT if out is None else out
 
