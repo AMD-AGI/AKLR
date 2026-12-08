@@ -54,7 +54,7 @@ flowchart TD
 
 ### 1.3 定时运行
 
-将仓库变量 `AKLR_AGENTX_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_AGENTX_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `17 10 * * 5`（每周五 UTC 10:17）。workflow 每小时第 17 分钟唤醒一次，cron 命中到这次唤醒为止的一小时内任一分钟就运行，因此 `17 10 * * 1,5` 在每周一和周五 UTC 10:17 运行。定时使用默认分支及其 recipe 文件。
+将仓库变量 `AKLR_AGENTX_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_AGENTX_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `17 10 * * 5`（每周五 UTC 10:17）。
 
 | 触发方式 | 模型 / target 范围 | 测量点 | AKLR off/on 每次测量时长 | 发布 Pages |
 | --- | --- | --- | --- | --- |

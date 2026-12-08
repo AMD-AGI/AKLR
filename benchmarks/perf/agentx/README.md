@@ -57,7 +57,7 @@ Notes:
 
 ### 1.3 Scheduled Runs
 
-Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_AGENTX_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `17 10 * * 5` (10:17 UTC on Fridays). The workflow wakes at minute 17 of every hour and runs when the cron matches a minute in the hour up to that tick, so `17 10 * * 1,5` runs at 10:17 UTC on Mondays and Fridays. Scheduled runs use the default branch and its recipe files.
+Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_AGENTX_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `17 10 * * 5` (10:17 UTC on Fridays).
 
 | Trigger | Model / target scope | Points | Duration per AKLR off/on measurement | Publish Pages |
 | --- | --- | --- | --- | --- |
