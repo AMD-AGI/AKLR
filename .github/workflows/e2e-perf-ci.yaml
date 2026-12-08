@@ -55,7 +55,7 @@ concurrency:
         github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' &&
         (github.ref != 'refs/heads/main' ||
-         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256"]'),
+         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256", "ChengYao-amd"]'),
                    github.triggering_actor)) &&
         format('e2e-perf-refused-{0}', github.run_id) ||
         'e2e-perf' }}
