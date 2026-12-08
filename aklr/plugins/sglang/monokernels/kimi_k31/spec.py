@@ -40,9 +40,6 @@ SGLANG_READS = {
         "Numerics",
     ),
     "srt/models/kimi_k3.py": ("KimiK31ForConditionalGeneration", "_qkvgbfa_layer"),
-    # aklr: the settings behind what _model_disable_reasons checks on the loaded model (without_flag_reasons)
-    "srt/environ.py": ("SGLANG_K3_AR_FUSION", "SGLANG_ROCM_K3_FUSE_KDA_INPROJ"),
-    "srt/server_args.py": ("moe_dense_tp_size",),
     "srt/runtime_context.py": ("get_parallel", "get_device"),  # aklr: (get_device)
 }
 
@@ -98,29 +95,6 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     ]
     if unmerged:
         reasons.append(f"layers {unmerged}: the KDA in_proj is not merged")
-    return reasons
-
-
-def without_flag_reasons(cfg, hf_config) -> list[str]:
-    """aklr: for a server started without --enable-amd-monokernel (``monokernels/flag.py``), which must start
-    whether it gets the monokernel or not: what ``_model_disable_reasons`` refuses for on the loaded model, told
-    before the load from the setting that decides it, where ``SPEC.requires`` and ``_config_disable_reasons`` do
-    not already (an a2a backend, the experts' layout and the shapes are theirs). The launches are vendored and
-    built at start-up for any server these checks pass: no AKLR op serves them and no measurement decides them.
-    What only the loaded model shows (a layer's weights in another dtype or shape than the config gives) is not
-    here."""
-    from sglang.srt.environ import envs
-
-    reasons = []
-    if getattr(cfg, "moe_dense_tp_size", None) is not None:
-        reasons.append("--moe-dense-tp-size is set: mlp-sync padding is on")
-    if envs.SGLANG_K3_AR_FUSION.get():
-        reasons.append("SGLANG_K3_AR_FUSION is on: the fused attention all-reduce")
-    if not envs.SGLANG_ROCM_K3_FUSE_KDA_INPROJ.get():
-        reasons.append("SGLANG_ROCM_K3_FUSE_KDA_INPROJ is off: the KDA in_proj is not merged")
-    text = getattr(hf_config, "text_config", None) or hf_config  # Kimi-K3's shapes are on the text config
-    if not getattr(text, "mla_use_output_gate", False):
-        reasons.append("the MLA output gate is off (mla_use_output_gate)")
     return reasons
 
 

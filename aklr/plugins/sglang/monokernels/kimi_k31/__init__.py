@@ -31,14 +31,6 @@ def wait_deadline_s(watchdog_timeout: float | None, longest: float) -> float:
         return min(WITHOUT_WATCHDOG_S, longest)
     return min(WATCHDOG_SHARE * float(watchdog_timeout), longest)
 
-# aklr: Kimi-K3.1's monokernel is on for a server started without --enable-amd-monokernel (``monokernels/flag.py``):
-# the model type SGLang keys the spec by beside sgl-amd-mono's own Kimi-K3.1 spec, and the function that says,
-# before the flag is resolved on, what the spec would refuse the server for after the load
-ON_WITHOUT_FLAG = {
-    "model_type": "kimi_k31",
-    "reasons": "aklr.plugins.sglang.monokernels.kimi_k31.spec:without_flag_reasons",
-}
-
 # aklr: the option bits of Kimi-K3's layer launch (kimi_k3/gfx950/layer.py's names) that a Kimi-K3.1 server has on
 # and a Kimi-K3 server off: this spec's word is Kimi-K3's own, layer.K2_OPT, with these on. Each is bit for bit the
 # launch without it. OPT_GATE_LOCAL, the one other bit that is off in layer.K2_OPT, stays off: with it the launch

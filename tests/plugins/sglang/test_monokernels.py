@@ -162,43 +162,6 @@ def test_a_release_no_spec_was_tested_on_registers_none_and_needs_no_spec_module
     monokernels.register_specs()
 
 
-def _kimi_k31_recipe(**settings):
-    """What Kimi-K3.1's function reads of a server as the daily recipe starts it: (cfg, hf_config)."""
-    cfg = SimpleNamespace(**({"moe_dense_tp_size": None} | settings))
-    return cfg, SimpleNamespace(text_config=SimpleNamespace(mla_use_output_gate=True))
-
-
-@pytest.mark.parametrize(
-    "setting, variable, why",
-    [
-        ({}, {}, None),
-        ({"moe_dense_tp_size": 1}, {}, "--moe-dense-tp-size"),
-        ({}, {"SGLANG_K3_AR_FUSION": "1"}, "SGLANG_K3_AR_FUSION is on"),
-        ({}, {"SGLANG_ROCM_K3_FUSE_KDA_INPROJ": "0"}, "SGLANG_ROCM_K3_FUSE_KDA_INPROJ is off"),
-    ],
-    ids=["the recipe", "a dense TP size", "the fused all-reduce", "in_proj not merged"],
-)
-def test_kimi_k31_tells_before_the_load_what_its_spec_refuses_a_server_for_after_it(
-    monkeypatch, setting, variable, why
-):
-    """The spec checks the loaded model's layers, and with the flag passed a reason then stops start-up; each
-    comes from a setting of the server, which a server started without the flag is asked for before the load."""
-    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimi_k31.spec")
-    for name in ("SGLANG_K3_AR_FUSION", "SGLANG_ROCM_K3_FUSE_KDA_INPROJ"):
-        monkeypatch.delenv(name, raising=False)
-    for name, value in variable.items():
-        monkeypatch.setenv(name, value)
-    reasons = spec.without_flag_reasons(*_kimi_k31_recipe(**setting))
-    assert reasons == [] if why is None else len(reasons) == 1 and why in reasons[0]
-
-
-def test_kimi_k31_s_spec_refuses_a_checkpoint_without_the_mla_output_gate_before_the_load():
-    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimi_k31.spec")
-    cfg, hf_config = _kimi_k31_recipe()
-    hf_config.text_config.mla_use_output_gate = False
-    assert any("mla_use_output_gate" in reason for reason in spec.without_flag_reasons(cfg, hf_config))
-
-
 @pytest.mark.parametrize(
     "watchdog, seconds",
     [(300, 270.0), (10, 9.0), (10000, 5497.0), (None, 270.0), (0, 270.0)],
