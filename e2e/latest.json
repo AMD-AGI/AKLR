@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated_at": "2026-12-08T16:10:34Z",
+ "updated_at": "2026-12-08T22:42:54Z",
  "groups": {
   "glm52-fp4/mi355x/sglang": {
    "key": "glm52-fp4/mi355x/sglang",
@@ -300,31 +300,35 @@
    "framework": {
     "id": "sglang"
    },
-   "run_key": "1f7c362239fbe0e4c5c8ef98286f41b6dfaa316724ca0a21d10325150cc4a5b2",
+   "run_key": "e07e49005896e66d38a6bb0ae3a7b5dbcb58dc966218ebee50b5729fccc3d59b",
    "complete": true,
    "status": "ok",
    "matched": 5,
    "expected": 5,
-   "tput_geomean_ratio": 1.6824769938953485,
-   "intvty_geomean_ratio": 1.738190874294236,
-   "min_ratio": 1.3395627350439323,
-   "max_ratio": 2.0727446681332045,
-   "measured_at": "2026-12-08T16:09:18Z",
-   "aklr_sha": "36b1b9aefc5b1af84e7d4dc37b0a8c0417972676",
-   "run_id": "47971247580",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/47971247580",
+   "tput_geomean_ratio": 1.6795341624207425,
+   "intvty_geomean_ratio": 1.7380649277997917,
+   "disabled_tput_geomean": 5448.102946396628,
+   "enabled_tput_geomean": 9150.275018858238,
+   "disabled_intvty_geomean": 98.344599373982,
+   "enabled_intvty_geomean": 170.92929901043954,
+   "min_ratio": 1.3295961718305171,
+   "max_ratio": 2.0768994205222926,
+   "measured_at": "2026-12-08T22:41:44Z",
+   "aklr_sha": "34984911c978dc11b710909b509ff3e1013707f1",
+   "run_id": "48011841767",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/48011841767",
    "error": null,
    "gpus": 1,
    "image": "lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5",
-   "host": "aklr-47971247580-1-sweep-7-6b4dd9d5d7-tvt78",
+   "host": "aklr-48011841767-1-sweep-0-56bf8d7d84-wm9cz",
    "gpu": "AMD Instinct MI355X",
    "report": true,
    "source": {
-    "run_id": "47971247580",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/47971247580",
-    "commit": "36b1b9aefc5b1af84e7d4dc37b0a8c0417972676",
+    "run_id": "48011841767",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/48011841767",
+    "commit": "34984911c978dc11b710909b509ff3e1013707f1",
     "ref": "refs/heads/main",
-    "event": "schedule"
+    "event": "workflow_dispatch"
    }
   }
  }
