@@ -23,7 +23,6 @@ from packaging.version import Version
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
-from aklr.core.platform import env
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
@@ -984,52 +983,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
     assert "the first layer 2 (KDA): the stream " in measured
 
 
-@pytest.mark.parametrize(
-    ("environ", "rows"),
-    [
-        ({}, ({5, 10}, {5})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5, 10}, {5, 10})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "0"}, ({5, 10}, set())),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "0"}, (set(), set())),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": ""}, ({5, 10}, {5})),
-        (
-            {"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "ten"},
-            "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS='ten' is not a count of rows",
-        ),
-        (
-            {"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "-5"},
-            "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS='-5' is not a count of rows",
-        ),
-    ],
-    ids=[
-        "the_recipe",
-        "the_kda_launch_at_two_requests_too",
-        "no_kda_launch",
-        "one_request_steps_alone",
-        "one_request_steps_alone_whatever_the_kda_launch_may",
-        "no_step",
-        "an_empty_value_is_none",
-        "not_a_number",
-        "not_a_count",
-    ],
-)
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(
-    environ, rows, monkeypatch
-):
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
     requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
     ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
-    behind vLLM's own KDA attention. Two variables of the server's environment move the two limits, so that
-    served arms of one build tell what each launch is worth at ten rows; a value that is no count of rows takes
-    every step back to vLLM, with the reason."""
-    for name in ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"):
-        monkeypatch.delenv(name, raising=False)
-    for name, value in environ.items():
-        monkeypatch.setenv(name, value)
-    env.reset_cache()
-    assert served_rows() == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
+    behind vLLM's own KDA attention."""
+    assert served_rows() == (frozenset({5, 10}), frozenset({5}))
 
 
 @pytest.mark.parametrize(
@@ -2140,7 +2099,8 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     """kimi_k3_layer_post's launch waits in the kernel on every other rank, and a wait that gives up stops the
     engine. A TP rank late to a step delays vLLM's own layers as long, and stops the server only at vLLM's timeout
     on the step: from the watch on the group's waits give up no sooner, and never sooner than the kernel's own
-    timeout. A group that keeps no such wait (kimi_k3_kda_pre's state: its waits are one card's) is left as it is."""
+    timeout; so do kimi_k3_kda_pre's, one card's, whose state keeps the same ``wait_seconds``. A group that keeps
+    none is left as it is."""
     vllm = ModuleType("vllm")
     vllm.envs = ModuleType("vllm.envs")
     vllm.envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = step_seconds
