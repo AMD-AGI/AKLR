@@ -164,7 +164,7 @@
         "cp_rank": 7
       },
       "accuracy": "passed",
-      "speedup": 2.127,
+      "speedup": 2.123,
       "microseconds": 14.3
     },
     {
@@ -194,8 +194,8 @@
         "cp_rank": 7
       },
       "accuracy": "passed",
-      "speedup": 2.322,
-      "microseconds": 15.1
+      "speedup": 2.256,
+      "microseconds": 15.2
     },
     {
       "axes": {
@@ -209,8 +209,8 @@
         "cp_rank": 7
       },
       "accuracy": "passed",
-      "speedup": 2.361,
-      "microseconds": 15.0
+      "speedup": 2.305,
+      "microseconds": 15.1
     }
   ],
   "layout_variants": {

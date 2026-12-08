@@ -173,8 +173,8 @@
         "linear_beta": 25.0
       },
       "accuracy": "passed",
-      "speedup": 1.03,
-      "microseconds": 326.0
+      "speedup": 1.041,
+      "microseconds": 342.0
     },
     {
       "axes": {
@@ -185,8 +185,8 @@
         "linear_beta": 25.0
       },
       "accuracy": "passed",
-      "speedup": 1.423,
-      "microseconds": 407.0
+      "speedup": 1.381,
+      "microseconds": 450.0
     }
   ],
   "layout_variants": {
