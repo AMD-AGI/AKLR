@@ -52,6 +52,8 @@ DEFAULT_PRIORITY = 50
 DISTRIBUTIONS: dict[str, tuple[str, ...]] = {"aiter": ("amd-aiter", "aiter")}
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _SPECIFIER_START = ("<", ">", "=", "!", "~")
+# where a function rewrite_source returned keeps the source it was compiled from
+_SOURCE = "__aklr_compat_source__"
 
 Requires = Mapping[str, str | Sequence[str]] | Sequence[Mapping[str, str | Sequence[str]]]
 
@@ -84,7 +86,7 @@ class Installed:
 
 def installed(name: str) -> Installed | None:
     """The package ``import name`` would load, from the distribution it was installed by (``DISTRIBUTIONS``);
-    None if there is none, or the module that import finds belongs to no such distribution."""
+    None if there is none, or the module that import finds belongs to no such distribution or to more than one."""
     try:
         spec = importlib.util.find_spec(name)
     except (ImportError, ValueError):
@@ -92,18 +94,21 @@ def installed(name: str) -> Installed | None:
     if spec is None or spec.origin is None:
         return None
     origin = Path(spec.origin).resolve()
+    owners = []
     for dist_name in DISTRIBUTIONS.get(name, (name,)):
         try:
             dist = distribution(dist_name)
         except PackageNotFoundError:
             continue
         direct = _direct_url(dist)
-        if not _owns(dist, direct, name, origin):
-            continue
-        commit, dirty = _scm(dist.version)
-        vcs_commit = direct.get("vcs_info", {}).get("commit_id")
-        return Installed(name, dist.metadata["Name"], dist.version, vcs_commit or commit, dirty)
-    return None
+        if _owns(dist, direct, name, origin):
+            owners.append((dist, direct))
+    if len(owners) != 1:
+        return None
+    dist, direct = owners[0]
+    commit, dirty = _scm(dist.version)
+    vcs_commit = direct.get("vcs_info", {}).get("commit_id")
+    return Installed(name, dist.metadata["Name"], dist.version, vcs_commit or commit, dirty)
 
 
 def _direct_url(dist: Distribution) -> dict[str, Any]:
@@ -115,10 +120,18 @@ def _direct_url(dist: Distribution) -> dict[str, Any]:
 
 
 def _owns(dist: Distribution, direct: dict[str, Any], name: str, origin: Path) -> bool:
-    """Whether ``origin``, the module ``name`` imports, is the one ``dist`` installed."""
+    """Whether ``origin``, the module ``name`` imports, is the one ``dist`` installed: a file its RECORD lists,
+    or, without a RECORD, a file under where it would have put ``name``."""
     if direct.get("dir_info", {}).get("editable"):
         root = Path(unquote(urlparse(direct.get("url", "")).path)).resolve()
         return origin.is_relative_to(root)
+    files = dist.files
+    if files is not None:
+        try:
+            relative = origin.relative_to(Path(str(dist.locate_file(""))).resolve()).as_posix()
+        except ValueError:
+            return False
+        return any(file.as_posix() == relative for file in files)
     package = Path(str(dist.locate_file(name))).resolve()
     module = Path(str(dist.locate_file(f"{name}.py"))).resolve()
     return origin.is_relative_to(package) or origin == module
@@ -178,7 +191,7 @@ def _matches(package: Installed, spec: str) -> bool:
         commit, wanted = package.commit, spec[1:]
         return commit is not None and (wanted.startswith(commit) or commit.startswith(wanted))
     try:
-        release = Version(package.version).public
+        release = Version(package.version)
     except InvalidVersion:
         return False
     return _specifier(spec).contains(release, prereleases=True)
@@ -269,7 +282,7 @@ class PatchRegistry:
             return
         selected = self._selected()
         self._applied.add(framework)
-        due: dict[tuple[bool, str], list[Patch]] = {}
+        due = []
         for patch in sorted(self._patches.values(), key=lambda p: p.priority):
             if selected is not None and patch.id not in selected:
                 _LOGGER.info("aklr compat: skipped %s: not in AKLR_COMPAT_PATCHES", patch.id)
@@ -278,17 +291,20 @@ class PatchRegistry:
             if reason is not None:
                 _LOGGER.info("aklr compat: skipped %s: %s", patch.id, reason)
                 continue
-            due.setdefault((patch.module is not None, patch.target), []).append(patch)
-        pending: dict[str, Callable[[ModuleType], None]] = {}
-        for (is_module, target), patches in due.items():
-            if not is_module:
-                _replace(target, patches)
-            elif target in sys.modules:
-                _patch_module(sys.modules[target], patches)
-            else:
-                pending[target] = lambda module, patches=patches: _patch_module(module, patches)
+            due.append(patch)
+        # every module not imported yet waits for its import before any patch runs: a replace= patch's
+        # target may import it
+        pending: dict[str, list[Patch]] = {}
+        for patch in due:
+            if patch.module is not None and patch.module not in sys.modules:
+                pending.setdefault(patch.module, []).append(patch)
         if pending:
             sys.meta_path.insert(0, _ImportTrigger(pending))
+        for patch in due:
+            if patch.module is None:
+                _replace(patch)
+            elif patch.module not in pending:
+                _patch_module(sys.modules[patch.module], [patch])
 
     def _selected(self) -> frozenset[str] | None:
         value = env.AKLR_COMPAT_PATCHES.strip()
@@ -325,37 +341,31 @@ def _patch_module(module: ModuleType, patches: list[Patch]) -> None:
         _run(patch, lambda patch=patch: patch.fn(module))
 
 
-def _replace(target: str, patches: list[Patch]) -> None:
-    owner_name, _, attribute = target.rpartition(".")
+def _replace(patch: Patch) -> None:
+    owner_name, _, attribute = patch.target.rpartition(".")
     try:
         owner = pkgutil.resolve_name(owner_name)
         original = getattr(owner, attribute)
-    except (ImportError, AttributeError) as e:
+    except Exception as e:
         if env.AKLR_COMPAT_PATCHES_STRICT:
-            raise PatchError(f"{target} is not there for {', '.join(p.id for p in patches)}") from e
-        _LOGGER.exception(
-            "aklr compat: %s is not there; not applied: %s", target, ", ".join(p.id for p in patches)
-        )
+            raise PatchError(f"{patch.target} is not there for {patch.id}") from e
+        _LOGGER.exception("aklr compat: %s is not there; not applied: %s", patch.target, patch.id)
         return
-    replacement = original
-    for patch in patches:
-        applied, result = _run(patch, lambda patch=patch, current=replacement: patch.fn(current))
-        if applied:
-            replacement = result
-    if replacement is not original:
+    applied, replacement = _run(patch, lambda: patch.fn(original))
+    if applied and replacement is not original:
         setattr(owner, attribute, replacement)
 
 
 class _ImportTrigger(importlib.abc.MetaPathFinder):
     """Runs a module's patches right after the module first executes; leaves ``sys.meta_path`` once
-    every module it waits for has."""
+    every module it waits for has been patched. A module whose patch raised (strict) is waited for again."""
 
-    def __init__(self, pending: dict[str, Callable[[ModuleType], None]]) -> None:
+    def __init__(self, pending: dict[str, list[Patch]]) -> None:
         self._pending = pending
 
     def find_spec(self, fullname: str, path: Any, target: Any = None) -> Any:
-        run = self._pending.get(fullname)
-        if run is None:
+        patches = self._pending.get(fullname)
+        if patches is None:
             return None
         for finder in sys.meta_path:
             find = getattr(finder, "find_spec", None)
@@ -366,28 +376,48 @@ class _ImportTrigger(importlib.abc.MetaPathFinder):
                 break
         else:
             return None
-        loader = spec.loader
-        if loader is None or not hasattr(loader, "exec_module"):
+        if spec.loader is None or not hasattr(spec.loader, "exec_module"):
             return spec
-        exec_module = loader.exec_module
-
-        def exec_and_patch(module: ModuleType) -> None:
-            exec_module(module)
-            del self._pending[fullname]
-            if not self._pending and self in sys.meta_path:
-                sys.meta_path.remove(self)
-            run(module)
-
-        loader.exec_module = exec_and_patch
+        spec.loader = _PatchingLoader(spec.loader, lambda module: self._patch(fullname, module))
         return spec
+
+    def _patch(self, fullname: str, module: ModuleType) -> None:
+        patches = self._pending.get(fullname)
+        if patches is None:
+            return
+        _patch_module(module, patches)
+        del self._pending[fullname]
+        if not self._pending and self in sys.meta_path:
+            sys.meta_path.remove(self)
+
+
+class _PatchingLoader:
+    """One spec's loader, its module patched once executed; the loader it wraps, which other modules may share,
+    is left as it is."""
+
+    def __init__(self, loader: Any, patch: Callable[[ModuleType], None]) -> None:
+        self._loader = loader
+        self._patch = patch
+
+    def create_module(self, spec: Any) -> ModuleType | None:
+        create = getattr(self._loader, "create_module", None)
+        return create(spec) if create is not None else None
+
+    def exec_module(self, module: ModuleType) -> None:
+        self._loader.exec_module(module)
+        self._patch(module)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._loader, name)
 
 
 def rewrite_source(func: Callable, old: str, new: str) -> Callable:
     """``func`` recompiled from its source with ``old``, found exactly once, replaced by ``new``, in its own
-    module's globals; its line numbers kept up to the edit. ``PatchSkipped`` if its source already holds
-    ``new``, ``PatchError`` if ``old`` is not there once or the function closes over variables."""
+    module's globals; its line numbers kept up to the edit. A function an earlier ``rewrite_source`` returned
+    is edited from the source it was compiled from. ``PatchSkipped`` if its source already holds ``new``,
+    ``PatchError`` if ``old`` is not there once or the function closes over variables."""
     name = f"{func.__module__}.{func.__qualname__}"
-    source = inspect.getsource(func)
+    source = getattr(func, _SOURCE, None) or inspect.getsource(func)
     if new in source:
         raise PatchSkipped(f"{name} already holds the edit")
     if (count := source.count(old)) != 1:
@@ -396,12 +426,14 @@ def rewrite_source(func: Callable, old: str, new: str) -> Callable:
         raise PatchError(
             f"{name} closes over {', '.join(func.__code__.co_freevars)}; it cannot be recompiled"
         )
-    tree = ast.parse(textwrap.dedent(source.replace(old, new)))
+    edited = source.replace(old, new)
+    tree = ast.parse(textwrap.dedent(edited))
     ast.increment_lineno(tree, func.__code__.co_firstlineno - 1)
     namespace: dict[str, Any] = {}
     exec(compile(tree, inspect.getsourcefile(func) or name, "exec"), func.__globals__, namespace)  # noqa: S102
     rewritten = namespace[func.__name__]
     rewritten.__qualname__ = func.__qualname__
+    setattr(rewritten, _SOURCE, edited)
     return rewritten
 
 

@@ -5,6 +5,7 @@ import importlib
 import json
 import logging
 import sys
+import zipfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -78,6 +79,8 @@ def raising(error: Exception) -> Callable:
     ("version", "direct_url", "spec", "met"),
     [
         ("0.5.23+rocm10", None, "0.5.23", True),
+        ("0.5.23+rocm10", None, "0.5.23+rocm10", True),
+        ("0.5.23+rocm10", None, "!=0.5.23+rocm10", False),
         ("0.5.24", None, "0.5.23", False),
         ("0.5.24.dev20261201", None, ">=0.5.23,<0.5.25", True),
         ("0.5.22", None, ">=0.5.23,<0.5.25", False),
@@ -90,6 +93,8 @@ def raising(error: Exception) -> Callable:
     ],
     ids=[
         "local-label",
+        "same-local-label",
+        "excluded-local-label",
         "other-release",
         "daily-in-range",
         "below-range",
@@ -127,6 +132,22 @@ def test_a_module_its_distribution_did_not_install_is_not_installed(site, tmp_pa
     monkeypatch.syspath_prepend(str(shadow))
     assert installed("aklr_fake_pkg") is None
     assert unmet({"aklr_fake_pkg": "1.0"}, "sglang") == "aklr_fake_pkg is not installed"
+
+
+@pytest.mark.parametrize(
+    ("records", "owner"),
+    [({"aiter": "aiter/__init__.py,,\n", "amd-aiter": "aiter_old/__init__.py,,\n"}, "aiter"), ({}, None)],
+    ids=["record-names-it", "ambiguous"],
+)
+def test_installed_takes_the_one_distribution_that_installed_the_module(site, records, owner):
+    root = site("aiter", "aiter", "0.1.0").parent
+    stale = root / "amd_aiter-0.dist-info"
+    stale.mkdir()
+    (stale / "METADATA").write_text("Metadata-Version: 2.1\nName: amd-aiter\nVersion: 0.0.1\n")
+    for dist, record in records.items():
+        (root / f"{dist.replace('-', '_')}-0.dist-info" / "RECORD").write_text(record)
+    package = installed("aiter")
+    assert (package and package.distribution) == owner
 
 
 def test_requires_holds_if_one_mapping_does_and_a_framework_only_in_its_process(site):
@@ -177,6 +198,80 @@ def test_replace_patches_compose_by_priority_then_registration(site):
         registry.register(patch_id, requires={}, replace="aklr_fake_pkg.Runner.run", priority=priority)(wrap)
     registry.apply("sglang")
     assert module.Runner().run() == "sglang+first+second+third+late"
+
+
+def test_patches_run_by_priority_across_their_targets(site):
+    patched_module(site, "def f():\n    pass\n\n\ndef g():\n    pass\n")
+    registry, order = PatchRegistry(), []
+    for patch_id, target, priority in [("f30", "f", 30), ("g20", "g", 20), ("f10", "f", 10)]:
+
+        def record(original, patch_id=patch_id):
+            order.append(patch_id)
+            return original
+
+        registry.register(patch_id, requires={}, replace=f"aklr_fake_pkg.{target}", priority=priority)(record)
+    registry.apply("sglang")
+    assert order == ["f10", "g20", "f30"]
+
+
+def test_a_module_patch_runs_when_a_replace_patch_imports_its_module(site):
+    package = site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    (package / "sub.py").write_text(RUN)
+    registry, seen = PatchRegistry(), []
+    registry.register("module", requires={}, module="aklr_fake_pkg.sub", priority=10)(
+        lambda module: seen.append(module.__name__)
+    )
+    registry.register("replace", requires={}, replace="aklr_fake_pkg.sub.run")(lambda run: run)
+    registry.apply("sglang")
+    assert seen == ["aklr_fake_pkg.sub"]
+
+
+def test_a_target_whose_import_fails_is_logged_and_skipped(site, caplog):
+    package = site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    (package / "broken.py").write_text("raise RuntimeError('no device')\n")
+    registry = PatchRegistry()
+    registry.register("p", requires={}, replace="aklr_fake_pkg.broken.run")(lambda run: run)
+    registry.apply("sglang")
+    assert "aklr_fake_pkg.broken.run is not there; not applied: p" in caplog.text
+
+
+def test_a_strict_module_patch_that_failed_runs_again_when_the_import_is_retried(site, monkeypatch):
+    site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    monkeypatch.setenv("AKLR_COMPAT_PATCHES_STRICT", "1")
+    env.reset_cache()
+    registry, calls = PatchRegistry(), []
+
+    def flaky(module):
+        calls.append(module.__name__)
+        if len(calls) == 1:
+            raise PatchError("not yet")
+
+    registry.register("p", requires={}, module="aklr_fake_pkg")(flaky)
+    registry.apply("sglang")
+    with pytest.raises(PatchError, match="not yet"):
+        importlib.import_module("aklr_fake_pkg")
+    importlib.import_module("aklr_fake_pkg")
+    assert calls == ["aklr_fake_pkg", "aklr_fake_pkg"]
+
+
+def test_a_module_patch_leaves_the_siblings_its_loader_imports_alone(tmp_path, monkeypatch):
+    archive = tmp_path / "packages.zip"
+    with zipfile.ZipFile(archive, "w") as packages:
+        packages.writestr("aklr_fake_zip/__init__.py", "")
+        packages.writestr("aklr_fake_zip/a.py", "A = 1\n")
+        packages.writestr("aklr_fake_zip/b.py", "B = 2\n")
+    monkeypatch.syspath_prepend(str(archive))
+    monkeypatch.setattr(sys, "meta_path", list(sys.meta_path))
+    registry, seen = PatchRegistry(), []
+    registry.register("p", requires={}, module="aklr_fake_zip.a")(lambda module: seen.append(module.A))
+    registry.apply("sglang")
+    try:
+        importlib.import_module("aklr_fake_zip.a")
+        assert importlib.import_module("aklr_fake_zip.b").B == 2
+    finally:
+        for name in [m for m in sys.modules if m.split(".")[0] == "aklr_fake_zip"]:
+            del sys.modules[name]
+    assert seen == [1]
 
 
 def test_skipped_patches_leave_the_function_and_log_why(site, caplog):
@@ -272,6 +367,15 @@ def test_rewrite_source_edits_a_method_in_its_module_keeping_its_lines(site):
     with pytest.raises(NameError) as raised:
         run(module.Runner(), 1)
     assert raised.traceback[-1].lineno + 1 == 7
+
+
+def test_rewrite_source_edits_what_an_earlier_rewrite_returned(site):
+    module = patched_module(site, SOURCE)
+    run = rewrite_source(module.Runner.run, "y = x + 1\n", "y = x + 2\n")
+    run = rewrite_source(run, "return y * SCALE", "return y * SCALE * 2")
+    assert run(module.Runner(), 1) == 60
+    with pytest.raises(PatchSkipped, match="already holds the edit"):
+        rewrite_source(run, "y = x + 1\n", "y = x + 2\n")
 
 
 @pytest.mark.parametrize(

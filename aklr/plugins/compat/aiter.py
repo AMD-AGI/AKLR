@@ -10,7 +10,9 @@ from types import ModuleType
 
 from aklr.core.compat import PatchError, PatchSkipped, register_patch
 
-__all__ = ["keep_all_fp4_prefill_mqa_logits_kernels"]
+__all__ = ["keep_all_fp4_prefill_mqa_logits_kernels", "keep_fp4_prefill_kernels_as"]
+
+_COMPILE = "compile_pa_mqa_logits_fp4_prefill"
 
 
 # aiter keeps 32 compiled FP4 prefill MQA-logits kernels; SGLang's DeepSeek-V4 decode graphs capture one, and long
@@ -27,11 +29,28 @@ __all__ = ["keep_all_fp4_prefill_mqa_logits_kernels"]
 )
 def keep_all_fp4_prefill_mqa_logits_kernels(module: ModuleType) -> None:
     """``compile_pa_mqa_logits_fp4_prefill``'s bounded ``lru_cache`` made unbounded. The module calls it by its
-    global name, and nothing imports it by name elsewhere, so rebinding the module's name is enough."""
-    compile_kernel = getattr(module, "compile_pa_mqa_logits_fp4_prefill", None)
+    global name, and nothing imports it by name elsewhere, so rebinding the module's name is enough. The kernels
+    the bounded cache already holds stay loaded: a captured graph may run one."""
+    compile_kernel = getattr(module, _COMPILE, None)
     cache_parameters = getattr(compile_kernel, "cache_parameters", None)
     if cache_parameters is None:
-        raise PatchError(f"{module.__name__}.compile_pa_mqa_logits_fp4_prefill is not an lru_cache")
+        raise PatchError(f"{module.__name__}.{_COMPILE} is not an lru_cache")
     if cache_parameters()["maxsize"] is None:
-        raise PatchSkipped("compile_pa_mqa_logits_fp4_prefill already keeps every kernel")
-    module.compile_pa_mqa_logits_fp4_prefill = functools.cache(compile_kernel.__wrapped__)
+        raise PatchSkipped(f"{_COMPILE} already keeps every kernel")
+    unbounded = functools.cache(compile_kernel.__wrapped__)
+    unbounded.bounded_cache = compile_kernel
+    setattr(module, _COMPILE, unbounded)
+
+
+def keep_fp4_prefill_kernels_as(copy: ModuleType, original: ModuleType) -> None:
+    """``copy``, a module executed from the source of aiter's FP4 prefill MQA-logits one (the DeepSeek-V4.1 prefill
+    glue's), keeping its compiled kernels as ``original``, aiter's module, does: every one if the patch above
+    applied there (or aiter keeps every one itself), else as its own source says."""
+    if (
+        getattr(getattr(original, _COMPILE, None), "cache_parameters", lambda: {"maxsize": 0})()["maxsize"]
+        is None
+    ):
+        try:
+            keep_all_fp4_prefill_mqa_logits_kernels(copy)
+        except PatchSkipped:
+            pass
