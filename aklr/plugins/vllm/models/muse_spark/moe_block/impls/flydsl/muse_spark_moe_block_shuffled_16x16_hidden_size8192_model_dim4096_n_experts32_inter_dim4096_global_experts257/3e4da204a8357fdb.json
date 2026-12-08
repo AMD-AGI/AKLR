@@ -254,7 +254,10 @@
         "pre_gain_center": 1.0,
         "post_eps": 9.99999993922529e-09,
         "post_gain_center": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.752,
+      "microseconds": 70.3
     },
     {
       "axes": {
@@ -267,7 +270,10 @@
         "pre_gain_center": 1.0,
         "post_eps": 9.99999993922529e-09,
         "post_gain_center": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.565,
+      "microseconds": 85.3
     }
   ],
   "layout_variants": {
