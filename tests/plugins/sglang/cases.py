@@ -427,6 +427,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # QSA sparse decode: four rows over compressed blocks of four tokens, two query heads a KV head
+    PointSpec(
+        contract_id="qsa_sparse_decode@1.0",
+        axes={
+            "n_rows": 4,
+            "n_q_heads": 4,
+            "n_kv_heads": 2,
+            "head_dim": 16,
+            "topk": 8,
+            "n_slots": 64,
+            "n_reqs": 2,
+            "max_context": 32803,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "bfloat16",
+            "v_cache": "bfloat16",
+            "req_to_token": "int32",
+            "req_pool_indices": "int32",
+            "topk_indices": "int32",
+            "seq_lens": "int32",
+            "output": "bfloat16",
+        },
+        attrs={"compress_ratio": 4},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="kimi_k3_mla_vc_output_gate@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
@@ -446,6 +472,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "output": "bfloat16",
         },
         attrs={"max_seq_len": 1024},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's KDA input projection shrunk: [q, k, v, g], [f_a | b | pad] and f_b on f_a
+    PointSpec(
+        contract_id="kimi_k3_kda_in_proj@1.0",
+        axes={"n_tokens": 4, "model_dim": 128, "qkvg_dim": 64, "bfa_dim": 24, "fa_dim": 16, "fb_dim": 32},
+        dtypes={
+            "x": "bfloat16",
+            "w_qkvg": "bfloat16",
+            "w_bfa": "bfloat16",
+            "w_fb": "bfloat16",
+            "qkvg": "bfloat16",
+            "bfa": "bfloat16",
+            "forget_gate": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # the same without f_b, which the gated KDA verify applies to f_a
+    PointSpec(
+        contract_id="kimi_k3_kda_in_proj_fa@1.0",
+        axes={"n_tokens": 4, "model_dim": 128, "qkvg_dim": 64, "bfa_dim": 24},
+        dtypes={
+            "x": "bfloat16",
+            "w_qkvg": "bfloat16",
+            "w_bfa": "bfloat16",
+            "qkvg": "bfloat16",
+            "bfa": "bfloat16",
+        },
+        attrs={},
         layout_variant_name="row_major",
     ),
     # Kimi-K3's DCP target-verify query shrunk: three heads a token (96 at TP8 under DCP 8) tiled to a
@@ -1635,5 +1691,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (4, 3, 2, 8, 4, 4, True),
             (3, 2, 1, 5, 4, 2, False),
         )
+    ),
+    # the same verify with f_b in front (f_a a column slice of [f_a | b]) and the gated o_norm behind (the gate a
+    # column slice of [q, k, v, g]), shrunk as above
+    PointSpec(
+        contract_id="kimi_k3_sgl_kda_verify_gated@1.0",
+        axes={
+            "n_requests": 4,
+            "n_tokens": 12,
+            "n_verify_tokens": 3,
+            "n_heads": 2,
+            "n_slots": 8,
+            "n_lines": 4,
+            "ring_len": 4,
+        },
+        dtypes={
+            "mixed_qkv": "bfloat16",
+            "conv_weight": "float32",
+            "conv_state": "bfloat16",
+            "cache_indices": "int32",
+            "conv_window": "bfloat16",
+            "window_indices": "int32",
+            "f_a": "bfloat16",
+            "fb_weight": "bfloat16",
+            "b": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "ssm_state": "float32",
+            "ring_v": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_g": "float32",
+            "ring_beta": "float32",
+            "gate": "bfloat16",
+            "norm_weight": "bfloat16",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
     ),
 )

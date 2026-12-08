@@ -7,7 +7,7 @@ sglang 0.5.23 patches aiter's fused_moe with its small-batch sort (apply_aiter_s
 the stage-1 quant only for hidden sizes that are multiples of 2048. Around that patch, this route adds one more
 layer: for DeepSeek-V4.1's shape (385 experts, top 7, hidden 5120, mxfp8 activations, block 32) the sort hands
 aiter both the sorted metadata and the quantized activations, and aiter's quant-sort call for that same input
-returns them. Anything else goes to sglang's patch and aiter unchanged. AKLR_DSV4_SORT_QUANT=0 turns it off."""
+returns them. Anything else goes to sglang's patch and aiter unchanged."""
 
 from __future__ import annotations
 
@@ -16,11 +16,9 @@ import logging
 from contextvars import ContextVar
 
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers import switch
 
 _LOGGER = logging.getLogger(__name__)
 
-ENV_SORT_QUANT = "AKLR_DSV4_SORT_QUANT"
 _N_COLS = 5120
 _EXPERTS = 385
 _TOPK = 7
@@ -182,6 +180,5 @@ def _install():
 def _apply_small_sort_patch(orig):
     """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process)."""
     out = orig()
-    if switch(ENV_SORT_QUANT, "0", "1") == "1":
-        _install()
+    _install()
     return out

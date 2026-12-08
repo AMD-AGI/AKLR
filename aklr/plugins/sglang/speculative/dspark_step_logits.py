@@ -19,7 +19,7 @@ them unwritten, as SGLang's megakernel sampler leaves a temperature-0 row's.
 
 Only the draft graph's tail (``DsparkDraftSampler``, a folded proposal) is taken: its ``step_logits`` are
 one buffer for every batch size, read after ``DraftBlockProposer.propose`` returns. The eager block
-allocates its logits per call and runs SGLang's code. ``AKLR_SGLANG_DSPARK_STEP_LOGITS=0`` turns this off.
+allocates its logits per call and runs SGLang's code.
 
 A megakernel draft sampler that steps on the shards too (the monokernel draft's Markov kernels,
 ``monokernels/deepseek_v41/draft_sampler.py``) writes the same buffer at the batch sizes it serves
@@ -30,12 +30,9 @@ from __future__ import annotations
 import weakref
 
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.speculative import switched_on
 
-__all__ = ["ENV_STEP_LOGITS"]
+__all__: list[str] = []
 
-# "0": every step gathers its logits, as SGLang's draft does
-ENV_STEP_LOGITS = "AKLR_SGLANG_DSPARK_STEP_LOGITS"
 _VERSIONS = ("0.5.23",)
 
 # the sampler whose block is running, when its steps keep their shards
@@ -119,8 +116,7 @@ def _shards(sampler) -> "_Shards | None":
         from sglang.srt.runtime_context import get_parallel
 
         taken = (
-            switched_on(ENV_STEP_LOGITS)
-            and not sampler.greedy_draft
+            not sampler.greedy_draft
             and sampler.markov_head.vocab_shard is not None
             # a megakernel sampler writes the step logits of the batch sizes it serves itself, whole,
             # unless it asked for the shards while it was built (``megakernel_shards``, decided then)

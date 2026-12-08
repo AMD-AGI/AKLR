@@ -13,12 +13,12 @@ a KDA layer's attention is ``kimi_k3_kda_pre``'s launch at a one-request step, a
 o_proj's input (``_to_o_proj``) at a two-request step, as a layer's that is not KDA is at any (Kimi-K3's MLA layers,
 Kimi-K3.1's DSA layers: the two models have the same layers otherwise, and the same kernels serve both): from five
 rows to ten the two launches together grow by more than vLLM's own ops do, so the layer launch alone is tried there
-(``served_rows``, with the two limits of the server's environment that move which steps are taken and where the KDA
-launch runs). A KDA layer whose in-projection vLLM quantizes (Kimi-K3's daily recipe: fp8 per channel, the rows it
-reads fp8 per token) is not ``kimi_k3_kda_pre``'s at any step, which computes it in bf16: the route decides layer by
-layer when it plans a model, and such a layer runs vLLM's own attention up to o_proj's input, then
-``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's own forward,
-untouched.
+(``served_rows``). A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM
+(Kimi-K3's daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
+launch on that in-projection (``in_projection``). One whose in-projection neither op takes is no KDA launch's at
+any step: the route decides layer by layer when it plans a model, and such a layer runs vLLM's own attention up to
+o_proj's input, then ``kimi_k3_layer_post``, at every step it takes (``Plan.own_kda``). Every other step is vLLM's
+own forward, untouched.
 
 The route is ``KimiLinearModel.forward``, not a layer's: with amd_kernels' fused all-reduce on (the Kimi-K3.1
 image's default without the specialized decode), vLLM's loop takes a layer's output for a TP partial, in the next
@@ -123,7 +123,8 @@ packages of the kernels the dispatcher serves the layers with, at the first step
 capture, tells the layer kernel's group where each step begins (``_step``: its launches' tags are the step's
 epoch and their slot in it), and watches the kernels' FAILED words after every step from their first launch on
 (``failstop``), until a failed check: a route that launches no kernel has no watch after a step.
-``AKLR_DISABLE=kimi_k3_layer_post@1.0`` (or ``kimi_k3_kda_pre@1.0``) hands every step to vLLM."""
+``AKLR_DISABLE=kimi_k3_layer_post@1.0`` (or ``kimi_k3_kda_pre@1.0``, ``kimi_k3_kda_pre_fp8@1.0``) hands every step
+to vLLM."""
 
 from __future__ import annotations
 
@@ -135,12 +136,10 @@ import inspect
 import json
 import logging
 import math
-import os
 import pkgutil
 import sys
 import threading
 import weakref
-from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 import torch
@@ -151,8 +150,8 @@ from aklr.core.contract.semantics import torch_dtypes
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.aside import vllms_own
 from aklr.plugins.vllm.hook import original, vllm_route
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop
 from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
 
@@ -163,6 +162,7 @@ __all__ = [
     "declined_rule",
     "forget",
     "graph_route",
+    "in_projection",
     "kimi_k3_layer_post",
     "layer_check",
     "moe_bounds",
@@ -242,9 +242,11 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # Kimi-K3's (MLA) reference, vLLM 0.34.0's MoE through aiter's tuned table (block_m 16, a bf16 atomic second
 # stage at both 8 and 16 tokens, as the check's line reports), sits further from the layer kernel at 10 rows than
 # at 5: 19.4 to 20.2 dB on all rows and 18.1 dB on the worst row, with the same experts and weights within 6e-8
-# of vLLM's, against 40.9 dB at 5 rows. Why the 10-row reference moves is not settled: Kimi-K3's checks of 10 rows
-# and more (a two-request step's, and the check of such steps made of a one-request step's rows, ``_repeated_step``)
-# have bounds of 18 and 15 dB, its checks of fewer rows and Kimi-K3.1's (DSA) _SAME_DB and _ROW_DB
+# of vLLM's, against 40.9 dB at 5 rows; a right kernel's worst row has been seen at 15.0 dB there (against 43 dB
+# for vLLM's own step's rows), so that bound decides by noise. Why the 10-row reference moves is not settled: a
+# two-request step's check of 10 rows and more has bounds of 18 and 15 dB; Kimi-K3's check of such steps made of
+# a one-request step's rows (``_repeated_step``) holds them to vLLM's MoE on the rows they repeat, repeated, with
+# the bounds of that many rows (``_against_vllm``); fewer rows and Kimi-K3.1's (DSA) have _SAME_DB and _ROW_DB
 # (``moe_bounds``).
 _MLA_SAME_DB, _MLA_ROW_DB, _MLA_ROWS = 18.0, 15.0, 10
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
@@ -283,9 +285,6 @@ _FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS =
     "runs vLLM's own PIECEWISE graph for",
     "keeps AKLR in",
 )
-# The two limits of the server's environment (``served_rows``): the most rows of a verify step the route takes,
-# and the most rows of one whose KDA layers run their attention on kimi_k3_kda_pre
-_MAX_ROWS, _KDA_MAX_ROWS = "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"
 _SEEN: set[str] = set()
 # the graph whose capture window vLLM last prepared on this thread: ``piecewise`` is its tokens where it is a
 # PIECEWISE graph (``_prepare_inputs_to_capture``)
@@ -302,6 +301,13 @@ _EXPERTS: dict[tuple[int, int], tuple[torch.Tensor, ...]] = {}
 # is being captured: the state tensor it was agreed for (a weak reference: a re-bound cache is another tensor on
 # every rank at once) and the verdict
 _VERDICTS: dict[tuple[int, int, bool, bool], tuple[Any, _Verdict]] = {}
+# vLLM 0.34.0's fp8_per_channel linear method (per-token fp8 rows, the weight's scale a row) and the GEMM it runs on
+# with aiter where aiter's table has the shape, which holds the weight in shuffle_weight's 16 x 16 tiles: the
+# in-projection kimi_k3_kda_pre_fp8 takes (``in_projection``)
+_FP8_METHOD, _FP8_GEMM = "Fp8PtpcOnlineLinearMethod", "AiterPreshuffledPerTokenFp8ScaledMMLinearKernel"
+# each fp8 in-projection's operands by its linear: (the weight and scales they are of, the operands: a view of the
+# weight marked shuffled, and the scales)
+_FP8_IN: dict[int, tuple[torch.Tensor, torch.Tensor, dict]] = {}
 # the kernels' group state by (device, kernel package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
 # the first-step check's agreed verdict by device
@@ -343,11 +349,11 @@ def kimi_k3_layer_post(
 
 
 class Plan(NamedTuple):
-    """A model's layers as the route runs them: the KDA layers kimi_k3_kda_pre runs at the steps that run it
-    (every other layer runs vLLM's attention ops), the one epsilon of every norm, the gate's floor, the first KDA
-    layer's name (its metadata is the step's), what the layers that are not KDA have for attention (Kimi-K3.1's
-    DSA, Kimi-K3's MLA), and the KDA layers whose attention is vLLM's own at every step with what of their
-    in-projection kimi_k3_kda_pre does not take."""
+    """A model's layers as the route runs them: the KDA layers the KDA launch runs at the steps that run it
+    (kimi_k3_kda_pre, or kimi_k3_kda_pre_fp8 on an fp8 in-projection; every other layer runs vLLM's attention
+    ops), the one epsilon of every norm, the gate's floor, the first KDA layer's name (its metadata is the step's),
+    what the layers that are not KDA have for attention (Kimi-K3.1's DSA, Kimi-K3's MLA), and the KDA layers whose
+    attention is vLLM's own at every step with what of their in-projection neither KDA op takes."""
 
     kda: frozenset[int]
     eps: float
@@ -398,38 +404,23 @@ def _schema_rows(op_package: str) -> frozenset[int]:
     )
 
 
-def served_rows(environ: Mapping[str, str] = os.environ) -> tuple[frozenset[int], frozenset[int]] | str:
+def served_rows() -> tuple[frozenset[int], frozenset[int]]:
     """(The rows of the verify steps the route takes, the rows of those whose KDA layers run their attention on
-    kimi_k3_kda_pre), or why it takes none.
+    kimi_k3_kda_pre).
 
     The route takes the rows kimi_k3_layer_post's committed schemas hold: a one-request step's and a two-request
     step's. A KDA layer's attention is kimi_k3_kda_pre's launch at a one-request step alone (the least rows):
     the two launches grow by more from one request's rows to two requests' than vLLM's own ops do, and at more
     rows the layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA
-    layer does. Two variables of the server's environment (every rank's is the server's) move the limits, so that
-    served arms of one build tell what each launch is worth at a count of rows:
-    ``AKLR_KIMI_K3_LAYER_POST_MAX_ROWS``, the most rows of a step the route takes (unset: every committed
-    count), and ``AKLR_KIMI_K3_KDA_PRE_MAX_ROWS``, the most rows of a step whose KDA layers run on
-    kimi_k3_kda_pre (unset: a one-request step's; 0: none). A value that is no count of rows is the reason."""
+    layer does."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
-    limits = []
-    for name, default in ((_MAX_ROWS, max(post, default=0)), (_KDA_MAX_ROWS, min(post, default=0))):
-        value = environ.get(name, "")
-        if value and not value.isdecimal():
-            return f"{name}={value!r} is not a count of rows"
-        limits.append(int(value) if value else default)
-    taken = frozenset(r for r in post if r <= limits[0])
-    return taken, frozenset(r for r in taken & kda if r <= limits[1])
+    return post, frozenset(r for r in post & kda if r <= min(post, default=0))
 
 
 @functools.cache
 def _rows() -> tuple[frozenset[int], frozenset[int]]:
-    """``served_rows`` of this server, read once: no rows where a limit is no count (said once)."""
-    rows = served_rows()
-    if isinstance(rows, str):
-        _once(rows)
-        return frozenset(), frozenset()
-    return rows
+    """``served_rows`` of this server, read once."""
+    return served_rows()
 
 
 def _committed_rows() -> frozenset[int]:
@@ -461,6 +452,7 @@ def step_reason(metadata: Any, rows: int) -> str | None:
 def _plan(model) -> Plan | str:
     """``model``'s plan, or why the route runs none of its steps: what the kernels are built for that the ops'
     contracts do not see, read from vLLM's config and the loaded layers (the same on every rank)."""
+    from vllm import envs
     from vllm.distributed import get_dcp_group, get_pp_group, get_tp_group
     from vllm.model_executor.layers.mamba.mamba_utils import is_conv_state_dim_first
 
@@ -502,12 +494,14 @@ def _plan(model) -> Plan | str:
                 return (
                     f"layer {i}: writes bank row {layer.block_write_idx} of {layer.prev_valid_blocks} written"
                 )
-            in_dtype = getattr(getattr(attn.in_proj_qkvgfab, "weight", None), "dtype", None)
-            if in_dtype != torch.bfloat16:
-                # vLLM quantizes this layer's in-projection (Kimi-K3's recipe: fp8 per channel, the rows it
-                # reads fp8 per token), which kimi_k3_kda_pre does not compute: the attention stays vLLM's
+            operands = in_projection(attn)
+            if not isinstance(operands, str) and "in_scale" in operands and envs.VLLM_BATCH_INVARIANT:
+                # vLLM's batch-invariant mode runs the fp8 linear on its dequantized weight in bf16
+                operands = "float8_e4m3fn in VLLM_BATCH_INVARIANT's bf16 product"
+            if isinstance(operands, str):
+                # an in-projection neither KDA op computes: the attention stays vLLM's
                 own_kda.add(i)
-                quantized.add(str(in_dtype).removeprefix("torch."))
+                quantized.add(operands)
                 continue
             if attn.conv_size != 4 or attn.head_dim != _HEAD_DIM or attn.gate_lower_bound is None:
                 return f"layer {i}: KDA of another convolution width or head, or without the gate's floor"
@@ -526,7 +520,7 @@ def _plan(model) -> Plan | str:
         model.layers[min(kda | own_kda)].self_attn.prefix,
         other,
         frozenset(own_kda),
-        ", ".join(sorted(quantized)),
+        "; ".join(sorted(quantized)),
     )
 
 
@@ -604,10 +598,54 @@ def _dtype_name(tensor: torch.Tensor) -> str:
     return str(tensor.dtype).removeprefix("torch.")
 
 
+def in_projection(attn) -> dict | str:
+    """The in-projection operands of a KDA layer's attention ``attn`` (vLLM's ``in_proj_qkvgfab``), else why neither
+    KDA op takes it: kimi_k3_kda_pre's ``in_weight``, the bf16 weight vLLM holds; or kimi_k3_kda_pre_fp8's, vLLM's
+    fp8_per_channel linear on aiter's preshuffled per-token GEMM (Kimi-K3's daily recipe): ``in_weight``, a view
+    of the float8_e4m3fn weight vLLM holds for that GEMM in shuffle_weight's 16 x 16 tiles, marked so
+    (``is_shuffled``, which vLLM's own tensor does not say), and ``in_scale``, its float32 scale a row. Nothing is
+    copied, and vLLM's tensors are left as they are."""
+    linear = attn.in_proj_qkvgfab
+    weight = getattr(linear, "weight", None)
+    if getattr(weight, "dtype", None) == torch.bfloat16:
+        return {"in_weight": weight}
+    kind = _dtype_name(weight) if isinstance(weight, torch.Tensor) else "no weight"
+    method = getattr(linear, "quant_method", None)
+    gemm = type(getattr(method, "fp8_linear", None)).__name__
+    if kind != "float8_e4m3fn" or type(method).__name__ != _FP8_METHOD or gemm != _FP8_GEMM:
+        return (
+            f"{kind} by {type(method).__name__} on {gemm}, not fp8_per_channel's {_FP8_METHOD} on {_FP8_GEMM}"
+        )
+    scale = getattr(linear, "weight_scale", None)
+    rows = weight.shape[0]
+    if (
+        not isinstance(scale, torch.Tensor)
+        or scale.dtype != torch.float32
+        or tuple(scale.shape) != (rows, 1)
+        or getattr(linear, "input_scale", None) is not None
+    ):
+        shape = tuple(scale.shape) if isinstance(scale, torch.Tensor) else None
+        return f"float8_e4m3fn with scales {shape}, not a float32 one a row and no input scale"
+    kept = _FP8_IN.get(id(linear))
+    if kept is None or kept[0] is not weight or kept[1] is not scale:
+        view = weight.detach()
+        view.is_shuffled = True
+        kept = _FP8_IN[id(linear)] = (weight, scale, {"in_weight": view, "in_scale": scale})
+    return kept[2]
+
+
+def _kda_op(call: dict) -> tuple:
+    """The KDA op of a call (``_kda_call``) and its contract: kimi_k3_kda_pre_fp8's on an fp8 in-projection."""
+    if "in_scale" in call:
+        return kimi_k3_kda_pre_fp8, KIMI_K3_KDA_PRE_FP8
+    return kimi_k3_kda_pre, KIMI_K3_KDA_PRE
+
+
 def _kda_call(layer, plan: Plan, metadata, prefix, delta, bank, core, memo: dict) -> dict:
-    """``kimi_k3_kda_pre``'s arguments for KDA layer ``layer`` in a step of metadata ``metadata``: the layer's
-    weights as views, its two states as the pool's rows vLLM binds them in (``pooled_states``, which the step's
-    verdict found them to be), the requests' slots dense."""
+    """The KDA op's arguments for KDA layer ``layer`` in a step of metadata ``metadata`` (``_kda_op``: on an fp8
+    in-projection kimi_k3_kda_pre_fp8's): the layer's weights as views, its in-projection's operands
+    (``in_projection``, which the plan found it to have), its two states as the pool's rows vLLM binds them in
+    (``pooled_states``, which the step's verdict found them to be), the requests' slots dense."""
     attn = layer.self_attn
     requests = metadata.num_spec_decodes
     window = metadata.spec_state_indices_tensor.size(-1)
@@ -619,7 +657,7 @@ def _kda_call(layer, plan: Plan, metadata, prefix, delta, bank, core, memo: dict
         res_proj_weight=layer.self_attention_res_proj.weight.view(hidden),
         res_norm_weight=layer.self_attention_res_norm.weight,
         in_norm_weight=layer.input_layernorm.weight,
-        in_weight=attn.in_proj_qkvgfab.weight,
+        **in_projection(attn),
         fb_weight=attn.f_b_proj.weight,
         conv_weight=attn.conv1d.weight.view(-1, 4),
         states=pooled_states(*attn.kv_cache),
@@ -758,9 +796,10 @@ def step_verdict(
     serves them all; the fallback line of the declined call, else ""; the packages of the kernels it serves them
     with). The calls are the step's own but for the tensors the loop makes (the stream, the bank, the launches'
     outputs), which stand in at their shapes: the dispatcher reads no value. Without ``kda_pre`` (a step whose
-    KDA layers run vLLM's own attention) the calls are kimi_k3_layer_post's alone: no call of kimi_k3_kda_pre
-    is asked about, and the layers' states are vLLM's to read. So at any step for a KDA layer whose attention is
-    vLLM's own at every step (``Plan.own_kda``).
+    KDA layers run vLLM's own attention) the calls are kimi_k3_layer_post's alone: no call of a KDA op
+    (kimi_k3_kda_pre, kimi_k3_kda_pre_fp8 on an fp8 in-projection: ``_kda_op``) is asked about, and the layers'
+    states are vLLM's to read. So at any step for a KDA layer whose attention is vLLM's own at every step
+    (``Plan.own_kda``).
 
     vLLM binds a KDA layer its two states as views of one pool, a slot's convolution state right before its
     recurrent states, and AKLR's dispatch key declines a call whose written tensor shares its bytes' range with
@@ -782,14 +821,16 @@ def step_verdict(
                 return FallbackReason.OUT_OF_CONTRACT, f"layer {i}: no metadata of the step", ()
             pooled = pooled_states(*layer.self_attn.kv_cache)
             if isinstance(pooled, str):
+                op = _kda_op(in_projection(layer.self_attn))[0]
                 return (
                     FallbackReason.OUT_OF_CONTRACT,
-                    f"kimi_k3_kda_pre would not serve layer {i}: its two states are not the rows of one pool: "
+                    f"{op.__name__} would not serve layer {i}: its two states are not the rows of one pool: "
                     f"{pooled}",
                     (),
                 )
             call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
-            asked.append((kimi_k3_kda_pre, KIMI_K3_KDA_PRE, call, kimi_k3_kda_pre.serving(**call)))
+            op, contract = _kda_op(call)
+            asked.append((op, contract, call, op.serving(**call)))
         for op, contract, call, served in asked:
             if isinstance(served, FallbackReason):
                 return served, _would_not_serve(op, contract, i, call, served), ()
@@ -1014,22 +1055,25 @@ def _least(db: float) -> float:
     return -math.inf if math.isnan(db) else db
 
 
-def _gap(ours: torch.Tensor, theirs: torch.Tensor, is_counted: bool = False) -> _Gap:
+def _gap(ours: torch.Tensor, theirs: torch.Tensor, is_counted: bool = False, unique: int = 0) -> _Gap:
     """The kernels' ``ours`` against vLLM's ``theirs`` (rows first), from each row's sums of squares; with
-    ``is_counted`` the worst row's elements that differ too."""
+    ``is_counted`` the worst row's elements that differ too. ``unique``: the rows are their first ``unique`` rows
+    over and over, and a row's copies are that row: the other rows' figures leave out every copy of the worst."""
     a, b = ours.float().flatten(1), theirs.float().flatten(1)
     errors, signals, own = (
         torch.stack([(a - b).square().sum(1), b.square().sum(1), a.square().sum(1)]).double().tolist()
     )
     rows = [_sqnr_db(signal, error) for signal, error in zip(signals, errors)]
     worst, *others = sorted(range(len(rows)), key=lambda row: _least(rows[row]))
+    if unique:
+        others = [row for row in others if (row - worst) % unique]
     return _Gap(
         _sqnr_db(sum(signals), sum(errors)),
         worst,
         rows[worst],
         math.sqrt(sum(own)),
         math.sqrt(sum(signals)),
-        _sqnr_db(sum(signals) - signals[worst], sum(errors) - errors[worst]),
+        _sqnr_db(sum(signals[row] for row in others), sum(errors[row] for row in others)),
         rows[others[0]] if others else math.inf,
         (int((a[worst] != b[worst]).sum()), a.shape[1]) if is_counted else None,
     )
@@ -1122,6 +1166,7 @@ def layer_check(
     routes=None,
     same_db: float | None = None,
     row_db: float | None = None,
+    unique: int = 0,
 ) -> _LayerCheck:
     """The first step's check of layer ``layer``: the kernels' (the stream, the bank's written blocks, the MoE's
     output) against vLLM's own on the same inputs; their sum against vLLM's where the draft reads this layer's
@@ -1139,7 +1184,8 @@ def layer_check(
     with ``same_input``, else vLLM's own), the gate's weight and its bias, read where a row of that output is
     under the bound (``_router_end``). ``routes``: every row's experts and weights as the launch chose them
     (``_launch_route``; () where they were not read, None where there is no launch): the worst row's are then
-    held against vLLM's rule's (``_picks``)."""
+    held against vLLM's rule's (``_picks``). ``unique``: the rows are their first ``unique`` rows over and over (a
+    step of the checked step's rows, ``_repeated_layer``), and the MoE's output holds a row's copies as that row."""
     same_db = _SAME_DB if same_db is None else same_db
     row_db = _ROW_DB if row_db is None else row_db
     bounds = (
@@ -1148,11 +1194,11 @@ def layer_check(
         _OUT_DB if same_input is None else _FLOOR_DB,
     )
     gaps = [
-        (what, bound, _gap(a, b))
+        (what, bound, _gap(a, b, unique=unique if what == _OUT else 0))
         for what, bound, a, b in zip((_STREAM, _BANK, _OUT), bounds, ours, theirs, strict=True)
     ]
     if same_input is not None:
-        gaps.insert(2, (_OUT_SAME, same_db, _gap(ours[2], same_input)))
+        gaps.insert(2, (_OUT_SAME, same_db, _gap(ours[2], same_input, unique=unique)))
     _, bound, held = gaps[2]
     tie = None if router is None or held.row_db >= bound else _router_end(router, held.row, routes)
     if gate_inputs is not None:
@@ -1393,18 +1439,25 @@ def _attention(
     """Layer ``i``'s attention side, from the stream, the bank (both written in place) and the layer before's
     reduced output: (o_proj's input on this rank, the stream kimi_k3_layer_post writes: a new tensor where the
     layer restarts it). A KDA layer's is kimi_k3_kda_pre's launch with ``kda_pre`` where the plan has the layer
-    on it (``Plan.kda``), else vLLM's own ops, as an MLA or DSA layer's always: vLLM's attention-residual op
-    (which banks the stream where the layer starts a block), then its attention up to o_proj's input
-    (``_to_o_proj``). Either reads and writes a KDA layer's states in vLLM's pool."""
+    on it (``Plan.kda``); an MLA layer's front is kimi_k3_mla_front's launch where that op takes the layer
+    (``mla_front.api.front``: in a graph capture, its rows checked), with vLLM's attention after it; else vLLM's
+    own ops, as a DSA layer's always: vLLM's attention-residual op (which banks the stream where the layer starts a
+    block), then its attention up to o_proj's input (``_to_o_proj``). Either reads and writes a KDA layer's states
+    in vLLM's pool."""
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.api import front
+
     layer = model.layers[i]
+    core = None
     if i in plan.kda and kda_pre:
         core = prefix.new_empty(prefix.size(0), layer.self_attn.o_proj.weight.shape[1])
         metadata = metadata_by_layer[layer.self_attn.prefix]
         call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
-        _served(kimi_k3_kda_pre, KIMI_K3_KDA_PRE, i, call)
-    else:
+        _served(*_kda_op(call), i, call)
+    elif i not in plan.kda:
+        core = front(model, i, positions, prefix, bank, delta)
+    if core is None:
         # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
         mixed = _apply_attn_res(
             prefix,
@@ -1641,15 +1694,31 @@ class _Repeat(NamedTuple):
     states: tuple
 
 
+def repeats(rows: torch.Tensor, unique: int) -> int:
+    """``unique`` where ``rows`` are their first ``unique`` rows over and over (their count a multiple of it, every
+    copy those rows), else 0: rows of their own."""
+    count = rows.shape[0]
+    if not unique or count % unique:
+        return 0
+    copies = rows[:unique].repeat(count // unique, *([1] * (rows.dim() - 1)))
+    return unique if torch.equal(rows, copies) else 0
+
+
 def _against_vllm(
-    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=()
+    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=(), unique: int = 0
 ) -> _LayerCheck:
     """Layer ``i``'s check of the kernels' (stream, bank, MoE output) after the layer against vLLM's own
     (``theirs``: the stream, the bank's written rows, the output), with vLLM's MoE run once more on the gate
     input the layer kernel's launch computed (``own_rows``, ``_launch_rows``; the rows vLLM's op makes of the
     kernels' own stream and bank where the launch's are not read, or what is read is not within ``_ROWS_DB``
     of them), all of it as vLLM's own (``aside.vllms_own``); the MoE's output to the bounds of the model of
-    ``plan`` at the rows (``moe_bounds``)."""
+    ``plan`` at the rows (``moe_bounds``). ``unique``: the rows are their first ``unique`` rows over and over (a
+    step of the checked step's rows, ``_repeated_layer``); vLLM's MoE then runs on those rows alone, repeated, and
+    the bounds are those of that many rows: a row's MoE output does not read the other rows, and vLLM's MoE at
+    the checked step's rows is the reference the kernels' are known to match closely there. Every rank runs
+    vLLM's MoE on the same rows (its sum over the TP group waits on every rank's call): the rows are taken as
+    repeated where every rank's are (``repeats``), else as rows of their own on every rank."""
+    from vllm.distributed import get_tp_group
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
     layer = model.layers[i]
@@ -1671,10 +1740,16 @@ def _against_vllm(
     gate_inputs = None if own_rows is None else (by_op, own_rows)
     is_own = gate_inputs is not None and _gap(*gate_inputs).db >= _ROWS_DB
     gate_input = own_rows if is_own else by_op
+    rows = ours[2].shape[0]
+    if unique:
+        unique = unique if _all_ranks(repeats(gate_input, unique) > 0, get_tp_group().cpu_group) else 0
     with vllms_own(), _no_row_padding():
-        same = _reduced(layer, layer.mlp(gate_input))
+        if unique:
+            same = _reduced(layer, layer.mlp(gate_input[:unique])).repeat(rows // unique, 1)
+        else:
+            same = _reduced(layer, layer.mlp(gate_input))
     gate = layer.mlp.gate
-    same_db, row_db = moe_bounds(plan, ours[2].shape[0])
+    same_db, row_db = moe_bounds(plan, unique or rows)
     return layer_check(
         i,
         (ours[0], ours[1][:, :written], ours[2]),
@@ -1689,6 +1764,7 @@ def _against_vllm(
         routes=routes,
         same_db=same_db,
         row_db=row_db,
+        unique=unique,
     )
 
 
@@ -1718,6 +1794,8 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
         _launch_rows(call),
         _launch_route(call),
         is_kda=kda_pre and i in plan.kda,
+        # Kimi-K3's (MLA): its 10-row reference sits further from the kernel than its 5-row one (_MLA_SAME_DB)
+        unique=core.shape[0] // times if plan.other == "MLA" else 0,
     )
     # the states the route's call of vLLM's own KDA attention left, where it runs in front at these rows
     is_own = not kda_pre or i in plan.own_kda
@@ -2160,19 +2238,21 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
         _SERVED.add((rows, capturing))
         fronts = []
         if plan.kda or not plan.own_kda:
+            # the KDA ops the plan's layers take (``_kda_op``), by their in-projections
+            ops = sorted({_kda_op(in_projection(self.layers[i].self_attn))[0].__name__ for i in plan.kda})
             fronts.append(
                 f"{len(plan.kda)} of them after "
                 + (
-                    "kimi_k3_kda_pre"
+                    " and ".join(ops) or "kimi_k3_kda_pre"
                     if kda_pre
-                    else "vLLM's own KDA attention (kimi_k3_kda_pre runs in the steps of "
-                    f"{sorted(_rows()[1]) or 'no count of'} rows: {_KDA_MAX_ROWS})"
+                    else "vLLM's own KDA attention (the KDA launch runs in the steps of "
+                    f"{sorted(_rows()[1]) or 'no count of'} rows)"
                 )
             )
         if plan.own_kda:
             fronts.append(
                 f"{len(plan.own_kda)} {'after' if fronts else 'of them after'} vLLM's own KDA attention (an "
-                f"in-projection kimi_k3_kda_pre does not take: {plan.own_kda_why})"
+                f"in-projection neither KDA op takes: {plan.own_kda_why})"
             )
         _once(
             f"{step_text}: {self.end_layer - 1} layers on kimi_k3_layer_post, {', '.join(fronts)}",

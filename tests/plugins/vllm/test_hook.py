@@ -23,12 +23,11 @@ from packaging.version import Version
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
-from aklr.core.platform.env import ENV_AITER_PLUGIN, ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.aside import standing_aside, vllms_own
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import api as layer_kernels
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop as layer_fail_stop
 from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
@@ -36,8 +35,10 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     aiter_moe_choice,
     check_verdict,
     graph_route,
+    in_projection,
     layer_check,
     moe_bounds,
+    repeats,
     served_rows,
     step_reason,
     step_verdict,
@@ -210,7 +211,7 @@ def test_in_a_block_vllm_runs_on_its_own_no_route_is_entered_or_traced(fake, mon
     """A route that hands a whole step to vLLM opens ``standing_aside``: a hooked call made in the block on this
     thread is vLLM's own at once, its route not entered and no decision traced, whatever the trace is set to. The
     routes are asked again after the block, a nested one and one that raises, and on another thread meanwhile."""
-    monkeypatch.setenv(ENV_TRACE, "plugin")
+    monkeypatch.setenv("AKLR_TRACE", "plugin")
     entered, elsewhere = [], []
 
     def route(x):
@@ -236,10 +237,10 @@ def test_in_a_block_vllm_runs_on_its_own_no_route_is_entered_or_traced(fake, mon
 
 
 @pytest.mark.parametrize(
-    ("mode", "is_traced"), [("0", False), ("op", False), ("plugin", True), ("all", True)]
+    ("mode", "is_traced"), [("", False), ("0", False), ("op", False), ("plugin", True), ("all", True)]
 )
 def test_trace_names_the_route_and_its_result_once(fake, monkeypatch, caplog, mode, is_traced):
-    monkeypatch.setenv(ENV_TRACE, mode)
+    monkeypatch.setenv("AKLR_TRACE", mode)
     route = fake.declare(lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED)
     hook.install()
     assert [caller(x) for x in (1, 1, 0, 0)] == ["aklr(1)", "aklr(1)", "aiter(0)", "aiter(0)"]
@@ -466,9 +467,9 @@ def worker(monkeypatch, fake):
     ("env", "hooked"),
     [
         ({}, False),
-        ({ENV_VLLM_PLUGIN: "0"}, False),
-        ({ENV_VLLM_PLUGIN: "1"}, True),
-        ({ENV_VLLM_PLUGIN: "1", ENV_DISABLE: "1"}, False),
+        ({"AKLR_VLLM_PLUGIN": "0"}, False),
+        ({"AKLR_VLLM_PLUGIN": "1"}, True),
+        ({"AKLR_VLLM_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
     ],
     ids=["unset", "0", "1", "1_but_disabled"],
 )
@@ -530,8 +531,8 @@ def test_aklr_leaves_aiters_providers_once_kimi_k3s_graphs_are_captured(
     aiter = ModuleType("aiter")
     aiter.plugin = SimpleNamespace(status=lambda: {"enabled": tuple(enabled)}, configure=configure)
     monkeypatch.setitem(sys.modules, "aiter", aiter)
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "1")
     plugin.register()
     assert enabled == ["aklr", "another"]
     serving = Worker()
@@ -548,7 +549,7 @@ def test_no_warmup_where_no_route_hooked(monkeypatch, worker, fake):
     """On a vLLM no route was tested on, AKLR leaves vLLM's model runner alone."""
     Worker, calls = worker
     fake.declare(lambda x: f"aklr({x})", versions=(UNTESTED,))
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
     plugin.register()
     Worker().init_device()
     assert Worker().compile_or_warm_up_model() == 1.25
@@ -559,7 +560,7 @@ def test_no_warmup_where_no_route_hooked(monkeypatch, worker, fake):
 def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch, worker, fake):
     """A new start after ``uninstall`` installs the routes and saves the native callable of then."""
     Worker, _ = worker
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "1")
     route = fake.declare(lambda x: f"aklr({x})")
     native = fake.module.callee
     plugin.register()
@@ -584,15 +585,15 @@ def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch,
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "true")
-    with pytest.raises(SystemExit, match=ENV_VLLM_PLUGIN):
+    monkeypatch.setenv("AKLR_VLLM_PLUGIN", "true")
+    with pytest.raises(SystemExit, match="AKLR_VLLM_PLUGIN"):
         plugin.register()
 
 
 def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
     """AKLR_AITER_PLUGIN=capture is the sglang plugin's (its decode graph captures): vLLM's plugin neither
     enables AKLR for every call nor leaves it off silently."""
-    monkeypatch.setenv(ENV_AITER_PLUGIN, "capture")
+    monkeypatch.setenv("AKLR_AITER_PLUGIN", "capture")
     aiter_plugin.configure(source="framework", enable=["other"])
     with pytest.raises(SystemExit, match="no capture-only mode"):
         plugin.register()
@@ -775,7 +776,8 @@ def served_model(states, requests=1):
 
 class KeyedOp:
     """An op as its dispatcher answers one rank: the contract's own dispatch key reads the call and is matched
-    against the Points of the committed schemas, of which ``asked`` holds the ones served; nothing is launched."""
+    against the Points of the contract's committed schemas, of which ``asked`` holds the ones served; nothing is
+    launched."""
 
     def __init__(self, contract, name):
         self.__name__, self.asked, self.calls = name, set(), []
@@ -784,6 +786,8 @@ class KeyedOp:
         self.points = set()
         for path in committed_schema_paths(op_dir(contract.op_package)):
             data = json.loads(path.read_text())
+            if data["contract_id"] != contract.contract_id:
+                continue  # another contract of the op's
             for workload in data["workloads"]:
                 point = contract.point_from_json(data, workload["axes"])
                 self.points.add(codec.match_key(codec.to_fast_key(point)))
@@ -806,6 +810,85 @@ def keyed_ops(monkeypatch):
     monkeypatch.setattr(layer_kernels, "kimi_k3_kda_pre", ops[0])
     monkeypatch.setattr(layer_kernels, "kimi_k3_layer_post", ops[1])
     return ops
+
+
+@pytest.fixture
+def keyed_fp8(monkeypatch):
+    """kimi_k3_kda_pre_fp8 answering by its dispatch key."""
+    op = KeyedOp(KIMI_K3_KDA_PRE_FP8, "kimi_k3_kda_pre_fp8")
+    monkeypatch.setattr(layer_kernels, "kimi_k3_kda_pre_fp8", op)
+    return op
+
+
+# the linear method and GEMM vLLM 0.34.0 runs Kimi-K3's in_proj_qkvgfab on under the daily recipe's
+# fp8_per_channel, with aiter's tuned table for its rows
+PTPC, PRESHUFFLED = "Fp8PtpcOnlineLinearMethod", "AiterPreshuffledPerTokenFp8ScaledMMLinearKernel"
+IN_ROWS = -(-(4 * PROJ + HEAD_DIM + HEADS) // 16) * 16
+
+
+def fp8_in_projection(method=PTPC, kernel=PRESHUFFLED, scale_shape=(IN_ROWS, 1)):
+    """vLLM's in_proj_qkvgfab quantized online: ``method`` holds the weight float8_e4m3fn for its GEMM ``kernel``
+    (aiter's preshuffled one: in shuffle_weight's 16 x 16 tiles, which nothing on the tensor says) and a float32
+    scale a row."""
+    gemm = type(kernel, (), {})()
+    return SimpleNamespace(
+        weight=weight(IN_ROWS, HIDDEN, dtype=torch.float8_e4m3fn),
+        weight_scale=weight(*scale_shape, dtype=torch.float32),
+        input_scale=None,
+        quant_method=type(method, (), {"fp8_linear": gemm})(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "taken"),
+    [
+        ({}, True),
+        ({"kernel": "AiterPerTokenFp8ScaledMMLinearKernel"}, False),
+        ({"kernel": "ROCmFP8ScaledMMLinearKernel"}, False),
+        ({"method": "Fp8PerTensorOnlineLinearMethod"}, False),
+        ({"scale_shape": (1,)}, False),
+    ],
+    ids=["fp8_per_channel_preshuffled", "row_major_gemm", "torch_gemm", "per_tensor", "one_scale"],
+)
+def test_an_fp8_per_channel_in_projection_is_the_fp8_ops_as_vllm_holds_it(change, taken):
+    """kimi_k3_kda_pre_fp8 takes vLLM's fp8_per_channel in-projection on aiter's preshuffled per-token GEMM (the
+    daily recipe's): the weight vLLM holds, marked as shuffle_weight's tiles on a view of it (vLLM's own tensor
+    is left as it is), and its row scales. Another fp8 linear (another GEMM's weight layout, another
+    quantization) is neither op's: the reason names it."""
+    linear = fp8_in_projection(**change)
+    operands = in_projection(SimpleNamespace(in_proj_qkvgfab=linear))
+    if not taken:
+        assert isinstance(operands, str) and "float8_e4m3fn" in operands
+        return
+    assert set(operands) == {"in_weight", "in_scale"} and operands["in_scale"] is linear.weight_scale
+    assert operands["in_weight"].data_ptr() == linear.weight.data_ptr() and operands["in_weight"].is_shuffled
+    assert operands["in_weight"].dtype == torch.float8_e4m3fn and not hasattr(linear.weight, "is_shuffled")
+
+
+def test_a_bf16_in_projection_is_the_bf16_ops():
+    """vLLM's unquantized in-projection is kimi_k3_kda_pre's, its weight as vLLM holds it."""
+    linear = SimpleNamespace(weight=weight(IN_ROWS, HIDDEN))
+    assert in_projection(SimpleNamespace(in_proj_qkvgfab=linear)) == {"in_weight": linear.weight}
+
+
+@pytest.mark.parametrize("requests", [1, 2], ids=["one_request", "two_requests"])
+def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, keyed_fp8, requests):
+    """Kimi-K3's daily recipe has vLLM quantize every KDA layer's in-projection fp8 per channel: a step whose KDA
+    layers run the KDA launch asks kimi_k3_kda_pre_fp8 about each of them, the 15 layer variants at the step's
+    rows among its committed schemas' Points, handed vLLM's own weight and scales, nothing copied; kimi_k3_kda_pre
+    is asked nothing."""
+    kda_pre, layer_post = keyed_ops
+    model, plan, metadata = served_model(kda_states(), requests=requests)
+    linear = fp8_in_projection()
+    model.layers[1].self_attn.in_proj_qkvgfab = linear
+    verdict = step_verdict(model, plan, metadata, requests * WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    assert verdict == (None, "", ("kimi_k3_kda_pre_fp8", "kimi_k3_layer_post"))
+    assert kda_pre.calls == [] and len(keyed_fp8.calls) == len(plan.kda)
+    assert keyed_fp8.asked < keyed_fp8.points and (len(keyed_fp8.asked), len(keyed_fp8.points)) == (15, 30)
+    call = keyed_fp8.calls[0]
+    assert (
+        call["in_weight"].data_ptr() == linear.weight.data_ptr() and call["in_scale"] is linear.weight_scale
+    )
 
 
 def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
@@ -872,8 +955,8 @@ def test_a_two_request_steps_calls_are_the_ten_row_points(keyed_ops, kda_pre, pa
 def test_a_kda_layer_whose_in_projection_the_kernel_does_not_take_is_asked_of_the_layer_kernel_alone(
     keyed_ops, requests, kda_pre
 ):
-    """Kimi-K3's recipe has vLLM quantize the KDA layers' in-projection (fp8 per channel), which kimi_k3_kda_pre,
-    a bf16 in-projection, does not compute: such a layer runs vLLM's own attention up to o_proj's input and then
+    """A KDA layer whose in-projection neither KDA op computes (an fp8 linear on another GEMM than aiter's
+    preshuffled per-token one, ``in_projection``) runs vLLM's own attention up to o_proj's input and then
     kimi_k3_layer_post, as an MLA layer does, at every step the route takes. Its step's calls are
     kimi_k3_layer_post's alone, the 15 layer variants at the step's rows among them, whatever the layer's states
     and in-projection are and whether the step runs the KDA launch where it can."""
@@ -900,45 +983,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
     assert "the first layer 2 (KDA): the stream " in measured
 
 
-@pytest.mark.parametrize(
-    ("environ", "rows"),
-    [
-        ({}, ({5, 10}, {5})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5, 10}, {5, 10})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "0"}, ({5, 10}, set())),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "0"}, (set(), set())),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": ""}, ({5, 10}, {5})),
-        (
-            {"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "ten"},
-            "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS='ten' is not a count of rows",
-        ),
-        (
-            {"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "-5"},
-            "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS='-5' is not a count of rows",
-        ),
-    ],
-    ids=[
-        "the_recipe",
-        "the_kda_launch_at_two_requests_too",
-        "no_kda_launch",
-        "one_request_steps_alone",
-        "one_request_steps_alone_whatever_the_kda_launch_may",
-        "no_step",
-        "an_empty_value_is_none",
-        "not_a_number",
-        "not_a_count",
-    ],
-)
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(environ, rows):
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
     requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
     ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
-    behind vLLM's own KDA attention. Two variables of the server's environment move the two limits, so that
-    served arms of one build tell what each launch is worth at ten rows; a value that is no count of rows takes
-    every step back to vLLM, with the reason."""
-    assert served_rows(environ) == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
+    behind vLLM's own KDA attention."""
+    assert served_rows() == (frozenset({5, 10}), frozenset({5}))
 
 
 @pytest.mark.parametrize(
@@ -1554,6 +1604,59 @@ def test_kimi_k3s_moe_output_is_held_to_bounds_of_its_own_at_10_rows(total_db, w
             )
 
 
+ROWS = torch.arange(15.0).view(5, 3)
+
+
+@pytest.mark.parametrize(
+    ("rows", "unique", "says"),
+    [
+        (ROWS.repeat(2, 1), 5, 5),
+        (torch.cat((ROWS, ROWS + 1)), 5, 0),
+        (ROWS.repeat(2, 1)[:9], 5, 0),
+        (ROWS.repeat(2, 1), 0, 0),
+    ],
+    ids=["twice_over", "not_the_same_rows", "not_a_multiple", "no_unique"],
+)
+def test_rows_repeat_their_first_rows_only_when_every_copy_is_the_same(rows, unique, says):
+    """A step's rows are their first ``unique`` rows over and over only where their count is a multiple of it and
+    every copy is those rows; else they are held as rows of their own (0)."""
+    assert repeats(rows, unique) == says
+
+
+@pytest.mark.parametrize(
+    ("second", "is_ok", "said"),
+    [
+        (swap_row_2, True, "1 of them with a row at a routing near-tie excused"),
+        (swap_row_2_and_scale_row_4, False, "(worst row 9: 6.0 dB of 17;"),
+    ],
+    ids=["the_near_tie_row_off_in_both", "a_row_off_in_the_second_alone"],
+)
+def test_a_steps_rows_over_again_hold_a_rows_copies_as_that_row(second, is_ok, said):
+    """A step made of a five-row step's rows twice over is held as those five rows (``unique``): a row at a routing
+    near-tie off the same way in both copies is that one row, excused as at five rows, not a second row off; a row
+    off in the second copy alone is under its bound."""
+    same, (x, weight, bias) = toy_moe(1e-5)
+    first, again = same.clone(), same.clone()
+    swap_row_2(first)
+    second(again)
+    stream, bank = torch.ones(2 * WINDOW, 8), torch.ones(2 * WINDOW, 2, 8)
+    same_db, row_db = moe_bounds(MLA, WINDOW)
+    checks = [
+        layer_check(
+            2,
+            [stream, bank, torch.cat((first, again))],
+            [stream, bank, same.repeat(2, 1)],
+            router=(x.repeat(2, 1), weight, bias),
+            same_input=same.repeat(2, 1),
+            same_db=same_db,
+            row_db=row_db,
+            unique=WINDOW,
+        )
+    ]
+    is_passed, measured = check_verdict(checks, MLA)
+    assert is_passed is is_ok and said in measured
+
+
 @pytest.mark.parametrize(
     "fault",
     [lambda out: 1.1 * out, lambda out: torch.cat((torch.zeros_like(out[:1]), out[1:]))],
@@ -2007,3 +2110,108 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     layer_fail_stop.watch(group, None, 0, 1)
     layer_fail_stop.watch(one_cards, None, 0, 1)
     assert group.wait_seconds == waits and vars(one_cards) == {"health": health}
+
+
+def test_the_layer_kernels_fail_stop_checks_the_failed_word_of_every_group_it_watches(step_watches):
+    """The route sets up and watches one group state a kernel package it serves (kimi_k3_layer_post's and
+    kimi_k3_kda_pre's: a package a kernel's sources), however many, some from a later step than the first launch's:
+    a wait that gave up in the last group watched stops the engine as one in the first does."""
+    healths = [torch.zeros(4, dtype=torch.int32) for _ in range(12)]
+    for health in healths[:3]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    for health in healths[3:]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    healths[-1][0] = 1
+    with pytest.raises(RuntimeError, match=r"TP ranks \[0\] gave up an in-kernel wait"):
+        after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+
+
+# An MLA layer's front in the layer route on kimi_k3_mla_front (models/kimi_k3/mla_front)
+
+
+def test_the_mla_front_writes_the_stream_and_the_bank_in_place_as_vllms_attention_residual():
+    """vLLM's attn_res stores the stream with the delta back and banks it where the layer starts a block: the op
+    says so, so that vLLM's ops are its baseline as the layer route calls them."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
+
+    assert KIMI_K3_MLA_FRONT.mutable_inputs == ("prefix", "bank")
+    assert KIMI_K3_MLA_FRONT.ranks == "tp_size"
+
+
+def test_a_layer_without_mla_attention_or_first_reached_inside_a_capture_keeps_vllms_front(monkeypatch):
+    """A layer whose attention is not vLLM's MLA wrapper is never the op's; an MLA layer first reached inside a graph
+    capture is not set up there (its peer memory and its check are an eager call's), and stays vLLM's."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.api import front
+
+    kda = SimpleNamespace(self_attn=SimpleNamespace())
+    mla = SimpleNamespace(self_attn=SimpleNamespace(mla_attn=object()))
+    model = SimpleNamespace(layers=[kda, mla])
+    rows = torch.zeros(5, 8)
+    assert front(model, 0, None, rows, rows, rows) is None
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert front(model, 1, None, rows, rows, rows) is None
+
+
+def test_each_kimi_k3_op_waiting_across_ranks_keeps_one_runtime_a_group_and_each_runtime_set_up_is_watched(
+    monkeypatch,
+):
+    """kimi_k3_mla_front's launches wait on the other ranks and keep their runtime (the scratch, the peer buffer, the
+    words a failed wait leaves) in their kernel's sources, one a kernel package. The op's committed schemas share one
+    kernel (one content hash, which aklr builds once), so a TP group holds one runtime however many of its schemas a
+    process loads. A runtime of another package is set up and watched on its own: a wait that gave up in the second
+    runtime watched stops the step as one in the first."""
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
+
+    schemas, errors = ContractRegistry.default().read_schemas(KIMI_K3_MLA_FRONT.op_package)
+    assert len(schemas) > 1 and not errors
+    assert len({schema.kernel.content_hash for _, schema in schemas}) == 1
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    # steps outside a graph capture, with no GPU to ask
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    # two runtimes' words: the guard's error words and the peers' flags
+    words = [[torch.zeros(3, dtype=torch.int32), torch.zeros(8, dtype=torch.int32)] for _ in range(2)]
+    try:
+        # set up and first run inside inference mode (vLLM's kernel warm-up), then the engine's steps outside it
+        with torch.inference_mode():
+            for each in words:
+                failstop.watch(each)
+            failstop.after_step()()
+        assert plugin.AFTER_STEP == [failstop.after_step]
+        failstop.after_step()()
+        words[1][1][5] = 1
+        with pytest.raises(RuntimeError, match="gave up an in-kernel wait"):
+            failstop.after_step()()
+    finally:
+        for each in words:
+            for word in each:
+                word.zero_()
+
+
+def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sglangs_kimi_k3_op():
+    """Below 8 rows vLLM 0.34.0 merges every DCP rank's latent of this rank's 12 heads first, then projects them by
+    W_UV (its [96, 512, 128] of every rank's heads), then its MLA wrapper gates them. Where the MLA front serves such
+    a step (one request's 5 rows) the projection and the gate are kimi_k3_mla_vc_output_gate, SGLang's Kimi-K3 op,
+    which AKLR loads in a vLLM process as it is. Its committed schemas run 1, 2, 4, 8, .. rows: the front hands it the
+    step's 5 rows in 8 (the latent's and the gate's), and this rank's heads of W_UV dense as the op takes them; the 5
+    rows alone, or the heads as a view of vLLM's W_UV, are not a Point of them."""
+    from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
+
+    op = KeyedOp(KIMI_K3_MLA_VC_OUTPUT_GATE, "kimi_k3_mla_vc_output_gate")
+    rank = 3
+    heads = torch.randn(96, 512, 128).bfloat16()[rank * 12 : (rank + 1) * 12]
+
+    def call(rows, vc_weight):
+        return {
+            "latent": torch.empty(rows, 12, 512, dtype=torch.bfloat16),
+            "vc_weight": vc_weight,
+            "gate": torch.empty(rows, 12 * 128, dtype=torch.bfloat16),
+            "output": None,
+        }
+
+    assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
+    assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
+    assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT

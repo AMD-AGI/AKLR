@@ -22,7 +22,7 @@ import logging
 
 import torch
 
-from aklr.core.platform.env import RuntimeEnv
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm.hook import vllm_route
 
@@ -38,7 +38,7 @@ _CHECKED: list[bool] = []
 @functools.cache
 def _enabled() -> bool:
     """Whether AKLR_DISABLE leaves the route on, read once."""
-    return ROUTE_ID not in RuntimeEnv().disabled_contracts
+    return ROUTE_ID not in env.disabled_contracts()
 
 
 @vllm_route(

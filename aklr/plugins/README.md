@@ -77,6 +77,7 @@ A monokernel runs a model's whole decode step as a few launches per decoder laye
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
 - `kimik3/`: Kimi-K3 MXFP4 at TP8 on SGLang 0.5.23, two AKLR layer ops: a KDA layer's attention up to o_proj, and every MoE layer from o_proj on;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
+- `deepseek_v4_pro/`: DeepSeek-V4-Pro on gfx950, TP8, a DSpark verify step of up to 84 rows: SGLang's own forward with the small kernels around its GEMMs and attention fused (`glue/`, below). V4-Pro shares V4.1-Flash's HF architecture: SGLang routes the steps of the member whose `model_type` matches (`family.py`).
 
 Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`):
 
@@ -102,6 +103,7 @@ Rules:
 - Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with a draft, `draft.py`.
 - A vendored package (`deepseek_v41/`, with `common/`, its device runtime) keeps `spec.py` and `draft.py` and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
 - No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build (and on SGLang's own forward through `speculative/dsv41_glue.py`): each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
+- `deepseek_v4_pro/` has no layer launches: its spec runs SGLang's forward with the glue (`deepseek_v4_pro/glue/`) routed into it. Each piece routes SGLang functions at build and acts only inside a step the spec serves (the metadata pieces: a step whose `shape_key` SGLang routes to it). As the V4.1-Flash glue does (sgl-amd-mono#95), each piece checks itself once at start-up: its first eager call runs SGLang's code on the same input too, and the piece stays on only if the two agree on every rank (bitwise for the integer and same-code pieces, within 1 bf16 ulp for those that sum in another order); else, or where its kernel does not build, SGLang's code runs (`V4-Pro glue <piece>: ...` in the log). Its kernels (`deepseek_v4_pro/gfx950/`) are HIP built by SGLang's `load_jit`, and one FlyDSL GEMM; those derived from SGLang's, aiter's or AKLR's are listed in `monokernels/VENDORED.md`.
 - Fallback: a setup the spec cannot run stops start-up with the reason; prefill, and a layer at a batch size no kernel serves, run SGLang's code. Within a step, a layer launch that falls back raises (a captured CUDA graph cannot fall back); the head, the embedding and the draft entry fall back to SGLang's code.
 - Imports: a monokernel package may import public names from `layers/` and `models/`, never the reverse.
 
@@ -110,15 +112,15 @@ Rules:
 A step here is an `around` route with no op behind it: it changes when SGLang's own kernels run, not what they compute, so it has no contract and no `aklr validate`; it is checked against SGLang's own function in its tests and by running the model.
 
 - `speculative/dspark_step_logits.py` (DSpark's draft block on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's default draft keeps every Markov step's logits for the accept of sampled rows, and all-gathers each step's whole `[rows, vocab]` row to do it (five gathers a decode iteration, as long as the link takes for the bytes). The step keeps the rank's shard and picks the token across the ranks as SGLang's greedy draft does, with the rows sampled at their temperatures (the same tokens, bit for bit); after the draft, a step with a sampled row gathers the shards into SGLang's `step_logits` before the accept reads them, and an all-greedy step gathers nothing.
-  - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off; `AKLR_SGLANG_DSPARK_STEP_LOGITS=0` turns it off.
+  - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off.
   - The eager draft block (no captured graph) allocates its logits per call and runs SGLang's code.
   - A megakernel draft sampler that steps on the shards (the monokernel draft's Markov kernels) is handed the same buffer (`megakernel_shards`), so the gather before a sampled accept is this one at every batch size.
 - `speculative/dspark_verify_logits.py` (DSpark's verify logits on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's target verify all-gathers the whole `[rows, vocab]` logits and casts them to float32 at every step, and a static verify graph whose accept is the fused greedy tail only takes their row argmax. The graph keeps the rank's shard and takes the best of the ranks' bests (`shard_argmax`: `torch.argmax`'s order, NaN first and the lowest index among equals), leaving SGLang's logits buffer unwritten; after a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is not folded), the shards are gathered into the buffer before anything reads it.
-  - On by default for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits; `AKLR_SGLANG_DSPARK_VERIFY_LOGITS=0` turns it off.
+  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits.
   - A setup it does not take runs SGLang's code, decided at the first captured graph; a graph that cannot follow the ones before it stops the start rather than serve logits nobody gathered.
-- `speculative/dsv41_glue.py` (DeepSeek-V4.1-Flash's DSpark step glue on SGLang's forward, SGLang 0.5.23): the DeepSeek-V4.1 monokernel's spec installs its glue (`monokernels/deepseek_v41/glue/`) only under `--enable-amd-monokernel`, though every piece wraps an SGLang function SGLang's own forward calls just the same. The step installs it, and its prewarm, once a process when SGLang builds DeepSeek-V4.1-Flash (`is_dsv41_flash`: the config keys the monokernel spec checks); with the fused accept tail the verify logits step above takes the server's verify graphs too. `AKLR_SGLANG_DSV41_GLUE=0` turns it off; `SGLANG_AMD_MONO_DSV41_GLUE=0` and each piece's own switch still apply.
-  - The same step turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`), which SGLang keeps off by default and reads at every call; a value the server sets stays. `AKLR_SGLANG_DSV41_DSPARK_FOLDS=0` leaves them to the server.
-  - It also keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading); `AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE=0` leaves it to the server.
+- `speculative/dsv41_glue.py` (DeepSeek-V4.1-Flash's DSpark step glue on SGLang's forward, SGLang 0.5.23): the DeepSeek-V4.1 monokernel's spec installs its glue (`monokernels/deepseek_v41/glue/`) only under `--enable-amd-monokernel`, though every piece wraps an SGLang function SGLang's own forward calls just the same. The step installs it, and its prewarm, once a process when SGLang builds DeepSeek-V4.1-Flash (`is_dsv41_flash`: the config keys the monokernel spec checks); with the fused accept tail the verify logits step above takes the server's verify graphs too. `SGLANG_AMD_MONO_DSV41_GLUE=0` and each piece's own switch still apply.
+  - The same step turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`), which SGLang keeps off by default and reads at every call; a value the server sets stays.
+  - It also keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading).
 
 ## DeepSeek-V4.1's routes with no op behind them
 
@@ -132,13 +134,12 @@ and by running the model. Each has a switch.
   DeepSeek-V4.1's is 5120). One launch here, around SGLang's patch of aiter (`apply_aiter_small_moe_sort_patch`):
   the sorted metadata up to `num_valid_ids`, the fp8 rows and the scale bytes of the rows holding a pair are
   bitwise aiter's, rows without weight included. Taken at 385 experts, top 7, hidden 5120, MXFP8 activations on
-  MXFP4 weights, up to 288 rows; `AKLR_DSV4_SORT_QUANT=0` turns it off.
+  MXFP4 weights, up to 288 rows.
 - `layers/sparse_mla/dsv4_decode_route.py`: SGLang runs aiter's `pa_decode_sparse` with `skip_reduce` and reduces
   the splits itself, the inverse RoPE folded in or as a launch of its own. The route runs aiter's kernel as one
   launch, the inverse RoPE in aiter's epilogue, where that measured faster: calls of at most two key tiles at any
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
-  `AKLR_DSV4_SPARSE_DECODE=0` turns it off, `=bitwise` keeps the two-tile calls only.
 
 ## Validation and tests
 

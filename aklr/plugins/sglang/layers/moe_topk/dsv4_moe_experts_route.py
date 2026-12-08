@@ -29,7 +29,6 @@ installed; a call it declines still reaches aiter, and the selector with it.
 
 Deterministic inference asks for a fixed order of the top-k sums, which this op's is not, so the
 route declines there as the provider's selector and the model's other ops do.
-``AKLR_DSV4_MOE_EXPERTS=0`` turns the route off.
 """
 
 from __future__ import annotations
@@ -40,11 +39,8 @@ from contextvars import ContextVar
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.aiter.provider.fused_moe.api import fused_moe
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers import switch
 
-__all__ = ["ENV_MOE_EXPERTS", "stand_aside"]
-
-ENV_MOE_EXPERTS = "AKLR_DSV4_MOE_EXPERTS"
+__all__ = ["stand_aside"]
 
 
 _aside: ContextVar[bool] = ContextVar("aklr_dsv4_moe_experts_aside", default=False)
@@ -142,7 +138,7 @@ def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None)
     ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""
     from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
 
-    if switch(ENV_MOE_EXPERTS, "0", "1") == "0" or _aside.get() or _deterministic():
+    if _aside.get() or _deterministic():
         return FallbackReason.OUT_OF_CONTRACT
     if _falls_back(self, runner_input, quant_info, hooks):
         return FallbackReason.OUT_OF_CONTRACT

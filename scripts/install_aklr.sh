@@ -86,6 +86,29 @@ for name in ("module_deepgemm_opus",):
     else:
         print(f"AITER's {name} is built ({time.monotonic() - start:.0f} s)")
 PY
+  # AITER keeps 32 compiled FP4 prefill MQA-logits kernels; SGLang's DeepSeek-V4 decode graphs capture one, and long
+  # prefix-reusing prefills compile more, so an evicted one is unloaded under a captured graph and its replay faults.
+  # SGLang's ROCm image keeps every one (docker/rocm.Dockerfile); the same edit here, until AITER has it.
+  python3 - <<'PY'
+from importlib.util import find_spec
+from pathlib import Path
+
+path = Path(find_spec("aiter").origin).parent / "ops/flydsl/kernels/mqa_logits/pa_mqa_logits_fp4_prefill.py"
+assert path.exists(), f"{path} is gone: check where this AITER compiles its FP4 prefill MQA-logits kernels"
+text = path.read_text()
+bounded = "@lru_cache(maxsize=32)\ndef compile_pa_mqa_logits_fp4_prefill("
+kept = "@cache\ndef compile_pa_mqa_logits_fp4_prefill("
+if kept in text:
+    print("AITER keeps every FP4 prefill MQA-logits kernel by itself:", path)
+else:
+    # stack.json's AITER at a6c759b1: the one bounded cache and the one functools import
+    assert text.count(bounded) == 1 and text.count("from functools import lru_cache\n") == 1, (
+        f"{path}: compile_pa_mqa_logits_fp4_prefill's cache is not the one this edit knows"
+    )
+    text = text.replace("from functools import lru_cache\n", "from functools import cache, lru_cache\n")
+    path.write_text(text.replace(bounded, kept))
+    print("AITER's FP4 prefill MQA-logits kernels are now all kept:", path)
+PY
   # SGLang v0.5.23 tells AITER gate_mode "separated" for SiTU while it holds the MoE's w13 gate/up-interleaved under
   # AITER_SITUV2_A8W4. Its image's AITER reads that layout whatever gate_mode says; stack.json's reads the layout
   # gate_mode names (ROCm/aiter#6464), so the call computes wrong there. SGLang passes INTERLEAVE since

@@ -232,13 +232,40 @@ def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
     assert ran == [server_args]
 
 
+def _entries():
+    """Every declared spec's (path, releases), those of an architecture's family included."""
+    for entry in monokernels.SPECS.values():
+        yield from entry.values() if isinstance(entry, dict) else [entry]
+
+
+def test_registers_a_shared_architecture_as_the_family_of_its_members_tested_on_the_release(
+    monkeypatch, installed, registered, caplog
+):
+    """SGLang takes one spec an architecture: models sharing one stand behind their family."""
+    installed("aklr")
+    monkeypatch.setattr(
+        monokernels,
+        "SPECS",
+        {
+            "Shared": {"a": ("package.a:SPEC", ("0.5.23",)), "b": ("package.b:SPEC", ("0.5.22",))},
+            "Untested": {"c": ("package.c:SPEC", ("0.5.22",))},
+        },
+    )
+    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.23")
+    monokernels.register_specs()
+    assert registered == [
+        {"backend": "amd", "architecture": "Shared", "path": "aklr.plugins.sglang.monokernels.family:Shared"}
+    ]
+    assert "Untested" in caplog.text and "Shared" not in caplog.text
+
+
 def test_every_spec_was_tested_on_the_installed_sglang():
     """A new sglang image needs the specs tested on it."""
     try:
         installed = hook.sglang_version()
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("sglang is not installed")
-    assert [arch for arch, (_, versions) in monokernels.SPECS.items() if installed not in versions] == []
+    assert [path for path, versions in _entries() if installed not in versions] == []
 
 
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
@@ -262,7 +289,7 @@ def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
 def test_every_spec_is_a_monospec_of_the_installed_api():
     """Each spec imports on the installed SGLang, written against its MONOKERNEL_API_VERSION."""
     amd = pytest.importorskip(_SPEC_MODULE)
-    for path, _ in monokernels.SPECS.values():
+    for path, _ in _entries():
         module, _, attr = path.partition(":")
         spec = getattr(importlib.import_module(module), attr)
         assert isinstance(spec, amd.MonoSpec) and spec.api_version == amd.MONOKERNEL_API_VERSION, path
@@ -508,14 +535,14 @@ def test_every_declaration_names_a_model_type_and_a_function_of_its_spec_s_modul
     function is that tells, before the load, what the spec would refuse a server for."""
     pytest.importorskip(_SPEC_MODULE)
     declarations = {}
-    for architecture, (path, _) in monokernels.SPECS.items():
+    for path, _ in _entries():
         package = importlib.import_module(path.partition(":")[0].rpartition(".")[0])
         if hasattr(package, flag.DECLARATION):
-            declarations[architecture] = getattr(package, flag.DECLARATION)
-    for architecture, declaration in declarations.items():
+            declarations[path] = getattr(package, flag.DECLARATION)
+    for path, declaration in declarations.items():
         module, _, function = declaration["reasons"].partition(":")
-        assert isinstance(declaration["model_type"], str), architecture
-        assert callable(getattr(importlib.import_module(module), function)), architecture
+        assert isinstance(declaration["model_type"], str), path
+        assert callable(getattr(importlib.import_module(module), function)), path
 
 
 _KDA_FRONT_STATES = ("conv_state", "conv_window", "ring_v", "ring_k", "ring_g", "ring_beta")
