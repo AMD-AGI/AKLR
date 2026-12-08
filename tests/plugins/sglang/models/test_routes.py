@@ -198,16 +198,16 @@ def test_kimi_k3_s_tail_collectives_run_on_while_no_rank_s_wait_gave_up(tail_ran
 
 
 def test_kimi_k3_s_tail_collectives_stop_the_rank_whose_wait_gave_up_a_call_on(tail_ranks):
-    """The rank's FAILED word, copied behind a call's launches, is voted on at the next call."""
+    """The rank's give-up word, copied behind a call's launches, is voted on at the next call."""
     group, _ = tail_ranks
     group.health[0] = 1
     failstop.check(CPU, "tp cpu group")
-    with pytest.raises(RuntimeError, match="FAILED word is set"):
+    with pytest.raises(RuntimeError, match="health\\[0\\] is set"):
         failstop.check(CPU, "tp cpu group")
 
 
 def test_kimi_k3_s_tail_collectives_stop_every_rank_where_another_rank_s_wait_gave_up(tail_ranks):
-    """A rank whose own word is clear raises at the same call as the rank whose word is set: alone, it would wait
+    """A rank whose own wait did not give up raises at the same call as the rank whose wait did: alone, it would wait
     in its next collective for the stopped one."""
     _, others = tail_ranks
     failstop.check(CPU, "tp cpu group")
