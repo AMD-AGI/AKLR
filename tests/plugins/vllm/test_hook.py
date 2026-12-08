@@ -2099,7 +2099,8 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     """kimi_k3_layer_post's launch waits in the kernel on every other rank, and a wait that gives up stops the
     engine. A TP rank late to a step delays vLLM's own layers as long, and stops the server only at vLLM's timeout
     on the step: from the watch on the group's waits give up no sooner, and never sooner than the kernel's own
-    timeout. A group that keeps no such wait (kimi_k3_kda_pre's state: its waits are one card's) is left as it is."""
+    timeout; so do kimi_k3_kda_pre's, one card's, whose state keeps the same ``wait_seconds``. A group that keeps
+    none is left as it is."""
     vllm = ModuleType("vllm")
     vllm.envs = ModuleType("vllm.envs")
     vllm.envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = step_seconds
