@@ -13,8 +13,7 @@ a KDA layer's attention is ``kimi_k3_kda_pre``'s launch at a one-request step, a
 o_proj's input (``_to_o_proj``) at a two-request step, as a layer's that is not KDA is at any (Kimi-K3's MLA layers,
 Kimi-K3.1's DSA layers: the two models have the same layers otherwise, and the same kernels serve both): from five
 rows to ten the two launches together grow by more than vLLM's own ops do, so the layer launch alone is tried there
-(``served_rows``, with the two limits of the server's environment that move which steps are taken and where the KDA
-launch runs). A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM
+(``served_rows``). A KDA layer whose in-projection vLLM quantizes fp8 per channel on aiter's preshuffled per-token GEMM
 (Kimi-K3's daily recipe: the rows it reads fp8 per token) runs on ``kimi_k3_kda_pre_fp8`` in its place, the same
 launch on that in-projection (``in_projection``). One whose in-projection neither op takes is no KDA launch's at
 any step: the route decides layer by layer when it plans a model, and such a layer runs vLLM's own attention up to
@@ -170,7 +169,6 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.semantics import torch_dtypes
-from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.aside import is_standing_aside, vllms_own
 from aklr.plugins.vllm.hook import original, vllm_route, vllm_version
@@ -318,9 +316,6 @@ _FALLS_BACK, _WAITS, _LEAVES, _SERVES, _CHECKED_STEP, _OWN, _OWN_GRAPH, _KEEPS, 
     "keeps AKLR in",
     "keeps vLLM's own DSA heads in",
 )
-# The two limits of the server's environment (``served_rows``): the most rows of a verify step the route takes,
-# and the most rows of one whose KDA layers run their attention on kimi_k3_kda_pre
-_KDA_MAX_ROWS = "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"
 _SEEN: set[str] = set()
 # the graph whose capture window vLLM last prepared on this thread: ``piecewise`` is its tokens where it is a
 # PIECEWISE graph (``_prepare_inputs_to_capture``)
@@ -442,9 +437,9 @@ def _schema_rows(op_package: str) -> frozenset[int]:
     )
 
 
-def served_rows(*, k31: bool = False) -> tuple[frozenset[int], frozenset[int]] | str:
+def served_rows(*, k31: bool = False) -> tuple[frozenset[int], frozenset[int]]:
     """(The rows of the verify steps the route takes, the rows of those whose KDA layers run their attention on
-    kimi_k3_kda_pre), or why it takes none.
+    kimi_k3_kda_pre).
 
     The route takes the rows kimi_k3_layer_post's committed schemas hold: a one-request step's and a two-request
     step's. A KDA layer's attention is kimi_k3_kda_pre's launch at a one-request step alone (the least rows):
@@ -452,24 +447,9 @@ def served_rows(*, k31: bool = False) -> tuple[frozenset[int], frozenset[int]] |
     rows the layer runs vLLM's own KDA attention up to o_proj's input, then kimi_k3_layer_post, as an MLA or DSA
     layer does. On the Kimi-K3.1 image (``k31``) it is kimi_k3_kda_pre's launch at every step the route takes:
     served there at two requests, the launch is ahead of vLLM's own KDA attention up to o_proj's input by about
-    0.1 ms a step. Two variables of the server's environment (every rank's is the server's) move the limits, so
-    that served arms of one build tell what each launch is worth at a count of rows:
-    ``AKLR_KIMI_K3_LAYER_POST_MAX_ROWS``, the most rows of a step the route takes (unset: every committed
-    count), and ``AKLR_KIMI_K3_KDA_PRE_MAX_ROWS``, the most rows of a step whose KDA layers run on
-    kimi_k3_kda_pre (unset: a one-request step's, on the Kimi-K3.1 image every step the route takes; 0: none). A
-    value that is no count of rows is the reason."""
+    0.1 ms a step."""
     post, kda = _schema_rows(KIMI_K3_LAYER_POST.op_package), _schema_rows(KIMI_K3_KDA_PRE.op_package)
-    limits = []
-    for name, default in (
-        ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", max(post, default=0)),
-        (_KDA_MAX_ROWS, (max if k31 else min)(post, default=0)),
-    ):
-        value = getattr(env, name)
-        if value and not value.isdecimal():
-            return f"{name}={value!r} is not a count of rows"
-        limits.append(int(value) if value else default)
-    taken = frozenset(r for r in post if r <= limits[0])
-    return taken, frozenset(r for r in taken & kda if r <= limits[1])
+    return post, frozenset(r for r in post & kda if r <= (max if k31 else min)(post, default=0))
 
 
 def dsa_head_rows(taken: frozenset[int]) -> frozenset[int]:
@@ -494,12 +474,9 @@ def _k31_image() -> bool:
 @functools.cache
 def _rows() -> tuple[frozenset[int], frozenset[int], frozenset[int]]:
     """``served_rows`` of this server and, on the Kimi-K3.1 image, ``dsa_head_rows`` of the steps it takes, read
-    once: no rows where a limit is no count (said once)."""
+    once."""
     image = _k31_image()
     rows = served_rows(k31=image)
-    if isinstance(rows, str):
-        _once(rows)
-        return frozenset(), frozenset(), frozenset()
     return (*rows, dsa_head_rows(rows[0]) if image else frozenset())
 
 
@@ -1765,35 +1742,41 @@ def _attention(
     reduced output: (o_proj's input on this rank, the stream kimi_k3_layer_post writes: a new tensor where the
     layer restarts it). A KDA layer's is kimi_k3_kda_pre's launch with ``kda_pre`` where the plan has the layer
     on it (``Plan.kda``). A DSA layer's with ``dsa_pre`` is kimi_k3_dsa_pre's launch and vLLM's own attention
-    behind it (``dsa_head``). Else, and where that head hands the layer back, vLLM's own ops, as an MLA layer's
-    always: vLLM's attention-residual op (which banks the stream where the layer starts a block), then its
-    attention up to o_proj's input (``_to_o_proj``). Either reads and writes a KDA layer's states in vLLM's pool."""
+    behind it (``dsa_head``); an MLA layer's front is kimi_k3_mla_front's launch where that op takes the layer
+    (``mla_front.api.front``: in a graph capture, its rows checked), with vLLM's attention after it. Else, and where
+    the DSA head hands the layer back and the MLA front does not take it, vLLM's own ops: vLLM's attention-residual
+    op (which banks the stream where the layer starts a block), then its attention up to o_proj's input
+    (``_to_o_proj``). Either reads and writes a KDA layer's states in vLLM's pool."""
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.api import front
+
     layer = model.layers[i]
+    core = None
     if i in plan.kda and kda_pre:
         core = prefix.new_empty(prefix.size(0), layer.self_attn.o_proj.weight.shape[1])
         metadata = metadata_by_layer[layer.self_attn.prefix]
         call = _kda_call(layer, plan, metadata, prefix, delta, bank, core, memo)
         _served(*_kda_op(call), i, call)
-    else:
-        core = None
-        if dsa_pre and i not in plan.kda | plan.own_kda:
+    elif i not in plan.kda:
+        if dsa_pre and i not in plan.own_kda:
             core = dsa_head(layer, plan, i, positions, prefix, bank, delta, memo)
         if core is None:
-            # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
-            mixed = _apply_attn_res(
-                prefix,
-                bank,
-                layer.self_attention_res_proj,
-                layer.self_attention_res_norm,
-                layer.prev_valid_blocks,
-                delta=delta,
-                output_norm=layer.input_layernorm,
-                block_write_idx=layer.block_write_idx if layer.is_block_write_layer else -1,
-                quant_key=layer.self_attn.get_input_quant_key(),
-            )
-            core = _to_o_proj(layer.self_attn, positions, mixed)
+            core = front(model, i, positions, prefix, bank, delta)
+    if core is None:
+        # vLLM's attention side of the layer (``forward_attn_residual``), up to o_proj's input
+        mixed = _apply_attn_res(
+            prefix,
+            bank,
+            layer.self_attention_res_proj,
+            layer.self_attention_res_norm,
+            layer.prev_valid_blocks,
+            delta=delta,
+            output_norm=layer.input_layernorm,
+            block_write_idx=layer.block_write_idx if layer.is_block_write_layer else -1,
+            quant_key=layer.self_attn.get_input_quant_key(),
+        )
+        core = _to_o_proj(layer.self_attn, positions, mixed)
     if layer.is_block_write_layer:
         # the prefix restarts at the attention's output
         prefix = torch.empty_like(prefix)
@@ -2590,7 +2573,7 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
                     " and ".join(ops) or "kimi_k3_kda_pre"
                     if kda_pre
                     else "vLLM's own KDA attention (the KDA launch runs in the steps of "
-                    f"{sorted(_rows()[1]) or 'no count of'} rows: {_KDA_MAX_ROWS})"
+                    f"{sorted(_rows()[1]) or 'no count of'} rows)"
                 )
             )
         if plan.own_kda:
