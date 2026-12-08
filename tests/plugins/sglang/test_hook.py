@@ -285,6 +285,7 @@ def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks)
 def register_calls(monkeypatch):
     """What register() did, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
     monkeypatch.setattr(
@@ -306,12 +307,12 @@ def register_calls(monkeypatch):
 )
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
     """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes and the
-    monokernel specs alike, and AKLR_DISABLE=1 turns both off."""
+    monokernel specs alike, and AKLR_DISABLE=1 turns both off; the compat patches apply whatever they say."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
     expected = ["monokernel specs", "aklr.plugins.sglang.x.y.api", "install"] if on else []
-    assert register_calls == ["aklr starts", *expected]
+    assert register_calls == ["compat sglang", "aklr starts", *expected]
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):

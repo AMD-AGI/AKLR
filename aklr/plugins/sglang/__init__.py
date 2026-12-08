@@ -10,6 +10,7 @@ import importlib
 from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import register_sglang_plugin
+from aklr.plugins import compat
 from aklr.plugins.sglang import hook, monokernels
 
 __all__ = ["register"]
@@ -25,6 +26,8 @@ def register() -> None:
 
 
 def _register() -> None:
+    # fixes of the code sglang serves on, whatever AKLR_DISABLE says: AKLR off and on run the same sglang
+    compat.apply("sglang")
     register_sglang_plugin()
     aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
     capture_only = aiter_plugin == "capture" and not all_disabled

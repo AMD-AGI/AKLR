@@ -47,6 +47,13 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | `AKLR_VLLM_PLUGIN` | `bool` | `0` | "1": the vllm plugin sends the vLLM calls it routes to AKLR. |
 | `AKLR_AITER_PLUGIN` | `str` | `0` | "1": the sglang and vllm plugins enable AKLR as a provider of aiter's kernel plugin interface, whatever AKLR_SGLANG_PLUGIN and AKLR_VLLM_PLUGIN say. "capture" (sglang only; the vllm plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels. |
 
+## Compatibility patches
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `AKLR_COMPAT_PATCHES` | `str` | `all` | The compatibility patches the sglang and vllm plugins apply: "all" (also unset) every one whose `requires` the installed packages meet, "none" none, anything else a comma-separated list of the patch ids to apply; an id no patch has ends the process. |
+| `AKLR_COMPAT_PATCHES_STRICT` | `bool` | `0` | "1": a compatibility patch that fails (its anchor is not in the code it edits) ends the process rather than being skipped with an error in the log |
+
 ## Diagnostics
 
 | Variable | Type | Default | Description |

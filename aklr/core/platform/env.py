@@ -53,6 +53,8 @@ if TYPE_CHECKING:
     AKLR_SGLANG_PLUGIN: bool = False
     AKLR_VLLM_PLUGIN: bool = False
     AKLR_AITER_PLUGIN: str = "0"
+    AKLR_COMPAT_PATCHES: str = "all"
+    AKLR_COMPAT_PATCHES_STRICT: bool = False
     AKLR_TRACE: str = ""
 
 
@@ -163,6 +165,14 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call
     # routing and the decode graphs still run AKLR's kernels.
     "AKLR_AITER_PLUGIN": env_choice("AKLR_AITER_PLUGIN", "0", ("1", "capture", "0")),
+    # ================== Compatibility patches ==================
+    # The compatibility patches the sglang and vllm plugins apply: "all" (also
+    # unset) every one whose ``requires`` the installed packages meet, "none" none, anything else a
+    # comma-separated list of the patch ids to apply; an id no patch has ends the process.
+    "AKLR_COMPAT_PATCHES": lambda: os.environ.get("AKLR_COMPAT_PATCHES") or "all",
+    # "1": a compatibility patch that fails (its anchor is not in the code it edits) ends the process
+    # rather than being skipped with an error in the log
+    "AKLR_COMPAT_PATCHES_STRICT": env_flag("AKLR_COMPAT_PATCHES_STRICT"),
     # ================== Diagnostics ==================
     # Log, as warnings, each distinct hooked call once per process: "plugin" the vLLM and sglang
     # routes (``[aklr plugin]`` lines, logger ``aklr.trace.plugin``), "op" every op api dispatch,

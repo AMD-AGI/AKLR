@@ -437,6 +437,7 @@ def test_invalid_group_member_leaves_every_binding_native(fake):
 def worker(monkeypatch, fake):
     """A fake vLLM module hierarchy with its ``Worker``, under the real plugin bootstrap; what ran, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: None)
 
     class Worker:
         def init_device(self):
@@ -588,6 +589,19 @@ def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
     monkeypatch.setenv("AKLR_VLLM_PLUGIN", "true")
     with pytest.raises(SystemExit, match="AKLR_VLLM_PLUGIN"):
         plugin.register()
+
+
+@pytest.mark.parametrize(
+    "env", [{}, {"AKLR_VLLM_PLUGIN": "1"}, {"AKLR_DISABLE": "1"}], ids=["unset", "1", "disabled"]
+)
+def test_the_compat_patches_apply_whatever_the_switches(monkeypatch, worker, env):
+    """AKLR off and on serve on the same fixed vLLM."""
+    applied = []
+    monkeypatch.setattr(plugin.compat, "apply", applied.append)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert applied == ["vllm"]
 
 
 def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
