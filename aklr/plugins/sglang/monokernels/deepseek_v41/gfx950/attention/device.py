@@ -11,6 +11,7 @@ from flydsl.expr import range_constexpr, rocdl
 from flydsl.expr.typing import T, as_ir_value
 
 from aklr.plugins.sglang.monokernels.common.ops import bf16_pair, rsrc
+from aklr.plugins.sglang.monokernels.common.plan import NUMA_RUN, dual_word
 from aklr.plugins.sglang.monokernels.common.sync import _spin
 
 # the execution model: one CTA a CU of an MI355X, all resident
@@ -99,44 +100,59 @@ def mfma_scaled(a, b, c, sa, sb, a_fmt=FP8, b_fmt=FP8):
 # ----------------------------------------------------------------------------- mailbox
 
 
+class Dual:
+    """A scratch region kept in two copies, one homed on each I/O die
+    (``common.plan.dual_layout``): a put writes both, a poll reads the one at word
+    offset ``copy`` (``common.numa.local_copy``), which is on the polling CTA's die."""
+
+    __slots__ = ("base", "copy")
+
+    def __init__(self, base, copy):
+        self.base, self.copy = base, copy
+
+
+def dual_base(region):
+    """A region's address, dual or not."""
+    return region.base if isinstance(region, Dual) else region
+
+
+def dual_at(region, w):
+    """Word ``w`` of ``region`` in the copy this CTA polls."""
+    return dual_word(w) + region.copy if isinstance(region, Dual) else w
+
+
 class Mailbox:
     """Poll tagged CTA hand-offs; the caller supplies the launch tag."""
 
     def __init__(self, tag):
         self.tag = tag
 
+    def _store(self, base, w, vec):
+        r = rsrc(dual_base(base))
+        if const_expr(not isinstance(base, Dual)):
+            bo.buffer_store(vec, r, w, cache_modifier=CM_DEV)
+        else:
+            at = dual_word(w)
+            bo.buffer_store(vec, r, at, cache_modifier=CM_DEV)
+            bo.buffer_store(vec, r, at + NUMA_RUN // 4, cache_modifier=CM_DEV)
+
     def put(self, base, i, v):
         bits = v.bitcast(fx.Int32) if isinstance(v, fx.Float32) else fx.Int32(v)
-        bo.buffer_store(
-            fx.Vector.from_elements([bits, self.tag], fx.Int32),
-            rsrc(base),
-            i * 2,
-            cache_modifier=CM_DEV,
-        )
+        self._store(base, i * 2, fx.Vector.from_elements([bits, self.tag], fx.Int32))
 
     def put_bf(self, base, i, vs):
         """Elements i .. i + len(vs) (2 or 4, i aligned) as bf16 pairs, one store."""
         words = []
         for j in range_constexpr(len(vs) // 2):
             words += [bf16_pair(vs[2 * j], vs[2 * j + 1]).bitcast(fx.Int32), self.tag]
-        bo.buffer_store(
-            fx.Vector.from_elements(words, fx.Int32),
-            rsrc(base),
-            i,
-            cache_modifier=CM_DEV,
-        )
+        self._store(base, i, fx.Vector.from_elements(words, fx.Int32))
 
     def put_words(self, base, i, words):
         """Raw 32-bit words (1 or 2) at pairs i.. (fp8 words must come this way)."""
         vals = []
         for w in words:
             vals += [fx.Int32(w), self.tag]
-        bo.buffer_store(
-            fx.Vector.from_elements(vals, fx.Int32),
-            rsrc(base),
-            i * 2,
-            cache_modifier=CM_DEV,
-        )
+        self._store(base, i * 2, fx.Vector.from_elements(vals, fx.Int32))
 
     def poll(self, specs, batch=POLL_MAX):
         """Poll the pairs in ``specs`` until every tag is current; return the value words."""
@@ -151,8 +167,8 @@ class Mailbox:
             for b, i, n in specs:
                 w = fx.Vector(
                     bo.buffer_load(
-                        rsrc(b),
-                        fx.Int32(i) * 2,
+                        rsrc(dual_base(b)),
+                        dual_at(b, fx.Int32(i) * 2),
                         vec_width=2 * n,
                         dtype=T.i32,
                         cache_modifier=CM_DEV,

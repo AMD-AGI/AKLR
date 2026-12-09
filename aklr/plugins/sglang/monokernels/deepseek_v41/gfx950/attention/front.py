@@ -45,6 +45,7 @@ from .device import (
     CM_DEV,
     THREADS,
     WAVES,
+    Dual,
     Mailbox,
     ceil_exp,
     div_rn,
@@ -479,8 +480,9 @@ def front_lds(s: int, d: Dims):
     return FrontLds
 
 
-def front_context(key, lds, args: dict, scratch, tag, layout=None) -> dict:
-    """Return the front stages' context: LDS views, mailbox, scratch regions and arguments."""
+def front_context(key, lds, args: dict, scratch, tag, layout=None, copies=None) -> dict:
+    """Return the front stages' context: LDS views, mailbox, scratch regions and
+    arguments. ``copies``: the dual regions' copy word offsets (``layer.dual_copies``)."""
     s, d = key.tokens, Dims(key.tp)
     tid = fx.thread_idx.x
     c = {
@@ -504,7 +506,8 @@ def front_context(key, lds, args: dict, scratch, tag, layout=None) -> dict:
         "args": args,
     }
     for region, (off, _) in (layout or front_scratch(s, d)).items():
-        c[region] = scratch + fx.Int64(off)
+        at = scratch + fx.Int64(off)
+        c[region] = Dual(at, copies[region]) if copies and region in copies else at
     return c
 
 

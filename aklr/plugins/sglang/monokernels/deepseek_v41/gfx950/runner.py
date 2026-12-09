@@ -13,7 +13,8 @@ import torch
 from aiter.ops.flydsl.kernels.tensor_shim import _run_compiled
 
 from aklr.plugins.sglang.monokernels.common import guard
-from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
+from aklr.plugins.sglang.monokernels.common.numa import copy_word
+from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, NUMA_PAGE
 from aklr.plugins.sglang.monokernels.common.precompile import compile_only
 
 from .attention.index_query import DIM as IQ_DIM
@@ -35,6 +36,7 @@ from .layer import (
     peer_half_bytes,
     scratch_bytes,
     scratch_layout,
+    scratch_plan,
 )
 from .stages.dims import Dims as MoeDims
 from .stages.moe_shape import EXPERTS
@@ -44,6 +46,12 @@ from .token_par import TOKEN_PAR_FROM, token_par
 # the index split pays from TP4: at TP2 a bs8 step's indexer sheds ~90 us and the exchange
 # costs ~65
 INDEX_SPLIT_MIN_TP = 4
+
+
+def _log():
+    import logging
+
+    return logging.getLogger(__name__)
 
 
 def _report_index_check(exchange, rank: int, every_s: float = 60.0) -> None:
@@ -437,17 +445,28 @@ class DSV41MonoRunner:
         self.epoch[guard.GUARD_DEADLINE + 1] = ticks >> 32
 
     def scratch(self, tokens: int) -> torch.Tensor:
-        """Return this width's scratch, allocated before graph capture."""
+        """Return this width's scratch, allocated before graph capture.
+
+        It starts on a page boundary, so that the dual regions' two copies land one on
+        each I/O die; a probe measures which copy each XCD then polls and leaves the
+        answer in the NUMAW word the launches read (``common.numa``)."""
         buf = self._scratch.get(tokens)
         if buf is None:
             no_capture(f"step width {tokens}")
-            buf = torch.zeros(
-                scratch_bytes(
-                    tokens, self.tp, self.timeline_on, **self.route_at(tokens)
-                ),
-                dtype=torch.uint8,
-                device=self.device,
+            layout, pages = scratch_plan(
+                tokens, self.tp, self.timeline_on, **self.route_at(tokens)
             )
+            nbytes = max(o + n for o, n in layout.values())
+            raw = torch.zeros(nbytes + NUMA_PAGE, dtype=torch.uint8, device=self.device)
+            pad = -raw.data_ptr() % NUMA_PAGE
+            buf = raw[pad : pad + nbytes]
+            if pages:
+                at, area = layout["dual"]
+                word = copy_word(buf, at, area)
+                buf[layout["numaw"][0] : layout["numaw"][0] + 4].view(torch.int32)[0] = (
+                    word
+                )
+                _log().debug("DSv4.1 mono: width %d NUMA copy word 0x%x", tokens, word)
             self._scratch[tokens] = buf
         return buf
 

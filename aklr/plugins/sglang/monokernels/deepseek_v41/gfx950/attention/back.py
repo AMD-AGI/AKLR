@@ -45,7 +45,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import (
     lds_row,
 )
 
-from .device import Mailbox, fp8x8_bf16, ld_i32, mx_code, mx_mul, pow2
+from .device import Dual, Mailbox, fp8x8_bf16, ld_i32, mx_code, mx_mul, pow2
 from .gemv import (
     RED,
     bf16_gemv_loads,
@@ -658,7 +658,7 @@ def back_lds(s: int, d: Dims):
     return BackLds
 
 
-def back_context(key, lds, args: dict, scratch, tag, layout: dict) -> dict:
+def back_context(key, lds, args: dict, scratch, tag, layout: dict, copies=None) -> dict:
     """The attention back's context: LDS views (``lds``: an allocated
     ``back_lds``, or a dict of the members' views), mailbox (tag ``tag``),
     scratch regions, arguments by name."""
@@ -686,7 +686,8 @@ def back_context(key, lds, args: dict, scratch, tag, layout: dict) -> dict:
         "args": args,
     }
     for region, (off, _) in layout.items():
-        c[region] = scratch + fx.Int64(off)
+        at = scratch + fx.Int64(off)
+        c[region] = Dual(at, copies[region]) if copies and region in copies else at
     return c
 
 

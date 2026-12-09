@@ -25,17 +25,30 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     fp8_pack4,
     peer_bases,
     rsrc,
+    uniform,
 )
+from aklr.plugins.sglang.monokernels.common.numa import local_copy, xcc_id
 from aklr.plugins.sglang.monokernels.common.plan import (
     BLOCKS,
+    NUMA_PAGE,
     THREADS,
     WAVES,
+    dual_fits,
+    dual_layout,
     first_task,
     kernel_sources,
     key_tuple,
 )
 from aklr.plugins.sglang.monokernels.common.stamps import TL_POINTS, stamp, timeline_row
-from aklr.plugins.sglang.monokernels.common.sync import Mailbox, preg, publish, sreg
+from aklr.plugins.sglang.monokernels.common.sync import (
+    Mailbox,
+    dreg,
+    preg,
+    publish,
+    sreg,
+)
+
+from .attention.device import Dual
 
 from .attention import back as mb_back
 from .attention import compressor
@@ -73,6 +86,13 @@ SLICES = seam.SLICES
 SHARED_REGIONS = ("x8", "x8s")
 COUNTER_WORDS = 2 * 256  # the MoE's ug queue and down counts, a word a slot
 COUNTERS = ("ugq", "dq")
+# the hand-offs a step's critical path polls, kept in two copies so that no CTA polls
+# across the I/O dies (``common.plan.dual_layout``); each is only put and polled, never
+# read or written as plain words, so both copies always hold the same value
+DUAL_REGIONS = (
+    "lin", "pmix", "qkvp", "qrdy", "xrdy", "iqrdy", "srdy", "crdy", "ardy", "krdy",
+    "logit", "route", "smid", "ugf", "x8rdy", "xrdy_moe", "cprdy", "iwr",
+)  # fmt: skip
 # epoch buffer words: the epoch, one mark per CTA, then the MoE counters on their own lines
 EPOCH_COUNTERS = -(-(EPOCH_MARKS + BLOCKS) // 64) * 64
 EPOCH_WORDS = EPOCH_COUNTERS + COUNTER_WORDS
@@ -183,8 +203,9 @@ def _back_key(key: MonoBuild):
     )
 
 
-def scratch_layout(s: int, tp: int, timeline: bool = False, **route) -> dict:
-    """Return each scratch region of width s -> (byte offset, bytes), without overlap."""
+def scratch_plan(s: int, tp: int, timeline: bool = False, **route) -> tuple[dict, dict]:
+    """Each scratch region of width s -> (byte offset, bytes), without overlap, and the
+    page of the dual area each dual region lies on (``DUAL_REGIONS``)."""
     d = Dims(tp)
     out: dict = {}
     off = 0
@@ -211,13 +232,61 @@ def scratch_layout(s: int, tp: int, timeline: bool = False, **route) -> dict:
     place(index_query.iw_scratch(s))
     if timeline:
         place({"timeline": (0, BLOCKS * TL_POINTS * 8)})
-    return out
+    place({"numaw": (0, 4)})  # the dual area's copy word, measured once (``common.numa``)
+    items = [(n, out[n][1]) for n in DUAL_REGIONS if n in out and dual_fits(out[n][1])]
+    start = -(-off // NUMA_PAGE) * NUMA_PAGE
+    table, area = dual_layout(items, start)
+    pages = {}
+    for name, at, page in table:
+        out[name] = (at, out[name][1])
+        pages[name] = page
+    if table:
+        out["dual"] = (start, area)
+    return out, pages
+
+
+def scratch_layout(s: int, tp: int, timeline: bool = False, **route) -> dict:
+    """Return each scratch region of width s -> (byte offset, bytes), without overlap."""
+    return scratch_plan(s, tp, timeline, **route)[0]
 
 
 def scratch_bytes(
     s: int = MAX_TOKENS, tp: int = 2, timeline: bool = False, **route
 ) -> int:
     return max(o + n for o, n in scratch_layout(s, tp, timeline, **route).values())
+
+
+def dual_copies(scratch, layout: dict, pages: dict) -> dict:
+    """This CTA's copy word offset of each dual region: the area's copy word, measured
+    at startup, says which copy of each of its pages lies on this CTA's I/O die."""
+    if not pages:
+        return {}
+    word = uniform(
+        fx.Int32(
+            bo.buffer_load(
+                rsrc(scratch), layout["numaw"][0] // 4, vec_width=1, dtype=T.i32
+            )
+        )
+    )
+    xcc = xcc_id()
+    per_page = {p: local_copy(word, p, xcc) for p in sorted(set(pages.values()))}
+    return {region: per_page[p] for region, p in pages.items()}
+
+
+def bind_regions(ctx, scratch, layout, copies, regions, addr=False):
+    """Bind ``regions`` of ``layout`` into ``ctx``: a dual one wrapped so that a put
+    writes both copies and a poll reads this CTA's (``addr``: as a ``sync.Addr``, for
+    the regions the shared mailbox handles; else as a raw address or ``Dual``)."""
+    for region in regions:
+        off = layout[region][0]
+        if region in copies:
+            ctx[region] = (
+                dreg(scratch, off, region, copies[region])
+                if addr
+                else Dual(scratch + fx.Int64(off), copies[region])
+            )
+        else:
+            ctx[region] = sreg(scratch, off, region) if addr else scratch + fx.Int64(off)
 
 
 def peer_half_bytes(tp: int) -> int:
@@ -317,7 +386,7 @@ def comp_fits(s: int, tp: int, tok_par: bool, iq: bool | None = None) -> bool:
 def build_mono_k1(key: MonoBuild):
     s, tp = key.tokens, key.tp
     assert 1 <= s <= MAX_TOKENS
-    layout = scratch_layout(s, tp, key.timeline, **route_of(key))
+    layout, pages = scratch_plan(s, tp, key.timeline, **route_of(key))
     fkey = _front_key(key)
     FrontLds = mb_front.front_lds(s, Dims(tp))
     ctas = k1_ctas(s, tp, key.tok_par, key.iq)
@@ -506,15 +575,14 @@ def build_mono_k1(key: MonoBuild):
                     "comp_keps": comp_keps.bitcast(fx.Float32),
                 }
             flayout = {n: layout[n] for n in front_scratch(s, Dims(tp))}
+            copies = dual_copies(scratch, layout, pages)
             c = mb_front.front_context(
-                fkey, lds.front.peek(), fargs, scratch, tag, flayout
+                fkey, lds.front.peek(), fargs, scratch, tag, flayout, copies
             )
             if const_expr(key.comp):
-                for region in ("cpart", "cprdy"):
-                    c[region] = scratch + fx.Int64(layout[region][0])
+                bind_regions(c, scratch, layout, copies, ("cpart", "cprdy"))
             if const_expr(key.iw_split):
-                for region in ("iwp", "iwr"):
-                    c[region] = scratch + fx.Int64(layout[region][0])
+                bind_regions(c, scratch, layout, copies, ("iwp", "iwr"))
             c["index"] = key.index
             if const_expr(key.iq):
                 c["iq_chains"] = index_query.iq_chains(s)
@@ -561,8 +629,7 @@ def build_mono_k1(key: MonoBuild):
                 # before own_view moves the row arguments
                 "aux_on": aux_out != 0,
             }
-            for region in ("lin", "pmix"):
-                ca[region] = sreg(scratch, layout[region][0], region)
+            bind_regions(ca, scratch, layout, copies, ("lin", "pmix"), addr=True)
             t0 = 0
             if const_expr(key.tok_par):
                 t0 = rank * own_n
@@ -939,7 +1006,7 @@ def _seam_lds(s):
 def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
     """Run the FFN seam, the MoE, its all-reduce into ``a["out"]``, and the epoch update."""
     s, tp = key.tokens, key.tp
-    layout = scratch_layout(s, tp, key.timeline, **route_of(key))
+    layout, pages = scratch_plan(s, tp, key.timeline, **route_of(key))
     mkey = _moe_key(key)
     rs = route_shape(mkey)
     # token parallel: the seam, norm and gates on this rank's rows
@@ -996,10 +1063,13 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         ca = own_view(ca, t0, own_n)
         xg = peer_offsets(s, tp)["xg"]
     normed = scratch + fx.Int64(layout["normed"][0])
-    for region in ("lin", "pmix"):
-        ca[region] = sreg(scratch, layout[region][0], region)
+    copies = dual_copies(scratch, layout, pages)
+    bind_regions(ca, scratch, layout, copies, ("lin", "pmix"), addr=True)
     mlayout = {n: layout[n] for n in moe.scratch_layout(mkey) if n not in COUNTERS}
     mlayout["xrdy"] = layout["xrdy_moe"]
+    mcopies = {n: copies[n] for n in mlayout if n in copies}
+    if "xrdy_moe" in copies:
+        mcopies["xrdy"] = copies["xrdy_moe"]
     margs = moe.moe_args(
         normed,
         a["gate_w"],
@@ -1015,7 +1085,7 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         a["out"],
     )
     cb = moe.moe_context(
-        s, rs, lds.moe.peek(), amb, bases, mlayout, scratch, margs, rank, own
+        s, rs, lds.moe.peek(), amb, bases, mlayout, scratch, margs, rank, own, mcopies
     )
     cb["tag"] = ep & 255
     if const_expr(key.timeline):
@@ -1250,7 +1320,7 @@ def build_mono_k2(key: MonoBuild):
     then ``run_ffn``."""
     s, tp = key.tokens, key.tp
     assert 1 <= s <= MAX_TOKENS
-    layout = scratch_layout(s, tp, key.timeline, **route_of(key))
+    layout, pages = scratch_plan(s, tp, key.timeline, **route_of(key))
     bkey = _back_key(key)
     rs = route_shape(_moe_key(key))
     assert rs.experts // 64 in SORT_NETS
@@ -1371,7 +1441,10 @@ def build_mono_k2(key: MonoBuild):
             }
             blayout = {n: layout[n] for n in back_scratch(s, Dims(tp))}
             views = {"split": lds.split.peek(), "gemv": lds.gemv.peek()}
-            c = mb_back.back_context(bkey, views, bargs, scratch, tag, blayout)
+            copies = dual_copies(scratch, layout, pages)
+            c = mb_back.back_context(
+                bkey, views, bargs, scratch, tag, blayout, copies
+            )
             if const_expr(key.timeline):
                 c["tl"] = timeline_row(scratch, layout["timeline"][0], bid)
             amb = Mailbox(tag)
@@ -1383,7 +1456,7 @@ def build_mono_k2(key: MonoBuild):
             epoch_begin({"bid": bid, "tid": fx.thread_idx.x}, epoch, ep)
             if const_expr(key.index):
                 # the indexer's top-k came after K1; each split task waits on its token's krdy
-                c["krdy"] = scratch + fx.Int64(layout["krdy"][0])
+                bind_regions(c, scratch, layout, copies, ("krdy",))
                 ckt = {
                     "S": s,
                     "tid": c["tid"],

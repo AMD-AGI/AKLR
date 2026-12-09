@@ -44,6 +44,45 @@ def pair_layout(items, align: int = PAIR_BYTES, start: int = 0) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- dual (NUMA) regions
+# MI355X homes each 8 KiB run of a 2 MiB page on one of its two I/O dies, in turn.
+# A dual region holds copy 0 in its even runs and copy 1 in its odd ones, so each copy
+# is homed on one die: a put writes both, a poll reads the one on the polling CTA's die
+# and never pays the cross-die round trip. Which copy that is per XCD is measured at run
+# time (``common.numa``), so no build depends on it.
+NUMA_PAGE = 1 << 21
+NUMA_RUN = 1 << 13
+
+
+def dual_layout(items, start: int = 0) -> tuple[tuple, int]:
+    """Lay out ``items`` (name, bytes) as dual regions from the page boundary ``start``:
+    ((name, byte offset, page of the area), ...) and the area's bytes. A region takes
+    twice its bytes rounded up to runs and never crosses a page, whose run parity is its
+    own."""
+    assert start % NUMA_PAGE == 0, start
+    out, off = [], 0
+    for name, nbytes in items:
+        need = 2 * -(-nbytes // NUMA_RUN) * NUMA_RUN
+        assert need <= NUMA_PAGE, (name, need)
+        if off % NUMA_PAGE + need > NUMA_PAGE:
+            off = -(-off // NUMA_PAGE) * NUMA_PAGE
+        out.append((name, start + off, off // NUMA_PAGE))
+        off += need
+    return tuple(out), off
+
+
+def dual_fits(nbytes: int) -> bool:
+    """Whether a region of ``nbytes`` can be kept in two copies inside one page."""
+    return 2 * -(-nbytes // NUMA_RUN) * NUMA_RUN <= NUMA_PAGE
+
+
+def dual_word(w):
+    """Word ``w`` of a dual region's copy 0 (run k of the region lies at run 2 k);
+    copy 1 is ``NUMA_RUN`` bytes on. Traced or Python arithmetic alike."""
+    run = NUMA_RUN // 4
+    return (w - (w & (run - 1))) * 2 + (w & (run - 1))
+
+
 # ---------------------------------------------------------------- arithmetic
 def sel(pred, a, b):
     """Return a if pred else b, as ``select`` on traced values."""

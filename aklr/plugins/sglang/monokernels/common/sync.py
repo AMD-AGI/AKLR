@@ -23,6 +23,7 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     rsrc,
     uniform,
 )
+from aklr.plugins.sglang.monokernels.common.plan import NUMA_RUN, dual_word
 
 POLL_MAX = 12  # mailbox specs polled per batch (bounds live registers)
 MASK_OOB = 0x7FFFFFF0  # a masked poll's buffer size (bytes): its skipped loads' offset
@@ -144,16 +145,34 @@ class Space(Enum):
 
 
 class Addr(msgspec.Struct, frozen=True):
-    """A mailbox region's name, space and traced address; the space sets the scope."""
+    """A mailbox region's name, space and traced address; the space sets the scope.
+
+    ``copy`` (a dual region's, ``dreg``): the word offset of the copy this CTA polls."""
 
     region: str
     space: Space
     value: object
+    copy: object = None
 
 
 def sreg(base, offset, region):
     """Scratch region ``region`` at byte ``offset`` of ``base``."""
     return Addr(region, Space.SCRATCH, base + fx.Int64(offset))
+
+
+def dreg(base, offset, region, copy):
+    """Scratch region ``region`` kept in two copies (``plan.dual_layout``) at byte
+    ``offset`` of ``base``: a put writes both, a poll reads the one at word offset
+    ``copy`` (``numa.local_copy``). An access of several pairs must be aligned to its
+    own width, so that it stays inside one run."""
+    return Addr(region, Space.SCRATCH, base + fx.Int64(offset), copy)
+
+
+def pair_word(a, i, pairs=1):
+    """The first word of ``pairs`` pairs from pair ``i`` of region ``a``, in the copy
+    this CTA polls."""
+    w = fx.Int32(i) * 2
+    return w if a.copy is None else dual_word(w) + a.copy
 
 
 def preg(base, offset, region):
@@ -163,6 +182,7 @@ def preg(base, offset, region):
 
 def shift(a, delta):
     """``a`` moved by ``delta`` bytes (a traced or Python integer), same region."""
+    assert a.copy is None, f"{a.region}: a dual region's copies lie from its start"
     return Addr(a.region, a.space, a.value + delta)
 
 
@@ -176,38 +196,33 @@ class Mailbox:
     def __init__(self, tag):
         self.tag = tag
 
+    def _store(self, a, w, vec):
+        """``vec`` at word ``w`` of region ``a``; a dual region's both copies."""
+        r, cm = rsrc(a.value), _SCOPE_CM[a.space]
+        if const_expr(a.copy is None):
+            bo.buffer_store(vec, r, w, cache_modifier=cm)
+        else:
+            at = dual_word(w)
+            bo.buffer_store(vec, r, at, cache_modifier=cm)
+            bo.buffer_store(vec, r, at + NUMA_RUN // 4, cache_modifier=cm)
+
     def put(self, a, i, v):
         bits = v.bitcast(fx.Int32) if isinstance(v, fx.Float32) else fx.Int32(v)
-        bo.buffer_store(
-            fx.Vector.from_elements([bits, self.tag], fx.Int32),
-            rsrc(a.value),
-            i * 2,
-            cache_modifier=_SCOPE_CM[a.space],
-        )
+        self._store(a, i * 2, fx.Vector.from_elements([bits, self.tag], fx.Int32))
 
     def put_bf(self, a, i, vs):
         """Store elements i .. i + len(vs) as packed bf16 pairs in one store."""
         words = []
         for j in range_constexpr(len(vs) // 2):
             words += [bf16_pair(vs[2 * j], vs[2 * j + 1]).bitcast(fx.Int32), self.tag]
-        bo.buffer_store(
-            fx.Vector.from_elements(words, fx.Int32),
-            rsrc(a.value),
-            i,
-            cache_modifier=_SCOPE_CM[a.space],
-        )
+        self._store(a, i, fx.Vector.from_elements(words, fx.Int32))
 
     def put_words(self, a, i, words):
         """Store raw 32-bit words at pairs i..; integer payloads must use this path."""
         vals = []
         for w in words:
             vals += [fx.Int32(w), self.tag]
-        bo.buffer_store(
-            fx.Vector.from_elements(vals, fx.Int32),
-            rsrc(a.value),
-            i * 2,
-            cache_modifier=_SCOPE_CM[a.space],
-        )
+        self._store(a, i * 2, fx.Vector.from_elements(vals, fx.Int32))
 
     def poll(self, specs, batch=POLL_MAX):
         """Poll the pairs in ``specs`` (one space) until every tag is current; return the value words."""
@@ -236,8 +251,8 @@ class Mailbox:
             # every spec's load issued before any select: the selects into the loop's
             # registers otherwise each waited for their load (a round trip a spec)
             ws, dones, e = [], [], 0
-            for b, (_, i, n) in zip(bases, specs):
-                off = fx.Int32(i) * 2
+            for b, (a, i, n) in zip(bases, specs):
+                off = pair_word(a, i, n)
                 if const_expr(prev is not None):
                     done = prev[e + 1] == tag
                     for q in range_constexpr(1, n):
@@ -291,11 +306,11 @@ class Mailbox:
 
         def load_all():
             words = []
-            for b, (_, i, n) in zip(bases, specs):
+            for b, (a, i, n) in zip(bases, specs):
                 w = fx.Vector(
                     bo.buffer_load(
                         rsrc(b),
-                        fx.Int32(i) * 2,
+                        pair_word(a, i, n),
                         vec_width=2 * n,
                         dtype=T.i32,
                         cache_modifier=cm,

@@ -56,6 +56,7 @@ from aklr.plugins.sglang.monokernels.common.stamps import stamp
 from aklr.plugins.sglang.monokernels.common.sync import (
     preg,
     publish,
+    dreg,
     sreg,
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages import moe_plan as mplan
@@ -1316,8 +1317,9 @@ def stage_lds(s, rs):
     return {"offsets": offsets, "words": {"all": max(words.values())}}
 
 
-def moe_context(s, rs, lds, mb, bases, layout, scratch, args, rank, sym):
-    """Return the MoE stages' context: LDS, mailbox, scratch regions and arguments."""
+def moe_context(s, rs, lds, mb, bases, layout, scratch, args, rank, sym, copies=None):
+    """Return the MoE stages' context: LDS, mailbox, scratch regions and arguments;
+    ``copies``: the dual regions' copy word offsets (``layer.dual_copies``)."""
     tid = fresh(fx.thread_idx.x)
     c = {
         "S": s,
@@ -1348,7 +1350,11 @@ def moe_context(s, rs, lds, mb, bases, layout, scratch, args, rank, sym):
     for name, off in stage_lds(s, rs)["offsets"].items():
         c[name] = lds.stage.ptr + off
     for region, (off, _) in layout.items():
-        c[region] = sreg(scratch, off, region)
+        c[region] = (
+            dreg(scratch, off, region, copies[region])
+            if copies and region in copies
+            else sreg(scratch, off, region)
+        )
     return c
 
 
