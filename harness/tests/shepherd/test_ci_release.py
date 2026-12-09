@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import subprocess
 from pathlib import Path
 
@@ -8,108 +7,153 @@ import yaml
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 RELEASE = REPOSITORY / "harness/automations/shepherd/scripts/release.py"
+SELECT = REPOSITORY / ".github/scripts/select_lint_range.sh"
 LABELED = "github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, '{}')"
-STUB = """
-python() {
-  echo "$*" >> "$CALLS"
-  local schemas=$EVERY code=${EVERY_EXIT:-0}
-  if [[ " $* " == *" --base "* ]]; then schemas=$CHANGED code=${CHANGE_EXIT:-0}; fi
-  mkdir -p "$AUDIT_REPORT_DIR"
-  echo "{\\"schema_paths\\": $schemas, \\"bench_paths\\": $schemas}" > "$AUDIT_REPORT_DIR/report.json"
-  echo "report of $*" > "$AUDIT_REPORT_DIR/report.md"
-  return "$code"
-}
-"""
 
 
-def release_label():
+def release_script():
     spec = importlib.util.spec_from_file_location("release", RELEASE)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    return script.RELEASE_LABEL
+    return script
 
 
 def lint():
     return yaml.safe_load((REPOSITORY / ".github/workflows/ci.yaml").read_text())["jobs"]["code-lint"]
 
 
-def audited(tmp_path, **given):
-    (step,) = [step for step in lint()["steps"] if step.get("id") == "audit"]
+def held():
+    (step,) = [step for step in lint()["steps"] if step.get("id") == "release"]
+    return step
+
+
+def git(root, *command):
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    done = subprocess.run(["git", "-C", str(root), *identity, *command], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def merge_commit(root, change, main_moves=True, takes_main=False):
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main")
+    (root / "aklr").mkdir()
+    for name in ("RELEASE-NOTES.md", "aklr/kernel.py", "stack.json"):
+        (root / name).write_text(f"{name} on main\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "base")
+    git(root, "checkout", "-q", "-b", "release/v27.1.0")
+    change(root)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "release")
+    git(root, "checkout", "-q", "main")
+    if main_moves:
+        (root / "aklr/kernel.py").write_text("a fix on main\n")
+        git(root, "commit", "-q", "-am", "fix")
+    if takes_main:
+        git(root, "checkout", "-q", "release/v27.1.0")
+        git(root, "merge", "-q", "--no-ff", "-m", "take main", "main")
+        git(root, "checkout", "-q", "main")
+    git(root, "merge", "-q", "--no-ff", "-m", "the pull request's merge commit", "release/v27.1.0")
+    return root
+
+
+def notes(root):
+    (root / "RELEASE-NOTES.md").write_text("## v27.1.0\n")
+
+
+def ran(root, script, tmp_path, **given):
     env = {
         "PATH": "/usr/bin:/bin",
-        "CALLS": str(tmp_path / "calls"),
         "GITHUB_OUTPUT": str(tmp_path / "output"),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
-        "AUDIT_REPORT_DIR": str(tmp_path / "report"),
-        "CHANGED": "[]",
-        "EVERY": json.dumps(["a.yaml", "b.yaml"]),
-        "BASE": "0" * 40,
-        "MEASURED_BY_BOT": "false",
+        "GPU_ENABLED": "true",
         **given,
     }
-    for name in ("calls", "output", "summary"):
+    for name in ("output", "summary"):
         (tmp_path / name).write_text("")
-    done = subprocess.run(["bash", "-eo", "pipefail", "-c", STUB + step["run"]], env=env, capture_output=True)
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", script], env=env, cwd=root, capture_output=True, text=True
+    )
     wrote = dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())
-    calls = (tmp_path / "calls").read_text().splitlines()
-    return done.returncode, calls, wrote, (tmp_path / "summary").read_text()
+    return done.returncode, wrote, (tmp_path / "summary").read_text() + done.stdout
 
 
-@pytest.mark.parametrize("given", [{}, {"FULL_VALIDATION": "false"}], ids=["unset", "false"])
-def test_a_pull_request_is_audited_and_benched_from_its_base(tmp_path, given):
-    code, calls, wrote, _ = audited(tmp_path, **given)
-    assert code == 0 and wrote == {"has_bench_paths": "false"}
-    assert calls == [f"-m aklr validate --base {'0' * 40} --validators audit --out {tmp_path / 'report'}"]
+@pytest.mark.parametrize("takes_main", [False, True], ids=["behind-main", "merged-main"])
+def test_a_release_pull_request_that_changes_its_notes_alone_passes(tmp_path, takes_main):
+    root = merge_commit(tmp_path / "repo", notes, takes_main=takes_main)
+    code, _, said = ran(root, held()["run"], tmp_path)
+    assert (code, said) == (0, "")
 
 
-def test_a_release_audits_the_change_against_its_base_then_lists_every_schema_to_bench(tmp_path):
-    code, calls, wrote, summary = audited(tmp_path, FULL_VALIDATION="true")
-    assert code == 0 and wrote == {"has_bench_paths": "true"}
-    assert [("--base" in call, "--allow-measured-edits" in call) for call in calls] == [
-        (True, False),
-        (False, False),
-    ]
-    assert "audit passed, 2 schemas, 2 to bench" in summary
+def more_code(root):
+    notes(root)
+    (root / "aklr/new.py").write_text("new\n")
+    (root / "stack.json").write_text("{}\n")
 
 
-def test_the_release_label_does_not_get_a_change_past_the_audit(tmp_path):
-    code, calls, wrote, summary = audited(tmp_path, FULL_VALIDATION="true", CHANGE_EXIT="3")
-    assert code == 3 and len(calls) == 1 and wrote == {}
-    assert summary.startswith("report of ") and "--base" in summary
+def renamed_onto_the_notes(root):
+    (root / "RELEASE-NOTES.md").unlink()
+    (root / "aklr/kernel.py").rename(root / "RELEASE-NOTES.md")
 
 
-def test_a_release_refuses_a_change_that_has_schemas_of_its_own_to_bench(tmp_path):
-    changed = json.dumps(["a.yaml"])
-    code, calls, wrote, summary = audited(tmp_path, FULL_VALIDATION="true", CHANGED=changed)
-    assert code == 1 and len(calls) == 1 and wrote == {}
-    assert "release pull request" in summary and "1 schema" in summary
-    assert "take the label release off" in summary
-    code, calls, wrote, _ = audited(tmp_path, FULL_VALIDATION="false", CHANGED=changed)
-    assert code == 0 and len(calls) == 1 and wrote == {"has_bench_paths": "true"}
+def deleted(root):
+    notes(root)
+    (root / "stack.json").unlink()
 
 
-def test_a_release_fails_when_a_schema_the_change_did_not_touch_fails_the_audit(tmp_path):
-    code, calls, wrote, _ = audited(tmp_path, FULL_VALIDATION="true", EVERY_EXIT="4")
-    assert code == 4 and len(calls) == 2 and wrote == {}
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [
+        (more_code, ["aklr/new.py", "stack.json"]),
+        (renamed_onto_the_notes, ["aklr/kernel.py"]),
+        (deleted, ["stack.json"]),
+    ],
+    ids=["more-code", "renamed", "deleted"],
+)
+def test_a_release_pull_request_that_changes_another_file_fails_code_lint(tmp_path, change, named):
+    root = merge_commit(tmp_path / "repo", change, main_moves=False)
+    code, _, said = ran(root, held()["run"], tmp_path)
+    assert code == 1 and all(name in said for name in named)
+    assert "RELEASE-NOTES.md" in said and "take the label release off" in said
 
 
-def test_the_bots_measured_edits_are_allowed_against_the_base_only(tmp_path):
-    _, calls, _, _ = audited(tmp_path, FULL_VALIDATION="true", MEASURED_BY_BOT="true")
-    assert ["--allow-measured-edits" in call for call in calls] == [True, False]
+def test_a_release_pull_request_whose_gpu_jobs_would_not_run_fails_code_lint(tmp_path):
+    root = merge_commit(tmp_path / "repo", notes)
+    code, _, said = ran(root, held()["run"], tmp_path, GPU_ENABLED="false")
+    assert code == 1 and "ci:gpu" in said
 
 
-def test_only_a_pull_request_carrying_the_scripts_release_label_is_validated_without_a_base():
-    job = lint()
-    label = release_label()
-    assert label == "release"
-    assert " ".join(job["env"]["FULL_VALIDATION"].split()) == "${{ " + LABELED.format(label) + " }}"
-    assert job["outputs"]["validation_base"] == (
-        "${{ env.FULL_VALIDATION != 'true' && steps.lint.outputs.validation_base || '' }}"
+@pytest.mark.parametrize("full", ["true", "false", None])
+def test_a_release_is_validated_with_no_base_and_linted_from_its_base(tmp_path, full):
+    root = merge_commit(tmp_path / "repo", notes)
+    given = {"GITHUB_EVENT_NAME": "pull_request", "AKLR_BOT_PR": "false"}
+    code, wrote, _ = ran(
+        root, f"bash {SELECT}", tmp_path, **given, **({"FULL_VALIDATION": full} if full else {})
     )
+    base, head = git(root, "rev-parse", "HEAD^1"), git(root, "rev-parse", "HEAD")
+    assert code == 0 and wrote["validation_base"] == ("" if full == "true" else base)
+    assert wrote["args"] == f"--from-ref {base} --to-ref {head} --show-diff-on-failure"
+    assert wrote["measured_by_bot"] == "false"
+
+
+def test_only_a_pull_request_carrying_the_scripts_release_label_is_held_and_validated_in_full():
+    job, script = lint(), release_script()
+    assert script.RELEASE_LABEL == "release" and script.NOTES in held()["run"]
+    assert " ".join(job["env"]["FULL_VALIDATION"].split()) == (
+        "${{ " + LABELED.format(script.RELEASE_LABEL) + " }}"
+    )
+    assert script.RELEASE_LABEL not in job["env"]["GPU_ENABLED"]
+    assert held()["if"] == "env.FULL_VALIDATION == 'true'"
+    ids = [step.get("id") for step in job["steps"]]
+    assert ids.index("release") < ids.index("lint") < ids.index("audit")
     (audit,) = [step for step in job["steps"] if step.get("id") == "audit"]
-    assert audit["env"]["BASE"] == "${{ steps.lint.outputs.validation_base }}"
+    assert "FULL_VALIDATION" not in audit["run"]
     assert (
-        label not in job["env"]["GPU_ENABLED"] and LABELED.format("ci:gpu")[-40:] in job["env"]["GPU_ENABLED"]
+        audit["env"]["BASE"]
+        == job["outputs"]["validation_base"]
+        == ("${{ steps.lint.outputs.validation_base }}")
     )
-    script = (REPOSITORY / ".github/scripts/select_lint_range.sh").read_text()
-    assert "FULL_VALIDATION" not in script
+    jobs = yaml.safe_load((REPOSITORY / ".github/workflows/ci.yaml").read_text())["jobs"]
+    for name in script.GPU_JOBS:
+        assert jobs[name]["if"] == "needs.code-lint.outputs.gpu_enabled == 'true'", name

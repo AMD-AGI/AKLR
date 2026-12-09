@@ -90,9 +90,9 @@ jobs:
         ${{ github.event_name != 'pull_request' ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct') }}
-      # release: the release PR, whose own change (the notes) has no schema to bench. Its change passes
-      # the audit against its base, then every schema is validated, as on a dispatch. The label selects
-      # the scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
+      # release: the release PR. It changes its notes and nothing else (Hold a release PR to its notes),
+      # and every schema is validated, as on a dispatch (Select lint range gives no validation base).
+      # The label selects the scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
       FULL_VALIDATION: >-
         ${{ github.event_name == 'pull_request' &&
             contains(github.event.pull_request.labels.*.name, 'release') }}
@@ -100,7 +100,7 @@ jobs:
       gpu_enabled: ${{ env.GPU_ENABLED }}
       gpu_runner: ${{ env.AKLR_GPU_RUNNER }}
       has_bench_paths: ${{ steps.audit.outputs.has_bench_paths }}
-      validation_base: ${{ env.FULL_VALIDATION != 'true' && steps.lint.outputs.validation_base || '' }}
+      validation_base: ${{ steps.lint.outputs.validation_base }}
       measured_by_bot: ${{ steps.lint.outputs.measured_by_bot }}
       sglang_image: ${{ steps.stack.outputs.sglang_image }}
       vllm_image: ${{ steps.stack.outputs.vllm_image }}
@@ -120,6 +120,19 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # With no validation base a new kernel is held to the retention threshold and timed against no
+      # served kernel, and no measured field is audited: a change of its own lands on main first.
+      # HEAD is the merge commit; HEAD^1 the base, so main merged into the branch is no change here.
+      - name: Hold a release PR to its notes
+        id: release
+        if: env.FULL_VALIDATION == 'true'
+        run: |
+          refuse() { echo "::error::$1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          [[ $GPU_ENABLED == true ]] ||
+            refuse 'A release pull request (the label release) is validated on GPU: add ci:gpu or ci:gpu-direct.'
+          mapfile -t others < <(git diff --name-only --no-renames HEAD^1 HEAD | grep -vxF RELEASE-NOTES.md || true)
+          (( ${#others[@]} == 0 )) ||
+            refuse "A release pull request (the label release) changes RELEASE-NOTES.md and nothing else; this one also changes ${#others[@]} file(s): ${others[*]:0:5}. Land them on main in a pull request of their own. If this is not the release pull request, take the label release off."
       # The test jobs' images and the baseline AITER (ROCm/aiter at this commit, installed in
       # aiter-test); the test jobs read them from this job's outputs.
       - name: Read stack.json
@@ -195,27 +208,15 @@ jobs:
           report="$AUDIT_REPORT_DIR/report.json"
           flags=(${BASE:+--base "$BASE"})
           [[ $MEASURED_BY_BOT != true ]] || flags+=(--allow-measured-edits)
-          audit() { # <validate flags>
-            python -m aklr validate "$@" --validators audit --out "$AUDIT_REPORT_DIR" && return
+          if python -m aklr validate "${flags[@]}" --validators audit --out "$AUDIT_REPORT_DIR"; then
+            has_bench_paths=$(jq '.bench_paths | length > 0' "$report")
+            echo "audit passed, $(jq '.schema_paths | length' "$report") schemas, $(jq '.bench_paths | length' "$report") to bench" >> "$GITHUB_STEP_SUMMARY"
+            echo "has_bench_paths=$has_bench_paths" >> "$GITHUB_OUTPUT"
+          else
             code=$?
             [[ ! -f $AUDIT_REPORT_DIR/report.md ]] || cat "$AUDIT_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
             exit "$code"
-          }
-          audit "${flags[@]}"
-          if [[ $FULL_VALIDATION == true ]]; then
-            # With no base a new kernel is held to the retention threshold and timed against no served
-            # kernel, so a change that has schemas of its own to bench is not released from this PR.
-            changed=$(jq '.bench_paths | length' "$report")
-            if (( changed )); then
-              echo "A release pull request (the label release) holds only its notes and validates every schema; this change has $changed schema(s) of its own to bench. Land it on main in a pull request of its own. If this is not the release pull request, take the label release off." | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
-            # The second audit has no base: its report lists every schema to bench.
-            audit
           fi
-          has_bench_paths=$(jq '.bench_paths | length > 0' "$report")
-          echo "audit passed, $(jq '.schema_paths | length' "$report") schemas, $(jq '.bench_paths | length' "$report") to bench" >> "$GITHUB_STEP_SUMMARY"
-          echo "has_bench_paths=$has_bench_paths" >> "$GITHUB_OUTPUT"
 
   # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
   # vllm-test. No secrets and no actions/cache: they run the PR's code and kernels.
