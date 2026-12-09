@@ -22,11 +22,18 @@ from aklr.core.contract.spec import (
     LayoutVariantsSpec,
     TensorSpec,
     axis,
+    derived_axis,
 )
-from aklr.plugins.sglang.layers.k3_fp8_linear.baseline import KimiK3Fp8LinearBaseline
-from aklr.plugins.sglang.layers.k3_fp8_linear.reference import KimiK3Fp8LinearReference
+from aklr.plugins.sglang.layers.k3_fp8_linear.baseline import (
+    KimiK3Fp8LinearBaseline,
+    KimiK3Fp8MoeFrontBaseline,
+)
+from aklr.plugins.sglang.layers.k3_fp8_linear.reference import (
+    KimiK3Fp8LinearReference,
+    KimiK3Fp8MoeFrontReference,
+)
 
-__all__ = ["CONTRACTS", "KIMI_K3_FP8_LINEAR"]
+__all__ = ["CONTRACTS", "KIMI_K3_FP8_LINEAR", "KIMI_K3_FP8_MOE_FRONT"]
 
 
 def _shuffled(is_shuffled: bool) -> LayoutFact:
@@ -103,4 +110,73 @@ KIMI_K3_FP8_LINEAR = OpContract(
     baseline=KimiK3Fp8LinearBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_FP8_LINEAR,)
+
+# sglang 1.0.0's merged MoE front, [shared gate_up | router | latent down_proj] in one launch: the gate_up and latent
+# rows from their fp8 copies, the router's from its own bf16 rows (no precedent quantizes a router)
+def _fp8_rows(rows: str, what: str) -> dict[str, TensorSpec]:
+    weight, scale = KIMI_K3_FP8_LINEAR.inputs["weight"], KIMI_K3_FP8_LINEAR.inputs["weight_scale"]
+    return {
+        f"{what}_weight": weight.model_copy(update={"shape": (rows, "model_dim")}),
+        f"{what}_scale": scale.model_copy(update={"shape": (rows,)}),
+    }
+
+
+def _front_shuffled(is_shuffled: bool) -> tuple[LayoutFact, ...]:
+    return tuple(
+        LayoutFact(location="tensor_attr", name=f"{w}.is_shuffled", expected_value=is_shuffled)
+        for w in ("gate_up_weight", "latent_weight")
+    )
+
+
+KIMI_K3_FP8_MOE_FRONT = OpContract(
+    contract_id="kimi_k3_fp8_moe_front@1.0",
+    description=(
+        "sglang 1.0.0's merged Kimi-K3 MoE front in float32, out = x @ [gate_up | router | latent]^T: the gate_up and "
+        "latent rows read from their fp8 copies (as kimi_k3_fp8_linear@1.0's weight and weight_scale each), the "
+        "router's from router_weight in bf16; the products summed in float32."
+    ),
+    op_type="k3_fp8_linear",
+    axes={
+        "n_tokens": KIMI_K3_FP8_LINEAR.axes["n_tokens"],
+        "model_dim": KIMI_K3_FP8_LINEAR.axes["model_dim"],
+        "gate_up_rows": axis(
+            "The shared experts' [gate | up] rows (1536 at TP8).", 32, 32768, multiple_of=32
+        ),
+        "router_rows": axis("The router's rows, an expert each (896).", 32, 32768, multiple_of=32),
+        "latent_rows": axis("The latent down_proj's rows (3584).", 32, 32768, multiple_of=32),
+        "front_dim": derived_axis("out's columns.", "gate_up_rows + router_rows + latent_rows"),
+    },
+    inputs={
+        "x": KIMI_K3_FP8_LINEAR.inputs["x"],
+        **_fp8_rows("gate_up_rows", "gate_up"),
+        "router_weight": TensorSpec(
+            description="The router's bf16 rows (a view of sglang's merged front weight).",
+            shape=("router_rows", "model_dim"),
+            dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
+            distribution=FiniteDistribution(),
+            lifetime="weight",
+        ),
+        **_fp8_rows("latent_rows", "latent"),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="[gate_up | router | latent] of the rows, float32.",
+            shape=("n_tokens", "front_dim"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            error_bounds=GEMM_BF16_SNR,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_front_shuffled(False)),
+            "shuffled_16x16": LayoutVariant(
+                layouts={w: Preshuffle(tile=(16, 16)) for w in ("gate_up_weight", "latent_weight")},
+                detect_facts=_front_shuffled(True),
+            ),
+        }
+    ),
+    reference=KimiK3Fp8MoeFrontReference(),
+    baseline=KimiK3Fp8MoeFrontBaseline(),
+)
+
+CONTRACTS = (KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT)

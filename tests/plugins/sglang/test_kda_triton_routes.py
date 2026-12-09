@@ -1104,10 +1104,35 @@ class Fp8Op:
         return self.verdict if self.verdict is not None else SimpleNamespace(misc={})
 
 
+class Fp8FrontOp:
+    """kimi_k3_fp8_moe_front as the front route sees it: the merged front of the copies' blocks and the router's rows
+    in float32; or ``reason`` (by default the dispatcher has no schema of it). ``serving`` answers as ``verdict``."""
+
+    def __init__(self):
+        self.reason = self.verdict = FallbackReason.NO_SCHEMA
+        self.calls = []
+
+    def __call__(self, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale):
+        self.calls.append((x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale))
+        if self.reason is not None:
+            return self.reason
+        blocks = (
+            gate_up_weight.float() * gate_up_scale[:, None],
+            router_weight.float(),
+            latent_weight.float() * latent_scale[:, None],
+        )
+        return torch.cat([x.float() @ w.T for w in blocks], dim=1)
+
+    def serving(self, x, *weights):
+        return self.verdict if self.verdict is not None else SimpleNamespace(misc={})
+
+
 @pytest.fixture
 def fp8_op(monkeypatch):
     op = Fp8Op()
     monkeypatch.setattr(fp8_api, "kimi_k3_fp8_linear", op)
+    op.front = Fp8FrontOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_fp8_moe_front", op.front)
     return op
 
 
@@ -1207,7 +1232,7 @@ def k3_model(monkeypatch, fp8_op):
         MlaAttention,
         KimiK3MoE,
     )
-    kimi_k3.gemms = []
+    kimi_k3.gemms, kimi_k3._is_hip, kimi_k3._aiter_k3_opt = [], True, True
     kimi_k3._k3_bf16_gemm = lambda x, w, out=None, out_dtype=None: (
         kimi_k3.gemms.append(w) or (x.float() @ w.float().T).to(out_dtype)
     )
@@ -1364,3 +1389,34 @@ def test_other_plain_linears_stay_with_sglang(k3_model, fp8_op, change):
     output = torch.empty(x.shape[0], MODEL, dtype=torch.bfloat16)
     assert APPLY_INTO(UnquantizedLinearMethod(), layer, x, output, bias) is FallbackReason.OUT_OF_CONTRACT
     assert not fp8_op.calls
+
+
+def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op):
+    """Where kimi_k3_fp8_moe_front serves the rows, the front is its one launch on views of the copy's gate_up and
+    latent rows and the front weight's router rows, split as sglang splits its merged front; no bf16 GEMM runs."""
+    fp8_op.verdict, fp8_op.front.verdict, fp8_op.front.reason = FallbackReason.NO_SCHEMA, None, None
+    fp8_api.attach(k3_model)
+    moe = k3_model.model.layers[0].mlp
+    hidden_states = randn(torch.Generator().manual_seed(3), 8, MODEL)
+    gate_up, router_logits, routed_input = FRONT(moe, hidden_states)
+    ((x, gu_w, gu_s, router_w, lat_w, lat_s),) = fp8_op.front.calls
+    codes, scale = moe._aklr_fp8_front
+    assert x is hidden_states and gu_w.data_ptr() == codes.data_ptr() and gu_w.shape == (GATE_UP, MODEL)
+    assert lat_w.data_ptr() == codes[GATE_UP].data_ptr() and lat_w.shape == (LATENT, MODEL)
+    assert gu_w.is_shuffled and lat_w.is_shuffled and torch.equal(torch.cat([gu_s, lat_s]), scale)
+    assert router_w.data_ptr() == moe._front_w[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
+    assert not fp8_op.calls and not k3_model.sglang.gemms
+    assert (gate_up.shape, router_logits.shape, routed_input.shape) == (
+        (8, GATE_UP),
+        (8, EXPERTS),
+        (8, LATENT),
+    )
+    assert routed_input.dtype == torch.bfloat16 and routed_input.is_contiguous()
+
+
+def test_a_server_whose_front_op_alone_has_a_schema_still_holds_the_copy(k3_model, fp8_op):
+    """The front's copy is made where either op serves it: here only kimi_k3_fp8_moe_front."""
+    fp8_op.verdict, fp8_op.front.verdict = FallbackReason.NO_SCHEMA, None
+    fp8_api.attach(k3_model)
+    assert all(hasattr(layer.mlp, "_aklr_fp8_front") for layer in k3_model.model.layers)
+    assert not any(hasattr(layer.self_attn, "_aklr_fp8_in_proj") for layer in k3_model.model.layers)

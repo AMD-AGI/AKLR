@@ -23,9 +23,9 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.k3_fp8_linear.contract import KIMI_K3_FP8_LINEAR
+from aklr.plugins.sglang.layers.k3_fp8_linear.contract import KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT
 
-__all__ = ["MAX_ROWS", "attach", "kimi_k3_fp8_linear", "quantize"]
+__all__ = ["MAX_ROWS", "attach", "kimi_k3_fp8_linear", "kimi_k3_fp8_moe_front", "quantize"]
 
 _LOGGER = logging.getLogger(__name__)
 _MODULE = "sglang.srt.models.kimi_k3"
@@ -40,6 +40,12 @@ FP8_MAX = 448.0
 def kimi_k3_fp8_linear(x, weight, weight_scale, out_dtype=None, out=None): ...
 
 
+@api(KIMI_K3_FP8_MOE_FRONT)
+def kimi_k3_fp8_moe_front(
+    x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, out=None
+): ...
+
+
 def quantize(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """weight [N, K] (bf16) as the op takes it: its float8_e4m3fn codes, a row's by max |row| / 448 and rounded to
     nearest, in aiter's 16 x 16 preshuffled layout, and those float32 scales [N]."""
@@ -52,12 +58,12 @@ def quantize(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return shuffle_weight(codes, layout=(16, 16)), scale
 
 
-def _served(weight, scale, out_dtype) -> FallbackReason | None:
-    """None where the dispatcher serves the op on this weight at some of the probe rows, else the first reason."""
+def _served(op, model_dim, device, *operands, **params) -> FallbackReason | None:
+    """None where the dispatcher serves ``op`` on these operands at some of the probe rows, else the first reason."""
     reason = None
     for rows in _PROBE_ROWS:
-        x = torch.empty(rows, weight.shape[1], dtype=torch.bfloat16, device=weight.device)
-        served = kimi_k3_fp8_linear.serving(x, weight, scale, out_dtype=out_dtype)
+        x = torch.empty(rows, model_dim, dtype=torch.bfloat16, device=device)
+        served = op.serving(x, *operands, **params)
         if not isinstance(served, FallbackReason):
             return None
         reason = reason or served
@@ -78,6 +84,19 @@ def _front_weight(moe) -> torch.Tensor:
     gate_up, router, _ = _front_rows(moe)
     w = moe._front_w
     return torch.cat([w[:gate_up], w[gate_up + router :]])
+
+
+def _front_parts(moe, codes, scale) -> tuple:
+    """kimi_k3_fp8_moe_front's weights of a MoE layer: views of its fp8 copy's gate_up and latent rows (aiter's 16 x
+    16 shuffle keeps whole 16-row tiles contiguous, so a block of them is that block's own shuffle) and its bf16
+    router rows."""
+    gate_up, router, _ = moe._front_sizes
+    views = []
+    for rows in (slice(0, gate_up), slice(gate_up, None)):
+        view = codes[rows]
+        view.is_shuffled = True
+        views.append((view, scale[rows]))
+    return (*views[0], moe._front_w[gate_up : gate_up + router], *views[1])
 
 
 def _in_proj_weight(attn) -> torch.Tensor | None:
@@ -138,7 +157,11 @@ def attach(model) -> None:
         held = getattr(modules[0], attr, None)
         if held is None:
             first = quantize(weight_of(modules[0]))
-            reason = _served(*first, out_dtype)
+            model_dim, device = first[0].shape[1], first[0].device
+            reason = _served(kimi_k3_fp8_linear, model_dim, device, *first, out_dtype=out_dtype)
+            if reason is not None and attr == "_aklr_fp8_front":
+                # the front's own op, its router rows in the same launch
+                reason = _served(kimi_k3_fp8_moe_front, model_dim, device, *_front_parts(modules[0], *first))
             if reason is not None:
                 _LOGGER.warning("aklr fp8 linear: no fp8 copy of the %s (%s)", kind, reason.value)
                 continue
@@ -151,6 +174,8 @@ def attach(model) -> None:
                 held[1].copy_(scale)
             else:
                 setattr(module, attr, (codes, scale))
+                if attr == "_aklr_fp8_front":
+                    module._aklr_fp8_front_parts = _front_parts(module, codes, scale)
             n_bytes += codes.numel() + 4 * scale.numel()
         _LOGGER.warning(
             "aklr fp8 linear: fp8 copies of %d %s weights (%.2f GB), served up to %d rows",
@@ -172,8 +197,10 @@ def _post_load_weights(orig, self):
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
 @sglang_route(f"{_MODULE}.KimiK3MoE._fused_front", versions=_VERSIONS)
 def _fused_front(self, hidden_states, cast_routed=True):
-    """_fused_front up to MAX_ROWS rows: the shared gate_up and the routed input from the fp8 copy (float32, as
-    sglang's merged front emits them), the router logits from its bf16 rows; then sglang's own handling of them."""
+    """_fused_front up to MAX_ROWS rows from the fp8 copy: kimi_k3_fp8_moe_front's one launch (the router's bf16 rows
+    in it) split as sglang splits its merged front; else kimi_k3_fp8_linear's shared gate_up and routed input
+    (float32, as sglang's merged front emits them) and the router logits from its bf16 rows. Then sglang's own
+    handling of them."""
     held = getattr(self, "_aklr_fp8_front", None)
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
     if (
@@ -183,6 +210,19 @@ def _fused_front(self, hidden_states, cast_routed=True):
         or not hidden_states.is_contiguous()
     ):
         return FallbackReason.OUT_OF_CONTRACT
+    parts = getattr(self, "_aklr_fp8_front_parts", None)
+    fused = FallbackReason.OUT_OF_CONTRACT if parts is None else kimi_k3_fp8_moe_front(hidden_states, *parts)
+    if not isinstance(fused, FallbackReason):
+        # sglang's own split of its merged front's output, and its handling of the views
+        import sys
+
+        kimi_k3 = sys.modules[_MODULE]
+        gate_up, router_logits, routed_input = torch.split(fused, self._front_sizes, dim=-1)
+        if rows > 1 and kimi_k3._is_hip and not kimi_k3._aiter_k3_opt:
+            router_logits = router_logits.contiguous()
+        if cast_routed and self._moe_front_needs_dense_bf16:
+            routed_input = routed_input.to(hidden_states.dtype).contiguous()
+        return gate_up, router_logits, routed_input
     out = kimi_k3_fp8_linear(hidden_states, *held, out_dtype=torch.float32)
     if isinstance(out, FallbackReason):
         return out

@@ -5,9 +5,11 @@
 calls with a float32 output and the merged KDA in-projection reaches through its linear method) on the bf16
 weight, here the fp8 weight dequantized once, outside any timed call."""
 
+import torch
+
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["KimiK3Fp8LinearBaseline"]
+__all__ = ["KimiK3Fp8LinearBaseline", "KimiK3Fp8MoeFrontBaseline"]
 
 # the bf16 weight of each fp8 weight and scale, made once: sglang holds it from load
 _DEQUANTIZED: dict = {}
@@ -32,3 +34,23 @@ class KimiK3Fp8LinearBaseline(OpBaseline):
         from sglang.srt.models.kimi_k3 import _k3_bf16_gemm
 
         return {"out": _k3_bf16_gemm(x, _dequantized(weight, weight_scale), out=out, out_dtype=out_dtype)}
+
+
+class KimiK3Fp8MoeFrontBaseline(OpBaseline):
+    def baseline(
+        self, *, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, out=None
+    ):
+        """sglang's KimiK3MoE._fused_front GEMM: _k3_bf16_gemm on its merged bf16 [gate_up | router | latent] weight,
+        float32 out (here the fp8 blocks dequantized, the weight made once)."""
+        from sglang.srt.models.kimi_k3 import _k3_bf16_gemm
+
+        key = ("front", gate_up_weight.data_ptr(), router_weight.data_ptr(), latent_weight.data_ptr())
+        if key not in _DEQUANTIZED:
+            _DEQUANTIZED[key] = torch.cat(
+                [
+                    _dequantized(gate_up_weight, gate_up_scale),
+                    router_weight.bfloat16(),
+                    _dequantized(latent_weight, latent_scale),
+                ]
+            )
+        return {"out": _k3_bf16_gemm(x, _DEQUANTIZED[key], out=out, out_dtype=torch.float32)}
