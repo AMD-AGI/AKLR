@@ -5,6 +5,8 @@
 its own module global; an aiter without a plugin interface cannot hand that call to AKLR, so the sglang
 plugin routes the call site itself to AKLR's gemm_a8w8. A call outside that op's contract stays aiter's."""
 
+import inspect
+
 import pytest
 import torch
 
@@ -87,3 +89,10 @@ def test_what_the_op_declines_is_the_routes_answer(monkeypatch):
 def test_a_call_outside_the_contract_stays_aiters(op, changes):
     assert GEMM(**call(**changes)) is FallbackReason.OUT_OF_CONTRACT
     assert op.calls == []
+
+
+def test_the_route_takes_what_sglangs_global_takes():
+    """sglang's global is aiter's wrapper, (*args, **kwargs): the route replaces it with the same parameters,
+    as test_hook asks of every route on the image."""
+    kinds = [parameter.kind for parameter in inspect.signature(GEMM).parameters.values()]
+    assert kinds == [inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD]

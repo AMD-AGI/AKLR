@@ -26,7 +26,12 @@ def _per_row(scale, rows: int) -> bool:
 
 
 @sglang_route("sglang.srt.layers.quantization.fp8_utils.gemm_a8w8_bpreshuffle", versions=("0.5.23",))
-def _gemm_a8w8_bpreshuffle(XQ, WQ, x_scale, w_scale, bias=None, dtype=torch.bfloat16, check=False):  # noqa: N803
+def _gemm_a8w8_bpreshuffle(*args, **kwargs):
+    # sglang's global is aiter's wrapper, which takes (*args, **kwargs) for aiter's gemm_a8w8_bpreshuffle
+    return _serve(*args, **kwargs)
+
+
+def _serve(XQ, WQ, x_scale, w_scale, bias=None, dtype=torch.bfloat16, check=False):  # noqa: N803
     # check is aiter's debug flag; aiter raises on a bias and reads a wider weight as K zero-padded; AKLR's
     # scales are fp32 per token and per output column, its weight the (n, k) rows aiter's shuffle left
     if (
