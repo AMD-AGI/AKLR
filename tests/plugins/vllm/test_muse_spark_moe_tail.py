@@ -7,10 +7,13 @@ one op call; and vLLM's own tail wherever the op does not serve."""
 
 import contextlib
 import functools
+import gc
 import inspect
 import itertools
+import json
 import sys
 import types
+import weakref
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +22,7 @@ import torch.nn.functional as F
 
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook, ranks
 from aklr.plugins.vllm.models.muse_spark.moe_tail import api
@@ -34,15 +38,22 @@ ALL_REDUCE = DECLARED[
 TP, HIDDEN, POOLED, TOPK = 8, 8192, 4096, 8
 BF16 = torch.bfloat16
 SERIAL = itertools.count(1)
+# the op's committed kernels: the first, of 8 and 16 rows, and the row-tile kernel, of 24 to 128 and 384 rows
+FIRST_ROWS = {8, 16}
+TILE_ROWS = set(range(24, 129, 8)) | {384}
+# the row counts the committed schemas serve, as the routes read them where no fixture stands in for them
+COMMITTED_ROWS = api.committed_rows
 
 
 class Op:
     """The op as the routes see it: its calls, what its dispatcher answers, its out (vLLM's unpooler on the rows of
-    ones vLLM's finalize and all-reduce leave in ``vllm_tp``); served by a kernel in a package of its own."""
+    ones vLLM's finalize and all-reduce leave in ``vllm_tp``); served by a kernel in a package of its own, or, at
+    the row counts of ``packages``, by another kernel's."""
 
     def __init__(self, reason=None):
         self.calls, self.asked, self.reason, self.out = [], [], reason, None
         self.package = f"tests_muse_spark_moe_tail_kernel_{next(SERIAL)}"
+        self.packages: dict[int, str] = {}
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
@@ -56,15 +67,17 @@ class Op:
         self.asked.append((args, kwargs))
         if self.reason is not None:
             return self.reason
-        return SimpleNamespace(misc={"module_name": f"{self.package}.kernel"})
+        package = self.packages.get(args[0].shape[0], self.package)
+        return SimpleNamespace(misc={"module_name": f"{package}.kernel"})
 
 
 @pytest.fixture
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
     finalize (rows of ones) and all-reduce, which the first call of a row count is checked against, recorded in
-    ``calls``; the row counts a committed schema of the op serves (8 and 16), none of the front op's; no step watch
-    registered; and what the routes agreed and set up forgotten after the test."""
+    ``calls``; the row counts the routes take as committed held to the first kernel's (8 and 16), whatever schemas
+    are committed (``committed`` gives a test the committed ones); no step watch registered; and what the routes
+    agreed and set up forgotten after the test."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
     distributed = types.ModuleType("vllm.distributed")
@@ -85,29 +98,55 @@ def vllm_tp(monkeypatch):
         return finalize if route is FINALIZE else all_reduce
 
     monkeypatch.setattr(api, "original", vllms)
-    monkeypatch.setattr(api, "committed_rows", lambda: frozenset({8, 16}))
-    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset())
+    monkeypatch.setattr(api, "committed_rows", lambda: frozenset(FIRST_ROWS))
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
     yield tp
     api.forget()
 
 
 @pytest.fixture
-def op(monkeypatch, vllm_tp):
-    """The op, and the setups its kernel's runtime was asked for (``setups``)."""
-    fake = Op()
-    fake.setups = []
+def committed(monkeypatch, vllm_tp):
+    """The routes read the row counts of the op's committed schemas, not ``vllm_tp``'s two."""
+    monkeypatch.setattr(api, "committed_rows", COMMITTED_ROWS)
+
+
+class Hip:
+    """What a group's fail-stop watch copies its FAILED word with: the word it reads, and how often it was read."""
+
+    def __init__(self):
+        self.failed, self.reads = 0, 0
+
+    def copy_word(self, host, word, stream):
+        self.reads += 1
+        host[0] = self.failed
+
+
+def kernel_runtime(monkeypatch, package):
+    """The runtime of the kernel in ``package`` as the routes import it: the setups it was asked for and the FAILED
+    word's reader of each group it made (``setups``, ``hips``)."""
+    runtime = types.ModuleType(f"{package}.runtime")
+    runtime.setups, runtime.hips = [], []
 
     def setup(cpu_group, rank, world, device):
-        fake.setups.append((rank, world, device))
+        runtime.setups.append((rank, world, device))
+        runtime.hips.append(Hip())
         # a group state as the routes read it: its CPU group, and what the fail-stop's watch copies its word with
-        return SimpleNamespace(cpu_group=cpu_group, hip=None, failed_word=0, peer_table=torch.zeros(1))
+        return SimpleNamespace(
+            cpu_group=cpu_group, hip=runtime.hips[-1], failed_word=0, peer_table=torch.zeros(1)
+        )
 
-    runtime = types.ModuleType(f"{fake.package}.runtime")
     runtime.setup = setup
     # what forget clears of the kernel's runtime
     runtime.GROUPS, runtime.default_group = {}, functools.cache(lambda device_index: None)
     monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
+    return runtime
+
+
+@pytest.fixture
+def op(monkeypatch, vllm_tp):
+    """The op, and the setups its kernel's runtime was asked for (``setups``)."""
+    fake = Op()
+    fake.setups = kernel_runtime(monkeypatch, fake.package).setups
     monkeypatch.setattr(api, "muse_spark_moe_tail", fake)
     return fake
 
@@ -149,8 +188,9 @@ class Moe(SimpleNamespace):
         return torch.ones(x.shape[0], HIDDEN), None
 
 
-def moe():
-    """A layer's MoE with MXFP4 experts under expert parallelism."""
+def moe(hidden=HIDDEN):
+    """A layer's MoE with MXFP4 experts under expert parallelism; ``hidden`` the rows of its unpooler's weight (the
+    routes leave the widths to the op, and a narrow one keeps a step of many rows short)."""
     norm = SimpleNamespace(
         weight=torch.randn(POOLED).to(BF16),
         has_weight=True,
@@ -164,7 +204,7 @@ def moe():
         _experts_take_expanded_input=True,
         reducer=Reducer(pre_norm_all_reduce=False, fused_norm=norm, take_route_output=None),
     )
-    layer.unpooler = _Unpooler(layer, torch.randn(HIDDEN, POOLED).to(BF16))
+    layer.unpooler = _Unpooler(layer, torch.randn(hidden, POOLED).to(BF16))
     layer.experts = _Experts(layer)
     return layer
 
@@ -325,6 +365,51 @@ def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
     assert layer.ran == [] and op.asked == []
+
+
+def test_the_committed_schemas_serve_8_16_24_to_128_and_384_rows():
+    assert COMMITTED_ROWS() >= FIRST_ROWS | TILE_ROWS
+
+
+@pytest.mark.parametrize("n", [8, 16, 24, 128, 384])
+def test_a_step_of_a_committed_row_count_is_served(op, vllm_tp, committed, n):
+    """At the row counts of both committed kernels: the first call is checked against vLLM's tail, the next is one
+    op call on the step's rows and nothing of vLLM's tail."""
+    layer = moe(hidden=64)
+    x = torch.zeros(n, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)
+    assert vllm_tp.calls == ["finalize", "all_reduce"] and len(op.calls) == 1
+    layer.ran.clear()
+    out = FORWARD(layer, x)
+    assert out.shape == (n, 64) and layer.ran == ["router", "pool", "experts"]
+    assert vllm_tp.calls == ["finalize", "all_reduce"] and len(op.calls) == 2
+    assert op.calls[-1][0][0].shape == (n, TOPK, POOLED) and len(op.setups) == 1
+
+
+@pytest.mark.parametrize("n", [1, 7, 9, 15, 17, 23, 25, 129, 136, 376, 383, 385, 392])
+def test_a_row_count_beside_the_committed_ones_goes_back_to_vllm_before_anything_runs(op, committed, n):
+    """One row either side of each committed range, and the multiples of 8 next to them (136 to 376 and 392 on are
+    not declared)."""
+    layer = moe()
+    assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
+    assert layer.ran == [] and op.asked == []
+
+
+def test_each_kernel_of_the_op_has_a_group_and_a_watch_of_its_own(op, committed, monkeypatch):
+    """Steps of 8 rows and of 24 rows are served by two kernels, each with its own peer memory: each one's runtime
+    sets its group up, once, and after a step both groups' FAILED words are read; one that is set stops the step."""
+    tiles = kernel_runtime(monkeypatch, "tests_muse_spark_moe_tail_tile_kernel")
+    op.packages = dict.fromkeys(TILE_ROWS, "tests_muse_spark_moe_tail_tile_kernel")
+    first = sys.modules[f"{op.package}.runtime"]
+    layer = moe(hidden=64)
+    for n in (8, 24, 8, 24, 16, 384):
+        FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16))
+    assert len(first.setups) == 1 and len(tiles.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
+    ranks.after_step()()
+    assert [hip.reads for hip in first.hips + tiles.hips] == [1, 1]
+    tiles.hips[0].failed = 1
+    with pytest.raises(RuntimeError, match="a TP rank gave up an in-kernel wait"):
+        ranks.after_step()()
 
 
 @pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler", "lora"])
@@ -504,3 +589,127 @@ def test_the_handed_over_operands_are_a_point_of_the_contract(op):
     call = dict(zip(("routed", "topk_weights", "norm_weight", "up_weight"), args, strict=True)) | kwargs
     call |= {"out_dtype": None, "out": None}
     assert FastKeyFnGenerator(codec, None).generate()(call) is not None
+
+
+def committed_kernel(rows, name):
+    """The sources of the committed kernel whose schema declares ``rows`` rows, as modules (``name``'s) of a package
+    of their own: ``layout`` (integer arithmetic only) and ``runtime`` (the group's state; no GPU until ``setup``)
+    run on the CPU. Returns (the row counts the schema declares, the package's name)."""
+    for path in committed_schema_paths(op_dir(MUSE_SPARK_MOE_TAIL.op_package)):
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        declared = sorted(w["axes"]["n_tokens"] for w in schema["workloads"])
+        if rows in declared:
+            sources = {source["path"]: source["content"] for source in schema["kernel"]["sources"]}
+            package = f"tests_muse_spark_moe_tail_committed_{rows}"
+            for part in name:
+                module = types.ModuleType(f"{package}.{part}")
+                exec(sources[f"{part}.py"], module.__dict__)  # noqa: S102
+                sys.modules[module.__name__] = module
+            return declared, package
+    raise AssertionError(f"no committed schema of the op declares {rows} rows")
+
+
+@pytest.fixture
+def committed_modules():
+    """``committed_kernel``, its modules dropped after the test."""
+    yield committed_kernel
+    for name in [name for name in sys.modules if name.startswith("tests_muse_spark_moe_tail_committed_")]:
+        del sys.modules[name]
+
+
+def test_the_row_tile_kernel_takes_every_element_of_its_rows_once(committed_modules):
+    """Its finalize takes every row once and a workgroup at most two; its reduce covers every (row, hidden octet) of
+    the rank's columns once; its copy every output octet once."""
+    rows, package = committed_modules(384, ["layout"])
+    layout = sys.modules[f"{package}.layout"]
+    assert set(rows) == TILE_ROWS
+    for n in rows:
+        finalized = [b + layout.GRID * i for b in range(layout.GRID) for i in range(layout.row_turns(b, n))]
+        assert sorted(finalized) == list(range(n))
+        assert max(layout.row_turns(b, n) for b in range(layout.GRID)) <= 2
+        cells = set()
+        for b in range(layout.GRID):
+            g, s, q = layout.role(b)
+            for tid in range(layout.MAX_TURNS * layout.R_ITEMS):
+                turn, r, o = layout.reduce_item(s, tid)
+                t = layout.TILE * (q + layout.GROW * turn) + r
+                if turn < layout.tile_turns(q, n) and t < n:
+                    assert (t, g, o) not in cells
+                    cells.add((t, g, o))
+        assert len(cells) == n * layout.HS // 8
+        total, per, _ = layout.out_items(0, 0, n)
+        copied = {
+            b * per + tid + layout.THREADS * k
+            for b in range(layout.GRID)
+            for tid in range(layout.THREADS)
+            for k in range(-(-per // layout.THREADS))
+            if tid + layout.THREADS * k < per and b * per + tid + layout.THREADS * k < total
+        }
+        assert copied == set(range(n * layout.HIDDEN // 8))
+
+
+class Gpu:
+    """The HIP calls a kernel's ``runtime.setup`` makes for one rank alone, without a GPU: the CUs a launch can run
+    on, and the peer buffers it allocated."""
+
+    def __init__(self, units):
+        self.units, self.allocated = units, []
+
+    def compute_units(self, device):
+        return self.units
+
+    def alloc_uncached(self, nbytes, *fill):
+        self.allocated.append(nbytes)
+        return 4096 * len(self.allocated)
+
+
+@pytest.mark.parametrize("rows", [8, 384], ids=["the first kernel", "the row-tile kernel"])
+def test_a_forgotten_group_of_a_committed_kernel_is_freed(committed_modules, rows):
+    """After ``ranks.forget`` nothing of the kernel's runtime keeps the group (its scratch, counters and health words
+    are the device's memory), though a build's first launch was followed by the runtime's barrier."""
+    _, package = committed_modules(rows, ["runtime"])
+    runtime = sys.modules[f"{package}.runtime"]
+    device = torch.device("cpu")
+    group = runtime.setup(None, 0, 1, device, hip=Gpu(runtime.GRID))
+    assert runtime.GROUPS[device] is group
+    runtime.every_rank_compiled(group, "a build")
+    groups, group = {(device, package): group}, weakref.ref(group)
+    ranks.forget(groups)
+    gc.collect()
+    assert runtime.GROUPS == {} and group() is None
+
+
+def test_the_row_tile_kernel_is_off_where_a_launch_gets_fewer_cus_than_its_workgroups(
+    committed_modules, monkeypatch
+):
+    """Its workgroups wait on each other, so all of them must be resident at once, one a CU: its setup declines a
+    smaller GPU and a process whose ROC_GLOBAL_CU_MASK leaves its queues fewer CUs, before it allocates anything."""
+    _, package = committed_modules(384, ["runtime"])
+    runtime = sys.modules[f"{package}.runtime"]
+    grid, device = runtime.GRID, torch.device("cpu")
+    whole = "f" * (grid // 4)
+    assert runtime.usable_units(grid, None) == grid and runtime.usable_units(grid, "") == grid
+    assert runtime.usable_units(grid, whole) == grid and runtime.usable_units(grid, "0x" + whole) == grid
+    assert (
+        runtime.usable_units(grid, "7" + whole[1:]) == grid - 1 and runtime.usable_units(grid, "0xFFFF") == 16
+    )
+    # a bit past the GPU's CUs is no CU, and a mask that is not hex leaves none to count on
+    assert runtime.usable_units(grid, "f" + whole[:-1] + "0") == grid - 4
+    assert runtime.usable_units(grid, "all") == 0
+    small = Gpu(grid - 1)
+    assert (
+        runtime.setup(None, 0, 1, device, hip=small) is None
+        and small.allocated == []
+        and runtime.GROUPS == {}
+    )
+    # the runtime's own HIP calls read the process's mask
+    monkeypatch.setattr(
+        torch.cuda, "get_device_properties", lambda device: SimpleNamespace(multi_processor_count=grid)
+    )
+    monkeypatch.setenv("ROC_GLOBAL_CU_MASK", "0x7" + whole[1:])
+    assert runtime.Hip.compute_units(device) == grid - 1
+    assert runtime.setup(None, 0, 1, device) is None and runtime.GROUPS == {}
+    monkeypatch.delenv("ROC_GLOBAL_CU_MASK")
+    assert runtime.Hip.compute_units(device) == grid
+    enough = Gpu(grid)
+    assert runtime.setup(None, 0, 1, device, hip=enough) is not None and len(enough.allocated) == 1
