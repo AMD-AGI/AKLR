@@ -5,6 +5,9 @@ launch, kept free of FlyDSL so it is testable without a GPU.
 A launch serves R requests x L verify tokens = S rows (S <= 32). Every activation
 mailbox is row-major [S][n], row t = request t // L, draft step t % L."""
 
+import dataclasses
+import functools
+
 from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, THREADS, WAVES, padded
 
 from .config import (
@@ -203,6 +206,78 @@ def _check_tail_base():
 
 
 _check_tail_base()
+
+
+# QSA index-chain hoist: qsa_proj runs its task n on tile (n + k0) % QP_RG, k0 = the
+# first KV tile (QP_K_OFF / 16), so round 0 (tasks [0, 256)) holds the KV and the
+# index tiles. The index chain (index scores with the inline index prep, select,
+# merge-select) runs on the contiguous "chain" CTAs [sbase, 256) right after their
+# round-0 tile: the scores on [sbase, 256 - T), select from CTA 255 down (as before).
+# The tiles past round 0 go to the CTAs [0, sbase) only (tile 256 + m on CTA
+# m % sbase), after the chain in program order. Enabled only with the inline index
+# prep and when those rounds are no more than the plain order's.
+@dataclasses.dataclass(frozen=True)
+class QsaHoist:
+    sbase: int  # first chain CTA: index scores base, and the index-key stores' base
+    k0: int  # tile of task 0
+    nti: int  # rounds past round 0 (tiles of the CTAs [0, sbase) after the chain)
+    tail: int  # QSA attention tail chunk of row t on CTA tail + t
+
+
+def qsa_inline(T: int) -> bool:
+    """Whether T rows fit the index prep inlined into the index scores (every scores CTA
+    normalizes / ropes the index q rows itself and compresses the groups completed
+    inside the batch; the ring / rope-position / compressed-key stores run in
+    stage_qsa_prep's "writes" part after the attention). The kernel inlines it only
+    with the index-chain hoist (qsa_hoist), which requires it."""
+    return T <= 8
+
+
+@functools.cache
+def qsa_hoist(R: int, L: int):
+    """The QsaHoist geometry of R requests x L rows, or None (plain qsa_proj order).
+    Only with the inline index prep, so the chain has no index-prep stage."""
+    T = R * L
+    if not qsa_inline(T):
+        return None
+    sbase = BLOCKS - T - scores_ctas(R)
+    extra = QP_RG - BLOCKS
+    nti_plain = (QP_RG + BLOCKS - 1) // BLOCKS - 1
+    if sbase < T + PREP_IDX_CTA0 or extra <= 0:
+        return None
+    nti = (extra + sbase - 1) // sbase
+    if nti > nti_plain:
+        return None
+    prep = set(range(PREP_BASE, PREP_BASE + PREP_IDX_CTA0))
+    tail = sbase - T
+    if {(tail + t) % BLOCKS for t in range(T)} & prep:
+        tail = (PREP_BASE - T) % BLOCKS
+    assert all(0 <= (tail + t) % BLOCKS < sbase for t in range(T)), (R, L)
+    return QsaHoist(sbase=sbase, k0=QP_K_OFF // 16, nti=nti, tail=tail)
+
+
+def _check_qsa_hoist():
+    """Replays the kernel's hoisted qsa_proj tile mapping (stage_qsa_proj "r0" / "r123":
+    the clamp to the last tile and the last round's live mask included): round 0 holds
+    every KV and index tile, and the two parts compute every tile exactly once."""
+    extra = QP_RG - BLOCKS
+    for R in range(1, 9):
+        for L in range(1, 32 // R + 1):
+            h = qsa_hoist(R, L)
+            if h is None:
+                continue
+            r0 = [(bid + h.k0) % QP_RG for bid in range(BLOCKS)]
+            assert set(range(QP_K_OFF // 16, QP_RG)) <= set(r0), (R, L)
+            later = [
+                (BLOCKS + min(bid + i * h.sbase, extra - 1) + h.k0) % QP_RG
+                for bid in range(h.sbase)
+                for i in range(h.nti)
+                if extra % h.sbase == 0 or i + 1 < h.nti or bid + i * h.sbase < extra
+            ]
+            assert sorted(r0 + later) == list(range(QP_RG)), (R, L)
+
+
+_check_qsa_hoist()
 
 
 SEL_STRIDE = 1026  # pairs per token: (block, loc) as 2 pairs each, count at pair 1024
