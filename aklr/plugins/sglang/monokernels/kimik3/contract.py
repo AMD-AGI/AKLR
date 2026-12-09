@@ -522,7 +522,9 @@ KIMIK3_DCP_COMBINE = OpContract(
         "top = the largest l_q, 0 when all are -inf; w_q = exp(l_q - top) (base_e) or 2**(l_q - top); the head's "
         "values sum_q w_q * partials_q / max(sum_q w_q, 1), the sums in float32 in rank order. out = those values "
         "rounded to bf16, the owned heads side by side; gated: times sigmoid(gate) rounded to bf16, the product "
-        "rounded to bf16 once more."
+        "rounded to bf16 once more. masked: a row empty marks on rank q (its KV shard has no key for the row) "
+        "takes partials_q as 0 and l_q as -1e30 whatever rank q's partials and lse hold there, as sglang's aiter "
+        "backend masks its DCP verify's output before the merge."
     ),
     op_type="kimik3",
     axes={
@@ -564,6 +566,14 @@ KIMIK3_DCP_COMBINE = OpContract(
             param_name="gated",
             abbrev="gated",
         ),
+        "masked": attr(
+            "Whether empty marks the rows this rank's KV shard has no key for (else every row has some).",
+            False,
+            True,
+            default=False,
+            param_name="masked",
+            abbrev="masked",
+        ),
     },
     constraints=("heads % tp_size == 0",),
     inputs={
@@ -580,6 +590,13 @@ KIMIK3_DCP_COMBINE = OpContract(
             shape=("n_tokens", "local_width"),
             dtype=_BF16,
             present_when="gated",
+            distribution=_FINITE,
+        ),
+        "empty": TensorSpec(
+            description="The rows this rank's KV shard has no key for, whose partials and lse are not read.",
+            shape=("n_tokens",),
+            dtype=DTypeSpec(any_of=(DType.BOOL,)),
+            present_when="masked",
             distribution=_FINITE,
         ),
     },

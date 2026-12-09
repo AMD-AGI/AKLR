@@ -289,14 +289,21 @@ class _DcpGroup:
 
 
 class Kimik3DcpCombineBaseline(DistOpBaseline):
-    def baseline(self, *, partials, lse, out, gate=None, tp_size=8, base_e=True, gated=True):
-        """This rank's heads of sglang's reduce, gated as the o_proj wrapper gates them."""
+    def baseline(
+        self, *, partials, lse, out, gate=None, empty=None, tp_size=8, base_e=True, gated=True, masked=False
+    ):
+        """This rank's heads of sglang's reduce, gated as the o_proj wrapper gates them; masked: on the partials
+        and lse sglang's aiter backend leaves after masking its DCP verify's empty rows (its output there 0, which
+        the projection keeps 0)."""
         from sglang.kernels.ops.elementwise import mla_output_gate
         from sglang.srt.layers.dcp import dcp_a2a_lse_reduce
 
         world = dist.get_world_size() if dist.is_initialized() else 1
         if world != tp_size:
             raise NotImplementedError(f"the DCP reduce needs a group of {tp_size} ranks")
+        if masked:
+            partials = torch.where(empty[:, None, None], partials.new_zeros(()), partials)
+            lse = lse.masked_fill(empty[:, None], -1e30)
         reduced = dcp_a2a_lse_reduce(partials, lse, _DcpGroup(world), is_lse_base_on_e=base_e).flatten(1, 2)
         if gated:
             if mla_output_gate.covered(reduced, gate):
