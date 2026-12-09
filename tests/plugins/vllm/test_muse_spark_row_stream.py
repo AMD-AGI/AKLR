@@ -25,7 +25,7 @@ import torch
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.models.muse_spark import _row_stream, api
+from aklr.plugins.vllm.models.muse_spark import api
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
 FORWARD = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkModel.forward"]
@@ -577,7 +577,7 @@ def world(monkeypatch):
     )
     monkeypatch.setitem(api.ROW_STREAM_ROWS, HIDDEN, FIRST_ROWS)
     # without the other ranks' attention weights, which have their own tests below
-    monkeypatch.setenv("AKLR_DISABLE", _row_stream.WEIGHTS_ROUTE_ID)
+    monkeypatch.setenv("AKLR_DISABLE", "muse_spark_row_weights@1.0")
     env.reset_cache("AKLR_DISABLE")
     # vLLM's own projection of the pooler and the unpooler, which the route of it saved
     monkeypatch.setattr(
@@ -778,7 +778,7 @@ def test_where_one_ranks_rows_differ_from_vllms_the_buckets_stay_on_vllms_forwar
 def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
     n, intermediate = 32, None
     if case == "switch":
-        monkeypatch.setenv("AKLR_DISABLE", f"{_row_stream.ROUTE_ID},{_row_stream.WEIGHTS_ROUTE_ID}")
+        monkeypatch.setenv("AKLR_DISABLE", "muse_spark_row_stream@1.0,muse_spark_row_weights@1.0")
         env.reset_cache("AKLR_DISABLE")
     elif case == "tp4":
         world.world_size = 4
@@ -819,7 +819,7 @@ def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
 
 
 def test_another_routes_id_in_aklr_disable_leaves_the_stream_kept_by_rows(world, monkeypatch):
-    monkeypatch.setenv("AKLR_DISABLE", f"{_row_stream.WEIGHTS_ROUTE_ID},vllm_dcp_query_gather@1.0")
+    monkeypatch.setenv("AKLR_DISABLE", "muse_spark_row_weights@1.0,vllm_dcp_query_gather@1.0")
     env.reset_cache("AKLR_DISABLE")
     profile(world)
     step(world, 32)
@@ -883,7 +883,7 @@ def weights(world, monkeypatch):
 def profile_without_weights(world):
     """The profile run of a server started with AKLR_DISABLE naming the weights' id."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("AKLR_DISABLE", _row_stream.WEIGHTS_ROUTE_ID)
+        patch.setenv("AKLR_DISABLE", "muse_spark_row_weights@1.0")
         env.reset_cache("AKLR_DISABLE")
         checked = profile(world)
     env.reset_cache("AKLR_DISABLE")
