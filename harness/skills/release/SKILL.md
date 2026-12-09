@@ -58,8 +58,8 @@ When `phase` is `prepare`: no release PR is open, or those `older` lists are rep
 4. **Open the PR** with exactly these, which the scripts and the workflows recognise:
    - head `release/<version>`, base `main`;
    - title `release: <version>` (this title, not `open-pr`'s Conventional Commits form);
-   - labels `release`, `ci:gpu` and `ci:full`: `ci:full` makes `AKLR-CI` validate every schema,
-     since a PR that changes only the notes would otherwise validate none;
+   - labels `release` and `ci:gpu`: `release` makes `AKLR-CI` validate every schema, since a PR
+     that changes only the notes would otherwise validate none, and `ci:gpu` starts the GPU jobs;
    - ready for review, not a draft: only a ready PR gets its reviewers requested from
      `.github/CODEOWNERS`. The workflow decides this, not the agent: a trial opens its PR as a
      draft. Merging any release PR publishes it, so a trial's PR is closed, never merged.
@@ -79,10 +79,12 @@ memory or from the PR's check list.
    the evidence.
 2. **Green**: write the evidence (below) and, when `remind` is `green`, post the notification
    (below).
-3. **Red**: the release PR holds no code, so the fault is on `main`. Read the job that is not
-   `success` with [read-validation](../read-validation/SKILL.md), then say in the body, under its
-   own heading, which job failed and why, and that the fix goes to `main` through a normal pull
-   request. Post no comment for it, and change nothing else here: no fix, no demotion, no rerun.
+3. **Red**: the release PR holds no code, so the fault is on `main`, unless `files` lists more
+   than the notes (step 6): then `code-lint` fails at its audit, no GPU job runs, and the fault is
+   that change in this PR. Read the job that is not `success` with
+   [read-validation](../read-validation/SKILL.md), then say in the body, under its own heading,
+   which job failed and why, and that the fix goes to `main` through a normal pull request. Post
+   no comment for it, and change nothing else here: no fix, no demotion, no rerun.
 4. **Merge `main` into the branch** only when `conflict` is true, or when the fix a red job needs
    has landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase and
    never force-push. Then bring the notes up to what the merge brought, and push both as new

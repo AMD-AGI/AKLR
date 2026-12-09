@@ -90,12 +90,12 @@ jobs:
         ${{ github.event_name != 'pull_request' ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct') }}
-      # ci:full: for a PR whose own change has no schema to bench (the release PR). Its change passes
-      # the audit against its base, then every schema is validated, as on a dispatch. It selects the
-      # scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
+      # release: the release PR, whose own change (the notes) has no schema to bench. Its change passes
+      # the audit against its base, then every schema is validated, as on a dispatch. The label selects
+      # the scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
       FULL_VALIDATION: >-
         ${{ github.event_name == 'pull_request' &&
-            contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+            contains(github.event.pull_request.labels.*.name, 'release') }}
     outputs:
       gpu_enabled: ${{ env.GPU_ENABLED }}
       gpu_runner: ${{ env.AKLR_GPU_RUNNER }}
@@ -204,10 +204,10 @@ jobs:
           audit "${flags[@]}"
           if [[ $FULL_VALIDATION == true ]]; then
             # With no base a new kernel is held to the retention threshold and timed against no served
-            # kernel, so a change that has schemas of its own to bench does not get the label.
+            # kernel, so a change that has schemas of its own to bench is not released from this PR.
             changed=$(jq '.bench_paths | length' "$report")
             if (( changed )); then
-              echo "ci:full is for a pull request whose own change has no schema to bench; this change has $changed schema(s). Take the label off." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "A release pull request (the label release) holds only its notes and validates every schema; this change has $changed schema(s) of its own to bench. Land it on main in a pull request of its own. If this is not the release pull request, take the label release off." | tee -a "$GITHUB_STEP_SUMMARY"
               exit 1
             fi
             # The second audit has no base: its report lists every schema to bench.
@@ -223,7 +223,7 @@ jobs:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
-    # A full validation (no base: a force push, a replaced run, a dispatch, a PR labeled ci:full) benches every schema.
+    # A full validation (no base: a force push, a replaced run, a dispatch, a PR labeled release) benches every schema.
     # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
     timeout-minutes: 480
     env:

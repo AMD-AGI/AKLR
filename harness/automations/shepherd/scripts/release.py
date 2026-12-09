@@ -17,7 +17,7 @@ BEIJING = timezone(timedelta(hours=8))
 PERIOD = 14
 FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
 LABEL, BRANCH, NOTES = "release", "release/", "RELEASE-NOTES.md"
-FULL, UPGRADE_LABEL, UPGRADE_BRANCH = "ci:full", "upgrade-stack", "upgrade-stack/"
+UPGRADE_LABEL, UPGRADE_BRANCH = "upgrade-stack", "upgrade-stack/"
 CI, GPU_JOBS = "ci.yaml", ("aiter-test", "sglang-test", "vllm-test")
 HEADS = {
     LABEL: re.compile(rf"{re.escape(BRANCH)}v\d+\.\d+\.\d+"),

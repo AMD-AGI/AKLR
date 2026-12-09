@@ -483,7 +483,7 @@ def test_the_release_opens_a_notes_only_pull_request_and_nothing_in_it_publishes
     assert set(on["workflow_dispatch"]["inputs"]) == {"open", "draft"}
     manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
     pull = front["safe-outputs"]["create-pull-request"]
-    assert pull["labels"] == [script.LABEL, manual["publication"]["ci_gpu_label"], script.FULL]
+    assert pull["labels"] == [script.LABEL, manual["publication"]["ci_gpu_label"]]
     assert pull["allowed-files"] == [script.NOTES]
     assert not {"protected-files", "allow-workflows"} & set(pull)
     assert set(gate["outputs"]) == {"decided", "phase", "version", "date", "pr", "remind"}

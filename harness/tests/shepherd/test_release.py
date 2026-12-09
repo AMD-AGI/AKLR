@@ -44,7 +44,7 @@ class Hub:
             "state": state,
             "headRefName": f"release/{version}",
             "isCrossRepository": False,
-            "labels": ["release", "ci:gpu", "ci:full"],
+            "labels": ["release", "ci:gpu"],
             "createdAt": created,
             "head": head,
             "merge_commit": MERGE if state == "MERGED" else None,
@@ -575,7 +575,7 @@ def test_the_status_says_how_far_the_head_is_behind_its_base_and_what_labels_it_
     hub = release.hub
     hub.pull()
     said = at(release).status(7)
-    assert (said["behind"], said["labels"]) == (0, ["release", "ci:gpu", "ci:full"])
+    assert (said["behind"], said["labels"]) == (0, ["release", "ci:gpu"])
     hub.behind[HEAD] = 3
     hub.pull(labels=["upgrade-stack", "ci:gpu"])
     said = at(release).status(7)
@@ -910,7 +910,7 @@ def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the
     "more",
     [
         {"isCrossRepository": True},
-        {"labels": ["ci:gpu", "ci:full"]},
+        {"labels": ["ci:gpu"]},
         {"headRefName": "release/notes"},
         {"headRefName": "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0", "labels": ["upgrade-stack", "release"]},
         {"state": "OPEN"},
@@ -1071,7 +1071,7 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
     assert run("upgrade", "--branch", UPGRADE)["phase"] == "off"
     absent = str(tmp_path / "RESOURCES.md")
     said = run("--config", absent, "status", "--pr", "7")
-    assert (said["pr"], said["behind"], said["labels"]) == (7, 0, ["release", "ci:gpu", "ci:full"])
+    assert (said["pr"], said["behind"], said["labels"]) == (7, 0, ["release", "ci:gpu"])
     assert run("--config", absent, "publish", "--pr", "7") == {
         "published": False, "pr": 7, "version": VERSION, "reason": "the pull request is not merged",
     }  # fmt: skip

@@ -92,7 +92,7 @@ safe-outputs:
   create-pull-request:
     max: 1
     base-branch: main
-    labels: [release, "ci:gpu", "ci:full"]
+    labels: [release, "ci:gpu"]
     draft: ${{ inputs.draft == true }}
     preserve-branch-name: true
     recreate-ref: true
@@ -259,7 +259,7 @@ body is cut at its first apostrophe.
 | The skill's step | Safe output | Give it |
 |---|---|---|
 | Close a release pull request this one supersedes | `close_pull_request` | `pull_request_number`, and `body`: the one sentence. One call for each number in `older`, three at most |
-| Open the release pull request | `create_pull_request` | `branch` (`release/<version>`), `title` (`release: <version>`), `body`. The workflow adds the labels `release`, `ci:gpu` and `ci:full`, and takes no file but `RELEASE-NOTES.md` |
+| Open the release pull request | `create_pull_request` | `branch` (`release/<version>`), `title` (`release: <version>`), `body`. The workflow adds the labels `release` and `ci:gpu`, and takes no file but `RELEASE-NOTES.md` |
 | Push to the release pull request | `push_to_pull_request_branch` | `branch` (`release/<version>`) and `message`. It appends your commits; it cannot force-push |
 | Rewrite the body | `update_pull_request` | `body`, all of it |
 | Post the green notification | `add_comment` | `item_number` (the pull request) and `body`. Nothing else is a comment: what you hand to a person goes in the body |
@@ -287,7 +287,9 @@ Follow the skill's Tend, from `status.json`.
 2. The head's run is green: rewrite the body with that run's evidence, and post the green notification when
    `remind` is `green`.
 3. The head's run is red: change no code here. Rewrite the body: under its own heading, which job failed
-   and why, and that the fix goes to `main` through a normal pull request. Post no comment.
+   and why, and that the fix goes to `main` through a normal pull request. Post no comment. When `files`
+   lists more than the notes (step 5), `code-lint` fails at its audit and no GPU job runs: the fault is
+   that change in this pull request, not `main`.
 4. `conflict` is true, or the head's run is red and the commits `main` gained since (`behind` is not zero)
    hold the fix that red job needs: `git merge origin/main` into the branch (a merge, never a rebase),
    resolve what conflicts, bring the version's section of `RELEASE-NOTES.md` up to what the merge brought

@@ -76,22 +76,23 @@ It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always 
 high: adding it to such a PR cancels the running e2e perf run and starts it again at high.
 Scheduled e2e perf runs stay at medium.
 
-A PR's run validates only the schemas the PR changes. `ci:full` makes it validate every schema,
-as a manual run does:
+A PR's run validates only the schemas the PR changes. The label `release`, which the release pull
+request carries, makes it validate every schema, as a manual run does:
 
 | Trigger | Validated |
 | --- | --- |
 | PR | The schemas the PR changes |
-| PR with `ci:full` | Every schema, when the PR's own change has none to bench |
+| PR with `release` | Every schema, when the PR's own change has none to bench |
 | Push to `main` | The schemas changed since the last push; every schema after a force push or a replaced run |
 | Manual run | Every schema |
 
-`ci:full` alone starts no GPU job: it needs `ci:gpu` or `ci:gpu-direct` beside it. A full run on
-the GPU takes hours. The release pull request carries it: it changes only the release notes, so
-without the label its run would validate nothing. The label is refused on a PR whose own change
-has schemas to bench (a new or changed kernel, a change under `aklr/core`): a run with no base
+`release` alone starts no GPU job: it needs `ci:gpu` or `ci:gpu-direct` beside it. A full run on
+the GPU takes hours. The release pull request changes only the release notes, so validated as any
+other PR its run would validate nothing. A PR labeled `release` whose own change has schemas to
+bench (a new or changed kernel, a change under `aklr/core`) fails its audit: a run with no base
 holds a new kernel to the retention threshold instead of the entry one and times it against no
-served kernel.
+served kernel. Such a change goes to `main` in a PR of its own. Do not put `release` on any other
+PR: the release automation takes a PR that carries it for the release pull request.
 
 An `aklr-gpu` runner needs Linux, Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`),
 network access to the images in `stack.json`, and enough local disk for image pulls, source
