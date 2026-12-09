@@ -1,0 +1,100 @@
+{
+  "schema_version": 5,
+  "name": "rmsnorm_hidden_size6144",
+  "contract_id": "rmsnorm@1.0",
+  "description": "aiter's rmsnorm: normalized = input * rsqrt(mean(input**2) + epsilon) * weight, the mean over the hidden axis.",
+  "op_type": "rms_norm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "input": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "Scale of each normalized column."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon RMSNorm of bf16 rows of width 6144, at a few rows.\n\nnormalized = input * rsqrt(sum(input**2) / 6144 + epsilon) * weight; the sum of squares and the scaling are in\nfloat32, and epsilon is read at run time.\n\nOne launch of 12 x rows one-wave programs; program p owns the 512-column shard p // rows of row p % rows. It loads its\nown shard first and keeps it in registers, then the three other shards of the same 2048-wide group and the two other\n2048-wide groups, summing all squares with packed bf16 dot products that accumulate in float32 per lane. After the\nreduction across the wave it scales the retained shard by the inverse rms and its weights in float32, rounds to bf16\nonce and writes it with a write-through buffer store.\nEvery output element is written once by one program; nothing is atomic.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _accumulate_squares(values, accumulator, tile: gl.constexpr):\n    # Group coalesced eight-value loads into lane-local dot operands.\n    packed = values.reshape((tile // 512, 64, 8)).permute((1, 0, 2))\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 1, 2]\n    )\n    lhs = gl.convert_layout(\n        packed.reshape((64, 1, tile // 64)), gl.DotOperandLayout(0, dot_layout, 0)\n    )\n    rhs = gl.convert_layout(\n        packed.reshape((64, tile // 64, 1)), gl.DotOperandLayout(1, dot_layout, 0)\n    )\n    return gl.dot_fma(lhs, rhs, accumulator)\n\n\n@gluon.jit\ndef _rmsnorm_kernel(x_ptr, weight_ptr, output_ptr, eps, rows: gl.constexpr):\n    program = gl.program_id(0).to(gl.uint32)\n    shard = program // rows\n    row_offset = (program % rows) * 6144\n    shard_offset = shard * 512\n    row_ptr = x_ptr + row_offset\n    vector_layout: gl.constexpr = gl.BlockedLayout([8], [64], [1], [0])\n    columns = gl.arange(0, 512, layout=vector_layout)\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 1, 2]\n    )\n    squares = gl.full((64, 1, 1), 0, gl.float32, dot_layout)\n\n    # Read the output shard first and retain it through normalization.\n    owned_values = buffer_load(row_ptr, shard_offset + columns)\n    squares = _accumulate_squares(owned_values, squares, 512)\n    for chunk in gl.static_range(1, 4):\n        # XOR visits the other three shards in the same aligned 2048 group.\n        chunk_offset = gl.multiple_of(shard_offset ^ (chunk * 512), 512)\n        values = buffer_load(row_ptr, chunk_offset + columns)\n        squares = _accumulate_squares(values, squares, 512)\n\n    # The other two groups are disjoint and complete the exact-width row.\n    other0 = gl.where(shard < 4, 2048, 0).to(gl.uint32)\n    other1 = gl.where(shard >= 8, 2048, 4096).to(gl.uint32)\n    norm_columns = gl.arange(0, 2048, layout=vector_layout)\n    values0 = buffer_load(row_ptr, other0 + norm_columns)\n    squares = _accumulate_squares(values0, squares, 2048)\n    values1 = buffer_load(row_ptr, other1 + norm_columns)\n    squares = _accumulate_squares(values1, squares, 2048)\n\n    square_sum = gl.sum(squares.reshape((64,)), axis=0)\n    inverse_rms = gl.rsqrt(square_sum * gl.div_rn(1.0, 6144.0) + eps)\n    weight = buffer_load(weight_ptr, shard_offset + columns).to(gl.float32)\n    result = (owned_values.to(gl.float32) * inverse_rms * weight).to(gl.bfloat16)\n    buffer_store(result, output_ptr, row_offset + shard_offset + columns, cache=\".wt\")\n\n\ndef rmsnorm_gluon(x: torch.Tensor, weight: torch.Tensor, *, eps: float, output: torch.Tensor) -> None:\n    \"\"\"Normalize contiguous BF16 rows with FP32 accumulation and scaling.\"\"\"\n    assert x.ndim == 2 and weight.shape == (x.shape[1],)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous() and eps > 0\n    assert x.shape[1] == 6144\n    _rmsnorm_kernel[(12 * x.shape[0],)](\n        x, weight, output, eps, x.shape[0], num_warps=1, waves_per_eu=1\n    )\n\n\ndef run(*, input, weight, epsilon, normalized):\n    rmsnorm_gluon(input, weight, eps=epsilon, output=normalized)\n"
+      }
+    ]
+  }
+}
