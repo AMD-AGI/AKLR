@@ -412,6 +412,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_blocks": 2, "write_bank": True},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's MLA DCP reduce and output gate shrunk, one rank: eight heads
+    PointSpec(
+        contract_id="kimik3_dcp_combine@1.0",
+        axes={"n_tokens": 4, "heads": 8, "head_dim": 128},
+        dtypes={"partials": "bfloat16", "lse": "float32", "gate": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "base_e": True, "gated": True},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's MLA decode: two heads over a small latent cache
     # absorbed MLA decode: two heads over a small latent cache
     PointSpec(

@@ -13,6 +13,9 @@
   (o_proj's input): the attention side's attention-residual read, the in-projections, the causal
   convolution, the gated delta rule over each request's draft chain in ReplaySSM ring mode, and the gated
   output norm (the 68 KDA layers with an MoE). One rank's own: the heads are split over the group.
+- ``kimik3_dcp_combine``: an MLA layer's decode context parallel reduce of its attention partials, each rank's
+  projected to the value width over its own KV shard, and the output gate on the result (the 24 MLA layers, in
+  a decode or verify step under DCP). ``ranks="tp_size"``: every rank of the group calls it once a layer.
 
 A model is a scenario: Kimi-K3 at TP8 is model_dim 7168, o_cols 1536, latent_dim 3584, n_routed 896,
 topk 16, inter_dim 384, shared_inter_dim 768 and 8 bank rows. So is a layer's place in the bank (the rows
@@ -46,14 +49,19 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.sglang.monokernels.kimik3.baseline import Kimik3KdaFrontBaseline, Kimik3PostAttnBaseline
+from aklr.plugins.sglang.monokernels.kimik3.baseline import (
+    Kimik3DcpCombineBaseline,
+    Kimik3KdaFrontBaseline,
+    Kimik3PostAttnBaseline,
+)
 from aklr.plugins.sglang.monokernels.kimik3.reference import (
     HEAD_DIM,
+    Kimik3DcpCombineReference,
     Kimik3KdaFrontReference,
     Kimik3PostAttnReference,
 )
 
-__all__ = ["CONTRACTS", "KIMIK3_KDA_FRONT", "KIMIK3_POST_ATTN"]
+__all__ = ["CONTRACTS", "KIMIK3_DCP_COMBINE", "KIMIK3_KDA_FRONT", "KIMIK3_POST_ATTN"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
@@ -503,4 +511,95 @@ KIMIK3_KDA_FRONT = OpContract(
     baseline=Kimik3KdaFrontBaseline(),
 )
 
-CONTRACTS = (KIMIK3_POST_ATTN, KIMIK3_KDA_FRONT)
+KIMIK3_DCP_COMBINE = OpContract(
+    contract_id="kimik3_dcp_combine@1.0",
+    description=(
+        "A Kimi-K3 MLA layer's decode context parallel reduce with its output gate, on one rank of the group, as "
+        "sglang 1.0.0's forward_absorb_rocm_core runs it on the a2a backend (dcp_a2a_lse_reduce on "
+        "_dcp_project_partials' output) and the layer's o_proj wrapper then gates it. Every rank r of the group "
+        "calls the op once, with its partials of every head over its own KV shard and their LSE; rank r owns heads "
+        "r * heads / tp_size on. For each row and owned head: l_q = rank q's lse, a NaN or +inf taken as -inf; "
+        "top = the largest l_q, 0 when all are -inf; w_q = exp(l_q - top) (base_e) or 2**(l_q - top); the head's "
+        "values sum_q w_q * partials_q / max(sum_q w_q, 1), the sums in float32 in rank order. out = those values "
+        "rounded to bf16, the owned heads side by side; gated: times sigmoid(gate) rounded to bf16, the product "
+        "rounded to bf16 once more."
+    ),
+    op_type="kimik3",
+    axes={
+        "n_tokens": axis("Rows in this call: the step's tokens.", 1, 384, is_var=True),
+        "heads": axis(
+            "The layer's attention heads, every one of which each rank's partials hold.",
+            8,
+            256,
+            multiple_of=8,
+        ),
+        "head_dim": axis("A head's value width.", 128, 128),
+        "local_width": derived_axis(
+            "out's width: this rank's heads' values side by side.", "heads // tp_size * head_dim"
+        ),
+    },
+    attrs={
+        "tp_size": attr(
+            "Ranks of the group: the DCP group, which is the TP group.",
+            8,
+            1,
+            2,
+            4,
+            default=8,
+            param_name="tp_size",
+        ),
+        "base_e": attr(
+            "Whether lse is a natural log-sum-exp (sglang's aiter backend's); else base 2.",
+            True,
+            False,
+            default=True,
+            param_name="base_e",
+            abbrev="base_e",
+        ),
+        "gated": attr(
+            "Whether out is multiplied by the sigmoid of gate.",
+            True,
+            False,
+            default=True,
+            param_name="gated",
+            abbrev="gated",
+        ),
+    },
+    constraints=("heads % tp_size == 0",),
+    inputs={
+        "partials": _tensor(
+            "This rank's attention output of every head over its own KV shard, projected to the value width.",
+            ("n_tokens", "heads", "head_dim"),
+            _BF16,
+        ),
+        "lse": _tensor(
+            "Each row's and head's log-sum-exp over this rank's KV shard.", ("n_tokens", "heads"), _FP32
+        ),
+        "gate": TensorSpec(
+            description="The output gate's logits on this rank's heads: g_proj of the layer's input.",
+            shape=("n_tokens", "local_width"),
+            dtype=_BF16,
+            present_when="gated",
+            distribution=_FINITE,
+        ),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="This rank's heads of the reduce, gated when gated.",
+            shape=("n_tokens", "local_width"),
+            dtype=DTypeSpec(same_as_tensor="partials"),
+            # the reduce in float32, rounded once (with the gate: the sigmoid and the product too); a kernel's
+            # exp and sigmoid an ulp off land a bf16 output an ulp away at most, past 45 dB; a missing or doubled
+            # rank is under 20
+            error_bounds=SqnrBound(min_sqnr_db=40.0),
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    # bitwise: every sum is in rank order
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=Kimik3DcpCombineReference(),
+    baseline=Kimik3DcpCombineBaseline(),
+)
+
+CONTRACTS = (KIMIK3_POST_ATTN, KIMIK3_KDA_FRONT, KIMIK3_DCP_COMBINE)
