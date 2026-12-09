@@ -90,11 +90,17 @@ jobs:
         ${{ github.event_name != 'pull_request' ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct') }}
+      # ci:full: for a PR whose own change has no schema to bench (the release PR). Its change passes
+      # the audit against its base, then every schema is validated, as on a dispatch. It selects the
+      # scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
+      FULL_VALIDATION: >-
+        ${{ github.event_name == 'pull_request' &&
+            contains(github.event.pull_request.labels.*.name, 'ci:full') }}
     outputs:
       gpu_enabled: ${{ env.GPU_ENABLED }}
       gpu_runner: ${{ env.AKLR_GPU_RUNNER }}
       has_bench_paths: ${{ steps.audit.outputs.has_bench_paths }}
-      validation_base: ${{ steps.lint.outputs.validation_base }}
+      validation_base: ${{ env.FULL_VALIDATION != 'true' && steps.lint.outputs.validation_base || '' }}
       measured_by_bot: ${{ steps.lint.outputs.measured_by_bot }}
       sglang_image: ${{ steps.stack.outputs.sglang_image }}
       vllm_image: ${{ steps.stack.outputs.vllm_image }}
@@ -189,15 +195,27 @@ jobs:
           report="$AUDIT_REPORT_DIR/report.json"
           flags=(${BASE:+--base "$BASE"})
           [[ $MEASURED_BY_BOT != true ]] || flags+=(--allow-measured-edits)
-          if python -m aklr validate "${flags[@]}" --validators audit --out "$AUDIT_REPORT_DIR"; then
-            has_bench_paths=$(jq '.bench_paths | length > 0' "$report")
-            echo "audit passed, $(jq '.schema_paths | length' "$report") schemas, $(jq '.bench_paths | length' "$report") to bench" >> "$GITHUB_STEP_SUMMARY"
-            echo "has_bench_paths=$has_bench_paths" >> "$GITHUB_OUTPUT"
-          else
+          audit() { # <validate flags>
+            python -m aklr validate "$@" --validators audit --out "$AUDIT_REPORT_DIR" && return
             code=$?
             [[ ! -f $AUDIT_REPORT_DIR/report.md ]] || cat "$AUDIT_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
             exit "$code"
+          }
+          audit "${flags[@]}"
+          if [[ $FULL_VALIDATION == true ]]; then
+            # With no base a new kernel is held to the retention threshold and timed against no served
+            # kernel, so a change that has schemas of its own to bench does not get the label.
+            changed=$(jq '.bench_paths | length' "$report")
+            if (( changed )); then
+              echo "ci:full is for a pull request whose own change has no schema to bench; this change has $changed schema(s). Take the label off." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            # The second audit has no base: its report lists every schema to bench.
+            audit
           fi
+          has_bench_paths=$(jq '.bench_paths | length > 0' "$report")
+          echo "audit passed, $(jq '.schema_paths | length' "$report") schemas, $(jq '.bench_paths | length' "$report") to bench" >> "$GITHUB_STEP_SUMMARY"
+          echo "has_bench_paths=$has_bench_paths" >> "$GITHUB_OUTPUT"
 
   # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
   # vllm-test. No secrets and no actions/cache: they run the PR's code and kernels.
@@ -205,7 +223,7 @@ jobs:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
-    # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
+    # A full validation (no base: a force push, a replaced run, a dispatch, a PR labeled ci:full) benches every schema.
     # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
     timeout-minutes: 480
     env:

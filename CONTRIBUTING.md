@@ -76,6 +76,23 @@ It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always 
 high: adding it to such a PR cancels the running e2e perf run and starts it again at high.
 Scheduled e2e perf runs stay at medium.
 
+A PR's run validates only the schemas the PR changes. `ci:full` makes it validate every schema,
+as a manual run does:
+
+| Trigger | Validated |
+| --- | --- |
+| PR | The schemas the PR changes |
+| PR with `ci:full` | Every schema, when the PR's own change has none to bench |
+| Push to `main` | The schemas changed since the last push; every schema after a force push or a replaced run |
+| Manual run | Every schema |
+
+`ci:full` alone starts no GPU job: it needs `ci:gpu` or `ci:gpu-direct` beside it. A full run on
+the GPU takes hours. The release pull request carries it: it changes only the release notes, so
+without the label its run would validate nothing. The label is refused on a PR whose own change
+has schemas to bench (a new or changed kernel, a change under `aklr/core`): a run with no base
+holds a new kernel to the retention threshold instead of the entry one and times it against no
+served kernel.
+
 An `aklr-gpu` runner needs Linux, Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`),
 network access to the images in `stack.json`, and enough local disk for image pulls, source
 copies and builds. Docker must run on the runner host. Dedicate the visible GPUs to this
