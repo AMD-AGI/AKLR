@@ -43,6 +43,7 @@ def test_unshuffle16_inverts_aiter_shuffle(rows, kbytes):
 def test_moe_padding_matches_fusedmoe():
     # FusedMoE pads the MXFP4 intermediate width for AITER; the kernel's constants
     # assume the same padding
+    pytest.importorskip("sglang")
     from sglang.srt.layers.moe.utils import get_moe_weight_sizes
 
     w13_dim, w2_dim = get_moe_weight_sizes(MOE_INTER, is_concat=True, is_packed=True, is_aiter_moe=True)[:2]

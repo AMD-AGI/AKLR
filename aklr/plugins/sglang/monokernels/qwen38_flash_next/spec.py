@@ -73,6 +73,8 @@ TOKENS = 4  # rows a request: NEXTN's 3 draft steps + 1
 TP = 1
 # the verify widths: whole requests of 4 rows, up to MAX_R (aklr: 4 and 8 rows)
 WIDTHS = tuple(range(TOKENS, MAX_R * TOKENS + 1, TOKENS))
+# aklr: the interleaved MRoPE sections the QSA layers' RoPE is built for
+MROPE_SECTION = (11, 11, 10)
 # the kernel's GDN SSM state dtypes (``gfx950/config.MonoBuild.ssm_bf16``)
 SSM_DTYPES = (torch.float32, torch.bfloat16)
 
@@ -112,6 +114,8 @@ SGLANG_READS = {
         "expert_distribution_recorder_mode",
         "kv_cache_dtype",
         "enable_hisparse",
+        "qsa_indexer_dtype",
+        "speculative_adaptive",
         "context_length",
     ),
     # NEXTN resolves to EAGLE
@@ -147,6 +151,7 @@ SGLANG_READS = {
         "linear_value_head_dim",
         "linear_conv_kernel_dim",
         "max_position_embeddings",
+        "norm_topk_prob",
     ),
     "srt/configs/mamba_utils.py": ("mamba2_state_dtype", "conv", "temporal"),
     "srt/configs/model_config.py": ("context_len",),
@@ -259,6 +264,18 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
         reasons.append(
             "layer_types: the kernel runs 3 linear-attention layers, then a "
             "full-attention one, over 48 layers"
+        )
+    # aklr: the QSA layers' RoPE is built in as interleaved MRoPE of sections
+    # [11, 11, 10] (or 1-D text positions, which read one axis)
+    rope = getattr(t, "rope_scaling", None) or getattr(t, "rope_parameters", None) or {}
+    if "mrope_section" in rope and (
+        list(rope["mrope_section"]) != list(MROPE_SECTION)
+        or not rope.get("mrope_interleaved", False)
+    ):
+        reasons.append(
+            f"MRoPE sections {rope['mrope_section']} interleaved "
+            f"{rope.get('mrope_interleaved')}: the kernel rotates interleaved "
+            f"{list(MROPE_SECTION)}"
         )
     quant = getattr(hf_config, "quantization_config", None) or {}
     if quant.get("quant_method") != "quark":
@@ -467,6 +484,12 @@ SPEC = MonoSpec(
             # HiSparse maps the logical KV slots to device rows; the launches
             # write raw slots
             "enable_hisparse": frozenset({False}),
+            # aklr: the launches read and write bf16 compressed index keys (SGLang
+            # 0.5.23 also offers fp8 ones)
+            "qsa_indexer_dtype": frozenset({"auto", "bfloat16"}),
+            # aklr: adaptive speculation runs draft steps of other widths, which the
+            # draft's launch refuses
+            "speculative_adaptive": frozenset({False}),
         },
         env={
             # AITER's shuffled MXFP4 experts and FP8 projections, read in place

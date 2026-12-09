@@ -37,6 +37,10 @@ SGLANG_READS = {
         "get_token_to_kv_pool",
     ),
     "srt/mem_cache/memory_pool.py": ("get_mamba_indices", "conv", "temporal"),
+    "srt/mem_cache/qsa_kv_pool.py": (
+        "get_qsa_key_state_buffer",
+        "qsa_rope_position_buffer",
+    ),
 }
 
 
@@ -61,6 +65,15 @@ def _committed_state(kinds: list[str], forward_batch) -> list[tuple]:
             saved.append((t, slots, t[slots].clone()))
     ple = ple_states(kvp, 1)[0]
     saved.append((ple, None, ple.clone()))
+    # aklr: SGLang's forward also stores the step's index keys into every QSA layer's
+    # key ring and the RoPE positions of the shared position ring, over pending group
+    # members the launches compress from
+    for layer_id, kind in enumerate(kinds):
+        if kind == "qsa":
+            ring = kvp.get_qsa_key_state_buffer(layer_id)
+            saved.append((ring, None, ring.clone()))
+    rope = kvp.qsa_rope_position_buffer
+    saved.append((rope, None, rope.clone()))
     return saved
 
 

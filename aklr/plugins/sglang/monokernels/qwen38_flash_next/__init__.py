@@ -19,6 +19,8 @@ HF_CONFIG = {
     "output_gate_type": "sigmoid",
     "num_experts": 512,
     "num_experts_per_tok": 10,
+    # aklr: the launches renormalize the top-10 weights, as SGLang does where this is set
+    "norm_topk_prob": True,
     "moe_intermediate_size": 640,
     "shared_expert_intermediate_size": 640,
     "hc_count": 4,

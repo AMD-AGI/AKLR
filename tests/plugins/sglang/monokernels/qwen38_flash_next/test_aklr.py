@@ -11,9 +11,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import torch
 
 import aklr
 from aklr.plugins.sglang import monokernels
+
+# the specs read SGLang's monokernel interface: without SGLang there is nothing to test
+pytest.importorskip("sglang")
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import spec as q38
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import config
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import runner as R
@@ -93,3 +97,27 @@ def test_every_name_the_package_reads_is_in_the_installed_sglang():
         text = "".join(f.read_text() for f in files)
         missing += [(str(module), pattern, n) for n in names if not files or n.split("(")[0] not in text]
     assert missing == []
+
+
+def test_the_spec_refuses_fp8_index_keys_and_adaptive_speculation():
+    """SGLang 0.5.23 can keep the compressed index keys in fp8, and adaptive speculation runs draft steps of other
+    widths: the launches read bf16 keys and take 4-row draft extends."""
+    args = q38.SPEC.requires.server_args
+    assert args["qsa_indexer_dtype"] == {"auto", "bfloat16"}
+    assert args["speculative_adaptive"] == {False}
+
+
+@pytest.mark.parametrize("dtype", [torch.float8_e4m3fn, torch.float16])
+def test_a_qsa_pool_of_other_index_key_dtypes_is_refused(dtype):
+    """Caught again when the step's tables are built: the kernel moves 256 bytes a key."""
+    bf16 = dict(dtype=torch.bfloat16, device="meta")
+    kvp = SimpleNamespace(
+        get_key_buffer=lambda layer_id: torch.empty(64, 2, 256, **bf16),
+        get_value_buffer=lambda layer_id: torch.empty(64, 2, 256, **bf16),
+        get_qsa_key_state_buffer=lambda layer_id: torch.empty(16, 128, **bf16),
+        get_qsa_compressed_k_buffer=lambda layer_id: torch.empty(16, 128, dtype=dtype, device="meta"),
+        qsa_rope_position_buffer=torch.empty(16, 3, dtype=torch.int64, device="meta"),
+        qsa_num_request_slots=4,
+    )
+    reasons = R.qsa_cache_reasons(kvp, 3)
+    assert len(reasons) == 1 and "compressed index keys" in reasons[0] and "bf16" in reasons[0]

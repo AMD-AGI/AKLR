@@ -11,8 +11,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-import sglang
 import torch
+
+# the spec reads SGLang's monokernel interface: without SGLang there is nothing to test
+sglang = pytest.importorskip("sglang")
 
 try:
     from sglang.kernels.plugin_kernels.amd import spec as registry
@@ -149,6 +151,27 @@ def test_the_recipe_is_accepted():
         ),
         (_replace(CFG, context_length=MAX_CTX), VL, True),
         (CFG, VL, False),
+        (CFG, _replace(VL, text_config=_replace(TEXT, norm_topk_prob=False)), True),
+        (
+            CFG,
+            _replace(
+                VL,
+                text_config=_replace(
+                    TEXT, rope_scaling={"mrope_section": [16, 24, 24], "mrope_interleaved": True}
+                ),
+            ),
+            True,
+        ),
+        (
+            CFG,
+            _replace(
+                VL,
+                text_config=_replace(
+                    TEXT, rope_scaling={"mrope_section": [11, 11, 10], "mrope_interleaved": False}
+                ),
+            ),
+            True,
+        ),
     ],
     ids=[
         "hidden size",
@@ -159,6 +182,9 @@ def test_the_recipe_is_accepted():
         "ssm dtype",
         "context",
         "no flydsl",
+        "unnormalized top-k",
+        "other mrope sections",
+        "mrope not interleaved",
     ],
 )
 def test_each_unsupported_setting_is_one_reason(cfg, hf_config, flydsl):

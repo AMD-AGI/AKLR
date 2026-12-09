@@ -268,6 +268,8 @@ def qsa_cache_reasons(kvp, layer_id: int) -> list[str]:
                 f"{tuple(b.shape)}, the kernel writes contiguous bf16 [slots, 2, 256]"
             )
     for name, b in (("index-key ring", ring), ("compressed index keys", comp)):
+        if b.dtype != torch.bfloat16:  # aklr: --qsa-indexer-dtype fp8_e4m3
+            reasons.append(f"layer {layer_id}: the {name} are {b.dtype}, the kernel reads bf16")
         if not b.is_contiguous() or b.numel() * b.element_size() >= 2**32:
             reasons.append(
                 f"layer {layer_id}: the {name} must be contiguous and under 4 GiB "
@@ -657,6 +659,13 @@ class DraftRunner(_Base):
             return got
         no_capture("building the pointer tables")
         self._hold(cos)
+        # aklr: the QSA-only launch still loads mamba_map[req_pool_index]: the map
+        # covers every request slot (an old map stays held for the tables using it)
+        if self.mamba_map.numel() < rtp.req_to_token.shape[0]:
+            self._hold(self.mamba_map)
+            self.mamba_map = torch.zeros(
+                rtp.req_to_token.shape[0], dtype=torch.int32, device=self.device
+            )
         reasons = _step_reasons(fb, fb.positions, R, S // R)
         reasons += qsa_cache_reasons(kvp, self.layer_id)
         if reasons:
