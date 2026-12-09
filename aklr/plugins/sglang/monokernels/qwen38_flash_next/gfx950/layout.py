@@ -110,6 +110,10 @@ def gu_kphases(T):
 def dn_sg(T):
     """Expert slots per MoE down K-group: the staged [T][SG * 640] bf16 mid of a
     group must fit the LDS."""
+    if 4 < T <= 8:
+        # aklr: 8 rows take up to 81 slots: 12 groups of 7, whose 21 CTAs a group hold one of the 160 row-group
+        # tasks a wave (groups of 4: 21 groups of 12 CTAs, a second round of tasks on 64 of the waves)
+        return 7
     return 4 if T <= 28 else 3
 
 
