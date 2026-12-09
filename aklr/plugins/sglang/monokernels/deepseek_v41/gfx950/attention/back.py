@@ -69,6 +69,9 @@ from .plan import (
     WOA_ROWS,
     Dims,
     cdiv,
+    chunk_keys,
+    head_groups,
+    key_tiles,
     tile_rows,
     token_tiles,
 )
@@ -94,18 +97,6 @@ class BackBuild(msgspec.Struct, frozen=True):
 
 def plus(t0, v):
     return v if isinstance(t0, int) and t0 == 0 else v + t0
-
-
-def head_groups(d: Dims, s: int) -> int:
-    """Wave groups a split unit's head tiles are spread over: two (a tile each,
-    64-key chunks, twice the units) while the units fit the grid, else one (a
-    wave's keys loaded and dequantized once for every head tile)."""
-    return 2 if d.head_tiles == 2 and s * cdiv(KEYS, 64) <= BLOCKS else 1
-
-
-def chunk_keys(d: Dims, s: int) -> int:
-    """A split unit's keys: a 16-key tile a wave of a head group."""
-    return 16 * (WAVES // head_groups(d, s))
 
 
 def p_row(d: Dims, s: int) -> int:
@@ -134,7 +125,7 @@ def await_flags(c, region, n, index):
 # ---------------------------------------------------------------- keys
 
 
-def key_rec(c, t, k):
+def key_rec(c, t, k, live=True):
     """(data address, scale address, valid) of token t's key k from K1's key
     table: slot | 1 << 31 for a compressed row, a window slot otherwise, -1 for
     none (it reads a zero record: its scores are masked, its values zeros)."""
@@ -143,6 +134,8 @@ def key_rec(c, t, k):
     cm = CM_DEV if const_expr("krdy" in c) else 0
     val = ld_i32(a["kt"], t * KEYS + fx.min(fx.max(k, 0), KEYS - 1), cm)
     ok = val != fx.Int32(-1)
+    if const_expr(live is not True):
+        ok = ok & live
     slot = ok.select(val & fx.Int32(0x7FFFFFFF), fx.Int32(0))
     if const_expr(ratio > 0):
         is_c = ok & (val < 0)
@@ -193,10 +186,12 @@ def stage_split(c, unit):
     ch = unit % nchunk
     ck = chunk_keys(d, s)
     ngrp = head_groups(d, s)
-    nkt = WAVES // ngrp  # 16-key tiles a chunk
+    wpg = WAVES // ngrp  # waves a head group
+    nkt = key_tiles(d, s)  # 16-key tiles a chunk; the group's other waves only do the PV
     nht = d.head_tiles // ngrp  # head tiles a wave
-    hgi = wave // nkt
-    kt = wave % nkt
+    hgi = wave // wpg
+    kt = wave % wpg
+    live = kt < nkt
     g = lane // 16
     r16 = lane % 16
     k0 = ch * ck
@@ -221,7 +216,7 @@ def stage_split(c, unit):
     # kv_len and this lane's key load together: the table holds -1 past a token's keys
     kv_len = ld_i32(a["klen"], t, CM_DEV if const_expr("krdy" in c) else 0)
     key = k0 + kt * 16 + r16
-    data, sc, okv = key_rec(c, t, key)
+    data, sc, okv = key_rec(c, t, key, live)
     if k0 < kv_len:
         # lane g's 16 B slices: e4m3 dims 64 c + 16 g .., bf16 rope dims 32 c + 8 g ..
         scw = global_load(sc, words=2)
@@ -243,7 +238,7 @@ def stage_split(c, unit):
                     + (u % (HEAD_DIM // 8)) * 4,
                 )
         # the raw rows to LDS for the PV: every head group loaded the same keys, group 0 stores
-        if hgi == 0:
+        if (hgi == 0) & live:
             rawb = sl["raw"] + (kt * 16 + r16) * (REC // 4)
             for c4 in range_constexpr(NOPE // 64):
                 fx.ptr_store(nope[c4], rawb + (64 * c4 + 16 * g) // 4)
@@ -291,7 +286,7 @@ def stage_split(c, unit):
             mw = butterfly(
                 fx.max(fx.max(sv[0], sv[1]), fx.max(sv[2], sv[3])), (32, 16), fx.max
             )
-            if g == 0:
+            if (g == 0) & live:
                 fx.ptr_store(mw, st + ((hgi * nht + ht) * nkt + kt) * HEAD_TILE + r16)
             svs.append(sv)
         gpu.barrier()
@@ -310,10 +305,13 @@ def stage_split(c, unit):
                 fx.Vector.from_elements(p, fx.Float32).to(fx.BFloat16).bitcast(fx.Int32)
             )
             pbase = (
-                sl["p"] + (hti * HEAD_TILE + r16) * p_row(d, s) + (kt * 16 + 4 * g) // 2
+                sl["p"]
+                + (hti * HEAD_TILE + r16) * p_row(d, s)
+                + (fx.min(kt, nkt - 1) * 16 + 4 * g) // 2
             )
-            fx.ptr_store(fx.Vector.from_elements([pw[0], pw[1]], fx.Int32), pbase)
-            if g == 0:
+            if live:
+                fx.ptr_store(fx.Vector.from_elements([pw[0], pw[1]], fx.Int32), pbase)
+            if (g == 0) & live:
                 fx.ptr_store(lw, lst + (hti * nkt + kt) * HEAD_TILE + r16)
         gpu.barrier()
         if tid < d.heads:
@@ -634,7 +632,7 @@ def back_lds_members(s: int, d: Dims) -> dict:
         q: fx.Array[fx.Int32, d.heads * Q_ROW, 16]
         raw: fx.Array[fx.Int32, ck * REC // 4, 16]
         p: fx.Array[fx.Int32, d.heads * p_row(d, s), 16]
-        st: fx.Array[fx.Float32, 2 * d.heads * (WAVES // head_groups(d, s)), 16]
+        st: fx.Array[fx.Float32, 2 * d.heads * key_tiles(d, s), 16]
 
     @fx.struct
     class GemvLds:

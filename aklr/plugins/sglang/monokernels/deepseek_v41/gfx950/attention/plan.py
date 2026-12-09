@@ -31,8 +31,38 @@ PAIR = 8  # a mailbox (value, tag) pair
 KEYS = TOPK + WINDOW  # a token's attention keys at most
 
 
+BLOCKS = 256  # CTAs a launch (``common.plan.BLOCKS``)
+WAVES = 8  # waves a CTA
+
+
 def cdiv(a, b):
     return -(-a // b)
+
+
+def head_groups(d, s: int) -> int:
+    """Wave groups a split unit's head tiles are spread over: two (a tile each)
+    while the units fit the grid, else one (a wave's keys dequantized once for
+    every head tile)."""
+    return 2 if d.head_tiles == 2 and s * cdiv(KEYS, 64) <= BLOCKS else 1
+
+
+def key_tiles(d, s: int) -> int:
+    """16-key tiles a split unit: the waves of a head group that load keys.
+
+    Half of them where the units still fit the grid. A CU alone reaches only its
+    share of peak HBM read (measured: 29 GB/s a CU, 2.5 us for a 128-key unit's
+    73 KB), so the stage costs what one unit reads, not how many units run:
+    halving the keys a unit takes puts twice the CTAs on a token and the stage
+    takes half as long. The group's other waves still run the PV, which reads the
+    keys back from LDS."""
+    full = WAVES // head_groups(d, s)
+    half = full // 2
+    return half if half >= 1 and s * cdiv(KEYS, 16 * half) <= BLOCKS else full
+
+
+def chunk_keys(d, s: int) -> int:
+    """A split unit's keys: a 16-key tile a loading wave."""
+    return 16 * key_tiles(d, s)
 
 
 def round_up(a, b):
@@ -140,9 +170,7 @@ def front_scratch(s: int, d: Dims) -> dict:
 
 def back_scratch(s: int, d: Dims, start: int = 0) -> dict:
     """Return K2's scratch regions past ``start`` -> (byte offset, bytes)."""
-    # must match back.chunk_keys
-    ck = 64 if d.head_tiles == 2 and s * cdiv(KEYS, 64) <= 256 else 128
-    nchunk = cdiv(KEYS, ck)
+    nchunk = cdiv(KEYS, chunk_keys(d, s))
     return byte_layout(
         [
             ("part", s * nchunk * d.heads * HEAD_DIM * 2),  # bf16 partials
