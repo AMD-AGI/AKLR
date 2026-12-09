@@ -379,8 +379,8 @@ def without_flag_reasons(cfg, hf_config) -> list[str]:
       the routes serve the layers. kimik3_kda_front is not asked: a layer it does not serve keeps SGLang's
       attention inside the step.
     - The settings behind ``layer_reasons``' checks that ``SPEC.requires`` and ``config_disable_reasons`` do not
-      already refuse: an a2a backend (SP-MoE), the fused attention all-reduce, experts in another layout than
-      aiter's gate-up-interleaved one.
+      already refuse: an a2a backend (SP-MoE), the fused attention all-reduce, an fp32 MoE front (sglang 1.0.0 on
+      gfx950), experts in another layout than aiter's gate-up-interleaved one.
 
     What only the loaded model shows (a layer's weights in another dtype, shape or quantization than the config
     gives) is not here."""
@@ -393,6 +393,11 @@ def without_flag_reasons(cfg, hf_config) -> list[str]:
         reasons.append(f"--moe-a2a-backend {backend}: the MoE's rows are not the TP group's (SP-MoE)")
     if envs.SGLANG_K3_AR_FUSION.get():
         reasons.append("SGLANG_K3_AR_FUSION is on: the fused attention all-reduce")
+    if _front_in_fp32():
+        reasons.append(
+            "the MoE's fused front is fp32 (sglang 1.0.0 on gfx950 with aiter: exact router logits), not the bf16 "
+            "front kimi_k3_latent_moe and the monokernel's layer take"
+        )
     # the layout SGLang gives SiTU experts for aiter: gate-up-interleaved under a8w4, and where a4w4 is not asked
     interleaved = get_bool_env_var("AITER_SITUV2_A8W4") or not get_bool_env_var("AITER_SITUV2_A4W4")
     if not envs.SGLANG_USE_AITER.get() or not interleaved:
@@ -410,6 +415,25 @@ def without_flag_reasons(cfg, hf_config) -> list[str]:
         f"no AKLR kernel serves it ({reason.value})"
         for rows, (n_blocks, new_block, reason) in unserved.items()
     ]
+
+
+def _front_in_fp32() -> bool:
+    """Whether the installed sglang emits Kimi-K3's fused MoE front in fp32 here, as KimiK3MoE._front_fp32 says
+    once the weights are loaded (a bf16 front's weights, which Kimi-K3's are): off HIP on every release, and on
+    gfx950 with aiter from sglang 1.0.0 (its fp32 correction bias). ``layer_reasons`` then refuses every MoE layer
+    (``latent_moe_falls_back``), after the load."""
+    from sglang.srt.utils import is_gfx95_supported, is_hip
+    from sglang.srt.utils.common import get_bool_env_var
+
+    from aklr.plugins.sglang.hook import sglang_version, sglang_version_matches
+
+    if not is_hip():
+        return True
+    return (
+        sglang_version_matches(sglang_version(), ("1.0.0",))
+        and is_gfx95_supported()
+        and get_bool_env_var("SGLANG_USE_AITER")
+    )
 
 
 def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
