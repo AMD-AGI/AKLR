@@ -1186,24 +1186,24 @@ APPLY_INTO = next(d.route for d in hook.routes() if d.target == f"{LINEAR}.apply
 GATE_UP, EXPERTS, LATENT = 32, 16, 48
 
 
+# an attention o_proj at a small size: the hidden size out of the heads' width
+O_PROJ_IN = 64
+
+
+def o_proj(gen, width=O_PROJ_IN):
+    """sglang's plain bf16 linear (a RowParallelLinear, a ReplicatedLinear) as attach reads it."""
+    return SimpleNamespace(weight=randn(gen, MODEL, width), quant_method=UnquantizedLinearMethod(), bias=None)
+
+
 class KimiK3MoE:
-    """sglang 1.0.0's MoE layer as the front route and attach read it: its merged bf16 front in float32."""
+    """sglang 1.0.0's MoE layer as the front route and attach read it: its merged bf16 front in float32 and its latent
+    up-projection (latent rows back to the hidden size)."""
 
     def __init__(self, gen):
         self._front_w = randn(gen, GATE_UP + EXPERTS + LATENT, MODEL)
         self._front_sizes = [GATE_UP, EXPERTS, LATENT]
         self._front_fp32, self._moe_front_needs_dense_bf16 = True, True
-
-
-# an attention o_proj at a small size: the hidden size out of the heads' width
-O_PROJ_IN = 64
-
-
-def o_proj(gen):
-    """sglang's plain bf16 RowParallelLinear as attach reads it."""
-    return SimpleNamespace(
-        weight=randn(gen, MODEL, O_PROJ_IN), quant_method=UnquantizedLinearMethod(), bias=None
-    )
+        self.routed_expert_up_proj = o_proj(gen, LATENT)
 
 
 class KdaAttention:
@@ -1277,8 +1277,9 @@ def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3
     assert sum(isinstance(layer.self_attn, KdaAttention) and hasattr(layer.self_attn, "_aklr_fp8_in_proj")
                for layer in k3_model.model.layers) == 2  # fmt: skip
     for layer in k3_model.model.layers:
-        codes, scale = layer.self_attn.o_proj._aklr_fp8_linear
-        assert torch.equal(scale, layer.self_attn.o_proj.weight.float().abs().amax(dim=1) / 448)
+        for linear in (layer.self_attn.o_proj, layer.mlp.routed_expert_up_proj):
+            codes, scale = linear._aklr_fp8_linear
+            assert torch.equal(scale, linear.weight.float().abs().amax(dim=1) / 448)
 
 
 def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_op):
@@ -1328,12 +1329,17 @@ def test_a_declined_moe_front_goes_back_to_sglang_whole(k3_model, fp8_op):
     assert not fp8_op.calls and not k3_model.sglang.gemms
 
 
-def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8_op):
-    """An o_proj holding a copy: its apply is kimi_k3_fp8_linear's (bf16 out), its apply_into writes the op's output
-    into the caller's storage."""
+@pytest.mark.parametrize("which", ["o_proj", "latent_up"])
+def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8_op, which):
+    """An o_proj or a MoE latent up-projection holding a copy: its apply is kimi_k3_fp8_linear's (bf16 out), its
+    apply_into writes the op's output into the caller's storage."""
     fp8_api.attach(k3_model)
-    layer = k3_model.model.layers[1].self_attn.o_proj
-    x = randn(torch.Generator().manual_seed(4), 8, O_PROJ_IN)
+    layer, width = (
+        (k3_model.model.layers[1].self_attn.o_proj, O_PROJ_IN)
+        if which == "o_proj"
+        else (k3_model.model.layers[1].mlp.routed_expert_up_proj, LATENT)
+    )
+    x = randn(torch.Generator().manual_seed(4), 8, width)
     out = APPLY(UnquantizedLinearMethod(), layer, x)
     ((call_x, weight, scale, out_dtype),) = fp8_op.calls
     assert call_x is x and (weight, scale) == layer._aklr_fp8_linear and out_dtype == torch.bfloat16

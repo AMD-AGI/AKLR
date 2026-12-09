@@ -5,12 +5,13 @@
 
 sglang 1.0.0 reads Kimi-K3's dense weights in bf16 at every decode step; at the few rows of a decode or verify step
 those GEMMs stream their weights near the HBM roof already, so reading half the bytes is what is left. After the
-weights load (``KimiK3LinearForCausalLM.post_load_weights``) the plugin quantizes three of them per channel to an fp8 copy
+weights load (``KimiK3LinearForCausalLM.post_load_weights``) the plugin quantizes four of them per channel to an fp8 copy
 (``attach``): the merged KDA in-projection ([q, k, v, g | f_a | b | pad], ``_qkvgbfa_layer``), the MoE layer's merged
-front without its router ([shared gate_up | latent down_proj] of ``_front_w``; the router stays bf16) and the KDA and
-MLA layers' o_proj. Its routes then run those projections from the copies (``KimiK3MoE._fused_front`` and the plain
-linear method's ``apply`` / ``apply_into`` for a layer holding a copy here, the in-projection from kda_in_proj's
-route) up to ``MAX_ROWS`` rows, sglang's bf16 GEMM above. The copies are made only where the
+front without its router ([shared gate_up | latent down_proj] of ``_front_w``; the router stays bf16), the KDA and
+MLA layers' o_proj and the MoE layer's latent up-projection (``routed_expert_up_proj``, the replicated GEMM sglang runs
+past the column-parallel tail's rows). Its routes then run those projections from the copies (``KimiK3MoE._fused_front``
+and the plain linear method's ``apply`` / ``apply_into`` for a layer holding a copy here, the in-projection from
+kda_in_proj's route) up to ``MAX_ROWS`` rows, sglang's bf16 GEMM above. The copies are made only where the
 dispatcher serves the op at some of those rows on every kind of layer (a measured schema of each shape): without
 the schemas the server runs as it would without the routes, holding no copy. One line is logged at load either
 way. ``AKLR_DISABLE=kimi_k3_fp8_linear@1.0`` hands every call back."""
@@ -108,23 +109,23 @@ def _in_proj_weight(attn) -> torch.Tensor | None:
     return w if isinstance(w, torch.Tensor) and w.dtype == torch.bfloat16 and w.dim() == 2 else None
 
 
-def _o_proj_weight(o_proj) -> torch.Tensor | None:
-    """o_proj's weight where its linear is sglang's plain bf16 one without a bias, else None."""
+def _plain_linear_weight(linear) -> torch.Tensor | None:
+    """A linear's weight where it is sglang's plain bf16 one without a bias, else None."""
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
 
-    w = getattr(o_proj, "weight", None)
+    w = getattr(linear, "weight", None)
     if (
-        type(getattr(o_proj, "quant_method", None)) is not UnquantizedLinearMethod
-        or getattr(o_proj, "bias", None) is not None
+        type(getattr(linear, "quant_method", None)) is not UnquantizedLinearMethod
+        or getattr(linear, "bias", None) is not None
     ):
         return None
     return w if isinstance(w, torch.Tensor) and w.dtype == torch.bfloat16 and w.dim() == 2 else None
 
 
 def attach(model) -> None:
-    """The fp8 copies on every KDA in-projection, MoE front and attention o_proj of ``model`` (sglang's
-    KimiK3LinearForCausalLM), where the dispatcher serves the op on the first layer of each kind; existing copies are
-    refreshed in place (captured graphs hold their storage)."""
+    """The fp8 copies on every KDA in-projection, MoE front, attention o_proj and MoE latent up-projection of ``model``
+    (sglang's KimiK3LinearForCausalLM), where the dispatcher serves the op on the first layer of each kind; existing
+    copies are refreshed in place (captured graphs hold their storage)."""
     from sglang.srt.models.kimi_k3 import KimiK3DeltaAttention, KimiK3MLAAttention, KimiK3MoE
 
     layers = [layer for layer in model.model.layers if hasattr(layer, "mlp")]
@@ -148,7 +149,17 @@ def attach(model) -> None:
                 if isinstance(layer.self_attn, (KimiK3DeltaAttention, KimiK3MLAAttention))
                 and getattr(layer.self_attn, "o_proj", None) is not None
             ],
-            _o_proj_weight,
+            _plain_linear_weight,
+            "_aklr_fp8_linear",
+            torch.bfloat16,
+        ),
+        "MoE latent up-projection": (
+            [
+                layer.mlp.routed_expert_up_proj
+                for layer in layers
+                if isinstance(layer.mlp, KimiK3MoE) and getattr(layer.mlp, "routed_expert_up_proj", None) is not None
+            ],
+            _plain_linear_weight,
             "_aklr_fp8_linear",
             torch.bfloat16,
         ),
@@ -259,8 +270,8 @@ _LINEAR = "sglang.srt.layers.quantization.unquant.UnquantizedLinearMethod"
 
 @sglang_route(f"{_LINEAR}.apply", versions=_VERSIONS)
 def _apply(self, layer, x, bias=None):
-    """sglang's plain bf16 linear of a layer holding an fp8 copy (a K3 attention o_proj), from the copy; any other
-    layer's is sglang's."""
+    """sglang's plain bf16 linear of a layer holding an fp8 copy (a K3 attention o_proj or MoE latent up-projection),
+    from the copy; any other layer's is sglang's."""
     held = _linear_rows(layer, x, bias)
     if held is None:
         return FallbackReason.OUT_OF_CONTRACT
