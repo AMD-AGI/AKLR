@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Prefill indexer kernels compiled once, not per context length: aiter's FP4 MQA logits with
 the block-table stride an argument (bitwise aiter's, checked at the first call), the schedule's
-Triton kernels unspecialized and prewarmed. ``SGLANG_AMD_MONO_DSV41_PREFILL_JIT=0`` keeps them."""
+Triton kernels unspecialized and prewarmed. ``SGLANG_AMD_MONO_DSV41_PREFILL_JIT=0`` keeps them.
+aklr: on aiter 0.1.30 (SGLang 1.0's image) the table's width an argument too, and the row plan is
+aiter's own (it no longer specializes on its search depth)."""
 
 from __future__ import annotations
 
@@ -83,6 +85,68 @@ _EDITS = (
         "        stream,\n    )\n    return out",
     ),
 )
+# aklr: the same for aiter 0.1.30 (SGLang 1.0's image), which keys its compile cache on the block-table stride
+# and the table's width (block_table_stride, max_blocks_per_seq) and bounds the block index by the width: both
+# the kernel's arguments, the cache keyed on neither
+_EDITS_0130 = (
+    (
+        "from ..tensor_shim import",
+        "from aiter.ops.flydsl.kernels.tensor_shim import",
+    ),
+    _EDITS[0],
+    (
+        "        stride_out_row: Int32,\n        weight_scale: fx.Float32,\n    ):",
+        "        stride_out_row: Int32,\n        weight_scale: fx.Float32,\n"
+        "        stride_bt_row: Int32,\n        blocks_row: Int32,\n    ):",
+    ),
+    (
+        "valid = (token_local_base < local_end) & (bi_base < max_blocks_per_seq)",
+        "valid = (token_local_base < local_end) & (bi_base < blocks_row)",
+    ),
+    (
+        "phys_vec = bt_bt[batch_id * _stride_bt + safe_bi]",
+        "phys_vec = bt_bt[batch_id * stride_bt_row + safe_bi]",
+    ),
+    (
+        "        stride_out: fx.Int32,\n        weight_scale: fx.Float32,\n"
+        "        gx: fx.Int32,\n        stream: fx.Stream,\n    ):",
+        "        stride_out: fx.Int32,\n        weight_scale: fx.Float32,\n"
+        "        gx: fx.Int32,\n        stride_bt: fx.Int32,\n        blocks: fx.Int32,\n"
+        "        stream: fx.Stream,\n    ):",
+    ),
+    (
+        "kfn(out, q, qs, kv, kvs, bt, w, cta_info_, stride_out, weight_scale).launch(",
+        "kfn(out, q, qs, kv, kvs, bt, w, cta_info_, stride_out, weight_scale, stride_bt, blocks).launch(",
+    ),
+    (
+        "        max_blocks_per_seq=max_blocks_per_seq,\n        num_warps=num_warps,\n"
+        "        heads=heads,\n        head_dim=head_dim,\n        kv_page_stride=kv_cache.stride(0),",
+        "        max_blocks_per_seq=0,\n        num_warps=num_warps,\n"
+        "        heads=heads,\n        head_dim=head_dim,\n        kv_page_stride=kv_cache.stride(0),",
+    ),
+    (
+        "        block_table_stride=block_tables.stride(0),\n    )",
+        "        block_table_stride=0,\n    )",
+    ),
+    (
+        "        float(weight_scale),\n        n_ctas,\n        stream,\n    )\n    return out",
+        "        float(weight_scale),\n        n_ctas,\n        block_tables.stride(0),\n"
+        "        max_blocks_per_seq,\n        stream,\n    )\n    return out",
+    ),
+)
+
+
+def _edited(src: str):
+    """aiter's source with the edits of the first set it holds every edit's site of once, or the reason none."""
+    why = None
+    for edits in (_EDITS, _EDITS_0130):
+        missing = next((old for old, _ in edits if src.count(old) != 1), None)
+        if missing is None:
+            for old, new in edits:
+                src = src.replace(old, new)
+            return src, None
+        why = why or f"aiter's source differs at {missing.strip()[:60]!r}"
+    return None, why
 
 
 def _strided_module():
@@ -91,11 +155,9 @@ def _strided_module():
     spec = importlib.util.find_spec(AITER_MODULE)
     if spec is None or spec.origin is None:
         return None, "aiter has no FP4 prefill MQA logits module"
-    src = open(spec.origin).read()
-    for old, new in _EDITS:
-        if src.count(old) != 1:
-            return None, f"aiter's source differs at {old.strip()[:60]!r}"
-        src = src.replace(old, new)
+    src, why = _edited(open(spec.origin).read())
+    if src is None:
+        return None, why
     digest = hashlib.sha256(src.encode()).hexdigest()[:16]
     path = cache_dir() / "py" / f"pa_mqa_logits_fp4_prefill_strided_{digest}.py"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,6 +267,10 @@ def _patch_schedule() -> str:
 def _patch_row_plan() -> str:
     mod = importlib.import_module(AITER_MODULE)
     kernel = getattr(mod, "_prefill_row_plan_kernel", None)
+    # aklr: aiter 0.1.30 takes the search depth as an argument and specializes on none of these
+    unspecialized = {p.name for p in getattr(kernel, "params", ()) if getattr(p, "do_not_specialize", False)}
+    if {"s_max", "search_steps"} <= unspecialized:
+        return "aiter's own, its search depth an argument"
     if getattr(kernel, "fn", None) is None or not {
         "T",
         "P",
