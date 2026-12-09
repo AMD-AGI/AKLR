@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """What vLLM runs: ``_shard_up_proj_tail``'s four ops on vLLM's own TP group (its custom all-reduce, as the
-deployment's), vLLM's RMSNorm layer, the addmm into this rank's columns of the shared output (in place, as vLLM
+deployment's), the latent RMSNorm as served (aiter's), the addmm into this rank's columns of the shared output (in place, as vLLM
 writes it), and the all-reduce of the shared output. vLLM's TP group is set up over the caller's process group on the
 first call."""
 
@@ -16,8 +16,6 @@ from aklr.core.contract.baseline import DistOpBaseline
 
 __all__ = ["KimiK3LatentMoeTailBaseline"]
 
-# vLLM's RMSNorm layers by (width, eps, device): made once, not in a timed call
-_NORMS: dict = {}
 # a Unix socket's path holds at most 107 bytes; vLLM's message queue binds one at <VLLM_RPC_BASE_PATH>/<uuid4>
 _SOCKET_PATH_MAX, _UUID_LEN = 107, 36
 
@@ -61,17 +59,15 @@ def _vllm_tp(tp_size, device):
     return tp.all_reduce, tp.rank_in_group
 
 
-def _vllm_norm(width, eps, device):
-    key = (width, eps, device)
-    if key not in _NORMS:
-        try:
-            from vllm.config import VllmConfig, set_current_vllm_config
-            from vllm.model_executor.layers.layernorm import RMSNorm
-        except ImportError as e:
-            raise NotImplementedError("vLLM's tail needs vLLM") from e
-        with set_current_vllm_config(VllmConfig()):
-            _NORMS[key] = RMSNorm(width, eps=eps).to(device)
-    return _NORMS[key]
+def _served_norm(latent, norm_weight, eps):
+    """The latent RMSNorm as the served recipe runs it, whatever this process's environment: aiter's kernel, which
+    vLLM's IR op dispatch runs under the recipe's VLLM_ROCM_USE_AITER; vLLM's layer made in a validate process runs
+    the native torch ops instead."""
+    try:
+        import aiter
+    except ImportError as e:
+        raise NotImplementedError("the served latent norm needs aiter") from e
+    return aiter.rms_norm(latent, norm_weight, eps)
 
 
 @contextlib.contextmanager
@@ -132,9 +128,7 @@ class KimiK3LatentMoeTailBaseline(DistOpBaseline):
     ):
         """vLLM's out [n_tokens, hidden_size]; shared's own columns are written in place, as in vLLM."""
         all_reduce, rank = _vllm_tp(tp_size, routed.device)
-        norm = _vllm_norm(routed.shape[1], eps, routed.device)
-        norm.weight.data = norm_weight
-        latent = norm(all_reduce(routed))
+        latent = _served_norm(all_reduce(routed), norm_weight, eps)
         shard = up_weight.shape[0]
         shared.narrow(-1, rank * shard, shard).addmm_(latent, up_weight.t())
         result = all_reduce(shared)
