@@ -91,8 +91,9 @@ COUNTERS = ("ugq", "dq")
 # read or written as plain words, so both copies always hold the same value
 DUAL_PAGES = 4  # pages of the dual area the copy word covers (8 bits a page)
 DUAL_REGIONS = (
-    "lin", "pmix", "qkvp", "qrdy", "xrdy", "iqrdy", "srdy", "crdy", "ardy", "krdy",
-    "logit", "route", "smid", "ugf", "x8rdy", "xrdy_moe", "cprdy", "iwr",
+    "lin", "pmix", "qkvp", "qx8", "qx8s", "qrdy", "xrdy", "iqrdy", "srdy", "crdy",
+    "x8b", "x8bs", "krdy", "logit", "route", "smid", "ugf", "x8rdy", "xrdy_moe",
+    "cprdy", "iwr",
 )  # fmt: skip
 # epoch buffer words: the epoch, one mark per CTA, then the MoE counters on their own lines
 EPOCH_COUNTERS = -(-(EPOCH_MARKS + BLOCKS) // 64) * 64
