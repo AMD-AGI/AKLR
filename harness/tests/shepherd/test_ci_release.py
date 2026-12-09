@@ -34,11 +34,11 @@ def git(root, *command):
     return done.stdout.strip()
 
 
-def create_pr_merge_repo(root, change, main_moves=True, takes_main=False):
+def create_pr_merge_repo(root, change, main_moves=True, takes_main=False, has_notes=True):
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
     (root / "aklr").mkdir()
-    for name in ("RELEASE-NOTES.md", "aklr/kernel.py", "stack.json"):
+    for name in ("RELEASE-NOTES.md", "aklr/kernel.py", "stack.json")[not has_notes :]:
         (root / name).write_text(f"{name} on main\n")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "base")
@@ -79,9 +79,15 @@ def run_shell(root, script, tmp_path, **given):
     return done.returncode, wrote, (tmp_path / "summary").read_text() + done.stdout
 
 
-@pytest.mark.parametrize("takes_main", [False, True], ids=["behind-main", "merged-main"])
-def test_a_release_pull_request_that_changes_its_notes_alone_passes(tmp_path, takes_main):
-    root = create_pr_merge_repo(tmp_path / "repo", edit_notes_only, takes_main=takes_main)
+@pytest.mark.parametrize(
+    ("takes_main", "has_notes"),
+    [(False, True), (True, True), (False, False)],
+    ids=["behind-main", "merged-main", "first-release"],
+)
+def test_a_release_pull_request_that_changes_its_notes_alone_passes(tmp_path, takes_main, has_notes):
+    root = create_pr_merge_repo(
+        tmp_path / "repo", edit_notes_only, takes_main=takes_main, has_notes=has_notes
+    )
     code, _, output = run_shell(root, get_release_check_step()["run"], tmp_path)
     assert (code, output) == (0, "")
 
@@ -93,7 +99,7 @@ def edit_notes_and_code(root):
 
 
 def rename_code_to_notes(root):
-    (root / "RELEASE-NOTES.md").unlink()
+    (root / "RELEASE-NOTES.md").unlink(missing_ok=True)
     (root / "aklr/kernel.py").rename(root / "RELEASE-NOTES.md")
 
 
@@ -102,20 +108,40 @@ def delete_stack_file(root):
     (root / "stack.json").unlink()
 
 
+def add_files_named_like_the_notes(root):
+    edit_notes_only(root)
+    (root / "docs").mkdir()
+    (root / "docs/RELEASE-NOTES.md").write_text("another\n")
+    (root / "RELEASE-NOTES.md.bak").write_text("another\n")
+
+
 @pytest.mark.parametrize(
-    ("change", "named"),
+    ("change", "named", "has_notes"),
     [
-        (edit_notes_and_code, ["aklr/new.py", "stack.json"]),
-        (rename_code_to_notes, ["aklr/kernel.py"]),
-        (delete_stack_file, ["stack.json"]),
+        (edit_notes_and_code, ["aklr/new.py", "stack.json"], True),
+        (rename_code_to_notes, ["aklr/kernel.py"], True),
+        (rename_code_to_notes, ["aklr/kernel.py"], False),
+        (delete_stack_file, ["stack.json"], True),
+        (add_files_named_like_the_notes, ["docs/RELEASE-NOTES.md", "RELEASE-NOTES.md.bak"], True),
     ],
-    ids=["more-code", "renamed", "deleted"],
+    ids=["more-code", "renamed-over-the-notes", "renamed-to-the-notes", "deleted", "named-like-the-notes"],
 )
-def test_a_release_pull_request_that_changes_another_file_fails_code_lint(tmp_path, change, named):
-    root = create_pr_merge_repo(tmp_path / "repo", change, main_moves=False)
+def test_a_release_pull_request_that_changes_another_file_fails_code_lint(tmp_path, change, named, has_notes):
+    root = create_pr_merge_repo(tmp_path / "repo", change, main_moves=False, has_notes=has_notes)
     code, _, output = run_shell(root, get_release_check_step()["run"], tmp_path)
-    assert code == 1 and all(name in output for name in named)
+    assert code == 1 and f"also changes {len(named)} file(s): {' '.join(sorted(named))}." in output
     assert "RELEASE-NOTES.md" in output and "take the label release off" in output
+
+
+def test_a_release_pull_request_whose_change_cannot_be_read_fails_code_lint(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main")
+    edit_notes_only(root)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "a commit with no parent")
+    code, _, _ = run_shell(root, get_release_check_step()["run"], tmp_path)
+    assert code != 0
 
 
 def test_a_release_pull_request_whose_gpu_jobs_would_not_run_fails_code_lint(tmp_path):

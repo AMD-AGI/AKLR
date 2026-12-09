@@ -59,7 +59,8 @@ request tended and its evidence written, and how the green notification reads, i
 `harness/skills/open-pr/SKILL.md`. Read both before you change anything, and the documents they name as you
 need them.
 
-Its branch is the `branch` of `phase.json`, whose `candidate` is what the script found upstream.
+Its branch is the `branch` of `phase.json`: the one to open in `prepare`, the pull request's head in `tend`.
+`candidate`, when it is not null, is what the script found upstream.
 
 The plugins' tests run in the pull request's `AKLR-CI`. Run what the runner can
 (`python3 -m pip install pytest pyyaml` when they are missing) and say what you could not run. Read the

@@ -130,7 +130,8 @@ jobs:
           refuse() { echo "::error::$1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
           [[ $GPU_ENABLED == true ]] ||
             refuse 'A release pull request (the label release) is validated on GPU: add ci:gpu or ci:gpu-direct.'
-          mapfile -t others < <(git diff --name-only --no-renames HEAD^1 HEAD | grep -vxF RELEASE-NOTES.md || true)
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          mapfile -t others < <(grep -vxF -e RELEASE-NOTES.md -e '' <<< "$changed" || true)
           (( ${#others[@]} == 0 )) ||
             refuse "A release pull request (the label release) changes RELEASE-NOTES.md and nothing else; this one also changes ${#others[@]} file(s): ${others[*]:0:5}. Land them on main in a pull request of their own. If this is not the release pull request, take the label release off."
       # The test jobs' images and the baseline AITER (ROCm/aiter at this commit, installed in

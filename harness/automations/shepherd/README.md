@@ -103,10 +103,11 @@ Its jobs' time limits are what bound it.
 - **A publish that failed**: run it again with `gh workflow run fortnightly-release-publish.yml -f pr=<number>`.
   It keeps a tag, a Release and a wheel that already exist.
 - **What keeps a red release from being published** is `main`'s ruleset, not the publish: every merged release
-  pull request is published. The ruleset must require the checks `code-lint`, `aiter-test`, `sglang-test` and
-  `vllm-test`. On a pull request without `ci:gpu` the three GPU jobs are skipped, and GitHub counts a skipped
-  job as passed, so other pull requests merge as before; a release pull request without `ci:gpu` fails
-  `code-lint`. A merge that bypasses the ruleset publishes what it merged.
+  pull request is published. The ruleset must require the check `coverage-report`, the last job of `AKLR-CI`: it
+  always runs, and fails unless `code-lint` succeeded and, on a pull request with `ci:gpu`, all three GPU jobs
+  did. Requiring `code-lint` alone is not enough: a GPU job can fail beside it. A release pull request without
+  `ci:gpu` fails `code-lint`. A merge that bypasses the ruleset publishes what it merged, and so does a
+  repository without the ruleset, a fork included.
 - The CI run the agent reads is the one of this repository's `release/<version>` branch on the pull request's
   head. Of the head's runs the newest that was not cancelled counts: opening a labeled pull request starts
   several at once and cancels all but one.

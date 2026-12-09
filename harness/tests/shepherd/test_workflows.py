@@ -60,6 +60,34 @@ def load_compiled_lock(name):
     return yaml.safe_load((LOCKS / f"{name}.lock.yml").read_text())
 
 
+def leaf_paths(mapping, prefix=()):
+    paths = set()
+    for key, value in mapping.items():
+        paths |= leaf_paths(value, (*prefix, key)) if isinstance(value, dict) else {(*prefix, key)}
+    return paths
+
+
+def test_a_workflow_and_its_imports_set_nothing_twice_but_the_network_allow_list():
+    for path in SOURCES:
+        front, _ = read_workflow_source(path.stem)
+        seen = leaf_paths({key: value for key, value in front.items() if key != "imports"})
+        for entry in front["imports"]:
+            shared = (
+                SHEPHERD / "workflows" / (entry if isinstance(entry, str) else entry["uses"])
+            ).read_text()
+            shared = yaml.safe_load(shared.removeprefix("---\n").partition("\n---")[0])
+            shared.pop("import-schema", None)
+            mine = leaf_paths(shared)
+            twice = {
+                one
+                for one in mine
+                for other in seen
+                if one[: len(other)] == other or other[: len(one)] == one
+            }
+            assert twice <= {("network", "allowed")}, (path.stem, entry, twice)
+            seen |= mine
+
+
 def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
     assert [path.stem for path in SOURCES] == sorted([FOREMAN, PLAYBOOK, DOCTOR, RELEASE, UPGRADE])
     assert not list(LOCKS.glob("*.md")) and not list((SHEPHERD / "workflows").glob("*.lock.yml"))

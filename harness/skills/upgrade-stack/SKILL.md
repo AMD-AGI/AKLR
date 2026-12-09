@@ -34,7 +34,7 @@ and `status.json`: read those there; run the commands when upgrading by hand.
 
 | Command | What it gives |
 |---|---|
-| `upgrade-phase` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `superseded` (open upgrade PRs the candidate replaces), `announce_green` (true when the green notification is due), `branch` (the branch to open), `candidate` (the `stack` command's object, or null), `reason` |
+| `upgrade-phase` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `superseded` (open upgrade PRs the candidate replaces), `announce_green` (true when the green notification is due), `branch` (the branch to open in `prepare`, the open PR's head branch in `tend`), `candidate` (the `stack` command's object, or null when the run did not look upstream), `reason` |
 | `stack` | The candidate `stack.json` and which of its four fields change: Procedure, step 1 |
 | `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
 

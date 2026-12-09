@@ -319,6 +319,7 @@ class ReleaseManager:
                 "phase": "tend",
                 "pr": pr_number,
                 "announce_green": self.should_announce_green(pr_number),
+                "branch": branch,
             }
             return {**tend, "reason": f"AKLR-CI finished on {branch}, the branch of #{pr_number}"}
         if event == "schedule":
@@ -349,6 +350,7 @@ class ReleaseManager:
                 "phase": "tend",
                 "pr": pr_number,
                 "announce_green": self.should_announce_green(pr_number),
+                "branch": opened[-1]["headRefName"],
                 "candidate": candidate,
             }
             return {**tend, "reason": f"#{pr_number} carries upstream's newest stack"}

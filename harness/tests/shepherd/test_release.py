@@ -799,9 +799,10 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
     hub = release.hub
     upstreams(hub)
     (tmp_path / "stack.json").write_text(json.dumps(CANDIDATE))
-    add_upgrade_pr(hub, 20, "e" * 40, CANDIDATE)
+    add_upgrade_pr(hub, 20, "e" * 40, CANDIDATE, headRefName="upgrade-stack/opened-earlier")
     result = upgrade(release, tmp_path)
-    assert (result["phase"], result["pr"], result["superseded"], result["branch"]) == ("tend", 20, [], None)
+    assert (result["phase"], result["pr"], result["superseded"]) == ("tend", 20, [])
+    assert result["branch"] == "upgrade-stack/opened-earlier"
     assert result["candidate"]["stack"] == CANDIDATE
     add_upgrade_pr(
         hub,
@@ -844,8 +845,8 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
     add_upgrade_pr(hub, 20, "e" * 40, {})
     result = upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)
     assert result == {
-        "phase": "tend", "pr": 20, "superseded": [], "announce_green": False, "branch": None, "candidate": None,
-        "reason": result["reason"],
+        "phase": "tend", "pr": 20, "superseded": [], "announce_green": False, "branch": UPGRADE_BRANCH,
+        "candidate": None, "reason": result["reason"],
     }  # fmt: skip
     assert upgrade(release, tmp_path, "workflow_run", "upgrade-stack/other")["phase"] == "off"
     hub.add_ci_run("e" * 40, branch=UPGRADE_BRANCH)

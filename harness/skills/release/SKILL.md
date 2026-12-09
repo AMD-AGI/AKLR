@@ -83,13 +83,14 @@ memory or from the PR's check list.
    the evidence.
 2. **Green**: write the evidence (below) and, when `announce_green` is true, post the notification
    (below).
-3. **Red**: the release PR holds no code, so the fault is on `main`, unless `code-lint` failed at
-   its step `Hold a release PR to its notes`: then the PR changes more than the notes or lacks
-   `ci:gpu`, no GPU job ran, and the fault is in this PR. What it adds goes to `main` in a pull
-   request of its own. Read the job that is not `success` with
+3. **Red**: the release PR holds no code, so the fault is on `main`. Read the job that is not `success` with
    [read-validation](../read-validation/SKILL.md), then say in the body, under its own heading,
    which job failed and why, and that the fix goes to `main` through a normal pull request. Post
-   no comment for it, and change nothing else here: no fix, no demotion, no rerun.
+   no comment for it, and change nothing else here: no fix, no demotion, no rerun. The one
+   exception is a run that failed before any GPU job ran: `gh run view <the run's id>` then shows
+   `code-lint` failed at its step `Hold a release PR to its notes`, and the fault is in this PR.
+   It changes a file other than the notes, which goes to `main` in a pull request of its own, or
+   it lacks `ci:gpu`, which a person adds. Say which in the body, under its own heading.
 4. **Merge `main` into the branch** only when `conflict` is true, or when the fix a red job needs
    has landed on `main` (`behind` is not 0 and those commits hold it): a merge starts a full GPU
    run again. Merge, never rebase, amend or force-push, and resolve what conflicts. Then bring the notes up
