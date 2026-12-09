@@ -750,12 +750,12 @@ def test_a_newer_upstream_stack_prepares_an_upgrade_pull_request(release, tmp_pa
     said = upgrade(release, tmp_path)
     assert said == {
         "phase": "prepare", "pr": None, "older": [], "remind": "", "branch": UPGRADE,
-        "stack": at(release, tmp_path).stack(), "reason": said["reason"],
+        "candidate": at(release, tmp_path).stack(), "reason": said["reason"],
     }  # fmt: skip
-    assert said["stack"]["stack"] == CANDIDATE and said["reason"]
+    assert said["candidate"]["stack"] == CANDIDATE and said["reason"]
     (tmp_path / "stack.json").write_text(json.dumps(CANDIDATE))
     said = upgrade(release, tmp_path)
-    assert (said["phase"], said["pr"], said["branch"], said["stack"]) == ("off", None, None, None)
+    assert (said["phase"], said["pr"], said["branch"], said["candidate"]) == ("off", None, None, None)
     assert not release.hub.written()
 
 
@@ -775,7 +775,7 @@ def test_the_timer_looks_upstream_only_in_the_week_before_a_release_day(release,
     for day in idle:
         said = upgrade(release, tmp_path, today=day)
         assert said == {
-            "phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "stack": None,
+            "phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "candidate": None,
             "reason": said["reason"],
         }, day  # fmt: skip
         assert "release day" in said["reason"]
@@ -808,7 +808,7 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
     offer(hub, 20, "e" * 40, CANDIDATE)
     said = upgrade(release, tmp_path)
     assert (said["phase"], said["pr"], said["older"], said["branch"]) == ("tend", 20, [], None)
-    assert said["stack"]["stack"] == CANDIDATE
+    assert said["candidate"]["stack"] == CANDIDATE
     offer(
         hub,
         21,
@@ -817,7 +817,7 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
     )
     said = upgrade(release, tmp_path)
     assert (said["phase"], said["pr"], said["older"], said["branch"]) == ("prepare", None, [20, 21], UPGRADE)
-    assert said["stack"]["stack"] == CANDIDATE
+    assert said["candidate"]["stack"] == CANDIDATE
     offer(hub, 21, "f" * 40, CANDIDATE, state="CLOSED")
     assert (upgrade(release, tmp_path)["phase"], upgrade(release, tmp_path)["pr"]) == ("tend", 20)
     assert not hub.written()
@@ -845,7 +845,7 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
     offer(hub, 20, "e" * 40, {})
     said = upgrade(release, tmp_path, "workflow_run", UPGRADE)
     assert said == {
-        "phase": "tend", "pr": 20, "older": [], "remind": "", "branch": None, "stack": None,
+        "phase": "tend", "pr": 20, "older": [], "remind": "", "branch": None, "candidate": None,
         "reason": said["reason"],
     }  # fmt: skip
     assert upgrade(release, tmp_path, "workflow_run", "upgrade-stack/other")["phase"] == "off"
@@ -887,6 +887,7 @@ def test_a_merged_release_whose_head_was_green_is_published_whenever_it_runs(
     hub.pull(state="MERGED")
     hub.ci()
     hub.tags[VERSION + "0"] = MAIN
+    monkeypatch.setattr(publishing, "today", lambda now=None: TUESDAY)
     absent = tmp_path / "RESOURCES.md"
     said = at(publishing, config=absent).publish(7)
     assert said == {

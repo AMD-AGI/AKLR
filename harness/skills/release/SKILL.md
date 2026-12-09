@@ -54,7 +54,7 @@ When `phase` is `prepare`: no release PR is open, or those `older` lists are rep
 2. **Branch** `release/<version>` from `main` as it is now.
 3. **Write the notes.** Add this version's section at the top of `RELEASE-NOTES.md`, as
    [references/release-notes.md](references/release-notes.md) says. The first release PR creates
-   the file. Change no other file.
+   the file. Change no other file, and commit it on that branch.
 4. **Open the PR** with exactly these, which the scripts and the workflows recognise:
    - head `release/<version>`, base `main`;
    - title `release: <version>` (this title, not `open-pr`'s Conventional Commits form);
@@ -87,8 +87,8 @@ memory or from the PR's check list.
    no comment for it, and change nothing else here: no fix, no demotion, no rerun.
 4. **Merge `main` into the branch** only when `conflict` is true, or when the fix a red job needs
    has landed on `main` (`behind` is not 0 and those commits hold it): a merge starts a full GPU
-   run again. Merge, never rebase, amend or force-push. Then bring the notes up to what the merge
-   brought, and push both as new commits, in one push. When the push is refused because the branch moved, stop, and let the next
+   run again. Merge, never rebase, amend or force-push, and resolve what conflicts. Then bring the notes up
+   to what the merge brought, and push both as new commits, in one push. When the push is refused because the branch moved, stop, and let the next
    run start from the new head.
 5. **Write the evidence** when the head's run has completed (below).
 6. **More than the notes.** When `files` lists anything but `RELEASE-NOTES.md`, say so in the
@@ -114,8 +114,8 @@ else: no local run, no run of an earlier head, no run still in progress.
 
 Exactly two notifications exist. GitHub requests the code owners' review when the PR opens. The
 bot comments once when the final head's CI is green: `remind` is `green`. There is no reminder by
-date, and no other comment: a red run, a conflict and anything handed to a person are written in
-the body.
+date, and no other comment: a red run, a conflict that could not be resolved and anything handed to a person are
+written in the body, each under its own heading.
 
 The comment's first line is fixed, and the script finds the comment by it, so write it exactly,
 with nothing before it:

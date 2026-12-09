@@ -279,7 +279,7 @@ class Release:
     def upgrade(self, event, branch=None, day=None):
         pulls = self.pulls(UPGRADE_LABEL)
         opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
-        off = {"phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "stack": None}
+        off = {"phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "candidate": None}
         if event == "workflow_run":
             mine = [pull for pull in opened if pull["headRefName"] == branch]
             if not mine:
@@ -302,7 +302,7 @@ class Release:
             **off,
             "phase": "prepare",
             "branch": f"{UPGRADE_BRANCH}sglang-{versions['sglang']}-vllm-{versions['vllm']}",
-            "stack": candidate,
+            "candidate": candidate,
         }
         if not opened:
             if any(candidate["changed"].values()):
@@ -310,7 +310,13 @@ class Release:
             return {**off, "reason": "stack.json is upstream's newest stack"}
         number = opened[-1]["number"]
         if self.carried(opened[-1]) == candidate["stack"]:
-            tend = {**off, "phase": "tend", "pr": number, "remind": self.remind(number), "stack": candidate}
+            tend = {
+                **off,
+                "phase": "tend",
+                "pr": number,
+                "remind": self.remind(number),
+                "candidate": candidate,
+            }
             return {**tend, "reason": f"#{number} carries upstream's newest stack"}
         older = [pull["number"] for pull in opened]
         return {

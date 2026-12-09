@@ -29,12 +29,12 @@ Read `stack.json`, `aklr/plugins/README.md` ("Enabling the plugin and upgrading 
 
 `python3 harness/automations/shepherd/scripts/release.py <command>` prints one JSON object, reads
 only, and needs `gh` logged in. A workflow run has already run it and hands over the same objects
-as `/tmp/gh-aw/agent/upgrade-stack/phase.json` (its `stack` is the candidate, when the run has one)
+as `/tmp/gh-aw/agent/upgrade-stack/phase.json` (its `candidate`, when the run has one)
 and `status.json`: read those there; run the commands when upgrading by hand.
 
 | Command | What it gives |
 |---|---|
-| `upgrade` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `older` (open upgrade PRs the candidate replaces), `remind` (`""` or `"green"`), `branch` (the branch to open), `stack` (the `stack` command's object, or null), `reason` |
+| `upgrade` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `older` (open upgrade PRs the candidate replaces), `remind` (`""` or `"green"`), `branch` (the branch to open), `candidate` (the `stack` command's object, or null), `reason` |
 | `stack` | The candidate `stack.json` and which of its four fields change: Procedure, step 1 |
 | `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
 
@@ -53,7 +53,7 @@ When `phase` is `prepare`: upstream has something newer, and no open upgrade PR 
    newer versions that replace it. Its changes are not carried over: this PR starts again from
    `main`.
 2. **Branch** `branch` (`upgrade-stack/sglang-<version>-vllm-<version>`) from `main` as it is now.
-3. **Upgrade**, by the Procedure's ten steps below.
+3. **Upgrade**, by the Procedure's ten steps below, and commit on that branch.
 4. **Open the PR**:
    - head `branch`, base `main`;
    - title as `open-pr` asks, for example #253's `chore(stack): sglang 0.5.23, vLLM 0.34.0, aiter
@@ -69,8 +69,8 @@ When `phase` is `prepare`: upstream has something newer, and no open upgrade PR 
 ## Procedure
 
 1. **Fix the versions.** Take the candidate from
-   `python3 harness/automations/shepherd/scripts/release.py stack` (in a workflow run, `stack` of
-   `/tmp/gh-aw/agent/upgrade-stack/phase.json`): `stack` is the new `stack.json`, `changed` says which of
+   `python3 harness/automations/shepherd/scripts/release.py stack` (in a workflow run, `candidate`
+   of `/tmp/gh-aw/agent/upgrade-stack/phase.json`). In it `stack` is the new `stack.json`, `changed` says which of
    its four fields move, `versions` the SGLang and vLLM releases, `aiter` the commit each image
    pins.
    - Write `stack` into `stack.json` as given: images pinned by digest, `aiter` a 40-character
@@ -162,7 +162,7 @@ memory or from the PR's check list.
    moved, stop, and let the next run start from the new head.
 4. **Merge `main` into the branch** only when `conflict` is true, or when a fix this PR needs has
    landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase, amend or
-   force-push.
+   force-push, and resolve what conflicts.
 5. **Write the evidence** when nothing was changed and the head's run has completed (below).
 6. **Notify** when `remind` is `green` (below).
 
@@ -183,8 +183,8 @@ else: no local run, no run of an earlier head, no run still in progress.
 
 Exactly two notifications exist. GitHub requests the code owners' review when the PR opens. The
 bot comments once when the final head's CI is green: `remind` is `green`. There is no reminder by
-date, and no other comment: a red run, a conflict and anything handed to a person are written in
-the body.
+date, and no other comment: a red run, a conflict that could not be resolved and anything handed to a person are
+written in the body, each under its own heading.
 
 The comment's first line is fixed, and the script finds the comment by it, so write it exactly,
 with nothing before it:

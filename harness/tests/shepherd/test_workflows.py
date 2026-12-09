@@ -528,7 +528,7 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert set(gate["outputs"]) == {"decided", "phase", "pr", "remind", "branch"}
     assert "OPEN" not in decide["env"] and "--open" not in decide["run"]
     assert '"$RELEASE" upgrade --event' in decide["run"]
-    assert "stack.json" not in hand["run"] and "its `stack` is the\ncandidate" in prompt
+    assert "stack.json" not in hand["run"] and "its `candidate`" in prompt
     assert "`harness/skills/open-pr/SKILL.md`" in prompt
 
 
