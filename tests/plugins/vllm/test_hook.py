@@ -27,6 +27,8 @@ from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.aside import standing_aside, vllms_own
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
+from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce import api as attn_res_all_reduce
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import api as layer_kernels
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop as layer_fail_stop
@@ -2251,3 +2253,225 @@ def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sg
     assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
     assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
     assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT
+
+
+# Kimi-K3's prefill all-reduces through one codec entry (models/kimi_k3/prefill_ar): o_proj's here, the latent-MoE
+# tail's two in test_latent_moe_tail.py
+
+RUN_SELF_ATTN = "vllm.models.kimi_k3.amd.linear.KimiDecoderLayer._run_self_attn"
+
+
+def o_proj_layer(**o_proj_changes):
+    """A decoder layer as the o_proj route reads it: its attention's o_proj, RowParallelLinear's switches of a TP 8
+    o_proj of 64 bf16 columns without a bias."""
+    o_proj = SimpleNamespace(
+        reduce_results=True,
+        tp_size=8,
+        skip_bias_add=False,
+        bias=None,
+        output_size=64,
+        params_dtype=torch.bfloat16,
+    )
+    vars(o_proj).update(o_proj_changes)
+    return SimpleNamespace(self_attn=SimpleNamespace(o_proj=o_proj))
+
+
+@pytest.fixture
+def o_proj_route(monkeypatch):
+    """The route of a decoder layer's attention, its all-reduces from 4 rows of 64 bf16 columns (512 bytes), no graph
+    being captured; vLLM's attention (``seen``: o_proj's reduce switch at each call) hands back its input plus one,
+    or raises on rows that are no tensor, and the entry's all-reduce hands back (its site, the partial sum)."""
+    (route,) = (declared.route for declared in hook.routes() if declared.callee == RUN_SELF_ATTN)
+    seen = []
+
+    def attention(self, positions, hidden_states):
+        seen.append(self.self_attn.o_proj.reduce_results)
+        if not isinstance(hidden_states, torch.Tensor):
+            raise RuntimeError("vLLM's attention failed")
+        return hidden_states + 1
+
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(prefill_ar, "MIN_BYTES", 4 * 64 * 2)
+    monkeypatch.setattr(attn_res_all_reduce, "original", lambda declared: attention)
+    monkeypatch.setattr(prefill_ar, "all_reduce", lambda partial, site: (site, partial))
+    return route, seen
+
+
+def test_the_o_proj_route_is_on_vllm_0_34_0_and_0_35_0_where_the_decoder_layer_calls_its_attention():
+    """One route on the attention call: the deferred decode step's (0.35.0) and the prefill's (both)."""
+    declared = [d for d in hook.routes() if d.callee == RUN_SELF_ATTN]
+    assert [(d.caller.rsplit(".", 1)[-1], d.versions) for d in declared] == [
+        ("forward_attn_residual", ("0.34.0", "0.35.0"))
+    ]
+
+
+def test_a_prefill_o_proj_all_reduce_goes_through_the_codec_entry(o_proj_route):
+    """From MIN_BYTES of o_proj's output: vLLM's attention runs as it is with its o_proj unreduced for the length of
+    the call, then the partial sum goes through the entry; the switch is back on after."""
+    route, seen = o_proj_route
+    layer, rows = o_proj_layer(), torch.zeros(4, 64, dtype=torch.bfloat16)
+    site, partial = route(layer, None, rows)
+    assert site == "o_proj" and torch.equal(partial, rows + 1)
+    assert seen == [False] and layer.self_attn.o_proj.reduce_results is True
+
+
+def test_o_proj_reduces_again_after_an_attention_that_failed(o_proj_route):
+    route, seen = o_proj_route
+    layer = o_proj_layer()
+    with pytest.raises(RuntimeError, match="vLLM's attention failed"):
+        route(layer, None, SimpleNamespace(orig_shape=(4, 64)))  # an fp8 QuantizedActivation's rows
+    assert seen == [False] and layer.self_attn.o_proj.reduce_results is True
+
+
+@pytest.mark.parametrize(
+    ("rows", "changes", "capturing", "reason"),
+    [
+        (3, {}, False, FallbackReason.NO_WORKLOAD),
+        (4, {}, True, FallbackReason.NO_WORKLOAD),
+        (4, {"params_dtype": torch.float16}, False, FallbackReason.NO_WORKLOAD),
+        (4, {"reduce_results": False}, False, FallbackReason.OUT_OF_CONTRACT),
+        (4, {"tp_size": 1}, False, FallbackReason.OUT_OF_CONTRACT),
+        (4, {"bias": torch.zeros(64)}, False, FallbackReason.OUT_OF_CONTRACT),
+    ],
+    ids=["under_min_bytes", "inside_a_capture", "fp16", "o_proj_not_reduced", "one_rank", "a_bias"],
+)
+def test_an_attention_whose_o_proj_all_reduce_is_not_the_entrys_is_vllms(
+    o_proj_route, monkeypatch, rows, changes, capturing, reason
+):
+    """Under MIN_BYTES, inside a graph capture, of another dtype, or an o_proj vLLM does not reduce (or with a bias
+    rank 0 alone adds): back to vLLM before its attention runs."""
+    route, seen = o_proj_route
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+    layer = o_proj_layer(**changes)
+    assert route(layer, None, torch.zeros(rows, 64, dtype=torch.bfloat16)) is reason
+    assert seen == []
+
+
+@pytest.fixture
+def tp_all_reduce(monkeypatch):
+    """vLLM's TP group of 8 ranks as the entry reads it (no CPU group: ``agreed`` is what every rank's setup said)
+    and its own all-reduce (``own``: the sums it made, of each input times 8)."""
+    tp = SimpleNamespace(rank_in_group=0, world_size=8, cpu_group=None, agreed=True, own=[])
+    distributed = ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    distributed.tensor_model_parallel_all_reduce = lambda x: tp.own.append(x) or x * 8
+    monkeypatch.setitem(sys.modules, "vllm", ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+
+    def agree(flags, flag, group):
+        flags[:] = [flag and tp.agreed] * len(flags)
+
+    monkeypatch.setattr(prefill_ar.dist, "all_gather_object", agree)
+    return tp
+
+
+def test_the_bf16_codec_is_the_tp_groups_own_all_reduce(tp_all_reduce, monkeypatch):
+    monkeypatch.setattr(prefill_ar, "CODEC", "bf16")
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8) and tp_all_reduce.own == [x]
+
+
+@pytest.fixture
+def int8_op(tp_all_reduce, monkeypatch, request):
+    """AKLR's kimi_k3_all_reduce as the entry calls it, its kernel in a package of this test's own: ``serving``
+    answers ``verdict`` on this rank (the other ranks' answers are ``others``), each call (``calls``) writes 8 times
+    its input, or answers ``late`` once the verdict is agreed; the kernel's runtime sets its group up (``setups``)
+    or not (``group`` None). vLLM's step timeout is 600 s, one pipeline stage."""
+    package = f"tests_int8_kernel_{request.node.name}"
+    state = SimpleNamespace(
+        verdict=None, others=None, late=None, calls=[], setups=[], watched=[],
+        group=SimpleNamespace(wait_seconds=10.0),
+    )  # fmt: skip
+
+    def op(inp, tp_size=8, codec="bf16", out=None):
+        state.calls.append((inp, tp_size, codec))
+        return state.late if state.late is not None else inp * 8
+
+    def serving(inp, tp_size=8, codec="bf16", out=None):
+        if state.verdict is not None:
+            return state.verdict
+        return SimpleNamespace(misc={"module_name": f"{package}.kernel"})
+
+    op.serving = serving
+    all_reduce = ModuleType("aklr.plugins.vllm.models.kimi_k3.all_reduce")
+    all_reduce.kimi_k3_all_reduce = op
+    runtime = ModuleType(f"{package}.runtime")
+    runtime.setup = lambda cpu_group, rank, world, device: (
+        state.setups.append((rank, world, device)) or state.group
+    )
+    envs = ModuleType("vllm.envs")
+    envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = 600
+    sys.modules["vllm.distributed"].get_pp_group = lambda: SimpleNamespace(world_size=1)
+    for name, module in ((all_reduce.__name__, all_reduce), (runtime.__name__, runtime), ("vllm.envs", envs)):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(sys.modules["vllm"], "envs", envs, raising=False)
+    monkeypatch.setattr(prefill_ar.failstop, "watch", state.watched.append)
+    tp_all_reduce.cpu_group = object()
+
+    def gather(reasons, reason, group):
+        reasons[:] = [reason] + [state.others] * (len(reasons) - 1)
+
+    monkeypatch.setattr(prefill_ar.dist, "all_gather_object", gather)
+    monkeypatch.setattr(prefill_ar, "CODEC", "int8")
+    prefill_ar.kernel_group.cache_clear()
+    yield state
+    prefill_ar.kernel_group.cache_clear()
+
+
+def test_the_int8_codec_runs_kimi_k3_all_reduce_on_a_group_set_up_once(tp_all_reduce, int8_op):
+    """Every rank's dispatcher serves both widths: the kernel's group is set up once over the TP group, its waits as
+    long as vLLM's step, its FAILED word watched; each call is the op's, at the int8 codec."""
+    latent, moe_out = torch.ones(4, 64, dtype=torch.bfloat16), torch.ones(4, 128, dtype=torch.bfloat16)
+    for x, site in ((latent, "latent"), (moe_out, "moe out"), (latent, "latent")):
+        assert torch.equal(prefill_ar.all_reduce(x, site), x * 8)
+    assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int8")] * 3
+    assert int8_op.setups == [(0, 8, latent.device)] and int8_op.watched == [int8_op.group]
+    assert int8_op.group.wait_seconds == 600 and tp_all_reduce.own == []
+
+
+def test_the_int4_codec_runs_kimi_k3_all_reduce_at_int4(tp_all_reduce, int8_op, monkeypatch):
+    monkeypatch.setattr(prefill_ar, "CODEC", "int4")
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int4")]
+    assert int8_op.setups == [(0, 8, x.device)] and tp_all_reduce.own == []
+
+
+def test_the_int8_codec_takes_an_unaligned_input_as_an_aligned_copy(tp_all_reduce, int8_op):
+    storage = torch.ones(4 * 64 + 1, dtype=torch.bfloat16)
+    x = storage[1:].view(4, 64)
+    assert x.data_ptr() % 16
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    ((given, _, _),) = int8_op.calls
+    assert given.data_ptr() % 16 == 0 and torch.equal(given, x)
+
+
+@pytest.mark.parametrize(
+    ("verdict", "others", "group"),
+    [
+        (FallbackReason.NO_WORKLOAD, None, True),
+        (None, "not_qualified", True),
+        (None, None, False),
+    ],
+    ids=["declined_here", "declined_on_another_rank", "group_not_set_up"],
+)
+def test_the_int8_codec_leaves_a_width_any_rank_cannot_run_to_the_tp_groups_own(
+    tp_all_reduce, int8_op, verdict, others, group
+):
+    int8_op.verdict, int8_op.others = verdict, others
+    if not group:
+        int8_op.group = None
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    for _ in range(2):
+        assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.calls == [] and len(tp_all_reduce.own) == 2
+    assert int8_op.setups == ([] if verdict or others else [(0, 8, x.device)]) and int8_op.watched == []
+
+
+def test_the_int8_codec_raises_where_this_rank_declines_a_call_every_rank_agreed_to_serve(
+    tp_all_reduce, int8_op
+):
+    """The other ranks have launched the kernel and wait in it: falling back here would leave them waiting."""
+    int8_op.late = FallbackReason.NOT_WARMED
+    with pytest.raises(RuntimeError, match="declines"):
+        prefill_ar.all_reduce(torch.ones(4, 64, dtype=torch.bfloat16), "latent")

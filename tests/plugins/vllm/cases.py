@@ -138,6 +138,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's all-reduce shrunk, a one-rank group in the int8 and the int4 codecs (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="kimi_k3_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent norm and up-projection between the tail's all-reduces shrunk: a rank's columns of the
     # shared output as vLLM hands them, a column slice
     PointSpec(

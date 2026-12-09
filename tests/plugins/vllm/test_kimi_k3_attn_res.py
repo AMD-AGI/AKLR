@@ -5,6 +5,8 @@
 and how it hands it over; and in a deferred step, a residual that reads a layer output left unreduced to
 kimi_k3_attn_res_all_reduce (kimi_k3_attn_res_all_reduce_fp8 for an fp8 out)."""
 
+from types import SimpleNamespace
+
 import pytest
 import torch
 
@@ -121,7 +123,10 @@ def deferring(runner):
 def test_outside_a_deferred_step_vllm_reduces(fused):
     runner, states = object(), torch.zeros(TOKENS, HIDDEN, dtype=torch.bfloat16)
     assert FINAL_OUTPUT(runner, states, None, False) is FallbackReason.OUT_OF_CONTRACT
-    assert SELF_ATTN(object(), None, None) is FallbackReason.OUT_OF_CONTRACT
+    # an attention without an o_proj the prefill entry takes: vLLM's
+    assert (
+        SELF_ATTN(SimpleNamespace(self_attn=SimpleNamespace()), None, None) is FallbackReason.OUT_OF_CONTRACT
+    )
     with deferring(object()):
         # a runner the plan does not defer, and a reduced output
         assert FINAL_OUTPUT(runner, states, None, False) is FallbackReason.OUT_OF_CONTRACT

@@ -14,7 +14,9 @@ partial (``taken``, asked by kimi_k3_attn_res's route): one launch for vLLM's al
 o_proj's is left out by its own switch (``reduce_results``) for the length of the layer's attention
 (``_self_attn``), the MoE's by its final reduction handing the partial back (``_final_output``). A residual whose
 linear after it reads fp8 per token (a KDA layer's in-projection in vLLM's MI355X recipe) is
-kimi_k3_attn_res_all_reduce_fp8's launch, which quantizes its out as vLLM's kernel does.
+kimi_k3_attn_res_all_reduce_fp8's launch, which quantizes its out as vLLM's kernel does. The route on the layer's
+attention is also the prefill's: outside a deferred step a call of a prefill's rows has its o_proj all-reduce
+through ``prefill_ar``'s codec entry (``prefill_ar.self_attn``), on vLLM 0.34.0 as on 0.35.0.
 
 The kernel waits inside itself on every other rank of the group, so every rank calls it at the same point with the
 same shapes and attributes, and takes the dispatcher's verdict alike. Every decision of the step reads only what is
@@ -40,6 +42,7 @@ import torch.distributed as dist
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route, vllm_version
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
 from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.contract import (
     KIMI_K3_ATTN_RES_ALL_REDUCE,
     KIMI_K3_ATTN_RES_ALL_REDUCE_FP8,
@@ -59,8 +62,11 @@ _LOGGER = logging.getLogger(__name__)
 
 _LINEAR = "vllm.models.kimi_k3.amd.linear"
 _RUNNER = "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner"
-# the releases whose forward the step was read against: both routes install there or neither (``_GROUP``)
+# the releases whose forward the step was read against
 _VERSIONS = ("0.35.0",)
+# the releases the routes install on, both or neither (``_GROUP``): on 0.34.0 no step is deferred, and the
+# attention's route runs the prefill's o_proj all-reduce alone
+_ROUTE_VERSIONS = ("0.34.0", *_VERSIONS)
 _GROUP = "kimi_k3_attn_res_all_reduce"
 _TP = 8  # the kernel's ranks
 _MAX_ROWS = KIMI_K3_ATTN_RES_ALL_REDUCE.axes["n_tokens"].hi
@@ -555,16 +561,18 @@ def taken(
 @vllm_route(
     f"{_LINEAR}.KimiDecoderLayer.forward_attn_residual",
     f"{_LINEAR}.KimiDecoderLayer._run_self_attn",
-    versions=_VERSIONS,
+    versions=_ROUTE_VERSIONS,
     group=_GROUP,
 )
 def _self_attn(self, positions, hidden_states):
     """A decoder layer's attention in a deferred step, its o_proj's output left unreduced where the plan leaves
-    it to the MLP side's residual (o_proj's ``reduce_results`` off for the length of the call); every other call
-    is vLLM's."""
+    it to the MLP side's residual (o_proj's ``reduce_results`` off for the length of the call); outside one, a
+    prefill's, its o_proj all-reduce through the prefill codec entry where that takes it (``prefill_ar``); every
+    other call is vLLM's."""
     o_proj = _STEP[-1].plan.o_proj.get(id(self)) if _STEP else None
     if o_proj is None:
-        return FallbackReason.OUT_OF_CONTRACT
+        # vLLM's attention, looked up where the entry runs it
+        return prefill_ar.self_attn(self, positions, hidden_states, lambda *args: original(_self_attn)(*args))
     o_proj.reduce_results = False
     try:
         out = original(_self_attn)(self, positions, hidden_states)
@@ -577,7 +585,7 @@ def _self_attn(self, positions, hidden_states):
 @vllm_route(
     f"{_RUNNER}._shard_up_proj_tail",
     f"{_RUNNER}._maybe_reduce_final_output",
-    versions=_VERSIONS,
+    versions=_ROUTE_VERSIONS,
     group=_GROUP,
 )
 def _final_output(self, states, trunc_size, output_is_reduced=None):

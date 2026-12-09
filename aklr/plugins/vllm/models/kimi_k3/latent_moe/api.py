@@ -32,6 +32,7 @@ import torch.distributed as dist
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_up_proj import kimi_k3_latent_up_proj
@@ -230,7 +231,9 @@ def _up_proj(runner, fused_output, shared_output, trunc_size):
     """A call of rows the tail op does not take: vLLM's two all-reduces stay vLLM's, the latent norm and the
     up-projection into this rank's columns between them are ``kimi_k3_latent_up_proj``'s (no rank waits for another
     in it, so each rank decides alone). Its dispatcher is asked before the first all-reduce, on the routed partial,
-    whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is. Before that,
+    whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is, but for a
+    prefill's: where either all-reduce is ``prefill_ar``'s (its codec entry takes it), the route runs vLLM's tail
+    itself, that all-reduce through the entry and the norm and up-projection vLLM's own. Before that,
     and before any rank takes its columns, what every rank reads alike (the shapes, the shared rows' pitch) hands
     back a shared output that is not the TP group's columns, or whose rows the kernel's 32-bit offsets cannot
     reach."""
@@ -248,13 +251,24 @@ def _up_proj(runner, fused_output, shared_output, trunc_size):
     hidden_shard = shared_output.narrow(-1, rank * shard, shard)
     kwargs = {"eps": float(norm.variance_epsilon), "storage": "strided_rows"}
     served = kimi_k3_latent_up_proj.serving(fused_output, norm.weight, up, hidden_shard, **kwargs)
-    if isinstance(served, FallbackReason):
+    # a prefill's all-reduces go through prefill_ar's codec entry, vLLM's final one only where vLLM reduces it
+    latent_entry = prefill_ar.takes(rows, fused_output.shape[-1], fused_output.dtype)
+    sequence_parallel = bool(getattr(getattr(runner, "moe_config", None), "is_sequence_parallel", False))
+    final_entry = not sequence_parallel and prefill_ar.takes(rows, width, shared_output.dtype)
+    if isinstance(served, FallbackReason) and not (latent_entry or final_entry):
         return served
     from vllm.distributed import tensor_model_parallel_all_reduce
 
-    latent = tensor_model_parallel_all_reduce(fused_output)
-    if isinstance(kimi_k3_latent_up_proj(latent, norm.weight, up, hidden_shard, **kwargs), FallbackReason):
+    if latent_entry:
+        latent = prefill_ar.all_reduce(fused_output, "latent")
+    else:
+        latent = tensor_model_parallel_all_reduce(fused_output)
+    if isinstance(served, FallbackReason) or isinstance(
+        kimi_k3_latent_up_proj(latent, norm.weight, up, hidden_shard, **kwargs), FallbackReason
+    ):
         hidden_shard.addmm_(norm(latent), up.t())  # past the first all-reduce: vLLM's own two steps
+    if final_entry:
+        return prefill_ar.all_reduce(shared_output, "moe out")
     return runner._maybe_reduce_final_output(shared_output, trunc_size, output_is_reduced=False)
 
 
