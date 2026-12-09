@@ -287,6 +287,63 @@ not what is computed, so it has no contract and no `aklr validate`.
   `MuseSparkQKVOGateParallelLinear`, `ReplicatedLinear`).
 - The MoE runner's final all-reduce is left out through a route on `MoERunner._maybe_reduce_final_output`
   (`_reduce_final_output`), while a row-kept layer's experts run on that runner.
+- With every rank's QKV and `o_proj` weights on each rank the attention's two collectives carry what a rank
+  needs instead of [n, 8192] rows, in steps of 4096 rows or more (`ROW_WEIGHTS_ROWS`). The all-gather of the
+  attention's input and the reduce-scatter of its partial exist only because a rank's QKV and `o_proj` weights
+  are its own heads'. The start-up check all-gathers the other ranks' (416 MiB a layer, 25.2 GiB a rank over the
+  62 layers; the KV cache gets that much less: 206 to 181 GiB a rank at the recipe's settings, 7.37M to 6.34M
+  tokens); a rank then projects its own rows for every rank's heads, the ranks exchange each rank's 2304 QKV columns (33 MB into
+  a rank instead of 117), the attention runs as in vLLM's layer, the ranks exchange each rank's rows of the
+  1024-wide gated output (15 MB instead of 117) and the rank multiplies them by the whole `o_proj`, so the sum
+  over the ranks is inside one GEMM. Both exchanges are vLLM's TP communicator's grouped send and receive. The
+  forward of an 8192-row step, in rotation in one server: 183.0 ms kept by rows, 148.1 with the weights (47
+  requests decoding beside the prompt; 180.0 and 146.6 with 7): the two exchanges take 173 and 88 us a layer where the all-gather and the reduce-scatter took 300 and 435, and the
+  two GEMMs what they took (350 us a layer for both).
+  By the rows of a step (one prompt alone in a server, the same rotation; ms kept by rows / with the weights):
+  2048 rows 80.4 / 82.6, 2560 rows 74.9 / 84.5, 3072 rows 80.1 / 83.5, 3584 rows 88.2 / 83.8, 4096 rows 95.9 /
+  86.5, 6008 rows 156.2 / 135.0. The exchanges and the wider GEMMs take less of the device and 8 to 10 ms more of
+  the host, and up to 4096 rows a step with the weights is as long as its host work (80 to 83 ms). With the
+  MoE and attention ops served beside the stream the steps without the weights are shorter, and the weights do
+  not shorten a step below 4096 rows: 3600 rows 129.8 / 131.7, a 3969-row second chunk 130.5 / 141.1 (in the same
+  rotation with the same code on both sides, steps of these sizes differ by up to 7%), 4096 rows 94.2 / 94.0,
+  4608 rows 109.2 / 99.8, 6144 rows 133.6 / 114.7, 8192 rows 172.6 / 139.0; below 4096 rows the attention keeps
+  its all-gather and reduce-scatter.
+  The copies are taken only where they are at most a third of what vLLM's memory budget leaves for the KV cache
+  on every rank as the profile run starts (`--gpu-memory-utilization` of the device's memory less what is in
+  use on it; the free memory less `--kv-cache-memory-bytes` where that fixes the KV cache), and the check
+  compares both stretches with vLLM's on every rank and row bucket; otherwise the attention keeps its all-gather
+  and reduce-scatter. `AKLR_MUSE_ROW_WEIGHTS=0` (`docs/env.md`) turns the copies off.
+- The copies are of the weights at start-up, and are dropped, for good, when vLLM replaces the model's weights;
+  the attention then keeps its all-gather and reduce-scatter on the model's own weights. vLLM 0.34.0 writes new
+  weights into the parameters' memory in place (`reload_weights` copies through `param.data` or in inference
+  mode, and so do the weight-transfer engines), which changes neither the tensor, its memory nor its version
+  counter, so the copies are dropped where vLLM tells every worker, not by looking at the weights: a route on
+  `GPUModelRunner.reload_weights` (the worker's reload, before its first write, in either weight format), one on
+  the worker's `_start_weight_update` (a transfer writes chunk by chunk from there; one into the draft model is
+  left alone), one on `GPUModelRunner.reset_lora_state` (vLLM's own hook for "the target's weights were
+  replaced": a finished reload and the worker's `finish_weight_update` call it) and one on `zero_weights` in the
+  worker's `reset_weights`. Each runs on every worker between the same two
+  steps, so the ranks drop alike. Behind them a second guard: a step uses the copies only while every QKV and
+  `o_proj` weight is still the tensor, the memory and the version it was gathered from. The copies are not
+  taken again in a running server (the KV cache holds the memory by then), and sleep mode does not release
+  them.
+- With the weights a row bucket is checked at its first row count, at one that does not divide, and at the
+  quarters of the bucket up to its last row count. The two wide GEMMs (a rank's rows by all the ranks' QKV or
+  `o_proj` weight) are shapes vLLM does not call, and aiter's tuned table picks their kernel by the rows a rank
+  multiplies: for the 8192 x 8192 `o_proj` its table (aiter a6c759b1) has rows at the powers of two, and one
+  FlyDSL kernel served 448 to 512 rows a rank and another 576 to 1024 where that was logged; the 18432 x 8192
+  QKV has no tuned row. A kernel aiter would pick only between the checked row counts is not seen by the check.
+  The projections must be vLLM's own classes with its unquantized linear method, a bf16 weight and no bias: a
+  LoRA wrapper (whose `weight` is the base layer's) or a quantized method is the attention's all-gather and
+  reduce-scatter (a LoRA adapter on one of them is vLLM's forward altogether).
+- What was measured of the wide `o_proj` GEMM's rounding (aiter a6c759b1, four of the checkpoint's `o_proj`
+  weights, on one GPU): aiter's FlyDSL kernel and `F.linear` are both as close to the float64 product as its bf16
+  rounding (relative L2 1.66e-3); the two differ on 2.6 to 4.2 in 10,000 elements at 448 to 768 rows a rank and
+  on none at 896 and 1024 rows a rank. Nothing pins that kernel: it is aiter's choice, and the start-up check's
+  tolerance is what stands between a retuned table and the route. The wide QKV GEMM was not measured that way.
+  With the weights a step's text is not the text without them (the sum over the ranks is rounded once, in one
+  GEMM): of 64 greedy long-prompt requests none gave the same text as without the weights, all 64 gave the
+  right answer both ways, and a server with the weights gave the same 64 texts twice.
 - Tests: `tests/plugins/vllm/test_muse_spark_row_stream.py`: a small model written as vLLM's on eight ranks at
   once, the route's forward against the model's own on every rank, bit for bit.
 - `AKLR_MUSE_ROW_STREAM=0` (`docs/env.md`) turns it off. `=verify` is for validating a change: every served step also runs vLLM's

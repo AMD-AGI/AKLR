@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     AKLR_AITER_PLUGIN: str = "0"
     AKLR_MUSE_TP_SHARD: bool = True
     AKLR_MUSE_ROW_STREAM: str = "1"
+    AKLR_MUSE_ROW_WEIGHTS: bool = True
     AKLR_TRACE: str = ""
 
 
@@ -175,6 +176,11 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # is for validating a change: every served step also runs vLLM's forward, which the step
     # returns, and the first of them log how far the row-kept result is from it.
     "AKLR_MUSE_ROW_STREAM": env_choice("AKLR_MUSE_ROW_STREAM", "1", ("0", "1", "verify")),
+    # With that row-kept stream: each rank's copy of the other ranks' QKV and ``o_proj`` weights (about
+    # 25 GiB a rank for Muse Spark, taken from what vLLM's memory budget leaves for the KV cache), with
+    # which the attention of a step of 4096 rows or more exchanges what each rank needs instead of
+    # whole rows; "0" takes no copies and the attention keeps its all-gather and reduce-scatter.
+    "AKLR_MUSE_ROW_WEIGHTS": env_flag("AKLR_MUSE_ROW_WEIGHTS", default=True),
     # ================== Diagnostics ==================
     # Log, as warnings, each distinct hooked call once per process: "plugin" the vLLM and sglang
     # routes (``[aklr plugin]`` lines, logger ``aklr.trace.plugin``), "op" every op api dispatch,

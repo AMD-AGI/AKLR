@@ -36,7 +36,12 @@ TP, HIDDEN, POOLED, HEADS, HEAD, EXPERTS, LAYERS = 8, 32, 16, 2, 4, 16, 2
 # the small model's stream is kept by rows from 16 rows; a step has at most 63 rows and vLLM's profile run 30
 FIRST_ROWS, MAX_ROWS, PROFILE_ROWS = 16, 63, 30
 NONE = {"reduce": 0, "scatter": 0, "rccl_scatter": 0, "gather": 0}
-SWITCH = "AKLR_MUSE_ROW_STREAM"
+SWITCH, WEIGHTS_SWITCH = "AKLR_MUSE_ROW_STREAM", "AKLR_MUSE_ROW_WEIGHTS"
+GIB = 1 << 30
+WEIGHTS_RELOADING = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.reload_weights"]
+WEIGHTS_REPLACED = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.reset_lora_state"]
+WEIGHT_UPDATE_STARTED = DECLARED["vllm.v1.worker.gpu_worker.Worker._start_weight_update"]
+WEIGHTS_ZEROED = DECLARED["vllm.v1.worker.gpu_worker.zero_weights"]
 # the hidden states a drafter reads: the embeddings (every rank holds them whole) and the last layer's output
 AUX = (0, LAYERS)
 # gathers of a row-kept step: a layer's attention input, logits and pooled rows; the output; the last layer's state
@@ -67,6 +72,18 @@ class World:
         self.pre_expert_norm = True  # the MoE normalizes the pooled rows
         self.expanded = True  # ... through the kernel that also expands them for the experts
         self.aux = AUX  # the layers whose hidden states a drafter reads
+        self.exchanges = 0  # grouped sends and receives between every pair of ranks
+        self.free_bytes = 100 * GIB  # device memory free on a rank
+        self.kv_bytes = None  # the KV cache's size where the server fixes it (--kv-cache-memory-bytes)
+        self.utilization = None  # --gpu-memory-utilization, where the server sets it
+        self.disabled = False  # the TP communicator's grouped send and receive is not there
+        self.one_product = (
+            False  # o_proj rounds the ranks' sum once, as one product with the whole weight does
+        )
+        self.parameters = False  # the attention's weights are parameters, as a loaded model's
+        self.wrong_rows = (
+            None  # the rows a rank multiplies at which a GEMM by all the ranks' weights is wrong
+        )
         self.models = {}
 
     @property
@@ -128,7 +145,12 @@ class TpGroup:
     @property
     def device_communicator(self):
         aiter_comm = None if self.world.rank == self.world.without_aiter else self.aiter_comm
-        return SimpleNamespace(use_aiter_tp_all_gather=True, aiter_ar_comm=aiter_comm)
+        return SimpleNamespace(
+            use_aiter_tp_all_gather=True,
+            aiter_ar_comm=aiter_comm,
+            pynccl_comm=SimpleNamespace(disabled=self.world.disabled),
+            batch_isend_irecv=self.batch_isend_irecv,
+        )
 
     @property
     def world_size(self):
@@ -165,9 +187,23 @@ class TpGroup:
         )
 
     def all_gather(self, x, dim=0):
-        assert dim == 0
         self.world.tally("gather")
-        return self.spoiled("gather", torch.cat(self.world.exchange(x), 0))
+        return self.spoiled("gather", torch.cat(self.world.exchange(x), dim))
+
+    def batch_isend_irecv(self, ops):
+        """vLLM's grouped send and receive: every send of this rank reaches the peer's receive from it."""
+        rank = self.world.rank
+        sends = {op.group_peer: op.tensor for op in ops if op.op is torch.distributed.isend}
+        receives = {op.group_peer: op.tensor for op in ops if op.op is torch.distributed.irecv}
+        assert sorted(sends) == sorted(receives) == [peer for peer in range(TP) if peer != rank]
+        assert all(t.is_contiguous() for t in (*sends.values(), *receives.values()))
+        if rank == 0:
+            self.world.exchanges += 1
+        sent = self.world.exchange({peer: t.clone() for peer, t in sends.items()})
+        for peer, into in receives.items():
+            into.copy_(sent[peer][rank])
+            if self.world.spoil == (rank, "exchange") and peer == (rank + 1) % TP:
+                into.add_(1)
 
 
 @dataclass
@@ -244,8 +280,38 @@ class ReplicatedLinear:
         return linear(x, self.weight), None
 
 
-class MuseSparkQKVOGateParallelLinear(ReplicatedLinear):
+class UnquantizedLinearMethod:
+    """vLLM's linear method of a layer that is not quantized: the GEMM of the rows by the layer's weight."""
+
+    def __init__(self, world):
+        self.world = world
+
+    def apply(self, layer, x, bias):
+        out = linear(x, layer.weight)
+        if x.shape[0] == self.world.wrong_rows and not hasattr(layer, "quant_method"):
+            out = out + 1  # a kernel that is wrong at these rows, and that only the wide GEMMs get
+        return out
+
+
+class QuantizedLinearMethod(UnquantizedLinearMethod):
+    """A linear method whose layer's ``weight`` is not the matrix the rows are multiplied by."""
+
+
+def attention_weight(w, world):
+    return torch.nn.Parameter(w, requires_grad=False) if world.parameters else w
+
+
+class MuseSparkQKVOGateParallelLinear:
     """vLLM's QKV projection with the output gate's columns: this rank's heads."""
+
+    bias, gather_output = None, False
+
+    def __init__(self, w, world):
+        self.weight = attention_weight(w, world)
+        self.quant_method = UnquantizedLinearMethod(world)
+
+    def __call__(self, x):
+        return self.quant_method.apply(self, x, None), None
 
 
 class LinearWithLoRA:
@@ -273,10 +339,13 @@ class RowParallelLinear:
     input_is_parallel, reduce_results, tp_size, bias = True, True, TP, None
 
     def __init__(self, w, group):
-        self.weight, self.group = w, group
-        self.quant_method = SimpleNamespace(apply=lambda layer, x, bias: linear(x, layer.weight))
+        self.weight, self.group = attention_weight(w, group.world), group
+        self.quant_method = UnquantizedLinearMethod(group.world)
 
     def __call__(self, x):
+        if self.group.world.one_product:
+            partials = self.group.world.exchange(x.double() @ self.weight.double().T)
+            return sum(partials).to(BF16), None
         return self.group.all_reduce(self.quant_method.apply(self, x, None)), None
 
 
@@ -289,7 +358,9 @@ class MuseSparkAttention:
     def __init__(self, seed, own, group, fused):
         self.fused_qk_norm_rope_kv_insert = fused
         self.q_size = HEADS * HEAD
-        self.qkv_proj = MuseSparkQKVOGateParallelLinear(weight((2 * self.q_size, HIDDEN), own + 1))
+        self.qkv_proj = MuseSparkQKVOGateParallelLinear(
+            weight((2 * self.q_size, HIDDEN), own + 1), group.world
+        )
         self.pre_qkv_proj_norm = Norm(seed + 5)
         self.o_proj = RowParallelLinear(weight((HIDDEN, self.q_size), own + 2), group)
 
@@ -434,6 +505,9 @@ class MuseSparkModel:
     def embed_input_ids(self, input_ids):
         return rms(self.table[input_ids])
 
+    def modules(self):
+        return [self]
+
     def _maybe_add_hidden_state(self, aux, index, hidden_states, residual):
         if index in self.aux_hidden_state_layers:
             aux.append(hidden_states)
@@ -470,12 +544,21 @@ def world(monkeypatch):
         attn_metadata={"layers": "attention metadata"} if world.attention else None,
         all_moe_layers=world.moe_layers,
     )
+    config = types.ModuleType("vllm.config")
+    config.get_current_vllm_config_or_none = lambda: SimpleNamespace(
+        cache_config=SimpleNamespace(
+            kv_cache_memory_bytes=world.kv_bytes,
+            gpu_memory_utilization=world.utilization,
+            resolved_gpu_memory_utilization=world.utilization or 0.92,
+        )
+    )
     aiter, tuned_gemm = types.ModuleType("aiter"), types.ModuleType("aiter.tuned_gemm")
     aiter.__path__ = []
     tuned_gemm.gemm_a16w16 = lambda a, b, bias: linear(a, b)
     for name, module in (
         ("vllm", types.ModuleType("vllm")),
         ("vllm.distributed", distributed),
+        ("vllm.config", config),
         ("vllm.forward_context", forward_context),
         ("vllm.models.muse_spark.amd.model", model),
         ("aiter", aiter),
@@ -483,6 +566,9 @@ def world(monkeypatch):
     ):
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: world.capturing)
+    monkeypatch.setattr(
+        torch.cuda, "mem_get_info", lambda device=None: (world.free_bytes, 2 * world.free_bytes)
+    )
     # the ranks' verdicts over the TP group's CPU group
     monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: TP)
     monkeypatch.setattr(
@@ -491,6 +577,9 @@ def world(monkeypatch):
         lambda out, value, group=None: out.__setitem__(slice(None), world.exchange(value)),
     )
     monkeypatch.setitem(api.ROW_STREAM_ROWS, HIDDEN, FIRST_ROWS)
+    # without the other ranks' attention weights, which have their own tests below
+    monkeypatch.setenv(WEIGHTS_SWITCH, "0")
+    env.reset_cache()
     # vLLM's own projection of the pooler and the unpooler, which the route of it saved
     monkeypatch.setattr(
         api, "original", lambda route: lambda method, layer, x, bias=None: linear(x, layer.weight)
@@ -533,6 +622,7 @@ def step(world, n, served=True, embeds=False):
     positions = torch.arange(n)
     theirs = world.run(lambda rank: world.model(rank).reference(ids, positions))
     world.calls.update(NONE)
+    world.exchanges = 0
 
     def forward(rank):
         model = world.model(rank)
@@ -878,3 +968,249 @@ def test_the_check_tells_wrong_rows_from_vllms_where_the_squares_of_vllms_overfl
     out = world.run(lambda rank: FORWARD(world.model(rank), ids, positions, None, None))
     assert all(isinstance(o, FallbackReason) for o in out)
     assert world.calls == NONE
+
+
+@pytest.fixture
+def weights(world, monkeypatch):
+    """As a server starts: every rank holds every rank's QKV and ``o_proj`` weights."""
+    monkeypatch.delenv(WEIGHTS_SWITCH)
+    env.reset_cache()
+    monkeypatch.setitem(api.ROW_WEIGHTS_ROWS, HIDDEN, FIRST_ROWS)
+    return world
+
+
+def profile_without_weights(world):
+    """The profile run of a server started with AKLR_MUSE_ROW_WEIGHTS=0."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(WEIGHTS_SWITCH, "0")
+        env.reset_cache()
+        checked = profile(world)
+    env.reset_cache()
+    return checked
+
+
+def whole_step(world, n, **how):
+    """A step against vLLM's forward with ``o_proj`` as one product: the ranks' partials summed, then rounded
+    (vLLM rounds each rank's partial first; the start-up check allows for those roundings)."""
+    world.one_product = True
+    try:
+        return step(world, n, **how)
+    finally:
+        world.one_product = False
+
+
+# with the weights: no all-gather of a layer's attention input, and no reduce-scatter of its partial
+WITH_WEIGHTS = {"reduce": 0, "scatter": LAYERS, "rccl_scatter": 0, "gather": GATHERS - LAYERS}
+WITHOUT_WEIGHTS = {"reduce": 0, "scatter": 2 * LAYERS, "rccl_scatter": 0, "gather": GATHERS}
+
+
+@pytest.mark.parametrize("n", [16, 37, 63])
+def test_with_every_ranks_weights_the_attention_exchanges_only_what_each_rank_needs(weights, n):
+    """A rank projects its rows for every rank's heads and multiplies its rows of every rank's gated output by
+    the whole ``o_proj``: two all-to-alls a layer in place of the all-gather of the attention's input and the
+    reduce-scatter of its partial."""
+    profile(weights)
+    whole_step(weights, n)
+    assert weights.exchanges == 2 * LAYERS
+    assert weights.calls == WITH_WEIGHTS
+
+
+def test_with_the_weights_an_attention_that_takes_the_keys_and_values_gets_them_in_order(weights):
+    """No fused QK-norm, RoPE and KV insert: the attention is handed ``(q, k, v)``, made of the exchanged QKV."""
+    weights.fused = False
+    profile(weights)
+    whole_step(weights, 37)
+    assert weights.exchanges == 2 * LAYERS
+    assert weights.calls == WITH_WEIGHTS
+
+
+def test_below_the_rows_the_weights_are_for_the_attention_keeps_its_all_gather_and_reduce_scatter(
+    weights, monkeypatch
+):
+    """The exchanges are for the steps of ROW_WEIGHTS_ROWS' rows or more, inside a row bucket here (32 to 63 rows,
+    from 40): a step below keeps the stream by rows as without the weights, and the start-up check runs the
+    stretches with the weights from that row count only."""
+    profile(weights)
+    everywhere = weights.exchanges
+    weights.models.clear()
+    weights.exchanges = 0
+    monkeypatch.setitem(api.ROW_WEIGHTS_ROWS, HIDDEN, 40)
+    profile(weights)
+    assert 0 < weights.exchanges < everywhere
+    for n, with_weights in ((16, False), (39, False), (40, True), (63, True)):
+        (whole_step if with_weights else step)(weights, n)
+        assert weights.exchanges == (2 * LAYERS if with_weights else 0)
+        assert weights.calls == (WITH_WEIGHTS if with_weights else WITHOUT_WEIGHTS)
+
+
+def test_where_no_step_has_the_rows_the_weights_are_for_they_are_not_gathered(weights, monkeypatch):
+    """A model without an entry in ROW_WEIGHTS_ROWS, or one whose steps never have that many rows: no copies, no
+    exchange, the stream kept by rows as without the weights."""
+    without = profile_without_weights(weights)
+    for rows in (MAX_ROWS + 1, None):
+        weights.models.clear()
+        if rows is None:
+            monkeypatch.delitem(api.ROW_WEIGHTS_ROWS, HIDDEN)
+        else:
+            monkeypatch.setitem(api.ROW_WEIGHTS_ROWS, HIDDEN, rows)
+        assert profile(weights) == without
+        step(weights, 63)
+        assert weights.exchanges == 0
+        weights.calls.update(NONE)
+
+
+def test_the_weights_are_gathered_once_in_the_profile_run(weights):
+    """Each layer's QKV weights (the ranks' rows one after the other) and ``o_proj`` weights (the ranks' columns
+    side by side), beside the checks of every bucket; the plain row-kept check runs as without them."""
+    with_weights = profile(weights)
+    assert profile(weights) == NONE
+    weights.models.clear()
+    weights.exchanges = 0
+    without = profile_without_weights(weights)
+    assert weights.exchanges == 0
+    assert with_weights["gather"] == without["gather"] + 2 * LAYERS
+    assert with_weights["scatter"] == without["scatter"]
+
+
+def test_a_bucket_is_checked_with_the_weights_up_to_the_most_rows_a_rank_multiplies(weights, caplog):
+    """The GEMMs by all the ranks' weights get a kernel by the rows a rank multiplies. One that is wrong at 8 rows
+    a rank only, which of the 32 to 63 rows is the last row count's alone (64 with the padding): the bucket keeps
+    the attention's all-gather and reduce-scatter, and the 16 to 31 rows, where no rank multiplies 8 rows,
+    exchange with the weights."""
+    weights.wrong_rows = 8
+    with caplog.at_level("WARNING"):
+        profile(weights)
+    weights.wrong_rows = None
+    assert any("at 63 rows" in r.getMessage() for r in caplog.records)
+    step(weights, 32)
+    assert weights.exchanges == 0
+    assert weights.calls == WITHOUT_WEIGHTS
+    whole_step(weights, 31)
+    assert weights.exchanges == 2 * LAYERS
+
+
+@pytest.mark.parametrize(
+    "spoiled",
+    ["exchange", "memory", "low_utilization", "kv_cache", "bias", "quant_method", "no_send_and_receive"],
+)
+def test_where_the_weights_cannot_be_used_the_attention_keeps_its_all_gather_and_reduce_scatter(
+    weights, spoiled
+):
+    """A rank whose exchange brings another rank's block wrong, a rank without the memory for the copies, a
+    server whose ``--gpu-memory-utilization`` leaves the KV cache less than three times the copies though the
+    device has the memory free (the device's total is twice its free memory here), a server that fixed its KV
+    cache at most of the free memory, a projection that is more than a weight, one whose linear method is not
+    vLLM's unquantized one (its weight is not the matrix), a TP communicator without the grouped send and
+    receive: every rank keeps the stream by rows as without the weights, and that is vLLM's forward bit for bit."""
+    if spoiled == "exchange":
+        weights.spoil = (5, "exchange")
+    elif spoiled == "memory":
+        weights.free_bytes = 1 << 10
+    elif spoiled == "low_utilization":
+        weights.utilization = 0.5 + 1e-9
+    elif spoiled == "kv_cache":
+        weights.kv_bytes = weights.free_bytes - (1 << 10)
+    elif spoiled == "no_send_and_receive":
+        weights.disabled = True
+    elif spoiled == "quant_method":
+        weights.run(
+            lambda rank: setattr(
+                weights.model(rank).layers[1].self_attn.o_proj, "quant_method", QuantizedLinearMethod(weights)
+            )
+        )
+    else:
+        weights.run(
+            lambda rank: setattr(weights.model(rank).layers[1].self_attn.qkv_proj, "bias", torch.ones(1))
+        )
+    profile(weights)
+    weights.spoil = None
+    step(weights, 32)
+    assert weights.exchanges == 0
+    assert weights.calls == WITHOUT_WEIGHTS
+
+
+@pytest.mark.parametrize("event", ["reload_started", "reload", "weight_transfer", "zeroed"])
+def test_when_vllm_replaces_the_weights_in_place_the_copies_are_dropped(weights, caplog, event):
+    """vLLM's reload and weight transfer write a parameter's memory in place through ``.data``: the tensor, its
+    memory and its version stay what they were. vLLM tells every worker (the start of a reload, the reset after a
+    reload or a finished transfer, the start of a transfer, the zeroing of the weights), the copies are dropped there on every rank, and
+    the next step keeps the stream by rows on the model's own weights: vLLM's forward with the new weights, bit
+    for bit."""
+    weights.parameters = True
+    profile(weights)
+    whole_step(weights, 32)
+    assert weights.exchanges == 2 * LAYERS
+
+    def replaced(rank):
+        model = weights.model(rank)
+        # vLLM's model, which holds the text model, and its runner and worker as the routes read them
+        whole = SimpleNamespace(modules=lambda: ["vLLM's model", *model.modules()])
+        runner = SimpleNamespace(get_model=lambda: whole)
+        if event == "reload_started":
+            told = WEIGHTS_RELOADING(runner, None, None, True)
+        elif event == "reload":
+            told = WEIGHTS_REPLACED(runner)
+        elif event == "weight_transfer":
+            told = WEIGHT_UPDATE_STARTED(SimpleNamespace(model_runner=runner), False)
+        else:
+            told = WEIGHTS_ZEROED(whole)
+        for layer in model.layers:
+            for proj in (layer.self_attn.qkv_proj, layer.self_attn.o_proj):
+                # as vLLM's loaders write: not counted in the parameter's version
+                proj.weight.data.copy_(proj.weight.data * 2)
+        return told
+
+    with caplog.at_level("WARNING"):
+        # vLLM's own function runs after the route
+        assert all(isinstance(told, FallbackReason) for told in weights.run(replaced))
+        for _ in range(2):
+            step(weights, 32)
+            assert weights.exchanges == 0
+            assert weights.calls == WITHOUT_WEIGHTS
+    assert sum("weights are being replaced" in r.getMessage() for r in caplog.records) == TP
+
+
+def test_a_weight_transfer_into_the_draft_model_keeps_the_copies(weights):
+    profile(weights)
+    assert all(
+        isinstance(told, FallbackReason)
+        for told in weights.run(lambda rank: WEIGHT_UPDATE_STARTED("vLLM's worker", True))
+    )
+    whole_step(weights, 32)
+    assert weights.exchanges == 2 * LAYERS
+
+
+@pytest.mark.parametrize("change", ["in_place", "new_tensor", "new_memory"])
+def test_once_a_weight_of_the_model_shows_a_change_the_copies_are_dropped(weights, caplog, change):
+    """The second guard, for a change vLLM did not announce: after an in-place write that counts a version, a
+    new tensor bound to the layer, or new memory under the weight, the next step finds it, drops the copies on
+    every rank and keeps the stream by rows on the model's own weights: vLLM's forward with the new weights, bit
+    for bit."""
+    profile(weights)
+    whole_step(weights, 32)
+    assert weights.exchanges == 2 * LAYERS
+
+    def changed(rank):
+        proj = weights.model(rank).layers[1].self_attn.o_proj
+        if change == "in_place":
+            proj.weight.mul_(2)
+        elif change == "new_tensor":
+            proj.weight = proj.weight * 2
+        else:
+            shape = tuple(proj.weight.shape)
+            proj.weight.set_(proj.weight.clone().mul_(2).untyped_storage(), 0, shape)
+
+    weights.run(changed)
+    with caplog.at_level("WARNING"):
+        for _ in range(2):
+            step(weights, 32)
+            assert weights.exchanges == 0
+            assert weights.calls == WITHOUT_WEIGHTS
+    assert sum("weights changed since start-up" in r.getMessage() for r in caplog.records) == TP
+
+
+def test_the_weights_switch_takes_only_its_documented_values(weights, monkeypatch):
+    monkeypatch.setenv(WEIGHTS_SWITCH, "yes")
+    env.reset_cache()
+    with pytest.raises(ValueError, match=WEIGHTS_SWITCH):
+        profile(weights)
