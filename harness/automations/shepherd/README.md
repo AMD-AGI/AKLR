@@ -47,49 +47,64 @@ looks), `needs-owner` (waits for you) or `done`.
    label `ci:gpu`; its GPU CI is the independent check.
 
 Nothing of a request runs on a timer: every run starts from an issue event or from the last step of another run.
-The one workflow on a timer is [the release](#the-release). The agents
+The two workflows on a timer are the release and the stack upgrade ([the release](#the-release)). The agents
 hold no key and write only through gh-aw safe outputs. The scripts own the records, comment, labels and limits,
 in jobs that hold the GitHub App's token. Only `shepherd-spur.yml` holds the SSH key of the spur login node, and
 that key runs one program there, `scripts/spur_gate.py`.
 
 ## The release
 
-`workflows/release.md` publishes AKLR every two weeks. No issue asks for it and the foreman does not start it:
-it runs on a timer. A release Friday is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number
-of fortnights, and only its week has work, Monday to Friday by the date in Beijing.
+AKLR is released every two weeks, and its stack is upgraded in a pull request of its own. No issue asks for
+either and the foreman starts neither: two workflows run on timers, and a third on an event.
 
 | When (Beijing time) | Who | What |
 |---|---|---|
-| Monday 09:00 | agent | Opens the release pull request from `release/<version>`: `stack.json` on the newest SGLang and vLLM release images and their aiter, AKLR adapted to them, and the version's section of `RELEASE-NOTES.md`. It is ready for review and labeled `release` and `ci:gpu`. A Monday that opened none is made up from Tuesday to Thursday. |
-| Tuesday to Thursday 09:00, and each time `AKLR-CI` finishes on the branch | agent | Reads the CI of the pull request's head, fixes what the new stack broke, demotes a kernel that no longer qualifies, and writes the head's evidence into the body. |
-| Wednesday and Thursday 09:00 | agent | Reminds the reviewers GitHub requested, and once more when the CI of the final head turns green. |
-| Thursday 09:00 | script | Rebases the branch on `main`, once a period. |
-| Friday 10:00 | script, no model | The pull request is merged into `main` and `AKLR-CI` was green on the head it was merged at: tags the merge commit `v<year>.<ISO week>.0`, builds the wheel and creates the GitHub Release from the notes. Otherwise it says on the pull request that this period has no release. |
+| Monday 09:00 | agent, `workflows/upgrade-stack.md` | Checks upstream. When a newer SGLang, vLLM or aiter exists and no upgrade pull request is open, opens one from `upgrade-stack/...`: `stack.json` on the newest release images and their aiter, and AKLR adapted to them, labeled `upgrade-stack` and `ci:gpu`. Tends an open one. |
+| Thursday 10:00 of a release week | agent, `workflows/release.md` | Opens the release pull request from `release/<version>`, labeled `release`, `ci:gpu` and `ci:full`. It holds only the version's section of `RELEASE-NOTES.md`: a release ships what `main` holds. An earlier release pull request still open is closed. |
+| Each time `AKLR-CI` finishes on either pull request's branch | agent | Reads the CI of the pull request's head, writes the head's evidence into the body, and comments once, mentioning the reviewers, when the final head is green. On the upgrade pull request it also fixes what the new stack broke and demotes a kernel that no longer qualifies. |
+| When a release pull request is merged | script, no model, `release-publish.yml` | `AKLR-CI` was green on the head it was merged at: tags the merge commit `v<yy>.<m>.<n>`, builds the wheel and creates the GitHub Release from the notes. |
 
-Code owners sign a release by approving and merging its pull request; nothing else confirms it. A pull request
-not merged by its Friday is closed by the next period's, which starts again from `main`. The agent follows the
-skills `release` and `upgrade-stack` (`harness/skills/`); `scripts/release.py` decides what a run is for and
-publishes. PyPI is not published to yet. A release run has no AI-credit cap (`max-ai-credits: -1`): adapting
-AKLR to a new stack passed gh-aw's default of 1000 a run in its first minutes. Its jobs' time limits are what
-bound it.
+A release week is the one whose Friday is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number
+of fortnights. The version is `v<yy>.<m>.<n>`: the year and month of the release day, and the number of releases
+that month before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`). Code owners sign a release by
+approving and merging its pull request; nothing else confirms it, and the merge publishes. A release pull request
+still open when the next period's Thursday comes is closed and a new one opened from `main`. An upgrade pull
+request is merged whenever its CI is green and a code owner approves; it has no deadline and blocks no release.
+When upstream publishes again before it is merged, it is closed and a new one opened from `main`. When a release
+pull request's CI is red, the fault is on `main`: the fix goes to `main` through a normal pull request, and the
+agent then merges `main` into the release branch. Neither pull request is ever rebased or force-pushed.
 
-- **Stop it** by disabling the workflow `release` on GitHub. `mode` in `RESOURCES.md` does not reach it.
-- **Try it** by running the workflow by hand with a day: `gh workflow run release.lock.yml --ref main -f
-  today=2030-01-14` decides the phase as if that day were today, the Monday of a release week far away. A run
-  given a day opens its pull request as a draft, and publishes nothing, declines nothing, rebases nothing and
-  closes no other release pull request;
-  the runs a finished CI starts go by the real date, so nothing tends or reminds on a trial's pull request. The
-  pull request a trial opens is a real one, with a full GPU CI, and it is that version's: afterwards close it
-  and take its label `release` off, or its period finds a closed release pull request and opens none. A day in
-  a real period (`today=2027-01-04`) opens that period's own pull request early.
-- **A Friday whose timer did not fire**: run the workflow by hand that day, with `today` empty. Before 10:00 a
-  run publishes nothing and declines nothing; after that day the period is over.
-- **A release pull request closed by mistake**: reopen it. While it is closed its week has no work.
+The agents follow the skills `release` and `upgrade-stack` (`harness/skills/`); `scripts/release.py` decides what
+a run is for and publishes. PyPI is not published to yet. A release or upgrade run has no AI-credit cap
+(`max-ai-credits: -1`): adapting AKLR to a new stack passed gh-aw's default of 1000 a run in its first minutes.
+Its jobs' time limits are what bound it.
+
+- **Stop either** by disabling its workflow on GitHub (`release`, `upgrade-stack`, or `release-publish` for
+  publishing). `mode` in `RESOURCES.md` does not reach them.
+- **Try them** with `gh workflow run release.lock.yml -f open=true -f draft=true` and
+  `gh workflow run upgrade-stack.lock.yml -f draft=true`. A trial opens its pull request as a draft, but the pull
+  request is a real one, with a full GPU CI: close it afterwards, and never merge it, since merging a release
+  pull request publishes it. A release pull request opened on the Thursday or Friday of a release week is that
+  period's, a trial's included, and the timer opens no other: after closing such a trial, take its label
+  `release` off and run `gh workflow run release.lock.yml`.
+- **A patch release**: the fix lands on `main` through a normal pull request, then
+  `gh workflow run release.lock.yml -f open=true` opens a release pull request on any day when none is open.
+  Merging it publishes. The skill `release` also gives the steps a code owner runs by hand to patch from the
+  latest tag when `main` holds changes that must not ship; nothing automates them.
+- **A fix for a red release pull request landed on `main`**: nothing starts a run on its account. Run
+  `gh workflow run release.lock.yml`, or press "Update branch" on the pull request.
+- **A publish that failed**: run it again with `gh workflow run release-publish.yml -f pr=<number>`. It keeps
+  a tag, a Release and a wheel that already exist.
+- **Not published**: a release pull request merged on a head whose CI was not green, or one that changes more
+  than `RELEASE-NOTES.md`, gets one comment that says why, and is not published. That is final for the pull
+  request: releasing it then takes a new release pull request.
 - The CI run that counts is the one of this repository's `release/<version>` branch. When the head shows only
-  runs of other pull requests (a fork's, on the same commit), the publish job fails instead of declining the
-  period: delete those runs, then run the workflow again that day. A run that started after the merge does
-  not count either.
-- A run whose gate, agent, safe outputs or publish job fails starts the doctor, as a failed shepherd run does.
+  runs of other pull requests (a fork's, on the same commit), the publish job fails instead of deciding: delete
+  those runs, then run the publish again. Of the head's own runs the newest that was not cancelled counts:
+  opening a labeled pull request starts several at once and cancels all but one. A run that started, finished
+  or was run again after the merge does not count.
+- A run of `release`, `upgrade-stack` or `release-publish` that fails starts the doctor, as a failed shepherd
+  run does.
 
 ## When it stops
 
@@ -115,17 +130,18 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 
 | | |
 |---|---|
-| [`workflows/`](workflows) | The foreman, the playbook, the doctor and the release, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, tools and App all four import. |
+| [`workflows/`](workflows) | The foreman, the playbook, the doctor, the release and the stack upgrade, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, tools and App all five import. |
+| [`release-publish.yml`](../../../.github/workflows/release-publish.yml) | Publishes a merged release pull request, with no model; written by hand and not compiled. |
 | [`shepherd-spur.yml`](../../../.github/workflows/shepherd-spur.yml) | The node's workflow: holds a request's node, runs its batches. |
 | [`RESOURCES.md`](RESOURCES.md) | Every limit, what a batch's job is made of and what it returns; the scripts read its front matter. |
-| [`scripts/`](scripts) | `shepherd.py` does everything deterministic for a request; `release.py` does it for the release; `spur.py` and `spur_gate.py` reach spur; `targets.py` lists targets; `campaign-runner/` is what a batch runs. |
+| [`scripts/`](scripts) | `shepherd.py` does everything deterministic for a request; `release.py` does it for the release and the stack upgrade; `spur.py` and `spur_gate.py` reach spur; `targets.py` lists targets; `campaign-runner/` is what a batch runs. |
 
 ## Enable it
 
 Give the repository the runner (see [The runner](#the-runner)), the issue label `shepherd` (the script creates
-the `shepherd:<status>` labels itself), the label `release`, and a GitHub App installed on it with issues, pull
-requests, contents, actions and workflows write. The release asks for workflows write on every run: its pull
-request may change CI's files. The foreman starts workflows as the App, and the workflows expect its bot login to
+the `shepherd:<status>` labels itself), the labels `release`, `upgrade-stack` and `ci:full`, and a GitHub App
+installed on it with issues, pull requests, contents, actions and workflows write. The stack upgrade asks for
+workflows write on every run: its pull request may change CI's files. The foreman starts workflows as the App, and the workflows expect its bot login to
 be `aklr-shepherd[bot]`. Then add:
 
 - The secrets `SHEPHERD_LLM_API_KEY` (the model gateway's subscription key, for the workflows' agents),
@@ -172,7 +188,7 @@ shepherd where the cluster has one.
 
 A self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
 shepherd's or calls a model runs on it; gh-aw's housekeeping jobs run on GitHub's runners, and so does the
-release's `publish` job, which installs what builds the wheel. It must reach GitHub,
+`publish` job of `release-publish.yml`, which installs what builds the wheel. It must reach GitHub,
 the spur login node (SSH) and the model gateway.
 
 The node's job holds a runner for as long as batches are queued, and with one runner nothing else of the

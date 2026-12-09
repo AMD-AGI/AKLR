@@ -1,6 +1,6 @@
 ---
 name: upgrade-stack
-description: Upgrade AKLR's stack (`stack.json` - the SGLang and vLLM release images and the aiter commit) and adapt AKLR to it - test the SGLang, vLLM and aiter plugins' interfaces, list the breaking changes, adapt routes, the aiter provider, fallbacks and baselines, demote kernels that no longer qualify to kernel-less schemas, and write the evidence. Use when the `release` skill upgrades the stack, and when a person moves AKLR to a new SGLang, vLLM or aiter by hand.
+description: Upgrade AKLR's stack (`stack.json` - the SGLang and vLLM release images and the aiter commit) in a pull request of its own and adapt AKLR to it - open `upgrade-stack/...` from `main`, test the SGLang, vLLM and aiter plugins' interfaces, list the breaking changes, adapt routes, the aiter provider, fallbacks and baselines, demote kernels that no longer qualify to kernel-less schemas, act on the CI of its current head, write that head's evidence, and tell the reviewers once when it is green. Use in the upgrade-stack workflow's `prepare` and `tend` phases, and when a person moves AKLR to a new SGLang, vLLM or aiter by hand. It never merges.
 ---
 
 # Upgrade AKLR's Stack
@@ -11,19 +11,65 @@ request: the new versions, the adaptations they force, and the kernels the new b
 The steps are what PR #253 (sglang 0.5.23, vLLM 0.34.0, aiter v0.1.29) did; the rules are what its
 review found.
 
+The upgrade is its own pull request, apart from the release. Every Monday at 09:00 Beijing time the
+workflow checks upstream; when something is newer and no upgrade PR is open, it opens one. The PR
+is merged whenever its CI is green and a code owner approves: it has no deadline and never blocks
+a release, which ships what `main` holds with or without it. When upstream publishes again before
+it is merged, it is closed and a new one opened from `main`.
+
 ## Required Context
 
 Read `stack.json`, `aklr/plugins/README.md` ("Enabling the plugin and upgrading SGLang"),
 [docs/acceptance_criteria.md](../../../docs/acceptance_criteria.md) (the thresholds),
 [read-validation](../read-validation/SKILL.md) (a failing validation) and
-[open-pr](../open-pr/SKILL.md) (the body). Inside a release, [release](../release/SKILL.md) owns
-the pull request, its title and its comments.
+[open-pr](../open-pr/SKILL.md) (the body and its title).
+
+## Inputs
+
+`python3 harness/automations/shepherd/scripts/release.py <command>` prints one JSON object, reads
+only, and needs `gh` logged in. A workflow run has already run it and hands over the same objects
+as `/tmp/gh-aw/agent/upgrade-stack/phase.json`, `stack.json` (the candidate, when the run has one)
+and `status.json`: read those there; run the commands when upgrading by hand.
+
+| Command | What it gives |
+|---|---|
+| `upgrade` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `older` (open upgrade PRs the candidate replaces), `remind` (`""` or `"green"`), `branch` (the branch to open), `stack` (the `stack` command's object, or null), `reason` |
+| `stack` | The candidate `stack.json` and which of its four fields change: Procedure, step 1 |
+| `status --pr <number>` | `head`, `state`, `merged`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `labels`, `approvals`, `reviewers` |
+
+- `green` is true only when `AKLR-CI` concluded success on the PR's current head and all three GPU
+  jobs ran and succeeded. Nothing else counts as "CI passed" in this skill.
+- Act on `prepare` and `tend` only. `off` is nothing to do; `reason` says why.
+- A workflow run writes through its safe outputs: one PR opened, pushes to that PR's branch, its
+  body replaced, the PRs it replaces closed, and one comment, which is the green notification and
+  nothing else. By hand the same writes go through `git` and `gh`.
+
+## Prepare
+
+When `phase` is `prepare`: upstream has something newer, and no open upgrade PR carries it.
+
+1. **Close what it replaces.** Each upgrade PR `older` lists is closed with one sentence naming the
+   newer versions that replace it. Its changes are not carried over: this PR starts again from
+   `main`.
+2. **Branch** `branch` (`upgrade-stack/sglang-<version>-vllm-<version>`) from `main` as it is now.
+3. **Upgrade**, by the Procedure's ten steps below.
+4. **Open the PR**:
+   - head `branch`, base `main`;
+   - title as `open-pr` asks, for example #253's `chore(stack): sglang 0.5.23, vLLM 0.34.0, aiter
+     v0.1.29`;
+   - labels `upgrade-stack` and `ci:gpu`;
+   - ready for review, not a draft: only a ready PR gets its reviewers requested from
+     `.github/CODEOWNERS`. The workflow decides this, not the agent: a trial opens its PR as a
+     draft.
+5. **Write the body** as `open-pr` asks for the kinds the diff has, with the evidence of step 10.
+   CI changes are listed on their own for the code owners (step 8). `Verification` starts as "CI
+   has not finished on this head": no run exists yet.
 
 ## Procedure
 
 1. **Fix the versions.** Take the candidate from
    `python3 harness/automations/shepherd/scripts/release.py stack` (in a workflow run,
-   `/tmp/gh-aw/agent/release/stack.json`): `stack` is the new `stack.json`, `changed` says which of
+   `/tmp/gh-aw/agent/upgrade-stack/stack.json`): `stack` is the new `stack.json`, `changed` says which of
    its four fields move, `versions` the SGLang and vLLM releases, `aiter` the commit each image
    pins.
    - Write `stack` into `stack.json` as given: images pinned by digest, `aiter` a 40-character
@@ -47,7 +93,7 @@ the pull request, its title and its comments.
    | aiter | `tests/plugins/aiter/provider/test_provider*.py`, against `tests/plugin_contracts.json` of ROCm/aiter at the new commit (each op's version and signature) | `aiter-test`: `aiter_image` with `stack.json`'s `aiter` built from source |
 
    `stack.json`'s `aiter` reaches `aiter-test` only; the other two jobs run the aiter their image
-   ships, which can be older or newer. Inside a release these tests run in the PR's `AKLR-CI`;
+   ships, which can be older or newer. In a workflow run these tests run in the PR's `AKLR-CI`;
    by hand, run them in each image on a GPU node before pushing.
 3. **Adapt the SGLang routes** (`aklr/plugins/sglang/`).
    - A target that did not change: add the new release beside the ones its `versions` had.
@@ -77,8 +123,7 @@ the pull request, its title and its comments.
      change it, say in the body that the PR's CI did not exercise the change.
    - A PR that changes CI runs its own CI, so that run alone is not evidence for those lines
      (`open-pr`). List them apart in the body: which lines, and why the new stack needs each, for
-     the code owners to judge. A release PR may carry them; a stand-alone upgrade follows
-     `open-pr` and keeps them in a PR of their own.
+     the code owners to judge. The upgrade PR carries them, as `open-pr` allows.
 9. **Re-validate the kernels.** Once `stack.json` changes, `AKLR-CI` re-measures every schema
    against the new baseline.
    - A kernel no longer qualifies when validation fails its schema file with
@@ -99,6 +144,55 @@ the pull request, its title and its comments.
       measured it, its best measured speedup over the new baseline, the threshold it missed;
     - what did not run, and the risk.
 
+## Tend
+
+When `phase` is `tend`: the upgrade PR is open. Start from `status`, never from an earlier run's
+memory or from the PR's check list.
+
+1. **Read the head's run.** `run` is null or not completed: change nothing on its account, and go to
+   the evidence. A job that is not `success`: read it with
+   [read-validation](../read-validation/SKILL.md) before changing anything.
+2. **Fix or demote**, by the Procedure's steps and the rules: an interface the new stack broke is
+   adapted, a kernel whose schema fails validation on the new baseline is demoted to a kernel-less
+   schema. A node's spike or a platform fault is neither: say so in the body, under its own
+   heading, and leave the rerun to a person.
+3. **Push** the changes to the same PR as new commits. When the push is refused because the branch
+   moved, stop, and let the next run start from the new head.
+4. **Merge `main` into the branch** only when `conflict` is true, or when a fix this PR needs has
+   landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase and never
+   force-push.
+5. **Write the evidence** when nothing was changed and the head's run has completed (below).
+6. **Notify** when `remind` is `green` (below).
+
+## Evidence
+
+What the body says this PR passed is the completed `AKLR-CI` run on its current head, and nothing
+else: no local run, no run of an earlier head, no run still in progress.
+
+- Write the run's URL, the head commit, and each of `aiter-test`, `sglang-test` and `vllm-test`
+  with its result, as `status` reports them.
+- When the head moves, mark the evidence in the body as out of date, naming the head it was for,
+  and rewrite it when the new head's run completes.
+- A demoted kernel is no longer on the final head. Its failing measurement comes from the last run
+  that measured it: give that run's URL and head beside the numbers (step 10).
+- Updating the body replaces all of it: carry every existing section over, changed or not.
+
+## Notification
+
+Exactly two notifications exist. GitHub requests the code owners' review when the PR opens. The
+bot comments once when the final head's CI is green: `remind` is `green`. There is no reminder by
+date, and no other comment: a red run, a conflict and anything handed to a person are written in
+the body.
+
+The comment's first line is fixed, and the script finds the comment by it, so write it exactly,
+with nothing before it:
+
+`Stack upgrade: CI is green on <first 12 characters of the head commit>`
+
+After the first line: the run's URL, then each login in `status`'s `reviewers`, mentioned with `@`,
+those who already reviewed included, asked to approve and merge. When the list is empty, post
+anyway and say that nobody was requested to review. Post it only with `green` true.
+
 ## Rules
 
 - **Do not declare a version that was not tested.** #253 dropped a development build from the
@@ -112,19 +206,20 @@ the pull request, its title and its comments.
   path to upstream: fall back.
 - **Shared tests keep the small Point.** A larger Point goes only to the test that needs it.
 - **A demoted kernel needs measured evidence from a complete GPU CI run**: all three GPU jobs ran
-  to the end. Which run counts is in [release](../release/SKILL.md), "Evidence".
+  to the end. Which run counts is in "Evidence".
 
 ## Boundary
 
 - Do not edit anything under `aklr/core/runtime/`. When the upgrade cannot be done without it,
-  stop before editing and tell a code owner which files, what change and why, as the repository's
-  `AGENTS.md` says.
+  stop before editing and tell a code owner on the PR which files, what change and why, as the
+  repository's `AGENTS.md` says: in the body, under its own heading.
 - Do not change or call `qualify-downstream`.
 - Do not loosen a threshold, a bound or a test to make a kernel or a job pass.
-- Do not merge.
+- Do not merge or approve.
 
 ## Completion
 
-Report the stack before and after, the breaking-change table, the routes, provider versions,
-fallbacks and baselines adapted, the CI lines changed and why, the kernels demoted with their
-evidence, and what did not run.
+Report the phase acted on, the PR's URL and head, the PRs closed, the stack before and after, the
+breaking-change table, the routes, provider versions, fallbacks and baselines adapted, the CI lines
+changed and why, the kernels demoted with their evidence, the state of the head's run and of each
+GPU job, the comment posted (its first line), and what did not run.
