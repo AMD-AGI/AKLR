@@ -935,3 +935,36 @@ def test_kimi_k3_s_dcp_verify_leaves_its_empty_rows_to_the_reduce_under_a_projec
         assert verify(3) == "sglang's"
     finally:
         k3._PROJECTED_MERGE.reset(token)
+
+
+@pytest.mark.parametrize(
+    "release, hip, gfx95, aiter, fp32",
+    [
+        ("1.0.0", True, True, "1", True),
+        ("1.0.0", True, True, "0", False),
+        ("1.0.0", True, False, "1", False),
+        ("0.5.23", True, True, "1", False),
+        ("0.5.23", False, False, "1", True),
+    ],
+    ids=["1.0.0_gfx950_aiter", "1.0.0_gfx950_no_aiter", "1.0.0_gfx942", "0.5.23_gfx950", "off_hip"],
+)
+def test_kimi_k3_s_monokernel_stays_off_without_the_flag_where_the_moe_front_is_fp32(
+    monkeypatch, release, hip, gfx95, aiter, fp32
+):
+    """SGLang 1.0.0 emits Kimi-K3's fused MoE front in fp32 on gfx950 with aiter (off HIP on every release), which
+    the monokernel's MoE layer does not take and the layer check after the load refuses on every layer: before the
+    load, the flag stays off for it, with the reason logged, so that the server starts with AKLR's routes."""
+    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimik3.spec")
+    import sglang.srt.utils as utils
+
+    from aklr.plugins.sglang import hook as sglang_hook
+
+    monkeypatch.setattr(utils, "is_hip", lambda: hip)
+    monkeypatch.setattr(utils, "is_gfx95_supported", lambda: gfx95)
+    monkeypatch.setattr(sglang_hook, "sglang_version", lambda: release)
+    monkeypatch.setenv("SGLANG_USE_AITER", aiter)
+    assert spec._front_in_fp32() is fp32
+    if fp32:
+        monkeypatch.setenv("SGLANG_K3_AR_FUSION", "0")
+        reasons = spec.without_flag_reasons(SimpleNamespace(moe_a2a_backend=None, tp_size=8), None)
+        assert any("fused front is fp32" in reason for reason in reasons)
