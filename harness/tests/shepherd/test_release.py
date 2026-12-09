@@ -34,7 +34,7 @@ class Refused(subprocess.CalledProcessError):
 class Hub:
     def __init__(self):
         self.pulls, self.comments, self.runs, self.jobs = {}, {}, {}, {}
-        self.reviews, self.timeline, self.behind, self.files = {}, {}, {}, {}
+        self.timeline, self.behind, self.files = {}, {}, {}
         self.tags, self.releases, self.calls, self.web = {}, {}, [], {}
         self.commits, self.compared, self.saml = {}, {}, False
 
@@ -162,8 +162,6 @@ class Hub:
                 for name, conclusion in self.jobs[int(match[1])].items()
             ]
             return json.dumps({"jobs": self.page(jobs, path)})
-        if match := re.fullmatch(r"pulls/(\d+)/reviews\?.*", path):
-            return json.dumps(self.page(self.reviews.get(int(match[1]), []), path))
         if match := re.fullmatch(r"pulls/(\d+)/files\?.*", path):
             listed = [
                 {"filename": name.split(" <- ")[0], "status": "modified"}
@@ -181,10 +179,13 @@ class Hub:
         if re.fullmatch(r"tags\?.*", path):
             listed = [{"name": name, "commit": {"sha": commit}} for name, commit in self.tags.items()]
             return json.dumps(self.page(listed, path))
-        if match := re.fullmatch(r"git/ref/tags/(.+)", path):
-            if match[1] not in self.tags:
-                raise Refused("gh: Not Found (HTTP 404)")
-            return json.dumps({"object": {"type": "commit", "sha": self.tags[match[1]]}})
+        if match := re.fullmatch(r"git/matching-refs/tags/(.+)", path):
+            found = [
+                {"ref": f"refs/tags/{name}", "object": {"type": "commit", "sha": commit}}
+                for name, commit in self.tags.items()
+                if name.startswith(match[1])
+            ]
+            return json.dumps(found)
         if path == "git/refs":
             self.tags[given["ref"].removeprefix("refs/tags/")] = given["sha"]
             return "{}"
@@ -230,7 +231,7 @@ def phase(release, today, event="schedule", branch=None, opening=False):
 
 def test_the_anchor_and_the_floor_are_what_the_owner_fixed(release):
     assert release.anchor(ROOT / "RESOURCES.md") == ANCHOR
-    assert release.FLOOR == FLOOR
+    assert release.AITER_FLOOR == FLOOR
 
 
 def test_only_the_calendar_needs_the_anchor(release, tmp_path):
@@ -452,7 +453,11 @@ def test_green_is_a_successful_run_on_the_head_whose_three_gpu_jobs_ran_and_pass
         "conclusion": "success",
     }  # fmt: skip
     assert said["jobs"] == dict.fromkeys(GPU, "success") and said["green"] is True
-    assert (said["pr"], said["state"], said["merged"], said["head"]) == (7, "open", False, HEAD)
+    assert (said["pr"], said["head"]) == (7, HEAD)
+    assert set(said) == {
+        "pr", "head", "merge_commit", "base", "on_default", "conflict", "behind", "files", "run", "jobs",
+        "foreign", "green", "reviewers",
+    }  # fmt: skip
     hub.ci(conclusion="success", number=4, jobs={"aiter-test": "success", "sglang-test": "success"})
     said = at(release).status(7)
     assert said["jobs"]["vllm-test"] is None and said["green"] is False
@@ -547,19 +552,14 @@ def test_the_status_of_a_merged_pull_request_is_of_the_head_it_was_merged_at(rel
     release.hub.pull(state="MERGED")
     release.hub.ci()
     said = at(release).status(7)
-    assert (said["state"], said["merged"], said["merge_commit"], said["green"]) == (
-        "closed",
-        True,
-        MERGE,
-        True,
-    )
+    assert (said["merge_commit"], said["green"]) == (MERGE, True)
     assert (said["base"], said["on_default"]) == ("main", True)
     release.hub.pull(state="MERGED", base="side")
     said = at(release).status(7)
     assert (said["base"], said["on_default"]) == ("side", False)
 
 
-def test_the_reviewers_are_who_github_asked_and_an_approval_says_whether_it_is_on_the_head(release):
+def test_the_reviewers_are_who_github_asked_and_still_asks(release):
     def asked(event, login, kind="User"):
         return {"event": event, "requested_reviewer": {"login": login, "type": kind}}
 
@@ -574,29 +574,17 @@ def test_the_reviewers_are_who_github_asked_and_an_approval_says_whether_it_is_o
         {"event": "review_requested", "requested_team": {"slug": "team"}},
         asked("review_request_removed", "bob"),
     ]
-    hub.reviews[7] = [
-        {"user": {"login": "ann"}, "state": "CHANGES_REQUESTED", "commit_id": "9" * 40},
-        {"user": {"login": "ann"}, "state": "APPROVED", "commit_id": "9" * 40},
-        {"user": {"login": "ann"}, "state": "COMMENTED", "commit_id": HEAD},
-        {"user": {"login": "dan"}, "state": "APPROVED", "commit_id": HEAD},
-        {"user": {"login": "eve"}, "state": "APPROVED", "commit_id": HEAD},
-        {"user": {"login": "eve"}, "state": "DISMISSED", "commit_id": HEAD},
-    ]
     said = at(release).status(7)
-    assert said["reviewers"] == [{"login": "ann", "reviewed": True}, {"login": "cat", "reviewed": False}]
-    assert said["approvals"] == [{"login": "ann", "on_head": False}, {"login": "dan", "on_head": True}]
+    assert said["reviewers"] == ["ann", "cat"]
     assert said["conflict"] is True
 
 
-def test_the_status_says_how_far_the_head_is_behind_its_base_and_what_labels_it_carries(release):
+def test_the_status_says_how_far_the_head_is_behind_its_base(release):
     hub = release.hub
     hub.pull()
-    said = at(release).status(7)
-    assert (said["behind"], said["labels"]) == (0, ["release", "ci:gpu"])
+    assert at(release).status(7)["behind"] == 0
     hub.behind[HEAD] = 3
-    hub.pull(labels=["upgrade-stack", "ci:gpu"])
-    said = at(release).status(7)
-    assert (said["behind"], said["labels"]) == (3, ["upgrade-stack", "ci:gpu"])
+    assert at(release).status(7)["behind"] == 3
     assert not hub.written()
 
 
@@ -879,7 +867,7 @@ def publishing(release, monkeypatch, tmp_path):
         return release.notes_text
 
     def build(root, commit, version, out):
-        built.append((commit, version, bool(release.hub.tags)))
+        built.append((commit, version, version in release.hub.tags))
         wheel = Path(out) / f"aklr-{release.wheel_version}-py3-none-any.whl"
         wheel.parent.mkdir(parents=True, exist_ok=True)
         wheel.write_text("wheel")
@@ -898,16 +886,14 @@ def test_a_merged_release_whose_head_was_green_is_published_whenever_it_runs(
     hub = publishing.hub
     hub.pull(state="MERGED")
     hub.ci()
-    monkeypatch.setattr(publishing, "clock", lambda: datetime(2027, 1, 12, 3, 0, tzinfo=publishing.BEIJING))
-    monkeypatch.setattr(publishing, "today", lambda now=None: TUESDAY)
+    hub.tags[VERSION + "0"] = MAIN
     absent = tmp_path / "RESOURCES.md"
     said = at(publishing, config=absent).publish(7)
     assert said == {
         "published": True, "version": VERSION, "pr": 7, "commit": MERGE,
-        "wheel": "aklr-27.1.0-py3-none-any.whl", "pypi": said["pypi"],
+        "wheel": "aklr-27.1.0-py3-none-any.whl",
     }  # fmt: skip
-    assert "not" in said["pypi"]
-    assert hub.tags == {VERSION: MERGE} and publishing.built == [(MERGE, VERSION, False)]
+    assert hub.tags == {VERSION + "0": MAIN, VERSION: MERGE} and publishing.built == [(MERGE, VERSION, False)]
     assert hub.releases[VERSION]["assets"] == [{"name": "aklr-27.1.0-py3-none-any.whl"}]
     assert hub.releases[VERSION]["notes"] == "The first release.\n\n### Highlights\n\n- One.\n"
     create = next(call for call in hub.calls if call[:2] == ("release", "create"))
@@ -921,7 +907,7 @@ def test_a_merged_release_whose_head_was_green_is_published_whenever_it_runs(
     hub.calls.clear()
     hub.releases.clear()
     assert at(publishing).publish(7)["published"] is True
-    assert [call[:2] for call in hub.written()] == [("release", "create")] and hub.tags == {VERSION: MERGE}
+    assert [call[:2] for call in hub.written()] == [("release", "create")] and hub.tags[VERSION] == MERGE
 
 
 def test_the_version_published_is_the_one_in_the_release_branch(publishing):
@@ -1130,7 +1116,7 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
     assert (said["phase"], said["pr"]) == ("off", None) and "2027-01-15" in said["reason"]
     absent = str(tmp_path / "RESOURCES.md")
     said = run("--config", absent, "status", "--pr", "7")
-    assert (said["pr"], said["behind"], said["labels"]) == (7, 0, ["release", "ci:gpu"])
+    assert (said["pr"], said["behind"]) == (7, 0)
     assert run("--config", absent, "publish", "--pr", "7") == {
         "published": False, "pr": 7, "version": VERSION, "reason": "the pull request is not merged",
     }  # fmt: skip
@@ -1145,7 +1131,7 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
         ["publish", "--pr", "7", "--today", "2027-01-15"],
         ["status", "--pr", "7", "--today", "2027-01-15"],
         ["stack", "--today", "2027-01-15"],
-        ["notes", "--version", VERSION, "--today", "2027-01-15"],
+        ["notes", "--version", VERSION],
         ["upgrade", "--open"],
         ["update-branch", "--pr", "7"],
     ):

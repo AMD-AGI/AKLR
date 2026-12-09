@@ -393,7 +393,7 @@ def the_scripts_pull_request(name, label, prefix, script):
     assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
     assert script.BEIJING.utcoffset(None).total_seconds() == 8 * 3600
     assert on["workflow_run"] == {
-        "workflows": [yaml.safe_load((LOCKS / script.CI).read_text())["name"]],
+        "workflows": [yaml.safe_load((LOCKS / script.CI_WORKFLOW).read_text())["name"]],
         "types": ["completed"],
         "branches": [prefix + "**"],
         "conclusion": ["success", "failure", "timed_out"],
@@ -491,14 +491,16 @@ def the_scripts_pull_request(name, label, prefix, script):
 
 def test_the_release_opens_a_notes_only_pull_request_and_nothing_in_it_publishes():
     script = release_script()
-    front, prompt, gate, decide, hand = the_scripts_pull_request(RELEASE, script.LABEL, script.BRANCH, script)
+    front, prompt, gate, decide, hand = the_scripts_pull_request(
+        RELEASE, script.RELEASE_LABEL, script.RELEASE_BRANCH, script
+    )
     on = front[True]
     eve = (script.anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
     assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"open", "draft"}
     manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
     pull = front["safe-outputs"]["create-pull-request"]
-    assert pull["labels"] == [script.LABEL, manual["publication"]["ci_gpu_label"]]
+    assert pull["labels"] == [script.RELEASE_LABEL, manual["publication"]["ci_gpu_label"]]
     assert pull["allowed-files"] == [script.NOTES]
     assert not {"protected-files", "allow-workflows"} & set(pull)
     assert set(gate["outputs"]) == {"decided", "phase", "version", "date", "pr", "remind"}
@@ -526,8 +528,8 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert set(gate["outputs"]) == {"decided", "phase", "pr", "remind", "branch"}
     assert "OPEN" not in decide["env"] and "--open" not in decide["run"]
     assert '"$RELEASE" upgrade --event' in decide["run"]
-    assert 'jq .stack "$to/phase.json" > "$to/stack.json"' in hand["run"]
-    assert "`stack.json`" in prompt and "`harness/skills/open-pr/SKILL.md`" in prompt
+    assert "stack.json" not in hand["run"] and "its `stack` is the\ncandidate" in prompt
+    assert "`harness/skills/open-pr/SKILL.md`" in prompt
 
 
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():
@@ -563,8 +565,8 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
         "github.event_name == 'workflow_dispatch'",
         "github.event.pull_request.merged == true",
         "github.event.pull_request.head.repo.full_name == github.repository",
-        f"startsWith(github.event.pull_request.head.ref, '{script.BRANCH}')",
-        f"contains(github.event.pull_request.labels.*.name, '{script.LABEL}')",
+        f"startsWith(github.event.pull_request.head.ref, '{script.RELEASE_BRANCH}')",
+        f"contains(github.event.pull_request.labels.*.name, '{script.RELEASE_LABEL}')",
     ):
         assert condition in job["if"]
     text = (LOCKS / PUBLISH_FILE).read_text()
@@ -583,7 +585,7 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
     used = re.findall(r"uses: (\S+)@(\S+)", text)
     assert len(used) == 3 and all(re.fullmatch(r"v\d+\.\d+\.\d+", version) for _, version in used)
     assert all(pinned.get(action, version) == version for action, version in used)
-    assert any(step.get("run") == "python3 -m pip install build pyyaml" for step in job["steps"])
+    assert any(step.get("run") == "python3 -m pip install build" for step in job["steps"])
     released, token, failed = job["steps"][-3:]
     assert released["run"] == (
         'python3 -I harness/automations/shepherd/scripts/release.py publish --pr "$PR" '

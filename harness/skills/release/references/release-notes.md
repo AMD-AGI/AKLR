@@ -2,8 +2,8 @@
 
 `RELEASE-NOTES.md`, at the repository root, has one section per released version, newest first.
 The release PR adds the section; when the PR is merged, the publish script makes the section, as
-written at the merge commit, the body of the GitHub Release (`release.py notes --version <version>`
-prints it the same way). Nothing rewrites it on the way, so what is in the PR is what users read.
+written at the merge commit, the body of the GitHub Release. Nothing rewrites it on the way, so
+what is in the PR is what users read.
 
 Sources this page is adapted from:
 

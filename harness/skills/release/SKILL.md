@@ -28,7 +28,7 @@ releasing by hand.
 | Command | What it gives |
 |---|---|
 | `phase` | `phase` (`off`, `prepare`, `tend`), `version` (like `v26.12.0`), `date` (the release day), `pr` (the release PR's number, or null), `older` (open release PRs this one replaces), `remind` (`""` or `"green"`), `reason` |
-| `status --pr <number>` | `head`, `state`, `merged`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `labels`, `files` (the files the PR changes), `approvals`, `reviewers` |
+| `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `files` (the files the PR changes), `reviewers` (the logins GitHub asked to review) |
 
 - The version is `v<yy>.<m>.<n>`: the two-digit year and the month, not zero-padded, of the release
   day in Beijing, and `<n>` the number of releases that month before it, from 0. Regular and patch
@@ -86,9 +86,9 @@ memory or from the PR's check list.
    which job failed and why, and that the fix goes to `main` through a normal pull request. Post
    no comment for it, and change nothing else here: no fix, no demotion, no rerun.
 4. **Merge `main` into the branch** only when `conflict` is true, or when the fix a red job needs
-   has landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase and
-   never force-push. Then bring the notes up to what the merge brought, and push both as new
-   commits, in one push. When the push is refused because the branch moved, stop, and let the next
+   has landed on `main` (`behind` is not 0 and those commits hold it): a merge starts a full GPU
+   run again. Merge, never rebase, amend or force-push. Then bring the notes up to what the merge
+   brought, and push both as new commits, in one push. When the push is refused because the branch moved, stop, and let the next
    run start from the new head.
 5. **Write the evidence** when the head's run has completed (below).
 6. **More than the notes.** When `files` lists anything but `RELEASE-NOTES.md`, say so in the
@@ -122,8 +122,8 @@ with nothing before it:
 
 `Release <version>: CI is green on <first 12 characters of the head commit>`
 
-After the first line: the run's URL, then each login in `status`'s `reviewers`, mentioned with `@`,
-those who already reviewed included, asked to approve and merge. When the list is empty, post
+After the first line: the run's URL, then each login in `status`'s `reviewers`, mentioned with `@`
+and asked to approve and merge. When the list is empty, post
 anyway and say that nobody was requested to review. Post it only with `green` true.
 
 ## Patch releases

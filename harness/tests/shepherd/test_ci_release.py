@@ -26,7 +26,7 @@ def release_label():
     spec = importlib.util.spec_from_file_location("release", RELEASE)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    return script.LABEL
+    return script.RELEASE_LABEL
 
 
 def lint():

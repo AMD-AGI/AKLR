@@ -16,23 +16,22 @@ REPOSITORY = HERE.parents[3]
 BEIJING = timezone(timedelta(hours=8))
 PERIOD = 14
 WEEK = 7
-FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
-LABEL, BRANCH, NOTES = "release", "release/", "RELEASE-NOTES.md"
+AITER_FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
+RELEASE_LABEL, RELEASE_BRANCH, NOTES = "release", "release/", "RELEASE-NOTES.md"
 UPGRADE_LABEL, UPGRADE_BRANCH = "upgrade-stack", "upgrade-stack/"
-CI, GPU_JOBS = "ci.yaml", ("aiter-test", "sglang-test", "vllm-test")
-HEADS = {
-    LABEL: re.compile(rf"{re.escape(BRANCH)}v\d+\.\d+\.\d+"),
+CI_WORKFLOW, GPU_JOBS = "ci.yaml", ("aiter-test", "sglang-test", "vllm-test")
+HEAD_BRANCH = {
+    RELEASE_LABEL: re.compile(rf"{re.escape(RELEASE_BRANCH)}v\d+\.\d+\.\d+"),
     UPGRADE_LABEL: re.compile(rf"{re.escape(UPGRADE_BRANCH)}.+"),
 }
 PUBLISHER = "github-actions[bot]"
-WRITERS = ("aklr-shepherd[bot]", PUBLISHER)
-GREEN = "Release {version}: CI is green on {head}"
+BOTS = ("aklr-shepherd[bot]", PUBLISHER)
+RELEASE_GREEN = "Release {version}: CI is green on {head}"
 UPGRADE_GREEN = "Stack upgrade: CI is green on {head}"
-DECLINED = "Release {version} is not published."
-STOPPED = "Release {version} could not be published"
-PYPI = "not published: who owns the project on PyPI and which credential publishes are not settled"
-HUB = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
-RAW = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
+NOT_PUBLISHED = "Release {version} is not published."
+PUBLISH_FAILED = "Release {version} could not be published"
+DOCKER_HUB_TAGS = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
+RAW_FILE = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
 AITER = "ROCm/aiter"
 SGLANG = {
     "image": "lmsysorg/sglang",
@@ -113,16 +112,12 @@ def upstream(path):
         return json.loads(fetch(f"https://api.github.com/{path}"))
 
 
-def said(error):
+def error_text(error):
     return (getattr(error, "stderr", None) or str(error)).strip()
 
 
-def clock():
-    return datetime.now(BEIJING)
-
-
 def today(now=None):
-    return (now or clock()).astimezone(BEIJING).date()
+    return (now or datetime.now(BEIJING)).astimezone(BEIJING).date()
 
 
 def anchor(config=CONFIG):
@@ -151,7 +146,7 @@ def section(text, version):
 
 
 def newest(source):
-    url, found = HUB.format(image=source["image"], name=source["name"]), []
+    url, found = DOCKER_HUB_TAGS.format(image=source["image"], name=source["name"]), []
     while url:
         page = json.loads(fetch(url))
         for tag in page["results"]:
@@ -170,7 +165,7 @@ def newest(source):
 
 def pinned(source, release):
     where = f"{source['repository']}@{release} {source['path']}"
-    text = fetch(RAW.format(repository=source["repository"], tag=release, path=source["path"]))
+    text = fetch(RAW_FILE.format(repository=source["repository"], tag=release, path=source["path"]))
     if source["stage"]:
         stages = re.split(r"^FROM\s", text, flags=re.M)
         stage = [
@@ -191,7 +186,7 @@ def pinned(source, release):
             ref = upstream(f"repos/{AITER}/git/tags/{ref['sha']}")["object"]
     except Exception as error:
         raise Failed(
-            f"{where} pins aiter at {pin}, neither a commit nor a tag of {AITER}: {said(error)}"
+            f"{where} pins aiter at {pin}, neither a commit nor a tag of {AITER}: {error_text(error)}"
         ) from error
     return ref["sha"]
 
@@ -204,16 +199,16 @@ class Release:
     def __init__(self, repository, root=REPOSITORY, config=CONFIG):
         self.repository, self.root, self.config = repository, Path(root), config
 
-    def pulls(self, label=LABEL):
+    def pulls(self, label=RELEASE_LABEL):
         fields = "number,state,headRefName,headRefOid,isCrossRepository,createdAt"
         listed = gh(
             "pr", "list", "--repo", self.repository, "--state", "all", "--label", label,
             "--json", fields, "--limit", "1000",
         )  # fmt: skip
         ours = [pull for pull in json.loads(listed) if not pull["isCrossRepository"]]
-        return [pull for pull in ours if HEADS[label].fullmatch(pull["headRefName"])]
+        return [pull for pull in ours if HEAD_BRANCH[label].fullmatch(pull["headRefName"])]
 
-    def lines(self, number, writers=WRITERS):
+    def comment_lines(self, number, writers=BOTS):
         comments = pages(f"repos/{self.repository}/issues/{number}/comments")
         ours = [comment["body"] or "" for comment in comments if comment["user"]["login"] in writers]
         return {line.strip() for body in ours for line in body.splitlines()}
@@ -227,12 +222,14 @@ class Release:
     def remind(self, number, version=None):
         status = self.status(number)
         head = status["head"][:12]
-        line = GREEN.format(version=version, head=head) if version else UPGRADE_GREEN.format(head=head)
+        line = (
+            RELEASE_GREEN.format(version=version, head=head) if version else UPGRADE_GREEN.format(head=head)
+        )
         ready = status["green"] and (version is None or status["files"] == [NOTES])
-        return "green" if ready and line not in self.lines(number) else ""
+        return "green" if ready and line not in self.comment_lines(number) else ""
 
     def tend(self, pull, reason):
-        version = pull["headRefName"].removeprefix(BRANCH)
+        version = pull["headRefName"].removeprefix(RELEASE_BRANCH)
         return {
             "phase": "tend",
             "version": version,
@@ -335,7 +332,7 @@ class Release:
         pull = api(f"repos/{self.repository}/pulls/{number}")
         head, base = pull["head"]["sha"], pull["base"]
         runs = pages(
-            f"repos/{self.repository}/actions/workflows/{CI}/runs"
+            f"repos/{self.repository}/actions/workflows/{CI_WORKFLOW}/runs"
             f"?head_sha={head}&event=pull_request&branch={pull['head']['ref']}",
             "workflow_runs",
         )
@@ -353,11 +350,6 @@ class Release:
             for job in pages(f"repos/{self.repository}/actions/runs/{run['id']}/jobs?filter=latest", "jobs"):
                 if job["name"] in jobs:
                     jobs[job["name"]] = job["conclusion"]
-        reviews = pages(f"repos/{self.repository}/pulls/{number}/reviews")
-        verdicts = {}
-        for review in reviews:
-            if review["state"] != "COMMENTED":
-                verdicts[review["user"]["login"]] = review
         asked = {}
         for event in pages(f"repos/{self.repository}/issues/{number}/timeline"):
             reviewer = event.get("requested_reviewer")
@@ -367,7 +359,6 @@ class Release:
                 asked[reviewer["login"]] = True
             elif event["event"] == "review_request_removed":
                 asked.pop(reviewer["login"], None)
-        reviewed = {review["user"]["login"] for review in reviews}
         behind = api(f"repos/{self.repository}/compare/{base['ref']}...{head}")["behind_by"]
         changed = pages(f"repos/{self.repository}/pulls/{number}/files")
         files = [
@@ -375,15 +366,12 @@ class Release:
         ]
         return {
             "pr": pull["number"],
-            "state": pull["state"],
-            "merged": bool(pull["merged"]),
             "head": head,
             "merge_commit": pull["merge_commit_sha"] if pull["merged"] else None,
             "base": base["ref"],
             "on_default": base["ref"] == base["repo"]["default_branch"],
             "conflict": pull["mergeable"] is False,
             "behind": behind,
-            "labels": [label["name"] for label in pull["labels"]],
             "files": files,
             "run": run
             and {
@@ -398,12 +386,7 @@ class Release:
             and run["conclusion"] == "success"
             and all(conclusion == "success" for conclusion in jobs.values())
             and not (merged and run["updated_at"] > merged),
-            "approvals": [
-                {"login": login, "on_head": review["commit_id"] == head}
-                for login, review in verdicts.items()
-                if review["state"] == "APPROVED"
-            ],
-            "reviewers": [{"login": login, "reviewed": login in reviewed} for login in asked],
+            "reviewers": list(asked),
         }
 
     def stack(self):
@@ -418,8 +401,8 @@ class Release:
             )
         source = "sglang" if between == "behind" else "vllm"
         aiter = pins[source]
-        if relation(FLOOR, aiter) not in ("ahead", "identical"):
-            source, aiter = "floor", FLOOR
+        if relation(AITER_FLOOR, aiter) not in ("ahead", "identical"):
+            source, aiter = "floor", AITER_FLOOR
         stack = {
             "sglang_image": sglang_image,
             "vllm_image": vllm_image,
@@ -431,22 +414,17 @@ class Release:
             "stack": stack,
             "changed": {key: now.get(key) != value for key, value in stack.items()},
             "versions": {"sglang": sglang, "vllm": vllm},
-            "aiter": {**pins, "floor": FLOOR, "from": source},
+            "aiter": {**pins, "floor": AITER_FLOOR, "from": source},
         }
-
-    def notes(self, version):
-        heading, body = section((self.root / NOTES).read_text(), version)
-        return f"{heading}\n\n{body}"
 
     def comment(self, number, body):
         gh("api", f"repos/{self.repository}/issues/{number}/comments", "-f", f"body={body}")
 
     def tagged(self, version):
-        try:
-            ref = api(f"repos/{self.repository}/git/ref/tags/{version}")["object"]
-        except subprocess.CalledProcessError as error:
-            if "404" not in said(error):
-                raise
+        name = f"refs/tags/{version}"
+        refs = api(f"repos/{self.repository}/git/matching-refs/tags/{version}")
+        ref = next((ref["object"] for ref in refs if ref["ref"] == name), None)
+        if ref is None:
             return None
         if ref["type"] == "tag":
             ref = api(f"repos/{self.repository}/git/tags/{ref['sha']}")["object"]
@@ -456,14 +434,14 @@ class Release:
         pull, kept = api(f"repos/{self.repository}/pulls/{number}"), {"published": False, "pr": number}
         ref, labels = pull["head"]["ref"], [label["name"] for label in pull["labels"]]
         ours = (pull["head"]["repo"] or {}).get("full_name") == self.repository
-        if not ours or LABEL not in labels or not HEADS[LABEL].fullmatch(ref):
+        if not ours or RELEASE_LABEL not in labels or not HEAD_BRANCH[RELEASE_LABEL].fullmatch(ref):
             return {**kept, "reason": f"#{number} is not a release pull request"}
-        version = ref.removeprefix(BRANCH)
+        version = ref.removeprefix(RELEASE_BRANCH)
         kept["version"] = version
         if not pull["merged"]:
             return {**kept, "reason": "the pull request is not merged"}
-        declined = DECLINED.format(version=version)
-        if declined in self.lines(number, (PUBLISHER,)):
+        declined = NOT_PUBLISHED.format(version=version)
+        if declined in self.comment_lines(number, (PUBLISHER,)):
             return {
                 **kept,
                 "reason": f"#{number} was not published, as its comment says; "
@@ -514,8 +492,8 @@ class Release:
                 if not wheel.name.startswith(name):
                     raise Failed(f"the wheel is {wheel.name}, not version {version[1:]}")
         except (Failed, subprocess.CalledProcessError) as error:
-            self.comment(number, f"{STOPPED.format(version=version)}: {said(error)}")
-            raise Failed(said(error)) from error
+            self.comment(number, f"{PUBLISH_FAILED.format(version=version)}: {error_text(error)}")
+            raise Failed(error_text(error)) from error
         if tagged is None:
             gh(
                 "api", f"repos/{self.repository}/git/refs", "-f", f"ref=refs/tags/{version}", "-f", f"sha={commit}"
@@ -537,7 +515,6 @@ class Release:
             "pr": number,
             "commit": commit,
             "wheel": wheels[0],
-            "pypi": PYPI,
         }
 
 
@@ -560,7 +537,6 @@ def main(argv=None):
         command.add_argument("--branch", help="the head branch of the AKLR-CI run that started it")
     sub.add_parser("stack", help="the newest release images and their aiter, as stack.json would hold them")
     sub.add_parser("status").add_argument("--pr", required=True, type=int)
-    sub.add_parser("notes").add_argument("--version", required=True)
     sub.add_parser("publish", help="tag, build and release a merged release pull request").add_argument(
         "--pr", required=True, type=int
     )
@@ -570,9 +546,6 @@ def main(argv=None):
             "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"
         )
         release = Release(repository.strip(), config=args.config)
-        if args.command == "notes":
-            print(release.notes(args.version), end="")
-            return 0
         event = getattr(args, "event", None) or os.environ.get("GITHUB_EVENT_NAME") or "workflow_dispatch"
         result = {
             "phase": lambda: release.phase(event, args.branch, args.open, args.today),
@@ -582,7 +555,7 @@ def main(argv=None):
             "publish": lambda: release.publish(args.pr),
         }[args.command]()
     except (Failed, subprocess.CalledProcessError) as error:
-        print(f"release.py {args.command}: {said(error)}", file=sys.stderr)
+        print(f"release.py {args.command}: {error_text(error)}", file=sys.stderr)
         return 1
     print(json.dumps(result))
     return 0

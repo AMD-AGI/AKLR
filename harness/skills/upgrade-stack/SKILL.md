@@ -29,14 +29,14 @@ Read `stack.json`, `aklr/plugins/README.md` ("Enabling the plugin and upgrading 
 
 `python3 harness/automations/shepherd/scripts/release.py <command>` prints one JSON object, reads
 only, and needs `gh` logged in. A workflow run has already run it and hands over the same objects
-as `/tmp/gh-aw/agent/upgrade-stack/phase.json`, `stack.json` (the candidate, when the run has one)
+as `/tmp/gh-aw/agent/upgrade-stack/phase.json` (its `stack` is the candidate, when the run has one)
 and `status.json`: read those there; run the commands when upgrading by hand.
 
 | Command | What it gives |
 |---|---|
 | `upgrade` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `older` (open upgrade PRs the candidate replaces), `remind` (`""` or `"green"`), `branch` (the branch to open), `stack` (the `stack` command's object, or null), `reason` |
 | `stack` | The candidate `stack.json` and which of its four fields change: Procedure, step 1 |
-| `status --pr <number>` | `head`, `state`, `merged`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `labels`, `approvals`, `reviewers` |
+| `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
 
 - `green` is true only when `AKLR-CI` concluded success on the PR's current head and all three GPU
   jobs ran and succeeded. Nothing else counts as "CI passed" in this skill.
@@ -69,8 +69,8 @@ When `phase` is `prepare`: upstream has something newer, and no open upgrade PR 
 ## Procedure
 
 1. **Fix the versions.** Take the candidate from
-   `python3 harness/automations/shepherd/scripts/release.py stack` (in a workflow run,
-   `/tmp/gh-aw/agent/upgrade-stack/stack.json`): `stack` is the new `stack.json`, `changed` says which of
+   `python3 harness/automations/shepherd/scripts/release.py stack` (in a workflow run, `stack` of
+   `/tmp/gh-aw/agent/upgrade-stack/phase.json`): `stack` is the new `stack.json`, `changed` says which of
    its four fields move, `versions` the SGLang and vLLM releases, `aiter` the commit each image
    pins.
    - Write `stack` into `stack.json` as given: images pinned by digest, `aiter` a 40-character
@@ -82,7 +82,8 @@ When `phase` is `prepare`: upstream has something newer, and no open upgrade PR 
    - Change the documents that name these versions with it: the image table in
      `.github/README.md`, the tutorials under `docs/` (`sglang_plugin_tutorial.md`,
      `vllm_plugin_tutorial.md` and their `.zh.md`), and `aklr/plugins/README.md`.
-   - When `changed` is false for all four, say that there is nothing newer and stop here.
+   - When `changed` is false for all four, say that there is nothing newer and stop here: open no
+     PR. What Prepare's step 1 closed stays closed.
 2. **Test the interfaces** of the three plugins on the new stack, and write the breaking-change
    table from what fails: for each target, what changed (a signature, a rename, an import that
    moved, the shape of a return value, a new parameter) and what AKLR does about it.
@@ -160,7 +161,7 @@ memory or from the PR's check list.
 3. **Push** the changes to the same PR as new commits. When the push is refused because the branch
    moved, stop, and let the next run start from the new head.
 4. **Merge `main` into the branch** only when `conflict` is true, or when a fix this PR needs has
-   landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase and never
+   landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase, amend or
    force-push.
 5. **Write the evidence** when nothing was changed and the head's run has completed (below).
 6. **Notify** when `remind` is `green` (below).
@@ -190,8 +191,8 @@ with nothing before it:
 
 `Stack upgrade: CI is green on <first 12 characters of the head commit>`
 
-After the first line: the run's URL, then each login in `status`'s `reviewers`, mentioned with `@`,
-those who already reviewed included, asked to approve and merge. When the list is empty, post
+After the first line: the run's URL, then each login in `status`'s `reviewers`, mentioned with `@`
+and asked to approve and merge. When the list is empty, post
 anyway and say that nobody was requested to review. Post it only with `green` true.
 
 ## Rules

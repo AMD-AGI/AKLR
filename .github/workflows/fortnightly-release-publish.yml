@@ -45,7 +45,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Have what builds the wheel
-        run: python3 -m pip install build pyyaml
+        run: python3 -m pip install build
       - name: Publish the merged release pull request, or say why not
         shell: bash
         env:
