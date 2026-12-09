@@ -10,10 +10,12 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     kda_decode,
     kda_pre,
     kda_prefill,
+    kda_spec_meta,
     latent_moe,
     latent_moe_front,
     latent_up_proj,
     layer_post,
+    mla_front,
 )
 
 __all__ = [
@@ -22,8 +24,10 @@ __all__ = [
     "kda_decode",
     "kda_pre",
     "kda_prefill",
+    "kda_spec_meta",
     "latent_moe",
     "latent_moe_front",
     "latent_up_proj",
     "layer_post",
+    "mla_front",
 ]

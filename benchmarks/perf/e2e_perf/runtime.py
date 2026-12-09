@@ -152,12 +152,30 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
                 print(f"[{utc_now()}] AKLR {mode} · {name}", flush=True)
                 result = out / workload["id"] / f"c{conc}" / "result.json"
                 result.parent.mkdir(parents=True, exist_ok=True)
-                argv = client.client_argv(
-                    base_url, recipe["served_model_name"], host["model_path"], workload, conc, result
-                )
+                dry_run = result.parent / "dry-run" / "result.json"
+                served = (base_url, recipe["served_model_name"], host["model_path"], workload, conc)
                 try:
+                    if workload["dry_run_prompts_per_conc"]:
+                        dry_run.parent.mkdir(exist_ok=True)
+                        code = client.run(
+                            client.client_argv(*served, dry_run, dry_run=True),
+                            host["inferencex"],
+                            dry_run.parent / "client.log",
+                            runtime["point_timeout_s"],
+                        )
+                        point["dry_run_s"] = round(time.monotonic() - began, 1)
+                        if code:
+                            raise RuntimeError(f"dry run client exited with code {code}")
+                        completed = read_json(dry_run).get("completed")
+                        if completed != client.dry_run_prompts(workload, conc):
+                            raise ValueError(
+                                f"dry run: {completed} of {client.dry_run_prompts(workload, conc)} requests completed"
+                            )
                     code = client.run(
-                        argv, host["inferencex"], result.parent / "client.log", runtime["point_timeout_s"]
+                        client.client_argv(*served, result),
+                        host["inferencex"],
+                        result.parent / "client.log",
+                        runtime["point_timeout_s"],
                     )
                     if code:
                         raise RuntimeError(f"client exited with code {code}")

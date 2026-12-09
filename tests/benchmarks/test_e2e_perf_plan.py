@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from e2e_perf import launcher, plan
+from e2e_perf import client, launcher, plan
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache, read_json
@@ -220,6 +220,33 @@ def test_workloads_must_be_a_list_of_valid_distinct_workloads(tmp_path, workload
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ConfigError):
         load_config(path)
+
+
+@pytest.mark.parametrize("value", [None, -1, 1.5], ids=["missing", "negative", "float"])
+def test_workloads_need_a_dry_run_prompt_count(tmp_path, value):
+    config = yaml.safe_load(DEFAULT_CONFIG.read_text())
+    config["workloads"][0]["dry_run_prompts_per_conc"] = value
+    if value is None:
+        del config["workloads"][0]["dry_run_prompts_per_conc"]
+    path = tmp_path / "e2e.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ConfigError, match="dry_run_prompts_per_conc"):
+        load_config(path)
+
+
+def test_dry_run_sends_prompts_no_point_sends_and_no_warmups(tmp_path):
+    workload = {**load_config()["workloads"][0], "dry_run_prompts_per_conc": 5, "seed": 0}
+
+    def flags(conc, dry_run):
+        argv = client.client_argv("http://x", "m", "/t", workload, conc, tmp_path / "r.json", dry_run=dry_run)
+        return {key: argv[argv.index(key) + 1] for key in ("--seed", "--num-prompts", "--num-warmups")}
+
+    assert flags(32, True) == {"--seed": "1000032", "--num-prompts": "160", "--num-warmups": "0"}
+    scored = flags(32, False)
+    assert scored["--seed"] == "32" and scored["--num-warmups"] == str(workload["warmups_per_conc"] * 32)
+    assert scored["--num-prompts"] == str(client.num_prompts(workload, 32))
+    seeds = {flags(conc, False)["--seed"] for conc in range(1, 513)}
+    assert not seeds & {flags(conc, True)["--seed"] for conc in range(1, 513)}
 
 
 @pytest.mark.parametrize("concurrency", [None, [1, 1]], ids=["missing", "repeated"])

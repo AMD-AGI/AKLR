@@ -2,7 +2,7 @@
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """register_specs(): the specs tested on the installed SGLang, unless SGLang loads sgl-amd-mono, which
-registers the same backend."""
+registers the same backend; and the check of kimik3_kda_front, Kimi-K3's KDA launch."""
 
 import importlib
 import importlib.metadata
@@ -92,13 +92,20 @@ def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others
     assert "Older" in caplog.text and "Newer" not in caplog.text and "0.5.23" in caplog.text
 
 
-@pytest.fixture
-def resolution_steps(monkeypatch):
+@pytest.fixture(params=["handle_amd_monokernel", "handle_monokernel"], ids=["0.5.23", "0.5.24"])
+def resolution_steps(monkeypatch, request):
     """SGLang's server-argument resolution: the steps plugins wrap, by name, on server arguments that name
-    the model's architectures."""
+    the model's architectures. A release takes a wrapper for the steps it has alone, and names the step that
+    reads --enable-amd-monokernel its own way."""
     steps = {}
+
+    def register_resolution_hook(name):
+        if name != request.param:
+            raise ValueError(f"{name!r} is not an overridable resolution hook")
+        return lambda step: steps.setdefault("the flag's", step)
+
     hooks = ModuleType(_RESOLUTION_HOOKS_MODULE)
-    hooks.register_resolution_hook = lambda name: lambda step: steps.setdefault(name, step)
+    hooks.register_resolution_hook = register_resolution_hook
     overrides = ModuleType(_OVERRIDES_MODULE)
     overrides.resolving_view = lambda server_args: server_args
     overrides.model_config_of = lambda server_args: SimpleNamespace(
@@ -122,7 +129,7 @@ def test_beside_sgl_amd_mono_the_flag_on_a_model_it_has_a_spec_for_asks_for_one_
     assert registered == []
     ran = []
     with pytest.raises(ValueError, match="aklr.*Newer.*sgl_amd_mono.*SGLANG_PLUGINS"):
-        resolution_steps["handle_amd_monokernel"](
+        resolution_steps["the flag's"](
             SimpleNamespace(enable_amd_monokernel=True, architectures=["Newer"]), ran.append
         )
     assert ran == []
@@ -143,8 +150,35 @@ def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
     monokernels.register_specs()
     server_args = SimpleNamespace(enable_amd_monokernel=flag, architectures=architectures)
     ran = []
-    resolution_steps["handle_amd_monokernel"](server_args, ran.append)
+    resolution_steps["the flag's"](server_args, ran.append)
     assert ran == [server_args]
+
+
+def _entries():
+    """Every declared spec's (path, releases), those of an architecture's family included."""
+    for entry in monokernels.SPECS.values():
+        yield from entry.values() if isinstance(entry, dict) else [entry]
+
+
+def test_registers_a_shared_architecture_as_the_family_of_its_members_tested_on_the_release(
+    monkeypatch, installed, registered, caplog
+):
+    """SGLang takes one spec an architecture: models sharing one stand behind their family."""
+    installed("aklr")
+    monkeypatch.setattr(
+        monokernels,
+        "SPECS",
+        {
+            "Shared": {"a": ("package.a:SPEC", ("0.5.23",)), "b": ("package.b:SPEC", ("0.5.22",))},
+            "Untested": {"c": ("package.c:SPEC", ("0.5.22",))},
+        },
+    )
+    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.23")
+    monokernels.register_specs()
+    assert registered == [
+        {"backend": "amd", "architecture": "Shared", "path": "aklr.plugins.sglang.monokernels.family:Shared"}
+    ]
+    assert "Untested" in caplog.text and "Shared" not in caplog.text
 
 
 def test_every_spec_was_tested_on_the_installed_sglang():
@@ -153,23 +187,80 @@ def test_every_spec_was_tested_on_the_installed_sglang():
         installed = hook.sglang_version()
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("sglang is not installed")
-    assert [arch for arch, (_, versions) in monokernels.SPECS.items() if installed not in versions] == []
+    assert [path for path, versions in _entries() if installed not in versions] == []
 
 
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
-    """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by its name, with the server
-    arguments read as that step reads them: a new sglang image needs them as they are there."""
+    """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by one of the names it knows, with
+    the server arguments read as that step reads them: a new sglang image needs them as they are there."""
     hooks = pytest.importorskip(_RESOLUTION_HOOKS_MODULE)
     overrides = pytest.importorskip(_OVERRIDES_MODULE)
-    # SGLang checks the name before it takes a wrapper, so naming the step wraps nothing
-    hooks.register_resolution_hook("handle_amd_monokernel")
+
+    def overridable(name):
+        # SGLang checks the name before it takes a wrapper, so naming the step wraps nothing
+        try:
+            hooks.register_resolution_hook(name)
+        except ValueError:
+            return False
+        return True
+
+    assert any(overridable(name) for name in monokernels.FLAG_STEPS)
     assert callable(overrides.model_config_of) and callable(overrides.resolving_view)
 
 
 def test_every_spec_is_a_monospec_of_the_installed_api():
     """Each spec imports on the installed SGLang, written against its MONOKERNEL_API_VERSION."""
     amd = pytest.importorskip(_SPEC_MODULE)
-    for path, _ in monokernels.SPECS.values():
+    for path, _ in _entries():
         module, _, attr = path.partition(":")
         spec = getattr(importlib.import_module(module), attr)
         assert isinstance(spec, amd.MonoSpec) and spec.api_version == amd.MONOKERNEL_API_VERSION, path
+
+
+def test_kimi_k3_s_spec_is_registered_on_0_5_23_and_the_flag_s_step_is_left_alone(
+    monkeypatch, installed, registered, resolution_steps
+):
+    """Without sgl-amd-mono, Kimi-K3's spec is registered as every other is and SGLang's step for
+    --enable-amd-monokernel is not wrapped: a server started without the flag runs without the monokernel."""
+    installed("aklr")
+    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.23")
+    monokernels.register_specs()
+    path = monokernels.SPECS["KimiK3ForConditionalGeneration"][0]
+    assert {"backend": "amd", "architecture": "KimiK3ForConditionalGeneration", "path": path} in registered
+    assert resolution_steps == {}
+
+
+_KDA_FRONT_STATES = ("conv_state", "conv_window", "ring_v", "ring_k", "ring_g", "ring_beta")
+
+
+@pytest.mark.parametrize("state", _KDA_FRONT_STATES)
+def test_kimi_k3_s_kda_launch_leaves_every_state_entry_it_does_not_write_word_for_word(state):
+    """kimik3_kda_front's states are bounded over the entries the call writes; every other entry of a pool must stay
+    as it was. One such entry moved by an ulp stays under the bound over the whole pool (its other entries dilute
+    the noise) and fails the check; a written entry's rounding within the bound passes it."""
+    import torch
+
+    from aklr.core.contract.reference import OpReference
+    from tests.op_case import OpCase
+
+    point = OpCase.of("kimik3_kda_front@1.0").point
+    # a line the two requests do not write
+    case = OpCase(point.model_copy(update={"axes": {**point.axes, "n_lines": 3}}))
+    reference, schema = case.contract.reference, case.schema()
+    expected = reference.reference(**case.inputs(), **case.point.attrs)
+    written = reference.written(state, expected)
+    assert written.any() and not written.all()
+
+    def outputs():
+        return {name: expected[name].clone() for name, spec in schema.tensors().items() if spec.error_bounds}
+
+    assert reference.check(outputs(), expected, schema) == {}
+    if expected[state].dtype == torch.float32:
+        noisy = outputs()
+        noisy[state][written] *= 1 + 2**-20
+        assert reference.check(noisy, expected, schema) == {}
+    moved = outputs()
+    words = moved[state].view(torch.int16 if moved[state].dtype == torch.bfloat16 else torch.int32)
+    words[tuple((~written).nonzero()[0])] += 1
+    assert OpReference.check(reference, moved, expected, schema) == {}
+    assert list(reference.check(moved, expected, schema)) == [state]

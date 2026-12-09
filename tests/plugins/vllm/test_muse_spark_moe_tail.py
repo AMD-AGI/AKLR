@@ -5,6 +5,8 @@
 its operands and launches nothing and the all-reduce's route hands the buffer on, so that the scope makes the three
 one op call; and vLLM's own tail wherever the op does not serve."""
 
+import contextlib
+import functools
 import inspect
 import itertools
 import sys
@@ -13,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+import torch.nn.functional as F
 
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
@@ -34,8 +37,8 @@ SERIAL = itertools.count(1)
 
 
 class Op:
-    """The op as the routes see it: its calls, what its dispatcher answers, its out; served by a kernel in a package
-    of its own."""
+    """The op as the routes see it: its calls, what its dispatcher answers, its out (vLLM's unpooler on the rows of
+    ones vLLM's finalize and all-reduce leave in ``vllm_tp``); served by a kernel in a package of its own."""
 
     def __init__(self, reason=None):
         self.calls, self.asked, self.reason, self.out = [], [], reason, None
@@ -43,7 +46,10 @@ class Op:
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
-        return torch.ones(args[0].shape[0], HIDDEN) if self.out is None else self.out
+        if self.out is not None:
+            return self.out
+        up_weight = args[3]
+        return F.linear(torch.ones(args[0].shape[0], up_weight.shape[1], dtype=BF16), up_weight)
 
     def serving(self, *args, **kwargs):
         """The kernel that serves the call (aklr's Python builders' metadata), else the reason."""
@@ -56,9 +62,9 @@ class Op:
 @pytest.fixture
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
-    finalize and all-reduce, which the first call of a row count is checked against, recorded in ``calls``; the
-    row counts a committed schema serves (8 and 16); no step watch registered; and what the routes agreed and set
-    up forgotten after the test."""
+    finalize (rows of ones) and all-reduce, which the first call of a row count is checked against, recorded in
+    ``calls``; the row counts a committed schema of the op serves (8 and 16), none of the front op's; no step watch
+    registered; and what the routes agreed and set up forgotten after the test."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
     distributed = types.ModuleType("vllm.distributed")
@@ -70,7 +76,7 @@ def vllm_tp(monkeypatch):
     def vllms(route):
         def finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_router_weight_on_input):
             tp.calls.append("finalize")
-            return output
+            return output.fill_(1)
 
         def all_reduce(input_):
             tp.calls.append("all_reduce")
@@ -80,6 +86,7 @@ def vllm_tp(monkeypatch):
 
     monkeypatch.setattr(api, "original", vllms)
     monkeypatch.setattr(api, "committed_rows", lambda: frozenset({8, 16}))
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset())
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
     yield tp
     api.forget()
@@ -98,6 +105,8 @@ def op(monkeypatch, vllm_tp):
 
     runtime = types.ModuleType(f"{fake.package}.runtime")
     runtime.setup = setup
+    # what forget clears of the kernel's runtime
+    runtime.GROUPS, runtime.default_group = {}, functools.cache(lambda device_index: None)
     monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
     monkeypatch.setattr(api, "muse_spark_moe_tail", fake)
     return fake
@@ -137,7 +146,7 @@ class Moe(SimpleNamespace):
 
     def unpool(self, x):
         self.ran.append("vllm unpooler")
-        return torch.ones(x.shape[0], HIDDEN), None  # as the op's out
+        return torch.ones(x.shape[0], HIDDEN), None
 
 
 def moe():
@@ -212,11 +221,73 @@ def test_a_served_step_is_one_op_call_on_vllms_operands(op):
     assert len(op.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
 
 
-def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp):
+def served_front(layer, n, monkeypatch):
+    """A front op that serves steps of ``n`` rows of ``layer``: what its routing was entered for and whether vLLM's
+    experts got its rows and its stand-in for the logits (``seen``)."""
+    seen = []
+
+    class Front:
+        pooled, router_logits = torch.zeros(n, POOLED, dtype=BF16), torch.zeros(n, 256)
+
+        def routing(self):
+            seen.append("routing")
+            return contextlib.nullcontext()
+
+    experts_forward = layer.experts_forward
+
+    def with_front(hidden_states, router_logits):
+        seen.append((hidden_states is Front.pooled, router_logits is Front.router_logits))
+        return experts_forward(hidden_states, router_logits)
+
+    layer.experts_forward = with_front
+    monkeypatch.setattr(api.moe_front, "front", lambda moe, hidden_states: Front())
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({n}))
+    return seen
+
+
+def test_where_the_front_op_serves_the_step_its_routes_reach_vllms_experts(op, monkeypatch):
+    """The scope runs vLLM's experts on the front's rows and its stand-in for the logits, inside the front's
+    routing; vLLM's router and pooler do not run."""
+    layer = moe()
+    seen = served_front(layer, 8, monkeypatch)
+    out = FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert out.shape == (8, HIDDEN) and seen == ["routing", (True, True)]
+    assert "router" not in layer.ran and "pool" not in layer.ran
+
+
+def test_a_step_only_the_front_op_serves_hands_its_experts_to_vllms_tail(op, monkeypatch):
+    """A row count the front serves and the tail's schemas do not: vLLM's experts run on the front's rows and
+    stand-in, then vLLM's finalize, all-reduce and unpooler; the tail op is not asked."""
+    layer = moe()
+    seen = served_front(layer, 24, monkeypatch)
+    out = FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16))
+    assert out.shape == (24, HIDDEN) and seen == ["routing", (True, True)] and op.asked == []
+    assert layer.ran == ["experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+
+
+def test_a_step_only_the_front_op_serves_runs_vllms_tail(op, monkeypatch):
+    """A row count the front's schemas serve and the tail's do not: no context is opened, vLLM's finalize,
+    all-reduce and unpooler run."""
+    layer = moe()
+    monkeypatch.setattr(api.moe_front, "front", lambda moe, hidden_states: FallbackReason.NOT_QUALIFIED)
+    monkeypatch.setattr(api.moe_front, "committed_rows", lambda: frozenset({24}))
+    out = FORWARD(layer, torch.zeros(24, HIDDEN, dtype=BF16))
+    assert out.shape == (24, HIDDEN) and op.asked == []
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+
+
+def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp, monkeypatch):
+    """Against vLLM's finalize, its all-reduce and its unpooler as vLLM's own method runs it (F.linear on the
+    weight), not through the unpooler module, whose call another route answers with another kernel."""
+    compared = []
+    agrees = ranks.agrees
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: compared.append(theirs) or agrees(ours, theirs))
     layer = moe()
     x = torch.zeros(16, HIDDEN, dtype=BF16)
     FORWARD(layer, x)
-    assert vllm_tp.calls == ["finalize", "all_reduce"] and layer.ran[-1] == "vllm unpooler"
+    assert vllm_tp.calls == ["finalize", "all_reduce"] and "vllm unpooler" not in layer.ran
+    vllms = F.linear(torch.ones(16, POOLED, dtype=BF16), layer.unpooler.weight)
+    assert len(compared) == 1 and torch.equal(compared[0], vllms)
     FORWARD(layer, x)
     assert vllm_tp.calls == ["finalize", "all_reduce"] and len(op.calls) == 2
 
@@ -227,25 +298,41 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, vllm_tp, monkeypatch)
     layer = moe()
     x = torch.zeros(8, HIDDEN, dtype=BF16)
     monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
-    FORWARD(layer, x)
-    assert layer.ran[-1] == "vllm unpooler"
+    out = FORWARD(layer, x)
+    assert torch.equal(out, F.linear(torch.ones(8, POOLED, dtype=BF16), layer.unpooler.weight))
     layer.ran.clear()
     FORWARD(layer, x)
     assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
     assert len(op.calls) == 1
 
 
-@pytest.mark.parametrize("n", [1, 24, 64, 8192])
+def test_another_point_of_a_row_count_is_asked_and_checked_anew(op, vllm_tp, monkeypatch):
+    """The dispatcher's verdict and the first call's check hold for the call's Point, not its row count: a call of
+    another width at the same rows (here the unpooler's) is asked again and checked again, though the first Point's
+    check failed."""
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    FORWARD(moe(), x)
+    other = moe()
+    other.unpooler.weight = torch.randn(HIDDEN // 2, POOLED).to(BF16)
+    FORWARD(other, x)
+    assert len(op.asked) == 2 and len(op.calls) == 2
+    assert vllm_tp.calls == ["finalize", "all_reduce"] * 2
+
+
+@pytest.mark.parametrize("n", [1, 20, 300, 8192])
 def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
     layer = moe()
     assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
     assert layer.ran == [] and op.asked == []
 
 
-@pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler"])
+@pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler", "lora"])
 def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case):
     layer = moe()
-    if case == "sequence_parallel":
+    if case == "lora":
+        layer.unpooler.base_layer = SimpleNamespace(weight=layer.unpooler.weight)
+    elif case == "sequence_parallel":
         layer.is_sequence_parallel = True
     elif case == "bf16_experts":
         vars(layer).update(_experts_take_expanded_input=False)

@@ -1,0 +1,270 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_kda_spec_meta_n_slots5",
+  "contract_id": "kimi_k3_kda_spec_meta@1.0",
+  "description": "A batch of n_reqs rows whose first n_spec are speculative decodes, the rest padding. For a speculative row r, first = max(floor((seq_lens[r] - 1) / block_size), 0), the block of its last token (vLLM's \"align\" Mamba cache mode), and staged_state_indices[r, s] = block_table[r, first + s] for each of its n_slots slots; a padding row's slots are 0 (vLLM's null block). staged_sequence_masks[r] = r < n_spec. staged_token_indx[t] = t. staged_query_start_loc[r] = query_start_loc[min(r, n_spec)] for r of 0 to n_reqs. staged_num_accepted_tokens[r] = num_accepted_tokens[r] for a speculative row, 1 for a padding row. Nothing else is written.",
+  "op_type": "kda_spec_meta",
+  "axes": {
+    "n_spec": {
+      "type": "var",
+      "description": "Speculative decodes: the batch's leading rows."
+    },
+    "n_reqs": {
+      "type": "var",
+      "description": "Rows of the batch: the speculative decodes, then the padding rows."
+    },
+    "n_slots": {
+      "type": "const",
+      "value": 5,
+      "description": "State slots of a request's window: its draft tokens and one."
+    },
+    "table_width": {
+      "type": "var",
+      "description": "Columns of the block table."
+    },
+    "n_spec_offsets": {
+      "type": "var",
+      "description": "Token offsets of the speculative decodes: one more than them."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Token offsets staged: one more than the batch's rows."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of the speculative decodes (vLLM stages min(n_spec * n_slots, the batch's tokens))."
+    }
+  },
+  "attrs": {
+    "block_size": 16
+  },
+  "inputs": {
+    "block_table": {
+      "shape": [
+        "n_spec",
+        "table_width"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 16777215,
+        "distinct": false
+      },
+      "description": "The speculative decodes' rows of the KDA group's block table: each request's state blocks."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_spec"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "(table_width - n_slots + 1) * block_size",
+        "distinct": false
+      },
+      "description": "Each speculative decode's sequence length with this step's tokens; its window of n_slots blocks lies within its block-table row."
+    },
+    "query_start_loc": {
+      "shape": [
+        "n_spec_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 0,
+        "total": "n_tokens"
+      },
+      "description": "The speculative decodes' token offsets in the batch: where each row's tokens start, and the end."
+    },
+    "num_accepted_tokens": {
+      "shape": [
+        "n_spec"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 5,
+        "distinct": false
+      },
+      "description": "The tokens each speculative decode accepted at its last step."
+    }
+  },
+  "outputs": {
+    "staged_state_indices": {
+      "shape": [
+        "n_reqs",
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "description": "Each row's state slots (the builder's spec_state_indices_tensor)."
+    },
+    "staged_sequence_masks": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "bool",
+      "description": "Whether each row is a speculative decode (the builder's spec_sequence_masks)."
+    },
+    "staged_token_indx": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "description": "The speculative tokens' index in the batch (the builder's spec_token_indx)."
+    },
+    "staged_query_start_loc": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "description": "The rows' token offsets, a padding row's the batch's end (the builder's spec_query_start_loc)."
+    },
+    "staged_num_accepted_tokens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "The tokens each row accepted at its last step, 1 for a padding row (the builder's num_accepted_tokens)."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_spec": 1,
+        "n_reqs": 1,
+        "table_width": 128,
+        "n_spec_offsets": 2,
+        "n_offsets": 2,
+        "n_tokens": 5
+      },
+      "accuracy": "passed",
+      "speedup": 4.581,
+      "microseconds": 3.41
+    },
+    {
+      "axes": {
+        "n_spec": 1,
+        "n_reqs": 2,
+        "table_width": 128,
+        "n_spec_offsets": 2,
+        "n_offsets": 3,
+        "n_tokens": 5
+      },
+      "accuracy": "passed",
+      "speedup": 6.567,
+      "microseconds": 3.56
+    },
+    {
+      "axes": {
+        "n_spec": 2,
+        "n_reqs": 2,
+        "table_width": 128,
+        "n_spec_offsets": 3,
+        "n_offsets": 3,
+        "n_tokens": 10
+      },
+      "accuracy": "passed",
+      "speedup": 4.558,
+      "microseconds": 3.7
+    },
+    {
+      "axes": {
+        "n_spec": 5,
+        "n_reqs": 8,
+        "table_width": 128,
+        "n_spec_offsets": 6,
+        "n_offsets": 9,
+        "n_tokens": 25
+      },
+      "accuracy": "passed",
+      "speedup": 6.246,
+      "microseconds": 3.82
+    },
+    {
+      "axes": {
+        "n_spec": 8,
+        "n_reqs": 8,
+        "table_width": 128,
+        "n_spec_offsets": 9,
+        "n_offsets": 9,
+        "n_tokens": 40
+      },
+      "accuracy": "passed",
+      "speedup": 4.137,
+      "microseconds": 4.18
+    },
+    {
+      "axes": {
+        "n_spec": 16,
+        "n_reqs": 16,
+        "table_width": 128,
+        "n_spec_offsets": 17,
+        "n_offsets": 17,
+        "n_tokens": 80
+      },
+      "accuracy": "passed",
+      "speedup": 4.226,
+      "microseconds": 3.86
+    },
+    {
+      "axes": {
+        "n_spec": 40,
+        "n_reqs": 48,
+        "table_width": 128,
+        "n_spec_offsets": 41,
+        "n_offsets": 49,
+        "n_tokens": 200
+      },
+      "accuracy": "passed",
+      "speedup": 5.586,
+      "microseconds": 4.41
+    },
+    {
+      "axes": {
+        "n_spec": 48,
+        "n_reqs": 48,
+        "table_width": 128,
+        "n_spec_offsets": 49,
+        "n_offsets": 49,
+        "n_tokens": 240
+      },
+      "accuracy": "passed",
+      "speedup": 3.538,
+      "microseconds": 4.63
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.3.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/kda_metadata.py (_stage_spec_decode_fused_kernel, a Triton kernel), as in vLLM\n# 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_kda_spec_meta): rewritten in FlyDSL for gfx950, a thread a\n# row; the \"align\" cache mode only; the speculative rows' operands passed as their own tensors (a padding row reads\n# row 0 and keeps none of it); the block-table offset in 64 bits; the token index written by the row's thread\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"Kimi-K3's KDA speculative-decode metadata staged in one FlyDSL launch for gfx950: thread r of the grid is row r of\nthe batch. A speculative row (r < n_spec) gathers its window of state slots from its block-table row, from the block\nof its last token on, and copies its accepted count; a padding row gets the null block and 1. Thread r also writes\nthe row's mask byte, its token offset (the batch's end from row n_spec on, row n_reqs included) and the token index\nof its n_slots tokens. Every size but the window's slots is a launch argument, the grid too: one build serves every\nbatch.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\n\nNT = 256  # threads of a workgroup: a workgroup stages 255 rows and their tokens\n\n\ndef _ptr(addr, dtype):\n    return fx.inttoptr(fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, dtype.width // 8), fx.Int64(addr))\n\n\ndef _load(addr, offset):\n    return fx.Int32(fx.ptr_load(fx.add_offset(_ptr(addr, fx.Int32), offset)))\n\n\ndef _store(addr, offset, value, dtype=fx.Int32):\n    fx.ptr_store(dtype(value), fx.add_offset(_ptr(addr, dtype), offset))\n\n\n@flyc.kernel\ndef kimi_k3_kda_spec_meta(\n    BlockTable: fx.Int64,\n    SeqLens: fx.Int64,\n    Offsets: fx.Int64,\n    Accepted: fx.Int64,\n    State: fx.Int64,\n    Masks: fx.Int64,\n    Tokens: fx.Int64,\n    StagedOffsets: fx.Int64,\n    StagedAccepted: fx.Int64,\n    n_spec: fx.Int32,\n    n_reqs: fx.Int32,\n    n_tokens: fx.Int32,\n    row_stride: fx.Int32,\n    block_size: fx.Int32,\n    SLOTS: fx.Constexpr[int],\n):\n    r = fx.Int32(fx.block_idx.x) * NT + fx.Int32(fx.thread_idx.x)\n    is_spec = r < n_spec\n    if r < n_reqs:\n        # a padding row reads the first speculative row's operands (there is one) and keeps none of them\n        row = is_spec.select(r, fx.Int32(0))\n        seq_len = _load(SeqLens, row)\n        # max(floor((seq_len - 1) / block_size), 0): the numerator clamped first, so the division is of naturals\n        last = (seq_len > 1).select(seq_len - 1, fx.Int32(0))\n        first = last // block_size\n        window = fx.Int64(row) * fx.Int64(row_stride) + fx.Int64(first)\n        for s in fx.range_constexpr(SLOTS):\n            block = _load(BlockTable, window + s)\n            _store(State, r * SLOTS + s, is_spec.select(block, fx.Int32(0)))\n        _store(StagedAccepted, r, is_spec.select(_load(Accepted, row), fx.Int32(1)))\n        _store(Masks, r, is_spec.select(fx.Int32(1), fx.Int32(0)), fx.Uint8)\n    if r <= n_reqs:\n        _store(StagedOffsets, r, _load(Offsets, is_spec.select(r, n_spec)))\n    for s in fx.range_constexpr(SLOTS):\n        t = r * SLOTS + s\n        if t < n_tokens:\n            _store(Tokens, t, t)\n\n\n@functools.cache\ndef _build(n_slots):\n    \"\"\"The launch at ``n_slots`` slots a row; every other size, the grid too, is its argument.\"\"\"\n\n    @flyc.jit\n    def launch(\n        BlockTable: fx.Int64,\n        SeqLens: fx.Int64,\n        Offsets: fx.Int64,\n        Accepted: fx.Int64,\n        State: fx.Int64,\n        Masks: fx.Int64,\n        Tokens: fx.Int64,\n        StagedOffsets: fx.Int64,\n        StagedAccepted: fx.Int64,\n        n_spec: fx.Int32,\n        n_reqs: fx.Int32,\n        n_tokens: fx.Int32,\n        row_stride: fx.Int32,\n        block_size: fx.Int32,\n        grid: fx.Int32,\n        Enabled: fx.Int32,\n        stream: fx.Stream,\n    ):\n        # flyc.compile calls the compiled host wrapper once, with no tensors yet: every real call passes Enabled 1\n        if Enabled != 0:\n            kimi_k3_kda_spec_meta(\n                BlockTable, SeqLens, Offsets, Accepted, State, Masks, Tokens, StagedOffsets, StagedAccepted,\n                n_spec, n_reqs, n_tokens, row_stride, block_size, n_slots,\n            ).launch(grid=(grid, 1, 1), block=(NT, 1, 1), stream=stream)  # fmt: skip\n\n    return flyc.compile(launch, *([0] * 9), 0, 0, 0, 0, 1, 1, 0, fx.Stream(None))\n\n\ndef run(\n    *,\n    block_table,\n    seq_lens,\n    query_start_loc,\n    num_accepted_tokens,\n    staged_state_indices,\n    staged_sequence_masks,\n    staged_token_indx,\n    staged_query_start_loc,\n    staged_num_accepted_tokens,\n    block_size,\n):\n    \"\"\"The five staged buffers written in place, in one launch on the current stream.\"\"\"\n    n_spec = block_table.shape[0]\n    n_reqs, n_slots = staged_state_indices.shape\n    n_tokens = staged_token_indx.shape[0]\n    # a thread a row, row n_reqs' offset included, and a thread per n_slots tokens\n    threads = max(n_reqs + 1, -(-n_tokens // n_slots))\n    launch = _build(n_slots)\n    tensors = (\n        block_table,\n        seq_lens,\n        query_start_loc,\n        num_accepted_tokens,\n        staged_state_indices,\n        staged_sequence_masks,\n        staged_token_indx,\n        staged_query_start_loc,\n        staged_num_accepted_tokens,\n    )\n    # dense rows: the block table's row stride is passed, every other tensor is read and written element by element\n    assert block_table.stride(1) == 1 and all(x.is_contiguous() for x in tensors[1:])\n    launch(\n        *[x.data_ptr() for x in tensors],\n        n_spec,\n        n_reqs,\n        n_tokens,\n        block_table.stride(0),\n        int(block_size),\n        -(-threads // NT),\n        1,\n        fx.Stream(torch._C._cuda_getCurrentRawStream(block_table.device.index)),\n    )\n"
+      }
+    ]
+  }
+}

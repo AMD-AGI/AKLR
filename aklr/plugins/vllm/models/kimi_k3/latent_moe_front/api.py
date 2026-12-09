@@ -20,6 +20,11 @@ Each of these is a value vLLM's own call computes from the same rows, so a call 
 caller, a router the op is not) computes it as before: every route answers only for the memory of the rows and
 logits the op was given and wrote. ``AKLR_DISABLE=kimi_k3_latent_moe_front@1.0`` runs vLLM's own calls.
 
+The op's kernels wait inside a launch, one workgroup for another, and a wait that gives up fails its tokens and goes
+on. Before the first launch of a row count the route makes the waits of the kernel that serves it last as long as
+vLLM lets a step run (``_raise_waits``): one gives up only after vLLM has stopped the step, never in a step whose
+output leaves.
+
 Each worker's log says what the routes do, at warning level, each line once: ``aklr latent-MoE front route serves:
 first at <rows> rows, layer <index>`` at the first call the op serves; ``aklr latent-MoE front route falls back:
 <what>`` for each distinct reason the routes leave a layer to vLLM, with the row count of its first call."""
@@ -28,6 +33,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import importlib
 import json
 import logging
 import threading
@@ -86,6 +92,8 @@ class _Call(threading.local):
 
 _CALL = _Call()
 _SAID: set[str] = set()
+# (device, rows) whose serving kernel's waits were raised, or that the dispatcher declined but for warm-up
+_RAISED: set[tuple[torch.device, int]] = set()
 
 
 @vllm_route(f"{_KIMI}.linear.KimiDecoderLayer.forward", f"{_KIMI_MOE}.forward", versions=(_K3,), group=_GROUP)
@@ -177,22 +185,44 @@ def _front(moe, x) -> _Kept | None:
     logits = torch.empty((n, moe.gate.weight.shape[0]), dtype=torch.float32, device=device)
     transform = moe.experts.routed_input_transform
     latent = torch.empty((n, transform.weight.shape[0]), dtype=x.dtype, device=device)
-    served = kimi_k3_latent_moe_front(
-        x,
-        moe.gate.weight.data,
-        moe.gate.e_score_correction_bias.data,
-        transform.weight.data,
-        *topk,
-        routed_scaling_factor=float(router.routed_scaling_factor),
-        logits=logits,
-        latent=latent,
-    )
+    args = (x, moe.gate.weight.data, moe.gate.e_score_correction_bias.data, transform.weight.data, *topk)
+    kwargs = {
+        "routed_scaling_factor": float(router.routed_scaling_factor),
+        "logits": logits,
+        "latent": latent,
+    }
+    if (device, n) not in _RAISED:
+        _raise_waits(device, n, args, kwargs)
+    served = kimi_k3_latent_moe_front(*args, **kwargs)
     if isinstance(served, FallbackReason):
         _falls_back(f"the op declines ({served.value})", n)
         return None
     logits, weights, ids, latent = served
     _serves(n, getattr(moe, "layer_idx", None))
     return _Kept(moe, _rows(x), logits, latent, (weights, ids))
+
+
+def _raise_waits(device: torch.device, rows: int, args, kwargs) -> None:
+    """Before the first launch of ``rows`` rows on ``device``: the waits of the kernel the dispatcher serves the
+    call with give up no sooner than vLLM gives up on the step (its runtime's ``FrontState.wait_seconds``, which its
+    launches' builds read). A call the dispatcher declines for warm-up is asked again at the next."""
+    served = kimi_k3_latent_moe_front.serving(*args, **kwargs)
+    if isinstance(served, FallbackReason):
+        if served is not FallbackReason.NOT_WARMED:
+            _RAISED.add((device, rows))
+        return
+    # the kernel's module (aklr's Python builders' metadata): its package holds the kernel's other sources
+    runtime = importlib.import_module(f"{served.misc['module_name'].rpartition('.')[0]}.runtime")
+    state = runtime.state(device.index)
+    state.wait_seconds = max(state.wait_seconds, _step_seconds())
+    _RAISED.add((device, rows))
+
+
+def _step_seconds() -> int:
+    """How long vLLM lets a step run: its executor's timeout on a worker's execute_model."""
+    from vllm import envs
+
+    return int(envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS)
 
 
 def _not_the_ops(moe, x) -> str | None:
