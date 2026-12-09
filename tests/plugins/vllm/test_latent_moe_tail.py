@@ -509,14 +509,14 @@ def front(monkeypatch, vllm_tp):
     return fake
 
 
-def test_the_front_routes_are_one_group_on_vllm_0_34_0():
+def test_the_front_routes_are_one_group_on_vllm_0_35_0():
     assert sorted(FRONT_ROUTES) == [
         "FusedMoERouter.select_experts",
         "GateLinear.forward",
         "KimiMoE.forward",
         "MoERunner.apply_routed_input_transform",
     ]
-    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0",)}
+    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.35.0",)}
 
 
 def test_the_front_contract_returns_what_vllms_calls_return():
@@ -604,6 +604,33 @@ def test_a_step_that_would_not_take_the_ops_outputs_stays_with_vllm(front, monke
         is FallbackReason.OUT_OF_CONTRACT
     )
     assert front.calls == []
+
+
+@pytest.mark.parametrize(
+    ("stream_off", "threshold", "is_served"),
+    [(False, 256, True), (True, 256, False), (False, 4, False)],
+    ids=["gate_and_projection", "stream_off", "rows_past_the_stream_threshold"],
+)
+def test_a_merged_front_takes_the_ops_outputs_only_where_it_calls_the_gate(
+    front, monkeypatch, stream_off, threshold, is_served
+):
+    """vLLM 0.35.0 merges Kimi-K3's gate, latent projection and shared gate-up into one weight on gfx950
+    (``KimiMoE.merged_front_weight``). Its front then calls the gate and the projection (the routes answer them)
+    where the shared experts run on their own stream for these rows or past 4096 rows; else one GEMM and aiter's
+    epilogue compute all three, which no route answers: the op does not run there."""
+    moe = front_layer()
+    moe.merged_front_weight = torch.empty(0)
+    vllm = types.ModuleType("vllm")
+    vllm.envs = SimpleNamespace(
+        VLLM_BATCH_INVARIANT=False,
+        VLLM_DISABLE_SHARED_EXPERTS_STREAM=stream_off,
+        VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD=threshold,
+    )
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    result = FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(6, HIDDEN).to(BF16))
+    assert (result == "vLLM's output") is is_served
+    assert (result is FallbackReason.OUT_OF_CONTRACT) is not is_served
+    assert len(front.calls) == is_served
 
 
 def test_the_front_kernels_waits_last_as_long_as_vllm_lets_a_step_run(front, vllm_tp):

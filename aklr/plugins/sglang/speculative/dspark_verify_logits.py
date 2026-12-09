@@ -12,16 +12,17 @@ rows are all greedy reads nothing else of them.
 
 Here a static verify graph keeps the shard on the rank, and its tail's argmax is the best of each rank's
 best -- ``(value, index)`` pairs per block of the shard, gathered, then the best of them, NaN first and the
-lowest index among equals as SGLang's ``row_argmax`` -- so the graph leaves the logits buffer unwritten.
-After a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is
-not folded), the shards are gathered into the buffer before anything reads it, as SGLang's graph would have
-left it.
+lowest index among equals as ``torch.argmax``, which SGLang's ``sampling.argmax`` is on ROCm -- so the graph
+leaves the logits buffer unwritten. After a replay whose step is not the graph's own greedy accept (a sampled
+row, logprobs, a watermark, an accept that is not folded), the shards are gathered into the buffer before
+anything reads it, as SGLang's graph would have left it.
 
 Taken only where SGLang's own code path is the plain one: a DSpark static verify graph with the fused
 accept tail at every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which the DeepSeek-V4.1 monokernel's
 glue turns on) and no ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no
-quantized or fp32 head), no logit scale, soft cap or bias; TP without DP attention; none of SGLang's
-observers of the verify logits. Anything else runs SGLang's code."""
+quantized or fp32 head, not aiter's GEMM SGLang runs a bf16 head through on gfx1250), no logit scale, soft cap
+or bias; TP without DP attention; none of SGLang's observers of the verify logits. Anything else runs SGLang's
+code."""
 
 from __future__ import annotations
 
@@ -35,8 +36,10 @@ __all__: list[str] = []
 
 _LOGGER = logging.getLogger(__name__)
 
-# DeepSeek-V4.1's glue (``dsv41_glue``) turns the fused accept tail on on SGLang's forward too
-_VERSIONS = ("0.5.23",)
+# DeepSeek-V4.1's glue (``dsv41_glue``) turns the fused accept tail on on SGLang's forward too. SGLang 1.0.0's
+# epilogue lost ``fused_argmax`` and ``deferred_commit`` (now ``deferred_draft_kv``), and its tail takes the argmax
+# with ``sampling.argmax`` in place of ``_row_argmax``
+_VERSIONS = ("1.0.0",)
 _LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
 _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
 # SGLang's observers that read a step's verify logits after its accept
@@ -81,6 +84,24 @@ def _capturing() -> bool:
     return torch.cuda.is_available() and torch.cuda.is_current_stream_capturing()
 
 
+def sglang_head_is_aiter_gemm() -> bool:
+    """Whether SGLang 1.0.0 runs a bf16 lm_head through aiter's tuned GEMM (``_aiter_lm_head_ok``): on gfx1250
+    with SGLANG_USE_AITER."""
+    from sglang.srt.environ import envs
+    from sglang.srt.utils.device import is_gfx1250_supported, is_hip
+
+    return bool(is_hip() and envs.SGLANG_USE_AITER.get() and is_gfx1250_supported())
+
+
+def logits_read_after_accept(batch) -> bool:
+    """Whether something reads a step's verify logits after the graph's own greedy accept: its logprobs, or
+    SGLang 1.0.0's watermark, which the DSpark worker forces on them after a folded accept too."""
+    info = batch.sampling_info
+    return bool(
+        batch.return_logprob or (info is not None and getattr(info, "has_watermark_candidates", False))
+    )
+
+
 def _head_is_plain(processor, hidden_states, lm_head) -> bool:
     """Whether SGLang's ``_compute_lm_head`` is ``matmul(hidden_states, weight.T)`` in bf16."""
     import torch
@@ -96,6 +117,7 @@ def _head_is_plain(processor, hidden_states, lm_head) -> bool:
         and not processor.use_fp32_lm_head
         and not processor.use_fp32_lm_head_output
         and processor.rl_on_policy_target is None
+        and not sglang_head_is_aiter_gemm()
     )
 
 
@@ -177,13 +199,12 @@ def _epilogue_init(
     device,
     tp_sync,
     commit_ctx=None,
-    fused_argmax=False,
     simulated_correct_len=None,
     simulate_fold=False,
     fused_accept_tail=False,
     accept_tail_min_bs=1,
     accept_tail_max_bs=0,
-    deferred_commit=None,
+    deferred_draft_kv=None,
     post_fold=False,
 ):
     """The process's verify epilogue: its graphs are the ones whose logits may stay on the shards."""
@@ -194,13 +215,12 @@ def _epilogue_init(
         device=device,
         tp_sync=tp_sync,
         commit_ctx=commit_ctx,
-        fused_argmax=fused_argmax,
         simulated_correct_len=simulated_correct_len,
         simulate_fold=simulate_fold,
         fused_accept_tail=fused_accept_tail,
         accept_tail_min_bs=accept_tail_min_bs,
         accept_tail_max_bs=accept_tail_max_bs,
-        deferred_commit=deferred_commit,
+        deferred_draft_kv=deferred_draft_kv,
         post_fold=post_fold,
     )
     _STATE.__init__()
@@ -294,12 +314,12 @@ def _capture_hook(orig, self, runner, out, forward_batch, num_tokens):
     return result
 
 
-@sglang_route(f"{_VERIFY}._row_argmax", versions=_VERSIONS, around=True)
-def _row_argmax(orig, logits, fused=False):
+@sglang_route(f"{_VERIFY}.sampling_argmax", versions=_VERSIONS, around=True)
+def _sampling_argmax(orig, logits):
     """The tail's argmax of the buffer its graph left to the shards: the best of the ranks' bests."""
     buf = _STATE.fusing
     if buf is None or logits.data_ptr() != buf.data_ptr() or logits.shape != buf.shape or not _capturing():
-        return orig(logits, fused=fused)
+        return orig(logits)
     from sglang.srt.runtime_context import get_parallel
 
     _STATE.fusing = None
@@ -342,7 +362,7 @@ def settle(executor, batch, result, step) -> bool:
         return False
     # the worker's folded accept: the graph's own, off its buffers (dspark_worker_v2._forward_decode)
     folded = step is not None and step[1] and executor.verify_epilogue is _STATE.epilogue
-    if folded and not batch.return_logprob:
+    if folded and not logits_read_after_accept(batch):
         return False
     # every row of the graph that ran (the smallest that holds the step's), as its gather would have written
     rows = min((size for size in _STATE.sizes if size >= logits.shape[0]), default=logits.shape[0])

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.34.0 runs on ROCm for the same work, with its own functions: the calls of
+"""What vLLM 0.34.0 and 0.35.0 run on ROCm for the same work, with its own functions: the calls of
 ``MuseSparkDSparkDecoderLayer.forward`` between a sublayer's output and the next sublayer's input. The post-norm
 and the input norm are ``MuseSparkRMSNorm.forward``'s call of ``fused_rmsnorm_fwd``, the add is
 ``MuseSparkNormPreservingResidualConnection.forward`` with its materialized coefficients (the branch to the

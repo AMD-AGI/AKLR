@@ -8,14 +8,16 @@ over: q, k and v the [1, n, heads, dim] views of the packed convolution rows, th
 - Prefill: fla's ``chunk_kda`` with q and k normalized, the gate and beta activated inside (beta_is_raw), the state
   read and written in place at the slots, as ``TritonKDAKernel.extend`` calls it on sglang 0.5.22; with a snapshot,
   its fp32 track_state written at track_chunk_idx, as the KDA backend asks it under the mamba radix cache's extra
-  buffer. sglang 0.5.23 on gfx950 runs its own HIP prefill (kda_gfx950_prefill) first, on by default; there the route
-  leaves every call to sglang, so chunk_kda is the engine's path wherever the route serves (0.5.22, or 0.5.23 with
-  SGLANG_ROCM_KDA_HIP_PREFILL=0).
-- Chain verify in ReplaySSM ring mode (sglang 0.5.23, ``KDAAttnBackend._forward_target_verify``): its fused kernel
-  takes no ring on gfx950, so the backend runs the draft tokens' convolution (``causal_conv1d_update`` with its
+  buffer. sglang 0.5.23 and 1.0.0 on gfx950 run their own HIP prefill (kda_gfx950_prefill) first, on by default
+  (always on 1.0.0); there the route leaves every call to sglang, so chunk_kda is the engine's path wherever the route
+  serves (0.5.22, 0.5.23 with SGLANG_ROCM_KDA_HIP_PREFILL=0, or 1.0.0 off gfx950).
+- Chain verify in ReplaySSM ring mode (sglang 1.0.0, ``KDAAttnBackend._forward_target_verify``): on gfx950 its
+  one-kernel HIP verify (``kda_chain_verify_gfx950``, the kernel ``kda_verify_gfx950``) where that takes the call;
+  else, its fused kernel taking no ring on HIP, the draft tokens' convolution (``causal_conv1d_update`` with its
   windows) and the Triton verify kernel with the ring write (``TritonKDAKernel.target_verify``), two launches."""
 
 import functools
+from types import SimpleNamespace
 
 import torch
 
@@ -141,6 +143,57 @@ def _chain_starts(requests: int, steps: int, device):
     return torch.arange(requests + 1, dtype=torch.int32, device=device) * steps
 
 
+def _hip_chain_verify(mixed_qkv, conv_weight, conv_state, cache_indices, conv_window, window_indices, a, b, a_log,
+                      dt_bias, ssm_state, ring_v, ring_k, ring_g, ring_beta, lower_bound):  # fmt: skip
+    """sglang 1.0.0's gfx950 chain verify, which _forward_target_verify tries first there (its Triton verify
+    backend): kda_chain_verify_gfx950 on the pools and the layer's weights as the backend hands them over, its output
+    [1, n_tokens, heads, dim]; None where it declines the call, off gfx950, and on a sglang without it."""
+    try:
+        from sglang.srt.layers.attention.linear.kda_backend_hip import kda_chain_verify_gfx950
+    except ImportError:
+        return None
+    from sglang.srt.utils import is_gfx95_supported
+
+    if not is_gfx95_supported():
+        return None
+    n_tokens, heads, dim = a.shape
+    steps = conv_window.shape[1]
+    layer = SimpleNamespace(
+        num_q_heads=heads,
+        num_v_heads=heads,
+        head_k_dim=dim,
+        head_v_dim=dim,
+        conv_weights=conv_weight,
+        bias=None,
+        A_log=a_log.view(1, 1, heads, 1),
+        dt_bias=dt_bias.flatten(),
+        lower_bound=lower_bound,
+    )
+    return kda_chain_verify_gfx950(
+        layer,
+        mixed_qkv=mixed_qkv.flatten(1),
+        a=a.unsqueeze(0),
+        b=b.squeeze(-1).unsqueeze(0),
+        draft_token_num=steps,
+        conv_states=conv_state,
+        conv_state_indices=cache_indices,
+        ssm_states=ssm_state,
+        intermediate_state_cache=None,
+        intermediate_conv_window_cache=conv_window,
+        intermediate_state_indices=window_indices,
+        retrieve_next_token=None,
+        retrieve_next_sibling=None,
+        retrieve_parent_token=None,
+        ring_kwargs=dict(
+            cache_ring=True,
+            replayssm_rawv=ring_v,
+            replayssm_rawk=ring_k,
+            replayssm_g=ring_g,
+            replayssm_beta=ring_beta,
+        ),
+    )
+
+
 @functools.cache
 def _triton_kernel():
     from sglang.srt.layers.attention.linear.kernels.kda_triton import TritonKDAKernel
@@ -174,12 +227,16 @@ class KimiK3SglKdaVerifyBaseline(OpBaseline):
         softplus_threshold=None,
         output=None,
     ):
-        """The dense chain branch of KDAAttnBackend._forward_target_verify on sglang 0.5.23, on the pools as it
-        holds them: the convolution of each request's chain with its windows, then the Triton verify kernel from
-        the slots' states, writing the rings; its own output [n_tokens, heads, dim] (a padding request's rows as
-        sglang leaves them: it reads none)."""
+        """The dense chain branch of KDAAttnBackend._forward_target_verify on sglang 1.0.0, on the pools as it
+        holds them: on gfx950 its HIP verify where that takes the call; else the convolution of each request's chain
+        with its windows, then the Triton verify kernel from the slots' states, writing the rings; its own output
+        [n_tokens, heads, dim] (a padding request's rows as sglang leaves them: it reads none)."""
         from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_update
 
+        out = _hip_chain_verify(mixed_qkv, conv_weight, conv_state, cache_indices, conv_window, window_indices, a, b,
+                                a_log, dt_bias, ssm_state, ring_v, ring_k, ring_g, ring_beta, lower_bound)  # fmt: skip
+        if out is not None:
+            return {"output": out[0]}
         n_tokens, heads, dim = a.shape
         requests, steps = cache_indices.shape[0], conv_window.shape[1]
         convolved = causal_conv1d_update(
@@ -250,7 +307,7 @@ class KimiK3SglKdaVerifyGatedBaseline(OpBaseline):
         eps=1e-5,
         output=None,
     ):
-        """sglang 0.5.23's own path for the stretch of KimiK3DeltaAttention.forward in a dense chain verify: f_b by
+        """sglang 1.0.0's own path for the stretch of KimiK3DeltaAttention.forward in a dense chain verify: f_b by
         kimi_k3_tiny_gemm on f_a (forward_qkvbfg_fused's, its merged in-projection off), the chain verify as
         kimi_k3_sgl_kda_verify's baseline runs it, and o_norm (FusedRMSNormGated with the sigmoid gate, in place)."""
         from sglang.kernels.ops.attention.fla.fused_norm_gate import rms_norm_gated

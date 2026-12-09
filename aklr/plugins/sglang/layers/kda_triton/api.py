@@ -144,15 +144,15 @@ def _storage(b):
 
 @functools.cache
 def _sglang_hip_prefill() -> bool:
-    """Whether sglang runs its own HIP KDA prefill (0.5.23's kda_gfx950_prefill, on by default on gfx950, off with
-    SGLANG_ROCM_KDA_HIP_PREFILL=0), which its TritonKDAKernel.extend tries before chunk_kda: then every call stays with
-    sglang, since the op is timed against chunk_kda, not against it."""
+    """Whether sglang runs its own HIP KDA prefill (kda_gfx950_prefill: from 0.5.23 on by default on gfx950, off with
+    SGLANG_ROCM_KDA_HIP_PREFILL=0 there; always on gfx950 from 1.0.0 on), which its TritonKDAKernel.extend tries before
+    chunk_kda: then every call stays with sglang, since the op is timed against chunk_kda, not against it."""
     kda_triton = importlib.import_module(_TRITON_KDA.rpartition(".")[0])
     hip = getattr(kda_triton, "kda_gfx950_prefill", None)
     return hip is not None and bool(hip.available())
 
 
-@sglang_route(f"{_TRITON_KDA}.extend", versions=("0.5.22", "0.5.23"))
+@sglang_route(f"{_TRITON_KDA}.extend", versions=("0.5.22", "0.5.23", "1.0.0"))
 def _extend(
     self,
     q,
@@ -179,7 +179,8 @@ def _extend(
     every tracked row is chunk-aligned). Stays with sglang: a breakable prefill CUDA graph (padded chunk tables) or any
     capture, a spec-decode extend, a call wanting the per-chunk states h, and every call where sglang's own HIP prefill
     runs. So the route serves on 0.5.22; on 0.5.23 on gfx950, whose HIP prefill is on by default, it leaves every call
-    to sglang and serves only with that prefill turned off (SGLANG_ROCM_KDA_HIP_PREFILL=0)."""
+    to sglang and serves only with that prefill turned off (SGLANG_ROCM_KDA_HIP_PREFILL=0); on 1.0.0, whose HIP prefill
+    cannot be turned off, it serves off gfx950 only."""
     track_state, track_chunk_idx = kwargs.get("track_state"), kwargs.get("track_chunk_idx")
     h_src = kwargs.get("track_ssm_h_src")
     if (
@@ -319,12 +320,13 @@ def gated_verify_takes_f_a(module, f_a=None) -> bool:
     return True
 
 
-@sglang_route("sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward", versions=("0.5.23",), around=True)
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward", versions=("1.0.0",), around=True)
 def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_allocator):
     """KimiK3DeltaAttention.forward in a dense chain verify, as sglang runs it with two of its own hand-offs taken up
     by AKLR's gated verify: the in-projection leaves f_b to the verify (its f_a passes as the forget gate), and
     sglang offers o_norm's gate to the verify (its fused-decode flag, which sglang sets only off HIP, held for the
-    call) and runs o_norm only where the verify did not. Everything else is sglang's forward as it is."""
+    call) and runs o_norm only where the verify did not. Everything else is sglang's forward as it is. sglang 1.0.0's
+    forward hands the hand-offs, and all its work up to o_proj, to forward_pre_o_proj, which only forward calls."""
     norm = self.o_norm
     if (
         not _gated_enabled()
@@ -349,15 +351,16 @@ def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_alloc
 
 @sglang_route(
     "sglang.srt.layers.attention.linear.kda_backend.KDAAttnBackend._forward_target_verify",
-    versions=("0.5.23",),
+    versions=("1.0.0",),
 )
 def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
-    """sglang 0.5.23's chain verify under --enable-linear-replayssm-spec: on gfx950 its fused
-    kernel takes no ring, so the convolution and the gated delta rule run as separate kernels
-    (the Triton verify kernel's, also where the nv_cutedsl backend falls to it off CUDA); the op
-    takes the same pools as they are stored and the projections where they are. Trees, ragged
-    windows, the per-step snapshot mode, a convolution bias, the other verify kernels and
-    projections laid out otherwise stay on sglang.
+    """sglang 1.0.0's chain verify under --enable-linear-replayssm-spec: on gfx950 its one-kernel
+    HIP verify (kda_verify_gfx950) where that takes the ring, else, its fused kernel taking no
+    ring, the convolution and the gated delta rule as separate kernels (the Triton verify
+    kernel's, also where the nv_cutedsl backend falls to it off CUDA); the op takes the same pools
+    as they are stored and the projections where they are. No rows, trees, ragged windows, rings
+    kept per request, the per-step snapshot mode, a convolution bias, the other verify kernels
+    and projections laid out otherwise stay on sglang.
 
     Where the in-projection left f_b to the verify (a is the layer's f_a), the gated op runs f_b,
     the verify and o_norm with the gate sglang offered, and marks it consumed; where it declines,
@@ -436,14 +439,17 @@ def _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=None):
 
     fm = self.forward_metadata
     dispatcher = self.kernel_dispatcher
-    cache = self.req_to_token_pool.mamba2_layer_cache(layer.layer_id)
-    spec = forward_batch.spec_info
-    steps, seq_len = spec.draft_token_num, mixed_qkv.shape[0]
+    cache = self.state_layer_cache(layer.layer_id)
+    steps, seq_len = forward_batch.spec_info.draft_token_num, mixed_qkv.shape[0]
     heads, dim = layer.num_v_heads, layer.head_k_dim
     checks = [
+        # sglang returns the empty output itself
+        ("no rows", seq_len == 0),
         ("no ReplaySSM ring", getattr(cache, "replayssm_rawv", None) is None),
+        # the rings' rows are then the metadata's replayssm_ring_indices, not the slots
+        ("rings per request", self.state_pool is not None and self.state_pool.replayssm_request_ring),
         ("per-step state snapshots", getattr(cache, "intermediate_ssm", None) is not None),
-        ("ragged verify layout", spec.ragged_verify_layout is not None),
+        ("ragged verify layout", forward_batch.ragged_verify_layout is not None),
         (
             "tree verify",
             fm.retrieve_next_token is not None

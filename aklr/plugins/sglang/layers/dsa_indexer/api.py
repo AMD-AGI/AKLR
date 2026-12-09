@@ -78,7 +78,7 @@ def dsa_indexer_key_prepare(
 ): ...
 
 
-@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("0.5.23",))
+@sglang_route("sglang.srt.layers.attention.dsa.dsa_indexer.Indexer.forward_cuda", versions=("1.0.0",))
 def _forward_cuda(
     self, x, q_lora, positions, forward_batch, layer_id, return_indices=True, use_cuda_graph=True
 ):
@@ -86,7 +86,8 @@ def _forward_cuda(
     _store_index_k_cache, _get_logits_head_gate) as the op (dsa_indexer_prepare_fp8 with
     block-fp8 wq_b and wk), then sglang's scores and top-k. sglang keeps every other branch: the
     key-only one (routed on _forward_cuda_k_only), its gfx950 fused decode, the graph split ops,
-    the fused writers, dual streams and CP."""
+    the fused writers, dual streams and CP; and sglang 1.0.0's merged [wk | weights_proj] decode,
+    NoPE prologue and bf16 head gates."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -98,6 +99,11 @@ def _forward_cuda(
         hidden is None
         or not isinstance(q_lora, torch.Tensor)
         or _module_falls_back(self, ("wq_b", "wk", "weights_proj"))
+        # sglang 1.0.0's merged [wk | weights_proj] decode and gfx950 NoPE prologue, and its
+        # bf16 head gates, which the op computes in fp32
+        or self._wk_gate_weight is not None
+        or self.rocm_nope_prologue is not None
+        or self.bf16_head_gate
         or _batch_falls_back(indexer, forward_batch)
         or indexer.is_graph_dsa_split_op_surface(forward_batch)
         or self.dsa_enable_prefill_cp
@@ -154,7 +160,7 @@ def _forward_cuda(
 
 @sglang_route(
     "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer._forward_cuda_k_only",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _forward_cuda_k_only(
     self,
@@ -276,7 +282,8 @@ def _block_fp8(layer) -> bool:
 
 def _module_falls_back(module, linears) -> bool:
     """Whether the layer prepares its index keys other than the op: keys not Hadamard-rotated
-    (a fused writer), an RMSNorm k_norm, NeoX RoPE or rotary tables the op cannot read, another
+    (a fused writer, or sglang 1.0.0's index_apply_hadamard off), no RoPE (an index_rope_dim of
+    0), an RMSNorm k_norm, NeoX RoPE or rotary tables the op cannot read, MXFP4 index-K, another
     quantization, or a LoRA adapter on one of ``linears``."""
     import torch
     from sglang.srt.layers.layernorm import LayerNorm
@@ -287,6 +294,9 @@ def _module_falls_back(module, linears) -> bool:
     return (
         module.use_dsa_indexer_fusion
         or module.use_aiter_fused_fp8_writer
+        or module.skip_rope
+        or not module.apply_hadamard
+        or module.fp4_index_k
         or not isinstance(k_norm, LayerNorm)
         or not (k_norm.elementwise_affine and k_norm.use_bias)
         or module.is_neox_style
@@ -307,9 +317,11 @@ def _module_falls_back(module, linears) -> bool:
 def _batch_falls_back(indexer, forward_batch) -> bool:
     """Whether the call is one the op's branch does not reach in sglang: inside a piecewise or
     breakable CUDA graph (sglang's split ops), or with context parallelism (CP gathers the
-    keys); and whether sglang stores the keys elsewhere than aiter's preshuffled fp8 pages."""
+    keys); and whether sglang stores the keys elsewhere than aiter's preshuffled fp8 pages, or
+    only the slots this decode context parallel rank owns (index-K sharded under DCP)."""
     return (
         indexer._is_in_piecewise_or_breakable_cuda_graph()
+        or indexer.dsa_shards_index_k()
         or forward_batch.attn_cp_metadata is not None
         or indexer.is_cp_active(forward_batch)
         or not (indexer._use_aiter and indexer._use_aiter_preshuffle)

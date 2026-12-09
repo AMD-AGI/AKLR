@@ -14,15 +14,17 @@ A rank that sharded while another did not would wait in the collective, so every
 have alike (the rows, the weight's shape, vLLM's release and its parallel configuration, whether a graph is being
 captured) and a verdict they agree on. Two things keep ranks that hold different rows off the route:
 
-- the configuration: where vLLM runs the MoE sequence-parallel, each rank's pooler and unpooler get that rank's own
-  rows, and the MoE's projections stay whole (``rows_by_rank``, asked by the caller before ``sharded``);
+- the configuration: where vLLM runs the MoE sequence-parallel, or (0.35.0) cuts a step's residual stream by token
+  over the TP ranks, each rank's pooler and unpooler get that rank's own rows, and the MoE's projections stay whole
+  (``rows_by_rank``, asked by the caller before ``sharded``);
 - a check: a weight's first call of a row bucket runs both the sharded projection and the whole one (on rows of the
   check's own too where the call's are all zero, as in a capture's warm-up) and the ranks exchange whether theirs
   agreed. Where any rank's differed the bucket stays on the whole projection on every rank.
 
 This is a route with no op behind it: it changes which GEMMs and which of vLLM's collectives run, not what they
 compute, so it has no contract and no ``aklr validate``; it is checked against the whole projection at each
-weight's first call and in its tests. Tested on vLLM 0.34.0 and left to the whole projection on any other release.
+weight's first call and in its tests. Tested on vLLM 0.34.0 and 0.35.0 and left to the whole projection on any other
+release.
 ``AKLR_DISABLE=muse_spark_tp_shard@1.0`` turns it off (the id names the route for that alone)."""
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ LAST_ROWS = {(4096, 8192): 512, (8192, 4096): 416}
 SKINNY_ROWS = {(4096, 8192): range(16, 33)}
 # vLLM's releases the route was run on: the all-gather's layout, vLLM's skinny dispatch and the functions the
 # shard is handed to are that release's
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.34.0", "0.35.0")
 # the attribute of a weight that holds its verdicts: (the rows' bit length, whether the shard goes through the
 # skinny GEMM) -> whether the ranks agreed, at the weight's first call of that bucket, that the sharded projection
 # is the whole one. Kept on the weight, so that a model loaded again is checked again and nothing outlives it.
@@ -79,10 +81,29 @@ def rows_by_rank() -> bool:
     only together with data parallelism, and with either every forward of a MoE model carries ``dp_metadata``
     (``set_forward_context``): the route reads that, the same on every rank, so it also leaves data parallelism
     without sequence parallelism, which it was not run on, to the whole projection. Outside a forward it cannot
-    tell, and says yes."""
+    tell, and says yes. So it does at a step vLLM 0.35.0 may cut by token (``_token_sharded``)."""
     from vllm.forward_context import get_forward_context, is_forward_context_available
 
-    return not is_forward_context_available() or get_forward_context().dp_metadata is not None
+    if not is_forward_context_available():
+        return True
+    context = get_forward_context()
+    return context.dp_metadata is not None or _token_sharded(context)
+
+
+def _token_sharded(context) -> bool:
+    """Whether vLLM 0.35.0 may cut this step's residual stream by token over the TP ranks (``TokenShard`` in
+    ``MuseSparkModel.forward``): it does at an eager step of VLLM_ROCM_MUSE_SP_MIN_TOKENS tokens and more (0 turns
+    it off; a release without the switch has no such step) where its configuration allows, and then the MoE's
+    pooler and unpooler get each rank's own rows. Read from what every rank has alike: the switch, whether a graph
+    is being captured (vLLM never cuts there) and the step's tokens, the length of the forward context's padding
+    mask (one entry a row of the step); a step whose mask is not set may be cut."""
+    from vllm import envs
+
+    first = getattr(envs, "VLLM_ROCM_MUSE_SP_MIN_TOKENS", 0)
+    if not first or torch.cuda.is_current_stream_capturing():
+        return False
+    mask = getattr(context, "is_padding", None)
+    return mask is None or mask.shape[0] >= first
 
 
 def sharded(

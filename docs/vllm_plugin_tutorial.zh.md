@@ -76,7 +76,7 @@ route 定义在 `api.py` 中，紧邻算子入口函数 `kimi_k3_attn_res`，负
 @vllm_route(
     "vllm.models.kimi_k3.amd.linear._apply_attn_res",
     "vllm.models.kimi_k3.amd.linear.attn_res",
-    versions=("0.32.1rc1.dev276", "0.33.0rc1.dev910", "0.33.0", "0.34.0"),
+    versions=("0.32.1rc1.dev276", "0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0"),
 )
 def _attn_res(
     prefix,
@@ -164,7 +164,7 @@ workloads = [contract.workload_for(point.model_copy(update={"axes": {**point.axe
 AKLR_VLLM_PLUGIN=1 vllm serve <Kimi-K3 MXFP4 checkpoint> --tensor-parallel-size 8
 ```
 
-启动日志会打印已挂载的调用数量（`aklr hooks N calls of vLLM 0.34.0`），模型输出须保持正确。设置 `AKLR_TRACE=plugin` 后，route 会对每种不同调用各记录一次日志，标明是否接管以及未接管的原因（详见 [aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)）。
+启动日志会打印已挂载的调用数量（`aklr hooks N calls of vLLM 0.35.0`），模型输出须保持正确。设置 `AKLR_TRACE=plugin` 后，route 会对每种不同调用各记录一次日志，标明是否接管以及未接管的原因（详见 [aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)）。
 
 ## 多卡协同算子
 

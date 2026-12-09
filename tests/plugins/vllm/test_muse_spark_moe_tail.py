@@ -232,7 +232,7 @@ class _Unpooler:
 
 
 def test_the_routes_take_vllms_parameters():
-    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states"]
+    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states", "shard"]
     assert list(inspect.signature(FINALIZE).parameters) == [
         "self",
         "output",
@@ -427,6 +427,43 @@ def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case
         layer.unpooler = None
     assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
     assert layer.ran == [] and op.asked == []
+
+
+class _DecodeMoe:
+    """vLLM 0.35.0's decode MoE of a layer (``MuseSparkMoE.decode_moe``): the expert stages it runs a step of
+    ``rows`` tokens with, None for any other."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def kernels(self, moe, num_tokens):
+        return object() if num_tokens == self.rows else None
+
+
+@pytest.mark.parametrize("case", ["token_shard", "deferred_reduce", "decode_moe"])
+def test_a_step_vllm_0_35_runs_its_own_way_goes_back_to_vllm_before_anything_runs(op, case):
+    """vLLM 0.35.0's MoE forward takes a token shard (the step's residual stream cut over the TP ranks), defers
+    the experts' all-reduce to itself (``defer_reduce``), or hands a step to its decode MoE where it has stages for
+    the step's tokens: the step is vLLM's, block, front and tail alike."""
+    layer, shard = moe(), None
+    if case == "token_shard":
+        shard = SimpleNamespace(num_tokens=64)
+    elif case == "deferred_reduce":
+        layer.defer_reduce = True
+    else:
+        layer.decode_moe = _DecodeMoe(8)
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16), shard) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_decode_moe_without_stages_for_the_step_leaves_it_to_the_op(op):
+    layer = moe()
+    layer.decode_moe, layer.defer_reduce = _DecodeMoe(16), False
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)
+    layer.ran.clear()
+    out = FORWARD(layer, x)
+    assert out.shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
 
 
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):

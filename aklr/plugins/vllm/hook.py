@@ -21,6 +21,7 @@ import functools
 import inspect
 import logging
 import pkgutil
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import version
@@ -33,7 +34,7 @@ from aklr.core.runtime import _vllm_hook_registry as _hooks
 from aklr.core.runtime.dispatch import FallbackReason, trace
 from aklr.plugins.vllm.aside import is_standing_aside
 
-__all__ = ["Route", "install", "original", "routes", "uninstall", "vllm_route", "vllm_version"]
+__all__ = ["Route", "calls", "install", "original", "routes", "uninstall", "vllm_route", "vllm_version"]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -125,8 +126,7 @@ def install() -> list[str]:
             caller = declaration.caller
             if caller not in sources:
                 sources[caller] = inspect.getsource(pkgutil.resolve_name(caller))
-            attr = callee.rsplit(".", 1)[-1]
-            if f"{attr}(" not in sources[caller]:
+            if not calls(sources[caller], callee):
                 raise RuntimeError(f"{caller} does not call {callee}")
             specs.append(
                 _hooks.HookSpec(
@@ -159,6 +159,14 @@ def install() -> list[str]:
         f"; {'; '.join(skipped)}" if skipped else "",
     )
     return hooked
+
+
+def calls(source: str, callee: str) -> bool:
+    """Whether a caller's ``source`` calls ``callee`` by its name (``name(``), or looks it up and hands it on
+    (``.name,`` or ``.name)``: vLLM 0.35.0's ``ReplicatedLinear.forward`` passes
+    ``partial(self.quant_method.apply, self, bias=bias)`` on)."""
+    attr = callee.rsplit(".", 1)[-1]
+    return f"{attr}(" in source or re.search(rf"\.{re.escape(attr)}\s*[,)]", source) is not None
 
 
 def _parameters(fn: Callable) -> list[tuple[str, inspect._ParameterKind]]:

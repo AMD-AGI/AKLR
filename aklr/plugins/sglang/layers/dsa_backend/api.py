@@ -33,7 +33,7 @@ def dsa_topk_transform(score, lengths, page_table_size_1, cu_seqlens_q, out_page
 # implementation (triton, HIP's default), and this is the one the baseline measures.
 @sglang_route(
     "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_triton_decode",
-    versions=("0.5.23",),
+    versions=("0.5.23", "1.0.0"),
 )
 def _forward_triton_decode(self, q_nope, q_rope, kv_cache, v_head_dim, page_table_1, sm_scale):
     """The decode's attention as one op call on the whole q, returned as sglang returns it,
@@ -52,7 +52,7 @@ def _forward_triton_decode(self, q_nope, q_rope, kv_cache, v_head_dim, page_tabl
 
 
 # HIP's DSA top-k: sglang turns the v2 paged top-k off there for DSA models
-@sglang_route("sgl_kernel.top_k.fast_topk_transform_fused", versions=("0.5.22", "0.5.23"))
+@sglang_route("sgl_kernel.top_k.fast_topk_transform_fused", versions=("0.5.22", "0.5.23", "1.0.0"))
 def _fast_topk_transform_fused(score, lengths, page_table_size_1, cu_seqlens_q, topk, row_starts=None):
     """The DSA indexer's paged top-k as one op call, into the [rows, topk] int32 tensor
     sgl_kernel allocates; a ragged row_starts stays on sgl_kernel."""
@@ -73,16 +73,28 @@ def _fast_topk_transform_fused(score, lengths, page_table_size_1, cu_seqlens_q, 
 # forward_extend imports it at each call.
 @sglang_route(
     "sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _triton_sparse_mla_fwd(
-    q_nope, q_rope, kv, indices, sm_scale, d_v=512, topk_length=None, max_topk_length=None
+    q_nope,
+    q_rope,
+    kv,
+    indices,
+    sm_scale,
+    d_v=512,
+    topk_length=None,
+    max_topk_length=None,
+    return_lse=False,
+    bf16_dot=False,
 ):
     """New sequences' prefill as one op call; any other call as sparse_mla_verify's, a query per
-    token over that token's own top-k."""
+    token over that token's own top-k. A call for the lse too, or for bf16 dots on an upcast pool
+    (sglang 1.0.0's DCP draft window), stays on sglang: the ops return neither."""
     import torch
     from sglang.srt.runtime_context import get_spec
 
+    if return_lse or bf16_dot:
+        return FallbackReason.OUT_OF_CONTRACT
     q = _whole_query(q_nope, q_rope)
     if q is None or d_v != q_nope.shape[-1] or topk_length is not None:
         return FallbackReason.OUT_OF_CONTRACT

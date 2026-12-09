@@ -330,6 +330,22 @@ def test_a_caller_that_does_not_call_the_callee_raises(fake):
         hook.install()
 
 
+def partial_caller(x):
+    """A caller that looks the callee up and hands it on bound (vLLM 0.35.0's ``ReplicatedLinear.forward``:
+    ``apply_flattened(partial(self.quant_method.apply, self, bias=bias), x)``)."""
+    import functools
+
+    import fake_aiter
+
+    return functools.partial(fake_aiter.callee, x)()
+
+
+def test_a_caller_that_hands_the_callee_on_by_reference_is_hooked(fake):
+    fake.declare(lambda x: f"aklr({x})", f"{__name__}.partial_caller")
+    assert hook.install() == ["fake_aiter.callee"]
+    assert partial_caller(1) == "aklr(1)"
+
+
 def replaced_caller(x):
     """What another package leaves under a caller's name when it wraps it without functools.wraps."""
     return caller(x)
@@ -638,13 +654,13 @@ def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
 # Kimi-K3's and Kimi-K3.1's decoder layers on the two layer kernels (models/kimi_k3/layer_post)
 
 
-def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_layers_are_in():
+def test_the_layer_kernels_take_the_decoders_forward_on_the_vllms_their_layers_are_in():
     """The layer kernels run the decoder's layer loop, so their route is the forward vLLM's model class calls, on
-    the two vLLMs whose layers they are built for: the Kimi-K3.1 image, and the release Kimi-K3's recipe runs."""
+    the vLLMs whose layers they are built for: the Kimi-K3.1 image, and the releases Kimi-K3's recipe runs."""
     callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
     (declaration,) = [d for d in DECLARED if d.callee == callee]
     assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
-    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
 
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():

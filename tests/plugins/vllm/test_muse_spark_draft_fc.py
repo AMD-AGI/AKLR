@@ -85,7 +85,7 @@ def ranks(monkeypatch):
     """vLLM's TP group of 8 as the route reads it, this rank's index settable: its all-gather along the last dim
     hands back the other ranks' columns (``others``, a test sets it) around the shard it was given (``shards``, by
     rank). No graph is being captured. vLLM's own combine_hidden_states is the whole projection (``own`` keeps its
-    rows), and so is torch's F.linear (``native`` keeps its rows and weights). The installed vLLM is 0.34.0."""
+    rows), and so is torch's F.linear (``native`` keeps its rows and weights). The installed vLLM is 0.35.0."""
     tp = SimpleNamespace(
         rank_in_group=0, world_size=TP, cpu_group=None, shards={}, gemms=[], own=[], native=[], others=None
     )
@@ -112,7 +112,7 @@ def ranks(monkeypatch):
         "linear",
         lambda x, weight, bias=None: tp.native.append((x, weight)) or project(x, weight, bias),
     )
-    monkeypatch.setattr(hook, "vllm_version", lambda: "0.34.0")
+    monkeypatch.setattr(hook, "vllm_version", lambda: "0.35.0")
     monkeypatch.setitem(api.SHARDED_ROWS, (OUT, IN), FIRST_ROWS)
     return tp
 
@@ -190,7 +190,7 @@ def test_what_is_not_the_measured_fc_call_is_vllms_combine(ranks, monkeypatch, c
         # the shard is handed to the method with a stand-in layer that has a weight alone
         model.model.fc.quant_method = QuantizedLinearMethod(ranks)
     elif case == "another_vllm":
-        monkeypatch.setattr(hook, "vllm_version", lambda: "0.35.0")
+        monkeypatch.setattr(hook, "vllm_version", lambda: "0.36.0")
     elif case == "no_aux":
         model = drafter(ranks, aux=False)
     elif case == "one_row_vector":

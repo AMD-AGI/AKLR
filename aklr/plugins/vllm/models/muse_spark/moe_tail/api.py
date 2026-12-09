@@ -58,7 +58,7 @@ from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE
 __all__ = ["committed_rows", "forget", "muse_spark_moe_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 _GROUP = "muse_spark.moe_tail"
 _WHAT = "Muse Spark MoE tail"
 _ID = MUSE_SPARK_MOE_TAIL.contract_id
@@ -153,11 +153,15 @@ def _same_buffer(a: torch.Tensor, b: torch.Tensor) -> bool:
     versions=_VERSIONS,
     group=_GROUP,
 )
-def _forward(self, hidden_states):
+def _forward(self, hidden_states, shard=None):
     """Muse Spark's MoE block of a step its fused ops may serve: the block op (``moe_block``) where it serves the
     step; else the front op (``moe_front``) or vLLM's router and pooler, vLLM's experts as they are, then the
     finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
-    [n, hidden], the same on every rank."""
+    [n, hidden], the same on every rank. A step vLLM 0.35.0 runs its own way (``_vllms_own_way``) is vLLM's."""
+    own = _vllms_own_way(self, hidden_states, shard)
+    if own is not None:
+        _once(f"out of contract ({own})")
+        return FallbackReason.OUT_OF_CONTRACT
     out = moe_block.block(self, hidden_states)
     if not isinstance(out, FallbackReason):
         return out
@@ -212,6 +216,25 @@ def _forward(self, hidden_states):
     if _CHECK and not torch.cuda.is_current_stream_capturing() and context.point not in _CHECKED:
         return _checked(context, n)
     return ranks.served(muse_spark_moe_tail, context.args, context.kwargs, _WHAT, _ID)
+
+
+def _vllms_own_way(moe, hidden_states, shard) -> str | None:
+    """What of vLLM 0.35.0's ``MuseSparkMoE.forward`` none of the ops runs, where the step takes it, else None:
+
+    - a token shard (the step's residual stream cut by token over the TP ranks): the router and the pooler run
+      on this rank's rows and the experts' output is reduce-scattered;
+    - the experts' all-reduce deferred to the forward (``defer_reduce``, the token-sharded stream under expert
+      parallelism), which the tail's route on vLLM's runner does not see;
+    - vLLM's decode MoE (``decode_moe``, expert parallelism on gfx950), where it has stages for the step's
+      tokens: its own launches of the whole MoE, which the block op was not measured against."""
+    if shard is not None:
+        return "a token-sharded step"
+    if getattr(moe, "defer_reduce", False):
+        return "the experts' all-reduce deferred to the MoE"
+    decode = getattr(moe, "decode_moe", None)
+    if decode is not None and decode.kernels(moe, hidden_states.shape[0]) is not None:
+        return "vLLM's decode MoE"
+    return None
 
 
 @vllm_route(

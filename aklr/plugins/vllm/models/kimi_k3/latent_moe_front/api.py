@@ -3,7 +3,7 @@
 
 """The latent-MoE front's api and its vLLM routes.
 
-vLLM 0.34.0 runs every MoE layer of Kimi-K3 on its stock path (``KimiMoE.forward``, ``models/kimi_k3/amd/linear.py``):
+vLLM 0.35.0 runs every MoE layer of Kimi-K3 on its stock path (``KimiMoE.forward``, ``models/kimi_k3/amd/linear.py``):
 the gate's GEMM, then in the runner the latent down projection's GEMM and, after the shared experts have started on
 their own stream, the router's top-k and aiter's fused MoE. The op computes the gate's logits, the top-k and the
 latent rows in one launch; the routes run it where the layer starts and hand its outputs to vLLM's own calls:
@@ -48,7 +48,7 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_L
 __all__ = ["kimi_k3_latent_moe_front"]
 
 _LOGGER = logging.getLogger(__name__)
-_K3 = "0.34.0"
+_K3 = "0.35.0"
 _GROUP = "kimi_k3.latent_moe_front"
 _KIMI = "vllm.models.kimi_k3.amd"
 _KIMI_MOE = f"{_KIMI}.linear.KimiMoE"
@@ -235,6 +235,8 @@ def _not_the_ops(moe, x) -> str | None:
     - a runner that hands the router the gate's logits and the projection's rows as they are: no gate of its own,
       no naive dispatch, no prefill context parallelism, experts that are not monolithic (those route by
       themselves and never ask the router);
+    - a front that calls the gate and the projection: vLLM 0.35.0's merged front (``_merged_epilogue``) computes
+      both without them at some row counts;
     - a gate that returns float32 logits of the rows as they are (an unquantized bf16 weight, no bias);
     - a latent projection that is the rows times its unquantized weight (no bias);
     - a router whose choice is the op's: sigmoid scores, this layer's bias, one group, renormalized, with nothing
@@ -248,6 +250,7 @@ def _not_the_ops(moe, x) -> str | None:
         ("rows that are not a matrix", lambda: x.dim() != 2),
         ("rows in more than one piece", lambda: not x.is_contiguous()),
         ("micro-batches", _micro_batched),
+        ("a merged front that fuses the shared experts' activation", lambda: _merged_epilogue(moe, x)),
         ("batch-invariant mode", lambda: _vllm_flag("VLLM_BATCH_INVARIANT")),
         ("a gate inside the runner", lambda: getattr(runner, "gate", None) is not None),
         (
@@ -292,6 +295,23 @@ def _not_the_ops(moe, x) -> str | None:
         ("a routing replay", lambda: getattr(router, "_routing_replay_out", None) is not None),
     )
     return next((what for what, applies in checks if _applies(applies)), None)
+
+
+def _merged_epilogue(moe, x) -> bool:
+    """Whether vLLM 0.35.0's merged front (``KimiMoE.merged_front_weight``, set on gfx950 for Kimi-K3's bf16 gate,
+    latent projection and shared gate-up) computes this layer's logits and latent rows without calling the gate
+    or the projection: one GEMM of the three weights and aiter's ``moe_situ_epilogue`` (``_merged_front_core``),
+    which it runs up to 4096 rows unless the shared experts run on their own stream for these rows. Where it calls
+    them the routes answer them as on the stock path."""
+    if getattr(moe, "merged_front_weight", None) is None:
+        return False
+    from vllm import envs
+
+    rows = x.shape[0]
+    return rows <= 4096 and (
+        bool(envs.VLLM_DISABLE_SHARED_EXPERTS_STREAM)
+        or rows > envs.VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD
+    )
 
 
 def _vllm_flag(name: str) -> bool:

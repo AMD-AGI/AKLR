@@ -76,14 +76,11 @@ def qwen3_next_gated_attention_decode_group_fp8_quant(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward", versions=("0.5.22", "0.5.23"))
+@sglang_route("sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward", versions=("1.0.0",))
 def _gdn_forward(self, hidden_states, forward_batch):
-    # sglang 0.5.23 relabels a decode under DP attention a one-token extend, the decode kept as
-    # logical_forward_mode: such a batch stays on sglang (0.5.22 has no logical mode)
-    if (
-        getattr(forward_batch, "logical_forward_mode", forward_batch.forward_mode)
-        != forward_batch.forward_mode
-    ):
+    # sglang relabels a decode under DP attention a one-token extend, the decode kept as
+    # logical_forward_mode: such a batch stays on sglang
+    if forward_batch.logical_forward_mode != forward_batch.forward_mode:
         return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.model_executor.forward_batch_info import ForwardMode
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -159,7 +156,7 @@ def _prefill(layer, hidden_states, hidden, forward_batch, backend):
         or sum(lengths) != hidden.shape[0]
     ):
         return FallbackReason.OUT_OF_CONTRACT
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    cache = backend.state_layer_cache(layer.attn.layer_id)
     arguments = _layer_inputs(layer, cache) | {
         "cache_indices": metadata.mamba_cache_indices,
         "cu_seqlens": metadata.query_start_loc,
@@ -182,7 +179,7 @@ def _decode(layer, hidden_states, hidden, forward_batch, backend):
     """Graph capture too: sglang's projections, the op, then sglang's state tracking and
     out_proj."""
     metadata = backend.forward_metadata
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    cache = backend.state_layer_cache(layer.attn.layer_id)
     # ReplaySSM keeps per-slot ring buffers that the op does not update
     ring = (cache.replayssm_d, cache.replayssm_k, cache.replayssm_g)
     if any(t is not None for t in (*ring, metadata.replayssm_write_pos, metadata.replayssm_force_flush)):
@@ -243,14 +240,15 @@ def _no_bias(size, dtype, device):
 
 @sglang_route(
     "sglang.srt.models.qwen3_next.Qwen3HybridAttentionDecoderLayer.self_attention",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
-    """Decode as HIP runs it (forward_prepare_native, the aiter backend's forward_decode,
-    fused_sigmoid_mul, then o_proj's own FP8 quantization of its BF16 input), graph capture
-    too: sglang's qkv_proj, the op at the capacity sglang's context length rounds up to, then
-    sglang's o_proj on the op's FP8 values and scales. A context past every capacity stays on
-    sglang."""
+    """Decode as HIP runs it (forward_prepare_native, or on gfx950 forward_prepare_triton, which
+    rounds as it does; the aiter backend's forward_decode; fused_sigmoid_mul; then o_proj's own FP8
+    quantization of its BF16 input), graph capture too: sglang's qkv_proj on the part of a fused
+    AR+norm tuple it selects for it, the op at the capacity sglang's context length rounds up to,
+    then sglang's o_proj on the op's FP8 values and scales. A context past every capacity stays
+    on sglang."""
     from sglang.srt.model_executor.forward_context import get_attn_backend
     from sglang.srt.models import qwen3_next as model
 
@@ -265,7 +263,7 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
         return FallbackReason.OUT_OF_CONTRACT
     hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
     rows = hidden.shape[0]
-    key_cache, value_cache = backend.token_to_kv_pool.get_kv_buffer(self.attn.layer_id)
+    key_cache, value_cache = backend.kv_layers.read(self.attn.layer_id).kv()
     metadata = backend.forward_metadata
     arguments = {
         "q_norm_weight": self.q_norm.weight,
@@ -279,14 +277,15 @@ def _attention_self_attention(self, positions, hidden_states, forward_batch):
         # the first rows * capacity entries hold every row's slots (a decode graph's buffer runs longer)
         "kv_indices": metadata.kv_indices[: rows * capacity],
         "eps": self.q_norm.variance_epsilon,
-        "scale": backend.scale,
+        # the backend's paged attention scales by the layer's own scaling
+        "scale": self.attn.scaling,
         "max_context": capacity,
     }
     op = qwen3_next_gated_attention_decode_group_fp8_quant
     reason = op.fallback_reason(projected_qkv=_qkv_stand_in(self, hidden), **arguments)
     if reason is not None:
         return reason
-    qkv, _ = self.qkv_proj(hidden_states)
+    qkv, _ = self.qkv_proj(model._select_fused_ar_input_for_linear(hidden_states, self.qkv_proj))
     result = op(projected_qkv=qkv, **arguments)
     if isinstance(result, FallbackReason):
         return result

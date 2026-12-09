@@ -17,7 +17,7 @@ def mla_decode(q, kv_cache, kv_indptr, kv_indices, sm_scale=192**-0.5, output=No
 
 @sglang_route(
     "sglang.srt.layers.attention.triton_backend.TritonAttnBackend.forward_decode",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _forward_decode(
     self, q, k, v, layer, forward_batch, save_kv_cache=True, sinks=None, score_mod=None, aux_tensors=None
@@ -42,7 +42,7 @@ def _forward_decode(
     metadata = self.forward_metadata
     arguments = {
         "q": q.reshape(-1, layer.tp_q_head_num, layer.qk_head_dim),
-        "kv_cache": self.token_to_kv_pool.get_key_buffer(layer.layer_id),
+        "kv_cache": self.kv_layers.read(layer.layer_id).key(),
         "kv_indptr": metadata.kv_indptr,
         "kv_indices": metadata.kv_indices,
         "sm_scale": layer.scaling,
@@ -53,8 +53,8 @@ def _forward_decode(
     if save_kv_cache:
         from sglang.srt.layers.attention.triton_backend import KVWriteLoc
 
-        loc = KVWriteLoc.for_batch(forward_batch, swa_loc=metadata.swa_out_cache_loc)
-        self.token_to_kv_pool.set_kv_buffer(layer, loc, k, v)
+        loc = KVWriteLoc.for_batch(forward_batch, window_locs=self._window_write_locs())
+        self.kv_layers.layer(layer.layer_id).store(layer, loc, k, v)
     output = mla_decode(**arguments)
     if isinstance(output, FallbackReason):
         raise RuntimeError(f"mla_decode declined after its KV write: {output}")
@@ -77,7 +77,7 @@ def dcp_target_verify(self, q, layer, k_descale, n_rows):
         return FallbackReason.OUT_OF_CONTRACT
     metadata = self.forward_metadata
     heads, table = layer.tp_q_head_num, metadata.verify_token_table
-    kv_cache = self.token_to_kv_pool.get_key_buffer(layer.layer_id)
+    kv_cache = self.kv_layers.read(layer.layer_id).key()
     if kv_cache.dtype == torch.uint8:
         kv_cache = kv_cache.view(self.kv_cache_dtype)
     arguments = {

@@ -184,7 +184,7 @@ def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
 @vllm_route(
     "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._fused_forward",
     "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _shard_up_proj_tail(self, fused_output, shared_output, trunc_size):
     """Kimi-K3's latent-MoE tail under TP: the routed partial [n, latent] and the shared partial [n, hidden] of a

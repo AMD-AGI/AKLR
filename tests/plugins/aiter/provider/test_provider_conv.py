@@ -28,7 +28,7 @@ KERNEL = RunnableMetadata(
 PROJ, WIDTH, SLOTS, TOKENS = 128, 4, 4, 10
 DIM = 3 * PROJ
 
-# aiter's contract (tests/plugin_contracts.json at a6c759b1f): version, positional parameters
+# aiter's contract (tests/plugin_contracts.json at a6c759b1f, unchanged at 1bba3f6fa): version, positional parameters
 AITER_CONTRACTS = {
     "causal_conv1d_split_qkv": (
         1,

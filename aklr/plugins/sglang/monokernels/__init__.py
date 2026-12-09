@@ -9,6 +9,7 @@ spec is registered only on the SGLang releases it was tested on, as a route is h
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 from importlib.metadata import entry_points
@@ -24,18 +25,21 @@ BACKEND = "amd"
 # SGLang's resolution step that reads --enable-amd-monokernel: its name from 0.5.24, and in 0.5.23
 FLAG_STEPS = ("handle_monokernel", "handle_amd_monokernel")
 # each spec by HF architecture, and the SGLang releases it was tested on; an architecture several models share
-# maps each model's config model_type to its spec (family.py)
+# maps each model's config model_type to its spec: registered under its model_type where SGLang's register takes
+# one (1.0.0), else behind their family (family.py)
 SPECS = {
-    "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23",)),
-    "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23",)),
+    "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23", "1.0.0")),
+    "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23", "1.0.0")),
+    # not on 1.0.0: its gfx950 aiter path feeds the routed experts from an fp32 fused front (KimiK3MoE._front_fp32),
+    # which kimik3_post_attn's bf16 front does not compute; every MoE layer would refuse it at start-up
     "KimiK3ForConditionalGeneration": ("aklr.plugins.sglang.monokernels.kimik3.spec:SPEC", ("0.5.23",)),
     "DeepseekV4ForCausalLM": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23",)),
-        "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23",)),
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23", "1.0.0")),
+        "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23", "1.0.0")),
     },
     "DeepseekV4ForCausalLMDSpark": {
-        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23",)),
-        "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.draft:SPEC", ("0.5.23",)),
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23", "1.0.0")),
+        "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.draft:SPEC", ("0.5.23", "1.0.0")),
     },
 }
 
@@ -67,8 +71,16 @@ def register_specs() -> None:
         return
     from sglang.kernels.plugin_kernels.amd.spec import register
 
+    by_model_type = "model_type" in inspect.signature(register).parameters
     for architecture, path in tested.items():
-        register(backend=BACKEND, architecture=architecture, path=path)
+        members = SPECS[architecture]
+        if not (by_model_type and isinstance(members, dict)):
+            register(backend=BACKEND, architecture=architecture, path=path)
+            continue
+        # SGLang from 1.0.0 looks a spec up by (architecture, model_type): each member stands on its own
+        for model_type, (member, versions) in members.items():
+            if installed in versions:
+                register(backend=BACKEND, architecture=architecture, path=member, model_type=model_type)
 
 
 def _ask_for_one_plugin(tested: dict) -> None:

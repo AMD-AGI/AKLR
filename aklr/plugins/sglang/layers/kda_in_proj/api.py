@@ -24,7 +24,7 @@ def kimi_k3_kda_in_proj_fa(x, w_qkvg, w_bfa, qkvg=None, bfa=None): ...
 
 
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
-@sglang_route(f"{_MODULE}.KimiK3DeltaAttention.forward_qkvbfg_fused", versions=("0.5.23",))
+@sglang_route(f"{_MODULE}.KimiK3DeltaAttention.forward_qkvbfg_fused", versions=("1.0.0",))
 def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     """forward_qkvbfg_fused's last branch (the full-rank gate with [f_a | b] merged, the merged in-projection
     off, no side stream) as one op: the [q, k, v, g] projection, the [f_a | b] projection and f_b; then sglang's
@@ -52,7 +52,7 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
 
 
 def _falls_back(self, hidden_states, defer_f_b) -> bool:
-    """Whether the call takes another branch of forward_qkvbfg_fused (sglang 0.5.23): the low-rank gate, no
+    """Whether the call takes another branch of forward_qkvbfg_fused (sglang 1.0.0): the low-rank gate, no
     merged [f_a | b] weight, the merged in-projection below its token limit, the [f_a | b] side stream during a
     graph capture, or a decode that defers f_b to the fused KDA kernel; whether the projections are not the
     plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b]); or whether the server runs

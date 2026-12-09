@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on gfx950 (SGLANG_USE_AITER=1, --attention-backend dsa with tilelang decode,
+"""What sglang 0.5.23 and 1.0.0 run on gfx950 (SGLANG_USE_AITER=1, --attention-backend dsa with tilelang decode,
 --kv-cache-dtype fp8_e4m3 or bfloat16, aiter's MoE, the block-FP8 linears in aiter's (16, 16) layout) for a GLM-5.3
 decoder layer in a decode or MTP verify step, call for call as its decode CUDA graph holds them:
 DeepseekV2DecoderLayer with forward_absorb_rocm_prepare and forward_absorb_rocm_core (MLA_ROCM, the
@@ -60,8 +60,9 @@ def _all_reduce_rms_norm(comm, partial, residual, weight, eps):
 
     fused = None
     if comm is not None:
+        # sglang 1.0.0 picks the one-stage kernel by the group's size too
         fused = GroupCoordinator.fused_allreduce_rmsnorm(
-            SimpleNamespace(ca_comm=comm), partial, residual, weight, eps
+            SimpleNamespace(ca_comm=comm, world_size=dist.get_world_size()), partial, residual, weight, eps
         )
     if fused is None:
         raise NotImplementedError("sglang sums the group apart from the RMSNorm here")
@@ -173,6 +174,8 @@ def _fused_indexer(call):
             wq_b=_Linear(wq_b_weight, lambda x: _linear(x, wq_b_weight, call["wq_b_scale"])),
             wk=_Linear(wk_weight, lambda x: _linear(x, wk_weight, call["wk_scale"])),
             _weights_proj_bf16_in_fp32_out=lambda x: replicated_linear(x, weights_proj_weight),
+            # its name from sglang 1.0.0, the same projection on HIP
+            _project_head_gates=lambda x: replicated_linear(x, weights_proj_weight),
             k_norm=SimpleNamespace(
                 weight=call["k_norm_weight"], bias=call["k_norm_bias"], variance_epsilon=call["index_eps"]
             ),

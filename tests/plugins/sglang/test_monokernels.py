@@ -181,6 +181,34 @@ def test_registers_a_shared_architecture_as_the_family_of_its_members_tested_on_
     assert "Untested" in caplog.text and "Shared" not in caplog.text
 
 
+def test_where_sglang_looks_specs_up_by_model_type_too_each_member_is_registered_under_its_own(
+    monkeypatch, installed, registered, caplog
+):
+    """SGLang 1.0.0 looks a spec up by architecture and model_type: models sharing an architecture are each
+    registered under theirs, the members tested on the release only, and need no family."""
+
+    def register(*, backend, architecture, path, model_type=None):
+        registered.append(dict(backend=backend, architecture=architecture, path=path, model_type=model_type))
+
+    monkeypatch.setattr(sys.modules[_SPEC_MODULE], "register", register)
+    installed("aklr")
+    monkeypatch.setattr(
+        monokernels,
+        "SPECS",
+        {
+            "Shared": {"a": ("package.a:SPEC", ("1.0.0",)), "b": ("package.b:SPEC", ("0.5.23",))},
+            "Alone": ("package.alone:SPEC", ("1.0.0",)),
+        },
+    )
+    monkeypatch.setattr(hook, "sglang_version", lambda: "1.0.0")
+    monokernels.register_specs()
+    assert registered == [
+        {"backend": "amd", "architecture": "Shared", "path": "package.a:SPEC", "model_type": "a"},
+        {"backend": "amd", "architecture": "Alone", "path": "package.alone:SPEC", "model_type": None},
+    ]
+    assert "Shared" not in caplog.text
+
+
 def test_every_spec_was_tested_on_the_installed_sglang():
     """A new sglang image needs the specs tested on it."""
     try:

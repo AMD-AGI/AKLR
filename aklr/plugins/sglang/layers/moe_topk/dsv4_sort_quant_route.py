@@ -3,11 +3,12 @@
 
 """Route: DeepSeek-V4.1's MoE sort + stage-1 mxfp8 quant in one launch (dsv4_sort_quant).
 
-sglang 0.5.23 patches aiter's fused_moe with its small-batch sort (apply_aiter_small_moe_sort_patch), which fuses
-the stage-1 quant only for hidden sizes that are multiples of 2048. Around that patch, this route adds one more
-layer: for DeepSeek-V4.1's shape (385 experts, top 7, hidden 5120, mxfp8 activations, block 32) the sort hands
+sglang patches aiter's fused_moe with its small-batch sort (apply_aiter_small_moe_sort_patch, which 1.0.0 has
+return whether it patched), which fuses the stage-1 quant only for few pairs (1.0.0: hidden sizes that are multiples
+of 512, up to 256 pairs at this shape). Around that patch, this route adds one more layer: for DeepSeek-V4.1's shape (385 experts, top 7, hidden 5120, mxfp8 activations, block 32) the sort hands
 aiter both the sorted metadata and the quantized activations, and aiter's quant-sort call for that same input
-returns them. Anything else goes to sglang's patch and aiter unchanged."""
+returns them. Anything else goes to sglang's patch and aiter unchanged. sglang 1.0.0's MoE output addend, which its
+sort would hand aiter as the output, stays unconsumed where this route sorts, and its caller then adds it itself."""
 
 from __future__ import annotations
 
@@ -174,11 +175,12 @@ def _install():
 
 @sglang_route(
     "sglang.kernels.ops.moe.moe_sorting_small.apply_aiter_small_moe_sort_patch",
-    versions=("0.5.23",),
+    versions=("1.0.0",),
     around=True,
 )
 def _apply_small_sort_patch(orig):
-    """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process)."""
+    """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process); returns what sglang's
+    returns, whether it patched."""
     out = orig()
     _install()
     return out

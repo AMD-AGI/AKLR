@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The gated hyper-connection routes across a sublayer boundary, on stand-ins of sglang 0.5.23's GatedResidual: a
+"""The gated hyper-connection routes across a sublayer boundary, on stand-ins of sglang 1.0.0's GatedResidual: a
 write-back whose next norm belongs to a mixer seen before takes that mixer's down projection, and the mixer's mix
 then runs only its up projection; anything else keeps the write-back and the mix apart."""
 

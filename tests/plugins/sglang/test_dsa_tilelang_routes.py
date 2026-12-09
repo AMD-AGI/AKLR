@@ -20,6 +20,7 @@ from aklr.plugins.sglang.layers.sparse_mla import api
 HEADS, WIDTH, LATENT, TOPK, SLOTS = 2, 576, 512, 64, 128
 TARGET = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang"
 TRITON_DECODE = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_triton_decode"
+TRITON_PREFILL = "sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd"
 ROUTES = {declared.target: declared.route for declared in hook.routes()}
 
 
@@ -177,3 +178,18 @@ def test_the_triton_decode_route_reads_attn_dcp_size(sglang, monkeypatch):
     assert triton_decode(Backend([1, 1], 9000), *args).shape == (2, HEADS, LATENT)
     assert triton_decode(Backend([1, 1], 9000, attn_dcp_size=2), *args) is (FallbackReason.OUT_OF_CONTRACT)
     assert len(decode.calls) == 1
+
+
+@pytest.mark.parametrize("asked", [{"return_lse": True}, {"bf16_dot": True}], ids=["lse", "bf16_dot"])
+def test_a_triton_sparse_mla_call_for_its_lse_or_bf16_dots_stays_with_sglang(sglang, ops, monkeypatch, asked):
+    """sglang 1.0.0's triton_sparse_mla_fwd also returns its lse, or runs its dots in bf16 on an upcast pool
+    (its DCP draft window): neither is what the ops compute."""
+    prefill = Op()
+    monkeypatch.setattr(dsa_api, "dsa_sparse_mla_prefill", prefill)
+    sglang.backend = Backend([2], seq_lens_sum=2)
+    q = torch.zeros(2, HEADS, WIDTH, dtype=torch.float8_e4m3fn)
+    kv = torch.zeros(SLOTS, 1, WIDTH, dtype=torch.float8_e4m3fn)
+    indices = torch.zeros(2, 1, TOPK, dtype=torch.int32)
+    output = ROUTES[TRITON_PREFILL](q[..., :LATENT], q[..., LATENT:], kv, indices, 0.0625, LATENT, **asked)
+    assert output is FallbackReason.OUT_OF_CONTRACT
+    assert not prefill.calls and not ops.verify.calls

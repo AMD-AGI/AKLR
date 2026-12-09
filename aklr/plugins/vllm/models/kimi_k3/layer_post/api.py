@@ -149,7 +149,7 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.semantics import torch_dtypes
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.aside import vllms_own
-from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.hook import calls, original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop
@@ -173,9 +173,11 @@ __all__ = [
 ]
 
 _LOGGER = logging.getLogger(__name__)
-# the Kimi-K3.1 image, and the vLLM release Kimi-K3's daily recipe runs
-_VERSIONS = ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
-# the routes on vLLM's graph machinery: the Kimi-K3.1 image's sequence-parallel prefill, which vLLM 0.34.0 has not
+# the Kimi-K3.1 image, and the vLLM releases Kimi-K3's daily recipe runs (0.35.0 differs from 0.34.0 in
+# KimiLinearModel.forward only by where the bank lives, a workspace buffer instead of new_empty: _layers keeps its own)
+_VERSIONS = ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
+# the routes on vLLM's graph machinery: the Kimi-K3.1 image's sequence-parallel prefill, which vLLM 0.34.0 and 0.35.0
+# have not
 _GRAPH_VERSIONS = _VERSIONS[:1]
 _LINEAR = "vllm.models.kimi_k3.amd.linear"
 _GRAPHS = "vllm.v1.worker.gpu.cudagraph_utils"
@@ -1983,7 +1985,7 @@ def graph_route(caller: str, callee: str):
             ours, name = _parameters(route), callee.rsplit(".", 1)[-1]
             why = (
                 f"{caller} does not call {name}"
-                if f"{name}(" not in source
+                if not calls(source, callee)
                 else f"{callee} takes {[n for n, _ in theirs]}, not {[n for n, _ in ours]}"
                 if ours != theirs
                 else None

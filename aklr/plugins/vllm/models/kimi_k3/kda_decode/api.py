@@ -119,7 +119,7 @@ def _packed(q, k, v, heads, dim):
 @vllm_route(
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention._forward",
     "vllm.models.kimi_k3.amd.kda.fused_recurrent_kda",
-    versions=("0.34.0", "0.32.1rc1.dev276"),
+    versions=("0.34.0", "0.35.0", "0.32.1rc1.dev276"),
 )
 def _fused_recurrent_kda(
     q,
@@ -151,7 +151,10 @@ def _fused_recurrent_kda(
     importable), and where decode_backend "latency_specialized" does not run the step (its K1 MonoKernel serves the
     KDA layers of a pure spec-verify step). It serves uniform windows only: kda.py passes uniform_sequence_length
     None for rows of different lengths, under adaptive verification (enable_adaptive_verification), and where token
-    padding makes the batch longer than the windows, and those calls go back to vLLM."""
+    padding makes the batch longer than the windows, and those calls go back to vLLM. vLLM 0.35.0 also skips aiter's
+    spec decode where the recurrent states' slots are not whole rows apart (the packed DSA cache) and the installed
+    aiter does not declare supports_unaligned_state_stride (1bba3f6f does not): those steps reach the route too, the
+    state's slot pitch the op's (``storage="strided_rows"``)."""
     window = uniform_sequence_length
     ranks = tuple(x.dim() for x in (q, k, v, raw_g, raw_beta, initial_state, ssm_state_indices))
     if (

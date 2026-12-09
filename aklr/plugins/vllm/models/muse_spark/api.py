@@ -19,7 +19,7 @@ from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
 __all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
 
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
 # set on the pooled rows whose pre-expert norm the experts apply: (weight, eps, gain_center)
 _DEFERRED_NORM = "_aklr_muse_deferred_norm"
@@ -56,15 +56,17 @@ def muse_spark_moe(
 @vllm_route(
     "vllm.model_executor.layers.linear.ReplicatedLinear.forward",
     "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply",
-    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0"),
+    versions=("0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0"),
 )
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
-    accumulate in bf16). Under TP8 on vLLM 0.34.0 the pooler and the unpooler of a step of SHARDED_ROWS' to
+    accumulate in bf16). Since vLLM 0.35.0 ReplicatedLinear.forward hands the method on bound
+    (``apply_flattened(partial(self.quant_method.apply, ...), x)``), x two-dimensional. Under TP8 on vLLM 0.34.0
+    and 0.35.0 the pooler and the unpooler of a step of SHARDED_ROWS' to
     LAST_ROWS' rows are this rank's eighth through vLLM's own projection and vLLM's TP all-gather; the pooler of
     SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard). Not where vLLM hands the MoE each
-    rank's own rows (sequence-parallel MoE)."""
+    rank's own rows (sequence-parallel MoE, 0.35.0's token-sharded stream)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     def whole(rows):
@@ -93,7 +95,8 @@ def _torch_linear(self, layer, x, bias=None):
 
 
 @vllm_route(
-    "vllm.models.muse_spark.common.dspark.MuseSparkDSparkForCausalLM.combine_hidden_states",
+    # vLLM 0.35.0 moved Muse Spark's DSpark draft from models/muse_spark/common/dspark.py to amd/dspark.py
+    "vllm.models.muse_spark.amd.dspark.MuseSparkDSparkForCausalLM.combine_hidden_states",
     "vllm.model_executor.models.qwen3_dflash.DFlashQwen3ForCausalLM.combine_hidden_states",
     versions=_VERSIONS,
 )

@@ -1473,6 +1473,10 @@ class _Built:
             return {}
         if any(e.tp_size == 1 or e._shared for e in embeds):
             return {}
+        # aklr: SGLang 1.0.0's tables may be MXFP4 (``mxfp4``) or read from the peers' shards (``peer``), which
+        # neither gather here reads: SGLang's lookup stays
+        if any(getattr(e, "mxfp4", False) or getattr(e, "peer", None) is not None for e in embeds):
+            return {}
         dim = embeds[0].dim
         out = torch.empty(
             (len(engrams), *hash_ids.shape[:1], hash_ids.shape[-1], dim),

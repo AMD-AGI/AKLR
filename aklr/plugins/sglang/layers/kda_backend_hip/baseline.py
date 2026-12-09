@@ -3,7 +3,7 @@
 
 """sglang's gfx950 chain verify, ``kda_verify_gfx950`` in ring mode, one launch per call: the copy of its kernel
 in _kda_verify_gfx950.hip, built here as a torch extension, so a sglang without it (CI's release) runs the
-baseline too; the copy is of sglang 0.5.24.dev809's."""
+baseline too; the copy is of sglang 0.5.24.dev809's, whose device code sglang 1.0.0's kernel has too."""
 
 import functools
 from pathlib import Path

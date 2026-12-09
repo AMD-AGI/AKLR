@@ -39,7 +39,8 @@ def kda_chain_verify_ring(
 
 @sglang_route(
     "sglang.kernels.ops.attention.linear.kda_verify_gfx950.kda_verify_gfx950",
-    versions=("0.5.24.dev809",),
+    # 1.0.0 ships the dev build's kda_verify_gfx950: its parameters and its kernel's device code as there
+    versions=("0.5.24.dev809", "1.0.0"),
 )
 def _kda_verify_gfx950(
     mixed_qkv,

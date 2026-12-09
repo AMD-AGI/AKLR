@@ -11,7 +11,8 @@ expert weights, routing and tokens to the same op, and returns what it returns.
 
 Only the plain DeepSeek-V4.1 call is taken: MXFP4 experts with gate and up rows interleaved, a
 clamped SwiGLU, bf16 tokens aiter quantizes to MXFP8, every expert on this rank, no bias, no
-activation scale from a dispatcher, and no output buffer of a peer's arena. Expert parallelism,
+activation scale from a dispatcher, no output buffer of a peer's arena, and none a block published
+for sglang 1.0.0's runner to write into (``zero_copy_context``). Expert parallelism,
 MORI's EP fields, SiTUv2 and gpt-oss's separated gate stay on sglang.
 
 SGLang pads each rank's intermediate size up to a multiple of 128 for the fp4 kernels (``fp8.py``,
@@ -93,6 +94,17 @@ def _interleaved(config) -> bool:
 _SHAPES = frozenset({(5120, 385, 7), (5120, 129, 4)})
 
 
+def _published_output(runner_input, quant_info):
+    """The block's zero-copy MoE output that sglang 1.0.0's runner writes into, in place of a tensor of its own,
+    where one matches the call; None where none does."""
+    import torch
+    from sglang.srt.layers import zero_copy_context
+
+    hidden = runner_input.hidden_states
+    shape = torch.Size((hidden.shape[0], quant_info.w2_weight.shape[1]))
+    return zero_copy_context.get_moe_output_spec(shape, hidden.dtype, hidden.device)
+
+
 def _falls_back(self, runner_input, quant_info, hooks) -> bool:
     import torch
     from sglang.srt.layers.moe.moe_runner.aiter import AiterQuantType
@@ -129,10 +141,11 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
         or runner_input.output_dtype is not None
         or quant_info.w13_scale is None
         or quant_info.w2_scale is None
+        or _published_output(runner_input, quant_info) is not None
     )
 
 
-@sglang_route("sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run", versions=("0.5.23",))
+@sglang_route("sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run", versions=("1.0.0",))
 def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None):
     """DeepSeek-V4.1's MoE experts as one ``fused_moe`` op call, returned as an
     ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""

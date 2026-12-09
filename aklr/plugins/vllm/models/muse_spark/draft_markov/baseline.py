@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.34.0 runs on ROCm for the same work, with its own functions.
+"""What vLLM 0.35.0 runs on ROCm for the same work, with its own functions.
 
 A round: ``DSparkSpeculator._sample_markov_chain`` itself, cut to one round on the call's
 columns, on a speculator and a draft model that hold only what the method reads: vLLM's
@@ -68,7 +68,10 @@ class _Draft:
         return dispatch_unquantized_gemm()(None, markov_embed, self.proj_weight, None)
 
     def apply_output_logit_transform(self, logits):
-        from vllm.models.muse_spark.common.dspark import MuseSparkDSparkForCausalLM
+        try:  # vLLM 0.35.0 moved the draft to amd/dspark.py; the transform is the same
+            from vllm.models.muse_spark.amd.dspark import MuseSparkDSparkForCausalLM
+        except ImportError:
+            from vllm.models.muse_spark.common.dspark import MuseSparkDSparkForCausalLM
 
         return MuseSparkDSparkForCausalLM.apply_output_logit_transform(self, logits)
 

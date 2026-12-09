@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The QSA sparse attention route (QwenSparseAttnBackend._forward_paged_attention, sglang 0.5.23) on a stand-in
+"""The QSA sparse attention route (QwenSparseAttnBackend._forward_paged_attention, sglang 1.0.0) on a stand-in
 backend: compressed blocks and positions both go to the op unexpanded, with the backend's rows, lengths and pool;
 a budget that cuts the blocks' expansion, and the op's own fallbacks, leave the call to sglang."""
 
@@ -43,9 +43,9 @@ class Backend:
         self.qsa_profile = SimpleNamespace(block_topk=BLOCKS, budget=budget)
         self.k_cache = torch.zeros(SLOTS, KV_HEADS, DIM, dtype=torch.bfloat16)
         self.v_cache = torch.zeros(SLOTS, KV_HEADS, DIM, dtype=torch.bfloat16)
-        self.token_to_kv_pool = SimpleNamespace(
-            get_key_buffer=lambda layer_id: self.k_cache, get_value_buffer=lambda layer_id: self.v_cache
-        )
+        # sglang 1.0.0 reads a layer's K and V through the pool's layer router
+        layer = SimpleNamespace(key=lambda: self.k_cache, value=lambda: self.v_cache)
+        self.token_to_kv_pool = SimpleNamespace(layer_router=SimpleNamespace(read=lambda layer_id: layer))
         self.req_to_token_pool = SimpleNamespace(req_to_token=torch.zeros(REQS, CONTEXT, dtype=torch.int32))
         self.metadata = SimpleNamespace(
             row_req_pool_indices=row_requests, sequence_lengths=torch.full((ROWS,), 40, dtype=torch.int32)

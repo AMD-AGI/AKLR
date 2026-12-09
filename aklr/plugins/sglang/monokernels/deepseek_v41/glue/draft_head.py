@@ -69,11 +69,20 @@ def _disagrees(x) -> str | None:
     return None
 
 
+def _head_dtype():
+    """The server's --speculative-dspark-lm-head-dtype (SGLang 1.0.0), None before it."""
+    from sglang.srt.runtime_context import get_spec
+
+    return getattr(get_spec(), "speculative_dspark_lm_head_dtype", None)
+
+
 def _project(orig, hidden, lm_head):
     dspark = sys.modules[DSPARK]
     weight = getattr(lm_head, "weight", None)
     if (
         dspark.should_apply_lm_head_quant_method(lm_head, lm_head.quant_method)
+        # aklr: SGLang 1.0.0's --speculative-dspark-lm-head-dtype picks its own low-precision head
+        or _head_dtype() is not None
         or weight is None
         or weight.dtype != torch.bfloat16
         or hidden.dtype != torch.bfloat16

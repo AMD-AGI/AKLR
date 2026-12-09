@@ -66,7 +66,7 @@ def muse_spark_draft_markov_finish(
 @vllm_route(
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._generate_draft",
     "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_sequential",
-    versions=("0.34.0",),
+    versions=("0.35.0",),
 )
 def _sample_sequential(self, num_reqs, head_hidden):
     """The sequential sampling of Muse Spark's DSpark draft with the vocabulary left split over the
@@ -133,13 +133,15 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
     """What the sharded rounds read of Muse Spark's replicated, probabilistic draft under TP, or
     None for any other: vLLM's loop then runs."""
     model = speculator.model
-    transform = getattr(model, "output_logit_transform_params", None)
+    transform = _transform(model)
     cache = speculator.draft_logits
     if (
         transform is None
         or getattr(model, "has_recurrent_markov_head", False)
-        # a draft that samples with its own kernels, or cannot leave its logits on the ranks
+        # a draft that samples with its own kernels (its whole sequential sampling, or since vLLM 0.35.0 its Markov
+        # chain alone), or cannot leave its logits on the ranks
         or hasattr(model, "sample_sequential")
+        or getattr(model, "sample_markov_chain", None) is not None
         or not hasattr(model, "compute_draft_logits_local")
         or speculator._draft_topk is not None
         # the head reads each round's embedding, and the estimator each round's logits
@@ -152,7 +154,7 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
         or cache.row_mapping is not None
     ):
         return None
-    multiplier, soft_cap = transform()
+    multiplier, soft_cap = transform
     if soft_cap is None:
         return None
     from vllm.distributed import get_tp_group
@@ -179,6 +181,22 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
         proj_weight=markov.markov_w2.weight.narrow(0, first, n_cols),
         scalars=dict(multiplier=float(multiplier), soft_cap=float(soft_cap)),
     )
+
+
+def _transform(model) -> tuple | None:
+    """``(multiplier, soft_cap)`` of the draft's output transform (``logits * multiplier``, then
+    ``soft_cap * tanh(x / soft_cap)``), or None for a draft whose transform the rounds do not state: a draft that
+    states it (``output_logit_transform_params``, vLLM 0.34.0's common Muse Spark draft), or vLLM 0.35.0's Muse
+    Spark draft on ROCm (``models/muse_spark/amd/dspark.py``), whose ``apply_output_logit_transform`` is that of
+    its ``output_multiplier`` and ``output_soft_cap_temp``."""
+    params = getattr(model, "output_logit_transform_params", None)
+    if params is not None:
+        return params()
+    if type(model).__name__ == "MuseSparkDSparkForCausalLM" and all(
+        hasattr(model, name) for name in ("output_multiplier", "output_soft_cap_temp")
+    ):
+        return model.output_multiplier, model.output_soft_cap_temp
+    return None
 
 
 def _operands(speculator, num_reqs, head_hidden, draft) -> SimpleNamespace:

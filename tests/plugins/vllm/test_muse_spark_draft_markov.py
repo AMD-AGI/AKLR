@@ -121,6 +121,11 @@ class Speculator(SimpleNamespace):
     __hash__ = object.__hash__
 
 
+class MuseSparkDSparkForCausalLM(SimpleNamespace):
+    """vLLM 0.35.0's Muse Spark DSpark draft on ROCm (``models/muse_spark/amd/dspark.py``), by its class's name: its
+    output transform is ``output_multiplier`` and the soft cap ``output_soft_cap_temp``."""
+
+
 def speculator(tp, **changed):
     """vLLM's DSparkSpeculator with Muse Spark's draft, as the route reads it: REQS requests of ROUNDS draft
     positions, the request r in slot 5 - r; the draft LM head gives this rank its COLS columns."""
@@ -136,10 +141,11 @@ def speculator(tp, **changed):
         num_embeddings_per_partition=COLS,
         shard_indices=SimpleNamespace(org_vocab_start_index=tp.rank_in_group * COLS, num_org_elements=COLS),
     )
-    model = SimpleNamespace(
+    model = MuseSparkDSparkForCausalLM(
         model=SimpleNamespace(markov_head=markov),
         lm_head=lm_head,
-        output_logit_transform_params=lambda: (0.25, 20.0),
+        output_multiplier=0.25,
+        output_soft_cap_temp=20.0,
         compute_draft_logits_local=lambda hidden: hidden[:, :1].expand(hidden.shape[0], COLS).contiguous(),
     )
     spec = Speculator(
@@ -366,15 +372,30 @@ def test_a_draft_to_target_map_first_met_inside_a_graph_capture_is_vllms(ops, ra
 
 @pytest.mark.parametrize(
     "case",
-    ["no_transform", "no_soft_cap", "recurrent_head", "own_sequential", "no_local_logits"],
+    [
+        "no_transform",
+        "another_draft",
+        "no_soft_cap",
+        "recurrent_head",
+        "own_sequential",
+        "fused_markov_chain",
+        "no_local_logits",
+    ],
 )
 def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
+    """A draft whose transform the rounds do not state, or that samples with kernels of its own: its whole
+    sequential sampling (``sample_sequential``), or vLLM 0.35.0's hook for its Markov chain alone
+    (``sample_markov_chain``, which DSparkSpeculator._sample_markov_chain asks first)."""
     spec = speculator(ranks)
     model = spec.model
     if case == "no_transform":
-        del model.output_logit_transform_params
+        del model.output_multiplier
+    elif case == "another_draft":
+        spec.model = model = SimpleNamespace(**vars(model))
     elif case == "no_soft_cap":
-        model.output_logit_transform_params = lambda: (1.0, None)
+        model.output_soft_cap_temp = None
+    elif case == "fused_markov_chain":
+        model.sample_markov_chain = lambda *args, **kwargs: None
     elif case == "recurrent_head":
         model.has_recurrent_markov_head = True
     elif case == "own_sequential":
@@ -383,6 +404,18 @@ def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
         del model.compute_draft_logits_local
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
     assert ops.rounds == [] and ranks.own == []
+
+
+def test_a_draft_that_states_its_transform_takes_the_rounds_with_it(ops, ranks):
+    """A draft of another class that states its transform (``output_logit_transform_params``, as vLLM 0.34.0's
+    common draft did) is read through it."""
+    spec = speculator(ranks)
+    fields = {k: v for k, v in vars(spec.model).items() if not k.startswith("output_")}
+    spec.model = SimpleNamespace(**fields, output_logit_transform_params=lambda: (0.5, 30.0))
+    ops.tokens = ranks.vllms = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS)
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert len(ops.rounds) == ROUNDS
+    assert all((kwargs["multiplier"], kwargs["soft_cap"]) == (0.5, 30.0) for _, kwargs in ops.rounds)
 
 
 @pytest.mark.parametrize("rank", [0, TP - 1])

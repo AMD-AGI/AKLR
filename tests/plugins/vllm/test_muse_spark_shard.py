@@ -66,7 +66,8 @@ def ranks(monkeypatch):
     too: ``skinny`` keeps the weight and the compute units of each call, ``fits`` is what vLLM's dispatch says of a
     shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch. The installed vLLM is ``version``; the
     call is inside a forward (``forward``) whose context carries ``dp_metadata`` (None: no data parallelism and no
-    sequence-parallel MoE)."""
+    sequence-parallel MoE) and ``is_padding``, the step's padding mask (``padding``: None where the forward does not
+    set it). ``envs`` holds vLLM's environment switches the route reads besides the skinny GEMM's."""
     tp = SimpleNamespace(
         rank_in_group=0,
         world_size=TP,
@@ -83,6 +84,8 @@ def ranks(monkeypatch):
         version="0.34.0",
         forward=True,
         dp_metadata=None,
+        padding=None,
+        envs={},
     )
 
     def all_gather(x, dim=-1):
@@ -99,14 +102,23 @@ def ranks(monkeypatch):
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
     forward_context = types.ModuleType("vllm.forward_context")
     forward_context.is_forward_context_available = lambda: tp.forward
-    forward_context.get_forward_context = lambda: SimpleNamespace(dp_metadata=tp.dp_metadata)
+    forward_context.get_forward_context = lambda: SimpleNamespace(
+        dp_metadata=tp.dp_metadata, is_padding=tp.padding
+    )
     monkeypatch.setitem(sys.modules, "vllm.forward_context", forward_context)
     monkeypatch.setattr(hook, "vllm_version", lambda: tp.version)
     envs, utils, rocm = (
         types.ModuleType(name)
         for name in ("vllm.envs", "vllm.model_executor.layers.utils", "vllm.platforms.rocm")
     )
-    envs.__getattr__ = lambda name: {"VLLM_ROCM_USE_SKINNY_GEMM": tp.skinny_on}[name]
+
+    def switch(name):
+        switches = {"VLLM_ROCM_USE_SKINNY_GEMM": tp.skinny_on, **tp.envs}
+        if name not in switches:
+            raise AttributeError(name)
+        return switches[name]
+
+    envs.__getattr__ = switch
     utils.num_compute_units = lambda: CU_COUNT
     utils.wvsplitkrc_dispatch = lambda n, k, m, cu_count: tp.asked.append((n, k, m, cu_count)) or (1, tp.fits)
     rocm.on_gfx950 = lambda: True
@@ -302,6 +314,25 @@ def test_under_sequence_parallel_moe_every_rank_multiplies_the_whole_weight(rank
     )
 
 
+@pytest.mark.parametrize(
+    ("step_tokens", "is_sharded"),
+    [(FIRST_ROWS * TP - 1, True), (FIRST_ROWS * TP, False), (None, False)],
+    ids=["below_the_token_shard", "a_token_sharded_step", "no_padding_mask"],
+)
+def test_on_a_step_vllm_cuts_by_token_every_rank_multiplies_the_whole_weight(ranks, step_tokens, is_sharded):
+    """vLLM 0.35.0 cuts Muse Spark's residual stream by token over the TP ranks at an eager step of
+    VLLM_ROCM_MUSE_SP_MIN_TOKENS tokens and more (``TokenShard``): the pooler and the unpooler then get this rank's
+    own rows, as many on every rank. The route reads the switch and the step's tokens (its padding mask, one entry
+    a row of the step); a step whose tokens it cannot read may be cut, and stays on the whole weight too."""
+    ranks.version = "0.35.0"
+    ranks.envs = {"VLLM_ROCM_MUSE_SP_MIN_TOKENS": FIRST_ROWS * TP}
+    ranks.padding = None if step_tokens is None else torch.zeros(step_tokens, dtype=torch.bool)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert bool(ranks.shards) is is_sharded
+
+
 def test_outside_a_forward_every_rank_multiplies_the_whole_weight(ranks):
     """With no forward context the route cannot tell how vLLM hands out the rows."""
     ranks.forward = False
@@ -424,12 +455,12 @@ def test_a_weight_at_the_address_of_one_that_is_gone_is_checked_anew(ranks, monk
     assert ranks.shards and [w is again.weight for w in ranks.own_weights].count(True) == 1
 
 
-@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.35.0"])
+@pytest.mark.parametrize("version", ["0.33.0", "0.33.0rc1.dev910", "0.36.0"])
 @pytest.mark.parametrize("n", [FIRST_ROWS, SKINNY_ROWS[0]])
 def test_on_a_vllm_the_route_was_not_run_on_every_rank_multiplies_the_whole_weight(
     ranks, monkeypatch, version, n
 ):
-    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 alone, and what it reads of
+    """The pooler's route is hooked on vLLM 0.33 too; the shard was run on 0.34.0 and 0.35.0 alone, and what it reads of
     vLLM's skinny dispatch need not exist elsewhere."""
     ranks.version = version
     monkeypatch.delattr(sys.modules["vllm.model_executor.layers.utils"], "wvsplitkrc_dispatch")

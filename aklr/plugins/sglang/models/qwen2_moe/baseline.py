@@ -51,8 +51,9 @@ def _zero_gate(device, width):
 
 
 def _smallm_router(hidden_states, router_weight, shared_gate_weight):
-    """(weights, ids) of sglang's small-M router (qwen_moe_topk_output), the shared expert
-    in their last column; None where it does not serve."""
+    """(weights, ids) of sglang's small-M router (qwen_moe_topk_output, in 1.0.0
+    qwen2_moe._smallm_router_topk_output), the shared expert in their last column; None where
+    it does not serve."""
     from sglang.kernels.ops.moe.smallm_router_gfx950 import (
         smallm_router,
         smallm_router_supported,

@@ -20,7 +20,7 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
 # the sglang releases whose aiter backend the packed verify query was run on
-_PACKED_QUERY_VERSIONS = ("0.5.23",)
+_PACKED_QUERY_VERSIONS = ("1.0.0",)
 
 
 def _once(reason: str) -> None:
@@ -67,16 +67,22 @@ def kimi_k3_mla_verify_q(q_nope, q_pe, q, storage="row_major"): ...
 def kimi_k3_mla_prefill_gate(q, k, v, gate, qo_indptr, sm_scale=192**-0.5, max_seq_len=8192, output=None): ...
 
 
-@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("0.5.22", "0.5.23"))
+# On gfx950 sglang 1.0.0's KimiK3MoE.forward calls _forward_fused_hip instead of this target, on a front in fp32
+# under SGLANG_USE_AITER=1 (_front_fp32): there the op serves no Kimi-K3 MoE call
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MoE._forward_fused", versions=("1.0.0",))
 def _forward_fused(self, hidden_states, *, prefix_sum):
     """The front, routing, routed and shared experts as one op writing both partial sums into
     the buffer sglang all-reduces; then sglang's all-reduce, latent norm, up projection and
-    tail add, as its single-collective branch runs them."""
+    tail add, as its single-collective branch runs them. A front sglang shards over TP at this
+    row count (``_sharded_front_covers``: each rank's rows of it, then a gather) stays on
+    sglang: the op reads the whole front."""
     if moe_blocks.runtime_falls_back() or latent_moe_falls_back(self):
+        return FallbackReason.OUT_OF_CONTRACT
+    num_tokens, hidden_size = hidden_states.shape
+    if self._sharded_front_covers(num_tokens):
         return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.models import kimi_k3
 
-    num_tokens, hidden_size = hidden_states.shape
     latent_dim = self.moe_hidden_size
     latent_numel = num_tokens * latent_dim
     with kimi_k3.use_symmetric_memory(
@@ -189,9 +195,7 @@ def _experts_fall_back(experts) -> bool:
     )
 
 
-@sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core", versions=("0.5.22", "0.5.23")
-)
+@sglang_route("sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_core", versions=("1.0.0",))
 def _forward_absorb_rocm_core(
     self,
     q_pe,
@@ -299,8 +303,8 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
     import torch
     from sglang.srt.layers.dcp import cp_lse_ag_out_rs_mla, dcp_a2a_lse_reduce
     from sglang.srt.mem_cache.memory_pool import KVWriteLoc
-    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
-    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla, forward_mla_rocm
+    from sglang.srt.model_executor.forward_context import get_kv_layers
+    from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm
     from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha import (
         resolve_attn_backend,
     )
@@ -327,11 +331,24 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
     if isinstance(q, FallbackReason):
         decline(q.value)
         return q
-    get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe)
+    get_kv_layers().layer(attn.attn_mqa.layer_id).store_mla(
+        attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe
+    )
     attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
     attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
     parallel = get_parallel()
-    base_e = forward_mla.is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
+    base_e = forward_mla_rocm.is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
+    if attn._dcp_project_before_merge():
+        # sglang 1.0.0 projects every gathered head's partial by w_vc before the merge
+        projected = dcp_a2a_lse_reduce(
+            attn._dcp_project_partials(attn_output),
+            lse.contiguous(),
+            parallel.dcp_group,
+            is_lse_base_on_e=base_e,
+            comm_backend=parallel.dcp_comm_backend,
+        )
+        output, _ = attn.o_proj(projected.flatten(1, 2))
+        return output
     if parallel.dcp_comm_backend in ("a2a", "fi_a2a"):
         attn_output = dcp_a2a_lse_reduce(
             attn_output,
@@ -380,7 +397,7 @@ def _scale(device, value: float):
 
 @sglang_route(
     "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     """The backend's DCP target verify. The query _dcp_verify_core packed (float8_e4m3fn at the kernel's
@@ -402,7 +419,7 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     out = q.new_empty((n_rows, kernel_heads, layer.v_head_dim), dtype=self.input_dtype)
     _, lse = aiter_backend.mla_decode_fwd(
         q,
-        self.token_to_kv_pool.get_key_buffer(layer.layer_id).view(-1, 1, 1, layer.qk_head_dim),
+        self.kv_layers.read(layer.layer_id).key().view(-1, 1, 1, layer.qk_head_dim),
         out,
         fm.qo_indptr,
         fm.cprr_kv_indptr,
@@ -444,6 +461,8 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
         or attn.dcp_size > 1
         or attn.is_dcp_mla_decode_phase(forward_batch)
         or attn._skip_rope_for_aiter_fused_mla()
+        # sglang 1.0.0 then applies the RoPE with the KV write, in its own kernel
+        or attn._fuse_rope_for_gfx1250_mla(forward_batch)
         or llama_4_scaling is not None
         or q_nope_unabsorbed is not None
         or attn.next_skip_topk is not None
@@ -460,7 +479,7 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
 
 
 @sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23", "1.0.0")
 )
 def _forward_normal_core(self, q, k, v, forward_batch, gate=None, key_value_num_tokens=None):
     """A Kimi-K3 prefill without cached prefix on the triton backend: the attention and the
@@ -517,6 +536,8 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
         or torch.cuda.is_current_stream_capturing()
         or type(backend).__name__ != "TritonAttnBackend"
         or backend.enable_deterministic
+        # sglang 1.0.0's backend of a DFlash or DSpark draft keeps the dots in bf16, not FP8
+        or getattr(backend, "draft_bf16_dot", False)
         or backend.dcp_size > 1
         or forward_batch.extend_seq_lens_cpu is None
         or any(forward_batch.extend_prefix_lens_cpu or ())
