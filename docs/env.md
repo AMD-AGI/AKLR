@@ -47,12 +47,6 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | `AKLR_VLLM_PLUGIN` | `bool` | `0` | "1": the vllm plugin sends the vLLM calls it routes to AKLR. |
 | `AKLR_AITER_PLUGIN` | `str` | `0` | "1": the sglang and vllm plugins enable AKLR as a provider of aiter's kernel plugin interface, whatever AKLR_SGLANG_PLUGIN and AKLR_VLLM_PLUGIN say. "capture" (sglang only; the vllm plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels. |
 
-## vLLM routes
-
-| Variable | Type | Default | Description |
-|---|---|---|---|
-| `AKLR_MUSE_ROW_STREAM` | `str` | `1` | Muse Spark's residual stream kept by rows across the TP ranks in eager steps of 1024 rows or more (`models/muse_spark/_row_stream.py`): "0" leaves every step to vLLM's forward; "verify" is for validating a change: every served step also runs vLLM's forward, which the step returns, and the first of them log how far the row-kept result is from it. |
-
 ## Diagnostics
 
 | Variable | Type | Default | Description |

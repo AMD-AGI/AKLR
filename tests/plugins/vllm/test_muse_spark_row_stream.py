@@ -25,7 +25,7 @@ import torch
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.models.muse_spark import api
+from aklr.plugins.vllm.models.muse_spark import _row_stream, api
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
 FORWARD = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkModel.forward"]
@@ -36,7 +36,6 @@ TP, HIDDEN, POOLED, HEADS, HEAD, EXPERTS, LAYERS = 8, 32, 16, 2, 4, 16, 2
 # the small model's stream is kept by rows from 16 rows; a step has at most 63 rows and vLLM's profile run 30
 FIRST_ROWS, MAX_ROWS, PROFILE_ROWS = 16, 63, 30
 NONE = {"reduce": 0, "scatter": 0, "rccl_scatter": 0, "gather": 0}
-SWITCH = "AKLR_MUSE_ROW_STREAM"
 # the hidden states a drafter reads: the embeddings (every rank holds them whole) and the last layer's output
 AUX = (0, LAYERS)
 # gathers of a row-kept step: a layer's attention input, logits and pooled rows; the output; the last layer's state
@@ -689,8 +688,8 @@ def test_where_one_ranks_rows_differ_from_vllms_the_buckets_stay_on_vllms_forwar
 def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
     n, intermediate = 32, None
     if case == "switch":
-        monkeypatch.setenv(SWITCH, "0")
-        env.reset_cache()
+        monkeypatch.setenv("AKLR_DISABLE", f"{_row_stream.ROUTE_ID},vllm_dcp_query_gather@1.0")
+        env.reset_cache("AKLR_DISABLE")
     elif case == "tp4":
         world.world_size = 4
     elif case == "another_hidden_size":
@@ -729,11 +728,12 @@ def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
     assert world.calls == NONE
 
 
-def test_the_switch_takes_only_its_documented_values(world, monkeypatch):
-    monkeypatch.setenv(SWITCH, "on")
-    env.reset_cache()
-    with pytest.raises(ValueError, match=SWITCH):
-        world.run(lambda rank: FORWARD(world.model(rank), torch.arange(32), torch.arange(32), None, None))
+def test_another_routes_id_in_aklr_disable_leaves_the_stream_kept_by_rows(world, monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "vllm_dcp_query_gather@1.0")
+    env.reset_cache("AKLR_DISABLE")
+    profile(world)
+    step(world, 32)
+    assert world.calls["scatter"] == 2 * LAYERS and world.calls["reduce"] == 0
 
 
 def test_a_runner_that_reduced_its_output_itself_is_taken_as_the_sum(world):
@@ -759,105 +759,6 @@ def test_outside_a_row_kept_layer_the_runners_final_reduce_is_vllms(world):
     ids, positions = torch.arange(32) % 61, torch.arange(32)
     world.run(lambda rank: world.model(rank).reference(ids, positions))
     assert world.calls == {**NONE, "reduce": 2 * LAYERS}
-
-
-def verifying(world, monkeypatch):
-    """AKLR_MUSE_ROW_STREAM=verify from here on, with vLLM's forward as the route of it saved it."""
-    monkeypatch.setenv(SWITCH, "verify")
-    env.reset_cache()
-    projection = api.original(None)
-    monkeypatch.setattr(
-        api,
-        "original",
-        lambda route: (
-            (lambda model, ids, positions, *rest: model.reference(ids, positions))
-            if route is FORWARD
-            else projection
-        ),
-    )
-
-
-def verify_lines(caplog):
-    return [r.getMessage() for r in caplog.records if "row stream verify" in r.getMessage()]
-
-
-@pytest.mark.parametrize("drafter", [True, False], ids=["drafter", "no_drafter"])
-def test_under_verify_a_served_step_returns_vllms_forward_and_says_how_far_the_rows_are(
-    world, monkeypatch, caplog, drafter
-):
-    """AKLR_MUSE_ROW_STREAM=verify, for validating a change: the step is computed by rows and by vLLM's forward,
-    returns vLLM's, and logs the distance; with hidden states for a drafter, theirs too."""
-    world.aux = AUX if drafter else ()
-    profile(world)
-    verifying(world, monkeypatch)
-    ids, positions = torch.arange(32) % 61, torch.arange(32)
-    theirs = world.run(lambda rank: world.model(rank).reference(ids, positions))
-    world.calls.update(NONE)
-    with caplog.at_level("WARNING"):
-        ours = world.run(lambda rank: FORWARD(world.model(rank), ids, positions, None, None))
-    for rank in range(TP):
-        if drafter:
-            assert torch.equal(ours[rank][0], theirs[rank][0])
-            assert all(torch.equal(a, b) for a, b in zip(ours[rank][1], theirs[rank][1], strict=True))
-        else:
-            assert torch.equal(ours[rank], theirs[rank])
-    # both forms ran: the row-kept collectives and vLLM's two all-reduces a layer
-    assert world.calls == {
-        "reduce": 2 * LAYERS,
-        "scatter": 2 * LAYERS,
-        "rccl_scatter": 0,
-        "gather": GATHERS - (not drafter),
-    }
-    lines = verify_lines(caplog)
-    assert len(lines) == TP
-    assert all("32 rows; output rel. L2 0.000e+00, rows outside the bound 0/32" in line for line in lines)
-    if drafter:
-        # of each hidden state for the drafter every eighth row is compared
-        assert all("drafter rel. L2 0.000e+00, rows outside the bound 0/4, rel. L2" in line for line in lines)
-    else:
-        assert all(line.endswith("hidden states for the drafter none") for line in lines)
-
-
-def test_under_verify_a_model_logs_its_first_served_steps_only(world, monkeypatch, caplog):
-    profile(world)
-    verifying(world, monkeypatch)
-    ids, positions = torch.arange(16) % 61, torch.arange(16)
-    with caplog.at_level("WARNING"):
-        for _ in range(18):
-            world.run(lambda rank: FORWARD(world.model(rank), ids, positions, None, None))
-    assert len(verify_lines(caplog)) == 16 * TP
-
-
-@pytest.mark.parametrize(
-    ("spoiled", "said"),
-    [
-        (lambda out: out.zero_(), "output rel. L2 1.000e+00, rows outside the bound 32/32;"),
-        (
-            lambda out: out.fill_(float("inf")),
-            "output rel. L2 0.000e+00, rows outside the bound 32/32 (32 with values that are not finite);",
-        ),
-    ],
-    ids=["zeros", "not_finite"],
-)
-def test_under_verify_the_distance_of_values_whose_squares_overflow_float32_is_still_a_distance(
-    world, monkeypatch, caplog, spoiled, said
-):
-    """An output of 2e19 on every row (finite in bf16; its square is past float32): a rank whose row-kept output
-    is all zeros, or not finite, is told so, not "nan" and no row outside the bound."""
-
-    def scale(rank):
-        world.model(rank).norm.weight *= 2e19
-
-    world.run(scale)
-    profile(world)
-    verifying(world, monkeypatch)
-    ids, positions = torch.arange(32) % 61, torch.arange(32)
-    world.spoil, world.spoiled = (3, "gather"), lambda out: spoiled(out) if out.abs().max() > 1e18 else out
-    with caplog.at_level("WARNING"):
-        world.run(lambda rank: FORWARD(world.model(rank), ids, positions, None, None))
-    lines = verify_lines(caplog)
-    assert sum(said in line for line in lines) == 1
-    assert sum("output rel. L2 0.000e+00, rows outside the bound 0/32;" in line for line in lines) == TP - 1
 
 
 @pytest.mark.parametrize(
