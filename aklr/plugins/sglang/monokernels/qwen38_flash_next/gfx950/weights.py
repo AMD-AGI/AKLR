@@ -45,6 +45,7 @@ SGLANG_READS = {
     "srt/layers/quantization/quark/schemes/quark_w8a8_fp8.py": (
         "weight",
         "weight_scale",
+        "input_scale",
     ),
     "srt/layers/moe/moe_runner/base.py": ("activation",),
     "srt/layers/hyperconnection.py": (
@@ -252,6 +253,13 @@ def proj_reasons(layer, table: dict) -> list[str]:
             reasons.append(
                 f"{name}.weight is {str(w.dtype).replace('torch.', '')}, the kernel "
                 "reads FP8 E4M3 (Quark W8A8)"
+            )
+            continue
+        if _get(layer, f"{name}.input_scale") is not None:
+            # aklr: a static activation scale; the launches quantize activations per token
+            reasons.append(
+                f"{name} has a static input scale, the kernel quantizes activations "
+                "per token (Quark W8A8 dynamic)"
             )
             continue
         if not isinstance(sc, torch.Tensor):

@@ -15,6 +15,9 @@ import torch
 
 # the spec reads SGLang's monokernel interface: without SGLang there is nothing to test
 sglang = pytest.importorskip("sglang")
+# the runner imports the HIP device runtime (FlyDSL, aiter)
+pytest.importorskip("flydsl")
+pytest.importorskip("aiter")
 
 try:
     from sglang.kernels.plugin_kernels.amd import spec as registry

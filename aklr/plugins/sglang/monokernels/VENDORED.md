@@ -81,6 +81,7 @@ shows them and the PRs above):
 | `gfx950/runner.py` `gdn_cache`, `ple_states`, `_hybrid_pool`, `SGLANG_READS` | SGLang 0.5.23's KV pool has no `layer_router` (SGLang 1.0's): the GDN and PLE states come from its request pool (`HybridReqToTokenPool.mamba2_layer_cache`, `short_conv_layer_cache`, `short_conv_layer_intermediate_cache`), as SGLang's own GDN backend and Qwen4-Exp's PLE read them; a KV pool with a layer router is still read through it |
 | `__init__.py` `HF_CONFIG`; `spec.py` `MROPE_SECTION`, `_config_disable_reasons`, `SPEC.requires` | refused as well: `norm_topk_prob` other than true (the launches renormalize the top-10 weights), MRoPE sections other than interleaved [11, 11, 10] (built into the QSA layers' RoPE), `--qsa-indexer-dtype fp8_e4m3` (0.5.23 can keep the compressed index keys in fp8; the launches move bf16 keys) and `--speculative-adaptive` (draft steps of other widths) |
 | `gfx950/runner.py` `qsa_cache_reasons` | the index-key ring and compressed keys must be bf16 |
+| `gfx950/weights.py` `proj_reasons` | a W8A8 projection with a static input scale is refused: the launches quantize activations per token |
 | `gfx950/runner.py` `DraftRunner.prepare_step` | the QSA-only launch's dummy mamba-slot map covers every request slot (upstream: 4096 entries) |
 | `check.py` `_committed_state` | check mode also restores every QSA layer's index-key ring and the RoPE-position ring after SGLang's reference forward, so the launches compress pending groups from the state an unchecked step sees |
 

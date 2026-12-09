@@ -18,6 +18,9 @@ from aklr.plugins.sglang import monokernels
 
 # the specs read SGLang's monokernel interface: without SGLang there is nothing to test
 pytest.importorskip("sglang")
+# the runner imports the HIP device runtime (FlyDSL, aiter)
+pytest.importorskip("flydsl")
+pytest.importorskip("aiter")
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import spec as q38
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import config
 from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import runner as R
@@ -121,3 +124,19 @@ def test_a_qsa_pool_of_other_index_key_dtypes_is_refused(dtype):
     )
     reasons = R.qsa_cache_reasons(kvp, 3)
     assert len(reasons) == 1 and "compressed index keys" in reasons[0] and "bf16" in reasons[0]
+
+
+@pytest.mark.parametrize("input_scale", [None, torch.ones(1)], ids=["dynamic", "static"])
+def test_a_projection_with_a_static_input_scale_is_refused(input_scale):
+    """The launches quantize activations per token: a Quark W8A8 projection with a static activation scale (SGLang
+    keeps it as the layer's input_scale; a dynamic one leaves it None) is not what they compute."""
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights
+
+    proj = SimpleNamespace(
+        weight=torch.empty(2560, 6144, dtype=torch.float8_e4m3fn, device="meta"),
+        weight_scale=torch.empty(2560, dtype=torch.float32, device="meta"),
+        input_scale=input_scale,
+    )
+    reasons = weights.proj_reasons(SimpleNamespace(o_proj=proj), {"out": ("o_proj", 2560, 6144)})
+    assert (reasons == []) is (input_scale is None)
+    assert input_scale is None or "static input scale" in reasons[0]
