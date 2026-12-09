@@ -46,8 +46,9 @@ KIMI_K3_ATTN_RES_ALL_REDUCE = OpContract(
     ),
     op_type="attn_res_all_reduce",
     axes={
-        # one workgroup a row whatever the count: a schema serving one count serves them all
-        "n_tokens": axis("Rows of the call, the same on every rank.", 1, 65536, is_var=True, any_size=True),
+        # one workgroup a row whatever the count, up to the kernel's mailbox slots: a schema serving one count serves
+        # them all
+        "n_tokens": axis("Rows of the call, the same on every rank.", 1, 256, is_var=True, any_size=True),
         "hidden_size": _RES.axes["hidden_size"],
         "n_bank_rows": _RES.axes["n_bank_rows"],
     },

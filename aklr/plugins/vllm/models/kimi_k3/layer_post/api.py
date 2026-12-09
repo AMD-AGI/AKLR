@@ -150,6 +150,7 @@ from aklr.core.contract.semantics import torch_dtypes
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.aside import vllms_own
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.api import deferred_forward
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop
@@ -1914,7 +1915,9 @@ def _why_not_aside(input_ids, positions, inputs_embeds) -> str | None:
 )
 def _forward(self, input_ids, positions, intermediate_tensors, inputs_embeds=None, step=None, **kwargs):
     """Kimi-K3's and Kimi-K3.1's decoder. A decode step of one request verifying its drafts (the committed
-    schemas' rows) runs on the layer kernels (``_kernels_step``). Any other small eager step is vLLM's own
+    schemas' rows) runs on the layer kernels (``_kernels_step``); one of more requests, up to
+    kimi_k3_attn_res_all_reduce's rows, with the layers' all-reduces in the attention residuals' launches where
+    that op serves them (``attn_res_all_reduce.api.deferred_forward``). Any other small eager step is vLLM's own
     forward with AKLR out of it (``_why_not_aside``): its aiter provider declining, and every route of the vLLM
     plugin standing aside (``aside.vllms_own``). The provider is asked at every aiter call and a route at every
     hooked call, some thousand a step, each running the route and AKLR's dispatch to hand the call back: on a
@@ -1927,6 +1930,19 @@ def _forward(self, input_ids, positions, intermediate_tensors, inputs_embeds=Non
     taken = _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embeds, step, kwargs)
     if not isinstance(taken, FallbackReason):
         return taken
+    deferred = deferred_forward(
+        self,
+        positions,
+        inputs_embeds if inputs_embeds is not None else input_ids,
+        intermediate_tensors,
+        step,
+        kwargs,
+        lambda: original(_forward)(
+            self, input_ids, positions, intermediate_tensors, inputs_embeds, step, **kwargs
+        ),
+    )
+    if not isinstance(deferred, FallbackReason):
+        return deferred
     why = _why_not_aside(input_ids, positions, inputs_embeds)
     if why is not None:
         if why and not _said(_KEEPS, why):

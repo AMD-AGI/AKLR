@@ -8,6 +8,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import vllm_route
 from aklr.plugins.vllm.models.kimi_k3.attn_res.contract import KIMI_K3_ATTN_RES, KIMI_K3_ATTN_RES_FP8
+from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.api import taken
 
 __all__ = ["kimi_k3_attn_res", "kimi_k3_attn_res_fp8"]
 
@@ -64,7 +65,15 @@ def _attn_res(
     quant_dtype=None,
 ):
     """Every attention residual of Kimi-K3's decoder layers and the one before its final norm, and with quant_dtype
-    the per-token fp8 out for the linear after it (as (out, scale)). vLLM writes the bank only at row num_blocks."""
+    the per-token fp8 out for the linear after it (as (out, scale)). vLLM writes the bank only at row num_blocks.
+    One that reads a layer output a deferred step left unreduced is kimi_k3_attn_res_all_reduce's launch
+    (``attn_res_all_reduce.api.taken``)."""
+    out = taken(
+        prefix, delta, blocks, norm_weight, qk_weight, output_norm_weight, num_blocks, block_write_idx, eps,
+        output_norm_eps, quant_dtype,
+    )  # fmt: skip
+    if out is not None:
+        return out
     # fnuz fp8 (vLLM's 224 for its largest value) no contract states
     if block_write_idx not in (-1, num_blocks) or quant_dtype not in (None, torch.float8_e4m3fn):
         return FallbackReason.OUT_OF_CONTRACT
