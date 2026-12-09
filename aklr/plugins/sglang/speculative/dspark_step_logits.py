@@ -23,7 +23,11 @@ allocates its logits per call and runs SGLang's code. ``AKLR_SGLANG_DSPARK_STEP_
 
 A megakernel draft sampler that steps on the shards too (the monokernel draft's Markov kernels,
 ``monokernels/deepseek_v41/draft_sampler.py``) writes the same buffer at the batch sizes it serves
-(``megakernel_shards``): the gather before a sampled accept is the one here at every batch size."""
+(``megakernel_shards``): the gather before a sampled accept is the one here at every batch size.
+
+SGLang 0.5.23 only. SGLang 1.0's DSpark keeps the draft's step logits on the shards itself on ROCm
+(``DSparkWorkerV2._sharded_accept``: ``DSpark sampling accept runs on the vocab shards`` in its log), and its
+sampled accept reads them there, so there is no gather left for this step to take."""
 
 from __future__ import annotations
 

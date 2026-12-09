@@ -20,9 +20,13 @@ left it.
 Taken only where SGLang's own code path is the plain one: a DSpark static verify graph with the fused
 accept tail at every batch size (``SGLANG_DSPARK_FUSED_ACCEPT_TAIL``, which the DeepSeek-V4.1 monokernel's
 glue turns on) and no ``SGLANG_DSPARK_SIMULATE_FOLD``; a head that is one bf16 weight (no LoRA, no
-quantized or fp32 head), no logit scale, soft cap or bias; TP without DP attention; none of SGLang's
-observers of the verify logits. Anything else runs SGLang's code. ``AKLR_SGLANG_DSPARK_VERIFY_LOGITS=0``
-turns this off."""
+quantized or fp32 head, none of SGLang 1.0's own verify heads or vocab-shard verifies), no logit scale,
+soft cap or bias; TP without DP attention; none of SGLang's observers of the verify logits. Anything else
+runs SGLang's code. ``AKLR_SGLANG_DSPARK_VERIFY_LOGITS=0`` turns this off.
+
+SGLang 0.5.23 and 1.0 differ in two of the functions wrapped: 1.0 builds the verify executor, which holds
+the epilogue, in ``DSparkWorkerV2._build_verify_executor`` (the epilogue's own ``__init__`` takes other
+arguments), and its static tail takes the argmax from ``sampling_argmax`` in place of ``_row_argmax``."""
 
 from __future__ import annotations
 
@@ -39,9 +43,12 @@ _LOGGER = logging.getLogger(__name__)
 
 # AKLR_SGLANG_DSPARK_VERIFY_LOGITS is on by default: DeepSeek-V4.1's glue (``dsv41_glue``) turns the fused
 # accept tail on on SGLang's forward too
-_VERSIONS = ("0.5.23",)
+_V0523 = ("0.5.23",)
+_V100 = (">=1.0.0.dev20261206,<=1.0.0",)
+_VERSIONS = _V0523 + _V100
 _LOGITS = "sglang.srt.layers.logits_processor.LogitsProcessor"
 _VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
+_WORKER = "sglang.srt.speculative.dspark_components.dspark_worker_v2.DSparkWorkerV2"
 # SGLang's observers that read a step's verify logits after its accept
 _OBSERVERS = (
     "SGLANG_DSPARK_STS_COLLECT_PATH",
@@ -90,6 +97,8 @@ def _head_is_plain(processor, hidden_states, lm_head) -> bool:
 
     module = sys.modules[type(processor).__module__]
     weight = getattr(lm_head, "weight", None)
+    # SGLang 1.0 runs a bf16 head on aiter's GEMM where this holds (gfx1250)
+    aiter_head = getattr(module, "_aiter_lm_head_ok", None)
     return (
         isinstance(weight, torch.Tensor)
         and not (hasattr(lm_head, "set_lora") and hasattr(lm_head, "apply_lora"))
@@ -99,6 +108,8 @@ def _head_is_plain(processor, hidden_states, lm_head) -> bool:
         and not processor.use_fp32_lm_head
         and not processor.use_fp32_lm_head_output
         and processor.rl_on_policy_target is None
+        and not module.use_intel_amx_backend(lm_head)
+        and not (aiter_head is not None and aiter_head(hidden_states, weight))
     )
 
 
@@ -123,7 +134,16 @@ def _why_not(processor, hidden_states, lm_head, logits_metadata, embedding_bias,
         or parallel.attn_dp_enabled
     ):
         return "the logits are not gathered over the TP group alone"
-    if processor.logit_scale is not None or processor.final_logit_softcapping or embedding_bias is not None:
+    # SGLang 1.0's own target-verify heads (a megakernel's) and vocab-shard verifies (EAGLE's, DFlash's)
+    if getattr(processor, "verify_lm_head", None) is not None:
+        return "a megakernel computes the verify head"
+    if getattr(processor, "sharded_verify", False) or getattr(processor, "defer_verify_gather", False):
+        return "SGLang keeps the verify logits on the shards itself"
+    if (
+        processor.logit_scale not in (None, 1.0)
+        or processor.final_logit_softcapping
+        or embedding_bias is not None
+    ):
         return "a logit scale, soft cap or bias"
     if not _head_is_plain(processor, hidden_states, lm_head):
         return "the head is not one bf16 weight"
@@ -170,7 +190,14 @@ def _fill(logits) -> None:
         logits.copy_(gathered)
 
 
-@sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.__init__", versions=_VERSIONS, around=True)
+def _register(epilogue) -> None:
+    """The process's verify epilogue: its graphs are the ones whose logits may stay on the shards."""
+    if epilogue is not None and env.AKLR_SGLANG_DSPARK_VERIFY_LOGITS:
+        _STATE.__init__()
+        _STATE.epilogue = epilogue
+
+
+@sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.__init__", versions=_V0523, around=True)
 def _epilogue_init(
     orig,
     self,
@@ -189,7 +216,6 @@ def _epilogue_init(
     deferred_commit=None,
     post_fold=False,
 ):
-    """The process's verify epilogue: its graphs are the ones whose logits may stay on the shards."""
     result = orig(
         self,
         max_bs=max_bs,
@@ -206,10 +232,16 @@ def _epilogue_init(
         deferred_commit=deferred_commit,
         post_fold=post_fold,
     )
-    if env.AKLR_SGLANG_DSPARK_VERIFY_LOGITS:
-        _STATE.__init__()
-        _STATE.epilogue = self
+    _register(self)
     return result
+
+
+@sglang_route(f"{_WORKER}._build_verify_executor", versions=_V100, around=True)
+def _build_verify_executor(orig, self, **kwargs):
+    """SGLang 1.0's verify executor, built with the worker's epilogue before the target's graphs are captured."""
+    executor = orig(self, **kwargs)
+    _register(kwargs.get("verify_epilogue"))
+    return executor
 
 
 @sglang_route(f"{_LOGITS}._get_logits", versions=_VERSIONS, around=True)
@@ -298,12 +330,27 @@ def _capture_hook(orig, self, runner, out, forward_batch, num_tokens):
     return result
 
 
-@sglang_route(f"{_VERIFY}._row_argmax", versions=_VERSIONS, around=True)
+@sglang_route(f"{_VERIFY}._row_argmax", versions=_V0523, around=True)
 def _row_argmax(orig, logits, fused=False):
     """The tail's argmax of the buffer its graph left to the shards: the best of the ranks' bests."""
+    return _tail_argmax(logits) if _takes(logits) else orig(logits, fused=fused)
+
+
+@sglang_route(f"{_VERIFY}.sampling_argmax", versions=_V100, around=True)
+def _sampling_argmax(orig, logits):
+    """SGLang 1.0's tail argmax, as ``_row_argmax`` above."""
+    return _tail_argmax(logits) if _takes(logits) else orig(logits)
+
+
+def _takes(logits) -> bool:
+    """Whether ``logits`` is the buffer the capturing graph left to the shards."""
     buf = _STATE.fusing
-    if buf is None or logits.data_ptr() != buf.data_ptr() or logits.shape != buf.shape or not _capturing():
-        return orig(logits, fused=fused)
+    return (
+        buf is not None and logits.data_ptr() == buf.data_ptr() and logits.shape == buf.shape and _capturing()
+    )
+
+
+def _tail_argmax(logits):
     from sglang.srt.runtime_context import get_parallel
 
     _STATE.fusing = None
