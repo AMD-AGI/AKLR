@@ -65,11 +65,12 @@ either and the foreman starts neither: two workflows run on timers, and a third 
 | When a release pull request is merged | script, no model, `release-publish.yml` | `AKLR-CI` was green on the head it was merged at: tags the merge commit `v<yy>.<m>.<n>`, builds the wheel and creates the GitHub Release from the notes. |
 
 A release day is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number of fortnights: now every
-second Friday. Its weekday is the anchor's, and nothing else fixes it. The version is `v<yy>.<m>.<n>`: the year
+second Friday. Its weekday is the anchor's; the timer of `workflows/release.md` is the one other place that
+names a weekday, the day before it. The version is `v<yy>.<m>.<n>`: the year
 and month of the release day, and the number of releases
 that month before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`). Code owners sign a release by
 approving and merging its pull request; nothing else confirms it, and the merge publishes. A release pull request
-still open when the next period's opens is closed and a new one opened from `main`. An upgrade pull
+still open when the next period's is due to open is closed and a new one opened from `main`. An upgrade pull
 request is merged whenever its CI is green and a code owner approves; it has no deadline and blocks no release.
 When upstream publishes again before it is merged, it is closed and a new one opened from `main`. When a release
 pull request's CI is red, the fault is on `main`: the fix goes to `main` through a normal pull request, and the
