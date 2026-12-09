@@ -39,9 +39,8 @@ the partials aiter takes at the bucket's last row count), so that no rank waits 
 with the float32 sum instead of vLLM's own: a partial vLLM all-reduces through RCCL, whose sum is rounded to bf16
 at every hop and is itself up to a few percent of a row's rms from the float32 sum. A step whose bucket has no
 verdict is vLLM's forward, and so is a model with a LoRA adapter on (or any other class than vLLM's own in place
-of) a projection the row-kept forward calls. ``AKLR_MUSE_ROW_STREAM=0`` turns it off; ``=verify`` is for validating a change: every
-served step also runs vLLM's forward, which is what the step returns, and the first of them log how far the row-kept
-output is from it.
+of) a projection the row-kept forward calls. ``AKLR_DISABLE=muse_spark_row_stream@1.0`` turns it off (the id names
+the route for that alone; it has no contract).
 
 With the other ranks' weights, in steps of ROW_WEIGHTS_ROWS' rows or more (``AKLR_MUSE_ROW_WEIGHTS=0`` turns it
 off). The two collectives of the attention carry [n, 8192] rows only because a rank's QKV and ``o_proj`` weights are
@@ -73,7 +72,6 @@ attention, and the agreed verdicts."""
 from __future__ import annotations
 
 import logging
-import math
 import sys
 from types import SimpleNamespace
 
@@ -82,18 +80,11 @@ import torch
 from aklr.core.platform import env
 from aklr.plugins.vllm.models.muse_spark._tp_shard import _all_ranks
 
-__all__ = [
-    "ROW_STREAM_ROWS",
-    "ROW_WEIGHTS_ROWS",
-    "compared",
-    "forward",
-    "leave_unreduced",
-    "sampled",
-    "verifying",
-    "weights_changed",
-]
+__all__ = ["ROUTE_ID", "ROW_STREAM_ROWS", "ROW_WEIGHTS_ROWS", "forward", "leave_unreduced", "weights_changed"]
 
 _LOGGER = logging.getLogger(__name__)
+# what AKLR_DISABLE names the route by
+ROUTE_ID = "muse_spark_row_stream@1.0"
 # the copies of the other ranks' attention weights are taken where they are at most 1/_WEIGHTS_SHARE of what
 # vLLM's memory budget leaves for the KV cache in the profile run, on every rank (_kv_budget): the KV cache keeps
 # two thirds of it at least
@@ -115,10 +106,6 @@ _WEIGHTS_CHECK_STEPS = 4
 _LINEAR_METHOD = "UnquantizedLinearMethod"
 # rows compared at once in the start-up check
 _CHECK_ROWS = 1024
-# served steps a model logs under AKLR_MUSE_ROW_STREAM=verify
-_VERIFY_LINES = 16
-# of the hidden states for the drafter (fp32, as large as the stream) every this many rows are kept for the compare
-_VERIFY_STRIDE = 8
 # a bucket is checked at its first row count and at this many rows more, which do not divide
 _CHECK_ODD_ROWS = 13
 _MODEL = "vllm.models.muse_spark.amd.model"
@@ -136,21 +123,10 @@ _O_PROJ, _QKV_PROJ, _POOLER = "RowParallelLinear", "MuseSparkQKVOGateParallelLin
 
 class _Stream:
     """What is known of one model: whether its configuration is the one served, the most rows a step of it has,
-    whether its start-up check ran, how each row count is split, by row bucket (the rows' bit length) whether
-    the ranks agreed in that check that the row-kept stretches are vLLM's (absent: not checked), and how many of
-    its served steps AKLR_MUSE_ROW_STREAM=verify has logged."""
+    whether its start-up check ran, how each row count is split, and by row bucket (the rows' bit length) whether
+    the ranks agreed in that check that the row-kept stretches are vLLM's (absent: not checked)."""
 
-    __slots__ = (
-        "checked",
-        "max_rows",
-        "plans",
-        "served",
-        "sources",
-        "verdicts",
-        "verified",
-        "weights",
-        "weights_verdicts",
-    )
+    __slots__ = ("checked", "max_rows", "plans", "served", "sources", "verdicts", "weights", "weights_verdicts")
 
     def __init__(self) -> None:
         self.served = False
@@ -158,7 +134,6 @@ class _Stream:
         self.checked = False
         self.plans: dict[int, Rows | None] = {}
         self.verdicts: dict[int, bool] = {}
-        self.verified = 0
         # unless AKLR_MUSE_ROW_WEIGHTS=0: each layer's (QKV, o_proj) weights of all the ranks, and by row bucket
         # whether the ranks agreed that the stretches computed with them are vLLM's
         self.weights: list[tuple[torch.Tensor, torch.Tensor]] | None = None
@@ -287,11 +262,6 @@ class Rows:
         self.tp.device_communicator.batch_isend_irecv(ops)
 
 
-def verifying() -> bool:
-    """Whether a served step is also to run vLLM's forward (AKLR_MUSE_ROW_STREAM=verify)."""
-    return env.AKLR_MUSE_ROW_STREAM == "verify"
-
-
 def weights_changed(model) -> None:
     """The weights of ``model`` (the model vLLM's worker runs, which holds Muse Spark's text model) are being
     replaced (a reload, a weight transfer, a reset): the copies of the other ranks' attention weights are of the
@@ -313,54 +283,6 @@ def _drop_weights(stream: _Stream, why: str) -> None:
         "attention keeps its all-gather and reduce-scatter",
         why,
     )
-
-
-def sampled(ours):
-    """Under AKLR_MUSE_ROW_STREAM=verify: what is kept of a served step's row-kept result while vLLM's forward of
-    the step runs: the output, and every _VERIFY_STRIDE-th row of each hidden state for the drafter."""
-    if isinstance(ours, tuple):
-        return ours[0], [state[::_VERIFY_STRIDE].clone() for state in ours[1]]
-    return ours
-
-
-def compared(model, ours, theirs):
-    """Under AKLR_MUSE_ROW_STREAM=verify: logs how far a served step's row-kept result (``ours``, as ``sampled``
-    kept it) is from vLLM's forward of the same step (``theirs``), for the first served steps of ``model``, and
-    returns ``theirs``."""
-    stream = getattr(model, _STREAM)
-    if stream.verified < _VERIFY_LINES:
-        stream.verified += 1
-        out, their_out = (ours[0], theirs[0]) if isinstance(ours, tuple) else (ours, theirs)
-        states = zip(ours[1], (s[::_VERIFY_STRIDE] for s in theirs[1])) if isinstance(ours, tuple) else ()
-        _LOGGER.warning(
-            "aklr Muse Spark row stream verify: %d rows; output %s; hidden states for the drafter %s",
-            out.shape[0],
-            _distance(out, their_out),
-            ", ".join(_distance(a, b) for a, b in states) or "none",
-        )
-    return theirs
-
-
-def _distance(ours: torch.Tensor, theirs: torch.Tensor) -> str:
-    """Relative L2 distance, and the share of rows outside the start-up check's bound, a block of rows at a time.
-    In float64: the squares of finite float32 values overflow float32. A row with a value that is not finite on
-    either side is outside the bound and is left out of the distance, which then says how many such rows it left."""
-    if ours.shape != theirs.shape:
-        return f"shape {tuple(ours.shape)} against {tuple(theirs.shape)}"
-    squared = total = 0.0
-    outside = unbounded = 0
-    for start in range(0, ours.shape[0], _CHECK_ROWS):
-        a, b = ours[start : start + _CHECK_ROWS].double(), theirs[start : start + _CHECK_ROWS].double()
-        finite = (a.isfinite() & b.isfinite()).all(-1)
-        unbounded += int((~finite).sum().item())
-        a, b = a[finite], b[finite]
-        squared += (a - b).square().sum().item()
-        total += b.square().sum().item()
-        rms = b.square().mean(-1, keepdim=True).sqrt()
-        outside += int((((a - b).abs() > 2.0**-7 * b.abs() + 2.0**-5 * rms).any(-1)).sum().item())
-    distance = math.sqrt(squared / total) if total > 0 else (0.0 if squared == 0 else math.inf)
-    said = f"rel. L2 {distance:.3e}, rows outside the bound {outside + unbounded}/{ours.shape[0]}"
-    return f"{said} ({unbounded} with values that are not finite)" if unbounded else said
 
 
 def _plan(stream: _Stream, n: int) -> Rows | None:
@@ -428,7 +350,7 @@ def forward(model, input_ids, positions, intermediate_tensors, inputs_embeds, li
     ROW_STREAM_ROWS' rows, a graph capture, another configuration, a row bucket the start-up check did not pass. In
     vLLM's memory profile run (a forward without attention) it runs that check and returns None. ``linear(layer,
     rows)`` is vLLM's own projection of the pooler or unpooler ``layer``."""
-    if env.AKLR_MUSE_ROW_STREAM == "0" or intermediate_tensors is not None:
+    if ROUTE_ID in env.disabled_contracts() or intermediate_tensors is not None:
         return None
     ids = inputs_embeds if inputs_embeds is not None else input_ids
     if ids is None or positions is None:

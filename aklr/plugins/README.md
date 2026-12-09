@@ -196,7 +196,7 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
   whole weight.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
-- `AKLR_MUSE_TP_SHARD=0` turns it off ([`docs/env.md`](../../docs/env.md)).
+- `AKLR_DISABLE=muse_spark_tp_shard@1.0` turns it off (the id names the route for that alone; it has no contract).
 
 The DSpark draft's fc is sharded the same way, by the same code. On ROCm vLLM builds it as a replicated linear
 (8192 x 40960, 640 MiB of weight; its column-parallel form belongs to the specialized decode, which ROCm does not
@@ -324,12 +324,12 @@ not what is computed, so it has no contract and no `aklr validate`.
   right answer both ways, and a server with the weights gave the same 64 texts twice.
 - Tests: `tests/plugins/vllm/test_muse_spark_row_stream.py`: a small model written as vLLM's on eight ranks at
   once, the route's forward against the model's own on every rank, bit for bit.
-- `AKLR_MUSE_ROW_STREAM=0` (`docs/env.md`) turns it off. `=verify` is for validating a change: every served step also runs vLLM's
-  forward, which the step returns, and the first steps log how far the two results are. Read that distance
-  against the model's own: measured on 8192-row steps in the server, the same forward twice is bit for bit the
-  same, and any two forwards that differ by a bf16 rounding in a layer end 1e-1 apart (relative L2 of the output;
-  0.07 to 0.22 on the hidden states for the drafter): vLLM's forward against the route, and against the route with
-  vLLM's own all-reduce inside. On a step's own partials
+- `AKLR_DISABLE=muse_spark_row_stream@1.0` turns it off (the id names the route for that alone; it has no
+  contract).
+- How far a served step is from vLLM's forward of it, measured on 8192-row steps in the server: the same forward
+  twice is bit for bit the same, and any two forwards that differ by a bf16 rounding in a layer end 1e-1 apart
+  (relative L2 of the output; 0.07 to 0.22 on the hidden states for the drafter): vLLM's forward against the
+  route, and against the route with vLLM's own all-reduce inside. On a step's own partials
   the MoE's reduce-scatter is bit for bit vLLM's all-reduce, and the attention's is 3.8e-3 from vLLM's, which
   goes through RCCL there.
 

@@ -53,8 +53,6 @@ if TYPE_CHECKING:
     AKLR_SGLANG_PLUGIN: bool = False
     AKLR_VLLM_PLUGIN: bool = False
     AKLR_AITER_PLUGIN: str = "0"
-    AKLR_MUSE_TP_SHARD: bool = True
-    AKLR_MUSE_ROW_STREAM: str = "1"
     AKLR_MUSE_ROW_WEIGHTS: bool = True
     AKLR_TRACE: str = ""
 
@@ -167,15 +165,6 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # routing and the decode graphs still run AKLR's kernels.
     "AKLR_AITER_PLUGIN": env_choice("AKLR_AITER_PLUGIN", "0", ("1", "capture", "0")),
     # ===== vLLM routes =====
-    # Muse Spark's replicated projections under TP8 (the MoE pooler and unpooler, the DSpark draft's fc)
-    # as each rank's eighth of the weight and the TP group's all-gather
-    # (``models/muse_spark/_tp_shard.py``), on by default; "0" leaves every rank the whole projection.
-    "AKLR_MUSE_TP_SHARD": env_flag("AKLR_MUSE_TP_SHARD", default=True),
-    # Muse Spark's residual stream kept by rows across the TP ranks in eager steps of 1024 rows or
-    # more (``models/muse_spark/_row_stream.py``): "0" leaves every step to vLLM's forward; "verify"
-    # is for validating a change: every served step also runs vLLM's forward, which the step
-    # returns, and the first of them log how far the row-kept result is from it.
-    "AKLR_MUSE_ROW_STREAM": env_choice("AKLR_MUSE_ROW_STREAM", "1", ("0", "1", "verify")),
     # With that row-kept stream: each rank's copy of the other ranks' QKV and ``o_proj`` weights (about
     # 25 GiB a rank for Muse Spark, taken from what vLLM's memory budget leaves for the KV cache), with
     # which the attention of a step of 4096 rows or more exchanges what each rank needs instead of

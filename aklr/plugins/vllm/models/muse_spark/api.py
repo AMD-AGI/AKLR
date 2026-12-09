@@ -130,14 +130,7 @@ def _model_forward(self, input_ids, positions, intermediate_tensors, inputs_embe
         return original(_torch_linear)(layer.quant_method, layer, rows, None)
 
     out = _row_stream.forward(self, input_ids, positions, intermediate_tensors, inputs_embeds, linear)
-    if out is None:
-        return FallbackReason.OUT_OF_CONTRACT
-    if _row_stream.verifying():
-        # for validating a change: vLLM's forward of the same step, which the step returns
-        out = _row_stream.sampled(out)
-        theirs = original(_model_forward)(self, input_ids, positions, intermediate_tensors, inputs_embeds)
-        return _row_stream.compared(self, out, theirs)
-    return out
+    return FallbackReason.OUT_OF_CONTRACT if out is None else out
 
 
 @vllm_route(
