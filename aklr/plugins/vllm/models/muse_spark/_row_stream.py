@@ -43,8 +43,8 @@ of) a projection the row-kept forward calls. ``AKLR_DISABLE=muse_spark_row_strea
 the route for that alone; it has no contract).
 
 With the other ranks' weights, in steps of ROW_WEIGHTS_ROWS' rows or more
-(``AKLR_DISABLE=muse_spark_row_weights@1.0`` turns that off alone). The two collectives of the attention carry [n, 8192] rows only because a rank's QKV and ``o_proj`` weights are
-its own heads': every rank needs every row's 8192-wide input for its 2304 QKV columns, and every row's sum needs
+(``AKLR_DISABLE=muse_spark_row_weights@1.0`` turns that off alone). The two collectives of the attention
+carry [n, 8192] rows only because a rank's QKV and ``o_proj`` weights are its own heads': every rank needs every row's 8192-wide input for its 2304 QKV columns, and every row's sum needs
 every rank's 8192-wide partial. With a copy of the other ranks' QKV and ``o_proj`` weights on each rank
 (all-gathered once, in the start-up check: 416 MiB a layer, about 25 GiB a rank over the 62 layers, taken before
 vLLM sizes the KV cache and only where they are at most a third of what vLLM's memory budget leaves for it on every
@@ -136,7 +136,16 @@ class _Stream:
     whether its start-up check ran, how each row count is split, and by row bucket (the rows' bit length) whether
     the ranks agreed in that check that the row-kept stretches are vLLM's (absent: not checked)."""
 
-    __slots__ = ("checked", "max_rows", "plans", "served", "sources", "verdicts", "weights", "weights_verdicts")
+    __slots__ = (
+        "checked",
+        "max_rows",
+        "plans",
+        "served",
+        "sources",
+        "verdicts",
+        "weights",
+        "weights_verdicts",
+    )
 
     def __init__(self) -> None:
         self.served = False
@@ -144,8 +153,8 @@ class _Stream:
         self.checked = False
         self.plans: dict[int, Rows | None] = {}
         self.verdicts: dict[int, bool] = {}
-        # unless AKLR_DISABLE names WEIGHTS_ROUTE_ID: each layer's (QKV, o_proj) weights of all the ranks, and by row bucket
-        # whether the ranks agreed that the stretches computed with them are vLLM's
+        # unless AKLR_DISABLE names WEIGHTS_ROUTE_ID: each layer's (QKV, o_proj) weights of all the ranks, and
+        # by row bucket whether the ranks agreed that the stretches computed with them are vLLM's
         self.weights: list[tuple[torch.Tensor, torch.Tensor]] | None = None
         self.weights_verdicts: dict[int, bool] = {}
         # what the copies were gathered from: (projection, its weight, the weight's _stamp)
