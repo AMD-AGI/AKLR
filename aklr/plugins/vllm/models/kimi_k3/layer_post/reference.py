@@ -21,7 +21,7 @@ from aklr.core.contract.semantics import rounded_to_bfloat16
 from aklr.plugins.aiter.provider.fused_moe.reference import FusedMoeReference
 from aklr.plugins.vllm.models.kimi_k3.attn_res.reference import KimiK3AttnResReference
 
-__all__ = ["KimiK3LayerPostReference", "share"]
+__all__ = ["KimiK3LayerPostFp8Reference", "KimiK3LayerPostReference", "dequantized", "share"]
 
 _SITU_BETA, _SITU_LINEAR_BETA = 4.0, 25.0
 
@@ -133,3 +133,20 @@ class KimiK3LayerPostReference(DistOpReference):
             out = shared if out is None else out + shared
         dtype = calls[rank]["prefix"].dtype
         return {"out": rounded_to_bfloat16(out).to(dtype), "prefix": seams[rank][0].to(dtype)}
+
+
+def dequantized(call: dict) -> dict:
+    """``call`` of kimi_k3_layer_post_fp8 with o_weight and shared_gate_up_weight their codes times their row
+    scales, in float32 (exactly: a code times a scale is one rounding of the product), and without the scales."""
+    out = {name: value for name, value in call.items() if name not in ("o_scale", "shared_gate_up_scale")}
+    out["o_weight"] = call["o_weight"].float() * call["o_scale"].float()
+    out["shared_gate_up_weight"] = (
+        call["shared_gate_up_weight"].float() * call["shared_gate_up_scale"].float()
+    )
+    return out
+
+
+class KimiK3LayerPostFp8Reference(KimiK3LayerPostReference):
+    def reference(self, calls, rank):
+        """kimi_k3_layer_post's, on the float8_e4m3fn projections' dequantized weights."""
+        return super().reference([dequantized(c) for c in calls], rank)

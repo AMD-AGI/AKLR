@@ -154,7 +154,7 @@ from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.api import deferred_fo
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.api import kimi_k3_kda_pre, kimi_k3_kda_pre_fp8
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop
-from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
+from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST, KIMI_K3_LAYER_POST_FP8
 
 __all__ = [
     "Plan",
@@ -165,6 +165,7 @@ __all__ = [
     "graph_route",
     "in_projection",
     "kimi_k3_layer_post",
+    "kimi_k3_layer_post_fp8",
     "layer_check",
     "moe_bounds",
     "pooled_states",
@@ -333,6 +334,37 @@ def kimi_k3_layer_post(
     correction_bias,
     latent_down_weight,
     shared_gate_up_weight,
+    shared_down_weight,
+    w1,
+    w1_scale,
+    w2,
+    w2_scale,
+    latent_norm_weight,
+    latent_up_weight,
+    topk=16,
+    tp_size=8,
+    n_blocks=8,
+    new_block=False,
+    eps=1e-5,
+    out=None,
+): ...
+
+
+@api(KIMI_K3_LAYER_POST_FP8)
+def kimi_k3_layer_post_fp8(
+    core,
+    prefix,
+    bank,
+    o_weight,
+    o_scale,
+    res_proj_weight,
+    res_norm_weight,
+    post_norm_weight,
+    router_weight,
+    correction_bias,
+    latent_down_weight,
+    shared_gate_up_weight,
+    shared_gate_up_scale,
     shared_down_weight,
     w1,
     w1_scale,
@@ -714,6 +746,96 @@ def _post_call(model, i: int, plan: Plan, rank: int, core, prefix, bank, out) ->
     )
 
 
+# a model's float8_e4m3fn copies of its MoE layers' o_proj and shared gate_up weights, by the layer's index
+_FP8: dict[int, dict[int, tuple[torch.Tensor, ...]]] = {}
+# (the model's id, the layer) launched on kimi_k3_layer_post_fp8: the first step's check holds it to vLLM's own
+# layer on the same dequantized weights (``_as_launched``)
+_FP8_LAUNCHED: set[tuple[int, int]] = set()
+
+
+@functools.cache
+def _has_fp8_schemas() -> bool:
+    """Whether kimi_k3_layer_post_fp8 has committed schemas (the fp8 copies are made only then)."""
+    paths = committed_schema_paths(op_dir(KIMI_K3_LAYER_POST_FP8.op_package))
+    return any(
+        json.loads(path.read_text())["contract_id"] == KIMI_K3_LAYER_POST_FP8.contract_id for path in paths
+    )
+
+
+def _fp8_rows(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """``weight`` (bf16 [N, K]) as float8_e4m3fn codes and their rows' float32 scales [N, 1]: a row's scale max
+    |row| / 448, its codes the row over its scale to nearest (kimi_k3_fp8_linear's format)."""
+    rows = weight.float()
+    scale = rows.abs().amax(dim=1, keepdim=True).clamp_min(1e-30) / 448.0
+    return (rows / scale).clamp(-448.0, 448.0).to(torch.float8_e4m3fn).contiguous(), scale.contiguous()
+
+
+def _fp8_dense(model) -> dict[int, tuple[torch.Tensor, ...]]:
+    """``model``'s fp8 copies (o_proj's codes and scales, the shared gate_up's), made on its first step outside a
+    graph capture after vLLM's profiling run (the copies are then what its captures read): about 22 MB a layer on a
+    rank, 2 GB for Kimi-K3's 92."""
+    copies, least = {}, math.inf
+    for i in range(1, model.end_layer):
+        layer = model.layers[i]
+        weights = (layer.self_attn.o_proj.weight, layer.mlp.shared_experts.gate_up_proj.weight)
+        copies[i] = (*_fp8_rows(weights[0]), *_fp8_rows(weights[1]))
+        for weight, codes, scale in zip(weights, copies[i][::2], copies[i][1::2], strict=True):
+            error = (codes.float() * scale - weight.float()).square().sum().item()
+            least = min(least, _sqnr_db(weight.float().square().sum().item(), error))
+    # for reference, not a bound: how far the dequantized weights are from vLLM's (the accuracy arms judge it)
+    _once(
+        f"fp8 copies of o_proj and the shared gate_up made: their least SQNR to the bf16 weights {least:.1f} dB",
+        _SERVES,
+    )
+    return copies
+
+
+@contextlib.contextmanager
+def _as_launched(model, i: int):
+    """vLLM's own layer ``i`` on the weights its launch read: where it ran kimi_k3_layer_post_fp8, o_proj's and the
+    shared gate_up's dequantized (codes times scales, rounded to bf16) while the check runs it, so that the check
+    holds the kernel to its own arithmetic at the bounds of the bf16 one."""
+    copies = _FP8.get(id(model), {}).get(i) if (id(model), i) in _FP8_LAUNCHED else None
+    if copies is None:
+        yield
+        return
+    layer = model.layers[i]
+    weights = (layer.self_attn.o_proj.weight, layer.mlp.shared_experts.gate_up_proj.weight)
+    saved = tuple(weight.data for weight in weights)
+    for weight, codes, scale in zip(weights, copies[::2], copies[1::2], strict=True):
+        weight.data = (codes.float() * scale).to(weight.dtype)
+    try:
+        yield
+    finally:
+        for weight, data in zip(weights, saved, strict=True):
+            weight.data = data
+
+
+def _post_launch(model, i: int, call: dict) -> tuple[Any, Any, dict]:
+    """(op, contract, call) of layer ``i``'s launch: kimi_k3_layer_post_fp8 on the model's fp8 copies where they
+    are made and its dispatcher serves the call, else kimi_k3_layer_post on vLLM's weights."""
+    copies = _FP8.get(id(model), {}).get(i)
+    if copies is not None:
+        o_codes, o_scale, sgu_codes, sgu_scale = copies
+        fp8 = dict(
+            call,
+            o_weight=o_codes,
+            o_scale=o_scale,
+            shared_gate_up_weight=sgu_codes,
+            shared_gate_up_scale=sgu_scale,
+        )
+        if not isinstance(kimi_k3_layer_post_fp8.serving(**fp8), FallbackReason):
+            return kimi_k3_layer_post_fp8, KIMI_K3_LAYER_POST_FP8, fp8
+    return kimi_k3_layer_post, KIMI_K3_LAYER_POST, call
+
+
+def _post_op(call: dict) -> tuple[Any, Any]:
+    """(op, contract) a post call is for: kimi_k3_layer_post_fp8's carries the fp8 scales."""
+    if "o_scale" in call:
+        return kimi_k3_layer_post_fp8, KIMI_K3_LAYER_POST_FP8
+    return kimi_k3_layer_post, KIMI_K3_LAYER_POST
+
+
 def _fact_holds(fact, call: dict) -> bool:
     """Whether ``call`` shows the layout fact ``fact``, read as the dispatch key reads it."""
     if fact.location == "arg":
@@ -814,8 +936,8 @@ def step_verdict(
     for i in range(1, model.end_layer):
         layer = model.layers[i]
         core = torch.empty((rows, layer.self_attn.o_proj.weight.shape[1]), dtype=dtype, device=device)
-        call = _post_call(model, i, plan, rank, core, prefix, bank, out)
-        asked = [(kimi_k3_layer_post, KIMI_K3_LAYER_POST, call, kimi_k3_layer_post.serving(**call))]
+        op, contract, call = _post_launch(model, i, _post_call(model, i, plan, rank, core, prefix, bank, out))
+        asked = [(op, contract, call, op.serving(**call))]
         if i in plan.kda and kda_pre:
             metadata = metadata_by_layer.get(layer.self_attn.prefix)
             if metadata is None or step_reason(metadata, rows) is not None:
@@ -1502,10 +1624,14 @@ def _kernel_layer(
         model, plan, metadata_by_layer, positions, i, prefix, bank, delta, memo, kda_pre
     )
     out = torch.empty_like(prefix)
-    call = _post_call(model, i, plan, get_tp_group().rank_in_group, core, prefix, bank, out)
+    op, contract, call = _post_launch(
+        model, i, _post_call(model, i, plan, get_tp_group().rank_in_group, core, prefix, bank, out)
+    )
     if launched is not None:
         launched.append((core.clone(), prefix.clone(), bank.clone()))
-    _served(kimi_k3_layer_post, KIMI_K3_LAYER_POST, i, call)
+    if op is kimi_k3_layer_post_fp8:
+        _FP8_LAUNCHED.add((id(model), i))
+    _served(op, contract, i, call)
     if launched is not None:
         launched.append(call)
     return prefix, out
@@ -1516,7 +1642,7 @@ def _launch_region(call: dict, name: str) -> torch.Tensor | None:
     launch left there on this rank (vLLM's K2: the kernel's scratch layout for the launch's rows and bank rows),
     where they stay until the kernel's next launch. None where the kernel that serves the call has no such
     region, or its package does not say where: a kernel of other sources."""
-    served = kimi_k3_layer_post.serving(**call)
+    served = _post_op(call)[0].serving(**call)
     if isinstance(served, FallbackReason):
         return None
     package = served.misc["module_name"].rpartition(".")[0]
@@ -1649,7 +1775,7 @@ def _checked_layer(
     if getattr(layer, "_akr_prev_deferred", False) and get_tp_group().rank_in_group != 0:
         delta = torch.zeros_like(delta)
     # from here on the side the kernels are held to: vLLM's own, AKLR's provider and routes out of it
-    with vllms_own(), _no_row_padding():
+    with vllms_own(), _no_row_padding(), _as_launched(model, i):
         prefix, bank, delta = layer(positions, prefix, bank, delta)
         # the step's own output, out of reach of the MoE's second run below
         reduced = _reduced(layer, delta)
@@ -1744,7 +1870,7 @@ def _against_vllm(
     rows = ours[2].shape[0]
     if unique:
         unique = unique if _all_ranks(repeats(gate_input, unique) > 0, get_tp_group().cpu_group) else 0
-    with vllms_own(), _no_row_padding():
+    with vllms_own(), _no_row_padding(), _as_launched(model, i):
         if unique:
             same = _reduced(layer, layer.mlp(gate_input[:unique])).repeat(rows // unique, 1)
         else:
@@ -2168,6 +2294,8 @@ def _kernels_step(self, input_ids, positions, intermediate_tensors, inputs_embed
         return FallbackReason.NOT_WARMED
     device, dtype = state[1].device, state[0].dtype
     capturing = device.type == "cuda" and torch.cuda.is_current_stream_capturing()
+    if not capturing and id(self) not in _FP8 and _has_fp8_schemas():
+        _FP8[id(self)] = _fp8_dense(self)
     kda_pre = _kda_pre_runs(rows)
     verdict = _agreed(self, plan, context.attn_metadata, rows, device, dtype, capturing, kda_pre)
     if verdict.reason is not None:

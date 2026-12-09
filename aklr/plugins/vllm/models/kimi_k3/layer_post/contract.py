@@ -38,15 +38,22 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.vllm.models.kimi_k3.layer_post.baseline import KimiK3LayerPostBaseline
-from aklr.plugins.vllm.models.kimi_k3.layer_post.reference import KimiK3LayerPostReference
+from aklr.plugins.vllm.models.kimi_k3.layer_post.baseline import (
+    KimiK3LayerPostBaseline,
+    KimiK3LayerPostFp8Baseline,
+)
+from aklr.plugins.vllm.models.kimi_k3.layer_post.reference import (
+    KimiK3LayerPostFp8Reference,
+    KimiK3LayerPostReference,
+)
 
-__all__ = ["CONTRACTS", "KIMI_K3_LAYER_POST"]
+__all__ = ["CONTRACTS", "KIMI_K3_LAYER_POST", "KIMI_K3_LAYER_POST_FP8"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
 _MXFP4 = DTypeSpec(any_of=(DType.FLOAT4_E2M1,))
 _E8M0 = DTypeSpec(any_of=(DType.FLOAT8_E8M0,))
+_FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _FINITE = FiniteDistribution()
 # an RMSNorm's weight: about [0.5, 1.5]
 _NORM_WEIGHT = LogUniformDistribution(log2_lo="-1", log2_hi="0.58")
@@ -280,4 +287,56 @@ KIMI_K3_LAYER_POST = OpContract(
     baseline=KimiK3LayerPostBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_LAYER_POST,)
+# the two projections an fp8 layer takes in float8_e4m3fn: (weight, its scale, rows, the scale's log2 range: the
+# rows of a LeCun-normal weight over N(0, 1) codes, about 1 / sqrt(fan_in))
+_FP8_DENSE = (
+    ("o_weight", "o_scale", "model_dim", "o_proj's", (-6, -5)),
+    (
+        "shared_gate_up_weight",
+        "shared_gate_up_scale",
+        "shared_gate_up_rows",
+        "the shared experts' gate_up_proj's",
+        (-7, -6),
+    ),
+)
+
+
+def _with_fp8_dense(contract: OpContract) -> OpContract:
+    """The contract whose o_proj and shared gate_up weights are float8_e4m3fn, each row by its fp32 scale (the format
+    of kimi_k3_fp8_linear and of vLLM's fp8_per_channel weights, max |row| / 448 of the bf16 weight)."""
+    inputs = {}
+    for name, spec in contract.inputs.items():
+        inputs[name] = spec
+        for weight, scale, rows, what, (lo, hi) in _FP8_DENSE:
+            if name != weight:
+                continue
+            inputs[name] = _tensor(
+                f"{spec.description} As float8_e4m3fn codes, row-major, each row by its {scale}.",
+                spec.shape,
+                _FP8,
+                weight=True,
+            )
+            inputs[scale] = _tensor(
+                f"{what} dequantization scale, a row's (max |row| / 448 of its bf16 weight).",
+                (rows, 1),
+                _FP32,
+                LogUniformDistribution(log2_lo=lo, log2_hi=hi),
+                weight=True,
+            )
+    fields = {name: getattr(contract, name) for name in type(contract).model_fields}
+    fields.update(
+        contract_id="kimi_k3_layer_post_fp8@1.0",
+        description=contract.description
+        + " o_weight and shared_gate_up_weight are float8_e4m3fn codes, each row by its float32 scale (o_scale, "
+        "shared_gate_up_scale): a row of their projections is (the row's codes . x, the products summed in "
+        "float32) * its scale, as of the bf16 weights it is the row's sum, rounded to bf16 where theirs is.",
+        inputs=inputs,
+        reference=KimiK3LayerPostFp8Reference(),
+        baseline=KimiK3LayerPostFp8Baseline(),
+    )
+    return OpContract(**fields)
+
+
+KIMI_K3_LAYER_POST_FP8 = _with_fp8_dense(KIMI_K3_LAYER_POST)
+
+CONTRACTS = (KIMI_K3_LAYER_POST, KIMI_K3_LAYER_POST_FP8)
