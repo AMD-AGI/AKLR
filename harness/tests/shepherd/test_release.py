@@ -242,6 +242,9 @@ def test_only_the_calendar_needs_the_anchor(release, tmp_path):
     said = at(release, config=config).phase("workflow_run", f"release/{VERSION}", day=MONDAY)
     assert (said["phase"], said["pr"]) == ("tend", 7)
     assert at(release, config=config).phase("workflow_dispatch", opening=True, day=MONDAY)["phase"] == "off"
+    with pytest.raises(release.Failed, match="release.anchor"):
+        at(release, config=config).upgrade("schedule", day=MONDAY)
+    assert at(release, config=config).upgrade("workflow_run", "upgrade-stack/x", MONDAY)["phase"] == "off"
 
 
 @pytest.mark.parametrize(
@@ -741,8 +744,8 @@ CANDIDATE = {
 UPGRADE = "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0"
 
 
-def upgrade(release, root, event="schedule", branch=None):
-    return at(release, root).upgrade(event, branch)
+def upgrade(release, root, event="schedule", branch=None, today=MONDAY):
+    return at(release, root).upgrade(event, branch, today)
 
 
 def offer(hub, number, head, stack, **more):
@@ -766,6 +769,39 @@ def test_a_newer_upstream_stack_prepares_an_upgrade_pull_request(release, tmp_pa
     said = upgrade(release, tmp_path)
     assert (said["phase"], said["pr"], said["branch"], said["stack"]) == ("off", None, None, None)
     assert not release.hub.written()
+
+
+def test_the_timer_looks_upstream_only_in_the_week_before_a_release_day(release, tmp_path):
+    hub = release.hub
+    upstreams(hub)
+    (tmp_path / "stack.json").write_text("{}")
+    offer(hub, 20, "e" * 40, {})
+    idle = (date(2026, 12, 7), date(2027, 1, 4), date(2027, 1, 8), date(2027, 1, 16), date(2027, 1, 18))
+    for day in idle:
+        said = upgrade(release, tmp_path, today=day)
+        assert said == {
+            "phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "stack": None,
+            "reason": said["reason"],
+        }, day  # fmt: skip
+        assert "release day" in said["reason"]
+    assert not [call for call in hub.calls if call[0] == "fetch"]
+    for day in (date(2026, 12, 14), date(2027, 1, 9), MONDAY, FRIDAY, date(2027, 1, 25)):
+        said = upgrade(release, tmp_path, today=day)
+        assert (said["phase"], said["older"]) == ("prepare", [20]), day
+    for day in idle:
+        assert upgrade(release, tmp_path, "workflow_dispatch", today=day)["phase"] == "prepare", day
+        assert upgrade(release, tmp_path, "workflow_run", UPGRADE, day)["pr"] == 20, day
+
+
+@pytest.mark.parametrize("weekday", range(7))
+def test_a_weekly_timer_looks_upstream_once_a_fortnight_whatever_its_weekday(release, tmp_path, weekday):
+    upstreams(release.hub)
+    (tmp_path / "stack.json").write_text("{}")
+    first = date(2026, 12, 14) + timedelta(days=weekday)
+    looked = [
+        upgrade(release, tmp_path, today=first + timedelta(days=7 * week))["phase"] for week in range(8)
+    ]
+    assert looked in (["prepare", "off"] * 4, ["off", "prepare"] * 4)
 
 
 def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_replaced_when_not(
@@ -1083,6 +1119,8 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
     monkeypatch.setattr(publishing, "today", lambda now=None: THURSDAY)
     assert run("phase", "--event", "schedule")["older"] == [7]
     assert run("upgrade", "--branch", UPGRADE)["phase"] == "off"
+    said = run("upgrade", "--event", "schedule", "--today", "2027-01-04")
+    assert (said["phase"], said["pr"]) == ("off", None) and "2027-01-15" in said["reason"]
     absent = str(tmp_path / "RESOURCES.md")
     said = run("--config", absent, "status", "--pr", "7")
     assert (said["pr"], said["behind"], said["labels"]) == (7, 0, ["release", "ci:gpu"])

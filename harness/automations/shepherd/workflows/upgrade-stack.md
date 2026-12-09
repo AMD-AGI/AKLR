@@ -1,12 +1,14 @@
 ---
 name: upgrade-stack
 description: >-
-  The weekly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's
-  CI, not through the foreman. On Monday a script checks for newer SGLang and vLLM release images and their
-  aiter; when one is newer its agent opens the upgrade pull request (stack.json and the adaptations it forces),
-  then fixes interfaces or demotes kernels while the pull request's CI is red, writes the evidence when it is
-  green and tells the reviewers once. A newer upstream closes the pull request and opens it again from main.
-  The code owners approve and merge it whenever it is green; it never blocks a release.
+  The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull
+  request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks
+  for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script
+  answers off in the other week); when one is newer its agent opens the upgrade pull request (stack.json and
+  the adaptations it forces), then fixes interfaces or demotes kernels while the pull request's CI is red,
+  writes the evidence when it is green and tells the reviewers once. A newer upstream closes the pull request
+  and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a
+  release.
 
 on:
   schedule:

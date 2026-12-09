@@ -11,11 +11,12 @@ request: the new versions, the adaptations they force, and the kernels the new b
 The steps are what PR #253 (sglang 0.5.23, vLLM 0.34.0, aiter v0.1.29) did; the rules are what its
 review found.
 
-The upgrade is its own pull request, apart from the release. Every Monday at 09:00 Beijing time the
-workflow checks upstream; when something is newer and no upgrade PR is open, it opens one. The PR
+The upgrade is its own pull request, apart from the release. Once a fortnight, at 09:00 Beijing
+time on the Monday before a release day, the workflow checks upstream; when something is newer and
+no upgrade PR is open, it opens one. The PR
 is merged whenever its CI is green and a code owner approves: it has no deadline and never blocks
 a release, which ships what `main` holds with or without it. When upstream publishes again before
-it is merged, it is closed and a new one opened from `main`.
+it is merged, the next check closes it and opens a new one from `main`.
 
 ## Required Context
 

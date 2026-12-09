@@ -59,7 +59,7 @@ either and the foreman starts neither: two workflows run on timers, and a third 
 
 | When (Beijing time) | Who | What |
 |---|---|---|
-| Monday 09:00 | agent, `workflows/upgrade-stack.md` | Checks upstream. When a newer SGLang, vLLM or aiter exists and no upgrade pull request is open, opens one from `upgrade-stack/...`: `stack.json` on the newest release images and their aiter, and AKLR adapted to them, labeled `upgrade-stack` and `ci:gpu`. Tends an open one. |
+| Monday 09:00 before a release day (once a fortnight, now four days ahead) | agent, `workflows/upgrade-stack.md` | Checks upstream. When a newer SGLang, vLLM or aiter exists and no upgrade pull request is open, opens one from `upgrade-stack/...`: `stack.json` on the newest release images and their aiter, and AKLR adapted to them, labeled `upgrade-stack` and `ci:gpu`. Tends an open one. |
 | 10:00 on the day before a release day (now a Thursday) | agent, `workflows/release.md` | Opens the release pull request from `release/<version>`, labeled `release` and `ci:gpu`. With the label `release`, `AKLR-CI` validates every schema, not only the pull request's own change. It holds only the version's section of `RELEASE-NOTES.md`: a release ships what `main` holds. An earlier release pull request still open is closed. |
 | Each time `AKLR-CI` finishes on either pull request's branch | agent | Reads the CI of the pull request's head, writes the head's evidence into the body, and comments once, mentioning the reviewers, when the final head is green. On the upgrade pull request it also fixes what the new stack broke and demotes a kernel that no longer qualifies. |
 | When a release pull request is merged | script, no model, `release-publish.yml` | `AKLR-CI` was green on the head it was merged at: tags the merge commit `v<yy>.<m>.<n>`, builds the wheel and creates the GitHub Release from the notes. |
@@ -72,7 +72,10 @@ that month before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`). C
 approving and merging its pull request; nothing else confirms it, and the merge publishes. A release pull request
 still open when the next period's is due to open is closed and a new one opened from `main`. An upgrade pull
 request is merged whenever its CI is green and a code owner approves; it has no deadline and blocks no release.
-When upstream publishes again before it is merged, it is closed and a new one opened from `main`. When a release
+When upstream publishes again before it is merged, the next check closes it and opens a new one from `main`.
+The upgrade's timer fires every Monday, since a `cron` cannot say every second week: `scripts/release.py upgrade`
+looks upstream only when the next release day is less than a week away and answers `off` in the other week,
+when no agent runs. A run started by hand looks upstream on any day. When a release
 pull request's CI is red, the fault is on `main`: the fix goes to `main` through a normal pull request, and the
 agent then merges `main` into the release branch. A release pull request that holds a schema change of its own
 fails `code-lint` instead, before any GPU job: that change goes to `main` in a pull request of its own. Neither

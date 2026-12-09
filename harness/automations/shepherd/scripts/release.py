@@ -278,7 +278,7 @@ class Release:
             return {**off, "reason": f"the release pull request of {due} was opened and is not open now"}
         return {**off, "reason": f"no release pull request is open; the next opens on {opens}"}
 
-    def upgrade(self, event, branch=None):
+    def upgrade(self, event, branch=None, day=None):
         pulls = self.pulls(UPGRADE_LABEL)
         opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
         off = {"phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "stack": None}
@@ -289,6 +289,15 @@ class Release:
             number = mine[-1]["number"]
             tend = {**off, "phase": "tend", "pr": number, "remind": self.remind(number)}
             return {**tend, "reason": f"AKLR-CI finished on {branch}, the branch of #{number}"}
+        if event == "schedule":
+            day = day or today()
+            due = self.due(day)
+            if (due - day).days >= PERIOD // 2:
+                return {
+                    **off,
+                    "reason": f"{due}, the next release day, is a week or more away; "
+                    "the timer looks upstream in the week before a release day",
+                }
         candidate = self.stack()
         versions = candidate["versions"]
         prepare = {
@@ -540,10 +549,10 @@ def main(argv=None):
     )
     sub = parser.add_subparsers(dest="command", required=True)
     phase = sub.add_parser("phase", help="what a release run is for")
-    phase.add_argument("--today", type=date.fromisoformat, help="take this day for today (a trial run)")
     phase.add_argument("--open", action="store_true", help="open a release pull request now")
     upgrade = sub.add_parser("upgrade", help="what a stack upgrade run is for")
     for command in (phase, upgrade):
+        command.add_argument("--today", type=date.fromisoformat, help="take this day for today (a trial run)")
         command.add_argument(
             "--event", help="the event that started the run; $GITHUB_EVENT_NAME when not given"
         )
@@ -566,7 +575,7 @@ def main(argv=None):
         event = getattr(args, "event", None) or os.environ.get("GITHUB_EVENT_NAME") or "workflow_dispatch"
         result = {
             "phase": lambda: release.phase(event, args.branch, args.open, args.today),
-            "upgrade": lambda: release.upgrade(event, args.branch),
+            "upgrade": lambda: release.upgrade(event, args.branch, args.today),
             "stack": release.stack,
             "status": lambda: release.status(args.pr),
             "publish": lambda: release.publish(args.pr),
