@@ -19,7 +19,7 @@ import torch
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.models.muse_spark import api
+from aklr.plugins.vllm.models.muse_spark import _tp_shard, api
 
 CALLEE = "vllm.model_executor.models.qwen3_dflash.DFlashQwen3ForCausalLM.combine_hidden_states"
 (COMBINE,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -203,8 +203,8 @@ def test_what_is_not_the_measured_fc_call_is_vllms_combine(ranks, monkeypatch, c
     assert not ranks.shards and not ranks.gemms and not ranks.native
 
 
-def test_the_switch_keeps_vllms_combine(ranks, monkeypatch):
-    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "0")
-    env.reset_cache()
+def test_aklr_disable_keeps_vllms_combine(ranks, monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", _tp_shard.ROUTE_ID)
+    env.reset_cache("AKLR_DISABLE")
     assert isinstance(COMBINE(drafter(ranks), rows(FIRST_ROWS)), FallbackReason)
     assert not ranks.shards
