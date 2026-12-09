@@ -1,0 +1,124 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n4096_k1536",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4096,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1536,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 50
+      },
+      "accuracy": "passed",
+      "speedup": 1.435,
+      "microseconds": 5.35
+    },
+    {
+      "axes": {
+        "m": 55
+      },
+      "accuracy": "passed",
+      "speedup": 1.425,
+      "microseconds": 5.5
+    },
+    {
+      "axes": {
+        "m": 60
+      },
+      "accuracy": "passed",
+      "speedup": 1.419,
+      "microseconds": 5.65
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "chushic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"bf16 gemm out = a @ b.T for a (4096, 1536) weight at 49 to 64 rows of a, in one launch of 256 programs, one per CU:\n32 x 32 output tiles, two row tiles over 128 column tiles, each program reading all of K in 256-wide steps into one\nfp32 accumulator. N and K have no tail at this shape, so only the rows past m are masked (in the A loads and the\nstore) and B is loaded unmasked. No K split, no workspace and no atomics: every output is one fixed-order reduction.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _remap_xcd(pid, GRID_MN, NUM_XCDS: tl.constexpr):\n    # programs dispatch round-robin over the XCDs: give each XCD a contiguous run of tiles\n    pids_per_xcd = (GRID_MN + NUM_XCDS - 1) // NUM_XCDS\n    tall_xcds = GRID_MN % NUM_XCDS\n    if tall_xcds == 0:\n        tall_xcds = tl.cast(NUM_XCDS, tall_xcds.type)\n    xcd = pid % NUM_XCDS\n    local_pid = pid // NUM_XCDS\n    if xcd < tall_xcds:\n        pid = xcd * pids_per_xcd + local_pid\n    else:\n        pid = tall_xcds * pids_per_xcd + (xcd - tall_xcds) * (pids_per_xcd - 1) + local_pid\n    return pid\n\n\n@triton.jit\ndef _pid_grid(pid, num_pid_m, num_pid_n, GROUP_SIZE_M: tl.constexpr):\n    # row tiles in groups of GROUP_SIZE_M: the row tiles of one column strip are adjacent\n    num_pid_in_group = GROUP_SIZE_M * num_pid_n\n    group_id = pid // num_pid_in_group\n    first_pid_m = group_id * GROUP_SIZE_M\n    group_size_m = min(num_pid_m - first_pid_m, GROUP_SIZE_M)\n    tl.assume(group_size_m >= 0)\n    pid_m = first_pid_m + (pid % group_size_m)\n    pid_n = (pid % num_pid_in_group) // group_size_m\n    return pid_m, pid_n\n\n\n@triton.jit\ndef _gemm_rows_masked(\n    a_ptr,\n    b_ptr,\n    c_ptr,\n    M,\n    N: tl.constexpr,\n    K: tl.constexpr,\n    BLOCK_SIZE_M: tl.constexpr,\n    BLOCK_SIZE_N: tl.constexpr,\n    BLOCK_SIZE_K: tl.constexpr,\n    GROUP_SIZE_M: tl.constexpr,\n    NUM_XCDS: tl.constexpr,\n):\n    # a is (M, K), b is (N, K), c is (M, N), all row-major\n    pid = tl.program_id(axis=0)\n    num_pid_m = tl.cdiv(M, BLOCK_SIZE_M)\n    num_pid_n = N // BLOCK_SIZE_N\n    pid = _remap_xcd(pid, num_pid_m * num_pid_n, NUM_XCDS=NUM_XCDS)\n    pid_m, pid_n = _pid_grid(pid, num_pid_m, num_pid_n, GROUP_SIZE_M=GROUP_SIZE_M)\n    tl.assume(pid_m >= 0)\n    tl.assume(pid_n >= 0)\n\n    offs_k = tl.arange(0, BLOCK_SIZE_K)\n    offs_m_raw = pid_m * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)\n    m_keep = offs_m_raw < M\n    offs_am = tl.where(m_keep, offs_m_raw, 0)\n    offs_bn = pid_n * BLOCK_SIZE_N + tl.arange(0, BLOCK_SIZE_N)\n    a_ptrs = a_ptr + (offs_am[:, None] * K + offs_k[None, :])\n    b_ptrs = b_ptr + (offs_k[:, None] + offs_bn[None, :] * K)\n\n    accumulator = tl.zeros((BLOCK_SIZE_M, BLOCK_SIZE_N), dtype=tl.float32)\n    for _ in range(K // BLOCK_SIZE_K):\n        a = tl.load(a_ptrs, mask=m_keep[:, None], other=0.0)\n        b = tl.load(b_ptrs, cache_modifier=\".cg\")\n        accumulator = tl.dot(a, b, acc=accumulator)\n        a_ptrs += BLOCK_SIZE_K\n        b_ptrs += BLOCK_SIZE_K\n\n    c = accumulator.to(c_ptr.type.element_ty)\n    offs_cm = pid_m.to(tl.int64) * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)\n    offs_cn = pid_n.to(tl.int64) * BLOCK_SIZE_N + tl.arange(0, BLOCK_SIZE_N)\n    c_ptrs = c_ptr + N * offs_cm[:, None] + offs_cn[None, :]\n    tl.store(c_ptrs, c, mask=m_keep[:, None])\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    m, k = a.shape\n    n = b.shape[0]\n    # 32 x 32 tiles: two row tiles x 128 column tiles = 256 programs at 33 to 64 rows\n    _gemm_rows_masked[(-(-m // 32) * (n // 32),)](\n        a,\n        b,\n        out,\n        m,\n        N=n,\n        K=k,\n        BLOCK_SIZE_M=32,\n        BLOCK_SIZE_N=32,\n        BLOCK_SIZE_K=256,\n        GROUP_SIZE_M=4,\n        NUM_XCDS=8,\n        num_warps=8,\n        num_stages=3,\n        waves_per_eu=2,\n        matrix_instr_nonkdim=16,\n    )\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,327 @@
+{
+  "schema_version": 5,
+  "name": "muse_spark_moe_front_hidden_size8192_model_dim4096_n_experts256_topk8",
+  "contract_id": "muse_spark_moe_front@1.0",
+  "description": "Every rank of the tensor-parallel group calls the op once, with the same values. pooled = bf16(x @ pool_weight.T). score = sigmoid(float32(x) @ router_weight.T); a row's topk_ids are the topk experts of score + expert_bias, largest first, a tie to the lower expert; its topk_weights are those experts' scores (without the bias) divided by (their sum + division_eps), times route_scale (vLLM's router GEMM, pooler and MuseSparkRouter). Every output is the same on every rank.",
+  "op_type": "moe_front",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the step, the same on every rank."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 8192,
+      "description": "Width of the model's hidden rows."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 4096,
+      "description": "The pooled width: the experts' hidden size."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 256,
+      "description": "The routed experts of the group."
+    },
+    "topk": {
+      "type": "const",
+      "value": 8,
+      "description": "Routes per row."
+    }
+  },
+  "attrs": {
+    "tp_size": 8
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The hidden rows after the pre-FFN norm, the same on every rank."
+    },
+    "router_weight": {
+      "shape": [
+        "n_experts",
+        "hidden_size"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 8192
+      },
+      "description": "The router, whole, with its output multiplier folded in, as every rank holds it in vLLM."
+    },
+    "expert_bias": {
+      "shape": [
+        "n_experts"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Added to the scores for the selection only."
+    },
+    "pool_weight": {
+      "shape": [
+        "model_dim",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 8192
+      },
+      "description": "The pooler, whole, as every rank holds it in vLLM."
+    },
+    "division_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the sum of a row's scores before the division."
+    },
+    "route_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies the normalized scores."
+    }
+  },
+  "outputs": {
+    "pooled": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "The pooled rows, not yet normalized, bitwise the same on every rank."
+    },
+    "topk_weights": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "float32",
+      "description": "Each route's weight, largest biased score first."
+    },
+    "topk_ids": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Each row's routed experts, largest biased score first: global ids."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 24
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.747,
+      "microseconds": 18.3
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.668,
+      "microseconds": 19.0
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.671,
+      "microseconds": 20.9
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.545,
+      "microseconds": 22.5
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.573,
+      "microseconds": 23.2
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.449,
+      "microseconds": 24.6
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.424,
+      "microseconds": 26.3
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.376,
+      "microseconds": 26.4
+    },
+    {
+      "axes": {
+        "n_tokens": 88
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.376,
+      "microseconds": 28.6
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.355,
+      "microseconds": 29.5
+    },
+    {
+      "axes": {
+        "n_tokens": 104
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.189,
+      "microseconds": 31.7
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.156,
+      "microseconds": 32.8
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.135,
+      "microseconds": 33.7
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      },
+      "scalars": {
+        "division_eps": 1.0000000036274937e-15,
+        "route_scale": 1.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.11,
+      "microseconds": 35.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/mono/common/sync.py (the tagged mailbox: its pair format,\n# batched poll and timed spin with the sticky FAILED word and wait records; itself adapted from ROCm/ATOM at a526f0d,\n# MIT License) and mono/stages/gemv.py (the bf16 MFMA operand layout), as in vLLM 0.32.1rc1.dev276\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3/latent_moe: rewritten on FlyDSL's MLIR dialects (no aiter), tags from\n# per-workgroup launch counters\n# Modified for aklr/plugins/vllm/models/muse_spark/moe_front: Muse Spark's stages (the router's and the pooler's rows\n# of the rank, the top-k of every row), on that mailbox; here for steps of up to 256 rows, a row tile of 16 at a\n# time, every rank computing the whole router\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"Muse Spark's MoE front under TP 8 in one FlyDSL launch for gfx950, for steps of up to 256 rows (its schema\ndeclares 24 to 128): the router's logits, the pooled rows and each row's top-8 routes, the ranks' shares of the\npooler handed round inside the kernel over every rank's peer buffer (``runtime``).\n\n256 workgroups of 512 threads, all resident (one a CU), each rank's launch running these hand-offs:\n\n    tiles     (every workgroup)  workgroup b = (group b % 16, K slice b / 16) holds, in registers, 32 of this rank's\n                                 512 pooler rows (two tiles of 16, four waves each over a quarter of the slice's K)\n                                 and 16 of the router's 256 rows as three bf16 planes (their sum is the fp32\n                                 weight; on the waves of the first tile). A row tile of 16 rows at a time: its K\n                                 slice of the tile's rows into the LDS, once; the pooled columns and the router\n                                 rows by MFMA on those rows; both partials to the scratch (PPART, RPART)\n    combine   (every workgroup)  slice s of a group sums the sixteen slices' partials of row tiles s, s + 16, ...,\n                                 in slice order: the logits to the scratch's LG, the pooled columns rounded to bf16\n                                 to every rank's PAG (an all-gather)\n    top-k     (workgroup t / 8)  a wave a row: its 256 logits from LG, sigmoid, plus the bias; 8 times the wave's\n                                 best (a tie to the lower expert); the 8 scores normalized to sum 1; the routes'\n                                 experts and weights to the outputs\n    out       (every workgroup)  PAG to the pooled rows\n\nA workgroup's weights are read once whatever the rows (the whole router, 8 MB, and the rank's eighth of the pooler,\n8 MB, over the 256 workgroups); the rows are read once a group, 16 times a rank. Every rank computes all 256 logits,\nwith the same instructions in the same order, so every rank picks the same routes without a hop between ranks;\nevery pooled element is computed by one rank and broadcast, so every rank gets the same bits. A hand-off is one\nstore of (word, tag) pairs, polled until every tag is the launch's: the tag is the workgroup's launch counter plus\none, which the workgroup stores back as it ends, so nothing is zeroed between calls. A wait gives up after the\ngroup's timeout (``runtime.WAIT_SECONDS``), records itself and sets the rank's sticky FAILED word; a wait ends at\nonce once the group's FAILED word (``runtime.GROUP_FAILED``) is set in its rank's buffer. Either way it sets that\nword in every rank's buffer, drained before its wave stores anything more.\n\nThe pooled rows' all-gather is the only hand-off between ranks, and the last one a launch reads, on every\nworkgroup: no rank ends launch k before every rank has stored all of k, so before every rank has ended launch\nk - 1. Launch k stores into the half of PAG of its tag's parity: the half launch k - 2 used, which every rank has\nread by then. Back-to-back launches need nothing between them.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\nimport hashlib\nfrom pathlib import Path\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith, llvm, memref, rocdl, scf, vector\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.expr.gpu import lds_space\nfrom flydsl.expr.typing import ReductionOp, T\nfrom flydsl.extension.coop.warp import warp_reduce\nfrom flydsl.utils.smem_allocator import SmemAllocator\n\nfrom . import runtime\nfrom .layout import (\n    C_ITEMS,\n    EXPERTS,\n    EXPERTS_A_LANE,\n    F_GROUPS,\n    F_SLICES,\n    FK_SLICE,\n    FP_STEPS,\n    GRID,\n    HIDDEN,\n    LANES,\n    LDS_WORDS,\n    MAX_ROWS,\n    P_ITEMS,\n    P_TILES,\n    PEER_END,\n    POLL_SLICES,\n    POOLED,\n    PS,\n    R_PARTS,\n    R_QUADS,\n    R_ROWS,\n    SCRATCH_END,\n    THREADS,\n    TILE,\n    TOPK,\n    TP,\n    WAVES,\n    WK,\n    X_ROWS,\n    accumulator,\n    combine_item,\n    combine_turns,\n    item_lane,\n    lg,\n    out_items,\n    pag,\n    pool_weight_element,\n    pool_x_word,\n    pooled_item,\n    ppart,\n    router_accumulator,\n    router_weight_element,\n    rpart,\n    x_item,\n    x_word,\n)\n\n# one build serves every row count: the rows are a launch argument\nRANGE_SAFE = True\n\n# gfx950 cache policy bits: SC1 device scope, SC0 | SC1 system scope (the peers), NT streaming\nCM_DEV, CM_SYS, CM_NT = 16, 17, 2\nTICKS_PER_S = 100_000_000  # s_memrealtime runs at 100 MHz\n# A poll reads the group's FAILED word only once it has waited this long: thousands of polling waves loading that one\n# word every iteration made it a hot spot that slowed every hand-off; a failed rank's waits still end within this of\n# the failure\nFAIL_CHECK_TICKS = 2_000\n# s_sleep of a poll that waits on data far off (the pooled rows' all-gather): fewer re-loads of uncached memory while\n# the other hand-offs run\nFAR_SLEEP = 8\nREGIONS = (\"ppart\", \"rpart\", \"lg\", \"pag\")\n# a traced build's marks a workgroup: thread 0's s_memrealtime (low 32 bits) at each, see _Launch.mark\nMARKS = 16\n_RSRC_FLAGS = (7 << 12) | (4 << 15)  # a raw 32-bit-word buffer, as FlyDSL's make_buffer_ptr on CDNA\nassert GRID == runtime.GRID and PEER_END <= runtime.GROUP_FAILED and SCRATCH_END <= runtime.SCRATCH_BYTES\n# the kernel's sources, in every build's key: FlyDSL keys the scalars its launcher's closure holds, and the source of\n# only the helpers its walk reaches\n_SOURCES = hashlib.sha256(\n    b\"\".join(Path(__file__).with_name(name).read_bytes() for name in (\"kernel.py\", \"layout.py\"))\n).hexdigest()[:16]\n\n\n# ---------------------------------------------------------------- IR pieces\n\n\ndef _i32():\n    return ir.IntegerType.get_signless(32)\n\n\ndef _i64():\n    return ir.IntegerType.get_signless(64)\n\n\ndef _f32():\n    return ir.F32Type.get()\n\n\ndef _vec(n, elem):\n    return ir.VectorType.get([n], elem)\n\n\ndef _v(x):\n    \"\"\"The MLIR value of an fx value (or of an MLIR value).\"\"\"\n    return x if isinstance(x, ir.Value) else fx.as_ir_value(x)\n\n\ndef _const(value, ty):\n    return arith.ConstantOp(ty, value).result\n\n\ndef _zero(ty):\n    if isinstance(ty, ir.VectorType):\n        elem = ty.element_type\n        scalar = ir.FloatAttr.get(elem, 0.0) if isinstance(elem, ir.FloatType) else ir.IntegerAttr.get(elem, 0)\n        return arith.ConstantOp(ty, ir.DenseElementsAttr.get_splat(ty, scalar)).result\n    return _const(0.0 if isinstance(ty, ir.FloatType) else 0, ty)\n\n\ndef _aux(bits):\n    return ir.IntegerAttr.get(_i32(), bits)\n\n\ndef _rsrc(base):\n    \"\"\"A buffer resource at the 64-bit address ``base`` (wave-uniform), unbounded.\"\"\"\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), _v(base)).result\n    stride = _const(0, ir.IntegerType.get_signless(16))\n    return rocdl.make_buffer_rsrc(\n        ir.Type.parse(\"!llvm.ptr<8>\"), ptr, stride, _const(0xFFFFFFFF, _i64()), _const(_RSRC_FLAGS, _i32())\n    )\n\n\ndef _load(rsrc, offset, words, aux=0):\n    \"\"\"``words`` 32-bit words (1, 2 or 4) at byte ``offset``: an i32, else a vector of them.\"\"\"\n    ty = _i32() if words == 1 else _vec(words, _i32())\n    return rocdl.raw_ptr_buffer_load(ty, rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=_aux(aux))\n\n\ndef _store(rsrc, offset, value, aux=0):\n    rocdl.raw_ptr_buffer_store(_v(value), rsrc, _v(fx.Int32(offset)), _const(0, _i32()), aux=_aux(aux))\n\n\ndef _words(values):\n    \"\"\"A vector of i32 words.\"\"\"\n    return vector.from_elements(_vec(len(values), _i32()), [_v(fx.Int32(w)) for w in values])\n\n\ndef _word(vec, i):\n    return fx.Int32(vector.extract(vec, [], [i]))\n\n\ndef _f32_of(word):\n    return fx.Float32(arith.BitcastOp(_f32(), _v(word)).result)\n\n\ndef _bits(x):\n    return fx.Int32(arith.BitcastOp(_i32(), _v(fx.Float32(x))).result)\n\n\ndef _lo(word):\n    \"\"\"The f32 of a bf16 pair word's low half.\"\"\"\n    return _f32_of(fx.Int32(word) << 16)\n\n\ndef _hi(word):\n    \"\"\"The f32 of a bf16 pair word's high half.\"\"\"\n    return _f32_of(fx.Int32(word) & fx.Int32(-65536))\n\n\ndef _pack(a, b):\n    \"\"\"bf16(a) in the low half and bf16(b) in the high half of a word, each rounded to nearest even.\"\"\"\n    pair = vector.from_elements(_vec(2, _f32()), [_v(fx.Float32(a)), _v(fx.Float32(b))])\n    bf = arith.TruncFOp(_vec(2, ir.BF16Type.get()), pair).result\n    return fx.Int32(vector.extract(vector.bitcast(_vec(1, _i32()), bf), [], [0]))\n\n\ndef _uniform(x):\n    \"\"\"A wave-uniform i32 in a scalar register.\"\"\"\n    return fx.Int32(rocdl.readfirstlane(_i32(), _v(fx.Int32(x))))\n\n\ndef _memrealtime():\n    return llvm.call_intrinsic(_i64(), \"llvm.amdgcn.s.memrealtime\", [], [], [])\n\n\ndef _if(cond, then):\n    \"\"\"scf.if without results: ``then()`` emits the guarded ops.\"\"\"\n    op = scf.IfOp(_v(cond), [], has_else=False)\n    with ir.InsertionPoint(op.regions[0].blocks[0]):\n        then()\n        scf.YieldOp([])\n\n\ndef _if_values(cond, then, types):\n    \"\"\"``then()``'s values (of ``types``) where ``cond``, else zeros: scf.if with results.\"\"\"\n    op = scf.IfOp(_v(cond), types, has_else=True)\n    with ir.InsertionPoint(op.regions[0].blocks[0]):\n        scf.YieldOp([_v(x) for x in then()])\n    with ir.InsertionPoint(op.regions[1].blocks[0]):\n        scf.YieldOp([_zero(t) for t in types])\n    return list(op.results)\n\n\ndef _for(count, body):\n    \"\"\"``body(i)`` for i in 0 .. count - 1 (a runtime count): scf.for without carried values.\"\"\"\n    idx = ir.IndexType.get()\n    loop = scf.ForOp(_const(0, idx), arith.IndexCastOp(idx, _v(fx.Int32(count))).result, _const(1, idx))\n    with ir.InsertionPoint(loop.body):\n        body(fx.Int32(arith.IndexCastOp(_i32(), loop.induction_variable).result))\n        scf.YieldOp([])\n\n\ndef _select(cond, a, b):\n    return fx.Boolean(cond).select(a, b)\n\n\n# ---------------------------------------------------------------- the mailbox\n\n\nclass _Mailbox:\n    \"\"\"Tagged hand-offs: a payload word next to the launch's tag in one store; a poll re-loads its batch until every\n    tag is the launch's, gives up after ``wait_ticks``, and ends at once once the group's FAILED word is set in this\n    rank's buffer (``own``). A poll that gave up or ended so sets that word in every rank's buffer (``peers``).\"\"\"\n\n    def __init__(self, tag, health, own, peers, bid, wait_ticks):\n        self.tag, self.health, self.bid, self.wait_ticks = tag, health, bid, wait_ticks\n        self.own, self.peers = own, peers\n\n    def put(self, rsrc, offset, words, aux):\n        \"\"\"``words`` (1 or 2) as (word, tag) pairs from byte ``offset``, in one store.\"\"\"\n        pairs = []\n        for w in words:\n            pairs += [w, self.tag]\n        _store(rsrc, offset, _words(pairs), aux)\n\n    def poll(self, specs, region, sleep=1):\n        \"\"\"The words of every (rsrc, byte offset, words (2 or 4), cache bits) of ``specs`` once each of their tags\n        (the odd words) is the launch's: vectors, in order; ``sleep`` the s_sleep between re-loads.\"\"\"\n        tag = self.tag\n\n        def load_all():\n            return [_load(rsrc, offset, words, aux) for rsrc, offset, words, aux in specs]\n\n        def pending(vals):\n            bad = None\n            for (_, _, words, _), val in zip(specs, vals):\n                for i in range(1, words, 2):\n                    stale = _word(val, i) != tag\n                    bad = stale if bad is None else bad | stale\n            return bad\n\n        t0 = _memrealtime()\n        init = [*load_all(), _const(0, _i32())]\n        types = [x.type for x in init]\n        loop = scf.WhileOp(types, init)\n        before = loop.before.blocks.append(*types)\n        with ir.InsertionPoint(before):\n            args = list(before.arguments)\n            scf.ConditionOp(_v(pending(args[:-1]) & (fx.Int32(args[-1]) == 0)), args)\n        after = loop.after.blocks.append(*types)\n        with ir.InsertionPoint(after):\n            rocdl.s_sleep(sleep)\n            vals = load_all()\n            waited = arith.SubIOp(_memrealtime(), t0).result\n            check = arith.CmpIOp(arith.CmpIPredicate.sgt, waited, _const(FAIL_CHECK_TICKS, _i64())).result\n            (word,) = _if_values(check, lambda: [fx.Int32(_load(self.own, runtime.GROUP_FAILED, 1, CM_SYS))], [_i32()])\n            failed = fx.Int32(word) != 0\n            late = arith.CmpIOp(arith.CmpIPredicate.sgt, waited, _const(self.wait_ticks, _i64())).result\n            why = _select(failed, fx.Int32(2), _select(late, fx.Int32(1), fx.Int32(0)))\n            scf.YieldOp([*vals, _v(why)])\n        results = list(loop.results)\n        _if(fx.Int32(results[-1]) == 1, lambda: self._give_up(region, specs[0][1], results[0]))\n        _if(fx.Int32(results[-1]) != 0, self._fail_group)\n        return results[:-1]\n\n    def _give_up(self, region, offset, seen):\n        \"\"\"This workgroup's record of the wait (flag, region, byte offset, tag, seen tag, workgroup, clock), then\n        FAILED, drained after the record.\"\"\"\n        record = (self.bid + 1) * (runtime.RECORD_WORDS * 4)\n        clock = fx.Int32(arith.TruncIOp(_i32(), _memrealtime()).result) & 0x7FFFFFFF\n        _store(self.health, record, _words([1, runtime.region_id(region), offset, self.tag]), CM_SYS)\n        _store(self.health, record + 16, _words([_word(seen, 1), self.bid, clock, 0]), CM_SYS)\n        fx.rocdl.s_waitcnt(vmcnt=0)\n        _store(self.health, runtime.FAILED * 4, _v(fx.Int32(1)), CM_SYS)\n\n    def _fail_group(self):\n        \"\"\"The group's FAILED word set in every rank's buffer, drained: whatever this wave stores after (made from\n        stale data) lands after it on every rank.\"\"\"\n        for peer in self.peers:\n            _store(peer, runtime.GROUP_FAILED, _v(fx.Int32(1)), CM_SYS)\n        fx.rocdl.s_waitcnt(vmcnt=0)\n\n\ndef _index(i):\n    return arith.IndexCastOp(ir.IndexType.get(), _v(fx.Int32(i))).result\n\n\n# ---------------------------------------------------------------- stages\n\n\nclass _Launch:\n    \"\"\"One workgroup's view of the launch: ids, the rows, the buffers' resources and the mailbox.\"\"\"\n\n    def __init__(self, n, rank, division_eps, route_scale, ptrs, wait_ticks, lds, trace=None):\n        x, router_w, bias, pool_w, pooled, topk_w, topk_ids, peers, scratch, counters, health = ptrs\n        self.trace = trace\n        self.n, self.rank = fx.Int32(n), fx.Int32(rank)\n        self.lds_f, self.lds_i = lds\n        self.division_eps, self.route_scale = fx.Float32(division_eps), fx.Float32(route_scale)\n        self.tid = fx.Int32(fx.thread_idx.x)\n        self.bid = _uniform(fx.block_idx.x)\n        self.lane = self.tid % 64\n        self.wave = _uniform(self.tid // 64)\n        self.x, self.router_w, self.bias, self.pool_w = _rsrc(x), _rsrc(router_w), _rsrc(bias), _rsrc(pool_w)\n        self.pooled, self.topk_w, self.topk_ids = _rsrc(pooled), _rsrc(topk_w), _rsrc(topk_ids)\n        self.scratch = _rsrc(scratch)\n        self.counters, health = _rsrc(counters), _rsrc(health)\n        self.tag = _uniform(fx.Int32(_load(self.counters, self.bid * 4, 1, CM_DEV)) + 1)\n        # the launch's half of PAG: every workgroup of every rank has the same tag\n        self.half = self.tag & 1\n        table = _rsrc(peers)\n        self.bases = [self._base(table, p) for p in range(TP)]\n        self.peers = [_rsrc(b) for b in self.bases]\n        self.own = _rsrc(self._base(table, self.rank))\n        self.mb = _Mailbox(self.tag, health, self.own, self.peers, self.bid, wait_ticks)\n\n    @staticmethod\n    def _base(table, p):\n        pair = _load(table, fx.Int32(p) * 8, 2)\n        lo = arith.ExtUIOp(_i64(), _v(_uniform(_word(pair, 0)))).result\n        hi = arith.ExtUIOp(_i64(), _v(_uniform(_word(pair, 1)))).result\n        return arith.OrIOp(arith.ShLIOp(hi, _const(32, _i64())).result, lo).result\n\n    def mark(self, i):\n        \"\"\"A traced build only: thread 0's clock at mark i: 0 start; 1 its row tiles' partials stored; 2 its row\n        tiles combined (the logits to the scratch, the pooled columns issued to every rank); 3 its rows' routes\n        written; 4 its pooled quads polled and stored; 5 end. Inside a row tile (6 to 10 the first tile's, 11 to\n        15 the last one's): its rows in the LDS, its MFMAs done, their partials stored (the other two unused).\"\"\"\n        if self.trace is None:\n            return\n        clock = fx.Int32(arith.TruncIOp(_i32(), _memrealtime()).result)\n        _if(self.tid == 0, lambda: _store(self.trace, (self.bid * MARKS + i) * 4, _v(clock), CM_DEV))\n\n    def tile_mark(self, i, tile):\n        \"\"\"A traced build only: mark 6 + i in the first row tile, mark 11 + i in every tile (the last one's stays).\"\"\"\n        if self.trace is None:\n            return\n        clock = fx.Int32(arith.TruncIOp(_i32(), _memrealtime()).result)\n        _if(\n            (self.tid == 0) & (fx.Int32(tile) == 0),\n            lambda: _store(self.trace, (self.bid * MARKS + 6 + i) * 4, _v(clock), CM_DEV),\n        )\n        _if(self.tid == 0, lambda: _store(self.trace, (self.bid * MARKS + 11 + i) * 4, _v(clock), CM_DEV))\n\n    def put_all(self, offset, words):\n        \"\"\"The same pairs to every rank's peer buffer.\"\"\"\n        for p in range(TP):\n            self.mb.put(self.peers[p], offset, words, CM_SYS)\n\n\ndef _router_loads(c, g, slice_):\n    \"\"\"The loads of the group's 16 router rows over a wave's K, on the waves of the workgroup's first column tile\n    (zeros on the others): a lane's 8 fp32 weights a step (two loads of 4).\"\"\"\n    has = c.wave < WK\n    loads = []\n    for s in range(FP_STEPS):\n        first = router_weight_element(g, slice_, c.wave, c.lane, s)\n        loads.append(\n            _if_values(\n                has,\n                lambda first=first: [_load(c.router_w, (first + 4 * i) * 4, 4, CM_NT) for i in range(2)],\n                [_vec(4, _i32())] * 2,\n            )\n        )\n    return loads\n\n\ndef _planes(loads):\n    \"\"\"The loaded router weights as three bf16 planes: plane 0 the weight rounded to bf16, plane 1 what is left of\n    it rounded to bf16, plane 2 the rest of that (their sum is the fp32 weight to its 24 bits, as vLLM's own\n    router GEMM splits it). planes[p][step]: a lane's 8 K as 4 words, an MFMA operand.\"\"\"\n    planes = [[], [], []]\n    for words in loads:\n        values = [_f32_of(_word(w, e)) for w in words for e in range(4)]\n        for p in range(3):\n            packed = [_pack(values[2 * j], values[2 * j + 1]) for j in range(4)]\n            planes[p].append(_words(packed))\n            if p < 2:\n                rounded = [f for word in packed for f in (_lo(word), _hi(word))]\n                values = [v - r for v, r in zip(values, rounded)]\n    return planes\n\n\ndef _tile(c, g, slice_, planes, weights, tile):\n    \"\"\"Row tile ``tile`` (16 rows) on workgroup (group g, K slice ``slice_``): its K slice of the tile's rows into\n    the LDS, once (a wave two rows, each in one piece); then every wave, over its quarter of that K, its 16 pooled\n    columns (``weights``) and, on the waves of the first column tile, the group's 16 router rows (``planes``,\n    largest plane first) against the tile's rows by MFMA; both partials to the scratch. Every wave multiplies the\n    rows the workgroup read once: a load costs a CU the same whether it hits a cache or not.\"\"\"\n    row0 = TILE * tile\n    for i in range(X_ROWS):\n        xr, xk = x_item(c.wave, c.lane, i)\n\n        def read(xr=xr, xk=xk):\n            quad = _load(c.x, ((row0 + xr) * HIDDEN + FK_SLICE * slice_ + xk) * 2, 4)\n            vector.store(quad, c.lds_i, [_index(x_word(xr, xk))])\n\n        _if(row0 + xr < c.n, read)\n    fx.gpu.barrier()\n    c.tile_mark(0, tile)\n    # the tile's last row of the step, in place of the rows past the step's end\n    last = c.n - 1 - row0\n    row = c.lane % TILE\n    row = _select(row0 + row < c.n, row, last)\n    bf8 = _vec(8, ir.BF16Type.get())\n    b = [\n        vector.bitcast(\n            bf8, vector.load(_vec(4, _i32()), c.lds_i, [_index(pool_x_word(row, c.wave, c.lane, s))])\n        )\n        for s in range(FP_STEPS)\n    ]\n\n    def router():\n        acc = _zero(_vec(4, _f32()))\n        for plane in planes:\n            for s in range(FP_STEPS):\n                acc = fx.rocdl.mfma_f32_16x16x32_bf16(_vec(4, _f32()), [vector.bitcast(bf8, plane[s]), b[s], acc])\n        vector.store(acc, c.lds_f, [_index(router_accumulator(c.wave, c.lane))])\n\n    _if(c.wave < WK, router)\n    acc = _zero(_vec(4, _f32()))\n    for s in range(FP_STEPS):\n        acc = fx.rocdl.mfma_f32_16x16x32_bf16(_vec(4, _f32()), [vector.bitcast(bf8, weights[s]), b[s], acc])\n    vector.store(acc, c.lds_f, [_index(accumulator(c.wave, c.lane))])\n    fx.gpu.barrier()\n    c.tile_mark(1, tile)\n\n    def partial(word, wave0, t, q):\n        \"\"\"Row t of the tile, quad q of a tile's weight rows: its 4 waves' accumulators (wave0 ..) summed in wave\n        order.\"\"\"\n        lane = item_lane(t, q)\n        y = None\n        for w in range(WK):\n            part = vector.load(_vec(4, _f32()), c.lds_f, [_index(word(wave0 + w, lane))])\n            part = [fx.Float32(vector.extract(part, [], [i])) for i in range(4)]\n            y = part if y is None else [a + x for a, x in zip(y, part)]\n        return y\n\n    def hand_over(y, offset):\n        c.mb.put(c.scratch, offset, [_bits(y[0]), _bits(y[1])], CM_DEV)\n        c.mb.put(c.scratch, offset + 16, [_bits(y[2]), _bits(y[3])], CM_DEV)\n\n    # the pooled columns' partials: thread i < P_ITEMS is (column tile, the tile's row, column quad)\n    ct, t, q = pooled_item(c.tid)\n    _if(\n        (c.tid < P_ITEMS) & (row0 + t < c.n),\n        lambda: hand_over(partial(accumulator, WK * ct, t, q), ppart(slice_, g, row0 + t, TILE * ct + 4 * q)),\n    )\n    # the logits' partials: thread P_ITEMS + 4 t + q is (the tile's row t, the group's router rows 4 q ..)\n    item = c.tid - P_ITEMS\n    t, q = item // R_QUADS, item % R_QUADS\n    _if(\n        (item >= 0) & (item < R_PARTS) & (row0 + t < c.n),\n        lambda: hand_over(partial(router_accumulator, 0, t, q), rpart(slice_, g, row0 + t, 4 * q)),\n    )\n    # the next row tile's rows and accumulators only once this one's are read\n    fx.gpu.barrier()\n    c.tile_mark(2, tile)\n\n\ndef _combine(c, g, slice_, turn):\n    \"\"\"The sums over the K slices of the row tile this workgroup combines in ``turn`` (``layout.combine_item``),\n    in slice order: the logits to the scratch's LG, the pooled columns rounded to bf16 to every rank's PAG (an\n    all-gather).\"\"\"\n    tile, i = combine_item(slice_, c.tid, turn)\n    row0 = TILE * tile\n    j = i - P_ITEMS\n    e, t = j // TILE, j % TILE\n\n    def logit():\n        polled = c.mb.poll([(c.scratch, rpart(s, g, row0 + t, e), 2, CM_DEV) for s in range(F_SLICES)], \"rpart\")\n        total = _f32_of(_word(polled[0], 0))\n        for val in polled[1:]:\n            total = total + _f32_of(_word(val, 0))\n        c.mb.put(c.scratch, lg(row0 + t, R_ROWS * g + e), [_bits(total)], CM_DEV)\n\n    _if((i >= P_ITEMS) & (i < C_ITEMS) & (row0 + t < c.n), logit)\n    ct, tp, q = pooled_item(i)\n\n    def pooled():\n        y = None\n        for first in range(0, F_SLICES, POLL_SLICES):\n            specs = []\n            for s in range(first, first + POLL_SLICES):\n                offset = ppart(s, g, row0 + tp, TILE * ct + 4 * q)\n                specs += [(c.scratch, offset, 4, CM_DEV), (c.scratch, offset + 16, 4, CM_DEV)]\n            polled = c.mb.poll(specs, \"ppart\")\n            for k in range(POLL_SLICES):\n                lo, hi = polled[2 * k], polled[2 * k + 1]\n                part = [_f32_of(_word(lo, 0)), _f32_of(_word(lo, 2)), _f32_of(_word(hi, 0)), _f32_of(_word(hi, 2))]\n                y = part if y is None else [a + x for a, x in zip(y, part)]\n        c.put_all(\n            pag(row0 + tp, PS * c.rank + TILE * (P_TILES * g + ct) + 4 * q, c.half),\n            [_pack(y[0], y[1]), _pack(y[2], y[3])],\n        )\n\n    _if((i < P_ITEMS) & (row0 + tp < c.n), pooled)\n\n\ndef _okey(x):\n    \"\"\"An f32's bits as a uint32 that orders as the float does.\"\"\"\n    bits = _bits(x)\n    return fx.Uint32(_select(bits < 0, ~bits, bits ^ fx.Int32(-2147483648)))\n\n\ndef _topk(c):\n    \"\"\"Workgroup b, wave w: row t = 8 b + w's routes, once its logits are in LG. Lane l holds experts l, 64 + l,\n    128 + l and 192 + l; the wave picks its best 8 times (the largest biased score, a tie to the lower expert), in\n    registers alone; lane r writes route r's expert and weight.\"\"\"\n    t = c.bid * WAVES + c.wave\n\n    def row():\n        bias = [_load(c.bias, (c.lane + LANES * i) * 4, 1) for i in range(EXPERTS_A_LANE)]\n        polled = c.mb.poll([(c.scratch, lg(t, LANES * i + c.lane), 2, CM_DEV) for i in range(EXPERTS_A_LANE)], \"lg\")\n        scores, keys = [], []\n        for i in range(EXPERTS_A_LANE):\n            logit = _f32_of(_word(polled[i], 0))\n            s = fx.Float32(1.0) / (fx.Float32(1.0) + fx.Float32(fx.math.exp(fx.Float32(0.0) - logit)))\n            scores.append(s)\n            keys.append(_okey(s + _f32_of(bias[i])))\n        picks = []\n        for _ in range(TOPK):\n            best = keys[0]\n            for i in range(1, EXPERTS_A_LANE):\n                best = fx.Uint32(_select(keys[i] > best, keys[i], best))\n            best = warp_reduce(best, ReductionOp.MAX, width=64)\n            hits = [fx.Uint64(fx.rocdl.ballot(T.i64, keys[i] == best)) for i in range(EXPERTS_A_LANE)]\n            # the lowest expert of the best: the first of the lane's four with a hit, its lowest lane\n            group, mask = fx.Int32(EXPERTS_A_LANE - 1), hits[EXPERTS_A_LANE - 1]\n            for i in range(EXPERTS_A_LANE - 2, -1, -1):\n                hit = hits[i] != fx.Uint64(0)\n                group, mask = _select(hit, fx.Int32(i), group), fx.Uint64(_select(hit, hits[i], mask))\n            lane = fx.Int32(fx.ctpop((mask & (fx.Uint64(0) - mask)) - fx.Uint64(1)))\n            mine = [(c.lane == lane) & (group == i) for i in range(EXPERTS_A_LANE)]\n            # its score: a sigmoid's bits order as it does\n            score = fx.Uint32(0)\n            for i in range(EXPERTS_A_LANE):\n                score = fx.Uint32(_select(mine[i], fx.Uint32(_bits(scores[i])), score))\n            score = warp_reduce(score, ReductionOp.MAX, width=64).bitcast(fx.Float32)\n            picks.append((group * LANES + lane, score))\n            keys = [fx.Uint32(_select(mine[i], fx.Uint32(0), keys[i])) for i in range(EXPERTS_A_LANE)]\n        total = picks[0][1]\n        for _, score in picks[1:]:\n            total = total + score\n        # lane r writes route r\n        mine_id, mine_score = picks[0]\n        for r in range(1, TOPK):\n            mine_id = _select(c.lane == r, picks[r][0], mine_id)\n            mine_score = _select(c.lane == r, picks[r][1], mine_score)\n        weight = mine_score / (total + c.division_eps) * c.route_scale\n\n        def write():\n            _store(c.topk_w, (t * TOPK + c.lane) * 4, _v(_bits(weight)))\n            _store(c.topk_ids, (t * TOPK + c.lane) * 4, _v(fx.Int32(mine_id)))\n\n        _if(c.lane < TOPK, write)\n\n    _if(t < c.n, row)\n\n\ndef _out(c):\n    \"\"\"This workgroup's pooled quads (``layout.out_items``), a thread's THREADS apart: PAG to pooled.\"\"\"\n    total, per, i0 = out_items(c.bid, c.tid, c.n)\n\n    def turn(r):\n        i = i0 + THREADS * r\n\n        def go():\n            (val,) = c.mb.poll([(c.own, pag(0, 4 * i, c.half), 4, CM_SYS)], \"pag\", sleep=FAR_SLEEP)\n            _store(c.pooled, 4 * i * 2, _words([_word(val, 0), _word(val, 2)]))\n\n        _if((c.tid + THREADS * r < per) & (i < total), go)\n\n    _for((per + THREADS - 1) // THREADS, turn)\n\n\n# ---------------------------------------------------------------- build and launch\n\n\n@functools.cache\ndef _make(wait_seconds, traced=False):\n    \"\"\"The launch of one build: its wait timeout (tests shorten it) and whether it records its marks (a tool's\n    build, ``_run(trace=...)``) are all a build holds.\"\"\"\n    wait_ticks = int(wait_seconds * TICKS_PER_S)\n    keyed = (wait_ticks, traced, _SOURCES)\n    alloc = SmemAllocator(None, arch=\"gfx950\", global_sym_name=\"muse_spark_moe_front_lds\")\n    alloc.ptr = LDS_WORDS * 4\n\n    @flyc.kernel\n    def k_muse_spark_moe_front(\n        n: fx.Int32,\n        x: fx.Int64,\n        router_w: fx.Int64,\n        bias: fx.Int64,\n        pool_w: fx.Int64,\n        pooled: fx.Int64,\n        topk_w: fx.Int64,\n        topk_ids: fx.Int64,\n        peers: fx.Int64,\n        scratch: fx.Int64,\n        counters: fx.Int64,\n        health: fx.Int64,\n        rank: fx.Int32,\n        division_eps: fx.Float32,\n        route_scale: fx.Float32,\n        trace: fx.Int64,\n    ):\n        zero = _const(0, ir.IndexType.get())\n        lds_f = memref.view(\n            ir.MemRefType.get([LDS_WORDS], _f32(), memory_space=lds_space()), alloc.get_base(), zero, sizes=[]\n        )\n        lds_i = memref.view(\n            ir.MemRefType.get([LDS_WORDS], _i32(), memory_space=lds_space()), alloc.get_base(), zero, sizes=[]\n        )\n        ptrs = (x, router_w, bias, pool_w, pooled, topk_w, topk_ids, peers, scratch, counters, health)\n        c = _Launch(\n            n, rank, division_eps, route_scale, ptrs, wait_ticks, (lds_f, lds_i), _rsrc(trace) if traced else None\n        )\n        c.mark(0)\n        g, slice_ = c.bid % F_GROUPS, c.bid // F_GROUPS\n        # the workgroup's weights first, the router's ahead of the pooler's in the memory queue: held in registers\n        # for every row tile\n        router = _router_loads(c, g, slice_)\n        weights = [\n            _load(c.pool_w, pool_weight_element(g, slice_, c.wave, c.lane, s) * 2, 4, CM_NT) for s in range(FP_STEPS)\n        ]\n        fx.rocdl.sched_barrier(0)\n        planes = _planes(router)\n        _for((c.n + TILE - 1) // TILE, lambda tile: _tile(c, g, slice_, planes, weights, tile))\n        c.mark(1)\n        _for(combine_turns(c.n), lambda turn: _combine(c, g, slice_, turn))\n        c.mark(2)\n        _topk(c)\n        c.mark(3)\n        _out(c)\n        c.mark(4)\n        # the next launch's tag, once every thread of the workgroup has read this one's\n        fx.gpu.barrier()\n        _if(c.tid == 0, lambda: _store(c.counters, c.bid * 4, _v(c.tag), CM_DEV))\n        c.mark(5)\n\n    @flyc.jit\n    def launch(\n        n: fx.Int32,\n        x: fx.Int64,\n        router_w: fx.Int64,\n        bias: fx.Int64,\n        pool_w: fx.Int64,\n        pooled: fx.Int64,\n        topk_w: fx.Int64,\n        topk_ids: fx.Int64,\n        peers: fx.Int64,\n        scratch: fx.Int64,\n        counters: fx.Int64,\n        health: fx.Int64,\n        rank: fx.Int32,\n        division_eps: fx.Float32,\n        route_scale: fx.Float32,\n        trace: fx.Int64,\n        stream: fx.Stream,\n    ):\n        _ = keyed\n        alloc.finalized = False\n        ctx = CompilationContext.get_current()\n        with ir.InsertionPoint(ctx.gpu_module_body):\n            alloc.finalize()\n        k_muse_spark_moe_front(\n            n, x, router_w, bias, pool_w, pooled, topk_w, topk_ids, peers, scratch, counters, health, rank,\n            division_eps, route_scale, trace,\n        ).launch(grid=(GRID, 1, 1), block=(THREADS, 1, 1), stream=stream)  # fmt: skip\n\n    return launch\n\n\ndef run(*, x, router_weight, expert_bias, pool_weight, tp_size, division_eps, route_scale, pooled, topk_weights,\n        topk_ids):  # fmt: skip\n    \"\"\"pooled, topk_weights and topk_ids, the same on every rank of the group; every rank calls it with the same\n    rows.\"\"\"\n    _run(x, router_weight, expert_bias, pool_weight, tp_size, division_eps, route_scale, pooled, topk_weights,\n         topk_ids)  # fmt: skip\n\n\ndef _run(x, router_weight, expert_bias, pool_weight, tp_size, division_eps, route_scale, pooled, topk_weights,\n         topk_ids, trace=None):  # fmt: skip\n    assert tp_size == TP and 1 <= x.shape[0] <= MAX_ROWS and x.shape[1] == HIDDEN\n    assert router_weight.shape == (EXPERTS, HIDDEN) and pool_weight.shape == (POOLED, HIDDEN)\n    assert topk_ids.shape[1] == TOPK\n    # the group the caller set up (vLLM's route), else one over torch.distributed's default group\n    group = runtime.GROUPS.get(x.device) or runtime.default_group(x.device.index)\n    launch = _make(group.wait_seconds, trace is not None)\n    trace_ptr = 0 if trace is None else trace.data_ptr()\n    stream = fx.Stream(torch._C._cuda_getCurrentRawStream(x.device.index))\n    state = (\n        group.peer_table.data_ptr(),\n        group.scratch.data_ptr(),\n        group.counters.data_ptr(),\n        group.health.data_ptr(),\n    )\n    ptrs = (\n        x.data_ptr(),\n        # the router whole; this rank's rows of the pooler\n        router_weight.data_ptr(),\n        expert_bias.data_ptr(),\n        pool_weight.data_ptr() + group.rank * PS * HIDDEN * pool_weight.element_size(),\n        pooled.data_ptr(),\n        topk_weights.data_ptr(),\n        topk_ids.data_ptr(),\n    )\n    if launch not in group.warmed:\n        # the build's first launch compiles it: an empty one (no row, no wait) on every rank, then every rank past it,\n        # so that no rank's first real launch waits on another's compile\n        launch(0, *ptrs, *state, group.rank, 1.0, 1.0, trace_ptr, stream)\n        group.warmed.add(launch)\n        runtime.every_rank_compiled(group, launch)\n    launch(x.shape[0], *ptrs, *state, group.rank, float(division_eps), float(route_scale), trace_ptr, stream)\n"
+      },
+      {
+        "path": "layout.py",
+        "content": "# SPDX-License-Identifier: MIT\n# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n\n\"\"\"The MoE front kernel's layout for steps of up to 256 rows (its schema declares 24 to 128): which workgroup, wave\nand lane moves which elements where. Integer arithmetic only, so the kernel traces it on its values and the CPU\ntests run it on ints.\"\"\"\n\nTP, HIDDEN, POOLED, EXPERTS, TOPK, MAX_ROWS = 8, 8192, 4096, 256, 8, 256\nPS = POOLED // TP  # a rank's pooler rows (512)\nGRID, THREADS, WAVES = 256, 512, 8\nTILE = 16  # weight rows of an MFMA tile, and the rows of a row tile\nMAX_TILES = MAX_ROWS // TILE  # 16 row tiles at most\n# workgroup b is (group b % 16, K slice b // 16): 32 of the rank's pooled columns (two tiles of 16) and 16 of the\n# router's 256 rows (one tile), each over a sixteenth of K. Wave w takes column tile w // 4 over the K part w % 4\n# of the slice; the waves of column tile 0 take the router's tile over the same K part too\nP_TILES = 2  # column tiles a workgroup\nWK = WAVES // P_TILES  # 4 K parts a slice\nF_GROUPS = PS // (TILE * P_TILES)  # 16\nF_SLICES = GRID // F_GROUPS  # 16\nFK_SLICE = HIDDEN // F_SLICES  # 512: a workgroup's K\nFK_WAVE = FK_SLICE // WK  # 128: a wave's K\nFP_STEPS = FK_WAVE // 32  # 4 MFMAs of 32\nR_ROWS = EXPERTS // F_GROUPS  # 16 router rows a group: one MFMA tile\nX_ROWS = TILE // WAVES  # 2 rows of a tile a wave loads into the LDS: the workgroup's K slice of each, a load\nX_K = FK_SLICE // 64  # 8: a lane's K of the wave's row, so that a load reads the slice of a row in one piece\nP_ITEMS = P_TILES * TILE * (TILE // 4)  # 128 pooled items (column tile, row, column quad) of a row tile\nR_QUADS = R_ROWS // 4  # 4 quads of router rows\nR_PARTS = TILE * R_QUADS  # 64 items (row, quad of router rows) a workgroup hands over of a row tile\nR_ITEMS = R_ROWS * TILE  # 256 logit items (router row, row) of a group's 16 router rows of a row tile\nC_ITEMS = P_ITEMS + R_ITEMS  # 384: what a combining workgroup sums of one row tile, a thread an item\nPOLL_SLICES = 8  # slices' partials a poll loads at once\nLANES = 64\nEXPERTS_A_LANE = EXPERTS // LANES  # 4: lane l of a top-k wave holds experts l, 64 + l, 128 + l, 192 + l\nPOOLED_QUADS = POOLED // 4  # 1024 pooled quads of a row\nassert R_ROWS == TILE and X_K == 8 and F_GROUPS * R_ROWS == EXPERTS and TOPK <= LANES\nassert P_ITEMS + R_PARTS <= THREADS and C_ITEMS <= THREADS and F_SLICES % POLL_SLICES == 0\nassert MAX_ROWS <= GRID * WAVES  # row t's top-k is wave t % 8 of workgroup t // 8\n\n# the peer buffer (bytes): a bf16 element is half a (word, tag) pair, 4 bytes\nPAG = 0  # [half][row][POOLED]: the pooled rows, every rank's columns; a launch's in the half of its tag's parity\nPEER_END = PAG + 2 * MAX_ROWS * POOLED * 4\n# the scratch (bytes); an f32 is a whole (word, tag) pair, 8 bytes\nPPART = 0  # [slice][group][row][32 columns]: a slice's partial of its group's pooled columns\nRPART = PPART + F_SLICES * F_GROUPS * MAX_ROWS * TILE * P_TILES * 8  # [slice][group][row][16]: of its logits\nLG = RPART + F_SLICES * F_GROUPS * MAX_ROWS * R_ROWS * 8  # [row][EXPERTS]: the router's logits\nSCRATCH_END = LG + MAX_ROWS * EXPERTS * 8\n# the LDS (32-bit words)\nL_X = 0  # [tile row][FK_SLICE / 2]: the workgroup's K slice of the row tile at hand, bf16 pairs\nL_ACC = L_X + TILE * FK_SLICE // 2  # [wave][lane][4]: the pooler's MFMA accumulators of the row tile at hand\nL_RACC = L_ACC + WAVES * 64 * 4  # [wave of column tile 0][lane][4]: the router's\nLDS_WORDS = L_RACC + WK * 64 * 4\n\n\ndef pag(t, col, half):\n    return PAG + ((half * MAX_ROWS + t) * POOLED + col) * 4\n\n\ndef lg(t, expert):\n    return LG + (t * EXPERTS + expert) * 8\n\n\ndef ppart(slice_, g, t, col):\n    \"\"\"The scratch pair of front slice ``slice_``'s partial of group g's pooled columns: row t, column col of its\n    32.\"\"\"\n    return PPART + (((slice_ * F_GROUPS + g) * MAX_ROWS + t) * TILE * P_TILES + col) * 8\n\n\ndef rpart(slice_, g, t, e):\n    \"\"\"The scratch pair of front slice ``slice_``'s partial of group g's logits: row t, its router row e.\"\"\"\n    return RPART + (((slice_ * F_GROUPS + g) * MAX_ROWS + t) * R_ROWS + e) * 8\n\n\ndef wave_k(slice_, wave, lane, step):\n    \"\"\"The first K of a lane's 8 of MFMA ``step``: K 512 slice + 128 (wave % 4) + 32 step + 8 (lane / 16).\"\"\"\n    return FK_SLICE * slice_ + FK_WAVE * (wave % WK) + 32 * step + 8 * (lane // TILE)\n\n\ndef pool_weight_element(g, slice_, wave, lane, step):\n    \"\"\"The A operand of the pooler's MFMA ``step``: lane's 8 weights, row 32 g + 16 (wave / 4) + lane % 16 of the\n    rank's pooler rows, the wave's K.\"\"\"\n    row = TILE * (P_TILES * g + wave // WK) + lane % TILE\n    return row * HIDDEN + wave_k(slice_, wave, lane, step)\n\n\ndef router_weight_element(g, slice_, wave, lane, step):\n    \"\"\"The A operand of the router's MFMA ``step`` (the waves of column tile 0): lane's 8 weights (fp32), row\n    16 g + lane % 16 of the router, the wave's K.\"\"\"\n    return (R_ROWS * g + lane % TILE) * HIDDEN + wave_k(slice_, wave, lane, step)\n\n\ndef x_item(wave, lane, i):\n    \"\"\"Load i (under X_ROWS) of a thread of a row tile into the LDS: (the tile's row, the first K of its 8 in the\n    workgroup's slice). The wave's lanes read the row's slice in one piece.\"\"\"\n    return X_ROWS * wave + i, X_K * lane\n\n\ndef x_word(row, k):\n    \"\"\"The LDS word of element k (even) of the workgroup's K slice of the tile's row ``row``.\"\"\"\n    return L_X + row * (FK_SLICE // 2) + k // 2\n\n\ndef pool_x_word(row, wave, lane, step):\n    \"\"\"The LDS word of the B operand of MFMA ``step``: lane's 8 hidden values of the tile's row ``row``, the K of\n    its weights.\"\"\"\n    return x_word(row, wave_k(0, wave, lane, step))\n\n\ndef accumulator(wave, lane):\n    \"\"\"The LDS word of a wave's MFMA accumulator of the pooler, a lane's 4 floats from it.\"\"\"\n    return L_ACC + (wave * 64 + lane) * 4\n\n\ndef router_accumulator(wave, lane):\n    \"\"\"The LDS word of a wave's MFMA accumulator of the router (waves 0 to 3), a lane's 4 floats from it.\"\"\"\n    return L_RACC + (wave * 64 + lane) * 4\n\n\ndef item_lane(t, q):\n    \"\"\"The accumulator lane of the tile's row t, quad q of the tile's weight rows: lane l holds weight rows\n    4 (l / 16) .. of row l % 16.\"\"\"\n    return TILE * q + t\n\n\ndef pooled_item(i):\n    \"\"\"Pooled item i (under P_ITEMS) of a row tile: (the workgroup's column tile, the tile's row, the column\n    quad).\"\"\"\n    return i // (4 * TILE), (i // 4) % TILE, i % 4\n\n\ndef combine_turns(n):\n    \"\"\"The turns in which a workgroup combines its row tiles of n rows: one a turn.\"\"\"\n    tiles = (n + TILE - 1) // TILE\n    return (tiles + F_SLICES - 1) // F_SLICES\n\n\ndef combine_item(slice_, tid, turn):\n    \"\"\"A combining thread's item in ``turn``: (its row tile, its index in the tile's C_ITEMS). Slice ``slice_``\n    combines row tiles slice_, slice_ + F_SLICES, ...; index i < P_ITEMS is the pooled item ``pooled_item(i)``,\n    the others the logit item (router row (i - P_ITEMS) / 16, row (i - P_ITEMS) % 16).\"\"\"\n    return slice_ + F_SLICES * turn, tid\n\n\ndef out_items(bid, tid, n):\n    \"\"\"(pooled quads of n rows, quads a workgroup, this thread's first quad); its next ones are THREADS apart.\"\"\"\n    total = n * POOLED_QUADS\n    per = (total + GRID - 1) // GRID\n    return total, per, bid * per + tid\n"
+      },
+      {
+        "path": "runtime.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/models/kimi_k3/amd/specialized_decode/runtime/peer.py (PeerBuffer, tp_agree; itself adapted from\n# ROCm/ATOM at a526f0d, MIT License), as in vLLM 0.32.1rc1.dev276\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3/latent_moe: HIP's IPC calls made here (as aiter's MIT-licensed\n# UncachedIpcHeap makes them) instead of through aiter; per-workgroup launch counters in place of the step epoch\n# Modified for aklr/plugins/vllm/models/muse_spark: the kernel's name a constant (NAME), the group class RankGroup\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"What a cross-rank kernel keeps per rank between calls: an uncached buffer every rank of the group has\nmapped (``peer_table``, the ranks' base addresses) with the group's FAILED word at its end, a device scratch, one\nlaunch counter per workgroup and the health words.\n\nEvery launch of the kernel reads its workgroup's counter as its mailbox tag and bumps it as it ends, so every rank's\ncounters advance together as long as every rank launches the kernel the same number of times: the caller declines\nalike on every rank, and nothing here is ever zeroed between calls.\n\nA rank whose in-kernel wait gives up (``WAIT_SECONDS``) records the wait in its health words, sets its FAILED word,\nand sets the group's (``GROUP_FAILED``) in every rank's buffer before it stores anything more; a wait that ends\nbecause the group's word is set (they all do, soon: so no rank hangs) sets it on every rank the same way. Both are\nsticky. So whatever data any rank reads from a wait that gave up, its own group word was set first: a rank's group\nword (``RankGroup.failed_word``), read after its step's launches, says whether its step saw one.\n\nThe group is set up collectively, once a device: by the caller over its group (vLLM's route, over vLLM's TP group,\nthrough ``setup`` before its first call), else by the kernel's first call over torch.distributed's default group\n(``default_group``).\"\"\"\n\nfrom __future__ import annotations\n\nimport ctypes\nimport functools\nimport logging\nimport os\nimport zlib\nfrom typing import Any\n\nimport torch\nimport torch.distributed as dist\n\n__all__ = [\n    \"FAILED\",\n    \"GRID\",\n    \"GROUPS\",\n    \"GROUP_FAILED\",\n    \"HEALTH_WORDS\",\n    \"NAME\",\n    \"PEER_BYTES\",\n    \"RECORD_WORDS\",\n    \"SCRATCH_BYTES\",\n    \"WAIT_SECONDS\",\n    \"Hip\",\n    \"RankGroup\",\n    \"default_group\",\n    \"every_rank_compiled\",\n    \"region_id\",\n    \"setup\",\n    \"tp_agree\",\n]\n\n_LOGGER = logging.getLogger(__name__)\n\n# the kernel these sources belong to, for log lines and errors: the one line a kernel changes in this file\nNAME = \"muse_spark_moe_front\"\n\nGRID = 256  # the kernel's workgroups, one a CU, every one resident at once (a wait spins on the others)\nPEER_BYTES = 16 << 20  # a rank's peer buffer, where the kernel lays out its mailbox regions\nSCRATCH_BYTES = 32 << 20  # a rank's device scratch (hand-offs between its workgroups)\nRECORD_WORDS = 8  # a health record: given up, region, byte offset, tag, seen tag, workgroup, clock, 0\nFAILED = 0  # the health word set once a wait of this rank gave up\n# the byte offset in every rank's peer buffer of the group's FAILED word, past the kernel's mailbox regions: set on\n# every rank by any rank's wait that gives up or ends because it is set\nGROUP_FAILED = PEER_BYTES - 64\nHEALTH_WORDS = (GRID + 1) * RECORD_WORDS  # FAILED's record, then one a workgroup\nWAIT_SECONDS = 10  # an in-kernel wait gives up after this long\n\n# each device's group state, the one ``setup`` made\nGROUPS: dict[torch.device, RankGroup] = {}\n\n\ndef region_id(name: str) -> int:\n    \"\"\"A mailbox region's id in a health record: its name's CRC-32 (31 bits).\"\"\"\n    return zlib.crc32(name.encode()) & 0x7FFFFFFF\n\n\ndef tp_agree(ok: bool, group: Any) -> bool:\n    \"\"\"True when every rank of ``group`` (a CPU process group, or None for one rank) passed ``ok``; every rank must\n    call it at the same point.\"\"\"\n    if group is None:\n        return ok\n    flag = torch.tensor([int(ok)], dtype=torch.int32)\n    dist.all_reduce(flag, op=dist.ReduceOp.MIN, group=group)\n    return bool(flag.item())\n\n\nclass Hip:\n    \"\"\"The HIP runtime calls of uncached IPC memory, through the runtime torch has loaded.\"\"\"\n\n    HANDLE_BYTES = 64\n    UNCACHED = 0x3  # hipExtMallocWithFlags: hipDeviceMallocUncached\n    LAZY_PEER_ACCESS = 0x1  # hipIpcOpenMemHandle: hipIpcMemLazyEnablePeerAccess\n    _lib = None\n\n    class Handle(ctypes.Structure):\n        _fields_ = [(\"reserved\", ctypes.c_byte * 64)]\n\n    @classmethod\n    def lib(cls):\n        if cls._lib is None:\n            for name in (\"libamdhip64.so.7\", \"libamdhip64.so.6\", \"libamdhip64.so\"):\n                try:\n                    lib = ctypes.CDLL(name, mode=os.RTLD_NOLOAD)\n                    break\n                except OSError:\n                    continue\n            else:\n                raise RuntimeError(\"the HIP runtime is not loaded\")\n            void_p, uint = ctypes.c_void_p, ctypes.c_uint\n            for fn, args in (\n                (\"hipExtMallocWithFlags\", [ctypes.POINTER(void_p), ctypes.c_size_t, uint]),\n                (\"hipMemset\", [void_p, ctypes.c_int, ctypes.c_size_t]),\n                (\"hipMemcpyAsync\", [void_p, void_p, ctypes.c_size_t, ctypes.c_int, void_p]),\n                (\"hipDeviceSynchronize\", []),\n                (\"hipIpcGetMemHandle\", [ctypes.POINTER(cls.Handle), void_p]),\n                (\"hipIpcOpenMemHandle\", [ctypes.POINTER(void_p), cls.Handle, uint]),\n                (\"hipIpcCloseMemHandle\", [void_p]),\n                (\"hipFree\", [void_p]),\n            ):\n                getattr(lib, fn).restype = ctypes.c_int\n                getattr(lib, fn).argtypes = args\n            lib.hipGetErrorString.restype = ctypes.c_char_p\n            lib.hipGetErrorString.argtypes = [ctypes.c_int]\n            cls._lib = lib\n        return cls._lib\n\n    @classmethod\n    def check(cls, err: int, what: str) -> None:\n        if err:\n            raise RuntimeError(f\"{what}: {cls.lib().hipGetErrorString(err).decode(errors='replace')}\")\n\n    @staticmethod\n    def compute_units(device: torch.device) -> int:\n        return torch.cuda.get_device_properties(device).multi_processor_count\n\n    @classmethod\n    def alloc_uncached(cls, nbytes: int) -> int:\n        \"\"\"Zeroed uncached device memory on the current device, whole pages (IPC handles of uncached memory need\n        them); the zeros land before a peer can map it.\"\"\"\n        lib, ptr = cls.lib(), ctypes.c_void_p()\n        nbytes = -(-nbytes // 4096) * 4096\n        cls.check(lib.hipExtMallocWithFlags(ctypes.byref(ptr), nbytes, cls.UNCACHED), \"hipExtMallocWithFlags\")\n        cls.check(lib.hipMemset(ptr, 0, nbytes), \"hipMemset\")\n        cls.check(lib.hipDeviceSynchronize(), \"hipDeviceSynchronize\")\n        return int(ptr.value)\n\n    @classmethod\n    def copy_word(cls, host: torch.Tensor, address: int, stream: int) -> None:\n        \"\"\"The int32 at device ``address`` into ``host`` (one pinned int32), queued on ``stream``.\"\"\"\n        lib, d2h = cls.lib(), 2  # hipMemcpyDeviceToHost\n        err = lib.hipMemcpyAsync(ctypes.c_void_p(host.data_ptr()), ctypes.c_void_p(address), 4, d2h,\n                                 ctypes.c_void_p(stream))  # fmt: skip\n        cls.check(err, \"hipMemcpyAsync\")\n\n    @classmethod\n    def handle(cls, ptr: int) -> bytes:\n        h = cls.Handle()\n        cls.check(cls.lib().hipIpcGetMemHandle(ctypes.byref(h), ctypes.c_void_p(ptr)), \"hipIpcGetMemHandle\")\n        return bytes(h.reserved)\n\n    @classmethod\n    def open(cls, handle: bytes) -> int:\n        h, ptr = cls.Handle(), ctypes.c_void_p()\n        ctypes.memmove(ctypes.byref(h), handle, cls.HANDLE_BYTES)\n        cls.check(\n            cls.lib().hipIpcOpenMemHandle(ctypes.byref(ptr), h, cls.LAZY_PEER_ACCESS), \"hipIpcOpenMemHandle\"\n        )\n        return int(ptr.value)\n\n    @classmethod\n    def close(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipIpcCloseMemHandle(ctypes.c_void_p(ptr)), \"hipIpcCloseMemHandle\")\n\n    @classmethod\n    def free(cls, ptr: int) -> None:\n        cls.check(cls.lib().hipFree(ctypes.c_void_p(ptr)), \"hipFree\")\n\n\ndef _all_gather_objects(obj: Any, group: Any) -> list[Any]:\n    \"\"\"``obj`` of every rank of ``group``, in group-rank order (CPU broadcasts).\"\"\"\n    ranks = dist.get_process_group_ranks(group)\n    objs = [[None] for _ in ranks]\n    objs[dist.get_rank(group)][0] = obj\n    for i, global_rank in enumerate(ranks):\n        dist.broadcast_object_list(objs[i], src=global_rank, group=group, device=\"cpu\")\n    return [o[0] for o in objs]\n\n\nclass RankGroup:\n    \"\"\"One rank's state of the kernel's group, made by ``setup``: what its launches read and write.\"\"\"\n\n    def __init__(self, cpu_group: Any, rank: int, world: int, peer_table: torch.Tensor, failed_word: int,\n                 hip: Any) -> None:  # fmt: skip\n        self.cpu_group, self.rank, self.world, self.hip = cpu_group, rank, world, hip\n        self.peer_table = peer_table\n        # this rank's group FAILED word, the address a step's check reads (``hip.copy_word``)\n        self.failed_word = failed_word\n        device = peer_table.device\n        self.scratch = torch.zeros(SCRATCH_BYTES, dtype=torch.uint8, device=device)\n        self.counters = torch.zeros(GRID, dtype=torch.int32, device=device)\n        self.health = torch.zeros(HEALTH_WORDS, dtype=torch.int32, device=device)\n        # the kernel builds this group launches: its wait timeout (tests shorten it) and which are compiled\n        self.wait_seconds = WAIT_SECONDS\n        self.warmed: set[Any] = set()\n\n\ndef setup(cpu_group: Any, rank: int, world: int, device: torch.device, hip: Any = Hip) -> RankGroup | None:\n    \"\"\"This rank's group state, made collectively: every rank of ``cpu_group`` (a CPU process group of the ``world``\n    ranks, ``rank`` this one's) must call it at the same point. None on every rank when any rank cannot take part\n    (a GPU with fewer CUs than workgroups, a failed allocation, export or mapping); an earlier group of the device is\n    kept. ``hip`` makes the HIP calls (``Hip``'s).\n\n    The ranks agree after each step that can fail on one rank alone, before any of them goes on to the next\n    collective: a rank that skipped one the others entered would leave them waiting in it for ever.\"\"\"\n    device = torch.device(device)\n    if device in GROUPS:\n        return GROUPS[device]\n    failure = None\n    try:\n        if hip.compute_units(device) < GRID:\n            failure = RuntimeError(f\"a GPU of fewer than {GRID} CUs\")\n    except Exception as e:  # every rank must still reach the agreement\n        failure = e\n    if not _agreed(failure, cpu_group, \"the GPU check\"):\n        return None\n    local = handle = None\n    try:\n        local = hip.alloc_uncached(PEER_BYTES)\n        handle = hip.handle(local) if world > 1 else None\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"allocating or exporting the peer buffer\"):\n        _release(hip, [], local)\n        return None\n    handles = _all_gather_objects(handle, cpu_group) if world > 1 else [None]\n    opened, group = [], None\n    try:\n        addresses = []\n        for peer, peer_handle in enumerate(handles):\n            if peer == rank:\n                addresses.append(local)\n            else:\n                opened.append(hip.open(peer_handle))\n                addresses.append(opened[-1])\n        table = torch.tensor(addresses, dtype=torch.int64, device=device)\n        group = RankGroup(cpu_group, rank, world, table, local + GROUP_FAILED, hip)\n    except Exception as e:\n        failure = e\n    if not _agreed(failure, cpu_group, \"mapping the peers' buffers\"):\n        _release(hip, opened, local)\n        return None\n    GROUPS[device] = group\n    return group\n\n\ndef _release(hip: Any, opened: list[int], local: int | None) -> None:\n    \"\"\"Unmap ``opened`` and free ``local`` after the ranks agreed to give up: a failure here is only logged, as no\n    rank waits on this one any more.\"\"\"\n    try:\n        for base in opened:\n            hip.close(base)\n        if local:\n            hip.free(local)\n    except Exception as e:\n        _LOGGER.warning(\"%s: releasing the peer memory failed (%r)\", NAME, e)\n\n\ndef _agreed(failure: BaseException | None, cpu_group: Any, what: str) -> bool:\n    \"\"\"Whether no rank's ``failure`` is set (every rank calls it at the same point); the warning where one is.\"\"\"\n    if tp_agree(failure is None, cpu_group):\n        return True\n    _LOGGER.warning(\"%s: %s failed on %s rank (%r); the kernel is off\",\n                    NAME, what, \"this\" if failure else \"another\", failure)  # fmt: skip\n    return False\n\n\n@functools.cache\ndef default_group(device_index: int) -> RankGroup:\n    \"\"\"The group state of ``cuda:<device_index>`` over torch.distributed's default group, for a first call that no\n    caller set a group up for (validation's ranks, a process each in the default group, which calls the kernel's\n    Points in the same order on every rank): set up collectively, as ``setup``.\"\"\"\n    device = torch.device(\"cuda\", device_index)\n    group = setup(dist.group.WORLD, dist.get_rank(), dist.get_world_size(), device)\n    if group is None:\n        raise RuntimeError(f\"{NAME}: the group's peer memory could not be set up\")\n    return group\n\n\n@functools.cache\ndef every_rank_compiled(group: RankGroup, launch: Any) -> None:\n    \"\"\"Every rank of ``group`` past its first launch of ``launch``, the empty one that compiled it: no rank's first\n    real launch then waits on another rank's compile (a barrier on the group's CPU group, once a build).\"\"\"\n    tp_agree(True, group.cpu_group)\n"
+      }
+    ]
+  }
+}

@@ -112,7 +112,8 @@ aklr/plugins/aiter/
 
 - A contract with `ranks` (the attr holding the group size, e.g. `ep_size`) is called by every rank of its group
   at once. The bench runs a process a rank, one device each, in one `torch.distributed` group; each rank draws every
-  rank's inputs on its own device and calls with its own. Its reference is a `DistOpReference`, whose
+  rank's inputs on its own device and calls with its own. An input declared `shared` (below) is drawn from rank 0's
+  seed for every rank, so every rank passes the same values. Its reference is a `DistOpReference`, whose
   `reference(calls, rank)` takes every rank's call in rank order, all on the calling rank's device, and returns rank
   `rank`'s outputs. Its baseline is a `DistOpBaseline`, whose `profile` starts every rank's call together; its
   `setup()` runs once each rank's process is in the group. The group size is the contract's `ranks` at the
@@ -193,7 +194,10 @@ read through the op's `contract.py`); a schema file's `inputs` and `outputs` ite
   required input such as a KV cache) lets the kernel write it in place; it is not required to, and the input shares
   no byte with another input. The outputs and the mutable inputs are the op's mutable tensors
   (`OpContract.mutable_tensors`): each is checked against the reference after a call, under its `error_bounds`;
-  every other input must be left unchanged.
+  every other input must be left unchanged. `shared` (only when `true`, on a tensor input of a contract with
+  `ranks`; `OpContract` refuses it on an output or without `ranks`) states that every rank of the group passes the
+  same values, such as a tensor-parallel layer's replicated weights: the bench draws it from rank 0's seed on every
+  rank, a rank's other inputs from its own. Like `mutable`, it is not part of a schema file's text.
 - `storage_shape` is the shape of the bytes the kernel receives: const axes are ints, var axes stay names or
   expressions such as `ceil_div(m, 256) * 256`. A 4-bit dtype packs two values into one stored element along the
   last dimension. For integers, call `storage_shape_of(tensor, point)` on the op's contract; from the json alone,

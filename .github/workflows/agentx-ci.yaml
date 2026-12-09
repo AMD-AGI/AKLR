@@ -5,7 +5,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
   schedule:
-    - cron: '17 10 * * 5'
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_AGENTX_SCHEDULE_CRON,
+    # default 10:17 UTC Fridays, whether this hour should run.
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       models:
@@ -38,7 +40,8 @@ permissions:
 
 concurrency:
   # Ignored PR events and refused manual runs must not replace a requested run waiting for the
-  # GPU runner. The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it);
+  # GPU runner, and hourly schedule ticks have a group of their own, so a tick never replaces a
+  # queued manual run. The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it);
   # the plan job still authorizes against main's allowlist.yaml.
   group: >-
     ${{ github.event_name == 'pull_request' &&
@@ -52,6 +55,7 @@ concurrency:
          !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256"]'),
                    github.triggering_actor)) &&
         format('agentx-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'agentx-schedule' ||
         'agentx-weekly' }}
   # A new commit on a labeled PR supersedes its running AgentX run; ignored PR events have a
   # group of their own, and scheduled and manual runs still queue.
@@ -66,9 +70,37 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule' && vars.AKLR_AGENTX_SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ vars.AKLR_AGENTX_SCHEDULE_CRON }}
+          SCHEDULE_DEFAULT: '17 10 * * 5'
+          SCHEDULE_TICK_MINUTE: '17'
+        run: |
+          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          export SCHEDULE_AT
+          python3 .github/scripts/schedule_due.py
+        working-directory: .
+
   plan:
+    needs: schedule-gate
     if: >-
-      (github.event_name != 'schedule' || vars.AKLR_AGENTX_SCHEDULE_ENABLED == 'true') &&
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' ||
+       (vars.AKLR_AGENTX_SCHEDULE_ENABLED == 'true' && needs.schedule-gate.outputs.due == 'true')) &&
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:agentx-mi355x') &&

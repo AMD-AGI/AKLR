@@ -52,7 +52,7 @@ flowchart TD
 
 ### 1.3 定时运行
 
-将仓库变量 `AKLR_E2E_PERF_SCHEDULE_ENABLED` 设为 `true`，即可启用每日定时运行（cron `23 2 * * *`，UTC 02:23）。定时使用默认分支及其配置。
+将仓库变量 `AKLR_E2E_PERF_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_E2E_PERF_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `23 2 * * *`（每天 UTC 02:23）。
 
 | 触发方式 | 测试组 | 跳过未变化的组 | 发布 Pages |
 | --- | --- | --- | --- |
@@ -267,6 +267,7 @@ recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变�
 | --- | --- | --- |
 | `AKLR_SHARED_HF_HUB_DIR` | 必填 | `/shared_nfs` 下 HF hub 缓存的绝对路径，每组的 SaFE pod 以只读方式挂载并从中读取权重；未设置时 sweep 失败 |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
+| `AKLR_E2E_PERF_SCHEDULE_CRON` | 可选 | 5 段 cron，UTC，例如 `23 2 */2 * *`。未设置时每天 UTC 02:23 |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | 隐藏 e2e 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 e2e 栏目。未设置或取其他值时照常显示。结果仍保留在 `site-data` 中。|
 
 2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 在 `e2e-perf-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App `aklr-e2e-perf-ci` 的身份推送：

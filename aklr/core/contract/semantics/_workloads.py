@@ -60,9 +60,10 @@ def row_major_inputs(
 ) -> dict[str, Any]:
     """Every present input of ``workload`` row-major, drawn on ``device``, in schema order (a
     distribution that names other inputs is drawn against their values);
-    ``rank`` > 0 draws another rank's own inputs, rank 0 those of a one-rank call. The
-    values depend on the device's generator: a GPU's differ from the CPU's and between
-    GPU models."""
+    ``rank`` > 0 draws another rank's own inputs, rank 0 those of a one-rank call. A ranks
+    contract's ``shared`` inputs are drawn from rank 0's seed whatever ``rank``: every rank
+    gets the same values. The values depend on the device's generator: a GPU's differ from
+    the CPU's and between GPU models."""
     import torch
 
     symbols = {

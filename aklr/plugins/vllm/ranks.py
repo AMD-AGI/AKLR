@@ -31,7 +31,18 @@ import torch.distributed as dist
 
 from aklr.core.runtime.dispatch import FallbackReason
 
-__all__ = ["after_step", "agreed", "agrees", "aligned", "all_ranks", "forget", "group", "served", "watch"]
+__all__ = [
+    "after_step",
+    "agreed",
+    "agrees",
+    "aligned",
+    "all_ranks",
+    "forget",
+    "group",
+    "layout",
+    "served",
+    "watch",
+]
 
 # the dispatcher declines an operand whose address is not a multiple of this (its fast key's MIN_PTR_ALIGN_BYTES)
 ALIGN = 16
@@ -51,11 +62,20 @@ def all_ranks(ok: bool, cpu_group) -> bool:
 
 def agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     """Whether a kernel's bf16 out is vLLM's within bf16 roundings: 2**-7 of each value plus 2**-5 of its row's rms
-    (a missing or doubled reduction is off by whole rows)."""
-    ours, theirs = ours.float(), theirs.float()
+    (a missing or doubled reduction is off by whole rows); never where either is not finite. In float64, whose
+    squares of bf16 values do not overflow."""
+    if not (ours.isfinite().all() and theirs.isfinite().all()):
+        return False
+    ours, theirs = ours.double(), theirs.double()
     rms = theirs.square().mean(-1, keepdim=True).sqrt()
     bound = 2.0**-7 * theirs.abs() + 2.0**-5 * rms
     return bool(((ours - theirs).abs() <= bound).all())
+
+
+def layout(*tensors: torch.Tensor) -> tuple:
+    """The shape, strides and dtype of each of ``tensors``: with a call's device and scalars, the key of the verdicts
+    (``agreed``) and checks a route keeps for the call's Point."""
+    return tuple((tuple(t.shape), t.stride(), t.dtype) for t in tensors)
 
 
 def aligned(*tensors: torch.Tensor) -> tuple[torch.Tensor, ...]:
@@ -118,10 +138,22 @@ def group(device: torch.device, package: str, groups: dict, what: str, contract_
 
 
 def forget(groups: dict) -> None:
-    """Forget the groups ``group`` kept in ``groups`` and stop watching them: the next call sets its group up anew.
-    For a model reloaded in the process and for tests, never under a running step."""
+    """Forget the groups ``group`` kept in ``groups``, here and in their kernels' runtimes (the device's group and
+    the cached one over torch.distributed's default group), and stop watching them: the next call sets its group up
+    anew, with new peer mappings and a clear FAILED word. For a model reloaded in the process and for tests, never
+    under a running step; a forgotten group's peer memory is left allocated, as a peer may still map it."""
     states = [state for state in groups.values() if state is not None]
     _WATCHES[:] = [w for w in _WATCHES if not any(w.group is state for state in states)]
+    for (device, package), state in groups.items():
+        if state is None:
+            continue
+        runtime = importlib.import_module(f"{package}.runtime")
+        # a runtime that keeps neither (a stand-in's) has nothing of the group to drop
+        kept = getattr(runtime, "GROUPS", {})
+        if kept.get(device) is state:
+            del kept[device]
+        if hasattr(runtime, "default_group"):
+            runtime.default_group.cache_clear()
     groups.clear()
 
 
