@@ -175,6 +175,18 @@ def test_the_recipe_is_accepted():
             ),
             True,
         ),
+        (
+            CFG,
+            _replace(
+                VL,
+                text_config=_replace(
+                    TEXT,
+                    rope_scaling={"mrope_section": [11, 11, 10], "mrope_interleaved": True},
+                    rope_parameters={"mrope_section": [24, 20, 20], "mrope_interleaved": True},
+                ),
+            ),
+            True,
+        ),
     ],
     ids=[
         "hidden size",
@@ -188,6 +200,7 @@ def test_the_recipe_is_accepted():
         "unnormalized top-k",
         "other mrope sections",
         "mrope not interleaved",
+        "rope_parameters over rope_scaling",
     ],
 )
 def test_each_unsupported_setting_is_one_reason(cfg, hf_config, flydsl):

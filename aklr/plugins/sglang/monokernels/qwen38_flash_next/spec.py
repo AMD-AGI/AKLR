@@ -245,6 +245,19 @@ def _context_reason(context_len) -> list[str]:
     return []
 
 
+def shape_reasons(hf_config, skip=()) -> list[str]:
+    """aklr: the text config's shapes, numerics and indexer settings the kernel builds
+    in (``HF_CONFIG``, ``INDEXER_CONFIG``) but ``skip``, each that differs one reason;
+    the target's config check and the draft's model check both ask."""
+    t = _text(hf_config)
+    want = {**HF_CONFIG, **INDEXER_CONFIG}
+    return [
+        f"config {k}={getattr(t, k, None)!r}, the kernel is built for {v!r}"
+        for k, v in want.items()
+        if k not in skip and getattr(t, k, None) != v
+    ]
+
+
 def _config_disable_reasons(cfg, hf_config) -> list[str]:
     """What ``SPEC.requires`` cannot state: the nested text config (its shapes, layer
     pattern and PLE layer), the checkpoint's quantization, the GDN state dtypes,
@@ -252,12 +265,7 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
     from sglang.srt.configs.mamba_utils import mamba2_state_dtype
 
     t = _text(hf_config)
-    want = {**HF_CONFIG, **INDEXER_CONFIG}
-    reasons = [
-        f"config {k}={getattr(t, k, None)!r}, the kernel is built for {v!r}"
-        for k, v in want.items()
-        if getattr(t, k, None) != v
-    ]
+    reasons = shape_reasons(hf_config)
     layer_types = list(getattr(t, "layer_types", None) or ())
     pattern = list(LAYER_PATTERN) * (HF_CONFIG["num_hidden_layers"] // 4)
     if layer_types != pattern:
@@ -267,7 +275,11 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
         )
     # aklr: the QSA layers' RoPE is built in as interleaved MRoPE of sections
     # [11, 11, 10] (or 1-D text positions, which read one axis)
-    rope = getattr(t, "rope_scaling", None) or getattr(t, "rope_parameters", None) or {}
+    # (SGLang's get_rope_config precedence: rope_parameters when set, else rope_scaling)
+    rope = getattr(t, "rope_parameters", None)
+    if rope is None:
+        rope = getattr(t, "rope_scaling", None)
+    rope = rope or {}
     if "mrope_section" in rope and (
         list(rope["mrope_section"]) != list(MROPE_SECTION)
         or not rope.get("mrope_interleaved", False)

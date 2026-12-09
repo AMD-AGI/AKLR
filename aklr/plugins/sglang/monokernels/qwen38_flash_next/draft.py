@@ -114,6 +114,10 @@ SGLANG_READS = {
     "srt/model_executor/model_runner.py": ("is_draft_worker",),
 }
 
+# aklr: the layer-structure keys of the target's config SGLang sets otherwise for the
+# MTP draft (one QSA layer)
+DRAFT_LAYER_KEYS = ("num_hidden_layers", "full_attention_interval")
+
 # The draft runs on its own QSA backends whatever --speculative-draft-attention-backend
 # says (speculative/draft_utils.py stamps them "qsa"); the launch writes their caches.
 DRAFT_ATTENTION_BACKENDS = frozenset({"qsa"})
@@ -132,6 +136,13 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     reasons = []
     if get_parallel().tp_size != 1:
         reasons.append("the draft launch runs the MTP layer on one GPU")
+    # aklr: a draft loaded from its own config is held to the shapes, numerics and
+    # indexer settings the launch builds in, as the target is; SGLang gives the MTP
+    # draft's config one layer of its own (num_hidden_layers, full_attention_interval 1)
+    reasons += [
+        f"draft {why}"
+        for why in target.shape_reasons(hf_config, skip=DRAFT_LAYER_KEYS)
+    ]
     return reasons + weights.mtp_reasons(model)
 
 

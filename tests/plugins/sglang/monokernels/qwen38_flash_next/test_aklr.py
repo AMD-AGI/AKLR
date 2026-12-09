@@ -140,3 +140,97 @@ def test_a_projection_with_a_static_input_scale_is_refused(input_scale):
     reasons = weights.proj_reasons(SimpleNamespace(o_proj=proj), {"out": ("o_proj", 2560, 6144)})
     assert (reasons == []) is (input_scale is None)
     assert input_scale is None or "static input scale" in reasons[0]
+
+
+def test_a_draft_of_other_indexer_or_numerical_settings_is_refused(monkeypatch):
+    """A draft loaded from its own config is held to the shapes, numerics and indexer settings the launch builds
+    in, as the target is (``shape_reasons``)."""
+    from sglang.srt import runtime_context
+
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import HF_CONFIG, INDEXER_CONFIG
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import draft as mtp
+
+    monkeypatch.setattr(runtime_context, "get_parallel", lambda: SimpleNamespace(tp_size=1))
+    text = SimpleNamespace(**{**HF_CONFIG, **INDEXER_CONFIG})
+    assert q38.shape_reasons(SimpleNamespace(text_config=text)) == []
+    # SGLang's MTP draft config: one layer of its own
+    draft = SimpleNamespace(**{**vars(text), "num_hidden_layers": 1, "full_attention_interval": 1})
+    reasons = mtp.SPEC.model_disable_reasons(SimpleNamespace(), SimpleNamespace(text_config=draft), {})
+    assert not any(r.startswith("draft config") for r in reasons), reasons
+    text = draft
+    for change in ({"indexer_budget": 8192}, {"rms_norm_eps": 1e-5}, {"norm_topk_prob": False}):
+        other = SimpleNamespace(text_config=SimpleNamespace(**{**vars(text), **change}))
+        (name,) = change
+        reasons = mtp.SPEC.model_disable_reasons(SimpleNamespace(), other, {})
+        assert any(r.startswith(f"draft config {name}=") for r in reasons), reasons
+
+
+@pytest.fixture
+def draft_pools(monkeypatch):
+    """SGLang's pools of a one-request draft step, as the draft runner reads them; ``slots`` request slots."""
+    from sglang.srt.model_executor import forward_context
+
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import packing
+
+    def pools(slots):
+        bf16 = dict(dtype=torch.bfloat16)
+        rtp = SimpleNamespace(req_to_token=torch.zeros(slots, 64, dtype=torch.int32))
+        kvp = SimpleNamespace(
+            get_key_buffer=lambda layer_id: torch.zeros(64, 2, 256, **bf16),
+            get_value_buffer=lambda layer_id: torch.zeros(64, 2, 256, **bf16),
+            get_qsa_key_state_buffer=lambda layer_id: torch.zeros(4 * slots, 128, **bf16),
+            get_qsa_compressed_k_buffer=lambda layer_id: torch.zeros(16, 128, **bf16),
+            qsa_rope_position_buffer=torch.zeros(4 * slots, 3, dtype=torch.int64),
+            qsa_num_request_slots=slots,
+        )
+        monkeypatch.setattr(forward_context, "get_req_to_token_pool", lambda: rtp)
+        monkeypatch.setattr(forward_context, "get_token_to_kv_pool", lambda: kvp)
+        # no GPU: no capture in progress
+        monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+        # the global row is the table's only row here: the MTP views are not the test's
+        monkeypatch.setattr(packing, "mtp_rows", lambda views, k, v, ring, comp, grow: [grow])
+
+    return pools
+
+
+def _decode_step():
+    one = torch.zeros(1, dtype=torch.int64)
+    return SimpleNamespace(
+        batch_size=1,
+        input_ids=one,
+        positions=one.clone(),
+        out_cache_loc=one.clone(),
+        req_pool_indices=one.clone(),
+        seq_lens=one.clone(),
+    )
+
+
+def test_the_draft_tables_cover_every_request_slot_and_follow_the_shared_embedding(draft_pools):
+    """The draft launch loads mamba_map[request slot] although it reads no mamba state, so the map covers every
+    slot; and SGLang swaps the draft's embedding for the target's after the build, so a step after the swap gets
+    tables that point at the new table."""
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import layout
+
+    draft_pools(slots=5000)
+    embedding = [torch.zeros(4, 2560, dtype=torch.bfloat16)]
+    cos = torch.zeros(8, 64, dtype=torch.bfloat16)
+    runner = R.DraftRunner(
+        views={},
+        embed_w=lambda: embedding[0],
+        cos_sin=lambda: cos,
+        layer_id=48,
+        ntok_extend=4,
+        max_reqs=2,
+        eos_token_id=0,
+        device="cpu",
+    )
+    hidden = torch.zeros(1, 10240, dtype=torch.bfloat16)
+    step = _decode_step()
+    table, _ = runner.prepare_step(step, hidden)
+    assert runner.mamba_map.numel() >= 5000
+    assert table[0, layout.G_MAMBA_MAP].item() == runner.mamba_map.data_ptr()
+    assert table[0, layout.G_EMBED_W].item() == embedding[0].data_ptr()
+    assert runner.prepare_step(step, hidden)[0] is table
+    embedding[0] = torch.ones(4, 2560, dtype=torch.bfloat16)
+    swapped, _ = runner.prepare_step(step, hidden)
+    assert swapped is not table and swapped[0, layout.G_EMBED_W].item() == embedding[0].data_ptr()
