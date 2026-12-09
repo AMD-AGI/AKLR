@@ -43,7 +43,7 @@ runs-on: aklr-shepherd
 timeout-minutes: 120
 max-ai-credits: -1
 
-model: ${{ vars.SHEPHERD_LLM_MODEL }}
+model: Claude-Opus-5.5
 
 sandbox:
   agent:

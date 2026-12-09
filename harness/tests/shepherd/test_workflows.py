@@ -14,6 +14,7 @@ SOURCES = sorted((SHEPHERD / "workflows").glob("*.md"))
 LOCKS = REPOSITORY / ".github/workflows"
 FOREMAN, PLAYBOOK, DOCTOR = "foreman", "optimize-and-deliver-kernels", "diagnose-stops"
 RELEASE, UPGRADE = "release", "upgrade-stack"
+MODEL = "Claude-Opus-5.5"
 PUBLISH_FILE = "release-publish.yml"
 APP = "aklr-shepherd[bot]"
 NODE = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
@@ -514,6 +515,15 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert '"$RELEASE" upgrade --event' in decide["run"]
     assert 'jq .stack "$to/phase.json" > "$to/stack.json"' in hand["run"]
     assert "`stack.json`" in prompt and "`harness/skills/open-pr/SKILL.md`" in prompt
+
+
+def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():
+    for name in (RELEASE, UPGRADE):
+        front, _ = source(name)
+        assert front["model"] == MODEL, name
+        lock = (LOCKS / f"{name}.lock.yml").read_text()
+        assert "SHEPHERD_LLM_MODEL" not in lock, name
+        assert set(re.findall(r"^\s+ANTHROPIC_MODEL: (.+)$", lock, re.M)) == {MODEL}, name
 
 
 def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_model():

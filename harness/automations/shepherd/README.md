@@ -153,10 +153,14 @@ be `aklr-shepherd[bot]`. Then add:
 - The variables `SHEPHERD_SPUR_HOST` (`<user>@<login node>`, a node that takes commands over SSH),
   `SHEPHERD_SPUR_KNOWN_HOSTS` (the login node's host keys, as `ssh-keyscan` prints them: one line per key of
   every node behind the name), `SHEPHERD_APP_ID` (the App's id), `SHEPHERD_ALLOWED_USERS` (a JSON list such as
-  `["alice", "bob"]`) and `SHEPHERD_LLM_MODEL`.
+  `["alice", "bob"]`) and `SHEPHERD_LLM_MODEL` (the model of the foreman's, the playbook's and the doctor's
+  agents).
 
-The model gateway's URL is not a variable: `workflows/shared/shepherd.md` names it
-(`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it compiles.
+The release and the stack upgrade read no variable for their model: `workflows/release.md` and
+`workflows/upgrade-stack.md` each name it (`model: Claude-Opus-5.5`, the name the gateway takes), and changing
+it is a change to both files and their locks. The model gateway's URL is not a variable either:
+`workflows/shared/shepherd.md` names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it
+compiles.
 
 On the spur cluster, as the user of `SHEPHERD_SPUR_HOST`, who may submit with `job.account`, `job.qos` and
 `job.partition` of `RESOURCES.md` and run Docker on its nodes:
