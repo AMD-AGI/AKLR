@@ -28,7 +28,10 @@ def kimi_k3_kda_in_proj_fa(x, w_qkvg, w_bfa, qkvg=None, bfa=None): ...
 def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     """forward_qkvbfg_fused's last branch (the full-rank gate with [f_a | b] merged, the merged in-projection
     off, no side stream) as one op: the [q, k, v, g] projection, the [f_a | b] projection and f_b; then sglang's
-    splits of the two projections, as views."""
+    splits of the two projections, as views. sglang 1.0.0's merged in-projection (_merged_f_a) stays sglang's
+    GEMM, f_b left to the gated verify where it takes f_a."""
+    if getattr(self, "_qkvgbfa_sizes", None) is not None:
+        return _merged_f_a(self, hidden_states, defer_f_b)
     if _falls_back(self, hidden_states, defer_f_b):
         return FallbackReason.OUT_OF_CONTRACT
     n_fa, n_b = self._bfa_fa_size, self._bfa_b_size
@@ -49,6 +52,19 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     qkvg, bfa, forget_gate = out
     qkv, g_proj_states = torch.split(qkvg, self.split_sizes, dim=-1)
     return qkv, bfa[..., n_fa : n_fa + n_b], forget_gate, g_proj_states
+
+
+def _merged_f_a(self, hidden_states, defer_f_b):
+    """sglang 1.0.0's merged in-projection (one GEMM for [q, k, v, g | f_a | b] up to its token limit) as sglang
+    runs it with f_b deferred, where the gated verify takes the layer's f_a: f_a goes on as the forget gate.
+    Any other call is sglang's branch as it is."""
+    rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
+    if defer_f_b or not 0 < rows <= self._qkvgbfa_bs_limit or not gated_verify_takes_f_a(self):
+        return FallbackReason.OUT_OF_CONTRACT
+    fused_states = self.fused_qkvg_proj.quant_method.apply(self._qkvgbfa_layer, hidden_states, None)
+    qkv, g_proj_states, f_a, beta, _pad = torch.split(fused_states, self._qkvgbfa_sizes, dim=-1)
+    gated_verify_takes_f_a(self, f_a)
+    return qkv, beta, f_a, g_proj_states
 
 
 def _falls_back(self, hidden_states, defer_f_b) -> bool:

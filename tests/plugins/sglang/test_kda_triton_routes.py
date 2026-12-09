@@ -627,7 +627,7 @@ SGLANG_FORWARD_QKVBFG_FUSED = [("self", P, EMPTY), ("hidden_states", P, EMPTY), 
 
 # the layer at this head count: its hidden size, the rows a verify step hands it and the [f_a | b] side stream's row
 # limit; the [q, k, v | g] columns of the in-projection and the forget gate's (the merged [f_a | b] weight has BFA rows)
-MODEL, IN_ROWS, SIDE_STREAM_ROWS = 256, 5, 8
+MODEL, IN_ROWS, SIDE_STREAM_ROWS, MERGED_IN_PROJ_ROWS = 256, 5, 8, 256
 QKVG, FORGET = 4 * HEADS * DIM, HEADS * DIM
 IN_PROJ_CODEC = FastKeyCodec.from_contract(KIMI_K3_KDA_IN_PROJ)
 IN_PROJ_FAST_KEY = FastKeyFnGenerator(IN_PROJ_CODEC, torch.device("cpu")).generate()
@@ -635,6 +635,9 @@ IN_PROJ_FAST_KEY = FastKeyFnGenerator(IN_PROJ_CODEC, torch.device("cpu")).genera
 
 class UnquantizedLinearMethod:
     """sglang's plain linear method: the route takes a projection whose method is exactly this one."""
+
+    def apply(self, layer, x, bias=None):
+        return (x.float() @ layer.weight.float().T).to(torch.bfloat16)
 
 
 class Fp8LinearMethod(UnquantizedLinearMethod):
@@ -664,7 +667,10 @@ class KimiK3DeltaAttention:
         self.split_sizes = [3 * HEADS * DIM, HEADS * DIM]
         self._bfa_w = w_bfa if merged_bfa else None
         self._bfa_fa_size, self._bfa_b_size, self._bfa_f_b_w = fa_size, HEADS, w_fb
+        # sglang 1.0.0 on gfx950: the whole in-projection merged into one weight, up to its token limit
         self._qkvgbfa_sizes = [3 * HEADS * DIM, HEADS * DIM, DIM, HEADS, 6] if merged_in_proj else None
+        self._qkvgbfa_layer = SimpleNamespace(weight=torch.cat([w_qkvg, w_bfa])) if merged_in_proj else None
+        self._qkvgbfa_bs_limit = MERGED_IN_PROJ_ROWS
         self._bfa_alt_stream, self._bfa_bs_limit = side_stream, SIDE_STREAM_ROWS
 
 
@@ -919,14 +925,10 @@ def gated(verify, in_proj, monkeypatch):
     layer = KdaLayer(
         in_proj.weights, LinearAttention(**vars(verify.layer)), KDAAttnBackend(**vars(verify.backend))
     )
-    # the forward's attention backend, sglang's hybrid one around the KDA backend
-    context = ModuleType("sglang.srt.model_executor.forward_context")
-    context.has_forward_context = lambda: True
-    context.get_attn_backend = lambda: SimpleNamespace(linear_attn_backend=layer.backend)
-    monkeypatch.setitem(sys.modules, context.__name__, context)
     hidden_states = randn(torch.Generator().manual_seed(9), TOKENS, MODEL)
     call = SimpleNamespace(fa_op=fa_op, op=op, in_proj=in_proj, verify=verify, layer=layer)
     call.run = lambda orig=KdaLayer.forward: FORWARD(orig, layer, hidden_states, None, verify.batch, None)
+    call.run.hidden_states = hidden_states
     return call
 
 
@@ -970,6 +972,55 @@ def test_a_declined_gated_op_leaves_f_b_and_o_norm_to_the_layer(gated, declines)
     else:
         assert not gated.op.calls
         assert call["a"].data_ptr() == gated.in_proj.op.outputs[2].data_ptr()
+
+
+def on_sglang_1_0(gated, monkeypatch):
+    """The gated forward as on sglang 1.0.0's gfx950: the whole in-projection merged into one weight (its GEMM is
+    sglang's), and the backend's own gfx950 chain verify ahead of its Triton kernel; f_b where sglang applies it,
+    AITER's tuned GEMM, recorded."""
+    layer = gated.layer
+    w_qkvg, w_bfa, _ = gated.in_proj.weights
+    layer._qkvgbfa_sizes = [3 * HEADS * DIM, HEADS * DIM, DIM, HEADS, 6]
+    layer._qkvgbfa_layer = SimpleNamespace(weight=torch.cat([w_qkvg, w_bfa]))
+    layer.backend._hip_chain_verify_fn = unasked()
+    hip = ModuleType("sglang.srt.models.kimi_k3_amd.kimi_k3_hip")
+    hip.calls = []
+    hip.kda_f_b_gemm_hip = lambda f_a, w: hip.calls.append((f_a, w)) or tiny_gemm(f_a, w)
+    monkeypatch.setitem(sys.modules, hip.__name__, hip)
+    return hip
+
+
+def test_on_sglang_1_0_the_gated_op_takes_the_merged_in_projections_f_a_past_its_gfx950_verify(
+    gated, monkeypatch
+):
+    """sglang 1.0.0's merged in-projection runs as sglang runs it with f_b deferred: one GEMM, f_a its column slice
+    handed on as the forget gate; the gated op stands in for the gfx950 chain verify and f_b and o_norm, its baseline,
+    and sglang skips o_norm."""
+    hip = on_sglang_1_0(gated, monkeypatch)
+    out = gated.run()
+    assert out.shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is False
+    assert (
+        not gated.fa_op.calls and not gated.in_proj.op.calls and not gated.verify.op.calls and not hip.calls
+    )
+    ((_, call),) = gated.op.calls
+    row = QKVG + BFA
+    f_a, gate, qkv = call["f_a"], call["gate"], call["mixed_qkv"]
+    assert f_a.shape == (TOKENS, 1, DIM) and f_a.stride(0) == row
+    assert gate.data_ptr() == qkv.data_ptr() + 3 * HEADS * DIM * 2 and gate.stride(0) == row
+    assert f_a.data_ptr() == qkv.data_ptr() + QKVG * 2 and qkv.stride(0) == row
+    merged = UnquantizedLinearMethod().apply(gated.layer._qkvgbfa_layer, gated.run.hidden_states)
+    assert torch.equal(f_a[:, 0], merged[:, QKVG : QKVG + DIM])
+
+
+def test_on_sglang_1_0_a_declined_gated_op_applies_f_b_as_sglang_does(gated, monkeypatch):
+    """Where the gated op declines on sglang 1.0.0, f_b runs as its merged in-projection runs it (AITER's tuned GEMM
+    on f_a in place) and the plain verify leaves the chain to sglang's gfx950 kernel; sglang runs o_norm."""
+    hip = on_sglang_1_0(gated, monkeypatch)
+    gated.op.reason = FallbackReason.NOT_WARMED
+    assert gated.run() is FallbackReason.OUT_OF_CONTRACT and gated.layer.normed is True
+    assert len(gated.op.calls) == 1 and not gated.verify.op.calls
+    ((f_a, weight),) = hip.calls
+    assert f_a.data_ptr() == gated.op.calls[0][1]["f_a"].data_ptr() and weight is gated.in_proj.weights[2]
 
 
 class OddRowsFaOp(InProjFaOp):
