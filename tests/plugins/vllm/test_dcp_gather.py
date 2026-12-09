@@ -6,7 +6,10 @@ asks for is laid out as the DCP group's all_gather(dim=1), byte for byte (bf16 a
 take goes back to vLLM, a TP gather of another shape too.
 
 The route compares its first eager call in a process with the DCP group's own gather and reads AKLR_DISABLE once:
-a gather that differs, or the variable, turns it off for the process, so neither is run here."""
+a gather that differs, or the variable, turns it off for the process, so neither is run here.
+
+Then Kimi-K3's AITER MLA decode metadata (``mla_page_indices``): the flat page-index buffer filled up to the step's
+bound, every entry past the expanded pages -1 as after vLLM's fill of the whole buffer."""
 
 import sys
 import types
@@ -17,6 +20,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.layers import dcp
+from aklr.plugins.vllm.models.kimi_k3 import mla_page_indices
 
 CALLEE = "vllm.distributed.parallel_state.GroupCoordinator.all_gather"
 (GATHER,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -126,3 +130,91 @@ def test_a_capture_is_not_where_the_gathers_are_compared(monkeypatch):
     out = GATHER(group, xs[0], dim=1)
     assert torch.equal(out, torch.cat(xs, dim=1))
     assert group.device_communicator.calls == 0
+
+
+BUILD = "vllm.v1.attention.backends.mla.rocm_aiter_mla.AiterMLAMetadataBuilder._build_decode"
+(BUILD_DECODE,) = (declared.route for declared in hook.routes() if declared.callee == BUILD)
+
+
+def expand(indices, lengths, first=0):
+    """vLLM's _expand_page_indices_kernel, its write: request r's pages at its indptr range, page ids from ``first``."""
+    at = 0
+    for n in lengths:
+        indices[at : at + n] = torch.arange(first, first + n, dtype=indices.dtype)
+        at += n
+
+
+@pytest.mark.parametrize(
+    "bounds", [(64, 16, 40), (16, 64, 8), (1000, 3, 3)], ids=["shrinks", "grows", "past_end"]
+)
+def test_a_head_fill_leaves_the_buffer_as_a_whole_fill_does(bounds):
+    """Step after step, the buffer after a head fill and the expansion equals the one after vLLM's whole fill: -1
+    past the expanded pages, whatever the earlier steps wrote."""
+    buffer = torch.zeros(256, dtype=torch.int32)
+    ours, theirs = mla_page_indices.head_filled(buffer), torch.zeros(256, dtype=torch.int32)
+    assert ours.data_ptr() == buffer.data_ptr() and ours.shape == buffer.shape
+    for step, bound in enumerate(bounds):
+        lengths = [min(bound, 256) // 2, min(bound, 256) - min(bound, 256) // 2]
+        ours.bound = bound
+        ours.fill_(-1)
+        theirs.fill_(-1)
+        expand(ours, lengths, first=step * 7)
+        expand(theirs, lengths, first=step * 7)
+        assert torch.equal(ours, theirs), step
+
+
+def test_a_head_fill_sets_only_the_head_another_fill_the_whole_buffer():
+    buffer = mla_page_indices.head_filled(torch.zeros(64, dtype=torch.int32))
+    buffer.fill_(-1)  # the first: the whole buffer
+    buffer[:] = 5
+    buffer.bound = 8
+    buffer.fill_(-1)  # the last bound was the whole buffer's
+    buffer[:] = 5
+    buffer.bound = 4
+    buffer.fill_(-1)  # up to the last bound, 8
+    assert torch.equal(buffer[:8], torch.full((8,), -1, dtype=torch.int32)) and int(buffer[8]) == 5
+    buffer.fill_(3)
+    assert torch.equal(buffer, torch.full((64,), 3, dtype=torch.int32))
+
+
+def builder_of(model_type="kimi_k3", architectures=("KimiK3ForConditionalGeneration",), pages=4096):
+    hf_config = types.SimpleNamespace(model_type=model_type, architectures=list(architectures))
+    return types.SimpleNamespace(
+        vllm_config=types.SimpleNamespace(model_config=types.SimpleNamespace(hf_config=hf_config)),
+        paged_kv_indices=torch.zeros(pages, dtype=torch.int32),
+    )
+
+
+def build_args(n_reqs=3, max_seq_len=100):
+    return (None, torch.zeros(n_reqs, dtype=torch.int32), max_seq_len, None, None, n_reqs * 5, 5, None)
+
+
+@pytest.mark.parametrize(
+    ("model_type", "architectures"),
+    [("kimi_k3", ()), ("kimi_linear", ("KimiK3ForConditionalGeneration",))],
+    ids=["model_type", "language_model_only"],
+)
+def test_a_kimi_k3_build_is_vllms_on_the_head_filled_buffer(monkeypatch, model_type, architectures):
+    """vLLM's own build runs, its builder's buffer a view of the same storage and shape, bounded by the step's
+    requests times (their longest sequence + 1024); the next step keeps that view."""
+    seen = []
+
+    def vllms_build(self, *args):
+        seen.append((self.paged_kv_indices, self.paged_kv_indices.bound))
+        return "metadata"
+
+    monkeypatch.setattr(mla_page_indices, "original", lambda route: vllms_build)
+    builder = builder_of(model_type, architectures)
+    storage = builder.paged_kv_indices.data_ptr()
+    assert BUILD_DECODE(builder, *build_args(3, 100)) == "metadata"
+    assert BUILD_DECODE(builder, *build_args(2, 50)) == "metadata"
+    (first, first_bound), (second, second_bound) = seen
+    assert first is second and first.data_ptr() == storage and first.shape == (4096,)
+    assert (first_bound, second_bound) == (3 * (100 + 1024), 2 * (50 + 1024))
+
+
+def test_another_models_build_goes_back_to_vllm():
+    builder = builder_of("deepseek_v4", ("DeepseekV4ForCausalLM",))
+    buffer = builder.paged_kv_indices
+    assert BUILD_DECODE(builder, *build_args()) is FallbackReason.OUT_OF_CONTRACT
+    assert builder.paged_kv_indices is buffer
