@@ -49,7 +49,7 @@ When `phase` is `prepare`: no release PR is open, or those `older` lists are rep
 
 1. **Close what it replaces.** Each release PR `older` lists (normally one: two are not meant to
    be open at once) is closed with one sentence naming the version that replaces it. A release PR
-   still open when the next period's Thursday comes is closed this way, and its version is not
+   still open when the next period's opens is closed this way, and its version is not
    published.
 2. **Branch** `release/<version>` from `main` as it is now.
 3. **Write the notes.** Add this version's section at the top of `RELEASE-NOTES.md`, as

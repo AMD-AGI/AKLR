@@ -3,7 +3,7 @@ import importlib.util
 import json
 import re
 import subprocess
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -242,9 +242,23 @@ def test_only_the_calendar_needs_the_anchor(release, tmp_path):
     said = at(release, config=config).phase("workflow_run", f"release/{VERSION}", day=MONDAY)
     assert (said["phase"], said["pr"]) == ("tend", 7)
     assert at(release, config=config).phase("workflow_dispatch", opening=True, day=MONDAY)["phase"] == "off"
-    config.write_text("---\nrelease: {anchor: 2026-12-17}\n---\n")
-    with pytest.raises(release.Failed, match="not a Friday"):
-        at(release, config=config).phase("schedule", day=MONDAY)
+
+
+@pytest.mark.parametrize(
+    "anchor",
+    [date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 20), date(2026, 12, 21)],
+    ids=["wednesday", "thursday", "sunday", "monday"],
+)
+def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, anchor):
+    config = tmp_path / "RESOURCES.md"
+    config.write_text(f"---\nrelease: {{anchor: {anchor}}}\n---\n")
+    calendar, eve, period = at(release, config=config), anchor - timedelta(days=1), timedelta(days=14)
+    for day in (eve - timedelta(days=1), anchor + timedelta(days=1), eve + period - timedelta(days=1)):
+        assert calendar.phase("schedule", day=day)["phase"] == "off", day
+    for day, due in ((eve, anchor), (anchor, anchor), (eve + period, anchor + period)):
+        said = calendar.phase("schedule", day=day)
+        assert (said["phase"], said["date"]) == ("prepare", due.isoformat()), day
+        assert not re.search("day\\b", said["reason"].replace("release day", "")), said["reason"]
 
 
 @pytest.mark.parametrize(
@@ -275,7 +289,7 @@ def test_the_day_is_beijings(release):
     assert release.today(datetime(2027, 1, 14, 15, 30, tzinfo=timezone.utc)) == THURSDAY
 
 
-def test_a_release_friday_is_the_anchor_or_a_whole_number_of_fortnights_after_it(release):
+def test_a_release_day_is_the_anchor_or_a_whole_number_of_fortnights_after_it(release):
     for day in (
         date(2026, 12, 10),
         date(2026, 12, 16),
@@ -293,10 +307,10 @@ def test_a_release_friday_is_the_anchor_or_a_whole_number_of_fortnights_after_it
         FRIDAY: (VERSION, "2027-01-15"),
         date(2027, 1, 28): (VERSION, "2027-01-29"),
     }
-    for day, (version, friday) in windows.items():
+    for day, (version, due) in windows.items():
         said = phase(release, day)
         assert said == {
-            "phase": "prepare", "version": version, "date": friday, "pr": None, "older": [],
+            "phase": "prepare", "version": version, "date": due, "pr": None, "older": [],
             "remind": "", "reason": said["reason"],
         }, day  # fmt: skip
         assert said["reason"]

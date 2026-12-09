@@ -75,7 +75,7 @@ of a node and a batch come from; the others are:
 | `request.models` | The first is the default. |
 | `request.backends` | Schema languages forge_task can drive. |
 | `publication.ci_gpu_label` | Put on each pull request shepherd opens, to run its GPU CI. null: none. |
-| `release.anchor` | The first release Friday; a release pull request is opened on the Thursday before it and before every Friday 14 days apart after it. `scripts/release.py` reads it and nothing else of this file: the release and the stack upgrade do not follow `mode`, and are stopped by disabling their workflows. |
+| `release.anchor` | The first release day, of any weekday (now a Friday); every release day after it is a whole number of 14 days later, and a release pull request is opened on the day before each. The timer of `workflows/release.md` fires on the weekday before the anchor's: change the weekday here and its `cron` changes with it, which a test checks. `scripts/release.py` reads it and nothing else of this file: the release and the stack upgrade do not follow `mode`, and are stopped by disabling their workflows. |
 
 A request never changes this file; a change to it is reviewed by its code owners. Never write host names,
 usernames or credentials here.

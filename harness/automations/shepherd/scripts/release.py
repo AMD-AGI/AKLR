@@ -132,8 +132,6 @@ def anchor(config=CONFIG):
     if value is None:
         raise Failed(f"{config} has no release.anchor")
     value = value if isinstance(value, date) else date.fromisoformat(str(value))
-    if value.weekday() != 4:
-        raise Failed(f"release.anchor {value} is not a Friday")
     return value
 
 
@@ -263,22 +261,22 @@ class Release:
                 }
             prepare = {**off, "phase": "prepare", "version": self.version(day), "date": day.isoformat()}
             return {**prepare, "reason": "a release was asked for by hand"}
-        friday = self.friday(day)
-        thursday = friday - timedelta(days=1)
-        if day >= thursday and not any(created(pull) >= thursday for pull in pulls):
+        due = self.due(day)
+        opens = due - timedelta(days=1)
+        if day >= opens and not any(created(pull) >= opens for pull in pulls):
             return {
                 **off,
                 "phase": "prepare",
-                "version": self.version(friday),
-                "date": friday.isoformat(),
+                "version": self.version(due),
+                "date": due.isoformat(),
                 "older": [pull["number"] for pull in opened],
-                "reason": f"{friday} is a release Friday and no release pull request was opened since {thursday}",
+                "reason": f"{due} is a release day and no release pull request was opened since {opens}",
             }
         if opened:
             return self.tend(opened[-1], f"#{opened[-1]['number']} is open")
-        if day >= thursday:
-            return {**off, "reason": f"the release pull request of {friday} was opened and is not open now"}
-        return {**off, "reason": f"no release pull request is open; the next opens on {thursday}"}
+        if day >= opens:
+            return {**off, "reason": f"the release pull request of {due} was opened and is not open now"}
+        return {**off, "reason": f"no release pull request is open; the next opens on {opens}"}
 
     def upgrade(self, event, branch=None):
         pulls = self.pulls(UPGRADE_LABEL)
@@ -318,7 +316,7 @@ class Release:
         content = api(f"repos/{self.repository}/contents/stack.json?ref={pull['headRefOid']}")
         return json.loads(base64.b64decode(content["content"]))
 
-    def friday(self, day):
+    def due(self, day):
         first = anchor(self.config)
         days = (day - first).days
         return first + timedelta(days=max(0, -(-days // PERIOD)) * PERIOD)

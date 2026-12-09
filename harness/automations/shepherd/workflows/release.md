@@ -2,7 +2,7 @@
 name: release
 description: >-
   The fortnightly release (harness/automations/shepherd). It runs on a timer and on the release pull request's
-  CI, not through the foreman. On the Thursday before a release Friday its agent opens the release pull request
+  CI, not through the foreman. On the day before a release day its agent opens the release pull request
   (this version's section of RELEASE-NOTES.md and nothing else), then acts on the pull request's CI and tells
   the reviewers once when it is green; a person can open one on any day for a patch release. The code owners
   sign a release by approving and merging its pull request, and merging it is what publishes it, through

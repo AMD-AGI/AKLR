@@ -479,7 +479,8 @@ def test_the_release_opens_a_notes_only_pull_request_and_nothing_in_it_publishes
     script = release_script()
     front, prompt, gate, decide, hand = the_scripts_pull_request(RELEASE, script.LABEL, script.BRANCH, script)
     on = front[True]
-    assert [entry["cron"] for entry in on["schedule"]] == ["0 2 * * 4"]
+    eve = (script.anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
+    assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"open", "draft"}
     manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
     pull = front["safe-outputs"]["create-pull-request"]
