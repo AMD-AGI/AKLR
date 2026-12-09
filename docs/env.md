@@ -47,12 +47,6 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | `AKLR_VLLM_PLUGIN` | `bool` | `0` | "1": the vllm plugin sends the vLLM calls it routes to AKLR. |
 | `AKLR_AITER_PLUGIN` | `str` | `0` | "1": the sglang and vllm plugins enable AKLR as a provider of aiter's kernel plugin interface, whatever AKLR_SGLANG_PLUGIN and AKLR_VLLM_PLUGIN say. "capture" (sglang only; the vllm plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels. |
 
-## vLLM routes
-
-| Variable | Type | Default | Description |
-|---|---|---|---|
-| `AKLR_MUSE_ROW_WEIGHTS` | `bool` | `1` | With that row-kept stream: each rank's copy of the other ranks' QKV and `o_proj` weights (about 25 GiB a rank for Muse Spark, taken from what vLLM's memory budget leaves for the KV cache), with which the attention of a step of 4096 rows or more exchanges what each rank needs instead of whole rows; "0" takes no copies and the attention keeps its all-gather and reduce-scatter. |
-
 ## Diagnostics
 
 | Variable | Type | Default | Description |

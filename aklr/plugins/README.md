@@ -290,7 +290,7 @@ not what is computed, so it has no contract and no `aklr validate`.
   on every rank as the profile run starts (`--gpu-memory-utilization` of the device's memory less what is in
   use on it; the free memory less `--kv-cache-memory-bytes` where that fixes the KV cache), and the check
   compares both stretches with vLLM's on every rank and row bucket; otherwise the attention keeps its all-gather
-  and reduce-scatter. `AKLR_MUSE_ROW_WEIGHTS=0` (`docs/env.md`) turns the copies off.
+  and reduce-scatter. `AKLR_DISABLE=muse_spark_row_weights@1.0` turns the copies off (an id for that alone).
 - The copies are of the weights at start-up, and are dropped, for good, when vLLM replaces the model's weights;
   the attention then keeps its all-gather and reduce-scatter on the model's own weights. vLLM 0.34.0 writes new
   weights into the parameters' memory in place (`reload_weights` copies through `param.data` or in inference

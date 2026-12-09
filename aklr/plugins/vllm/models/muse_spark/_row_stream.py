@@ -42,8 +42,8 @@ verdict is vLLM's forward, and so is a model with a LoRA adapter on (or any othe
 of) a projection the row-kept forward calls. ``AKLR_DISABLE=muse_spark_row_stream@1.0`` turns it off (the id names
 the route for that alone; it has no contract).
 
-With the other ranks' weights, in steps of ROW_WEIGHTS_ROWS' rows or more (``AKLR_MUSE_ROW_WEIGHTS=0`` turns it
-off). The two collectives of the attention carry [n, 8192] rows only because a rank's QKV and ``o_proj`` weights are
+With the other ranks' weights, in steps of ROW_WEIGHTS_ROWS' rows or more
+(``AKLR_DISABLE=muse_spark_row_weights@1.0`` turns that off alone). The two collectives of the attention carry [n, 8192] rows only because a rank's QKV and ``o_proj`` weights are
 its own heads': every rank needs every row's 8192-wide input for its 2304 QKV columns, and every row's sum needs
 every rank's 8192-wide partial. With a copy of the other ranks' QKV and ``o_proj`` weights on each rank
 (all-gathered once, in the start-up check: 416 MiB a layer, about 25 GiB a rank over the 62 layers, taken before
@@ -80,11 +80,21 @@ import torch
 from aklr.core.platform import env
 from aklr.plugins.vllm.models.muse_spark._tp_shard import _all_ranks
 
-__all__ = ["ROUTE_ID", "ROW_STREAM_ROWS", "ROW_WEIGHTS_ROWS", "forward", "leave_unreduced", "weights_changed"]
+__all__ = [
+    "ROUTE_ID",
+    "ROW_STREAM_ROWS",
+    "ROW_WEIGHTS_ROWS",
+    "WEIGHTS_ROUTE_ID",
+    "forward",
+    "leave_unreduced",
+    "weights_changed",
+]
 
 _LOGGER = logging.getLogger(__name__)
 # what AKLR_DISABLE names the route by
 ROUTE_ID = "muse_spark_row_stream@1.0"
+# and the copies of the other ranks' attention weights alone
+WEIGHTS_ROUTE_ID = "muse_spark_row_weights@1.0"
 # the copies of the other ranks' attention weights are taken where they are at most 1/_WEIGHTS_SHARE of what
 # vLLM's memory budget leaves for the KV cache in the profile run, on every rank (_kv_budget): the KV cache keeps
 # two thirds of it at least
@@ -134,7 +144,7 @@ class _Stream:
         self.checked = False
         self.plans: dict[int, Rows | None] = {}
         self.verdicts: dict[int, bool] = {}
-        # unless AKLR_MUSE_ROW_WEIGHTS=0: each layer's (QKV, o_proj) weights of all the ranks, and by row bucket
+        # unless AKLR_DISABLE names WEIGHTS_ROUTE_ID: each layer's (QKV, o_proj) weights of all the ranks, and by row bucket
         # whether the ranks agreed that the stretches computed with them are vLLM's
         self.weights: list[tuple[torch.Tensor, torch.Tensor]] | None = None
         self.weights_verdicts: dict[int, bool] = {}
@@ -393,7 +403,7 @@ def forward(model, input_ids, positions, intermediate_tensors, inputs_embeds, li
     if (
         n >= ROW_WEIGHTS_ROWS.get(hidden, n + 1)
         and stream.weights_verdicts.get(n.bit_length())
-        and env.AKLR_MUSE_ROW_WEIGHTS
+        and WEIGHTS_ROUTE_ID not in env.disabled_contracts()
         and _current(stream)
     ):
         weights = stream.weights
@@ -648,7 +658,7 @@ def _check_buckets(vllm, model, stream: _Stream, first_rows: int, device, linear
     weights_rows = ROW_WEIGHTS_ROWS.get(model.layers[0].hidden_size, stream.max_rows + 1)
     # the ranks agree that each can keep rows at all before the first collective for the weights
     if (
-        env.AKLR_MUSE_ROW_WEIGHTS
+        WEIGHTS_ROUTE_ID not in env.disabled_contracts()
         and weights_rows <= stream.max_rows
         and _all_ranks(_plan(stream, first_rows) is not None, cpu_group)
     ):

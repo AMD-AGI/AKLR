@@ -36,7 +36,6 @@ TP, HIDDEN, POOLED, HEADS, HEAD, EXPERTS, LAYERS = 8, 32, 16, 2, 4, 16, 2
 # the small model's stream is kept by rows from 16 rows; a step has at most 63 rows and vLLM's profile run 30
 FIRST_ROWS, MAX_ROWS, PROFILE_ROWS = 16, 63, 30
 NONE = {"reduce": 0, "scatter": 0, "rccl_scatter": 0, "gather": 0}
-WEIGHTS_SWITCH = "AKLR_MUSE_ROW_WEIGHTS"
 GIB = 1 << 30
 WEIGHTS_RELOADING = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.reload_weights"]
 WEIGHTS_REPLACED = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.reset_lora_state"]
@@ -578,8 +577,8 @@ def world(monkeypatch):
     )
     monkeypatch.setitem(api.ROW_STREAM_ROWS, HIDDEN, FIRST_ROWS)
     # without the other ranks' attention weights, which have their own tests below
-    monkeypatch.setenv(WEIGHTS_SWITCH, "0")
-    env.reset_cache()
+    monkeypatch.setenv("AKLR_DISABLE", _row_stream.WEIGHTS_ROUTE_ID)
+    env.reset_cache("AKLR_DISABLE")
     # vLLM's own projection of the pooler and the unpooler, which the route of it saved
     monkeypatch.setattr(
         api, "original", lambda route: lambda method, layer, x, bias=None: linear(x, layer.weight)
@@ -779,7 +778,7 @@ def test_where_one_ranks_rows_differ_from_vllms_the_buckets_stay_on_vllms_forwar
 def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
     n, intermediate = 32, None
     if case == "switch":
-        monkeypatch.setenv("AKLR_DISABLE", f"{_row_stream.ROUTE_ID},vllm_dcp_query_gather@1.0")
+        monkeypatch.setenv("AKLR_DISABLE", f"{_row_stream.ROUTE_ID},{_row_stream.WEIGHTS_ROUTE_ID}")
         env.reset_cache("AKLR_DISABLE")
     elif case == "tp4":
         world.world_size = 4
@@ -820,7 +819,7 @@ def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
 
 
 def test_another_routes_id_in_aklr_disable_leaves_the_stream_kept_by_rows(world, monkeypatch):
-    monkeypatch.setenv("AKLR_DISABLE", "vllm_dcp_query_gather@1.0")
+    monkeypatch.setenv("AKLR_DISABLE", f"{_row_stream.WEIGHTS_ROUTE_ID},vllm_dcp_query_gather@1.0")
     env.reset_cache("AKLR_DISABLE")
     profile(world)
     step(world, 32)
@@ -875,19 +874,19 @@ def test_the_check_tells_wrong_rows_from_vllms_where_the_squares_of_vllms_overfl
 @pytest.fixture
 def weights(world, monkeypatch):
     """As a server starts: every rank holds every rank's QKV and ``o_proj`` weights."""
-    monkeypatch.delenv(WEIGHTS_SWITCH)
-    env.reset_cache()
+    monkeypatch.delenv("AKLR_DISABLE")
+    env.reset_cache("AKLR_DISABLE")
     monkeypatch.setitem(api.ROW_WEIGHTS_ROWS, HIDDEN, FIRST_ROWS)
     return world
 
 
 def profile_without_weights(world):
-    """The profile run of a server started with AKLR_MUSE_ROW_WEIGHTS=0."""
+    """The profile run of a server started with AKLR_DISABLE naming the weights' id."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv(WEIGHTS_SWITCH, "0")
-        env.reset_cache()
+        patch.setenv("AKLR_DISABLE", _row_stream.WEIGHTS_ROUTE_ID)
+        env.reset_cache("AKLR_DISABLE")
         checked = profile(world)
-    env.reset_cache()
+    env.reset_cache("AKLR_DISABLE")
     return checked
 
 
@@ -1109,10 +1108,3 @@ def test_once_a_weight_of_the_model_shows_a_change_the_copies_are_dropped(weight
             assert weights.exchanges == 0
             assert weights.calls == WITHOUT_WEIGHTS
     assert sum("weights changed since start-up" in r.getMessage() for r in caplog.records) == TP
-
-
-def test_the_weights_switch_takes_only_its_documented_values(weights, monkeypatch):
-    monkeypatch.setenv(WEIGHTS_SWITCH, "yes")
-    env.reset_cache()
-    with pytest.raises(ValueError, match=WEIGHTS_SWITCH):
-        profile(weights)

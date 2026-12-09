@@ -53,7 +53,6 @@ if TYPE_CHECKING:
     AKLR_SGLANG_PLUGIN: bool = False
     AKLR_VLLM_PLUGIN: bool = False
     AKLR_AITER_PLUGIN: str = "0"
-    AKLR_MUSE_ROW_WEIGHTS: bool = True
     AKLR_TRACE: str = ""
 
 
@@ -164,12 +163,6 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call
     # routing and the decode graphs still run AKLR's kernels.
     "AKLR_AITER_PLUGIN": env_choice("AKLR_AITER_PLUGIN", "0", ("1", "capture", "0")),
-    # ===== vLLM routes =====
-    # With that row-kept stream: each rank's copy of the other ranks' QKV and ``o_proj`` weights (about
-    # 25 GiB a rank for Muse Spark, taken from what vLLM's memory budget leaves for the KV cache), with
-    # which the attention of a step of 4096 rows or more exchanges what each rank needs instead of
-    # whole rows; "0" takes no copies and the attention keeps its all-gather and reduce-scatter.
-    "AKLR_MUSE_ROW_WEIGHTS": env_flag("AKLR_MUSE_ROW_WEIGHTS", default=True),
     # ================== Diagnostics ==================
     # Log, as warnings, each distinct hooked call once per process: "plugin" the vLLM and sglang
     # routes (``[aklr plugin]`` lines, logger ``aklr.trace.plugin``), "op" every op api dispatch,
