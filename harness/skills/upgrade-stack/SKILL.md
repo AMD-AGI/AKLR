@@ -34,7 +34,7 @@ and `status.json`: read those there; run the commands when upgrading by hand.
 
 | Command | What it gives |
 |---|---|
-| `upgrade` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `older` (open upgrade PRs the candidate replaces), `remind` (`""` or `"green"`), `branch` (the branch to open), `candidate` (the `stack` command's object, or null), `reason` |
+| `upgrade-phase` | `phase` (`off`, `prepare`, `tend`), `pr` (the open upgrade PR's number, or null), `superseded` (open upgrade PRs the candidate replaces), `announce_green` (true when the green notification is due), `branch` (the branch to open), `candidate` (the `stack` command's object, or null), `reason` |
 | `stack` | The candidate `stack.json` and which of its four fields change: Procedure, step 1 |
 | `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
 
@@ -49,7 +49,7 @@ and `status.json`: read those there; run the commands when upgrading by hand.
 
 When `phase` is `prepare`: upstream has something newer, and no open upgrade PR carries it.
 
-1. **Close what it replaces.** Each upgrade PR `older` lists is closed with one sentence naming the
+1. **Close what it replaces.** Each upgrade PR `superseded` lists is closed with one sentence naming the
    newer versions that replace it. Its changes are not carried over: this PR starts again from
    `main`.
 2. **Branch** `branch` (`upgrade-stack/sglang-<version>-vllm-<version>`) from `main` as it is now.
@@ -164,7 +164,7 @@ memory or from the PR's check list.
    landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase, amend or
    force-push, and resolve what conflicts.
 5. **Write the evidence** when nothing was changed and the head's run has completed (below).
-6. **Notify** when `remind` is `green` (below).
+6. **Notify** when `announce_green` is true (below).
 
 ## Evidence
 
@@ -182,7 +182,7 @@ else: no local run, no run of an earlier head, no run still in progress.
 ## Notification
 
 Exactly two notifications exist. GitHub requests the code owners' review when the PR opens. The
-bot comments once when the final head's CI is green: `remind` is `green`. There is no reminder by
+bot comments once when the final head's CI is green: `announce_green` is true. There is no reminder by
 date, and no other comment: a red run, a conflict that could not be resolved and anything handed to a person are
 written in the body, each under its own heading.
 

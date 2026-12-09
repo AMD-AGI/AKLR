@@ -10,7 +10,8 @@ else: it ships what `main` already holds. The stack upgrade is a pull request of
 ([upgrade-stack](../upgrade-stack/SKILL.md)). Code owners sign a release by approving and merging
 its pull request, and the merge publishes: `.github/workflows/fortnightly-release-publish.yml`, a script with no
 model, runs `release.py publish --pr` and tags the merge commit, builds the wheel and creates the
-GitHub Release. This skill is everything before the merge: the PR, its notes and its evidence.
+GitHub Release. The publish reads no CI: what keeps a red release PR from being merged is `main`'s
+required checks. This skill is everything before the merge: the PR, its notes and its evidence.
 
 ## Required Context
 
@@ -27,14 +28,15 @@ releasing by hand.
 
 | Command | What it gives |
 |---|---|
-| `phase` | `phase` (`off`, `prepare`, `tend`), `version` (like `v26.12.0`), `date` (the release day), `pr` (the release PR's number, or null), `older` (open release PRs this one replaces), `remind` (`""` or `"green"`), `reason` |
-| `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `files` (the files the PR changes), `reviewers` (the logins GitHub asked to review) |
+| `release-phase` | `phase` (`off`, `prepare`, `tend`), `version` (like `v26.12.0`), `date` (the release day), `pr` (the release PR's number, or null), `superseded` (open release PRs this one replaces), `announce_green` (true when the green notification is due), `reason` |
+| `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
 
 - The version is `v<yy>.<m>.<n>`: the two-digit year and the month, not zero-padded, of the release
   day in Beijing, and `<n>` the number of releases that month before it, from 0. Regular and patch
   releases share the count: 2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`, 2027-01-15 `v27.1.1`,
   and a patch between the last two takes `v27.1.1` and moves the regular release to `v27.1.2`.
-  The version is fixed when the PR is opened. Take it and the date from `phase`; never derive them.
+  The version is fixed when the PR is opened. Take it and the date from `release-phase`; never
+  derive them.
 - `green` is true only when `AKLR-CI` concluded success on the PR's current head and all three GPU
   jobs ran and succeeded. Nothing else counts as "CI passed" in this skill.
 - Act on `prepare` and `tend` only. `off` is nothing to do; `reason` says why. Publishing belongs
@@ -45,9 +47,9 @@ releasing by hand.
 
 ## Prepare
 
-When `phase` is `prepare`: no release PR is open, or those `older` lists are replaced.
+When `phase` is `prepare`: no release PR is open, or those `superseded` lists are replaced.
 
-1. **Close what it replaces.** Each release PR `older` lists (normally one: two are not meant to
+1. **Close what it replaces.** Each release PR `superseded` lists (normally one: two are not meant to
    be open at once) is closed with one sentence naming the version that replaces it. A release PR
    still open when the next period's is due to open is closed this way, and its version is not
    published.
@@ -59,7 +61,9 @@ When `phase` is `prepare`: no release PR is open, or those `older` lists are rep
    - head `release/<version>`, base `main`;
    - title `release: <version>` (this title, not `open-pr`'s Conventional Commits form);
    - labels `release` and `ci:gpu`: `release` makes `AKLR-CI` validate every schema, since a PR
-     that changes only the notes would otherwise validate none, and `ci:gpu` starts the GPU jobs;
+     that changes only the notes would otherwise validate none, and `ci:gpu` starts the GPU jobs.
+     `code-lint` fails a PR labeled `release` that lacks `ci:gpu` or changes any file but
+     `RELEASE-NOTES.md`;
    - ready for review, not a draft: only a ready PR gets its reviewers requested from
      `.github/CODEOWNERS`. The workflow decides this, not the agent: a trial opens its PR as a
      draft. Merging any release PR publishes it, so a trial's PR is closed, never merged.
@@ -77,11 +81,12 @@ memory or from the PR's check list.
 
 1. **Read the head's run.** `run` is null or not completed: change nothing on its account, and go to
    the evidence.
-2. **Green**: write the evidence (below) and, when `remind` is `green`, post the notification
+2. **Green**: write the evidence (below) and, when `announce_green` is true, post the notification
    (below).
-3. **Red**: the release PR holds no code, so the fault is on `main`, unless `files` lists more
-   than the notes (step 6): then `code-lint` fails at its audit, no GPU job runs, and the fault is
-   that change in this PR. Read the job that is not `success` with
+3. **Red**: the release PR holds no code, so the fault is on `main`, unless `code-lint` failed at
+   its step `Hold a release PR to its notes`: then the PR changes more than the notes or lacks
+   `ci:gpu`, no GPU job ran, and the fault is in this PR. What it adds goes to `main` in a pull
+   request of its own. Read the job that is not `success` with
    [read-validation](../read-validation/SKILL.md), then say in the body, under its own heading,
    which job failed and why, and that the fix goes to `main` through a normal pull request. Post
    no comment for it, and change nothing else here: no fix, no demotion, no rerun.
@@ -91,9 +96,6 @@ memory or from the PR's check list.
    to what the merge brought, and push both as new commits, in one push. When the push is refused because the branch moved, stop, and let the next
    run start from the new head.
 5. **Write the evidence** when the head's run has completed (below).
-6. **More than the notes.** When `files` lists anything but `RELEASE-NOTES.md`, say so in the
-   body, under its own heading. The script does not announce such a PR as green, and does not
-   publish it when it is merged: what it adds goes to `main` in a pull request of its own.
 
 A person can do step 4 with "Update branch" on the PR. Nothing starts a run when a fix lands on
 `main`: after it lands, a person starts one with `gh workflow run fortnightly-release.lock.yml`, and that run
@@ -113,7 +115,7 @@ else: no local run, no run of an earlier head, no run still in progress.
 ## Notification
 
 Exactly two notifications exist. GitHub requests the code owners' review when the PR opens. The
-bot comments once when the final head's CI is green: `remind` is `green`. There is no reminder by
+bot comments once when the final head's CI is green: `announce_green` is true. There is no reminder by
 date, and no other comment: a red run, a conflict that could not be resolved and anything handed to a person are
 written in the body, each under its own heading.
 
@@ -134,7 +136,7 @@ Only the latest release is patched.
 
 1. The fix lands on `main` first, through a normal pull request.
 2. A person runs `gh workflow run fortnightly-release.lock.yml -f open=true`. On any day when no release PR is
-   open, `phase` answers `prepare` with today as the date, and the run opens a release PR as in
+   open, `release-phase` answers `prepare` with today as the date, and the run opens a release PR as in
    Prepare. When one is open, the run opens nothing and `reason` names it; the fix reaches that PR
    by merging `main` into it (Tend, step 4).
 3. Merging it publishes, as for any release. Its version is the month's next number, and the

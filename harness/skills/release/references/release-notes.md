@@ -15,7 +15,7 @@ Sources this page is adapted from:
 
 ## Heading
 
-`## <version> (<date>)`: `version` and `date` from `release.py phase`. For example
+`## <version> (<date>)`: `version` and `date` from `release.py release-phase`. For example
 `## v26.12.0 (2026-12-18)` or `## v27.1.0 (2027-01-01)`. The script finds the section by this
 heading: no other text on the line, and one section per version.
 
@@ -33,10 +33,10 @@ heading: no other text on the line, and one section per version.
 4. **The first release has no previous tag**: describe what AKLR contains now (the stack it
    supports, the engines and routes, the ops and how many kernels serve them) instead of a change.
 5. **A version that was not released.** When `RELEASE-NOTES.md` has a section whose version has no
-   tag, that release was skipped (its pull request was merged on a head that was not green). Fold
+   tag, that release was not published (its publish failed and was not run again). Fold
    its content into this version's section and delete its heading: its changes ship now, under this
    version. It usually is this same version, since a version with no tag is given out again: then
-   rewrite that section in place, with the `date` `phase` gives, instead of adding a second one.
+   rewrite that section in place, with the `date` `release-phase` gives, instead of adding a second one.
 
 ## Sections
 

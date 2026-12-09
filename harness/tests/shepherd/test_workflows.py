@@ -22,16 +22,35 @@ NODE = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
 PUBLISH = yaml.safe_load((LOCKS / PUBLISH_FILE).read_text())
 
 
-def source(name):
+def written(name):
     front, prompt = (SHEPHERD / f"workflows/{name}.md").read_text().removeprefix("---\n").split("\n---\n", 1)
-    front = yaml.safe_load(front)
-    for path in front.get("imports", []):
-        shared = (SHEPHERD / "workflows" / path).read_text().removeprefix("---\n").split("\n---", 1)[0]
-        for key, value in yaml.safe_load(shared).items():
-            front[key] = (
-                {**value, **front[key]} if isinstance(front.get(key), dict) else front.get(key, value)
-            )
-    return front, prompt
+    return yaml.safe_load(front), prompt
+
+
+def merged(shared, front):
+    if isinstance(shared, dict) and isinstance(front, dict):
+        mine = {key: merged(shared[key], value) if key in shared else value for key, value in front.items()}
+        return {**shared, **mine}
+    if isinstance(shared, list) and isinstance(front, list):
+        return shared + [item for item in front if item not in shared]
+    return front
+
+
+def source(name):
+    front, prompt = written(name)
+    bodies = []
+    for entry in front.get("imports", []):
+        path, given = (entry, {}) if isinstance(entry, str) else (entry["uses"], entry["with"])
+        text = (SHEPHERD / "workflows" / path).read_text()
+        for key, value in given.items():
+            text = text.replace("${{ github.aw.import-inputs.%s }}" % key, value)
+        assert "import-inputs" not in text, path
+        shared, _, body = text.removeprefix("---\n").partition("\n---")
+        shared = yaml.safe_load(shared)
+        shared.pop("import-schema", None)
+        front = merged(shared, front)
+        bodies.append(body.lstrip("\n"))
+    return front, "".join(bodies) + prompt
 
 
 def compiled(name):
@@ -387,8 +406,24 @@ def release_script():
     return script
 
 
-def the_scripts_pull_request(name, label, prefix, script):
+FORTNIGHTLY = "shared/fortnightly-pull-request.md"
+
+
+def the_scripts_pull_request(name, label, prefix, command, script):
     front, prompt = source(name)
+    mine, _ = written(name)
+    assert set(mine) == {
+        "name", "description", True, "imports", "inlined-imports", "runs-on", "timeout-minutes", "sandbox",
+        "permissions",
+    }  # fmt: skip
+    assert mine["imports"] == [
+        "shared/shepherd.md",
+        {"uses": FORTNIGHTLY, "with": {"fortnightly-label": label, "fortnightly-command": command}},
+    ]
+    assert prefix == label + "/" and SKILLS[name] == label
+    with pytest.raises(SystemExit) as helped:
+        script.main([command, "--help"])
+    assert helped.value.code == 0
     on = front[True]
     assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
     assert script.BEIJING.utcoffset(None).total_seconds() == 8 * 3600
@@ -414,20 +449,22 @@ def the_scripts_pull_request(name, label, prefix, script):
         "add-comment",
     }
     pull, push = outputs["create-pull-request"], outputs["push-to-pull-request-branch"]
-    assert pull["labels"][0] == label and (pull["max"], pull["base-branch"]) == (1, "main")
+    manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
+    assert pull["labels"] == [label, manual["publication"]["ci_gpu_label"]]
+    assert (pull["max"], pull["base-branch"]) == (1, "main")
     assert pull["draft"] == "${{ inputs.draft == true }}"
     assert pull["preserve-branch-name"] is True and pull["recreate-ref"] is True
     assert pull["branch-prefix"] == prefix
     assert pull["fallback-as-issue"] is False and push["fallback-as-pull-request"] is False
     target = "${{ needs.gate.outputs.pr }}"
     assert push["target"] == target and push["required-labels"] == [label]
-    assert (push["signed-commits"], push["protected-files"], push["allow-workflows"]) == (
-        False,
-        "allowed",
-        True,
-    )
-    assert pull["signed-commits"] is False and "auto-merge" not in pull
-    assert not {"allowed-files", "excluded-files", "auto-merge"} & set(push)
+    for output in (pull, push):
+        assert (output["signed-commits"], output["protected-files"], output["allow-workflows"]) == (
+            False,
+            "allowed",
+            True,
+        )
+        assert not {"allowed-files", "excluded-files", "auto-merge"} & set(output)
     assert outputs["update-pull-request"] == {"target": target, "title": False, "body": True}
     assert outputs["close-pull-request"] == {"max": 3, "target": "*", "required-labels": [label]}
     assert outputs["add-comment"] == {"max": 1, "target": "*", "required-labels": [label]}
@@ -450,22 +487,29 @@ def the_scripts_pull_request(name, label, prefix, script):
     )
     assert gate["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
     assert not [step for step in gate["steps"] if "create-github-app-token" in step.get("uses", "")]
+    assert set(gate["outputs"]) == {"decided", "phase", "pr"}
     decide = next(step for step in gate["steps"] if step.get("id") == "phase")
-    assert decide["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert decide["env"]["BRANCH"] == "${{ github.event.workflow_run.head_branch }}"
+    assert decide["env"] == {
+        "GH_TOKEN": "${{ github.token }}",
+        "BRANCH": "${{ github.event.workflow_run.head_branch }}",
+        "OPEN": "${{ inputs.open }}",
+        "COMMAND": command,
+    }
     assert "${{" not in decide["run"]
     assert '[[ "$GITHUB_EVENT_NAME" != workflow_run ]] || given+=(--branch "$BRANCH")' in decide["run"]
-    assert '--event "$GITHUB_EVENT_NAME" "${given[@]}")' in decide["run"]
+    assert '[[ "$OPEN" != true ]] || given+=(--open)' in decide["run"]
+    assert '"$RELEASE" "$COMMAND" --event "$GITHUB_EVENT_NAME" "${given[@]}")' in decide["run"]
 
     assert "gate" in agent["needs"] and "gate" in jobs["safe_outputs"]["needs"]
     assert "needs.gate.outputs.phase == 'prepare' || needs.gate.outputs.phase == 'tend'" in agent["if"]
     assert agent["timeout-minutes"] >= front["timeout-minutes"] + 15
     assert agent["permissions"] == {job_name: "read" for job_name in sorted(front["permissions"])}
-    (hand,) = front["steps"]
+    (hand,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
+    assert len(front["steps"]) == 1
     assert hand["env"]["DECIDED"] == "${{ needs.gate.outputs.decided }}"
     assert hand["env"]["GH_TOKEN"] == "${{ github.token }}"
-    for said in ('"$RELEASE" status --pr "$pr")', f"to=/tmp/gh-aw/agent/{SKILLS[name]}\n"):
-        assert said in hand["run"]
+    assert hand["env"]["TO"] == f"/tmp/gh-aw/agent/{label}"
+    assert '"$RELEASE" status --pr "$pr")' in hand["run"]
     assert "publish" not in hand["run"] and '"$RELEASE" stack' not in hand["run"]
     assert not [step["uses"] for step in agent["steps"] if re.search("python|haskell", step.get("uses", ""))]
 
@@ -479,57 +523,30 @@ def the_scripts_pull_request(name, label, prefix, script):
     assert doctor["steps"][-1]["run"] == START.replace('"${start[@]}"', '--doctor-run "$GITHUB_RUN_ID"')
     assert not re.search(r"SPUR|LLM|ALLOWED_USERS", json.dumps([gate, doctor]))
 
-    assert f"`harness/skills/{SKILLS[name]}/SKILL.md`" in prompt
-    assert (REPOSITORY / f"harness/skills/{SKILLS[name]}/SKILL.md").exists()
-    for tool in ("create", "push_to", "update", "close"):
-        assert re.search(rf"`{tool}_pull_request(_branch)?`", prompt)
-    for said in ("`add_comment`", "`noop`", "`phase.json`", "`status.json`", "aklr/core/runtime/"):
-        assert said in prompt
-    assert "git merge origin/main" in prompt and "never a rebase" in prompt
-    return front, prompt, gate, decide, hand
+    assert f"`harness/skills/{label}/SKILL.md`" in prompt
+    assert (REPOSITORY / f"harness/skills/{label}/SKILL.md").exists()
+    assert "import-inputs" not in (LOCKS / f"{name}.lock.yml").read_text()
+    return front, on
 
 
-def test_the_release_opens_a_notes_only_pull_request_and_nothing_in_it_publishes():
+def test_the_release_opens_its_pull_request_on_the_eve_of_a_release_day_or_when_asked():
     script = release_script()
-    front, prompt, gate, decide, hand = the_scripts_pull_request(
-        RELEASE, script.RELEASE_LABEL, script.RELEASE_BRANCH, script
+    _, on = the_scripts_pull_request(
+        RELEASE, script.RELEASE_LABEL, script.RELEASE_BRANCH, "release-phase", script
     )
-    on = front[True]
     eve = (script.anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
     assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"open", "draft"}
-    manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
-    pull = front["safe-outputs"]["create-pull-request"]
-    assert pull["labels"] == [script.RELEASE_LABEL, manual["publication"]["ci_gpu_label"]]
-    assert pull["allowed-files"] == [script.NOTES]
-    assert not {"protected-files", "allow-workflows"} & set(pull)
-    assert set(gate["outputs"]) == {"decided", "phase", "version", "date", "pr", "remind"}
-    assert decide["env"]["OPEN"] == "${{ inputs.open }}"
-    assert '[[ "$OPEN" != true ]] || given+=(--open)' in decide["run"]
-    assert '"$RELEASE" phase --event' in decide["run"] and "update-branch" not in decide["run"]
-    assert "stack.json" not in hand["run"] and "stack.json" not in prompt
-    assert "release.py publish" in prompt and "`release: <version>`" in prompt
-    assert "closed, never merged" in prompt
 
 
 def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     script = release_script()
-    front, prompt, gate, decide, hand = the_scripts_pull_request(
-        UPGRADE, script.UPGRADE_LABEL, script.UPGRADE_BRANCH, script
+    _, on = the_scripts_pull_request(
+        UPGRADE, script.UPGRADE_LABEL, script.UPGRADE_BRANCH, "upgrade-phase", script
     )
-    on = front[True]
     assert [entry["cron"] for entry in on["schedule"]] == ["0 1 * * 1"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"draft"}
-    manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
-    pull = front["safe-outputs"]["create-pull-request"]
-    assert pull["labels"] == [script.UPGRADE_LABEL, manual["publication"]["ci_gpu_label"]]
-    assert (pull["protected-files"], pull["allow-workflows"]) == ("allowed", True)
-    assert not {"allowed-files", "excluded-files"} & set(pull)
-    assert set(gate["outputs"]) == {"decided", "phase", "pr", "remind", "branch"}
-    assert "OPEN" not in decide["env"] and "--open" not in decide["run"]
-    assert '"$RELEASE" upgrade --event' in decide["run"]
-    assert "stack.json" not in hand["run"] and "its `candidate`" in prompt
-    assert "`harness/skills/open-pr/SKILL.md`" in prompt
+    assert "`harness/skills/open-pr/SKILL.md`" in source(UPGRADE)[1]
 
 
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():
@@ -560,7 +577,7 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
         "queue": "max",
     }
     assert job["runs-on"] == "ubuntu-latest"
-    assert job["permissions"] == {"actions": "read", "contents": "write", "pull-requests": "write"}
+    assert job["permissions"] == {"contents": "write", "pull-requests": "write"}
     for condition in (
         "github.event_name == 'workflow_dispatch'",
         "github.event.pull_request.merged == true",

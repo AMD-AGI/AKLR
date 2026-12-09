@@ -7,6 +7,18 @@ engine:
 
 max-daily-ai-credits: -1
 
+ambient-folders: [harness]
+
+network:
+  allowed: [defaults, github, llm-api.amd.com]
+
+jobs:
+  detection:
+    timeout-minutes: 20
+    pre-steps:
+      - name: Start from an empty workspace
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
 pre-steps:
   - name: Start from an empty workspace
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +

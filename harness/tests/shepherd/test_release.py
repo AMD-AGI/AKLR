@@ -50,7 +50,6 @@ class Hub:
             "merge_commit": MERGE if state == "MERGED" else None,
             "mergeable": True,
             "base": "main",
-            "files": ["RELEASE-NOTES.md"],
             **more,
         }
         return number
@@ -59,8 +58,6 @@ class Hub:
         status = "completed" if conclusion else "in_progress"
         run = {"id": 100 + number, "run_number": number, "status": status, "conclusion": conclusion}
         run.update(event=event, html_url=f"https://github.com/{REPO}/actions/runs/{100 + number}")
-        run["created_at"] = where.get("created", "2027-01-14T03:00:00Z")
-        run["updated_at"] = where.get("updated", run["created_at"])
         run["head_repository"] = where.get("repository", REPO) and {
             "full_name": where.get("repository", REPO)
         }
@@ -137,7 +134,6 @@ class Hub:
                     "state": "open" if pull["state"] == "OPEN" else "closed",
                     "merged": merged,
                     "merge_commit_sha": pull["merge_commit"],
-                    "merged_at": "2027-01-14T08:00:00Z" if merged else None,
                     "mergeable": pull["mergeable"],
                     "labels": [{"name": label} for label in pull["labels"]],
                     "head": {
@@ -162,13 +158,6 @@ class Hub:
                 for name, conclusion in self.jobs[int(match[1])].items()
             ]
             return json.dumps({"jobs": self.page(jobs, path)})
-        if match := re.fullmatch(r"pulls/(\d+)/files\?.*", path):
-            listed = [
-                {"filename": name.split(" <- ")[0], "status": "modified"}
-                | ({"previous_filename": name.split(" <- ")[1]} if " <- " in name else {})
-                for name in self.pulls[int(match[1])]["files"]
-            ]
-            return json.dumps(self.page(listed, path))
         if match := re.fullmatch(r"issues/(\d+)/timeline\?.*", path):
             return json.dumps(self.page(self.timeline.get(int(match[1]), []), path))
         if match := re.fullmatch(r"compare/[\w/-]+\.\.\.([0-9a-f]+)", path):
@@ -226,7 +215,7 @@ def at(release, root=None, config=None):
 
 
 def phase(release, today, event="schedule", branch=None, opening=False):
-    return at(release).phase(event, branch, opening, today)
+    return at(release).release_phase(event, branch, opening, today)
 
 
 def test_the_anchor_and_the_floor_are_what_the_owner_fixed(release):
@@ -239,13 +228,18 @@ def test_only_the_calendar_needs_the_anchor(release, tmp_path):
     config.write_text("---\nmode: run\n---\n")
     release.hub.pull(created="2027-01-01T02:00:00Z")
     with pytest.raises(release.Failed, match="release.anchor"):
-        at(release, config=config).phase("schedule", day=MONDAY)
-    said = at(release, config=config).phase("workflow_run", f"release/{VERSION}", day=MONDAY)
+        at(release, config=config).release_phase("schedule", day=MONDAY)
+    said = at(release, config=config).release_phase("workflow_run", f"release/{VERSION}", day=MONDAY)
     assert (said["phase"], said["pr"]) == ("tend", 7)
-    assert at(release, config=config).phase("workflow_dispatch", opening=True, day=MONDAY)["phase"] == "off"
+    assert (
+        at(release, config=config).release_phase("workflow_dispatch", opening=True, day=MONDAY)["phase"]
+        == "off"
+    )
     with pytest.raises(release.Failed, match="release.anchor"):
-        at(release, config=config).upgrade("schedule", day=MONDAY)
-    assert at(release, config=config).upgrade("workflow_run", "upgrade-stack/x", MONDAY)["phase"] == "off"
+        at(release, config=config).upgrade_phase("schedule", day=MONDAY)
+    assert (
+        at(release, config=config).upgrade_phase("workflow_run", "upgrade-stack/x", MONDAY)["phase"] == "off"
+    )
 
 
 @pytest.mark.parametrize(
@@ -258,9 +252,9 @@ def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, an
     config.write_text(f"---\nrelease: {{anchor: {anchor}}}\n---\n")
     calendar, eve, period = at(release, config=config), anchor - timedelta(days=1), timedelta(days=14)
     for day in (eve - timedelta(days=1), anchor + timedelta(days=1), eve + period - timedelta(days=1)):
-        assert calendar.phase("schedule", day=day)["phase"] == "off", day
+        assert calendar.release_phase("schedule", day=day)["phase"] == "off", day
     for day, due in ((eve, anchor), (anchor, anchor), (eve + period, anchor + period)):
-        said = calendar.phase("schedule", day=day)
+        said = calendar.release_phase("schedule", day=day)
         assert (said["phase"], said["date"]) == ("prepare", due.isoformat()), day
         assert not re.search("day\\b", said["reason"].replace("release day", "")), said["reason"]
 
@@ -314,8 +308,8 @@ def test_a_release_day_is_the_anchor_or_a_whole_number_of_fortnights_after_it(re
     for day, (version, due) in windows.items():
         said = phase(release, day)
         assert said == {
-            "phase": "prepare", "version": version, "date": due, "pr": None, "older": [],
-            "remind": "", "reason": said["reason"],
+            "phase": "prepare", "version": version, "date": due, "pr": None, "superseded": [],
+            "announce_green": False, "reason": said["reason"],
         }, day  # fmt: skip
         assert said["reason"]
 
@@ -328,18 +322,23 @@ def test_a_window_prepares_once_whatever_became_of_the_pull_request_opened_in_it
         assert (said["phase"], said["pr"]) == (("tend", 7) if state == "OPEN" else ("off", None)), day
     release.hub.pull(state=state, created="2027-01-13T15:30:00Z")
     said = phase(release, THURSDAY)
-    assert (said["phase"], said["older"]) == ("prepare", [7] if state == "OPEN" else [])
+    assert (said["phase"], said["superseded"]) == ("prepare", [7] if state == "OPEN" else [])
 
 
 def test_an_open_pull_request_is_tended_outside_the_window_and_closed_for_the_next_one(release):
     hub = release.hub
     hub.pull(5, version="v26.12.0", created="2026-12-17T02:00:00Z")
     said = phase(release, MONDAY)
-    assert (said["phase"], said["pr"], said["version"], said["older"]) == ("tend", 5, "v26.12.0", [])
+    assert (said["phase"], said["pr"], said["version"], said["superseded"]) == ("tend", 5, "v26.12.0", [])
     hub.pull(6, version="v27.1.0", created="2026-12-31T02:00:00Z")
     assert (phase(release, MONDAY)["pr"], phase(release, MONDAY)["version"]) == (6, "v27.1.0")
     said = phase(release, THURSDAY)
-    assert (said["phase"], said["pr"], said["version"], said["older"]) == ("prepare", None, VERSION, [5, 6])
+    assert (said["phase"], said["pr"], said["version"], said["superseded"]) == (
+        "prepare",
+        None,
+        VERSION,
+        [5, 6],
+    )
 
 
 def test_a_release_pull_request_is_this_repositorys_labeled_one_on_a_version_branch(release):
@@ -350,7 +349,11 @@ def test_a_release_pull_request_is_this_repositorys_labeled_one_on_a_version_bra
     hub.pull(6, version="v27.1.0-rc")
     for day in (MONDAY, THURSDAY):
         said = phase(release, day)
-        assert (said["phase"], said["pr"], said["older"]) == ("off" if day == MONDAY else "prepare", None, [])
+        assert (said["phase"], said["pr"], said["superseded"]) == (
+            "off" if day == MONDAY else "prepare",
+            None,
+            [],
+        )
     assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["phase"] == "off"
     assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "prepare"
 
@@ -360,9 +363,9 @@ def test_a_finished_ci_run_tends_only_the_open_release_pull_request_of_its_branc
     assert phase(release, THURSDAY, "workflow_run", f"release/{VERSION}")["phase"] == "off"
     hub.pull(created="2027-01-01T02:00:00Z")
     said = phase(release, MONDAY, "workflow_run", f"release/{VERSION}")
-    assert (said["phase"], said["pr"], said["version"], said["older"]) == ("tend", 7, VERSION, [])
+    assert (said["phase"], said["pr"], said["version"], said["superseded"]) == ("tend", 7, VERSION, [])
     said = phase(release, THURSDAY, "workflow_run", f"release/{VERSION}")
-    assert (said["phase"], said["pr"], said["older"]) == ("tend", 7, [])
+    assert (said["phase"], said["pr"], said["superseded"]) == ("tend", 7, [])
     for branch in ("release/v26.12.0", None):
         said = phase(release, MONDAY, "workflow_run", branch)
         assert (said["phase"], said["pr"], said["version"]) == ("off", None, None)
@@ -374,13 +377,13 @@ def test_a_release_asked_for_by_hand_opens_now_unless_one_is_open(release):
     hub = release.hub
     said = phase(release, MONDAY, "workflow_dispatch", opening=True)
     assert said == {
-        "phase": "prepare", "version": VERSION, "date": "2027-01-11", "pr": None, "older": [], "remind": "",
+        "phase": "prepare", "version": VERSION, "date": "2027-01-11", "pr": None, "superseded": [], "announce_green": False,
         "reason": said["reason"],
     }  # fmt: skip
     hub.pull(5, version="v26.12.0", created="2026-12-17T02:00:00Z")
     for day in (MONDAY, THURSDAY):
         said = phase(release, day, "workflow_dispatch", opening=True)
-        assert (said["phase"], said["version"], said["pr"], said["older"]) == ("off", None, None, [])
+        assert (said["phase"], said["version"], said["pr"], said["superseded"]) == ("off", None, None, [])
         assert "#5" in said["reason"]
     hub.pull(5, version="v26.12.0", state="MERGED", created="2026-12-17T02:00:00Z")
     assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "prepare"
@@ -407,23 +410,23 @@ def test_a_head_whose_ci_turned_green_is_announced_once(release):
     hub = release.hub
     hub.pull(created="2027-01-01T02:00:00Z")
     hub.ci(conclusion=None, jobs=dict.fromkeys(GPU))
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["remind"] == ""
+    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is False
     hub.runs.clear()
     hub.ci()
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["remind"] == "green"
-    assert phase(release, MONDAY)["remind"] == "green"
+    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is True
+    assert phase(release, MONDAY)["announce_green"] is True
     hub.say(7, f"Release {VERSION}: CI is green on {'9' * 12}\n\nAn earlier head.")
     hub.say(7, f"Release {VERSION}: CI is green on {HEAD[:12]}\n\nSomebody else.", "somebody")
-    assert phase(release, MONDAY)["remind"] == "green"
+    assert phase(release, MONDAY)["announce_green"] is True
     hub.say(7, f"@a @b please approve and merge.\nRelease {VERSION}: CI is green on {HEAD[:12]}")
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["remind"] == ""
+    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is False
     hub.pull(head="d" * 40, created="2027-01-01T02:00:00Z")
     hub.ci("d" * 40, "failure", jobs={**dict.fromkeys(GPU, "success"), "vllm-test": "failure"})
-    assert phase(release, MONDAY)["remind"] == ""
+    assert phase(release, MONDAY)["announce_green"] is False
     hub.ci("d" * 40, number=2)
-    assert phase(release, MONDAY)["remind"] == "green"
+    assert phase(release, MONDAY)["announce_green"] is True
     hub.say(7, f"Release {VERSION}: CI is green on {'d' * 12}", ACTIONS)
-    assert phase(release, MONDAY)["remind"] == ""
+    assert phase(release, MONDAY)["announce_green"] is False
 
 
 def test_every_page_of_a_list_is_read(release):
@@ -432,7 +435,7 @@ def test_every_page_of_a_list_is_read(release):
     for index in range(250):
         release.hub.say(7, f"comment {index}", "somebody")
     release.hub.say(7, f"Release {VERSION}: CI is green on {HEAD[:12]}")
-    assert phase(release, MONDAY)["remind"] == ""
+    assert phase(release, MONDAY)["announce_green"] is False
     release.hub.tags = {f"v27.1.{number}": MERGE for number in range(250)}
     release.hub.pulls.clear()
     assert phase(release, MONDAY, "workflow_dispatch", opening=True)["version"] == "v27.1.250"
@@ -454,10 +457,7 @@ def test_green_is_a_successful_run_on_the_head_whose_three_gpu_jobs_ran_and_pass
     }  # fmt: skip
     assert said["jobs"] == dict.fromkeys(GPU, "success") and said["green"] is True
     assert (said["pr"], said["head"]) == (7, HEAD)
-    assert set(said) == {
-        "pr", "head", "merge_commit", "base", "on_default", "conflict", "behind", "files", "run", "jobs",
-        "foreign", "green", "reviewers",
-    }  # fmt: skip
+    assert set(said) == {"pr", "head", "conflict", "behind", "run", "jobs", "green", "reviewers"}
     hub.ci(conclusion="success", number=4, jobs={"aiter-test": "success", "sglang-test": "success"})
     said = at(release).status(7)
     assert said["jobs"]["vllm-test"] is None and said["green"] is False
@@ -479,49 +479,12 @@ def test_a_newer_run_that_was_cancelled_does_not_hide_the_run_that_ran(release):
     hub.ci(conclusion="cancelled", number=3, jobs={})
     said = at(release).status(7)
     assert (said["run"]["id"], said["jobs"], said["green"]) == (102, dict.fromkeys(GPU, "success"), True)
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["remind"] == "green"
+    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is True
     hub.ci(conclusion="failure", number=4, jobs={**dict.fromkeys(GPU, "success"), "vllm-test": "failure"})
     assert at(release).status(7)["run"]["id"] == 104 and at(release).status(7)["green"] is False
     hub.runs[HEAD] = [run for run in hub.runs[HEAD] if run["conclusion"] == "cancelled"]
     said = at(release).status(7)
     assert (said["run"]["id"], said["run"]["conclusion"], said["green"]) == (103, "cancelled", False)
-
-
-def test_a_release_that_holds_more_than_its_notes_is_not_announced_and_not_published(publishing):
-    hub = publishing.hub
-    extra = ["RELEASE-NOTES.md", ".github/workflows/ci.yaml", *(f"aklr/{index}.py" for index in range(150))]
-    hub.pull(created="2027-01-01T02:00:00Z", files=extra)
-    hub.ci()
-    said = at(publishing).status(7)
-    assert said["green"] is True and said["files"] == extra
-    assert phase(publishing, MONDAY)["remind"] == ""
-    hub.pull(created="2027-01-01T02:00:00Z")
-    assert at(publishing).status(7)["files"] == ["RELEASE-NOTES.md"]
-    assert phase(publishing, MONDAY)["remind"] == "green"
-    hub.pull(created="2027-01-01T02:00:00Z", files=["RELEASE-NOTES.md <- aklr/__init__.py"])
-    assert at(publishing).status(7)["files"] == ["RELEASE-NOTES.md", "aklr/__init__.py"]
-    assert phase(publishing, MONDAY)["remind"] == ""
-    hub.pull(state="MERGED", files=["RELEASE-NOTES.md", ".github/workflows/ci.yaml"])
-    said = at(publishing).publish(7)
-    assert said["published"] is False and ".github/workflows/ci.yaml" in said["reason"]
-    (comment,) = hub.comments[7]
-    assert comment["body"].splitlines()[0] == f"Release {VERSION} is not published."
-    assert ".github/workflows/ci.yaml" in comment["body"]
-    assert not hub.tags and not publishing.built
-
-
-def test_a_release_that_was_not_published_stays_so_whatever_its_runs_become(publishing):
-    hub = publishing.hub
-    hub.pull(state="MERGED")
-    hub.ci(number=1)
-    hub.ci(conclusion=None, number=2, jobs=dict.fromkeys(GPU))
-    assert at(publishing).publish(7)["published"] is False
-    hub.runs[HEAD][1].update(status="completed", conclusion="cancelled")
-    assert at(publishing).status(7)["green"] is True
-    said = at(publishing).publish(7)
-    assert said == {"published": False, "pr": 7, "version": VERSION, "reason": said["reason"]}
-    assert "new release pull request" in said["reason"]
-    assert len(hub.comments[7]) == 1 and not hub.tags and not publishing.built
 
 
 def test_a_run_of_another_pull_request_on_the_same_commit_is_not_the_heads(release):
@@ -532,10 +495,10 @@ def test_a_run_of_another_pull_request_on_the_same_commit_is_not_the_heads(relea
     hub.ci(conclusion="success", number=3, jobs=dict.fromkeys(GPU, "skipped"), branch="copy")
     hub.ci(conclusion="action_required", number=4, jobs={}, repository=None)
     said = at(release).status(7)
-    assert (said["run"]["id"], said["green"], said["foreign"]) == (101, True, 2)
+    assert (said["run"]["id"], said["green"]) == (101, True)
     hub.runs[HEAD] = hub.runs[HEAD][1:]
     said = at(release).status(7)
-    assert said["run"] is None and said["green"] is False and said["foreign"] == 2
+    assert said["run"] is None and said["green"] is False
 
 
 def test_the_heads_run_is_found_behind_any_number_of_other_pull_requests_runs(release):
@@ -545,18 +508,7 @@ def test_the_heads_run_is_found_behind_any_number_of_other_pull_requests_runs(re
     for number in range(2, 252):
         hub.ci(conclusion="action_required", number=number, jobs={}, repository="fork/r")
     said = at(release).status(7)
-    assert (said["run"]["id"], said["green"], said["foreign"]) == (101, True, 250)
-
-
-def test_the_status_of_a_merged_pull_request_is_of_the_head_it_was_merged_at(release):
-    release.hub.pull(state="MERGED")
-    release.hub.ci()
-    said = at(release).status(7)
-    assert (said["merge_commit"], said["green"]) == (MERGE, True)
-    assert (said["base"], said["on_default"]) == ("main", True)
-    release.hub.pull(state="MERGED", base="side")
-    said = at(release).status(7)
-    assert (said["base"], said["on_default"]) == ("side", False)
+    assert (said["run"]["id"], said["green"]) == (101, True)
 
 
 def test_the_reviewers_are_who_github_asked_and_still_asks(release):
@@ -733,12 +685,11 @@ UPGRADE = "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0"
 
 
 def upgrade(release, root, event="schedule", branch=None, today=MONDAY):
-    return at(release, root).upgrade(event, branch, today)
+    return at(release, root).upgrade_phase(event, branch, today)
 
 
 def offer(hub, number, head, stack, **more):
     given = {"headRefName": UPGRADE, "labels": ["upgrade-stack", "ci:gpu"]}
-    given["files"] = ["stack.json", "aklr/plugins/sglang/routes.py", ".github/workflows/ci.yaml"]
     hub.pull(number, head=head, **{**given, **more})
     hub.files[head] = json.dumps(stack, indent=2) + "\n"
     return number
@@ -749,7 +700,7 @@ def test_a_newer_upstream_stack_prepares_an_upgrade_pull_request(release, tmp_pa
     (tmp_path / "stack.json").write_text("{}")
     said = upgrade(release, tmp_path)
     assert said == {
-        "phase": "prepare", "pr": None, "older": [], "remind": "", "branch": UPGRADE,
+        "phase": "prepare", "pr": None, "superseded": [], "announce_green": False, "branch": UPGRADE,
         "candidate": at(release, tmp_path).stack(), "reason": said["reason"],
     }  # fmt: skip
     assert said["candidate"]["stack"] == CANDIDATE and said["reason"]
@@ -775,14 +726,14 @@ def test_the_timer_looks_upstream_only_in_the_week_before_a_release_day(release,
     for day in idle:
         said = upgrade(release, tmp_path, today=day)
         assert said == {
-            "phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "candidate": None,
+            "phase": "off", "pr": None, "superseded": [], "announce_green": False, "branch": None, "candidate": None,
             "reason": said["reason"],
         }, day  # fmt: skip
         assert "release day" in said["reason"]
     assert not [call for call in hub.calls if call[0] == "fetch"]
     for day in (date(2026, 12, 14), date(2027, 1, 9), MONDAY, FRIDAY, date(2027, 1, 25)):
         said = upgrade(release, tmp_path, today=day)
-        assert (said["phase"], said["older"]) == ("prepare", [20]), day
+        assert (said["phase"], said["superseded"]) == ("prepare", [20]), day
     for day in idle:
         assert upgrade(release, tmp_path, "workflow_dispatch", today=day)["phase"] == "prepare", day
         assert upgrade(release, tmp_path, "workflow_run", UPGRADE, day)["pr"] == 20, day
@@ -807,7 +758,7 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
     (tmp_path / "stack.json").write_text(json.dumps(CANDIDATE))
     offer(hub, 20, "e" * 40, CANDIDATE)
     said = upgrade(release, tmp_path)
-    assert (said["phase"], said["pr"], said["older"], said["branch"]) == ("tend", 20, [], None)
+    assert (said["phase"], said["pr"], said["superseded"], said["branch"]) == ("tend", 20, [], None)
     assert said["candidate"]["stack"] == CANDIDATE
     offer(
         hub,
@@ -816,7 +767,12 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
         {**CANDIDATE, "vllm_image": "vllm/vllm-openai-rocm:v0.35.0-rocm101@sha256:" + "9" * 64},
     )
     said = upgrade(release, tmp_path)
-    assert (said["phase"], said["pr"], said["older"], said["branch"]) == ("prepare", None, [20, 21], UPGRADE)
+    assert (said["phase"], said["pr"], said["superseded"], said["branch"]) == (
+        "prepare",
+        None,
+        [20, 21],
+        UPGRADE,
+    )
     assert said["candidate"]["stack"] == CANDIDATE
     offer(hub, 21, "f" * 40, CANDIDATE, state="CLOSED")
     assert (upgrade(release, tmp_path)["phase"], upgrade(release, tmp_path)["pr"]) == ("tend", 20)
@@ -832,7 +788,7 @@ def test_an_upgrade_pull_request_is_this_repositorys_labeled_one_on_an_upgrade_b
     offer(hub, 22, "e" * 40, {}, headRefName="stack/sglang-v1.0.0")
     hub.pull(23)
     said = upgrade(release, tmp_path)
-    assert (said["phase"], said["older"]) == ("prepare", [])
+    assert (said["phase"], said["superseded"]) == ("prepare", [])
     for number in (20, 21, 22, 23):
         assert upgrade(release, tmp_path, "workflow_run", hub.pulls[number]["headRefName"])["phase"] == "off"
 
@@ -845,16 +801,16 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
     offer(hub, 20, "e" * 40, {})
     said = upgrade(release, tmp_path, "workflow_run", UPGRADE)
     assert said == {
-        "phase": "tend", "pr": 20, "older": [], "remind": "", "branch": None, "candidate": None,
+        "phase": "tend", "pr": 20, "superseded": [], "announce_green": False, "branch": None, "candidate": None,
         "reason": said["reason"],
     }  # fmt: skip
     assert upgrade(release, tmp_path, "workflow_run", "upgrade-stack/other")["phase"] == "off"
     hub.ci("e" * 40, branch=UPGRADE)
-    assert upgrade(release, tmp_path, "workflow_run", UPGRADE)["remind"] == "green"
+    assert upgrade(release, tmp_path, "workflow_run", UPGRADE)["announce_green"] is True
     hub.say(20, f"Release {VERSION}: CI is green on {'e' * 12}")
-    assert upgrade(release, tmp_path, "workflow_run", UPGRADE)["remind"] == "green"
+    assert upgrade(release, tmp_path, "workflow_run", UPGRADE)["announce_green"] is True
     hub.say(20, f"@a please approve.\nStack upgrade: CI is green on {'e' * 12}")
-    assert upgrade(release, tmp_path, "workflow_run", UPGRADE)["remind"] == ""
+    assert upgrade(release, tmp_path, "workflow_run", UPGRADE)["announce_green"] is False
     assert not [call for call in hub.calls if call[0] == "fetch"] and not hub.written()
 
 
@@ -880,12 +836,9 @@ def publishing(release, monkeypatch, tmp_path):
     return release
 
 
-def test_a_merged_release_whose_head_was_green_is_published_whenever_it_runs(
-    publishing, monkeypatch, tmp_path
-):
+def test_a_merged_release_is_published_whenever_it_runs(publishing, monkeypatch, tmp_path):
     hub = publishing.hub
     hub.pull(state="MERGED")
-    hub.ci()
     hub.tags[VERSION + "0"] = MAIN
     monkeypatch.setattr(publishing, "today", lambda now=None: TUESDAY)
     absent = tmp_path / "RESOURCES.md"
@@ -911,11 +864,19 @@ def test_a_merged_release_whose_head_was_green_is_published_whenever_it_runs(
     assert [call[:2] for call in hub.written()] == [("release", "create")] and hub.tags[VERSION] == MERGE
 
 
+def test_what_main_let_be_merged_is_published_and_no_ci_run_is_read(publishing):
+    hub = publishing.hub
+    hub.pull(state="MERGED")
+    hub.ci(conclusion="failure", jobs={**dict.fromkeys(GPU, "success"), "vllm-test": "failure"})
+    assert at(publishing).publish(7)["published"] is True and hub.tags == {VERSION: MERGE}
+    assert not [call for call in hub.calls if call[0] == "api" and "/actions/" in call[1]]
+    assert not hub.comments
+
+
 def test_the_version_published_is_the_one_in_the_release_branch(publishing):
     hub = publishing.hub
     publishing.wheel_version = "27.10.0"
     hub.pull(8, version="v27.10.0", state="MERGED")
-    hub.ci(branch="release/v27.10.0")
     said = at(publishing).publish(8)
     assert (said["published"], said["version"], said["pr"]) == (True, "v27.10.0", 8)
     assert hub.tags == {"v27.10.0": MERGE} and hub.releases["v27.10.0"]["notes"] == "Later.\n"
@@ -957,125 +918,25 @@ def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the
         {"labels": ["ci:gpu"]},
         {"headRefName": "release/notes"},
         {"headRefName": "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0", "labels": ["upgrade-stack", "release"]},
+        {"base": "side"},
         {"state": "OPEN"},
         {"state": "CLOSED"},
     ],
-    ids=["fork", "unlabeled", "not-a-version", "upgrade", "open", "closed"],
+    ids=["fork", "unlabeled", "not-a-version", "upgrade", "another-base", "open", "closed"],
 )
 def test_a_pull_request_that_is_not_a_merged_release_is_not_published_and_nothing_is_written(
     publishing, more
 ):
     hub = publishing.hub
     hub.pull(**{"state": "MERGED", **more})
-    hub.ci()
     said = at(publishing).publish(7)
     assert (said["published"], said["pr"]) == (False, 7) and said["reason"]
     assert not hub.written() and not hub.comments and not hub.tags and not publishing.built
 
 
-def test_a_release_merged_into_another_branch_is_not_published_and_says_so_once(publishing):
-    hub = publishing.hub
-    hub.pull(state="MERGED", base="side")
-    hub.ci()
-    said = at(publishing).publish(7)
-    assert said == {"published": False, "pr": 7, "version": VERSION, "reason": said["reason"]}
-    assert "side" in said["reason"]
-    (comment,) = hub.comments[7]
-    assert comment["body"].splitlines()[0] == f"Release {VERSION} is not published."
-    assert "side" in comment["body"] and comment["user"]["login"] == ACTIONS
-    assert at(publishing).publish(7)["published"] is False
-    assert len(hub.comments[7]) == 1 and not hub.tags and not publishing.built
-
-
-def test_nothing_is_published_while_only_other_pull_requests_runs_are_seen_on_the_head(publishing):
-    hub = publishing.hub
-    hub.pull(state="MERGED")
-    hub.ci(conclusion="action_required", number=2, jobs={}, repository="fork/r")
-    with pytest.raises(publishing.Failed, match="other pull requests"):
-        at(publishing).publish(7)
-    assert not hub.written() and not hub.tags
-    hub.ci(number=3)
-    assert at(publishing).publish(7)["published"] is True
-
-
-def test_a_run_started_after_the_merge_is_not_what_the_pull_request_was_merged_on(publishing):
-    hub = publishing.hub
-    hub.pull()
-    hub.ci(number=1)
-    hub.ci(number=2, jobs=dict.fromkeys(GPU, "skipped"), created="2027-01-14T08:00:01Z")
-    assert at(publishing).status(7)["run"]["id"] == 102
-    hub.pull(state="MERGED")
-    said = at(publishing).status(7)
-    assert (said["run"]["id"], said["green"], said["foreign"]) == (101, True, 0)
-    hub.ci(number=3, jobs=dict.fromkeys(GPU, "skipped"), created="2027-01-14T08:00:00Z")
-    assert at(publishing).status(7)["run"]["id"] == 103
-    hub.runs[HEAD].pop()
-    assert at(publishing).publish(7)["published"] is True
-
-
-def test_a_run_that_turned_green_only_after_the_merge_does_not_publish(publishing):
-    hub = publishing.hub
-    hub.pull(state="MERGED")
-    hub.ci(conclusion="failure", number=1, jobs={**dict.fromkeys(GPU, "success"), "vllm-test": "failure"})
-    hub.ci(number=2, created="2027-01-14T09:00:00Z")
-    said = at(publishing).publish(7)
-    assert said["published"] is False and "vllm-test" in said["reason"]
-    assert not hub.tags and not publishing.built
-
-
-def test_a_run_that_finished_or_was_run_again_after_the_merge_does_not_publish(publishing):
-    hub = publishing.hub
-    hub.pull()
-    hub.ci(updated="2027-01-14T09:30:00Z")
-    assert at(publishing).status(7)["green"] is True
-    hub.pull(state="MERGED")
-    assert at(publishing).status(7)["green"] is False
-    said = at(publishing).publish(7)
-    assert said["published"] is False and "after the merge" in said["reason"]
-    assert "after the merge" in hub.comments[7][0]["body"]
-    assert not hub.tags and not publishing.built
-    hub.runs[HEAD][0]["updated_at"] = "2027-01-14T08:00:00Z"
-    assert at(publishing).publish(7)["published"] is False
-    hub.comments.clear()
-    assert at(publishing).publish(7)["published"] is True
-
-
-def test_a_red_run_of_its_own_stops_the_release_whatever_other_pull_requests_ran(publishing):
-    hub = publishing.hub
-    hub.pull(state="MERGED")
-    hub.ci(conclusion="failure", number=1, jobs={**dict.fromkeys(GPU, "success"), "aiter-test": "failure"})
-    hub.ci(conclusion="action_required", number=2, jobs={}, repository="fork/r")
-    said = at(publishing).publish(7)
-    assert said["published"] is False and "aiter-test" in said["reason"]
-    assert hub.comments[7][0]["body"].startswith(f"Release {VERSION} is not published.\n")
-
-
-def test_a_release_merged_on_a_red_or_missing_run_says_why_once_and_succeeds(publishing):
-    hub = publishing.hub
-    hub.pull(state="MERGED")
-    hub.ci(conclusion="failure", jobs={**dict.fromkeys(GPU, "success"), "sglang-test": "failure"})
-    hub.say(7, f"Release {VERSION} is not published.\n\nForged.", APP)
-    said = at(publishing).publish(7)
-    assert said == {"published": False, "pr": 7, "version": VERSION, "reason": said["reason"]}
-    assert "sglang-test" in said["reason"]
-    comment = hub.comments[7][-1]
-    assert comment["user"]["login"] == ACTIONS and comment["body"].splitlines()[0] == (
-        f"Release {VERSION} is not published."
-    )
-    assert "sglang-test" in comment["body"] and HEAD[:12] in comment["body"]
-    assert at(publishing).publish(7)["published"] is False
-    assert len(hub.comments[7]) == 2 and not hub.tags and not publishing.built
-    hub.comments.clear()
-    hub.runs.clear()
-    said = at(publishing).publish(7)
-    assert "no AKLR-CI run" in said["reason"] and "no AKLR-CI run" in hub.comments[7][0]["body"]
-    assert not hub.tags
-
-
 def test_what_cannot_be_made_stops_the_release_before_its_tag(publishing):
     hub = publishing.hub
     hub.pull(state="MERGED")
-    hub.ci()
     publishing.notes_text = "# Release notes\n\n## v26.12.0 (2026-12-18)\n\nEarlier.\n"
     with pytest.raises(publishing.Failed, match="RELEASE-NOTES.md"):
         at(publishing).publish(7)
@@ -1106,14 +967,17 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
         assert publishing.main(list(argv)) == 0
         return json.loads(capsys.readouterr().out)
 
-    assert run("phase", "--today", "2027-01-11")["phase"] == "off"
-    assert run("phase", "--today", "2027-01-11", "--branch", f"release/{VERSION}")["pr"] == 7
-    assert run("phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "tend"
-    assert "#7" in run("phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--open")["reason"]
+    assert run("release-phase", "--today", "2027-01-11")["phase"] == "off"
+    assert run("release-phase", "--today", "2027-01-11", "--branch", f"release/{VERSION}")["pr"] == 7
+    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "tend"
+    assert (
+        "#7"
+        in run("release-phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--open")["reason"]
+    )
     monkeypatch.setattr(publishing, "today", lambda now=None: THURSDAY)
-    assert run("phase", "--event", "schedule")["older"] == [7]
-    assert run("upgrade", "--branch", UPGRADE)["phase"] == "off"
-    said = run("upgrade", "--event", "schedule", "--today", "2027-01-04")
+    assert run("release-phase", "--event", "schedule")["superseded"] == [7]
+    assert run("upgrade-phase", "--branch", UPGRADE)["phase"] == "off"
+    said = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-04")
     assert (said["phase"], said["pr"]) == ("off", None) and "2027-01-15" in said["reason"]
     absent = str(tmp_path / "RESOURCES.md")
     said = run("--config", absent, "status", "--pr", "7")
@@ -1122,7 +986,7 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
         "published": False, "pr": 7, "version": VERSION, "reason": "the pull request is not merged",
     }  # fmt: skip
     hub.pull(state="MERGED")
-    hub.ci(conclusion="action_required", jobs={}, repository="fork/r")
+    hub.tags[VERSION] = MAIN
     assert publishing.main(["publish", "--pr", "7"]) == 1
     said = capsys.readouterr()
     assert said.out == "" and said.err.startswith("release.py publish: ")
@@ -1133,7 +997,9 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
         ["status", "--pr", "7", "--today", "2027-01-15"],
         ["stack", "--today", "2027-01-15"],
         ["notes", "--version", VERSION],
-        ["upgrade", "--open"],
+        ["upgrade-phase", "--open"],
+        ["phase"],
+        ["upgrade"],
         ["update-branch", "--pr", "7"],
     ):
         with pytest.raises(SystemExit):

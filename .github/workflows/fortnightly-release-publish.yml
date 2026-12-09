@@ -32,7 +32,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: read
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:

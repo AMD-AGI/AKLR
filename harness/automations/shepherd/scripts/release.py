@@ -24,11 +24,9 @@ HEAD_BRANCH = {
     RELEASE_LABEL: re.compile(rf"{re.escape(RELEASE_BRANCH)}v\d+\.\d+\.\d+"),
     UPGRADE_LABEL: re.compile(rf"{re.escape(UPGRADE_BRANCH)}.+"),
 }
-PUBLISHER = "github-actions[bot]"
-BOTS = ("aklr-shepherd[bot]", PUBLISHER)
+BOTS = ("aklr-shepherd[bot]", "github-actions[bot]")
 RELEASE_GREEN = "Release {version}: CI is green on {head}"
 UPGRADE_GREEN = "Stack upgrade: CI is green on {head}"
-NOT_PUBLISHED = "Release {version} is not published."
 PUBLISH_FAILED = "Release {version} could not be published"
 DOCKER_HUB_TAGS = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
 RAW_FILE = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
@@ -208,9 +206,9 @@ class Release:
         ours = [pull for pull in json.loads(listed) if not pull["isCrossRepository"]]
         return [pull for pull in ours if HEAD_BRANCH[label].fullmatch(pull["headRefName"])]
 
-    def comment_lines(self, number, writers=BOTS):
+    def comment_lines(self, number):
         comments = pages(f"repos/{self.repository}/issues/{number}/comments")
-        ours = [comment["body"] or "" for comment in comments if comment["user"]["login"] in writers]
+        ours = [comment["body"] or "" for comment in comments if comment["user"]["login"] in BOTS]
         return {line.strip() for body in ours for line in body.splitlines()}
 
     def version(self, day):
@@ -219,14 +217,13 @@ class Release:
         taken = [int(name[len(prefix) :]) for name in names if re.fullmatch(rf"{re.escape(prefix)}\d+", name)]
         return f"{prefix}{max(taken, default=-1) + 1}"
 
-    def remind(self, number, version=None):
+    def announce_green(self, number, version=None):
         status = self.status(number)
         head = status["head"][:12]
         line = (
             RELEASE_GREEN.format(version=version, head=head) if version else UPGRADE_GREEN.format(head=head)
         )
-        ready = status["green"] and (version is None or status["files"] == [NOTES])
-        return "green" if ready and line not in self.comment_lines(number) else ""
+        return status["green"] and line not in self.comment_lines(number)
 
     def tend(self, pull, reason):
         version = pull["headRefName"].removeprefix(RELEASE_BRANCH)
@@ -235,16 +232,23 @@ class Release:
             "version": version,
             "date": None,
             "pr": pull["number"],
-            "older": [],
-            "remind": self.remind(pull["number"], version),
+            "superseded": [],
+            "announce_green": self.announce_green(pull["number"], version),
             "reason": reason,
         }
 
-    def phase(self, event, branch=None, opening=False, day=None):
+    def release_phase(self, event, branch=None, opening=False, day=None):
         day = day or today()
         pulls = self.pulls()
         opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
-        off = {"phase": "off", "version": None, "date": None, "pr": None, "older": [], "remind": ""}
+        off = {
+            "phase": "off",
+            "version": None,
+            "date": None,
+            "pr": None,
+            "superseded": [],
+            "announce_green": False,
+        }
         if event == "workflow_run":
             mine = [pull for pull in opened if pull["headRefName"] == branch]
             if not mine:
@@ -267,7 +271,7 @@ class Release:
                 "phase": "prepare",
                 "version": self.version(due),
                 "date": due.isoformat(),
-                "older": [pull["number"] for pull in opened],
+                "superseded": [pull["number"] for pull in opened],
                 "reason": f"{due} is a release day and no release pull request was opened since {opens}",
             }
         if opened:
@@ -276,16 +280,23 @@ class Release:
             return {**off, "reason": f"the release pull request of {due} was opened and is not open now"}
         return {**off, "reason": f"no release pull request is open; the next opens on {opens}"}
 
-    def upgrade(self, event, branch=None, day=None):
+    def upgrade_phase(self, event, branch=None, day=None):
         pulls = self.pulls(UPGRADE_LABEL)
         opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
-        off = {"phase": "off", "pr": None, "older": [], "remind": "", "branch": None, "candidate": None}
+        off = {
+            "phase": "off",
+            "pr": None,
+            "superseded": [],
+            "announce_green": False,
+            "branch": None,
+            "candidate": None,
+        }
         if event == "workflow_run":
             mine = [pull for pull in opened if pull["headRefName"] == branch]
             if not mine:
                 return {**off, "reason": f"{branch} is not the branch of an open upgrade pull request"}
             number = mine[-1]["number"]
-            tend = {**off, "phase": "tend", "pr": number, "remind": self.remind(number)}
+            tend = {**off, "phase": "tend", "pr": number, "announce_green": self.announce_green(number)}
             return {**tend, "reason": f"AKLR-CI finished on {branch}, the branch of #{number}"}
         if event == "schedule":
             day = day or today()
@@ -314,14 +325,13 @@ class Release:
                 **off,
                 "phase": "tend",
                 "pr": number,
-                "remind": self.remind(number),
+                "announce_green": self.announce_green(number),
                 "candidate": candidate,
             }
             return {**tend, "reason": f"#{number} carries upstream's newest stack"}
-        older = [pull["number"] for pull in opened]
         return {
             **prepare,
-            "older": older,
+            "superseded": [pull["number"] for pull in opened],
             "reason": f"#{number} carries another stack than upstream's newest",
         }
 
@@ -348,9 +358,7 @@ class Release:
             if (run.get("head_repository") or {}).get("full_name") == self.repository
             and run["head_branch"] == pull["head"]["ref"]
         ]
-        merged = pull["merged_at"]
-        ours = [run for run in same if not merged or run["created_at"] <= merged]
-        run = max(ours, key=lambda run: (run["conclusion"] != "cancelled", run["run_number"]), default=None)
+        run = max(same, key=lambda run: (run["conclusion"] != "cancelled", run["run_number"]), default=None)
         jobs = dict.fromkeys(GPU_JOBS)
         if run:
             for job in pages(f"repos/{self.repository}/actions/runs/{run['id']}/jobs?filter=latest", "jobs"):
@@ -366,19 +374,11 @@ class Release:
             elif event["event"] == "review_request_removed":
                 asked.pop(reviewer["login"], None)
         behind = api(f"repos/{self.repository}/compare/{base['ref']}...{head}")["behind_by"]
-        changed = pages(f"repos/{self.repository}/pulls/{number}/files")
-        files = [
-            name for file in changed for name in (file["filename"], file.get("previous_filename")) if name
-        ]
         return {
             "pr": pull["number"],
             "head": head,
-            "merge_commit": pull["merge_commit_sha"] if pull["merged"] else None,
-            "base": base["ref"],
-            "on_default": base["ref"] == base["repo"]["default_branch"],
             "conflict": pull["mergeable"] is False,
             "behind": behind,
-            "files": files,
             "run": run
             and {
                 "id": run["id"],
@@ -387,11 +387,9 @@ class Release:
                 "conclusion": run["conclusion"],
             },
             "jobs": jobs,
-            "foreign": len(runs) - len(same),
             "green": bool(run)
             and run["conclusion"] == "success"
-            and all(conclusion == "success" for conclusion in jobs.values())
-            and not (merged and run["updated_at"] > merged),
+            and all(conclusion == "success" for conclusion in jobs.values()),
             "reviewers": list(asked),
         }
 
@@ -438,47 +436,17 @@ class Release:
 
     def publish(self, number):
         pull, kept = api(f"repos/{self.repository}/pulls/{number}"), {"published": False, "pr": number}
-        ref, labels = pull["head"]["ref"], [label["name"] for label in pull["labels"]]
+        ref, base = pull["head"]["ref"], pull["base"]
         ours = (pull["head"]["repo"] or {}).get("full_name") == self.repository
-        if not ours or RELEASE_LABEL not in labels or not HEAD_BRANCH[RELEASE_LABEL].fullmatch(ref):
-            return {**kept, "reason": f"#{number} is not a release pull request"}
+        labeled = RELEASE_LABEL in [label["name"] for label in pull["labels"]]
+        on_default = base["ref"] == base["repo"]["default_branch"]
+        if not (ours and labeled and on_default and HEAD_BRANCH[RELEASE_LABEL].fullmatch(ref)):
+            return {**kept, "reason": f"#{number} is not a release pull request into the default branch"}
         version = ref.removeprefix(RELEASE_BRANCH)
         kept["version"] = version
         if not pull["merged"]:
             return {**kept, "reason": "the pull request is not merged"}
-        declined = NOT_PUBLISHED.format(version=version)
-        if declined in self.comment_lines(number, (PUBLISHER,)):
-            return {
-                **kept,
-                "reason": f"#{number} was not published, as its comment says; "
-                "releasing it takes a new release pull request",
-            }
-        status = self.status(number)
-        why, extra = None, [name for name in status["files"] if name != NOTES]
-        if not status["on_default"]:
-            why = f"The pull request was merged into `{status['base']}`, not into the default branch."
-        elif extra:
-            more = f" and {len(extra) - 3} more" if len(extra) > 3 else ""
-            why = f"It changes more than `{NOTES}`: {', '.join(extra[:3])}{more}."
-        elif not status["green"]:
-            head, run = status["head"][:12], status["run"]
-            if run is None and status["foreign"]:
-                raise Failed(
-                    f"{head}, the head #{number} was merged at, shows {status['foreign']} AKLR-CI runs of "
-                    "other pull requests and none of its own; nothing is published"
-                )
-            if run is None:
-                why = f"There is no AKLR-CI run on the head it was merged at, {head}."
-            elif run["conclusion"] == "success" and set(status["jobs"].values()) == {"success"}:
-                why = f"AKLR-CI finished on {head} only after the merge ({run['url']})."
-            else:
-                short = {name: conclusion or "not finished" for name, conclusion in status["jobs"].items()}
-                short = ", ".join(f"{name} {conclusion}" for name, conclusion in short.items())
-                why = f"AKLR-CI is not green on the head it was merged at, {head}: {short} ({run['url']})."
-        if why:
-            self.comment(number, f"{declined}\n\n{why} Releasing it takes a new release pull request.")
-            return {**kept, "reason": why}
-        commit = status["merge_commit"]
+        commit = pull["merge_commit_sha"]
         wheel, name = None, f"aklr-{version[1:]}-"
         try:
             body = section(git(self.root, "show", f"{commit}:{NOTES}"), version)[1]
@@ -532,9 +500,9 @@ def main(argv=None):
         "--config", default=str(CONFIG), help="RESOURCES.md, whose front matter holds release.anchor"
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    phase = sub.add_parser("phase", help="what a release run is for")
+    phase = sub.add_parser("release-phase", help="what a release run is for")
     phase.add_argument("--open", action="store_true", help="open a release pull request now")
-    upgrade = sub.add_parser("upgrade", help="what a stack upgrade run is for")
+    upgrade = sub.add_parser("upgrade-phase", help="what a stack upgrade run is for")
     for command in (phase, upgrade):
         command.add_argument("--today", type=date.fromisoformat, help="take this day for today (a trial run)")
         command.add_argument(
@@ -554,8 +522,8 @@ def main(argv=None):
         release = Release(repository.strip(), config=args.config)
         event = getattr(args, "event", None) or os.environ.get("GITHUB_EVENT_NAME") or "workflow_dispatch"
         result = {
-            "phase": lambda: release.phase(event, args.branch, args.open, args.today),
-            "upgrade": lambda: release.upgrade(event, args.branch, args.today),
+            "release-phase": lambda: release.release_phase(event, args.branch, args.open, args.today),
+            "upgrade-phase": lambda: release.upgrade_phase(event, args.branch, args.today),
             "stack": release.stack,
             "status": lambda: release.status(args.pr),
             "publish": lambda: release.publish(args.pr),
