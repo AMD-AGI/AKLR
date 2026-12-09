@@ -21,7 +21,7 @@ def _row_stride_specialized(o):
 
 
 @sglang_route(
-    "sglang.srt.models.deepseek_common.amd.deepseek_v4_hip.wo_a_fp8_grid_matmul", versions=("0.5.23",)
+    "sglang.srt.models.deepseek_common.amd.deepseek_v4_hip.wo_a_fp8_grid_matmul", versions=("0.5.23", "1.0.0")
 )
 def _wo_a_fp8_grid_matmul(o, wo_a, fp8_grid, emit_fp8=False):
     """V4.1's wo_a on gfx950 when wo_b takes MXFP8 activations, returned as sglang's Mxfp8Activation;
@@ -51,7 +51,7 @@ def _wo_a_fp8_grid_matmul(o, wo_a, fp8_grid, emit_fp8=False):
 _TP4_VERIFY_MAX_ROWS = 384
 
 
-@sglang_route("sglang.srt.models.deepseek_v4._apply_wo_a_bf16_matmul", versions=("0.5.23",))
+@sglang_route("sglang.srt.models.deepseek_v4._apply_wo_a_bf16_matmul", versions=("0.5.23", "1.0.0"))
 def _apply_wo_a_bf16_matmul(
     o,
     wo_a,

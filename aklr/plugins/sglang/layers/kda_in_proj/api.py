@@ -24,7 +24,7 @@ def kimi_k3_kda_in_proj_fa(x, w_qkvg, w_bfa, qkvg=None, bfa=None): ...
 
 
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
-@sglang_route(f"{_MODULE}.KimiK3DeltaAttention.forward_qkvbfg_fused", versions=("0.5.23",))
+@sglang_route(f"{_MODULE}.KimiK3DeltaAttention.forward_qkvbfg_fused", versions=("0.5.23", "1.0.0"))
 def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     """forward_qkvbfg_fused's last branch (the full-rank gate with [f_a | b] merged, the merged in-projection
     off, no side stream) as one op: the [q, k, v, g] projection, the [f_a | b] projection and f_b; then sglang's

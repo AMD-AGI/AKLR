@@ -193,7 +193,7 @@ def _serve_reason(attn, states, n_tokens, n_seqs, window, slots, accepted) -> Fa
     # ``KimiDecoderLayer.forward``'s source, as latent_moe_front's route on ``KimiMoE.forward`` does
     "vllm.models.kimi_k3.amd.linear.KimiDecoderLayer.forward",
     "vllm.models.kimi_k3.amd.kda.KimiK3DeltaAttention.forward",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _forward(self, hidden_states, positions):
     """A KDA layer's attention in a pure speculative verify step: vLLM's in-projection, then the op in place of

@@ -152,7 +152,7 @@ def _sglang_hip_prefill() -> bool:
     return hip is not None and bool(hip.available())
 
 
-@sglang_route(f"{_TRITON_KDA}.extend", versions=("0.5.22", "0.5.23"))
+@sglang_route(f"{_TRITON_KDA}.extend", versions=("0.5.22", "0.5.23", "1.0.0"))
 def _extend(
     self,
     q,

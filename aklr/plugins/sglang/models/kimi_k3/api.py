@@ -460,7 +460,7 @@ def _absorb_core_falls_back(attn, forward_batch, llama_4_scaling, q_nope_unabsor
 
 
 @sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_normal_core", versions=("0.5.22", "0.5.23", "1.0.0")
 )
 def _forward_normal_core(self, q, k, v, forward_batch, gate=None, key_value_num_tokens=None):
     """A Kimi-K3 prefill without cached prefix on the triton backend: the attention and the

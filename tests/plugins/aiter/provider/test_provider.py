@@ -27,7 +27,7 @@ KERNEL = RunnableMetadata(
     build_type="flydsl", contract_id="any@1.0", schema_name="any_schema", content_hash="0123456789abcdef0123"
 )
 
-# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 78a14ae5d): version, positional parameters
+# aiter's contracts (ROCm/aiter tests/plugin_contracts.json at 1bba3f6fa): version, positional parameters
 AITER_CONTRACTS = {
     "rmsnorm": (2, ("input", "weight", "epsilon", "use_model_sensitive_rmsnorm")),
     "rmsnorm_with_add": (
@@ -44,7 +44,7 @@ AITER_CONTRACTS = {
         ),
     ),
     "gemm_a8w8_blockscale": (1, ("XQ", "WQ", "x_scale", "w_scale", "dtype", "isBpreshuffled", "split_k")),
-    "gemm_a8w8_blockscale_bpreshuffle": (1, ("XQ", "WQ", "x_scale", "w_scale", "dtype", "out")),
+    "gemm_a8w8_blockscale_bpreshuffle": (2, ("XQ", "WQ", "x_scale", "w_scale", "dtype")),
     "gemm_a8w8_bpreshuffle": (1, ("XQ", "WQ", "x_scale", "w_scale", "bias", "dtype", "check")),
     "per_group_quant": (
         1,
@@ -103,7 +103,7 @@ AITER_CONTRACTS = {
         ("x", "w", "x_scale", "w_scale", "dtype", "y", "config", "skip_reduce", "kernel_type"),
     ),
     "fused_moe": (
-        1,
+        2,
         (
             "hidden_states",
             "w1",
@@ -145,6 +145,8 @@ AITER_CONTRACTS = {
             "herd_topk",
             "herd_routed_scaling_factor",
             "deterministic",
+            "w1_global_scale",
+            "w2_global_scale",
         ),
     ),
     "biased_grouped_topk": (
@@ -374,7 +376,7 @@ def _served_calls():
             "use_model_sensitive_rmsnorm": 0,
         },
         "gemm_a8w8_blockscale": {**blockscale, "isBpreshuffled": False, "split_k": None},
-        "gemm_a8w8_blockscale_bpreshuffle": {**blockscale, "out": None},
+        "gemm_a8w8_blockscale_bpreshuffle": blockscale,
         "per_group_quant_fp8": {**quant, "group_size": 128, "transpose_scale": True, "scale_type": F32},
         "per_group_quant_mxfp8": {**quant, "group_size": 32, "transpose_scale": False, "scale_type": E8M0},
         "mhc_pre": {
@@ -536,6 +538,46 @@ def test_topk_gating_is_declined_while_aiter_routes_by_herd(monkeypatch, aklr_se
     assert _select("topk_gating") is None
 
 
+@pytest.mark.parametrize("scale", ["w1_global_scale", "w2_global_scale"])
+def test_a_fused_moe_call_with_a_global_weight_scale_is_declined(aklr_serves, scale):
+    """aiter's fused_moe at version 2 takes a per-tensor scale over each weight's block scales (NVFP4),
+    which AKLR's fused_moe does not apply."""
+    call = dict.fromkeys(AITER_CONTRACTS["fused_moe"][1])
+    call |= {
+        "hidden_states": torch.zeros(4, 8, dtype=BF16),
+        "w1": torch.zeros(2, 16, 8, dtype=BF16),
+        "w2": torch.zeros(2, 8, 8, dtype=BF16),
+        "topk_weight": torch.zeros(4, 1),
+        "topk_ids": torch.zeros(4, 1, dtype=torch.int32),
+        "activation": 0,
+        "quant_type": 0,
+        "doweight_stage1": False,
+        "block_size_M": -1,
+        "moe_sorting_dispatch_policy": 0,
+        "hidden_pad": 0,
+        "intermediate_pad": 0,
+        "splitk": 0,
+        "gate_mode": "separated",
+        **dict.fromkeys(
+            [
+                "ep_arena_handle",
+                "ep_combine_input_offset",
+                "ep_slot_stride_bytes",
+                "ep_max_tokens_per_rank",
+                "ep_world_size",
+                "ep_combine_quant",
+                "herd_topk",
+            ],
+            0,
+        ),
+        "herd_routed_scaling_factor": 1.0,
+        "deterministic": False,
+        scale: torch.ones(2),
+    }
+    args = tuple(call[name] for name in AITER_CONTRACTS["fused_moe"][1])
+    assert provider.provider.select(SimpleNamespace(name="fused_moe"), args, {}) is None
+
+
 @pytest.mark.parametrize("case", _served_cases())
 def test_a_call_aklr_falls_back_on_is_declined(monkeypatch, aklr_serves, case):
     _answer(monkeypatch, FallbackReason.NO_WORKLOAD)
@@ -563,7 +605,7 @@ def test_runs_hand_aklr_aiters_layouts(monkeypatch, aklr_serves):
     monkeypatch.setattr(gemm, "gemm_a8w8_blockwise_scaled", _api(lambda *a, **k: calls.append(k) or "y"))
     _, run = _select("gemm_a8w8_blockscale_bpreshuffle")
     assert run(*_args("gemm_a8w8_blockscale_bpreshuffle")) == "y"
-    assert calls == [{"out_dtype": BF16, "out": None, "operand_format": "none:preshuffled"}]
+    assert calls == [{"out_dtype": BF16, "operand_format": "none:preshuffled"}]
 
 
 def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):

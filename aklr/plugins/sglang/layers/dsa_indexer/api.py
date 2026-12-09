@@ -154,7 +154,7 @@ def _forward_cuda(
 
 @sglang_route(
     "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer._forward_cuda_k_only",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _forward_cuda_k_only(
     self,

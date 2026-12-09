@@ -731,7 +731,8 @@ def _no_bias(size, dtype, device):
 
 
 @sglang_route(
-    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention", versions=("0.5.22", "0.5.23")
+    "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention",
+    versions=("0.5.22", "0.5.23", "1.0.0"),
 )
 def _attention_self_attention(self, positions, hidden_states, forward_batch):
     """Decode as HIP runs it (forward_prepare_fused_gate, the aiter backend's forward_decode,

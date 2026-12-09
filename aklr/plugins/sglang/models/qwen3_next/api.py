@@ -76,7 +76,9 @@ def qwen3_next_gated_attention_decode_group_fp8_quant(
 ): ...
 
 
-@sglang_route("sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward", versions=("0.5.22", "0.5.23"))
+@sglang_route(
+    "sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward", versions=("0.5.22", "0.5.23", "1.0.0")
+)
 def _gdn_forward(self, hidden_states, forward_batch):
     # sglang 0.5.23 relabels a decode under DP attention a one-token extend, the decode kept as
     # logical_forward_mode: such a batch stays on sglang (0.5.22 has no logical mode)

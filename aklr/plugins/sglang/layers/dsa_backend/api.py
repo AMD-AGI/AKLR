@@ -33,7 +33,7 @@ def dsa_topk_transform(score, lengths, page_table_size_1, cu_seqlens_q, out_page
 # implementation (triton, HIP's default), and this is the one the baseline measures.
 @sglang_route(
     "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_triton_decode",
-    versions=("0.5.23",),
+    versions=("0.5.23", "1.0.0"),
 )
 def _forward_triton_decode(self, q_nope, q_rope, kv_cache, v_head_dim, page_table_1, sm_scale):
     """The decode's attention as one op call on the whole q, returned as sglang returns it,
@@ -52,7 +52,7 @@ def _forward_triton_decode(self, q_nope, q_rope, kv_cache, v_head_dim, page_tabl
 
 
 # HIP's DSA top-k: sglang turns the v2 paged top-k off there for DSA models
-@sglang_route("sgl_kernel.top_k.fast_topk_transform_fused", versions=("0.5.22", "0.5.23"))
+@sglang_route("sgl_kernel.top_k.fast_topk_transform_fused", versions=("0.5.22", "0.5.23", "1.0.0"))
 def _fast_topk_transform_fused(score, lengths, page_table_size_1, cu_seqlens_q, topk, row_starts=None):
     """The DSA indexer's paged top-k as one op call, into the [rows, topk] int32 tensor
     sgl_kernel allocates; a ragged row_starts stays on sgl_kernel."""
