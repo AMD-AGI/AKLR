@@ -13,9 +13,10 @@ SHEPHERD = REPOSITORY / "harness/automations/shepherd"
 SOURCES = sorted((SHEPHERD / "workflows").glob("*.md"))
 LOCKS = REPOSITORY / ".github/workflows"
 FOREMAN, PLAYBOOK, DOCTOR = "foreman", "optimize-and-deliver-kernels", "diagnose-stops"
-RELEASE, UPGRADE = "release", "upgrade-stack"
+RELEASE, UPGRADE = "fortnightly-release", "fortnightly-stack-upgrade"
+SKILLS = {RELEASE: "release", UPGRADE: "upgrade-stack"}
 MODEL = "Claude-Opus-5.5"
-PUBLISH_FILE = "release-publish.yml"
+PUBLISH_FILE = "fortnightly-release-publish.yml"
 APP = "aklr-shepherd[bot]"
 NODE = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
 PUBLISH = yaml.safe_load((LOCKS / PUBLISH_FILE).read_text())
@@ -43,6 +44,15 @@ def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
     assert sorted(path.name for path in LOCKS.glob("*.lock.yml")) == [
         f"{path.stem}.lock.yml" for path in SOURCES
     ]
+    for path in SOURCES:
+        assert source(path.stem)[0]["name"] == path.stem
+    assert PUBLISH["name"] == PUBLISH_FILE.removesuffix(".yml")
+
+
+def test_no_workflow_has_the_name_of_a_skill():
+    skills = {path.parent.name for path in (REPOSITORY / "harness/skills").glob("*/SKILL.md")}
+    workflows = {path.stem for path in SOURCES} | {PUBLISH_FILE.removesuffix(".yml")}
+    assert set(SKILLS.values()) <= skills and not workflows & skills
     assert [path.name for path in LOCKS.glob("shepherd*")] == ["shepherd-spur.yml"]
     assert not (SHEPHERD.parent / ".github").exists()
 
@@ -451,7 +461,7 @@ def the_scripts_pull_request(name, label, prefix, script):
     (hand,) = front["steps"]
     assert hand["env"]["DECIDED"] == "${{ needs.gate.outputs.decided }}"
     assert hand["env"]["GH_TOKEN"] == "${{ github.token }}"
-    for said in ('"$RELEASE" status --pr "$pr")', f"to=/tmp/gh-aw/agent/{name}\n"):
+    for said in ('"$RELEASE" status --pr "$pr")', f"to=/tmp/gh-aw/agent/{SKILLS[name]}\n"):
         assert said in hand["run"]
     assert "publish" not in hand["run"] and '"$RELEASE" stack' not in hand["run"]
     assert not [step["uses"] for step in agent["steps"] if re.search("python|haskell", step.get("uses", ""))]
@@ -466,8 +476,8 @@ def the_scripts_pull_request(name, label, prefix, script):
     assert doctor["steps"][-1]["run"] == START.replace('"${start[@]}"', '--doctor-run "$GITHUB_RUN_ID"')
     assert not re.search(r"SPUR|LLM|ALLOWED_USERS", json.dumps([gate, doctor]))
 
-    assert f"`harness/skills/{name}/SKILL.md`" in prompt
-    assert (REPOSITORY / f"harness/skills/{name}/SKILL.md").exists()
+    assert f"`harness/skills/{SKILLS[name]}/SKILL.md`" in prompt
+    assert (REPOSITORY / f"harness/skills/{SKILLS[name]}/SKILL.md").exists()
     for tool in ("create", "push_to", "update", "close"):
         assert re.search(rf"`{tool}_pull_request(_branch)?`", prompt)
     for said in ("`add_comment`", "`noop`", "`phase.json`", "`status.json`", "aklr/core/runtime/"):
@@ -539,7 +549,11 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
     assert PUBLISH["permissions"] == {"contents": "read"} and list(PUBLISH["jobs"]) == ["publish"]
     job = PUBLISH["jobs"]["publish"]
     assert "concurrency" not in PUBLISH
-    assert job["concurrency"] == {"group": "release-publish", "cancel-in-progress": False, "queue": "max"}
+    assert job["concurrency"] == {
+        "group": PUBLISH_FILE.removesuffix(".yml"),
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
     assert job["runs-on"] == "ubuntu-latest"
     assert job["permissions"] == {"actions": "read", "contents": "write", "pull-requests": "write"}
     for condition in (

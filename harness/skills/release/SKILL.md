@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and tend AKLR's fortnightly release pull request - open `release/<version>` from `main` with the version's section of `RELEASE-NOTES.md` and nothing else, act on the CI of its current head, write that head's evidence into the body, and tell the reviewers once when it is green. Also the patch release, from `main` or by hand from the latest tag. Use in the release workflow's `prepare` and `tend` phases, and when a person releases AKLR by hand or asks what the release PR still needs. It never merges, tags or publishes.
+description: Prepare and tend AKLR's fortnightly release pull request - open `release/<version>` from `main` with the version's section of `RELEASE-NOTES.md` and nothing else, act on the CI of its current head, write that head's evidence into the body, and tell the reviewers once when it is green. Also the patch release, from `main` or by hand from the latest tag. Use in the fortnightly-release workflow's `prepare` and `tend` phases, and when a person releases AKLR by hand or asks what the release PR still needs. It never merges, tags or publishes.
 ---
 
 # Release AKLR
@@ -8,7 +8,7 @@ description: Prepare and tend AKLR's fortnightly release pull request - open `re
 A release is one pull request that holds this version's section of `RELEASE-NOTES.md` and nothing
 else: it ships what `main` already holds. The stack upgrade is a pull request of its own
 ([upgrade-stack](../upgrade-stack/SKILL.md)). Code owners sign a release by approving and merging
-its pull request, and the merge publishes: `.github/workflows/release-publish.yml`, a script with no
+its pull request, and the merge publishes: `.github/workflows/fortnightly-release-publish.yml`, a script with no
 model, runs `release.py publish --pr` and tags the merge commit, builds the wheel and creates the
 GitHub Release. This skill is everything before the merge: the PR, its notes and its evidence.
 
@@ -38,7 +38,7 @@ releasing by hand.
 - `green` is true only when `AKLR-CI` concluded success on the PR's current head and all three GPU
   jobs ran and succeeded. Nothing else counts as "CI passed" in this skill.
 - Act on `prepare` and `tend` only. `off` is nothing to do; `reason` says why. Publishing belongs
-  to `release-publish.yml`: do not run `release.py publish`.
+  to `fortnightly-release-publish.yml`: do not run `release.py publish`.
 - A workflow run writes through its safe outputs: one PR opened, pushes to that PR's branch, its
   body replaced, the PRs it replaces closed, and one comment, which is the green notification and
   nothing else. By hand the same writes go through `git` and `gh`.
@@ -96,7 +96,7 @@ memory or from the PR's check list.
    publish it when it is merged: what it adds goes to `main` in a pull request of its own.
 
 A person can do step 4 with "Update branch" on the PR. Nothing starts a run when a fix lands on
-`main`: after it lands, a person starts one with `gh workflow run release.lock.yml`, and that run
+`main`: after it lands, a person starts one with `gh workflow run fortnightly-release.lock.yml`, and that run
 tends the PR.
 
 ## Evidence
@@ -133,7 +133,7 @@ Only the latest release is patched.
 **From `main`**, the usual path:
 
 1. The fix lands on `main` first, through a normal pull request.
-2. A person runs `gh workflow run release.lock.yml -f open=true`. On any day when no release PR is
+2. A person runs `gh workflow run fortnightly-release.lock.yml -f open=true`. On any day when no release PR is
    open, `phase` answers `prepare` with today as the date, and the run opens a release PR as in
    Prepare. When one is open, the run opens nothing and `reason` names it; the fix reaches that PR
    by merging `main` into it (Tend, step 4).
@@ -141,7 +141,7 @@ Only the latest release is patched.
    regular release after it takes the one after.
 
 **By hand from the latest tag**, only when `main` holds changes that must not ship. Nothing
-automates this path, and `release-publish.yml` does not cover it: a code owner runs each step.
+automates this path, and `fortnightly-release-publish.yml` does not cover it: a code owner runs each step.
 
 0. Close the open release PR first, when there is one: it was given the month's next number, the
    one this patch takes, and could not be published after it.

@@ -1,5 +1,5 @@
 ---
-name: upgrade-stack
+name: fortnightly-stack-upgrade
 description: >-
   The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull
   request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks

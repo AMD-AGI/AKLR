@@ -1,6 +1,6 @@
 ---
 name: upgrade-stack
-description: Upgrade AKLR's stack (`stack.json` - the SGLang and vLLM release images and the aiter commit) in a pull request of its own and adapt AKLR to it - open `upgrade-stack/...` from `main`, test the SGLang, vLLM and aiter plugins' interfaces, list the breaking changes, adapt routes, the aiter provider, fallbacks and baselines, demote kernels that no longer qualify to kernel-less schemas, act on the CI of its current head, write that head's evidence, and tell the reviewers once when it is green. Use in the upgrade-stack workflow's `prepare` and `tend` phases, and when a person moves AKLR to a new SGLang, vLLM or aiter by hand. It never merges.
+description: Upgrade AKLR's stack (`stack.json` - the SGLang and vLLM release images and the aiter commit) in a pull request of its own and adapt AKLR to it - open `upgrade-stack/...` from `main`, test the SGLang, vLLM and aiter plugins' interfaces, list the breaking changes, adapt routes, the aiter provider, fallbacks and baselines, demote kernels that no longer qualify to kernel-less schemas, act on the CI of its current head, write that head's evidence, and tell the reviewers once when it is green. Use in the fortnightly-stack-upgrade workflow's `prepare` and `tend` phases, and when a person moves AKLR to a new SGLang, vLLM or aiter by hand. It never merges.
 ---
 
 # Upgrade AKLR's Stack
