@@ -287,6 +287,9 @@ def register_calls(monkeypatch):
     """What register() did, in order."""
     calls = []
     monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
+    monkeypatch.setattr(
+        plugin.compat, "reject_unpatched", lambda framework: calls.append(f"unpatched {framework}")
+    )
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
     monkeypatch.setattr(
@@ -308,12 +311,13 @@ def register_calls(monkeypatch):
 )
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
     """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes and the
-    monokernel specs alike, and AKLR_DISABLE=1 turns both off; the compat patches apply only with them."""
+    monokernel specs alike, and AKLR_DISABLE=1 turns both off; the compat patches apply only with them,
+    and without them the stack is checked to need none."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
     expected = ["monokernel specs", "aklr.plugins.sglang.x.y.api", "install"] if on else []
-    assert register_calls == [*(["compat sglang"] if on else []), "aklr starts", *expected]
+    assert register_calls == ["compat sglang" if on else "unpatched sglang", "aklr starts", *expected]
 
 
 @pytest.mark.parametrize(
@@ -329,7 +333,8 @@ def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, regist
     ],
 )
 def test_the_compat_patches_apply_only_with_aklr_on(monkeypatch, register_calls, env, on):
-    """With AKLR off sglang runs as installed; any switch that puts AKLR in sglang brings the patches."""
+    """With AKLR off sglang runs as installed, on a stack that needs no patch; any switch that puts AKLR in
+    sglang brings the patches."""
     monkeypatch.setattr(provider, "enable", lambda source: None)
     monkeypatch.setattr(provider, "disable", lambda source: None)
     monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE=name))
@@ -337,6 +342,15 @@ def test_the_compat_patches_apply_only_with_aklr_on(monkeypatch, register_calls,
         monkeypatch.setenv(name, value)
     plugin.register()
     assert ("compat sglang" in register_calls) is on
+    assert ("unpatched sglang" in register_calls) is not on
+
+
+def test_aklr_off_on_a_stack_that_needs_the_patches_ends_the_process(monkeypatch):
+    monkeypatch.setattr(plugin.compat.REGISTRY, "due", lambda framework: [SimpleNamespace(id="fix")])
+    monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: pytest.fail("AKLR started"))
+    monkeypatch.setenv("AKLR_DISABLE", "1")
+    with pytest.raises(SystemExit, match="needs the compatibility patches fix"):
+        plugin.register()
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):

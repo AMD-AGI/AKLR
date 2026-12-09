@@ -54,6 +54,9 @@ def _register() -> None:
     if not all_disabled and (env.AKLR_VLLM_PLUGIN or aiter_plugin == "1"):
         # fixes of the code vLLM serves on, only where AKLR serves in it: with AKLR off vLLM runs as installed
         compat.apply("vllm")
+    else:
+        # as installed, a stack that needs the fixes is no baseline
+        compat.reject_unpatched("vllm")
     if aiter_plugin == "1" and not all_disabled:
         from aklr.plugins.aiter.provider import enable
 

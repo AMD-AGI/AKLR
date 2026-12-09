@@ -167,9 +167,10 @@ environment_variables: dict[str, Callable[[], Any]] = {
     "AKLR_AITER_PLUGIN": env_choice("AKLR_AITER_PLUGIN", "0", ("1", "capture", "0")),
     # ================== Compatibility patches ==================
     # The compatibility patches the sglang and vllm plugins apply with AKLR on (AKLR_DISABLE not "1", and
-    # the framework's plugin switch or AKLR_AITER_PLUGIN on; with AKLR off none): "all" (also
-    # unset) every one whose ``requires`` the installed packages meet, "none" none, anything else a
-    # comma-separated list of the patch ids to apply; an id no patch has ends the process.
+    # the framework's plugin switch or AKLR_AITER_PLUGIN on): "all" (also unset) every one whose
+    # ``requires`` the installed packages meet, "none" none, anything else a comma-separated list of the
+    # patch ids to apply; an id no patch has ends the process. With AKLR off none applies, and a process
+    # for which this selects one ends: that stack is no stock baseline ("none" runs it unfixed).
     "AKLR_COMPAT_PATCHES": lambda: os.environ.get("AKLR_COMPAT_PATCHES") or "all",
     # "1": a compatibility patch that fails (its anchor is not in the code it edits) ends the process
     # rather than being skipped with an error in the log

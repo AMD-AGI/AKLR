@@ -18,11 +18,12 @@ _COMPILE = "compile_pa_mqa_logits_fp4_prefill"
 # aiter keeps 32 compiled FP4 prefill MQA-logits kernels; SGLang's DeepSeek-V4 decode graphs capture one, and long
 # prefix-reusing prefills compile more, so an evicted one is unloaded under a captured graph and its replay faults.
 # SGLang's ROCm image keeps every one (docker/rocm.Dockerfile edits the file); this does it in memory, until aiter has
-# it. The patch is the image's edit, on the AITER that does not have it.
+# it. The patch is the image's edit, on the AITER that does not have it, under SGLang 0.5.23 or the image's
+# pre-release of it (0.5.23.dev20261120).
 @register_patch(
     "aiter.fp4_prefill_mqa_logits.keep_all_kernels",
     requires=[
-        {"sglang": "0.5.23", "aiter": "@a6c759b1fc700cbe856ebc57770c549ac010ea3b"},
+        {"sglang": ["0.5.23", "0.5.23.dev20261120"], "aiter": "@a6c759b1fc700cbe856ebc57770c549ac010ea3b"},
         {"vllm": "0.34.0", "aiter": "@a6c759b1fc700cbe856ebc57770c549ac010ea3b"},
     ],
     module="aiter.ops.flydsl.kernels.mqa_logits.pa_mqa_logits_fp4_prefill",

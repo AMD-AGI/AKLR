@@ -30,6 +30,9 @@ def _register() -> None:
     if not all_disabled and (env.AKLR_SGLANG_PLUGIN or aiter_plugin != "0"):
         # fixes of the code sglang serves on, only where AKLR serves in it: with AKLR off sglang runs as installed
         compat.apply("sglang")
+    else:
+        # as installed, a stack that needs the fixes is no baseline
+        compat.reject_unpatched("sglang")
     register_sglang_plugin()
     capture_only = aiter_plugin == "capture" and not all_disabled
     if capture_only:

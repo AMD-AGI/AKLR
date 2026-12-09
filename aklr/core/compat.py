@@ -276,13 +276,39 @@ class PatchRegistry:
     def apply(self, framework: str) -> None:
         """Apply, in a ``framework`` process, the patches ``AKLR_COMPAT_PATCHES`` selects whose ``requires``
         the installed packages meet: a ``replace=`` patch now, a ``module=`` patch once its module is
-        imported. Once per framework and process; a later call does nothing."""
-        if framework not in FRAMEWORKS:
-            raise ValueError(f"framework {framework!r}: expected one of {FRAMEWORKS}")
+        imported. Once per framework and process: a later call does nothing, unless the earlier one raised,
+        when it runs again."""
         if framework in self._applied:
             return
-        selected = self._selected()
+        due = self.due(framework)
+        # every module not imported yet waits for its import before any patch runs: a replace= patch's
+        # target may import it
+        pending: dict[str, list[Patch]] = {}
+        for patch in due:
+            if patch.module is not None and patch.module not in sys.modules:
+                pending.setdefault(patch.module, []).append(patch)
+        # the trigger's own copy: it drops a module once patched, and the loop below still skips that module
+        trigger = _ImportTrigger(dict(pending)) if pending else None
+        if trigger is not None:
+            sys.meta_path.insert(0, trigger)
+        try:
+            for patch in due:
+                if patch.module is None:
+                    _replace(patch)
+                elif patch.module not in pending:
+                    _patch_module(sys.modules[patch.module], [patch])
+        except BaseException:
+            if trigger is not None and trigger in sys.meta_path:
+                sys.meta_path.remove(trigger)
+            raise
         self._applied.add(framework)
+
+    def due(self, framework: str) -> list[Patch]:
+        """The patches, by priority, ``AKLR_COMPAT_PATCHES`` selects whose ``requires`` the installed packages
+        meet in a ``framework`` process; the others are logged as skipped."""
+        if framework not in FRAMEWORKS:
+            raise ValueError(f"framework {framework!r}: expected one of {FRAMEWORKS}")
+        selected = self._selected()
         due = []
         for patch in sorted(self._patches.values(), key=lambda p: p.priority):
             if selected is not None and patch.id not in selected:
@@ -293,19 +319,7 @@ class PatchRegistry:
                 _LOGGER.info("aklr compat: skipped %s: %s", patch.id, reason)
                 continue
             due.append(patch)
-        # every module not imported yet waits for its import before any patch runs: a replace= patch's
-        # target may import it
-        pending: dict[str, list[Patch]] = {}
-        for patch in due:
-            if patch.module is not None and patch.module not in sys.modules:
-                pending.setdefault(patch.module, []).append(patch)
-        if pending:
-            sys.meta_path.insert(0, _ImportTrigger(pending))
-        for patch in due:
-            if patch.module is None:
-                _replace(patch)
-            elif patch.module not in pending:
-                _patch_module(sys.modules[patch.module], [patch])
+        return due
 
     def _selected(self) -> frozenset[str] | None:
         value = env.AKLR_COMPAT_PATCHES.strip()
@@ -368,7 +382,11 @@ class _ImportTrigger(importlib.abc.MetaPathFinder):
         patches = self._pending.get(fullname)
         if patches is None:
             return None
-        for finder in sys.meta_path:
+        # only the finders after this one: two triggers waiting for one module would otherwise ask each other
+        finders = sys.meta_path
+        if self in finders:
+            finders = finders[finders.index(self) + 1 :]
+        for finder in finders:
             find = getattr(finder, "find_spec", None)
             if finder is self or find is None:
                 continue
@@ -414,12 +432,14 @@ class _PatchingLoader:
 
 def rewrite_source(func: Callable, old: str, new: str) -> Callable:
     """``func`` recompiled from its source with ``old``, found exactly once, replaced by ``new``, in its own
-    module's globals; its line numbers kept up to the edit. A function an earlier ``rewrite_source`` returned
-    is edited from the source it was compiled from. ``PatchSkipped`` if its source already holds ``new``,
+    module's globals and, for a method, its class's name, so its private names mangle as they did; its line
+    numbers kept up to the edit. A function an earlier ``rewrite_source`` returned is edited from the source it
+    was compiled from. ``PatchSkipped`` if its source already holds ``new`` (``new`` not part of ``old``),
     ``PatchError`` if ``old`` is not there once or the function closes over variables."""
     name = f"{func.__module__}.{func.__qualname__}"
     source = getattr(func, _SOURCE, None) or inspect.getsource(func)
-    if new in source:
+    # a new that is part of old is in the unedited source too
+    if new not in old and new in source:
         raise PatchSkipped(f"{name} already holds the edit")
     if (count := source.count(old)) != 1:
         raise PatchError(f"{name}: the code to replace is there {count} times, not once")
@@ -428,11 +448,17 @@ def rewrite_source(func: Callable, old: str, new: str) -> Callable:
             f"{name} closes over {', '.join(func.__code__.co_freevars)}; it cannot be recompiled"
         )
     edited = source.replace(old, new)
-    tree = ast.parse(textwrap.dedent(edited))
-    ast.increment_lineno(tree, func.__code__.co_firstlineno - 1)
+    scopes = func.__qualname__.split(".")[:-1]
+    owner = scopes[-1] if scopes and scopes[-1] != "<locals>" else None
+    body = textwrap.dedent(edited)
+    if owner is not None:
+        # compiled in a class of its class's name, the source's private names (self.__x) mangle as they did
+        body = f"class {owner}:\n{textwrap.indent(body, '    ')}"
+    tree = ast.parse(body)
+    ast.increment_lineno(tree, func.__code__.co_firstlineno - (2 if owner is not None else 1))
     namespace: dict[str, Any] = {}
     exec(compile(tree, inspect.getsourcefile(func) or name, "exec"), func.__globals__, namespace)  # noqa: S102
-    rewritten = namespace[func.__name__]
+    rewritten = vars(namespace[owner])[func.__name__] if owner is not None else namespace[func.__name__]
     rewritten.__qualname__ = func.__qualname__
     setattr(rewritten, _SOURCE, edited)
     return rewritten

@@ -315,6 +315,69 @@ def test_strict_raises_what_would_be_logged(site, monkeypatch, source, match):
         registry.apply("sglang")
 
 
+def test_a_strict_failure_leaves_the_framework_to_apply_again(site, monkeypatch):
+    package = site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    (package / "__init__.py").write_text(RUN)
+    (package / "sub.py").write_text("")
+    monkeypatch.setenv("AKLR_COMPAT_PATCHES_STRICT", "1")
+    env.reset_cache()
+    registry, calls = PatchRegistry(), []
+
+    def flaky(run):
+        calls.append("replace")
+        if len(calls) == 1:
+            raise PatchError("not yet")
+        return run
+
+    registry.register("replace", requires={}, replace="aklr_fake_pkg.run")(flaky)
+    registry.register("module", requires={}, module="aklr_fake_pkg.sub")(
+        lambda module: calls.append("module")
+    )
+    triggers = len(sys.meta_path)
+    with pytest.raises(PatchError, match="not yet"):
+        registry.apply("sglang")
+    assert len(sys.meta_path) == triggers
+    registry.apply("sglang")
+    registry.apply("sglang")
+    importlib.import_module("aklr_fake_pkg.sub")
+    assert calls == ["replace", "replace", "module"]
+
+
+def test_a_module_patch_a_replace_patch_ran_by_importing_runs_once(site):
+    package = site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    (package / "sub.py").write_text(RUN)
+    registry, seen = PatchRegistry(), []
+    registry.register("replace", requires={}, replace="aklr_fake_pkg.sub.run", priority=10)(lambda run: run)
+    registry.register("module", requires={}, module="aklr_fake_pkg.sub")(
+        lambda module: seen.append(module.__name__)
+    )
+    registry.apply("sglang")
+    assert seen == ["aklr_fake_pkg.sub"]
+
+
+def test_two_registries_waiting_for_one_module_both_patch_it(site):
+    site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    seen = []
+    for framework in ("sglang", "vllm"):
+        registry = PatchRegistry()
+        registry.register(framework, requires={}, module="aklr_fake_pkg")(
+            lambda module, framework=framework: seen.append(framework)
+        )
+        registry.apply(framework)
+    importlib.import_module("aklr_fake_pkg")
+    assert sorted(seen) == ["sglang", "vllm"]
+
+
+def test_due_lists_the_selected_patches_the_packages_meet(site):
+    site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
+    registry = PatchRegistry()
+    registry.register("met", requires={"aklr_fake_pkg": "1.0"}, module="m", priority=60)(lambda module: None)
+    registry.register("first", requires={}, module="m", priority=10)(lambda module: None)
+    registry.register("unmet", requires={"aklr_fake_pkg": "2.0"}, module="m")(lambda module: None)
+    registry.register("other", requires={"vllm": "0.34.0"}, module="m")(lambda module: None)
+    assert [patch.id for patch in registry.due("sglang")] == ["first", "met"]
+
+
 @pytest.mark.parametrize(("selection", "applied"), [("none", []), ("b", ["b"]), ("a, b", ["a", "b"])])
 def test_aklr_compat_patches_selects_the_patches(site, monkeypatch, selection, applied):
     site("aklr_fake_pkg", "aklr-fake-pkg", "1.0")
@@ -355,6 +418,11 @@ class Runner:
     def run(self, x):
         y = x + 1
         return y * SCALE
+
+    def scaled(self, x):
+        return x * self.__scale
+
+    __scale = 3
 """
 
 
@@ -367,6 +435,19 @@ def test_rewrite_source_edits_a_method_in_its_module_keeping_its_lines(site):
     with pytest.raises(NameError) as raised:
         run(module.Runner(), 1)
     assert raised.traceback[-1].lineno + 1 == 7
+
+
+def test_rewrite_source_shortens_an_anchor(site):
+    module = patched_module(site, SOURCE)
+    run = rewrite_source(module.Runner.run, "return y * SCALE", "return y")
+    assert run(module.Runner(), 1) == 2
+
+
+def test_rewrite_source_keeps_a_methods_private_names(site):
+    module = patched_module(site, SOURCE)
+    scaled = rewrite_source(module.Runner.scaled, "return x * self.__scale", "return x * self.__scale + 1")
+    assert scaled(module.Runner(), 2) == 7
+    assert scaled.__qualname__ == "Runner.scaled"
 
 
 def test_rewrite_source_edits_what_an_earlier_rewrite_returned(site):
