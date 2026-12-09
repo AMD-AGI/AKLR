@@ -13,6 +13,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
+from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 import aklr.plugins.sglang as plugin
@@ -46,14 +47,42 @@ def model_image_only(versions):
     return all(not v.startswith(("<", ">", "=", "!", "~")) and Version(v).is_devrelease for v in versions)
 
 
+def newer_only(versions, installed):
+    """A route declared only for releases after the installed one: a newer image's, whose target this release
+    may not have."""
+
+    def lowest(declared):
+        spec = SpecifierSet(declared if declared.startswith(("<", ">", "=", "!", "~")) else f"=={declared}")
+        bounds = [Version(s.version) for s in spec if s.operator in (">=", ">", "==", "~=")]
+        return min(bounds, default=None)
+
+    return all((low := lowest(v)) is not None and low > Version(installed) for v in versions)
+
+
+@pytest.mark.parametrize(
+    "versions, installed, newer",
+    [
+        ((">=1.0.0.dev20261206,<=1.0.0",), "0.5.23", True),
+        (("1.0.0",), "0.5.23", True),
+        ((">=1.0.0.dev20261206,<=1.0.0",), "1.0.0", False),
+        (("0.5.23", ">=1.0.0.dev20261206,<=1.0.0"), "0.5.23", False),
+        (("0.5.22",), "0.5.23", False),
+        (("<=1.0.0",), "0.5.23", False),
+    ],
+)
+def test_a_route_declared_only_for_newer_releases_is_told_apart(versions, installed, newer):
+    assert newer_only(versions, installed) is newer
+
+
 def test_every_route_was_tested_on_the_installed_sglang():
-    """A new sglang image needs the routes adapted."""
+    """A new sglang image needs the routes adapted; a route adapted ahead for a newer one is not this release's."""
     installed = installed_sglang()
     untested = [
         declared.target
         for declared in DECLARED
         if not hook.sglang_version_matches(installed, declared.versions)
         and not model_image_only(declared.versions)
+        and not newer_only(declared.versions, installed)
     ]
     assert untested == []
 
