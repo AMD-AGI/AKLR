@@ -299,6 +299,16 @@ def test_kimi_k3_s_dcp_reduce_weighs_each_rank_by_its_lse_and_drops_a_shard_with
     expected[1, 0] = calls[1]["partials"][1, 2].float()
     expected[2, 1] = calls[0]["partials"][2, 3].float()
     torch.testing.assert_close(out, expected.bfloat16().float(), atol=0, rtol=0)
+    masked = [dict(c, masked=True, empty=torch.zeros(rows, dtype=torch.bool)) for c in calls]
+    # rank 0's row 0 has no key on its shard: its partials there (NaN) and lse are not read
+    masked[0]["empty"][0] = True
+    masked[0]["partials"] = masked[0]["partials"].clone()
+    masked[0]["partials"][0] = float("nan")
+    out_masked = reference.reference(masked, 1)["out"].float().view(rows, heads // 2, dim)
+    torch.testing.assert_close(out_masked[1:], expected[1:].bfloat16().float(), atol=0, rtol=0)
+    torch.testing.assert_close(
+        out_masked[0], calls[1]["partials"][0, 2:].float().bfloat16().float(), atol=0, rtol=0
+    )
     calls[1]["gated"] = True
     gated = reference.reference(calls, 1)["out"].float()
     torch.testing.assert_close(
@@ -342,6 +352,8 @@ def dcp(monkeypatch):
     monkeypatch.setattr(api, "_NOTED", [None, None])
     monkeypatch.setattr(api, "_CHECKED", [True])
     monkeypatch.setattr(api, "_OFF", [False])
+    monkeypatch.setattr(api, "_EMPTY", [None, None])
+    monkeypatch.setattr(api, "_routes_installed", lambda: True)
     monkeypatch.setattr(api, "_EAGER", {})
     monkeypatch.setattr(api, "_CAPTURE", [])
     state = SimpleNamespace(verdict=None, served=[], reduced=[])
@@ -381,7 +393,7 @@ def dcp(monkeypatch):
         return torch.randn(rows, heads, dim).bfloat16()
 
     def sglang(out, lse, group, is_lse_base_on_e=True, cuda_graph_buffers=None, comm_backend="a2a"):
-        state.reduced.append(out)
+        state.reduced.append((out, lse))
         return out[:, : heads // ranks]
 
     def step(note=True, partials=None):
@@ -443,7 +455,7 @@ def test_kimi_k3_s_dcp_reduce_turns_itself_off_when_the_first_check_fails(dcp, m
     out = dcp.step()
     ((x, gate),) = gated
     assert gate is dcp.gate and tuple(x.shape) == (8, 12 * 128)
-    torch.testing.assert_close(out, dcp.reduced[0][:, :12] * 2)
+    torch.testing.assert_close(out, dcp.reduced[0][0][:, :12] * 2)
     assert len(dcp.served) == 1 and api._OFF[0]
     dcp.attn._gate_hidden_states = object()  # the next step's
     dcp.step()
@@ -470,22 +482,74 @@ def test_kimi_k3_s_dcp_reduce_check_is_the_group_s_verdict_on_seeded_inputs(dcp,
 
     monkeypatch.setattr(dist, "all_gather_into_tensor", all_gather_into_tensor)
 
-    def sglang(partials, lse):
+    def sglang(partials, lse, empty=None):
         return partials[:, :12]
 
-    def combine(partials, lse, gate):
+    def combine(partials, lse, gate, empty):
         return (partials[:, :12].flatten(1) * torch.sigmoid(gate)).view(8, 12, 128)
 
     zeros = torch.zeros(8, 96, 128).bfloat16()
     gate = torch.zeros(8, 12 * 128).bfloat16()
     with caplog.at_level("WARNING"):
-        assert api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, 3, True)
+        assert api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, None, 3, True)
         other[0] = float("inf")
-        assert not api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, 3, True)
+        assert not api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, None, 3, True)
     kept, off = (r.getMessage() for r in caplog.records)
     assert "kimik3_dcp_combine's one launch (flydsl:kimik3_dcp_combine:0123456789ab)" in kept
     assert "each rank's worst head 0.00e+00, 0.00e+00" in kept and "smallest reference head norm" in kept
     assert off.startswith("[k3 dcp] kimik3_dcp_combine off, sglang's reduce kept") and "inf" in off
+
+
+def test_kimi_k3_s_dcp_reduce_takes_the_verify_s_deferred_empty_rows_into_the_launch(dcp):
+    """Empty rows a verify route defers to the layer's reduce are the launch's: masked, their mask the deferred one."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    empty = torch.zeros(8, dtype=torch.bool)
+    assert api.defer_empty_rows(3, empty)
+    dcp.step()
+    (call,) = dcp.served
+    assert call["masked"] and call["empty"] is empty and api._EMPTY == [None, None]
+
+
+def test_kimi_k3_s_dcp_reduce_masks_the_deferred_empty_rows_before_sglang_s_reduce(dcp):
+    """Where the reduce stays sglang's, the deferred rows' partials (NaN, unwritten) are 0 and their lse -1e30 in
+    what sglang's reduce gets, as the aiter backend would have left them."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    dcp.verdict = dcp.not_measured
+    empty = torch.tensor([True] + [False] * 7)
+    assert api.defer_empty_rows(3, empty)
+    nan_partials = torch.full((8, 96, 128), float("nan")).bfloat16()
+    nan_partials[1:] = 1
+    api._dcp_a2a_lse_reduce(
+        lambda out, lse, *_, **__: dcp.reduced.append((out, lse)) or out[:, :12],
+        nan_partials,
+        dcp.lse,
+        dcp.group,
+    )
+    ((out, lse),) = dcp.reduced
+    assert out[0].eq(0).all() and out[1:].eq(1).all() and not dcp.served
+    assert lse[0].eq(-1e30).all() and torch.equal(lse[1:], dcp.lse[1:])
+
+
+def test_kimi_k3_s_dcp_reduce_deferring_empty_rows(dcp):
+    """No deferral once the launch is off (the verify masks them itself), and a deferral the reduce never applied
+    stops the server at the next."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    empty = torch.zeros(8, dtype=torch.bool)
+    api._OFF[0] = True
+    assert not api.defer_empty_rows(3, empty) and api._EMPTY == [None, None]
+    api._OFF[0] = False
+    assert api.defer_empty_rows(3, empty)
+    with pytest.raises(RuntimeError, match="layer 3's empty rows were deferred to its reduce, which never"):
+        api.defer_empty_rows(4, empty)
 
 
 def test_kimi_k3_s_dcp_reduce_says_whether_a_capture_took_the_eager_pass_s_layers_each_once(dcp, caplog):

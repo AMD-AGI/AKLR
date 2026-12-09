@@ -293,7 +293,13 @@ class Kimik3DcpCombineReference(DistOpReference):
         """out: ``rank``'s heads of the reduce of the ranks' partials by their LSE, gated when the call is."""
         call = calls[rank]
         own = share(rank, len(calls), call["partials"].shape[1])
-        lse = torch.stack([c["lse"][:, own].float() for c in calls])
+        partials = [c["partials"][:, own].float() for c in calls]
+        lse = [c["lse"][:, own].float() for c in calls]
+        if call.get("masked"):
+            # the rows a rank's shard has no key for, whatever its partials and lse hold there (NaN included)
+            partials = [torch.where(c["empty"][:, None, None], 0.0, p) for c, p in zip(calls, partials)]
+            lse = [x.masked_fill(c["empty"][:, None], -1e30) for c, x in zip(calls, lse)]
+        lse = torch.stack(lse)
         # a shard with no key for a head: NaN or +inf, which weighs nothing
         lse = lse.masked_fill(lse.isnan() | (lse == float("inf")), float("-inf"))
         top = lse.amax(0)
@@ -301,9 +307,9 @@ class Kimik3DcpCombineReference(DistOpReference):
         weights = (lse - top).exp() if call["base_e"] else (lse - top).exp2()
         total = torch.zeros_like(top)
         values = torch.zeros(call["partials"][:, own].shape, dtype=torch.float32, device=top.device)
-        for weight, c in zip(weights, calls):
+        for weight, p in zip(weights, partials):
             total = total + weight
-            values = values + c["partials"][:, own].float() * weight[..., None]
+            values = values + p * weight[..., None]
         out = rounded_to_bfloat16(values / total.clamp(min=1.0)[..., None]).flatten(1)
         if call["gated"]:
             out = rounded_to_bfloat16(out * rounded_to_bfloat16(torch.sigmoid(call["gate"].float())))

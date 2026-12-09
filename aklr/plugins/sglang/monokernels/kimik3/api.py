@@ -13,6 +13,10 @@ the layer's pending output gate as the op's one launch, leaving the wrapper no g
 own reduce. The op's kernel waits inside itself on every other rank of the group, so every rank must take the
 same verdict: each one's comes from the call's shapes, the group and the dispatch table, alike on every rank.
 
+A route that runs sglang's DCP verify in place of its aiter backend can leave the backend's masking of the rows a
+rank's KV shard has no key for to the reduce (``defer_empty_rows``): the launch then puts those rows' partials as 0
+and their lse as -1e30, and where the reduce stays sglang's they are masked before it.
+
 The first reduce a process takes outside a graph capture is checked against sglang's own on seeded partials, LSE
 and gate (a collective: every rank makes it). If any rank's is out of the bound, the launch is off on every rank:
 that call and every later one are sglang's reduce, and the server keeps serving. In a graph capture, the layers
@@ -20,10 +24,11 @@ each capture takes are logged against the eager pass at the same rows before it.
 
 from __future__ import annotations
 
+import functools
 import logging
 
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
 from aklr.plugins.sglang.monokernels.kimik3.contract import (
     KIMIK3_DCP_COMBINE,
     KIMIK3_KDA_FRONT,
@@ -102,18 +107,25 @@ def kimik3_kda_front(
 
 
 @api(KIMIK3_DCP_COMBINE)
-def kimik3_dcp_combine(partials, lse, gate=None, tp_size=8, base_e=True, gated=True, out=None): ...
+def kimik3_dcp_combine(
+    partials, lse, gate=None, empty=None, tp_size=8, base_e=True, gated=True, masked=False, out=None
+): ...
 
 
 # the routes' state on this rank: [the K3 MLA layer whose _dcp_project_partials ran last, the partials it
 # returned]; the keys said once; whether the first reduce was checked; whether that check turned the launch off;
-# rows -> the layer ids of the latest eager pass at those rows; the layer ids of the graph capture under way
+# rows -> the layer ids of the latest eager pass at those rows; the layer ids of the graph capture under way;
+# [the layer id, its empty rows] a verify route deferred to the layer's reduce (defer_empty_rows)
 _NOTED: list = [None, None]
 _SAID: set = set()
 _CHECKED: list = [False]
 _OFF: list = [False]
 _EAGER: dict = {}
 _CAPTURE: list = []
+_EMPTY: list = [None, None]
+_VERSIONS = ("1.0.0",)
+# an empty row's lse, as sglang's aiter backend masks it
+_EMPTY_LSE = -1e30
 
 
 def _rank() -> int:
@@ -132,8 +144,32 @@ def _say(message: str, once: str | None = None) -> None:
         _LOGGER.warning("[k3 dcp] %s", message)
 
 
+@functools.cache
+def _routes_installed() -> bool:
+    return sglang_version_matches(sglang_version(), _VERSIONS)
+
+
+def defer_empty_rows(layer_id: int, empty) -> bool:
+    """For a route that runs sglang 1.0.0's DCP verify (aiter's) in place of the backend, which masks the rows
+    this rank's KV shard has no key for before the merge: whether layer ``layer_id``'s next reduce applies
+    ``empty`` ([rows] bool) itself, the partials there taken as 0 and the lse as -1e30 whatever the attention left
+    in them, inside kimik3_dcp_combine's launch or before sglang's reduce; then the caller does not mask them. False:
+    the caller masks them. Raises where the rows deferred before were never applied: the reduce did not reach this
+    module's route."""
+    import torch
+
+    if _EMPTY[0] is not None:
+        raise RuntimeError(
+            f"[k3 dcp] layer {_EMPTY[0]}'s empty rows were deferred to its reduce, which never applied them"
+        )
+    if _OFF[0] or torch.compiler.is_compiling() or not _routes_installed():
+        return False
+    _EMPTY[:] = [layer_id, empty]
+    return True
+
+
 @sglang_route(
-    "sglang.srt.models.kimi_k3.KimiK3MLAAttention._dcp_project_partials", versions=("1.0.0",), around=True
+    "sglang.srt.models.kimi_k3.KimiK3MLAAttention._dcp_project_partials", versions=_VERSIONS, around=True
 )
 def _dcp_project_partials(project, self, attn_output):
     """sglang's projection of the layer's partials, the layer and its result noted for the reduce: sglang hands
@@ -144,7 +180,7 @@ def _dcp_project_partials(project, self, attn_output):
     return partials
 
 
-@sglang_route(f"{_FORWARD_MLA_ROCM}.dcp_a2a_lse_reduce", versions=("1.0.0",), around=True)
+@sglang_route(f"{_FORWARD_MLA_ROCM}.dcp_a2a_lse_reduce", versions=_VERSIONS, around=True)
 def _dcp_a2a_lse_reduce(
     reduce,
     cp_attn_out,
@@ -154,11 +190,26 @@ def _dcp_a2a_lse_reduce(
     cuda_graph_buffers=None,
     comm_backend="a2a",
 ):
-    """The noted layer's reduce and output gate as kimik3_dcp_combine's launch, else sglang's reduce."""
+    """The noted layer's reduce and output gate as kimik3_dcp_combine's launch, else sglang's reduce; the empty
+    rows a verify route deferred to it (defer_empty_rows) applied either way."""
     attn, partials = _NOTED
     _NOTED[:] = [None, None]
+    deferred, empty = _EMPTY
+    _EMPTY[:] = [None, None]
+    if deferred is not None and (
+        empty.shape[0] != cp_attn_out.shape[0] or (attn is not None and attn.layer_id != deferred)
+    ):
+        raise RuntimeError(
+            f"[k3 dcp] layer {deferred}'s {empty.shape[0]} empty rows reached the reduce of "
+            f"{cp_attn_out.shape[0]} rows of layer {getattr(attn, 'layer_id', None)}"
+        )
 
-    def sglang(out, lse):
+    def sglang(out, lse, empty=None):
+        if empty is not None:
+            import torch
+
+            out = torch.where(empty[:, None, None], out.new_zeros(()), out)
+            lse = lse.masked_fill(empty[:, None], _EMPTY_LSE)
         return reduce(
             out,
             lse,
@@ -169,11 +220,11 @@ def _dcp_a2a_lse_reduce(
         )
 
     if _OFF[0] or attn is None or partials is not cp_attn_out:
-        return sglang(cp_attn_out, cp_attn_lse)
-    reason = _declines(attn, cp_attn_out, cp_attn_lse, cp_group, bool(is_lse_base_on_e), comm_backend)
+        return sglang(cp_attn_out, cp_attn_lse, empty)
+    reason = _declines(attn, cp_attn_out, cp_attn_lse, empty, cp_group, bool(is_lse_base_on_e), comm_backend)
     if reason is not None:
         _say(f"sglang's reduce kept: {reason}", once=reason)
-        return sglang(cp_attn_out, cp_attn_lse)
+        return sglang(cp_attn_out, cp_attn_lse, empty)
     import torch
 
     rows, heads = cp_attn_out.shape[:2]
@@ -187,14 +238,16 @@ def _dcp_a2a_lse_reduce(
             f"[k3 dcp] layer {attn.layer_id}'s output gate is {tuple(gate.shape)} {gate.dtype}"
         )
 
-    def combine(partials, lse, gate):
+    def combine(partials, lse, gate, empty):
         out = kimik3_dcp_combine(
             partials=partials,
             lse=lse,
             gate=gate,
+            empty=empty,
             tp_size=ranks,
             base_e=bool(is_lse_base_on_e),
             gated=True,
+            masked=empty is not None,
             out=partials.new_empty(rows, width),
         )
         if isinstance(out, FallbackReason):
@@ -202,7 +255,7 @@ def _dcp_a2a_lse_reduce(
             raise RuntimeError(f"[k3 dcp] kimik3_dcp_combine declined after the gate was taken: {out.value}")
         return out.view(rows, heads // ranks, -1)
 
-    out = combine(cp_attn_out, cp_attn_lse, gate)
+    out = combine(cp_attn_out, cp_attn_lse, gate, empty)
     if torch.cuda.is_current_stream_capturing():
         _captured(attn.layer_id, rows)
     else:
@@ -210,17 +263,17 @@ def _dcp_a2a_lse_reduce(
         if not _CHECKED[0]:
             _CHECKED[0] = True
             if not _check(
-                combine, sglang, cp_attn_out, cp_attn_lse, gate, attn.layer_id, bool(is_lse_base_on_e)
+                combine, sglang, cp_attn_out, cp_attn_lse, gate, empty, attn.layer_id, bool(is_lse_base_on_e)
             ):
                 # off on every rank (the verdict is the group's): this call is sglang's reduce and the gate the
                 # o_proj wrapper no longer has, and every later call sglang's
                 _OFF[0] = True
-                reduced = sglang(cp_attn_out, cp_attn_lse)
+                reduced = sglang(cp_attn_out, cp_attn_lse, empty)
                 return _gated(reduced.flatten(1, 2), gate).view(reduced.shape)
     return out
 
 
-def _declines(attn, partials, lse, group, base_e: bool, comm_backend: str) -> str | None:
+def _declines(attn, partials, lse, empty, group, base_e: bool, comm_backend: str) -> str | None:
     """Why the noted layer's reduce stays sglang's, else None; alike on every rank."""
     import torch
     import torch.distributed as dist
@@ -254,9 +307,11 @@ def _declines(attn, partials, lse, group, base_e: bool, comm_backend: str) -> st
         partials=partials,
         lse=lse,
         gate=partials.new_empty(rows, width),
+        empty=empty,
         tp_size=ranks,
         base_e=base_e,
         gated=True,
+        masked=empty is not None,
         out=partials.new_empty(rows, width),
     )
     return None if reason is None else f"kimik3_dcp_combine: {reason.value} at {rows} rows"
@@ -299,11 +354,11 @@ def _gated(x, gate):
     return x * torch.sigmoid(gate)
 
 
-def _check(combine, sglang, partials, lse, gate, layer: int, base_e: bool) -> bool:
+def _check(combine, sglang, partials, lse, gate, empty, layer: int, base_e: bool) -> bool:
     """The launch against sglang's reduce and the wrapper's gate on seeded partials, LSE and gate of the call's
-    shapes, each rank's its own: the call's own can be the zeros of a capture window's eager pass. Whether every
-    rank's worst head is within the bound: the group's verdict, so the ranks keep or drop the launch together.
-    Collective."""
+    shapes (and, where the call has empty rows, seeded empty rows whose partials are NaN), each rank's its own: the
+    call's own can be the zeros of a capture window's eager pass. Whether every rank's worst head is within the
+    bound: the group's verdict, so the ranks keep or drop the launch together. Collective."""
     import torch
     import torch.distributed as dist
 
@@ -311,8 +366,12 @@ def _check(combine, sglang, partials, lse, gate, layer: int, base_e: bool) -> bo
     seeded = torch.randn(partials.shape, generator=gen, device=partials.device).to(partials.dtype)
     seeded_lse = 4 * torch.randn(lse.shape, generator=gen, device=lse.device)
     seeded_gate = torch.randn(gate.shape, generator=gen, device=gate.device).to(gate.dtype)
-    mine = combine(seeded, seeded_lse, seeded_gate).flatten(1).float()
-    theirs = _gated(sglang(seeded, seeded_lse).flatten(1).contiguous(), seeded_gate).float()
+    seeded_empty = None
+    if empty is not None:
+        seeded_empty = torch.rand(empty.shape, generator=gen, device=empty.device) < 0.25
+        seeded = seeded.masked_fill(seeded_empty[:, None, None], float("nan"))
+    mine = combine(seeded, seeded_lse, seeded_gate, seeded_empty).flatten(1).float()
+    theirs = _gated(sglang(seeded, seeded_lse, seeded_empty).flatten(1).contiguous(), seeded_gate).float()
     heads = theirs.view(mine.shape[0], -1, partials.shape[2]).norm(dim=-1)
     rel = (mine - theirs).view(mine.shape[0], -1, partials.shape[2]).norm(dim=-1) / heads.clamp(min=1e-6)
     # NaN is no bound's: a NaN head counts as out of it on every rank. Each rank's worst head and its reference's
@@ -336,14 +395,16 @@ def _check(combine, sglang, partials, lse, gate, layer: int, base_e: bool) -> bo
         partials=partials,
         lse=lse,
         gate=gate,
+        empty=empty,
         tp_size=partials.shape[1] * partials.shape[2] // gate.shape[1],
         base_e=base_e,
         gated=True,
+        masked=empty is not None,
         out=torch.empty_like(gate),
     )
     _say(
         f"from layer {layer} on, the DCP reduce and the output gate are kimik3_dcp_combine's one launch "
-        f"({getattr(served, 'kernel_ref', served)}); the first reduce, {partials.shape[0]} rows of seeded "
-        f"inputs, rel_l2 to sglang's: {shown}"
+        f"({getattr(served, 'kernel_ref', served)}){', its empty rows in it' if empty is not None else ''}; the "
+        f"first reduce, {partials.shape[0]} rows of seeded inputs, rel_l2 to sglang's: {shown}"
     )
     return True
