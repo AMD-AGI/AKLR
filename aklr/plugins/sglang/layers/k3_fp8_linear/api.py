@@ -158,10 +158,11 @@ def attach(model) -> None:
         if held is None:
             first = quantize(weight_of(modules[0]))
             model_dim, device = first[0].shape[1], first[0].device
-            reason = _served(kimi_k3_fp8_linear, model_dim, device, *first, out_dtype=out_dtype)
-            if reason is not None and attr == "_aklr_fp8_front":
+            if attr == "_aklr_fp8_front":
                 # the front's own op, its router rows in the same launch
                 reason = _served(kimi_k3_fp8_moe_front, model_dim, device, *_front_parts(modules[0], *first))
+            else:
+                reason = _served(kimi_k3_fp8_linear, model_dim, device, *first, out_dtype=out_dtype)
             if reason is not None:
                 _LOGGER.warning("aklr fp8 linear: no fp8 copy of the %s (%s)", kind, reason.value)
                 continue
@@ -198,9 +199,9 @@ def _post_load_weights(orig, self):
 @sglang_route(f"{_MODULE}.KimiK3MoE._fused_front", versions=_VERSIONS)
 def _fused_front(self, hidden_states, cast_routed=True):
     """_fused_front up to MAX_ROWS rows from the fp8 copy: kimi_k3_fp8_moe_front's one launch (the router's bf16 rows
-    in it) split as sglang splits its merged front; else kimi_k3_fp8_linear's shared gate_up and routed input
-    (float32, as sglang's merged front emits them) and the router logits from its bf16 rows. Then sglang's own
-    handling of them."""
+    in it), split as sglang splits its merged front and handled as sglang handles it. Its fp8 rows alone through
+    kimi_k3_fp8_linear and the router through sglang's bf16 GEMM would be two launches as long as sglang's one
+    merged GEMM, which is tuned near the HBM roof: the front stays with sglang where the front op does not serve."""
     held = getattr(self, "_aklr_fp8_front", None)
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
     if (
@@ -212,27 +213,15 @@ def _fused_front(self, hidden_states, cast_routed=True):
         return FallbackReason.OUT_OF_CONTRACT
     parts = getattr(self, "_aklr_fp8_front_parts", None)
     fused = FallbackReason.OUT_OF_CONTRACT if parts is None else kimi_k3_fp8_moe_front(hidden_states, *parts)
-    if not isinstance(fused, FallbackReason):
-        # sglang's own split of its merged front's output, and its handling of the views
-        import sys
+    if isinstance(fused, FallbackReason):
+        return fused
+    # sglang's own split of its merged front's output, and its handling of the views
+    import sys
 
-        kimi_k3 = sys.modules[_MODULE]
-        gate_up, router_logits, routed_input = torch.split(fused, self._front_sizes, dim=-1)
-        if rows > 1 and kimi_k3._is_hip and not kimi_k3._aiter_k3_opt:
-            router_logits = router_logits.contiguous()
-        if cast_routed and self._moe_front_needs_dense_bf16:
-            routed_input = routed_input.to(hidden_states.dtype).contiguous()
-        return gate_up, router_logits, routed_input
-    out = kimi_k3_fp8_linear(hidden_states, *held, out_dtype=torch.float32)
-    if isinstance(out, FallbackReason):
-        return out
-    from sglang.srt.models.kimi_k3 import _k3_bf16_gemm
-
-    gate_up_rows, router_rows, _ = self._front_sizes
-    router_logits = _k3_bf16_gemm(
-        hidden_states, self._front_w[gate_up_rows : gate_up_rows + router_rows], out_dtype=torch.float32
-    )
-    gate_up, routed_input = out[:, :gate_up_rows], out[:, gate_up_rows:]
+    kimi_k3 = sys.modules[_MODULE]
+    gate_up, router_logits, routed_input = torch.split(fused, self._front_sizes, dim=-1)
+    if rows > 1 and kimi_k3._is_hip and not kimi_k3._aiter_k3_opt:
+        router_logits = router_logits.contiguous()
     if cast_routed and self._moe_front_needs_dense_bf16:
         routed_input = routed_input.to(hidden_states.dtype).contiguous()
     return gate_up, router_logits, routed_input

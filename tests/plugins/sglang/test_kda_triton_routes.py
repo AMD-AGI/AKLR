@@ -1106,10 +1106,10 @@ class Fp8Op:
 
 class Fp8FrontOp:
     """kimi_k3_fp8_moe_front as the front route sees it: the merged front of the copies' blocks and the router's rows
-    in float32; or ``reason`` (by default the dispatcher has no schema of it). ``serving`` answers as ``verdict``."""
+    in float32; or ``reason``. ``serving`` answers as ``verdict``."""
 
     def __init__(self):
-        self.reason = self.verdict = FallbackReason.NO_SCHEMA
+        self.reason = self.verdict = None
         self.calls = []
 
     def __call__(self, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale):
@@ -1282,8 +1282,8 @@ def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3
 
 
 def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_op):
-    """Where the dispatcher serves the op at none of the probe rows, the server holds no fp8 copy."""
-    fp8_op.verdict = FallbackReason.NO_SCHEMA
+    """Where the dispatcher serves the ops at none of the probe rows, the server holds no fp8 copy."""
+    fp8_op.verdict = fp8_op.front.verdict = FallbackReason.NO_SCHEMA
     fp8_api.attach(k3_model)
     assert not any(hasattr(layer.mlp, "_aklr_fp8_front") for layer in k3_model.model.layers)
     assert not any(hasattr(layer.self_attn, "_aklr_fp8_in_proj") for layer in k3_model.model.layers)
@@ -1301,28 +1301,6 @@ def test_a_second_post_load_refreshes_the_copies_in_place(k3_model):
                        .amax(dim=1) / 448)  # fmt: skip
 
 
-def test_a_moe_front_runs_its_fp8_rows_and_its_bf16_router(k3_model, fp8_op):
-    """The shared gate_up and the routed input come from the copy (float32), the router logits from the front's bf16
-    router rows through sglang's GEMM (float32); the routed input cast to bf16 as sglang casts it."""
-    moe = k3_model.model.layers[0].mlp
-    moe._aklr_fp8_front = copy_of(torch.cat([moe._front_w[:GATE_UP], moe._front_w[GATE_UP + EXPERTS :]]))
-    hidden_states = randn(torch.Generator().manual_seed(3), 8, MODEL)
-    gate_up, router_logits, routed_input = FRONT(moe, hidden_states)
-    ((x, _, _, out_dtype),) = fp8_op.calls
-    assert x is hidden_states and out_dtype == torch.float32
-    (router_w,) = k3_model.sglang.gemms
-    assert router_w.data_ptr() == moe._front_w[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
-    front = hidden_states.float() @ moe._front_w.float().T
-    assert gate_up.dtype == router_logits.dtype == torch.float32 and routed_input.dtype == torch.bfloat16
-    assert torch.equal(gate_up, front[:, :GATE_UP]) and torch.equal(
-        router_logits, front[:, GATE_UP : GATE_UP + EXPERTS]
-    )
-    assert (
-        torch.equal(routed_input, front[:, GATE_UP + EXPERTS :].to(torch.bfloat16))
-        and routed_input.is_contiguous()
-    )
-
-
 # what keeps a MoE front on sglang's own merged GEMM
 FRONT_STAYS_WITH_SGLANG = {
     "no_copy": lambda moe, x: (delattr(moe, "_aklr_fp8_front"), x)[1],
@@ -1334,18 +1312,20 @@ FRONT_STAYS_WITH_SGLANG = {
 
 @pytest.mark.parametrize("change", FRONT_STAYS_WITH_SGLANG.values(), ids=list(FRONT_STAYS_WITH_SGLANG))
 def test_other_moe_fronts_stay_with_sglang(k3_model, fp8_op, change):
+    fp8_api.attach(k3_model)
     moe = k3_model.model.layers[0].mlp
-    moe._aklr_fp8_front = copy_of(torch.cat([moe._front_w[:GATE_UP], moe._front_w[GATE_UP + EXPERTS :]]))
     hidden_states = change(moe, randn(torch.Generator().manual_seed(3), 8, MODEL))
-    assert FRONT(moe, hidden_states) is FallbackReason.OUT_OF_CONTRACT and not fp8_op.calls
+    assert FRONT(moe, hidden_states) is FallbackReason.OUT_OF_CONTRACT and not fp8_op.front.calls
 
 
-def test_a_declined_moe_front_goes_back_to_sglang(k3_model, fp8_op):
+def test_a_declined_moe_front_goes_back_to_sglang_whole(k3_model, fp8_op):
+    """Where the front op declines the rows, the whole front is sglang's merged GEMM: its fp8 rows alone through
+    kimi_k3_fp8_linear and the router through a second GEMM would take as long."""
+    fp8_api.attach(k3_model)
+    fp8_op.front.reason = FallbackReason.NOT_QUALIFIED
     moe = k3_model.model.layers[0].mlp
-    moe._aklr_fp8_front = copy_of(torch.cat([moe._front_w[:GATE_UP], moe._front_w[GATE_UP + EXPERTS :]]))
-    fp8_op.reason = FallbackReason.NOT_QUALIFIED
     assert FRONT(moe, randn(torch.Generator().manual_seed(3), 8, MODEL)) is FallbackReason.NOT_QUALIFIED
-    assert not k3_model.sglang.gemms
+    assert not fp8_op.calls and not k3_model.sglang.gemms
 
 
 def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8_op):
@@ -1394,7 +1374,7 @@ def test_other_plain_linears_stay_with_sglang(k3_model, fp8_op, change):
 def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op):
     """Where kimi_k3_fp8_moe_front serves the rows, the front is its one launch on views of the copy's gate_up and
     latent rows and the front weight's router rows, split as sglang splits its merged front; no bf16 GEMM runs."""
-    fp8_op.verdict, fp8_op.front.verdict, fp8_op.front.reason = FallbackReason.NO_SCHEMA, None, None
+    fp8_op.verdict = FallbackReason.NO_SCHEMA
     fp8_api.attach(k3_model)
     moe = k3_model.model.layers[0].mlp
     hidden_states = randn(torch.Generator().manual_seed(3), 8, MODEL)
