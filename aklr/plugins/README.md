@@ -232,6 +232,72 @@ bias) is vLLM's.
   against 30, 384 rows 231 against 67, 8192 rows (eager) 3551 against 780. Sharded from 8 rows, the smallest step.
 - Tests: `tests/plugins/vllm/test_muse_spark_draft_fc.py`. The same switch turns it off.
 
+## Muse Spark's residual stream kept by rows on vLLM, a route with no op behind it
+
+`vllm/models/muse_spark/_row_stream.py`, a route on `LlamaForCausalLM.forward -> MuseSparkModel.forward` (vLLM
+0.34.0, TP8 with expert parallelism). A step that carries a chunk of a prompt (8192 rows with
+`--max-num-batched-tokens 8192`) is eager and bound by the device, and under TP8 every rank holds the whole
+residual stream: after each of a layer's two all-reduces every rank repeats the same work on all the rows (the
+boundary norm, the router and the pooler after the attention's; the unpooler and the next boundary norm after the
+MoE's), 31% of the forward. From 1024 rows the route keeps one eighth of the rows of the stream on each rank:
+
+    vLLM                                          the route
+    all-reduce [n, 8192] (attention)              reduce-scatter [n, 8192]         all-gather [n, 4096] (pooled rows)
+    all-reduce [n, 4096] (MoE)                    reduce-scatter [n, 4096]         all-gather [n, 8192] (next input)
+
+A reduce-scatter and an all-gather are the two halves of an all-reduce, so the same bytes cross the links; the
+norms, the router, the pooler and the unpooler run on a rank's own rows, with vLLM's own kernels and projection.
+The attention, QKV, O, the experts and their finalize run on all the rows as in vLLM's layer, so AKLR's ops and
+aiter's provider serve them as before. It changes which rows each rank computes and which collectives carry them,
+not what is computed, so it has no contract and no `aklr validate`.
+
+- Measured on MI355X x8 in the server, the forward of an 8192-row step, vLLM's forward (this route and the
+  section above's sharding off) and the route in rotation in one server (medians of 18 or more steps a side):
+  222.5 against 182.5 ms with 47 requests decoding beside the prompt, 217.9 against 180.1 ms with 7. Per layer,
+  eight ranks in step: the attention's reduce, O projection and boundary 889 us against 582;
+  router and pooler 528 against 298 (with the all-gathers of the pooled rows and the logits); the MoE's reduce and
+  unpooler 705 against 278; the next boundary 155 against 334 (it now carries the all-gather of the attention's
+  input).
+- The collectives are vLLM's TP communicator's. A partial is reduce-scattered by aiter (the float32 sum of the
+  ranks' partials, rounded once, bitwise aiter's all-reduce), over the fewest equal blocks of its columns (1, 2, 4,
+  ... 64, each a multiple of eight columns) that bring a block within aiter's 64 MiB cap: two for the attention's
+  partial of an 8192-row step, which vLLM all-reduces through RCCL, four up to 16384 rows. RCCL's reduce-scatter
+  is faster at 8192 rows (349 against 435 us) and is never called: RCCL rounds the sum to bf16 at every hop, and
+  its reduce-scatter is 4.9e-3 (relative L2; up to 6% of a row's rms) from its own all-reduce. A row bucket with a
+  partial aiter takes in no such split (its reduce-scatter turned off, or a cap under a 64th of the partial) stays
+  on vLLM's forward: the ranks exchange that before the bucket's first collective of the check. The rows are
+  gathered by aiter's all-gather, bit for bit: a rank's rows of an 8192-row step's stream are 16 MiB, past
+  aiter's default all-gather cap (8 MiB), where vLLM's `tp.all_gather` runs RCCL; the route calls aiter's copy-in
+  all-gather for them, which takes what its registered pool holds.
+- Rows that do not divide by the ranks are zero-padded on the last rank; any row count from 1024 up to vLLM's
+  `max_num_batched_tokens` is served, in the row buckets the start-up check passed.
+- Checked at start-up, in vLLM's memory profile run (the forward vLLM runs without attention before the KV cache
+  takes the memory), never in a serving step: for every row bucket (the rows' bit length), at a row count that
+  divides and one that does not, each layer's stretches are computed as vLLM computes them on all the rows and by
+  rows, on rows of the check's own, and compared within 2^-7 of each value plus 2^-5 of its row's rms; the gathers
+  against all the rows. Where vLLM's all-reduce of a partial is RCCL's the comparison is with the float32 sum
+  (all-reduced in float32). The ranks exchange their verdicts over the TP group and a bucket is served only where
+  every rank's agreed; a bucket without a verdict, a graph capture, `--monokernel`, pipeline or sequence
+  parallelism are vLLM's forward. Every decision reads only what the ranks have alike, or what they exchanged:
+  before a bucket's first collective each rank says whether it can run the check at all (eight ranks, aiter's
+  collectives, a split of the partials), and where one cannot, none enters a collective.
+- A model with a LoRA adapter on QKV, `o_proj`, the pooler or the unpooler (`--enable-lora` with the module among
+  the targets: vLLM wraps the layer, and the wrapper's forward adds the adapter) is vLLM's forward: the row-kept
+  layer calls those projections' GEMMs on the base weight. Each must be vLLM's own class (`RowParallelLinear`,
+  `MuseSparkQKVOGateParallelLinear`, `ReplicatedLinear`).
+- The MoE runner's final all-reduce is left out through a route on `MoERunner._maybe_reduce_final_output`
+  (`_reduce_final_output`), while a row-kept layer's experts run on that runner.
+- Tests: `tests/plugins/vllm/test_muse_spark_row_stream.py`: a small model written as vLLM's on eight ranks at
+  once, the route's forward against the model's own on every rank, bit for bit.
+- `AKLR_MUSE_ROW_STREAM=0` (`docs/env.md`) turns it off. `=verify` is for validating a change: every served step also runs vLLM's
+  forward, which the step returns, and the first steps log how far the two results are. Read that distance
+  against the model's own: measured on 8192-row steps in the server, the same forward twice is bit for bit the
+  same, and any two forwards that differ by a bf16 rounding in a layer end 1e-1 apart (relative L2 of the output;
+  0.07 to 0.22 on the hidden states for the drafter): vLLM's forward against the route, and against the route with
+  vLLM's own all-reduce inside. On a step's own partials
+  the MoE's reduce-scatter is bit for bit vLLM's all-reduce, and the attention's is 3.8e-3 from vLLM's, which
+  goes through RCCL there.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:

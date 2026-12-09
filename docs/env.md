@@ -52,6 +52,7 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `AKLR_MUSE_TP_SHARD` | `bool` | `1` | Muse Spark's replicated projections under TP8 (the MoE pooler and unpooler, the DSpark draft's fc) as each rank's eighth of the weight and the TP group's all-gather (`models/muse_spark/_tp_shard.py`), on by default; "0" leaves every rank the whole projection. |
+| `AKLR_MUSE_ROW_STREAM` | `str` | `1` | Muse Spark's residual stream kept by rows across the TP ranks in eager steps of 1024 rows or more (`models/muse_spark/_row_stream.py`): "0" leaves every step to vLLM's forward; "verify" is for validating a change: every served step also runs vLLM's forward, which the step returns, and the first of them log how far the row-kept result is from it. |
 
 ## Diagnostics
 
