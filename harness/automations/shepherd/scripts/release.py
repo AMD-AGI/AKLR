@@ -15,6 +15,7 @@ CONFIG = HERE.parent / "RESOURCES.md"
 REPOSITORY = HERE.parents[3]
 BEIJING = timezone(timedelta(hours=8))
 PERIOD = 14
+WEEK = 7
 FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
 LABEL, BRANCH, NOTES = "release", "release/", "RELEASE-NOTES.md"
 UPGRADE_LABEL, UPGRADE_BRANCH = "upgrade-stack", "upgrade-stack/"
@@ -292,7 +293,7 @@ class Release:
         if event == "schedule":
             day = day or today()
             due = self.due(day)
-            if (due - day).days >= PERIOD // 2:
+            if (due - day).days >= WEEK:
                 return {
                     **off,
                     "reason": f"{due}, the next release day, is a week or more away; "

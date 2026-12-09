@@ -776,7 +776,14 @@ def test_the_timer_looks_upstream_only_in_the_week_before_a_release_day(release,
     upstreams(hub)
     (tmp_path / "stack.json").write_text("{}")
     offer(hub, 20, "e" * 40, {})
-    idle = (date(2026, 12, 7), date(2027, 1, 4), date(2027, 1, 8), date(2027, 1, 16), date(2027, 1, 18))
+    idle = (
+        date(2026, 11, 30),
+        date(2026, 12, 7),
+        date(2027, 1, 4),
+        date(2027, 1, 8),
+        date(2027, 1, 16),
+        date(2027, 1, 18),
+    )
     for day in idle:
         said = upgrade(release, tmp_path, today=day)
         assert said == {
@@ -801,7 +808,7 @@ def test_a_weekly_timer_looks_upstream_once_a_fortnight_whatever_its_weekday(rel
     looked = [
         upgrade(release, tmp_path, today=first + timedelta(days=7 * week))["phase"] for week in range(8)
     ]
-    assert looked in (["prepare", "off"] * 4, ["off", "prepare"] * 4)
+    assert looked == (["prepare", "off"] if weekday <= 4 else ["off", "prepare"]) * 4
 
 
 def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_replaced_when_not(
