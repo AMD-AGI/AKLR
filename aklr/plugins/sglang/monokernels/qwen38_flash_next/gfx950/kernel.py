@@ -3669,6 +3669,8 @@ def build_qwen38_flash_next_kernel(key: MonoBuild):
                                         cslot * 64 + tid,
                                     )
                                 gpu.barrier()
+                        # the score stage reuses PREP_KEYS: all waves must finish the ring loads
+                        gpu.barrier()
 
             QS = 68  # LDS row stride (words) of the index q rows [4 S][128] bf16 ((stride / 4) odd)
 
