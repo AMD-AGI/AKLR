@@ -1,0 +1,169 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n28672_k512",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 28672,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 512,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 224,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 4,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 768
+      }
+    },
+    {
+      "axes": {
+        "m": 1280
+      }
+    },
+    {
+      "axes": {
+        "m": 1792
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"kv_b_proj of a block-fp8 MLA under attention data parallelism (GLM-5.2 FP8 with attention DP8,\nattention TP1: kv_lora 512 -> 64 heads x (192 + 256)) in prefill on the MHA path (M = 768, 1280,\n1792 tokens) on gfx950: fp8 activations at 1 x 128 scales times aiter's 16 x 16 shuffled fp8\nweight at 128 x 128 scales, bf16 out.\n\nA 2-wave program owns a 64 x 128 tile, or a 16-row tile for a remainder of up to 16 rows: each\nK128 group of a and of the shuffled weight is read straight into registers, both are widened\nexactly to bf16 for 32 x 32 x 16 MFMAs, and the group's partial is scaled by its activation and\nweight scales and added in fp32. From M 1024 on, an M that is a multiple of 512 takes another\npath, which this definition's Points leave out: a first launch orders the rows by their largest\nscale and surveys each tile's magnitudes, and a second launch multiplies a K128 group in fp8\nwhere the survey bounds the error and in bf16 otherwise.\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import cdna4\n\nfrom .precision import FP8_E4M3_FN, FP8PrecisionConfig\n\n\n@gluon.jit\ndef _add(a, b):\n    return a + b\n\n\n@gluon.jit\ndef _bit_or(a, b):\n    return a | b\n\n\n@gluon.jit\ndef _stripe(pid, count: gl.constexpr):\n    chiplet = pid % 8\n    return chiplet * (count // 8) + gl.minimum(chiplet, count % 8) + pid // 8\n\n\n@gluon.jit\ndef _b_offsets(k, col, K: gl.constexpr):\n    # Each physical record contains 16 columns and 16 consecutive K bytes.\n    return ((k // 16 * 256 + k % 16)[:, None]\n            + (col // 16 * (16 * K) + col % 16 * 16)[None, :])\n\n\n@gluon.jit\ndef _rank_rows(S, base, selected, SM: gl.constexpr, SK: gl.constexpr):\n    # A stable four-way partition keeps rows with the same largest scale together.\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [gl.num_warps()], [0])\n    i = gl.arange(0, 512, layout=layout)\n    row = base + i\n    s0 = gl.abs(cdna4.buffer_load(S, row * SM))\n    s1 = gl.abs(cdna4.buffer_load(S, row * SM + SK))\n    s2 = gl.abs(cdna4.buffer_load(S, row * SM + 2 * SK))\n    s3 = gl.abs(cdna4.buffer_load(S, row * SM + 3 * SK))\n    largest = gl.maximum(gl.maximum(s0, s1), gl.maximum(s2, s3))\n    group = gl.where(s0 == largest, 0, gl.where(s1 == largest, 1, gl.where(s2 == largest, 2, 3)))\n\n    # Each scan carries two independent 16-bit counts. All counts fit in 512.\n    shift = (group & 1) * 16\n    step = 1 << shift\n    lo = gl.where(group < 2, step, 0)\n    hi = gl.where(group >= 2, step, 0)\n    pre_lo = gl.associative_scan(lo, 0, _add)\n    pre_hi = gl.associative_scan(hi, 0, _add)\n    nlo = gl.sum(lo, 0)\n    nhi = gl.sum(hi, 0)\n    within = (gl.where(group < 2, pre_lo, pre_hi) >> shift) & 65535\n    start = gl.where(group == 0, 0,\n                     (nlo & 65535) + gl.where(group < 2, 0,\n                                              (nlo >> 16) + gl.where(group == 3, nhi & 65535, 0)))\n    order = gl.allocate_shared_memory(gl.int32, (512,), gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    order.scatter(row, start + within - 1, 0)\n    gl.barrier()\n    return order.gather(selected, 0)\n\n\n@gluon.jit\ndef _below(magnitudes, exponent):\n    # Guard bits prevent borrows between the four independent bytes.\n    threshold = (gl.maximum(exponent, 0).to(gl.uint32) * 0x08080808)[:, None]\n    return ~((magnitudes | 0x80808080) - threshold) & 0x80808080\n\n\n@gluon.jit\ndef _survey_tile(V, S, Stats, Row, Packed, SortedScales, tile, group,\n                 K: gl.constexpr, STRIDE: gl.constexpr, SM: gl.constexpr, SK: gl.constexpr,\n                 B: gl.constexpr, IS_WEIGHT: gl.constexpr):\n    if IS_WEIGHT:\n        layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [8, 1], [0, 1])\n    else:\n        layout: gl.constexpr = gl.BlockedLayout([1, 4], [8, 8], [8, 1], [1, 0])\n    index = tile * B + gl.arange(0, B, layout=gl.SliceLayout(1, layout))\n    word = gl.arange(0, 32, layout=gl.SliceLayout(0, layout))\n    if IS_WEIGHT:\n        offset = ((index // 16 * (4 * K) + index % 16 * 4)[:, None]\n                  + (word // 4 * 64 + word % 4)[None, :] + group * 512)\n        scale = gl.load(S + tile * B // 128 * SM + group * SK)\n    else:\n        row = _rank_rows(S, tile * B // 512 * 512, index % 512, SM, SK)\n        if group == 0:\n            cdna4.buffer_store(row, Row, index)\n        offset = row[:, None] * (STRIDE // 4) + word[None, :] + group * 32\n        scale = cdna4.buffer_load(S, row * SM + group * SK)\n        cdna4.buffer_store(scale, SortedScales, index * 4 + group)\n\n    raw = cdna4.buffer_load(V.to(gl.pointer_type(gl.uint32)), offset)\n    if not IS_WEIGHT:\n        dest = ((index // 16 * 16 * (K // 4) + index % 16 * 4)[:, None]\n                + (word // 4 * 64 + word % 4)[None, :] + group * 512)\n        cdna4.buffer_store(raw, Packed.to(gl.pointer_type(gl.uint32)), dest)\n\n    magnitude = raw & 0x7f7f7f7f\n    upper = gl.reduce(magnitude, 1, _bit_or)\n    upper = upper | (upper >> 16)\n    exponent = gl.maximum(((upper | (upper >> 8)).to(gl.int32) & 127) >> 3, 1)\n\n    # The native eight-product reduction aligns to a shared exponent. Products\n    # on the 2^(Ea+Eb-13) lattice survive this alignment. Count possible exceptions\n    # to the A and B lattices, including both dense normal and subnormal values.\n    cut = exponent - (4 if IS_WEIGHT else 3)\n    exceptions = ((_below(magnitude, cut) & (magnitude << 7))\n                  | (_below(magnitude, cut - 1) & (magnitude << 6))\n                  | _below(magnitude, cut - 2))\n    count = gl.inline_asm_elementwise(\n        \"v_bcnt_u32_b32 $0, $1, 0\", \"=v,v\", [exceptions], dtype=gl.int32, is_pure=True, pack=1)\n    n_exceptions = gl.sum(count, 1)\n    power = ((exponent + 120) << 23).to(gl.float32, bitcast=True)\n    high = power * gl.abs(scale)\n    dest_stat = Stats + (tile * 4 + group) * 2\n    gl.store(dest_stat, gl.max(high, 0))\n    gl.store(dest_stat + 1, gl.max(high * n_exceptions, 0))\n\n\n@gluon.jit\ndef _prepare(X, XS, W, WS, AStats, BStats, Row, Packed, SortedScales,\n             M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr,\n             XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr):\n    pid = gl.program_id(0)\n    tile = pid // 4\n    group = pid % 4\n    if tile < M // 64:\n        _survey_tile(X, XS, AStats, Row, Packed, SortedScales, tile, group, K, XM,\n                     XSM, XSK, 64, False)\n    else:\n        _survey_tile(W, WS, BStats, Row, Packed, SortedScales, tile - M // 64, group,\n                     K, K, WSN, WSK, 128, True)\n\n\n@gluon.jit\ndef _native_mask(A, B, pm, pn):\n    pair: gl.constexpr = gl.BlockedLayout([2], [64], [2], [0])\n    j = gl.arange(0, 8, layout=pair)\n    ah, at = gl.split(gl.reshape(cdna4.buffer_load(A + pm * 8, j), (4, 2)))\n    bh, bt = gl.split(gl.reshape(cdna4.buffer_load(B + pn * 8, j), (4, 2)))\n    # Costs are in units of 2^-13. The last term allows for FP32 accumulation.\n    single = at * bh + ah * bt + 8 * ah * bh\n    lanes: gl.constexpr = gl.BlockedLayout([1], [64], [2], [0])\n    group = gl.arange(0, 4, layout=lanes)\n    cost = gl.convert_layout(single, lanes)\n    cumulative = cost\n    for offset in gl.static_range(1, 4):\n        other = gl.gather(cost, (group + offset) % 4, 0)\n        cumulative += gl.where(other <= cost, other, 0.)\n    # Admit the cheapest groups within 1/128 total absolute error. Ties enter together.\n    return gl.sum((cumulative <= 64.).to(gl.int32) << group, 0)\n\n\n@gluon.jit\ndef _mixed(X, XS, W, WS, Y, AStats, BStats, Row, M: gl.constexpr, N: gl.constexpr,\n           K: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr):\n    tm: gl.constexpr = M // 64\n    pid = _stripe(gl.program_id(0), tm * (N // 128))\n    pm = pid % tm\n    pn = pid // tm\n    flags = _native_mask(AStats, BStats, pm, pn)\n\n    native: gl.constexpr = gl.amd.AMDMFMALayout(4, [32, 32, 64], True, [1, 2])\n    wide: gl.constexpr = gl.amd.AMDMFMALayout(4, [32, 32, 16], True, [1, 2])\n    a8: gl.constexpr = gl.DotOperandLayout(0, native, 16)\n    b8: gl.constexpr = gl.DotOperandLayout(1, native, 16)\n    a16: gl.constexpr = gl.DotOperandLayout(0, wide, 16)\n    b16: gl.constexpr = gl.DotOperandLayout(1, wide, 16)\n    al: gl.constexpr = gl.to_linear_layout(a8, [64, 128])\n    bl: gl.constexpr = gl.to_linear_layout(b8, [128, 128])\n    result: gl.constexpr = gl.to_linear_layout(native, [64, 128])\n\n    ar = pm * 64 + gl.arange(0, 64, layout=gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, layout=gl.SliceLayout(0, al))\n    ao = (ar // 16 * 16 * K + ar % 16 * 16)[:, None] + (ak // 16 * 256 + ak % 16)[None, :]\n    bk = gl.arange(0, 128, layout=gl.SliceLayout(1, bl))\n    bc = gl.arange(0, 128, layout=gl.SliceLayout(0, bl))\n    bo = _b_offsets(bk, bc, K)\n    sr = pm * 64 + gl.arange(0, 64, layout=gl.SliceLayout(1, result))\n    z8 = gl.full((64, 128), 0., gl.float32, layout=native)\n    z16 = gl.full((64, 128), 0., gl.float32, layout=wide)\n    acc = gl.convert_layout(z8, result)\n    for group in range(4):\n        a = cdna4.buffer_load(X, ao + group * 2048)\n        b = cdna4.buffer_load(W + pn * 128 * K, bo + group * 2048)\n        if flags & (1 << group):\n            p8 = cdna4.mfma_scaled(gl.convert_layout(a, a8), None, \"e4m3\",\n                                   gl.convert_layout(b, b8), None, \"e4m3\", z8)\n            partial = gl.convert_layout(p8, result)\n        else:\n            aa = gl.convert_layout(a.to(gl.bfloat16), a16)\n            bb = gl.convert_layout(b.to(gl.bfloat16), b16)\n            partial = gl.convert_layout(cdna4.mfma(aa, bb, z16), result)\n        sa = cdna4.buffer_load(XS, sr * 4 + group)\n        sw = gl.load(WS + pn * WSN + group * WSK)\n        acc = gl.fma(partial * sa[:, None], sw, acc)\n\n    out_layout: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [2, 1], [1, 0])\n    row = cdna4.buffer_load(Row, pm * 64 + gl.arange(0, 64, layout=gl.SliceLayout(1, out_layout)))\n    col = pn * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, out_layout))\n    cdna4.buffer_store(gl.convert_layout(acc.to(gl.bfloat16), out_layout), Y,\n                       row[:, None] * N + col[None, :], cache=\".cs\")\n\n\n@gluon.jit\ndef _bf_tile(X, XS, W, WS, Y, pm, pn, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n             XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr,\n             WSN: gl.constexpr, WSK: gl.constexpr, BM: gl.constexpr, D: gl.constexpr):\n    mf: gl.constexpr = gl.amd.AMDMFMALayout(4, [D, D, 512 // D], True, [1, 2])\n    ad: gl.constexpr = gl.DotOperandLayout(0, mf, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mf, 16)\n    if BM == 16:\n        al: gl.constexpr = gl.to_linear_layout(ad, [BM, 128])\n    else:\n        al: gl.constexpr = gl.BlockedLayout([1, 16], [8, 8], [2, 1], [1, 0])\n    bl: gl.constexpr = gl.to_linear_layout(bd, [128, 128])\n    result: gl.constexpr = gl.to_linear_layout(mf, [BM, 128])\n    r = gl.arange(0, BM, layout=gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, layout=gl.SliceLayout(0, al))\n    bk = gl.arange(0, 128, layout=gl.SliceLayout(1, bl))\n    n = gl.arange(0, 128, layout=gl.SliceLayout(0, bl))\n    sr = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, result))\n    ar = pm * BM + r\n    ao = r[:, None] * XM + ak[None, :] * XK\n    bo = _b_offsets(bk, n, K)\n    zero = gl.full((BM, 128), 0., gl.float32, layout=mf)\n    acc = gl.convert_layout(zero, result)\n    for g in range(K // 128):\n        if M % BM:\n            a = cdna4.buffer_load(X + pm * BM * XM, ao + g * 128 * XK, ar[:, None] < M, 0.)\n            sa = cdna4.buffer_load(XS, sr * XSM + g * XSK, sr < M, 0.)\n        else:\n            a = cdna4.buffer_load(X + pm * BM * XM, ao + g * 128 * XK)\n            sa = cdna4.buffer_load(XS, sr * XSM + g * XSK)\n        if N % 128:\n            b = cdna4.buffer_load(W + pn * 128 * K, bo + g * 2048, pn * 128 + n[None, :] < N, 0.)\n        else:\n            b = cdna4.buffer_load(W + pn * 128 * K, bo + g * 2048)\n        partial = cdna4.mfma(gl.convert_layout(a.to(gl.bfloat16), ad),\n                             gl.convert_layout(b.to(gl.bfloat16), bd), zero)\n        sw = gl.load(WS + pn * WSN + g * WSK)\n        acc = gl.fma(gl.convert_layout(partial, result) * sa[:, None], sw, acc)\n\n    store: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [1, 2], [1, 0])\n    r_out = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, store))\n    c_out = pn * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, store))\n    val = gl.convert_layout(acc.to(gl.bfloat16), store)\n    offset = r_out[:, None] * N + c_out[None, :]\n    if M % BM or N % 128:\n        cdna4.buffer_store(val, Y, offset, (r_out[:, None] < M) & (c_out[None, :] < N), cache=\".cs\")\n    else:\n        cdna4.buffer_store(val, Y, offset, cache=\".cs\")\n\n\n@gluon.jit\ndef _direct(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n            XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr,\n            WSN: gl.constexpr, WSK: gl.constexpr, SHORT: gl.constexpr):\n    tn: gl.constexpr = gl.cdiv(N, 128)\n    q = gl.program_id(0)\n    if SHORT:\n        full: gl.constexpr = M // 64 * 64\n        count: gl.constexpr = M // 64 * tn\n        if q < count:\n            pid = _stripe(q, count)\n            _bf_tile(X, XS, W, WS, Y, pid % (M // 64), pid // (M // 64), full, N, K,\n                     XM, XK, XSM, XSK, WSN, WSK, 64, 32)\n        else:\n            _bf_tile(X + full * XM, XS + full * XSM, W, WS, Y + full * N, 0, q - count,\n                     M - full, N, K, XM, XK, XSM, XSK, WSN, WSK, 16, 16)\n    else:\n        tm: gl.constexpr = gl.cdiv(M, 64)\n        pid = _stripe(q, tm * tn)\n        _bf_tile(X, XS, W, WS, Y, pid % tm, pid // tm, M, N, K,\n                 XM, XK, XSM, XSK, WSN, WSK, 64, 32)\n\n\ndef fp8_a8w8_block_scaled_gemm(x: torch.Tensor, x_scales: torch.Tensor, weight: torch.Tensor,\n                               weight_scales: torch.Tensor, *, out: torch.Tensor, group_n: int = 128, group_k: int = 128,\n                               block_m: int = 32, precision_config: FP8PrecisionConfig = FP8_E4M3_FN) -> torch.Tensor:\n    assert x.ndim == weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert n % 16 == 0 and k % 128 == 0 and weight.is_contiguous() and weight.storage_offset() == 0\n    assert group_n == group_k == 128 and block_m > 0 and block_m & (block_m - 1) == 0\n    assert x.dtype is precision_config.dtype is weight.dtype is torch.float8_e4m3fn\n    assert x_scales.shape == (m, k // 128) and weight_scales.shape == (triton.cdiv(n, 128), k // 128)\n    assert x_scales.dtype is weight_scales.dtype is torch.float32\n    assert x.device == x_scales.device == weight.device == weight_scales.device\n\n    if (m >= 1024 and m % 512 == 0 and k == 512 and n % 128 == 0\n            and x.stride(1) == 1 and x.stride(0) % 4 == 0 and x.storage_offset() % 4 == 0):\n        tm, tn = m // 64, n // 128\n        packed = torch.empty((m, k), dtype=x.dtype, device=x.device)\n        sorted_scales = torch.empty((m, 4), dtype=x_scales.dtype, device=x.device)\n        row = torch.empty((m,), dtype=torch.int32, device=x.device)\n        a_stats = torch.empty((tm, 4, 2), dtype=torch.float32, device=x.device)\n        b_stats = torch.empty((tn, 4, 2), dtype=torch.float32, device=x.device)\n        _prepare[((tm + tn) * 4,)](x, x_scales, weight, weight_scales, a_stats, b_stats,\n                                  row, packed, sorted_scales, m, n, k, x.stride(0),\n                                  *x_scales.stride(), *weight_scales.stride(), num_warps=8)\n        _mixed[(tm * tn,)](packed, sorted_scales, weight, weight_scales, out, a_stats, b_stats,\n                           row, m, n, k, *weight_scales.stride(), num_warps=2)\n    else:\n        short = m >= 64 and 0 < m % 64 <= 16\n        _direct[(triton.cdiv(m, 64) * triton.cdiv(n, 128),)](\n            x, x_scales, weight, weight_scales, out, m, n, k,\n            *x.stride(), *x_scales.stride(), *weight_scales.stride(), short,\n            num_warps=2, waves_per_eu=2)\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (28672, 512) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      },
+      {
+        "path": "precision.py",
+        "content": "# Created by OpenAI\n\"\"\"The FP8 format and finite range a kernel is given.\"\"\"\n\nfrom __future__ import annotations\n\nfrom dataclasses import dataclass\n\nimport torch\n\n\n@dataclass(frozen=True, slots=True)\nclass FP8PrecisionConfig:\n    \"\"\"The logical FP8 format and finite range presented to a kernel.\"\"\"\n\n    dtype: torch.dtype\n    max_finite: float\n    group_quant_max: float\n\n    def __post_init__(self) -> None:\n        supported = {\n            torch.float8_e4m3fnuz: (240.0, 224.0),\n            torch.float8_e4m3fn: (448.0, 448.0),\n        }\n        expected = supported.get(self.dtype)\n        if expected is None:\n            raise ValueError(f\"unsupported FP8 dtype: {self.dtype}\")\n        if (self.max_finite, self.group_quant_max) != expected:\n            raise ValueError(\n                \"FP8 range does not match dtype: \"\n                f\"dtype={self.dtype}, max_finite={self.max_finite}, \"\n                f\"group_quant_max={self.group_quant_max}, expected={expected}\"\n            )\n\n    @property\n    def is_fnuz(self) -> bool:\n        return self.dtype is torch.float8_e4m3fnuz\n\n\nFP8_E4M3_FNUZ = FP8PrecisionConfig(torch.float8_e4m3fnuz, 240.0, 224.0)\nFP8_E4M3_FN = FP8PrecisionConfig(torch.float8_e4m3fn, 448.0, 448.0)\n\n\n__all__ = [\"FP8PrecisionConfig\", \"FP8_E4M3_FN\", \"FP8_E4M3_FNUZ\"]\n"
+      }
+    ]
+  }
+}
