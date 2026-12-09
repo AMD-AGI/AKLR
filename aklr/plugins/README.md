@@ -141,6 +141,28 @@ and by running the model. Each has a switch.
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
 
+## vLLM's AITER flash-attention metadata, a route with no op behind it
+
+`vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0, any model whose attention runs on vLLM's ROCm AITER
+flash-attention backend, `AiterFlashAttentionMetadataBuilder`). For a batch with prompt rows vLLM's `build` copies
+the batch's sequence lengths from the device (`seq_lens.cpu()`), which waits for everything the device has queued:
+under async scheduling, for the step before. It reads the copy on the prompt rows alone, where the lengths are on
+the host already (`seq_lens_cpu_upper_bound`, which vLLM documents as precise for prefill rows). The route runs
+vLLM's `build` with that bound in the place of the device lengths and hands the device lengths on to the metadata:
+it changes when the host waits, not what is computed, so it has no contract and no `aklr validate`.
+
+- Taken: an eager batch in vLLM's order whose rows past the decodes are all longer than the builder's
+  `reorder_batch_threshold` and reported by the runner as prefilling (`is_prefilling`), with decodes of more than
+  one row or none. Left to vLLM: a batch with no prompt row (vLLM makes no copy there), decodes of one row beside
+  prompt rows (their sliding-window table reads the device lengths), a graph capture, the batches vLLM makes up for
+  warm-up and profiling, and a speculator's builder (it reports no row as prefilling).
+- Each builder's first batch the route can take is compared with vLLM's copy, once; a difference turns the route
+  off for that builder. Later batches rest on vLLM's statement about the bound.
+- Where it pays: steps that mix decode rows with a chunk of a prompt under async scheduling and speculative
+  decoding (Muse Spark at 48 requests, MI355X x8, TP8). A server that has no such step sees no change.
+- `AKLR_DISABLE=vllm_aiter_fa_host_seq_lens@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_aiter_fa_metadata.py`.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:
