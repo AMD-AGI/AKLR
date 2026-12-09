@@ -23,7 +23,7 @@ captured) and a verdict they agree on. Two things keep ranks that hold different
 This is a route with no op behind it: it changes which GEMMs and which of vLLM's collectives run, not what they
 compute, so it has no contract and no ``aklr validate``; it is checked against the whole projection at each
 weight's first call and in its tests. Tested on vLLM 0.34.0 and left to the whole projection on any other release.
-``AKLR_MUSE_TP_SHARD=0`` turns it off."""
+``AKLR_DISABLE=muse_spark_tp_shard@1.0`` turns it off (the id names the route for that alone)."""
 
 from __future__ import annotations
 
@@ -36,9 +36,11 @@ import torch.distributed as dist
 from aklr.core.platform import env
 from aklr.plugins.vllm import hook
 
-__all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "rows_by_rank", "sharded"]
+__all__ = ["LAST_ROWS", "ROUTE_ID", "SHARDED_ROWS", "SKINNY_ROWS", "rows_by_rank", "sharded"]
 
 _LOGGER = logging.getLogger(__name__)
+# what AKLR_DISABLE names the route by
+ROUTE_ID = "muse_spark_tp_shard@1.0"
 _TP_SIZE = 8
 # (output columns, input columns) of a replicated projection -> the rows from which it is sharded (MI355X x8, vLLM
 # 0.34.0). The pooler: below 72 rows the collective (5 to 6 us) costs more than the smaller multiply saves over the
@@ -98,7 +100,7 @@ def sharded(
     The caller answers for the rows being the same on every rank (``rows_by_rank``)."""
     shape = tuple(weight.shape)
     first_rows = SHARDED_ROWS.get(shape)
-    if first_rows is None or not env.AKLR_MUSE_TP_SHARD:
+    if first_rows is None or ROUTE_ID in env.disabled_contracts():
         return None
     if bias is not None or x.dim() != 2:
         return None

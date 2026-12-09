@@ -196,7 +196,7 @@ changes which GEMMs and which of vLLM's collectives run, not what they compute, 
   whole weight.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
-- `AKLR_MUSE_TP_SHARD=0` turns it off ([`docs/env.md`](../../docs/env.md)).
+- `AKLR_DISABLE=muse_spark_tp_shard@1.0` turns it off (the id names the route for that alone; it has no contract).
 
 The DSpark draft's fc is sharded the same way, by the same code. On ROCm vLLM builds it as a replicated linear
 (8192 x 40960, 640 MiB of weight; its column-parallel form belongs to the specialized decode, which ROCm does not

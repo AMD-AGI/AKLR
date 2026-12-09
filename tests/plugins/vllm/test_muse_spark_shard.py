@@ -18,7 +18,7 @@ import torch
 
 from aklr.core.platform import env
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.models.muse_spark import api
+from aklr.plugins.vllm.models.muse_spark import _tp_shard, api
 
 CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
 (LINEAR,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -219,9 +219,9 @@ def test_a_shard_vllms_skinny_gemm_does_not_take_is_not_cut(ranks, monkeypatch, 
     assert whole_weights(ranks) and len(ranks.gemms) == 1 and not ranks.shards and not ranks.skinny
 
 
-def test_the_switch_keeps_the_skinny_row_counts_on_the_whole_weight_too(ranks, monkeypatch):
-    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "0")
-    env.reset_cache()
+def test_aklr_disable_keeps_the_skinny_row_counts_on_the_whole_weight_too(ranks, monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", _tp_shard.ROUTE_ID)
+    env.reset_cache("AKLR_DISABLE")
     layer, x = pooler(), rows(SKINNY_ROWS[0])
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards and not ranks.skinny
@@ -479,19 +479,22 @@ def test_what_is_not_the_measured_pooler_call_multiplies_the_whole_weight(ranks,
     assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards and not ranks.own
 
 
-def test_the_switch_keeps_every_rank_on_the_whole_weight(ranks, monkeypatch):
-    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "0")
-    env.reset_cache()
+def test_aklr_disable_keeps_every_rank_on_the_whole_weight(ranks, monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", f"{_tp_shard.ROUTE_ID},vllm_dcp_query_gather@1.0")
+    env.reset_cache("AKLR_DISABLE")
     layer, x = pooler(), rows(FIRST_ROWS)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards and not ranks.own
 
 
-def test_a_value_the_switch_does_not_document_is_an_error(ranks, monkeypatch):
-    monkeypatch.setenv("AKLR_MUSE_TP_SHARD", "off")
-    env.reset_cache()
-    with pytest.raises(ValueError, match="AKLR_MUSE_TP_SHARD"):
-        LINEAR(None, pooler(), rows(FIRST_ROWS))
+def test_another_routes_id_in_aklr_disable_leaves_the_shard_on(ranks, monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "vllm_dcp_query_gather@1.0")
+    env.reset_cache("AKLR_DISABLE")
+    a_group_whose_ranks_found(ranks, monkeypatch, [True] * TP)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    assert ranks.exchanged == [True] and ranks.shards
 
 
 def aiters_gather(tp, takes):
