@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Compatibility patches: in-memory fixes AKLR's sglang and vllm plugins apply to the code they serve on."""
+"""Compatibility patches: in-memory fixes AKLR's sglang and vllm plugins apply, with AKLR on, to the code
+they serve on."""
 
 from __future__ import annotations
 

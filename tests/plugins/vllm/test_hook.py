@@ -592,16 +592,26 @@ def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
 
 
 @pytest.mark.parametrize(
-    "env", [{}, {"AKLR_VLLM_PLUGIN": "1"}, {"AKLR_DISABLE": "1"}], ids=["unset", "1", "disabled"]
+    "env, on",
+    [
+        ({}, False),
+        ({"AKLR_DISABLE": "1"}, False),
+        ({"AKLR_VLLM_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
+        ({"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
+        ({"AKLR_VLLM_PLUGIN": "1"}, True),
+        ({"AKLR_AITER_PLUGIN": "1"}, True),
+    ],
+    ids=["unset", "disabled", "plugin-disabled", "aiter-disabled", "plugin", "aiter"],
 )
-def test_the_compat_patches_apply_whatever_the_switches(monkeypatch, worker, env):
-    """AKLR off and on serve on the same fixed vLLM."""
+def test_the_compat_patches_apply_only_with_aklr_on(monkeypatch, worker, env, on):
+    """With AKLR off vLLM runs as installed; any switch that puts AKLR in vLLM brings the patches."""
     applied = []
     monkeypatch.setattr(plugin.compat, "apply", applied.append)
+    monkeypatch.setattr("aklr.plugins.aiter.provider.enable", lambda source: None)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
-    assert applied == ["vllm"]
+    assert applied == (["vllm"] if on else [])
 
 
 def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):

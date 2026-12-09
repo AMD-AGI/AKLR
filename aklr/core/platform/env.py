@@ -166,7 +166,8 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # routing and the decode graphs still run AKLR's kernels.
     "AKLR_AITER_PLUGIN": env_choice("AKLR_AITER_PLUGIN", "0", ("1", "capture", "0")),
     # ================== Compatibility patches ==================
-    # The compatibility patches the sglang and vllm plugins apply: "all" (also
+    # The compatibility patches the sglang and vllm plugins apply with AKLR on (AKLR_DISABLE not "1", and
+    # the framework's plugin switch or AKLR_AITER_PLUGIN on; with AKLR off none): "all" (also
     # unset) every one whose ``requires`` the installed packages meet, "none" none, anything else a
     # comma-separated list of the patch ids to apply; an id no patch has ends the process.
     "AKLR_COMPAT_PATCHES": lambda: os.environ.get("AKLR_COMPAT_PATCHES") or "all",

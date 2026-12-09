@@ -18,6 +18,7 @@ from packaging.version import Version
 import aklr.plugins.sglang as plugin
 from aklr.core.contract.locate import op_packages
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.aiter import provider
 from aklr.plugins.sglang import hook
 
 # at collection, as the plugin does at start-up: importing an api module, or a speculative step's, declares its routes
@@ -307,12 +308,35 @@ def register_calls(monkeypatch):
 )
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
     """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes and the
-    monokernel specs alike, and AKLR_DISABLE=1 turns both off; the compat patches apply whatever they say."""
+    monokernel specs alike, and AKLR_DISABLE=1 turns both off; the compat patches apply only with them."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
     expected = ["monokernel specs", "aklr.plugins.sglang.x.y.api", "install"] if on else []
-    assert register_calls == ["compat sglang", "aklr starts", *expected]
+    assert register_calls == [*(["compat sglang"] if on else []), "aklr starts", *expected]
+
+
+@pytest.mark.parametrize(
+    "env, on",
+    [
+        ({}, False),
+        ({"AKLR_DISABLE": "1"}, False),
+        ({"AKLR_SGLANG_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
+        ({"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
+        ({"AKLR_SGLANG_PLUGIN": "1"}, True),
+        ({"AKLR_AITER_PLUGIN": "1"}, True),
+        ({"AKLR_AITER_PLUGIN": "capture"}, True),
+    ],
+)
+def test_the_compat_patches_apply_only_with_aklr_on(monkeypatch, register_calls, env, on):
+    """With AKLR off sglang runs as installed; any switch that puts AKLR in sglang brings the patches."""
+    monkeypatch.setattr(provider, "enable", lambda source: None)
+    monkeypatch.setattr(provider, "disable", lambda source: None)
+    monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE=name))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert ("compat sglang" in register_calls) is on
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):

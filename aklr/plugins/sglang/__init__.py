@@ -26,10 +26,11 @@ def register() -> None:
 
 
 def _register() -> None:
-    # fixes of the code sglang serves on, whatever AKLR_DISABLE says: AKLR off and on run the same sglang
-    compat.apply("sglang")
-    register_sglang_plugin()
     aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    if not all_disabled and (env.AKLR_SGLANG_PLUGIN or aiter_plugin != "0"):
+        # fixes of the code sglang serves on, only where AKLR serves in it: with AKLR off sglang runs as installed
+        compat.apply("sglang")
+    register_sglang_plugin()
     capture_only = aiter_plugin == "capture" and not all_disabled
     if capture_only:
         from aklr.plugins.aiter.provider import disable

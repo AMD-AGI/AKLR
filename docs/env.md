@@ -51,7 +51,7 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `AKLR_COMPAT_PATCHES` | `str` | `all` | The compatibility patches the sglang and vllm plugins apply: "all" (also unset) every one whose `requires` the installed packages meet, "none" none, anything else a comma-separated list of the patch ids to apply; an id no patch has ends the process. |
+| `AKLR_COMPAT_PATCHES` | `str` | `all` | The compatibility patches the sglang and vllm plugins apply with AKLR on (AKLR_DISABLE not "1", and the framework's plugin switch or AKLR_AITER_PLUGIN on; with AKLR off none): "all" (also unset) every one whose `requires` the installed packages meet, "none" none, anything else a comma-separated list of the patch ids to apply; an id no patch has ends the process. |
 | `AKLR_COMPAT_PATCHES_STRICT` | `bool` | `0` | "1": a compatibility patch that fails (its anchor is not in the code it edits) ends the process rather than being skipped with an error in the log |
 
 ## Diagnostics
