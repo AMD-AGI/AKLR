@@ -129,7 +129,9 @@ def _publish() -> Path:
     _, _, schema_relative_path, _ = _aklr()
     text, uuid = _candidate_text()
     raw = json.loads(text)
-    path = Path("aklr/plugins/aiter/provider", OP_DIR, schema_relative_path(raw["name"], LANGUAGE, uuid))
+    # an aiter provider op by name, a framework plugin's op folder by its path in the checkout
+    folder = Path(OP_DIR) if "/" in OP_DIR else Path("aklr/plugins/aiter/provider", OP_DIR)
+    path = folder / schema_relative_path(raw["name"], LANGUAGE, uuid)
     (AKLR_ROOT / path).parent.mkdir(parents=True, exist_ok=True)
     (AKLR_ROOT / path).write_text(text, encoding="utf-8")
     return path

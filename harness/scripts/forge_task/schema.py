@@ -51,9 +51,18 @@ class Schema:
         return tuple(name for name, spec in self.axes.items() if spec.get("type") == "var")
 
 
+def _op_folder(path: Path) -> str:
+    """The op folder of a schema file, where its kernels go: an aiter provider op's name, else the folder relative to
+    the checkout (aklr/plugins/<framework>/...)."""
+    folder = path.parents[3].as_posix()
+    if path.parents[4].as_posix().endswith("/aklr/plugins/aiter/provider"):
+        return path.parents[3].name
+    return folder[folder.index("/aklr/plugins/") + 1 :]
+
+
 def find(aklr_root: Path, name: str) -> Path:
     """The kernel-less schema file named ``name`` in an AKLR checkout."""
-    pattern = f"aklr/plugins/aiter/provider/*/impls/*/{name}/*.json"
+    pattern = f"aklr/plugins/**/impls/*/{name}/*.json"
     matches = [
         path
         for path in sorted(aklr_root.glob(pattern))
@@ -69,16 +78,19 @@ def find(aklr_root: Path, name: str) -> Path:
 
 
 def load(path: Path) -> Schema:
-    """Load a schema file kept where AKLR keeps them, aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/<uuid>.json: the
+    """Load a schema file kept where AKLR keeps them, <op folder>/impls/<language>/<name>/<uuid>.json under aklr/plugins
+    (aklr/plugins/aiter/provider/<op>, or a framework plugin's op folder such as aklr/plugins/sglang/layers/<op>): the
     op folder is where a delivered kernel goes."""
     path = path.resolve()
-    if len(path.parents) < 4 or path.parents[2].name != "impls":
-        raise SchemaError(f"{path}: not under aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/")
+    if len(path.parents) < 4 or path.parents[2].name != "impls" or "/aklr/plugins/" not in path.as_posix():
+        raise SchemaError(
+            f"{path}: not under aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/ or a plugin op folder's impls"
+        )
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         schema = Schema(
             path=path,
-            op_dir=path.parents[3].name,
+            op_dir=_op_folder(path),
             name=str(data["name"]),
             description=str(data.get("description") or "").strip(),
             op_type=str(data["op_type"]),
