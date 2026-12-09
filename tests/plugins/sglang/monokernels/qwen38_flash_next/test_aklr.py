@@ -205,13 +205,17 @@ def _decode_step():
     )
 
 
-def test_the_draft_tables_cover_every_request_slot_and_follow_the_shared_embedding(draft_pools):
+def test_the_draft_tables_cover_every_request_slot_and_follow_the_shared_embedding(
+    draft_pools, monkeypatch, tmp_path
+):
     """The draft launch loads mamba_map[request slot] although it reads no mamba state, so the map covers every
     slot; and SGLang swaps the draft's embedding for the target's after the build, so a step after the swap gets
     tables that point at the new table."""
     from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import layout
 
     draft_pools(slots=5000)
+    # the runner points FlyDSL at a writable cache: this test's own
+    monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path))
     embedding = [torch.zeros(4, 2560, dtype=torch.bfloat16)]
     cos = torch.zeros(8, 64, dtype=torch.bfloat16)
     runner = R.DraftRunner(
