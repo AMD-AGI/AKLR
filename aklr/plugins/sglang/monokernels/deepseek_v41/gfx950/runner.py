@@ -463,9 +463,9 @@ class DSV41MonoRunner:
             if pages:
                 at, area = layout["dual"]
                 word = copy_word(buf, at, area)
-                buf[layout["numaw"][0] : layout["numaw"][0] + 4].view(torch.int32)[0] = (
-                    word
-                )
+                off = layout["numaw"][0]
+                signed = word - (1 << 32) if word >= 1 << 31 else word
+                buf[off : off + 4].view(torch.int32)[0] = signed
                 _log().debug("DSv4.1 mono: width %d NUMA copy word 0x%x", tokens, word)
             self._scratch[tokens] = buf
         return buf

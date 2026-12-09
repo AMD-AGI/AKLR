@@ -89,6 +89,7 @@ COUNTERS = ("ugq", "dq")
 # the hand-offs a step's critical path polls, kept in two copies so that no CTA polls
 # across the I/O dies (``common.plan.dual_layout``); each is only put and polled, never
 # read or written as plain words, so both copies always hold the same value
+DUAL_PAGES = 4  # pages of the dual area the copy word covers (8 bits a page)
 DUAL_REGIONS = (
     "lin", "pmix", "qkvp", "qrdy", "xrdy", "iqrdy", "srdy", "crdy", "ardy", "krdy",
     "logit", "route", "smid", "ugf", "x8rdy", "xrdy_moe", "cprdy", "iwr",
@@ -236,6 +237,9 @@ def scratch_plan(s: int, tp: int, timeline: bool = False, **route) -> tuple[dict
     items = [(n, out[n][1]) for n in DUAL_REGIONS if n in out and dual_fits(out[n][1])]
     start = -(-off // NUMA_PAGE) * NUMA_PAGE
     table, area = dual_layout(items, start)
+    # the copy word holds 8 bits a page: a region past the fourth stays single
+    table = tuple(item for item in table if item[2] < DUAL_PAGES)
+    area = min(area, DUAL_PAGES * NUMA_PAGE)
     pages = {}
     for name, at, page in table:
         out[name] = (at, out[name][1])
