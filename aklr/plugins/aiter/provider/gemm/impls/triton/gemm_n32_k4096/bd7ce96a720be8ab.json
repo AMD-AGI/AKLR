@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nSmall BF16 projections with single-wave packed dots and folded MFMA.\n\nAt M = 32 each single-wave workgroup owns a 2 x 2 output tile: eight\ninterleaved K partitions of two activation rows and two weight rows form one\n16 x 16 MFMA tile accumulated in FP32; only products of matching partitions\nare kept, selected and summed in registers, and the tile is stored once in\nBF16. M = 64 uses the same scheme with 4 x 4 tiles and four partitions; other\nshapes take a packed-dot path in which one wave computes two rows of a column.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _packed_projection(\n    X, Weight, Out,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr,\n    WN: gl.constexpr, WK: gl.constexpr,\n    PADDED_K: gl.constexpr, HALF_WAVE: gl.constexpr,\n):\n    # Each wave shares one weight vector between two input rows.\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [64, 1, 1], [1, 1, 1], [2, 0, 1],\n    )\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 2, 1],\n    )\n    groups = gl.arange(\n        0, PADDED_K // 8,\n        gl.SliceLayout(1, gl.SliceLayout(2, load_layout)),\n    )\n    rows = gl.program_id(0) * 2 + gl.arange(\n        0, 2, gl.SliceLayout(0, gl.SliceLayout(2, load_layout)),\n    )\n    cols = gl.program_id(1) + gl.arange(\n        0, 1, gl.SliceLayout(0, gl.SliceLayout(2, load_layout)),\n    )\n    within_group = gl.arange(\n        0, 8, gl.SliceLayout(0, gl.SliceLayout(1, load_layout)),\n    )\n    ks = groups[:, None, None] * 8 + within_group[None, None, :]\n    x = gl.load(\n        X + rows[None, :, None] * XM + ks * XK,\n        ((M % 2 == 0) | (rows[None, :, None] < M)) & (ks < K), other=0,\n    )\n    weight = gl.load(Weight + cols[None, :, None] * WN + ks * WK,\n                     ks < K, other=0)\n    partial = gl.zeros((PADDED_K // 8, 2, 1), gl.float32, dot_layout)\n    partial = gl.dot_fma(\n        gl.convert_layout(x, gl.DotOperandLayout(0, dot_layout, 0)),\n        gl.convert_layout(\n            weight.permute((0, 2, 1)), gl.DotOperandLayout(1, dot_layout, 0),\n        ),\n        partial,\n    )\n    if HALF_WAVE:\n        local = gl.sum(partial.reshape((PADDED_K // 512, 64, 2)), 0)\n        half_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1], [32, 2], [1, 1], [0, 1],\n        )\n        result = gl.sum(gl.convert_layout(local, half_layout), 0)\n    else:\n        result = gl.sum(partial, 0).reshape((2,))\n    out_rows = gl.program_id(0) * 2 + gl.arange(0, 2, result.type.layout)\n    gl.store(Out + out_rows * N + gl.program_id(1), result,\n             (M % 2 == 0) | (out_rows < M))\n\n\n@gluon.jit\ndef _folded_projection_m32(X, Weight, Out):\n    # Eight K partitions turn a logical 2x2 tile into a native 16x16 MFMA.\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [16, 4], [1, 1], [0, 1],\n    )\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[1, 1],\n    )\n    tile_m = gl.program_id(0).to(gl.uint32)\n    tile_n = gl.program_id(1).to(gl.uint32)\n    i = gl.arange(0, 16, gl.SliceLayout(1, load_layout))\n    k = gl.arange(0, 512, gl.SliceLayout(0, load_layout))\n    offsets_k = ((k[None, :] // 8) * 8 + (i % 8)[:, None]) * 8 + k[None, :] % 8\n    local_offsets = (i // 8)[:, None] * 4096 + offsets_k\n    x = gl.load(X + tile_m * 8192 + local_offsets)\n    weight = gl.load(Weight + tile_n * 8192 + local_offsets)\n    acc = gl.zeros((16, 16), gl.float32, mma_layout)\n    acc = gl.amd.cdna3.mfma(\n        gl.convert_layout(x, gl.DotOperandLayout(0, mma_layout, 8)),\n        gl.convert_layout(weight.T, gl.DotOperandLayout(1, mma_layout, 8)), acc,\n    )\n    out_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 4], [16, 4], [1, 1], [0, 1],\n    )\n    acc = gl.convert_layout(acc, out_layout)\n    # Select the four register-local partition choices before reducing.\n    even, odd = gl.split(acc.reshape((16, 4, 2, 2)))\n    even_low, even_high = gl.split(even)\n    odd_low, odd_high = gl.split(odd)\n    row = gl.arange(0, 16, gl.SliceLayout(1, even_low.type.layout))\n    col_group = gl.arange(0, 4, gl.SliceLayout(0, even_low.type.layout))\n    even_value = gl.where((row % 4)[:, None] < 2, even_low, even_high)\n    odd_value = gl.where((row % 4)[:, None] < 2, odd_low, odd_high)\n    selected = gl.where((row % 2)[:, None] == 0, even_value, odd_value)\n    diagonal = gl.where((row % 8 // 4)[:, None] == (col_group % 2)[None, :], selected, 0)\n    result = gl.sum(gl.sum(diagonal.reshape((2, 8, 2, 2)), 3), 1)\n    store_layout: gl.constexpr = result.type.layout\n    out_rows = tile_m * 2 + gl.arange(0, 2, gl.SliceLayout(1, store_layout))\n    out_cols = tile_n * 2 + gl.arange(0, 2, gl.SliceLayout(0, store_layout))\n    gl.store(Out + out_rows[:, None] * 32 + out_cols[None, :], result)\n\n\n@gluon.jit\ndef _folded_projection(X, Weight, Out):\n    # Four interleaved K partitions represent a 4x4 output tile as 16x16.\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [16, 4], [1, 1], [0, 1],\n    )\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[1, 1],\n    )\n    tile_m = gl.program_id(0).to(gl.uint32)\n    tile_n = gl.program_id(1).to(gl.uint32)\n    i = gl.arange(0, 16, gl.SliceLayout(1, load_layout))\n    k = gl.arange(0, 1024, gl.SliceLayout(0, load_layout))\n    offsets_k = ((k[None, :] // 8) * 4 + (i % 4)[:, None]) * 8 + k[None, :] % 8\n    local_offsets = (i // 4)[:, None] * 4096 + offsets_k\n    x = gl.load(X + tile_m * 16384 + local_offsets)\n    weight = gl.load(Weight + tile_n * 16384 + local_offsets)\n    acc = gl.zeros((16, 16), gl.float32, mma_layout)\n    acc = gl.amd.cdna3.mfma(\n        gl.convert_layout(x, gl.DotOperandLayout(0, mma_layout, 8)),\n        gl.convert_layout(weight.T, gl.DotOperandLayout(1, mma_layout, 8)), acc,\n    )\n    # Native transposed MFMA ownership avoids an LDS transpose.\n    out_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 4], [16, 4], [1, 1], [0, 1],\n    )\n    acc = gl.convert_layout(acc, out_layout)\n    even, odd = gl.split(acc.reshape((16, 4, 2, 2)))\n    even_low, even_high = gl.split(even)\n    odd_low, odd_high = gl.split(odd)\n    partition = gl.arange(0, 16, gl.SliceLayout(1, even_low.type.layout)) % 4\n    even_value = gl.where(partition[:, None] < 2, even_low, even_high)\n    odd_value = gl.where(partition[:, None] < 2, odd_low, odd_high)\n    diagonal = gl.where((partition % 2)[:, None] == 0, even_value, odd_value)\n    acc = gl.sum(diagonal.reshape((4, 4, 4)), 1)\n    store_layout: gl.constexpr = acc.type.layout\n    out_rows = tile_m * 4 + gl.arange(0, 4, gl.SliceLayout(1, store_layout))\n    out_cols = tile_n * 4 + gl.arange(0, 4, gl.SliceLayout(0, store_layout))\n    gl.store(Out + out_rows[:, None] * 32 + out_cols[None, :], acc)\n\n\ndef bf16_gemm(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T with FP32 accumulation and a BF16 output.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and (block_m & (block_m - 1)) == 0\n    assert block_n > 0 and (block_n & (block_n - 1)) == 0\n    assert block_k > 0 and (block_k & (block_k - 1)) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n\n    if (m == 64 and n == 32 and k == 4096\n            and x.stride() == (4096, 1) and weight.stride() == (4096, 1)):\n        _folded_projection[(16, 8)](\n            x, weight, out, num_warps=1,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"iterative-ilp\"]],\n        )\n    elif (m == 32 and n == 32 and k == 4096\n            and x.stride() == (4096, 1) and weight.stride() == (4096, 1)):\n        _folded_projection_m32[(16, 16)](\n            x, weight, out, num_warps=1,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"iterative-ilp\"]],\n        )\n    else:\n        padded_k = max(8, triton.next_power_of_2(k))\n        _packed_projection[(triton.cdiv(m, 2), n)](\n            x, weight, out, m, n, k,\n            x.stride(0), x.stride(1), weight.stride(0), weight.stride(1),\n            padded_k, padded_k >= 512,\n            num_warps=1,\n            llvm_fn_attrs=[[\"target-features\", \"-packed-fp32-ops\"]],\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

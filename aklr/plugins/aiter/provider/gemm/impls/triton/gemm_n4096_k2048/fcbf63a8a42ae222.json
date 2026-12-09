@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n4096_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4096,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 192
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 4096, K = 2048 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nCDNA4 BF16 projection with wave-private K512 partitions.\n\nThe dense path streams independently staged B32 operands. Output partials use\ndisjoint LDS storage, avoiding a staging-to-reduction CTA barrier. M192 uses\nactivation-first refills and scalar fences; M256 uses A-first startup and early\npublication of finished products. Copy order and exact VMEM readiness are derived\ntogether; each LDS slot is reused only after its wave's readers drain. Inputs are pre-permuted into the MFMA-friendly LDS layout,\nso asynchronous copies need no lane-address permutations. M136 has an exact\n32+8 tail. Other shapes, strides, and alignments use a masked MFMA fallback.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.constexpr_function\ndef _row_offsets(rows):\n    return tuple(sum(rows[:i]) for i in range(len(rows) + 1))\n\n\n@gluon.constexpr_function\ndef _pipeline_events(rows, a_depth, b_depth, b_first, schedule):\n    \"\"\"Generate copies, reads, MFMAs, and their per-wave wait certificate.\n\n    Events 0/1 copy A/B, 2/3 read A/B, 4 computes, 5 drains LDS, 6 publishes.\n    Each aligned 8x64 BF16 fragment emits one buffer_load_dwordx4 per wave.\n    There are no other VMEM operations between the prologue and the epilogue.\n    \"\"\"\n    assert schedule in ('astream', 'bstream', 'braid', 'refill_first')\n    early = rows == (32, 32)\n    startup = ((1, 0, 0), (0, 0, 0), (1, 1, 0), (0, 2, 0), (0, 1, 0)) if schedule == 'refill_first' else ()\n    events, endpoints = [], {}\n    slots, registers, products = {}, {}, {}\n    issued, complete = [0], [0]  # copy counts, shared with copy() and read()\n\n    def copy(kind, frag, panel):\n        assert (kind, frag, panel) not in endpoints\n        depth = a_depth if kind == 0 else b_depth\n        assert 0 <= panel < 8\n        if panel >= depth:\n            assert registers[kind, frag] == panel - depth\n        slots[kind, frag, panel % depth] = panel\n        events.append((kind, frag, panel, 0))\n        issued[0] += (rows[frag] if kind == 0 else 32) // 8\n        endpoints[kind, frag, panel] = issued[0]\n\n    def read(kind, frag, panel):\n        depth = a_depth if kind == 0 else b_depth\n        assert slots[kind, frag, panel % depth] == panel\n        registers[kind, frag] = panel\n        end = endpoints[kind, frag, panel]\n        wait = issued[0] - end if end > complete[0] else -1\n        assert -1 <= wait < 64\n        complete[0] = max(complete[0], end)\n        events.append((kind + 2, frag, panel, wait))\n\n    def refill(kind, frag, panel):\n        depth = a_depth if kind == 0 else b_depth\n        if panel + depth < 8:\n            events.append((5, 0, 0, 0))\n            copy(kind, frag, panel + depth)\n\n    def mma(row, col):\n        assert registers[0, row] == registers[1, col] == panel\n        assert products.get((row, col), 0) == panel\n        products[row, col] = panel + 1\n        events.append((4, row, col, 0))\n        if early and panel == 7:\n            events.append((6, row, col, 0))\n\n    if startup:\n        for kind, frag, panel in startup:\n            copy(kind, frag, panel)\n    else:\n        for panel in range(max(a_depth, b_depth)):\n            if b_first and panel < b_depth:\n                for j in range(2):\n                    copy(1, j, panel)\n            if panel < a_depth:\n                for i in range(len(rows)):\n                    copy(0, i, panel)\n            if not b_first and panel < b_depth:\n                for j in range(2):\n                    copy(1, j, panel)\n\n    for panel in range(8):\n        if schedule == 'refill_first':\n            # Acquire/refill activation fragments early. The MFMA order below\n            # changes independent products only, never a product's K ordering.\n            for kind, frag in ((0, 0), (1, 0), (1, 1)):\n                read(kind, frag, panel)\n                refill(kind, frag, panel)\n            mma(0, 0)\n            for i in (2, 1):\n                read(0, i, panel)\n                refill(0, i, panel)\n            for i, j in ((0, 1), (2, 1), (1, 0), (2, 0), (1, 1)):\n                mma(i, j)\n        elif schedule == 'astream':\n            for j in range(2):\n                read(1, j, panel)\n                refill(1, j, panel)\n            for i in range(len(rows)):\n                read(0, i, panel)\n                refill(0, i, panel)\n                for j in range(2):\n                    mma(i, j)\n        elif schedule == 'bstream':\n            for i in range(len(rows)):\n                read(0, i, panel)\n                refill(0, i, panel)\n            for j in range(2):\n                read(1, j, panel)\n                refill(1, j, panel)\n                for i in range(len(rows)):\n                    mma(i, j)\n        else:\n            read(1, 0, panel)\n            refill(1, 0, panel)\n            for i in range(len(rows)):\n                read(0, i, panel)\n                refill(0, i, panel)\n                mma(i, 0)\n                if i == 0:\n                    read(1, 1, panel)\n                    refill(1, 1, panel)\n                mma(i, 1)\n    assert complete[0] == issued[0] == sum(rows) + 64\n    assert all(products[i, j] == 8 for i in range(len(rows)) for j in range(2))\n    return tuple(events)\n\n\n@gluon.jit\ndef _panel_indices(base: gl.constexpr, ROWS: gl.constexpr):\n    copy: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 8, 8], [4, 1, 1], [2, 1, 0])\n    matrix: gl.constexpr = gl.SliceLayout(0, copy)\n    rows = base + gl.arange(0, ROWS, gl.SliceLayout(1, matrix))\n    kk = gl.arange(0, 64, gl.SliceLayout(0, matrix))\n    split = gl.arange(0, 4, gl.SliceLayout(1, gl.SliceLayout(2, copy)))\n    kcols = kk[None, :] ^ ((rows[:, None] % 8) * 8)\n    offsets = ((rows[:, None] * 2048 + kcols)[None, :, :]\n               + split[:, None][:, :, None] * 512)\n    return gl.max_contiguous(gl.multiple_of(offsets, (1, 1, 8)), (1, 1, 8))\n\n\n@gluon.constexpr_function\ndef _vm_wait_asm(count):\n    return f's_waitcnt vmcnt({count})'\n\n\n@gluon.jit\ndef _wait_vm(COUNT: gl.constexpr, SCALAR: gl.constexpr):\n    if SCALAR:\n        gl.inline_asm_elementwise(\n            _vm_wait_asm(COUNT), constraints='=s,~{memory}', args=[],\n            dtype=gl.int32, is_pure=False, pack=1)\n    else:\n        token = gl.arange(0, 256, gl.BlockedLayout([1], [64], [4], [0]))\n        gl.inline_asm_elementwise(\n            _vm_wait_asm(COUNT), constraints='=v,0,~{memory}', args=[token],\n            dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _drain_lds(SCALAR: gl.constexpr):\n    if SCALAR:\n        gl.inline_asm_elementwise(\n            's_waitcnt lgkmcnt(0)', constraints='=s,~{memory}', args=[],\n            dtype=gl.int32, is_pure=False, pack=1)\n    else:\n        token = gl.arange(0, 256, gl.BlockedLayout([1], [64], [4], [0]))\n        gl.inline_asm_elementwise(\n            's_waitcnt lgkmcnt(0)', constraints='=v,0,~{memory}', args=[token],\n            dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _reduce_store(partial, Y, rb, cb, ROWS: gl.constexpr,\n                  WIDTH: gl.constexpr, REBASE: gl.constexpr):\n    read: gl.constexpr = gl.BlockedLayout(\n        [1, 1, WIDTH], [1, WIDTH, 64 // WIDTH], [1, 4, 1], [2, 1, 0])\n    result = gl.sum(partial.load(read), 0)\n    out: gl.constexpr = gl.SliceLayout(0, read)\n    rr = gl.arange(0, ROWS, gl.SliceLayout(1, out))\n    cc = gl.arange(0, 64, gl.SliceLayout(0, out))\n    if REBASE:\n        Y += rb * 4096 + cb\n    else:\n        rr += rb\n        cc += cb\n    gl.amd.cdna4.buffer_store(\n        result.to(gl.bfloat16), Y, rr[:, None] * 4096 + cc[None, :], cache='.wt')\n\n\n@gluon.jit\ndef _dense_tile(X, W, Y, rb, cb, ROWS: gl.constexpr,\n                A_DEPTH: gl.constexpr, B_DEPTH: gl.constexpr,\n                B_FIRST: gl.constexpr, SCHEDULE: gl.constexpr,\n                PHASES: gl.constexpr, WIDTHS: gl.constexpr, REBASE: gl.constexpr):\n    starts: gl.constexpr = _row_offsets(ROWS)\n    EARLY: gl.constexpr = ROWS == (32, 32)\n    SCALAR: gl.constexpr = SCHEDULE == 'refill_first'\n    events: gl.constexpr = _pipeline_events(ROWS, A_DEPTH, B_DEPTH, B_FIRST, SCHEDULE)\n    X += rb * 2048\n    W += cb * 2048\n    physical: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0])\n    view: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 8, [2, 1, 0])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [4, 1, 1])\n    la: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    lb: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    aa, bb, ao, bo, ar, br, acc = (), (), (), (), (), (), ()\n    for i in gl.static_range(len(ROWS)):\n        ao += (_panel_indices(starts[i], ROWS[i]),)\n        ring = ()\n        for d in gl.static_range(A_DEPTH):\n            ring += (gl.allocate_shared_memory(gl.bfloat16, (4, ROWS[i], 64), physical),)\n        aa += (ring,)\n        ar += (gl.zeros((4, ROWS[i], 64), gl.bfloat16, la),)\n        for j in gl.static_range(2):\n            acc += (gl.zeros((4, ROWS[i], 32), gl.float32, mma),)\n    for j in gl.static_range(2):\n        bo += (_panel_indices(j * 32, 32),)\n        ring = ()\n        for d in gl.static_range(B_DEPTH):\n            ring += (gl.allocate_shared_memory(gl.bfloat16, (4, 32, 64), physical),)\n        bb += (ring,)\n        br += (gl.zeros((4, 64, 32), gl.bfloat16, lb),)\n\n    reduction: gl.constexpr = gl.SwizzledSharedLayout(4, 1, PHASES, [2, 1, 0])\n    partials = ()\n    if EARLY:\n        for i in gl.static_range(len(ROWS)):\n            partials += (gl.allocate_shared_memory(gl.float32, (4, ROWS[i], 64), reduction),)\n\n    for e in gl.static_range(len(events)):\n        action: gl.constexpr\n        action = events[e][0]\n        frag: gl.constexpr\n        frag = events[e][1]\n        panel: gl.constexpr\n        panel = events[e][2]\n        wait: gl.constexpr\n        wait = events[e][3]\n        if action == 0:\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(\n                aa[frag][panel % A_DEPTH], X + panel * 64, ao[frag])\n        elif action == 1:\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(\n                bb[frag][panel % B_DEPTH], W + panel * 64, bo[frag])\n        elif action == 2:\n            if wait >= 0:\n                _wait_vm(wait, SCALAR)\n            a = gl.amd.cdna4.async_copy.load_shared_relaxed(\n                aa[frag][panel % A_DEPTH]._reinterpret(layout=view), la)\n            ar = ar[:frag] + (a,) + ar[frag + 1:]\n        elif action == 3:\n            if wait >= 0:\n                _wait_vm(wait, SCALAR)\n            b = gl.amd.cdna4.async_copy.load_shared_relaxed(\n                bb[frag][panel % B_DEPTH]._reinterpret(layout=view).permute((0, 2, 1)), lb)\n            br = br[:frag] + (b,) + br[frag + 1:]\n        elif action == 4:\n            index: gl.constexpr\n            index = 2 * frag + panel\n            value = gl.amd.cdna4.mfma(ar[frag], br[panel], acc[index])\n            acc = acc[:index] + (value,) + acc[index + 1:]\n        elif action == 5:\n            _drain_lds(SCALAR)\n        else:\n            partials[frag].slice(32 * panel, 32, 2).store(acc[2 * frag + panel])\n\n    # The final operand wait completes all input copies. Keep staging alive\n    # through the reduction below, so output publication cannot alias input\n    # storage. The epilogue needs only the barrier before partials.load.\n    if not EARLY:\n        for i in gl.static_range(len(ROWS)):\n            partial = gl.allocate_shared_memory(gl.float32, (4, ROWS[i], 64), reduction)\n            partial.slice(0, 32, 2).store(acc[2 * i])\n            partial.slice(32, 32, 2).store(acc[2 * i + 1])\n            partials += (partial,)\n    for i in gl.static_range(len(ROWS)):\n        _reduce_store(partials[i], Y, rb + starts[i], cb, ROWS[i], WIDTHS[i], REBASE)\n\n    # Keep the private input staging disjoint from the output publication.\n    for i in gl.static_range(len(ROWS)):\n        for d in gl.static_range(A_DEPTH):\n            aa[i][d]._keep_alive()\n    for j in gl.static_range(2):\n        for d in gl.static_range(B_DEPTH):\n            bb[j][d]._keep_alive()\n\n\n@gluon.jit\ndef _projection(X, W, Y, M: gl.constexpr, ROWS: gl.constexpr,\n                A_DEPTH: gl.constexpr, B_DEPTH: gl.constexpr,\n                B_FIRST: gl.constexpr, SCHEDULE: gl.constexpr,\n                PHASES: gl.constexpr, WIDTHS: gl.constexpr):\n    starts: gl.constexpr = _row_offsets(ROWS)\n    pid = gl.program_id(0).to(gl.uint32)\n    if M == 128:\n        pid &= 255\n    rb = pid // 64 * starts[-1]\n    cb = pid % 64 * 64\n    if M == 136:\n        if pid < 128:\n            _dense_tile(X, W, Y, rb, cb, ROWS, A_DEPTH, B_DEPTH,\n                        B_FIRST, SCHEDULE, PHASES, WIDTHS, True)\n        else:\n            _dense_tile(X, W, Y, rb, cb, (32, 8), A_DEPTH, B_DEPTH,\n                        B_FIRST, SCHEDULE, PHASES, WIDTHS, True)\n    else:\n        _dense_tile(X, W, Y, rb, cb, ROWS, A_DEPTH, B_DEPTH,\n                    B_FIRST, SCHEDULE, PHASES, WIDTHS, M != 128)\n\n\n@gluon.jit\ndef _strided(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n             XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr):\n    \"\"\"Independent 32x64x128 masked fallback; no alignment assumptions.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [2, 2])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    rb = gl.program_id(0) // gl.cdiv(N, 64) * 32\n    cb = gl.program_id(0) % gl.cdiv(N, 64) * 64\n    rows = rb + gl.arange(0, 32, gl.SliceLayout(1, layout))\n    cols = cb + gl.arange(0, 64, gl.SliceLayout(1, layout))\n    kk = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    acc = gl.zeros((32, 64), gl.float32, mma)\n    for block in range(gl.cdiv(K, 128)):\n        k = block * 128 + kk\n        a = gl.load(X + rows[:, None].to(gl.int64) * XM + k[None, :].to(gl.int64) * XK,\n                    (rows[:, None] < M) & (k[None, :] < K), other=0)\n        b = gl.load(W + cols[:, None].to(gl.int64) * WN + k[None, :].to(gl.int64) * WK,\n                    (cols[:, None] < N) & (k[None, :] < K), other=0)\n        acc = gl.amd.cdna4.mfma(gl.convert_layout(a, da),\n                               gl.convert_layout(b.permute((1, 0)), db), acc)\n    rows = rb + gl.arange(0, 32, gl.SliceLayout(1, mma))\n    cols = cb + gl.arange(0, 64, gl.SliceLayout(0, mma))\n    gl.store(Y + rows[:, None].to(gl.int64) * N + cols[None, :], acc.to(gl.bfloat16),\n             (rows[:, None] < M) & (cols[None, :] < N))\n\n\n_PLANS = {\n    128: ((32,), 2, 2, False, 'astream', 16, (8,)),\n    136: ((32, 16), 2, 1, True, 'bstream', 16, (4, 4)),\n    192: ((16, 16, 16), 1, 1, True, 'refill_first', 16, (4, 4, 4)),\n    256: ((32, 32), 1, 2, False, 'braid', 8, (8, 8)),\n}\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> None:\n    \"\"\"Write contiguous BF16 x @ weight.T into out, with FP32 accumulation.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    fast = (m in _PLANS and n == 4096 and k == 2048\n            and x.stride() == (2048, 1) and weight.stride() == (2048, 1)\n            and x.data_ptr() % 16 == 0 and weight.data_ptr() % 16 == 0)\n    if fast:\n        rows, da, db, b_first, mode, phases, widths = _PLANS[m]\n        _projection[(triton.cdiv(m, sum(rows)) * 64,)](\n            x, weight, out, m, rows, da, db, b_first, mode, phases, widths, num_warps=4)\n    else:\n        _strided[(triton.cdiv(m, 32) * triton.cdiv(n, 64),)](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(), num_warps=4)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}
