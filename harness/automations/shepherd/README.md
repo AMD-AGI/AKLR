@@ -65,10 +65,10 @@ either and the foreman starts neither: two workflows run on timers, and a third 
 | When a release pull request is merged | script, no model, `fortnightly-release-publish.yml` | `AKLR-CI` was green on the head it was merged at: tags the merge commit `v<yy>.<m>.<n>`, builds the wheel and creates the GitHub Release from the notes. |
 
 A release day is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number of fortnights: now every
-second Friday. Its weekday is the anchor's; the timers of `workflows/fortnightly-release.md` (the day before it) and of
-`workflows/fortnightly-stack-upgrade.md` (Monday) are the other places that name a weekday. The version is `v<yy>.<m>.<n>`: the year
-and month of the release day, and the number of releases
-that month before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`). Code owners sign a release by
+second Friday. Its weekday is the anchor's; the timers of `workflows/fortnightly-release.md` (the day before
+it) and of `workflows/fortnightly-stack-upgrade.md` (Monday) are the other places that name a weekday. The
+version is `v<yy>.<m>.<n>`: the year and month of the release day, and the number of releases that month
+before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`). Code owners sign a release by
 approving and merging its pull request; nothing else confirms it, and the merge publishes. A release pull request
 still open when the next period's is due to open is closed and a new one opened from `main`. An upgrade pull
 request is merged whenever its CI is green and a code owner approves; it has no deadline and blocks no release.
@@ -89,9 +89,9 @@ Its jobs' time limits are what bound it.
 - **Stop either** by disabling its workflow on GitHub (`fortnightly-release`, `fortnightly-stack-upgrade`, or
   `fortnightly-release-publish` for publishing). `mode` in `RESOURCES.md` does not reach them.
 - **Try them** with `gh workflow run fortnightly-release.lock.yml -f open=true -f draft=true` and
-  `gh workflow run fortnightly-stack-upgrade.lock.yml -f draft=true`. A trial opens its pull request as a draft, but the pull
-  request is a real one, with a full GPU CI: close it afterwards, and never merge it, since merging a release
-  pull request publishes it. A release pull request opened on a release day or the day before it is that
+  `gh workflow run fortnightly-stack-upgrade.lock.yml -f draft=true`. A trial opens its pull request as a draft,
+  but the pull request is a real one, with a full GPU CI: close it afterwards, and never merge it, since merging
+  a release pull request publishes it. A release pull request opened on a release day or the day before it is that
   period's, a trial's included, and the timer opens no other: after closing such a trial, take its label
   `release` off and run `gh workflow run fortnightly-release.lock.yml`.
 - **A patch release**: the fix lands on `main` through a normal pull request, then
@@ -100,8 +100,8 @@ Its jobs' time limits are what bound it.
   latest tag when `main` holds changes that must not ship; nothing automates them.
 - **A fix for a red release pull request landed on `main`**: nothing starts a run on its account. Run
   `gh workflow run fortnightly-release.lock.yml`, or press "Update branch" on the pull request.
-- **A publish that failed**: run it again with `gh workflow run fortnightly-release-publish.yml -f pr=<number>`. It keeps
-  a tag, a Release and a wheel that already exist.
+- **A publish that failed**: run it again with `gh workflow run fortnightly-release-publish.yml -f pr=<number>`.
+  It keeps a tag, a Release and a wheel that already exist.
 - **Not published**: a release pull request merged on a head whose CI was not green, or one that changes more
   than `RELEASE-NOTES.md`, gets one comment that says why, and is not published. That is final for the pull
   request: releasing it then takes a new release pull request.
@@ -160,8 +160,8 @@ be `aklr-shepherd[bot]`. Then add:
   agents).
 
 The release and the stack upgrade read no variable for their model: `workflows/fortnightly-release.md` and
-`workflows/fortnightly-stack-upgrade.md` each name it (`model: Claude-Opus-5.5`, the name the gateway takes), and changing
-it is a change to both files and their locks. The model gateway's URL is not a variable either:
+`workflows/fortnightly-stack-upgrade.md` each name it (`model: Claude-Opus-5.5`, the name the gateway takes), and
+changing it is a change to both files and their locks. The model gateway's URL is not a variable either:
 `workflows/shared/shepherd.md` names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it
 compiles.
 

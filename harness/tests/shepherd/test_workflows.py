@@ -47,14 +47,17 @@ def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
     for path in SOURCES:
         assert source(path.stem)[0]["name"] == path.stem
     assert PUBLISH["name"] == PUBLISH_FILE.removesuffix(".yml")
+    assert [path.name for path in LOCKS.glob("shepherd*")] == ["shepherd-spur.yml"]
+    assert not (SHEPHERD.parent / ".github").exists()
 
 
 def test_no_workflow_has_the_name_of_a_skill():
     skills = {path.parent.name for path in (REPOSITORY / "harness/skills").glob("*/SKILL.md")}
-    workflows = {path.stem for path in SOURCES} | {PUBLISH_FILE.removesuffix(".yml")}
+    files = [path for path in LOCKS.iterdir() if path.suffix in (".yml", ".yaml")]
+    workflows = {path.name.split(".")[0] for path in files}
+    workflows |= {re.search(r'^name: "?([^"\n]+)', path.read_text(), re.M)[1] for path in files}
+    assert {RELEASE, UPGRADE, PUBLISH_FILE.removesuffix(".yml")} <= workflows
     assert set(SKILLS.values()) <= skills and not workflows & skills
-    assert [path.name for path in LOCKS.glob("shepherd*")] == ["shepherd-spur.yml"]
-    assert not (SHEPHERD.parent / ".github").exists()
 
 
 def test_every_document_a_prompt_or_a_page_names_exists():
