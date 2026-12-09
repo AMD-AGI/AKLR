@@ -1,0 +1,130 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      }
+    },
+    {
+      "axes": {
+        "m": 2048
+      }
+    },
+    {
+      "axes": {
+        "m": 3072
+      }
+    },
+    {
+      "axes": {
+        "m": 4096
+      }
+    },
+    {
+      "axes": {
+        "m": 4097
+      }
+    },
+    {
+      "axes": {
+        "m": 4192
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=6144, K=2048 on gfx950, scheduled for M=1024 to 4192: b is (n, k).\n\nThe attention output projection over a prefill batch. Every program runs 4 warps, walks K in 32\nsteps of 64 values, copies each step's A and weight panels into LDS with asynchronous buffer loads,\nmultiplies them with 16x16x32 BF16 MFMAs into FP32 accumulators and rounds each tile to BF16 once\nwhen it is stored. The tiling depends on M: 1024 rows use 128 x 128 tiles over the first 4096\ncolumns and 128 x 64 tiles over the rest; 3071 and 3072 rows use 192 x 192 tiles of nine 64 x 64\nblocks; 4191 and 4192 rows use three bands of 160 rows (128 + 32) followed by bands of 128 rows, in\ntiles 192 columns wide; 2049 and 4097 rows use one band of 129 rows followed by bands of 128 rows;\nevery other row count uses 128 x 192 tiles (64 + 128 columns sharing the A panel). There is no K\nsplit, so the sum order of every output is fixed.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import cdna4\n\n_LOAD_A = gl.constexpr(gl.BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0]))\n_LOAD_B = gl.constexpr(gl.BlockedLayout([8, 1], [8, 8], [1, 4], [0, 1]))\n_MMA = gl.constexpr(gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[2, 2]))\n\n\n@gluon.jit\ndef _ordered_acc(acc, MEMORY: gl.constexpr = False):\n    if MEMORY:\n        constraints: gl.constexpr = \"=v,0,~{memory}\"\n    else:\n        constraints: gl.constexpr = \"=v,0\"\n    return gl.inline_asm_elementwise(\"\", constraints=constraints, args=[acc], dtype=gl.float32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _swizzled_k(rows, cols, BK: gl.constexpr):\n    phase = rows // (128 // BK) % (BK // 8)\n    return (cols // 8 ^ phase) * 8 + cols % 8\n\n\n@gluon.jit\ndef _allocate_panel(SIZE: gl.constexpr, OPERAND: gl.constexpr):\n    gl.static_assert(OPERAND == 0 or OPERAND == 1)\n    if OPERAND == 0:\n        shape: gl.constexpr = [SIZE, 64]\n        order: gl.constexpr = [1, 0]\n    else:\n        shape: gl.constexpr = [64, SIZE]\n        order: gl.constexpr = [0, 1]\n    return gl.allocate_shared_memory(gl.bfloat16, shape, gl.SwizzledSharedLayout(1, 1, 1, order))\n\n\n@gluon.jit\ndef _copy_panel(shared, base, offsets):\n    cdna4.async_copy.buffer_load_to_shared(shared, base, offsets)\n    cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _wait_and_sync(PENDING: gl.constexpr):\n    cdna4.async_copy.wait_group(PENDING)\n    gl.barrier()\n\n\n@gluon.jit\ndef _read_panel(shared, OPERAND: gl.constexpr, RELAXED: gl.constexpr = False):\n    dot: gl.constexpr = gl.DotOperandLayout(OPERAND, _MMA, 8)\n    if RELAXED:\n        if OPERAND == 0:\n            order: gl.constexpr = [1, 0]\n        else:\n            order: gl.constexpr = [0, 1]\n        descriptor = shared._reinterpret(layout=gl.SwizzledSharedLayout(8, 2, 8, order))\n        return cdna4.async_copy.load_shared_relaxed(descriptor, dot)\n    else:\n        rows = gl.arange(0, shared.shape[0], gl.SliceLayout(1, dot))\n        cols = gl.arange(0, shared.shape[1], gl.SliceLayout(0, dot))\n        if OPERAND == 0:\n            indices = gl.max_contiguous(_swizzled_k(rows[:, None], cols[None, :], 64), [1, 8])\n            return shared.gather(indices, 1)\n        else:\n            indices = gl.max_contiguous(_swizzled_k(cols[None, :], rows[:, None], 64), [8, 1])\n            return shared.gather(indices, 0)\n\n\n@gluon.jit\ndef _store_tile(\n    Y, acc, row_start, col_start, M: gl.constexpr, N: gl.constexpr, MASK_M: gl.constexpr, BUFFER: gl.constexpr = False\n):\n    BM: gl.constexpr = acc.shape[0]\n    BN: gl.constexpr = acc.shape[1]\n    if BN == 64:\n        layout: gl.constexpr = _LOAD_A\n    else:\n        layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    values = gl.convert_layout(acc.to(gl.bfloat16), layout)\n    if BUFFER:\n        rows = gl.arange(0, BM, gl.SliceLayout(1, layout))\n        cols = gl.arange(0, BN, gl.SliceLayout(0, layout))\n        offsets = rows[:, None] * N + cols[None, :]\n        if MASK_M:\n            cdna4.buffer_store(\n                values, Y + row_start * N + col_start, offsets, mask=row_start + rows[:, None] < M, cache=\".cs\"\n            )\n        else:\n            cdna4.buffer_store(values, Y + row_start * N + col_start, offsets, cache=\".cs\")\n    else:\n        rows = row_start + gl.arange(0, BM, gl.SliceLayout(1, layout))\n        cols = col_start + gl.arange(0, BN, gl.SliceLayout(0, layout))\n        offsets = rows[:, None] * N + cols[None, :]\n        if MASK_M:\n            gl.store(Y + offsets, values, rows[:, None] < M, cache_modifier=\".cs\")\n        else:\n            gl.store(Y + offsets, values, cache_modifier=\".cs\")\n\n\n@gluon.jit\ndef _two_group_tile(\n    X,\n    W,\n    Y,\n    tile_m,\n    tile_n,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SXM: gl.constexpr,\n    SWN: gl.constexpr,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n):\n    sa = _allocate_panel(BM, 0)\n    sb = _allocate_panel(BN, 1)\n    ar = gl.arange(0, BM, gl.SliceLayout(1, _LOAD_A))\n    ak = gl.arange(0, 64, gl.SliceLayout(0, _LOAD_A))\n    bk = gl.arange(0, 64, gl.SliceLayout(1, _LOAD_B))\n    br = gl.arange(0, BN, gl.SliceLayout(0, _LOAD_B))\n    X = X + tile_m * BM * SXM\n    W = W + tile_n * BN * SWN\n    oa = ar[:, None] * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n    ob = br[None, :] * SWN + _swizzled_k(br[None, :], bk[:, None], 64)\n    oa = gl.max_contiguous(oa, [1, 8])\n    ob = gl.max_contiguous(ob, [8, 1])\n    c = gl.zeros((BM, BN), gl.float32, _MMA)\n    _copy_panel(sa, X, oa)\n    _copy_panel(sb, W, ob)\n    for panel in range(1, K // 64):\n        _wait_and_sync(1)\n        a = _read_panel(sa, 0, RELAXED=True)\n        gl.barrier()\n        _copy_panel(sa, X + panel * 64, oa)\n        _wait_and_sync(1)\n        b = _read_panel(sb, 1, RELAXED=True)\n        gl.barrier()\n        _copy_panel(sb, W + panel * 64, ob)\n        c = _ordered_acc(c, MEMORY=True)\n        c = cdna4.mfma(a, b, c)\n        c = _ordered_acc(c, MEMORY=True)\n    _wait_and_sync(0)\n    a = _read_panel(sa, 0, RELAXED=True)\n    b = _read_panel(sb, 1, RELAXED=True)\n    c = cdna4.mfma(a, b, c)\n    _store_tile(Y, c, tile_m * BM, tile_n * BN, M, N, False)\n\n\n@gluon.jit\ndef _gemm_mixed_columns(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, SXM: gl.constexpr, SWN: gl.constexpr\n):\n    wide_n: gl.constexpr = 4096\n    wide_tiles: gl.constexpr = M // 128 * (wide_n // 128)\n    pid = gl.program_id(0)\n    if pid < wide_tiles:\n        _two_group_tile(X, W, Y, pid // (wide_n // 128), pid % (wide_n // 128), M, N, K, SXM, SWN, 128, 128)\n    else:\n        p = pid - wide_tiles\n        _two_group_tile(\n            X,\n            W + wide_n * SWN,\n            Y + wide_n,\n            p // ((N - wide_n) // 64),\n            p % ((N - wide_n) // 64),\n            M,\n            N,\n            K,\n            SXM,\n            SWN,\n            128,\n            64,\n        )\n\n\n@gluon.jit\ndef _set_priority(LEVEL: gl.constexpr):\n    gl.static_assert(LEVEL == 0 or LEVEL == 3)\n    if LEVEL == 3:\n        instruction: gl.constexpr = \"s_setprio 3\\ns_mov_b32 $0, 0\"\n    else:\n        instruction: gl.constexpr = \"s_setprio 0\\ns_mov_b32 $0, 0\"\n    gl.inline_asm_elementwise(instruction, constraints=\"=s,~{memory}\", args=[], dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _gemm_square192(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, SXM: gl.constexpr, SWN: gl.constexpr):\n    pid = gl.program_id(0)\n    tm = pid // (2 * (N // 192)) * 2 + pid % 2\n    tn = pid // 2 % (N // 192)\n    sa0 = _allocate_panel(64, 0)\n    sa1 = _allocate_panel(64, 0)\n    sa2 = _allocate_panel(64, 0)\n    sb0 = _allocate_panel(64, 1)\n    sb1 = _allocate_panel(64, 1)\n    sb2 = _allocate_panel(64, 1)\n    ar = gl.arange(0, 64, gl.SliceLayout(1, _LOAD_A))\n    ak = gl.arange(0, 64, gl.SliceLayout(0, _LOAD_A))\n    bk = gl.arange(0, 64, gl.SliceLayout(1, _LOAD_B))\n    nr = gl.arange(0, 64, gl.SliceLayout(0, _LOAD_B))\n    if M % 192 == 0:\n        X0 = X + tm * 192 * SXM\n        X1 = X + (tm * 192 + 64) * SXM\n        X2 = X + (tm * 192 + 128) * SXM\n        oa0 = ar[:, None] * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n        oa1 = oa0\n        oa2 = oa0\n    else:\n        X0 = X\n        X1 = X\n        X2 = X\n        oa0 = gl.minimum(tm * 192 + ar[:, None], M - 1) * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n        oa1 = gl.minimum(tm * 192 + 64 + ar[:, None], M - 1) * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n        oa2 = gl.minimum(tm * 192 + 128 + ar[:, None], M - 1) * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n    W0 = W + tn * 192 * SWN\n    W1 = W + (tn * 192 + 64) * SWN\n    W2 = W + (tn * 192 + 128) * SWN\n    ob = nr[None, :] * SWN + _swizzled_k(nr[None, :], bk[:, None], 64)\n    oa0 = gl.max_contiguous(oa0, [1, 8])\n    oa1 = gl.max_contiguous(oa1, [1, 8])\n    oa2 = gl.max_contiguous(oa2, [1, 8])\n    ob = gl.max_contiguous(ob, [8, 1])\n    c00 = gl.zeros((64, 64), gl.float32, _MMA)\n    c01 = gl.zeros((64, 64), gl.float32, _MMA)\n    c02 = gl.zeros((64, 64), gl.float32, _MMA)\n    c10 = gl.zeros((64, 64), gl.float32, _MMA)\n    c11 = gl.zeros((64, 64), gl.float32, _MMA)\n    c12 = gl.zeros((64, 64), gl.float32, _MMA)\n    c20 = gl.zeros((64, 64), gl.float32, _MMA)\n    c21 = gl.zeros((64, 64), gl.float32, _MMA)\n    c22 = gl.zeros((64, 64), gl.float32, _MMA)\n    _copy_panel(sb0, W0, ob)\n    _copy_panel(sa0, X0, oa0)\n    _copy_panel(sa1, X1, oa1)\n    _copy_panel(sa2, X2, oa2)\n    _copy_panel(sb1, W1, ob)\n    _copy_panel(sb2, W2, ob)\n    for panel in range(1, K // 64):\n        _set_priority(3)\n        _wait_and_sync(4)\n        b0 = _read_panel(sb0, 1, RELAXED=True)\n        a0 = _read_panel(sa0, 0, RELAXED=True)\n        _wait_and_sync(2)\n        _copy_panel(sb0, W0 + panel * 64, ob)\n        _copy_panel(sa0, X0 + panel * 64, oa0)\n        a1 = _read_panel(sa1, 0, RELAXED=True)\n        a2 = _read_panel(sa2, 0, RELAXED=True)\n        _set_priority(0)\n        c00 = _ordered_acc(c00)\n        c00 = cdna4.mfma(a0, b0, c00)\n        c10 = _ordered_acc(c10)\n        c10 = cdna4.mfma(a1, b0, c10)\n        c20 = _ordered_acc(c20)\n        c20 = cdna4.mfma(a2, b0, c20)\n        _set_priority(3)\n        _wait_and_sync(3)\n        _copy_panel(sa1, X1 + panel * 64, oa1)\n        _copy_panel(sa2, X2 + panel * 64, oa2)\n        b1 = _read_panel(sb1, 1, RELAXED=True)\n        _set_priority(0)\n        c01 = _ordered_acc(c01)\n        c01 = cdna4.mfma(a0, b1, c01)\n        c11 = _ordered_acc(c11)\n        c11 = cdna4.mfma(a1, b1, c11)\n        c21 = _ordered_acc(c21)\n        c21 = cdna4.mfma(a2, b1, c21)\n        _set_priority(3)\n        _wait_and_sync(4)\n        _copy_panel(sb1, W1 + panel * 64, ob)\n        b2 = _read_panel(sb2, 1, RELAXED=True)\n        gl.barrier()\n        _copy_panel(sb2, W2 + panel * 64, ob)\n        _set_priority(0)\n        c02 = _ordered_acc(c02)\n        c02 = cdna4.mfma(a0, b2, c02)\n        c12 = _ordered_acc(c12)\n        c12 = cdna4.mfma(a1, b2, c12)\n        c22 = _ordered_acc(c22)\n        c22 = cdna4.mfma(a2, b2, c22)\n    _set_priority(0)\n    _wait_and_sync(0)\n    a0 = _read_panel(sa0, 0, RELAXED=True)\n    a1 = _read_panel(sa1, 0, RELAXED=True)\n    a2 = _read_panel(sa2, 0, RELAXED=True)\n    b0 = _read_panel(sb0, 1, RELAXED=True)\n    c00 = cdna4.mfma(a0, b0, c00)\n    c10 = cdna4.mfma(a1, b0, c10)\n    c20 = cdna4.mfma(a2, b0, c20)\n    _store_tile(Y, c00, tm * 192, tn * 192, M, N, M % 192 != 0)\n    _store_tile(Y, c10, tm * 192 + 64, tn * 192, M, N, M % 192 != 0)\n    _store_tile(Y, c20, tm * 192 + 128, tn * 192, M, N, M % 192 != 0)\n    b1 = _read_panel(sb1, 1, RELAXED=True)\n    c01 = cdna4.mfma(a0, b1, c01)\n    c11 = cdna4.mfma(a1, b1, c11)\n    c21 = cdna4.mfma(a2, b1, c21)\n    _store_tile(Y, c01, tm * 192, tn * 192 + 64, M, N, M % 192 != 0)\n    _store_tile(Y, c11, tm * 192 + 64, tn * 192 + 64, M, N, M % 192 != 0)\n    _store_tile(Y, c21, tm * 192 + 128, tn * 192 + 64, M, N, M % 192 != 0)\n    b2 = _read_panel(sb2, 1, RELAXED=True)\n    c02 = cdna4.mfma(a0, b2, c02)\n    c12 = cdna4.mfma(a1, b2, c12)\n    c22 = cdna4.mfma(a2, b2, c22)\n    _store_tile(Y, c02, tm * 192, tn * 192 + 128, M, N, M % 192 != 0)\n    _store_tile(Y, c12, tm * 192 + 64, tn * 192 + 128, M, N, M % 192 != 0)\n    _store_tile(Y, c22, tm * 192 + 128, tn * 192 + 128, M, N, M % 192 != 0)\n\n\n@gluon.jit\ndef _transpose_cohort(pid):\n    return pid // 64 * 64 + pid % 8 * 8 + pid % 64 // 8\n\n\n@gluon.jit\ndef _gemm_shared_columns(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, SXM: gl.constexpr, SWN: gl.constexpr\n):\n    pid = gl.program_id(0)\n    if gl.cdiv(M, 128) % 2 == 0:\n        pid = _transpose_cohort(pid)\n    elif pid < gl.cdiv(M, 128) // 2 * 64:\n        pid = _transpose_cohort(pid)\n    tm = pid // (N // 192)\n    tn = pid % (N // 192)\n    BN1: gl.constexpr = 128\n    sa = _allocate_panel(128, 0)\n    sb0 = _allocate_panel(64, 1)\n    sb1 = _allocate_panel(BN1, 1)\n    ar = gl.arange(0, 128, gl.SliceLayout(1, _LOAD_A))\n    ak = gl.arange(0, 64, gl.SliceLayout(0, _LOAD_A))\n    bk = gl.arange(0, 64, gl.SliceLayout(1, _LOAD_B))\n    n0 = gl.arange(0, 64, gl.SliceLayout(0, _LOAD_B))\n    n1 = gl.arange(0, BN1, gl.SliceLayout(0, _LOAD_B))\n    if M % 128 == 0:\n        X = X + tm * 128 * SXM\n        row_offsets = ar[:, None] * SXM\n    else:\n        rows = gl.minimum(tm * 128 + ar, M - 1)\n        row_offsets = rows[:, None] * SXM\n    W0 = W + tn * 192 * SWN\n    W1 = W + (tn * 192 + 64) * SWN\n    oa = row_offsets + _swizzled_k(ar[:, None], ak[None, :], 64)\n    ob0 = n0[None, :] * SWN + _swizzled_k(n0[None, :], bk[:, None], 64)\n    ob1 = n1[None, :] * SWN + _swizzled_k(n1[None, :], bk[:, None], 64)\n    oa = gl.max_contiguous(oa, [1, 8])\n    ob0 = gl.max_contiguous(ob0, [8, 1])\n    ob1 = gl.max_contiguous(ob1, [8, 1])\n    c0 = gl.zeros((128, 64), gl.float32, _MMA)\n    c1 = gl.zeros((128, BN1), gl.float32, _MMA)\n    _copy_panel(sa, X, oa)\n    _copy_panel(sb0, W0, ob0)\n    _copy_panel(sb1, W1, ob1)\n    for panel in range(1, K // 64):\n        _set_priority(0)\n        _wait_and_sync(2)\n        a = _read_panel(sa, 0)\n        gl.barrier()\n        _copy_panel(sa, X + panel * 64, oa)\n        if M == 2048:\n            _set_priority(3)\n        _wait_and_sync(2)\n        b0 = _read_panel(sb0, 1)\n        gl.barrier()\n        _copy_panel(sb0, W0 + panel * 64, ob0)\n        if M != 2048:\n            _set_priority(3)\n        _wait_and_sync(2)\n        b1 = _read_panel(sb1, 1)\n        gl.barrier()\n        _copy_panel(sb1, W1 + panel * 64, ob1)\n        _set_priority(0)\n        c0 = _ordered_acc(c0, MEMORY=True)\n        c1 = _ordered_acc(c1, MEMORY=True)\n        c0 = cdna4.mfma(a, b0, c0)\n        c0 = _ordered_acc(c0, MEMORY=True)\n        c1 = cdna4.mfma(a, b1, c1)\n        c1 = _ordered_acc(c1, MEMORY=True)\n    _set_priority(0)\n    _wait_and_sync(0)\n    a = _read_panel(sa, 0)\n    b0 = _read_panel(sb0, 1)\n    c0 = cdna4.mfma(a, b0, c0)\n    b1 = _read_panel(sb1, 1)\n    c1 = cdna4.mfma(a, b1, c1)\n    _store_tile(Y, c0, tm * 128, tn * 192, M, N, M % 128 != 0, BUFFER=True)\n    _store_tile(Y, c1, tm * 128, tn * 192 + 64, M, N, M % 128 != 0, BUFFER=True)\n\n\n@gluon.jit\ndef _balanced_column_tile(\n    X,\n    W,\n    Y,\n    row_start,\n    col_start,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SXM: gl.constexpr,\n    SWN: gl.constexpr,\n    EXTRA: gl.constexpr,\n    EXTRA_ROWS: gl.constexpr = 32,\n):\n    FUSE_HANDOFF: gl.constexpr = EXTRA and SWN == K\n    BN0: gl.constexpr = 64\n    BN1: gl.constexpr = 128\n    sa = _allocate_panel(128, 0)\n    sb0 = _allocate_panel(BN0, 1)\n    sb1 = _allocate_panel(BN1, 1)\n    ar = gl.arange(0, 128, gl.SliceLayout(1, _LOAD_A))\n    ak = gl.arange(0, 64, gl.SliceLayout(0, _LOAD_A))\n    bk = gl.arange(0, 64, gl.SliceLayout(1, _LOAD_B))\n    n0 = gl.arange(0, BN0, gl.SliceLayout(0, _LOAD_B))\n    n1 = gl.arange(0, BN1, gl.SliceLayout(0, _LOAD_B))\n    X0 = X + row_start * SXM\n    X1 = X + (row_start + 128) * SXM\n    W0 = W + col_start * SWN\n    W1 = W + (col_start + BN0) * SWN\n    if M == 4191:\n        rows = gl.minimum(row_start + ar, M - 1) - row_start\n        oa = rows[:, None] * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n    else:\n        oa = ar[:, None] * SXM + _swizzled_k(ar[:, None], ak[None, :], 64)\n    ob0 = n0[None, :] * SWN + _swizzled_k(n0[None, :], bk[:, None], 64)\n    ob1 = n1[None, :] * SWN + _swizzled_k(n1[None, :], bk[:, None], 64)\n    oa = gl.max_contiguous(oa, [1, 8])\n    ob0 = gl.max_contiguous(ob0, [8, 1])\n    ob1 = gl.max_contiguous(ob1, [8, 1])\n    c0 = gl.zeros((128, BN0), gl.float32, _MMA)\n    c1 = gl.zeros((128, BN1), gl.float32, _MMA)\n    if EXTRA:\n        sa1 = _allocate_panel(32, 0)\n        r1 = gl.arange(0, 32, gl.SliceLayout(1, _LOAD_A))\n        if EXTRA_ROWS == 32:\n            extra_rows = r1\n        else:\n            extra_rows = gl.minimum(r1, EXTRA_ROWS - 1)\n        oa1 = extra_rows[:, None] * SXM + _swizzled_k(r1[:, None], ak[None, :], 64)\n        oa1 = gl.max_contiguous(oa1, [1, 8])\n        c10 = gl.zeros((32, BN0), gl.float32, _MMA)\n        c11 = gl.zeros((32, BN1), gl.float32, _MMA)\n    _copy_panel(sa, X0, oa)\n    _copy_panel(sb0, W0, ob0)\n    _copy_panel(sb1, W1, ob1)\n    if EXTRA:\n        _copy_panel(sa1, X1, oa1)\n    for panel in range(1, K // 64):\n        _wait_and_sync(2 + EXTRA)\n        a = _read_panel(sa, 0)\n        if FUSE_HANDOFF:\n            cdna4.async_copy.wait_group(2)\n        gl.barrier()\n        _copy_panel(sa, X0 + panel * 64, oa)\n        if not FUSE_HANDOFF:\n            _wait_and_sync(2 + EXTRA)\n        b0 = _read_panel(sb0, 1)\n        if FUSE_HANDOFF:\n            cdna4.async_copy.wait_group(2)\n        gl.barrier()\n        _copy_panel(sb0, W0 + panel * 64, ob0)\n        if not FUSE_HANDOFF:\n            _wait_and_sync(2 + EXTRA)\n        b1 = _read_panel(sb1, 1)\n        if FUSE_HANDOFF:\n            cdna4.async_copy.wait_group(2)\n        gl.barrier()\n        _copy_panel(sb1, W1 + panel * 64, ob1)\n        if EXTRA:\n            if SWN != K:\n                _wait_and_sync(3)\n            a1 = _read_panel(sa1, 0)\n            gl.barrier()\n            _copy_panel(sa1, X1 + panel * 64, oa1)\n        c0 = _ordered_acc(c0, MEMORY=not EXTRA)\n        c1 = _ordered_acc(c1, MEMORY=not EXTRA)\n        c0 = cdna4.mfma(a, b0, c0)\n        if not EXTRA:\n            c0 = _ordered_acc(c0, MEMORY=True)\n        c1 = cdna4.mfma(a, b1, c1)\n        if not EXTRA:\n            c1 = _ordered_acc(c1, MEMORY=True)\n        if EXTRA:\n            c10 = _ordered_acc(c10)\n            c11 = _ordered_acc(c11)\n            c10 = cdna4.mfma(a1, b0, c10)\n            c11 = cdna4.mfma(a1, b1, c11)\n    _wait_and_sync(0)\n    a = _read_panel(sa, 0)\n    b0 = _read_panel(sb0, 1)\n    b1 = _read_panel(sb1, 1)\n    c0 = cdna4.mfma(a, b0, c0)\n    c1 = cdna4.mfma(a, b1, c1)\n    if EXTRA:\n        a1 = _read_panel(sa1, 0)\n        c10 = cdna4.mfma(a1, b0, c10)\n        c11 = cdna4.mfma(a1, b1, c11)\n    _store_tile(Y, c0, row_start, col_start, M, N, M == 4191, BUFFER=True)\n    _store_tile(Y, c1, row_start, col_start + BN0, M, N, M == 4191, BUFFER=True)\n    if EXTRA:\n        if EXTRA_ROWS == 32:\n            _store_tile(Y, c10, row_start + 128, col_start, M, N, M == 4191, BUFFER=True)\n            _store_tile(Y, c11, row_start + 128, col_start + BN0, M, N, M == 4191, BUFFER=True)\n        else:\n            _store_tile(Y, c10, row_start + 128, col_start, 128 + EXTRA_ROWS, N, True, BUFFER=True)\n            _store_tile(Y, c11, row_start + 128, col_start + BN0, 128 + EXTRA_ROWS, N, True, BUFFER=True)\n\n\n@gluon.jit\ndef _gemm_balanced(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, SXM: gl.constexpr, SWN: gl.constexpr):\n    pid = gl.program_id(0).to(gl.uint32)\n    pid = _transpose_cohort(pid)\n    tm = pid // (N // 192)\n    tn = pid % (N // 192)\n    if tm < 3:\n        _balanced_column_tile(X, W, Y, tm * 160, tn * 192, M, N, K, SXM, SWN, True)\n    else:\n        _balanced_column_tile(X, W, Y, 480 + (tm - 3) * 128, tn * 192, M, N, K, SXM, SWN, False)\n\n\n@gluon.jit\ndef _gemm_balanced_plus_one(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, SXM: gl.constexpr, SWN: gl.constexpr\n):\n    pid = _transpose_cohort(gl.program_id(0).to(gl.uint32))\n    tm = pid // (N // 192)\n    tn = pid % (N // 192)\n    if tm == 0:\n        _balanced_column_tile(X, W, Y, 0, tn * 192, M, N, K, SXM, SWN, True, 1)\n    else:\n        _balanced_column_tile(X, W, Y, 129 + (tm - 1) * 128, tn * 192, M, N, K, SXM, SWN, False)\n\n\ndef o_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and (k > 0) and (weight_k == k)\n    assert block_m > 0 and block_m & block_m - 1 == 0\n    assert block_n > 0 and block_n & block_n - 1 == 0\n    assert block_k > 0 and block_k & block_k - 1 == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride(1) == 1 and weight.stride(1) == 1\n    assert k % 64 == 0 and n % 128 == 0\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    if m == 1024:\n        kernel, grid = (_gemm_mixed_columns, (512,))\n    elif m in (3071, 3072):\n        kernel = _gemm_square192\n        grid = (triton.cdiv(m, 192) * (n // 192),)\n    elif m in (4191, 4192):\n        kernel, grid = (_gemm_balanced, (1024,))\n    elif m in (2049, 4097):\n        kernel = _gemm_balanced_plus_one\n        grid = (m // 128 * (n // 192),)\n    else:\n        kernel = _gemm_shared_columns\n        grid = (triton.cdiv(m, 128) * (n // 192),)\n    kernel[grid](x, weight, out, m, n, k, x.stride(0), weight.stride(0), num_warps=4)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    o_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

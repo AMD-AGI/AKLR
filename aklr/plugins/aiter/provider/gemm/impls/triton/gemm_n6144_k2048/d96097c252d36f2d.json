@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 16
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=6144, K=2048 on gfx950, scheduled for M=16: b is (n, k).\n\nThe attention output projection at 16 rows. One launch of 768 one-warp programs, each owning a 16 x\n8 tile of out as two 8-row halves (program ids are remapped so the programs with the same id modulo\n8 cover adjacent tiles). Each half has its own 32 x 32 MFMA tile whose operands hold each row and\neach column 4 times, copy i reading the i-th run of 8 values in every 32 of K, and the two halves\nshare the weight operand. K is walked in 16 steps of 128 values with 16x16x32 BF16 MFMAs, the\noperands of a step loaded one step ahead. The entries whose row copy and column copy match hold four\nFP32 partial sums of each output; they are picked out, added in a fixed order and rounded to BF16\nonce. Rows 1, 2, 4 and 8 at this shape have one-warp kernels of their own; any other shape or stride\nruns a generic 4-warp MFMA kernel.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as loop_range\n\n\n@gluon.jit\ndef _project_vector(X, W, Y, N: gl.constexpr, K: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr):\n    COLS: gl.constexpr = 4\n    TILE: gl.constexpr = 256\n    STRIPE: gl.constexpr = 8\n    BN: gl.constexpr = 8\n    PACK: gl.constexpr = 8\n    Q: gl.constexpr = TILE // PACK\n    raw = gl.program_id(0).to(gl.uint32)\n    tile = raw // STRIPE + raw % STRIPE * (N // (BN * STRIPE))\n    load_layout: gl.constexpr = gl.BlockedLayout([COLS, PACK], [2, 32], [1, 1], [1, 0])\n    dot_layout: gl.constexpr = gl.BlockedLayout([1, COLS, 1], [32, 2, 1], [1, 1, 1], [0, 1, 2])\n    cols = tile * BN + gl.arange(0, BN, gl.SliceLayout(1, load_layout))\n    kk = gl.arange(0, TILE, gl.SliceLayout(0, load_layout))\n    acc = gl.zeros((Q, BN, 1), gl.float32, dot_layout)\n    for step in range(K // TILE):\n        k = step * TILE + kk\n        w = gl.amd.cdna4.buffer_load(W, cols[:, None] * WN + k[None, :] * WK)\n        x = gl.amd.cdna4.buffer_load(X, k * XK)\n        a = gl.convert_layout(w.reshape((BN, Q, PACK)).permute((1, 0, 2)), gl.DotOperandLayout(0, dot_layout, 0))\n        b = gl.convert_layout(x.reshape((Q, PACK, 1)), gl.DotOperandLayout(1, dot_layout, 0))\n        acc = gl.dot_fma(a, b, acc)\n    exchange: gl.constexpr = gl.DistributedLinearLayout(\n        reg_bases=[[0, 1], [16, 0]],\n        lane_bases=[[1, 0], [2, 0], [4, 0], [8, 0], [0, 2], [0, 4]],\n        warp_bases=[],\n        block_bases=[],\n        shape=[32, 8],\n    )\n    partial = gl.convert_layout(gl.sum(acc, 2), exchange)\n    value = gl.sum(partial, 0)\n    out = gl.arange(0, BN, value.type.layout)\n    gl.amd.cdna4.buffer_store(ptr=Y + tile * BN, offsets=out, stored_value=value.to(gl.bfloat16))\n\n\n@gluon.jit\ndef _load_input(ptr, offsets):\n    return gl.load(ptr + offsets)\n\n\n@gluon.jit\ndef _fold_diagonal(\n    acc,\n    BM: gl.constexpr,\n    BN: gl.constexpr,\n    SPLIT: gl.constexpr,\n    TRANSPOSED: gl.constexpr,\n    PARITY_SELECT: gl.constexpr = False,\n):\n    if TRANSPOSED:\n        blocks = acc.reshape((SPLIT, BM, 4, BN, 2, 2))\n    else:\n        blocks = acc.reshape((SPLIT, BM, 4, BN, 4)).permute((0, 1, 3, 4, 2))\n        blocks = blocks.reshape((SPLIT, BM, BN, 4, 2, 2))\n    even, odd = gl.split(blocks)\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    layout: gl.constexpr = v0.type.layout\n    if TRANSPOSED:\n        fold_id = gl.arange(0, 4, gl.SliceLayout(0, gl.SliceLayout(1, gl.SliceLayout(3, layout))))[None, None, :, None]\n    else:\n        fold_id = gl.arange(0, 4, gl.SliceLayout(0, gl.SliceLayout(1, gl.SliceLayout(2, layout))))[None, None, None, :]\n    if PARITY_SELECT:\n        useful = gl.where(fold_id < 2, gl.where(fold_id & 1 == 0, v0, v1), gl.where(fold_id & 1 == 0, v2, v3))\n    else:\n        useful = gl.where(fold_id < 2, gl.where(fold_id == 0, v0, v1), gl.where(fold_id == 2, v2, v3))\n    return useful\n\n\n@gluon.jit\ndef _store_folded(\n    acc,\n    Y,\n    tile,\n    row_base,\n    N: gl.constexpr,\n    BM: gl.constexpr,\n    TRANSPOSED: gl.constexpr,\n    LOW_FIRST: gl.constexpr,\n    BUFFER: gl.constexpr,\n    PARITY: gl.constexpr,\n):\n    value = _fold_diagonal(acc, BM, 8, 1, TRANSPOSED, PARITY)\n    if TRANSPOSED:\n        value = value.permute((0, 3, 1, 2))\n    value = value.reshape((BM, 8, 2, 2))\n    value = gl.sum(value, 3 if LOW_FIRST else 2)\n    low, high = gl.split(value.reshape((BM, 2, 4, 2)).permute((0, 2, 3, 1)))\n    layout: gl.constexpr = gl.DistributedLinearLayout(\n        reg_bases=[[0, 4, 0, 0]] if BM == 8 else [],\n        lane_bases=[\n            [1, 0, 0, 0] if LOW_FIRST else [0, 0, 0, 1],\n            [0, 0, 0, 1] if LOW_FIRST else [1, 0, 0, 0],\n            [0, 0, 1, 0],\n            [0, 0, 2, 0],\n            [0, 1, 0, 0],\n            [0, 2 if BM >= 4 else 0, 0, 0],\n        ],\n        warp_bases=[],\n        block_bases=[],\n        shape=[2, BM, 4, 2],\n    )\n    low = gl.convert_layout(low, gl.SliceLayout(0, layout), assert_trivial=True)\n    high = gl.convert_layout(high, gl.SliceLayout(0, layout), assert_trivial=True)\n    owner = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, gl.SliceLayout(3, layout))))[:, None, None, None]\n    selected = gl.where(owner == 0, low[None, :, :, :], high[None, :, :, :])\n    selected = gl.sum(selected, 3)\n    if BM == 8:\n        low, high = gl.split(selected.reshape((2, 2, 4, 4)).permute((0, 2, 3, 1)))\n        output_layout: gl.constexpr = gl.DistributedLinearLayout(\n            reg_bases=[],\n            lane_bases=[\n                [0, 1, 0, 0] if LOW_FIRST else [1, 0, 0, 0],\n                [1, 0, 0, 0] if LOW_FIRST else [0, 1, 0, 0],\n                [0, 0, 0, 1],\n                [0, 0, 0, 2],\n                [0, 0, 1, 0],\n                [0, 0, 2, 0],\n            ],\n            warp_bases=[],\n            block_bases=[],\n            shape=[2, 2, 4, 4],\n        )\n        low = gl.convert_layout(low, gl.SliceLayout(0, output_layout), assert_trivial=True)\n        high = gl.convert_layout(high, gl.SliceLayout(0, output_layout), assert_trivial=True)\n        mr = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, gl.SliceLayout(3, output_layout))))[\n            :, None, None, None\n        ]\n        nr = gl.arange(0, 2, gl.SliceLayout(0, gl.SliceLayout(2, gl.SliceLayout(3, output_layout))))[\n            None, :, None, None\n        ]\n        r = gl.arange(0, 4, gl.SliceLayout(0, gl.SliceLayout(1, gl.SliceLayout(3, output_layout))))[None, None, :, None]\n        c = gl.arange(0, 4, gl.SliceLayout(0, gl.SliceLayout(1, gl.SliceLayout(2, output_layout))))[None, None, None, :]\n        selected = gl.where(mr == 0, low[None, :, :, :], high[None, :, :, :])\n        rows = r + mr * 4\n        cols = c + nr * 4\n    else:\n        output_layout: gl.constexpr = selected.type.layout\n        nr = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, output_layout)))[:, None, None]\n        r = gl.arange(0, BM, gl.SliceLayout(0, gl.SliceLayout(2, output_layout)))[None, :, None]\n        c = gl.arange(0, 4, gl.SliceLayout(0, gl.SliceLayout(1, output_layout)))[None, None, :]\n        rows = r\n        cols = c + nr * 4\n    if TRANSPOSED:\n        offsets = (cols + row_base) * N + rows\n    else:\n        offsets = (rows + row_base) * N + cols\n    if BUFFER:\n        gl.amd.cdna4.buffer_store(ptr=Y + tile * 8, offsets=offsets, stored_value=selected.to(gl.bfloat16))\n    else:\n        gl.store(Y + (tile * 8 + offsets), selected.to(gl.bfloat16))\n\n\n@gluon.jit\ndef _project_four(\n    X, W, Y, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr\n):\n    BM: gl.constexpr = 4\n    BN: gl.constexpr = 8\n    BK: gl.constexpr = 32\n    GROUP: gl.constexpr = 16\n    raw = gl.program_id(0).to(gl.uint32)\n    tile = raw // 8 + raw % 8 * (N // (BN * 8))\n    steps: gl.constexpr = K // (BK * 4)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[1, 1, 1]\n    )\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    ar = gl.arange(0, BM * 4, gl.SliceLayout(0, gl.SliceLayout(2, al)))[None, :, None]\n    ak = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, al)))[None, None, :]\n    bk = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(2, bl)))[None, :, None]\n    bc = gl.arange(0, BN * 4, gl.SliceLayout(0, gl.SliceLayout(1, bl)))[None, None, :]\n    ka = (ak // GROUP * 4 + ar % 4) * GROUP + ak % GROUP\n    kb = (bk // GROUP * 4 + bc % 4) * GROUP + bk % GROUP\n    ax = ar // 4 * XM + ka * XK\n    bw = (tile * BN + bc // 4) * WN + kb * WK\n    acc = gl.zeros((1, BM * 4, BN * 4), gl.float32, mma)\n    a = _load_input(X, ax)\n    b = gl.amd.cdna4.buffer_load(W, bw)\n    for step in loop_range(steps - 1, loop_unroll_factor=2):\n        next_a = _load_input(X, ax + (step + 1) * BK * 4 * XK)\n        next_b = gl.amd.cdna4.buffer_load(W, bw + (step + 1) * BK * 4 * WK)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        a, b = (next_a, next_b)\n    acc = gl.amd.cdna4.mfma(a, b, acc)\n    _store_folded(acc, Y, tile, 0, N, BM, False, False, True, True)\n\n\n@gluon.jit\ndef _project_folded(\n    X,\n    W,\n    Y,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    BM: gl.constexpr,\n):\n    BN: gl.constexpr = 8\n    BK: gl.constexpr = 32\n    SPLIT: gl.constexpr = 1\n    GROUP: gl.constexpr = 8\n    TRANSPOSED: gl.constexpr = BM >= 8\n    gl.static_assert(K % (BK * 4 * SPLIT) == 0)\n    gl.static_assert(N % (BN * 8) == 0)\n    raw = gl.program_id(0).to(gl.uint32)\n    tile = raw // 8 + raw % 8 * (N // (BN * 8))\n    steps: gl.constexpr = K // (BK * 4 * SPLIT)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=TRANSPOSED, warps_per_cta=[SPLIT, 1, 1]\n    )\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    ap = gl.arange(0, SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, al)))[:, None, None]\n    ar = gl.arange(0, BM * 4, gl.SliceLayout(0, gl.SliceLayout(2, al)))[None, :, None]\n    ak = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, al)))[None, None, :]\n    bp = gl.arange(0, SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, bl)))[:, None, None]\n    bk = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(2, bl)))[None, :, None]\n    bc = gl.arange(0, BN * 4, gl.SliceLayout(0, gl.SliceLayout(1, bl)))[None, None, :]\n    row = ar // 4\n    col = tile * BN + bc // 4\n    acc = gl.zeros((SPLIT, BM * 4, BN * 4), gl.float32, mma)\n    qa = ap * steps * BK + ak\n    qb = bp * steps * BK + bk\n    ka = (qa // GROUP * 4 + ar % 4) * GROUP + qa % GROUP\n    kb = (qb // GROUP * 4 + bc % 4) * GROUP + qb % GROUP\n    ax = row * XM + ka * XK\n    bw = col * WN + kb * WK\n    a = _load_input(X, ax)\n    if BM <= 4:\n        b = gl.amd.cdna4.buffer_load(W, bw)\n    else:\n        b = _load_input(W, bw)\n    for step in loop_range(steps - 1, loop_unroll_factor=2 if BM <= 4 else 1):\n        next_a = _load_input(X, ax + (step + 1) * BK * 4 * XK)\n        if BM <= 4:\n            next_b = gl.amd.cdna4.buffer_load(W, bw + (step + 1) * BK * 4 * WK)\n        else:\n            next_b = _load_input(W, bw + (step + 1) * BK * 4 * WK)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        a, b = (next_a, next_b)\n    acc = gl.amd.cdna4.mfma(a, b, acc)\n    _store_folded(acc, Y, tile, 0, N, BM, TRANSPOSED, BM <= 4, BM <= 4, True)\n\n\n@gluon.jit\ndef _load_staggered_panel(ptr, offsets, step, width: gl.constexpr):\n    return gl.load(ptr + step * width + offsets)\n\n\n@gluon.jit\ndef _project_staggered(\n    X, W, Y, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr\n):\n    gl.static_assert(K == 2048 and N % 64 == 0)\n    GROUP: gl.constexpr = 8\n    BN: gl.constexpr = 8\n    BK: gl.constexpr = 32\n    BM: gl.constexpr = 8\n    raw = gl.program_id(0).to(gl.uint32)\n    tile = raw // 8 + raw % 8 * (N // (BN * 8))\n    steps: gl.constexpr = K // (BK * 4)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[1, 1, 1]\n    )\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    ar = gl.arange(0, BM * 4, gl.SliceLayout(0, gl.SliceLayout(2, al)))[None, :, None]\n    ak = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, al)))[None, None, :]\n    bk = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(2, bl)))[None, :, None]\n    bc = gl.arange(0, BN * 4, gl.SliceLayout(0, gl.SliceLayout(1, bl)))[None, None, :]\n    ax = ar // 4 * XM + ((ak // GROUP * 4 + ar % 4) * GROUP + ak % GROUP) * XK\n    bw = (tile * BN + bc // 4) * WN + ((bk // GROUP * 4 + bc % 4) * GROUP + bk % GROUP) * WK\n    acc0 = gl.zeros((1, BM * 4, BN * 4), gl.float32, mma)\n    acc1 = gl.zeros((1, BM * 4, BN * 4), gl.float32, mma)\n    a0 = _load_input(X, ax)\n    a1 = _load_input(X, ax + 8 * XM)\n    b = _load_input(W, bw)\n    for step in loop_range(steps - 1, loop_unroll_factor=15):\n        next_a0 = _load_staggered_panel(X, ax, step + 1, BK * 4 * XK)\n        next_b = _load_staggered_panel(W, bw, step + 1, BK * 4 * WK)\n        acc0 = gl.amd.cdna4.mfma(a0, b, acc0)\n        next_a1 = _load_staggered_panel(X, ax + 8 * XM, step + 1, BK * 4 * XK)\n        acc1 = gl.amd.cdna4.mfma(a1, b, acc1)\n        a0, a1, b = (next_a0, next_a1, next_b)\n    acc0 = gl.amd.cdna4.mfma(a0, b, acc0)\n    acc1 = gl.amd.cdna4.mfma(a1, b, acc1)\n    _store_folded(acc0, Y, tile, 0, N, BM, False, True, False, False)\n    _store_folded(acc1, Y, tile, 8, N, BM, False, True, False, False)\n\n\n@gluon.jit\ndef _project_general(\n    X,\n    W,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n):\n    BM: gl.constexpr = 16\n    BN: gl.constexpr = 16\n    BK: gl.constexpr = 128\n    SPLIT: gl.constexpr = 4\n    tile_n = gl.program_id(0)\n    tile_m = 0 if M <= BM else gl.program_id(1)\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[SPLIT, 1, 1]\n    )\n    a_layout: gl.constexpr = gl.BlockedLayout([1, 1, 8], [1, 4, 16], [SPLIT, 1, 1], [2, 1, 0])\n    b_layout: gl.constexpr = gl.BlockedLayout([1, 8, 1], [1, 16, 4], [SPLIT, 1, 1], [1, 2, 0])\n    ap = gl.arange(0, SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, a_layout)))[:, None, None]\n    am = tile_m * BM + gl.arange(0, BM, gl.SliceLayout(0, gl.SliceLayout(2, a_layout)))[None, :, None]\n    ak = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, a_layout)))[None, None, :]\n    bp = gl.arange(0, SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, b_layout)))[:, None, None]\n    bk = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(2, b_layout)))[None, :, None]\n    bn = tile_n * BN + gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, b_layout)))[None, None, :]\n    acc = gl.zeros((SPLIT, BM, BN), gl.float32, mma_layout)\n    for step in range(gl.cdiv(K, BK * SPLIT)):\n        ka = (ap * gl.cdiv(K, BK * SPLIT) + step) * BK + ak\n        kb = (bp * gl.cdiv(K, BK * SPLIT) + step) * BK + bk\n        a_mask = ((am < M) | (M % BM == 0)) & ((ka < K) | (K % (BK * SPLIT) == 0))\n        b_mask = ((bn < N) | (N % BN == 0)) & ((kb < K) | (K % (BK * SPLIT) == 0))\n        a = gl.load(X + am.to(gl.int64) * XM + ka.to(gl.int64) * XK, a_mask, other=0)\n        b = gl.load(W + bn.to(gl.int64) * WN + kb.to(gl.int64) * WK, b_mask, other=0)\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, mma_layout, 8))\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, mma_layout, 8))\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    value = gl.sum(acc, 0)\n    output_layout: gl.constexpr = gl.SliceLayout(0, mma_layout)\n    cm = tile_m * BM + gl.arange(0, BM, gl.SliceLayout(1, output_layout))\n    cn = tile_n * BN + gl.arange(0, BN, gl.SliceLayout(0, output_layout))\n    gl.store(\n        Y + cm[:, None].to(gl.int64) * N + cn[None, :].to(gl.int64),\n        value.to(gl.bfloat16),\n        (cm[:, None] < M) & (cn[None, :] < N),\n    )\n\n\ndef o_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and (k > 0) and (weight_k == k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & block_m - 1 == 0\n    assert block_n > 0 and block_n & block_n - 1 == 0\n    assert block_k > 0 and block_k & block_k - 1 == 0\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    xm, xk = x.stride()\n    wn, wk = weight.stride()\n    compact_offsets = (\n        min(xm, xk, wn, wk) >= 0\n        and 2 * ((m - 1) * xm + (k - 1) * xk + 1) < 2**31\n        and (2 * ((n - 1) * wn + (k - 1) * wk + 1) < 2**31)\n    )\n    projection_shape = n == 6144 and k == 2048\n    if compact_offsets and projection_shape and (m == 16):\n        _project_staggered[n // 8,](x, weight, out, n, k, xm, xk, wn, wk, num_warps=1)\n    elif compact_offsets and projection_shape and (m == 4):\n        _project_four[n // 8,](x, weight, out, n, k, xm, xk, wn, wk, num_warps=1)\n    elif compact_offsets and projection_shape and (m in (2, 8)):\n        _project_folded[n // 8,](x, weight, out, n, k, xm, xk, wn, wk, m, num_warps=1)\n    elif compact_offsets and projection_shape and (m == 1):\n        _project_vector[n // 8,](x, weight, out, n, k, xk, wn, wk, num_warps=1)\n    else:\n        _project_general[triton.cdiv(n, 16), triton.cdiv(m, 16)](x, weight, out, m, n, k, xm, xk, wn, wk, num_warps=4)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    o_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

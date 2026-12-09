@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=6144, K=4096 on gfx950, scheduled for M=1024: b is (n, k).\n\nThe attention output projection over a prefill batch of 1024 rows. One launch of 256 programs of 4\nwarps, each owning a 128 x 192 tile of out as a 128-column and a 64-column part that share the A\npanel. K is walked in 64 steps of 64 values with 16x16x32 BF16 MFMAs into two FP32 accumulators. The\nA panel and the two weight panels of a step are copied into LDS by asynchronous buffer loads two\nsteps ahead, in three sets of panels, each refilled once it has been read. Each tile is rounded to\nBF16 once. Other row counts use the same tiling with other pipeline depths.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.constexpr_function\ndef _physical_copy_layout(shared_layout):\n    bases = shared_layout.offset_bases\n    return gl.DistributedLinearLayout(bases[:3] + bases[11:], bases[3:9], bases[9:11], [], shared_layout.shape)\n\n\n@gluon.jit\ndef _prefetch(x, weight, shared, offsets, WN: gl.constexpr):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(shared[0], x, offsets[0], cache_modifier=\".ca\")\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(shared[1], weight, offsets[1], cache_modifier=\".ca\")\n    if len(shared) == 3:\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(shared[2], weight + 128 * WN, offsets[2], cache_modifier=\".ca\")\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _read(shared, DOT_X: gl.constexpr, DOT_W: gl.constexpr, WAIT: gl.constexpr):\n    gl.amd.cdna4.async_copy.wait_group(WAIT)\n    operands = (gl.amd.cdna4.async_copy.load_shared_relaxed(shared[0], DOT_X),)\n    for panel in gl.static_range(1, len(shared)):\n        operands += (gl.amd.cdna4.async_copy.load_shared_relaxed(shared[panel], DOT_W),)\n    gl.barrier()\n    return operands\n\n\n@gluon.jit\ndef _multiply(operands, accumulators):\n    result = ()\n    for panel in gl.static_range(len(accumulators)):\n        result += (gl.amd.cdna4.mfma(operands[0], operands[panel + 1], accumulators[panel]),)\n    return result\n\n\n@gluon.jit\ndef _pipeline(\n    x_base,\n    w_base,\n    shared,\n    offsets,\n    accumulators,\n    DOT_X: gl.constexpr,\n    DOT_W: gl.constexpr,\n    K: gl.constexpr,\n    WN: gl.constexpr,\n    DEPTH: gl.constexpr,\n    UNROLL: gl.constexpr,\n):\n    BK: gl.constexpr = 64\n    gl.static_assert(DEPTH == 1 or DEPTH == 2)\n    _prefetch(x_base, w_base, shared, offsets, WN)\n    if DEPTH == 1:\n        gl.static_assert((K // BK - 1) % UNROLL == 0)\n        for start in range(1, K // BK, UNROLL):\n            for item in gl.static_range(UNROLL):\n                step = start + item\n                operands = _read(shared, DOT_X, DOT_W, 0)\n                _prefetch(x_base + step * BK, w_base + step * BK, shared, offsets, WN)\n                accumulators = _multiply(operands, accumulators)\n        operands = _read(shared, DOT_X, DOT_W, 0)\n        accumulators = _multiply(operands, accumulators)\n    else:\n        gl.static_assert((K // BK - 2) % (2 * UNROLL) == 0)\n        next_shared = ()\n        for panel in gl.static_range(len(shared)):\n            next_shared += (gl.allocate_shared_memory(gl.bfloat16, shared[panel].shape, shared[panel].layout),)\n        _prefetch(x_base + BK, w_base + BK, next_shared, offsets, WN)\n        for start in range(0, K // BK - 2, 2 * UNROLL):\n            for item in gl.static_range(UNROLL):\n                step = start + 2 * item\n                operands = _read(shared, DOT_X, DOT_W, 1)\n                _prefetch(x_base + (step + 2) * BK, w_base + (step + 2) * BK, shared, offsets, WN)\n                accumulators = _multiply(operands, accumulators)\n                operands = _read(next_shared, DOT_X, DOT_W, 1)\n                _prefetch(x_base + (step + 3) * BK, w_base + (step + 3) * BK, next_shared, offsets, WN)\n                accumulators = _multiply(operands, accumulators)\n        operands = _read(shared, DOT_X, DOT_W, 1)\n        accumulators = _multiply(operands, accumulators)\n        operands = _read(next_shared, DOT_X, DOT_W, 0)\n        accumulators = _multiply(operands, accumulators)\n    return accumulators\n\n\n@gluon.jit\ndef _pipeline_delayed_reuse(\n    x_base,\n    w_base,\n    shared,\n    offsets,\n    accumulators,\n    DOT_X: gl.constexpr,\n    DOT_W: gl.constexpr,\n    K: gl.constexpr,\n    WN: gl.constexpr,\n):\n    BK: gl.constexpr = 64\n    slots = (shared,)\n    for slot in gl.static_range(2):\n        panels = ()\n        for panel in gl.static_range(len(shared)):\n            panels += (gl.allocate_shared_memory(gl.bfloat16, shared[panel].shape, shared[panel].layout),)\n        slots += (panels,)\n    _prefetch(x_base, w_base, slots[0], offsets, WN)\n    _prefetch(x_base + BK, w_base + BK, slots[1], offsets, WN)\n    for step in gl.static_range(K // BK):\n        gl.amd.cdna4.async_copy.wait_group(min(1, K // BK - 1 - step))\n        operands = (gl.amd.cdna4.async_copy.load_shared_relaxed(slots[step % 3][0], DOT_X),)\n        for panel in gl.static_range(1, len(shared)):\n            operands += (gl.amd.cdna4.async_copy.load_shared_relaxed(slots[step % 3][panel], DOT_W),)\n        if step + 2 < K // BK:\n            _prefetch(x_base + (step + 2) * BK, w_base + (step + 2) * BK, slots[(step + 2) % 3], offsets, WN)\n        accumulators = _multiply(operands, accumulators)\n    return accumulators\n\n\n@gluon.jit\ndef _pipeline_three_slot(\n    x_base,\n    w_base,\n    shared,\n    offsets,\n    accumulators,\n    DOT_X: gl.constexpr,\n    DOT_W: gl.constexpr,\n    K: gl.constexpr,\n    WN: gl.constexpr,\n):\n    BK: gl.constexpr = 64\n    gl.static_assert(K % BK == 0 and K // BK >= 3)\n    slots = (shared,)\n    for slot in gl.static_range(2):\n        panels = ()\n        for panel in gl.static_range(len(shared)):\n            panels += (gl.allocate_shared_memory(gl.bfloat16, shared[panel].shape, shared[panel].layout),)\n        slots += (panels,)\n    for slot in gl.static_range(3):\n        _prefetch(x_base + slot * BK, w_base + slot * BK, slots[slot], offsets, WN)\n    gl.static_assert(K // BK == 64)\n    for start in range(0, 60, 60):\n        for item in gl.static_range(20):\n            step = start + 3 * item\n            operands = _read(slots[0], DOT_X, DOT_W, 2)\n            _prefetch(x_base + (step + 3) * BK, w_base + (step + 3) * BK, slots[0], offsets, WN)\n            accumulators = _multiply(operands, accumulators)\n            operands = _read(slots[1], DOT_X, DOT_W, 2)\n            _prefetch(x_base + (step + 4) * BK, w_base + (step + 4) * BK, slots[1], offsets, WN)\n            accumulators = _multiply(operands, accumulators)\n            operands = _read(slots[2], DOT_X, DOT_W, 2)\n            _prefetch(x_base + (step + 5) * BK, w_base + (step + 5) * BK, slots[2], offsets, WN)\n            accumulators = _multiply(operands, accumulators)\n    operands = _read(slots[0], DOT_X, DOT_W, 2)\n    _prefetch(x_base + 63 * BK, w_base + 63 * BK, slots[0], offsets, WN)\n    accumulators = _multiply(operands, accumulators)\n    operands = _read(slots[1], DOT_X, DOT_W, 2)\n    accumulators = _multiply(operands, accumulators)\n    operands = _read(slots[2], DOT_X, DOT_W, 1)\n    accumulators = _multiply(operands, accumulators)\n    operands = _read(slots[0], DOT_X, DOT_W, 0)\n    accumulators = _multiply(operands, accumulators)\n    return accumulators\n\n\n@gluon.jit\ndef _prefetch_weights(weight, shared, offsets, WN: gl.constexpr):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(shared[1], weight, offsets[1], cache_modifier=\".ca\")\n    if len(shared) == 3:\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(shared[2], weight + 128 * WN, offsets[2], cache_modifier=\".ca\")\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _pipeline_asymmetric(\n    x_base,\n    w_base,\n    shared,\n    offsets,\n    accumulators,\n    DOT_X: gl.constexpr,\n    DOT_W: gl.constexpr,\n    K: gl.constexpr,\n    WN: gl.constexpr,\n):\n    BK: gl.constexpr = 64\n    gl.static_assert(K % (2 * BK) == 0 and K >= 2 * BK)\n    next_x = gl.allocate_shared_memory(gl.bfloat16, shared[0].shape, shared[0].layout)\n    _prefetch(x_base, w_base, shared, offsets, WN)\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(next_x, x_base + BK, offsets[0], cache_modifier=\".ca\")\n    gl.amd.cdna4.async_copy.commit_group()\n    for step in gl.static_range(K // BK - 2):\n        if step % 2 == 0:\n            current = shared\n        else:\n            current = (next_x,) + shared[1:]\n        operands = _read(current, DOT_X, DOT_W, 1)\n        _prefetch_weights(w_base + (step + 1) * BK, shared, offsets, WN)\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(\n            current[0], x_base + (step + 2) * BK, offsets[0], cache_modifier=\".ca\"\n        )\n        gl.amd.cdna4.async_copy.commit_group()\n        accumulators = _multiply(operands, accumulators)\n    operands = _read(shared, DOT_X, DOT_W, 1)\n    _prefetch_weights(w_base + (K // BK - 1) * BK, shared, offsets, WN)\n    accumulators = _multiply(operands, accumulators)\n    operands = _read((next_x,) + shared[1:], DOT_X, DOT_W, 0)\n    accumulators = _multiply(operands, accumulators)\n    return accumulators\n\n\n@gluon.jit\ndef _gemm_tiled(\n    X,\n    W,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XM: gl.constexpr,\n    WN: gl.constexpr,\n    DEPTH: gl.constexpr = 1,\n    UNROLL: gl.constexpr = 1,\n    BM: gl.constexpr = 128,\n    BN: gl.constexpr = 192,\n    TILE_ID=None,\n    WARP_M: gl.constexpr = 2,\n    GROUP_M: gl.constexpr = 1,\n):\n    BK: gl.constexpr = 64\n    gl.static_assert(BN == 64 or BN == 128 or BN == 192)\n    B0: gl.constexpr = min(BN, 128)\n    gl.static_assert(K % BK == 0 and (BN != 192 or N % BN == 0))\n    if TILE_ID is None:\n        pid = gl.program_id(0)\n    else:\n        pid = TILE_ID\n    if GROUP_M == 1:\n        tile_m = pid // gl.cdiv(N, BN)\n        tile_n = pid % gl.cdiv(N, BN)\n    else:\n        gl.static_assert(M % (BM * GROUP_M) == 0)\n        tile_m = pid // (GROUP_M * gl.cdiv(N, BN)) * GROUP_M + pid % GROUP_M\n        tile_n = pid % (GROUP_M * gl.cdiv(N, BN)) // GROUP_M\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [WARP_M, 4 // WARP_M])\n    dot_x: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    dot_w: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    layout_x: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(dot_x, [BM, BK], gl.bfloat16)\n    layout_w0: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(dot_w, [BK, B0], gl.bfloat16)\n    copy_x: gl.constexpr = _physical_copy_layout(layout_x)\n    copy_w0: gl.constexpr = _physical_copy_layout(layout_w0)\n    shared_x = gl.allocate_shared_memory(gl.bfloat16, [BM, BK], layout_x)\n    shared_w0 = gl.allocate_shared_memory(gl.bfloat16, [BK, B0], layout_w0)\n    shared = (shared_x, shared_w0)\n    layout_w1: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(dot_w, [BK, 64], gl.bfloat16)\n    copy_w1: gl.constexpr = _physical_copy_layout(layout_w1)\n    shared += (gl.allocate_shared_memory(gl.bfloat16, [BK, 64], layout_w1),)\n    rows_x = gl.arange(0, BM, gl.SliceLayout(1, copy_x))\n    if M % BM != 0:\n        rows_x = gl.minimum(rows_x, M - 1 - tile_m * BM)\n    offsets_x = rows_x[:, None] * XM + gl.arange(0, BK, gl.SliceLayout(0, copy_x))[None, :]\n    cols_w = gl.arange(0, B0, gl.SliceLayout(0, copy_w0))\n    offsets_w0 = cols_w[None, :] * WN + gl.arange(0, BK, gl.SliceLayout(1, copy_w0))[:, None]\n    offsets = (offsets_x, offsets_w0)\n    offsets += (\n        gl.arange(0, 64, gl.SliceLayout(0, copy_w1))[None, :] * WN\n        + gl.arange(0, BK, gl.SliceLayout(1, copy_w1))[:, None],\n    )\n    x_base = X + tile_m * BM * XM\n    w_base = W + tile_n * BN * WN\n    accumulators = (gl.zeros([BM, B0], gl.float32, mma),)\n    accumulators += (gl.zeros([BM, 64], gl.float32, mma),)\n    if DEPTH == 3:\n        accumulators = _pipeline_asymmetric(x_base, w_base, shared, offsets, accumulators, dot_x, dot_w, K, WN)\n    elif DEPTH == 5:\n        accumulators = _pipeline_delayed_reuse(x_base, w_base, shared, offsets, accumulators, dot_x, dot_w, K, WN)\n    elif DEPTH == 4:\n        accumulators = _pipeline_three_slot(x_base, w_base, shared, offsets, accumulators, dot_x, dot_w, K, WN)\n    else:\n        accumulators = _pipeline(x_base, w_base, shared, offsets, accumulators, dot_x, dot_w, K, WN, DEPTH, UNROLL)\n    store: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n    rows = tile_m * BM + gl.arange(0, BM, gl.SliceLayout(1, store))\n    cols0 = tile_n * BN + gl.arange(0, B0, gl.SliceLayout(0, store))\n    cols1 = tile_n * BN + 128 + gl.arange(0, 64, gl.SliceLayout(0, store))\n    gl.store(\n        Y + rows[:, None] * N + cols0[None, :],\n        gl.convert_layout(accumulators[0].to(gl.bfloat16), store),\n        rows[:, None] < M,\n    )\n    gl.store(\n        Y + rows[:, None] * N + cols1[None, :],\n        gl.convert_layout(accumulators[1].to(gl.bfloat16), store),\n        rows[:, None] < M,\n    )\n\n\ndef o_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and (k > 0) and (weight_k == k)\n    assert block_m > 0 and block_m & block_m - 1 == 0\n    assert block_n > 0 and block_n & block_n - 1 == 0\n    assert block_k > 0 and block_k & block_k - 1 == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert n == 6144 and k == 4096\n    assert (\n        x.stride(1) == 1\n        and weight.stride(1) == 1\n        and (x.stride(0) % 8 == 0)\n        and (weight.stride(0) % 8 == 0)\n        and ((m - 1) * x.stride(0) + k < 1 << 30)\n        and ((n - 1) * weight.stride(0) + k < 1 << 30)\n        and (m * n < 1 << 30)\n    )\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    depth = 5 if m <= 1024 else 3 if m in (2048, 4096) else 1\n    unroll = 31 if depth == 2 else 1\n    group_m = 2 if m in (2048, 4096) else 1\n    _gemm_tiled[triton.cdiv(m, 128) * (n // 192),](\n        x, weight, out, m, n, k, x.stride(0), weight.stride(0), depth, unroll, GROUP_M=group_m, num_warps=4\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    o_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}
