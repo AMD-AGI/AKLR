@@ -9,7 +9,11 @@ The route compares its first eager call in a process with the DCP group's own ga
 a gather that differs, or the variable, turns it off for the process, so neither is run here.
 
 Then Kimi-K3's AITER MLA decode metadata (``mla_page_indices``): the flat page-index buffer filled up to the step's
-bound, every entry past the expanded pages -1 as after vLLM's fill of the whole buffer."""
+bound, every entry past the expanded pages -1 as after vLLM's fill of the whole buffer.
+
+Then the DCP merge route (``mla_dcp_combine``, around vLLM's ``dcp_a2a_lse_reduce``): what it cannot take goes back
+to vLLM, alike on every rank; inside a graph capture, a head width no eager call set up is vLLM's. Its launch, its
+check and its warm-up need the group's GPUs, so none is run here."""
 
 import sys
 import types
@@ -21,6 +25,7 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.layers import dcp
 from aklr.plugins.vllm.models.kimi_k3 import mla_page_indices
+from aklr.plugins.vllm.models.kimi_k3.mla_dcp_combine import api as dcp_combine
 
 CALLEE = "vllm.distributed.parallel_state.GroupCoordinator.all_gather"
 (GATHER,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -218,3 +223,78 @@ def test_another_models_build_goes_back_to_vllm():
     buffer = builder.paged_kv_indices
     assert BUILD_DECODE(builder, *build_args()) is FallbackReason.OUT_OF_CONTRACT
     assert builder.paged_kv_indices is buffer
+
+
+REDUCE = "vllm.v1.attention.ops.dcp.dcp_a2a_lse_reduce"
+(MERGE,) = (declared.route for declared in hook.routes() if declared.callee == REDUCE)
+assert MERGE.__module__ == dcp_combine.__name__
+ROWS, HEADS = 10, 96
+
+
+def merge_args(width=128, **changed):
+    """A K3 decode step's merge as vLLM's dcp_a2a_v_up_proj_lse_reduce calls it: two requests of 5 rows, the LSE the
+    first 96 heads' rows of the decode's buffer of 128, out this rank's 12 heads."""
+    args = {
+        "cp_attn_out": torch.zeros(ROWS, HEADS, width, dtype=torch.bfloat16),
+        "cp_attn_lse": torch.zeros(ROWS, 128)[:, :HEADS],
+        "cp_group": types.SimpleNamespace(world_size=W, ranks=list(range(W)), rank_in_group=0),
+        "seq_lens": torch.ones(2, dtype=torch.int32),
+        "query_start_loc": torch.tensor([0, 5, 10], dtype=torch.int32),
+        "out": torch.zeros(ROWS, HEADS // W, width, dtype=torch.bfloat16),
+    }
+    return {**args, **changed}
+
+
+@pytest.fixture
+def group_of_8(monkeypatch):
+    """torch.distributed's default group as vLLM's TP8 sets it up, rank 0's."""
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
+    monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: W)
+    monkeypatch.setattr(torch.distributed, "get_rank", lambda group=None: 0)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"return_lse": True},
+        {"seq_lens": None, "query_start_loc": None},
+        {"query_start_loc": torch.tensor([0, 10], dtype=torch.int32)},
+        {"cp_attn_out": torch.zeros(ROWS, HEADS, 64, dtype=torch.bfloat16)},
+        {"cp_attn_out": torch.zeros(ROWS, HEADS, 128, dtype=torch.float16)},
+        {"cp_attn_lse": torch.zeros(ROWS, HEADS, dtype=torch.bfloat16)},
+        {"out": torch.zeros(HEADS // W, ROWS, 128, dtype=torch.bfloat16).transpose(0, 1)},
+        {"cp_group": types.SimpleNamespace(world_size=4, ranks=list(range(4)), rank_in_group=0)},
+        {"cp_group": types.SimpleNamespace(world_size=W, ranks=list(range(W, 2 * W)), rank_in_group=0)},
+    ],
+    ids=[
+        "lse_returned",
+        "no_mask",
+        "mask_bounds",
+        "width",
+        "dtype",
+        "lse_dtype",
+        "out_strided",
+        "group",
+        "ranks",
+    ],
+)
+def test_a_merge_out_of_the_ops_contract_goes_back_to_vllm(group_of_8, changed):
+    assert MERGE(**merge_args(**changed)) is FallbackReason.OUT_OF_CONTRACT
+
+
+@pytest.mark.parametrize("width", [128, 512])
+def test_in_a_graph_capture_a_head_width_no_eager_call_set_up_is_vllms(group_of_8, monkeypatch, width):
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert MERGE(**merge_args(width)) is FallbackReason.NOT_WARMED
+
+
+@pytest.mark.parametrize("width", [128, 512])
+def test_a_head_width_the_op_serves_no_row_count_of_is_vllms_and_set_up_at_no_call(
+    group_of_8, monkeypatch, width
+):
+    """No GPU here: the dispatcher serves no row count, so an eager call sets nothing up (the next one asks again),
+    and a capture after it finds the width not set up."""
+    assert MERGE(**merge_args(width)) is FallbackReason.NO_WORKLOAD
+    assert MERGE(**merge_args(width)) is FallbackReason.NO_WORKLOAD
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert MERGE(**merge_args(width)) is FallbackReason.NOT_WARMED

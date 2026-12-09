@@ -153,6 +153,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Kimi-K3's MLA DCP merge shrunk, a one-rank group (the generic tests draw one rank's inputs): two sequences
+    # of 2 rows, vLLM's LSE the strided rows of its decode's buffer
+    PointSpec(
+        contract_id="kimi_k3_vllm_dcp_combine@1.0",
+        axes={"n_tokens": 4, "heads": 8, "head_dim": 128, "n_seqs": 2, "n_bounds": 3},
+        dtypes={
+            "partials": "bfloat16",
+            "lse": "float32",
+            "seq_lens": "int32",
+            "query_start_loc": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "base_e": True},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's MLA front shrunk, a one-rank group: 2 heads of a 128-wide latent, the packed query tiled to 4 heads,
     # a layer reading one bank row
     PointSpec(
