@@ -86,15 +86,22 @@ class KeyedOp(Op):
 @pytest.fixture
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; its executor's
-    timeout on a step (``step_seconds``, vLLM's default); no graph is being captured; vLLM's own tail, which the
-    first call of a row bucket is checked against, agreeing with the op; and no step watch registered."""
+    timeout on a step (``step_seconds``, vLLM's default) and the shared experts' stream threshold (``stream_rows``,
+    on, vLLM's default); no graph is being captured; vLLM's own tail, which the first call of a row bucket is checked
+    against, agreeing with the op; and no step watch registered."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300)
+    tp = SimpleNamespace(
+        rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300, stream_rows=256
+    )
     envs = types.ModuleType("vllm.envs")
 
     def setting(name):
         if name == "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS":
             return tp.step_seconds
+        if name == "VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD":
+            return tp.stream_rows
+        if name == "VLLM_DISABLE_SHARED_EXPERTS_STREAM":
+            return False
         raise AttributeError(name)
 
     envs.__getattr__ = setting
@@ -575,17 +582,22 @@ def test_what_the_op_does_not_compute_goes_back_before_the_dispatcher(front, cas
     assert front.calls == []
 
 
-def test_a_layer_vllm_runs_through_its_merged_front_stays_with_vllm(front):
-    """vLLM 0.35.0 merges the shared experts' gate-up, the gate and the latent projection into one GEMM on gfx950
-    (``merged_front_weight``), and its forward then asks none of the routes for their outputs: the op does not
-    run."""
-    moe = front_layer()
+@pytest.mark.parametrize("stream_rows", [256, 4], ids=["gate_and_projection", "merged_gemm"])
+def test_a_merged_front_layer_is_the_ops_where_vllm_asks_the_gate_and_the_projection(
+    front, vllm_tp, stream_rows
+):
+    """vLLM 0.35.0's merged front (``merged_front_weight`` on gfx950) asks the gate and the latent projection for
+    rows up to the shared experts' stream threshold, as the stock forward does: the op serves them. Past it vLLM
+    runs one merged GEMM and asks no route: the op does not run."""
+    vllm_tp.stream_rows = stream_rows
+    moe, x = front_layer(), torch.randn(6, HIDDEN).to(BF16)
     moe.merged_front_weight = torch.empty(0)
-    assert (
-        FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(6, HIDDEN).to(BF16))
-        is FallbackReason.OUT_OF_CONTRACT
-    )
-    assert front.calls == []
+    if stream_rows >= 6:
+        assert FRONT_ROUTES["KimiMoE.forward"].route(moe, x) == "vLLM's output"
+        assert len(front.calls) == 1
+    else:
+        assert FRONT_ROUTES["KimiMoE.forward"].route(moe, x) is FallbackReason.OUT_OF_CONTRACT
+        assert front.calls == []
 
 
 @pytest.mark.parametrize(

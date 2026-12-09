@@ -7,8 +7,10 @@ vLLM 0.34.0 runs every MoE layer of Kimi-K3 on its stock path (``KimiMoE.forward
 the gate's GEMM, then in the runner the latent down projection's GEMM and, after the shared experts have started on
 their own stream, the router's top-k and aiter's fused MoE. The op computes the gate's logits, the top-k and the
 latent rows in one launch; the routes run it where the layer starts and hand its outputs to vLLM's own calls.
-vLLM 0.35.0 runs the same path, except where it merges the shared experts' gate-up, the gate and the projection into
-one GEMM on gfx950 (``merged_front_weight``): that layer stays vLLM's.
+vLLM 0.35.0 runs the same path inside its merged front (``forward_merged_front``, where it has concatenated the
+shared experts' gate-up, the gate and the projection's weights on gfx950: ``merged_front_weight``), except at the
+rows it runs that one merged GEMM for instead (``_merged_front_core``: above the shared experts' stream threshold,
+up to 4096): at those rows the layer stays vLLM's.
 
 - ``KimiMoE.forward`` (the decoder layer calls it as ``self.mlp(hidden_states)``): the op on the layer's rows where
   it serves them, then vLLM's own forward, with the outputs kept while it runs;
@@ -251,9 +253,9 @@ def _not_the_ops(moe, x) -> str | None:
         ("rows in more than one piece", lambda: not x.is_contiguous()),
         ("micro-batches", _micro_batched),
         ("batch-invariant mode", lambda: _vllm_flag("VLLM_BATCH_INVARIANT")),
-        # vLLM 0.35.0's one GEMM for the shared experts' gate-up, the gate and the projection: its forward then asks
-        # none of the routes for the op's outputs
-        ("vLLM's merged front", lambda: getattr(moe, "merged_front_weight", None) is not None),
+        # vLLM 0.35.0's one GEMM for the shared experts' gate-up, the gate and the projection at these rows: its
+        # forward then asks none of the routes for the op's outputs
+        ("vLLM's merged front GEMM", lambda: _merged_gemm(moe, x.shape[0])),
         ("a gate inside the runner", lambda: getattr(runner, "gate", None) is not None),
         (
             "dispatch and combine around the experts",
@@ -297,6 +299,21 @@ def _not_the_ops(moe, x) -> str | None:
         ("a routing replay", lambda: getattr(router, "_routing_replay_out", None) is not None),
     )
     return next((what for what, applies in checks if _applies(applies)), None)
+
+
+def _merged_gemm(moe, rows: int) -> bool:
+    """Whether vLLM 0.35.0's merged front runs its one GEMM at ``rows`` rows of ``moe`` (``_merged_front_core``):
+    the layer has the merged weight, and the rows are past the shared experts' stream threshold (or that stream is
+    off) and at most 4096; at fewer it asks the gate and the projection, whose calls the routes answer."""
+    if getattr(moe, "merged_front_weight", None) is None:
+        return False
+    from vllm import envs
+
+    gate_and_projection = rows > 4096 or (
+        not envs.VLLM_DISABLE_SHARED_EXPERTS_STREAM
+        and rows <= envs.VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD
+    )
+    return not gate_and_projection
 
 
 def _vllm_flag(name: str) -> bool:
