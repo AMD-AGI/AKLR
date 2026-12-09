@@ -27,11 +27,3 @@ HF_CONFIG = dict(
     attn_res_block_size=12,
     rms_norm_eps=1e-5,
 )
-
-# Kimi-K3's monokernel is on for a server started without --enable-amd-monokernel (``monokernels/flag.py``): the
-# model type SGLang keys the spec by where its registry has model types, and the function that says, before the
-# flag is resolved on, what the spec would refuse the server for after the load
-ON_WITHOUT_FLAG = {
-    "model_type": "kimi_k3",
-    "reasons": "aklr.plugins.sglang.monokernels.kimik3.spec:without_flag_reasons",
-}

@@ -22,6 +22,9 @@ mkdir -p "$cache"
 cache=$(cd "$cache" && pwd -P)
 export FLYDSL_RUNTIME_CACHE_DIR="$cache/flydsl-runtime" FLYDSL_AUTOTUNE_CACHE_DIR="$cache/flydsl-autotune" \
   TRITON_CACHE_DIR="$cache/triton" AKLR_KERNEL_CACHE_DIR="$cache/aklr-kernels" PIP_CACHE_DIR="$cache/pip"
+# The plugins fix the framework and AITER in memory where they need it (aklr/plugins/compat), on disk nothing; a run
+# ends at a patch whose code moved rather than serving without it.
+export AKLR_COMPAT_PATCHES_STRICT=1
 # stack: stack.json's AITER over the image's, as aiter-test installs it (its aiter.plugin, the FlyDSL it pins, the
 # image's Triton kept), with its built modules under the cache; both modes of a run then serve on it and differ in
 # AKLR alone.
@@ -86,62 +89,6 @@ for name in ("module_deepgemm_opus",):
     else:
         print(f"AITER's {name} is built ({time.monotonic() - start:.0f} s)")
 PY
-  # AITER keeps 32 compiled FP4 prefill MQA-logits kernels; SGLang's DeepSeek-V4 decode graphs capture one, and long
-  # prefix-reusing prefills compile more, so an evicted one is unloaded under a captured graph and its replay faults.
-  # SGLang's ROCm image keeps every one (docker/rocm.Dockerfile); the same edit here, until AITER has it.
-  python3 - <<'PY'
-from importlib.util import find_spec
-from pathlib import Path
-
-path = Path(find_spec("aiter").origin).parent / "ops/flydsl/kernels/mqa_logits/pa_mqa_logits_fp4_prefill.py"
-assert path.exists(), f"{path} is gone: check where this AITER compiles its FP4 prefill MQA-logits kernels"
-text = path.read_text()
-bounded = "@lru_cache(maxsize=32)\ndef compile_pa_mqa_logits_fp4_prefill("
-kept = "@cache\ndef compile_pa_mqa_logits_fp4_prefill("
-if kept in text:
-    print("AITER keeps every FP4 prefill MQA-logits kernel by itself:", path)
-else:
-    # stack.json's AITER at a6c759b1: the one bounded cache and the one functools import
-    assert text.count(bounded) == 1 and text.count("from functools import lru_cache\n") == 1, (
-        f"{path}: compile_pa_mqa_logits_fp4_prefill's cache is not the one this edit knows"
-    )
-    text = text.replace("from functools import lru_cache\n", "from functools import cache, lru_cache\n")
-    path.write_text(text.replace(bounded, kept))
-    print("AITER's FP4 prefill MQA-logits kernels are now all kept:", path)
-PY
-  # SGLang v0.5.23 tells AITER gate_mode "separated" for SiTU while it holds the MoE's w13 gate/up-interleaved under
-  # AITER_SITUV2_A8W4. Its image's AITER reads that layout whatever gate_mode says; stack.json's reads the layout
-  # gate_mode names (ROCm/aiter#6464), so the call computes wrong there. SGLang passes INTERLEAVE since
-  # sgl-project/sglang#51000: that fix on the image's runner, for both modes; a SGLang that has it is left alone.
-  if [[ $framework == sglang ]]; then
-    python3 - <<'PY'
-import re
-from importlib.util import find_spec
-from pathlib import Path
-
-path = Path(find_spec("sglang").origin).parent / "srt/layers/moe/moe_runner/aiter.py"
-text = path.read_text()
-old = '            extra["gate_mode"] = GateMode.SEPARATED.value\n            if self.config.gemm1_alpha is not None:\n'
-new = (
-    "            from sglang.srt.layers.quantization.mxfp4 import _aiter_situ_uses_gu_interleaved_weights\n\n"
-    "            interleaved = is_gfx95 and _aiter_situ_uses_gu_interleaved_weights()\n"
-    '            extra["gate_mode"] = (GateMode.INTERLEAVE if interleaved else GateMode.SEPARATED).value\n'
-    "            if self.config.gemm1_alpha is not None:\n"
-)
-if new in text:
-    print("SGLang's SiTU call already passes the weights' gate/up layout:", path)
-elif text.count("\n" + old) == 1:
-    # v0.5.23's assignment at its own indent: a later SGLang holds the same words one level deeper
-    path.write_text(text.replace("\n" + old, "\n" + new))
-    print("SGLang's SiTU call now passes the weights' gate/up layout:", path)
-else:
-    # a SGLang with the fix of its own: it names the layout where it sets gate_mode, or keeps the one its caller
-    # passed (sgl-project/sglang f8fd250)
-    own = re.search(r'^ *extra\["gate_mode"\] = .*INTERLEAVE', text, re.M) or '"gate_mode" in extra' in text
-    assert own, f"{path}: SiTU's gate_mode line is not v0.5.23's"
-    print("SGLang's SiTU call passes the weights' gate/up layout by itself:", path)
-PY
-  fi
 fi
 python3 -m pip install -e .
 python3 - "$group" <<'PY'
@@ -182,7 +129,7 @@ fi
 out=$cache/aklr.env
 : > "$out"
 for name in FLYDSL_RUNTIME_CACHE_DIR FLYDSL_AUTOTUNE_CACHE_DIR TRITON_CACHE_DIR AKLR_KERNEL_CACHE_DIR PIP_CACHE_DIR \
-  AITER_JIT_DIR; do
+  AITER_JIT_DIR AKLR_COMPAT_PATCHES_STRICT; do
   [[ -z ${!name:-} ]] || printf '%s=%s\n' "$name" "${!name}"
 done >> "$out"
 echo "AKLR installed from $root for $framework; environment in $out"
