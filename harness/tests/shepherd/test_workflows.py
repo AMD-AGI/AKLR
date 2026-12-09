@@ -549,10 +549,12 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
     }
     (python,) = [step for step in job["steps"] if "actions/setup-python" in step.get("uses", "")]
     assert python["with"] == {"python-version": "3.12"}
-    pinned = dict(re.findall(r"uses: (\S+)@([0-9a-f]{40})", (LOCKS / f"{RELEASE}.lock.yml").read_text()))
+    pinned = dict(
+        re.findall(r"uses: (\S+)@[0-9a-f]{40} # (\S+)", (LOCKS / f"{RELEASE}.lock.yml").read_text())
+    )
     used = re.findall(r"uses: (\S+)@(\S+)", text)
-    assert len(used) == 3 and all(re.fullmatch("[0-9a-f]{40}", sha) for _, sha in used)
-    assert all(pinned.get(action, sha) == sha for action, sha in used)
+    assert len(used) == 3 and all(re.fullmatch(r"v\d+\.\d+\.\d+", version) for _, version in used)
+    assert all(pinned.get(action, version) == version for action, version in used)
     assert any(step.get("run") == "python3 -m pip install build pyyaml" for step in job["steps"])
     released, token, failed = job["steps"][-3:]
     assert released["run"] == (
