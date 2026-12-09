@@ -19,9 +19,9 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
-# the sglang releases whose aiter backend the packed verify query was run on: 1.0.0's DCP branch writes the KV
-# cache through its KV layers and can project before the merge, which _dcp_verify_core does not follow
-_PACKED_QUERY_VERSIONS = ("0.5.23",)
+# the sglang releases whose aiter backend the packed verify query was run on: 0.5.23's merges the latents, 1.0.0's
+# writes the KV cache through its KV layers and projects before the merge (_dcp_verify_core follows each)
+_PACKED_QUERY_VERSIONS = ("0.5.23", "1.0.0")
 
 
 def _once(reason: str) -> None:
@@ -296,12 +296,16 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
     kernel reads it (float8_e4m3fn, at the kernel's head count) from one op, where sglang
     concatenates it in bf16 and the backend casts and pads it, and which
     _forward_verify_asm_cprr below hands to the kernel as it is; no verify window, which the
-    asm cp round-robin kernel does not read; then sglang's steps as it runs them, the partials
-    going to the all-to-all's pack as the backend returns them (it takes any strides)."""
+    asm cp round-robin kernel does not read; then sglang's steps as it runs them: the KV write
+    (through the KV layers where sglang has them), and the merge either projected first, every
+    head's partial by its W_UV and the values exchanged (sglang 1.0.0's _dcp_project_partials and
+    forward_mla_rocm's dcp_a2a_lse_reduce, called as sglang calls them so that the routes on them
+    take them), or of the latents, the partials going to the all-to-all's pack as the backend
+    returns them (it takes any strides)."""
     import torch
     from sglang.srt.layers.dcp import cp_lse_ag_out_rs_mla, dcp_a2a_lse_reduce
     from sglang.srt.mem_cache.memory_pool import KVWriteLoc
-    from sglang.srt.model_executor.forward_context import get_token_to_kv_pool
+    from sglang.srt.model_executor import forward_context
     from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla, forward_mla_rocm
     from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha import (
         resolve_attn_backend,
@@ -329,11 +333,28 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
     if isinstance(q, FallbackReason):
         decline(q.value)
         return q
-    get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, KVWriteLoc.for_batch(forward_batch), k_nope, k_pe)
+    where = KVWriteLoc.for_batch(forward_batch)
+    if hasattr(forward_context, "get_kv_layers"):
+        forward_context.get_kv_layers().layer(attn.attn_mqa.layer_id).store_mla(
+            attn.attn_mqa, where, k_nope, k_pe
+        )
+    else:
+        forward_context.get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, where, k_nope, k_pe)
     attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
     attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
     parallel = get_parallel()
     base_e = forward_mla.is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
+    project_first = getattr(attn, "_dcp_project_before_merge", None)
+    if project_first is not None and project_first():
+        values = forward_mla_rocm.dcp_a2a_lse_reduce(
+            attn._dcp_project_partials(attn_output),
+            lse.contiguous(),
+            parallel.dcp_group,
+            is_lse_base_on_e=base_e,
+            comm_backend=parallel.dcp_comm_backend,
+        )
+        output, _ = attn.o_proj(values.flatten(1, 2))
+        return output
     if parallel.dcp_comm_backend in ("a2a", "fi_a2a"):
         attn_output = dcp_a2a_lse_reduce(
             attn_output,
