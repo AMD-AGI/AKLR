@@ -31,7 +31,7 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.hook import original, vllm_route, vllm_version
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_up_proj import kimi_k3_latent_up_proj
@@ -233,7 +233,15 @@ def _up_proj(runner, fused_output, shared_output, trunc_size):
     whose shape, dtype and layout the reduced latent has; where it declines, vLLM's tail runs as it is. Before that,
     and before any rank takes its columns, what every rank reads alike (the shapes, the shared rows' pitch) hands
     back a shared output that is not the TP group's columns, or whose rows the kernel's 32-bit offsets cannot
-    reach."""
+    reach.
+
+    On vLLM 0.35.0 the op is not asked: served, vLLM's own tail there (aiter's add_rmsnorm_quant, then the
+    up-projection's hipBLASLt GEMM with its beta-add epilogue) is the faster of the two. The op's measurements are
+    against a single-stream native baseline, not that path: on the daily recipe a decode step of 40 rows ran about 4%
+    longer with the op serving (12-09), so a measured copy that serves it there would slow the step."""
+    if vllm_version() == "0.35.0":
+        _once("rows past the tail op's: vLLM 0.35.0's own norm and up-projection (faster served than the op)")
+        return FallbackReason.OUT_OF_CONTRACT
     world, rank = _tp()
     norm = runner.routed_output_transform.norm
     up = _up_shard(runner, rank)

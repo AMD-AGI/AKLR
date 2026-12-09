@@ -87,12 +87,20 @@ class KeyedOp(Op):
 def vllm_tp(monkeypatch):
     """vLLM's TP group as the route reads it: TP 8, this rank's index settable, one pipeline stage; its executor's
     timeout on a step (``step_seconds``, vLLM's default) and the shared experts' stream threshold (``stream_rows``,
-    on, vLLM's default); no graph is being captured; vLLM's own tail, which the first call of a row bucket is checked
-    against, agreeing with the op; and no step watch registered."""
+    on, vLLM's default); its release (``version``, one the up-projection op is asked on); no graph is being
+    captured; vLLM's own tail, which the first call of a row bucket is checked against, agreeing with the op; and no
+    step watch registered."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     tp = SimpleNamespace(
-        rank_in_group=0, world_size=TP, cpu_group=None, stages=1, step_seconds=300, stream_rows=256
+        rank_in_group=0,
+        world_size=TP,
+        cpu_group=None,
+        stages=1,
+        step_seconds=300,
+        stream_rows=256,
+        version="0.34.0",
     )
+    monkeypatch.setattr(api, "vllm_version", lambda: tp.version)
     envs = types.ModuleType("vllm.envs")
 
     def setting(name):
@@ -260,6 +268,16 @@ def test_rows_past_the_kernels_go_to_the_up_projection_op_before_the_dispatcher(
     assert TAIL(runner(), *outputs(n), None) is FallbackReason.NO_WORKLOAD
     assert op.asked == [] and op.calls == [] and op.setups == []
     assert len(up.asked) == 1 and up.calls == []
+
+
+def test_on_vllm_0_35_0_the_up_projection_op_is_not_asked(vllm_tp, op, monkeypatch):
+    """vLLM 0.35.0's own norm and up-projection are the faster served: rows past the tail op's go back to vLLM with
+    the up-projection op not asked."""
+    vllm_tp.version = "0.35.0"
+    up = UpProj()
+    monkeypatch.setattr(api, "kimi_k3_latent_up_proj", up)
+    assert TAIL(runner(), *outputs(40), None) is FallbackReason.OUT_OF_CONTRACT
+    assert up.asked == [] and up.calls == [] and op.asked == []
 
 
 @pytest.mark.parametrize("rank", [0, 3])
