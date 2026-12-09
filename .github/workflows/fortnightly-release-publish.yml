@@ -43,15 +43,15 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
-      - name: Have what builds the wheel
+      - name: Install wheel build tool
         run: python3 -m pip install build
-      - name: Publish the merged release pull request, or say why not
+      - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
         run: python3 -I harness/automations/shepherd/scripts/release.py publish --pr "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
-      - id: app
+      - id: app-token
         if: failure()
         uses: actions/create-github-app-token@v3.3.0
         with:
@@ -63,5 +63,5 @@ jobs:
       - name: Start the doctor for this run
         if: failure()
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: gh workflow run diagnose-stops.lock.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"

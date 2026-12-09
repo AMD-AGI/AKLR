@@ -93,7 +93,7 @@ jobs:
       # release: the release PR. It changes its notes and nothing else (Hold a release PR to its notes),
       # and every schema is validated, as on a dispatch (Select lint range gives no validation base).
       # The label selects the scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
-      FULL_VALIDATION: >-
+      IS_RELEASE_PR: >-
         ${{ github.event_name == 'pull_request' &&
             contains(github.event.pull_request.labels.*.name, 'release') }}
     outputs:
@@ -124,8 +124,8 @@ jobs:
       # served kernel, and no measured field is audited: a change of its own lands on main first.
       # HEAD is the merge commit; HEAD^1 the base, so main merged into the branch is no change here.
       - name: Hold a release PR to its notes
-        id: release
-        if: env.FULL_VALIDATION == 'true'
+        id: validate-release-pr
+        if: env.IS_RELEASE_PR == 'true'
         run: |
           refuse() { echo "::error::$1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
           [[ $GPU_ENABLED == true ]] ||

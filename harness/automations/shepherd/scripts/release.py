@@ -10,236 +10,248 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-CONFIG = HERE.parent / "RESOURCES.md"
-REPOSITORY = HERE.parents[3]
-BEIJING = timezone(timedelta(hours=8))
-PERIOD = 14
-WEEK = 7
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_CONFIG_PATH = SCRIPT_DIR.parent / "RESOURCES.md"
+REPO_ROOT = SCRIPT_DIR.parents[3]
+BEIJING_TZ = timezone(timedelta(hours=8))
+RELEASE_PERIOD_DAYS = 14
+UPGRADE_WINDOW_DAYS = 7
 AITER_FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
-RELEASE_LABEL, RELEASE_BRANCH, NOTES = "release", "release/", "RELEASE-NOTES.md"
-UPGRADE_LABEL, UPGRADE_BRANCH = "upgrade-stack", "upgrade-stack/"
+RELEASE_LABEL, RELEASE_BRANCH_PREFIX, RELEASE_NOTES_FILE = "release", "release/", "RELEASE-NOTES.md"
+UPGRADE_LABEL, UPGRADE_BRANCH_PREFIX = "upgrade-stack", "upgrade-stack/"
 CI_WORKFLOW, GPU_JOBS = "ci.yaml", ("aiter-test", "sglang-test", "vllm-test")
-HEAD_BRANCH = {
-    RELEASE_LABEL: re.compile(rf"{re.escape(RELEASE_BRANCH)}v\d+\.\d+\.\d+"),
-    UPGRADE_LABEL: re.compile(rf"{re.escape(UPGRADE_BRANCH)}.+"),
+HEAD_BRANCH_PATTERNS = {
+    RELEASE_LABEL: re.compile(rf"{re.escape(RELEASE_BRANCH_PREFIX)}v\d+\.\d+\.\d+"),
+    UPGRADE_LABEL: re.compile(rf"{re.escape(UPGRADE_BRANCH_PREFIX)}.+"),
 }
-BOTS = ("aklr-shepherd[bot]", "github-actions[bot]")
-RELEASE_GREEN = "Release {version}: CI is green on {head}"
-UPGRADE_GREEN = "Stack upgrade: CI is green on {head}"
-PUBLISH_FAILED = "Release {version} could not be published"
-DOCKER_HUB_TAGS = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
-RAW_FILE = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
-AITER = "ROCm/aiter"
-SGLANG = {
+BOT_LOGINS = ("aklr-shepherd[bot]", "github-actions[bot]")
+RELEASE_GREEN_LINE = "Release {version}: CI is green on {head}"
+UPGRADE_GREEN_LINE = "Stack upgrade: CI is green on {head}"
+PUBLISH_FAILED_PREFIX = "Release {version} could not be published"
+DOCKER_HUB_TAGS_URL = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
+RAW_GITHUB_FILE_URL = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
+AITER_REPO = "ROCm/aiter"
+SGLANG_UPSTREAM = {
     "image": "lmsysorg/sglang",
-    "name": "rocm10-mi35x",
-    "tag": re.compile(r"v(\d+)\.(\d+)\.(\d+)-rocm10-mi35x"),
+    "tag_query": "rocm10-mi35x",
+    "tag_pattern": re.compile(r"v(\d+)\.(\d+)\.(\d+)-rocm10-mi35x"),
     "repository": "sgl-project/sglang",
-    "path": "docker/rocm.Dockerfile",
+    "dockerfile_path": "docker/rocm.Dockerfile",
     "stage": "gfx950-rocm1000",
-    "pin": re.compile(r'AITER_COMMIT_DEFAULT="?([^"\s]+)'),
+    "aiter_pin_pattern": re.compile(r'AITER_COMMIT_DEFAULT="?([^"\s]+)'),
 }
-VLLM = {
+VLLM_UPSTREAM = {
     "image": "vllm/vllm-openai-rocm",
-    "name": "rocm",
-    "tag": re.compile(r"v(\d+)\.(\d+)\.(\d+)-rocm(\d+)"),
+    "tag_query": "rocm",
+    "tag_pattern": re.compile(r"v(\d+)\.(\d+)\.(\d+)-rocm(\d+)"),
     "repository": "vllm-project/vllm",
-    "path": "docker/Dockerfile.rocm_base",
+    "dockerfile_path": "docker/Dockerfile.rocm_base",
     "stage": None,
-    "pin": re.compile(r'^ARG AITER_BRANCH="?([^"\s]+)', re.M),
+    "aiter_pin_pattern": re.compile(r'^ARG AITER_BRANCH="?([^"\s]+)', re.M),
 }
 
 
-class Failed(Exception):
+class ReleaseError(Exception):
     pass
 
 
-def gh(*command):
+def run_gh(*command):
     return subprocess.run(["gh", *command], capture_output=True, text=True, check=True).stdout
 
 
-def fetch(url):
+def http_get(url):
     with urllib.request.urlopen(url, timeout=60) as response:
         return response.read().decode()
 
 
-def git(root, *command):
+def run_git(root, *command):
     return subprocess.run(
         ["git", "-C", str(root), *command], capture_output=True, text=True, check=True
     ).stdout
 
 
-def build(root, commit, version, out):
+def build_wheel(root, commit, version, out):
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "aklr"
-        git(root, "worktree", "add", "--detach", str(tree), commit)
+        run_git(root, "worktree", "add", "--detach", str(tree), commit)
         try:
-            if not git(root, "tag", "--list", version).strip():
-                git(root, "tag", version, commit)
-            quiet = {name: value for name, value in os.environ.items() if not name.endswith("_TOKEN")}
+            if not run_git(root, "tag", "--list", version).strip():
+                run_git(root, "tag", version, commit)
+            sanitized_env = {name: value for name, value in os.environ.items() if not name.endswith("_TOKEN")}
             command = [sys.executable, "-m", "build", "--wheel", "--outdir", str(out), str(tree)]
-            subprocess.run(command, check=True, stdout=sys.stderr, env=quiet)
+            subprocess.run(command, check=True, stdout=sys.stderr, env=sanitized_env)
         finally:
-            git(root, "worktree", "remove", "--force", str(tree))
+            run_git(root, "worktree", "remove", "--force", str(tree))
     wheels = sorted(Path(out).glob("*.whl"))
     if len(wheels) != 1:
-        raise Failed(f"the build left {len(wheels)} wheels in {out}")
+        raise ReleaseError(f"the build left {len(wheels)} wheels in {out}")
     return wheels[0]
 
 
-def api(path):
-    return json.loads(gh("api", path))
+def github_api(path):
+    return json.loads(run_gh("api", path))
 
 
-def pages(path, key=None):
+def paginate_api(path, key=None):
     items, page = [], 1
     while True:
-        got = api(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
-        got = got[key] if key else got
-        items += got
-        if len(got) < 100:
+        page_items = github_api(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
+        page_items = page_items[key] if key else page_items
+        items += page_items
+        if len(page_items) < 100:
             return items
         page += 1
 
 
-def upstream(path):
+def fetch_upstream_api(path):
     try:
-        return api(path)
+        return github_api(path)
     except subprocess.CalledProcessError:
-        return json.loads(fetch(f"https://api.github.com/{path}"))
+        return json.loads(http_get(f"https://api.github.com/{path}"))
 
 
 def error_text(error):
     return (getattr(error, "stderr", None) or str(error)).strip()
 
 
-def today(now=None):
-    return (now or datetime.now(BEIJING)).astimezone(BEIJING).date()
+def beijing_today(now=None):
+    return (now or datetime.now(BEIJING_TZ)).astimezone(BEIJING_TZ).date()
 
 
-def anchor(config=CONFIG):
+def load_release_anchor(config=DEFAULT_CONFIG_PATH):
     import yaml
 
     front = yaml.safe_load(Path(config).read_text().split("\n---\n")[0]) or {}
     value = (front.get("release") or {}).get("anchor")
     if value is None:
-        raise Failed(f"{config} has no release.anchor")
+        raise ReleaseError(f"{config} has no release.anchor")
     value = value if isinstance(value, date) else date.fromisoformat(str(value))
     return value
 
 
-def created(pull):
-    return datetime.fromisoformat(pull["createdAt"].replace("Z", "+00:00")).astimezone(BEIJING).date()
+def pr_created_date(pull):
+    return datetime.fromisoformat(pull["createdAt"].replace("Z", "+00:00")).astimezone(BEIJING_TZ).date()
 
 
-def section(text, version):
+def extract_notes_section(text, version):
     lines = text.splitlines()
     starts = [index for index, line in enumerate(lines) if line.startswith("## ")]
     for position, start in enumerate(starts):
         if re.fullmatch(rf"## {re.escape(version)}(\s.*)?", lines[start]):
             end = starts[position + 1] if position + 1 < len(starts) else len(lines)
             return lines[start], "\n".join(lines[start + 1 : end]).strip("\n") + "\n"
-    raise Failed(f"{NOTES} has no section for {version}")
+    raise ReleaseError(f"{RELEASE_NOTES_FILE} has no section for {version}")
 
 
-def newest(source):
-    url, found = DOCKER_HUB_TAGS.format(image=source["image"], name=source["name"]), []
+def fetch_newest_image(source):
+    url, found = DOCKER_HUB_TAGS_URL.format(image=source["image"], name=source["tag_query"]), []
     while url:
-        page = json.loads(fetch(url))
+        page = json.loads(http_get(url))
         for tag in page["results"]:
-            match = source["tag"].fullmatch(tag["name"])
+            match = source["tag_pattern"].fullmatch(tag["name"])
             if match:
                 found.append((tuple(int(part) for part in match.groups()), tag))
         url = page.get("next")
     if not found:
-        raise Failed(f"{source['image']} has no release tag of {source['name']}")
+        raise ReleaseError(f"{source['image']} has no release tag of {source['tag_query']}")
     numbers, tag = max(found, key=lambda pair: pair[0])
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", tag.get("digest") or ""):
-        raise Failed(f"{source['image']}:{tag['name']} has no digest")
+        raise ReleaseError(f"{source['image']}:{tag['name']} has no digest")
     release = "v" + ".".join(str(number) for number in numbers[:3])
     return release, f"{source['image']}:{tag['name']}@{tag['digest']}"
 
 
-def pinned(source, release):
-    where = f"{source['repository']}@{release} {source['path']}"
-    text = fetch(RAW_FILE.format(repository=source["repository"], tag=release, path=source["path"]))
+def resolve_pinned_aiter(source, release):
+    source_location = f"{source['repository']}@{release} {source['dockerfile_path']}"
+    text = http_get(
+        RAW_GITHUB_FILE_URL.format(
+            repository=source["repository"], tag=release, path=source["dockerfile_path"]
+        )
+    )
     if source["stage"]:
         stages = re.split(r"^FROM\s", text, flags=re.M)
         stage = [
             part for part in stages if re.match(rf"\S+\s+AS\s+{re.escape(source['stage'])}\s*$", part, re.M)
         ]
         if len(stage) != 1:
-            raise Failed(f"{where} has no stage {source['stage']}")
+            raise ReleaseError(f"{source_location} has no stage {source['stage']}")
         text = stage[0]
-    pins = set(source["pin"].findall(text))
+    pins = set(source["aiter_pin_pattern"].findall(text))
     if len(pins) != 1:
-        raise Failed(f"{where} pins aiter {len(pins)} times where one pin was expected")
+        raise ReleaseError(f"{source_location} pins aiter {len(pins)} times where one pin was expected")
     (pin,) = pins
     if re.fullmatch(r"[0-9a-f]{40}", pin):
         return pin
     try:
-        ref = upstream(f"repos/{AITER}/git/ref/tags/{pin}")["object"]
+        ref = fetch_upstream_api(f"repos/{AITER_REPO}/git/ref/tags/{pin}")["object"]
         if ref["type"] == "tag":
-            ref = upstream(f"repos/{AITER}/git/tags/{ref['sha']}")["object"]
+            ref = fetch_upstream_api(f"repos/{AITER_REPO}/git/tags/{ref['sha']}")["object"]
     except Exception as error:
-        raise Failed(
-            f"{where} pins aiter at {pin}, neither a commit nor a tag of {AITER}: {error_text(error)}"
+        raise ReleaseError(
+            f"{source_location} pins aiter at {pin}, neither a commit nor a tag of {AITER_REPO}: {error_text(error)}"
         ) from error
     return ref["sha"]
 
 
-def relation(base, head):
-    return "identical" if base == head else upstream(f"repos/{AITER}/compare/{base}...{head}")["status"]
+def compare_aiter_commits(base, head):
+    return (
+        "identical"
+        if base == head
+        else fetch_upstream_api(f"repos/{AITER_REPO}/compare/{base}...{head}")["status"]
+    )
 
 
-class Release:
-    def __init__(self, repository, root=REPOSITORY, config=CONFIG):
+class ReleaseManager:
+    def __init__(self, repository, root=REPO_ROOT, config=DEFAULT_CONFIG_PATH):
         self.repository, self.root, self.config = repository, Path(root), config
 
-    def pulls(self, label=RELEASE_LABEL):
+    def list_pulls(self, label=RELEASE_LABEL):
         fields = "number,state,headRefName,headRefOid,isCrossRepository,createdAt"
-        listed = gh(
+        listed = run_gh(
             "pr", "list", "--repo", self.repository, "--state", "all", "--label", label,
             "--json", fields, "--limit", "1000",
         )  # fmt: skip
-        ours = [pull for pull in json.loads(listed) if not pull["isCrossRepository"]]
-        return [pull for pull in ours if HEAD_BRANCH[label].fullmatch(pull["headRefName"])]
+        repo_pulls = [pull for pull in json.loads(listed) if not pull["isCrossRepository"]]
+        return [pull for pull in repo_pulls if HEAD_BRANCH_PATTERNS[label].fullmatch(pull["headRefName"])]
 
-    def comment_lines(self, number):
-        comments = pages(f"repos/{self.repository}/issues/{number}/comments")
-        ours = [comment["body"] or "" for comment in comments if comment["user"]["login"] in BOTS]
-        return {line.strip() for body in ours for line in body.splitlines()}
+    def get_bot_comment_lines(self, pr_number):
+        comments = paginate_api(f"repos/{self.repository}/issues/{pr_number}/comments")
+        bot_comments = [
+            comment["body"] or "" for comment in comments if comment["user"]["login"] in BOT_LOGINS
+        ]
+        return {line.strip() for body in bot_comments for line in body.splitlines()}
 
-    def version(self, day):
+    def next_version(self, day):
         prefix = f"v{day.year % 100:02d}.{day.month}."
-        names = [tag["name"] for tag in pages(f"repos/{self.repository}/tags")]
+        names = [tag["name"] for tag in paginate_api(f"repos/{self.repository}/tags")]
         taken = [int(name[len(prefix) :]) for name in names if re.fullmatch(rf"{re.escape(prefix)}\d+", name)]
         return f"{prefix}{max(taken, default=-1) + 1}"
 
-    def announce_green(self, number, version=None):
-        status = self.status(number)
+    def should_announce_green(self, pr_number, version=None):
+        status = self.status(pr_number)
         head = status["head"][:12]
         line = (
-            RELEASE_GREEN.format(version=version, head=head) if version else UPGRADE_GREEN.format(head=head)
+            RELEASE_GREEN_LINE.format(version=version, head=head)
+            if version
+            else UPGRADE_GREEN_LINE.format(head=head)
         )
-        return status["green"] and line not in self.comment_lines(number)
+        return status["green"] and line not in self.get_bot_comment_lines(pr_number)
 
-    def tend(self, pull, reason):
-        version = pull["headRefName"].removeprefix(RELEASE_BRANCH)
+    def _build_release_tend_result(self, pull, reason):
+        version = pull["headRefName"].removeprefix(RELEASE_BRANCH_PREFIX)
         return {
             "phase": "tend",
             "version": version,
             "date": None,
             "pr": pull["number"],
             "superseded": [],
-            "announce_green": self.announce_green(pull["number"], version),
+            "announce_green": self.should_announce_green(pull["number"], version),
             "reason": reason,
         }
 
     def release_phase(self, event, branch=None, opening=False, day=None):
-        day = day or today()
-        pulls = self.pulls()
+        day = day or beijing_today()
+        pulls = self.list_pulls()
         opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
         off = {
             "phase": "off",
@@ -250,10 +262,13 @@ class Release:
             "announce_green": False,
         }
         if event == "workflow_run":
-            mine = [pull for pull in opened if pull["headRefName"] == branch]
-            if not mine:
+            matching_pulls = [pull for pull in opened if pull["headRefName"] == branch]
+            if not matching_pulls:
                 return {**off, "reason": f"{branch} is not the branch of an open release pull request"}
-            return self.tend(mine[-1], f"AKLR-CI finished on {branch}, the branch of #{mine[-1]['number']}")
+            return self._build_release_tend_result(
+                matching_pulls[-1],
+                f"AKLR-CI finished on {branch}, the branch of #{matching_pulls[-1]['number']}",
+            )
         if opening:
             if opened:
                 last = opened[-1]
@@ -261,27 +276,30 @@ class Release:
                     **off,
                     "reason": f"#{last['number']} ({last['headRefName']}) is open; one release at a time",
                 }
-            prepare = {**off, "phase": "prepare", "version": self.version(day), "date": day.isoformat()}
+            prepare = {**off, "phase": "prepare", "version": self.next_version(day), "date": day.isoformat()}
             return {**prepare, "reason": "a release was asked for by hand"}
-        due = self.due(day)
-        opens = due - timedelta(days=1)
-        if day >= opens and not any(created(pull) >= opens for pull in pulls):
+        release_date = self.next_release_date(day)
+        window_open_date = release_date - timedelta(days=1)
+        if day >= window_open_date and not any(pr_created_date(pull) >= window_open_date for pull in pulls):
             return {
                 **off,
                 "phase": "prepare",
-                "version": self.version(due),
-                "date": due.isoformat(),
+                "version": self.next_version(release_date),
+                "date": release_date.isoformat(),
                 "superseded": [pull["number"] for pull in opened],
-                "reason": f"{due} is a release day and no release pull request was opened since {opens}",
+                "reason": f"{release_date} is a release day and no release pull request was opened since {window_open_date}",
             }
         if opened:
-            return self.tend(opened[-1], f"#{opened[-1]['number']} is open")
-        if day >= opens:
-            return {**off, "reason": f"the release pull request of {due} was opened and is not open now"}
-        return {**off, "reason": f"no release pull request is open; the next opens on {opens}"}
+            return self._build_release_tend_result(opened[-1], f"#{opened[-1]['number']} is open")
+        if day >= window_open_date:
+            return {
+                **off,
+                "reason": f"the release pull request of {release_date} was opened and is not open now",
+            }
+        return {**off, "reason": f"no release pull request is open; the next opens on {window_open_date}"}
 
     def upgrade_phase(self, event, branch=None, day=None):
-        pulls = self.pulls(UPGRADE_LABEL)
+        pulls = self.list_pulls(UPGRADE_LABEL)
         opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
         off = {
             "phase": "off",
@@ -292,19 +310,24 @@ class Release:
             "candidate": None,
         }
         if event == "workflow_run":
-            mine = [pull for pull in opened if pull["headRefName"] == branch]
-            if not mine:
+            matching_pulls = [pull for pull in opened if pull["headRefName"] == branch]
+            if not matching_pulls:
                 return {**off, "reason": f"{branch} is not the branch of an open upgrade pull request"}
-            number = mine[-1]["number"]
-            tend = {**off, "phase": "tend", "pr": number, "announce_green": self.announce_green(number)}
-            return {**tend, "reason": f"AKLR-CI finished on {branch}, the branch of #{number}"}
+            pr_number = matching_pulls[-1]["number"]
+            tend = {
+                **off,
+                "phase": "tend",
+                "pr": pr_number,
+                "announce_green": self.should_announce_green(pr_number),
+            }
+            return {**tend, "reason": f"AKLR-CI finished on {branch}, the branch of #{pr_number}"}
         if event == "schedule":
-            day = day or today()
-            due = self.due(day)
-            if (due - day).days >= WEEK:
+            day = day or beijing_today()
+            release_date = self.next_release_date(day)
+            if (release_date - day).days >= UPGRADE_WINDOW_DAYS:
                 return {
                     **off,
-                    "reason": f"{due}, the next release day, is a week or more away; "
+                    "reason": f"{release_date}, the next release day, is a week or more away; "
                     "the timer looks upstream in the week before a release day",
                 }
         candidate = self.stack()
@@ -312,68 +335,74 @@ class Release:
         prepare = {
             **off,
             "phase": "prepare",
-            "branch": f"{UPGRADE_BRANCH}sglang-{versions['sglang']}-vllm-{versions['vllm']}",
+            "branch": f"{UPGRADE_BRANCH_PREFIX}sglang-{versions['sglang']}-vllm-{versions['vllm']}",
             "candidate": candidate,
         }
         if not opened:
             if any(candidate["changed"].values()):
                 return {**prepare, "reason": "upstream's newest stack differs from stack.json"}
             return {**off, "reason": "stack.json is upstream's newest stack"}
-        number = opened[-1]["number"]
-        if self.carried(opened[-1]) == candidate["stack"]:
+        pr_number = opened[-1]["number"]
+        if self.fetch_pr_stack(opened[-1]) == candidate["stack"]:
             tend = {
                 **off,
                 "phase": "tend",
-                "pr": number,
-                "announce_green": self.announce_green(number),
+                "pr": pr_number,
+                "announce_green": self.should_announce_green(pr_number),
                 "candidate": candidate,
             }
-            return {**tend, "reason": f"#{number} carries upstream's newest stack"}
+            return {**tend, "reason": f"#{pr_number} carries upstream's newest stack"}
         return {
             **prepare,
             "superseded": [pull["number"] for pull in opened],
-            "reason": f"#{number} carries another stack than upstream's newest",
+            "reason": f"#{pr_number} carries another stack than upstream's newest",
         }
 
-    def carried(self, pull):
-        content = api(f"repos/{self.repository}/contents/stack.json?ref={pull['headRefOid']}")
+    def fetch_pr_stack(self, pull):
+        content = github_api(f"repos/{self.repository}/contents/stack.json?ref={pull['headRefOid']}")
         return json.loads(base64.b64decode(content["content"]))
 
-    def due(self, day):
-        first = anchor(self.config)
-        days = (day - first).days
-        return first + timedelta(days=max(0, -(-days // PERIOD)) * PERIOD)
+    def next_release_date(self, day):
+        anchor_date = load_release_anchor(self.config)
+        days = (day - anchor_date).days
+        return anchor_date + timedelta(days=max(0, -(-days // RELEASE_PERIOD_DAYS)) * RELEASE_PERIOD_DAYS)
 
-    def status(self, number):
-        pull = api(f"repos/{self.repository}/pulls/{number}")
+    def status(self, pr_number):
+        pull = github_api(f"repos/{self.repository}/pulls/{pr_number}")
         head, base = pull["head"]["sha"], pull["base"]
-        runs = pages(
+        runs = paginate_api(
             f"repos/{self.repository}/actions/workflows/{CI_WORKFLOW}/runs"
             f"?head_sha={head}&event=pull_request&branch={pull['head']['ref']}",
             "workflow_runs",
         )
-        same = [
+        matching_runs = [
             run
             for run in runs
             if (run.get("head_repository") or {}).get("full_name") == self.repository
             and run["head_branch"] == pull["head"]["ref"]
         ]
-        run = max(same, key=lambda run: (run["conclusion"] != "cancelled", run["run_number"]), default=None)
+        run = max(
+            matching_runs,
+            key=lambda item: (item["conclusion"] != "cancelled", item["run_number"]),
+            default=None,
+        )
         jobs = dict.fromkeys(GPU_JOBS)
         if run:
-            for job in pages(f"repos/{self.repository}/actions/runs/{run['id']}/jobs?filter=latest", "jobs"):
+            for job in paginate_api(
+                f"repos/{self.repository}/actions/runs/{run['id']}/jobs?filter=latest", "jobs"
+            ):
                 if job["name"] in jobs:
                     jobs[job["name"]] = job["conclusion"]
-        asked = {}
-        for event in pages(f"repos/{self.repository}/issues/{number}/timeline"):
+        requested_reviewers = {}
+        for event in paginate_api(f"repos/{self.repository}/issues/{pr_number}/timeline"):
             reviewer = event.get("requested_reviewer")
             if not reviewer or reviewer.get("type") == "Bot" or reviewer["login"].endswith("[bot]"):
                 continue
             if event["event"] == "review_requested":
-                asked[reviewer["login"]] = True
+                requested_reviewers[reviewer["login"]] = True
             elif event["event"] == "review_request_removed":
-                asked.pop(reviewer["login"], None)
-        behind = api(f"repos/{self.repository}/compare/{base['ref']}...{head}")["behind_by"]
+                requested_reviewers.pop(reviewer["login"], None)
+        behind = github_api(f"repos/{self.repository}/compare/{base['ref']}...{head}")["behind_by"]
         return {
             "pr": pull["number"],
             "head": head,
@@ -390,103 +419,120 @@ class Release:
             "green": bool(run)
             and run["conclusion"] == "success"
             and all(conclusion == "success" for conclusion in jobs.values()),
-            "reviewers": list(asked),
+            "reviewers": list(requested_reviewers),
         }
 
     def stack(self):
-        sglang, sglang_image = newest(SGLANG)
-        vllm, vllm_image = newest(VLLM)
-        pins = {"sglang": pinned(SGLANG, sglang), "vllm": pinned(VLLM, vllm)}
-        between = relation(pins["sglang"], pins["vllm"])
-        if between == "diverged":
-            raise Failed(
+        sglang, sglang_image = fetch_newest_image(SGLANG_UPSTREAM)
+        vllm, vllm_image = fetch_newest_image(VLLM_UPSTREAM)
+        pins = {
+            "sglang": resolve_pinned_aiter(SGLANG_UPSTREAM, sglang),
+            "vllm": resolve_pinned_aiter(VLLM_UPSTREAM, vllm),
+        }
+        compare_status = compare_aiter_commits(pins["sglang"], pins["vllm"])
+        if compare_status == "diverged":
+            raise ReleaseError(
                 f"neither aiter commit is an ancestor of the other: SGLang {sglang} has {pins['sglang']}, "
                 f"vLLM {vllm} has {pins['vllm']}"
             )
-        source = "sglang" if between == "behind" else "vllm"
+        source = "sglang" if compare_status == "behind" else "vllm"
         aiter = pins[source]
-        if relation(AITER_FLOOR, aiter) not in ("ahead", "identical"):
+        if compare_aiter_commits(AITER_FLOOR, aiter) not in ("ahead", "identical"):
             source, aiter = "floor", AITER_FLOOR
-        stack = {
+        candidate_stack = {
             "sglang_image": sglang_image,
             "vllm_image": vllm_image,
             "aiter_image": sglang_image,
             "aiter": aiter,
         }
-        now = json.loads((self.root / "stack.json").read_text())
+        current_stack = json.loads((self.root / "stack.json").read_text())
         return {
-            "stack": stack,
-            "changed": {key: now.get(key) != value for key, value in stack.items()},
+            "stack": candidate_stack,
+            "changed": {key: current_stack.get(key) != value for key, value in candidate_stack.items()},
             "versions": {"sglang": sglang, "vllm": vllm},
             "aiter": {**pins, "floor": AITER_FLOOR, "from": source},
         }
 
-    def comment(self, number, body):
-        gh("api", f"repos/{self.repository}/issues/{number}/comments", "-f", f"body={body}")
+    def post_comment(self, pr_number, body):
+        run_gh("api", f"repos/{self.repository}/issues/{pr_number}/comments", "-f", f"body={body}")
 
-    def tagged(self, version):
+    def get_tag_commit(self, version):
         name = f"refs/tags/{version}"
-        refs = api(f"repos/{self.repository}/git/matching-refs/tags/{version}")
-        ref = next((ref["object"] for ref in refs if ref["ref"] == name), None)
+        refs = github_api(f"repos/{self.repository}/git/matching-refs/tags/{version}")
+        ref = next((entry["object"] for entry in refs if entry["ref"] == name), None)
         if ref is None:
             return None
         if ref["type"] == "tag":
-            ref = api(f"repos/{self.repository}/git/tags/{ref['sha']}")["object"]
+            ref = github_api(f"repos/{self.repository}/git/tags/{ref['sha']}")["object"]
         return ref["sha"]
 
-    def publish(self, number):
-        pull, kept = api(f"repos/{self.repository}/pulls/{number}"), {"published": False, "pr": number}
+    def publish(self, pr_number):
+        pull, base_result = (
+            github_api(f"repos/{self.repository}/pulls/{pr_number}"),
+            {"published": False, "pr": pr_number},
+        )
         ref, base = pull["head"]["ref"], pull["base"]
-        ours = (pull["head"]["repo"] or {}).get("full_name") == self.repository
+        is_same_repo = (pull["head"]["repo"] or {}).get("full_name") == self.repository
         labeled = RELEASE_LABEL in [label["name"] for label in pull["labels"]]
         on_default = base["ref"] == base["repo"]["default_branch"]
-        if not (ours and labeled and on_default and HEAD_BRANCH[RELEASE_LABEL].fullmatch(ref)):
-            return {**kept, "reason": f"#{number} is not a release pull request into the default branch"}
-        version = ref.removeprefix(RELEASE_BRANCH)
-        kept["version"] = version
+        if not (
+            is_same_repo and labeled and on_default and HEAD_BRANCH_PATTERNS[RELEASE_LABEL].fullmatch(ref)
+        ):
+            return {
+                **base_result,
+                "reason": f"#{pr_number} is not a release pull request into the default branch",
+            }
+        version = ref.removeprefix(RELEASE_BRANCH_PREFIX)
+        base_result["version"] = version
         if not pull["merged"]:
-            return {**kept, "reason": "the pull request is not merged"}
+            return {**base_result, "reason": "the pull request is not merged"}
         commit = pull["merge_commit_sha"]
-        wheel, name = None, f"aklr-{version[1:]}-"
+        wheel, wheel_prefix = None, f"aklr-{version[1:]}-"
         try:
-            body = section(git(self.root, "show", f"{commit}:{NOTES}"), version)[1]
-            tagged = self.tagged(version)
-            if tagged not in (None, commit):
-                raise Failed(f"the tag {version} exists at {tagged}, not at the merge commit {commit}")
+            body = extract_notes_section(
+                run_git(self.root, "show", f"{commit}:{RELEASE_NOTES_FILE}"), version
+            )[1]
+            existing_tag_sha = self.get_tag_commit(version)
+            if existing_tag_sha not in (None, commit):
+                raise ReleaseError(
+                    f"the tag {version} exists at {existing_tag_sha}, not at the merge commit {commit}"
+                )
             try:
-                made = json.loads(
-                    gh("release", "view", version, "--repo", self.repository, "--json", "assets")
+                existing_release = json.loads(
+                    run_gh("release", "view", version, "--repo", self.repository, "--json", "assets")
                 )
             except subprocess.CalledProcessError:
-                made = None
-            assets = [asset["name"] for asset in made["assets"]] if made else []
-            if not any(asset.startswith(name) and asset.endswith(".whl") for asset in assets):
+                existing_release = None
+            assets = [asset["name"] for asset in existing_release["assets"]] if existing_release else []
+            if not any(asset.startswith(wheel_prefix) and asset.endswith(".whl") for asset in assets):
                 out = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / f"release-{version}"
-                wheel = build(self.root, commit, version, out)
-                if not wheel.name.startswith(name):
-                    raise Failed(f"the wheel is {wheel.name}, not version {version[1:]}")
-        except (Failed, subprocess.CalledProcessError) as error:
-            self.comment(number, f"{PUBLISH_FAILED.format(version=version)}: {error_text(error)}")
-            raise Failed(error_text(error)) from error
-        if tagged is None:
-            gh(
+                wheel = build_wheel(self.root, commit, version, out)
+                if not wheel.name.startswith(wheel_prefix):
+                    raise ReleaseError(f"the wheel is {wheel.name}, not version {version[1:]}")
+        except (ReleaseError, subprocess.CalledProcessError) as error:
+            self.post_comment(
+                pr_number, f"{PUBLISH_FAILED_PREFIX.format(version=version)}: {error_text(error)}"
+            )
+            raise ReleaseError(error_text(error)) from error
+        if existing_tag_sha is None:
+            run_gh(
                 "api", f"repos/{self.repository}/git/refs", "-f", f"ref=refs/tags/{version}", "-f", f"sha={commit}"
             )  # fmt: skip
-        if made is None:
+        if existing_release is None:
             with tempfile.TemporaryDirectory() as tmp:
                 notes = Path(tmp) / "notes.md"
                 notes.write_text(body)
-                gh(
+                run_gh(
                     "release", "create", version, "--repo", self.repository, "--verify-tag", "--title", version,
                     "--notes-file", str(notes), str(wheel),
                 )  # fmt: skip
         elif wheel:
-            gh("release", "upload", version, str(wheel), "--repo", self.repository)
-        wheels = [wheel.name] if wheel else [asset for asset in assets if asset.startswith(name)]
+            run_gh("release", "upload", version, str(wheel), "--repo", self.repository)
+        wheels = [wheel.name] if wheel else [asset for asset in assets if asset.startswith(wheel_prefix)]
         return {
             "published": True,
             "version": version,
-            "pr": number,
+            "pr": pr_number,
             "commit": commit,
             "wheel": wheels[0],
         }
@@ -497,29 +543,33 @@ def main(argv=None):
         description="The fortnightly release and the stack upgrade: calendar, stack, status and publishing."
     )
     parser.add_argument(
-        "--config", default=str(CONFIG), help="RESOURCES.md, whose front matter holds release.anchor"
+        "--config",
+        default=str(DEFAULT_CONFIG_PATH),
+        help="RESOURCES.md, whose front matter holds release.anchor",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
-    phase = sub.add_parser("release-phase", help="what a release run is for")
-    phase.add_argument("--open", action="store_true", help="open a release pull request now")
-    upgrade = sub.add_parser("upgrade-phase", help="what a stack upgrade run is for")
-    for command in (phase, upgrade):
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    release_phase_parser = subparsers.add_parser("release-phase", help="what a release run is for")
+    release_phase_parser.add_argument("--open", action="store_true", help="open a release pull request now")
+    upgrade_phase_parser = subparsers.add_parser("upgrade-phase", help="what a stack upgrade run is for")
+    for command in (release_phase_parser, upgrade_phase_parser):
         command.add_argument("--today", type=date.fromisoformat, help="take this day for today (a trial run)")
         command.add_argument(
             "--event", help="the event that started the run; $GITHUB_EVENT_NAME when not given"
         )
         command.add_argument("--branch", help="the head branch of the AKLR-CI run that started it")
-    sub.add_parser("stack", help="the newest release images and their aiter, as stack.json would hold them")
-    sub.add_parser("status").add_argument("--pr", required=True, type=int)
-    sub.add_parser("publish", help="tag, build and release a merged release pull request").add_argument(
-        "--pr", required=True, type=int
+    subparsers.add_parser(
+        "stack", help="the newest release images and their aiter, as stack.json would hold them"
     )
+    subparsers.add_parser("status").add_argument("--pr", required=True, type=int)
+    subparsers.add_parser(
+        "publish", help="tag, build and release a merged release pull request"
+    ).add_argument("--pr", required=True, type=int)
     args = parser.parse_args(argv)
     try:
-        repository = os.environ.get("GITHUB_REPOSITORY") or gh(
+        repository = os.environ.get("GITHUB_REPOSITORY") or run_gh(
             "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"
         )
-        release = Release(repository.strip(), config=args.config)
+        release = ReleaseManager(repository.strip(), config=args.config)
         event = getattr(args, "event", None) or os.environ.get("GITHUB_EVENT_NAME") or "workflow_dispatch"
         result = {
             "release-phase": lambda: release.release_phase(event, args.branch, args.open, args.today),
@@ -528,7 +578,7 @@ def main(argv=None):
             "status": lambda: release.status(args.pr),
             "publish": lambda: release.publish(args.pr),
         }[args.command]()
-    except (Failed, subprocess.CalledProcessError) as error:
+    except (ReleaseError, subprocess.CalledProcessError) as error:
         print(f"release.py {args.command}: {error_text(error)}", file=sys.stderr)
         return 1
     print(json.dumps(result))

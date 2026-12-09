@@ -30,18 +30,18 @@ steps:
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONDONTWRITEBYTECODE: '1'
-      RELEASE: harness/automations/shepherd/scripts/release.py
-      DECIDED: ${{ needs.gate.outputs.decided }}
-      TO: /tmp/gh-aw/agent/${{ github.aw.import-inputs.fortnightly-label }}
+      RELEASE_SCRIPT: harness/automations/shepherd/scripts/release.py
+      PHASE_JSON: ${{ needs.gate.outputs.decided }}
+      STATE_DIR: /tmp/gh-aw/agent/${{ github.aw.import-inputs.fortnightly-label }}
     run: |
-      mkdir -p "$TO"
-      printf '%s\n' "$DECIDED" > "$TO/phase.json"
-      pr=$(jq -r '.pr // empty' "$TO/phase.json")
+      mkdir -p "$STATE_DIR"
+      printf '%s\n' "$PHASE_JSON" > "$STATE_DIR/phase.json"
+      pr=$(jq -r '.pr // empty' "$STATE_DIR/phase.json")
       if [[ -n "$pr" ]]; then
-        seen=$(python3 -I "$RELEASE" status --pr "$pr")
-        echo "$seen" > "$TO/status.json"
+        seen=$(python3 -I "$RELEASE_SCRIPT" status --pr "$pr")
+        echo "$seen" > "$STATE_DIR/status.json"
       fi
-      chmod -R a+rX "$TO"
+      chmod -R a+rX "$STATE_DIR"
 
 tools:
   cli-proxy: true
@@ -107,7 +107,7 @@ jobs:
       pr: ${{ steps.phase.outputs.pr }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      RELEASE: harness/automations/shepherd/scripts/release.py
+      RELEASE_SCRIPT: harness/automations/shepherd/scripts/release.py
     steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -120,13 +120,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           # The release workflow's input; the stack upgrade has none, and it is empty there.
-          OPEN: ${{ inputs.open }}
+          OPEN_NOW: ${{ inputs.open }}
           COMMAND: ${{ github.aw.import-inputs.fortnightly-command }}
         run: |
           given=()
           [[ "$GITHUB_EVENT_NAME" != workflow_run ]] || given+=(--branch "$BRANCH")
-          [[ "$OPEN" != true ]] || given+=(--open)
-          decided=$(python3 -I "$RELEASE" "$COMMAND" --event "$GITHUB_EVENT_NAME" "${given[@]}")
+          [[ "$OPEN_NOW" != true ]] || given+=(--open)
+          decided=$(python3 -I "$RELEASE_SCRIPT" "$COMMAND" --event "$GITHUB_EVENT_NAME" "${given[@]}")
           echo "$decided"
           {
             echo "decided=$decided"

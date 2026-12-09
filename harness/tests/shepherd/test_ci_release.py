@@ -18,12 +18,12 @@ def release_script():
     return script
 
 
-def lint():
+def load_code_lint_job():
     return yaml.safe_load((REPOSITORY / ".github/workflows/ci.yaml").read_text())["jobs"]["code-lint"]
 
 
-def held():
-    (step,) = [step for step in lint()["steps"] if step.get("id") == "release"]
+def get_release_check_step():
+    (step,) = [step for step in load_code_lint_job()["steps"] if step.get("id") == "validate-release-pr"]
     return step
 
 
@@ -34,7 +34,7 @@ def git(root, *command):
     return done.stdout.strip()
 
 
-def merge_commit(root, change, main_moves=True, takes_main=False):
+def create_pr_merge_repo(root, change, main_moves=True, takes_main=False):
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
     (root / "aklr").mkdir()
@@ -58,11 +58,11 @@ def merge_commit(root, change, main_moves=True, takes_main=False):
     return root
 
 
-def notes(root):
+def edit_notes_only(root):
     (root / "RELEASE-NOTES.md").write_text("## v27.1.0\n")
 
 
-def ran(root, script, tmp_path, **given):
+def run_shell(root, script, tmp_path, **given):
     env = {
         "PATH": "/usr/bin:/bin",
         "GITHUB_OUTPUT": str(tmp_path / "output"),
@@ -81,55 +81,55 @@ def ran(root, script, tmp_path, **given):
 
 @pytest.mark.parametrize("takes_main", [False, True], ids=["behind-main", "merged-main"])
 def test_a_release_pull_request_that_changes_its_notes_alone_passes(tmp_path, takes_main):
-    root = merge_commit(tmp_path / "repo", notes, takes_main=takes_main)
-    code, _, said = ran(root, held()["run"], tmp_path)
-    assert (code, said) == (0, "")
+    root = create_pr_merge_repo(tmp_path / "repo", edit_notes_only, takes_main=takes_main)
+    code, _, output = run_shell(root, get_release_check_step()["run"], tmp_path)
+    assert (code, output) == (0, "")
 
 
-def more_code(root):
-    notes(root)
+def edit_notes_and_code(root):
+    edit_notes_only(root)
     (root / "aklr/new.py").write_text("new\n")
     (root / "stack.json").write_text("{}\n")
 
 
-def renamed_onto_the_notes(root):
+def rename_code_to_notes(root):
     (root / "RELEASE-NOTES.md").unlink()
     (root / "aklr/kernel.py").rename(root / "RELEASE-NOTES.md")
 
 
-def deleted(root):
-    notes(root)
+def delete_stack_file(root):
+    edit_notes_only(root)
     (root / "stack.json").unlink()
 
 
 @pytest.mark.parametrize(
     ("change", "named"),
     [
-        (more_code, ["aklr/new.py", "stack.json"]),
-        (renamed_onto_the_notes, ["aklr/kernel.py"]),
-        (deleted, ["stack.json"]),
+        (edit_notes_and_code, ["aklr/new.py", "stack.json"]),
+        (rename_code_to_notes, ["aklr/kernel.py"]),
+        (delete_stack_file, ["stack.json"]),
     ],
     ids=["more-code", "renamed", "deleted"],
 )
 def test_a_release_pull_request_that_changes_another_file_fails_code_lint(tmp_path, change, named):
-    root = merge_commit(tmp_path / "repo", change, main_moves=False)
-    code, _, said = ran(root, held()["run"], tmp_path)
-    assert code == 1 and all(name in said for name in named)
-    assert "RELEASE-NOTES.md" in said and "take the label release off" in said
+    root = create_pr_merge_repo(tmp_path / "repo", change, main_moves=False)
+    code, _, output = run_shell(root, get_release_check_step()["run"], tmp_path)
+    assert code == 1 and all(name in output for name in named)
+    assert "RELEASE-NOTES.md" in output and "take the label release off" in output
 
 
 def test_a_release_pull_request_whose_gpu_jobs_would_not_run_fails_code_lint(tmp_path):
-    root = merge_commit(tmp_path / "repo", notes)
-    code, _, said = ran(root, held()["run"], tmp_path, GPU_ENABLED="false")
-    assert code == 1 and "ci:gpu" in said
+    root = create_pr_merge_repo(tmp_path / "repo", edit_notes_only)
+    code, _, output = run_shell(root, get_release_check_step()["run"], tmp_path, GPU_ENABLED="false")
+    assert code == 1 and "ci:gpu" in output
 
 
 @pytest.mark.parametrize("full", ["true", "false", None])
 def test_a_release_is_validated_with_no_base_and_linted_from_its_base(tmp_path, full):
-    root = merge_commit(tmp_path / "repo", notes)
+    root = create_pr_merge_repo(tmp_path / "repo", edit_notes_only)
     given = {"GITHUB_EVENT_NAME": "pull_request", "AKLR_BOT_PR": "false"}
-    code, wrote, _ = ran(
-        root, f"bash {SELECT}", tmp_path, **given, **({"FULL_VALIDATION": full} if full else {})
+    code, wrote, _ = run_shell(
+        root, f"bash {SELECT}", tmp_path, **given, **({"IS_RELEASE_PR": full} if full else {})
     )
     base, head = git(root, "rev-parse", "HEAD^1"), git(root, "rev-parse", "HEAD")
     assert code == 0 and wrote["validation_base"] == ("" if full == "true" else base)
@@ -138,17 +138,17 @@ def test_a_release_is_validated_with_no_base_and_linted_from_its_base(tmp_path, 
 
 
 def test_only_a_pull_request_carrying_the_scripts_release_label_is_held_and_validated_in_full():
-    job, script = lint(), release_script()
-    assert script.RELEASE_LABEL == "release" and script.NOTES in held()["run"]
-    assert " ".join(job["env"]["FULL_VALIDATION"].split()) == (
+    job, script = load_code_lint_job(), release_script()
+    assert script.RELEASE_LABEL == "release" and script.RELEASE_NOTES_FILE in get_release_check_step()["run"]
+    assert " ".join(job["env"]["IS_RELEASE_PR"].split()) == (
         "${{ " + LABELED.format(script.RELEASE_LABEL) + " }}"
     )
     assert script.RELEASE_LABEL not in job["env"]["GPU_ENABLED"]
-    assert held()["if"] == "env.FULL_VALIDATION == 'true'"
+    assert get_release_check_step()["if"] == "env.IS_RELEASE_PR == 'true'"
     ids = [step.get("id") for step in job["steps"]]
-    assert ids.index("release") < ids.index("lint") < ids.index("audit")
+    assert ids.index("validate-release-pr") < ids.index("lint") < ids.index("audit")
     (audit,) = [step for step in job["steps"] if step.get("id") == "audit"]
-    assert "FULL_VALIDATION" not in audit["run"]
+    assert "IS_RELEASE_PR" not in audit["run"]
     assert (
         audit["env"]["BASE"]
         == job["outputs"]["validation_base"]

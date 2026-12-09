@@ -18,26 +18,29 @@ SKILLS = {RELEASE: "release", UPGRADE: "upgrade-stack"}
 MODEL = "Claude-Opus-5.5"
 PUBLISH_FILE = "fortnightly-release-publish.yml"
 APP = "aklr-shepherd[bot]"
-NODE = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
-PUBLISH = yaml.safe_load((LOCKS / PUBLISH_FILE).read_text())
+NODE_WORKFLOW = yaml.safe_load((LOCKS / "shepherd-spur.yml").read_text())
+PUBLISH_WORKFLOW = yaml.safe_load((LOCKS / PUBLISH_FILE).read_text())
 
 
-def written(name):
+def read_workflow_source(name):
     front, prompt = (SHEPHERD / f"workflows/{name}.md").read_text().removeprefix("---\n").split("\n---\n", 1)
     return yaml.safe_load(front), prompt
 
 
-def merged(shared, front):
+def merge_frontmatter(shared, front):
     if isinstance(shared, dict) and isinstance(front, dict):
-        mine = {key: merged(shared[key], value) if key in shared else value for key, value in front.items()}
+        mine = {
+            key: merge_frontmatter(shared[key], value) if key in shared else value
+            for key, value in front.items()
+        }
         return {**shared, **mine}
     if isinstance(shared, list) and isinstance(front, list):
         return shared + [item for item in front if item not in shared]
     return front
 
 
-def source(name):
-    front, prompt = written(name)
+def load_resolved_workflow(name):
+    front, prompt = read_workflow_source(name)
     bodies = []
     for entry in front.get("imports", []):
         path, given = (entry, {}) if isinstance(entry, str) else (entry["uses"], entry["with"])
@@ -48,12 +51,12 @@ def source(name):
         shared, _, body = text.removeprefix("---\n").partition("\n---")
         shared = yaml.safe_load(shared)
         shared.pop("import-schema", None)
-        front = merged(shared, front)
+        front = merge_frontmatter(shared, front)
         bodies.append(body.lstrip("\n"))
     return front, "".join(bodies) + prompt
 
 
-def compiled(name):
+def load_compiled_lock(name):
     return yaml.safe_load((LOCKS / f"{name}.lock.yml").read_text())
 
 
@@ -64,8 +67,8 @@ def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
         f"{path.stem}.lock.yml" for path in SOURCES
     ]
     for path in SOURCES:
-        assert source(path.stem)[0]["name"] == path.stem
-    assert PUBLISH["name"] == PUBLISH_FILE.removesuffix(".yml")
+        assert load_resolved_workflow(path.stem)[0]["name"] == path.stem
+    assert PUBLISH_WORKFLOW["name"] == PUBLISH_FILE.removesuffix(".yml")
     assert [path.name for path in LOCKS.glob("shepherd*")] == ["shepherd-spur.yml"]
     assert not (SHEPHERD.parent / ".github").exists()
 
@@ -94,7 +97,7 @@ def test_every_document_a_prompt_or_a_page_names_exists():
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
 def test_a_lock_needs_no_source_in_dot_github(path):
-    front, _ = source(path.stem)
+    front, _ = load_resolved_workflow(path.stem)
     assert front[True]["stale-check"] is False and front["inlined-imports"] is True
     assert front["name"] == path.stem
     assert ".github/workflows/" + path.name not in (LOCKS / f"{path.stem}.lock.yml").read_text()
@@ -102,13 +105,13 @@ def test_a_lock_needs_no_source_in_dot_github(path):
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
 def test_the_model_gateway_is_declared_to_gh_aws_api_proxy(path):
-    front, _ = source(path.stem)
+    front, _ = load_resolved_workflow(path.stem)
     assert front["engine"]["env"] == {
         "ANTHROPIC_API_KEY": "${{ secrets.SHEPHERD_LLM_API_KEY }}",
         "ANTHROPIC_BASE_URL": "https://llm-api.amd.com/Anthropic",
     }
     assert front["sandbox"]["agent"]["targets"] == {"anthropic": {"auth-header": "Ocp-Apim-Subscription-Key"}}
-    jobs = compiled(path.stem)["jobs"]
+    jobs = load_compiled_lock(path.stem)["jobs"]
     for name in ("agent", "detection"):
         runs = "\n".join(step.get("run", "") for step in jobs[name]["steps"])
         assert "--anthropic-api-base-path /Anthropic" in runs
@@ -126,13 +129,13 @@ def test_a_step_written_by_hand_uses_an_action_at_the_version_gh_aw_does(path):
     for action, sha in re.findall(r"uses: (\S+)@([0-9a-f]{40})", lock):
         pins.setdefault(action, set()).add(sha)
     assert pins and not {action: shas for action, shas in pins.items() if len(shas) > 1}
-    for written in (path, *(SHEPHERD / "workflows/shared").glob("*.md")):
-        assert not re.findall(r"uses: \S+@[0-9a-f]{40}", written.read_text())
+    for source_path in (path, *(SHEPHERD / "workflows/shared").glob("*.md")):
+        assert not re.findall(r"uses: \S+@[0-9a-f]{40}", source_path.read_text())
 
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
 def test_no_job_on_the_shepherds_runner_runs_what_an_agent_left_in_its_checkout(path):
-    for name, job in compiled(path.stem)["jobs"].items():
+    for name, job in load_compiled_lock(path.stem)["jobs"].items():
         checkouts = [
             index for index, step in enumerate(job["steps"]) if "actions/checkout" in step.get("uses", "")
         ]
@@ -143,15 +146,17 @@ def test_no_job_on_the_shepherds_runner_runs_what_an_agent_left_in_its_checkout(
 
 def test_spurs_key_is_the_nodes_job_alone_and_no_script_is_handed_the_models():
     for path in SOURCES:
-        front, _ = source(path.stem)
+        front, _ = load_resolved_workflow(path.stem)
         assert "mcp-servers" not in front
         assert "SPUR" not in json.dumps(front["network"])
         assert "state" not in json.dumps(front["sandbox"]["agent"].get("mounts", []))
-        for name, job in compiled(path.stem)["jobs"].items():
+        for name, job in load_compiled_lock(path.stem)["jobs"].items():
             assert "SPUR" not in json.dumps(job), (path.stem, name)
-    assert "LLM" not in json.dumps(NODE) and "gh-aw" not in json.dumps(NODE["jobs"])
-    assert "SPUR" not in json.dumps(NODE["jobs"]["after"]) and "SPUR" not in json.dumps(NODE.get("env"))
-    holds = [step for step in NODE["jobs"]["node"]["steps"] if "SPUR" in json.dumps(step)]
+    assert "LLM" not in json.dumps(NODE_WORKFLOW) and "gh-aw" not in json.dumps(NODE_WORKFLOW["jobs"])
+    assert "SPUR" not in json.dumps(NODE_WORKFLOW["jobs"]["after"]) and "SPUR" not in json.dumps(
+        NODE_WORKFLOW.get("env")
+    )
+    holds = [step for step in NODE_WORKFLOW["jobs"]["node"]["steps"] if "SPUR" in json.dumps(step)]
     assert [step["run"] for step in holds] == [
         'python3 -I "$SHEPHERD" node --config "$POLICY" --issue "$ISSUE"'
     ]
@@ -160,14 +165,14 @@ def test_spurs_key_is_the_nodes_job_alone_and_no_script_is_handed_the_models():
         "SHEPHERD_SPUR_HOST": "${{ vars.SHEPHERD_SPUR_HOST }}",
         "SHEPHERD_SPUR_KNOWN_HOSTS": "${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}",
     }
-    jobs = compiled(PLAYBOOK)["jobs"]
+    jobs = load_compiled_lock(PLAYBOOK)["jobs"]
     scripted = [jobs[name] for name in ("gate", "answer_request", "progress")]
-    scripted += [compiled(FOREMAN)["jobs"][name] for name in ("gate", "answer_request", "progress")]
+    scripted += [load_compiled_lock(FOREMAN)["jobs"][name] for name in ("gate", "answer_request", "progress")]
     assert "SHEPHERD_LLM_API_KEY" not in json.dumps(scripted)
 
 
 def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_itself():
-    front, prompt = source(FOREMAN)
+    front, prompt = load_resolved_workflow(FOREMAN)
     outputs = front["safe-outputs"]
     assert set(outputs) - {"github-app", "threat-detection", "report-failure-as-issue"} == {
         "dispatch-workflow",
@@ -195,7 +200,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     )
     lock = (LOCKS / f"{FOREMAN}.lock.yml").read_text()
     for name in started:
-        on = source(name)[0][True]
+        on = load_resolved_workflow(name)[0][True]
         issue = on["workflow_dispatch"]["inputs"]["issue"]
         assert issue["type"] == "string" and issue.get("required", False) is (name == PLAYBOOK)
         assert set(on["workflow_dispatch"]["inputs"]) - {"issue"} == ({"run"} if name == DOCTOR else set())
@@ -205,7 +210,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     on = front[True]
     assert on["issues"] == {"types": ["labeled", "closed"], "names": ["shepherd"]}
     assert set(on) == {"issues", "workflow_dispatch", "bots", "stale-check"} and on["bots"] == [APP]
-    jobs = compiled(FOREMAN)
+    jobs = load_compiled_lock(FOREMAN)
     assert jobs["concurrency"].get("cancel-in-progress") is not True and jobs["concurrency"]["queue"] == "max"
     assert "github.event.issue.number" in jobs["concurrency"]["group"]
     jobs = jobs["jobs"]
@@ -235,22 +240,21 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
         '! jq -e ".foreman" <<< "$left" > /dev/null || start+=(--foreman)',
         START,
     ]
-    assert compiled(PLAYBOOK)["run-name"] == "optimize-and-deliver-kernels #${{ inputs.issue }}"
-    ran = [step.get("run", "") for step in compiled(FOREMAN)["jobs"]["progress"]["steps"]]
+    assert load_compiled_lock(PLAYBOOK)["run-name"] == "optimize-and-deliver-kernels #${{ inputs.issue }}"
+    ran = [step.get("run", "") for step in load_compiled_lock(FOREMAN)["jobs"]["progress"]["steps"]]
     left = next(index for index, run in enumerate(ran) if '"$SHEPHERD" leftovers' in run)
-    assert compiled(FOREMAN)["jobs"]["progress"]["steps"][left]["shell"] == "bash"
+    assert load_compiled_lock(FOREMAN)["jobs"]["progress"]["steps"][left]["shell"] == "bash"
     assert left < next(index for index, run in enumerate(ran) if '"$SHEPHERD" progress' in run)
 
 
 DOCTOR_LOCK, FOREMAN_LOCK, NODE_FILE = "diagnose-stops.lock.yml", "foreman.lock.yml", "shepherd-spur.yml"
-GH_HOST = "Configure GH_HOST for enterprise compatibility"
 
 
 START = 'python3 -I "$SHEPHERD" start --config "$POLICY" "${start[@]}"'
 
 
 def starts(name, env=(), ran="needs.agent.result != 'skipped'"):
-    jobs = compiled(name)["jobs"]
+    jobs = load_compiled_lock(name)["jobs"]
     progress, last = jobs["progress"], jobs["progress"]["steps"][-1]
     assert set(jobs) - {"progress", "conclusion", "pre_activation"} == set(progress["needs"])
     assert progress["if"] == f"always() && ({ran} || contains(needs.*.result, 'failure'))"
@@ -266,11 +270,11 @@ def starts(name, env=(), ran="needs.agent.result != 'skipped'"):
 
 
 def test_the_playbooks_agent_answers_through_a_safe_output_and_no_job_of_its_run_waits_for_a_batch():
-    front, _ = source(PLAYBOOK)
+    front, _ = load_resolved_workflow(PLAYBOOK)
     allowed = front["safe-outputs"]["create-pull-request"]["allowed-files"]
     assert sorted(allowed) == ["aklr/plugins/aiter/provider/**", "harness/skills/kernel-optimization-book/**"]
     assert front["safe-outputs"]["create-pull-request"]["allow-full-history-fetch"] is True
-    handlers = compiled(PLAYBOOK)["jobs"]["safe_outputs"]["steps"]
+    handlers = load_compiled_lock(PLAYBOOK)["jobs"]["safe_outputs"]["steps"]
     config = next(
         step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
         for step in handlers
@@ -291,7 +295,7 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_no_job_of_its_run
     assert {"batch", "outcomes"} <= set(answer["inputs"]) and "batches" not in answer["inputs"]
     assert "max" not in answer and "detection_success == 'true'" in answer["if"]
     assert "needs.agent.result == 'success'" in answer["if"]
-    jobs = compiled(PLAYBOOK)["jobs"]
+    jobs = load_compiled_lock(PLAYBOOK)["jobs"]
     record = jobs["answer_request"]
     assert {"agent", "detection"} <= set(record["needs"]) and answer["if"] in record["if"]
     assert record["steps"][-1]["timeout-minutes"] <= 15 and '"$SHEPHERD" record' in record["steps"][-1]["run"]
@@ -332,11 +336,17 @@ def test_the_playbooks_agent_answers_through_a_safe_output_and_no_job_of_its_run
 
 
 def test_the_nodes_workflow_holds_one_requests_node_and_starts_what_comes_next():
-    assert set(NODE[True]) == {"workflow_dispatch"}
-    assert NODE[True]["workflow_dispatch"]["inputs"]["issue"]["required"] is True
-    assert NODE["concurrency"] == {"group": "shepherd-spur-${{ inputs.issue }}", "cancel-in-progress": False}
-    assert NODE["permissions"] == {"contents": "read"} and set(NODE["jobs"]) == {"node", "after"}
-    node, after = NODE["jobs"]["node"], NODE["jobs"]["after"]
+    assert set(NODE_WORKFLOW[True]) == {"workflow_dispatch"}
+    assert NODE_WORKFLOW[True]["workflow_dispatch"]["inputs"]["issue"]["required"] is True
+    assert NODE_WORKFLOW["concurrency"] == {
+        "group": "shepherd-spur-${{ inputs.issue }}",
+        "cancel-in-progress": False,
+    }
+    assert NODE_WORKFLOW["permissions"] == {"contents": "read"} and set(NODE_WORKFLOW["jobs"]) == {
+        "node",
+        "after",
+    }
+    node, after = NODE_WORKFLOW["jobs"]["node"], NODE_WORKFLOW["jobs"]["after"]
     for job in (node, after):
         names = [step.get("name") for step in job["steps"]]
         checkout = next(
@@ -365,7 +375,7 @@ def test_the_nodes_workflow_holds_one_requests_node_and_starts_what_comes_next()
 
 
 def test_the_doctors_verdict_is_recorded_by_a_script_and_a_doctor_that_says_nothing_leaves_the_owner():
-    front, prompt = source(DOCTOR)
+    front, prompt = load_resolved_workflow(DOCTOR)
     verdict = front["safe-outputs"]["jobs"]["doctor-verdict"]
     assert set(verdict["inputs"]) == {"verdict", "message"}
     assert verdict["inputs"]["verdict"]["options"] == ["retry", "needs-owner"]
@@ -373,7 +383,7 @@ def test_the_doctors_verdict_is_recorded_by_a_script_and_a_doctor_that_says_noth
         "needs.agent.result == 'success'" in verdict["if"] and "detection_success == 'true'" in verdict["if"]
     )
     assert "`doctor_verdict`" in prompt and "needs-doctor" in prompt
-    jobs = compiled(DOCTOR)["jobs"]
+    jobs = load_compiled_lock(DOCTOR)["jobs"]
     record = jobs["doctor_verdict"]
     assert {"agent", "detection"} <= set(record["needs"]) and record["steps"][-1]["env"][
         "ISSUE"
@@ -406,27 +416,30 @@ def release_script():
     return script
 
 
-FORTNIGHTLY = "shared/fortnightly-pull-request.md"
+SHARED_FORTNIGHTLY_WORKFLOW = "shared/fortnightly-pull-request.md"
 
 
-def the_scripts_pull_request(name, label, prefix, command, script):
-    front, prompt = source(name)
-    mine, _ = written(name)
+def assert_fortnightly_workflow(name, label, prefix, command, script):
+    front, prompt = load_resolved_workflow(name)
+    mine, _ = read_workflow_source(name)
     assert set(mine) == {
         "name", "description", True, "imports", "inlined-imports", "runs-on", "timeout-minutes", "sandbox",
         "permissions",
     }  # fmt: skip
     assert mine["imports"] == [
         "shared/shepherd.md",
-        {"uses": FORTNIGHTLY, "with": {"fortnightly-label": label, "fortnightly-command": command}},
+        {
+            "uses": SHARED_FORTNIGHTLY_WORKFLOW,
+            "with": {"fortnightly-label": label, "fortnightly-command": command},
+        },
     ]
     assert prefix == label + "/" and SKILLS[name] == label
-    with pytest.raises(SystemExit) as helped:
+    with pytest.raises(SystemExit) as exc_info:
         script.main([command, "--help"])
-    assert helped.value.code == 0
+    assert exc_info.value.code == 0
     on = front[True]
     assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
-    assert script.BEIJING.utcoffset(None).total_seconds() == 8 * 3600
+    assert script.BEIJING_TZ.utcoffset(None).total_seconds() == 8 * 3600
     assert on["workflow_run"] == {
         "workflows": [yaml.safe_load((LOCKS / script.CI_WORKFLOW).read_text())["name"]],
         "types": ["completed"],
@@ -449,8 +462,8 @@ def the_scripts_pull_request(name, label, prefix, command, script):
         "add-comment",
     }
     pull, push = outputs["create-pull-request"], outputs["push-to-pull-request-branch"]
-    manual = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
-    assert pull["labels"] == [label, manual["publication"]["ci_gpu_label"]]
+    resources_config = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
+    assert pull["labels"] == [label, resources_config["publication"]["ci_gpu_label"]]
     assert (pull["max"], pull["base-branch"]) == (1, "main")
     assert pull["draft"] == "${{ inputs.draft == true }}"
     assert pull["preserve-branch-name"] is True and pull["recreate-ref"] is True
@@ -470,7 +483,7 @@ def the_scripts_pull_request(name, label, prefix, command, script):
     assert outputs["add-comment"] == {"max": 1, "target": "*", "required-labels": [label]}
     assert outputs["mentions"] == {"allowed-collaborators": True}
 
-    jobs = compiled(name)["jobs"]
+    jobs = load_compiled_lock(name)["jobs"]
     assert set(jobs) == {
         "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "doctor", "conclusion",
     }  # fmt: skip
@@ -488,29 +501,29 @@ def the_scripts_pull_request(name, label, prefix, command, script):
     assert gate["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
     assert not [step for step in gate["steps"] if "create-github-app-token" in step.get("uses", "")]
     assert set(gate["outputs"]) == {"decided", "phase", "pr"}
-    decide = next(step for step in gate["steps"] if step.get("id") == "phase")
-    assert decide["env"] == {
+    decide_step = next(step for step in gate["steps"] if step.get("id") == "phase")
+    assert decide_step["env"] == {
         "GH_TOKEN": "${{ github.token }}",
         "BRANCH": "${{ github.event.workflow_run.head_branch }}",
-        "OPEN": "${{ inputs.open }}",
+        "OPEN_NOW": "${{ inputs.open }}",
         "COMMAND": command,
     }
-    assert "${{" not in decide["run"]
-    assert '[[ "$GITHUB_EVENT_NAME" != workflow_run ]] || given+=(--branch "$BRANCH")' in decide["run"]
-    assert '[[ "$OPEN" != true ]] || given+=(--open)' in decide["run"]
-    assert '"$RELEASE" "$COMMAND" --event "$GITHUB_EVENT_NAME" "${given[@]}")' in decide["run"]
+    assert "${{" not in decide_step["run"]
+    assert '[[ "$GITHUB_EVENT_NAME" != workflow_run ]] || given+=(--branch "$BRANCH")' in decide_step["run"]
+    assert '[[ "$OPEN_NOW" != true ]] || given+=(--open)' in decide_step["run"]
+    assert '"$RELEASE_SCRIPT" "$COMMAND" --event "$GITHUB_EVENT_NAME" "${given[@]}")' in decide_step["run"]
 
     assert "gate" in agent["needs"] and "gate" in jobs["safe_outputs"]["needs"]
     assert "needs.gate.outputs.phase == 'prepare' || needs.gate.outputs.phase == 'tend'" in agent["if"]
     assert agent["timeout-minutes"] >= front["timeout-minutes"] + 15
     assert agent["permissions"] == {job_name: "read" for job_name in sorted(front["permissions"])}
-    (hand,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
+    (handover_step,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
     assert len(front["steps"]) == 1
-    assert hand["env"]["DECIDED"] == "${{ needs.gate.outputs.decided }}"
-    assert hand["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert hand["env"]["TO"] == f"/tmp/gh-aw/agent/{label}"
-    assert '"$RELEASE" status --pr "$pr")' in hand["run"]
-    assert "publish" not in hand["run"] and '"$RELEASE" stack' not in hand["run"]
+    assert handover_step["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
+    assert handover_step["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert handover_step["env"]["STATE_DIR"] == f"/tmp/gh-aw/agent/{label}"
+    assert '"$RELEASE_SCRIPT" status --pr "$pr")' in handover_step["run"]
+    assert "publish" not in handover_step["run"] and '"$RELEASE_SCRIPT" stack' not in handover_step["run"]
     assert not [step["uses"] for step in agent["steps"] if re.search("python|haskell", step.get("uses", ""))]
 
     assert doctor["runs-on"] == "aklr-shepherd"
@@ -531,27 +544,27 @@ def the_scripts_pull_request(name, label, prefix, command, script):
 
 def test_the_release_opens_its_pull_request_on_the_eve_of_a_release_day_or_when_asked():
     script = release_script()
-    _, on = the_scripts_pull_request(
-        RELEASE, script.RELEASE_LABEL, script.RELEASE_BRANCH, "release-phase", script
+    _, on = assert_fortnightly_workflow(
+        RELEASE, script.RELEASE_LABEL, script.RELEASE_BRANCH_PREFIX, "release-phase", script
     )
-    eve = (script.anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
+    eve = (script.load_release_anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
     assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"open", "draft"}
 
 
 def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     script = release_script()
-    _, on = the_scripts_pull_request(
-        UPGRADE, script.UPGRADE_LABEL, script.UPGRADE_BRANCH, "upgrade-phase", script
+    _, on = assert_fortnightly_workflow(
+        UPGRADE, script.UPGRADE_LABEL, script.UPGRADE_BRANCH_PREFIX, "upgrade-phase", script
     )
     assert [entry["cron"] for entry in on["schedule"]] == ["0 1 * * 1"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"draft"}
-    assert "`harness/skills/open-pr/SKILL.md`" in source(UPGRADE)[1]
+    assert "`harness/skills/open-pr/SKILL.md`" in load_resolved_workflow(UPGRADE)[1]
 
 
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():
     for name in (RELEASE, UPGRADE):
-        front, _ = source(name)
+        front, _ = load_resolved_workflow(name)
         assert front["model"] == MODEL, name
         lock = (LOCKS / f"{name}.lock.yml").read_text()
         assert "SHEPHERD_LLM_MODEL" not in lock, name
@@ -560,7 +573,7 @@ def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_f
 
 def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_model():
     script = release_script()
-    on = PUBLISH[True]
+    on = PUBLISH_WORKFLOW[True]
     assert on["pull_request_target"] == {"types": ["closed"], "branches": ["main"]}
     (pr,) = on["workflow_dispatch"]["inputs"].values()
     assert list(on["workflow_dispatch"]["inputs"]) == ["pr"] and (pr["required"], pr["type"]) == (
@@ -568,9 +581,11 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
         "string",
     )
     assert set(on) == {"pull_request_target", "workflow_dispatch"}
-    assert PUBLISH["permissions"] == {"contents": "read"} and list(PUBLISH["jobs"]) == ["publish"]
-    job = PUBLISH["jobs"]["publish"]
-    assert "concurrency" not in PUBLISH
+    assert PUBLISH_WORKFLOW["permissions"] == {"contents": "read"} and list(PUBLISH_WORKFLOW["jobs"]) == [
+        "publish"
+    ]
+    job = PUBLISH_WORKFLOW["jobs"]["publish"]
+    assert "concurrency" not in PUBLISH_WORKFLOW
     assert job["concurrency"] == {
         "group": PUBLISH_FILE.removesuffix(".yml"),
         "cancel-in-progress": False,
@@ -582,7 +597,7 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
         "github.event_name == 'workflow_dispatch'",
         "github.event.pull_request.merged == true",
         "github.event.pull_request.head.repo.full_name == github.repository",
-        f"startsWith(github.event.pull_request.head.ref, '{script.RELEASE_BRANCH}')",
+        f"startsWith(github.event.pull_request.head.ref, '{script.RELEASE_BRANCH_PREFIX}')",
         f"contains(github.event.pull_request.labels.*.name, '{script.RELEASE_LABEL}')",
     ):
         assert condition in job["if"]
@@ -619,7 +634,7 @@ def test_merging_a_release_pull_request_publishes_it_through_a_script_with_no_mo
     }
     assert f'gh workflow run {DOCTOR_LOCK} --repo "$GITHUB_REPOSITORY" --ref main' in failed["run"]
     assert failed["run"].endswith('-f run="$GITHUB_RUN_ID"')
-    assert failed["env"] == {"GH_TOKEN": "${{ steps.app.outputs.token }}"}
+    assert failed["env"] == {"GH_TOKEN": "${{ steps.app-token.outputs.token }}"}
     assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(job["steps"][:-2])
     assert text.count("SHEPHERD_APP_PRIVATE_KEY") == 1
 
