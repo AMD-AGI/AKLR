@@ -54,6 +54,32 @@ The files are kept as upstream formats them (ruff skips both directories, `pypro
 | `deepseek_v41/fused.py` `post_combine_norm`, `prewarm_tail`; `draft.py` `_build` | the fused draft tail's verdict compares its streams and combine with SGLang's `hc_post` and `mhc_combine`, as `post_combine`'s does (upstream compares them with `_post_combine`, the kernel `post_combine` checks), and is made on seeded random rows when the draft is built, as `fused.prewarm` makes the target's (upstream makes it at the first eager call, a capture's warm-up) |
 | `deepseek_v41/gfx950/attention/compressor.py` `finish_loads` | the RoPE loads a row issues before it knows whether it completes take position max(pos - 1, 0): at position 0 upstream's index is negative, an unsigned buffer offset some 4 GiB past the table |
 
+## Qwen3.8-Flash-Next (`qwen38_flash_next/`)
+
+`qwen38_flash_next/` (the target verify in 13 launches and the MTP draft in one, gfx950, TP 1) is sgl-amd-mono's at
+`968a59aa` (its main of 2026-12-09; the package last changed at `bd35b66`), on the `common/` above, whose modules it
+reads are those of `48b650ef`. Its README and tests are not copied; its CPU tests are ported to
+`tests/plugins/sglang/monokernels/qwen38_flash_next/` (with AKLR's own in `test_aklr.py`). As every AKLR spec, it
+runs with `--enable-amd-monokernel` and `SGLANG_PLUGINS=aklr`. On top of that commit
+it carries four sgl-amd-mono PRs that were open at the time:
+
+| PR | change |
+|---|---|
+| sgl-amd-mono#297 (`a7e23f3`) | `stage_qsa_prep` ends with a barrier: `stage_qsa_scores` reuses the LDS `PREP_KEYS` the ring stores load from, and a request whose rows do not end a 4-token group had no barrier after its last ring store (about 1 in 1,100 launches wrote a wrong ring slot) |
+| sgl-amd-mono#163 (`4c9f20e`, code only) | with SGLang's 4-slot index-key ring, only the step's last QSA layer stores the RoPE positions (`P_RP_STORE`), so every QSA layer compresses a group that straddles the verify rows at its start position (11 of the 12 QSA layers rotated it 4 positions too far) |
+| sgl-amd-mono#204 (`a36c1b2`) | the draft's build keeps the draft runners' graph captures out of SGLang's `_CaptureCheck`: SGLang 0.5.23's draft graph runners run the model runner's capture hooks, and the check, built for the target's verify keys, refused the draft's decode capture |
+| sgl-amd-mono#298 (`a0641ed`) | the launches are dispatched through aiter's `_run_compiled`, as `deepseek_v41/` does, not FlyDSL's JIT call (an eager launch, as in check mode, retraced on FlyDSL 0.5) |
+
+AKLR's changes, each marked `aklr:` (`diff -r <sgl-amd-mono>/sgl_amd_mono/qwen38_flash_next qwen38_flash_next`
+shows them and the PRs above):
+
+| file | change |
+|---|---|
+| every file | the package path in the imports (`sgl_amd_mono.` -> `aklr.plugins.sglang.monokernels.`) |
+| `spec.py`, `draft.py` | the specs' names (`qwen38_flash_next_aklr`, `qwen38_flash_next_mtp_aklr`) |
+| `spec.py` `MAX_R`; `gfx950/config.py` `MAX_R`, `MAX_T` | 2 requests, 8 rows (upstream 8, 32): the launches serve concurrency 1 and 2 (verify and draft extend steps of 4 or 8 rows, draft decode steps of 1 or 2); a larger step runs SGLang's forward. A cold FlyDSL cache compiles two widths, and the scratch is sized for 8 rows |
+| `gfx950/runner.py` `gdn_cache`, `ple_states`, `_hybrid_pool`, `SGLANG_READS` | SGLang 0.5.23's KV pool has no `layer_router` (SGLang 1.0's): the GDN and PLE states come from its request pool (`HybridReqToTokenPool.mamba2_layer_cache`, `short_conv_layer_cache`, `short_conv_layer_intermediate_cache`), as SGLang's own GDN backend and Qwen4-Exp's PLE read them; a KV pool with a layer router is still read through it |
+
 ## DeepSeek-V4-Pro (`deepseek_v4_pro/`)
 
 The glue's kernels are in `deepseek_v4_pro/gfx950/`: HIP files built by SGLang's `load_jit` (their definitions in

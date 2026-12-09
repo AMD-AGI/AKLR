@@ -4,8 +4,8 @@
 """AKLR's monokernels for SGLang's --enable-amd-monokernel, in place of sgl-amd-mono's: one package
 per model, its spec (``spec.py``) running each decoder layer as one call of a layer op (``glm53``), as a
 call or two of its layer ops (``kimik3``), as the launches vendored from sgl-amd-mono (``deepseek_v41``,
-``VENDORED.md``), or as SGLang's forward with its small kernels fused by glue pieces (``deepseek_v4_pro``). A
-spec is registered only on the SGLang releases it was tested on, as a route is hooked."""
+``qwen38_flash_next``; ``VENDORED.md``), or as SGLang's forward with its small kernels fused by glue pieces
+(``deepseek_v4_pro``). A spec is registered only on the SGLang releases it was tested on, as a route is hooked."""
 
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ SPECS = {
     "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23",)),
     "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23",)),
     "KimiK3ForConditionalGeneration": ("aklr.plugins.sglang.monokernels.kimik3.spec:SPEC", ("0.5.23",)),
+    "Qwen4ExpForConditionalGeneration": (
+        "aklr.plugins.sglang.monokernels.qwen38_flash_next.spec:SPEC",
+        ("0.5.23",),
+    ),
+    "Qwen4ExpForCausalLMMTP": ("aklr.plugins.sglang.monokernels.qwen38_flash_next.draft:SPEC", ("0.5.23",)),
     "DeepseekV4ForCausalLM": {
         "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23",)),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23",)),
