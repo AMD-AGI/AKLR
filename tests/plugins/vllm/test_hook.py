@@ -437,6 +437,8 @@ def test_invalid_group_member_leaves_every_binding_native(fake):
 def worker(monkeypatch, fake):
     """A fake vLLM module hierarchy with its ``Worker``, under the real plugin bootstrap; what ran, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: None)
+    monkeypatch.setattr(plugin.compat, "reject_unpatched", lambda framework: None)
 
     class Worker:
         def init_device(self):
@@ -587,6 +589,39 @@ def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch,
 def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
     monkeypatch.setenv("AKLR_VLLM_PLUGIN", "true")
     with pytest.raises(SystemExit, match="AKLR_VLLM_PLUGIN"):
+        plugin.register()
+
+
+@pytest.mark.parametrize(
+    "env, on",
+    [
+        ({}, False),
+        ({"AKLR_DISABLE": "1"}, False),
+        ({"AKLR_VLLM_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
+        ({"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"}, False),
+        ({"AKLR_VLLM_PLUGIN": "1"}, True),
+        ({"AKLR_AITER_PLUGIN": "1"}, True),
+    ],
+    ids=["unset", "disabled", "plugin-disabled", "aiter-disabled", "plugin", "aiter"],
+)
+def test_the_compat_patches_apply_only_with_aklr_on(monkeypatch, worker, env, on):
+    """With AKLR off vLLM runs as installed, on a stack that needs no patch; any switch that puts AKLR in vLLM
+    brings the patches."""
+    applied, checked = [], []
+    monkeypatch.setattr(plugin.compat, "apply", applied.append)
+    monkeypatch.setattr(plugin.compat, "reject_unpatched", checked.append)
+    monkeypatch.setattr("aklr.plugins.aiter.provider.enable", lambda source: None)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert applied == (["vllm"] if on else [])
+    assert checked == ([] if on else ["vllm"])
+
+
+def test_aklr_off_on_a_stack_that_needs_the_patches_ends_the_process(monkeypatch):
+    monkeypatch.setattr(plugin.compat.REGISTRY, "due", lambda framework: [SimpleNamespace(id="fix")])
+    monkeypatch.setenv("AKLR_DISABLE", "1")
+    with pytest.raises(SystemExit, match="needs the compatibility patches fix"):
         plugin.register()
 
 

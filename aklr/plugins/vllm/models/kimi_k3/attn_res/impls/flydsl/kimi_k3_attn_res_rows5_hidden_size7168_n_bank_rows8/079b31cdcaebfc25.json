@@ -123,8 +123,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 2.009,
-      "microseconds": 11.7
+      "speedup": 2.021,
+      "microseconds": 11.6
     },
     {
       "axes": {
@@ -135,8 +135,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.957,
-      "microseconds": 12.0
+      "speedup": 2.02,
+      "microseconds": 11.8
     },
     {
       "axes": {
@@ -147,8 +147,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.968,
-      "microseconds": 12.1
+      "speedup": 2.0,
+      "microseconds": 11.9
     },
     {
       "axes": {
@@ -159,7 +159,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.965,
+      "speedup": 1.957,
       "microseconds": 12.1
     },
     {
@@ -171,8 +171,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.896,
-      "microseconds": 12.7
+      "speedup": 1.934,
+      "microseconds": 12.3
     },
     {
       "axes": {
@@ -183,8 +183,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.898,
-      "microseconds": 12.9
+      "speedup": 1.924,
+      "microseconds": 12.7
     },
     {
       "axes": {
@@ -195,7 +195,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.717,
+      "speedup": 1.721,
       "microseconds": 15.8
     },
     {
@@ -208,7 +208,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.737,
-      "microseconds": 15.9
+      "microseconds": 16.1
     },
     {
       "axes": {
@@ -219,8 +219,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.78,
-      "microseconds": 15.8
+      "speedup": 1.746,
+      "microseconds": 16.0
     },
     {
       "axes": {
@@ -231,8 +231,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.766,
-      "microseconds": 16.1
+      "speedup": 1.758,
+      "microseconds": 16.2
     }
   ],
   "layout_variants": {
