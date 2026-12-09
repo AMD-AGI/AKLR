@@ -18,7 +18,7 @@ import torch
 
 from aklr.core.platform import env
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.models.muse_spark import _tp_shard, api
+from aklr.plugins.vllm.models.muse_spark import api
 
 CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
 (LINEAR,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -220,7 +220,7 @@ def test_a_shard_vllms_skinny_gemm_does_not_take_is_not_cut(ranks, monkeypatch, 
 
 
 def test_aklr_disable_keeps_the_skinny_row_counts_on_the_whole_weight_too(ranks, monkeypatch):
-    monkeypatch.setenv("AKLR_DISABLE", _tp_shard.ROUTE_ID)
+    monkeypatch.setenv("AKLR_DISABLE", "muse_spark_tp_shard@1.0")
     env.reset_cache("AKLR_DISABLE")
     layer, x = pooler(), rows(SKINNY_ROWS[0])
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
@@ -480,7 +480,7 @@ def test_what_is_not_the_measured_pooler_call_multiplies_the_whole_weight(ranks,
 
 
 def test_aklr_disable_keeps_every_rank_on_the_whole_weight(ranks, monkeypatch):
-    monkeypatch.setenv("AKLR_DISABLE", f"{_tp_shard.ROUTE_ID},vllm_dcp_query_gather@1.0")
+    monkeypatch.setenv("AKLR_DISABLE", "muse_spark_tp_shard@1.0,vllm_dcp_query_gather@1.0")
     env.reset_cache("AKLR_DISABLE")
     layer, x = pooler(), rows(FIRST_ROWS)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
