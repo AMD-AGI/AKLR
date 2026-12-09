@@ -326,7 +326,8 @@ def _build(model, hf_config, ctx) -> _Draft:
     rope = layer.rotary_emb
     runner = DraftRunner(
         views=views,
-        embed_w=model.model.embed_tokens.weight,
+        # aklr: read when the tables are built; SGLang shares the target's after this
+        embed_w=lambda: model.model.embed_tokens.weight,
         cos_sin=lambda: rope.cos_sin_cache_as(torch.bfloat16),
         layer_id=layer.attn.layer_id,
         ntok_extend=target.TOKENS,

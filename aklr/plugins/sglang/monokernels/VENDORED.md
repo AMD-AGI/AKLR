@@ -83,6 +83,7 @@ shows them and the PRs above):
 | `gfx950/runner.py` `qsa_cache_reasons` | the index-key ring and compressed keys must be bf16 |
 | `gfx950/weights.py` `proj_reasons` | a W8A8 projection with a static input scale is refused: the launches quantize activations per token |
 | `gfx950/runner.py` `DraftRunner.prepare_step` | the QSA-only launch's dummy mamba-slot map covers every request slot (upstream: 4096 entries) |
+| `draft.py` `_build`; `gfx950/runner.py` `DraftRunner.prepare_step` | the draft's token embedding is read when the tables are built, not at build: SGLang 0.5.23 replaces it with the target's afterwards (`init_lm_head`), and the old table is no longer kept |
 | `check.py` `_committed_state` | check mode also restores every QSA layer's index-key ring and the RoPE-position ring after SGLang's reference forward, so the launches compress pending groups from the state an unchecked step sees |
 
 ## DeepSeek-V4-Pro (`deepseek_v4_pro/`)

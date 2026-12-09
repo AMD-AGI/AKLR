@@ -599,7 +599,7 @@ class DraftRunner(_Base):
         self,
         *,
         views: dict,
-        embed_w: torch.Tensor,
+        embed_w,
         cos_sin,
         layer_id: int,
         ntok_extend: int,
@@ -609,6 +609,8 @@ class DraftRunner(_Base):
         fault=None,
     ):
         super().__init__(device, eos_token_id, fault)
+        # aklr: () -> the draft's token embedding, read at each table build: SGLang
+        # 0.5.23 replaces it with the target's after the build (init_lm_head)
         self.views, self.embed_w, self.cos_sin = views, embed_w, cos_sin
         self.layer_id = layer_id
         self.L_ext, self.max_reqs = int(ntok_extend), int(max_reqs)
@@ -644,9 +646,11 @@ class DraftRunner(_Base):
         rtp, kvp = get_req_to_token_pool(), get_token_to_kv_pool()
         R, S = int(fb.batch_size), int(fb.input_ids.numel())
         cos = self.cos_sin()
+        embed = self.embed_w()  # aklr: the embedding the draft has now
         key = (
             R,
             S,
+            embed.data_ptr(),
             fb.positions.data_ptr(),
             fb.out_cache_loc.data_ptr(),
             fb.req_pool_indices.data_ptr(),
@@ -659,6 +663,7 @@ class DraftRunner(_Base):
             return got
         no_capture("building the pointer tables")
         self._hold(cos)
+        self._hold(embed)
         # aklr: the QSA-only launch still loads mamba_map[req_pool_index]: the map
         # covers every request slot (an old map stays held for the tables using it)
         if self.mamba_map.numel() < rtp.req_to_token.shape[0]:
@@ -681,7 +686,7 @@ class DraftRunner(_Base):
             self.mamba_map,
         )
         g[LY.G_INPUT_IDS] = self.ids_buf.data_ptr()
-        g[LY.G_EMBED_W] = self.embed_w.data_ptr()
+        g[LY.G_EMBED_W] = embed.data_ptr()
         g[LY.G_MTP_HIN] = hidden_states.data_ptr()
         g[LY.G_FIN_OUT] = self.x_buf.data_ptr()
         g[LY.G_HOUT_SSQ] = self.ssq_buf.data_ptr()
