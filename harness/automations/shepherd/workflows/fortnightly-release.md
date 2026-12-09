@@ -40,6 +40,7 @@ imports:
     with:
       fortnightly-label: release
       fortnightly-command: release-phase
+      fortnightly-draft: ${{ inputs.draft == true }}
 inlined-imports: true
 
 runs-on: aklr-shepherd

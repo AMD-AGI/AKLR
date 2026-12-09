@@ -10,6 +10,11 @@ import-schema:
     description: The command of scripts/release.py that decides what a run is for.
     type: string
     required: true
+  fortnightly-draft:
+    description: >-
+      Whether the pull request opens as a draft: `true`, `false`, or an expression that gives one of them.
+    type: string
+    required: true
 
 concurrency:
   job-discriminator: ${{ github.run_id }}
@@ -52,7 +57,7 @@ safe-outputs:
     max: 1
     base-branch: main
     labels: ["${{ github.aw.import-inputs.fortnightly-label }}", "ci:gpu"]
-    draft: ${{ inputs.draft == true }}
+    draft: ${{ github.aw.import-inputs.fortnightly-draft }}
     preserve-branch-name: true
     recreate-ref: true
     branch-prefix: ${{ github.aw.import-inputs.fortnightly-label }}/
@@ -87,7 +92,7 @@ safe-outputs:
 jobs:
   agent:
     needs: [gate]
-    if: needs.gate.outputs.phase == 'prepare' || needs.gate.outputs.phase == 'tend'
+    if: needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'
     timeout-minutes: 140
   safe_outputs:
     needs: [gate]
@@ -166,7 +171,7 @@ jobs:
 
 # A fortnightly pull request
 
-This run prepares or tends one pull request of ${{ github.repository }}, in workflow run
+This run opens or updates one pull request of ${{ github.repository }}, in workflow run
 ${{ github.run_id }}. The sections after these rules say which pull request and name the skill that says how.
 A script decided what the run is for before you started:
 
@@ -206,17 +211,18 @@ argument of the command a body is cut at its first apostrophe.
 | Rewrite the body | `update_pull_request` | `body`, all of it |
 | Post the green notification | `add_comment` | `item_number` (the pull request) and `body`. Nothing else is a comment: what you hand to a person goes in the body |
 
-One of each in a run besides the closes, and nothing else writes. A run that has nothing to write ends with
-`noop` and one line that says why.
+One of each in a run besides the closes, and nothing else writes unless a section below gives one more. A run
+that has nothing to write ends with `noop` and one line that says why.
 
-In `prepare` the checkout is `main` as it is now: `git checkout -q -b <branch>`. In `tend`,
+In `open` the checkout is `main` as it is now: `git checkout -q -b <branch>`. In `update`,
 `git checkout -q -f <the pull request's head branch>` follows the pull request's head, and a merge of `main`
 is `git merge origin/main` (a merge, never a rebase), pushed with what else you changed in the one push. No
 commit trailer and no line in a body credits a model or a tool.
 
 ## Never
 
-- Merge, approve, ready, tag or publish; create a GitHub Release; run `release.py publish`.
+- Merge, approve, tag or publish; create a GitHub Release; run `release.py publish`.
+- Make a pull request ready for review, unless a section below gives the safe output that does it.
 - Edit anything under `aklr/core/runtime/`. When the work needs it, stop before editing and say which files,
   what change and why there is no way around it, in the body.
 - Open a second pull request, or an issue. Comment on, close or push to a pull request that does not carry the

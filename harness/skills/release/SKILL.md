@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare and tend AKLR's fortnightly release pull request - open `release/<version>` from `main` with the version's section of `RELEASE-NOTES.md` and nothing else, act on the CI of its current head, write that head's evidence into the body, and tell the reviewers once when it is green. Also the patch release, from `main` or by hand from the latest tag. Use in the fortnightly-release workflow's `prepare` and `tend` phases, and when a person releases AKLR by hand or asks what the release PR still needs. It never merges, tags or publishes.
+description: Open and update AKLR's fortnightly release pull request - open `release/<version>` from `main` with the version's section of `RELEASE-NOTES.md` and nothing else, act on the CI of its current head, write that head's evidence into the body, and tell the reviewers once when it is green. Also the patch release, from `main` or by hand from the latest tag. Use in the fortnightly-release workflow, and when a person releases AKLR by hand or asks what the release PR still needs. It never merges, tags or publishes.
 ---
 
 # Release AKLR
@@ -28,7 +28,7 @@ releasing by hand.
 
 | Command | What it gives |
 |---|---|
-| `release-phase` | `phase` (`off`, `prepare`, `tend`), `version` (like `v26.12.0`), `date` (the release day), `pr` (the release PR's number, or null), `superseded` (open release PRs this one replaces), `announce_green` (true when the green notification is due), `reason` |
+| `release-phase` | `phase` (`off`: nothing to do; `open`: open the release PR; `update`: the release PR is open, act on its head), `version` (like `v26.12.0`), `date` (the release day), `pr` (the release PR's number, or null), `superseded` (open release PRs this one replaces), `announce_green` (true when the green notification is due), `reason` |
 | `status --pr <number>` | `head`, the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
 
 - The version is `v<yy>.<m>.<n>`: the two-digit year and the month, not zero-padded, of the release
@@ -39,15 +39,15 @@ releasing by hand.
   derive them.
 - `green` is true only when `AKLR-CI` concluded success on the PR's current head and all three GPU
   jobs ran and succeeded. Nothing else counts as "CI passed" in this skill.
-- Act on `prepare` and `tend` only. `off` is nothing to do; `reason` says why. Publishing belongs
+- `off` is nothing to do; `reason` says why. Publishing belongs
   to `fortnightly-release-publish.yml`: do not run `release.py publish`.
 - A workflow run writes through its safe outputs: one PR opened, pushes to that PR's branch, its
   body replaced, the PRs it replaces closed, and one comment, which is the green notification and
   nothing else. By hand the same writes go through `git` and `gh`.
 
-## Prepare
+## Open
 
-When `phase` is `prepare`: no release PR is open, or those `superseded` lists are replaced.
+When `phase` is `open`: no release PR is open, or those `superseded` lists are replaced.
 
 1. **Close what it replaces.** Each release PR `superseded` lists (normally one: two are not meant to
    be open at once) is closed with one sentence naming the version that replaces it. A release PR
@@ -74,9 +74,9 @@ When `phase` is `prepare`: no release PR is open, or those `superseded` lists ar
      labels restarts `AKLR-CI`, so the run that counts is the latest one on the head that was not
      cancelled: the label events start several runs at once and all but one are cancelled.
 
-## Tend
+## Update
 
-When `phase` is `tend`: the release PR is open. Start from `status`, never from an earlier run's
+When `phase` is `update`: the release PR is open. Start from `status`, never from an earlier run's
 memory or from the PR's check list.
 
 1. **Read the head's run.** `run` is null or not completed: change nothing on its account, and go to
@@ -100,7 +100,7 @@ memory or from the PR's check list.
 
 A person can do step 4 with "Update branch" on the PR. Nothing starts a run when a fix lands on
 `main`: after it lands, a person starts one with `gh workflow run fortnightly-release.lock.yml`, and that run
-tends the PR.
+updates the PR.
 
 ## Evidence
 
@@ -137,9 +137,9 @@ Only the latest release is patched.
 
 1. The fix lands on `main` first, through a normal pull request.
 2. A person runs `gh workflow run fortnightly-release.lock.yml -f open=true`. On any day when no release PR is
-   open, `release-phase` answers `prepare` with today as the date, and the run opens a release PR as in
-   Prepare. When one is open, the run opens nothing and `reason` names it; the fix reaches that PR
-   by merging `main` into it (Tend, step 4).
+   open, `release-phase` answers `open` with today as the date, and the run opens a release PR as in
+   Open. When one is open, the run opens nothing and `reason` names it; the fix reaches that PR
+   by merging `main` into it (Update, step 4).
 3. Merging it publishes, as for any release. Its version is the month's next number, and the
    regular release after it takes the one after.
 

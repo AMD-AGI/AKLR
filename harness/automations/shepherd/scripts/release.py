@@ -237,10 +237,10 @@ class ReleaseManager:
         )
         return status["green"] and line not in self.get_bot_comment_lines(pr_number)
 
-    def _build_release_tend_result(self, pull, reason):
+    def _build_release_update_result(self, pull, reason):
         version = pull["headRefName"].removeprefix(RELEASE_BRANCH_PREFIX)
         return {
-            "phase": "tend",
+            "phase": "update",
             "version": version,
             "date": None,
             "pr": pull["number"],
@@ -265,7 +265,7 @@ class ReleaseManager:
             matching_pulls = [pull for pull in opened if pull["headRefName"] == branch]
             if not matching_pulls:
                 return {**off, "reason": f"{branch} is not the branch of an open release pull request"}
-            return self._build_release_tend_result(
+            return self._build_release_update_result(
                 matching_pulls[-1],
                 f"AKLR-CI finished on {branch}, the branch of #{matching_pulls[-1]['number']}",
             )
@@ -276,21 +276,21 @@ class ReleaseManager:
                     **off,
                     "reason": f"#{last['number']} ({last['headRefName']}) is open; one release at a time",
                 }
-            prepare = {**off, "phase": "prepare", "version": self.next_version(day), "date": day.isoformat()}
-            return {**prepare, "reason": "a release was asked for by hand"}
+            open_phase = {**off, "phase": "open", "version": self.next_version(day), "date": day.isoformat()}
+            return {**open_phase, "reason": "a release was asked for by hand"}
         release_date = self.next_release_date(day)
         window_open_date = release_date - timedelta(days=1)
         if day >= window_open_date and not any(pr_created_date(pull) >= window_open_date for pull in pulls):
             return {
                 **off,
-                "phase": "prepare",
+                "phase": "open",
                 "version": self.next_version(release_date),
                 "date": release_date.isoformat(),
                 "superseded": [pull["number"] for pull in opened],
                 "reason": f"{release_date} is a release day and no release pull request was opened since {window_open_date}",
             }
         if opened:
-            return self._build_release_tend_result(opened[-1], f"#{opened[-1]['number']} is open")
+            return self._build_release_update_result(opened[-1], f"#{opened[-1]['number']} is open")
         if day >= window_open_date:
             return {
                 **off,
@@ -314,14 +314,14 @@ class ReleaseManager:
             if not matching_pulls:
                 return {**off, "reason": f"{branch} is not the branch of an open upgrade pull request"}
             pr_number = matching_pulls[-1]["number"]
-            tend = {
+            update_phase = {
                 **off,
-                "phase": "tend",
+                "phase": "update",
                 "pr": pr_number,
                 "announce_green": self.should_announce_green(pr_number),
                 "branch": branch,
             }
-            return {**tend, "reason": f"AKLR-CI finished on {branch}, the branch of #{pr_number}"}
+            return {**update_phase, "reason": f"AKLR-CI finished on {branch}, the branch of #{pr_number}"}
         if event == "schedule":
             day = day or beijing_today()
             release_date = self.next_release_date(day)
@@ -333,29 +333,29 @@ class ReleaseManager:
                 }
         candidate = self.stack()
         versions = candidate["versions"]
-        prepare = {
+        open_phase = {
             **off,
-            "phase": "prepare",
+            "phase": "open",
             "branch": f"{UPGRADE_BRANCH_PREFIX}sglang-{versions['sglang']}-vllm-{versions['vllm']}",
             "candidate": candidate,
         }
         if not opened:
             if any(candidate["changed"].values()):
-                return {**prepare, "reason": "upstream's newest stack differs from stack.json"}
+                return {**open_phase, "reason": "upstream's newest stack differs from stack.json"}
             return {**off, "reason": "stack.json is upstream's newest stack"}
         pr_number = opened[-1]["number"]
         if self.fetch_pr_stack(opened[-1]) == candidate["stack"]:
-            tend = {
+            update_phase = {
                 **off,
-                "phase": "tend",
+                "phase": "update",
                 "pr": pr_number,
                 "announce_green": self.should_announce_green(pr_number),
                 "branch": opened[-1]["headRefName"],
                 "candidate": candidate,
             }
-            return {**tend, "reason": f"#{pr_number} carries upstream's newest stack"}
+            return {**update_phase, "reason": f"#{pr_number} carries upstream's newest stack"}
         return {
-            **prepare,
+            **open_phase,
             "superseded": [pull["number"] for pull in opened],
             "reason": f"#{pr_number} carries another stack than upstream's newest",
         }
@@ -408,6 +408,7 @@ class ReleaseManager:
         return {
             "pr": pull["number"],
             "head": head,
+            "draft": bool(pull["draft"]),
             "conflict": pull["mergeable"] is False,
             "behind": behind,
             "run": run

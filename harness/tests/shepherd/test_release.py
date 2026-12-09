@@ -49,6 +49,7 @@ class FakeGitHub:
             "head": head,
             "merge_commit": MERGE_SHA if state == "MERGED" else None,
             "mergeable": True,
+            "draft": False,
             "base": "main",
             **more,
         }
@@ -137,6 +138,7 @@ class FakeGitHub:
                     "merged": merged,
                     "merge_commit_sha": pull["merge_commit"],
                     "mergeable": pull["mergeable"],
+                    "draft": pull["draft"],
                     "labels": [{"name": label} for label in pull["labels"]],
                     "head": {
                         "sha": pull["head"],
@@ -234,7 +236,7 @@ def test_only_the_calendar_needs_the_anchor(release, tmp_path):
     result = make_manager(release, config=config).release_phase(
         "workflow_run", f"release/{VERSION}", day=MONDAY
     )
-    assert (result["phase"], result["pr"]) == ("tend", 7)
+    assert (result["phase"], result["pr"]) == ("update", 7)
     assert (
         make_manager(release, config=config).release_phase("workflow_dispatch", opening=True, day=MONDAY)[
             "phase"
@@ -266,7 +268,7 @@ def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, an
         assert calendar.release_phase("schedule", day=day)["phase"] == "off", day
     for day, due in ((eve, anchor), (anchor, anchor), (eve + period, anchor + period)):
         result = calendar.release_phase("schedule", day=day)
-        assert (result["phase"], result["date"]) == ("prepare", due.isoformat()), day
+        assert (result["phase"], result["date"]) == ("open", due.isoformat()), day
         assert not re.search("day\\b", result["reason"].replace("release day", "")), result["reason"]
 
 
@@ -290,7 +292,7 @@ def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, an
 def test_a_version_is_the_year_the_month_and_the_next_free_number_of_its_day(release, tags, day, version):
     release.hub.tags = dict.fromkeys(tags, MERGE_SHA)
     result = phase(release, day, "workflow_dispatch", opening=True)
-    assert (result["phase"], result["version"], result["date"]) == ("prepare", version, day.isoformat())
+    assert (result["phase"], result["version"], result["date"]) == ("open", version, day.isoformat())
 
 
 def test_the_day_is_beijings(release):
@@ -319,29 +321,29 @@ def test_a_release_day_is_the_anchor_or_a_whole_number_of_fortnights_after_it(re
     for day, (version, due) in windows.items():
         result = phase(release, day)
         assert result == {
-            "phase": "prepare", "version": version, "date": due, "pr": None, "superseded": [],
+            "phase": "open", "version": version, "date": due, "pr": None, "superseded": [],
             "announce_green": False, "reason": result["reason"],
         }, day  # fmt: skip
         assert result["reason"]
 
 
 @pytest.mark.parametrize("state", ["OPEN", "MERGED", "CLOSED"])
-def test_a_window_prepares_once_whatever_became_of_the_pull_request_opened_in_it(release, state):
+def test_a_window_opens_once_whatever_became_of_the_pull_request_opened_in_it(release, state):
     release.hub.add_pull(state=state, created="2027-01-13T16:30:00Z")
     for day in (THURSDAY, FRIDAY):
         result = phase(release, day)
-        assert (result["phase"], result["pr"]) == (("tend", 7) if state == "OPEN" else ("off", None)), day
+        assert (result["phase"], result["pr"]) == (("update", 7) if state == "OPEN" else ("off", None)), day
     release.hub.add_pull(state=state, created="2027-01-13T15:30:00Z")
     result = phase(release, THURSDAY)
-    assert (result["phase"], result["superseded"]) == ("prepare", [7] if state == "OPEN" else [])
+    assert (result["phase"], result["superseded"]) == ("open", [7] if state == "OPEN" else [])
 
 
-def test_an_open_pull_request_is_tended_outside_the_window_and_closed_for_the_next_one(release):
+def test_an_open_pull_request_is_updated_outside_the_window_and_closed_for_the_next_one(release):
     hub = release.hub
     hub.add_pull(5, version="v26.12.0", created="2026-12-17T02:00:00Z")
     result = phase(release, MONDAY)
     assert (result["phase"], result["pr"], result["version"], result["superseded"]) == (
-        "tend",
+        "update",
         5,
         "v26.12.0",
         [],
@@ -350,7 +352,7 @@ def test_an_open_pull_request_is_tended_outside_the_window_and_closed_for_the_ne
     assert (phase(release, MONDAY)["pr"], phase(release, MONDAY)["version"]) == (6, "v27.1.0")
     result = phase(release, THURSDAY)
     assert (result["phase"], result["pr"], result["version"], result["superseded"]) == (
-        "prepare",
+        "open",
         None,
         VERSION,
         [5, 6],
@@ -366,12 +368,12 @@ def test_a_release_pull_request_is_this_repositorys_labeled_one_on_a_version_bra
     for day in (MONDAY, THURSDAY):
         result = phase(release, day)
         assert (result["phase"], result["pr"], result["superseded"]) == (
-            "off" if day == MONDAY else "prepare",
+            "off" if day == MONDAY else "open",
             None,
             [],
         )
     assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["phase"] == "off"
-    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "prepare"
+    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "open"
 
 
 def test_a_finished_ci_run_tends_only_the_open_release_pull_request_of_its_branch(release):
@@ -380,13 +382,13 @@ def test_a_finished_ci_run_tends_only_the_open_release_pull_request_of_its_branc
     hub.add_pull(created="2027-01-01T02:00:00Z")
     result = phase(release, MONDAY, "workflow_run", f"release/{VERSION}")
     assert (result["phase"], result["pr"], result["version"], result["superseded"]) == (
-        "tend",
+        "update",
         7,
         VERSION,
         [],
     )
     result = phase(release, THURSDAY, "workflow_run", f"release/{VERSION}")
-    assert (result["phase"], result["pr"], result["superseded"]) == ("tend", 7, [])
+    assert (result["phase"], result["pr"], result["superseded"]) == ("update", 7, [])
     for branch in ("release/v26.12.0", None):
         result = phase(release, MONDAY, "workflow_run", branch)
         assert (result["phase"], result["pr"], result["version"]) == ("off", None, None)
@@ -398,7 +400,7 @@ def test_a_release_asked_for_by_hand_opens_now_unless_one_is_open(release):
     hub = release.hub
     result = phase(release, MONDAY, "workflow_dispatch", opening=True)
     assert result == {
-        "phase": "prepare", "version": VERSION, "date": "2027-01-11", "pr": None, "superseded": [], "announce_green": False,
+        "phase": "open", "version": VERSION, "date": "2027-01-11", "pr": None, "superseded": [], "announce_green": False,
         "reason": result["reason"],
     }  # fmt: skip
     hub.add_pull(5, version="v26.12.0", created="2026-12-17T02:00:00Z")
@@ -412,7 +414,7 @@ def test_a_release_asked_for_by_hand_opens_now_unless_one_is_open(release):
         )
         assert "#5" in result["reason"]
     hub.add_pull(5, version="v26.12.0", state="MERGED", created="2026-12-17T02:00:00Z")
-    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "prepare"
+    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "open"
 
 
 def test_a_patch_takes_the_next_number_of_its_month_and_the_regular_release_shifts(release):
@@ -420,7 +422,7 @@ def test_a_patch_takes_the_next_number_of_its_month_and_the_regular_release_shif
 
     def released(number, day, created):
         result = phase(release, day, "workflow_dispatch", opening=day.weekday() != 3)
-        assert result["phase"] == "prepare", day
+        assert result["phase"] == "open", day
         hub.add_pull(number, version=result["version"], state="MERGED", created=created)
         hub.tags[result["version"]] = MERGE_SHA
         return result["version"]
@@ -485,7 +487,7 @@ def test_green_is_a_successful_run_on_the_head_whose_three_gpu_jobs_ran_and_pass
     }  # fmt: skip
     assert result["jobs"] == dict.fromkeys(GPU_JOBS, "success") and result["green"] is True
     assert (result["pr"], result["head"]) == (7, HEAD_SHA)
-    assert set(result) == {"pr", "head", "conflict", "behind", "run", "jobs", "green", "reviewers"}
+    assert set(result) == {"pr", "head", "draft", "conflict", "behind", "run", "jobs", "green", "reviewers"}
     hub.add_ci_run(conclusion="success", number=4, jobs={"aiter-test": "success", "sglang-test": "success"})
     result = make_manager(release).status(7)
     assert result["jobs"]["vllm-test"] is None and result["green"] is False
@@ -572,6 +574,15 @@ def test_the_reviewers_are_who_github_asked_and_still_asks(release):
     result = make_manager(release).status(7)
     assert result["reviewers"] == ["ann", "cat"]
     assert result["conflict"] is True
+
+
+def test_the_status_says_whether_the_pull_request_is_still_a_draft(release):
+    hub = release.hub
+    hub.add_pull(draft=True)
+    hub.add_pull(8)
+    assert make_manager(release).status(7)["draft"] is True
+    assert make_manager(release).status(8)["draft"] is False
+    assert not hub.write_calls()
 
 
 def test_the_status_says_how_far_the_head_is_behind_its_base(release):
@@ -738,12 +749,12 @@ def add_upgrade_pr(hub, number, head, stack, **more):
     return number
 
 
-def test_a_newer_upstream_stack_prepares_an_upgrade_pull_request(release, tmp_path):
+def test_a_newer_upstream_stack_opens_an_upgrade_pull_request(release, tmp_path):
     upstreams(release.hub)
     (tmp_path / "stack.json").write_text("{}")
     result = upgrade(release, tmp_path)
     assert result == {
-        "phase": "prepare", "pr": None, "superseded": [], "announce_green": False, "branch": UPGRADE_BRANCH,
+        "phase": "open", "pr": None, "superseded": [], "announce_green": False, "branch": UPGRADE_BRANCH,
         "candidate": make_manager(release, tmp_path).stack(), "reason": result["reason"],
     }  # fmt: skip
     assert result["candidate"]["stack"] == CANDIDATE and result["reason"]
@@ -776,9 +787,9 @@ def test_the_timer_looks_upstream_only_in_the_week_before_a_release_day(release,
     assert not [call for call in hub.calls if call[0] == "fetch"]
     for day in (date(2026, 12, 14), date(2027, 1, 9), MONDAY, FRIDAY, date(2027, 1, 25)):
         result = upgrade(release, tmp_path, today=day)
-        assert (result["phase"], result["superseded"]) == ("prepare", [20]), day
+        assert (result["phase"], result["superseded"]) == ("open", [20]), day
     for day in idle:
-        assert upgrade(release, tmp_path, "workflow_dispatch", today=day)["phase"] == "prepare", day
+        assert upgrade(release, tmp_path, "workflow_dispatch", today=day)["phase"] == "open", day
         assert upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH, day)["pr"] == 20, day
 
 
@@ -790,10 +801,10 @@ def test_a_weekly_timer_looks_upstream_once_a_fortnight_whatever_its_weekday(rel
     looked = [
         upgrade(release, tmp_path, today=first + timedelta(days=7 * week))["phase"] for week in range(8)
     ]
-    assert looked == (["prepare", "off"] if weekday <= 4 else ["off", "prepare"]) * 4
+    assert looked == (["open", "off"] if weekday <= 4 else ["off", "open"]) * 4
 
 
-def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_replaced_when_not(
+def test_an_open_upgrade_is_updated_while_it_carries_upstreams_newest_stack_and_replaced_when_not(
     release, tmp_path
 ):
     hub = release.hub
@@ -801,7 +812,7 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
     (tmp_path / "stack.json").write_text(json.dumps(CANDIDATE))
     add_upgrade_pr(hub, 20, "e" * 40, CANDIDATE, headRefName="upgrade-stack/opened-earlier")
     result = upgrade(release, tmp_path)
-    assert (result["phase"], result["pr"], result["superseded"]) == ("tend", 20, [])
+    assert (result["phase"], result["pr"], result["superseded"]) == ("update", 20, [])
     assert result["branch"] == "upgrade-stack/opened-earlier"
     assert result["candidate"]["stack"] == CANDIDATE
     add_upgrade_pr(
@@ -812,14 +823,14 @@ def test_an_open_upgrade_is_tended_while_it_carries_upstreams_newest_stack_and_r
     )
     result = upgrade(release, tmp_path)
     assert (result["phase"], result["pr"], result["superseded"], result["branch"]) == (
-        "prepare",
+        "open",
         None,
         [20, 21],
         UPGRADE_BRANCH,
     )
     assert result["candidate"]["stack"] == CANDIDATE
     add_upgrade_pr(hub, 21, "f" * 40, CANDIDATE, state="CLOSED")
-    assert (upgrade(release, tmp_path)["phase"], upgrade(release, tmp_path)["pr"]) == ("tend", 20)
+    assert (upgrade(release, tmp_path)["phase"], upgrade(release, tmp_path)["pr"]) == ("update", 20)
     assert not hub.write_calls()
 
 
@@ -832,7 +843,7 @@ def test_an_upgrade_pull_request_is_this_repositorys_labeled_one_on_an_upgrade_b
     add_upgrade_pr(hub, 22, "e" * 40, {}, headRefName="stack/sglang-v1.0.0")
     hub.add_pull(23)
     result = upgrade(release, tmp_path)
-    assert (result["phase"], result["superseded"]) == ("prepare", [])
+    assert (result["phase"], result["superseded"]) == ("open", [])
     for number in (20, 21, 22, 23):
         assert upgrade(release, tmp_path, "workflow_run", hub.pulls[number]["headRefName"])["phase"] == "off"
 
@@ -845,7 +856,7 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
     add_upgrade_pr(hub, 20, "e" * 40, {})
     result = upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)
     assert result == {
-        "phase": "tend", "pr": 20, "superseded": [], "announce_green": False, "branch": UPGRADE_BRANCH,
+        "phase": "update", "pr": 20, "superseded": [], "announce_green": False, "branch": UPGRADE_BRANCH,
         "candidate": None, "reason": result["reason"],
     }  # fmt: skip
     assert upgrade(release, tmp_path, "workflow_run", "upgrade-stack/other")["phase"] == "off"
@@ -1017,7 +1028,7 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
 
     assert run("release-phase", "--today", "2027-01-11")["phase"] == "off"
     assert run("release-phase", "--today", "2027-01-11", "--branch", f"release/{VERSION}")["pr"] == 7
-    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "tend"
+    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "update"
     assert (
         "#7"
         in run("release-phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--open")["reason"]

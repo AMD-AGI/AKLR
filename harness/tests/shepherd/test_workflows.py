@@ -447,20 +447,20 @@ def release_script():
 SHARED_FORTNIGHTLY_WORKFLOW = "shared/fortnightly-pull-request.md"
 
 
-def assert_fortnightly_workflow(name, label, prefix, command, script):
+def assert_fortnightly_workflow(name, label, prefix, command, draft, script, own_outputs=()):
     front, prompt = load_resolved_workflow(name)
     mine, _ = read_workflow_source(name)
     turn_cap = {"max-turns": 100000} if label == script.UPGRADE_LABEL else {}
     assert set(mine) == {
         "name", "description", True, "imports", "inlined-imports", "runs-on", "timeout-minutes", "sandbox",
-        "permissions", *turn_cap,
+        "permissions", *turn_cap, *(["safe-outputs"] if own_outputs else []),
     }  # fmt: skip
     assert {key: mine[key] for key in turn_cap} == turn_cap
     assert mine["imports"] == [
         "shared/shepherd.md",
         {
             "uses": SHARED_FORTNIGHTLY_WORKFLOW,
-            "with": {"fortnightly-label": label, "fortnightly-command": command},
+            "with": {"fortnightly-label": label, "fortnightly-command": command, "fortnightly-draft": draft},
         },
     ]
     assert prefix == label + "/" and SKILLS[name] == label
@@ -477,7 +477,8 @@ def assert_fortnightly_workflow(name, label, prefix, command, script):
         "conclusion": ["success", "failure", "timed_out"],
     }
     assert on["bots"] == [APP]
-    assert all(field["type"] == "boolean" for field in on["workflow_dispatch"]["inputs"].values())
+    inputs = (on["workflow_dispatch"] or {}).get("inputs", {})
+    assert all(field["type"] == "boolean" for field in inputs.values())
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False and front["tools"]["cli-proxy"] is True
     assert front["checkout"] == {"fetch-depth": 0, "fetch": [prefix + "*"]}
@@ -490,12 +491,13 @@ def assert_fortnightly_workflow(name, label, prefix, command, script):
         "update-pull-request",
         "close-pull-request",
         "add-comment",
+        *own_outputs,
     }
     pull, push = outputs["create-pull-request"], outputs["push-to-pull-request-branch"]
     resources_config = yaml.safe_load((SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0])
     assert pull["labels"] == [label, resources_config["publication"]["ci_gpu_label"]]
     assert (pull["max"], pull["base-branch"]) == (1, "main")
-    assert pull["draft"] == "${{ inputs.draft == true }}"
+    assert str(pull["draft"]).lower() == draft
     assert pull["preserve-branch-name"] is True and pull["recreate-ref"] is True
     assert pull["branch-prefix"] == prefix
     assert pull["fallback-as-issue"] is False and push["fallback-as-pull-request"] is False
@@ -544,7 +546,7 @@ def assert_fortnightly_workflow(name, label, prefix, command, script):
     assert '"$RELEASE_SCRIPT" "$COMMAND" --event "$GITHUB_EVENT_NAME" "${given[@]}")' in decide_step["run"]
 
     assert "gate" in agent["needs"] and "gate" in jobs["safe_outputs"]["needs"]
-    assert "needs.gate.outputs.phase == 'prepare' || needs.gate.outputs.phase == 'tend'" in agent["if"]
+    assert "needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'" in agent["if"]
     assert agent["timeout-minutes"] >= front["timeout-minutes"] + 15
     assert agent["permissions"] == {job_name: "read" for job_name in sorted(front["permissions"])}
     (handover_step,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
@@ -575,7 +577,12 @@ def assert_fortnightly_workflow(name, label, prefix, command, script):
 def test_the_release_opens_its_pull_request_on_the_eve_of_a_release_day_or_when_asked():
     script = release_script()
     _, on = assert_fortnightly_workflow(
-        RELEASE, script.RELEASE_LABEL, script.RELEASE_BRANCH_PREFIX, "release-phase", script
+        RELEASE,
+        script.RELEASE_LABEL,
+        script.RELEASE_BRANCH_PREFIX,
+        "release-phase",
+        "${{ inputs.draft == true }}",
+        script,
     )
     eve = (script.load_release_anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
     assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
@@ -584,12 +591,81 @@ def test_the_release_opens_its_pull_request_on_the_eve_of_a_release_day_or_when_
 
 def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     script = release_script()
+    ready = "mark-pull-request-as-ready-for-review"
     _, on = assert_fortnightly_workflow(
-        UPGRADE, script.UPGRADE_LABEL, script.UPGRADE_BRANCH_PREFIX, "upgrade-phase", script
+        UPGRADE,
+        script.UPGRADE_LABEL,
+        script.UPGRADE_BRANCH_PREFIX,
+        "upgrade-phase",
+        "true",
+        script,
+        own_outputs=(ready,),
     )
     assert [entry["cron"] for entry in on["schedule"]] == ["0 1 * * 1"]
-    assert set(on["workflow_dispatch"]["inputs"]) == {"draft"}
+    assert on["workflow_dispatch"] is None
     assert "`harness/skills/open-pr/SKILL.md`" in load_resolved_workflow(UPGRADE)[1]
+
+
+def test_the_stack_upgrade_opens_a_draft_and_only_its_safe_output_makes_it_ready():
+    script = release_script()
+    ready = "mark-pull-request-as-ready-for-review"
+    front, prompt = load_resolved_workflow(UPGRADE)
+    mine, _ = read_workflow_source(UPGRADE)
+    assert front["safe-outputs"]["create-pull-request"]["draft"] is True
+    assert mine["safe-outputs"] == {
+        ready: {"target": "${{ needs.gate.outputs.pr }}", "required-labels": [script.UPGRADE_LABEL]}
+    }
+    assert ready not in load_resolved_workflow(RELEASE)[0]["safe-outputs"]
+    assert "`mark_pull_request_as_ready_for_review`" in prompt
+    assert "mcp-scripts" not in front and "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(
+        load_compiled_lock(UPGRADE)["jobs"]["agent"]
+    )
+
+    def handler_config(name):
+        steps = load_compiled_lock(name)["jobs"]["safe_outputs"]["steps"]
+        (config,) = {
+            step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
+            for step in steps
+            if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
+        }
+        return json.loads(config)
+
+    upgrade, release = handler_config(UPGRADE), handler_config(RELEASE)
+    made_ready = upgrade["mark_pull_request_as_ready_for_review"]
+    assert made_ready["target"] == "${{ needs.gate.outputs.pr }}"
+    assert made_ready["required_labels"] == [script.UPGRADE_LABEL]
+    assert upgrade["create_pull_request"]["draft"] is True
+    assert "mark_pull_request_as_ready_for_review" not in release
+    assert release["create_pull_request"]["draft"] == "${{ inputs.draft == true }}"
+    ci = yaml.safe_load((LOCKS / script.CI_WORKFLOW).read_text())
+    assert "ready_for_review" not in ci[True]["pull_request"]["types"]
+
+
+def test_the_stack_upgrade_is_one_piece_of_work_and_what_its_skill_names_exists():
+    _, prompt = load_resolved_workflow(UPGRADE)
+    skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
+    sections = {line.removeprefix("## ") for line in skill.splitlines() if line.startswith("## ")}
+    assert {"What a Run Does", "Open", "Repair", "Finish", "Notification"} <= sections
+    assert 'the skill\'s "What a Run Does"' in prompt and "the skill's Notification" in prompt
+    completeness_checks = {
+        "tests/plugins/sglang/test_hook.py": "test_every_route_was_tested_on_the_installed_sglang",
+        "tests/plugins/sglang/test_monokernels.py": "test_every_spec_was_tested_on_the_installed_sglang",
+        "tests/plugins/vllm/test_hook.py": "test_every_route_was_tested_on_the_installed_vllm",
+    }
+    for path, name in completeness_checks.items():
+        assert f"`{name}`" in skill and f"`{path}`" in skill
+        assert f"def {name}(" in (REPOSITORY / path).read_text()
+
+
+def test_the_fortnightly_skills_and_prompts_name_the_phases_the_script_gives():
+    script = (SHEPHERD / "scripts/release.py").read_text()
+    phases = set(re.findall(r'"phase": "(\w+)"', script))
+    assert phases == {"off", "open", "update"}
+    for name in (RELEASE, UPGRADE):
+        skill = (REPOSITORY / "harness/skills" / SKILLS[name] / "SKILL.md").read_text()
+        prompt = load_resolved_workflow(name)[1]
+        assert all(f"`{phase}`" in skill for phase in phases)
+        assert all(f"`{phase}`" in prompt for phase in phases - {"off"})
 
 
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():

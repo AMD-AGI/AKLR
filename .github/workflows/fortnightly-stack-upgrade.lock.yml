@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"42b49cc87bf7adf1b8eb296d129d9851419f220f15cc856be3d8f62a55e71295","body_hash":"62def06aeebd5053faa0b823fcf27e12c0f7767fff6b0adf1acd8b2d6d272757","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"Claude-Opus-5.5","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
-# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"}],"mcp_servers":[{"name":"safeoutputs","tools":["add_comment","close_pull_request","create_pull_request","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool","update_pull_request"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"ef7d899bdf72bd1b8f7e54e2c1ddc1bce8c08dd0c2c1357d9131e97121dc825b","body_hash":"632b76b7853178f3a0f2ef423be9c063db87666e7a8b1c5be46451bb0ff247a3","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"Claude-Opus-5.5","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
+# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"}],"mcp_servers":[{"name":"safeoutputs","tools":["add_comment","close_pull_request","create_pull_request","mark_pull_request_as_ready_for_review","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool","update_pull_request"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.2.2). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -23,7 +23,7 @@
 #
 # For more information: https://github.github.com/gh-aw/introduction/overview/
 #
-# The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script answers off in the other week); when one is newer its agent opens the upgrade pull request (stack.json and the adaptations it forces), then fixes interfaces or demotes kernels while the pull request's CI is red, writes the evidence when it is green and tells the reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a release.
+# The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script answers off in the other week); when one is newer its agent adapts AKLR to them in full (stack.json and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull request as a draft and ends: the pull request's AKLR-CI is what tests the new stack. Each time that CI finishes the agent starts from the pull request: while it is red it repairs what the CI shows or demotes kernels, and when it is green it writes the evidence, makes the pull request ready for review and tells the reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a release.
 #
 # Resolved workflow manifest:
 #   Imports:
@@ -73,10 +73,6 @@ on:
         description: "Agent caller context (Reserved for Agentic Workflows)."
         required: false
         type: string
-      draft:
-        default: false
-        description: "A trial - open the pull request as a draft."
-        type: boolean
   workflow_run:
     # zizmor: ignore[dangerous-triggers] - workflow_run trigger is secured with role and fork validation
     branches:
@@ -326,7 +322,7 @@ jobs:
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
             <safe-output-tools>
-            Tools: add_comment, create_pull_request, close_pull_request(max:3), update_pull_request, push_to_pull_request_branch, report_missing_tool, report_missing_data, noop(max:2)
+            Tools: add_comment, create_pull_request, close_pull_request(max:3), update_pull_request, mark_pull_request_as_ready_for_review, push_to_pull_request_branch, report_missing_tool, report_missing_data, noop(max:2)
           GH_AW_PROMPT_CONTENT_0002: |
             </safe-output-tools>
           GH_AW_PROMPT_CONTENT_0003: |
@@ -336,7 +332,7 @@ jobs:
           GH_AW_PROMPT_CONTENT_0005: |
             # A fortnightly pull request
 
-            This run prepares or tends one pull request of __GH_AW_GITHUB_REPOSITORY__, in workflow run
+            This run opens or updates one pull request of __GH_AW_GITHUB_REPOSITORY__, in workflow run
             __GH_AW_GITHUB_RUN_ID__. The sections after these rules say which pull request and name the skill that says how.
             A script decided what the run is for before you started:
 
@@ -376,17 +372,18 @@ jobs:
             | Rewrite the body | `update_pull_request` | `body`, all of it |
             | Post the green notification | `add_comment` | `item_number` (the pull request) and `body`. Nothing else is a comment: what you hand to a person goes in the body |
 
-            One of each in a run besides the closes, and nothing else writes. A run that has nothing to write ends with
-            `noop` and one line that says why.
+            One of each in a run besides the closes, and nothing else writes unless a section below gives one more. A run
+            that has nothing to write ends with `noop` and one line that says why.
 
-            In `prepare` the checkout is `main` as it is now: `git checkout -q -b <branch>`. In `tend`,
+            In `open` the checkout is `main` as it is now: `git checkout -q -b <branch>`. In `update`,
             `git checkout -q -f <the pull request's head branch>` follows the pull request's head, and a merge of `main`
             is `git merge origin/main` (a merge, never a rebase), pushed with what else you changed in the one push. No
             commit trailer and no line in a body credits a model or a tool.
 
             ## Never
 
-            - Merge, approve, ready, tag or publish; create a GitHub Release; run `release.py publish`.
+            - Merge, approve, tag or publish; create a GitHub Release; run `release.py publish`.
+            - Make a pull request ready for review, unless a section below gives the safe output that does it.
             - Edit anything under `aklr/core/runtime/`. When the work needs it, stop before editing and say which files,
               what change and why there is no way around it, in the body.
             - Open a second pull request, or an issue. Comment on, close or push to a pull request that does not carry the
@@ -396,19 +393,39 @@ jobs:
           GH_AW_PROMPT_CONTENT_0006: |+
             # Stack upgrade
 
-            The pull request is the stack upgrade pull request. How the stack is upgraded, a kernel demoted, the pull
-            request tended and its evidence written, and how the green notification reads, is in
+            The pull request is the stack upgrade pull request. How the stack is upgraded, a red head repaired, a kernel
+            demoted, the evidence written and the pull request made ready, and how the green notification reads, is in
             `harness/skills/upgrade-stack/SKILL.md`; the pull request's title and body are in
             `harness/skills/open-pr/SKILL.md`. Read both before you change anything, and the documents they name as you
             need them.
 
-            Its branch is the `branch` of `phase.json`: the one to open in `prepare`, the pull request's head in `tend`.
+            The upgrade is one piece of work: a pull request adapted to the new stack in full, green in its `AKLR-CI`,
+            and ready for review. The phase above says where it stands, and this run takes it from there as far as it
+            can (the skill's "What a Run Does"):
+
+            - `open`: no open pull request carries the candidate. Do the whole adaptation in this run, before the
+              pull request opens: `stack.json`, every SGLang and vLLM route, every monokernel spec, the aiter provider,
+              the fallbacks, the baselines, their tests and the documents. Make the skill's check of the declarations
+              (Open, step 4), then open the pull request and end the run; do not wait for its CI.
+            - `update`: the pull request is open, and it is all you start from: what its branch changed, the
+              breaking-change table in its body, and `status.json`. Its head's CI failed: read every failure in the
+              failed jobs' logs, fix all of them or demote the kernels that no longer qualify, and push once. Its head's
+              CI is green: write the evidence, make the pull request ready for review and post the notification.
+
+            Its branch is the `branch` of `phase.json`: the one to open in `open`, the pull request's head in `update`.
             `candidate`, when it is not null, is what the script found upstream.
 
-            The plugins' tests run in the pull request's `AKLR-CI`. Run what the runner can
+            The pull request opens as a draft: the workflow decides that, and a draft asks nobody to review. Its
+            `AKLR-CI` is what tests the new stack, the plugins' tests included, on GPU nodes this runner does not have.
+            Each time it finishes, a run starts from the pull request. Run what the runner can
             (`python3 -m pip install pytest pyyaml` when they are missing) and say what you could not run. Read the
-            upstream source of the new versions through `gh api` or a clone of the release's tag under
+            upstream source of the old and the new versions through `gh api` or a clone of each release's tag under
             `/tmp/gh-aw/agent`.
+
+            One more safe output is yours here, once in a run: `mark_pull_request_as_ready_for_review`, with
+            `pull_request_number` and `reason`. Call it only when the skill's Notification says to make the pull request
+            ready. It posts `reason` as a comment on the pull request, so `reason` is the green notification, its first
+            line exactly as the skill gives it, and that run posts no `add_comment`.
 
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
@@ -593,8 +610,8 @@ jobs:
       - activation
       - gate
     if: >
-      (needs.activation.outputs.daily_ai_credits_exceeded != 'true') && (needs.gate.outputs.phase == 'prepare' ||
-      needs.gate.outputs.phase == 'tend')
+      (needs.activation.outputs.daily_ai_credits_exceeded != 'true') && (needs.gate.outputs.phase == 'open' ||
+      needs.gate.outputs.phase == 'update')
     runs-on: aklr-shepherd
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -838,7 +855,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"max\":1,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"close_pull_request\":{\"max\":3,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"base_branch\":\"main\",\"branch_prefix\":\"upgrade-stack/\",\"draft\":\"${{ inputs.draft == true }}\",\"fallback_as_issue\":false,\"labels\":[\"upgrade-stack\",\"ci:gpu\"],\"max\":1,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"mentions\":{\"allowedCollaborators\":true},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allow_workflows\":true,\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"required_labels\":[\"upgrade-stack\"],\"signed_commits\":false,\"target\":\"${{ needs.gate.outputs.pr }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_pull_request\":{\"allow_body\":true,\"allow_title\":false,\"max\":1,\"target\":\"${{ needs.gate.outputs.pr }}\",\"update_branch\":false,\"update_branch_stacks\":true}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"add_comment\":{\"max\":1,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"close_pull_request\":{\"max\":3,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"base_branch\":\"main\",\"branch_prefix\":\"upgrade-stack/\",\"draft\":true,\"fallback_as_issue\":false,\"labels\":[\"upgrade-stack\",\"ci:gpu\"],\"max\":1,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"mark_pull_request_as_ready_for_review\":{\"required_labels\":[\"upgrade-stack\"],\"target\":\"${{ needs.gate.outputs.pr }}\"},\"mentions\":{\"allowedCollaborators\":true},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allow_workflows\":true,\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"required_labels\":[\"upgrade-stack\"],\"signed_commits\":false,\"target\":\"${{ needs.gate.outputs.pr }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_pull_request\":{\"allow_body\":true,\"allow_title\":false,\"max\":1,\"target\":\"${{ needs.gate.outputs.pr }}\",\"update_branch\":false,\"update_branch_stacks\":true}}"
         with:
           script: |
             const path = require('path');
@@ -854,7 +871,7 @@ jobs:
               "description_suffixes": {
                 "add_comment": " CONSTRAINTS: Maximum 1 comment(s) can be added. Target: *. Supports reply_to_id for discussion threading.",
                 "close_pull_request": " CONSTRAINTS: Maximum 3 pull request(s) can be closed. Target: *. Only PRs with labels [upgrade-stack] can be closed.",
-                "create_pull_request": " CONSTRAINTS: Maximum 1 pull request(s) can be created. Branch name will be prefixed with \"upgrade-stack/\". Labels [\"upgrade-stack\" \"ci:gpu\"] will be automatically added.",
+                "create_pull_request": " CONSTRAINTS: Maximum 1 pull request(s) can be created. Branch name will be prefixed with \"upgrade-stack/\". Labels [\"upgrade-stack\" \"ci:gpu\"] will be automatically added. PRs will be created as drafts.",
                 "update_pull_request": " CONSTRAINTS: Maximum 1 pull request(s) can be updated. Target: ${GH_AW_NEEDS_GATE_OUTPUTS_PR}."
               },
               "repo_params": {},
@@ -977,6 +994,24 @@ jobs:
                     "type": "string",
                     "sanitize": true,
                     "maxLength": 128
+                  }
+                }
+              },
+              "mark_pull_request_as_ready_for_review": {
+                "defaultMax": 1,
+                "fields": {
+                  "pull_request_number": {
+                    "issueOrPRNumber": true
+                  },
+                  "reason": {
+                    "required": true,
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 65000
+                  },
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 256
                   }
                 }
               },
@@ -2106,7 +2141,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           WORKFLOW_NAME: "fortnightly-stack-upgrade"
-          WORKFLOW_DESCRIPTION: "The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script answers off in the other week); when one is newer its agent opens the upgrade pull request (stack.json and the adaptations it forces), then fixes interfaces or demotes kernels while the pull request's CI is red, writes the evidence when it is green and tells the reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a release."
+          WORKFLOW_DESCRIPTION: "The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script answers off in the other week); when one is newer its agent adapts AKLR to them in full (stack.json and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull request as a draft and ends: the pull request's AKLR-CI is what tests the new stack. Each time that CI finishes the agent starts from the pull request: while it is red it repairs what the CI shows or demotes kernels, and when it is green it writes the evidence, makes the pull request ready for review and tells the reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a release."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
           GH_AW_DETECTION_SKIP_PROMPT_SUMMARY: "true"
@@ -2177,7 +2212,7 @@ jobs:
           RUNNER_TEMP: ${{ runner.temp }}
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
           WORKFLOW_NAME: "fortnightly-stack-upgrade"
-          WORKFLOW_DESCRIPTION: "The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script answers off in the other week); when one is newer its agent opens the upgrade pull request (stack.json and the adaptations it forces), then fixes interfaces or demotes kernels while the pull request's CI is red, writes the evidence when it is green and tells the reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a release."
+          WORKFLOW_DESCRIPTION: "The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull request's CI, not through the foreman. Once a fortnight, on the Monday before a release day, a script checks for newer SGLang and vLLM release images and their aiter (the timer fires every Monday and the script answers off in the other week); when one is newer its agent adapts AKLR to them in full (stack.json and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull request as a draft and ends: the pull request's AKLR-CI is what tests the new stack. Each time that CI finishes the agent starts from the pull request: while it is red it repairs what the CI shows or demotes kernels, and when it is green it writes the evidence, makes the pull request ready for review and tells the reviewers once. A newer upstream closes the pull request and opens it again from main. The code owners approve and merge it whenever it is green; it never blocks a release."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
         run: |
@@ -2649,7 +2684,7 @@ jobs:
           GH_AW_ALLOWED_DOMAINS: "*.githubusercontent.com,*.pythonhosted.org,anaconda.org,archive.ubuntu.com,azure.archive.ubuntu.com,binstar.org,bootstrap.pypa.io,codeload.github.com,conda.anaconda.org,conda.binstar.org,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,docs.github.com,files.pythonhosted.org,github-cloud.githubusercontent.com,github-cloud.s3.amazonaws.com,github.blog,github.com,github.githubassets.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,lfs.github.com,llm-api.amd.com,objects.githubusercontent.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,patch-diff.githubusercontent.com,patchdiff.githubusercontent.com,pip.pypa.io,pypi.org,pypi.python.org,raw.githubusercontent.com,repo.anaconda.com,repo.continuum.io,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com"
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"max\":1,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"close_pull_request\":{\"max\":3,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"base_branch\":\"main\",\"branch_prefix\":\"upgrade-stack/\",\"draft\":\"${{ inputs.draft == true }}\",\"fallback_as_issue\":false,\"labels\":[\"upgrade-stack\",\"ci:gpu\"],\"max\":1,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"mentions\":{\"allowedCollaborators\":true},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allow_workflows\":true,\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"required_labels\":[\"upgrade-stack\"],\"signed_commits\":false,\"target\":\"${{ needs.gate.outputs.pr }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_pull_request\":{\"allow_body\":true,\"allow_title\":false,\"max\":1,\"target\":\"${{ needs.gate.outputs.pr }}\",\"update_branch\":false,\"update_branch_stacks\":true}}"
+          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"add_comment\":{\"max\":1,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"close_pull_request\":{\"max\":3,\"required_labels\":[\"upgrade-stack\"],\"target\":\"*\"},\"create_pull_request\":{\"allow_full_history_fetch\":true,\"base_branch\":\"main\",\"branch_prefix\":\"upgrade-stack/\",\"draft\":true,\"fallback_as_issue\":false,\"labels\":[\"upgrade-stack\",\"ci:gpu\"],\"max\":1,\"max_patch_files\":100,\"max_patch_size\":4096,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"mark_pull_request_as_ready_for_review\":{\"required_labels\":[\"upgrade-stack\"],\"target\":\"${{ needs.gate.outputs.pr }}\"},\"mentions\":{\"allowedCollaborators\":true},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allow_full_history_fetch\":true,\"allow_workflows\":true,\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max_patch_size\":4096,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"allowed\",\"required_labels\":[\"upgrade-stack\"],\"signed_commits\":false,\"target\":\"${{ needs.gate.outputs.pr }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_pull_request\":{\"allow_body\":true,\"allow_title\":false,\"max\":1,\"target\":\"${{ needs.gate.outputs.pr }}\",\"update_branch\":false,\"update_branch_stacks\":true}}"
           GH_AW_CI_TRIGGER_TOKEN: ${{ secrets.GH_AW_CI_TRIGGER_TOKEN }}
           GITHUB_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}
           GH_AW_GITHUB_TOKEN_SOURCE: "app"

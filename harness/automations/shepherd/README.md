@@ -59,9 +59,9 @@ either and the foreman starts neither: two workflows run on timers, and a third 
 
 | When (Beijing time) | Who | What |
 |---|---|---|
-| Monday 09:00 before a release day (once a fortnight, now four days ahead) | agent, `workflows/fortnightly-stack-upgrade.md` | Checks upstream. When a newer SGLang, vLLM or aiter exists and no upgrade pull request is open, opens one from `upgrade-stack/...`: `stack.json` on the newest release images and their aiter, and AKLR adapted to them, labeled `upgrade-stack` and `ci:gpu`. Tends an open one. |
+| Monday 09:00 before a release day (once a fortnight, now four days ahead) | agent, `workflows/fortnightly-stack-upgrade.md` | Checks upstream. When a newer SGLang, vLLM or aiter exists and no upgrade pull request is open, adapts AKLR to them in full and opens one from `upgrade-stack/...`, as a draft: `stack.json` on the newest release images and their aiter, and every route, monokernel spec, provider version and baseline adapted to them, labeled `upgrade-stack` and `ci:gpu`. When one is open, acts on its head's CI as the next row says. |
 | 10:00 on the day before a release day (now a Thursday) | agent, `workflows/fortnightly-release.md` | Opens the release pull request from `release/<version>`, labeled `release` and `ci:gpu`. With the label `release`, `AKLR-CI` validates every schema, not only the pull request's own change. It holds only the version's section of `RELEASE-NOTES.md`: a release ships what `main` holds. An earlier release pull request still open is closed. |
-| Each time `AKLR-CI` finishes on either pull request's branch | agent | Reads the CI of the pull request's head, writes the head's evidence into the body, and comments once, mentioning the reviewers, when the final head is green. On the upgrade pull request it also fixes what the new stack broke and demotes a kernel that no longer qualifies. |
+| Each time `AKLR-CI` finishes on either pull request's branch | agent | Reads the CI of the pull request's head, writes the head's evidence into the body, and comments once, mentioning the reviewers, when the final head is green. On the upgrade pull request it starts from the pull request (its branch, its body's breaking-change table and the failed jobs' logs), repairs all that a red head's CI shows or demotes a kernel that no longer qualifies, and makes the pull request ready for review when the head is green: until then it is a draft, which asks nobody to review. |
 | When a release pull request is merged | script, no model, `fortnightly-release-publish.yml` | Tags the merge commit `v<yy>.<m>.<n>`, builds the wheel and creates the GitHub Release from the notes. It reads no CI: `main`'s required checks decide what can be merged. |
 
 A release day is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number of fortnights: now every
@@ -91,9 +91,11 @@ before it had opened its pull request. Its jobs' time limits are what bound it.
 - **Stop either** by disabling its workflow on GitHub (`fortnightly-release`, `fortnightly-stack-upgrade`, or
   `fortnightly-release-publish` for publishing). `mode` in `RESOURCES.md` does not reach them.
 - **Try them** with `gh workflow run fortnightly-release.lock.yml -f open=true -f draft=true` and
-  `gh workflow run fortnightly-stack-upgrade.lock.yml -f draft=true`. A trial opens its pull request as a draft,
+  `gh workflow run fortnightly-stack-upgrade.lock.yml`. A release's trial opens its pull request as a draft,
   but the pull request is a real one, with a full GPU CI: close it afterwards, and never merge it, since merging
-  a release pull request publishes it. A release pull request opened on a release day or the day before it is that
+  a release pull request publishes it. The upgrade has no trial input: its pull request is a draft whoever
+  started the run, and the first run that finds its CI green makes it ready for review and tells the
+  reviewers, so close a trial's pull request before then. A release pull request opened on a release day or the day before it is that
   period's, a trial's included, and the timer opens no other: after closing such a trial, take its label
   `release` off and run `gh workflow run fortnightly-release.lock.yml`.
 - **A patch release**: the fix lands on `main` through a normal pull request, then

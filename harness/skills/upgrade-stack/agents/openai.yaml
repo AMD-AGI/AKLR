@@ -1,4 +1,4 @@
 interface:
   display_name: "Upgrade AKLR Stack"
-  short_description: "Open and tend the pull request moving AKLR to new SGLang, vLLM and aiter"
-  default_prompt: "Use $upgrade-stack to prepare or tend AKLR's stack upgrade pull request."
+  short_description: "Open and update the pull request moving AKLR to new SGLang, vLLM and aiter"
+  default_prompt: "Use $upgrade-stack to open or update AKLR's stack upgrade pull request."
