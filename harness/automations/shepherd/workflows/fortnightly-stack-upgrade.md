@@ -37,6 +37,7 @@ inlined-imports: true
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
+max-turns: 100000
 
 sandbox:
   agent:

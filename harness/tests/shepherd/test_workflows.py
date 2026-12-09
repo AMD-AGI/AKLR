@@ -450,10 +450,12 @@ SHARED_FORTNIGHTLY_WORKFLOW = "shared/fortnightly-pull-request.md"
 def assert_fortnightly_workflow(name, label, prefix, command, script):
     front, prompt = load_resolved_workflow(name)
     mine, _ = read_workflow_source(name)
+    turn_cap = {"max-turns": 100000} if label == script.UPGRADE_LABEL else {}
     assert set(mine) == {
         "name", "description", True, "imports", "inlined-imports", "runs-on", "timeout-minutes", "sandbox",
-        "permissions",
+        "permissions", *turn_cap,
     }  # fmt: skip
+    assert {key: mine[key] for key in turn_cap} == turn_cap
     assert mine["imports"] == [
         "shared/shepherd.md",
         {

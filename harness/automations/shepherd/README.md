@@ -84,7 +84,9 @@ agent then merges `main` into the release branch. A release pull request that ch
 The agents follow the skills `release` and `upgrade-stack` (`harness/skills/`); `scripts/release.py` decides what
 a run is for and publishes. PyPI is not published to yet. A release or upgrade run has no AI-credit cap
 (`max-ai-credits: -1`): adapting AKLR to a new stack passed gh-aw's default of 1000 a run in its first minutes.
-Its jobs' time limits are what bound it.
+An upgrade run has in effect no cap on model calls either (`max-turns: 100000`; gh-aw takes no `-1` here, and
+`0` means its default of 500): the first upgrade that passed used 468 calls, and the next was stopped at 500
+before it had opened its pull request. Its jobs' time limits are what bound it.
 
 - **Stop either** by disabling its workflow on GitHub (`fortnightly-release`, `fortnightly-stack-upgrade`, or
   `fortnightly-release-publish` for publishing). `mode` in `RESOURCES.md` does not reach them.
