@@ -1372,8 +1372,9 @@ def test_other_plain_linears_stay_with_sglang(k3_model, fp8_op, change):
 
 
 def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op):
-    """Where kimi_k3_fp8_moe_front serves the rows, the front is its one launch on views of the copy's gate_up and
-    latent rows and the front weight's router rows, split as sglang splits its merged front; no bf16 GEMM runs."""
+    """Where kimi_k3_fp8_moe_front serves the rows, the front is its one launch on views of the (row-major) copy's
+    gate_up and latent rows and the front weight's router rows, split as sglang splits its merged front; no bf16 GEMM
+    runs."""
     fp8_op.verdict = FallbackReason.NO_SCHEMA
     fp8_api.attach(k3_model)
     moe = k3_model.model.layers[0].mlp
@@ -1383,7 +1384,7 @@ def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op)
     codes, scale = moe._aklr_fp8_front
     assert x is hidden_states and gu_w.data_ptr() == codes.data_ptr() and gu_w.shape == (GATE_UP, MODEL)
     assert lat_w.data_ptr() == codes[GATE_UP].data_ptr() and lat_w.shape == (LATENT, MODEL)
-    assert gu_w.is_shuffled and lat_w.is_shuffled and torch.equal(torch.cat([gu_s, lat_s]), scale)
+    assert torch.equal(torch.cat([gu_s, lat_s]), scale)
     assert router_w.data_ptr() == moe._front_w[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
     assert not fp8_op.calls and not k3_model.sglang.gemms
     assert (gate_up.shape, router_logits.shape, routed_input.shape) == (

@@ -46,15 +46,18 @@ def kimi_k3_fp8_moe_front(
 ): ...
 
 
-def quantize(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """weight [N, K] (bf16) as the op takes it: its float8_e4m3fn codes, a row's by max |row| / 448 and rounded to
-    nearest, in aiter's 16 x 16 preshuffled layout, and those float32 scales [N]."""
-    from aiter.ops.shuffle import shuffle_weight
-
+def quantize(weight: torch.Tensor, shuffled: bool = True) -> tuple[torch.Tensor, torch.Tensor]:
+    """weight [N, K] (bf16) as the ops take it: its float8_e4m3fn codes, a row's by max |row| / 448 and rounded to
+    nearest, in aiter's 16 x 16 preshuffled layout (kimi_k3_fp8_linear's) or row-major (kimi_k3_fp8_moe_front's),
+    and those float32 scales [N]."""
     w = weight.float()
     scale = (w.abs().amax(dim=1).clamp_min(torch.finfo(torch.float32).tiny) / FP8_MAX).contiguous()
     codes = (w / scale[:, None]).clamp(-FP8_MAX, FP8_MAX).to(torch.float8_e4m3fn)
     del w
+    if not shuffled:
+        return codes, scale
+    from aiter.ops.shuffle import shuffle_weight
+
     return shuffle_weight(codes, layout=(16, 16)), scale
 
 
@@ -87,16 +90,16 @@ def _front_weight(moe) -> torch.Tensor:
 
 
 def _front_parts(moe, codes, scale) -> tuple:
-    """kimi_k3_fp8_moe_front's weights of a MoE layer: views of its fp8 copy's gate_up and latent rows (aiter's 16 x
-    16 shuffle keeps whole 16-row tiles contiguous, so a block of them is that block's own shuffle) and its bf16
-    router rows."""
+    """kimi_k3_fp8_moe_front's weights of a MoE layer: views of its row-major fp8 copy's gate_up and latent rows and
+    its bf16 router rows."""
     gate_up, router, _ = moe._front_sizes
-    views = []
-    for rows in (slice(0, gate_up), slice(gate_up, None)):
-        view = codes[rows]
-        view.is_shuffled = True
-        views.append((view, scale[rows]))
-    return (*views[0], moe._front_w[gate_up : gate_up + router], *views[1])
+    return (
+        codes[:gate_up],
+        scale[:gate_up],
+        moe._front_w[gate_up : gate_up + router],
+        codes[gate_up:],
+        scale[gate_up:],
+    )
 
 
 def _in_proj_weight(attn) -> torch.Tensor | None:
@@ -156,7 +159,7 @@ def attach(model) -> None:
             continue
         held = getattr(modules[0], attr, None)
         if held is None:
-            first = quantize(weight_of(modules[0]))
+            first = quantize(weight_of(modules[0]), shuffled=attr != "_aklr_fp8_front")
             model_dim, device = first[0].shape[1], first[0].device
             if attr == "_aklr_fp8_front":
                 # the front's own op, its router rows in the same launch
@@ -168,7 +171,7 @@ def attach(model) -> None:
                 continue
         n_bytes = 0
         for module in modules:
-            codes, scale = quantize(weight_of(module))
+            codes, scale = quantize(weight_of(module), shuffled=attr != "_aklr_fp8_front")
             held = getattr(module, attr, None)
             if held is not None and held[0].shape == codes.shape:
                 held[0].copy_(codes)
