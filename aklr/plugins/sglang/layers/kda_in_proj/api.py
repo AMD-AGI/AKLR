@@ -7,6 +7,7 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers.k3_fp8_linear.api import in_projection
 from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ, KIMI_K3_KDA_IN_PROJ_FA
 from aklr.plugins.sglang.layers.kda_triton.api import gated_verify_takes_f_a
 
@@ -56,12 +57,15 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
 
 def _merged_f_a(self, hidden_states, defer_f_b):
     """sglang 1.0.0's merged in-projection (one GEMM for [q, k, v, g | f_a | b] up to its token limit) as sglang
-    runs it with f_b deferred, where the gated verify takes the layer's f_a: f_a goes on as the forget gate.
-    Any other call is sglang's branch as it is."""
+    runs it with f_b deferred, where the gated verify takes the layer's f_a: f_a goes on as the forget gate. The
+    GEMM reads the weight's fp8 copy where kimi_k3_fp8_linear serves the rows. Any other call is sglang's branch
+    as it is."""
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
     if defer_f_b or not 0 < rows <= self._qkvgbfa_bs_limit or not gated_verify_takes_f_a(self):
         return FallbackReason.OUT_OF_CONTRACT
-    fused_states = self.fused_qkvg_proj.quant_method.apply(self._qkvgbfa_layer, hidden_states, None)
+    fused_states = in_projection(self, hidden_states)
+    if fused_states is None:
+        fused_states = self.fused_qkvg_proj.quant_method.apply(self._qkvgbfa_layer, hidden_states, None)
     qkv, g_proj_states, f_a, beta, _pad = torch.split(fused_states, self._qkvgbfa_sizes, dim=-1)
     gated_verify_takes_f_a(self, f_a)
     return qkv, beta, f_a, g_proj_states
