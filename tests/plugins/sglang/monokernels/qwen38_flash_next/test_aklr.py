@@ -216,6 +216,12 @@ def test_the_draft_tables_cover_every_request_slot_and_follow_the_shared_embeddi
     draft_pools(slots=5000)
     # the runner points FlyDSL at a writable cache: this test's own
     monkeypatch.setenv("FLYDSL_RUNTIME_CACHE_DIR", str(tmp_path))
+
+    class HostScratch:  # the launch scratch is uncached GPU memory: a host buffer of its size here
+        def __init__(self, nbytes, group, rank, npes, device):
+            self.bytes = torch.zeros(nbytes, dtype=torch.uint8, device=device)
+
+    monkeypatch.setattr(R, "PeerBuffer", HostScratch)
     embedding = [torch.zeros(4, 2560, dtype=torch.bfloat16)]
     cos = torch.zeros(8, 64, dtype=torch.bfloat16)
     runner = R.DraftRunner(
