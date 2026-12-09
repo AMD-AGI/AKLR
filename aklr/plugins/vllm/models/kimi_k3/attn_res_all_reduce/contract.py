@@ -8,7 +8,9 @@ tail's) left to it, as vLLM runs them unreduced in its fused all-reduce path (``
 
 It has ``ranks="tp_size"``, as ``kimi_k3_latent_moe_tail``: every rank of the group calls it once, on its own partial;
 out, p and the bank row come out the same on every rank. Past the all-reduce it is ``kimi_k3_attn_res@1.0`` on the
-reduced rows: the same attributes, weights and bounds."""
+reduced rows: the same attributes, weights and bounds. kimi_k3_attn_res_all_reduce_fp8@1.0 is the read whose linear after
+it takes fp8 per token (a KDA layer's in-projection in vLLM's MI355X recipe): its out quantized per token as
+``kimi_k3_attn_res_fp8@1.0``'s."""
 
 from __future__ import annotations
 
@@ -22,11 +24,17 @@ from aklr.core.contract.spec import (
     attr,
     axis,
 )
-from aklr.plugins.vllm.models.kimi_k3.attn_res.contract import KIMI_K3_ATTN_RES
-from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.baseline import KimiK3AttnResAllReduceBaseline
-from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.reference import KimiK3AttnResAllReduceReference
+from aklr.plugins.vllm.models.kimi_k3.attn_res.contract import KIMI_K3_ATTN_RES, KIMI_K3_ATTN_RES_FP8
+from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.baseline import (
+    KimiK3AttnResAllReduceBaseline,
+    KimiK3AttnResAllReduceFp8Baseline,
+)
+from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.reference import (
+    KimiK3AttnResAllReduceFp8Reference,
+    KimiK3AttnResAllReduceReference,
+)
 
-__all__ = ["CONTRACTS", "KIMI_K3_ATTN_RES_ALL_REDUCE"]
+__all__ = ["CONTRACTS", "KIMI_K3_ATTN_RES_ALL_REDUCE", "KIMI_K3_ATTN_RES_ALL_REDUCE_FP8"]
 
 _RES = KIMI_K3_ATTN_RES
 _EXACT = _RES.inputs["prefix"].error_bounds
@@ -109,4 +117,21 @@ KIMI_K3_ATTN_RES_ALL_REDUCE = OpContract(
     baseline=KimiK3AttnResAllReduceBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_ATTN_RES_ALL_REDUCE,)
+
+def _with_fp8_out(contract: OpContract) -> OpContract:
+    """The contract whose out is quantized per token for the fp8 linear after it, as kimi_k3_attn_res_fp8@1.0's."""
+    fields = {name: getattr(contract, name) for name in type(contract).model_fields}
+    fp8 = KIMI_K3_ATTN_RES_FP8
+    fields.update(
+        contract_id="kimi_k3_attn_res_all_reduce_fp8@1.0",
+        description=contract.description + fp8.description.removeprefix(KIMI_K3_ATTN_RES.description),
+        outputs=fp8.outputs,
+        reference=KimiK3AttnResAllReduceFp8Reference(),
+        baseline=KimiK3AttnResAllReduceFp8Baseline(),
+    )
+    return OpContract(**fields)
+
+
+KIMI_K3_ATTN_RES_ALL_REDUCE_FP8 = _with_fp8_out(KIMI_K3_ATTN_RES_ALL_REDUCE)
+
+CONTRACTS = (KIMI_K3_ATTN_RES_ALL_REDUCE, KIMI_K3_ATTN_RES_ALL_REDUCE_FP8)

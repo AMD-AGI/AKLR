@@ -13,8 +13,8 @@ residual that reads the output is bf16 (``Plan``), and that residual is kimi_k3_
 partial (``taken``, asked by kimi_k3_attn_res's route): one launch for vLLM's all-reduce and attention residual.
 o_proj's is left out by its own switch (``reduce_results``) for the length of the layer's attention
 (``_self_attn``), the MoE's by its final reduction handing the partial back (``_final_output``). A residual whose
-linear after it reads fp8 per token (a KDA layer's in-projection in the daily recipe) keeps the all-reduce before
-it: no kernel of the contract makes that output.
+linear after it reads fp8 per token (a KDA layer's in-projection in vLLM's MI355X recipe) is
+kimi_k3_attn_res_all_reduce_fp8's launch, which quantizes its out as vLLM's kernel does.
 
 The kernel waits inside itself on every other rank of the group, so every rank calls it at the same point with the
 same shapes and attributes, and takes the dispatcher's verdict alike. Every decision of the step reads only what is
@@ -40,9 +40,20 @@ import torch.distributed as dist
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route, vllm_version
-from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.contract import KIMI_K3_ATTN_RES_ALL_REDUCE
+from aklr.plugins.vllm.models.kimi_k3.attn_res_all_reduce.contract import (
+    KIMI_K3_ATTN_RES_ALL_REDUCE,
+    KIMI_K3_ATTN_RES_ALL_REDUCE_FP8,
+)
 
-__all__ = ["Plan", "deferred_forward", "deferring", "forget", "kimi_k3_attn_res_all_reduce", "taken"]
+__all__ = [
+    "Plan",
+    "deferred_forward",
+    "deferring",
+    "forget",
+    "kimi_k3_attn_res_all_reduce",
+    "kimi_k3_attn_res_all_reduce_fp8",
+    "taken",
+]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +84,25 @@ def kimi_k3_attn_res_all_reduce(
 ): ...
 
 
+@api(KIMI_K3_ATTN_RES_ALL_REDUCE_FP8)
+def kimi_k3_attn_res_all_reduce_fp8(
+    partial,
+    prefix,
+    bank,
+    score_norm_weight,
+    score_proj_weight,
+    n_valid_rows=8,
+    write_bank=False,
+    has_prefix=True,
+    norm_weight=None,
+    score_eps=1e-5,
+    norm_eps=1e-5,
+    tp_size=8,
+    quantized=None,
+    scale=None,
+): ...
+
+
 class _Residual(NamedTuple):
     """An attention residual of the step that reads a partial: its call's attributes and the modules of its
     weights."""
@@ -83,10 +113,11 @@ class _Residual(NamedTuple):
     score_norm: Any  # vLLM's RMSNorm of the score
     score_proj: Any  # vLLM's ReplicatedLinear of the score, one output row
     out_norm: Any  # the layer's RMSNorm after the mix, None for the model's last read
+    fp8: bool  # the linear after it reads fp8 per token: its out quantized (kimi_k3_attn_res_all_reduce_fp8)
 
     def kind(self) -> tuple:
         """What the dispatcher keys the call by, but its rows and dtypes (the same at every call of a step)."""
-        return self.has_prefix, self.n_valid_rows, self.write_bank, self.out_norm is None
+        return self.has_prefix, self.n_valid_rows, self.write_bank, self.out_norm is None, self.fp8
 
 
 class Plan(NamedTuple):
@@ -100,6 +131,14 @@ class Plan(NamedTuple):
     kda_prefix: str  # a KDA layer's name: its metadata tells a verify step of whole requests
     layers: int  # o_proj all-reduces left to a residual
     moes: int  # MoE all-reduces left to a residual
+    kind_of: dict[int, tuple]  # by a decoder layer's or a runner's id in o_proj or moe, its residual's kind
+
+    def only(self, kinds) -> Plan:
+        """The plan with the all-reduces whose residual is of one of ``kinds`` alone: the others stay vLLM's."""
+        o_proj = {key: module for key, module in self.o_proj.items() if self.kind_of[key] in kinds}
+        moe = frozenset(key for key in self.moe if self.kind_of[key] in kinds)
+        residuals = tuple(res for res in self.residuals if res.kind() in kinds)
+        return self._replace(o_proj=o_proj, moe=moe, residuals=residuals, layers=len(o_proj), moes=len(moe))
 
 
 class _Step(NamedTuple):
@@ -110,8 +149,9 @@ class _Step(NamedTuple):
 
 
 class _Verdict(NamedTuple):
-    reason: FallbackReason | None
-    packages: tuple[str, ...]
+    reason: FallbackReason | None  # None where the step is deferred
+    packages: tuple[str, ...]  # the packages of the kernels serving its residuals
+    plan: Plan | None  # the all-reduces deferred: those whose residual every rank's dispatcher serves
 
 
 # the step being run on this process, None outside one (vLLM runs a forward on one thread)
@@ -152,6 +192,14 @@ def _fp8_input(module) -> bool:
     return get is not None and get() == linear.kFp8DynamicTokenSym and not envs.VLLM_BATCH_INVARIANT
 
 
+def _fp8_reason() -> str | None:
+    """None where vLLM's per-token fp8 is the contract's (float8_e4m3fn), else why not."""
+    from vllm.models.kimi_k3.amd import linear
+
+    dtype = linear.kFp8DynamicTokenSym.dtype
+    return None if dtype == torch.float8_e4m3fn else f"the linear after it reads {dtype}, no contract's fp8"
+
+
 def _reduces_itself(o_proj) -> str | None:
     """None where vLLM reduces ``o_proj``'s output by its switch alone, else why not."""
     from vllm.model_executor.layers.linear import RowParallelLinear
@@ -188,10 +236,10 @@ def _defers(runner) -> str | None:
 
 
 def _plan(model) -> Plan | str:
-    """The model's deferred all-reduces, else why it has none. o_proj's output of every layer whose MLP side reads
-    bf16 (every MoE layer's, and a dense layer's MLP that is not fp8); the MoE's output of a layer whose next read
-    is bf16 (an MLA layer's attention, the model's last read) and is no hidden state the draft reads
-    (``aux_hidden_state_layers``, read before the next residual)."""
+    """The model's deferred all-reduces, else why it has none. o_proj's output of every layer; the MoE's output of
+    every layer whose output is no hidden state the draft reads (``aux_hidden_state_layers``, read before the next
+    residual). A residual whose linear after it reads fp8 per token (a KDA layer's in-projection) quantizes its out
+    as vLLM's does, where vLLM's fp8 is the contract's."""
     from vllm.distributed import get_pp_group, get_tp_group
     from vllm.models.kimi_k3.amd import linear
 
@@ -204,7 +252,7 @@ def _plan(model) -> Plan | str:
         return "pipeline parallel"
     end = model.end_layer
     aux = set(getattr(model, "aux_hidden_state_layers", ()) or ())
-    o_proj, moe, residuals, kda_prefix, why = {}, set(), {}, None, []
+    o_proj, moe, residuals, kind_of, kda_prefix, why = {}, set(), {}, {}, None, []
     for i in range(end):
         layer = model.layers[i]
         if not isinstance(layer, linear.KimiDecoderLayer) or not layer.use_attn_residuals:
@@ -214,10 +262,10 @@ def _plan(model) -> Plan | str:
             kda_prefix = attn.prefix
         # the MLP side's residual reads the attention's output
         reason = _reduces_itself(getattr(attn, "o_proj", None))
-        if reason is None and isinstance(layer.mlp, linear.KimiMLP) and _fp8_input(layer.mlp):
-            reason = "the MLP reads fp8"
+        fp8 = isinstance(layer.mlp, linear.KimiMLP) and _fp8_input(layer.mlp)
+        if reason is None and fp8:
+            reason = _fp8_reason()
         if reason is None:
-            o_proj[id(layer)] = attn.o_proj
             write = layer.is_block_write_layer
             # a layer that starts a block restarts the prefix at the attention's output
             res = _Residual(
@@ -227,7 +275,9 @@ def _plan(model) -> Plan | str:
                 layer.mlp_res_norm,
                 layer.mlp_res_proj,
                 layer.post_attention_layernorm,
+                fp8,
             )
+            o_proj[id(layer)], kind_of[id(layer)] = attn.o_proj, res.kind()
             residuals.setdefault(res.kind(), res)
         else:
             why.append(f"layer {i}'s attention: {reason}")
@@ -239,13 +289,18 @@ def _plan(model) -> Plan | str:
             reason = "the draft reads the layer's output"
         if reason is None and i + 1 < end:
             after = model.layers[i + 1]
-            if isinstance(
+            # forward_attn_residual's quant key: the attention's own, KDA's and MLA's alone
+            fp8 = isinstance(
                 after.self_attn, (linear.KimiK3DeltaAttention, linear.KimiMLAAttention)
-            ) and _fp8_input(after.self_attn):
-                continue  # the next layer's attention reads fp8: no launch makes that out
-            if after.is_block_write_layer and after.block_write_idx != after.prev_valid_blocks:
+            ) and _fp8_input(after.self_attn)
+            reason = _fp8_reason() if fp8 else None
+            if (
+                reason is None
+                and after.is_block_write_layer
+                and after.block_write_idx != after.prev_valid_blocks
+            ):
                 reason = "the next layer banks its prefix at another row"
-            else:
+            if reason is None:
                 res = _Residual(
                     True,
                     after.prev_valid_blocks,
@@ -253,6 +308,7 @@ def _plan(model) -> Plan | str:
                     after.self_attention_res_norm,
                     after.self_attention_res_proj,
                     after.input_layernorm,
+                    fp8,
                 )
         elif reason is None:
             res = _Residual(
@@ -262,9 +318,11 @@ def _plan(model) -> Plan | str:
                 model.output_attn_res_norm,
                 model.output_attn_res_proj,
                 None,
+                False,
             )
         if reason is None:
             moe.add(id(layer.mlp.experts))
+            kind_of[id(layer.mlp.experts)] = res.kind()
             residuals.setdefault(res.kind(), res)
         else:
             why.append(f"layer {i}'s MoE: {reason}")
@@ -274,7 +332,7 @@ def _plan(model) -> Plan | str:
         return "no all-reduce to leave to a residual: " + "; ".join(why)
     if why:
         _once("all-reduces kept before their residual: " + "; ".join(why))
-    return Plan(o_proj, frozenset(moe), tuple(residuals.values()), kda_prefix, len(o_proj), len(moe))
+    return Plan(o_proj, frozenset(moe), tuple(residuals.values()), kda_prefix, len(o_proj), len(moe), kind_of)
 
 
 def _call(res: _Residual, rows: int, hidden: int, bank_rows: int, device, dtype) -> dict:
@@ -296,30 +354,30 @@ def _call(res: _Residual, rows: int, hidden: int, bank_rows: int, device, dtype)
     )
 
 
-def _local(model, plan: Plan, rows: int, device, dtype) -> tuple[FallbackReason | None, str, tuple[str, ...]]:
-    """This rank's verdict on the step's calls: (the reason against any kind of call, None where the dispatcher
-    serves them all; its line; the packages of the kernels serving them)."""
+def _local(model, plan: Plan, rows: int, device, dtype) -> list[tuple[FallbackReason | None, str, str]]:
+    """This rank's verdict on each kind of the step's calls (``plan.residuals``'): (the reason against it, None where
+    the dispatcher serves it; its line; the package of the kernel serving it)."""
     bank_rows = -(-model.end_layer // model.config.attn_res_block_size)
-    packages = set()
+    verdicts = []
     for res in plan.residuals:
-        served = kimi_k3_attn_res_all_reduce.serving(
-            **_call(res, rows, model.config.hidden_size, bank_rows, device, dtype)
-        )
+        op = kimi_k3_attn_res_all_reduce_fp8 if res.fp8 else kimi_k3_attn_res_all_reduce
+        served = op.serving(**_call(res, rows, model.config.hidden_size, bank_rows, device, dtype))
         if isinstance(served, FallbackReason):
             what = "the model's last read" if res.out_norm is None else f"{res.n_valid_rows} bank rows"
-            return (
-                served,
-                f"kimi_k3_attn_res_all_reduce would not serve {what} at {rows} rows: {served.value}",
-                (),
-            )
-        # the kernel's module (aklr's Python builders' metadata): its package holds the kernel's runtime
-        packages.add(served.misc["module_name"].rpartition(".")[0])
-    return None, "", tuple(sorted(packages))
+            what += " (prefix restarted)" if not res.has_prefix else ""
+            what += ", writing the bank" if res.write_bank else ""
+            line = f"{op.__name__} would not serve {what} at {rows} rows: {served.value}"
+            verdicts.append((served, line, ""))
+        else:
+            # the kernel's module (aklr's Python builders' metadata): its package holds the kernel's runtime
+            verdicts.append((None, "", served.misc["module_name"].rpartition(".")[0]))
+    return verdicts
 
 
 def _agreed(model, plan: Plan, rows: int, device, dtype, capturing: bool) -> _Verdict:
-    """The ranks' verdict on the step: agreed when its kind is new (every rank's at the same point) and kept for
-    its later steps, but where a graph capture found a call unwarmed (it warms at its first eager call)."""
+    """The ranks' verdict on the step: the all-reduces whose residual every rank's dispatcher serves, with the same
+    kernel, are deferred, the others stay vLLM's. Agreed when its kind is new (every rank's at the same point) and
+    kept for its later steps, but where a graph capture found a call unwarmed (it warms at its first eager call)."""
     from vllm.distributed import get_tp_group
 
     key = (id(model), rows, capturing)
@@ -332,16 +390,25 @@ def _agreed(model, plan: Plan, rows: int, device, dtype, capturing: bool) -> _Ve
     if tp.cpu_group is not None:
         locals_ = [None] * dist.get_world_size(tp.cpu_group)
         dist.all_gather_object(locals_, local, group=tp.cpu_group)
-    declined = next(((reason, why) for reason, why, _ in locals_ if reason is not None), None)
-    if declined is not None:
-        _once(declined[1])
-        verdict = _Verdict(declined[0], ())
-    elif len({packages for _, _, packages in locals_}) != 1:
-        _once("the ranks' dispatchers serve the residuals with different kernels")
-        verdict = _Verdict(FallbackReason.OUT_OF_CONTRACT, ())
+    served, packages, reasons = [], set(), []
+    for i, res in enumerate(plan.residuals):
+        ranks = [rank[i] for rank in locals_]
+        declined = next(((reason, line) for reason, line, _ in ranks if reason is not None), None)
+        if declined is not None:
+            _once(declined[1])
+            reasons.append(declined[0])
+        elif len({package for _, _, package in ranks}) != 1:
+            _once(f"the ranks' dispatchers serve the residuals of kind {res.kind()} with different kernels")
+            reasons.append(FallbackReason.OUT_OF_CONTRACT)
+        else:
+            served.append(res.kind())
+            packages.add(ranks[0][2])
+    unwarmed = FallbackReason.NOT_WARMED in reasons
+    if served:
+        verdict = _Verdict(None, tuple(sorted(packages)), plan.only(served))
     else:
-        verdict = _Verdict(None, local[2])
-    if verdict.reason is not FallbackReason.NOT_WARMED:
+        verdict = _Verdict(FallbackReason.NOT_WARMED if unwarmed else reasons[0], (), None)
+    if not unwarmed:
         _VERDICTS[key] = verdict
     return verdict
 
@@ -407,13 +474,15 @@ def deferred_forward(model, positions, inputs, intermediate_tensors, step, kwarg
         _once("the kernel's group state could not be set up on every rank (its runtime logs why)")
         return FallbackReason.OUT_OF_CONTRACT
     layer_post._watch(device, verdict.packages)
-    with deferring(plan):
+    deferred = verdict.plan
+    with deferring(deferred):
         result = forward()
     if (rows, capturing) not in _SERVED:
         _SERVED.add((rows, capturing))
         _once(
-            f"a step of {rows} rows {'in a graph capture' if capturing else 'eagerly'}: {plan.layers} o_proj and "
-            f"{plan.moes} MoE all-reduces in the launch of the attention residual that reads them"
+            f"a step of {rows} rows {'in a graph capture' if capturing else 'eagerly'}: {deferred.layers} o_proj "
+            f"and {deferred.moes} MoE all-reduces in the launch of the attention residual that reads them (of "
+            f"{plan.layers} and {plan.moes})"
         )
     return result
 
@@ -440,7 +509,8 @@ def taken(
     quant_dtype,
 ):
     """vLLM's attention residual (``attn_res``'s arguments) as kimi_k3_attn_res_all_reduce's launch where it reads a
-    partial of the deferred step: the pending layer output (``delta``), or the prefix itself where the layer
+    partial of the deferred step (kimi_k3_attn_res_all_reduce_fp8's with ``quant_dtype``, its (quantized, scale)
+    as vLLM's kernel returns them): the pending layer output (``delta``), or the prefix itself where the layer
     restarts it at its attention's output (no ``delta``); p goes to the prefix as vLLM's own op leaves it. None
     where it reads no partial."""
     if not _STEP or not _STEP[-1].partials:
@@ -449,14 +519,14 @@ def taken(
     restarts = partial is None and delta is None and (partial := _partial(prefix)) is not None
     if partial is None:
         return None
-    if quant_dtype is not None or block_write_idx not in (-1, num_blocks):
+    if quant_dtype not in (None, torch.float8_e4m3fn) or block_write_idx not in (-1, num_blocks):
         raise RuntimeError(
             "aklr attn_res_all_reduce route: a deferred step's partial read by an attention residual no launch takes "
             f"(quant {quant_dtype}, bank row {block_write_idx} of {num_blocks})"
         )
     # the prefix p goes to: the partial's own rows where the layer restarts its prefix, which vLLM reads on
     target = torch.empty_like(prefix) if restarts else prefix
-    out = kimi_k3_attn_res_all_reduce(
+    out = (kimi_k3_attn_res_all_reduce if quant_dtype is None else kimi_k3_attn_res_all_reduce_fp8)(
         delta if not restarts else prefix,
         target,
         blocks,

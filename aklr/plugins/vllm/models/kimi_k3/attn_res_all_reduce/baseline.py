@@ -8,7 +8,7 @@ all-reduce, as the deployment's), then its attention residual's Triton kernel on
 from aklr.core.contract.baseline import DistOpBaseline
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.baseline import _captures_in_vllm_graph_capture, _vllm_tp
 
-__all__ = ["KimiK3AttnResAllReduceBaseline"]
+__all__ = ["KimiK3AttnResAllReduceBaseline", "KimiK3AttnResAllReduceFp8Baseline"]
 
 
 class KimiK3AttnResAllReduceBaseline(DistOpBaseline):
@@ -57,3 +57,48 @@ class KimiK3AttnResAllReduceBaseline(DistOpBaseline):
                 norm_eps if norm_weight is not None else 0.0,
             )
         }
+
+
+class KimiK3AttnResAllReduceFp8Baseline(KimiK3AttnResAllReduceBaseline):
+    def baseline(
+        self,
+        *,
+        partial,
+        prefix,
+        bank,
+        score_norm_weight,
+        score_proj_weight,
+        n_valid_rows=8,
+        write_bank=False,
+        has_prefix=True,
+        norm_weight=None,
+        score_eps=1e-5,
+        norm_eps=1e-5,
+        tp_size=8,
+        quantized=None,
+        scale=None,
+    ):
+        """vLLM's two launches with its kernel's per-token fp8 out: quantized and scale, which its launcher allocates
+        whatever ``quantized`` and ``scale`` are."""
+        import torch
+
+        from aklr.plugins.vllm.models.kimi_k3.attn_res._triton import attn_res
+        from aklr.plugins.vllm.models.kimi_k3.attn_res.contract import FP8_MAX
+
+        all_reduce, _ = _vllm_tp(tp_size, partial.device)
+        reduced = all_reduce(partial)
+        quantized, scale = attn_res(
+            prefix if has_prefix else reduced,
+            reduced if has_prefix else None,
+            bank,
+            score_norm_weight,
+            score_proj_weight,
+            norm_weight,
+            n_valid_rows,
+            n_valid_rows if write_bank else -1,
+            score_eps,
+            norm_eps if norm_weight is not None else 0.0,
+            quant_dtype=torch.float8_e4m3fn,
+            quant_max=FP8_MAX,
+        )
+        return {"quantized": quantized, "scale": scale}

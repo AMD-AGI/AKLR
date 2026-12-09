@@ -3,7 +3,7 @@
 
 """Kimi-K3's attention residual on vLLM to AKLR's kimi_k3_attn_res and kimi_k3_attn_res_fp8: what the route takes
 and how it hands it over; and in a deferred step, a residual that reads a layer output left unreduced to
-kimi_k3_attn_res_all_reduce."""
+kimi_k3_attn_res_all_reduce (kimi_k3_attn_res_all_reduce_fp8 for an fp8 out)."""
 
 import pytest
 import torch
@@ -100,18 +100,22 @@ def test_a_supported_call_hands_every_operand_over(op, write_idx, with_optionals
 def fused(monkeypatch):
     calls = []
 
-    def call(partial, prefix, *args, **kwargs):
-        calls.append((partial, prefix, args, kwargs))
-        prefix.fill_(7)  # p
-        return "fused"
+    def fake(name):
+        def call(partial, prefix, *args, **kwargs):
+            calls.append((partial, prefix, args, kwargs))
+            prefix.fill_(7)  # p
+            return name
 
-    monkeypatch.setattr(all_reduce, "kimi_k3_attn_res_all_reduce", call)
+        return call
+
+    monkeypatch.setattr(all_reduce, "kimi_k3_attn_res_all_reduce", fake("fused"))
+    monkeypatch.setattr(all_reduce, "kimi_k3_attn_res_all_reduce_fp8", fake("fused_fp8"))
     return calls
 
 
 def deferring(runner):
     """A deferred step that leaves ``runner``'s MoE all-reduce to the next residual."""
-    return all_reduce.deferring(all_reduce.Plan({}, frozenset({id(runner)}), (), "", 0, 1))
+    return all_reduce.deferring(all_reduce.Plan({}, frozenset({id(runner)}), (), "", 0, 1, {id(runner): ()}))
 
 
 def test_outside_a_deferred_step_vllm_reduces(fused):
@@ -126,17 +130,21 @@ def test_outside_a_deferred_step_vllm_reduces(fused):
     assert fused == []
 
 
+@pytest.mark.parametrize(
+    ("quant_dtype", "to"), [(None, "fused"), (torch.float8_e4m3fn, "fused_fp8")], ids=["bf16", "fp8"]
+)
 @pytest.mark.parametrize("restarts", [False, True], ids=["pending_output", "restarted_prefix"])
-def test_a_residual_reads_the_partial_the_step_left(op, fused, restarts):
+def test_a_residual_reads_the_partial_the_step_left(op, fused, restarts, quant_dtype, to):
     runner, x = object(), operands()
     with deferring(runner):
         assert FINAL_OUTPUT(runner, x["delta"], None, False) is x["delta"]
         partial = x["delta"].view(TOKENS, HIDDEN)  # vLLM views the MoE's output
         prefix, delta = (partial, None) if restarts else (x["prefix"], partial)
         result = ATTN_RES(
-            prefix, delta, x["blocks"], x["norm_weight"], x["qk_weight"], x["output_norm_weight"], 2, -1, 1e-6, 1e-5
+            prefix, delta, x["blocks"], x["norm_weight"], x["qk_weight"], x["output_norm_weight"], 2, -1, 1e-6, 1e-5,
+            quant_dtype=quant_dtype,
         )  # fmt: skip
-    assert result == "fused" and op == []
+    assert result == to and op == []
     ((got_partial, got_prefix, args, kwargs),) = fused
     assert got_partial is partial and (got_prefix is prefix) != restarts
     assert bool((prefix == 7).all())  # p in the prefix vLLM reads on
@@ -152,15 +160,34 @@ def test_a_residual_reads_the_partial_the_step_left(op, fused, restarts):
     )
 
 
-@pytest.mark.parametrize("read", ["never", "fp8"])
+@pytest.mark.parametrize("read", ["never", "fnuz_fp8"])
 def test_a_partial_no_launch_reads_stops_the_step(op, fused, read):
     runner, x = object(), operands()
     with pytest.raises(RuntimeError, match="read by no attention residual|no launch takes"):
         with deferring(runner):
             FINAL_OUTPUT(runner, x["delta"], None, False)
-            if read == "fp8":
+            if read == "fnuz_fp8":
                 ATTN_RES(
                     x["prefix"], x["delta"], x["blocks"], x["norm_weight"], x["qk_weight"], x["output_norm_weight"],
-                    2, -1, 1e-6, 1e-5, quant_dtype=torch.float8_e4m3fn,
+                    2, -1, 1e-6, 1e-5, quant_dtype=torch.float8_e4m3fnuz,
                 )  # fmt: skip
     assert fused == [] and op == []
+
+
+def test_a_kind_of_residual_not_served_keeps_its_all_reduces():
+    bf16 = (True, 4, False, False, False)
+    fp8 = (True, 4, False, False, True)
+    layer, kda_runner, mla_runner = object(), object(), object()
+    plan = all_reduce.Plan(
+        {id(layer): "o_proj"},
+        frozenset({id(kda_runner), id(mla_runner)}),
+        (),
+        "",
+        1,
+        2,
+        {id(layer): bf16, id(kda_runner): fp8, id(mla_runner): bf16},
+    )
+    served = plan.only([bf16])
+    assert served.o_proj == {id(layer): "o_proj"} and served.moe == frozenset({id(mla_runner)})
+    assert (served.layers, served.moes) == (1, 1)
+    assert plan.only([fp8]).o_proj == {} and plan.only([fp8]).moe == frozenset({id(kda_runner)})
