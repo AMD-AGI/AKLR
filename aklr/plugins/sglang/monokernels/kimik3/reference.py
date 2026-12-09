@@ -13,7 +13,11 @@ on ranks that hold them alike it is sglang's layer, where every rank computes th
 
 kimik3_kda_front: the attention side's read (attn_res), the three projections each rounded to bf16, the
 chain verify in ReplaySSM ring mode (kda_chain_verify_ring) and the gated output norm; the convolution's
-state takes each live request's last three inputs, as sglang 0.5.23's convolution leaves it."""
+state takes each live request's last three inputs, as sglang 0.5.23's convolution leaves it.
+
+kimik3_dcp_combine: each owned head's values from every rank's partials weighed by their LSE, in float32 in rank
+order, rounded to bf16; gated, the gate's sigmoid rounded to bf16 and the product rounded once more (sglang's
+kimi_k3_mla_output_gate, bitwise the unfused pair)."""
 
 import torch
 
@@ -23,7 +27,14 @@ from aklr.plugins.aiter.provider.fused_moe.reference import FusedMoeReference
 from aklr.plugins.sglang.layers.attn_residual.reference import AddAttnResReference, AttnResReference
 from aklr.plugins.sglang.layers.kda_backend_hip.reference import HEAD_DIM, KdaChainVerifyRingReference
 
-__all__ = ["ACT_BITS", "HEAD_DIM", "Kimik3KdaFrontReference", "Kimik3PostAttnReference", "share"]
+__all__ = [
+    "ACT_BITS",
+    "HEAD_DIM",
+    "Kimik3DcpCombineReference",
+    "Kimik3KdaFrontReference",
+    "Kimik3PostAttnReference",
+    "share",
+]
 
 # the routed experts' linears take their inputs in MXFP8 per 1 x 32, aiter's a8w4 arithmetic, as sglang's own
 # experts under AITER_SITUV2_A8W4
@@ -275,3 +286,25 @@ class Kimik3KdaFrontReference(OpReference):
             if not is_passed:
                 failures[name] = why
         return failures
+
+
+class Kimik3DcpCombineReference(DistOpReference):
+    def reference(self, calls, rank):
+        """out: ``rank``'s heads of the reduce of the ranks' partials by their LSE, gated when the call is."""
+        call = calls[rank]
+        own = share(rank, len(calls), call["partials"].shape[1])
+        lse = torch.stack([c["lse"][:, own].float() for c in calls])
+        # a shard with no key for a head: NaN or +inf, which weighs nothing
+        lse = lse.masked_fill(lse.isnan() | (lse == float("inf")), float("-inf"))
+        top = lse.amax(0)
+        top = top.masked_fill(top == float("-inf"), 0.0)
+        weights = (lse - top).exp() if call["base_e"] else (lse - top).exp2()
+        total = torch.zeros_like(top)
+        values = torch.zeros(call["partials"][:, own].shape, dtype=torch.float32, device=top.device)
+        for weight, c in zip(weights, calls):
+            total = total + weight
+            values = values + c["partials"][:, own].float() * weight[..., None]
+        out = rounded_to_bfloat16(values / total.clamp(min=1.0)[..., None]).flatten(1)
+        if call["gated"]:
+            out = rounded_to_bfloat16(out * rounded_to_bfloat16(torch.sigmoid(call["gate"].float())))
+        return {"out": out.to(call["partials"].dtype)}

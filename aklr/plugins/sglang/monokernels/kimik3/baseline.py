@@ -8,7 +8,12 @@ attention's output, the bank's MLP-side read (attn_res_hip with the pending outp
 KimiK3MoE._forward_fused's single-collective branch (kimi_k3_latent_moe's baseline, then the one sum of the
 latent and shared partials), the latent RMSNorm, the up projection and the three-way tail add. The group's
 sums take CustomAllreduce's copy-in path: sglang registers the graph's buffers after its capture, which the
-bench's capture does not."""
+bench's capture does not.
+
+kimik3_dcp_combine: what sglang 1.0.0 runs for a Kimi-K3 MLA layer's DCP reduce on the a2a backend and the gate
+after it: dcp_a2a_lse_reduce (its pack, the all-to-all, its Triton LSE combine), the all-to-all over
+torch.distributed's default group where sglang's DCP group has its own communicator of the same ranks, then the
+o_proj wrapper's kimi_k3_mla_output_gate."""
 
 from unittest import mock
 
@@ -19,7 +24,7 @@ from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
 from aklr.plugins.sglang.layers.dsa_indexer.baseline import replicated_linear
 from aklr.plugins.sglang.models.kimi_k3.baseline import KimiK3LatentMoeBaseline
 
-__all__ = ["Kimik3KdaFrontBaseline", "Kimik3PostAttnBaseline"]
+__all__ = ["Kimik3DcpCombineBaseline", "Kimik3KdaFrontBaseline", "Kimik3PostAttnBaseline"]
 
 
 def _held(tensor, name, make):
@@ -271,3 +276,32 @@ class Kimik3KdaFrontBaseline(OpBaseline):
             out, gate.unflatten(-1, (-1, width)), onorm_weight, None, activation="sigmoid", eps=eps
         )
         return {"core": normed.squeeze(0).flatten(-2)}
+
+
+class _DcpGroup:
+    """What dcp_a2a_lse_reduce reads of sglang's DCP GroupCoordinator, over torch.distributed's default group."""
+
+    def __init__(self, world_size):
+        self.world_size = world_size
+
+    def all_to_all_single(self, output, input):  # noqa: A002 (sglang's name)
+        dist.all_to_all_single(output, input)
+
+
+class Kimik3DcpCombineBaseline(DistOpBaseline):
+    def baseline(self, *, partials, lse, out, gate=None, tp_size=8, base_e=True, gated=True):
+        """This rank's heads of sglang's reduce, gated as the o_proj wrapper gates them."""
+        from sglang.kernels.ops.elementwise import mla_output_gate
+        from sglang.srt.layers.dcp import dcp_a2a_lse_reduce
+
+        world = dist.get_world_size() if dist.is_initialized() else 1
+        if world != tp_size:
+            raise NotImplementedError(f"the DCP reduce needs a group of {tp_size} ranks")
+        reduced = dcp_a2a_lse_reduce(partials, lse, _DcpGroup(world), is_lse_base_on_e=base_e).flatten(1, 2)
+        if gated:
+            if mla_output_gate.covered(reduced, gate):
+                reduced = mla_output_gate.kimi_k3_mla_output_gate(reduced, gate)
+            else:
+                reduced = reduced * torch.sigmoid(gate)
+        out.copy_(reduced)
+        return {"out": out}

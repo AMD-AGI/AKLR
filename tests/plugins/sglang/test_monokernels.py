@@ -264,3 +264,244 @@ def test_kimi_k3_s_kda_launch_leaves_every_state_entry_it_does_not_write_word_fo
     words[tuple((~written).nonzero()[0])] += 1
     assert OpReference.check(reference, moved, expected, schema) == {}
     assert list(reference.check(moved, expected, schema)) == [state]
+
+
+def test_kimi_k3_s_dcp_reduce_weighs_each_rank_by_its_lse_and_drops_a_shard_without_keys():
+    """kimik3_dcp_combine's reference at two ranks: each owned head's values are the ranks' partials weighed by
+    exp(lse - max), and a NaN or +inf LSE (a shard with no key for the head) weighs nothing."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels.kimik3.contract import KIMIK3_DCP_COMBINE
+
+    gen = torch.Generator().manual_seed(0)
+    rows, heads, dim = 3, 4, 128
+    calls = [
+        {
+            "partials": torch.randn(rows, heads, dim, generator=gen).bfloat16(),
+            "lse": torch.randn(rows, heads, generator=gen),
+            "gate": torch.randn(rows, heads // 2 * dim, generator=gen).bfloat16(),
+            "base_e": True,
+            "gated": False,
+            "tp_size": 2,
+        }
+        for _ in range(2)
+    ]
+    calls[0]["lse"][1, 2] = float("nan")
+    calls[1]["lse"][2, 3] = float("inf")
+    reference = KIMIK3_DCP_COMBINE.reference
+    out = reference.reference(calls, 1)["out"].float().view(rows, heads // 2, dim)
+    lse = torch.stack([c["lse"][:, 2:] for c in calls])
+    weights = (lse - lse.amax(0)).exp()
+    expected = (
+        sum(w[..., None] * c["partials"][:, 2:].float() for w, c in zip(weights, calls))
+        / weights.sum(0)[..., None]
+    )
+    expected[1, 0] = calls[1]["partials"][1, 2].float()
+    expected[2, 1] = calls[0]["partials"][2, 3].float()
+    torch.testing.assert_close(out, expected.bfloat16().float(), atol=0, rtol=0)
+    calls[1]["gated"] = True
+    gated = reference.reference(calls, 1)["out"].float()
+    torch.testing.assert_close(
+        gated,
+        (expected.flatten(1).bfloat16() * torch.sigmoid(calls[1]["gate"].float()).bfloat16())
+        .bfloat16()
+        .float(),
+    )
+
+
+def test_kimi_k3_s_dcp_reduce_routes_are_declared_on_sglang_1_0_0_only():
+    """The two routes of kimik3_dcp_combine, around sglang's own calls, on the release they were written for."""
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    targets = {
+        r.target: r for r in hook.routes() if r.route in (api._dcp_project_partials, api._dcp_a2a_lse_reduce)
+    }
+    assert sorted(targets) == [
+        "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm.dcp_a2a_lse_reduce",
+        "sglang.srt.models.kimi_k3.KimiK3MLAAttention._dcp_project_partials",
+    ]
+    assert all(r.versions == ("1.0.0",) and r.around for r in targets.values())
+
+
+@pytest.fixture
+def dcp(monkeypatch):
+    """kimik3_dcp_combine's routes on rank 0 of a DCP group of eight, the default group's ranks in order, a Kimi-K3
+    MLA layer of 96 heads with an output gate pending; ``dcp.verdict`` is the op's (None: served) and
+    ``dcp.served`` its calls."""
+    import torch
+    import torch.distributed as dist
+
+    from aklr.core.runtime.dispatch import FallbackReason
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    rows, heads, dim, ranks = 8, 96, 128, 8
+    monkeypatch.setattr(dist, "is_initialized", lambda: True)
+    monkeypatch.setattr(dist, "get_world_size", lambda group=None: ranks)
+    monkeypatch.setattr(dist, "get_rank", lambda group=None: 0)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(api, "_NOTED", [None, None])
+    monkeypatch.setattr(api, "_CHECKED", [True])
+    monkeypatch.setattr(api, "_OFF", [False])
+    monkeypatch.setattr(api, "_EAGER", {})
+    monkeypatch.setattr(api, "_CAPTURE", [])
+    state = SimpleNamespace(verdict=None, served=[], reduced=[])
+
+    class Op:
+        def fallback_reason(self, **call):
+            return state.verdict
+
+        def __call__(self, **call):
+            state.served.append(call)
+            return call["out"].fill_(1)
+
+        def serving(self, **call):
+            return SimpleNamespace(kernel_ref="flydsl:kimik3_dcp_combine:0123456789ab")
+
+    monkeypatch.setattr(api, "kimik3_dcp_combine", Op())
+    gate = torch.randn(rows, heads // ranks * dim).bfloat16()
+    hidden = torch.randn(rows, 64).bfloat16()
+
+    def compute(h):
+        assert h is hidden
+        return gate
+
+    state.attn = SimpleNamespace(
+        layer_id=3,
+        use_output_gate=True,
+        _gate_hidden_states=hidden,
+        g_proj=SimpleNamespace(weight=torch.empty(heads // ranks * dim, 64, dtype=torch.bfloat16)),
+        _compute_output_gate=compute,
+    )
+    state.gate = gate
+    state.group = SimpleNamespace(world_size=ranks, rank_in_group=0)
+    state.lse = torch.randn(rows, heads)
+    state.attn_output = torch.randn(rows, heads, 512).bfloat16()
+
+    def project(attn, attn_output):
+        return torch.randn(rows, heads, dim).bfloat16()
+
+    def sglang(out, lse, group, is_lse_base_on_e=True, cuda_graph_buffers=None, comm_backend="a2a"):
+        state.reduced.append(out)
+        return out[:, : heads // ranks]
+
+    def step(note=True, partials=None):
+        """The layer's projection (noted unless ``note`` is False) and the reduce sglang calls on it."""
+        projected = (
+            api._dcp_project_partials(project, state.attn, state.attn_output) if note else project(None, None)
+        )
+        return api._dcp_a2a_lse_reduce(
+            sglang, projected if partials is None else partials, state.lse, state.group
+        )
+
+    state.step = step
+    state.not_measured = FallbackReason.NOT_MEASURED
+    return state
+
+
+def test_kimi_k3_s_dcp_reduce_takes_the_noted_layer_s_reduce_and_its_gate(dcp):
+    """The layer's reduce on its own partials is the op's one launch with the gate the o_proj wrapper would have
+    applied, which the wrapper then has none of; the result is the [rows, owned heads, value width] sglang's
+    reduce returns."""
+    out = dcp.step()
+    (call,) = dcp.served
+    assert call["gated"] and call["base_e"] and call["tp_size"] == 8 and call["gate"] is dcp.gate
+    assert dcp.attn._gate_hidden_states is None and not dcp.reduced
+    assert tuple(out.shape) == (8, 12, 128)
+
+
+def test_kimi_k3_s_dcp_reduce_leaves_any_other_call_to_sglang(dcp):
+    """A reduce no K3 layer noted, or on other partials than the noted ones, or that the op does not serve, is
+    sglang's own, and the o_proj wrapper keeps the gate."""
+    import torch
+
+    dcp.step(note=False)
+    dcp.step(partials=torch.randn(8, 96, 128).bfloat16())
+    dcp.verdict = dcp.not_measured
+    dcp.step()
+    assert len(dcp.reduced) == 3 and not dcp.served
+    assert dcp.attn._gate_hidden_states is not None
+
+
+def test_kimi_k3_s_dcp_reduce_turns_itself_off_when_the_first_check_fails(dcp, monkeypatch):
+    """A first reduce out of the check's bound turns the launch off and the server keeps serving: that call is
+    sglang's reduce with the gate it took applied as the o_proj wrapper applies it, and every later call is
+    sglang's own, the gate left to the wrapper."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    gated = []
+    gate_module = SimpleNamespace(
+        covered=lambda x, gate: True,
+        kimi_k3_mla_output_gate=lambda x, gate: gated.append((x, gate)) or x * 2,
+    )
+    monkeypatch.setitem(
+        sys.modules, "sglang.kernels.ops.elementwise", SimpleNamespace(mla_output_gate=gate_module)
+    )
+    monkeypatch.setattr(api, "_CHECKED", [False])
+    monkeypatch.setattr(api, "_check", lambda *args: False)
+    out = dcp.step()
+    ((x, gate),) = gated
+    assert gate is dcp.gate and tuple(x.shape) == (8, 12 * 128)
+    torch.testing.assert_close(out, dcp.reduced[0][:, :12] * 2)
+    assert len(dcp.served) == 1 and api._OFF[0]
+    dcp.attn._gate_hidden_states = object()  # the next step's
+    dcp.step()
+    assert len(dcp.served) == 1 and len(dcp.reduced) == 2
+    assert dcp.attn._gate_hidden_states is not None
+
+
+def test_kimi_k3_s_dcp_reduce_check_is_the_group_s_verdict_on_seeded_inputs(dcp, monkeypatch, caplog):
+    """The first reduce's check runs the launch and sglang's reduce and gate on seeded inputs, never the call's own
+    (a dummy batch's zeros), and takes the worst head over every rank: one NaN head on one rank turns it off."""
+    import torch
+    import torch.distributed as dist
+
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    gate_module = SimpleNamespace(covered=lambda x, gate: False, kimi_k3_mla_output_gate=None)
+    monkeypatch.setitem(
+        sys.modules, "sglang.kernels.ops.elementwise", SimpleNamespace(mla_output_gate=gate_module)
+    )
+    other = [0.0, 1.0]  # another rank's worst head and smallest reference head norm
+
+    def all_gather_into_tensor(out, mine):
+        out.copy_(torch.cat([mine] + [torch.tensor(other)] * 7))
+
+    monkeypatch.setattr(dist, "all_gather_into_tensor", all_gather_into_tensor)
+
+    def sglang(partials, lse):
+        return partials[:, :12]
+
+    def combine(partials, lse, gate):
+        return (partials[:, :12].flatten(1) * torch.sigmoid(gate)).view(8, 12, 128)
+
+    zeros = torch.zeros(8, 96, 128).bfloat16()
+    gate = torch.zeros(8, 12 * 128).bfloat16()
+    with caplog.at_level("WARNING"):
+        assert api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, 3, True)
+        other[0] = float("inf")
+        assert not api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, 3, True)
+    kept, off = (r.getMessage() for r in caplog.records)
+    assert "kimik3_dcp_combine's one launch (flydsl:kimik3_dcp_combine:0123456789ab)" in kept
+    assert "each rank's worst head 0.00e+00, 0.00e+00" in kept and "smallest reference head norm" in kept
+    assert off.startswith("[k3 dcp] kimik3_dcp_combine off, sglang's reduce kept") and "inf" in off
+
+
+def test_kimi_k3_s_dcp_reduce_says_whether_a_capture_took_the_eager_pass_s_layers_each_once(dcp, caplog):
+    """In a graph capture the layers the reduces take are checked against the eager pass at the same rows."""
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    for layer in (3, 7, 11, 3, 7, 11):
+        api._eager(layer, 8)
+    with caplog.at_level("WARNING"):
+        for layer in (3, 7, 11):
+            api._captured(layer, 8)
+        for layer in (3, 3):
+            api._captured(layer, 8)
+    lines = [r.getMessage() for r in caplog.records]
+    assert (
+        lines[0]
+        == "[k3 dcp] a capture at 8 rows takes 3 layers' reduces (3 .. 11): the eager pass's, each once"
+    )
+    assert lines[1] == "[k3 dcp] a capture at 8 rows took layer 3 twice: [3, 3]"
