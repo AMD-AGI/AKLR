@@ -1,0 +1,238 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_fp8_moe_front_model_dim7168_gate_up_rows1536_router_rows896_latent_rows3584",
+  "contract_id": "kimi_k3_fp8_moe_front@1.0",
+  "description": "sglang 1.0.0's merged Kimi-K3 MoE front in float32, out = x @ [gate_up | router | latent]^T: the gate_up and latent rows read from their fp8 copies (as kimi_k3_fp8_linear@1.0's weight and weight_scale each), the router's from router_weight in bf16; the products summed in float32.",
+  "op_type": "k3_fp8_linear",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of x: a decode or verify step's."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 7168,
+      "description": "Width of x (7168 on Kimi-K3)."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 1536,
+      "description": "The shared experts' [gate | up] rows (1536 at TP8)."
+    },
+    "router_rows": {
+      "type": "const",
+      "value": 896,
+      "description": "The router's rows, an expert each (896)."
+    },
+    "latent_rows": {
+      "type": "const",
+      "value": 3584,
+      "description": "The latent down_proj's rows (3584)."
+    },
+    "front_dim": {
+      "type": "const",
+      "value": 6016,
+      "description": "out's columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The layer's normalized input rows."
+    },
+    "gate_up_weight": {
+      "shape": [
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The projection's weight as float8_e4m3fn codes, row r of the bf16 weight divided by weight_scale[r] and rounded to nearest (saturating at 448), held as aiter's shuffle_weight(layout=(16, 16)) leaves it."
+    },
+    "gate_up_scale": {
+      "shape": [
+        "gate_up_rows"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -7,
+        "log2_hi": -6
+      },
+      "description": "A row's dequantization scale, max |row| / 448 of the bf16 weight."
+    },
+    "router_weight": {
+      "shape": [
+        "router_rows",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The router's bf16 rows (a view of sglang's merged front weight)."
+    },
+    "latent_weight": {
+      "shape": [
+        "latent_rows",
+        "model_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The projection's weight as float8_e4m3fn codes, row r of the bf16 weight divided by weight_scale[r] and rounded to nearest (saturating at 448), held as aiter's shuffle_weight(layout=(16, 16)) leaves it."
+    },
+    "latent_scale": {
+      "shape": [
+        "latent_rows"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -7,
+        "log2_hi": -6
+      },
+      "description": "A row's dequantization scale, max |row| / 448 of the bf16 weight."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "front_dim"
+      ],
+      "dtype": "float32",
+      "description": "[gate_up | router | latent] of the rows, float32."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 24
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 56
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 64
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 72
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 88
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 96
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 104
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 112
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "gate_up_weight.is_shuffled",
+            "expected_value": false
+          },
+          {
+            "location": "tensor_attr",
+            "name": "latent_weight.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0",
+      "aiter": ">=0.1.21"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"kimi_k3_fp8_moe_front in FlyDSL for gfx950 at a verify step's 24-128 rows: sglang 1.0.0's merged Kimi-K3 MoE front\nin float32, out = x @ [gate_up | router | latent]^T, the gate_up and latent rows float8_e4m3fn row-major (a float32\nscale a row), the router's bf16 rows, x bf16 [M, K], by mid.py's split-K W8A16 kernel (the three blocks' strips in one\nlaunch).\"\"\"\n\nfrom .mid import run_front\n\n\ndef run(*, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, out):\n    \"\"\"x [n_tokens, K] (rows a multiple of 8 elements apart, dense inside), the fp8 blocks [rows, K] row-major with\n    their scales [rows], router_weight [router rows, K], all dense, out [n_tokens, front_dim] float32 dense: written\n    in place.\"\"\"\n    run_front(x=x, gate_up_weight=gate_up_weight, gate_up_scale=gate_up_scale, router_weight=router_weight,\n              latent_weight=latent_weight, latent_scale=latent_scale, out=out)\n"
+      },
+      {
+        "path": "mid.py",
+        "content": "\"\"\"W8A16 for a verify step's 24-128 rows in FlyDSL for gfx950: out = x @ (weight * scale[:, None])^T over one or more\nweight blocks side by side in out's columns (sglang 1.0.0's merged KDA in-projection: one block of aiter-shuffled\nfloat8_e4m3fn rows; its merged MoE front: [gate_up fp8 | router bf16 | latent fp8], row-major, float32 out).\n\nThe split-K structure of AKLR's bf16 gemm_family_splitk, the weight in fp8: a workgroup a (strip, K split) of a block,\na strip BN weight rows (128 of an fp8 block, 64 of a bf16 one: the same bytes a K stage), all x rows of the launch.\nx's rows and the strip's weight rows of a K stage land in an LDS ring by DMA (buffer_load ... lds, 16 bytes a lane).\nA row-major stage (x's, a row-major block's) lies row after row, a row's 16-byte units XOR-swizzled by the row, so a\nwave's DMA reads whole lines; an aiter-shuffled block's 16-row tile is already in lane order (its 64 K a 1 KB run\nwhose lane l holds row l % 16, k 16 (l / 16) .. + 15). Lane l's 16 k of a 64-K chunk feed two bf16 MFMAs\n(16 x 16 x 32), piece p the p-th, in A and B alike: a K permutation both operands share. fp8 converts to bf16 exactly\n(v_cvt_scalef32_pk_bf16_fp8, scale 1), once a wave for all its row tiles. Every split stores its float32 partial\nplane; the split that arrives last on a launch-tagged per-strip counter sums the planes in split order, scales the\ncolumns and rounds once (no workgroup waits on another). Rows past M are staged as zeros and stored nowhere; a\nstrip's rows past its block read the block's last rows and store nothing. Each specialization launches through its\nflyc.compile'd function: a call outside a CUDA graph does not trace the launch again\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom aiter.ops.flydsl.kernels import buffer_ops as bo\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import arith, const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import Int64, T, Vector, as_ir_value\n\nMAX_ROWS = 128  # rows a launch\n_SC01 = 17  # sc0 | sc1: device-coherent access past the non-coherent caches\n_CNT_LINE = 128  # bytes a strip counter: one cache line each\n_TAG_MUL = 0x9E3779B97F4A7C15  # odd: mixes the queue address into the dispatch id\n_TAG_MASK = (1 << 55) - 1\n_OOB = 0x7FFFFFF0  # an offset past every buffer: a load there reads 0\nSHUF, ROW, BF16 = \"shuf\", \"row\", \"bf16\"  # a block's weight: fp8 aiter-shuffled 16 x 16, fp8 row-major, bf16 row-major\n\n\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(T.i32, v).result\n        return std_arith.ExtSIOp(T.i32, v).result\n    return std_arith.IndexCastOp(T.i32, v).result\n\n\ndef _rsrc(addr, nbytes):\n    return bo.create_buffer_resource_from_addr(addr, num_records_bytes=nbytes)\n\n\ndef _aux(v):\n    return ir.IntegerAttr.get(T.i32, v)\n\n\ndef _bload(res_ty, rsrc, byte_off, aux=0):\n    return rocdl_d.RawPtrBufferLoadOp(res_ty, rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=_aux(aux)).result\n\n\ndef _bstore(data, rsrc, byte_off, aux=0):\n    rocdl_d.RawPtrBufferStoreOp(fx.arith.unwrap(data), rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=_aux(aux))\n\n\ndef _lds_ptr(addr_i64):\n    return llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), fx.arith.unwrap(addr_i64)).result\n\n\ndef _gep(base_ptr, byte_offset=None, static_byte_offset=0):\n    base_ptr = fx.arith.unwrap(base_ptr)\n    i8 = ir.IntegerType.get_signless(8)\n    if byte_offset is None:\n        return llvm.GEPOp(base_ptr.type, base_ptr, [], [int(static_byte_offset)], i8, None).result\n    return llvm.GEPOp(base_ptr.type, base_ptr, [fx.arith.unwrap(byte_offset)], [-(2**31)], i8, None).result\n\n\ndef _lds_load(lds_i64, byte_off, vec_ty):\n    \"\"\"16 bytes from the LDS at byte_off (16-byte aligned): one ds_read_b128.\"\"\"\n    ptr = _gep(_lds_ptr(lds_i64), fx.Int64(byte_off))\n    return llvm.LoadOp(vec_ty, ptr, alignment=16).result\n\n\ndef _i64c(v):\n    return std_arith.ConstantOp(T.i64, ir.IntegerAttr.get(T.i64, v)).result\n\n\ndef _fp8x8(w0, w1):\n    \"\"\"Eight fp8 codes (two dwords, low byte first) as eight bf16, exactly.\"\"\"\n    one = as_ir_value(fx.Float32(1.0))\n    parts = []\n    for word in (w0, w1):\n        for half in range_constexpr(2):\n            pair = fx.Vector(rocdl.cvt_scalef32_pk_bf16_fp8(T.vec(2, T.bf16), as_ir_value(fx.Int32(word)), one, bool(half)))\n            parts += [pair[0], pair[1]]\n    return fx.Vector.from_elements(parts, fx.BFloat16)\n\n\n@functools.cache\ndef _build(m, k, segs, BK, STAGES, SPLIT, out_f32, out_cols, BPOL=\"sc0 nt\"):\n    \"\"\"segs: ((kind, rows, BN, WM, WN, scaled, out column), ...) side by side in out's out_cols columns.\"\"\"\n    WM0 = segs[0][3]\n    BM = -(-m // (16 * WM0)) * 16 * WM0  # rows past m: zeros, stored nowhere\n    assert 1 <= m <= MAX_ROWS and BM <= MAX_ROWS and k % BK == 0 and BK % 64 == 0\n    WAVES = segs[0][3] * segs[0][4]\n    THREADS = WAVES * 64\n    CPS = BK // 64  # 64-K chunks a stage\n    KV = BK // 8  # x's 16-byte units a row a stage\n    A_STAGE = BM * BK * 2\n    B_STAGE = max(bn * BK * (2 if kind == BF16 else 1) for kind, _, bn, *_ in segs)\n    STAGE = A_STAGE + B_STAGE\n    A_CH = BM * KV\n    A_DMA = -(-A_CH // THREADS)\n    A_TAIL = (A_CH - (A_DMA - 1) * THREADS) // 64\n    assert A_CH % 64 == 0\n    strips, first = [], [0]\n    for kind, rows, bn, wm, wn, _, _ in segs:\n        assert wm * wn == WAVES and BM % (16 * wm) == 0 and bn % (16 * wn) == 0 and rows % 16 == 0\n        assert kind == SHUF or BK % 128 == 0  # a row-major block's stage: whole 128-byte lines\n        assert bn * BK * (2 if kind == BF16 else 1) == B_STAGE\n        strips.append(-(-rows // bn))\n        first.append(first[-1] + strips[-1])\n    TOTAL = first[-1]\n    B_CH = B_STAGE // 16\n    B_DMA = -(-B_CH // THREADS)\n    B_TAIL = (B_CH - (B_DMA - 1) * THREADS) // 64\n    assert B_CH % 64 == 0\n    WAIT = A_DMA - (A_TAIL < WAVES) + B_DMA - (B_TAIL < WAVES)\n    assert (STAGES - 2) * (A_DMA + B_DMA) < 63\n    KBLK = k // BK\n    LOOPS, REM = KBLK // SPLIT, KBLK % SPLIT\n    assert LOOPS >= STAGES >= 2\n    NF_MAX = max((BM // wm // 16) * (bn // wn // 16) for _, _, bn, wm, wn, _, _ in segs)\n    BN_MAX = max(bn for _, _, bn, *_ in segs)\n    PROD = TOTAL * SPLIT\n    plane_bytes = SPLIT * TOTAL * WAVES * NF_MAX * 1024 if SPLIT > 1 else 0\n    ws_bytes = plane_bytes + TOTAL * _CNT_LINE\n    C_BYTES = BM * BN_MAX * 4\n    LDS_BYTES = max(STAGES * STAGE, C_BYTES) + 64\n    assert LDS_BYTES <= 160 * 1024\n    FLAG = LDS_BYTES - 64\n\n    @flyc.kernel(\n        name=f\"k3_w8a16_mid_m{BM}_k{k}_{'_'.join(f'{s[0]}{s[1]}' for s in segs)}_s{SPLIT}\", known_block_size=[THREADS, 1, 1]\n    )\n    def k_mid(x: Int64, sx: fx.Int32, w0: Int64, s0: Int64, w1: Int64, s1: Int64, w2: Int64, s2: Int64, out: Int64, ws: Int64):\n        bf16x8 = fx.Vector.make_type(8, fx.BFloat16)\n        f32x4 = T.vec(4, T.f32)\n        tid = fx.thread_idx.x\n        wid = tid // 64\n        lane = tid % 64\n        r16 = lane % 16\n        g = lane // 16\n        a_rsrc = _rsrc(x, m * sx * 2)\n        o_rsrc = _rsrc(out, m * out_cols * (4 if out_f32 else 2))\n        w_rsrc = _rsrc(ws, ws_bytes)\n        lp = fx.SharedAllocator().allocate(fx.Array[fx.Float32, LDS_BYTES // 4, 16]).peek().ptr\n        lds_i64 = fx.Int64(fx.ptrtoint(lp))\n        flag_lds = _gep(_lds_ptr(lds_i64), static_byte_offset=FLAG)\n        warp_off = rocdl.readfirstlane(T.i64, arith.index_cast(T.i64, fx.Index(wid) * fx.Index(1024)))\n        wid_s = fx.Int32(rocdl.readfirstlane(T.i32, _as_i32(wid)))\n\n        # (strip, split) pairs over the 8 XCDs: each XCD a contiguous strip-major run, a strip's splits together\n        lin = fx.Int32(fx.block_idx.x)\n        x_q, x_r = PROD // 8, PROD % 8\n        xcd = lin % 8\n        logical = xcd * x_q + arith.select(xcd < fx.Int32(x_r), xcd, fx.Int32(x_r)) + lin // 8\n        s_idx = logical % SPLIT\n        strip = logical // SPLIT\n        if const_expr(REM == 0):\n            ks_begin = s_idx * (LOOPS * BK)\n            n_iter = LOOPS - (STAGES - 1)\n        else:\n            # the first REM splits take one extra K stage\n            ks_begin = (s_idx * LOOPS + arith.select(s_idx < fx.Int32(REM), s_idx, fx.Int32(REM))) * BK\n            n_iter = arith.index_cast(\n                T.index, _as_i32(arith.select(s_idx < fx.Int32(REM), fx.Int32(LOOPS + 1), fx.Int32(LOOPS)) - fx.Int32(STAGES - 1))\n            )\n\n        def barrier(vmcnt):\n            llvm.InlineAsmOp(None, [], f\"s_waitcnt vmcnt({vmcnt})\\n\\ts_barrier\", \"~{memory}\", has_side_effects=True)\n\n        def dma(rsrc, ptr, goff, pol):\n            llvm.InlineAsmOp(\n                None, [ptr, _as_i32(goff), rsrc], f\"s_mov_b32 m0, $0\\n\\tbuffer_load_dwordx4 $1, $2, 0 offen {pol} lds\",\n                \"s,v,s\", has_side_effects=True,\n            )\n\n        def issue(count, tail, base, goff_of, rsrc, pol):\n            \"\"\"count 16-byte units a thread into the LDS from byte base (i64) on, unit u (= THREADS i + tid) from\n            goff_of(u).\"\"\"\n            for ii in range_constexpr(count):\n                ptr = _gep(_lds_ptr(lds_i64 + base + fx.Int64(THREADS * ii * 16)), warp_off)\n                goff = goff_of(fx.Int32(tid) + THREADS * ii)\n                if const_expr(ii == count - 1 and tail < WAVES):\n                    if wid_s < fx.Int32(tail):\n                        dma(rsrc, ptr, goff, pol)\n                else:\n                    dma(rsrc, ptr, goff, pol)\n\n        def pipeline(si, kind, rows, BN, WM, WN, scaled, col0, w, s):\n            WARP_M, WARP_N = BM // WM, BN // WN\n            MS, NS = WARP_M // 16, WARP_N // 16\n            NF = MS * NS\n            n_off = (strip - first[si]) * BN  # the strip's first weight row of its block\n            warp_m = wid // WN * WARP_M\n            warp_n = wid % WN * WARP_N\n            fp8 = kind != BF16\n            b_rsrc = _rsrc(w, rows * k * (1 if fp8 else 2))\n            last_tile = rows // 16 - 1\n\n            def a_goff(u):\n                r = u // KV\n                col = (u % KV * 16) ^ (r % KV * 16)\n                return arith.select(r < fx.Int32(m), r * (sx * 2) + col, fx.Int32(_OOB))\n\n            # a row-major block's stage: its BN rows of RB bytes in the LDS row after row, a row's 16-byte units\n            # XOR-swizzled by the row (as x's), so a wave's DMA reads whole lines of 8 or 4 rows\n            RB = BK * (2 if kind == BF16 else 1)\n            KVB = RB // 16\n\n            def b_goff(u, kb):\n                if const_expr(kind == SHUF):\n                    blk = u // 64\n                    j, c = blk // CPS, blk % CPS\n                    tile = fx.min(n_off // 16 + j, fx.Int32(last_tile))\n                    return (tile * (k // 32) + 2 * c) * 512 + kb * 16 + fx.Int32(lane) * 16\n                r = u // KVB\n                row = fx.min(n_off + r, fx.Int32(rows - 1))\n                col = (u % KVB * 16) ^ (r % KVB * 16)\n                return row * (k * (2 if kind == BF16 else 1)) + kb * (2 if kind == BF16 else 1) + col\n\n            def stage_in(kst, slot):\n                \"\"\"K stage kst (of the split) into ring slot slot (an int or an index).\"\"\"\n                kb = ks_begin + kst * BK  # the stage's first k\n                base = fx.Int64(arith.index_cast(T.i64, fx.Index(slot) * fx.Index(STAGE)))\n                issue(B_DMA, B_TAIL, base + fx.Int64(A_STAGE), lambda u: b_goff(u, kb), b_rsrc, BPOL)\n                issue(A_DMA, A_TAIL, base, lambda u: a_goff(u) + kb * 2, a_rsrc, \"sc0\")\n\n            def compute(slot, acc):\n                \"\"\"The stage's MFMAs: every fragment of the stage read from the LDS first (16-byte reads), then a chunk\n                at a time converted and multiplied, so a chunk's MFMAs run while the next chunk's reads land.\"\"\"\n                at0 = fx.Int64(arith.index_cast(T.i64, fx.Index(slot) * fx.Index(STAGE)))\n                out = list(acc)\n                raw_b, raw_a = [], []\n                for c in range_constexpr(CPS):\n                    rb = []\n                    for j in range_constexpr(NS):\n                        jj = warp_n // 16 + j\n                        if const_expr(kind == SHUF):\n                            at = at0 + fx.Int64(A_STAGE + (jj * CPS + c) * 1024 + lane * 16)\n                            rb.append([_lds_load(lds_i64, at, T.vec(4, T.i32))])\n                        else:\n                            brow = jj * 16 + r16\n                            units = [4 * c + g] if fp8 else [8 * c + 2 * g + p for p in range(2)]\n                            rb.append([_lds_load(lds_i64, at0 + fx.Int64(A_STAGE + brow * RB + ((uu ^ (brow % KVB)) * 16)),\n                                                 T.vec(4, T.i32) if fp8 else T.vec(8, T.bf16)) for uu in units])\n                    ra = []\n                    for i in range_constexpr(MS):\n                        row = warp_m + i * 16 + r16\n                        ra.append([_lds_load(lds_i64, at0 + fx.Int64(row * (BK * 2) + (((8 * c + 2 * g + p) ^ (row % KV)) * 16)),\n                                             T.vec(8, T.bf16)) for p in range(2)])\n                    raw_b.append(rb)\n                    raw_a.append(ra)\n                for c in range_constexpr(CPS):\n                    bf = []\n                    for j in range_constexpr(NS):\n                        if const_expr(not fp8):\n                            bf.append(raw_b[c][j])\n                        else:\n                            wv = Vector(raw_b[c][j][0])\n                            bf.append([_fp8x8(wv[0], wv[1]), _fp8x8(wv[2], wv[3])])\n                    for p in range_constexpr(2):\n                        for i in range_constexpr(MS):\n                            for j in range_constexpr(NS):\n                                out[i * NS + j] = rocdl.mfma_f32_16x16x32_bf16(\n                                    f32x4, [raw_a[c][i][p], bf[j][p], out[i * NS + j], 0, 0, 0]\n                                )\n                return out\n\n            acc0 = [arith.constant_vector(0.0, f32x4)] * NF\n            for st in range_constexpr(STAGES - 1):\n                stage_in(fx.Int32(st), st)\n            rocdl.sched_barrier(0)\n            init = [fx.Int32(0), arith.constant(0, index=True)] + acc0\n            for bki, state in range(0, n_iter, 1, init=init):\n                kst = state[0]\n                cur = fx.Index(state[1])\n                frags = state[2:]\n                nxt = (cur + 1) % STAGES\n                wst = (cur + STAGES - 1) % STAGES\n                barrier((STAGES - 2) * WAIT)\n                new = compute(cur, frags)\n                stage_in(kst + (STAGES - 1), wst)\n                results = yield [kst + fx.Int32(1), nxt] + new\n            cur = fx.Index(results[1])\n            sums = results[2:]\n            for st in range_constexpr(STAGES - 1):\n                barrier((STAGES - 2 - st) * WAIT)\n                sums = compute(cur, sums)\n                cur = (cur + 1) % STAGES\n\n            def write_out(tot):\n                \"\"\"Scale tot's columns, stage the tile in the LDS (float32), store its rows < m and columns < rows.\"\"\"\n                gpu.barrier()\n                for j in range_constexpr(NS):\n                    col = warp_n + j * 16 + r16\n                    sc = None\n                    if const_expr(scaled):\n                        n_at = fx.min(n_off + fx.Int32(col), fx.Int32(rows - 1))\n                        sc = fx.Float32(_bload(T.f32, _rsrc(s, rows * 4), n_at * 4))\n                    for i in range_constexpr(MS):\n                        v = Vector(tot[i * NS + j])\n                        for e in range_constexpr(4):\n                            row = warp_m + i * 16 + g * 4 + e\n                            fx.ptr_store(v[e] * sc if scaled else v[e], lp + fx.Int64(row * BN + col))\n                gpu.barrier()\n                VEC = 4 if out_f32 else 8\n                XV = BN // VEC\n                for e in range_constexpr(-(-BM * XV // THREADS)):\n                    q = fx.Int32(tid) + THREADS * e\n                    r, cc = q // XV, q % XV * VEC\n                    live = (q < fx.Int32(BM * XV)) & (r < fx.Int32(m)) & (n_off + cc < fx.Int32(rows))\n                    r = fx.min(r, fx.Int32(BM - 1))\n                    lo = Vector(fx.ptr_load(lp + fx.Int64(r * BN + cc), result_type=f32x4))\n                    if live:\n                        if const_expr(out_f32):\n                            _bstore(lo, o_rsrc, (r * out_cols + col0 + n_off + cc) * 4)\n                        else:\n                            hi = Vector(fx.ptr_load(lp + fx.Int64(r * BN + cc + 4), result_type=f32x4))\n                            vals = fx.Vector.from_elements([lo[t] for t in range(4)] + [hi[t] for t in range(4)], fx.Float32)\n                            _bstore(vals.to(fx.BFloat16), o_rsrc, (r * out_cols + col0 + n_off + cc) * 2)\n\n            if const_expr(SPLIT == 1):\n                write_out(sums)\n            else:\n                # fragment-major planes: (split, strip, wave, fragment, lane) x f32x4\n                def plane_off(sp, f):\n                    return (((sp * TOTAL + strip) * WAVES + wid_s) * NF_MAX + f) * 1024 + fx.Int32(lane) * 16\n\n                # launch tag: dispatch id plus queue address bits (ids restart on another queue)\n                did = llvm.call_intrinsic(T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n                qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n                qpi = llvm.PtrToIntOp(T.i64, qp).result\n                tag = std_arith.AndIOp(\n                    std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL - (1 << 64))).result).result, _i64c(_TAG_MASK)\n                ).result\n                tag_base = std_arith.ShLIOp(tag, _i64c(8)).result\n                gptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<1>\"), fx.arith.unwrap(ws)).result\n                cptr = _gep(gptr, std_arith.ExtSIOp(T.i64, _as_i32(strip * _CNT_LINE + plane_bytes)).result)\n                # the counter's word is read before the planes are stored, so its round trip overlaps theirs\n                cnt = llvm.LoadOp(T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\").result\n                for f in range_constexpr(NF):\n                    _bstore(Vector(sums[f]), w_rsrc, plane_off(s_idx, f), _SC01)\n                rocdl.s_waitcnt(vmcnt=0)\n                gpu.barrier()\n                if tid == fx.Int32(0):\n                    stale = std_arith.CmpIOp(std_arith.CmpIPredicate.ne, std_arith.ShRUIOp(cnt, _i64c(8)).result, tag).result\n                    # a word from another launch is reset to this launch's tag with count 0 (only a split that read it\n                    # stale tries; a word already holding the tag is never replaced: its expected value is the stale one)\n                    if fx.Int32(std_arith.ExtUIOp(T.i32, stale).result) != fx.Int32(0):\n                        llvm.cmpxchg(cptr, cnt, tag_base, llvm.AtomicOrdering.monotonic, llvm.AtomicOrdering.monotonic,\n                                     syncscope=\"agent\", alignment=8)\n                    old = llvm.atomicrmw(llvm.AtomicBinOp.add, cptr, _i64c(1), llvm.AtomicOrdering.monotonic,\n                                         syncscope=\"agent\", alignment=8)\n                    last = std_arith.CmpIOp(std_arith.CmpIPredicate.eq, old, std_arith.OrIOp(tag_base, _i64c(SPLIT - 1)).result).result\n                    llvm.StoreOp(std_arith.ExtUIOp(T.i32, last).result, flag_lds, alignment=4)\n                gpu.barrier()\n                is_last = fx.Int32(llvm.LoadOp(T.i32, flag_lds, alignment=4).result)\n\n                def fold(own):\n                    tot = []\n                    G = max(1, 32 // max(1, SPLIT - 1))\n                    for f0 in range_constexpr(0, NF, G):\n                        fs = list(range(f0, min(NF, f0 + G)))\n                        got = {}\n                        for f in fs:\n                            for sp in range_constexpr(SPLIT):\n                                if const_expr(sp != own):\n                                    got[(f, sp)] = _bload(f32x4, w_rsrc, plane_off(fx.Int32(sp), f), _SC01)\n                        rocdl.sched_barrier(0)\n                        for f in fs:\n                            t = None\n                            for sp in range_constexpr(SPLIT):\n                                v = Vector(sums[f]) if const_expr(sp == own) else Vector(got[(f, sp)])\n                                t = v if t is None else t + v\n                            tot.append(t)\n                    return tot\n\n                # one uniform branch a split index: the folder keeps its own partial, adds in split order\n                sel = is_last * (s_idx + fx.Int32(1))\n                for so in range_constexpr(SPLIT):\n                    if sel == fx.Int32(so + 1):\n                        write_out(fold(so))\n\n        wsb = ((w0, s0), (w1, s1), (w2, s2))\n        for si in range_constexpr(len(segs)):\n            kind, rows, bn, wm, wn, scaled, col0 = segs[si]\n            if const_expr(len(segs) == 1):\n                pipeline(si, kind, rows, bn, wm, wn, scaled, col0, *wsb[si])\n            else:\n                if (strip >= fx.Int32(first[si])) & (strip < fx.Int32(first[si + 1])):\n                    pipeline(si, kind, rows, bn, wm, wn, scaled, col0, *wsb[si])\n\n    @flyc.jit\n    def launch(x: Int64, sx: fx.Int32, w0: Int64, s0: Int64, w1: Int64, s1: Int64, w2: Int64, s2: Int64, out: Int64,\n               ws: Int64, stream: fx.Stream = fx.Stream(None)):\n        k_mid(x, sx, w0, s0, w1, s1, w2, s2, out, ws).launch(grid=(PROD, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return launch, ws_bytes\n\n\n# a specialization's compiled launch (flyc.compile), so a call outside a CUDA graph does not trace the launch again\n_COMPILED: dict = {}\n\n\ndef _launch(key, launch, *args):\n    \"\"\"launch(*args) through its CompiledFunction, compiled (and run) on the first call of key.\"\"\"\n    cf = _COMPILED.get(key)\n    if cf is None:\n        _COMPILED[key] = flyc.compile(launch, *args)\n    else:\n        cf(*args)\n\n\n# rows up to -> (BK, STAGES, SPLIT, (WM, WN)): waves WM x WN, BM a multiple of 16 WM\nLINEAR_CFG = {32: (64, 6, 5, (1, 4)), 64: (128, 4, 5, (4, 2)), 96: (64, 6, 5, (2, 4)), 128: (64, 6, 5, (4, 2))}\nFRONT_CFG = {32: (128, 5, 4, (1, 4)), 64: (128, 4, 4, (2, 2)), 96: (128, 3, 4, (2, 4)), 128: (128, 3, 4, (2, 4))}\n\n\ndef _cfg(table, rows):\n    return table[min(b for b in table if b >= rows)]\n\n\ndef run_linear(*, x, weight, weight_scale, out, cfg=None):\n    \"\"\"x [n_tokens, K] (rows a multiple of 8 elements apart), weight [N, K] fp8 in aiter's 16 x 16 shuffle, weight_scale\n    [N] float32, out [n_tokens, N] bf16 or float32 dense: written in place, MAX_ROWS rows a launch.\"\"\"\n    n_tokens, k = x.shape\n    n = weight.shape[0]\n    assert x.stride(1) == 1 and x.stride(0) % 8 == 0 and x.data_ptr() % 16 == 0 and out.is_contiguous() and n % 16 == 0\n    stream = fx.Stream(torch.cuda.current_stream(out.device))\n    for r0 in range(0, n_tokens, MAX_ROWS):\n        rows = min(MAX_ROWS, n_tokens - r0)\n        BK, STAGES, SPLIT, (WM, WN) = cfg or _cfg(LINEAR_CFG, rows)\n        key = (rows, int(k), ((SHUF, n, 128, WM, WN, True, 0),), BK, STAGES, SPLIT, out.dtype == torch.float32, n)\n        launch, ws_bytes = _build(*key)\n        ws = torch.empty(ws_bytes // 4, dtype=torch.float32, device=out.device)\n        p = weight.data_ptr(), weight_scale.data_ptr()\n        _launch((key, out.device.index), launch, x[r0:].data_ptr(), x.stride(0), *p, *p, *p, out[r0:].data_ptr(),\n                ws.data_ptr(), stream)\n\n\ndef run_front(*, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, out, cfg=None):\n    \"\"\"x [n_tokens, K], the fp8 blocks [rows, K] row-major with their scales [rows], router_weight [router rows, K]\n    bf16, out [n_tokens, gate_up + router + latent] float32 dense: written in place, MAX_ROWS rows a launch.\"\"\"\n    n_tokens, k = x.shape\n    gu, ex, lat = gate_up_weight.shape[0], router_weight.shape[0], latent_weight.shape[0]\n    assert x.stride(1) == 1 and x.stride(0) % 8 == 0 and x.data_ptr() % 16 == 0 and out.is_contiguous()\n    stream = fx.Stream(torch.cuda.current_stream(out.device))\n    for r0 in range(0, n_tokens, MAX_ROWS):\n        rows = min(MAX_ROWS, n_tokens - r0)\n        BK, STAGES, SPLIT, (WM, WN) = cfg or _cfg(FRONT_CFG, rows)\n        segs = ((ROW, gu, 128, WM, WN, True, 0), (BF16, ex, 64, WM, WN, False, gu), (ROW, lat, 128, WM, WN, True, gu + ex))\n        key = (rows, int(k), segs, BK, STAGES, SPLIT, True, gu + ex + lat)\n        launch, ws_bytes = _build(*key)\n        ws = torch.empty(ws_bytes // 4, dtype=torch.float32, device=out.device)\n        _launch((key, out.device.index), launch, x[r0:].data_ptr(), x.stride(0), gate_up_weight.data_ptr(),\n                gate_up_scale.data_ptr(), router_weight.data_ptr(), router_weight.data_ptr(), latent_weight.data_ptr(),\n                latent_scale.data_ptr(), out[r0:].data_ptr(), ws.data_ptr(), stream)\n"
+      }
+    ]
+  }
+}
