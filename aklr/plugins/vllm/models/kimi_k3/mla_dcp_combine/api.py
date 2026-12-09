@@ -8,7 +8,9 @@ rows and more on the value rows its W_UV projection made of every head, below 8 
 this rank's heads (and the Kimi-K3 MLA front's ``_Merge``, which makes that call itself to leave the projection to
 its op). Both call the module's ``dcp_a2a_lse_reduce``, which the route replaces: a call the op takes is its one
 launch (the pack, the RCCL all-to-all and the merge vLLM runs), written into vLLM's ``out`` where it passes one;
-any other is vLLM's.
+any other is vLLM's. The op serves inside graph captures only, where vLLM records its decode steps: FlyDSL 0.5
+traces a jit launch at every call (some 70 ms for this one on vLLM's stack, 0.5.3), which a graph pays once at its
+capture and an eager step at every layer, so an eager step's merge (a prefill's step with decodes in it) is vLLM's.
 
 The op's kernel waits inside itself on every other rank of the group, so every rank must take the same verdict: each
 one's comes from the call's shapes, the group and the dispatch table, alike on every rank, and from this module's
@@ -158,6 +160,9 @@ def _dcp_a2a_lse_reduce(
         _WIDTHS[width] = reason
     if _WIDTHS[width] is not None:
         return _WIDTHS[width]
+    if not torch.cuda.is_current_stream_capturing():
+        _say("serves graph captures only: an eager step's merge is vLLM's", once="eager")
+        return FallbackReason.OUT_OF_CONTRACT
     merged = kimi_k3_vllm_dcp_combine(**call)
     if isinstance(merged, FallbackReason):
         _say(

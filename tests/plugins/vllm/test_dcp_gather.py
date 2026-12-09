@@ -12,8 +12,8 @@ Then Kimi-K3's AITER MLA decode metadata (``mla_page_indices``): the flat page-i
 bound, every entry past the expanded pages -1 as after vLLM's fill of the whole buffer.
 
 Then the DCP merge route (``mla_dcp_combine``, around vLLM's ``dcp_a2a_lse_reduce``): what it cannot take goes back
-to vLLM, alike on every rank; inside a graph capture, a head width no eager call set up is vLLM's. Its launch, its
-check and its warm-up need the group's GPUs, so none is run here."""
+to vLLM, alike on every rank; inside a graph capture, a head width no eager call set up is vLLM's (the op serves
+graph captures only). Its launch, its check and its warm-up need the group's GPUs, so none is run here."""
 
 import sys
 import types
