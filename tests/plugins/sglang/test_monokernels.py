@@ -884,3 +884,54 @@ def test_kimi_k3_s_dcp_reduce_says_whether_a_capture_took_the_eager_pass_s_layer
         == "[k3 dcp] a capture at 8 rows takes 3 layers' reduces (3 .. 11): the eager pass's, each once"
     )
     assert lines[1] == "[k3 dcp] a capture at 8 rows took layer 3 twice: [3, 3]"
+
+
+def test_kimi_k3_s_dcp_verify_leaves_its_empty_rows_to_the_reduce_under_a_projected_merge_only(dcp):
+    """The backend's DCP verify of the layer kimi_k3's verify core runs with a projected-first merge (sglang 1.0.0):
+    the asm cp round-robin kernel's partials go on unmasked where the reduce takes the empty rows, masked where it
+    does not; any other call, another layer's included, is sglang's."""
+    import torch
+
+    from aklr.plugins.sglang.models.kimi_k3 import api as k3
+    from aklr.plugins.sglang.monokernels.kimik3 import api
+
+    target = "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp"
+    ((route, versions, around),) = [
+        (r.route, r.versions, r.around) for r in hook.routes() if r.target == target
+    ]
+    assert versions == ("1.0.0",) and around
+    rows, heads = 4, 96
+    empty = torch.tensor([False, True, False, True])
+    metadata = SimpleNamespace(
+        use_asm_cprr_verify=True, local_kv_lens=torch.zeros(rows), cprr_empty_rows=empty
+    )
+    backend = SimpleNamespace(
+        forward_metadata=metadata,
+        _forward_verify_asm_cprr=lambda q, layer, k_descale, n_rows: (
+            torch.ones(n_rows, heads, 128),
+            torch.zeros(n_rows, heads),
+        ),
+    )
+
+    def verify(layer_id):
+        return route(lambda *args: "sglang's", backend, None, None, SimpleNamespace(layer_id=layer_id), None)
+
+    assert verify(3) == "sglang's"
+    token = k3._PROJECTED_MERGE.set(3)
+    try:
+        out, lse = verify(3)
+        assert out.eq(1).all() and lse.eq(0).all() and api._EMPTY[0] == 3 and api._EMPTY[1] is empty
+        api._EMPTY[:] = [None, None]
+        api._OFF[0] = True
+        out, lse = verify(3)
+        assert (
+            out[1::2].eq(0).all()
+            and lse[1::2].eq(-1e30).all()
+            and out[::2].eq(1).all()
+            and lse[::2].eq(0).all()
+        )
+        assert verify(4) == "sglang's"
+        metadata.use_asm_cprr_verify = False
+        assert verify(3) == "sglang's"
+    finally:
+        k3._PROJECTED_MERGE.reset(token)

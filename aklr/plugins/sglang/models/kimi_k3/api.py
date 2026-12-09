@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import logging
 
@@ -16,12 +17,18 @@ from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_MLA_VC_OUTPUT_GATE,
     KIMI_K3_MLA_VERIFY_Q,
 )
+from aklr.plugins.sglang.monokernels.kimik3.api import defer_empty_rows
 
 _LOGGER = logging.getLogger(__name__)
 _SEEN: set[str] = set()
 # the sglang releases whose aiter backend the packed verify query was run on: 0.5.23's merges the latents, 1.0.0's
 # writes the KV cache through its KV layers and projects before the merge (_dcp_verify_core follows each)
 _PACKED_QUERY_VERSIONS = ("0.5.23", "1.0.0")
+# the layer whose DCP target verify _dcp_verify_core runs while its merge projects first (sglang 1.0.0): the backend's
+# verify may leave the empty shards' masking to that merge (_forward_verify_dcp)
+_PROJECTED_MERGE: contextvars.ContextVar[int | None] = contextvars.ContextVar(
+    "aklr_k3_projected_merge", default=None
+)
 
 
 def _once(reason: str) -> None:
@@ -340,12 +347,17 @@ def _dcp_verify_core(attn, q_pe, k_pe, q_nope_out, k_nope, forward_batch):
         )
     else:
         forward_context.get_token_to_kv_pool().set_mla_kv_buffer(attn.attn_mqa, where, k_nope, k_pe)
-    attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
+    project_first = getattr(attn, "_dcp_project_before_merge", None)
+    project_first = project_first is not None and project_first()
+    token = _PROJECTED_MERGE.set(attn.attn_mqa.layer_id if project_first else None)
+    try:
+        attn_output, lse = attn.attn_mqa_for_dcp_decode(q, None, None, forward_batch, save_kv_cache=False)
+    finally:
+        _PROJECTED_MERGE.reset(token)
     attn_output = attn_output.view(-1, attn.num_local_heads * attn.dcp_size, attn.kv_lora_rank)
     parallel = get_parallel()
     base_e = forward_mla.is_mla_dcp_lse_base_on_e(attn.current_attention_backend)
-    project_first = getattr(attn, "_dcp_project_before_merge", None)
-    if project_first is not None and project_first():
+    if project_first:
         values = forward_mla_rocm.dcp_a2a_lse_reduce(
             attn._dcp_project_partials(attn_output),
             lse.contiguous(),
@@ -452,6 +464,27 @@ def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
     lse = lse.view(n_rows, kernel_heads)
     if kernel_heads != heads:
         out, lse = out[:, :heads, :], lse[:, :heads]
+    return out, lse
+
+
+@sglang_route(
+    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp",
+    versions=("1.0.0",),
+    around=True,
+)
+def _forward_verify_dcp(orig, self, q, k_window, layer, k_descale):
+    """The backend's DCP target verify of the layer _dcp_verify_core runs with a projected-first merge, on the asm cp
+    round-robin kernel: as sglang 1.0.0 runs it, but for the masking of the rows this rank's shard has no key for,
+    which kimik3_dcp_combine's route on the merge applies where it says it will (defer_empty_rows). Any other call is
+    sglang's."""
+    metadata = self.forward_metadata
+    if _PROJECTED_MERGE.get() != layer.layer_id or not metadata.use_asm_cprr_verify:
+        return orig(self, q, k_window, layer, k_descale)
+    out, lse = self._forward_verify_asm_cprr(q, layer, k_descale, metadata.local_kv_lens.shape[0])
+    empty = metadata.cprr_empty_rows
+    if not defer_empty_rows(layer.layer_id, empty):
+        out.masked_fill_(empty[:, None, None], 0.0)
+        lse.masked_fill_(empty[:, None], -1e30)
     return out, lse
 
 
