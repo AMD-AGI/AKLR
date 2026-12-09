@@ -566,6 +566,36 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"block_size": 16},
         layout_variant_name="row_major",
     ),
+    # Muse Spark's attention core shrunk to one KV head of two query heads: two requests of two new tokens in a
+    # cache of eight blocks, a sliding-window layer (rotated)
+    PointSpec(
+        contract_id="muse_spark_attn_core@1.0",
+        axes={
+            "total_q": 4,
+            "batch": 2,
+            "n_offsets": 3,
+            "qkv_width": 384,
+            "n_kv_heads": 1,
+            "kv_dim": 128,
+            "n_blocks": 8,
+            "block_size": 16,
+            "max_blocks": 2,
+            "n_positions": 64,
+        },
+        dtypes={
+            "qkv": "bfloat16",
+            "kv_cache": "bfloat16",
+            "cu_seqlens_q": "int32",
+            "seqused_k": "int32",
+            "block_table": "int32",
+            "slot_mapping": "int64",
+            "positions": "int64",
+            "cos_sin": "float32",
+            "out": "bfloat16",
+        },
+        attrs={"max_seqlen_q": 2, "window_size": (2047, 0), "rope": True},
+        layout_variant_name="row_major",
+    ),
     # the MLA decode query's heads tiled: 12 heads of 32 bytes to 16
     PointSpec(
         contract_id="mla_query_heads@1.0",

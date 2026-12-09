@@ -28,6 +28,9 @@ class Distribution(FrozenModel):
     kind: str
     # expression fields in declaration order (op.py unpacks ``lo, hi`` by position)
     expr_fields: ClassVar[tuple[str, ...]] = ()
+    # fields that each name another tensor input of the op, declared before this one: ``sample`` takes that
+    # input's drawn values, row-major, as the keyword of the field's name
+    input_fields: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def accepts_dtype(self, dtype: str) -> bool:
@@ -41,7 +44,8 @@ class Distribution(FrozenModel):
         generator: torch.Generator | None,
     ) -> Tensor:
         """A ``dtype`` tensor of ``shape`` (dtype storage shape) drawn with
-        ``generator``."""
+        ``generator``; a kind with ``input_fields`` also takes those inputs' drawn
+        values by keyword."""
 
     @abstractmethod
     def contains(self, tensor: Tensor, dtype: str) -> bool:
@@ -460,6 +464,105 @@ class BoundedCuSeqlensDistribution(Distribution):
         )
 
 
+class PagedBlocksDistribution(Distribution):
+    """A paged cache's block table: any block in [0, hi] at every entry. Drawn as an engine hands
+    blocks out: no block twice in the whole table (requests share none), in a random order; a
+    table of more entries than the cache has blocks repeats that order."""
+
+    kind: Literal["paged_blocks"] = "paged_blocks"
+    hi: str | int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        import torch
+
+        if not DTYPE_TRAITS[dtype].is_integral or torch_dtypes(dtype)[0] == torch.bool:
+            return False
+        hi = self.constant_value("hi")
+        return hi is None or hi <= torch.iinfo(torch_dtypes(dtype)[0]).max
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        entries = math.prod(shape)
+        order = torch.randperm(self.hi + 1, generator=generator)
+        blocks = order[torch.arange(entries) % order.numel()]
+        return blocks.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        """Blocks in range: an engine's table repeats its null block in the entries no token uses."""
+        return bool(((tensor >= 0) & (tensor <= self.hi)).all())
+
+
+# of PagedSlotsDistribution's rows, one in this many is drawn padded and one in this many displaced
+_PAGED_SLOTS_PADDED = 8
+_PAGED_SLOTS_DISPLACED = 8
+
+
+class PagedSlotsDistribution(Distribution):
+    """The slot each new token of a paged cache's step is written to: distinct slots in [0, hi], or
+    negative for a padded row. Drawn against the step's own metadata (``block_table``, ``seqused``,
+    ``cu_seqlens``: the inputs holding each request's blocks, its context length with its new
+    tokens, and the offsets of its rows): a row takes the slot its request's block table names at
+    its position, as an engine writes it (new token j of a request of L sits at position
+    seqused - L + j, slot block * block_size + position % block_size). One row in eight is padded
+    instead (-1), and one in eight displaced: written to a block the table does not name. A row
+    whose block the table names twice is padded, so that no slot drawn is named at another
+    position."""
+
+    kind: Literal["paged_slots"] = "paged_slots"
+    block_table: str
+    seqused: str
+    cu_seqlens: str
+    block_size: str | int
+    hi: str | int
+    expr_fields = ("block_size", "hi")
+    input_fields = ("block_table", "seqused", "cu_seqlens")
+
+    def accepts_dtype(self, dtype):
+        import torch
+
+        if not DTYPE_TRAITS[dtype].is_integral or torch_dtypes(dtype)[0] == torch.bool:
+            return False
+        limits = torch.iinfo(torch_dtypes(dtype)[0])
+        hi = self.constant_value("hi")
+        return limits.min <= -1 and (hi is None or hi <= limits.max)
+
+    def sample(self, shape, dtype, generator, *, block_table, seqused, cu_seqlens):
+        import torch
+
+        (rows,) = shape
+        block_size, n_blocks = self.block_size, self.hi // self.block_size + 1
+        table, offsets = block_table.long(), cu_seqlens.long()
+        lengths = offsets.diff()
+        request = torch.arange(lengths.numel()).repeat_interleave(lengths)
+        if request.numel() != rows or int(table.max()) >= n_blocks:
+            raise ValueError("the step's metadata does not describe these rows")
+        position = (seqused.long() - lengths - offsets[:-1])[request] + torch.arange(rows)
+        block = table[request, position // block_size]
+        slots = block * block_size + position % block_size
+        named = torch.bincount(table.flatten(), minlength=n_blocks)
+        kinds = torch.rand(rows, generator=generator)
+        padded = (kinds < 1 / _PAGED_SLOTS_PADDED) | (named[block] != 1)
+        displaced = ~padded & (kinds > 1 - 1 / _PAGED_SLOTS_DISPLACED)
+        # a displaced row takes a block of its own among those the table does not name
+        free = (named == 0).nonzero().flatten()
+        order = torch.randperm(free.numel(), generator=generator)
+        rank = displaced.cumsum(0) - 1
+        padded |= displaced & (rank >= free.numel())
+        elsewhere = free[order[rank.clamp(0, max(free.numel() - 1, 0))]] if free.numel() else block
+        slots = torch.where(displaced, elsewhere * block_size + position % block_size, slots)
+        return slots.masked_fill(padded, -1).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        """Slots up to ``hi``, no written one twice; where they lie in the tables is the op's
+        precondition, not read here."""
+        if not bool((tensor <= self.hi).all()):
+            return False
+        ordered = tensor.sort(dim=-1).values
+        return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
+
+
 class LecunNormalDistribution(Distribution):
     """Any finite value; drawn as float32 LeCun normal N(0, 1 / fan_in), untruncated
     (unlike JAX's), then converted."""
@@ -683,6 +786,8 @@ DistributionUnion = Annotated[
     | ExpertMaskDistribution
     | CuSeqlensDistribution
     | BoundedCuSeqlensDistribution
+    | PagedBlocksDistribution
+    | PagedSlotsDistribution
     | LecunNormalDistribution
     | PermutationDistribution
     | TopkStaticPlanDistribution
