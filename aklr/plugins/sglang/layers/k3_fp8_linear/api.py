@@ -19,6 +19,7 @@ way. ``AKLR_DISABLE=kimi_k3_fp8_linear@1.0`` hands every call back."""
 from __future__ import annotations
 
 import logging
+import math
 
 import torch
 
@@ -88,6 +89,29 @@ def _front_weight(moe) -> torch.Tensor:
     gate_up, router, _ = _front_rows(moe)
     w = moe._front_w
     return torch.cat([w[:gate_up], w[gate_up + router :]])
+
+
+def _copy_shape(module, weight_of) -> tuple[int, int]:
+    """[rows, K] of the copy ``weight_of`` makes of ``module`` (a front's without materializing its [gate_up |
+    latent] rows)."""
+    if weight_of is _front_weight:
+        gate_up, _, latent = _front_rows(module)
+        return gate_up + latent, module._front_w.shape[1]
+    return tuple(weight_of(module).shape)
+
+
+def _pooled(specs, device) -> list[torch.Tensor]:
+    """Empty tensors of ``specs`` ((shape, dtype) each) carved from one device buffer, each 256-byte aligned. A kind's
+    copies in one allocation keep them out of the caching allocator's segments the quantizing passes through: one
+    copy in such a segment holds it from going back to the device while the rest of sglang's load fills its free part
+    (0.9 GiB a GPU of the fp8 copies, made one by one)."""
+    sizes = [math.prod(shape) * dtype.itemsize for shape, dtype in specs]
+    offsets, total = [], 0
+    for n in sizes:
+        offsets.append(total)
+        total += -(-n // 256) * 256
+    buffer = torch.empty(total, dtype=torch.uint8, device=device)
+    return [buffer[o : o + n].view(dtype).view(shape) for o, n, (shape, dtype) in zip(offsets, sizes, specs)]
 
 
 def _front_parts(moe, codes, scale) -> tuple:
@@ -181,17 +205,31 @@ def attach(model) -> None:
             if reason is not None:
                 _LOGGER.warning("aklr fp8 linear: no fp8 copy of the %s (%s)", kind, reason.value)
                 continue
-        n_bytes = 0
-        for module in modules:
-            codes, scale = quantize(weight_of(module), shuffled=attr != "_aklr_fp8_front")
-            held = getattr(module, attr, None)
-            if held is not None and held[0].shape == codes.shape:
-                held[0].copy_(codes)
-                held[1].copy_(scale)
-            else:
+        shapes = [_copy_shape(module, weight_of) for module in modules]
+        fresh = [
+            (module, shape)
+            for module, shape in zip(modules, shapes)
+            if getattr(module, attr, None) is None or tuple(getattr(module, attr)[0].shape) != shape
+        ]
+        if fresh:
+            device = (
+                weight_of(fresh[0][0]).device if attr != "_aklr_fp8_front" else fresh[0][0]._front_w.device
+            )
+            specs = [
+                s for _, shape in fresh for s in ((shape, torch.float8_e4m3fn), ((shape[0],), torch.float32))
+            ]
+            tensors = _pooled(specs, device)
+            for i, (module, _) in enumerate(fresh):
+                codes, scale = tensors[2 * i], tensors[2 * i + 1]
                 setattr(module, attr, (codes, scale))
                 if attr == "_aklr_fp8_front":
                     module._aklr_fp8_front_parts = _front_parts(module, codes, scale)
+        n_bytes = 0
+        for module in modules:
+            codes, scale = quantize(weight_of(module), shuffled=attr != "_aklr_fp8_front")
+            held = getattr(module, attr)
+            held[0].copy_(codes)
+            held[1].copy_(scale)
             n_bytes += codes.numel() + 4 * scale.numel()
         _LOGGER.warning(
             "aklr fp8 linear: fp8 copies of %d %s weights (%.2f GB), served up to %d rows",
