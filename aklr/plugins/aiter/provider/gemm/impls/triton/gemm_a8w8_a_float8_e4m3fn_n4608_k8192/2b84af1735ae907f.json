@@ -1,0 +1,146 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_a_float8_e4m3fn_n4608_k8192",
+  "contract_id": "gemm_a8w8@1.0",
+  "description": "Per-token 8-bit gemm: out = (a * a_scale) @ (b * b_scale).T + bias.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4608,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 8192,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "Per row of a."
+    },
+    "b_scale": {
+      "shape": [
+        "n",
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "Per output column."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 40
+      }
+    },
+    {
+      "axes": {
+        "m": 48
+      }
+    },
+    {
+      "axes": {
+        "m": 56
+      }
+    },
+    {
+      "axes": {
+        "m": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Hyperloom",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Per-token fp8 GEMM, N=4608, K=8192, b (n, k) row-major: out = (a * a_scale) @ (b * b_scale).T, 3-way split-K.\n\nServed at 40, 48, 56 and 64 rows, where a grid of 64-wide column tiles has only 72 programs to stream the 37.7 MB\nweight. Here 216 programs (one wave) each take an equal run of the 72 x 32 (column tile, 256-wide K step) units:\n216 is three times 72, so every column tile is split three ways along K (runs of 10, 11 and 11 steps) and no run\nleaves its tile. Each program stores its fp32 partial sum to a per-call scratch [216, m, 64]; a second launch adds\nthe three partials of every output element in program order, applies the row and column scales and writes\n``out``. The cost of the split is that second launch and the partials (about 3.5 MB written and read back at 64\nrows, against 37.7 MB of weight). The scratch comes from torch's caching allocator on each call (from the graph's\nprivate pool under graph capture, so replays reuse it); nothing is kept between calls. No program waits on another\nand the sum order is fixed, so a given input gives the same bits on every call. One BLOCK_M of 64 covers the rows;\nrows past ``m`` are masked.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\nBLOCK_M = 64\nBLOCK_N = 64\nBLOCK_K = 256\nPROGRAMS = 216\nNUM_WARPS = 8\nNUM_STAGES = 3\nREDUCE_BLOCK = 512\nROWS = (40, 48, 56, 64)\n\n\n@triton.jit\ndef _partial(\n    a,\n    b,\n    part,\n    m_rows,\n    N: tl.constexpr,\n    K: tl.constexpr,\n    BM: tl.constexpr,\n    BN: tl.constexpr,\n    BK: tl.constexpr,\n    P: tl.constexpr,\n):\n    # Program p sums the units [s, e) of the (column tile, K step) sequence; P is a multiple of the tile count\n    # (checked in run), so the run lies in one column tile t0.\n    p = tl.program_id(0)\n    KT: tl.constexpr = K // BK\n    U: tl.constexpr = (N // BN) * KT\n    s = (p * U) // P\n    e = ((p + 1) * U) // P\n    t0 = s // KT\n    rows = tl.arange(0, BM)\n    ks = tl.arange(0, BK)\n    cols = tl.arange(0, BN)\n    k0 = s - t0 * KT\n    bp = b + (t0 * BN + cols)[None, :].to(tl.int64) * K + (k0 * BK + ks)[:, None]\n    ap = a + rows[:, None].to(tl.int64) * K + (k0 * BK + ks)[None, :]\n    acc = tl.zeros((BM, BN), tl.float32)\n    for _ in range(s, e):\n        x = tl.load(ap, mask=rows[:, None] < m_rows, other=0.0)\n        y = tl.load(bp, cache_modifier=\".cg\")\n        acc = tl.dot(x, y, acc)\n        ap += BK\n        bp += BK\n    tl.store(part + (p * m_rows + rows[:, None]) * BN + cols[None, :], acc, mask=rows[:, None] < m_rows)\n\n\n@triton.jit\ndef _reduce(\n    part,\n    a_scale,\n    b_scale,\n    out,\n    m_rows,\n    N: tl.constexpr,\n    BN: tl.constexpr,\n    SPLIT: tl.constexpr,\n    BL: tl.constexpr,\n):\n    # Column tile t's partials are those of programs t * SPLIT .. t * SPLIT + SPLIT - 1, added in that order.\n    i = tl.program_id(0) * BL + tl.arange(0, BL)\n    ok = i < m_rows * N\n    row = i // N\n    col = i % N\n    lane = col % BN\n    p0 = (col // BN) * SPLIT\n    acc = tl.zeros((BL,), tl.float32)\n    for j in tl.static_range(SPLIT):\n        acc += tl.load(part + ((p0 + j) * m_rows + row) * BN + lane, mask=ok, other=0.0)\n    acc = acc * tl.load(a_scale + row, mask=ok, other=0.0) * tl.load(b_scale + col, mask=ok, other=0.0)\n    tl.store(out + row.to(tl.int64) * N + col, acc.to(out.dtype.element_ty), mask=ok)\n\n\ndef run(*, a, b, a_scale, b_scale, trans_b, bias, out_dtype, out):\n    m, k = a.shape\n    n = b.shape[0]\n    if m == 0:\n        return\n    if m not in ROWS:\n        raise NotImplementedError(f\"tuned for {ROWS} rows only\")\n    if not (trans_b and bias is None and n % BLOCK_N == 0 and k % BLOCK_K == 0):\n        raise NotImplementedError(\"b as (n, k), no bias, n and k multiples of the tiles\")\n    tiles = n // BLOCK_N\n    if PROGRAMS % tiles or PROGRAMS // tiles > k // BLOCK_K:\n        raise NotImplementedError(\"the programs must split every column tile the same number of ways along K\")\n    if not all(t.is_contiguous() for t in (a, b, a_scale, b_scale, out)):\n        raise NotImplementedError(\"contiguous operands and scales only\")\n    if a_scale.numel() != m or b_scale.numel() != n:\n        raise NotImplementedError(\"one a_scale per row and one b_scale per column\")\n    part = torch.empty((PROGRAMS, m, BLOCK_N), device=a.device, dtype=torch.float32)\n    _partial[(PROGRAMS,)](\n        a,\n        b,\n        part,\n        m,\n        n,\n        k,\n        BLOCK_M,\n        BLOCK_N,\n        BLOCK_K,\n        PROGRAMS,\n        num_warps=NUM_WARPS,\n        num_stages=NUM_STAGES,\n        matrix_instr_nonkdim=16,\n    )\n    _reduce[(triton.cdiv(m * n, REDUCE_BLOCK),)](\n        part,\n        a_scale,\n        b_scale,\n        out,\n        m,\n        n,\n        BLOCK_N,\n        PROGRAMS // tiles,\n        REDUCE_BLOCK,\n        num_warps=4,\n    )\n"
+      }
+    ]
+  }
+}
