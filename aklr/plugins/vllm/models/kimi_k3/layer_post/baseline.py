@@ -34,7 +34,7 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe.baseline import (
     _vllm_tp,
 )
 
-__all__ = ["KimiK3LayerPostBaseline", "KimiK3LayerPostFp8Baseline"]
+__all__ = ["KimiK3LayerPostBaseline"]
 
 _SITU_BETA, _SITU_LINEAR_BETA = 4.0, 25.0
 # vLLM's SiTU activations by device: made once, not in a timed call
@@ -205,25 +205,3 @@ class KimiK3LayerPostBaseline(DistOpBaseline):
         chosen = torch.topk(scores + correction_bias, topk, dim=-1).indices
         picked = scores.gather(-1, chosen)
         return picked / picked.sum(-1, keepdim=True), chosen.to(torch.int32)
-
-
-# float8_e4m3fn weights dequantized to bf16 by (codes, scales) memory: made once, not in a timed call
-_DEQUANTIZED: dict = {}
-
-
-def _as_bf16(codes, scale):
-    key = (codes.data_ptr(), scale.data_ptr(), tuple(codes.shape), codes.device)
-    if key not in _DEQUANTIZED:
-        _DEQUANTIZED[key] = (codes.float() * scale.float()).to(torch.bfloat16)
-    return _DEQUANTIZED[key]
-
-
-class KimiK3LayerPostFp8Baseline(KimiK3LayerPostBaseline):
-    def baseline(self, *, o_weight, o_scale, shared_gate_up_weight, shared_gate_up_scale, **kwargs):
-        """vLLM's layer as it runs it, on bf16 weights: the float8_e4m3fn projections' dequantized, rounded to
-        bf16 (vLLM's own weights hold no fp8 for them)."""
-        return super().baseline(
-            o_weight=_as_bf16(o_weight, o_scale),
-            shared_gate_up_weight=_as_bf16(shared_gate_up_weight, shared_gate_up_scale),
-            **kwargs,
-        )
