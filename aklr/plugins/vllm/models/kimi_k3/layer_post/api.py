@@ -1910,13 +1910,8 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
     i = record.layer
     core, prefix, bank = map(repeated, record.handed[kda_pre])
     out = torch.empty_like(prefix)
-    # the op the verdict asked about (kimi_k3_layer_post_fp8 where it serves): its package is the one set up
-    op, contract, call = _post_launch(
-        model, i, _post_call(model, i, plan, get_tp_group().rank_in_group, core, prefix, bank, out)
-    )
-    if op is kimi_k3_layer_post_fp8:
-        _FP8_LAUNCHED.add((id(model), i))
-    _served(op, contract, i, call)
+    call = _post_call(model, i, plan, get_tp_group().rank_in_group, core, prefix, bank, out)
+    _served(kimi_k3_layer_post, KIMI_K3_LAYER_POST, i, call)
     check = _against_vllm(
         model,
         plan,
