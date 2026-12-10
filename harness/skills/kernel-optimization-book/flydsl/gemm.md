@@ -278,7 +278,7 @@ FlyDSL's `Vector.load` passes no alignment, so the read carries only its element
 - The per-lane global offsets are a trace-time list of traced values from the lane and wave ids
   (`compute_global_swizzle`, GH:234-253).
 - The wave-uniform K offset rides the SGPR `soffset`: `fx.copy(atom, src, dst, soffset=...)`. The raw range check
-  leaves `soffset` out (`../hardware/gfx950/memory_and_sync.md` §2.3): an offset that can run past the tensor goes
+  counts `soffset` too (`../hardware/gfx950/memory_and_sync.md` §2.3): an offset that can run past the tensor goes
   into the slice, `fx.slice(src, (None, lane_off + pass_off))`.
 
 ## datapath §7 Prefetch inside the K loop
