@@ -941,6 +941,8 @@ class _Launches:
         self.comp_verdicts: dict = {}
         # the (rows, rows a request or None: any, page8 or None: any) K2i is not served at (``check_served``)
         self.k2i_off: set = set()
+        # the token-parallel widths whose steps run not token parallel (``settle_token_parallel``)
+        self.tok_off: set = set()
         # an index source's K1 outputs, its compressor and indexer's inputs
         self.normed = z(MAX_ROWS, HIDDEN)
         self.qr = z(MAX_ROWS, Q_RANK)
@@ -1227,30 +1229,58 @@ class _Launches:
                 self._warm_k2i(M)
         torch.cuda.synchronize()
 
+    def _layer_unserved(self, layers: dict, M: int, tok: bool, swa_width: int) -> list:
+        """(op, why) of each K1 and K2 of a kind of layer AKLR serves no kernel of at ``M`` rows."""
+        kinds = {}
+        for L in layers.values():
+            kinds.setdefault((L.index, L.ratio > 0, L.query is not None), L)
+        s = self._stand_in(M, swa_width)
+        out = []
+        for L in kinds.values():
+            L0 = msgspec.structs.replace(L, swa=s["cache"], comp=s["cache"])
+            for fold in (False, True):
+                x = self.no_x[:M] if fold else None
+                post = self.no_post[:M].unsqueeze(-1) if fold else None
+                comb = self.no_comb[:M] if fold else None
+                calls = [self._k1_call(L0, x, s["residual"], post, comb, self.first_pre[:M], s["pos"], s["slot"], s["keys"], tok)]  # fmt: skip
+                if fold:
+                    calls.append(self._k2_call(L0, M, s["pos"], tok, s["slot"], s["keys"])[:2])
+                for name, call in calls:
+                    reason = api_of(name).fallback_reason(**call)
+                    if reason is not None:
+                        out.append((name, reason.value))
+        return out
+
+    def settle_token_parallel(self, layers: dict, widths, *, swa_width: int) -> None:
+        """At each token-parallel width where AKLR serves no K1 or K2 of some kind of layer token parallel but
+        every one not, steps run not token parallel (``tok_par``)."""
+        moved = {}
+        for M in widths:
+            if not token_parallel(M, self.tp):
+                continue
+            unserved = self._layer_unserved(layers, M, True, swa_width)
+            if unserved and not self._layer_unserved(layers, M, False, swa_width):
+                self.tok_off.add(M)
+                moved[M] = unserved
+        if moved:
+            logger.warning(
+                "monokernel: steps of %s rows run not token parallel: AKLR serves no %s token parallel there",
+                sorted(moved),
+                "; ".join(sorted({f"{name} ({why})" for rows in moved.values() for name, why in rows})),
+            )
+
+    def tok_par(self, rows: int) -> bool:
+        """Whether a step of ``rows`` rows runs token parallel (``settle_token_parallel``)."""
+        return token_parallel(rows, self.tp) and rows not in self.tok_off
+
     def check_served(self, layers: dict, widths, *, tok_par_of, swa_width: int) -> None:
         """Raise unless AKLR serves every op a routed step takes at each of ``widths``: K1 and K2 of each
         kind of layer, K2i's. A captured graph cannot fall back within a step, nor can a step leave a
         layer to SGLang."""
-        kinds = {}
-        for L in layers.values():
-            kinds.setdefault((L.index, L.ratio > 0, L.query is not None), L)
         unserved, k2i_unserved = {}, {}
         for M in widths:
-            tok = tok_par_of(M)
-            s = self._stand_in(M, swa_width)
-            for L in kinds.values():
-                L0 = msgspec.structs.replace(L, swa=s["cache"], comp=s["cache"])
-                for fold in (False, True):
-                    x = self.no_x[:M] if fold else None
-                    post = self.no_post[:M].unsqueeze(-1) if fold else None
-                    comb = self.no_comb[:M] if fold else None
-                    calls = [self._k1_call(L0, x, s["residual"], post, comb, self.first_pre[:M], s["pos"], s["slot"], s["keys"], tok)]  # fmt: skip
-                    if fold:
-                        calls.append(self._k2_call(L0, M, s["pos"], tok, s["slot"], s["keys"])[:2])
-                    for name, call in calls:
-                        reason = api_of(name).fallback_reason(**call)
-                        if reason is not None:
-                            unserved.setdefault((name, reason.value), []).append(M)
+            for name, why in self._layer_unserved(layers, M, tok_par_of(M), swa_width):
+                unserved.setdefault((name, why), []).append(M)
             if self.ilog is not None:
                 for name, call in self._k2i_calls(M):
                     reason = api_of(name).fallback_reason(**call)
@@ -1815,7 +1845,7 @@ class _Built:
         aux = None if m.dspark_layers_to_capture is None else []
         plan.state["dspark_aux"] = aux
         pending, pre = (None, hc_broadcast(x, m.hc_mult), None, None), None
-        plan.state["tok_par"] = token_parallel(x.shape[0], self.launches.tp)
+        plan.state["tok_par"] = self.launches.tok_par(x.shape[0])
         tok_par = plan.state["tok_par"]
         fuse = True  # the owed post rides in its reader's launch (``post_combine``, ``post_gate``)
         for i in range(m.start_layer, m.end_layer):
@@ -2214,13 +2244,12 @@ def _build(model, hf_config, ctx) -> _Built:
     launches.per_reqs = (1, draft_rows) if draft_rows > 1 else (1,)
     ring = resolve_compress_state_ring_size(2)
     comp_reqs = [(n, ring) for n in launches.per_reqs] if launches.comp_on else []
-    launches.check_served(
-        layers, list(ctx.widths), tok_par_of=lambda m: token_parallel(m, p.tp_size), swa_width=WINDOW
-    )
+    launches.settle_token_parallel(layers, list(ctx.widths), swa_width=WINDOW)
+    launches.check_served(layers, list(ctx.widths), tok_par_of=launches.tok_par, swa_width=WINDOW)
     launches.warm(
         layers,
         list(ctx.widths),
-        tok_par_of=lambda m: token_parallel(m, p.tp_size),
+        tok_par_of=launches.tok_par,
         swa_width=WINDOW,
         comp_reqs=comp_reqs,
     )

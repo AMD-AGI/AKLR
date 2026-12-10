@@ -233,9 +233,13 @@ def _window_indices(call):
 
 def _attention_out(call, window, window_lens, top, top_lens):
     """The rank's attention output before the group's sum, as MQALayer.forward runs it on gfx950: aiter's
-    sparse decode (swapab_attention; the inverse RoPE in the kernel), wo_a (apply_wo_a_fp8_mxscale on
-    its 128-block e8m0 scales) and wo_b."""
+    sparse decode as the HIP radix backend picks it (swapab_attention where its rows and heads fit, else
+    aiter_sparse_decode_fwd on the index lists with the lengths folded in; the inverse RoPE in the kernel),
+    wo_a (apply_wo_a_fp8_mxscale on its 128-block e8m0 scales) and wo_b."""
+    from sglang.kernels.ops.attention.dsv4.decode_attention_sm100 import MAX_ROWS, NUM_HEADS, SOFTMAX_SCALE
     from sglang.kernels.ops.attention.dsv4.swapab_gluon_hip import swapab_attention
+    from sglang.srt.layers.attention.deepseek_v4_backend_hip_radix import _fold_lengths_into_index_lists
+    from sglang.srt.layers.attention.hip_flash_mla import aiter_sparse_decode_fwd
     from sglang.srt.models.deepseek_common.amd.deepseek_v4_wo_a_fp8 import apply_wo_a_fp8_mxscale
 
     q = call["q"]
@@ -243,10 +247,20 @@ def _attention_out(call, window, window_lens, top, top_lens):
     _, _, freqs_cis = _rope_tables(call)
     inv_rope = (torch.view_as_real(freqs_cis).flatten(-2), call["positions"])
     comp = call.get("comp_cache")
-    o = swapab_attention(
-        q.unsqueeze(1), call["swa_cache"], window.unsqueeze(1), window_lens, call["sink"],
-        comp, None if comp is None else top.unsqueeze(1), None if comp is None else top_lens, inv_rope=inv_rope,
-    ).squeeze(1)  # fmt: skip
+    window, top = window.unsqueeze(1), None if comp is None else top.unsqueeze(1)
+    top_lens = None if comp is None else top_lens
+    if rows <= MAX_ROWS and heads == NUM_HEADS:
+        o = swapab_attention(
+            q.unsqueeze(1), call["swa_cache"], window, window_lens, call["sink"], comp, top, top_lens,
+            inv_rope=inv_rope,
+        )  # fmt: skip
+    else:
+        window, top = _fold_lengths_into_index_lists(window, window_lens, top, top_lens)
+        o, _ = aiter_sparse_decode_fwd(
+            q.unsqueeze(1), call["swa_cache"], window, call["sink"], SOFTMAX_SCALE, extra_k_cache=comp,
+            extra_indices_in_kvcache=top, inv_rope=inv_rope, topk_length=window_lens, extra_topk_length=top_lens,
+        )  # fmt: skip
+    o = o.squeeze(1)
     groups = call["woa"].shape[0] // 1024
     woa, woa_scale = _held(
         call["woa"],

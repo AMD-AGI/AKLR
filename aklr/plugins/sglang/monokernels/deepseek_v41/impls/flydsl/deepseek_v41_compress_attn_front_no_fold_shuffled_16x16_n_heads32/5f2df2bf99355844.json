@@ -137,12 +137,12 @@
       ],
       "dtype": "int64",
       "distribution": {
-        "kind": "int_range",
+        "kind": "request_block_positions",
         "lo": 0,
         "hi": "n_positions - 1",
-        "distinct": false
+        "group": 1
       },
-      "description": "Each row's position."
+      "description": "Each row's position: a verify's rows of a request at consecutive positions, its ring's pairs."
     },
     "slots": {
       "shape": [

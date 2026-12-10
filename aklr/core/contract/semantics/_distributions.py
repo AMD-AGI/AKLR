@@ -663,6 +663,39 @@ class RequestBlockIndicesDistribution(Distribution):
         return bool((blocks == blocks[:, :1]).all()) and blocks[:, 0].unique().numel() == blocks.shape[0]
 
 
+class RequestBlockPositionsDistribution(Distribution):
+    """Each row's position, integers in [lo, hi]: runs of ``group`` rows (a speculative verify's rows of
+    a request) at consecutive positions from a uniform start. Drawn so; any such runs are the domain."""
+
+    kind: Literal["request_block_positions"] = "request_block_positions"
+    lo: str | int
+    hi: str | int
+    group: str | int = 1
+    expr_fields = ("lo", "hi", "group")
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=self.lo, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        n = math.prod(shape)
+        if n % self.group or self.hi - self.lo + 1 < self.group:
+            raise ValueError(f"{n} rows in runs of {self.group} from [{self.lo}, {self.hi}]")
+        starts = torch.randint(self.lo, self.hi - self.group + 2, (n // self.group, 1), generator=generator)
+        rows = starts + torch.arange(self.group)
+        return rows.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        import torch
+
+        rows = tensor.reshape(-1).long()
+        if rows.numel() % self.group or not bool(((rows >= self.lo) & (rows <= self.hi)).all()):
+            return False
+        blocks = rows.view(-1, self.group)
+        return bool((blocks - blocks[:, :1] == torch.arange(self.group, device=rows.device)).all())
+
+
 class DistinctNonzeroDistribution(Distribution):
     """Integers in [0, hi], distinct where nonzero: a slot mapping whose unmapped entries hold slot 0
     (a pool's reserved slot). Drawn as the first entries of a random permutation of 1 .. hi, then 0
@@ -1070,6 +1103,7 @@ DistributionUnion = Annotated[
     | DsaIndexKCacheDistribution
     | SharedPageRowsDistribution
     | RequestBlockIndicesDistribution
+    | RequestBlockPositionsDistribution
     | DistinctNonzeroDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution

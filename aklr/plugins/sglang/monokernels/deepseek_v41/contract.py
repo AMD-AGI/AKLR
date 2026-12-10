@@ -44,6 +44,7 @@ from aklr.core.contract.semantics import (
     LogUniformDistribution,
     Preshuffle,
     RequestBlockIndicesDistribution,
+    RequestBlockPositionsDistribution,
     SqnrBound,
     ToleranceBound,
     tolerance,
@@ -646,6 +647,13 @@ DEEPSEEK_V41_COMPRESS_ATTN_FRONT = OpContract(
     inputs={
         **_STREAM,
         **_STEP,
+        "positions": _tensor(
+            "Each row's position: a verify's rows of a request at consecutive positions, its ring's pairs.",
+            ("n_tokens",),
+            _I64,
+            RequestBlockPositionsDistribution(lo=0, hi="n_positions - 1", group="rows_per_request"),
+            shared=True,
+        ),
         **_SEAM_WEIGHTS,
         **_ATTN_FRONT_WEIGHTS,
         **_INDEX_QUERY_WEIGHTS,
