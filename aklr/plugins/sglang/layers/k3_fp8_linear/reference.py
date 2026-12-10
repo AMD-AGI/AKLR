@@ -11,6 +11,7 @@ __all__ = [
     "KimiK3Fp8LinearReference",
     "KimiK3Fp8MoeFrontReference",
     "KimiK3Mxfp8LinearReference",
+    "KimiK3Mxfp8MoeFrontReference",
     "dequantize_mxfp8",
     "mxfp8_rows",
     "quantize_mxfp8",
@@ -80,3 +81,16 @@ class KimiK3Mxfp8LinearReference(OpReference):
         xq = dequantize_mxfp8(*quantize_mxfp8(x))
         w = dequantize_mxfp8(*mxfp8_rows(weight, weight_scale))
         return {"out": (xq @ w.T).to(out_dtype)}
+
+
+class KimiK3Mxfp8MoeFrontReference(OpReference):
+    def reference(self, *, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, **_):
+        """The front's three blocks in float32: gate_up and latent from x quantized and their dequantized MXFP8 rows,
+        the router from x and its bf16 rows."""
+        xq = dequantize_mxfp8(*quantize_mxfp8(x))
+        blocks = (
+            xq @ dequantize_mxfp8(*mxfp8_rows(gate_up_weight, gate_up_scale)).T,
+            x.float() @ router_weight.float().T,
+            xq @ dequantize_mxfp8(*mxfp8_rows(latent_weight, latent_scale)).T,
+        )
+        return {"out": torch.cat(blocks, dim=1)}

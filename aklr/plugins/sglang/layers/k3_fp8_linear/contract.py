@@ -28,14 +28,22 @@ from aklr.plugins.sglang.layers.k3_fp8_linear.baseline import (
     KimiK3Fp8LinearBaseline,
     KimiK3Fp8MoeFrontBaseline,
     KimiK3Mxfp8LinearBaseline,
+    KimiK3Mxfp8MoeFrontBaseline,
 )
 from aklr.plugins.sglang.layers.k3_fp8_linear.reference import (
     KimiK3Fp8LinearReference,
     KimiK3Fp8MoeFrontReference,
     KimiK3Mxfp8LinearReference,
+    KimiK3Mxfp8MoeFrontReference,
 )
 
-__all__ = ["CONTRACTS", "KIMI_K3_FP8_LINEAR", "KIMI_K3_FP8_MOE_FRONT", "KIMI_K3_MXFP8_LINEAR"]
+__all__ = [
+    "CONTRACTS",
+    "KIMI_K3_FP8_LINEAR",
+    "KIMI_K3_FP8_MOE_FRONT",
+    "KIMI_K3_MXFP8_LINEAR",
+    "KIMI_K3_MXFP8_MOE_FRONT",
+]
 
 
 def _shuffled(is_shuffled: bool) -> LayoutFact:
@@ -228,4 +236,47 @@ KIMI_K3_MXFP8_LINEAR = OpContract(
     baseline=KimiK3Mxfp8LinearBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT, KIMI_K3_MXFP8_LINEAR)
+
+# sglang 1.0.0's merged MoE front at the MFMA-bound rows: the gate_up and latent rows in MXFP8 against x quantized as
+# kimi_k3_mxfp8_linear@1.0 quantizes it, the router's bf16 rows against x itself
+def _mx_rows(rows: str, what: str) -> dict[str, TensorSpec]:
+    weight, scale = KIMI_K3_MXFP8_LINEAR.inputs["weight"], KIMI_K3_MXFP8_LINEAR.inputs["weight_scale"]
+    return {
+        f"{what}_weight": weight.model_copy(update={"shape": (rows, "model_dim")}),
+        f"{what}_scale": scale.model_copy(update={"shape": (rows, "model_blocks")}),
+    }
+
+
+KIMI_K3_MXFP8_MOE_FRONT = OpContract(
+    contract_id="kimi_k3_mxfp8_moe_front@1.0",
+    description=(
+        "sglang 1.0.0's merged Kimi-K3 MoE front in float32, out = [q(x) @ deq(gate_up)^T | x @ router^T | q(x) @ "
+        "deq(latent)^T]: the gate_up and latent rows held in MXFP8 and x quantized to MXFP8 on every call (each as "
+        "kimi_k3_mxfp8_linear@1.0's weight, weight_scale and x), the router's rows bf16 against x itself; the products "
+        "summed in float32."
+    ),
+    op_type="k3_fp8_linear",
+    axes={
+        "n_tokens": KIMI_K3_FP8_LINEAR.axes["n_tokens"],
+        "model_dim": KIMI_K3_FP8_LINEAR.axes["model_dim"],
+        "gate_up_rows": KIMI_K3_FP8_MOE_FRONT.axes["gate_up_rows"],
+        "router_rows": KIMI_K3_FP8_MOE_FRONT.axes["router_rows"],
+        "latent_rows": KIMI_K3_FP8_MOE_FRONT.axes["latent_rows"],
+        "model_blocks": KIMI_K3_MXFP8_LINEAR.axes["model_blocks"],
+        "front_dim": KIMI_K3_FP8_MOE_FRONT.axes["front_dim"],
+    },
+    inputs={
+        "x": KIMI_K3_FP8_LINEAR.inputs["x"],
+        **_mx_rows("gate_up_rows", "gate_up"),
+        "router_weight": KIMI_K3_FP8_MOE_FRONT.inputs["router_weight"],
+        **_mx_rows("latent_rows", "latent"),
+    },
+    outputs={
+        "out": KIMI_K3_FP8_MOE_FRONT.outputs["out"],
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=KimiK3Mxfp8MoeFrontReference(),
+    baseline=KimiK3Mxfp8MoeFrontBaseline(),
+)
+
+CONTRACTS = (KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT, KIMI_K3_MXFP8_LINEAR, KIMI_K3_MXFP8_MOE_FRONT)

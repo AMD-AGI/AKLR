@@ -536,6 +536,22 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same in MXFP8 (W8A8): the gate_up and latent rows' codes and e8m0 scales in the MFMA's tiled order
+    PointSpec(
+        contract_id="kimi_k3_mxfp8_moe_front@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
+        dtypes={
+            "x": "bfloat16",
+            "gate_up_weight": "float8_e4m3fn",
+            "gate_up_scale": "float8_e8m0",
+            "router_weight": "bfloat16",
+            "latent_weight": "float8_e4m3fn",
+            "latent_scale": "float8_e8m0",
+            "out": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # the same without f_b, which the gated KDA verify applies to f_a
     PointSpec(
         contract_id="kimi_k3_kda_in_proj_fa@1.0",

@@ -1559,3 +1559,63 @@ def test_an_mxfp8_copy_that_declines_hands_its_rows_back(k3_model, fp8_op, monke
     x = randn(torch.Generator().manual_seed(7), 8, MODEL)
     assert APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x) is FallbackReason.OUT_OF_CONTRACT
     assert len(mx.calls) == 1 and not fp8_op.calls
+
+
+class MxFrontOp:
+    """kimi_k3_mxfp8_moe_front as the front route sees it: the call recorded, zeros of the front's float32 shape
+    returned; or ``reason``. ``serving`` serves every call."""
+
+    def __init__(self):
+        self.reason, self.calls = None, []
+
+    def __call__(self, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale):
+        self.calls.append((x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale))
+        if self.reason is not None:
+            return self.reason
+        rows = gate_up_weight.shape[0] + router_weight.shape[0] + latent_weight.shape[0]
+        return torch.zeros(x.shape[0], rows)
+
+    def serving(self, x, *weights):
+        return SimpleNamespace(misc={})
+
+
+@pytest.mark.parametrize("rows", [8, fp8_api.MX_MAX_ROWS, fp8_api.MX_MAX_ROWS + 1])
+def test_a_moe_front_holding_an_mxfp8_copy_runs_from_it(k3_model, fp8_op, monkeypatch, rows):
+    """A MoE front gets an MXFP8 copy of its [gate_up | latent] rows; up to MX_MAX_ROWS rows the front is
+    kimi_k3_mxfp8_moe_front's one launch on views of that copy's blocks and the front weight's router rows, split as
+    sglang splits its merged front; past them, sglang's."""
+    mx = MxFrontOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_moe_front", mx)
+    fp8_api.attach(k3_model)
+    moe = k3_model.model.layers[0].mlp
+    hidden_states = randn(torch.Generator().manual_seed(3), rows, MODEL)
+    front = FRONT(moe, hidden_states)
+    if rows > fp8_api.MX_MAX_ROWS:
+        assert front is FallbackReason.OUT_OF_CONTRACT and not mx.calls and not fp8_op.front.calls
+        return
+    ((x, gu_w, gu_s, router_w, lat_w, lat_s),) = mx.calls
+    codes, scales = fp8_api.quantize_mx(moe.fp8_rows())
+    assert x is hidden_states and not fp8_op.front.calls and not k3_model.sglang.gemms
+    for (w, s), (lo, hi) in (((gu_w, gu_s), (0, GATE_UP)), ((lat_w, lat_s), (GATE_UP, GATE_UP + LATENT))):
+        assert w.dtype == torch.float8_e4m3fn and torch.equal(
+            w.view(torch.uint8), codes[lo:hi].view(torch.uint8)
+        )
+        assert torch.equal(s.view(torch.uint8), scales[lo:hi].view(torch.uint8))
+    assert router_w.data_ptr() == moe.front_weight[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
+    gate_up, router_logits, routed_input = front
+    assert (gate_up.shape, router_logits.shape, routed_input.shape) == (
+        (rows, GATE_UP),
+        (rows, EXPERTS),
+        (rows, LATENT),
+    )
+
+
+def test_an_mxfp8_front_that_declines_hands_its_rows_to_the_fp8_copy(k3_model, fp8_op, monkeypatch):
+    """Where kimi_k3_mxfp8_moe_front declines rows the fp8 copy serves, the front is kimi_k3_fp8_moe_front's."""
+    mx = MxFrontOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_moe_front", mx)
+    fp8_api.attach(k3_model)
+    mx.reason = FallbackReason.NOT_QUALIFIED
+    moe = k3_model.model.layers[0].mlp
+    gate_up, _, _ = FRONT(moe, randn(torch.Generator().manual_seed(3), 8, MODEL))
+    assert len(mx.calls) == 1 and len(fp8_op.front.calls) == 1 and gate_up.shape == (8, GATE_UP)
