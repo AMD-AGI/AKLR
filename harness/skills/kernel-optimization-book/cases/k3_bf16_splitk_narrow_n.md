@@ -32,11 +32,11 @@ Wide N and K 35840: [k3_bf16_splitk_wide_n.md](../cases/k3_bf16_splitk_wide_n.md
 | `kernel_5/` (4 files, entry `kernel.py`) | FlyDSL, N 2112 × K 7168, m 8–384 (14 sizes; delivered again for m 148–380, 54 sizes), m read at run time: the split-K tile of [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md) folded on a tagged counter, a class per row tile, 64-column tiles (96 at m 257–384) with K split 7 ways to m 160 and 3 ways to m 384, `tiled.py` above; its tables also serve N 1536 × K 7168, to m 512 on `skw.py`: `kernel_1.py`'s ring and fold with m a kernel argument | 2,513 |
 | `kernel_6.py` | FlyDSL, N 384 × K 7168, m 7–256 (21 sizes), a kernel per m: § N 384 | 634 |
 | `kernel_7/` (2 files, entry `kernel.py`) | FlyDSL, N 896 × K 7168 with fp32 output, m 1–16384 (49 sizes), m read at run time: the whole K on a workgroup's private per-wave rings to m 1728, no K split across workgroups; `tiled.py`'s four-wave tile above, K split 4 or 2 ways to m 7168 and folded on a tagged counter | 1,204 |
-| `kernel_8.py` | FlyDSL, N 2112 × K 7168, m 8–16384 (17 sizes), a kernel per m: n2112 as delivered (§ Mechanism) | 1,025 |
+| `kernel_8.py` | FlyDSL, N 2112 × K 7168, m 2732, 9397, 16384 (8–893 withdrawn), a kernel per m: n2112 (§ Mechanism) | 1,025 |
 | `kernel_9/` (4 files, entry `kernel.py`) | FlyDSL, N 1536 × K 7168, m read at run time; delivered for m 8–384 (12 sizes), m 105–480 (53 sizes) and m 144: `kernel_5/` with other tables, and `tiled.py`'s 96×96 tile with K split 4 ways at m 257–384 (§ Counter-signals' table) | 2,485 |
 
-**Which to run first**, by stored kernel time (one run each; E28–E32): N 2112 `kernel_8.py` at m ≤ 112 (7.95–11.6 µs
-against `kernel_5/`'s 8.4–12.9), `kernel_5/` at m 113–384, `kernel_8.py` above m 384. fp32 output: `kernel_3.py` at
+**Which to run first**, by stored kernel time (one run each; E28–E32): N 2112 `kernel_5/` to m 384 (`kernel_8.py`'s folds wait
+there; withdrawn), `kernel_8.py` from m 2732. fp32 output: `kernel_3.py` at
 even m 2–32 (4.98–6.72 µs against `kernel_7/`'s 5.28–7.87), else `kernel_7/`. `kernel_1.py` and `kernel_2.py` share no
 size; either sends the other's to `torch.matmul`.
 
@@ -87,12 +87,10 @@ m above 16384 raises.
   where the padded M of `../gemm/small_m.md` §7 changes (256 to 288, 320 to 352); m 245–255 are the last sizes
   before it leaves 256. An inference from that rule, not read from the baseline.
 - **What to try at those sizes** (none timed beside these kernels):
-  - N 2112, m 8–112: `kernel_8.py`, but at m 24, 32 the tile-classes page's `kernel_2/` text (8.68, 8.82 µs
-    against 8.78, 8.91). `kernel_5/` m 164–188: a row class between 160 and 224 rows; m
+  - N 2112, m 8–112: `kernel_5/` or the tile-classes page's `kernel_2/` text (`kernel_8.py`'s folds
+    wait; withdrawn). `kernel_5/` m 164–188: a row class between 160 and 224 rows; m
     128, 152–160: a fold spread over the splits, 6.7–10.4% faster at N 3648, split 4 (`../gemm/wait_free_fold.md` § Counter-signals).
-  - N 1536, m ≤ 112: n1536 (lowest stored time at its eight shared sizes, 6.47–9.93 µs against 6.75–10.7; any m by
-    formula; m 105, 110 on its m 112 row, 11.0 µs, 1.036). `sched_barrier(0)` before its wait: 2.4% faster at M 112,
-    a gain that can differ by GPU (`../gemm/schedule_and_locality.md` §3).
+  - N 1536, m ≤ 112: a fold that does not wait (n1536's is withdrawn).
   - N 1536, m 115–125, 245–255: `kernel_4.py` of [bf16_ring_refill_barrier](bf16_ring_refill_barrier.md) (split 8,
     144-column tiles; 144 does not divide 1536, so re-derive the tiles; its folds store NaN if 65536 polls run out), against split 4, which beat split 8 by 24% on
     N 896 at m 256 (`../gemm/small_m.md` §5): time both. Fold: a tagged counter, as in `kernel_2.py`, was 4.7% / 2.4%

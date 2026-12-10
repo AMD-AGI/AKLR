@@ -70,7 +70,7 @@ At N 8448 × K 7168 the withdrawn `kernel_3.py` stored less to m 112 (21.1, 25.2
   k35840's final kernel is slower than its starting kernel at m 893 (−13.1%) and 16384 (−7.9%) *(field, E10)*.
 - **Texts not carried that hold the best stored value at weak sizes** (speedup (µs)) *(field, E19)*:
   - n6144: m 8 1.031 (16.1), 40 1.012 (18.1), 48 1.025 (18.1), 60 1.046 (18.5), 64 1.04 (18.8), 2732 0.942
-    (180.0), 9397 0.987 (569.0), 16384 0.971 (941.0). To try: n6016's tagged chunks at m 8 (+0.8–2.0% at m ≤ 32 on n6016 *(field, E6)*); at large m
+    (180.0), 9397 0.987 (569.0), 16384 0.971 (941.0). Withdrawn (its folds wait); to try: `kernel_8.py`'s counter fold; at large m
     the four-wave rows `kernel_7/`'s entry holds for this shape.
   - N 6288 at m 7680, 8192, 10240: 0.969 (461.0), 1.02 (490.0), 1.001 (605.0), four-wave tiles of `kernel_7/`'s
     family; at m 16384 1.058 (940.0) against `kernel_2.py`'s 0.947 (1060.0). `kernel_7/`'s entry holds later rows.
