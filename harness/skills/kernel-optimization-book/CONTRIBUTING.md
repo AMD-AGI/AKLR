@@ -257,5 +257,5 @@ this skill, its language folders included.
 | `python analysis/hotspot_analyzer.py <dispatch_dir> --topk 15 --mode both` | the hot instructions of an ATT trace (`profile.md`) |
 | `python analysis/pmc_l2_analyzer.py <counters.csv>` | L2 and HBM efficiency from rocprofv3 PMC counters (`profile.md`) |
 
-They need Python 3.9 or later and PyYAML: without it `maintenance/book_lint.py` and `maintenance/book_index.py`
+They need Python 3.10 or later and PyYAML: without it `maintenance/book_lint.py` and `maintenance/book_index.py`
 misread front matter, so lint reports errors and `--check` reports stale indexes and `sources` that are not there.
