@@ -102,7 +102,7 @@ line records a GPU run; statements whose evidence ends with a check were measure
 - **To cap registers use `waves_per_eu`; `amdgpu-num-vgpr` N caps at 2N.** FlyDSL 0.5.0 rejects `maxnreg` with a
   `ValueError`; in 0.3.2 it only reaches `gpu-module-to-binary opts` (S13). `waves_per_eu` W caps arch VGPRs at
   512 / W; `llvm.passthrough` `["amdgpu-num-vgpr", "N"]` at 2N on gfx950, spilling below demand *(field, E33)*. Read
-  `.vgpr_count` and `.vgpr_spill_count` after either.
+  `.amdhsa_next_free_vgpr` and `.vgpr_spill_count` after either.
 - **`FLYDSL_COMPILE_OPT_LEVEL` does not change code:** it only enters the cache key (S11, S14, S15) while
   `rocdl-attach-target` gets `O=2` (S13); 0 and 3 gave byte-identical ISA *(field, E8)*.
 - **`FLYDSL_DEBUG_DUMP_ASM=1` alone writes the final ISA on 0.5.0** (`<kernel>/22_final_isa.s` under

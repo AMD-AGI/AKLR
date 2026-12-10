@@ -17,7 +17,7 @@ sources:
 ## Symptom
 
 - The dumped ISA shows `vgpr_spill_count` above 0, or `scratch_` and `v_accvgpr_read/write` in the hot loop (S1, S2).
-  Read `.agpr_count`, `.vgpr_count`, `.amdhsa_next_free_vgpr` and the scratch size after every register change (S3).
+  Read `.agpr_count`, `.amdhsa_accum_offset`, `.amdhsa_next_free_vgpr` and the scratch size after every register change (S3).
 - The total lands above the tier the plan needs. Arch VGPRs and AGPRs share one 512-entry file per SIMD, granule 8;
   arch registers round up to 4 before the AGPRs are added (S4, S5).
 - Hand-written partial `vmcnt` waits stop meaning what they count: scratch traffic shares `vmcnt` with the DMA (S6).
@@ -84,7 +84,7 @@ Recorded once, no test case; measure before acting.
 - E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; registers and spills from the final ISA] `amdgpu-num-vgpr` under `llvm.passthrough`, uncapped over capped time: N 1024, K 4096, 192 registers uncapped: M 3072 cap 95 (189 registers, 4 spills) 0.876, 94 (188, 5) 0.872, 84 (168, 24) 0.859, 64 (128, 124) 0.484; M 8192 cap 95 0.990 and 94 0.985 (no difference), 84 0.966, 64 0.622; times at M 3072 122.8 µs uncapped, 140.1 µs cap 95; at M 8192 237.1 µs uncapped, 245.5 µs cap 84; control (uncapped twice) 1.000 at both M (bf16 GEMM, 128×128 tile, 4 waves, plain MFMA); 4096³ cap 32: 169 registers (100 arch) before and after, 0 spills, 1.000, control 1.000; that kernel's ISA: accum offset 100, next free VGPR 169, no `v_accvgpr` instruction (bf16 GEMM, 8 waves, DMA by inline asm); every arm's output bit-identical to the uncapped one check: checks/patterns__register_pressure__03_candidate_techniques/check_1.py
 - S1 gemm/schedule_and_locality.md:222 count v_accvgpr_* and scratch_ in the hot loop
 - S2 gemm/schedule_and_locality.md:151 vgpr_spill_count
-- S3 gemm/mainloop.md:319 read the counts back after changes
+- S3 gemm/mainloop.md:321 read the counts back after changes
 - S4 gemm/mainloop.md:287 shared 512-entry file, granule 8
 - S5 gemm/mainloop.md:288 arch rounded up to 4
 - S6 gemm/correctness.md:114 spills void partial vmcnt waits

@@ -22,7 +22,7 @@ sources:
 > quantized occupancy in `../gemm/grid_pricing.md` §4; this card adds the attention rules.
 
 ## Route here when
-- You want one more wave per SIMD, or a change moved `.vgpr_count`, spills or the scratch size.
+- You want one more wave per SIMD, or a change moved `.amdhsa_next_free_vgpr`, spills or the scratch size.
 - You plan dual-wave, ping-pong, warp specialization or "hide exp under the MFMAs".
 - Freed registers or AGPR pinning did not pay.
 

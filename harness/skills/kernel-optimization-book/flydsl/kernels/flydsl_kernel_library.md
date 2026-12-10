@@ -146,7 +146,7 @@ GEMM. Narrow-N and wide-N split-K waits fail under contention: § Counter-signal
 | N 7168 × K 35840 | split-K 8 or 2 with each slice on its own XCDs, folded in-launch; split-K tail launch | same |
 | N 7168 × K 768 | short K split over a workgroup's waves summed in LDS; per-wave LDS DMA ring at m 17–32 | [k3_bf16_band_stream.md](../../cases/k3_bf16_band_stream.md) § Mechanism |
 | N 7168 × K 1536 | aiter's async-LDS HGEMM without split-K; operand-swapped MFMAs for vector stores | same |
-| N 7168 × K 1792 / 3584 / 4224 | kernel arguments preloaded into SGPRs (`amdgpu-kernarg-preload-count`) on a multi-stage LDS DMA ring; tiled path for m ≥ 893; fixed-order split-K at m 49–112 (withdrawn) | same |
+| N 7168 × K 1792 / 3584 / 4224 | kernel arguments preloaded into SGPRs (`amdgpu-kernarg-preload-count`) on a multi-stage LDS DMA ring; tiled path for m ≥ 893 (K 3584, 4224); K 4224's split-K at m 56–112 (withdrawn) | same |
 | N 18432 × K 1536 | one workgroup per CU storing a 72-column line-aligned block | same |
 | N 20480 × K 7168 | one workgroup per CU streaming an 80-column band of B at m ≤ 112, per-m K stagger | same |
 | N 1536 × K 128 | K = 128 in one LDS tile, no ring and no K loop; `sc1` C stores | [k3_bf16_short_k_large_m.md](../../cases/k3_bf16_short_k_large_m.md) § Mechanism |

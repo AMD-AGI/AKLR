@@ -42,9 +42,10 @@ rows 0–15 only, `pid_m = 0` in `_m12_linear`).
 
 - **Op.** `front` = bf16(`hidden_states` × `front_weight`ᵀ): 768 gate, 768 up, 896 logits, 3584 latent columns.
   `shared` = bf16(SiTU(gate, up)) × `shared_w2`ᵀ, SiTU(g, u) = 4 tanh(g / 4) · sigmoid(g) · 25 tanh(u / 25). Routes:
-  the 16 largest sigmoid(logit) + `correction_bias` (ties in aiter's lane order, 252 first, S1), weighed by the
-  unbiased sigmoids renormalized over the 16. A routed expert computes down(SiTU(gate(x), up(x))) on the latent input, both linears on
-  MXFP8 input, the SiTU product rounded to bf16 first. `latent` and `shared` are this rank's share.
+  the 16 largest sigmoid(logit) + `correction_bias` (ties: aiter's baseline by lane, 252 first, S1; the
+  reference by `torch.topk`), weighed by the unbiased sigmoids renormalized over the 16. A routed expert computes
+  down(SiTU(gate(x), up(x))) on the latent input, both linears on MXFP8 input, the SiTU product rounded to bf16 first.
+  `latent` and `shared` are this rank's share.
 - **Operands.** bf16 `hidden_states` (tokens × 7168), `front_weight` (6016 × 7168), `shared_w2` (7168 × 768); fp32
   `correction_bias` (896); e2m1 gate-up (896 × 768 × 3584) and down (896 × 3584 × 384) with e8m0 per 32, in aiter's
   16-row tiles, scales shuffled 2-D, groups padded to 8 ([triton/gluon/mfma](../triton/gluon/mfma.md) §7); gate-up

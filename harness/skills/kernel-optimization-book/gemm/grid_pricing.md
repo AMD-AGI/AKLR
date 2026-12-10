@@ -139,8 +139,8 @@ whole-K kernel at each m.
 `(s · M · N · partial_bytes + M · N · out_bytes) / BW`. If the reduce costs more than the idle time it recovers, no
 split wins. The bound is necessary, not sufficient: at 160 tiles splits 7 and 8 took 1.13–1.18× the unsplit time
 with the estimated reduce under the idle time *(field, E63)*. `partial_bytes` is 4 for fp32, 3 for fp32 rounded
-to a 16-bit significand, 2 for four 14-bit integers sharing a power-of-two scale; gate narrow forms on cancelling
-partials and race them (§ Unverified records).
+to a 16-bit significand, 2 for four 14-bit integers sharing a power-of-two scale; gate narrow forms on accuracy,
+cancelling partials included, and race them (§ Unverified records).
 
 **How Primus-Turbo implements it** (main `7615a5a2`, files under `primus_turbo/flydsl/gemm/`):
 - The gate above is Turbo's MXFP4 gate. `_mxfp4_wave_eff = tiles / (ncu · ceil(tiles/ncu))`; no split
