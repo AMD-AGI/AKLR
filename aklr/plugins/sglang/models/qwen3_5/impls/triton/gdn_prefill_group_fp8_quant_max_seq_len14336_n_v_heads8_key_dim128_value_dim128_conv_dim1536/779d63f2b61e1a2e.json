@@ -1,0 +1,293 @@
+{
+  "schema_version": 5,
+  "name": "gdn_prefill_group_fp8_quant_max_seq_len14336_n_v_heads8_key_dim128_value_dim128_conv_dim1536",
+  "contract_id": "gdn_prefill_group_fp8_quant@1.0",
+  "description": "Qwen3.5 GDN prefill from contiguous Q/K/V/Z and B/A projections. Each sequence uses its distinct cache_indices slot; fresh sequences ignore the slot's old values. Causal width-four SiLU convolution updates conv_state, Q and K are L2-normalized and rounded to BF16, and the gated delta recurrence updates FP32 delta_state in [value,key] order. BF16 attention output is gated RMS-normalized, rounded to BF16 and quantized per value head to E4M3FN, with scale=max(amax,1e-10)/448. Only the indexed state slots change. cu_seqlens partitions all tokens into positive sequences with actual maximum max_seq_len. Unindexed state slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this prefill."
+    },
+    "n_sequences": {
+      "type": "var",
+      "description": "Active state slots/sequences."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "FP8 group and value-head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 1536,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 1024,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 2,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 2560,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 16,
+      "description": "B/A projection width."
+    },
+    "n_starts": {
+      "type": "var",
+      "description": "Sequence boundaries."
+    }
+  },
+  "attrs": {
+    "max_seq_len": 14336
+  },
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live recurrent matrices, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Distinct state slots for the sequences."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_starts"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "bounded_cu_seqlens",
+        "total": "n_tokens",
+        "max_seqlen": 14336
+      },
+      "description": "Cumulative sequence boundaries."
+    },
+    "has_initial_state": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "bool",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Use each slot's initial state, or start from zero."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "conv_bias": {
+      "shape": [
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Convolution bias."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Gated normalized BF16 values."
+    },
+    "values": {
+      "shape": [
+        "n_tokens",
+        "value_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Grouped E4M3FN values."
+    },
+    "scales": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "description": "One FP32 scale per token and value head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_sequences": 2,
+        "n_slots": 4,
+        "n_starts": 3
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "chunks.py",
+        "content": "# Created by OpenAI\n\"\"\"Gated DeltaNet prefill tile mapping, recurrent scan and chunk assembly on gfx950.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\nLAYOUT_SINGLE = tl.constexpr(0)\n\n\nLAYOUT_UNIFORM_1024 = tl.constexpr(1)\n\n\n@triton.jit\ndef _locate_tile(\n    flat,\n    starts,\n    MAX_TILES: tl.constexpr,\n    BATCH: tl.constexpr,\n    TILE: tl.constexpr,\n    LAYOUT: tl.constexpr,\n    M: tl.constexpr,\n):\n    \"\"\"Map one launch/history slot to a sequence-local tile.\n\n    Packed sequences start at ``floor(begin / TILE) + sequence``.  The extra\n    sequence term leaves at most one hole per boundary and makes this mapping\n    identical to the recurrent-history layout.\n    \"\"\"\n    if LAYOUT == LAYOUT_SINGLE:\n        return (0, flat, 0, M, True)\n    if LAYOUT == LAYOUT_UNIFORM_1024:\n        seq = flat // MAX_TILES\n        chunk = flat % MAX_TILES\n        return (seq, chunk, seq * 1024, 1024, True)\n    seq = 0\n    chunk = 0\n    begin = 0\n    length = 0\n    valid = False\n    for candidate in range(BATCH):\n        candidate_begin = tl.load(starts + candidate)\n        candidate_end = tl.load(starts + candidate + 1)\n        candidate_length = candidate_end - candidate_begin\n        candidate_tiles = tl.cdiv(candidate_length, TILE)\n        first = candidate_begin // TILE + candidate\n        owns = (flat >= first) & (flat < first + candidate_tiles)\n        seq = tl.where(owns, candidate, seq)\n        chunk = tl.where(owns, flat - first, chunk)\n        begin = tl.where(owns, candidate_begin, begin)\n        length = tl.where(owns, candidate_length, length)\n        valid |= owns\n    return (seq, chunk, begin, length, valid)\n\n\nCHUNK_TOKENS = 64\n\n\nCHUNK_SIZE = tl.constexpr(CHUNK_TOKENS)\n\n\n@triton.jit\ndef _safe_exp(x):\n    return tl.exp(tl.where(x <= 0.0, x, float(\"-inf\")))\n\n\n@triton.jit\ndef _causal_attention(q, k, gate):\n    attention = tl.dot(q, k)\n    attention *= _safe_exp(gate[:, None] - gate[None, :])\n    position = tl.arange(0, CHUNK_SIZE)\n    attention = tl.where(position[:, None] >= position[None, :], attention, 0.0)\n    return (attention, tl.exp(gate)[:, None])\n\n\nHEAD_DIM = tl.constexpr(128)\n\n\nQK_WIDTH = tl.constexpr(256)\n\n\nHEADS = tl.constexpr(8)\n\n\nOUTPUT_WIDTH = tl.constexpr(1024)\n\n\n@triton.jit\ndef _gated_norm(x, gate, weight, eps):\n    x = x.to(tl.float32)\n    gate = gate.to(tl.float32)\n    rstd = tl.rsqrt(tl.sum(x * x, axis=1) / HEAD_DIM + eps)\n    y = x * rstd[:, None] * weight.to(tl.float32)[None, :]\n    return y * (gate * tl.sigmoid(gate))\n\n\n@triton.jit(do_not_specialize=[\"MAX_NT\"])\ndef _assemble_output(\n    q,\n    k,\n    v_new,\n    h,\n    g,\n    out,\n    qkvz,\n    norm_weight,\n    eps,\n    starts,\n    MAX_NT,\n    SCALE: tl.constexpr,\n    FULL_TILES: tl.constexpr,\n    BATCH: tl.constexpr,\n    LAYOUT: tl.constexpr,\n    SPLIT_VALUES: tl.constexpr,\n    REVERSE: tl.constexpr,\n    M: tl.constexpr,\n):\n    \"\"\"Combine recurrent history and local attention into output tiles.\n\n    SPLIT_VALUES uses two programs per head for short inputs; otherwise one\n    program computes both 64-column halves. Both variants share all indexing.\n    \"\"\"\n    if SPLIT_VALUES:\n        value_block = tl.program_id(0)\n        flat_chunk = tl.program_id(1)\n        head = tl.program_id(2)\n    else:\n        value_block = 0\n        flat_chunk = tl.program_id(0)\n        head = tl.program_id(1)\n    if REVERSE:\n        flat_chunk = MAX_NT - 1 - flat_chunk\n    _, chunk, begin, T, valid_chunk = _locate_tile(\n        flat_chunk, starts, MAX_TILES=MAX_NT, BATCH=BATCH, TILE=CHUNK_SIZE, LAYOUT=LAYOUT, M=M\n    )\n    if not valid_chunk:\n        return\n    key_head = head // 4\n    t0 = chunk * CHUNK_SIZE\n    if not FULL_TILES:\n        if t0 >= T:\n            return\n    h_base = h + (flat_chunk * HEADS + head) * HEAD_DIM * HEAD_DIM\n    p_q = tl.make_block_ptr(\n        q + begin * QK_WIDTH + key_head * HEAD_DIM,\n        (T, HEAD_DIM),\n        (QK_WIDTH, 1),\n        (t0, 0),\n        (CHUNK_SIZE, HEAD_DIM),\n        (1, 0),\n    )\n    p_k = tl.make_block_ptr(\n        k + begin * QK_WIDTH + key_head * HEAD_DIM,\n        (HEAD_DIM, T),\n        (1, QK_WIDTH),\n        (0, t0),\n        (HEAD_DIM, CHUNK_SIZE),\n        (0, 1),\n    )\n    if FULL_TILES:\n        bq = tl.load(p_q)\n        bk = tl.load(p_k)\n    else:\n        bq = tl.load(p_q, boundary_check=(0,))\n        bk = tl.load(p_k, boundary_check=(1,))\n    p_g = tl.make_block_ptr(g + begin * HEADS + head, (T,), (HEADS,), (t0,), (CHUNK_SIZE,), (0,))\n    gate = tl.load(p_g) if FULL_TILES else tl.load(p_g, boundary_check=(0,))\n    attention, decay = _causal_attention(bq, bk, gate)\n    if SPLIT_VALUES:\n        p_h = tl.make_block_ptr(\n            h_base,\n            (HEAD_DIM, HEAD_DIM),\n            (HEAD_DIM, 1),\n            (value_block * CHUNK_SIZE, 0),\n            (CHUNK_SIZE, HEAD_DIM),\n            (1, 0),\n        )\n        bh = tl.load(p_h)\n        result = tl.dot(bq, tl.trans(bh)) * decay\n        p_v = tl.make_block_ptr(\n            v_new + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n            (T, HEAD_DIM),\n            (OUTPUT_WIDTH, 1),\n            (t0, value_block * CHUNK_SIZE),\n            (CHUNK_SIZE, CHUNK_SIZE),\n            (1, 0),\n        )\n        p_o = tl.make_block_ptr(\n            out + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n            (T, HEAD_DIM),\n            (OUTPUT_WIDTH, 1),\n            (t0, value_block * CHUNK_SIZE),\n            (CHUNK_SIZE, CHUNK_SIZE),\n            (1, 0),\n        )\n        bv = tl.load(p_v) if FULL_TILES else tl.load(p_v, boundary_check=(0,))\n        result = result * SCALE + tl.dot(attention.to(bv.dtype), bv) * SCALE\n        if FULL_TILES:\n            tl.store(p_o, result)\n        else:\n            tl.store(p_o, result, boundary_check=(0,))\n    else:\n        p_h0 = tl.make_block_ptr(\n            h_base, (HEAD_DIM, HEAD_DIM), (HEAD_DIM, 1), (0, 0), (CHUNK_SIZE, HEAD_DIM), (1, 0)\n        )\n        p_h1 = tl.make_block_ptr(\n            h_base,\n            (HEAD_DIM, HEAD_DIM),\n            (HEAD_DIM, 1),\n            (CHUNK_SIZE, 0),\n            (CHUNK_SIZE, HEAD_DIM),\n            (1, 0),\n        )\n        bh0 = tl.load(p_h0)\n        bh1 = tl.load(p_h1)\n        result0 = tl.dot(bq, tl.trans(bh0)) * decay\n        result1 = tl.dot(bq, tl.trans(bh1)) * decay\n        p_v0 = tl.make_block_ptr(\n            v_new + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n            (T, HEAD_DIM),\n            (OUTPUT_WIDTH, 1),\n            (t0, 0),\n            (CHUNK_SIZE, CHUNK_SIZE),\n            (1, 0),\n        )\n        p_v1 = tl.make_block_ptr(\n            v_new + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n            (T, HEAD_DIM),\n            (OUTPUT_WIDTH, 1),\n            (t0, CHUNK_SIZE),\n            (CHUNK_SIZE, CHUNK_SIZE),\n            (1, 0),\n        )\n        if FULL_TILES:\n            bv0 = tl.load(p_v0)\n            bv1 = tl.load(p_v1)\n        else:\n            bv0 = tl.load(p_v0, boundary_check=(0,))\n            bv1 = tl.load(p_v1, boundary_check=(0,))\n        attention = attention.to(bv0.dtype)\n        result0 = result0 * SCALE + tl.dot(attention, bv0) * SCALE\n        result1 = result1 * SCALE + tl.dot(attention, bv1) * SCALE\n        result = tl.cat(result0, result1, dim=1)\n        if qkvz is not None:\n            d = tl.arange(0, HEAD_DIM)\n            p_z = tl.make_block_ptr(\n                qkvz + begin * INPUT_WIDTH + 1536 + head * HEAD_DIM,\n                (T, HEAD_DIM), (INPUT_WIDTH, 1), (t0, 0),\n                (CHUNK_SIZE, HEAD_DIM), (1, 0),\n            )\n            z = tl.load(p_z) if FULL_TILES else tl.load(p_z, boundary_check=(0,))\n            result = _gated_norm(result.to(tl.bfloat16), z, tl.load(norm_weight + d), eps)\n        p_o = tl.make_block_ptr(\n            out + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n            (T, HEAD_DIM),\n            (OUTPUT_WIDTH, 1),\n            (t0, 0),\n            (CHUNK_SIZE, HEAD_DIM),\n            (1, 0),\n        )\n        if FULL_TILES:\n            tl.store(p_o, result)\n        else:\n            tl.store(p_o, result, boundary_check=(0,))\n\n\n@triton.jit\ndef _invert_four_unit_lower(a0, a1, a2, a3, row_id, BLOCK: tl.constexpr):\n    i0, i1, i2, i3 = (-a0, -a1, -a2, -a3)\n    for row in range(2, BLOCK):\n        r0 = tl.sum(tl.where((row_id == row)[:, None], -a0, 0.0), axis=0)\n        r1 = tl.sum(tl.where((row_id == row)[:, None], -a1, 0.0), axis=0)\n        r2 = tl.sum(tl.where((row_id == row)[:, None], -a2, 0.0), axis=0)\n        r3 = tl.sum(tl.where((row_id == row)[:, None], -a3, 0.0), axis=0)\n        r0 = tl.where(row_id < row, r0, 0.0)\n        r1 = tl.where(row_id < row, r1, 0.0)\n        r2 = tl.where(row_id < row, r2, 0.0)\n        r3 = tl.where(row_id < row, r3, 0.0)\n        r0 += tl.sum(r0[:, None] * i0, axis=0)\n        r1 += tl.sum(r1[:, None] * i1, axis=0)\n        r2 += tl.sum(r2[:, None] * i2, axis=0)\n        r3 += tl.sum(r3[:, None] * i3, axis=0)\n        row_mask = (row_id == row)[:, None]\n        i0 = tl.where(row_mask, r0, i0)\n        i1 = tl.where(row_mask, r1, i1)\n        i2 = tl.where(row_mask, r2, i2)\n        i3 = tl.where(row_mask, r3, i3)\n    eye = row_id[:, None] == row_id[None, :]\n    return (i0 + eye, i1 + eye, i2 + eye, i3 + eye)\n\n\n@triton.jit(do_not_specialize=[\"ROWS\"])\ndef _normalize_qk(\n    q, k, ROWS, EVEN: tl.constexpr, CONTIGUOUS: tl.constexpr, BLOCK_ROWS: tl.constexpr\n):\n    \"\"\"Normalize Q and K with one schedule for either backing layout.\"\"\"\n    row = tl.program_id(0) * BLOCK_ROWS + tl.arange(0, BLOCK_ROWS)\n    which = tl.program_id(1)\n    d = tl.arange(0, HEAD_DIM)\n    valid = row[:, None] < ROWS\n    offset = row[:, None] * HEAD_DIM + d[None, :]\n    if CONTIGUOUS:\n        pointer = q + which * ROWS * HEAD_DIM + offset\n        if EVEN:\n            values = tl.load(pointer).to(tl.float32)\n        else:\n            values = tl.load(pointer, mask=valid, other=0.0).to(tl.float32)\n    elif which == 0:\n        if EVEN:\n            values = tl.load(q + offset).to(tl.float32)\n        else:\n            values = tl.load(q + offset, mask=valid, other=0.0).to(tl.float32)\n    elif EVEN:\n        values = tl.load(k + offset).to(tl.float32)\n    else:\n        values = tl.load(k + offset, mask=valid, other=0.0).to(tl.float32)\n    if not CONTIGUOUS:\n        values = tl.where(values == 0.0, 0.0, values)\n    norm = tl.sqrt(tl.sum(values * values, axis=1) + 1e-06)\n    normalized = values / norm[:, None]\n    if CONTIGUOUS:\n        if EVEN:\n            tl.store(pointer, normalized)\n        else:\n            tl.store(pointer, normalized, mask=valid)\n    elif which == 0:\n        if EVEN:\n            tl.store(q + offset, normalized)\n        else:\n            tl.store(q + offset, normalized, mask=valid)\n    elif EVEN:\n        tl.store(k + offset, normalized)\n    else:\n        tl.store(k + offset, normalized, mask=valid)\n\n\nLAYOUT_PACKED = tl.constexpr(2)\n\n\n@triton.jit\ndef _scan_transposed_chunk(\n    k,\n    u,\n    w,\n    g,\n    h,\n    begin,\n    T,\n    flat_chunk,\n    head,\n    key_head,\n    chunk,\n    state_t,\n    BV: tl.constexpr,\n    BT: tl.constexpr,\n    FULL_TILE: tl.constexpr,\n    STORE_LATE: tl.constexpr,\n):\n    vb = tl.program_id(0)\n    h_base = h + (flat_chunk * HEADS + head) * HEAD_DIM * HEAD_DIM\n    p_history_t = tl.make_block_ptr(\n        h_base, (HEAD_DIM, HEAD_DIM), (1, HEAD_DIM), (0, vb * BV), (HEAD_DIM, BV), (0, 1)\n    )\n    state_bf16 = state_t.to(tl.bfloat16)\n    if not STORE_LATE:\n        tl.store(p_history_t, state_bf16)\n    t0 = chunk * BT\n    p_w = tl.make_block_ptr(\n        w + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n        (T, HEAD_DIM),\n        (OUTPUT_WIDTH, 1),\n        (t0, 0),\n        (BT, HEAD_DIM),\n        (1, 0),\n    )\n    tile_w = tl.load(p_w) if FULL_TILE else tl.load(p_w, boundary_check=(0,))\n    residual = tl.dot(tile_w, state_bf16)\n    if STORE_LATE:\n        tl.store(p_history_t, state_bf16)\n    p_u = tl.make_block_ptr(\n        u + begin * OUTPUT_WIDTH + head * HEAD_DIM,\n        (T, HEAD_DIM),\n        (OUTPUT_WIDTH, 1),\n        (t0, vb * BV),\n        (BT, BV),\n        (1, 0),\n    )\n    if FULL_TILE:\n        new_value = tl.load(p_u) - residual\n        tl.store(p_u, new_value)\n    else:\n        new_value = tl.load(p_u, boundary_check=(0,)) - residual\n        tl.store(p_u, new_value, boundary_check=(0,))\n    last = (chunk + 1) * BT - 1 if FULL_TILE else min((chunk + 1) * BT, T) - 1\n    g_last = tl.load(g + (begin + last) * HEADS + head)\n    p_g = tl.make_block_ptr(g + begin * HEADS + head, (T,), (HEADS,), (t0,), (BT,), (0,))\n    gate = tl.load(p_g) if FULL_TILE else tl.load(p_g, boundary_check=(0,))\n    update = (new_value * _safe_exp(g_last - gate)[:, None]).to(tl.bfloat16)\n    p_k = tl.make_block_ptr(\n        k + begin * QK_WIDTH + key_head * HEAD_DIM,\n        (HEAD_DIM, T),\n        (1, QK_WIDTH),\n        (0, t0),\n        (HEAD_DIM, BT),\n        (0, 1),\n    )\n    tile_k = tl.load(p_k) if FULL_TILE else tl.load(p_k, boundary_check=(1,))\n    state_delta = tl.dot(tile_k, update)\n    return tl.fma(state_t, tl.exp(g_last), state_delta)\n\n\n@triton.jit(do_not_specialize=[\"MAX_NT\"])\ndef _scan_recurrent_state(\n    k,\n    u,\n    w,\n    g,\n    h,\n    states,\n    indices,\n    starts,\n    state_stride,\n    MAX_NT,\n    BV: tl.constexpr,\n    BT: tl.constexpr,\n    LAYOUT: tl.constexpr,\n    STATIC_T: tl.constexpr,\n    STORE_LATE: tl.constexpr,\n    M: tl.constexpr,\n):\n    vb = tl.program_id(0)\n    seq_head = tl.program_id(1)\n    seq = seq_head // HEADS\n    head = seq_head % HEADS\n    if LAYOUT == LAYOUT_SINGLE:\n        seq = 0\n        head = seq_head\n        begin = 0\n        T = M\n    elif LAYOUT == LAYOUT_UNIFORM_1024:\n        begin = seq * 1024\n        T = 1024\n    else:\n        begin = tl.load(starts + seq)\n        T = tl.load(starts + seq + 1) - begin\n    history_base = 0\n    if LAYOUT == LAYOUT_UNIFORM_1024:\n        history_base = seq * MAX_NT\n    elif LAYOUT == LAYOUT_PACKED:\n        history_base = begin // BT + seq\n    key_head = head // 4\n    slot = tl.load(indices + seq).to(tl.int64)\n    state_base = states + slot * state_stride + head * HEAD_DIM * HEAD_DIM\n    p_state_t = tl.make_block_ptr(\n        state_base, (HEAD_DIM, HEAD_DIM), (1, HEAD_DIM), (0, vb * BV), (HEAD_DIM, BV), (0, 1)\n    )\n    state_t = tl.load(p_state_t).to(tl.float32)\n    if LAYOUT != LAYOUT_PACKED:\n        for chunk in tl.range(0, STATIC_T // BT, loop_unroll_factor=2):\n            state_t = _scan_transposed_chunk(\n                k,\n                u,\n                w,\n                g,\n                h,\n                begin,\n                T,\n                history_base + chunk,\n                head,\n                key_head,\n                chunk,\n                state_t,\n                BV,\n                BT,\n                FULL_TILE=True,\n                STORE_LATE=STORE_LATE,\n            )\n        if STATIC_T % BT:\n            chunk = STATIC_T // BT\n            state_t = _scan_transposed_chunk(\n                k,\n                u,\n                w,\n                g,\n                h,\n                begin,\n                T,\n                history_base + chunk,\n                head,\n                key_head,\n                chunk,\n                state_t,\n                BV,\n                BT,\n                FULL_TILE=False,\n                STORE_LATE=STORE_LATE,\n            )\n    else:\n        NT = tl.cdiv(T, BT)\n        for chunk in tl.range(0, NT, loop_unroll_factor=2):\n            state_t = _scan_transposed_chunk(\n                k,\n                u,\n                w,\n                g,\n                h,\n                begin,\n                T,\n                history_base + chunk,\n                head,\n                key_head,\n                chunk,\n                state_t,\n                BV,\n                BT,\n                FULL_TILE=False,\n                STORE_LATE=STORE_LATE,\n            )\n    tl.store(p_state_t, state_t)\n\n\n@triton.jit\ndef _split_four_chunks(values, BC: tl.constexpr):\n    columns = tl.trans(tl.reshape(values, (4, BC)))\n    even, odd = tl.split(tl.reshape(columns, (BC, 2, 2)))\n    v0, v2 = tl.split(even)\n    v1, v3 = tl.split(odd)\n    return (v0, v1, v2, v3)\n\n\n@triton.jit\ndef _store_transformed_block(\n    tile_inverse,\n    row_scale,\n    decay,\n    source,\n    target,\n    begin,\n    length,\n    base_t,\n    source_head,\n    target_head,\n    block,\n    SOURCE_WIDTH: tl.constexpr,\n    APPLY_DECAY: tl.constexpr,\n):\n    p_source = tl.make_block_ptr(\n        source + begin * SOURCE_WIDTH + source_head * HEAD_DIM,\n        (length, HEAD_DIM),\n        (SOURCE_WIDTH, 1),\n        (base_t, block * CHUNK_SIZE),\n        (CHUNK_SIZE, CHUNK_SIZE),\n        (1, 0),\n    )\n    p_target = tl.make_block_ptr(\n        target + begin * OUTPUT_WIDTH + target_head * HEAD_DIM,\n        (length, HEAD_DIM),\n        (OUTPUT_WIDTH, 1),\n        (base_t, block * CHUNK_SIZE),\n        (CHUNK_SIZE, CHUNK_SIZE),\n        (1, 0),\n    )\n    tile = tl.load(p_source, boundary_check=(0,))\n    weighted = tile * row_scale[:, None]\n    if APPLY_DECAY:\n        weighted *= decay[:, None]\n    weighted = weighted.to(tile.dtype)\n    transformed = tl.dot(tile_inverse, weighted, allow_tf32=False)\n    tl.store(p_target, transformed, boundary_check=(0,))\n\n\ndef _tile_geometry(m, batch, tile, single_sequence, uniform_1024):\n    \"\"\"Return per-sequence tiles, launch slots, and full-tile eligibility.\"\"\"\n    span = 1024 if uniform_1024 else m\n    tiles = triton.cdiv(span, tile)\n    programs = (\n        tiles\n        if single_sequence\n        else batch * tiles\n        if uniform_1024\n        else triton.cdiv(m, tile) + batch - 1\n    )\n    full = single_sequence and m % tile == 0 or uniform_1024\n    return (tiles, programs, full)\n\n\nOUTPUT_ROWS = tl.constexpr(4)\n\n\nINPUT_WIDTH = tl.constexpr(2560)\n\n\nCHANNELS = tl.constexpr(1536)\n\n\nSOLVE_BLOCK = tl.constexpr(16)\nSTATE_ROWS = tl.constexpr(16)\n\n\n@triton.jit(do_not_specialize=[\"MAX_NT\"])\ndef _solve_and_transform_chunks(\n    k,\n    v,\n    ba,\n    a_log,\n    dt_bias,\n    g,\n    w,\n    u,\n    starts,\n    MAX_NT,\n    BC: tl.constexpr,\n    BATCH: tl.constexpr,\n    LAYOUT: tl.constexpr,\n    M: tl.constexpr,\n):\n    flat_chunk = tl.program_id(0)\n    head = tl.program_id(1)\n    _, chunk, begin, T, valid_chunk = _locate_tile(\n        flat_chunk, starts, MAX_TILES=MAX_NT, BATCH=BATCH, TILE=CHUNK_SIZE, LAYOUT=LAYOUT, M=M\n    )\n    if not valid_chunk:\n        return\n    key_head = head // 4\n    base_t = chunk * CHUNK_SIZE\n    if base_t >= T:\n        return\n    full_i = tl.arange(0, CHUNK_SIZE)\n    full_t = base_t + full_i\n    full_mask = full_t < T\n    gate_offset = (begin + full_t) * 16 + head\n    alpha = tl.load(ba + gate_offset + 8, mask=full_mask, other=0.0).to(tl.float32)\n    alpha += tl.load(dt_bias + head).to(tl.float32)\n    softplus = tl.where(alpha <= 20.0, tl.log(1.0 + tl.exp(alpha)), alpha)\n    raw_gate = -tl.exp(tl.load(a_log + head).to(tl.float32)) * softplus\n    cumulative = tl.cumsum(tl.where(full_mask, raw_gate, 0.0), axis=0)\n    beta_input = tl.load(ba + gate_offset, mask=full_mask, other=0.0).to(tl.float32)\n    beta_full = tl.sigmoid(beta_input).to(tl.bfloat16).to(tl.float32)\n    cumulative = tl.where(full_mask, cumulative, 0.0)\n    beta_full = tl.where(full_mask, beta_full, 0.0)\n    tl.store(g + (begin + full_t) * HEADS + head, cumulative, mask=full_mask)\n    t0, t1, t2, t3 = (base_t, base_t + BC, base_t + 2 * BC, base_t + 3 * BC)\n    i = tl.arange(0, BC)\n    m0, m1, m2, m3 = (t0 + i < T, t1 + i < T, t2 + i < T, t3 + i < T)\n    b0, b1, b2, b3 = _split_four_chunks(beta_full, BC)\n    g0, g1, g2, g3 = _split_four_chunks(cumulative, BC)\n    a00 = tl.zeros((BC, BC), tl.float32)\n    a11 = tl.zeros((BC, BC), tl.float32)\n    a22 = tl.zeros((BC, BC), tl.float32)\n    a33 = tl.zeros((BC, BC), tl.float32)\n    a10 = tl.zeros((BC, BC), tl.float32)\n    a20 = tl.zeros((BC, BC), tl.float32)\n    a21 = tl.zeros((BC, BC), tl.float32)\n    a30 = tl.zeros((BC, BC), tl.float32)\n    a31 = tl.zeros((BC, BC), tl.float32)\n    a32 = tl.zeros((BC, BC), tl.float32)\n    k_base = k + begin * QK_WIDTH + key_head * HEAD_DIM\n    p0 = tl.make_block_ptr(k_base, (T, HEAD_DIM), (QK_WIDTH, 1), (t0, 0), (BC, HEAD_DIM), (1, 0))\n    p1 = tl.make_block_ptr(k_base, (T, HEAD_DIM), (QK_WIDTH, 1), (t1, 0), (BC, HEAD_DIM), (1, 0))\n    p2 = tl.make_block_ptr(k_base, (T, HEAD_DIM), (QK_WIDTH, 1), (t2, 0), (BC, HEAD_DIM), (1, 0))\n    p3 = tl.make_block_ptr(k_base, (T, HEAD_DIM), (QK_WIDTH, 1), (t3, 0), (BC, HEAD_DIM), (1, 0))\n    k0 = tl.load(p0, boundary_check=(0,))\n    k1 = tl.load(p1, boundary_check=(0,))\n    k2 = tl.load(p2, boundary_check=(0,))\n    k3 = tl.load(p3, boundary_check=(0,))\n    a00 += tl.dot(k0, tl.trans(k0))\n    a11 += tl.dot(k1, tl.trans(k1))\n    a22 += tl.dot(k2, tl.trans(k2))\n    a33 += tl.dot(k3, tl.trans(k3))\n    a10 += tl.dot(k1, tl.trans(k0))\n    a20 += tl.dot(k2, tl.trans(k0))\n    a21 += tl.dot(k2, tl.trans(k1))\n    a30 += tl.dot(k3, tl.trans(k0))\n    a31 += tl.dot(k3, tl.trans(k1))\n    a32 += tl.dot(k3, tl.trans(k2))\n    a00 *= _safe_exp(g0[:, None] - g0[None, :])\n    a11 *= _safe_exp(g1[:, None] - g1[None, :])\n    a22 *= _safe_exp(g2[:, None] - g2[None, :])\n    a33 *= _safe_exp(g3[:, None] - g3[None, :])\n    a10 *= _safe_exp(g1[:, None] - g0[None, :])\n    a20 *= _safe_exp(g2[:, None] - g0[None, :])\n    a21 *= _safe_exp(g2[:, None] - g1[None, :])\n    a30 *= _safe_exp(g3[:, None] - g0[None, :])\n    a31 *= _safe_exp(g3[:, None] - g1[None, :])\n    a32 *= _safe_exp(g3[:, None] - g2[None, :])\n    lower = i[:, None] > i[None, :]\n    a00 = tl.where(lower & m0[:, None] & m0[None, :], a00, 0.0) * b0[:, None]\n    a11 = tl.where(lower & m1[:, None] & m1[None, :], a11, 0.0) * b1[:, None]\n    a22 = tl.where(lower & m2[:, None] & m2[None, :], a22, 0.0) * b2[:, None]\n    a33 = tl.where(lower & m3[:, None] & m3[None, :], a33, 0.0) * b3[:, None]\n    a10 = a10 * b1[:, None] * (m1[:, None] & m0[None, :])\n    a20 = a20 * b2[:, None] * (m2[:, None] & m0[None, :])\n    a21 = a21 * b2[:, None] * (m2[:, None] & m1[None, :])\n    a30 = a30 * b3[:, None] * (m3[:, None] & m0[None, :])\n    a31 = a31 * b3[:, None] * (m3[:, None] & m1[None, :])\n    a32 = a32 * b3[:, None] * (m3[:, None] & m2[None, :])\n    ai00, ai11, ai22, ai33 = _invert_four_unit_lower(a00, a11, a22, a33, i, BC)\n    ai10 = -tl.dot(tl.dot(ai11, a10, input_precision=\"ieee\"), ai00, input_precision=\"ieee\")\n    ai21 = -tl.dot(tl.dot(ai22, a21, input_precision=\"ieee\"), ai11, input_precision=\"ieee\")\n    ai32 = -tl.dot(tl.dot(ai33, a32, input_precision=\"ieee\"), ai22, input_precision=\"ieee\")\n    ai20 = -tl.dot(\n        ai22,\n        tl.dot(a20, ai00, input_precision=\"ieee\") + tl.dot(a21, ai10, input_precision=\"ieee\"),\n        input_precision=\"ieee\",\n    )\n    ai31 = -tl.dot(\n        ai33,\n        tl.dot(a31, ai11, input_precision=\"ieee\") + tl.dot(a32, ai21, input_precision=\"ieee\"),\n        input_precision=\"ieee\",\n    )\n    ai30 = -tl.dot(\n        ai33,\n        tl.dot(a30, ai00, input_precision=\"ieee\")\n        + tl.dot(a31, ai10, input_precision=\"ieee\")\n        + tl.dot(a32, ai20, input_precision=\"ieee\"),\n        input_precision=\"ieee\",\n    )\n    zero = tl.zeros((BC, BC), tl.bfloat16)\n    z2 = tl.cat(zero, zero, dim=1)\n    row0 = tl.cat(tl.cat(ai00.to(tl.bfloat16), zero, dim=1), z2, dim=1)\n    row1 = tl.cat(tl.cat(ai10.to(tl.bfloat16), ai11.to(tl.bfloat16), dim=1), z2, dim=1)\n    row2 = tl.cat(\n        tl.cat(ai20.to(tl.bfloat16), ai21.to(tl.bfloat16), dim=1),\n        tl.cat(ai22.to(tl.bfloat16), zero, dim=1),\n        dim=1,\n    )\n    row3 = tl.cat(\n        tl.cat(ai30.to(tl.bfloat16), ai31.to(tl.bfloat16), dim=1),\n        tl.cat(ai32.to(tl.bfloat16), ai33.to(tl.bfloat16), dim=1),\n        dim=1,\n    )\n    tile_inverse = tl.cat(tl.cat(row0, row1, dim=0), tl.cat(row2, row3, dim=0), dim=0)\n    for block in range(2):\n        _store_transformed_block(\n            tile_inverse,\n            beta_full,\n            cumulative,\n            v,\n            u,\n            begin,\n            T,\n            base_t,\n            head,\n            head,\n            block,\n            SOURCE_WIDTH=OUTPUT_WIDTH,\n            APPLY_DECAY=False,\n        )\n    tile_exp_g = tl.exp(cumulative)\n    for block in range(2):\n        _store_transformed_block(\n            tile_inverse,\n            beta_full,\n            tile_exp_g,\n            k,\n            w,\n            begin,\n            T,\n            base_t,\n            key_head,\n            head,\n            block,\n            SOURCE_WIDTH=QK_WIDTH,\n            APPLY_DECAY=True,\n        )\n"
+      },
+      {
+        "path": "initial_state.py",
+        "content": "# Created by OpenAI\n\"\"\"Initialize fresh recurrent slots independently of the serving allocator.\"\"\"\n\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _initialize_fresh(\n    STATE, INDICES, INITIAL, WIDTH: gl.constexpr, BLOCK: gl.constexpr\n):\n    seq = gl.program_id(0)\n    if not gl.load(INITIAL + seq):\n        slot = gl.load(INDICES + seq)\n        offset = gl.program_id(1) * BLOCK + gl.arange(\n            0, BLOCK, gl.BlockedLayout([1], [64], [4], [0])\n        )\n        gl.store(STATE + slot * WIDTH + offset, 0.0, offset < WIDTH)\n\n\ndef initialize_fresh(state, indices, initial):\n    width = state.shape[1] * state.shape[2] * state.shape[3]\n    _initialize_fresh[(indices.numel(), triton.cdiv(width, 1024))](\n        state, indices, initial, width, 1024\n    )\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Qwen3.5 GDN prefill with BF16 and grouped E4M3FN output for MI355X (gfx950), on one TP8 shard of\nQwen3.5-397B-A17B: 8 value heads and 2 key heads of width 128, 1536 convolution channels, Q/K/V/Z\nrows 2560 wide and B/A rows 16 wide.\n\nThe chunked form of the gated delta rule over 64-token chunks, sequences located from cu_seqlens on\nthe device: one sequence, sequences of exactly 1024 tokens, or packed sequences, where sequence i's\ntiles start at floor(start_i / tile) + i.\n\n- A first launch zeroes the FP32 recurrent state of every slot whose has_initial_state is false.\n- Convolution, over 4- or 8-token tiles (8 above 4096 rows) and 256-channel blocks: the causal\n  four-tap convolution of each sequence plus conv_bias, its first window reading the slot's\n  three-token history (zeros for a fresh sequence), SiLU rounded to BF16; the sequence's last three\n  tokens are written back to conv_state. Q and K are L2-normalized here or in a separate launch.\n- Per chunk and value head: the cumulative log decay, BF16 beta, and the unit-lower-triangular solve\n  in 16 x 16 blocks that turns the chunk's keys and beta-scaled values into its transformed keys and\n  values.\n- Per sequence, value head and 16- or 32-row block of the state: a scan over the chunks carries the\n  FP32 [value, key] state through the chunk boundaries, keeping each chunk's starting state in BF16\n  and writing the final state into the slot.\n- Per chunk and value head: the output, Q times the chunk's starting state plus the decayed causal\n  attention inside the chunk, scaled.\n- Last, four rows of a head per program: the core RMS-normalized with norm_weight, gated by the SiLU\n  of Z and rounded to BF16 into normalized, and each head quantized to E4M3FN with scale max(amax,\n  1e-10) / 448 into values and scales.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\nfrom .initial_state import initialize_fresh\nfrom .chunks import (\n    CHANNELS,\n    CHUNK_SIZE,\n    CHUNK_TOKENS,\n    HEAD_DIM,\n    HEADS,\n    INPUT_WIDTH,\n    LAYOUT_PACKED,\n    LAYOUT_SINGLE,\n    LAYOUT_UNIFORM_1024,\n    OUTPUT_ROWS,\n    OUTPUT_WIDTH,\n    QK_WIDTH,\n    SOLVE_BLOCK,\n    STATE_ROWS,\n    _assemble_output,\n    _gated_norm,\n    _locate_tile,\n    _normalize_qk,\n    _scan_recurrent_state,\n    _solve_and_transform_chunks,\n    _tile_geometry,\n)\n\nQK_NORM_ROWS = tl.constexpr(16)\n\n\n@triton.jit\ndef _causal_conv_qkv(\n    qkvz,\n    conv_state,\n    indices,\n    starts,\n    initial,\n    weight,\n    bias,\n    q,\n    k,\n    v,\n    FUSE_QK: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    FULL_TILES: tl.constexpr,\n    MAX_TILES: tl.constexpr,\n    BATCH: tl.constexpr,\n    LAYOUT: tl.constexpr,\n    M: tl.constexpr,\n):\n    seq, chunk, begin, length, valid_tile = _locate_tile(\n        tl.program_id(0),\n        starts,\n        MAX_TILES=MAX_TILES,\n        BATCH=BATCH,\n        TILE=BLOCK_M,\n        LAYOUT=LAYOUT,\n        M=M,\n    )\n    if not valid_tile:\n        return\n    channel = tl.program_id(2) * BLOCK_N + tl.arange(0, BLOCK_N)\n    end = begin + length\n    local0 = chunk * BLOCK_M\n    if not FULL_TILES:\n        if local0 >= length:\n            return\n    token0 = begin + local0\n    slot = tl.load(indices + seq).to(tl.int64)\n    state_base = (slot * CHANNELS + channel) * 3\n    v_channel = channel - 2 * QK_WIDTH\n    if chunk == 0:\n        cached = tl.load(initial + seq)\n        x0 = tl.load(conv_state + state_base, mask=cached, other=0.0)\n        x1 = tl.load(conv_state + state_base + 1, mask=cached, other=0.0)\n        x2 = tl.load(conv_state + state_base + 2, mask=cached, other=0.0)\n        if length >= 3:\n            final0 = tl.load(qkvz + (end - 3) * INPUT_WIDTH + channel)\n            final1 = tl.load(qkvz + (end - 2) * INPUT_WIDTH + channel)\n            final2 = tl.load(qkvz + (end - 1) * INPUT_WIDTH + channel)\n            tl.store(conv_state + state_base, final0)\n            tl.store(conv_state + state_base + 1, final1)\n            tl.store(conv_state + state_base + 2, final2)\n    else:\n        x0 = tl.load(qkvz + (token0 - 3) * INPUT_WIDTH + channel, cache_modifier=\".ca\")\n        x1 = tl.load(qkvz + (token0 - 2) * INPUT_WIDTH + channel, cache_modifier=\".ca\")\n        x2 = tl.load(qkvz + (token0 - 1) * INPUT_WIDTH + channel, cache_modifier=\".ca\")\n    w0 = tl.load(weight + channel * 4)\n    w1 = tl.load(weight + channel * 4 + 1)\n    w2 = tl.load(weight + channel * 4 + 2)\n    w3 = tl.load(weight + channel * 4 + 3)\n    conv_bias = tl.load(bias + channel).to(tl.float32)\n    for j in range(BLOCK_M):\n        token = token0 + j\n        valid_t = local0 + j < length\n        if FULL_TILES:\n            value = tl.load(qkvz + token * INPUT_WIDTH + channel)\n        else:\n            value = tl.load(\n                qkvz + token * INPUT_WIDTH + channel, mask=valid_t, other=0.0\n            )\n        acc = tl.zeros((BLOCK_N,), dtype=tl.float32)\n        acc += x0 * w0\n        acc += x1 * w1\n        acc += x2 * w2\n        acc += value * w3\n        acc += conv_bias\n        activated = acc / (1.0 + tl.exp(-acc))\n        rounded = activated.to(tl.bfloat16).to(tl.float32)\n        channel_block = tl.program_id(2)\n        local = tl.arange(0, BLOCK_N)\n        if FUSE_QK:\n            if channel_block < 2:\n                heads = tl.reshape(rounded, (2, HEAD_DIM))\n                norm = tl.sqrt(tl.sum(heads * heads, axis=1) + 1.0e-6)\n                rounded = tl.reshape(heads / norm[:, None], (QK_WIDTH,))\n        if channel_block == 0:\n            if FULL_TILES:\n                tl.store(q + token * QK_WIDTH + local, rounded)\n            else:\n                tl.store(q + token * QK_WIDTH + local, rounded, mask=valid_t)\n        elif channel_block == 1:\n            if FULL_TILES:\n                tl.store(k + token * QK_WIDTH + local, rounded)\n            else:\n                tl.store(k + token * QK_WIDTH + local, rounded, mask=valid_t)\n        elif FULL_TILES:\n            tl.store(v + token * OUTPUT_WIDTH + v_channel, rounded)\n        else:\n            tl.store(v + token * OUTPUT_WIDTH + v_channel, rounded, mask=valid_t)\n        if FULL_TILES:\n            x0, x1, x2 = (x1, x2, value)\n        else:\n            x0, x1, x2 = (\n                tl.where(valid_t, x1, x0),\n                tl.where(valid_t, x2, x1),\n                tl.where(valid_t, value, x2),\n            )\n    if not FULL_TILES:\n        if (chunk == 0) & (length < 3):\n            tl.store(conv_state + state_base, x0)\n            tl.store(conv_state + state_base + 1, x1)\n            tl.store(conv_state + state_base + 2, x2)\n\n\n@triton.jit\ndef _norm_and_gate(core, qkvz, weight, output, quantized, scales, eps):\n    row = tl.program_id(0) * OUTPUT_ROWS + tl.arange(0, OUTPUT_ROWS)\n    d = tl.arange(0, HEAD_DIM)\n    x = tl.load(core + row[:, None] * HEAD_DIM + d[None, :]).to(tl.float32)\n    token = row // HEADS\n    head = row % HEADS\n    z_offset = (\n        token[:, None] * INPUT_WIDTH + 1536 + head[:, None] * HEAD_DIM + d[None, :]\n    )\n    gate = tl.load(qkvz + z_offset).to(tl.float32)\n    w = tl.load(weight + d).to(tl.float32)\n    y = _gated_norm(x, gate, w, eps)\n    tl.store(output + row[:, None] * HEAD_DIM + d[None, :], y)\n    if quantized is not None:\n        rounded = y.to(tl.bfloat16).to(tl.float32)\n        maximum = tl.max(tl.abs(rounded), axis=1)\n        quant_scale = tl.maximum(maximum, 1e-10) * (1.0 / 448.0)\n        encoded = tl.clamp(\n            rounded * tl.div_rn(1.0, quant_scale[:, None]), -448.0, 448.0\n        )\n        tl.store(quantized + row[:, None] * HEAD_DIM + d[None, :], encoded)\n        tl.store(scales + row, quant_scale)\n\n\ndef gdn_prefill(\n    qkvz,\n    ba,\n    conv: torch.Tensor,\n    state: torch.Tensor,\n    indices,\n    starts,\n    initial,\n    weight,\n    bias,\n    a_log,\n    dt_bias,\n    norm_weight,\n    *,\n    scale,\n    eps,\n    quantize,\n    uniform_1024,\n    normalized,\n    values=None,\n    scales=None,\n) -> None:\n    m = qkvz.shape[0]\n    batch = indices.shape[0]\n    single_sequence = batch == 1\n    layout = (\n        LAYOUT_SINGLE\n        if single_sequence\n        else LAYOUT_UNIFORM_1024\n        if uniform_1024\n        else LAYOUT_PACKED\n    )\n    nt, chunk_programs, full_tiles = _tile_geometry(\n        m, batch, CHUNK_TOKENS, single_sequence, uniform_1024\n    )\n    conv_tokens = 4 if m <= 4096 else 8\n    conv_max_tiles, conv_programs, full_conv_tiles = _tile_geometry(\n        m, batch, conv_tokens, single_sequence, uniform_1024\n    )\n    contiguous_qk = m == 512 or m == 1024 or m >= 2048\n    short = m <= 1024\n    reuse_long_buffers = m > 4096\n    fuse_norm = not quantize and m <= 6144\n    split_assembly = short and not fuse_norm\n    reverse_assembly = single_sequence and split_assembly\n    static_scan_tokens = m if single_sequence else 1024 if uniform_1024 else 0\n    scan_rows = 32 if uniform_1024 else STATE_ROWS\n    if contiguous_qk:\n        qk = torch.empty((2, m, QK_WIDTH), dtype=qkvz.dtype, device=qkvz.device)\n        q, k = (qk[0], qk[1])\n    else:\n        q = torch.empty((m, QK_WIDTH), dtype=qkvz.dtype, device=qkvz.device)\n        k = torch.empty_like(q)\n    v = torch.empty((m, HEADS, HEAD_DIM), dtype=qkvz.dtype, device=qkvz.device)\n    _causal_conv_qkv[conv_programs, 1, triton.cdiv(CHANNELS, QK_WIDTH)](\n        qkvz,\n        conv,\n        indices,\n        starts,\n        initial,\n        weight,\n        bias,\n        q,\n        k,\n        v,\n        FUSE_QK=fuse_norm,\n        BLOCK_M=conv_tokens,\n        BLOCK_N=QK_WIDTH,\n        FULL_TILES=full_conv_tiles,\n        MAX_TILES=conv_max_tiles,\n        BATCH=batch,\n        LAYOUT=layout,\n        M=m,\n        num_warps=4,\n        num_stages=2,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\" if m == 1696 else \"\",\n    )\n    if not fuse_norm:\n        _normalize_qk[triton.cdiv(m * 2, QK_NORM_ROWS), 2](\n            q,\n            k,\n            ROWS=m * 2,\n            EVEN=m % 8 == 0,\n            CONTIGUOUS=contiguous_qk,\n            BLOCK_ROWS=QK_NORM_ROWS,\n            num_warps=8,\n            num_stages=1 if m == 1696 else 3,\n        )\n    g = torch.empty((m, HEADS), dtype=torch.float32, device=qkvz.device)\n    w = torch.empty_like(v)\n    u = v if reuse_long_buffers else torch.empty_like(w)\n    _solve_and_transform_chunks[(chunk_programs, HEADS)](\n        k,\n        v,\n        ba,\n        a_log,\n        dt_bias,\n        g,\n        w,\n        u,\n        starts,\n        nt,\n        BC=SOLVE_BLOCK,\n        BATCH=batch,\n        LAYOUT=layout,\n        M=m,\n        num_warps=2,\n        num_stages=1,\n        waves_per_eu=2 if m == 512 or m == 848 else 1,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\" if m == 1696 else \"\",\n    )\n    history = torch.empty(\n        (chunk_programs, HEADS, HEAD_DIM, HEAD_DIM),\n        dtype=qkvz.dtype,\n        device=qkvz.device,\n    )\n    _scan_recurrent_state[HEAD_DIM // scan_rows, batch * HEADS](\n        k,\n        u,\n        w,\n        g,\n        history,\n        state,\n        indices,\n        starts,\n        state.stride(0),\n        nt,\n        BV=scan_rows,\n        BT=CHUNK_SIZE,\n        LAYOUT=layout,\n        STATIC_T=static_scan_tokens,\n        STORE_LATE=single_sequence or uniform_1024,\n        M=m,\n        num_warps=4,\n        num_stages=2,\n        waves_per_eu=2 if uniform_1024 else 3,\n        matrix_instr_nonkdim=16 if single_sequence or uniform_1024 else 0,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\"\n        if uniform_1024\n        else \"amdgpu-sched-strategy=max-ilp\",\n    )\n    core = normalized if fuse_norm else w if reuse_long_buffers else torch.empty_like(v)\n    assembly_grid = (\n        (HEAD_DIM // CHUNK_SIZE, chunk_programs, HEADS)\n        if split_assembly\n        else (chunk_programs, HEADS)\n    )\n    _assemble_output[assembly_grid](\n        q,\n        k,\n        u,\n        history,\n        g,\n        core,\n        qkvz if fuse_norm else None,\n        norm_weight,\n        eps,\n        starts,\n        nt,\n        SCALE=scale,\n        FULL_TILES=full_tiles,\n        BATCH=batch,\n        LAYOUT=layout,\n        SPLIT_VALUES=split_assembly,\n        REVERSE=reverse_assembly,\n        M=m,\n        num_warps=4,\n        num_stages=2,\n    )\n    if fuse_norm:\n        return\n    output = normalized\n    if not quantize:\n        _norm_and_gate[(m * HEADS // OUTPUT_ROWS,)](\n            core, qkvz, norm_weight, output, None, None, eps, num_warps=1\n        )\n        return\n    _norm_and_gate[m * HEADS // OUTPUT_ROWS,](\n        core, qkvz, norm_weight, output, values, scales, eps, num_warps=1\n    )\n\n\ndef run(\n    *,\n    projected_qkvz,\n    projected_ba,\n    conv_state,\n    delta_state,\n    cache_indices,\n    cu_seqlens,\n    has_initial_state,\n    conv_weight,\n    conv_bias,\n    a_log,\n    dt_bias,\n    norm_weight,\n    max_seq_len,\n    scale,\n    eps,\n    normalized,\n    values,\n    scales,\n):\n    rows, sequences = projected_qkvz.shape[0], cache_indices.shape[0]\n    initialize_fresh(delta_state, cache_indices, has_initial_state)\n    gdn_prefill(\n        projected_qkvz,\n        projected_ba,\n        conv_state,\n        delta_state,\n        cache_indices,\n        cu_seqlens,\n        has_initial_state,\n        conv_weight,\n        conv_bias,\n        a_log,\n        dt_bias,\n        norm_weight,\n        scale=scale,\n        eps=eps,\n        quantize=True,\n        # each sequence is at most max_seq_len long: all are 1024 tokens exactly when these hold\n        uniform_1024=sequences > 1 and max_seq_len == 1024 and rows == 1024 * sequences,\n        normalized=normalized,\n        values=values,\n        scales=scales,\n    )\n"
+      }
+    ]
+  }
+}
