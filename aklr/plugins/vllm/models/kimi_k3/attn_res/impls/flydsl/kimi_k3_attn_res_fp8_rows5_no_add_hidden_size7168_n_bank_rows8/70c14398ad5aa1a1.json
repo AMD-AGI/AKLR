@@ -120,7 +120,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.722,
+      "speedup": 1.716,
       "microseconds": 5.66
     },
     {
@@ -132,8 +132,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.653,
-      "microseconds": 6.17
+      "speedup": 1.644,
+      "microseconds": 6.23
     },
     {
       "axes": {
@@ -144,8 +144,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.376,
-      "microseconds": 13.0
+      "speedup": 1.334,
+      "microseconds": 13.5
     },
     {
       "axes": {
@@ -168,8 +168,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.321,
-      "microseconds": 38.8
+      "speedup": 1.33,
+      "microseconds": 38.6
     },
     {
       "axes": {
@@ -180,8 +180,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.342,
-      "microseconds": 70.8
+      "speedup": 1.352,
+      "microseconds": 70.4
     },
     {
       "axes": {
@@ -192,7 +192,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.355,
+      "speedup": 1.359,
       "microseconds": 79.2
     },
     {
@@ -204,8 +204,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.35,
-      "microseconds": 80.8
+      "speedup": 1.363,
+      "microseconds": 80.1
     },
     {
       "axes": {
@@ -216,8 +216,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.35,
-      "microseconds": 105.0
+      "speedup": 1.351,
+      "microseconds": 104.0
     },
     {
       "axes": {
@@ -228,8 +228,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.351,
-      "microseconds": 127.0
+      "speedup": 1.347,
+      "microseconds": 126.0
     },
     {
       "axes": {
@@ -240,7 +240,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.356,
+      "speedup": 1.348,
       "microseconds": 126.0
     },
     {
@@ -252,7 +252,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.328,
+      "speedup": 1.339,
       "microseconds": 135.0
     },
     {
@@ -264,8 +264,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.344,
-      "microseconds": 263.0
+      "speedup": 1.332,
+      "microseconds": 264.0
     }
   ],
   "layout_variants": {
