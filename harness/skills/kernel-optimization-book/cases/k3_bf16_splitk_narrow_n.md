@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — split-K folds that wait, withdrawn; tiled grids at m ≥ 893; N 1024, 2048 and 384 with a fold that does not wait"
+title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — split-K folds that wait at N 1280–3584, withdrawn; tiled grids at m ≥ 893; N 1024, 2048 and 384 with a fold that does not wait"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
