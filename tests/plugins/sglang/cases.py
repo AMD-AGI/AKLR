@@ -305,6 +305,50 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8's QSA indexer selection, paged decode rows: two verify requests of four draft tokens,
+    # the indexer's 4 heads padded to 8 as sglang passes them, blocks (512 wide) and tokens (2051)
+    *(
+        PointSpec(
+            contract_id="qsa_indexer_decode_topk@1.0",
+            axes={
+                "n_rows": 8,
+                "q_heads": 8,
+                "head_dim": 128,
+                "n_pages": 128,
+                "page_size": 16,
+                "max_pages": 64,
+                "out_width": width,
+            },
+            dtypes={
+                "q": "bfloat16",
+                "k_cache": "bfloat16",
+                "page_table": "int32",
+                "lengths": "int32",
+                "positions": "int32",
+                "seq_lens": "int32",
+                "out": "int32",
+            },
+            attrs={"n_index_heads": 4},
+            layout_variant_name="row_major",
+        )
+        for width in (512, 2051)
+    ),
+    # its packed prefill rows: one request's 64 new tokens over 1024 compressed keys
+    PointSpec(
+        contract_id="qsa_indexer_prefill_topk@1.0",
+        axes={"n_rows": 64, "q_heads": 4, "head_dim": 128, "n_keys": 1024, "out_width": 2051},
+        dtypes={
+            "q": "bfloat16",
+            "keys": "bfloat16",
+            "row_starts": "int32",
+            "row_ends": "int32",
+            "positions": "int64",
+            "seq_lens": "int32",
+            "out": "int32",
+        },
+        attrs={"n_index_heads": 4},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent MoE shrunk: 32 routed experts of latent size 256 in their
     # gate-up-interleaved layout, as sglang holds them for aiter's a8w4 path
     PointSpec(
