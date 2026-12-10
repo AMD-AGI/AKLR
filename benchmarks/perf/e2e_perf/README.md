@@ -67,6 +67,7 @@ Every result on the site comes from `main`; PR runs only upload the `e2e-site` a
 
 - replaces this run's groups and keeps the groups the run skipped or did not select;
 - keeps a group already published from a newer `main` commit;
+- replaces a group's results only with a completed attempt, every point matched. An incomplete attempt keeps the numbers of a group that already holds matched pairs and records itself in the row's `last_attempt`: the index shows the attempt's status and error, greys the kept numbers and names their run ("run N (date); the numbers are still from run M (date)"), and `section.json` counts the row by the attempt's status. The kept row keeps its old run key, so the next scheduled run measures the group again; a completed attempt replaces the row;
 - drops groups no longer in `e2e.yaml`, and archives each group's `results.json` under `e2e/runs/<run-id>/`;
 - rewrites `e2e/latest.json`, `e2e/index.html` and `e2e/section.json`.
 
