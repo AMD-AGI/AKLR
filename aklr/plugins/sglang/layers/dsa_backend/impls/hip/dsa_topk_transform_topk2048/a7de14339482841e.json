@@ -1,0 +1,215 @@
+{
+  "schema_version": 5,
+  "name": "dsa_topk_transform_topk2048",
+  "contract_id": "dsa_topk_transform@1.0",
+  "description": "sglang's DSA indexer top-k on HIP (sgl_kernel.fast_topk_transform_fused): each row selects the topk highest of its first lengths scores and writes their slots in the page_size=1 page table of its sequence, the cu_seqlens_q range holding the row; a row of at most topk scores writes all of its slots in order, then -1.",
+  "op_type": "dsa_backend",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows, one per token."
+    },
+    "n_candidates": {
+      "type": "var",
+      "description": "Scores per row."
+    },
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences."
+    },
+    "n_starts": {
+      "type": "var",
+      "description": "Sequence boundaries: n_seqs + 1."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Page table columns."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Slots per row, 2048: all sglang's kernel takes."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "score": {
+      "shape": [
+        "n_tokens",
+        "n_candidates"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "permutation"
+      },
+      "description": "Candidate scores per row."
+    },
+    "lengths": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "min(n_candidates, n_slots)",
+        "distinct": false
+      },
+      "description": "Valid candidates per row, a prefix its page table covers."
+    },
+    "page_table_size_1": {
+      "shape": [
+        "n_seqs",
+        "n_slots"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each sequence's slot of each candidate position, distinct within a row."
+    },
+    "cu_seqlens_q": {
+      "shape": [
+        "n_starts"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Each sequence's first row, then n_tokens."
+    }
+  },
+  "outputs": {
+    "out_page_indices": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Selected slots; -1 after a short row's entries."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_candidates": 310080,
+        "n_seqs": 1,
+        "n_starts": 2,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6,
+        "n_candidates": 310080,
+        "n_seqs": 6,
+        "n_starts": 7,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_candidates": 310080,
+        "n_seqs": 12,
+        "n_starts": 13,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18,
+        "n_candidates": 310080,
+        "n_seqs": 18,
+        "n_starts": 19,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_candidates": 310080,
+        "n_seqs": 24,
+        "n_starts": 25,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_candidates": 310080,
+        "n_seqs": 30,
+        "n_starts": 31,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36,
+        "n_candidates": 310080,
+        "n_seqs": 36,
+        "n_starts": 37,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42,
+        "n_candidates": 310080,
+        "n_seqs": 42,
+        "n_starts": 43,
+        "n_slots": 310075
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_candidates": 310080,
+        "n_seqs": 48,
+        "n_starts": 49,
+        "n_slots": 310075
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.15"
+    },
+    "author": "Ravi Dwivedula, Hyperloom",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// sglang's DSA indexer top-k on gfx950, each long row's selection split over 32 workgroups: each row's\n// 2048 highest of its first lengths scores, as the slots of its sequence's page_size=1 page table (the\n// cu_seqlens_q range holding the row); a row of at most 2048 scores takes all of them in order, then -1.\n// Two launches. row_hist, grid [8, rows]: workgroup g bins slice g of eight of the row's scores into\n// a 4096-bin histogram of their fp16-rounded ordered keys plus a 64-bin coarse summary, and stores it\n// whole as copy g of the row (plain stores, no global atomics). k_scatter (topk_select.h), grid\n// [32, rows]: the threshold bin from the eight copies, then each workgroup writes its slice's scores\n// above the bin and keeps those in it as candidates, and the row's last workgroup refines them exactly\n// on their 32-bit keys; a threshold bin wider than the 8192-entry candidate buffer is refined from the\n// scores row, so the result is exact at any length. A row's time no longer follows its length alone,\n// as a workgroup-per-row selection's does.\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <algorithm>\n#include <cstdint>\n\n#include \"topk_select.h\"\n\nnamespace dsa_topk_split {\nnamespace {\n\nconstexpr uint32_t HB = 1024u;  // row_hist threads: the scan is LDS-atomic latency bound\nconstexpr uint32_t G = 32u;     // k_scatter workgroups per row\nconstexpr uint32_t CAP = 8192u;  // candidates a row keeps\nconstexpr int64_t CHUNK = 256;  // rows a launch pair takes, and the rows the scratch holds\nstatic_assert(CAP >= TOPK, \"the refinement prefetches one candidate per thread\");\n\n__global__ __launch_bounds__(HB) void row_hist(Params p) {\n  __shared__ uint32_t s_h[HIST_BINS];\n  const uint32_t rs = blockIdx.y;\n  const uint32_t row = p.row0 + rs;\n  const uint32_t g = blockIdx.x;\n  const uint32_t tx = threadIdx.x;\n  // k_scatter's counters start at zero: the scratch is new each call.\n  if (g == 0u && tx < RC_STRIDE) {\n    p.cursor[(size_t)rs * RC_STRIDE + tx] = 0;\n  }\n  // k_scatter's length, so that the two agree on which rows are binned and over which range.\n  const uint32_t row_len = row_len_of(p, row);\n  if (row_len <= TOPK) {\n    return;\n  }\n  const Slice sl = slice_of(row_len, g, NCOPY);\n  for (uint32_t i = tx; i < HIST_BINS; i += HB) {\n    s_h[i] = 0u;\n  }\n  __syncthreads();\n  const float* __restrict__ in = p.score + (int64_t)row * p.lg_stride + sl.start;\n  if (p.vec != 0u) {\n    const uint32_t n4 = sl.len >> 2;\n    const float4* __restrict__ in4 = reinterpret_cast<const float4*>(in);\n    uint32_t i = tx;\n    for (; i + HB < n4; i += 2u * HB) {\n      const float4 v0 = in4[i];\n      const float4 v1 = in4[i + HB];\n      atomicAdd(&s_h[order_key16(v0.x) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v0.y) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v0.z) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v0.w) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v1.x) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v1.y) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v1.z) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v1.w) >> LOW_BITS], 1u);\n    }\n    for (; i < n4; i += HB) {\n      const float4 v0 = in4[i];\n      atomicAdd(&s_h[order_key16(v0.x) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v0.y) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v0.z) >> LOW_BITS], 1u);\n      atomicAdd(&s_h[order_key16(v0.w) >> LOW_BITS], 1u);\n    }\n    for (uint32_t t = (n4 << 2) + tx; t < sl.len; t += HB) {\n      atomicAdd(&s_h[order_key16(in[t]) >> LOW_BITS], 1u);\n    }\n  } else {\n    for (uint32_t t = tx; t < sl.len; t += HB) {\n      atomicAdd(&s_h[order_key16(in[t]) >> LOW_BITS], 1u);\n    }\n  }\n  __syncthreads();\n\n  // Every bin of copy g, zeros included, and its coarse summary: k_scatter sums the copies.\n  uint32_t* __restrict__ gh = p.ghist + (size_t)rs * GH_ROW + (size_t)g * GH_STRIDE;\n  constexpr uint32_t PER = HIST_BINS / HB;  // 4\n  static_assert(HIST_BINS % HB == 0u && PER == 4u && FINE_PER_CRS % PER == 0u, \"a thread's bins sit in one coarse bin\");\n  constexpr uint32_t TPC = FINE_PER_CRS / PER;  // threads per coarse bin (16)\n  static_assert(TPC <= WAVE && (WAVE % TPC) == 0u, \"a coarse bin's threads sit in one wave\");\n  const uint32_t b0 = tx * PER;\n  const uint4 v = make_uint4(s_h[b0], s_h[b0 + 1], s_h[b0 + 2], s_h[b0 + 3]);\n  *(uint4*)(gh + b0) = v;\n  uint32_t sum = v.x + v.y + v.z + v.w;\n#pragma unroll\n  for (uint32_t o = 1; o < TPC; o <<= 1) {\n    sum += __shfl_xor(sum, (int)o, WAVE);\n  }\n  if ((tx % TPC) == 0u) {\n    gh[GH_CRS_OFF + b0 / FINE_PER_CRS] = sum;\n  }\n}\n\n// bytes rounded up to the scratch's 256-byte alignment\nconstexpr int64_t aligned(int64_t bytes) {\n  return (bytes + 255) / 256 * 256;\n}\n\nvoid run(const at::Tensor &score, const at::Tensor &lengths, const at::Tensor &page_table_size_1,\n         const at::Tensor &cu_seqlens_q, at::Tensor &out_page_indices) {\n  TORCH_CHECK(out_page_indices.dim() == 2 && out_page_indices.size(1) == TOPK && out_page_indices.is_contiguous(),\n              \"out_page_indices must be a contiguous [rows, 2048]\");\n  const int64_t rows = score.size(0);\n  if (rows == 0) {\n    return;\n  }\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(score.device());\n  const hipStream_t stream = at::hip::getCurrentHIPStream();\n  // unit-stride rows; a copy only for a caller's strided view\n  const at::Tensor sc = score.stride(1) == 1 ? score : score.contiguous();\n  const at::Tensor table = page_table_size_1.stride(1) == 1 ? page_table_size_1 : page_table_size_1.contiguous();\n  const at::Tensor len = lengths.contiguous();\n  const at::Tensor cu = cu_seqlens_q.contiguous();\n\n  Params p{};\n  p.score = sc.data_ptr<float>();\n  p.lengths = len.data_ptr<int>();\n  p.table = table.data_ptr<int>();\n  p.cu_seqlens = cu.data_ptr<int>();\n  p.out = out_page_indices.data_ptr<int>();\n  // a single row's stride is free in torch; it then only reads its own row\n  p.lg_stride = rows > 1 ? sc.stride(0) : sc.size(1);\n  p.pt_stride = table.size(0) > 1 ? table.stride(0) : table.size(1);\n  p.row_cap = static_cast<uint32_t>(std::min(sc.size(1), table.size(1)));\n  p.n_seqs = static_cast<uint32_t>(table.size(0));\n  p.cap = CAP;\n  p.vec = (p.lg_stride % 4 == 0 && reinterpret_cast<uintptr_t>(p.score) % 16 == 0) ? 1u : 0u;\n\n  const int64_t chunk = std::min(rows, CHUNK);\n  const int64_t gh_bytes = aligned(chunk * static_cast<int64_t>(GH_ROW) * 4);\n  const int64_t rc_bytes = aligned(chunk * static_cast<int64_t>(RC_STRIDE) * 4);\n  const int64_t ci_bytes = aligned(chunk * static_cast<int64_t>(CAP) * 4);\n  at::Tensor scratch = at::empty({gh_bytes + rc_bytes + 2 * ci_bytes}, score.options().dtype(at::kByte));\n  uint8_t *base = scratch.data_ptr<uint8_t>();\n  p.ghist = reinterpret_cast<uint32_t *>(base);\n  p.cursor = reinterpret_cast<int32_t *>(base + gh_bytes);\n  p.cand_idx = reinterpret_cast<int32_t *>(base + gh_bytes + rc_bytes);\n  p.cand_val = reinterpret_cast<float *>(base + gh_bytes + rc_bytes + ci_bytes);\n\n  for (int64_t r0 = 0; r0 < rows; r0 += chunk) {\n    const unsigned n = static_cast<unsigned>(std::min(chunk, rows - r0));\n    p.row0 = static_cast<uint32_t>(r0);\n    hipLaunchKernelGGL(row_hist, dim3(NCOPY, n), dim3(HB), 0, stream, p);\n    hipLaunchKernelGGL(k_scatter, dim3(G, n), dim3(BS), 0, stream, p);\n  }\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n}  // namespace\n}  // namespace dsa_topk_split\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor score, Tensor lengths, Tensor page_table_size_1, Tensor cu_seqlens_q, \"\n        \"Tensor(a!) out_page_indices) -> ()\",\n        &dsa_topk_split::run);\n}\n"
+      },
+      {
+        "path": "topk_select.h",
+        "content": "// The selection half of kernel.hip: a row's exact top-2048 split over G workgroups that agree\n// without communicating. Each workgroup finds the row's threshold bin from the 4096-bin histogram of\n// the scores' fp16-rounded ordered keys (summed over NCOPY copies, read hierarchically through a\n// 64-bin coarse summary), writes the scores above that bin and keeps those in it as candidates; the\n// last workgroup of the row to arrive refines the candidates exactly on their 32-bit keys. A\n// threshold bin wider than the candidate buffer is refined from the scores row instead, so the\n// result is exact at any buffer width. Adapted from aiter's coop_topk.cuh (MIT) through sglang's\n// gfx950 DSA indexer top-k (topk_transform.cuh).\n#pragma once\n\n#include <hip/hip_fp16.h>\n#include <hip/hip_runtime.h>\n\n#include <cstdint>\n\nnamespace dsa_topk_split {\n\nconstexpr uint32_t TOPK = 2048u;\n// Coarse bin width, in bits of the fp16 ordered key: trades candidate-set size against histogram\n// traffic.\nconstexpr uint32_t HIST_BITS = 12u;\nconstexpr uint32_t HIST_BINS = 1u << HIST_BITS;\nconstexpr uint32_t LOW_BITS = 16u - HIST_BITS;\n// Hierarchical (two-level) threshold.\nconstexpr uint32_t CBITS = 6u;\nconstexpr uint32_t CBINS = 1u << CBITS;                // 64, one wave wide\nconstexpr uint32_t FINE_PER_CRS = HIST_BINS >> CBITS;  // 64\nstatic_assert(FINE_PER_CRS <= 64u, \"the fine group must fit in one wave\");\n// One histogram copy: the fine bins followed by the coarse summary.\nconstexpr uint32_t GH_STRIDE = HIST_BINS + CBINS;\nconstexpr uint32_t GH_CRS_OFF = HIST_BINS;\n// A row holds NCOPY copies, each written whole by one histogram workgroup with plain stores; the\n// threshold sums them.\nconstexpr uint32_t NCOPY = 8u;\nconstexpr uint32_t GH_ROW = NCOPY * GH_STRIDE;\nconstexpr uint32_t BS = 256u;     // threads per selection workgroup\nconstexpr uint32_t RADIX = 256u;  // refinement radix\nconstexpr uint32_t STAGE = 512u;  // winners and candidates a workgroup stages before reserving space\n// Candidates held in LDS by the refinement; above this it streams them from global.\nconstexpr uint32_t REF_CAP = 2048u;\n// Candidate count up to which the refinement ranks each candidate against all of them instead of\n// running the radix rounds.\nconstexpr uint32_t RANK_CAP = 256u;\nstatic_assert(RANK_CAP <= BS, \"the rank puts one thread on one candidate\");\n// Per-row counters, padded to their own cache line. The two a workgroup reserves output space with\n// share one 8-byte word, so one returning atomic reserves both.\nconstexpr uint32_t RC_STRIDE = 32u;\nconstexpr uint32_t RC_WIN = 0u;   // winners written so far\nconstexpr uint32_t RC_CAND = 1u;  // candidates appended so far\nconstexpr uint32_t RC_ARR = 4u;   // workgroups of the row done scattering\nconstexpr uint32_t WAVE = 64u;\nconstexpr uint32_t NWAVE = BS / WAVE;\n\nstruct Params {\n  const float* score;         // [rows, lg_stride]\n  const int32_t* lengths;     // [rows]\n  const int32_t* table;       // [n_seqs, pt_stride]: page_size 1\n  const int32_t* cu_seqlens;  // [n_seqs + 1]\n  int32_t* out;               // [rows, TOPK]\n  uint32_t* ghist;            // [chunk rows, GH_ROW]\n  int32_t* cursor;            // [chunk rows, RC_STRIDE]\n  int32_t* cand_idx;          // [chunk rows, cap]: candidate slots\n  float* cand_val;            // [chunk rows, cap]: candidate scores\n  int64_t lg_stride;\n  int64_t pt_stride;\n  uint32_t row_cap;  // min(n_candidates, n_slots): a row's length past it is clamped\n  uint32_t n_seqs;\n  uint32_t row0;  // this launch's first row; scratch row r holds row row0 + r\n  uint32_t cap;\n  uint32_t vec;  // score rows 16-byte aligned: float4 loads\n};\n\n__device__ __forceinline__ uint32_t order_key32(float x) {\n  const uint32_t bits = __float_as_uint(x);\n  return (bits & 0x80000000u) ? ~bits : (bits | 0x80000000u);\n}\n\n// Ordered 16-bit key of x rounded to fp16. __float2half_rn is monotonic, so key16(a) <= key16(b)\n// whenever a <= b, which makes the three-way split of the scatter sound.\n__device__ __forceinline__ uint32_t order_key16(float x) {\n  const __half h = __float2half_rn(x);\n  const unsigned short bits = __half_as_ushort(h);\n  const unsigned short key = (bits & 0x8000) ? (unsigned short)(~bits) : (unsigned short)(bits | 0x8000);\n  return (uint32_t)key;\n}\n\n// The row's scores taken: its length, clamped to what its scores row and page table hold.\n__device__ __forceinline__ uint32_t row_len_of(const Params& p, uint32_t row) {\n  const int32_t rl = p.lengths[row];\n  const uint32_t len = rl > 0 ? (uint32_t)rl : 0u;\n  return len < p.row_cap ? len : p.row_cap;\n}\n\n// The sequence whose cu_seqlens range holds the row.\n__device__ __forceinline__ uint32_t sequence_of(const Params& p, uint32_t row) {\n  uint32_t lo = 0, hi = p.n_seqs - 1u;\n  while (lo < hi) {\n    const uint32_t mid = (lo + hi + 1u) >> 1;\n    if ((uint32_t)p.cu_seqlens[mid] <= row) {\n      lo = mid;\n    } else {\n      hi = mid - 1u;\n    }\n  }\n  return lo;\n}\n\nstruct Slice {\n  uint32_t start, len;\n};\n\n// Workgroup g's slice of G, cut on float4 boundaries so every load stays 16-byte aligned.\n__device__ __forceinline__ Slice slice_of(uint32_t row_len, uint32_t g, uint32_t G) {\n  const uint32_t units = (row_len + 3u) / 4u;\n  const uint32_t base = units / G;\n  const uint32_t extra = units % G;\n  const uint32_t my_u = base + (g < extra ? 1u : 0u);\n  const uint32_t off_u = g * base + (g < extra ? g : extra);\n  Slice s{};\n  s.start = off_u * 4u;\n  s.len = s.start >= row_len ? 0u : min(my_u * 4u, row_len - s.start);\n  return s;\n}\n\n// op(score, position) over the slice; float4 loads when the row is aligned.\ntemplate <typename Op>\n__device__ __forceinline__ void scan_slice(const float* __restrict__ in, Slice sl, bool vec, Op op) {\n  const uint32_t tx = threadIdx.x;\n  if (!vec) {\n    for (uint32_t t = tx; t < sl.len; t += BS) {\n      op(in[sl.start + t], sl.start + t);\n    }\n    return;\n  }\n  const uint32_t vec_len = sl.len & ~3u;\n  const float4* in4 = reinterpret_cast<const float4*>(in + sl.start);\n  const uint32_t n4 = vec_len >> 2;\n\n  uint32_t i = tx;\n  for (; i + 3u * BS < n4; i += 4u * BS) {\n    const float4 v0 = in4[i];\n    const float4 v1 = in4[i + BS];\n    const float4 v2 = in4[i + 2u * BS];\n    const float4 v3 = in4[i + 3u * BS];\n    const float4 vv[4] = {v0, v1, v2, v3};\n#pragma unroll\n    for (uint32_t u = 0; u < 4u; ++u) {\n      const float4 v = vv[u];\n      const float vals[4] = {v.x, v.y, v.z, v.w};\n      const uint32_t bpos = sl.start + ((i + u * BS) << 2);\n#pragma unroll\n      for (uint32_t j = 0; j < 4u; ++j) {\n        op(vals[j], bpos + j);\n      }\n    }\n  }\n  for (; i < n4; i += BS) {\n    const float4 v = in4[i];\n    const float vals[4] = {v.x, v.y, v.z, v.w};\n    const uint32_t bpos = sl.start + (i << 2);\n#pragma unroll\n    for (uint32_t j = 0; j < 4u; ++j) {\n      op(vals[j], bpos + j);\n    }\n  }\n  for (uint32_t t = vec_len + tx; t < sl.len; t += BS) {\n    op(in[sl.start + t], sl.start + t);\n  }\n}\n\n__device__ __forceinline__ void hist_add_agg(uint32_t* hist, uint32_t bin) {\n  const uint64_t active = __ballot(1);\n  const int leader = __ffsll((unsigned long long)active) - 1;\n  const uint32_t lead_bin = __shfl(bin, leader, WAVE);\n  if (__all(bin == lead_bin)) {\n    if ((int)(threadIdx.x % WAVE) == leader) {\n      atomicAdd(&hist[lead_bin], (uint32_t)__popcll(active));\n    }\n  } else {\n    atomicAdd(&hist[bin], 1u);\n  }\n}\n\n// The bin of hist holding the want-th largest key, and the count of keys above it.\ntemplate <uint32_t NB>\n__device__ __forceinline__ void find_thr(\n    const uint32_t* __restrict__ hist, uint32_t* __restrict__ wtot, uint32_t want, uint32_t* out_thr,\n    uint32_t* out_above) {\n  static_assert(NB % BS == 0, \"each thread owns a whole run of bins\");\n  constexpr uint32_t PER = NB / BS;\n  const uint32_t tx = threadIdx.x;\n  const uint32_t lane = tx % WAVE;\n  const uint32_t wv = tx / WAVE;\n\n  uint32_t local[PER];\n  uint32_t mine = 0;\n#pragma unroll\n  for (uint32_t j = 0; j < PER; ++j) {\n    local[j] = hist[tx * PER + j];\n    mine += local[j];\n  }\n\n  uint32_t incl = mine;\n#pragma unroll\n  for (uint32_t o = 1; o < WAVE; o <<= 1) {\n    const uint32_t nv = __shfl_up(incl, o, WAVE);\n    if (lane >= o) {\n      incl += nv;\n    }\n  }\n  if (lane == WAVE - 1u) {\n    wtot[wv] = incl;\n  }\n  __syncthreads();\n\n  uint32_t base = 0, total = 0;\n#pragma unroll\n  for (uint32_t w = 0; w < NWAVE; ++w) {\n    const uint32_t t = wtot[w];\n    if (w < wv) {\n      base += t;\n    }\n    total += t;\n  }\n  uint32_t acc = total - (base + incl);  // strictly above this thread's bins\n\n#pragma unroll\n  for (int j = (int)PER - 1; j >= 0; --j) {\n    const uint32_t c = local[j];\n    if (acc < want && acc + c >= want) {\n      *out_thr = tx * PER + (uint32_t)j;\n      *out_above = acc;\n    }\n    acc += c;\n  }\n  __syncthreads();  // wtot is scratch and out_thr / out_above must be visible\n}\n\n__device__ __forceinline__ uint32_t wave_suffix_sum(uint32_t v) {\n  const uint32_t lane = threadIdx.x & (WAVE - 1u);\n#pragma unroll\n  for (uint32_t o = 1; o < WAVE; o <<= 1) {\n    const uint32_t t = __shfl_down(v, o, WAVE);\n    v += (lane + o < WAVE) ? t : 0u;\n  }\n  return v;\n}\n\n// The same threshold as find_thr<HIST_BINS>, from the two levels, bit-identical. A histogram whose\n// coarse summary does not add up to the row's length returns HIER_BAD (the caller then sums the\n// flat histogram).\nconstexpr uint32_t HIER_BAD = 0xFFFFFFFFu;\n\n__device__ __forceinline__ uint32_t\nfind_thr_hier(const uint32_t* __restrict__ gh, uint32_t want, uint32_t crs, uint32_t total_must_be) {\n  const uint32_t lane = threadIdx.x & (WAVE - 1u);\n\n  const uint32_t s = wave_suffix_sum(crs);\n  if (__shfl(s, 0, WAVE) != total_must_be) {\n    return HIER_BAD;\n  }\n  uint32_t sn = __shfl_down(s, 1, WAVE);\n  if (lane == WAVE - 1u) {\n    sn = 0u;\n  }\n  const uint64_t b1 = __ballot(s >= want && sn < want);\n  const uint32_t j = b1 ? (uint32_t)(__ffsll((unsigned long long)b1) - 1) : 0u;\n  const uint32_t abv = b1 ? __shfl(sn, (int)j, WAVE) : 0u;\n\n  // The FINE_PER_CRS fine bins under coarse bin j; lanes past the group contribute 0.\n  uint32_t f = 0u;\n  if (lane < FINE_PER_CRS) {\n    uint32_t fc[NCOPY];\n#pragma unroll\n    for (uint32_t c = 0; c < NCOPY; ++c) {\n      fc[c] = gh[c * GH_STRIDE + j * FINE_PER_CRS + lane];\n    }\n#pragma unroll\n    for (uint32_t c = 0; c < NCOPY; ++c) {\n      f += fc[c];\n    }\n  }\n  const uint32_t sf = wave_suffix_sum(f);\n  uint32_t sfn = __shfl_down(sf, 1, WAVE);\n  if (lane == WAVE - 1u) {\n    sfn = 0u;\n  }\n  const uint32_t want2 = want - abv;\n  const uint64_t b2 = __ballot(sf >= want2 && sfn < want2);\n  const uint32_t l = b2 ? (uint32_t)(__ffsll((unsigned long long)b2) - 1) : 0u;\n  return j * FINE_PER_CRS + l;\n}\n\n__device__ __forceinline__ float ld_val(const float* p) {\n  return __hip_atomic_load(p, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n}\n__device__ __forceinline__ int32_t ld_idx(const int32_t* p) {\n  return __hip_atomic_load(p, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n}\n\n// Exact refinement of the threshold bin's candidates by four radix rounds on their 32-bit keys, then\n// the -1 padding of a row left short.\ntemplate <bool IN_LDS>\n__device__ __forceinline__ void refine_core(\n    uint32_t n, uint32_t above, uint32_t remain, const uint32_t* __restrict__ s_key,\n    const int32_t* __restrict__ s_slot, const float* __restrict__ cv, const int32_t* __restrict__ ci,\n    int32_t* __restrict__ o, uint32_t* __restrict__ s_hist, uint32_t* __restrict__ s_grp, uint32_t* s_thr,\n    uint32_t* s_above, uint32_t* s_emit) {\n  const uint32_t tx = threadIdx.x;\n\n  if (remain == 0 || n <= remain) {\n    // The threshold guarantees n >= remain; write what there is, then pad.\n    for (uint32_t i = tx; i < n; i += BS) {\n      const uint32_t p = above + i;\n      if (p < TOPK) {\n        o[p] = IN_LDS ? s_slot[i] : ld_idx(&ci[i]);\n      }\n    }\n    __syncthreads();\n    for (uint32_t i = above + n + tx; i < TOPK; i += BS) {\n      o[i] = -1;\n    }\n    return;\n  }\n\n  uint32_t prefix = 0;\n  for (int r = 0; r < 4; ++r) {\n    const uint32_t sh = 24u - (uint32_t)r * 8u;\n\n    for (uint32_t i = tx; i < RADIX; i += BS) {\n      s_hist[i] = 0u;\n    }\n    if (tx == 0) {\n      *s_thr = 0;\n      *s_above = 0;\n    }\n    __syncthreads();\n\n    for (uint32_t i = tx; i < n; i += BS) {\n      const uint32_t key = IN_LDS ? s_key[i] : order_key32(ld_val(&cv[i]));\n      const bool in_play = (r == 0) || (((key >> (sh + 8u)) << (sh + 8u)) == prefix);\n      if (in_play) {\n        hist_add_agg(s_hist, (key >> sh) & 0xFFu);\n      }\n    }\n    __syncthreads();\n\n    find_thr<RADIX>(s_hist, s_grp, remain, s_thr, s_above);\n\n    const uint32_t thr = *s_thr;\n    const uint32_t abv = *s_above;\n    const uint32_t ties_at = s_emit[0] + abv;  // where the last round's ties start\n    // The reads complete before any thread can reach the next round's reset of s_thr / s_above\n    // or this round's emits.\n    __syncthreads();\n\n    // Nothing above the threshold bin settles no winner: skip the emit scan.\n    if (abv == 0 && r != 3) {\n      prefix |= (thr << sh);\n      continue;\n    }\n\n    for (uint32_t i = tx; i < n; i += BS) {\n      const uint32_t key = IN_LDS ? s_key[i] : order_key32(ld_val(&cv[i]));\n      const bool in_play = (r == 0) || (((key >> (sh + 8u)) << (sh + 8u)) == prefix);\n      if (!in_play) {\n        continue;\n      }\n      const uint32_t bin = (key >> sh) & 0xFFu;\n      if (bin > thr) {\n        const uint32_t p = atomicAdd(&s_emit[0], 1u);\n        if (p < TOPK) {\n          o[p] = IN_LDS ? s_slot[i] : ld_idx(&ci[i]);\n        }\n      } else if (bin == thr && r == 3) {\n        // Last round: the threshold bin's keys are equal, so any of them is correct; they take\n        // the places after the abv keys above them, never one of theirs.\n        const uint32_t p = ties_at + atomicAdd(&s_emit[1], 1u);\n        if (p < TOPK) {\n          o[p] = IN_LDS ? s_slot[i] : ld_idx(&ci[i]);\n        }\n      }\n    }\n    __syncthreads();\n\n    prefix |= (thr << sh);\n    remain -= abv;\n    if (remain == 0) {\n      break;\n    }\n  }\n\n  __syncthreads();\n  const uint32_t emitted = s_emit[0] + s_emit[1];\n  const uint32_t filled = emitted < TOPK ? emitted : TOPK;\n  for (uint32_t i = filled + tx; i < TOPK; i += BS) {\n    o[i] = -1;\n  }\n}\n\n// Exact refinement of the row's candidates: an exact rank for at most RANK_CAP of them, else the\n// radix rounds, from LDS for at most REF_CAP.\n__device__ __forceinline__ void refine_row(\n    uint32_t above, uint32_t n_raw, uint32_t cap, const int32_t* __restrict__ ci, const float* __restrict__ cv,\n    int32_t* __restrict__ o, uint32_t* __restrict__ s_hist, uint32_t* __restrict__ s_grp,\n    uint32_t* __restrict__ s_key, int32_t* __restrict__ s_slot, uint32_t* s_thr, uint32_t* s_above,\n    uint32_t* s_emit, int32_t pre_slot, float pre_val) {\n  const uint32_t tx = threadIdx.x;\n  const uint32_t n = n_raw > cap ? cap : n_raw;\n  const uint32_t remain = above < TOPK ? TOPK - above : 0u;\n\n  if (tx == 0) {\n    s_emit[0] = above;\n    s_emit[1] = 0u;\n  }\n\n  const bool in_lds = (n <= REF_CAP);\n  if (in_lds) {\n    // The caller issued ci[tx] / cv[tx] before n was known.\n    if (tx < n) {\n      s_key[tx] = order_key32(pre_val);\n      s_slot[tx] = pre_slot;\n    }\n    for (uint32_t i = tx + BS; i < n; i += BS) {\n      s_key[i] = order_key32(ld_val(&cv[i]));\n      s_slot[i] = ld_idx(&ci[i]);  // already a slot\n    }\n  }\n  __syncthreads();\n\n  if (in_lds && n <= RANK_CAP && remain != 0 && n > remain) {\n    for (uint32_t i = tx; i < n; i += BS) {\n      const uint32_t ki = s_key[i];\n      uint32_t rank = 0;\n      uint32_t j = 0;\n      // Unrolled by 8 so that the LDS reads overlap.\n      for (; j + 8u <= n; j += 8u) {\n        const uint32_t k0 = s_key[j + 0], k1 = s_key[j + 1];\n        const uint32_t k2 = s_key[j + 2], k3 = s_key[j + 3];\n        const uint32_t k4 = s_key[j + 4], k5 = s_key[j + 5];\n        const uint32_t k6 = s_key[j + 6], k7 = s_key[j + 7];\n        rank += (k0 > ki) || (k0 == ki && (j + 0u) < i);\n        rank += (k1 > ki) || (k1 == ki && (j + 1u) < i);\n        rank += (k2 > ki) || (k2 == ki && (j + 2u) < i);\n        rank += (k3 > ki) || (k3 == ki && (j + 3u) < i);\n        rank += (k4 > ki) || (k4 == ki && (j + 4u) < i);\n        rank += (k5 > ki) || (k5 == ki && (j + 5u) < i);\n        rank += (k6 > ki) || (k6 == ki && (j + 6u) < i);\n        rank += (k7 > ki) || (k7 == ki && (j + 7u) < i);\n      }\n      for (; j < n; ++j) {\n        const uint32_t kj = s_key[j];\n        rank += (kj > ki) || (kj == ki && j < i);\n      }\n      if (rank < remain) {\n        o[above + rank] = s_slot[i];\n      }\n    }\n  } else if (in_lds) {\n    refine_core<true>(n, above, remain, s_key, s_slot, cv, ci, o, s_hist, s_grp, s_thr, s_above, s_emit);\n  } else {\n    refine_core<false>(n, above, remain, s_key, s_slot, cv, ci, o, s_hist, s_grp, s_thr, s_above, s_emit);\n  }\n}\n\n// Exact refinement straight from the scores row, when the threshold bin held more than cap\n// candidates: the radix rounds of refine_core over the scores of that bin, re-read from the row.\n__device__ __noinline__ void refine_scan(\n    const float* __restrict__ in, uint32_t row_len, uint32_t thr16, uint32_t above, const int32_t* __restrict__ pt,\n    int32_t* __restrict__ o, uint32_t* __restrict__ s_hist, uint32_t* __restrict__ s_grp, uint32_t* s_thr,\n    uint32_t* s_above, uint32_t* s_emit) {\n  const uint32_t tx = threadIdx.x;\n  uint32_t remain = above < TOPK ? TOPK - above : 0u;\n  if (tx == 0) {\n    s_emit[0] = above;\n    s_emit[1] = 0u;\n  }\n  __syncthreads();\n  uint32_t prefix = 0;\n  for (int r = 0; r < 4 && remain != 0; ++r) {\n    const uint32_t sh = 24u - (uint32_t)r * 8u;\n    for (uint32_t i = tx; i < RADIX; i += BS) {\n      s_hist[i] = 0u;\n    }\n    if (tx == 0) {\n      *s_thr = 0;\n      *s_above = 0;\n    }\n    __syncthreads();\n    for (uint32_t i = tx; i < row_len; i += BS) {\n      const float v = in[i];\n      if ((order_key16(v) >> LOW_BITS) != thr16) {\n        continue;\n      }\n      const uint32_t key = order_key32(v);\n      if (r == 0 || ((key >> (sh + 8u)) << (sh + 8u)) == prefix) {\n        atomicAdd(&s_hist[(key >> sh) & 0xFFu], 1u);\n      }\n    }\n    __syncthreads();\n    find_thr<RADIX>(s_hist, s_grp, remain, s_thr, s_above);\n    const uint32_t thr = *s_thr;\n    const uint32_t abv = *s_above;\n    const uint32_t ties_at = s_emit[0] + abv;\n    __syncthreads();\n    if (abv != 0 || r == 3) {\n      for (uint32_t i = tx; i < row_len; i += BS) {\n        const float v = in[i];\n        if ((order_key16(v) >> LOW_BITS) != thr16) {\n          continue;\n        }\n        const uint32_t key = order_key32(v);\n        if (r != 0 && ((key >> (sh + 8u)) << (sh + 8u)) != prefix) {\n          continue;\n        }\n        const uint32_t bin = (key >> sh) & 0xFFu;\n        if (bin > thr) {\n          const uint32_t p = atomicAdd(&s_emit[0], 1u);\n          if (p < TOPK) {\n            o[p] = pt[i];\n          }\n        } else if (bin == thr && r == 3) {  // ties after the keys above them, as in refine_core\n          const uint32_t p = ties_at + atomicAdd(&s_emit[1], 1u);\n          if (p < TOPK) {\n            o[p] = pt[i];\n          }\n        }\n      }\n      __syncthreads();\n    }\n    prefix |= (thr << sh);\n    remain -= abv;\n  }\n  __syncthreads();\n  const uint32_t emitted = s_emit[0] + s_emit[1];\n  const uint32_t filled = emitted < TOPK ? emitted : TOPK;\n  for (uint32_t i = filled + tx; i < TOPK; i += BS) {\n    o[i] = -1;\n  }\n}\n\n// Threshold and scatter, grid [G, rows]: workgroup g of a row takes slice g of its scores, writes\n// the slots of the scores above the threshold bin and appends those in it to the candidates; the\n// last workgroup of the row to arrive refines them. A row of at most TOPK scores is written whole\n// here, its slots in order, then -1.\n__global__ __launch_bounds__(BS) void k_scatter(Params p) {\n  // Three working sets with disjoint lifetimes share one 16 KB block: the flat histogram, then the\n  // staging buffers, then the refinement's keys and slots.\n  __shared__ union {\n    uint32_t hist[HIST_BINS];\n    struct {\n      int32_t wbuf[STAGE];\n      int32_t cidx[STAGE];\n      float cval[STAGE];\n    } stage;\n    struct {\n      uint32_t key[REF_CAP];\n      int32_t slot[REF_CAP];\n    } ref;\n  } s_pool;\n  static_assert(sizeof(s_pool) == HIST_BINS * 4u, \"the flat histogram is the widest phase\");\n  __shared__ uint32_t s_radix[RADIX];\n  __shared__ uint32_t s_grp[NWAVE];\n  __shared__ uint32_t s_thr, s_above;\n  __shared__ uint32_t s_wcnt, s_ccnt;\n  __shared__ int32_t s_wbase, s_cbase;\n  __shared__ uint32_t s_emit[2];  // the refinement's cursor, then its last round's ties\n  __shared__ uint32_t s_last;\n  uint32_t* const s_hist = s_pool.hist;\n  int32_t* const s_wbuf = s_pool.stage.wbuf;\n  int32_t* const s_cidx = s_pool.stage.cidx;\n  float* const s_cval = s_pool.stage.cval;\n  uint32_t* const s_key = s_pool.ref.key;\n  int32_t* const s_slot = s_pool.ref.slot;\n\n  const uint32_t rs = blockIdx.y;  // scratch row\n  const uint32_t row = p.row0 + rs;\n  const uint32_t g = blockIdx.x;\n  const uint32_t G = gridDim.x;\n  const uint32_t tx = threadIdx.x;\n  const uint32_t cap = p.cap;\n\n  // Issued first: the address depends only on the workgroup.\n  uint32_t pre_crs = 0u;\n  {\n    const uint32_t* gc = p.ghist + (size_t)rs * GH_ROW + GH_CRS_OFF + (tx & (WAVE - 1u));\n    uint32_t cc[NCOPY];\n#pragma unroll\n    for (uint32_t c = 0; c < NCOPY; ++c) {\n      cc[c] = gc[c * GH_STRIDE];\n    }\n#pragma unroll\n    for (uint32_t c = 0; c < NCOPY; ++c) {\n      pre_crs += cc[c];\n    }\n  }\n  const uint32_t row_len = row_len_of(p, row);\n  const int32_t* __restrict__ pt = p.table + (int64_t)sequence_of(p, row) * p.pt_stride;\n  int32_t* __restrict__ o = p.out + (size_t)row * TOPK;\n  if (row_len <= TOPK) {\n    for (uint32_t i = g * BS + tx; i < TOPK; i += G * BS) {\n      o[i] = i < row_len ? pt[i] : -1;\n    }\n    return;\n  }\n\n  int32_t* __restrict__ rc = p.cursor + (size_t)rs * RC_STRIDE;\n  const Slice sl = slice_of(row_len, g, G);\n  const uint32_t* __restrict__ gh = p.ghist + (size_t)rs * GH_ROW;\n  const uint32_t thr_h = find_thr_hier(gh, TOPK, pre_crs, row_len);\n  const bool need_flat = (thr_h == HIER_BAD);  // workgroup-uniform\n\n  if (need_flat) {\n    for (uint32_t i = tx; i < HIST_BINS; i += BS) {\n      uint32_t sum = 0u;\n#pragma unroll\n      for (uint32_t c = 0; c < NCOPY; ++c) {\n        sum += gh[c * GH_STRIDE + i];\n      }\n      s_hist[i] = sum;\n    }\n  }\n  if (tx == 0) {\n    s_thr = 0;\n    s_above = 0;\n    s_wcnt = 0;\n    s_ccnt = 0;\n  }\n  __syncthreads();\n\n  if (need_flat) {\n    find_thr<HIST_BINS>(s_hist, s_grp, TOPK, &s_thr, &s_above);\n    __syncthreads();\n  }\n\n  const uint32_t thr = need_flat ? s_thr : thr_h;\n\n  const float* __restrict__ in = p.score + (int64_t)row * p.lg_stride;\n  int32_t* __restrict__ ci = p.cand_idx + (size_t)rs * cap;\n  float* __restrict__ cv = p.cand_val + (size_t)rs * cap;\n\n  scan_slice(in, sl, p.vec != 0u, [&](float v, uint32_t gi) {\n    const uint32_t kb = order_key16(v) >> LOW_BITS;\n    if (kb > thr) {\n      // A winner outright: order_key16 is monotonic, so it beats every score of the threshold bin.\n      const uint32_t q = atomicAdd(&s_wcnt, 1u);\n      if (q < STAGE) {\n        s_wbuf[q] = (int32_t)gi;\n      } else {\n        const unsigned long long old = atomicAdd((unsigned long long*)rc, 1ull);\n        const uint32_t w = (uint32_t)old;\n        if (w < TOPK) {\n          o[w] = pt[gi];\n        }\n      }\n    } else if (kb == thr) {\n      const uint32_t q = atomicAdd(&s_ccnt, 1u);\n      if (q < STAGE) {\n        s_cidx[q] = (int32_t)gi;\n        s_cval[q] = v;\n      } else {\n        const unsigned long long old = atomicAdd((unsigned long long*)rc, 1ull << 32);\n        const uint32_t c = (uint32_t)(old >> 32);\n        if (c < cap) {\n          __hip_atomic_store(&ci[c], pt[gi], __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n          __hip_atomic_store(&cv[c], v, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n        }\n      }\n    }\n  });\n\n  __syncthreads();\n\n  const uint32_t wn = s_wcnt < STAGE ? s_wcnt : STAGE;\n  const uint32_t cn = s_ccnt < STAGE ? s_ccnt : STAGE;\n\n  // The page-table gathers first: they overlap the reservation's round trip.\n  constexpr uint32_t PERT = (STAGE + BS - 1u) / BS;\n  int32_t wslot[PERT], cslot[PERT];\n  float cvalr[PERT];\n#pragma unroll\n  for (uint32_t u = 0; u < PERT; ++u) {\n    const uint32_t i = tx + u * BS;\n    if (i < wn) {\n      wslot[u] = pt[s_wbuf[i]];\n    }\n    if (i < cn) {\n      cslot[u] = pt[s_cidx[i]];\n      cvalr[u] = s_cval[i];\n    }\n  }\n\n  // One packed atomic reserves this workgroup's span of both streams.\n  if (tx == 0) {\n    const unsigned long long pack = ((unsigned long long)cn << 32) | (unsigned long long)wn;\n    const unsigned long long old = atomicAdd((unsigned long long*)rc, pack);\n    s_wbase = (int32_t)(uint32_t)old;\n    s_cbase = (int32_t)(uint32_t)(old >> 32);\n  }\n  __syncthreads();\n\n#pragma unroll\n  for (uint32_t u = 0; u < PERT; ++u) {\n    const uint32_t i = tx + u * BS;\n    if (i < wn) {\n      const uint32_t w = (uint32_t)s_wbase + i;\n      if (w < TOPK) {\n        o[w] = wslot[u];\n      }\n    }\n    if (i < cn) {\n      const uint32_t c = (uint32_t)s_cbase + i;\n      if (c < cap) {\n        // The only bytes another workgroup reads inside this kernel: agent-scope stores.\n        __hip_atomic_store(&ci[c], cslot[u], __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n        __hip_atomic_store(&cv[c], cvalr[u], __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n      }\n    }\n  }\n\n  // Release: the candidate stores are write-through to a coherent point, so waiting for them to\n  // retire (vmcnt(0)) is enough.\n  __builtin_amdgcn_s_waitcnt(0x0f70);\n  __syncthreads();\n  if (tx == 0) {\n    const uint32_t old = __hip_atomic_fetch_add((uint32_t*)&rc[RC_ARR], 1u, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n    s_last = (old + 1u == G) ? 1u : 0u;\n  }\n  __syncthreads();\n  if (!s_last) {\n    return;\n  }\n\n  // Acquire: the cursor reads below are agent-scope atomics.\n  const uint32_t above = (uint32_t)__hip_atomic_load(&rc[RC_WIN], __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n  const uint32_t nraw = (uint32_t)__hip_atomic_load(&rc[RC_CAND], __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);\n  // Issued alongside the cursor reads; in bounds (cap >= TOPK >= BS), entries at or past n unused.\n  const int32_t pre_slot = ld_idx(&ci[tx]);\n  const float pre_val = ld_val(&cv[tx]);\n  __syncthreads();\n  if (nraw > cap) {\n    refine_scan(in, row_len, thr, above, pt, o, s_radix, s_grp, &s_thr, &s_above, s_emit);\n    return;\n  }\n  refine_row(\n      above, nraw, cap, ci, cv, o, s_radix, s_grp, s_key, s_slot, &s_thr, &s_above, s_emit, pre_slot, pre_val);\n}\n\n}  // namespace dsa_topk_split\n"
+      }
+    ]
+  }
+}

@@ -184,8 +184,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 3.263,
-      "microseconds": 8.88
+      "speedup": 3.322,
+      "microseconds": 8.83
     },
     {
       "axes": {
@@ -195,8 +195,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 2.6,
-      "microseconds": 5.1
+      "speedup": 2.685,
+      "microseconds": 5.06
     }
   ],
   "layout_variants": {
