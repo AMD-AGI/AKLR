@@ -23,9 +23,6 @@
     "kernel_5": {
       "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads8_kv_dim576_topk2048/d19131aab6f8c7d4.json"
     },
-    "kernel_6": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048/23fe543c031b3fc8.json"
-    },
     "kernel_7": {
       "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048/7f6f844ef463a65a.json"
     },

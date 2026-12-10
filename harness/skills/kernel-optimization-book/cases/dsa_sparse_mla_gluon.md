@@ -11,7 +11,7 @@ basis: measured N=1
 measured:
   - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, per size, a reference run of the ruler", value: "64 heads 1.030 (8 tokens), 1.699 (12), 1.840 (16), 2.188 (24), 1.966 (32); 8 heads 1.062 (32 tokens), 1.196 (128), 1.050 (256)", gpu: MI355X, workload: "fp8 q (tokens, heads, 576) and cache (rows, 576), top-k 2048, bf16 output (tokens, heads, 512); caches of 65536 rows, 262144 at 128 tokens and 524288 at 256", date: "2026-11"}
   - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, as stored with the kernel, one run", value: "0.722–1.46; 5 of 27 sizes under 1.05 (12, 24 and 232–248 tokens), 3 under 1", gpu: MI355X, workload: "8 heads as delivered (`kernel_5/`), 12–248 tokens (27 sizes), caches of 65536–507904 rows", date: "2026-12"}
-  - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, as stored with the kernel, one run", value: "0.679–1.076; 21 of 29 sizes under 1.05 (12, 24, 56, 72, 112, 120 and 136–248 tokens), 2 under 1", gpu: MI355X, workload: "16 heads as delivered (`kernel_6/`), 12–256 tokens (29 sizes), caches of 65536–524288 rows", date: "2026-12"}
+  - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, as stored with the kernel, one run", value: "0.679–1.076; 21 of 29 sizes under 1.05 (12, 24, 56, 72, 112, 120 and 136–248 tokens), 2 under 1", gpu: MI355X, workload: "16 heads (`kernel_6/`, withdrawn), 12–256 tokens (29 sizes), caches of 65536–524288 rows", date: "2026-12"}
 ---
 
 # DSA sparse MLA in Gluon, one query token per sequence: 64 heads at 8–32 tokens, 16 at 1–256, 8 at 12–256
@@ -30,7 +30,6 @@ and [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md); op card [../attent
 | `kernel_3.py` | 64 heads; 32 tokens | 809 |
 | `kernel_4.py` | 64 heads; 16 tokens | 770 |
 | `kernel_5/` (2 files, entry `kernel.py`) | 8 heads; 12–248 tokens read at run time: 4 key splits per token to 128 tokens, 2 above, a merge launch, fp8 q read directly | 265 |
-| `kernel_6/` (2 files, entry `kernel.py`) | 16 heads; 12–256 tokens at run time: `kernel_5/`'s splits, each 128-key tile async-copied to LDS, 16 heads on the MFMA rows | 288 |
 | `kernel_7/` (2 files, entry `kernel.py`) | 16 heads; 16 tokens: 16 splits of 128 keys, settings per 1–16 tokens, a merge launch | 475 |
 | `kernel_8.py` | 16 heads; 64 tokens: 8 splits per token, one 256-key tile to 32 tokens and two 128-key tiles above | 447 |
 
@@ -125,7 +124,7 @@ and 8) is of them, not of `kernel_5/`.
 | 32, 128 (8) | 3 | `q.to`; a producer (16 splits at 32, 2 per token at 128); a merge |
 | 256 (8) | 2 | `q.to`; one workgroup per token over all 2048 keys, no merge |
 | 12–248 (8), `kernel_5/` | 2 | 16 × ⌈tokens / 16⌉ × splits programs × 4 warps; merge tokens × 2 × 4 warps |
-| 12–256 (16), `kernel_6/` | 2 | tokens × splits programs × 4 warps, 16 heads each; merge tokens × 2 × 8 warps |
+| 12–256 (16), withdrawn 16-head kernel | 2 | tokens × splits programs × 4 warps, 16 heads each; merge tokens × 2 × 8 warps |
 | 16 (16), `kernel_7/` | 2 | 256 producers, 16 splits of 128 keys, fp16 records; merge 256 × 4 warps |
 | 64 (16), `kernel_8.py` | 2 | 512 producers, 8 splits of two 128-key tiles, bf16 records; merge 1024 × 1 warp |
 

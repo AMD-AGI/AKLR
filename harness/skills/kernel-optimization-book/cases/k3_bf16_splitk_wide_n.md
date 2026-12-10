@@ -23,16 +23,13 @@ n6144 is not carried (structure of n6016).
 
 | File under `sources/k3_bf16_splitk_wide_n/` | Kernel | Lines |
 |---|---|---|
-| `kernel_1.py` | n6016, m 8–16384 (17 sizes): split 2–4 at m ≤ 112 folded in the launch (tagged chunks m ≤ 32, last-split flags m 40–96, appended reducers m 112); split 2 at 893; unsplit at 2732; 4-wave AGPR tile at 9397, 16384 (persistent at 16384) | 1,105 |
 | `kernel_2.py` | n6288, m 8–16384 (13 sizes): 256 column strips at m 8–24; 128 strips × 2 K halves swapping tagged pairs at m 32–60; 8-wave tiles at 893, 2732; 4-wave AGPR 192×320 tile at 9397, 16384 | 1,003 |
-| `kernel_3.py` | n8448, m 8–16384 (17 sizes): split 7 with appended reducers at m ≤ 112 (24-bit partials at m 24–112); unsplit 128×256 at 893; own 4-wave AGPR tile at 2732–16384 | 988 |
-| `kernel_4.py` | k35840, m 8–16384 (15 sizes): split 8, one K slice per XCD, at m ≤ 112; split 2 at 893; unsplit 256×256 plus a split-K tail launch at 2732, 9397; unsplit at 16384 | 789 |
 | `kernel_5.py` | N 6144 × K 30720, m 268–640: `kernel_4.py`'s tile builder, split 8 or 4 by XCD, 24-bit packed planes, fold as a second launch | 642 |
 | `kernel_6.py` | N 6144 × K 30720, m 1–256 (42 stored sizes): split 8 by XCD on one 64–256-row tile, fp32 planes, B `nt`, fold as a second launch | 606 |
 | `kernel_7/` (3 files, entry `kernel.py`) | N 8448 × K 7168, m a kernel argument in nine classes to m 384: 128-column tiles split 3 to m 256 folded on a launch-tagged counter; four-wave 128×128 tiles at m 257–384; a default configuration for any other m | 2,018 |
 | `kernel_8.py` | N 6144 × K 7168, m 1–384 in four run-time row classes (m 144–384: 1.074–1.285 *(field, E21)*): `kernel_7/`'s split-K tile, split 4 on 256 workgroups, counter fold; other shapes and m > 384 raise | 481 |
 
-At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64, 112 against `kernel_7/`'s 23.3,
+At N 8448 × K 7168 the withdrawn `kernel_3.py` stored less to m 112 (21.1, 25.2, 28.6 µs at m 8, 64, 112 against `kernel_7/`'s 23.3,
 28.5, 34.6 *(field, E18)*); m 115–384 only `kernel_7/` stores; m 385–480: neither as it is (§ Counter-signals).
 
 ## Applies when
@@ -60,7 +57,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
   1.331 *(field, E18)*). (3) the family's one-split branch, "no plane, counter or fold".
 - **`kernel_7/` at m 8, 64, 144, 176, 224, 245–256: 0.991, 1.02, 0.99, 1.029, 0.988, 0.992–1.019** *(field, E18)*.
   A class computes the row tile of its largest m, so time steps by class and the ratio moves with the baseline;
-  at m 245–256, 1.05 needs 47.5–48.6 µs (3.0–5.5% under stored). At m 8 and 64 use `kernel_3.py`. To try, not
+  at m 245–256, 1.05 needs 47.5–48.6 µs (3.0–5.5% under stored). To try, not
   timed: B `sc0 nt` in these classes (5–7% over `sc0` at m 8 on a streamed N 6144 weight, `../gemm/small_m.md` §2,
   its E153; no difference at m 128, §6, its E193); split-7 rows past m 112 in `kernel_3.py` (28.6 µs at m 112
   against 34.6).
@@ -132,7 +129,7 @@ in-launch fold with one K slice per XCD +2.8–8.1% at m ≤ 112 and +10.4% at 8
 the 4-wave AGPR tile +6.0–7.2% at m 9397 / 16384 (n6016, n6144) *(field, E11)*; n6144's split 2 at 893 +13.0%
 *(field, E7)*.
 
-**Porting `kernel_1.py`–`kernel_4.py`** (read from the source):
+**Porting `kernel_1.py`–`kernel_4.py`** (read from the source; 1, 3, 4 withdrawn):
 
 - They take m only from the call: N and K are literals `_N`, `_K`, never compared with the call's. Each takes the
   first row of its per-m tables whose bound is ≥ m (§ Code 1, 3, 4).

@@ -10,9 +10,6 @@
     "gemm_n7168_k3584"
   ],
   "sources": {
-    "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
-    },
     "kernel_2": {
       "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6288_k7168/f7822a387c389a3e.json"
     },
