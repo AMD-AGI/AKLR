@@ -143,7 +143,7 @@ Port from the whole sources.
 ### 1. The slot scan: two tile maps and three bounds from scalar bit scans (16 heads, 5120–16384 tokens)
 
 `kernel_1.py` `_tile_bounds` (line 22: `v_readfirstlane_b32`, `s_ff1_i32_b32`, `s_flbit_i32_b32` on the two maps give
-the first live tile, the end of the full prefix, one past the last) and the scan at line 76
+the first live tile, the end of the full prefix, one past the last) and the scan at line 88
 ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.8).
 
 ```python
@@ -154,19 +154,19 @@ the first live tile, the end of the full prefix, one past the last) and the scan
 
 ### 2. P·V with the next tile's copies issued between its calls (16 heads, 5120–16384 tokens)
 
-`kernel_1.py` line 244: on the prefix (`phase == 0`) panel 0's copy goes out before the third P·V call and panel 1's
+`kernel_1.py` line 277: on the prefix (`phase == 0`) panel 0's copy goes out before the third P·V call and panel 1's
 before the fifth; a tile with a hole runs the same calls with no copy ([triton/gluon/memory](../triton/gluon/memory.md) §12).
 
 ```python
                 if phase == 0:
                     if tile + 1 < end:
-                        _stage_offsets(KV, kv0_shared, next_offsets, copy_d, PRIORITY=1)
+                        _stage_offsets(KV, kv0_shared, next_offsets, copy_d, PRIORITY=1, K0=K0, WIDE=WIDE)
                 accumulator2 = gl.amd.cdna4.mfma(p, raw_value2.to(gl.bfloat16), accumulator2)
 ```
 
 ### 3. Does any score pass the anchor: flags, a ballot per wave, four bytes of LDS (16 heads, 3072 tokens)
 
-`kernel_2/kernel.py` `_any_exceeds` (line 78; `guard_mode` 1 at 3072): flags OR-reduced in registers, a
+`kernel_2/kernel.py` `_any_exceeds` (line 94; `guard_mode` 1 at 3072): flags OR-reduced in registers, a
 `v_cmp_ne_u32` ballot per wave, the four waves' bytes read as one word ([attention/softmax](../attention/softmax.md)
 §6.3, [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.1).
 
@@ -177,7 +177,7 @@ before the fifth; a tile with a hole runs the same calls with no copy ([triton/g
 
 ### 4. P as fp16 and an fp8 residual, each part refilled after its V read (16 heads, 3072 tokens)
 
-`kernel_2/kernel.py` line 216 (the split) and the P·V loop at line 251: per 128 channels an fp16 call adds
+`kernel_2/kernel.py` line 233 (the split) and the P·V loop at line 270: per 128 channels an fp16 call adds
 `high · V`, an `mfma_scaled` with code `108` (2⁻¹⁹) adds `low · V` on raw fp8 V. Not this: the refill without the
 barrier: the reads are relaxed, so nothing else keeps a copy from overwriting rows another wave has not read
 ([triton/gluon/memory](../triton/gluon/memory.md) §11).
@@ -203,8 +203,8 @@ the first holds one column after the second (§ Counter-signals).
 
 ### 6. Eight heads on sixteen rows: two halves of q for QK, two parts of P for P·V (8 heads, 5120–16384 tokens)
 
-`kernel_5.py` `_sum_head_banks` (line 143), `_qk_scores` (line 152; rows 0–7 of `resident_queries[fragment]` the
-first half of the heads' channels, rows 8–15 the second), the P banks at line 235
+`kernel_5.py` `_sum_head_banks` (line 152), `_qk_scores` (line 161; rows 0–7 of `resident_queries[fragment]` the
+first half of the heads' channels, rows 8–15 the second), the P banks at line 244
 ([triton/gluon/mfma](../triton/gluon/mfma.md) §8).
 
 ```python

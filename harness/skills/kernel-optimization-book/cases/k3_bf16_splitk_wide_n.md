@@ -23,7 +23,7 @@ n6144 is not carried (structure of n6016).
 
 | File under `sources/k3_bf16_splitk_wide_n/` | Kernel | Lines |
 |---|---|---|
-| `kernel_2.py` | n6288, m 8–16384 (13 sizes): 256 column strips at m 8–24; 128 strips × 2 K halves swapping tagged pairs at m 32–60; 8-wave tiles at 893, 2732; 4-wave AGPR 192×320 tile at 9397, 16384 | 1,003 |
+| `kernel_2.py` | n6288, m 8–16384 (13 sizes): 256 column strips at m 8–24; 128 strips × 2 K halves swapping tagged pairs at m 32–60 (withdrawn); 8-wave tiles at 893, 2732; 4-wave AGPR 192×320 tile at 9397, 16384 | 1,003 |
 | `kernel_5.py` | N 6144 × K 30720, m 268–640: `kernel_4.py`'s tile builder, split 8 or 4 by XCD, 24-bit packed planes, fold as a second launch | 642 |
 | `kernel_6.py` | N 6144 × K 30720, m 1–256 (42 stored sizes): split 8 by XCD on one 64–256-row tile, fp32 planes, B `nt`, fold as a second launch | 606 |
 | `kernel_7/` (3 files, entry `kernel.py`) | N 8448 × K 7168, m a kernel argument in nine classes to m 384: 128-column tiles split 3 to m 256 folded on a launch-tagged counter; four-wave 128×128 tiles at m 257–384; a default configuration for any other m | 2,018 |
