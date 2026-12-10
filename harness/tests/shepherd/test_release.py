@@ -153,7 +153,7 @@ class FakeGitHub:
         if self.reviewers is not None:
             reviewers = [{"type": "User", "reviewer": {"login": login}} for login in self.reviewers]
             rules.append({"type": "required_reviewers", "reviewers": reviewers})
-        return json.dumps({"name": "release", "protection_rules": rules})
+        return json.dumps({"name": "release-approval", "protection_rules": rules})
 
     def create_issue(self, given):
         number = 900 + len(self.issues)
@@ -185,7 +185,7 @@ class FakeGitHub:
             return json.dumps(self.page(list(self.releases.values()), path))
         if match := re.fullmatch(r"releases/(\d+)", path):
             return self.release_by_id(int(match[1]), method, given)
-        if path == "environments/release":
+        if path == "environments/release-approval":
             return self.environment()
         if re.fullmatch(r"issues\?state=open&labels=release&.*", path):
             return json.dumps(self.page(self.issues, path))

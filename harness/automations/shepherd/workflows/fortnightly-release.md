@@ -5,7 +5,7 @@ description: >-
   not through the foreman. On the day before a release day, or on any day a person asks for a release, a
   script starts a full AKLR-CI run on main and the run ends. When that run finishes green, a job with no model
   builds the wheel of the commit it validated and drafts the GitHub Release, the agent writes the notes into
-  the draft, and the publish job waits in the environment release until a required reviewer approves it:
+  the draft, and the publish job waits in the environment release-approval until a required reviewer approves it:
   approving publishes the draft, and GitHub tags the commit. A run that is not green drafts nothing and is
   reported in an issue. The stack upgrade is the fortnightly-stack-upgrade workflow's.
 
@@ -219,7 +219,7 @@ jobs:
   publish:
     needs: [gate, draft, detection, safe_outputs]
     if: needs.gate.outputs.phase == 'draft' && inputs.trial != true
-    environment: release
+    environment: release-approval
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

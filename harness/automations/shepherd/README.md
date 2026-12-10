@@ -63,7 +63,7 @@ either and the foreman starts neither: two workflows run on timers and on the `A
 | Each time `AKLR-CI` finishes on the upgrade pull request's branch | agent, the same workflow | Starts from the pull request (its branch, its body's breaking-change table and the failed jobs' logs). While the head's CI is red it repairs all that the CI shows or demotes a kernel that no longer qualifies. When the head is green it writes the head's evidence into the body, makes the pull request ready for review and comments once, mentioning the reviewers: until then it is a draft, which asks nobody to review. |
 | 10:00 on the day before a release day (now a Thursday) | script, `workflows/fortnightly-release.md` | Starts a full `AKLR-CI` run on `main`: a manual run validates every schema and runs the three GPU jobs. When a full run is already green on the head of `main`, the release is drafted at once. |
 | When that `AKLR-CI` run finishes | script, then agent, the same workflow | Green: a job with no model builds the wheel of the commit the run validated and creates a draft GitHub Release `v<yy>.<m>.<n>` for it, and the agent writes the notes into the draft. Not green: nothing is drafted, and one issue labeled `release` names the failed jobs. |
-| When a required reviewer approves | script, no model, the `publish` job of that run | The job waits in the environment `release`. Approving it publishes the draft, and GitHub tags the commit. |
+| When a required reviewer approves | script, no model, the `publish` job of that run | The job waits in the environment `release-approval`. Approving it publishes the draft, and GitHub tags the commit. |
 
 A release day is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number of fortnights: now every
 second Friday. Its weekday is the anchor's; the timers of `workflows/fortnightly-release.md` (the day before
@@ -73,7 +73,7 @@ before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`).
 
 A release commits nothing: no pull request, and no notes file in the repository. It is a commit of `main`
 with a green full `AKLR-CI` run, the notes are the body of its GitHub Release, and a required reviewer of the
-environment `release` signs it by approving the `publish` job. The reviewer reads the draft on the Releases
+environment `release-approval` signs it by approving the `publish` job. The reviewer reads the draft on the Releases
 page first and may edit its notes there. Rejecting the job publishes nothing; the draft is deleted by hand,
 or when the next release is drafted. When the validation is red, the fault is on `main`: the fix goes to
 `main` through a normal pull request, and a person starts the release again.
@@ -93,7 +93,7 @@ An upgrade run has in effect no cap on model calls either (`max-turns: 100000`; 
 `0` means its default of 500): the first upgrade that passed used 468 calls, and the next was stopped at 500
 before it had opened its pull request. Its jobs' time limits are what bound it.
 
-- **Before the first release**, a repository admin creates the environment `release` under Settings →
+- **Before the first release**, a repository admin creates the environment `release-approval` under Settings →
   Environments and gives it Required reviewers: the people who may publish. GitHub creates a missing
   environment without reviewers the first time a job names it, so `release.py publish` refuses to publish
   while the environment has none.
@@ -166,7 +166,7 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 Give the repository the runner (see [The runner](#the-runner)), the issue label `shepherd` (the script creates
 the `shepherd:<status>` labels itself), the labels `release` and `upgrade-stack`, and a GitHub App
 installed on it with issues, pull requests, contents, actions and workflows write, and the environment
-`release` with its required reviewers ([the release](#the-release)). The stack upgrade asks for workflows
+`release-approval` with its required reviewers ([the release](#the-release)). The stack upgrade asks for workflows
 write on every run: a merge of `main` into its pull request's branch can carry CI's files. The foreman starts workflows as the App, and the workflows expect its bot login to
 be `aklr-shepherd[bot]`. Then add:
 

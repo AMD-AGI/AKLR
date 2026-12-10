@@ -18,7 +18,7 @@ The `fortnightly-release` workflow does it in four steps, and only the third has
    a draft GitHub Release for it. A run that is not green drafts nothing: a job opens one issue
    labeled `release` that names the failed jobs.
 3. **Notes.** The agent writes the notes into the draft. This is the skill's part.
-4. **Approve.** The `publish` job waits in the environment `release` until a required reviewer
+4. **Approve.** The `publish` job waits in the environment `release-approval` until a required reviewer
    approves it. Approving publishes the draft, and GitHub tags the commit.
 
 ## Required Context
@@ -77,12 +77,12 @@ A person does this, never the agent.
 
 1. Read the draft on the repository's Releases page, and edit its notes there when they need it.
    Leave the tag and the target as they are: the publish checks both.
-2. In the workflow run, open "Review deployments" and approve `release`. The `publish` job then
+2. In the workflow run, open "Review deployments" and approve `release-approval`. The `publish` job then
    publishes the draft, and GitHub creates the tag `version` on `commit`.
 3. To turn a release down, reject the deployment and delete the draft. A draft left behind is
    deleted when the next release is drafted.
 
-The environment `release` and its required reviewers are set under Settings → Environments by a
+The environment `release-approval` and its required reviewers are set under Settings → Environments by a
 repository admin. `release.py publish` refuses to publish when the environment has no required
 reviewer, because then nobody approved.
 

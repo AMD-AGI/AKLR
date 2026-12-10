@@ -688,7 +688,7 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert "`harness/skills/release/references/release-notes.md`" in prompt
 
     environments = {name: job["environment"] for name, job in jobs.items() if "environment" in job}
-    assert environments == {"publish": script.RELEASE_ENVIRONMENT}
+    assert environments == {"publish": "release-approval"} == {"publish": script.RELEASE_ENVIRONMENT}
     assert {"gate", "draft", "safe_outputs"} <= set(publish["needs"])
     assert "needs.gate.outputs.phase == 'draft' && inputs.trial != true" in publish["if"]
     assert "always()" not in publish["if"] and "cancelled()" not in publish["if"]
@@ -712,7 +712,7 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert writers == {"report", "draft", "publish", "safe_outputs", "conclusion"}
 
     readme = " ".join((SHEPHERD / "README.md").read_text().split())
-    assert "creates the environment `release` under Settings → Environments" in readme
+    assert "creates the environment `release-approval` under Settings → Environments" in readme
     assert "Required reviewers" in readme
 
 

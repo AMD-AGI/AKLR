@@ -26,7 +26,7 @@ UPGRADE_GREEN_LINE = "Stack upgrade: CI is green on {head}"
 VERSION_TAG_PATTERN = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 RELEASE_WORKFLOW, RELEASE_ENVIRONMENT, RELEASE_ISSUE_LABEL = (
     "fortnightly-release.lock.yml",
-    "release",
+    "release-approval",
     "release",
 )
 DRAFT_NOTES_PLACEHOLDER = "The notes of {version} are not written yet."
