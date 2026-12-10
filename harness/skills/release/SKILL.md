@@ -1,6 +1,6 @@
 ---
 name: release
-description: Release AKLR - what a release is (a commit of `main` that a full AKLR-CI run found green, published as a GitHub Release with that commit's wheel, source distribution and notes), how a version is numbered, how the notes are written from the code diff, the green run's validation reports and the performance measured against the previous release, and how the latest release is patched. Use when writing or reviewing a release's notes, when a person releases AKLR or asks what a release still needs, or when the latest release needs a patch. It never approves, tags or publishes.
+description: Release AKLR - what a release is (a commit of `main` that a full AKLR-CI run found green, published as a GitHub Release with that commit's wheel, source distribution and notes), how a version is numbered, how the notes are written from the code diff, the green run's validation reports and the performance CI measured for that commit, and how the latest release is patched. Use when writing or reviewing a release's notes, when a person releases AKLR or asks what a release still needs, or when the latest release needs a patch. It never approves, tags or publishes.
 ---
 
 # Release AKLR
@@ -43,7 +43,7 @@ as the last column says.
 | `previous` | The newest version tag, or none for the first release | `git tag --list 'v*' --sort=-v:refname` |
 | `run` | The green `AKLR-CI` run on `commit`: its URL, and the result of each of `aiter-test`, `sglang-test` and `vllm-test` | `gh run list --workflow ci.yaml --commit <commit>` |
 | Validation reports | That run's validation report artifacts, one folder for each | `gh run download <the run's id>` |
-| Performance comparison | What CI measured at `commit` against `previous`: each model end to end, and the kernels | `git fetch origin site-data`, then `python3 harness/automations/shepherd/scripts/release.py perf-diff --commit <commit> --previous <previous> --artifacts <the reports' folder>` |
+| Measured performance | What CI measured for `commit`: each model end to end, and the kernels | `git fetch origin site-data`, then `python3 harness/automations/shepherd/scripts/release.py perf --commit <commit> --artifacts <the reports' folder>` |
 | GitHub's generated notes | The pull requests merged in `<previous>..<commit>` with their authors, and who contributed for the first time | `gh api repos/<owner>/<repo>/releases/generate-notes -f tag_name=<version> -f target_commitish=<commit> -f previous_tag_name=<previous>`, which takes write access |
 
 - The version is `v<yy>.<m>.<n>`: the two-digit year and the month, not zero-padded, of the day in
@@ -64,9 +64,9 @@ The draft release of `version` exists, with its files, and its body is where the
    as [references/release-notes.md](references/release-notes.md) says.
 2. **Take the numbers from the green run**: its URL is the evidence the notes link to, and its
    validation reports hold the measurements. A speedup is what CI wrote into a schema file or what
-   those reports hold, never a local measurement. What changed since the previous release, for a
-   model and for a kernel, is what the performance comparison holds, with the runs that measured
-   it.
+   those reports hold, never a local measurement. How fast each model and the kernels are in this
+   release is what the measured performance holds, with the runs that measured it; the kernels
+   added and withdrawn are what `<previous>..<commit>` adds and deletes.
 3. **Write the notes into the draft**, all of them, in one write that replaces its body:
    `gh release edit <version> --notes-file <file>`, or the write its caller gives for it.
 

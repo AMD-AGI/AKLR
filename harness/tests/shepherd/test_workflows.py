@@ -928,17 +928,16 @@ def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_re
     handed = handover_step["run"]
     assert handover_step["env"]["RUN"] == "${{ needs.gate.outputs.ci_run }}"
     assert handover_step["env"]["COMMIT"] == "${{ needs.gate.outputs.commit }}"
-    assert handover_step["env"]["PREVIOUS"] == "${{ needs.gate.outputs.previous }}"
+    assert "PREVIOUS" not in handover_step["env"]
     assert 'printf \'%s\\n\' "$PHASE_JSON" > "$STATE_DIR/phase.json"' in handed
     assert 'select(test("^validation-(report|check)-.+$"))' in handed
     assert 'gh run download "$RUN" --name "$artifact" --dir "$STATE_DIR/artifacts/$artifact"' in handed
     assert 'gh run download "$GITHUB_RUN_ID" --name release-generated-notes --dir "$STATE_DIR"' in handed
-    assert '[[ -z "$PREVIOUS" ]] || given+=(--previous "$PREVIOUS")' in handed
     assert (
-        'release.py perf-diff --commit "$COMMIT" \\\n'
-        '  --artifacts "$STATE_DIR/artifacts" "${given[@]}" > "$STATE_DIR/perf-diff.json"'
+        'python3 -I harness/automations/shepherd/scripts/release.py perf --commit "$COMMIT" \\\n'
+        '  --artifacts "$STATE_DIR/artifacts" > "$STATE_DIR/perf.json"'
     ) in handed
-    assert "${{" not in handed
+    assert "${{" not in handed and "--previous" not in handed and "perf-diff" not in handed
     ci = (LOCKS / release_script().CI_WORKFLOW).read_text()
     for artifact in ("validation-report-${{", "validation-check-${{"):
         assert f"name: {artifact}" in ci, artifact
@@ -947,7 +946,7 @@ def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_re
         "`phase.json`",
         "`artifacts/`",
         "`generated-notes.md`",
-        "`perf-diff.json`",
+        "`perf.json`",
         "`version`",
         "`commit`",
         "`previous`",
@@ -956,19 +955,18 @@ def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_re
         "`models`",
         "`kernels`",
         "`validation`",
-        "`same_run`",
-        "`image_changed`",
-        "`enabled_tput_change`",
-        "`added`",
-        "`withdrawn`",
-        "`changed`",
-        "`matched`",
+        "`totals`",
+        "`areas`",
+        "`contracts`",
+        "`exact`",
     ):
         assert given in prompt, given
-    assert "release.py build" in prompt and "release.py perf-diff" in prompt
+    assert "release.py build" in prompt and "`release.py perf`" in prompt
+    for retired in ("perf-diff", "same_run", "image_changed", "enabled_tput_change", "`matched`"):
+        assert retired not in prompt, retired
 
 
-def test_the_notes_show_performance_against_the_previous_release_and_who_is_new():
+def test_the_notes_show_the_performance_measured_for_the_release_and_who_is_new():
     script = release_script()
     notes = (REPOSITORY / "harness/skills/release/references/release-notes.md").read_text()
     headings = re.findall(r"^\d+\. \*\*`(### [^`]+)`\*\*", notes, re.M)
@@ -986,13 +984,20 @@ def test_the_notes_show_performance_against_the_previous_release_and_who_is_new(
     assert [line for line in template.splitlines() if line.startswith("### ")] == headings
     assert template.index("### New Contributors") < template.index("**Full Changelog**")
     assert "@<login> made their first contribution in #<PR>" in template
+    table = "| Model | Engine | Throughput | Interactivity | Throughput per GPU, off → on | Measured by |"
+    assert table in template
+    assert "| added |" in template and "| withdrawn |" in template
     flat = " ".join(notes.split())
-    for field in ("same_run", "image_changed", "enabled_tput_change", "matched", "exact"):
+    for field in ("models", "kernels", "validation", "totals", "areas", "contracts", "exact"):
         assert f"`{field}`" in flat, field
-    assert "`release.py perf-diff`" in flat and script.SITE_DATA_REF.split("/")[-1] in flat
+    assert "`release.py perf`" in flat and script.SITE_DATA_REF.split("/")[-1] in flat
+    assert "<previous>..<commit>" in flat
     skill = " ".join((REPOSITORY / "harness/skills/release/SKILL.md").read_text().split())
-    for named in ("`SHA256SUMS`", "source distribution", "`python -m build`", "release.py perf-diff"):
+    for named in ("`SHA256SUMS`", "source distribution", "`python -m build`", "release.py perf --commit"):
         assert named in skill, named
+    for text in (notes, skill, flat, (SHEPHERD / "README.md").read_text()):
+        for retired in ("perf-diff", "same_run", "image_changed", "against the previous release"):
+            assert retired not in text, retired
     assert f"gh release create <version> <wheel> <sdist> {script.CHECKSUMS_FILE}" in skill
     assert "gh attestation verify" in skill
     readme = " ".join((SHEPHERD / "README.md").read_text().split())

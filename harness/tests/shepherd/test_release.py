@@ -1385,13 +1385,13 @@ def kernel_point(dims, kernel=None, speedup=None, reason=None):
     return {"dims": dims, **(served if kernel else {"reason": reason or "not_qualified", "kernel": None})}
 
 
-def kernel_contract(contract_id, points):
+def kernel_contract(contract_id, points, area="aiter.provider"):
     speedups = [point["speedup"] for point in points if point["reason"] == "served"]
     status = "ok" if len(speedups) == len(points) else "partial" if speedups else "not-served"
     return {
         "contract_id": contract_id,
         "op_type": contract_id.split("@")[0],
-        "group": "aiter." + contract_id.split("@")[0],
+        "group": f"{area}.{contract_id.split('@')[0]}",
         "status": status,
         "served": len(speedups),
         "geomean": geomean(speedups) if speedups else None,
@@ -1400,8 +1400,9 @@ def kernel_contract(contract_id, points):
 
 
 def kernels_section(commit, contracts):
+    last_run = {"commit": commit, "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{commit[:7]}"}
     return {
-        "kernels/section.json": {"schema": 1, "id": "kernels", "last_run": {"commit": commit}},
+        "kernels/section.json": {"schema": 1, "id": "kernels", "last_run": last_run},
         "kernels/data.json": {"schema": 1, "commit": commit, "generated_at": "2027-01-01T00:00:00Z"}
         | {"contracts": contracts},
     }
@@ -1424,13 +1425,11 @@ def history(tmp_path):
     }
 
 
-def perf_diff(release, root, commit, previous="v26.12.1", artifacts=None):
-    return make_manager(release, root).perf_diff(commit, previous, "site-data", artifacts)
+def perf(release, root, commit, artifacts=None):
+    return make_manager(release, root).perf(commit, "site-data", artifacts)
 
 
-def test_a_models_gain_is_its_newest_complete_run_on_the_release_against_the_one_on_the_release_before(
-    release, history
-):
+def test_a_models_performance_is_its_newest_complete_run_on_the_release_or_an_ancestor(release, history):
     root, at = history
     slower, faster = ((110.0, 10.5), (230.0, 22.0)), ((150.0, 12.0), (300.0, 27.0))
     site = publish_site_data(
@@ -1446,66 +1445,40 @@ def test_a_models_gain_is_its_newest_complete_run_on_the_release_against_the_one
         | e2e_run("muse", 13, at["commit"], "2027-01-04T00:00:00Z")
         | e2e_run("qwen", 14, at["later"], "2027-01-05T00:00:00Z"),
     )
-    result = perf_diff(release, root, at["commit"])
-    assert (result["commit"], result["previous"], result["site_data"]) == (at["commit"], "v26.12.1", site)
-    assert result["kernels"] == {"before": None, "after": None, "added": [], "withdrawn": []} | {
-        "changed": [],
-        "contracts": [],
-    }
-    assert result["validation"] == []
+    result = perf(release, root, at["commit"])
+    assert set(result) == {"commit", "site_data", "models", "kernels", "validation"}
+    assert (result["commit"], result["site_data"]) == (at["commit"], site)
+    assert result["kernels"] is None and result["validation"] == []
     glm, kimi, muse = result["models"]
-    before = e2e_summary(11, at["previous"], "2027-01-02T00:00:00Z")
-    after = e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
+    named = {"target": "mi355x", "framework": "sglang"}
     assert glm == {
         "group": "glm/mi355x/sglang",
         "model": "GLM",
-        "target": "mi355x",
-        "framework": "sglang",
-        "before": before,
-        "after": after,
-        "same_run": False,
-        "image_changed": True,
-        "enabled_tput_change": pytest.approx(geomean([150.0, 300.0]) / geomean([120.0, 260.0])),
-        "enabled_intvty_change": pytest.approx(geomean([12.0, 27.0]) / geomean([11.0, 24.0])),
+        **named,
+        **e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster),
     }
-    assert (kimi["group"], kimi["before"], kimi["after"]) == ("kimi/mi355x/sglang", before, before)
-    assert (kimi["same_run"], kimi["image_changed"]) == (True, False)
-    assert (kimi["enabled_tput_change"], kimi["enabled_intvty_change"]) == (None, None)
-    assert (muse["group"], muse["before"]) == ("muse/mi355x/sglang", None)
-    assert muse["after"] == e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z")
-    assert (muse["same_run"], muse["image_changed"], muse["enabled_tput_change"]) == (False, None, None)
+    assert kimi == {
+        "group": "kimi/mi355x/sglang",
+        "model": "KIMI",
+        **named,
+        **e2e_summary(11, at["previous"], "2027-01-02T00:00:00Z"),
+    }
+    assert muse == {
+        "group": "muse/mi355x/sglang",
+        "model": "MUSE",
+        **named,
+        **e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z"),
+    }
+    (older,) = perf(release, root, at["between"])["models"][:1]
+    assert older["run_id"] == "11" and older["aklr_sha"] == at["previous"]
+    assert [model["group"] for model in perf(release, root, at["start"])["models"]] == ["glm/mi355x/sglang"]
+    with pytest.raises(release.ReleaseError, match="not a commit"):
+        perf(release, root, "f" * 40)
 
-    first = perf_diff(release, root, at["commit"], None)
-    assert first["previous"] is None
-    assert [(model["group"], model["before"]) for model in first["models"]] == [
-        ("glm/mi355x/sglang", None),
-        ("kimi/mi355x/sglang", None),
-        ("muse/mi355x/sglang", None),
-    ]
-    assert first["models"][0]["after"] == after and first["models"][1]["after"] == before
 
-
-def test_runs_that_measured_other_workloads_give_ratios_and_no_change_of_absolute_throughput(
-    release, history
-):
+def test_the_kernels_are_what_was_published_for_the_release_or_its_newest_measured_ancestor(release, history):
     root, at = history
-    other = [{"id": "chat", "concurrency": [1, 64]}]
-    files = e2e_run("glm", 11, at["previous"], "2027-01-02T00:00:00Z") | e2e_run(
-        "glm", 13, at["commit"], "2027-01-04T00:00:00Z", workloads=other
-    )
-    (results,) = [value for name, value in files.items() if "/13/" in name]
-    for mode in results["modes"].values():
-        mode["points"][1]["conc"] = 64
-    publish_site_data(root, files)
-    (glm,) = perf_diff(release, root, at["commit"])["models"]
-    assert glm["before"]["run_id"] == "11" and glm["after"]["run_id"] == "13"
-    assert (glm["same_run"], glm["image_changed"]) == (False, False)
-    assert (glm["enabled_tput_change"], glm["enabled_intvty_change"]) == (None, None)
-
-
-def test_the_kernels_are_compared_between_what_was_published_for_each_release(release, history):
-    root, at = history
-    gemm, attn, topk = "gemm@1.0", "attn@1.0", "topk@1.0"
+    gemm, attn, topk, norm = "gemm@1.0", "attn@1.0", "topk@1.0", "norm@1.0"
     old = [
         kernel_contract(
             gemm,
@@ -1528,89 +1501,63 @@ def test_the_kernels_are_compared_between_what_was_published_for_each_release(re
         ),
         kernel_contract(attn, [kernel_point({"t": "1"}, reason="not_measured")]),
         kernel_contract(topk, [kernel_point({"k": "1"}, "topk_new", 3.0)]),
+        kernel_contract(
+            norm, [kernel_point({"h": "1"}, "norm_a", 1.3), kernel_point({"h": "2"})], "sglang.layers"
+        ),
     ]
     publish_site_data(root, kernels_section(at["start"], []))
     before_site = publish_site_data(root, kernels_section(at["previous"], old))
     publish_site_data(root, kernels_section(at["between"], old))
     after_site = publish_site_data(root, kernels_section(at["commit"], new))
-    publish_site_data(root, kernels_section(at["later"], []))
-    result = perf_diff(release, root, at["commit"])
+    result = perf(release, root, at["commit"])
     kernels = result["kernels"]
     assert result["models"] == []
-    assert kernels["before"] == {
-        "commit": at["previous"],
-        "exact": True,
-        "site_data": before_site,
-        "generated_at": "2027-01-01T00:00:00Z",
-        "contracts": 2,
-        "points": 4,
-        "served": 3,
-        "kernels": 2,
-        "status_counts": {"ok": 1, "partial": 1},
-    }
-    assert kernels["after"] == {
+    assert set(kernels) == {"totals", "areas", "contracts"}
+    assert kernels["totals"] == {
         "commit": at["commit"],
         "exact": True,
         "site_data": after_site,
         "generated_at": "2027-01-01T00:00:00Z",
-        "contracts": 3,
-        "points": 5,
-        "served": 4,
-        "kernels": 3,
-        "status_counts": {"not-served": 1, "ok": 2},
+        "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{at['commit'][:7]}",
+        "contracts": 4,
+        "points": 7,
+        "served": 5,
+        "kernels": 4,
+        "status_counts": {"not-served": 1, "ok": 2, "partial": 1},
     }
-    assert kernels["added"] == [
-        {"contract_id": gemm, "kernel": "gemm_b", "language": "flydsl", "served": 2}
-        | {"geomean": pytest.approx(geomean([1.8, 1.1])), "lowest": 1.1, "highest": 1.8},
-        {"contract_id": topk, "kernel": "topk_new", "language": "flydsl", "served": 1}
-        | {"geomean": pytest.approx(3.0), "lowest": 3.0, "highest": 3.0},
-    ]
-    assert kernels["withdrawn"] == [
-        {"contract_id": attn, "kernel": "attn_old", "language": "flydsl", "served": 1}
-        | {"geomean": pytest.approx(1.2), "lowest": 1.2, "highest": 1.2},
-    ]
-    assert kernels["changed"] == [
-        {"contract_id": gemm, "kernel": "gemm_a", "points": 1}
-        | {"before_geomean": pytest.approx(2.0), "after_geomean": pytest.approx(2.2)},
+    assert kernels["areas"] == [
+        {"area": "aiter.provider", "contracts": 3, "points": 5, "served": 4, "kernels": 3}
+        | {"geomean": pytest.approx(geomean([2.2, 1.8, 1.1, 3.0])), "lowest": 1.1, "highest": 3.0},
+        {"area": "sglang.layers", "contracts": 1, "points": 2, "served": 1, "kernels": 1}
+        | {"geomean": pytest.approx(1.3), "lowest": 1.3, "highest": 1.3},
     ]
     assert kernels["contracts"] == [
-        {
-            "contract_id": attn,
-            "group": "aiter.attn",
-            "before": {"status": "ok", "points": 1, "served": 1, "geomean": pytest.approx(1.2)},
-            "after": {"status": "not-served", "points": 1, "served": 0, "geomean": None},
-            "matched": {"points": 0, "before_geomean": None, "after_geomean": None},
-        },
-        {
-            "contract_id": gemm,
-            "group": "aiter.gemm",
-            "before": {"status": "partial", "points": 3, "served": 2}
-            | {"geomean": pytest.approx(geomean([2.0, 1.5]))},
-            "after": {"status": "ok", "points": 3, "served": 3}
-            | {"geomean": pytest.approx(geomean([2.2, 1.8, 1.1]))},
-            "matched": {"points": 2, "before_geomean": pytest.approx(geomean([2.0, 1.5]))}
-            | {"after_geomean": pytest.approx(geomean([2.2, 1.8]))},
-        },
-        {
-            "contract_id": topk,
-            "group": "aiter.topk",
-            "before": None,
-            "after": {"status": "ok", "points": 1, "served": 1, "geomean": pytest.approx(3.0)},
-            "matched": None,
-        },
+        {"contract_id": attn, "area": "aiter.provider", "group": "aiter.provider.attn"}
+        | {"status": "not-served", "points": 1, "served": 0, "kernels": 0}
+        | {"geomean": None, "lowest": None, "highest": None},
+        {"contract_id": gemm, "area": "aiter.provider", "group": "aiter.provider.gemm"}
+        | {"status": "ok", "points": 3, "served": 3, "kernels": 2}
+        | {"geomean": pytest.approx(geomean([2.2, 1.8, 1.1])), "lowest": 1.1, "highest": 2.2},
+        {"contract_id": norm, "area": "sglang.layers", "group": "sglang.layers.norm"}
+        | {"status": "partial", "points": 2, "served": 1, "kernels": 1}
+        | {"geomean": pytest.approx(1.3), "lowest": 1.3, "highest": 1.3},
+        {"contract_id": topk, "area": "aiter.provider", "group": "aiter.provider.topk"}
+        | {"status": "ok", "points": 1, "served": 1, "kernels": 1}
+        | {"geomean": pytest.approx(3.0), "lowest": 3.0, "highest": 3.0},
     ]
-
-    first = perf_diff(release, root, at["commit"], None)["kernels"]
-    assert first["before"] is None and first["after"] == kernels["after"]
-    assert (first["added"], first["withdrawn"], first["changed"]) == ([], [], [])
-    assert [contract["before"] for contract in first["contracts"]] == [None, None, None]
-    aside = perf_diff(release, root, at["commit"], at["aside"])["kernels"]["before"]
+    for key in ("previous", "before", "after", "added", "withdrawn", "changed"):
+        assert key not in result and key not in kernels
+    later = perf(release, root, at["later"])["kernels"]
+    assert later == {**kernels, "totals": {**kernels["totals"], "exact": False}}
+    aside = perf(release, root, at["aside"])["kernels"]["totals"]
     assert (aside["commit"], aside["exact"], aside["site_data"]) == (at["previous"], False, before_site)
-    unpublished = perf_diff(release, root, at["start"], None)["kernels"]
-    assert (unpublished["after"]["commit"], unpublished["after"]["contracts"]) == (at["start"], 0)
+    assert (aside["contracts"], aside["points"], aside["served"], aside["kernels"]) == (2, 4, 3, 2)
+    unpublished = perf(release, root, at["start"])["kernels"]
+    assert (unpublished["totals"]["commit"], unpublished["totals"]["contracts"]) == (at["start"], 0)
+    assert (unpublished["areas"], unpublished["contracts"]) == ([], [])
 
 
-def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothing_is_compared(
+def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothing_is_reported(
     release, history, tmp_path
 ):
     root, at = history
@@ -1645,7 +1592,7 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
     (artifacts / "validation-check-vllm-test-1").mkdir()
     (artifacts / "validation-check-vllm-test-1/report.json").write_text(json.dumps({"validators": []}))
     (artifacts / "validation-report-sglang-test-1").mkdir()
-    result = perf_diff(release, root, at["commit"], artifacts=artifacts)
+    result = perf(release, root, at["commit"], artifacts)
     assert (result["site_data"], result["models"], result["kernels"]) == (None, [], None)
     aiter, vllm = result["validation"]
     assert aiter == {
@@ -1667,12 +1614,9 @@ def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothi
     }
     assert (vllm["artifact"], vllm["matches_commit"]) == ("validation-report-vllm-test-1", False)
     publish_site_data(root, {"agentx/section.json": {"schema": 1}})
-    empty = perf_diff(release, root, at["commit"])
+    empty = perf(release, root, at["commit"])
     assert empty["site_data"] and empty["models"] == [] and empty["validation"] == []
-    assert empty["kernels"] == {"before": None, "after": None, "added": [], "withdrawn": []} | {
-        "changed": [],
-        "contracts": [],
-    }
+    assert empty["kernels"] is None
 
 
 def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafting, capsys, monkeypatch):
@@ -1717,10 +1661,9 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafti
     )
     assert (drafted["version"], drafted["wheel"], drafted["sdist"]) == (VERSION, WHEEL, SDIST)
     assert "Since v26.12.0" in drafted["generated_notes"]
-    compared = run("perf-diff", "--commit", GREEN_SHA, "--site-data", "refs/heads/no-such-branch")
-    assert compared == {"commit": GREEN_SHA, "previous": None, "site_data": None, "models": []} | {
-        "kernels": None,
-        "validation": [],
+    measured = run("perf", "--commit", GREEN_SHA, "--site-data", "refs/heads/no-such-branch")
+    assert measured == {"commit": GREEN_SHA, "site_data": None, "models": [], "kernels": None} | {
+        "validation": []
     }
     assert run("report", "--run", str(red))["reported"] is True
     given = ("--release", str(drafted["release"]), "--commit", GREEN_SHA, "--version", VERSION)
@@ -1736,8 +1679,10 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafti
         ["draft", "--commit", GREEN_SHA],
         ["build", "--commit", GREEN_SHA],
         ["build", "--commit", GREEN_SHA, "--version", VERSION, "--dist", "dist"],
-        ["perf-diff"],
-        ["perf-diff", "--commit", GREEN_SHA, "--version", VERSION],
+        ["perf"],
+        ["perf", "--commit", GREEN_SHA, "--version", VERSION],
+        ["perf", "--commit", GREEN_SHA, "--previous", "v26.12.0"],
+        ["perf-diff", "--commit", GREEN_SHA],
         ["report"],
         ["status"],
         ["status", "--pr", "7", "--today", "2027-01-15"],

@@ -70,7 +70,6 @@ steps:
       PHASE_JSON: ${{ needs.gate.outputs.decided }}
       RUN: ${{ needs.gate.outputs.ci_run }}
       COMMIT: ${{ needs.gate.outputs.commit }}
-      PREVIOUS: ${{ needs.gate.outputs.previous }}
       STATE_DIR: /tmp/gh-aw/agent/release
       PYTHONDONTWRITEBYTECODE: '1'
     run: |
@@ -82,10 +81,8 @@ steps:
         gh run download "$RUN" --name "$artifact" --dir "$STATE_DIR/artifacts/$artifact"
       done
       gh run download "$GITHUB_RUN_ID" --name release-generated-notes --dir "$STATE_DIR"
-      given=()
-      [[ -z "$PREVIOUS" ]] || given+=(--previous "$PREVIOUS")
-      python3 -I harness/automations/shepherd/scripts/release.py perf-diff --commit "$COMMIT" \
-        --artifacts "$STATE_DIR/artifacts" "${given[@]}" > "$STATE_DIR/perf-diff.json"
+      python3 -I harness/automations/shepherd/scripts/release.py perf --commit "$COMMIT" \
+        --artifacts "$STATE_DIR/artifacts" > "$STATE_DIR/perf.json"
       chmod -R a+rX "$STATE_DIR"
 
 tools:
@@ -350,7 +347,7 @@ or `gh`, its answer is here, under `/tmp/gh-aw/agent/release/`:
 | `phase.json` | The skill's inputs: the table below |
 | `artifacts/` | One folder for each validation report of the green `AKLR-CI` run, under the artifact's name |
 | `generated-notes.md` | What GitHub generates for `<previous>..<commit>`: the merged pull requests with their authors, and `## New Contributors` when someone's first pull request is among them |
-| `perf-diff.json` | The answer of `release.py perf-diff`: the measured performance at `commit` against `previous`, the second table below |
+| `perf.json` | The answer of `release.py perf`: the performance CI measured for `commit`, the second table below |
 
 | Field of `phase.json` | What it is |
 |---|---|
@@ -362,15 +359,15 @@ or `gh`, its answer is here, under `/tmp/gh-aw/agent/release/`:
 | `jobs` | `aiter-test`, `sglang-test` and `vllm-test`, each with its result |
 | `reason` | Why the phase is `draft` |
 
-| Field of `perf-diff.json` | What it is |
+| Field of `perf.json` | What it is |
 |---|---|
 | `site_data` | The commit of the `site-data` branch the numbers were read from, or null when there is no such branch: `models` is then empty and `kernels` null |
-| `models` | One entry for each model, target and engine CI measured end to end. `before` and `after` are the newest complete run on `previous` and on `commit`, each with its `run_url`, `aklr_sha`, `image`, `measured_at` and the geomean ratios of AKLR on over AKLR off; `before` is null for the first release and for a model `previous` did not measure. `same_run` says nothing was measured since `previous`; `image_changed` says the engine's image differs, so the two ratios have different baselines; `enabled_tput_change` and `enabled_intvty_change` are the change of absolute throughput and interactivity with AKLR on, null unless both runs measured the same points |
-| `kernels` | `before` and `after`: the totals of the kernel measurements published for `previous` and for `commit` (`exact` says whether that measurement is of the commit itself or of its newest measured ancestor). `added` and `withdrawn`: the kernels only one side serves. `changed`: a kernel both sides serve, with its geomean speedup on the points both measured. `contracts`: each contract's status, points and served points on both sides, and under `matched` its geomean on the points both serve |
+| `models` | One entry for each model, target and engine CI measured end to end: the newest complete run on `commit` or an ancestor of it, with its `run_url`, `aklr_sha`, `image`, `measured_at`, the geomean ratios of AKLR on over AKLR off (`tput_geomean_ratio`, `intvty_geomean_ratio`) and the geomean throughput and interactivity with AKLR off and on |
+| `kernels` | The kernel measurements published for `commit`, or null when none are. `totals`: the contracts, the points measured, the points a kernel serves and the kernels serving them, with the `run_url` of the run that measured them; `exact` says whether the measurement is of the commit itself or of its newest measured ancestor, whose `commit` it gives. `areas`: the same counts for each engine and kind of package (such as `sglang.layers`), with the geomean, lowest and highest speedup over the baseline. `contracts`: the same for each contract, with its status |
 | `validation` | One entry for each report under `artifacts/`: its validators, how many points passed, the points demoted, and `matches_commit` |
 
-`perf-diff.json` is large when many kernels changed, and `generated-notes.md` is long for a first release:
-query the one with `jq` and search the other, do not print either whole.
+`perf.json` lists every contract, and `generated-notes.md` is long for a first release: query the one with
+`jq` and search the other, do not print either whole.
 
 The checkout has all history and the tags, and `commit` is on `origin/main`. What the release holds is
 `<previous>..<commit>`: name `commit` itself, never `HEAD` or `origin/main`, which may have moved on. You
@@ -390,7 +387,7 @@ placeholder, and a draft with its placeholder is not published.
 ## Never
 
 - Publish, tag, approve or delete a release; run `release.py build`, `release.py draft`,
-  `release.py perf-diff`, `release.py publish` or `release.py report`.
+  `release.py perf`, `release.py publish` or `release.py report`.
 - Change, commit or push a file of the repository; open a pull request or an issue.
 - Give a number `AKLR-CI` did not measure, or say a job passed that is pending, cancelled or did not run.
 - Read, print or ask for a key or a secret's value.

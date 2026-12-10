@@ -70,6 +70,7 @@ E2E_SUMMARY_FIELDS = (
     "max_ratio",
 )
 SERVED_REASON = "served"
+KERNEL_AREA_PARTS = 2
 VALIDATION_REPORTS_GLOB = "validation-report-*/report.json"
 VALIDATION_FAILED_TITLE = "Release validation failed on {branch} at {commit}"
 DOCKER_HUB_TAGS_URL = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
@@ -291,118 +292,61 @@ def load_e2e_pairing():
     return module.pair
 
 
-def geometric_mean(values):
-    return statistics.geometric_mean(values) if values else None
+def kernel_area(contract):
+    return ".".join((contract.get("group") or "").split(".")[:KERNEL_AREA_PARTS]) or None
 
 
-def point_key(point):
-    return json.dumps(point["dims"], sort_keys=True)
-
-
-def served_speedups(contract):
-    return {
-        point_key(point): point.get("speedup")
+def serving_stats(contracts):
+    served = [
+        (contract["contract_id"], point)
+        for contract in contracts
         for point in contract["points"]
         if point["reason"] == SERVED_REASON
-    }
-
-
-def serving_kernels(snapshot):
-    kernels = {}
-    for contract in snapshot["contracts"]:
-        for point in contract["points"]:
-            if point["reason"] != SERVED_REASON:
-                continue
-            kernel = kernels.setdefault(
-                (contract["contract_id"], point["kernel"]), {"language": point.get("language"), "points": {}}
-            )
-            kernel["points"][point_key(point)] = point.get("speedup")
-    return kernels
-
-
-def describe_kernel(key, kernel):
-    speedups = [speedup for speedup in kernel["points"].values() if speedup is not None]
+    ]
+    speedups = [point["speedup"] for _, point in served if point.get("speedup") is not None]
     return {
-        "contract_id": key[0],
-        "kernel": key[1],
-        "language": kernel["language"],
-        "served": len(kernel["points"]),
-        "geomean": geometric_mean(speedups),
+        "points": sum(len(contract["points"]) for contract in contracts),
+        "served": len(served),
+        "kernels": len({(contract_id, point["kernel"]) for contract_id, point in served}),
+        "geomean": statistics.geometric_mean(speedups) if speedups else None,
         "lowest": min(speedups, default=None),
         "highest": max(speedups, default=None),
     }
 
 
-def matched_geomeans(before, after):
-    shared = [key for key in before if after.get(key) is not None and before[key] is not None]
-    return {
-        "points": len(shared),
-        "before_geomean": geometric_mean([before[key] for key in shared]),
-        "after_geomean": geometric_mean([after[key] for key in shared]),
-    }
-
-
-def kernels_totals(snapshot):
-    contracts, counts = snapshot["contracts"], {}
+def summarize_kernels(snapshot):
+    contracts = sorted(snapshot["contracts"], key=lambda contract: contract["contract_id"])
+    counts, areas = {}, {}
     for contract in contracts:
         counts[contract["status"]] = counts.get(contract["status"], 0) + 1
+        areas.setdefault(kernel_area(contract), []).append(contract)
+    overall = serving_stats(contracts)
     return {
-        "commit": snapshot["commit"],
-        "exact": snapshot["exact"],
-        "site_data": snapshot["site_data"],
-        "generated_at": snapshot.get("generated_at"),
-        "contracts": len(contracts),
-        "points": sum(len(contract["points"]) for contract in contracts),
-        "served": sum(contract["served"] for contract in contracts),
-        "kernels": len(serving_kernels(snapshot)),
-        "status_counts": dict(sorted(counts.items())),
-    }
-
-
-def describe_contract(contract):
-    return contract and {
-        "status": contract["status"],
-        "points": len(contract["points"]),
-        "served": contract["served"],
-        "geomean": contract["geomean"],
-    }
-
-
-def compare_kernel_snapshots(before, after):
-    compared = {
-        "before": before and kernels_totals(before),
-        "after": after and kernels_totals(after),
-        "added": [],
-        "withdrawn": [],
-        "changed": [],
-        "contracts": [],
-    }
-    sides = [
-        {contract["contract_id"]: contract for contract in snapshot["contracts"]} if snapshot else {}
-        for snapshot in (before, after)
-    ]
-    for contract_id in sorted(set(sides[0]) | set(sides[1])):
-        old, new = sides[0].get(contract_id), sides[1].get(contract_id)
-        matched = matched_geomeans(served_speedups(old), served_speedups(new)) if old and new else None
-        compared["contracts"].append(
+        "totals": {
+            "commit": snapshot["commit"],
+            "exact": snapshot["exact"],
+            "site_data": snapshot["site_data"],
+            "generated_at": snapshot.get("generated_at"),
+            "run_url": snapshot["run_url"],
+            "contracts": len(contracts),
+            **{count: overall[count] for count in ("points", "served", "kernels")},
+            "status_counts": dict(sorted(counts.items())),
+        },
+        "areas": [
+            {"area": area, "contracts": len(areas[area]), **serving_stats(areas[area])}
+            for area in sorted(areas, key=str)
+        ],
+        "contracts": [
             {
-                "contract_id": contract_id,
-                "group": (new or old).get("group"),
-                "before": describe_contract(old) if before else None,
-                "after": describe_contract(new),
-                "matched": matched,
+                "contract_id": contract["contract_id"],
+                "area": kernel_area(contract),
+                "group": contract.get("group"),
+                "status": contract["status"],
+                **serving_stats([contract]),
             }
-        )
-    if not before or not after:
-        return compared
-    old, new = serving_kernels(before), serving_kernels(after)
-    compared["added"] = [describe_kernel(key, new[key]) for key in sorted(new) if key not in old]
-    compared["withdrawn"] = [describe_kernel(key, old[key]) for key in sorted(old) if key not in new]
-    for key in sorted(set(old) & set(new)):
-        matched = matched_geomeans(old[key]["points"], new[key]["points"])
-        if matched["points"] and matched["before_geomean"] != matched["after_geomean"]:
-            compared["changed"].append({"contract_id": key[0], "kernel": key[1], **matched})
-    return compared
+            for contract in contracts
+        ],
+    }
 
 
 def summarize_validation_reports(artifacts, commit):
@@ -908,26 +852,30 @@ class ReleaseManager:
         return {**result, "url": json.loads(published)["html_url"]}
 
     def find_kernels_snapshot(self, site_commit, end):
-        if not end:
-            return None
         published = run_git(self.root, "log", "--format=%H", site_commit, "--", KERNELS_SECTION_PATH)
         for site in published.split():
             section = read_site_json(self.root, site, KERNELS_SECTION_PATH)
-            built_from = (section.get("last_run") or {}).get("commit")
+            last_run = section.get("last_run") or {}
+            built_from = last_run.get("commit")
             if built_from and is_ancestor(self.root, built_from, end):
                 data = read_site_json(self.root, site, KERNELS_DATA_PATH)
-                return {**data, "site_data": site, "exact": data["commit"] == end}
+                found = {
+                    "site_data": site,
+                    "exact": data["commit"] == end,
+                    "run_url": last_run.get("run_url"),
+                }
+                return {**data, **found}
         return None
 
-    def compare_models(self, site_commit, ends):
+    def measured_models(self, site_commit, end):
         listed = run_git(self.root, "ls-tree", "-r", "--name-only", site_commit, "--", E2E_RUNS_DIR)
-        pair, groups, reached = load_e2e_pairing(), {}, {}
+        pair, newest, reached = load_e2e_pairing(), {}, {}
         server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
 
-        def reaches(sha, end):
-            if (sha, end) not in reached:
-                reached[sha, end] = is_ancestor(self.root, sha, end)
-            return reached[sha, end]
+        def reaches_end(sha):
+            if sha not in reached:
+                reached[sha] = is_ancestor(self.root, sha, end)
+            return reached[sha]
 
         for path in filter(E2E_RESULTS_PATTERN.fullmatch, listed.splitlines()):
             results = read_site_json(self.root, site_commit, path)
@@ -936,7 +884,11 @@ class ReleaseManager:
                 group = "/".join(results[part]["id"] for part in ("model", "target", "framework"))
                 if not paired["complete"] or run.get("source_dirty") or not run.get("aklr_sha"):
                     continue
-                summary = {
+                measured = {
+                    "group": group,
+                    "model": results["model"].get("display_name") or results["model"]["id"],
+                    "target": results["target"]["id"],
+                    "framework": results["framework"]["id"],
                     "run_id": str(run["id"]),
                     "run_url": f"{server}/{self.repository}/actions/runs/{run['id']}",
                     "aklr_sha": run["aklr_sha"],
@@ -944,73 +896,34 @@ class ReleaseManager:
                     "measured_at": run.get("finished_at"),
                     **{field: paired[field] for field in E2E_SUMMARY_FIELDS},
                 }
-                points = [(row["workload"], row["conc"]) for row in paired["rows"]]
             except (KeyError, TypeError, ValueError) as error:
                 raise ReleaseError(f"{path} at {site_commit[:12]} is not an e2e result: {error!r}") from error
-            groups.setdefault(group, []).append((summary["measured_at"] or "", summary, points, results))
-        models = []
-        for group in sorted(groups):
-            runs = sorted(groups[group], key=lambda item: item[0])
-            chosen = {
-                side: next(
-                    (item for item in reversed(runs) if end and reaches(item[1]["aklr_sha"], end)), None
-                )
-                for side, end in ends.items()
-            }
-            before, after = chosen["before"], chosen["after"]
-            if not before and not after:
+            known = newest.get(group)
+            if known and (known["measured_at"] or "") >= (measured["measured_at"] or ""):
                 continue
-            both = bool(before and after)
-            same_run = both and before[1]["run_id"] == after[1]["run_id"]
-            comparable = both and not same_run and before[2] == after[2]
-            results = (after or before)[3]
-            models.append(
-                {
-                    "group": group,
-                    "model": results["model"].get("display_name") or results["model"]["id"],
-                    "target": results["target"]["id"],
-                    "framework": results["framework"]["id"],
-                    "before": before and before[1],
-                    "after": after and after[1],
-                    "same_run": same_run,
-                    "image_changed": before[1]["image"] != after[1]["image"] if both else None,
-                    **{
-                        f"enabled_{metric}_change": after[1][f"enabled_{metric}_geomean"]
-                        / before[1][f"enabled_{metric}_geomean"]
-                        if comparable
-                        else None
-                        for metric in ("tput", "intvty")
-                    },
-                }
-            )
-        return models
+            if reaches_end(measured["aklr_sha"]):
+                newest[group] = measured
+        return [newest[group] for group in sorted(newest)]
 
-    def perf_diff(self, commit, previous=None, site_data=SITE_DATA_REF, artifacts=None):
+    def perf(self, commit, site_data=SITE_DATA_REF, artifacts=None):
         site_commit = resolve_commit(self.root, site_data)
-        compared = {
+        measured = {
             "commit": commit,
-            "previous": previous,
             "site_data": site_commit,
             "models": [],
             "kernels": None,
             "validation": summarize_validation_reports(artifacts, commit),
         }
         if site_commit is None:
-            return compared
-        ends = {
-            "before": previous and resolve_commit(self.root, previous),
-            "after": resolve_commit(self.root, commit),
-        }
-        unknown = [
-            ref for ref, end in ((previous, ends["before"]), (commit, ends["after"])) if ref and not end
-        ]
-        if unknown:
-            raise ReleaseError(f"{', '.join(unknown)} is not a commit of this checkout")
-        snapshots = [self.find_kernels_snapshot(site_commit, ends[side]) for side in ("before", "after")]
+            return measured
+        end = resolve_commit(self.root, commit)
+        if end is None:
+            raise ReleaseError(f"{commit} is not a commit of this checkout")
+        snapshot = self.find_kernels_snapshot(site_commit, end)
         return {
-            **compared,
-            "models": self.compare_models(site_commit, ends),
-            "kernels": compare_kernel_snapshots(*snapshots),
+            **measured,
+            "models": self.measured_models(site_commit, end),
+            "kernels": snapshot and summarize_kernels(snapshot),
         }
 
     def report(self, run_id):
@@ -1089,10 +1002,9 @@ def main(argv=None):
         command.add_argument("--commit", required=True)
         command.add_argument("--version", required=True)
     perf_parser = subparsers.add_parser(
-        "perf-diff", help="what site-data holds for a commit against the release before it"
+        "perf", help="what CI measured for a commit: its models end to end, its kernels, its reports"
     )
     perf_parser.add_argument("--commit", required=True)
-    perf_parser.add_argument("--previous", help="the newest version tag before this release")
     perf_parser.add_argument("--site-data", default=SITE_DATA_REF, help="the ref of the site-data branch")
     perf_parser.add_argument("--artifacts", help="the folder of the green run's validation reports")
     subparsers.add_parser("report", help="open the issue for a validation that is not green").add_argument(
@@ -1112,9 +1024,7 @@ def main(argv=None):
             "status": lambda: release.status(args.pr),
             "build": lambda: release.build(args.commit, args.version),
             "draft": lambda: release.draft(args.commit, args.version, args.previous, args.dist),
-            "perf-diff": lambda: release.perf_diff(
-                args.commit, args.previous, args.site_data, args.artifacts
-            ),
+            "perf": lambda: release.perf(args.commit, args.site_data, args.artifacts),
             "publish": lambda: release.publish(args.release, args.commit, args.version),
             "report": lambda: release.report(args.run),
         }[args.command]()
