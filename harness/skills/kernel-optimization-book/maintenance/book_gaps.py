@@ -7,6 +7,12 @@ Reads each campaign's forge_experiments/: the skill files each round opened (`sk
 wrote none, is counted as not recorded rather than as a round that looked nothing up. A campaign recorded while
 this skill was named `kb` wrote the lines as `KB:` and its reads as `kb/<page>`: both count as today's.
 
+The lessons are the loop's files under `lessons/`, readable to their owner alone when the loop ran as root; a
+campaign whose `lessons/` cannot be read is read from `dashboard.json`, which holds each round's lesson as its
+`account`. The planning agent's own lookups are in `candidates/index.jsonl`, each measured candidate's `plan`:
+its `KB:` lines are counted apart, as the plan's. `skill_reads` lists only files of a skill the loop was given
+with `--skill-dir`: a campaign started without one records none, whatever its agents read.
+
     python maintenance/book_gaps.py <campaign workspace or forge_experiments dir> ...
     python maintenance/book_gaps.py ws1 ws2 --json gaps.json
 """
@@ -24,6 +30,13 @@ from pathlib import Path
 BOOK_LINE_RE = re.compile(
     r"^\s*[-*]?\s*`?(?:Book|KB):\s*(matched|no-match|none)\b`?\s*(.*?)`?\s*$", re.IGNORECASE
 )
+# A plan writes its lookups anywhere in a line, its label bold or in a code span: `- **KB:** no-match. Question: ...`,
+# `` `KB: matched gemm/x.md §4`: ... ``.
+PLAN_BOOK_RE = re.compile(
+    r"(?:\*\*)?`?(?:Book|KB)(?:\*\*)?:(?:\*\*)?\s*`?(matched|no-match|none)\b`?[.:;,—\s-]*(.*)", re.IGNORECASE
+)
+# What, before the lookup, makes a plan line an instruction about the round's line rather than a lookup of its own.
+INSTRUCTION_RE = re.compile(r"\b(?:log the|record|write|unless|if (?:it|the|they)|would)\b", re.IGNORECASE)
 # The pages a `Book: matched` line names; it may name several and say more about each in words.
 PAGE_RE = re.compile(r"[\w./+-]+\.md")
 FALLBACK_MARK = "(no agent summary)"
@@ -42,6 +55,10 @@ class Gaps:
     opened: Counter = field(default_factory=Counter)
     matched: Counter = field(default_factory=Counter)
     no_match: list = field(default_factory=list)
+    plans: int = 0
+    plans_with_book_lines: int = 0
+    plan_matched: Counter = field(default_factory=Counter)
+    plan_no_match: list = field(default_factory=list)
 
 
 def experiments_dir(path: Path) -> Path | None:
@@ -74,9 +91,8 @@ def read_campaign(root: Path, gaps: Gaps) -> None:
             reads = event.get("skill_reads") or []
             gaps.rounds_opening_the_skill += bool(reads)
             gaps.opened.update(_page(read) for read in reads)
-    for lesson in sorted((root / "lessons").glob("iter_*.md")):
-        text = lesson.read_text(encoding="utf-8", errors="replace")
-        if FALLBACK_MARK in text:
+    for name, text in lessons(root):
+        if FALLBACK_MARK in text or text.startswith("lane "):
             gaps.lessons_not_recorded += 1
             continue
         gaps.lessons_by_agent += 1
@@ -88,9 +104,63 @@ def read_campaign(root: Path, gaps: Gaps) -> None:
                 pages = {_page(page) for page in PAGE_RE.findall(rest)} or {_page(rest)}
                 gaps.matched.update(pages)
             elif verdict == "no-match":
-                gaps.no_match.append(f"{root.parent.name}/{lesson.stem}: {rest}")
+                gaps.no_match.append(f"{campaign_name(root)}/{name}: {rest}")
             else:
                 gaps.lessons_book_none += 1
+    read_plans(root, gaps)
+
+
+def campaign_name(root: Path) -> str:
+    """The campaign's folder: forge_experiments/ sits in <campaign>/run/workspace/."""
+    parts = root.resolve().parts
+    return parts[-4] if len(parts) >= 4 and parts[-3:-1] == ("run", "workspace") else root.parent.name
+
+
+def lessons(root: Path) -> list[tuple[str, str]]:
+    """Each round's lesson as (iter_NNN, text): the files under lessons/, or the dashboard's copies where those cannot
+    be read or are not there."""
+    try:
+        files = sorted((root / "lessons").glob("iter_*.md"))
+        if files:
+            return [(lesson.stem, lesson.read_text(encoding="utf-8", errors="replace")) for lesson in files]
+    except PermissionError:
+        pass
+    try:
+        rounds = json.loads((root / "dashboard.json").read_text(encoding="utf-8")).get("rounds") or []
+    except (OSError, ValueError):
+        return []
+    return [
+        (f"iter_{int(r.get('iter') or 0):03d}", r.get("account") or "")
+        for r in rounds
+        if isinstance(r, dict) and r.get("account")
+    ]
+
+
+def read_plans(root: Path, gaps: Gaps) -> None:
+    """The planning agent's lookups: the `KB:` lines of each measured candidate's plan."""
+    index = root / "candidates" / "index.jsonl"
+    if not index.is_file():
+        return
+    for line in index.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            candidate = json.loads(line)
+        except ValueError:
+            continue
+        gaps.plans += 1
+        found = False
+        for text_line in (candidate.get("plan") or "").splitlines():
+            match = PLAN_BOOK_RE.search(text_line)
+            if not match or INSTRUCTION_RE.search(text_line[: match.start()]):
+                continue
+            found = True
+            verdict, rest = match.group(1).lower(), match.group(2).strip()
+            if verdict == "matched":
+                gaps.plan_matched.update({_page(page) for page in PAGE_RE.findall(rest)} or {_page(rest)})
+            elif verdict == "no-match":
+                gaps.plan_no_match.append(
+                    f"{campaign_name(root)}/iter_{int(candidate.get('iter') or 0):03d}: {rest}"
+                )
+        gaps.plans_with_book_lines += found
 
 
 def report(gaps: Gaps) -> str:
@@ -101,14 +171,20 @@ def report(gaps: Gaps) -> str:
             f"{gaps.lessons_book_none} Book: none), {gaps.lessons_not_recorded} not recorded"
         ),
         "",
-        "page  opened  matched",
+        f"plans: {gaps.plans} measured candidates, {gaps.plans_with_book_lines} with KB: lines",
+        "",
+        "page  opened  matched  plan-matched",
     ]
-    for page in sorted(set(gaps.opened) | set(gaps.matched), key=lambda p: (-gaps.opened[p], p)):
-        lines.append(f"{page}  {gaps.opened[page]}  {gaps.matched[page]}")
+    pages = set(gaps.opened) | set(gaps.matched) | set(gaps.plan_matched)
+    for page in sorted(pages, key=lambda p: (-gaps.opened[p], -gaps.plan_matched[p], p)):
+        lines.append(f"{page}  {gaps.opened[page]}  {gaps.matched[page]}  {gaps.plan_matched[page]}")
     lines += [
         "",
         f"no-match questions ({len(gaps.no_match)}):",
         *(f"- {q}" for q in gaps.no_match),
+        "",
+        f"no-match questions of the plans ({len(gaps.plan_no_match)}):",
+        *(f"- {q}" for q in gaps.plan_no_match),
     ]
     return "\n".join(lines)
 
@@ -141,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
             **gaps.__dict__,
             "opened": dict(gaps.opened),
             "matched": dict(gaps.matched),
+            "plan_matched": dict(gaps.plan_matched),
         }
         args.json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return 0

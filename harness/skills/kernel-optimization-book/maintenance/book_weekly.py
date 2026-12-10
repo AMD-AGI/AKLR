@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""Gather what a week taught, for the week's change to this book: the candidates a person or an agent then reads.
+
+Two sources, each written as JSON lines of candidates (`source`, `kind`, `where`, `text`, `signals`, `state`):
+
+- `prs`: the pull requests merged into the repository in a window, read through `gh` (GET only). From each: the
+  sections of its description that say what it gave up or did not run (Tradeoffs, Not run, Risk, Tried and left
+  out, Known limits, Review fixes); its inline review threads with the author's reply, classed as accepted
+  ("Fixed in", "Confirmed", ...), declined ("Kept", "Pre-existing", ...) or unanswered; its own fix and revert
+  commits (squashed away on main, kept on the pull request); and the later commits on main that fix or revert
+  files it changed, found by the files, since a follow-up rarely names the pull request it fixes.
+- `forge`: forge-loop campaigns' records. Each round's NEGATIVES, HELD-FIXED and DISPROOF lines; the planning
+  agent's `KB: no-match` questions; directions kept with a gain, and directions whose expected gain was far from
+  what was measured; operator messages (forge-say); the validator's findings (`run/*_validate/*/report.json`); lanes dropped from a fan-out round;
+  why a campaign stopped (`run_terminated`, `STOP_REASON` of node_forge.sh); and each failing tool command, with
+  the book page that already names its error, when one does (a page that exists and still did not help).
+
+    python maintenance/book_weekly.py prs --since 2026-12-03 --out week/          # writes week/prs.jsonl
+    python maintenance/book_weekly.py forge <campaign> ... --out week/            # writes week/forge.jsonl
+    python maintenance/book_weekly.py digest week/                                # week/digest.md, by kind
+
+`--ledger FILE` (with `prs`) skips the pull requests the file lists and adds the ones read. Needs `gh` logged in for
+`prs`, and a checkout of the repository with its main for the follow-ups (`--repo-dir`, default the one this book is
+kept in). Writes nothing in the book.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+
+BODY_SECTION_RE = re.compile(
+    r"^#{2,4}\s*(Tradeoffs?|Not run|Risks?|Tried and left out|Known limits?|Limitations|Review fixes|"
+    r"Review follow-ups?)\b.*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+HEADING_RE = re.compile(r"^#{1,4}\s", re.MULTILINE)
+ACCEPTED_RE = re.compile(
+    r"^\W*(fixed|confirmed|you were right|you're right|good catch|correction|changed|addressed|done|agreed)\b",
+    re.IGNORECASE,
+)
+DECLINED_RE = re.compile(
+    r"^\W*(kept|keeping|left for|pre-existing|by design|no change|not changing|won't|will not|out of scope)\b",
+    re.IGNORECASE,
+)
+FIX_SUBJECT_RE = re.compile(
+    r"^(fix|revert)\b|\bwithdraw|\bdrop\b.*\b(under|no faster|ties)|follow-ups? from|from .*review",
+    re.IGNORECASE,
+)
+SIGNAL_WORDS = (
+    "silently",
+    "stale",
+    "unwritten",
+    "torch.empty",
+    "gave up",
+    "FAILED",
+    "wrap",
+    "2**31",
+    "2^31",
+    "4 GiB",
+    "0.0 dB",
+    "NaN",
+    "overflow",
+    "underflow",
+    "out_of_contract",
+    "no_workload",
+    "not_faster",
+    "no_qualifying_workload",
+    "capture",
+    "warm-up",
+    "tie",
+    "evict",
+    "lru_cache",
+    "synthetic",
+    "SIMULATE_ACC",
+    "never served",
+    "aiter.plugin",
+    "race",
+    "barrier",
+    "lgkmcnt",
+    "fault",
+    "hang",
+    "timeout",
+    "deadline",
+    "uninitialized",
+    "cancel",
+    "revert",
+)
+NUMBERS_RE = re.compile(r"\b\d+ of \d+\b|\d+(?:\.\d+)? dB|\d+(?:\.\d+)?×")
+
+
+def signals(text: str) -> list[str]:
+    found = [word for word in SIGNAL_WORDS if word.lower() in text.lower()]
+    if NUMBERS_RE.search(text):
+        found.append("numbers")
+    return found
+
+
+def candidate(source: str, kind: str, where: str, text: str, state: str = "", **extra) -> dict:
+    text = text.strip()
+    row = {
+        "source": source,
+        "kind": kind,
+        "where": where,
+        "text": text,
+        "signals": signals(text),
+        "state": state,
+    }
+    row.update(extra)
+    row["id"] = hashlib.sha1(f"{kind}|{where}|{text[:400]}".encode()).hexdigest()[:12]
+    return row
+
+
+# ---------------------------------------------------------------------------------------------------- pull requests
+
+
+def gh_json(*args: str, cwd: Path | None = None):
+    out = subprocess.run(["gh", *args], capture_output=True, text=True, check=True, cwd=cwd).stdout
+    if not out.strip():
+        return []
+    try:
+        return json.loads(out)
+    except ValueError:
+        # `--paginate` prints one array per page
+        return [
+            item for page in re.findall(r"\[.*?\](?=\s*\[|\s*$)", out, re.DOTALL) for item in json.loads(page)
+        ]
+
+
+def gh_paged(path: str) -> list:
+    return gh_json("api", "--paginate", path)
+
+
+def body_sections(body: str) -> list[tuple[str, str]]:
+    out = []
+    for match in BODY_SECTION_RE.finditer(body or ""):
+        rest = body[match.end() :]
+        nxt = HEADING_RE.search(rest)
+        out.append((match.group(1), rest[: nxt.start() if nxt else len(rest)].strip()))
+    return out
+
+
+def threads(comments: list) -> list[tuple[dict, list]]:
+    roots, replies = {}, defaultdict(list)
+    for comment in comments:
+        if comment.get("in_reply_to_id"):
+            replies[comment["in_reply_to_id"]].append(comment)
+        else:
+            roots[comment["id"]] = comment
+    return [
+        (root, sorted(replies.get(cid, []), key=lambda c: c["created_at"])) for cid, root in roots.items()
+    ]
+
+
+def reply_state(author: str, replies: list) -> tuple[str, str]:
+    mine = [r for r in replies if (r.get("user") or {}).get("login") == author]
+    if not mine:
+        return "unanswered", ""
+    text = mine[0].get("body") or ""
+    if ACCEPTED_RE.search(text):
+        return "accepted", text
+    if DECLINED_RE.search(text):
+        return "declined", text
+    return "replied", text
+
+
+def follow_ups(repo_dir: Path, merged_at: str, files: list[str], number: int) -> list[tuple[str, str]]:
+    """Commits on main after the merge that fix or revert a file the pull request changed: (sha, message)."""
+    if not files:
+        return []
+    # the pull request's paths are the repository's: run git from its top
+    top = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    )
+    repo_dir = Path(top.stdout.strip() or repo_dir)
+    out = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo_dir),
+            "log",
+            main_ref(repo_dir),
+            f"--since={merged_at}",
+            "--format=%H%x1f%B%x1e",
+            "--",
+            *files[:200],
+        ],
+        capture_output=True,
+        text=True,
+    ).stdout
+    found = []
+    for record in out.split("\x1e"):
+        if "\x1f" not in record:
+            continue
+        sha, message = record.strip().split("\x1f", 1)
+        subject = message.strip().splitlines()[0] if message.strip() else ""
+        if f"(#{number})" in subject:
+            continue
+        if FIX_SUBJECT_RE.search(subject):
+            found.append((sha[:10], message.strip()))
+    return found
+
+
+def main_ref(repo_dir: Path) -> str:
+    """The checkout's main: origin's, another remote's fetched copy, or the local branch."""
+    for ref in ("origin/main", "gh/main", "main"):
+        if (
+            subprocess.run(
+                ["git", "-C", str(repo_dir), "rev-parse", "--verify", "-q", ref], capture_output=True
+            ).returncode
+            == 0
+        ):
+            return ref
+    raise SystemExit(f"{repo_dir} has no main to look for follow-ups in")
+
+
+def collect_prs(since: str, until: str | None, repo: str, repo_dir: Path, ledger: Path | None) -> list[dict]:
+    window = f"merged:>={since}" + (f" merged:<={until}" if until else "")
+    prs = gh_json(
+        "pr",
+        "list",
+        "--repo",
+        repo,
+        "--state",
+        "merged",
+        "--search",
+        window,
+        "--limit",
+        "500",
+        "--json",
+        "number,title,author,mergedAt,body,files",
+    )
+    done = set()
+    if ledger and ledger.is_file():
+        done = {json.loads(line)["pr"] for line in ledger.read_text().splitlines() if line.strip()}
+    rows = []
+    for pr in sorted(prs, key=lambda p: p["number"]):
+        number, author = pr["number"], (pr.get("author") or {}).get("login", "")
+        if number in done:
+            continue
+        url = f"https://github.com/{repo}/pull/{number}"
+        files = [f["path"] for f in pr.get("files") or []]
+        if (pr.get("author") or {}).get("is_bot") or author.startswith("app/") or author.endswith("[bot]"):
+            rows.append(candidate("pr", "measurement", url, pr["title"], files=len(files), pr=number))
+            continue
+        for title, text in body_sections(pr.get("body") or ""):
+            if text:
+                rows.append(candidate("pr", "description", f"{url} ({title})", text, pr=number))
+        for root, replies in threads(gh_paged(f"repos/{repo}/pulls/{number}/comments")):
+            state, reply = reply_state(author, replies)
+            text = (root.get("body") or "") + (f"\n\nAuthor: {reply}" if reply else "")
+            rows.append(
+                candidate(
+                    "pr",
+                    "review-thread",
+                    root.get("html_url") or url,
+                    text,
+                    state,
+                    reviewer=(root.get("user") or {}).get("login"),
+                    path=root.get("path"),
+                    pr=number,
+                )
+            )
+        for commit in gh_paged(f"repos/{repo}/pulls/{number}/commits"):
+            message = (commit.get("commit") or {}).get("message") or ""
+            subject = message.splitlines()[0] if message else ""
+            if FIX_SUBJECT_RE.search(subject) or len(signals(message)) >= 2:
+                rows.append(
+                    candidate("pr", "fix-commit", f"{url}/commits/{commit['sha'][:10]}", message, pr=number)
+                )
+        for sha, message in follow_ups(repo_dir, pr["mergedAt"], files, number):
+            kind = "revert" if message.lower().startswith("revert") else "follow-up"
+            rows.append(
+                candidate(
+                    "pr", kind, f"https://github.com/{repo}/commit/{sha}", message, pr=number, follows=number
+                )
+            )
+        if ledger:
+            with ledger.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"pr": number, "merged": pr["mergedAt"]}) + "\n")
+    return rows
+
+
+# ---------------------------------------------------------------------------------------------------------- forge
+
+LESSON_LINE_RE = re.compile(
+    r"^\s*[-*]?\s*(?:\*\*)?(NEGATIVES|HELD-FIXED|DISPROOF)(?:\*\*)?:\s*(.+)$", re.MULTILINE
+)
+PLAN_NO_MATCH_RE = re.compile(
+    r"(?:\*\*)?`?(?:Book|KB)(?:\*\*)?:(?:\*\*)?\s*`?no-match\b`?[.:;,—\s-]*(.*)", re.IGNORECASE
+)
+INSTRUCTION_RE = re.compile(r"\b(?:log the|record|write|unless|if (?:it|the|they)|would)\b", re.IGNORECASE)
+DROPPED_RE = re.compile(
+    r"\[lane \d+\][^\n]*(?:no longer applies; dropped|rejected:[^\n]*)|round dropped joint lane[^\n]*"
+)
+ERROR_RE = re.compile(
+    r"(?:LLVM ERROR|RuntimeError|AssertionError|ValueError|HSA_STATUS_ERROR|error):\s*([^\n]{12,160})"
+)
+
+
+def experiments(path: Path) -> Path | None:
+    for candidate_dir in (path / "run" / "workspace" / "forge_experiments", path / "forge_experiments", path):
+        if (candidate_dir / "events.jsonl").is_file():
+            return candidate_dir
+    return None
+
+
+def _json_lines(path: Path) -> list[dict]:
+    rows = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    return rows
+
+
+def book_page_naming(error: str) -> str | None:
+    """The page of this book whose text already holds the error's distinctive part, if one does."""
+    needle = re.sub(r"\s+", " ", error).strip()[:60]
+    if len(needle) < 12:
+        return None
+    for page in SKILL_ROOT.rglob("*.md"):
+        if "cases/sources/" in page.as_posix():
+            continue
+        if needle in page.read_text(encoding="utf-8", errors="replace"):
+            return page.relative_to(SKILL_ROOT).as_posix()
+    return None
+
+
+def collect_forge(paths: list[Path]) -> list[dict]:
+    rows = []
+    for path in paths:
+        root = experiments(path)
+        if root is None:
+            print(f"skipped {path}: no forge_experiments/events.jsonl", file=sys.stderr)
+            continue
+        campaign = path.name if root != path else root.parent.parent.parent.name
+
+        def where(what: str, campaign: str = campaign) -> str:
+            return f"{campaign}:{what}"
+
+        events = _json_lines(root / "events.jsonl")
+        for event in events:
+            if event.get("type") == "operator_message_consumed":
+                rows.append(
+                    candidate(
+                        "forge", "forge-say", where("operator"), event.get("text") or "", campaign=campaign
+                    )
+                )
+            elif event.get("type") == "run_terminated":
+                rows.append(
+                    candidate(
+                        "forge",
+                        "stop",
+                        where("run_terminated"),
+                        f"{event.get('reason')}: best {event.get('best_mean_case_speedup')}",
+                        campaign=campaign,
+                    )
+                )
+        try:
+            dashboard = json.loads((root / "dashboard.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            dashboard = {}
+        for rnd in dashboard.get("rounds") or []:
+            for kind, text in LESSON_LINE_RE.findall(rnd.get("account") or ""):
+                if text.strip().lower().rstrip(".") in ("none", "no", "n/a", "untested"):
+                    continue
+                rows.append(
+                    candidate(
+                        "forge",
+                        kind.lower(),
+                        where(f"iter_{int(rnd.get('iter') or 0):03d}"),
+                        text,
+                        campaign=campaign,
+                    )
+                )
+        for direction in (dashboard.get("directions") or {}).get("ledger") or []:
+            gain, expected = direction.get("gain_pct"), direction.get("expected_gain_pct")
+            text = (
+                f"{direction.get('title')} [{direction.get('category')}]: status {direction.get('status')}, "
+                f"expected {expected}%, measured {gain}%; {direction.get('expected_gain_reason') or ''}"
+            )
+            if direction.get("status") == "KEPT" and (gain or 0) >= 2:
+                rows.append(
+                    candidate(
+                        "forge", "kept-direction", where(direction.get("id") or "?"), text, campaign=campaign
+                    )
+                )
+            elif (
+                (direction.get("attempts") or 0) > 0
+                and isinstance(expected, (int, float))
+                and isinstance(gain, (int, float))
+                and expected >= 3
+                and gain < expected / 3
+            ):
+                rows.append(
+                    candidate(
+                        "forge", "misprediction", where(direction.get("id") or "?"), text, campaign=campaign
+                    )
+                )
+        for plan in _json_lines(root / "candidates" / "index.jsonl"):
+            for line in (plan.get("plan") or "").splitlines():
+                match = PLAN_NO_MATCH_RE.search(line)
+                if match and not INSTRUCTION_RE.search(line[: match.start()]):
+                    rows.append(
+                        candidate(
+                            "forge",
+                            "no-match",
+                            where(f"iter_{int(plan.get('iter') or 0):03d}"),
+                            match.group(1),
+                            campaign=campaign,
+                        )
+                    )
+        run = root.parent.parent
+        findings = Counter()
+        for report in sorted(run.glob("*_validate/*/report.json")):
+            try:
+                data = json.loads(report.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for validator in data.get("validators") or []:
+                for finding in validator.get("findings") or []:
+                    findings[(finding.get("code"), (finding.get("detail") or "")[:120])] += 1
+        for (code, detail), n in findings.most_common():
+            rows.append(
+                candidate(
+                    "forge",
+                    "validate-finding",
+                    where("validate"),
+                    f"{code} x{n}: {detail}",
+                    campaign=campaign,
+                )
+            )
+        log = run.parent / "logs" / "forge_loop.log"
+        if log.is_file():
+            for line in DROPPED_RE.findall(log.read_text(encoding="utf-8", errors="replace")):
+                rows.append(
+                    candidate("forge", "dropped-lane", where("forge_loop.log"), line, campaign=campaign)
+                )
+        progress = run.parent / "progress"
+        if progress.is_file():
+            for line in progress.read_text(encoding="utf-8", errors="replace").splitlines():
+                if "STOP_REASON" in line or "STOP --now" in line:
+                    rows.append(candidate("forge", "stop", where("progress"), line, campaign=campaign))
+        seen = set()
+        for commands in sorted((root / "analysis").glob("*/*/commands.jsonl")):
+            for command in _json_lines(commands):
+                reason = command.get("failure_reason") or ""
+                for error in ERROR_RE.findall(reason):
+                    if error in seen:
+                        continue
+                    seen.add(error)
+                    page = book_page_naming(error)
+                    rows.append(
+                        candidate(
+                            "forge",
+                            "tool-failure",
+                            where("analysis"),
+                            error,
+                            campaign=campaign,
+                            book_page=page,
+                            state="in the book" if page else "not in the book",
+                        )
+                    )
+    return rows
+
+
+# --------------------------------------------------------------------------------------------------------- digest
+
+
+def digest(folder: Path) -> str:
+    rows = []
+    for name in ("prs.jsonl", "forge.jsonl"):
+        rows += _json_lines(folder / name)
+    unique = {row["id"]: row for row in rows}.values()
+    by_kind = defaultdict(list)
+    for row in unique:
+        by_kind[row["kind"]].append(row)
+    lines = [f"# The week's candidates: {len(unique)}", ""]
+    lines.append("| kind | candidates | with signals |")
+    lines.append("|---|---|---|")
+    for kind, items in sorted(by_kind.items(), key=lambda kv: -len(kv[1])):
+        lines.append(f"| {kind} | {len(items)} | {sum(bool(i['signals']) for i in items)} |")
+    for kind, items in sorted(by_kind.items()):
+        lines += ["", f"## {kind}", ""]
+        for item in sorted(items, key=lambda i: (-len(i["signals"]), i["where"])):
+            text = re.sub(r"\s+", " ", item["text"])[:300]
+            state = f" [{item['state']}]" if item.get("state") else ""
+            lines.append(f"- {item['where']}{state} ({', '.join(item['signals']) or '-'}): {text}")
+    return "\n".join(lines) + "\n"
+
+
+def write_rows(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+    print(f"{len(rows)} candidates -> {path} ({dict(Counter(row['kind'] for row in rows))})")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    prs = sub.add_parser("prs", help="the merged pull requests of a window")
+    prs.add_argument("--since", required=True, help="merged on or after this day (YYYY-MM-DD)")
+    prs.add_argument("--until", help="merged on or before this day")
+    prs.add_argument("--repo", help="owner/name (default: the repository of --repo-dir, as gh sees it)")
+    prs.add_argument(
+        "--repo-dir", type=Path, default=SKILL_ROOT, help="a checkout with main, for the follow-ups"
+    )
+    prs.add_argument("--ledger", type=Path, help="skip the pull requests listed here, and add those read")
+    prs.add_argument("--out", type=Path, required=True)
+    forge = sub.add_parser("forge", help="forge-loop campaigns' records")
+    forge.add_argument("campaigns", nargs="+", type=Path)
+    forge.add_argument("--out", type=Path, required=True)
+    dig = sub.add_parser("digest", help="the candidates of a folder, by kind, as Markdown")
+    dig.add_argument("folder", type=Path)
+    args = parser.parse_args(argv)
+    if args.cmd == "prs":
+        if not args.repo:
+            args.repo = gh_json("repo", "view", "--json", "nameWithOwner", cwd=args.repo_dir)["nameWithOwner"]
+        write_rows(
+            args.out / "prs.jsonl", collect_prs(args.since, args.until, args.repo, args.repo_dir, args.ledger)
+        )
+    elif args.cmd == "forge":
+        write_rows(args.out / "forge.jsonl", collect_forge(args.campaigns))
+    else:
+        text = digest(args.folder)
+        (args.folder / "digest.md").write_text(text, encoding="utf-8")
+        print(text.split("\n\n## ", 1)[0])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
