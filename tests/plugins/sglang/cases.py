@@ -456,6 +456,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_blocks": 2, "write_bank": True},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's MLA front shrunk: two heads a rank, three kernel heads (the first again), four rows, three bank rows of
+    # which the layer writes the third
+    PointSpec(
+        contract_id="kimik3_mla_front@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "q_lora_rank": 128,
+            "kv_lora_rank": 128,
+            "rope_dim": 16,
+            "nope_dim": 16,
+            "n_heads": 2,
+            "kernel_heads": 3,
+            "n_bank_rows": 3,
+            "gate_rows": 32,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "qkv_a_weight": "bfloat16",
+            "q_a_norm_weight": "bfloat16",
+            "kv_a_norm_weight": "bfloat16",
+            "q_b_weight": "bfloat16",
+            "kc_weight": "bfloat16",
+            "g_weight": "bfloat16",
+            "q_packed": "float8_e4m3fn",
+            "k_nope8": "float8_e4m3fn",
+            "k_pe8": "float8_e4m3fn",
+            "gate": "bfloat16",
+        },
+        attrs={"tp_size": 1, "n_blocks": 2, "write_bank": True},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's MLA decode: two heads over a small latent cache
     # absorbed MLA decode: two heads over a small latent cache
     PointSpec(
@@ -556,6 +592,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"q_nope": "bfloat16", "q_pe": "bfloat16", "q": "float8_e4m3fn"},
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's DCP target-verify head exchange shrunk to a group of one rank: two heads of 64 values, projected
+    # first and gated
+    PointSpec(
+        contract_id="kimi_k3_dcp_verify_exchange@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 64},
+        dtypes={"part": "bfloat16", "lse": "float32", "empty": "bool", "gate": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "base_e": True, "has_gate": True},
+        layout_variant_name="row_major",
     ),
     # MiniMax-M2's MoE shrunk: every routed expert on the rank, then half of them (expert
     # parallelism); the experts as sglang holds them for aiter
