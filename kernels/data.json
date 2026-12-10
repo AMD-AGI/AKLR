@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "1fad6494820db7e586929e5a8c732b8da02dd164",
- "generated_at": "2026-12-09T18:38:04Z",
+ "commit": "ef1d9ab104e1344653301ecbe01ab2f564388dfa",
+ "generated_at": "2026-12-10T02:27:34Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -59931,6 +59931,87 @@
    ]
   },
   {
+   "contract_id": "gdn_prefill_sigmoid_gate@1.0",
+   "op_type": "qwen3_5",
+   "op_package": "aklr.plugins.sglang.models.qwen3_5",
+   "baseline": "SGLang 0.5.23's Triton prefill of a Qwen3.8 layer (Qwen3_5GatedDeltaNet.forward on an extend batch) up to the BF16 input of its output projection",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "n_slots": "*",
+    "n_v_heads": "48",
+    "key_dim": "128",
+    "value_dim": "128",
+    "conv_dim": "10240",
+    "projected_qkvz.dtype": "bfloat16",
+    "projected_ba.dtype": "bfloat16",
+    "conv_state.dtype": "bfloat16",
+    "delta_state.dtype": "bfloat16",
+    "cache_indices.dtype": "int32",
+    "cu_seqlens.dtype": "int32",
+    "has_initial_state.dtype": "bool",
+    "conv_weight.dtype": "bfloat16",
+    "conv_bias.dtype": "bfloat16",
+    "a_log.dtype": "float32",
+    "dt_bias.dtype": "bfloat16",
+    "norm_weight.dtype": "bfloat16",
+    "normalized.dtype": "bfloat16",
+    "max_seq_len": "8192"
+   },
+   "measured": null,
+   "group": "sglang.models.qwen3_5",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "8192",
+      "n_sequences": "1",
+      "n_starts": "2"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16384",
+      "n_sequences": "2",
+      "n_starts": "3"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16384",
+      "n_sequences": "3",
+      "n_starts": "4"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
    "contract_id": "gdn_replay_verify_token_fp8_quant@1.0",
    "op_type": "qwen3_5",
    "op_package": "aklr.plugins.sglang.models.qwen3_5",
@@ -61834,7 +61915,7 @@
    "op_package": "aklr.plugins.aiter.provider.gemm",
    "baseline": "aiter's tuned 16-bit gemm, b as (n, k) only",
    "min_speedup": 1.05,
-   "kernels": 189,
+   "kernels": 239,
    "fixed": {
     "a.dtype": "bfloat16",
     "b.dtype": "bfloat16",
@@ -62082,7 +62163,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62100,7 +62181,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62118,7 +62199,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62136,7 +62217,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62154,7 +62235,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62170,7 +62251,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62186,7 +62267,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62202,7 +62283,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62218,7 +62299,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62236,7 +62317,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -62254,7 +62335,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -64744,7 +64825,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -64760,7 +64841,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -64792,7 +64873,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -64840,7 +64921,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -65104,7 +65185,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -65368,7 +65449,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -65404,7 +65485,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -69938,7 +70019,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -69956,7 +70037,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -70010,7 +70091,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -70208,7 +70289,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 3
     },
     {
      "dims": {
@@ -70226,7 +70307,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 3
     },
     {
      "dims": {
@@ -70242,7 +70323,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 3
     },
     {
      "dims": {
@@ -70934,7 +71015,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -70950,7 +71031,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -71030,7 +71111,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -71078,7 +71159,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -71578,7 +71659,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -72276,7 +72357,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -72292,7 +72373,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -72538,7 +72619,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -72698,7 +72779,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -72716,7 +72797,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -72984,7 +73065,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83648,7 +83729,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83664,7 +83745,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83682,7 +83763,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83700,7 +83781,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83718,7 +83799,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83736,7 +83817,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83754,7 +83835,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -83772,7 +83853,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -86320,7 +86401,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -86352,7 +86433,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 3
     },
     {
      "dims": {
@@ -86368,7 +86449,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 3
     },
     {
      "dims": {
@@ -86386,7 +86467,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 3
     },
     {
      "dims": {
@@ -104838,6 +104919,342 @@
     },
     {
      "dims": {
+      "m": "7",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "14",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "21",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "28",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "33",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "35",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "42",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "49",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "56",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "70",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "84",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "98",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "112",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "126",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "140",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "154",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "168",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "182",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "196",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "210",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "224",
+      "n": "1024",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "1",
       "n": "128",
       "k": "7168",
@@ -105072,6 +105489,22 @@
     },
     {
      "dims": {
+      "m": "8",
+      "n": "16",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "32",
       "n": "16",
       "k": "2048",
@@ -105144,6 +105577,22 @@
     },
     {
      "dims": {
+      "m": "4",
+      "n": "16",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "1024",
       "n": "16",
       "k": "2048",
@@ -105162,6 +105611,232 @@
     },
     {
      "dims": {
+      "m": "3072",
+      "n": "2048",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "4192",
+      "n": "2048",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "1",
+      "n": "2112",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "2112",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1024",
+      "n": "2112",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "12",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "24",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "32",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "128",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "256",
+      "n": "2304",
+      "k": "1536",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "192",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "served",
+     "kernel": "gemm_n32_k4096",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/aaa261fd9041690b.json",
+     "speedup": 1.367,
+     "microseconds": 6.3,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
+    },
+    {
+     "dims": {
       "m": "7168",
       "n": "32",
       "k": "4096",
@@ -105176,7 +105851,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 2
+     "candidates": 3
     },
     {
      "dims": {
@@ -105198,7 +105873,7 @@
     },
     {
      "dims": {
-      "m": "6144",
+      "m": "1024",
       "n": "32",
       "k": "4096",
       "out.dtype": "bfloat16"
@@ -105206,12 +105881,28 @@
      "reason": "served",
      "kernel": "gemm_n32_k4096",
      "language": "triton",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/3cccd2654bddf723.json",
-     "speedup": 1.103,
-     "microseconds": 15.0,
+     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/9d5189585501bf1f.json",
+     "speedup": 1.344,
+     "microseconds": 6.2,
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 3
+    },
+    {
+     "dims": {
+      "m": "1536",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -105227,6 +105918,58 @@
      "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/49025e1f134f99a5.json",
      "speedup": 1.208,
      "microseconds": 6.81,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 3
+    },
+    {
+     "dims": {
+      "m": "128",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "served",
+     "kernel": "gemm_n32_k4096",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/aaa261fd9041690b.json",
+     "speedup": 1.536,
+     "microseconds": 5.18,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 3
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "6144",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "served",
+     "kernel": "gemm_n32_k4096",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/3cccd2654bddf723.json",
+     "speedup": 1.103,
+     "microseconds": 15.0,
      "requires": {
       "triton": ">=3.8"
      },
@@ -105266,7 +106009,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105284,7 +106027,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105300,7 +106043,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105316,7 +106059,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105334,7 +106077,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105352,6 +106095,54 @@
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "9216",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "12288",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "13312",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -105370,25 +106161,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "1024",
-      "n": "32",
-      "k": "4096",
-      "out.dtype": "bfloat16"
-     },
-     "reason": "served",
-     "kernel": "gemm_n32_k4096",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/9d5189585501bf1f.json",
-     "speedup": 1.344,
-     "microseconds": 6.2,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105532,7 +106305,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105676,7 +106449,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -105734,24 +106507,6 @@
     },
     {
      "dims": {
-      "m": "128",
-      "n": "32",
-      "k": "4096",
-      "out.dtype": "bfloat16"
-     },
-     "reason": "served",
-     "kernel": "gemm_n32_k4096",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/aaa261fd9041690b.json",
-     "speedup": 1.536,
-     "microseconds": 5.18,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
       "m": "160",
       "n": "32",
       "k": "4096",
@@ -105781,24 +106536,6 @@
      "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/aaa261fd9041690b.json",
      "speedup": 1.293,
      "microseconds": 6.11,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "192",
-      "n": "32",
-      "k": "4096",
-      "out.dtype": "bfloat16"
-     },
-     "reason": "served",
-     "kernel": "gemm_n32_k4096",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/aaa261fd9041690b.json",
-     "speedup": 1.367,
-     "microseconds": 6.3,
      "requires": {
       "triton": ">=3.8"
      },
@@ -105860,6 +106597,86 @@
     },
     {
      "dims": {
+      "m": "8192",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_qualified",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "10240",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "11264",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "14336",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1",
+      "n": "32",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "2232",
       "n": "32",
       "k": "4096",
@@ -105874,22 +106691,6 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "m": "8192",
-      "n": "32",
-      "k": "4096",
-      "out.dtype": "bfloat16"
-     },
-     "reason": "not_qualified",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
      "candidates": 1
     },
     {
@@ -106344,6 +107145,214 @@
     },
     {
      "dims": {
+      "m": "1",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "16",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "32",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "64",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "128",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2048",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "5120",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "6144",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "7168",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8192",
+      "n": "384",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "50",
       "n": "4096",
       "k": "1536",
@@ -106377,6 +107386,646 @@
       "triton": ">=3.8"
      },
      "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4193",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "5120",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "10240",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "11264",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "14336",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "15360",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "16384",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "192",
+      "n": "4096",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "256",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "64",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "32",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "16",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "96",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "5120",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1024",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "4608",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2048",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "128",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1024",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "96",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "5120",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "256",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "192",
+      "n": "5120",
+      "k": "4096",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "3072",
+      "n": "6144",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "4192",
+      "n": "6144",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "4193",
+      "n": "6144",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "6144",
+      "n": "6144",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "12288",
+      "n": "6144",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "m": "4097",
+      "n": "6144",
+      "k": "2048",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1024",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1280",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1536",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2048",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2560",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "3072",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4096",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "6144",
+      "n": "6144",
+      "k": "7168",
+      "out.dtype": "bfloat16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
     }
    ]
   },
@@ -106386,10 +108035,8 @@
    "op_package": "aklr.plugins.aiter.provider.gemm",
    "baseline": "aiter's CK 8-bit gemm, b as (n, k) only",
    "min_speedup": 1.05,
-   "kernels": 4,
+   "kernels": 8,
    "fixed": {
-    "n": "6288",
-    "k": "7168",
     "a.dtype": "float8_e4m3fn",
     "b.dtype": "float8_e4m3fn",
     "a_scale.dtype": "float32",
@@ -106412,7 +108059,9 @@
    "points": [
     {
      "dims": {
-      "m": "8"
+      "m": "8",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106427,7 +108076,9 @@
     },
     {
      "dims": {
-      "m": "16"
+      "m": "16",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106442,7 +108093,9 @@
     },
     {
      "dims": {
-      "m": "24"
+      "m": "24",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106457,7 +108110,9 @@
     },
     {
      "dims": {
-      "m": "32"
+      "m": "32",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106472,7 +108127,9 @@
     },
     {
      "dims": {
-      "m": "40"
+      "m": "40",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106487,7 +108144,9 @@
     },
     {
      "dims": {
-      "m": "48"
+      "m": "48",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106502,7 +108161,9 @@
     },
     {
      "dims": {
-      "m": "56"
+      "m": "56",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106517,7 +108178,9 @@
     },
     {
      "dims": {
-      "m": "64"
+      "m": "64",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106532,7 +108195,9 @@
     },
     {
      "dims": {
-      "m": "80"
+      "m": "80",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106547,7 +108212,9 @@
     },
     {
      "dims": {
-      "m": "96"
+      "m": "96",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106562,7 +108229,9 @@
     },
     {
      "dims": {
-      "m": "112"
+      "m": "112",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106577,7 +108246,9 @@
     },
     {
      "dims": {
-      "m": "120"
+      "m": "120",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106592,7 +108263,9 @@
     },
     {
      "dims": {
-      "m": "160"
+      "m": "160",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106607,7 +108280,9 @@
     },
     {
      "dims": {
-      "m": "200"
+      "m": "200",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106622,7 +108297,9 @@
     },
     {
      "dims": {
-      "m": "240"
+      "m": "240",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106637,7 +108314,9 @@
     },
     {
      "dims": {
-      "m": "320"
+      "m": "320",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106652,7 +108331,9 @@
     },
     {
      "dims": {
-      "m": "400"
+      "m": "400",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106667,7 +108348,9 @@
     },
     {
      "dims": {
-      "m": "480"
+      "m": "480",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106682,7 +108365,9 @@
     },
     {
      "dims": {
-      "m": "520"
+      "m": "520",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106697,7 +108382,9 @@
     },
     {
      "dims": {
-      "m": "600"
+      "m": "600",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106712,7 +108399,9 @@
     },
     {
      "dims": {
-      "m": "2048"
+      "m": "2048",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106727,7 +108416,9 @@
     },
     {
      "dims": {
-      "m": "4096"
+      "m": "4096",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106742,7 +108433,9 @@
     },
     {
      "dims": {
-      "m": "8192"
+      "m": "8192",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106757,7 +108450,9 @@
     },
     {
      "dims": {
-      "m": "10"
+      "m": "10",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106772,7 +108467,9 @@
     },
     {
      "dims": {
-      "m": "15"
+      "m": "15",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106787,7 +108484,9 @@
     },
     {
      "dims": {
-      "m": "20"
+      "m": "20",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106802,7 +108501,9 @@
     },
     {
      "dims": {
-      "m": "25"
+      "m": "25",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106817,7 +108518,9 @@
     },
     {
      "dims": {
-      "m": "30"
+      "m": "30",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106832,7 +108535,9 @@
     },
     {
      "dims": {
-      "m": "35"
+      "m": "35",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106847,7 +108552,9 @@
     },
     {
      "dims": {
-      "m": "45"
+      "m": "45",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106862,7 +108569,9 @@
     },
     {
      "dims": {
-      "m": "50"
+      "m": "50",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106877,7 +108586,9 @@
     },
     {
      "dims": {
-      "m": "55"
+      "m": "55",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106892,7 +108603,9 @@
     },
     {
      "dims": {
-      "m": "60"
+      "m": "60",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106907,7 +108620,9 @@
     },
     {
      "dims": {
-      "m": "65"
+      "m": "65",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106922,7 +108637,9 @@
     },
     {
      "dims": {
-      "m": "70"
+      "m": "70",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106937,7 +108654,9 @@
     },
     {
      "dims": {
-      "m": "75"
+      "m": "75",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106952,7 +108671,9 @@
     },
     {
      "dims": {
-      "m": "85"
+      "m": "85",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106967,7 +108688,9 @@
     },
     {
      "dims": {
-      "m": "90"
+      "m": "90",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106982,7 +108705,9 @@
     },
     {
      "dims": {
-      "m": "95"
+      "m": "95",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -106997,7 +108722,9 @@
     },
     {
      "dims": {
-      "m": "100"
+      "m": "100",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107012,7 +108739,9 @@
     },
     {
      "dims": {
-      "m": "105"
+      "m": "105",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107027,7 +108756,9 @@
     },
     {
      "dims": {
-      "m": "110"
+      "m": "110",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107042,7 +108773,9 @@
     },
     {
      "dims": {
-      "m": "115"
+      "m": "115",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107057,7 +108790,9 @@
     },
     {
      "dims": {
-      "m": "125"
+      "m": "125",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107072,7 +108807,9 @@
     },
     {
      "dims": {
-      "m": "130"
+      "m": "130",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107087,7 +108824,9 @@
     },
     {
      "dims": {
-      "m": "135"
+      "m": "135",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107102,7 +108841,9 @@
     },
     {
      "dims": {
-      "m": "140"
+      "m": "140",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107117,7 +108858,9 @@
     },
     {
      "dims": {
-      "m": "145"
+      "m": "145",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107132,7 +108875,9 @@
     },
     {
      "dims": {
-      "m": "150"
+      "m": "150",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107147,7 +108892,9 @@
     },
     {
      "dims": {
-      "m": "155"
+      "m": "155",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107162,7 +108909,9 @@
     },
     {
      "dims": {
-      "m": "165"
+      "m": "165",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107177,7 +108926,9 @@
     },
     {
      "dims": {
-      "m": "170"
+      "m": "170",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107192,7 +108943,9 @@
     },
     {
      "dims": {
-      "m": "175"
+      "m": "175",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107207,7 +108960,9 @@
     },
     {
      "dims": {
-      "m": "180"
+      "m": "180",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107222,7 +108977,9 @@
     },
     {
      "dims": {
-      "m": "185"
+      "m": "185",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107237,7 +108994,9 @@
     },
     {
      "dims": {
-      "m": "190"
+      "m": "190",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107252,7 +109011,9 @@
     },
     {
      "dims": {
-      "m": "195"
+      "m": "195",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107267,7 +109028,9 @@
     },
     {
      "dims": {
-      "m": "205"
+      "m": "205",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107282,7 +109045,9 @@
     },
     {
      "dims": {
-      "m": "210"
+      "m": "210",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107297,7 +109062,9 @@
     },
     {
      "dims": {
-      "m": "215"
+      "m": "215",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107312,7 +109079,9 @@
     },
     {
      "dims": {
-      "m": "220"
+      "m": "220",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107327,7 +109096,9 @@
     },
     {
      "dims": {
-      "m": "225"
+      "m": "225",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107342,7 +109113,9 @@
     },
     {
      "dims": {
-      "m": "230"
+      "m": "230",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107357,7 +109130,9 @@
     },
     {
      "dims": {
-      "m": "235"
+      "m": "235",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107372,7 +109147,9 @@
     },
     {
      "dims": {
-      "m": "517"
+      "m": "517",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107387,7 +109164,9 @@
     },
     {
      "dims": {
-      "m": "587"
+      "m": "587",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107402,7 +109181,9 @@
     },
     {
      "dims": {
-      "m": "747"
+      "m": "747",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107417,7 +109198,9 @@
     },
     {
      "dims": {
-      "m": "1024"
+      "m": "1024",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107432,7 +109215,9 @@
     },
     {
      "dims": {
-      "m": "1049"
+      "m": "1049",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107445,7 +109230,9 @@
     },
     {
      "dims": {
-      "m": "1244"
+      "m": "1244",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107458,7 +109245,9 @@
     },
     {
      "dims": {
-      "m": "1536"
+      "m": "1536",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107473,7 +109262,9 @@
     },
     {
      "dims": {
-      "m": "1601"
+      "m": "1601",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107488,7 +109279,9 @@
     },
     {
      "dims": {
-      "m": "2243"
+      "m": "2243",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107501,7 +109294,9 @@
     },
     {
      "dims": {
-      "m": "2725"
+      "m": "2725",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107514,7 +109309,9 @@
     },
     {
      "dims": {
-      "m": "3072"
+      "m": "3072",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107527,7 +109324,9 @@
     },
     {
      "dims": {
-      "m": "3122"
+      "m": "3122",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107540,7 +109339,9 @@
     },
     {
      "dims": {
-      "m": "3589"
+      "m": "3589",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107555,7 +109356,9 @@
     },
     {
      "dims": {
-      "m": "5180"
+      "m": "5180",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107568,7 +109371,9 @@
     },
     {
      "dims": {
-      "m": "6661"
+      "m": "6661",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107581,7 +109386,9 @@
     },
     {
      "dims": {
-      "m": "6716"
+      "m": "6716",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "not_qualified",
      "kernel": null,
@@ -107594,7 +109401,9 @@
     },
     {
      "dims": {
-      "m": "7685"
+      "m": "7685",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107609,7 +109418,9 @@
     },
     {
      "dims": {
-      "m": "7755"
+      "m": "7755",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107624,7 +109435,9 @@
     },
     {
      "dims": {
-      "m": "7920"
+      "m": "7920",
+      "n": "6288",
+      "k": "7168"
      },
      "reason": "served",
      "kernel": "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
@@ -107636,6 +109449,201 @@
       "flydsl": ">=0.3.2"
      },
      "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1",
+      "n": "1280",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "1280",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4",
+      "n": "1280",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8",
+      "n": "1280",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "12",
+      "n": "1280",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "12",
+      "n": "1536",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "16",
+      "n": "1536",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "1",
+      "n": "2560",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "2",
+      "n": "2560",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4",
+      "n": "2560",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8",
+      "n": "2560",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "12",
+      "n": "2560",
+      "k": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "4",
+      "n": "6144",
+      "k": "768"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
     }
    ]
   },
@@ -107645,7 +109653,7 @@
    "op_package": "aklr.plugins.aiter.provider.gemm",
    "baseline": "aiter's CK blockscale gemm, or with a shuffled b its bpreshuffle gemm",
    "min_speedup": 1.05,
-   "kernels": 85,
+   "kernels": 97,
    "fixed": {
     "a.dtype": "float8_e4m3fn",
     "b.dtype": "float8_e4m3fn",
@@ -108923,7 +110931,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -108941,7 +110949,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -108959,7 +110967,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -108977,7 +110985,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -108995,7 +111003,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -109013,7 +111021,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -109031,7 +111039,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -109067,7 +111075,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -109103,7 +111111,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -109121,7 +111129,7 @@
      "requires": {
       "flydsl": ">=0.3.2"
      },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -109137,7 +111145,7 @@
      "speedup": null,
      "microseconds": null,
      "requires": null,
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -113847,6 +115855,38 @@
     },
     {
      "dims": {
+      "m": "16",
+      "n": "16384",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "32",
+      "n": "16384",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "1",
       "n": "16384",
       "k": "2048",
@@ -113969,6 +116009,54 @@
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "10240",
+      "n": "2048",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "12288",
+      "n": "2048",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "16384",
+      "n": "2048",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -114779,6 +116867,102 @@
     },
     {
      "dims": {
+      "m": "16",
+      "n": "28672",
+      "k": "512",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "32",
+      "n": "28672",
+      "k": "512",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "64",
+      "n": "28672",
+      "k": "512",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "128",
+      "n": "28672",
+      "k": "512",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "256",
+      "n": "28672",
+      "k": "512",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "512",
+      "n": "28672",
+      "k": "512",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
       "m": "32",
       "n": "3072",
       "k": "2048",
@@ -115027,6 +117211,22 @@
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "m": "8192",
+      "n": "4096",
+      "k": "2048",
+      "layout": "b_shuffled"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -208878,6 +211078,510 @@
    ]
   },
   {
+   "contract_id": "kimi_k3_dcp_verify_exchange@1.0",
+   "op_type": "kimi_k3",
+   "op_package": "aklr.plugins.sglang.models.kimi_k3",
+   "baseline": "sglang's masking in place, as its backend masks the verify's outputs (a masked row stays masked), dcp_a2a_lse_reduce, then the gate where one is passed",
+   "min_speedup": 1.05,
+   "kernels": 2,
+   "fixed": {
+    "n_heads": "96",
+    "part.dtype": "bfloat16",
+    "lse.dtype": "float32",
+    "empty.dtype": "bool",
+    "out.dtype": "bfloat16",
+    "tp_size": "8",
+    "base_e": "true"
+   },
+   "measured": null,
+   "group": "sglang.models.kimi_k3",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "16",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "24",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "32",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "40",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "48",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "56",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "64",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "72",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "80",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "88",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "96",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "104",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "112",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "120",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "128",
+      "head_dim": "128",
+      "gate.dtype": "bfloat16",
+      "has_gate": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "24",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "32",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "40",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "48",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "56",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "64",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "72",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "80",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "88",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "96",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "104",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "112",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "120",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "128",
+      "head_dim": "512",
+      "has_gate": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
    "contract_id": "kimi_k3_kda_conv@1.0",
    "op_type": "kda_conv",
    "op_package": "aklr.plugins.aiter.provider.kda_conv",
@@ -221204,6 +223908,498 @@
    ]
   },
   {
+   "contract_id": "kimik3_mla_front@1.0",
+   "op_type": "kimik3",
+   "op_package": "aklr.plugins.sglang.monokernels.kimik3",
+   "baseline": "sglang 0.5.23's calls for a Kimi-K3 MLA layer's front in a DSpark verify step under decode context parallelism with the query replicated, as its decode CUDA graph holds them on gfx950: the attention boundary's read (attn_res_hip), fused_qkv_a and g_proj (the unquantized linear's apply), forward_absorb_ rocm_prepare's fused q_a / kv_a norm, q_b over every head (q_b_proj_qrep_weight) and the absorb's bmm (w_kc_qrep), then the verify's query: the absorbed query and rope concatenated, cast to float8_e4m3fn and its heads repeated to the kernel's (_forward_verify_asm_cprr)",
+   "min_speedup": 1.05,
+   "kernels": 15,
+   "fixed": {
+    "model_dim": "7168",
+    "q_lora_rank": "1536",
+    "kv_lora_rank": "512",
+    "rope_dim": "64",
+    "nope_dim": "128",
+    "n_heads": "12",
+    "kernel_heads": "128",
+    "n_bank_rows": "8",
+    "gate_rows": "1536",
+    "prefix.dtype": "bfloat16",
+    "bank.dtype": "bfloat16",
+    "res_proj_weight.dtype": "bfloat16",
+    "res_norm_weight.dtype": "bfloat16",
+    "in_norm_weight.dtype": "bfloat16",
+    "qkv_a_weight.dtype": "bfloat16",
+    "q_a_norm_weight.dtype": "bfloat16",
+    "kv_a_norm_weight.dtype": "bfloat16",
+    "q_b_weight.dtype": "bfloat16",
+    "kc_weight.dtype": "bfloat16",
+    "g_weight.dtype": "bfloat16",
+    "q_packed.dtype": "float8_e4m3fn",
+    "k_nope8.dtype": "float8_e4m3fn",
+    "k_pe8.dtype": "float8_e4m3fn",
+    "gate.dtype": "bfloat16",
+    "tp_size": "8"
+   },
+   "measured": null,
+   "group": "sglang.monokernels.kimik3",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "1",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "1",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "1",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "1",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "2",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "2",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "2",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "2",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "3",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "3",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "3",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "3",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "4",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "4",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "4",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "4",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "5",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "5",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "5",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "5",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "6",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "6",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "6",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "6",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "7",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "7",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "7",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "7",
+      "write_bank": "true"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_blocks": "8",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_blocks": "8",
+      "write_bank": "false"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
    "contract_id": "kimik3_post_attn@1.0",
    "op_type": "kimik3",
    "op_package": "aklr.plugins.sglang.monokernels.kimik3",
@@ -228955,6 +232151,63 @@
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "muse_spark_attn_tail@1.0",
+   "op_type": "attn_tail",
+   "op_package": "aklr.plugins.vllm.models.muse_spark.attn_tail",
+   "baseline": "vLLM's ffn_in [n_tokens, hidden_size] and new_stream [n_tokens, hidden_size]",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "n_heads": "16",
+    "head_dim": "64",
+    "hidden_size": "8192",
+    "attn.dtype": "bfloat16",
+    "gate.dtype": "bfloat16",
+    "o_weight.dtype": "bfloat16",
+    "stream.dtype": "float32",
+    "alpha.dtype": "float32",
+    "beta.dtype": "float32",
+    "norm_weight.dtype": "bfloat16",
+    "ffn_in.dtype": "bfloat16",
+    "new_stream.dtype": "float32",
+    "tp_size": "8",
+    "layout": "strided_rows"
+   },
+   "measured": null,
+   "group": "vllm.models.muse_spark.attn_tail",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "8"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     }
    ]
@@ -236765,209 +240018,239 @@
     "tp_size": "8"
    },
    "measured": {
-    "run_id": "47744505125",
-    "measured_at": "2026-12-07T17:34:22Z",
-    "commit": "a90a64afe1b70aa039ca40a0acae54501988320f",
+    "run_id": "48306476087",
+    "measured_at": "2026-12-10T09:46:47+08:00",
+    "commit": "02673481f12c5a70dfe4f80a8fbe0f94c0bbf658",
     "hardware": "MI355X"
    },
    "group": "vllm.models.muse_spark.moe_tail",
-   "status": "partial",
-   "served": 2,
-   "geomean": 1.533361014242895,
+   "status": "ok",
+   "served": 17,
+   "geomean": 1.7408923537045378,
    "points": [
     {
      "dims": {
       "n_tokens": "24"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.915,
+     "microseconds": 19.8,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "32"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.911,
+     "microseconds": 20.1,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "40"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 2.018,
+     "microseconds": 21.4,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "48"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.989,
+     "microseconds": 21.7,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "56"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 2.039,
+     "microseconds": 22.4,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "64"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.907,
+     "microseconds": 23.0,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "72"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.893,
+     "microseconds": 24.0,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "80"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.774,
+     "microseconds": 24.6,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "88"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.821,
+     "microseconds": 25.8,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "96"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.794,
+     "microseconds": 27.2,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "104"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.651,
+     "microseconds": 27.5,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "112"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.647,
+     "microseconds": 28.1,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "120"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.571,
+     "microseconds": 29.8,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "128"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.495,
+     "microseconds": 31.3,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
      "dims": {
       "n_tokens": "384"
      },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
+     "reason": "served",
+     "kernel": "muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192",
+     "language": "flydsl",
+     "path": "aklr/plugins/vllm/models/muse_spark/moe_tail/impls/flydsl/muse_spark_moe_tail_topk8_model_dim4096_hidden_size8192/28319ecf1be2fb08.json",
+     "speedup": 1.317,
+     "microseconds": 58.4,
+     "requires": {
+      "flydsl": ">=0.4.2"
+     },
      "candidates": 1
     },
     {
@@ -238303,6 +241586,1086 @@
      "requires": {
       "hip": ">=7.15"
      },
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "qsa_indexer_decode_topk@1.0",
+   "op_type": "qsa_indexer",
+   "op_package": "aklr.plugins.sglang.layers.qsa_indexer",
+   "baseline": "select_decode_tokens with max_model_len the page table's span, deferring the expansion for a 512-wide out",
+   "min_speedup": 1.05,
+   "kernels": 4,
+   "fixed": {
+    "q_heads": "8",
+    "head_dim": "128",
+    "n_pages": "*",
+    "page_size": "16",
+    "max_pages": "*",
+    "q.dtype": "bfloat16",
+    "k_cache.dtype": "bfloat16",
+    "page_table.dtype": "int32",
+    "lengths.dtype": "int32",
+    "positions.dtype": "int32",
+    "seq_lens.dtype": "int32",
+    "out.dtype": "int32",
+    "n_index_heads": "4"
+   },
+   "measured": null,
+   "group": "sglang.layers.qsa_indexer",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_rows": "4",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "8",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "12",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "16",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "20",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "24",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "28",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "32",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "40",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "48",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "56",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "64",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "72",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "80",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "88",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "96",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "104",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "112",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "120",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "128",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "144",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "160",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "176",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "192",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "208",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "224",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "240",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "256",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "288",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "320",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "352",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "384",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "416",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "448",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "480",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "512",
+      "out_width": "2051"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "4",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "8",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "12",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "16",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "20",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "24",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "28",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "32",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "40",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "48",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "56",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "64",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "72",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "80",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "88",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "96",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "104",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "112",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "120",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "128",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "144",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "160",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "176",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "192",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "208",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "224",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "240",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "256",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "288",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "320",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "352",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "384",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "416",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "448",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "480",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_rows": "512",
+      "out_width": "512"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "qsa_indexer_prefill_topk@1.0",
+   "op_type": "qsa_indexer",
+   "op_package": "aklr.plugins.sglang.layers.qsa_indexer",
+   "baseline": "select_prefill_tokens with sglang's max_row_keys, which sglang takes as its longest request's key count: its logits hold max_row_keys keys a row, so it is run only where no row has more",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "q_heads": "4",
+    "head_dim": "128",
+    "out_width": "2051",
+    "q.dtype": "bfloat16",
+    "keys.dtype": "bfloat16",
+    "row_starts.dtype": "int32",
+    "row_ends.dtype": "int32",
+    "positions.dtype": "int64",
+    "seq_lens.dtype": "int32",
+    "out.dtype": "int32",
+    "n_index_heads": "4"
+   },
+   "measured": null,
+   "group": "sglang.layers.qsa_indexer",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_rows": "*",
+      "n_keys": "*"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     }
    ]
@@ -247080,7 +251443,7 @@
    "op_package": "aklr.plugins.aiter.provider.rms_norm",
    "baseline": "aiter's RMSNorm",
    "min_speedup": 1.05,
-   "kernels": 1,
+   "kernels": 8,
    "fixed": {
     "hidden_size": "6144",
     "input.dtype": "bfloat16",
@@ -247101,18 +251464,128 @@
    "points": [
     {
      "dims": {
-      "n_tokens": "3"
+      "n_tokens": "1024"
+     },
+     "reason": "not_qualified",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "2048"
      },
      "reason": "served",
      "kernel": "rmsnorm_hidden_size6144",
      "language": "triton",
      "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.193,
-     "microseconds": 2.18,
+     "speedup": 1.196,
+     "microseconds": 8.76,
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "3072"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "4096"
+     },
+     "reason": "served",
+     "kernel": "rmsnorm_hidden_size6144",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
+     "speedup": 1.153,
+     "microseconds": 15.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "5120"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "6144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8192"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8"
+     },
+     "reason": "served",
+     "kernel": "rmsnorm_hidden_size6144",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
+     "speedup": 1.226,
+     "microseconds": 2.2,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "128"
+     },
+     "reason": "served",
+     "kernel": "rmsnorm_hidden_size6144",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
+     "speedup": 1.251,
+     "microseconds": 2.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
     },
     {
      "dims": {
@@ -247124,6 +251597,51 @@
      "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
      "speedup": 1.205,
      "microseconds": 2.19,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "256"
+     },
+     "reason": "served",
+     "kernel": "rmsnorm_hidden_size6144",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
+     "speedup": 1.247,
+     "microseconds": 2.71,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "16"
+     },
+     "reason": "served",
+     "kernel": "rmsnorm_hidden_size6144",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
+     "speedup": 1.211,
+     "microseconds": 2.21,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 2
+    },
+    {
+     "dims": {
+      "n_tokens": "3"
+     },
+     "reason": "served",
+     "kernel": "rmsnorm_hidden_size6144",
+     "language": "triton",
+     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
+     "speedup": 1.193,
+     "microseconds": 2.18,
      "requires": {
       "triton": ">=3.8"
      },
@@ -247146,21 +251664,6 @@
     },
     {
      "dims": {
-      "n_tokens": "8"
-     },
-     "reason": "served",
-     "kernel": "rmsnorm_hidden_size6144",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.226,
-     "microseconds": 2.2,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
       "n_tokens": "12"
      },
      "reason": "served",
@@ -247169,21 +251672,6 @@
      "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
      "speedup": 1.215,
      "microseconds": 2.22,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "16"
-     },
-     "reason": "served",
-     "kernel": "rmsnorm_hidden_size6144",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.211,
-     "microseconds": 2.21,
      "requires": {
       "triton": ">=3.8"
      },
@@ -247217,37 +251705,7 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "128"
-     },
-     "reason": "served",
-     "kernel": "rmsnorm_hidden_size6144",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.251,
-     "microseconds": 2.4,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "256"
-     },
-     "reason": "served",
-     "kernel": "rmsnorm_hidden_size6144",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.247,
-     "microseconds": 2.71,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
+     "candidates": 2
     },
     {
      "dims": {
@@ -247259,49 +251717,6 @@
      "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
      "speedup": 1.131,
      "microseconds": 3.89,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "1024"
-     },
-     "reason": "not_qualified",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "2048"
-     },
-     "reason": "served",
-     "kernel": "rmsnorm_hidden_size6144",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.196,
-     "microseconds": 8.76,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_tokens": "4096"
-     },
-     "reason": "served",
-     "kernel": "rmsnorm_hidden_size6144",
-     "language": "triton",
-     "path": "aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json",
-     "speedup": 1.153,
-     "microseconds": 15.4,
      "requires": {
       "triton": ">=3.8"
      },
@@ -248480,7 +252895,7 @@
    "op_package": "aklr.plugins.sglang.layers.sparse_mla",
    "baseline": "The native kernel as the backend calls it, the pool as [rows, 1, kv_dim] and the top-k as [tokens, 1, topk]",
    "min_speedup": 1.05,
-   "kernels": 6,
+   "kernels": 9,
    "fixed": {
     "kv_dim": "576",
     "topk": "2048",
@@ -248497,7 +252912,7 @@
     "hardware": "MI355X"
    },
    "group": "sglang.layers.sparse_mla",
-   "status": "ok",
+   "status": "partial",
    "served": 45,
    "geomean": 1.9233880848359295,
    "points": [
@@ -249230,6 +253645,276 @@
      "requires": {
       "triton": ">=3.8"
      },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "128",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "256",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "384",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "640",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "768",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "896",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1280",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1536",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1792",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "1",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "8",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "16",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "32",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "64",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "96",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "160",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "192",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_tokens": "224",
+      "n_heads": "64",
+      "native": "triton"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
