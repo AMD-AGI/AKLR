@@ -1,0 +1,450 @@
+{
+  "schema_version": 5,
+  "name": "qsa_indexer_decode_topk_q_heads8_head_dim128_page_size16_out_width2051",
+  "contract_id": "qsa_indexer_decode_topk@1.0",
+  "description": "sglang's QSA indexer selection for paged decode rows (QSAIndexer.select_decode_tokens: decode, target_verify and draft_extend): row r's candidates are its first lengths[r] compressed blocks, block c the key at page_table[r, c // page_size] row c % page_size of k_cache. score[r, c] = sum over the first n_index_heads heads h of relu(q[r, h] . k[c]); a row of at most 512 candidate blocks keeps all of them, a longer row the 512 highest. out of width 512 holds the blocks (the row's candidate index), out of width 2051 each block b's tokens 4b..4b+3 below seq_lens, then the causal tail tokens (positions+1)//4*4 .. positions below seq_lens. Valid entries first, in any order, then -1. Where two float32 accumulations can rank two blocks either way (scores within 2 * (head_dim + n_index_heads) * 2^-24 * (|k_a| + |k_b|) * sum_h |q[r, h]|), the choice between them is the kernel's.",
+  "op_type": "qsa_indexer",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows: one a request in decode, one a draft token in verify."
+    },
+    "q_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Heads of q: the index heads, padded to 8 for sglang's TileLang kernel."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Values a head."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the compressed key cache."
+    },
+    "page_size": {
+      "type": "const",
+      "value": 16,
+      "description": "Compressed blocks a page: 64 tokens at four tokens a block."
+    },
+    "max_pages": {
+      "type": "var",
+      "description": "Page-table width."
+    },
+    "out_width": {
+      "type": "const",
+      "value": 2051,
+      "description": "512: block indices; 2051: token indices."
+    }
+  },
+  "attrs": {
+    "n_index_heads": 4
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "q_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "leading_finite",
+        "filled": 4,
+        "dim": 1
+      },
+      "description": "Each row's index query per head, normed and RoPE'd; zeros past the index heads."
+    },
+    "k_cache": {
+      "shape": [
+        "n_pages",
+        "page_size",
+        1,
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's compressed keys: a page per 64 tokens, a key per 4 tokens."
+    },
+    "page_table": {
+      "shape": [
+        "n_rows",
+        "max_pages"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "shared_page_rows",
+        "lo": 0,
+        "hi": "n_pages - 1",
+        "group": 4
+      },
+      "description": "Each row's pages in context order, any page past its length (stale, unread); drawn as verify rows, four a request sharing its row of distinct pages."
+    },
+    "lengths": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": "max_pages * page_size",
+        "draw_lo": "max_pages * page_size // 2",
+        "draw_hi": "max_pages * page_size"
+      },
+      "description": "Each row's compressed blocks: its sequence length // 4, 0 for a padding row; drawn as long contexts, at least half the table."
+    },
+    "positions": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "max_pages * page_size * 4 + 2",
+        "distinct": false
+      },
+      "description": "Each row's logical position: its token's index in the sequence."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "drawn_int_range",
+        "lo": 0,
+        "hi": "max_pages * page_size * 4 + 3",
+        "draw_lo": "max_pages * page_size * 4",
+        "draw_hi": "max_pages * page_size * 4 + 3"
+      },
+      "description": "Each row's sequence length: tokens at or past it are not selected. Drawn past every candidate block's tokens, as sglang holds it."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_rows",
+        "out_width"
+      ],
+      "dtype": "int32",
+      "description": "The selection: blocks (width 512) or tokens (width 2051), then -1."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 4,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 4.426,
+      "microseconds": 20.4
+    },
+    {
+      "axes": {
+        "n_rows": 8,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 5.325,
+      "microseconds": 22.2
+    },
+    {
+      "axes": {
+        "n_rows": 12,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 4.903,
+      "microseconds": 27.0
+    },
+    {
+      "axes": {
+        "n_rows": 16,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 5.922,
+      "microseconds": 27.5
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 4.599,
+      "microseconds": 36.6
+    },
+    {
+      "axes": {
+        "n_rows": 24,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 5.598,
+      "microseconds": 34.0
+    },
+    {
+      "axes": {
+        "n_rows": 28,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 5.443,
+      "microseconds": 38.2
+    },
+    {
+      "axes": {
+        "n_rows": 32,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 6.565,
+      "microseconds": 38.8
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 5.427,
+      "microseconds": 46.9
+    },
+    {
+      "axes": {
+        "n_rows": 48,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 6.247,
+      "microseconds": 47.6
+    },
+    {
+      "axes": {
+        "n_rows": 56,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 5.865,
+      "microseconds": 55.4
+    },
+    {
+      "axes": {
+        "n_rows": 64,
+        "n_pages": 65536,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 9.956,
+      "microseconds": 57.5
+    },
+    {
+      "axes": {
+        "n_rows": 72,
+        "n_pages": 73728,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 7.693,
+      "microseconds": 74.4
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_pages": 81920,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 7.478,
+      "microseconds": 79.2
+    },
+    {
+      "axes": {
+        "n_rows": 88,
+        "n_pages": 90112,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 7.914,
+      "microseconds": 77.5
+    },
+    {
+      "axes": {
+        "n_rows": 96,
+        "n_pages": 98304,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.279,
+      "microseconds": 76.8
+    },
+    {
+      "axes": {
+        "n_rows": 104,
+        "n_pages": 106496,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 6.878,
+      "microseconds": 94.5
+    },
+    {
+      "axes": {
+        "n_rows": 112,
+        "n_pages": 114688,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 6.783,
+      "microseconds": 95.0
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_pages": 122880,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.337,
+      "microseconds": 100.0
+    },
+    {
+      "axes": {
+        "n_rows": 128,
+        "n_pages": 131072,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 10.365,
+      "microseconds": 96.0
+    },
+    {
+      "axes": {
+        "n_rows": 144,
+        "n_pages": 147456,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.389,
+      "microseconds": 114.0
+    },
+    {
+      "axes": {
+        "n_rows": 160,
+        "n_pages": 163840,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.733,
+      "microseconds": 121.0
+    },
+    {
+      "axes": {
+        "n_rows": 176,
+        "n_pages": 180224,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.376,
+      "microseconds": 133.0
+    },
+    {
+      "axes": {
+        "n_rows": 192,
+        "n_pages": 196608,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.37,
+      "microseconds": 144.0
+    },
+    {
+      "axes": {
+        "n_rows": 208,
+        "n_pages": 212992,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 7.866,
+      "microseconds": 155.0
+    },
+    {
+      "axes": {
+        "n_rows": 224,
+        "n_pages": 229376,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 7.795,
+      "microseconds": 162.0
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_pages": 245760,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 7.938,
+      "microseconds": 176.0
+    },
+    {
+      "axes": {
+        "n_rows": 256,
+        "n_pages": 262144,
+        "max_pages": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 8.413,
+      "microseconds": 182.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"QSA indexer top-k in two FlyDSL launches, no logits in HBM: each row's TOPK blocks of highest unscaled score\nsum_h relu(q[r, h] . k[c]) (the scale ranks nothing; ties: lower block; short rows take all). Phase 1 scores a\n4-row group's chunk (rows x heads in one MFMA) into order-preserving int keys; phase 2's radix select is deterministic.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl._mlir.dialects import vector as vec\nfrom flydsl.expr import const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T as _T\n\nTOPK = 512\nPAGE = 16\nHEAD_DIM = 128\nRATIO = 4\n_P2_SUM = 128  # phase 2 LDS: the summed 256-bin radix histogram\n_P2_HIST = 384  # phase 2 LDS: one 256-bin radix histogram a wave\n_U_DECODE = 4  # pages a wave loads before its MFMAs\nFINAL = TOPK * RATIO + RATIO - 1\n_BIG = 0x7FFFFFFF\n_OOB = 0x7FFFFFF0  # a byte offset past every buffer: bounds-checked stores there are dropped\n_NOKEY = -0x80000000  # a register slot with no block: fails every > t, == t and radix-prefix test (t >= -1)\n\n\n# ---------------------------------------------------------------------------------------------------------------- helpers\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    if hasattr(v, \"ir_value\"):\n        v = v.ir_value()\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(_T.i32, v).result\n        return std_arith.ExtSIOp(_T.i32, v).result\n    return std_arith.IndexCastOp(_T.i32, v).result\n\n\ndef _rsrc(tensor):\n    buf = rocdl.make_buffer_tensor(tensor, max_size=False)\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(fx.get_iter(buf)))\n\n\ndef _rsrc_at(tensor, first, nbytes):\n    \"\"\"A bounds-checked buffer over nbytes bytes of tensor from its element first, an Int64: a buffer's byte offsets\n    are 32-bit, so a tensor that may pass 4 GiB is read through descriptors rebased at what a wave reads.\"\"\"\n    ptr = fx.get_iter(tensor) + first\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(ptr, num_records_bytes=nbytes)))\n\n\ndef _bload(res_ty, rsrc, byte_off):\n    return rocdl_d.RawPtrBufferLoadOp(\n        res_ty, rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=ir.IntegerAttr.get(_T.i32, 0)\n    ).result\n\n\ndef _bstore(value, rsrc, byte_off):\n    rocdl_d.RawPtrBufferStoreOp(\n        _as_i32(value), rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=ir.IntegerAttr.get(_T.i32, 0)\n    )\n\n\ndef _ld32(rsrc, byte_off):\n    return fx.Int32(_bload(_T.i32, rsrc, byte_off))\n\n\ndef _v4i32():\n    return ir.VectorType.get([4], _T.i32)\n\n\ndef _ld_bf16x8(rsrc, byte_off):\n    raw = _bload(_v4i32(), rsrc, byte_off)\n    return vec.BitCastOp(ir.VectorType.get([8], _T.bf16), raw).result\n\n\ndef _mfma(a, b, acc):\n    return rocdl.mfma_f32_16x16x32_bf16(ir.VectorType.get([4], _T.f32), [a, b, acc, 0, 0, 0])\n\n\ndef _zero_acc():\n    return fx.arith.unwrap(fx.Vector.filled(4, 0.0, fx.Float32).ir_value())\n\n\ndef _lane_f32(acc, i):\n    return fx.Float32(vec.ExtractOp(acc, [], [i]).result)\n\n\ndef _ext(v4, i):\n    return fx.Int32(vec.ExtractOp(v4, [], [i]).result)\n\n\ndef _raw(v):\n    return fx.arith.unwrap(v.ir_value() if hasattr(v, \"ir_value\") else v)\n\n\ndef _ballot(pred):\n    return rocdl.ballot(ir.IntegerType.get_signless(64), _raw(pred))\n\n\ndef _readlane(v, lane):\n    return fx.Int32(rocdl.readlane(_T.i32, _raw(v), lane))\n\n\ndef _wave_max(v):\n    for sh in range_constexpr(6):\n        v = _imax(v, fx.Int32(gpu.shuffle(v, fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\")))\n    return v\n\n\ndef _wave_min(v):\n    for sh in range_constexpr(6):\n        v = _imin(v, fx.Int32(gpu.shuffle(v, fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\")))\n    return v\n\n\ndef _radix_pick(base, hist, need, lane):\n    \"\"\"One wave over a 256-bin LDS histogram: the bin b whose suffix count (bins >= b) first reaches need, and the\n    count of the bins above it.\"\"\"\n    h = [_lds_ld(base, hist + lane * 4 + k) for k in range_constexpr(4)]\n    own = h[0] + h[1] + h[2] + h[3]\n    suf = own  # inclusive suffix over lanes >= this one\n    for sh2 in range_constexpr(6):\n        up = fx.Int32(gpu.shuffle(suf, fx.Int32(1 << sh2), fx.Int32(64), mode=\"down\"))\n        suf = suf + (lane + (1 << sh2) < 64).select(up, fx.Int32(0))\n    above = suf - own\n    bsel = fx.Int32(0)\n    asel = fx.Int32(0)\n    found = fx.Int32(0)\n    for k in range_constexpr(3, -1, -1):\n        cnt_b = above + h[k]\n        hit = (above < need) & (cnt_b >= need)\n        bsel = hit.select(lane * 4 + k, bsel)\n        asel = hit.select(above, asel)\n        found = hit.select(fx.Int32(1), found)\n        above = cnt_b\n    m = fx.Int64(_ballot(found == 1))\n    src = fx.math.cttz(m).to(fx.Int32)\n    hb = h[0]\n    for k in range_constexpr(1, 4):\n        hb = (bsel == lane * 4 + k).select(h[k], hb)\n    return _readlane(bsel, src), _readlane(asel, src), _readlane(hb, src)\n\n\ndef _search_bits(kmax, kmin):\n    \"\"\"(start, bits): every key in [kmin, kmax] is >= start, the shared high bits of the two; bits below it to search.\"\"\"\n    diff = kmax ^ kmin\n    nb = (diff == 0).select(fx.Int32(0), fx.Int32(32) - fx.math.ctlz(diff))\n    mask = (nb >= 31).select(fx.Int32(0x7FFFFFFF), (fx.Int32(1) << nb) - 1)\n    return kmax & (mask ^ fx.Int32(-1)), nb\n\n\ndef _imin(a, b):\n    return (a < b).select(a, b)\n\n\ndef _imax(a, b):\n    return (a > b).select(a, b)\n\n\ndef _page_rsrc(cache, pid):\n    \"\"\"The buffer of page pid of the key cache (wave-uniform); no page (pid < 0) takes page 0's, read past its end.\"\"\"\n    return _rsrc_at(cache, _imax(pid, fx.Int32(0)).to(fx.Int64) * (PAGE * HEAD_DIM), PAGE * HEAD_DIM * 2)\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\ndef _lds_ptr(base_i32, byte_offset):\n    ptr_ty = fx.PointerType.get(_T.i32, fx.AddressSpace.Shared, 4)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, 4)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _lds_ld(base, word):\n    return fx.Int32(fx.ptr_load(_lds_ptr(base, fx.Int32(word) * 4), result_type=_T.i32))\n\n\ndef _lds_add(base, word, value):\n    addr = _raw(fx.Int32(base) + fx.Int32(word) * 4)\n    ptr = llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), addr).result\n    llvm.atomicrmw(\n        llvm.AtomicBinOp.add,\n        ptr,\n        _raw(fx.Int32(value)),\n        llvm.AtomicOrdering.monotonic,\n        syncscope=\"workgroup\",\n        alignment=4,\n    )\n\n\ndef _lds_st(base, word, value):\n    fx.ptr_store(fx.arith.unwrap(fx.Int32(value).ir_value()), _lds_ptr(base, fx.Int32(word) * 4))\n\n\ndef _row_range(en_rsrc, row, rows):\n    \"\"\"(start, end) of a row's blocks: 0 and its length; rows past the batch are empty.\"\"\"\n    rv = row < rows\n    rc = rv.select(row, fx.Int32(0))\n    en = _ld32(en_rsrc, rc * 4)\n    st = fx.Int32(0)\n    en = rv.select(en, fx.Int32(0))\n    en = _imax(en, st)\n    return st, en\n\n\n# ---------------------------------------------------------------------------------------------------------------- phase 1\n@flyc.kernel\ndef _score_select(\n    Q: fx.Tensor,\n    KC: fx.Tensor,\n    PT: fx.Tensor,\n    EN: fx.Tensor,\n    WSK: fx.Tensor,\n    WSM: fx.Tensor,\n    ROWS: fx.Int32,\n    Q_RS: fx.Int32,\n    PT_RS: fx.Int32,\n    WROW: fx.Int32,\n    C: fx.Constexpr[int],\n    U: fx.Constexpr[int],\n    NWV: fx.Constexpr[int],\n    G: fx.Constexpr[int],\n):\n    stride = C + 16  # LDS words per row: the 4 rows' writes land in different banks\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    g = fx.Int32(gpu.block_id(\"x\"))\n    c = fx.Int32(gpu.block_id(\"y\"))\n    q_r = _rsrc(Q)\n    pt_r = _rsrc(PT)\n    en_r = _rsrc(EN)\n    wk_r = _rsrc(WSK)\n    wm_r = _rsrc(WSM)\n    lds = fx.SharedAllocator().allocate(_shared(4 * stride + 5 * (C // 16))).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n\n    jr = lane // 16  # the row this lane's scores belong to (MFMA output layout)\n    n = lane % 16  # the block of the K tile\n    row = g * 4 + jr\n    # every independent load first: the page ids of the chunk (rows start at block 0: cs = c * C), Q, the ranges\n    pre = []\n    for k in range_constexpr((C // 16 + 64 * NWV - 1) // (64 * NWV)):\n        pg = _imin(c * (C // 16) + k * (64 * NWV) + tid, PT_RS - 1)\n        pre.append([_ld32(pt_r, (_imin(g * 4 + j, ROWS - 1) * PT_RS + pg) * 4) for j in range_constexpr(4)])\n    # Q as the MFMA A operand: column m = lane % 16 is row m // 4, head m % 4; lane // 16 picks dims 32 at a time\n    qrow = g * 4 + n // 4\n    qoff = (qrow < ROWS).select((qrow * Q_RS + (n % 4) * HEAD_DIM + jr * 32) * 2, fx.Int32(-64))\n    qa = [_ld_bf16x8(q_r, qoff + 16 * s) for s in range_constexpr(4)]\n    my_st, my_en = _row_range(en_r, row, ROWS)\n    my_len = my_en - my_st\n    st_s = (my_len > 0).select(my_st, fx.Int32(_BIG))\n    gs = _imin(\n        _imin(_readlane(st_s, 0), _readlane(st_s, 16)), _imin(_readlane(st_s, 32), _readlane(st_s, 48))\n    )\n    gs = (gs == _BIG).select(fx.Int32(0), gs)\n    ge = _imax(\n        _imax(_readlane(my_en, 0), _readlane(my_en, 16)), _imax(_readlane(my_en, 32), _readlane(my_en, 48))\n    )\n    cs = gs + c * C\n    hit = (my_len > TOPK) & (my_st < cs + C) & (my_en > cs)\n    if fx.Int64(_ballot(hit)) != 0:\n        ce = _imin(cs + C, ge)\n        npages = (ce - cs + 15) // 16\n        info = 4 * stride  # LDS: per page, the pid all its rows read (-1: none), or -2 when they differ\n        pids = info + C // 16  # LDS: per row and page, the row's pid (-1: past its range)\n        ens = [_readlane(my_en, 16 * j) for j in range(4)]\n        for k in range_constexpr((C // 16 + 64 * NWV - 1) // (64 * NWV)):\n            p = k * (64 * NWV) + tid\n            if p < npages:\n                bb = cs + p * 16\n                pj = []\n                for j in range_constexpr(4):\n                    okj = (g * 4 + j < ROWS) & (bb < ens[j])\n                    pj.append(okj.select(pre[k][j], fx.Int32(-1)))\n                pm = _imax(_imax(pj[0], pj[1]), _imax(pj[2], pj[3]))\n                same = fx.Int32(1)\n                for j in range_constexpr(4):\n                    same = ((pj[j] == pm) | (pj[j] < 0)).select(same, fx.Int32(0))\n                    _lds_st(base, pids + j * (C // 16) + p, pj[j])\n                _lds_st(base, info + p, (same == 1).select(pm, fx.Int32(-2)))\n        gpu.barrier()\n        nit = ((npages - wave + NWV - 1) // NWV + U - 1) // U\n        for it in range(nit):\n            ps = [wave + (it * U + u) * NWV for u in range_constexpr(U)]\n            inf = []\n            allsame = fx.Int32(1)\n            for u in range_constexpr(U):\n                v = _lds_ld(base, info + _imin(ps[u], fx.Int32(C // 16 - 1)))\n                v = (ps[u] < npages).select(v, fx.Int32(-1))\n                v = fx.Int32(rocdl.readfirstlane(_T.i32, fx.arith.unwrap(v.ir_value())))\n                inf.append(v)\n                allsame = (v == -2).select(fx.Int32(0), allsame)\n            # a key's offset in its page; the page comes with its own descriptor\n            koff = n * (HEAD_DIM * 2) + jr * 64\n            accs = [_zero_acc() for u in range_constexpr(U)]\n            if allsame == 1:\n                kv = [\n                    [\n                        _ld_bf16x8(_page_rsrc(KC, inf[u]), (inf[u] < 0).select(fx.Int32(-64), koff) + 16 * s)\n                        for s in range_constexpr(4)\n                    ]\n                    for u in range_constexpr(U)\n                ]\n                rocdl.sched_barrier(0)  # every load of the U pages in flight before the first MFMA waits\n                for u in range_constexpr(U):\n                    acc = _zero_acc()\n                    for s in range_constexpr(4):\n                        acc = _mfma(qa[s], kv[u][s], acc)\n                    accs[u] = acc\n            else:\n                # the rows read different pages (rows of different requests: draft decode): every row its own\n                # page id, two pages' 32 loads in flight before their MFMAs\n                for h in range_constexpr(U // 2):\n                    row_pids = []\n                    for u in (2 * h, 2 * h + 1):\n                        pin = ps[u] < npages\n                        row_pid = []\n                        for j in range_constexpr(4):\n                            pj = _lds_ld(base, pids + j * (C // 16) + _imin(ps[u], fx.Int32(C // 16 - 1)))\n                            pj = fx.Int32(\n                                rocdl.readfirstlane(\n                                    _T.i32, fx.arith.unwrap((pin.select(pj, fx.Int32(-1))).ir_value())\n                                )\n                            )\n                            row_pid.append(pj)\n                        row_pids.append(row_pid)\n                    kv2 = [\n                        [\n                            [\n                                _ld_bf16x8(\n                                    _page_rsrc(KC, row_pids[x][j]),\n                                    (row_pids[x][j] < 0).select(fx.Int32(-64), koff) + 16 * s,\n                                )\n                                for s in range_constexpr(4)\n                            ]\n                            for j in range_constexpr(4)\n                        ]\n                        for x in range_constexpr(2)\n                    ]\n                    rocdl.sched_barrier(0)\n                    for x in range_constexpr(2):\n                        sel = _zero_acc()\n                        for j in range_constexpr(4):\n                            accj = _zero_acc()\n                            for s in range_constexpr(4):\n                                accj = _mfma(qa[s], kv2[x][j][s], accj)\n                            sel = fx.arith.unwrap(\n                                fx.Vector((jr == j).select(fx.Vector(accj), fx.Vector(sel))).ir_value()\n                            )\n                        accs[2 * h + x] = sel\n            for u in range_constexpr(U):\n                if ps[u] < npages:\n                    blk = cs + ps[u] * 16 + n\n                    sc = fx.Float32(0.0)\n                    for i in range_constexpr(4):\n                        v = _lane_f32(accs[u], i)\n                        sc = sc + (v > 0.0).select(v, fx.Float32(0.0))\n                    valid = (blk >= my_st) & (blk < my_en)\n                    key = valid.select(sc.bitcast(fx.Int32) + 1, fx.Int32(0))\n                    _lds_st(base, jr * stride + ps[u] * 16 + n, key)\n        gpu.barrier()\n\n        # wave w writes row w's keys of this chunk densely (block index implicit: decode rows start at block 0, so\n        # cs is row-relative), then the maximum of every G-block group; slots past the scored pages are 0\n        wsel = _imin(wave, fx.Int32(3))\n        s_st = _readlane(my_st, wsel * 16)\n        s_en = _readlane(my_en, wsel * 16)\n        s_hit = (s_en - s_st > TOPK) & (s_st < cs + C) & (s_en > cs) & (wave < 4)\n        if s_hit:\n            lim = npages * 16\n            kbase = wave * stride\n            srow = g * 4 + wave\n            kout = srow * WROW + cs\n            for k in range_constexpr(C // 64):\n                w = k * 64 + lane\n                kl = _lds_ld(base, kbase + w)\n                _bstore((w < lim).select(kl, fx.Int32(0)), wk_r, (kout + w) * 4)\n            for j in range_constexpr(C // G // 64):\n                gi = j * 64 + lane\n                m = fx.Int32(0)\n                for e in range_constexpr(G):\n                    kl = _lds_ld(base, kbase + gi * G + e)\n                    m = _imax(m, (gi * G + e < lim).select(kl, fx.Int32(0)))\n                _bstore(m, wm_r, (kout // G + gi) * 4)\n\n\ndef _emit(out_r, obase, slot, blk, seq, ntok, defer):\n    \"\"\"Write selected block blk at output slot; returns the thread's count of expanded tokens below seq.\"\"\"\n    if defer:\n        _bstore(blk, out_r, obase + slot * 4)\n        return ntok\n    for j in range(RATIO):\n        tok = blk * RATIO + j\n        # a token at or past seq is not written: its offset lies past the buffer (bounds-checked store)\n        _bstore(tok, out_r, (tok < seq).select(obase + (slot * RATIO + j) * 4, fx.Int32(_OOB)))\n    return ntok + _imax(_imin(seq - blk * RATIO, fx.Int32(RATIO)), fx.Int32(0))\n\n\n# ---------------------------------------------------------------------------------------------------------------- phase 2\n@flyc.kernel\ndef _merge_decode(\n    EN: fx.Tensor,\n    POS: fx.Tensor,\n    SEQ: fx.Tensor,\n    WSK: fx.Tensor,\n    WSM: fx.Tensor,\n    OUT: fx.Tensor,\n    ROWS: fx.Int32,\n    WROW: fx.Int32,\n    G: fx.Constexpr[int],\n    R1: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    DEFER: fx.Constexpr[int],\n    POS64: fx.Constexpr[int],\n    P2T: fx.Constexpr[int],\n):\n    \"\"\"Phase 2 of a decode row: level 1 takes its TOPK G-block groups of highest maximum (ties: lower group), level 2\n    the TOPK highest keys of those groups (ties: lower block). That is the row's top TOPK: a key in an untaken group\n    ranks below every taken group's maximum (a taken maximum equal to it lies in a lower group, so at a lower block).\"\"\"\n    NW = P2T // 64\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    row = fx.Int32(gpu.block_id(\"x\"))\n    en_r = _rsrc(EN)\n    pos_r = _rsrc(POS)\n    seq_r = _rsrc(SEQ)\n    wk_r = _rsrc(WSK)\n    wm_r = _rsrc(WSM)\n    out_r = _rsrc(OUT)\n    selg = _P2_HIST + 256 * NW  # LDS: the taken groups, ascending\n    sel = selg + TOPK  # LDS: the taken blocks, ascending\n    lds = fx.SharedAllocator().allocate(_shared(sel + TOPK)).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    out_rs = TOPK if DEFER else FINAL\n    obase = row * (out_rs * 4)\n\n    st, en = _row_range(en_r, row, ROWS)\n    length = _imin(en - st, WROW)\n    seq = _ld32(seq_r, row * 4)\n    ntok = fx.Int32(0)  # this thread's expanded tokens below seq\n    count = fx.Int32(TOPK)\n\n    if length <= TOPK:\n        for k in range_constexpr((TOPK + P2T - 1) // P2T):\n            slot = k * P2T + tid\n            if slot < length:\n                if const_expr(DEFER):\n                    _bstore(slot, out_r, obase + slot * 4)\n                else:\n                    for j in range_constexpr(RATIO):\n                        tok = slot * RATIO + j\n                        if tok < seq:\n                            _bstore(tok, out_r, obase + (slot * RATIO + j) * 4)\n                    ntok = ntok + _imax(_imin(seq - slot * RATIO, fx.Int32(RATIO)), fx.Int32(0))\n        count = length\n    else:\n        ng = (length + G - 1) // G\n        # ---- level 1: thread t holds the group maxima [t * R1, t * R1 + R1)\n        own1 = tid * R1\n        mbase = row * (WROW // G)\n        mv = []\n        for k in range_constexpr(R1 // 4):\n            i0 = own1 + 4 * k\n            v4 = _bload(_v4i32(), wm_r, (i0 < ng).select((mbase + i0) * 4, fx.Int32(_OOB)))\n            for e in range_constexpr(4):\n                mv.append((i0 + e < ng).select(_ext(v4, e), fx.Int32(_NOKEY)))\n        vmax = fx.Int32(0)\n        vmin = fx.Int32(_BIG)\n        for i in range_constexpr(R1):\n            vmax = _imax(vmax, mv[i])\n            vmin = _imin(vmin, (mv[i] > 0).select(mv[i], fx.Int32(_BIG)))\n        vmax = _wave_max(vmax)\n        vmin = _wave_min(vmin)\n        _lds_st(base, wave, vmax)\n        _lds_st(base, 16 + wave, vmin)\n        hist = _P2_HIST + wave * 256\n        for k in range_constexpr(4):\n            _lds_st(base, hist + lane * 4 + k, fx.Int32(0))\n        gpu.barrier()\n        kmax = _lds_ld(base, 0)\n        kmin = _lds_ld(base, 16)\n        for w in range_constexpr(1, NW):\n            kmax = _imax(kmax, _lds_ld(base, w))\n            kmin = _imin(kmin, _lds_ld(base, 16 + w))\n        # at most TOPK groups: every one is taken (t = 0)\n        t, rem = _search_bits(kmax, kmin)\n        t = (ng > TOPK).select(t, fx.Int32(0))\n        rem = (ng > TOPK).select(rem, fx.Int32(0))\n        need = fx.Int32(TOPK)\n        for ps in range(4):\n            if rem > 0:\n                sh = _imax(rem - 8, fx.Int32(0))\n                hmask = fx.Int32(-1) << rem\n                for i in range_constexpr(R1):\n                    if (mv[i] & hmask) == t:\n                        _lds_add(base, hist + ((mv[i] >> sh) & 255), 1)\n                gpu.barrier()\n                if tid < 256:\n                    tot = fx.Int32(0)\n                    for w in range_constexpr(NW):\n                        tot = tot + _lds_ld(base, _P2_HIST + w * 256 + tid)\n                        _lds_st(base, _P2_HIST + w * 256 + tid, fx.Int32(0))\n                    _lds_st(base, _P2_SUM + tid, tot)\n                gpu.barrier()\n                b, ab, bc = _radix_pick(base, _P2_SUM, need, lane)\n                whole = bc == need - ab\n                tb = t | (b << sh)\n                t = whole.select(tb - 1, tb)\n                need = whole.select(fx.Int32(0), need - ab)\n                rem = whole.select(fx.Int32(0), sh)\n        need_eq = (t > 0).select(need, fx.Int32(0))\n        gm1 = [fx.Int32(0) for _ in range_constexpr((R1 + 31) // 32)]\n        em1 = [fx.Int32(0) for _ in range_constexpr((R1 + 31) // 32)]\n        for i in range_constexpr(R1):\n            bit = fx.Int32((1 << (i % 32)) if i % 32 < 31 else -(1 << 31))\n            gm1[i // 32] = gm1[i // 32] | (mv[i] > t).select(bit, fx.Int32(0))\n            em1[i // 32] = em1[i // 32] | (mv[i] == t).select(bit, fx.Int32(0))\n        gc = fx.Int32(0)\n        ec = fx.Int32(0)\n        for w in range_constexpr((R1 + 31) // 32):\n            gc = gc + fx.math.ctpop(gm1[w])\n            ec = ec + fx.math.ctpop(em1[w])\n        gi = gc\n        ei = ec\n        for sh2 in range_constexpr(6):\n            ug = fx.Int32(gpu.shuffle(gi, fx.Int32(1 << sh2), fx.Int32(64), mode=\"up\"))\n            ue = fx.Int32(gpu.shuffle(ei, fx.Int32(1 << sh2), fx.Int32(64), mode=\"up\"))\n            gi = gi + (lane >= (1 << sh2)).select(ug, fx.Int32(0))\n            ei = ei + (lane >= (1 << sh2)).select(ue, fx.Int32(0))\n        if lane == 63:\n            _lds_st(base, 64 + wave, gi)\n            _lds_st(base, 80 + wave, ei)\n        gpu.barrier()\n        go = gi - gc\n        eo = ei - ec\n        for w in range_constexpr(NW):\n            go = go + (wave > w).select(_lds_ld(base, 64 + w), fx.Int32(0))\n            eo = eo + (wave > w).select(_lds_ld(base, 80 + w), fx.Int32(0))\n        for i in range_constexpr(R1):\n            gb = (gm1[i // 32] >> (i % 32)) & 1\n            eb = (em1[i // 32] >> (i % 32)) & 1\n            take = (gb == 1) | ((eb == 1) & (eo < need_eq))\n            slot = go + _imin(eo, need_eq)\n            if take:\n                _lds_st(base, selg + slot, own1 + i)\n            go = go + gb\n            eo = eo + eb\n        t1 = t\n        gpu.barrier()\n        # ---- level 2: thread t holds the keys [t * R, t * R + R) of the taken groups, in order\n        nsel = _imin(ng, fx.Int32(TOPK))\n        lo2 = _imax(t1, fx.Int32(1))  # every key of the top TOPK is >= t1\n        own2 = tid * R\n        kbase = row * WROW\n        kv = []\n        bids = []\n        for k in range_constexpr(R // 4):\n            s0 = own2 + 4 * k\n            si = s0 // G\n            gid = _lds_ld(base, selg + _imin(si, fx.Int32(TOPK - 1)))\n            b0 = gid * G + s0 % G\n            v4 = _bload(_v4i32(), wk_r, (si < nsel).select((kbase + b0) * 4, fx.Int32(_OOB)))\n            for e in range_constexpr(4):\n                kx = _ext(v4, e)\n                ok = (si < nsel) & (b0 + e < length) & (kx >= lo2)\n                kv.append(ok.select(kx, fx.Int32(_NOKEY)))\n                bids.append(b0 + e)\n        t, rem = _search_bits(kmax, lo2)\n        need = fx.Int32(TOPK)\n        for ps in range(4):\n            if rem > 0:\n                sh = _imax(rem - 8, fx.Int32(0))\n                hmask = fx.Int32(-1) << rem\n                for i in range_constexpr(R):\n                    if (kv[i] & hmask) == t:\n                        _lds_add(base, hist + ((kv[i] >> sh) & 255), 1)\n                gpu.barrier()\n                if tid < 256:\n                    tot = fx.Int32(0)\n                    for w in range_constexpr(NW):\n                        tot = tot + _lds_ld(base, _P2_HIST + w * 256 + tid)\n                        _lds_st(base, _P2_HIST + w * 256 + tid, fx.Int32(0))\n                    _lds_st(base, _P2_SUM + tid, tot)\n                gpu.barrier()\n                b, ab, bc = _radix_pick(base, _P2_SUM, need, lane)\n                whole = bc == need - ab\n                tb = t | (b << sh)\n                t = whole.select(tb - 1, tb)\n                need = whole.select(fx.Int32(0), need - ab)\n                rem = whole.select(fx.Int32(0), sh)\n        need_eq2 = (t > 0).select(need, fx.Int32(0))\n        gm = [fx.Int32(0) for _ in range_constexpr((R + 31) // 32)]\n        em = [fx.Int32(0) for _ in range_constexpr((R + 31) // 32)]\n        for i in range_constexpr(R):\n            bit = fx.Int32((1 << (i % 32)) if i % 32 < 31 else -(1 << 31))\n            gm[i // 32] = gm[i // 32] | (kv[i] > t).select(bit, fx.Int32(0))\n            em[i // 32] = em[i // 32] | (kv[i] == t).select(bit, fx.Int32(0))\n        gc2 = fx.Int32(0)\n        ec2 = fx.Int32(0)\n        for w in range_constexpr((R + 31) // 32):\n            gc2 = gc2 + fx.math.ctpop(gm[w])\n            ec2 = ec2 + fx.math.ctpop(em[w])\n        gi2 = gc2\n        ei2 = ec2\n        for sh2 in range_constexpr(6):\n            ug = fx.Int32(gpu.shuffle(gi2, fx.Int32(1 << sh2), fx.Int32(64), mode=\"up\"))\n            ue = fx.Int32(gpu.shuffle(ei2, fx.Int32(1 << sh2), fx.Int32(64), mode=\"up\"))\n            gi2 = gi2 + (lane >= (1 << sh2)).select(ug, fx.Int32(0))\n            ei2 = ei2 + (lane >= (1 << sh2)).select(ue, fx.Int32(0))\n        if lane == 63:\n            _lds_st(base, 64 + wave, gi2)\n            _lds_st(base, 80 + wave, ei2)\n        gpu.barrier()\n        go2 = gi2 - gc2\n        eo2 = ei2 - ec2\n        for w in range_constexpr(NW):\n            go2 = go2 + (wave > w).select(_lds_ld(base, 64 + w), fx.Int32(0))\n            eo2 = eo2 + (wave > w).select(_lds_ld(base, 80 + w), fx.Int32(0))\n        for i in range_constexpr(R):\n            gb = (gm[i // 32] >> (i % 32)) & 1\n            eb = (em[i // 32] >> (i % 32)) & 1\n            take = (gb == 1) | ((eb == 1) & (eo2 < need_eq2))\n            slot = go2 + _imin(eo2, need_eq2)\n            if take:\n                _lds_st(base, sel + slot, bids[i])\n            go2 = go2 + gb\n            eo2 = eo2 + eb\n        gpu.barrier()\n        for k in range_constexpr((TOPK + P2T - 1) // P2T):\n            slot = k * P2T + tid\n            if slot < TOPK:\n                ntok = _emit(out_r, obase, slot, _lds_ld(base, sel + slot), seq, ntok, DEFER)\n\n    if const_expr(DEFER):\n        for k in range_constexpr((TOPK + P2T - 1) // P2T):\n            slot = k * P2T + tid\n            if (slot >= count) & (slot < TOPK):\n                _bstore(fx.Int32(-1), out_r, obase + slot * 4)\n    else:\n        for sh in range_constexpr(6):\n            ntok = ntok + fx.Int32(gpu.shuffle(ntok, fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n        if lane == 0:\n            _lds_st(base, 96 + wave, ntok)\n        gpu.barrier()\n        nt = fx.Int32(0)\n        for w in range_constexpr(NW):\n            nt = nt + _lds_ld(base, 96 + w)\n        if const_expr(POS64):\n            pos = _ld32(pos_r, row * 8)\n        else:\n            pos = _ld32(pos_r, row * 4)\n        vis = pos + 1\n        ts = vis // RATIO * RATIO\n        ntail = _imax(_imin(_imin(vis - ts, seq - ts), fx.Int32(RATIO - 1)), fx.Int32(0))\n        for k in range_constexpr((FINAL + P2T - 1) // P2T):\n            p = k * P2T + tid\n            if (p < FINAL) & (p >= nt):\n                d = p - nt\n                _bstore((d < ntail).select(ts + d, fx.Int32(-1)), out_r, obase + p * 4)\n\n\n# ---------------------------------------------------------------------------------------------------------------- launch\n@flyc.jit\ndef _launch_p1(\n    Q,\n    KC,\n    PT,\n    EN,\n    WSK,\n    WSM,\n    ROWS: fx.Int32,\n    Q_RS: fx.Int32,\n    PT_RS: fx.Int32,\n    WROW: fx.Int32,\n    NG: fx.Int32,\n    GY: fx.Int32,\n    C: fx.Constexpr[int],\n    U: fx.Constexpr[int],\n    NWV: fx.Constexpr[int],\n    G: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    _score_select(Q, KC, PT, EN, WSK, WSM, ROWS, Q_RS, PT_RS, WROW, C, U, NWV, G).launch(\n        grid=(NG, GY), block=(64 * NWV,), stream=stream\n    )\n\n\n@flyc.jit\ndef _launch_p2d(\n    EN,\n    POS,\n    SEQ,\n    WSK,\n    WSM,\n    OUT,\n    ROWS: fx.Int32,\n    WROW: fx.Int32,\n    G: fx.Constexpr[int],\n    R1: fx.Constexpr[int],\n    R: fx.Constexpr[int],\n    DEFER: fx.Constexpr[int],\n    POS64: fx.Constexpr[int],\n    P2T: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    _merge_decode(EN, POS, SEQ, WSK, WSM, OUT, ROWS, WROW, G, R1, R, DEFER, POS64, P2T).launch(\n        grid=(ROWS,), block=(P2T,), stream=stream\n    )\n\n\n_C_SMALL_ROWS = 64\n_C_MID_ROWS = 256\n_D_NWV = 4\n_D_G = 8  # decode phase 2: blocks a group (level 1 ranks groups by their maximum)\n_D_P2T = 512  # decode phase 2: threads a row\n_P1_WGS = 768  # decode phase-1 workgroups up to which the chunk stays narrow\n\n\ndef _chunk(rows, width):\n    \"\"\"Chunk width C: small batches take the narrowest width whose grid stays within _P1_WGS workgroups (short scoring\n    loops, every chunk in flight at once), larger batches wider chunks.\"\"\"\n    if rows <= _C_SMALL_ROWS:\n        for c in (512, 1024):\n            if -(-rows // 4) * -(-width // c) <= _P1_WGS:\n                return c\n        return 2048\n    if rows <= _C_MID_ROWS:\n        return 2048\n    return 4096\n\n\ndef run(*, q, k_cache, page_table, lengths, positions, seq_lens, n_index_heads, out):\n    \"\"\"out [rows, 512]: each paged row's selected blocks; out [rows, 2051]: their tokens and the causal tail.\"\"\"\n    rows = q.shape[0]\n    width = page_table.shape[1] * PAGE\n    c = _chunk(rows, width)\n    nch = -(-width // c)\n    wrow = nch * c\n    wsk = torch.empty((rows, wrow), dtype=torch.int32, device=q.device)\n    wsm = torch.empty((rows, wrow // _D_G), dtype=torch.int32, device=q.device)\n    r1 = -(-(wrow // _D_G) // (4 * _D_P2T)) * 4\n    r = TOPK * _D_G // _D_P2T\n    stream = torch.cuda.current_stream(q.device)\n    ng = -(-rows // 4)\n    _launch_p1(\n        q,\n        k_cache,\n        page_table,\n        lengths,\n        wsk,\n        wsm,\n        rows,\n        q.stride(0),\n        page_table.stride(0),\n        wrow,\n        ng,\n        nch,\n        c,\n        _U_DECODE,\n        _D_NWV,\n        _D_G,\n        stream,\n    )\n    _launch_p2d(\n        lengths,\n        positions,\n        seq_lens,\n        wsk,\n        wsm,\n        out,\n        rows,\n        wrow,\n        _D_G,\n        r1,\n        r,\n        int(out.shape[1] == TOPK),\n        int(positions.dtype == torch.int64),\n        _D_P2T,\n        stream,\n    )\n"
+      }
+    ]
+  }
+}

@@ -103,6 +103,21 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's all-reduce shrunk, a one-rank group in the int8 and the int4 codecs (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="kimi_k3_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_reduce@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent norm and up-projection between the tail's all-reduces shrunk: a rank's columns of the
     # shared output as vLLM hands them, a column slice
     PointSpec(
@@ -288,6 +303,47 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # the same experts writing only the rank's own routes of vLLM's buffer
+    PointSpec(
+        contract_id="muse_spark_moe_owned@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 2048,
+            "topk": 2,
+            "n_experts": 2,
+            "inter_dim": 256,
+            "global_experts": 5,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "norm_weight": "bfloat16",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "routed": "bfloat16",
+            "route_slots": "int32",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # Muse Spark's MoE finalize shrunk: one rank of two, holding two of four routed experts
+    PointSpec(
+        contract_id="muse_spark_moe_finalize@1.0",
+        axes={"n_tokens": 4, "topk": 2, "model_dim": 128, "global_experts": 5},
+        dtypes={
+            "routed": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "norm_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 2},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE front shrunk, a one-rank group
     PointSpec(
         contract_id="muse_spark_moe_front@1.0",
@@ -346,6 +402,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         attrs={"tp_size": 1, "topk": 2},
         layout_variant_name="shuffled_16x16",
+    ),
+    # Muse Spark's attention tail shrunk, a one-rank group (the generic tests draw one rank's inputs); the gate's rows
+    # lie apart, as vLLM's
+    PointSpec(
+        contract_id="muse_spark_attn_tail@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 16, "hidden_size": 256},
+        dtypes={
+            "attn": "bfloat16",
+            "gate": "bfloat16",
+            "o_weight": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "norm_weight": "bfloat16",
+            "ffn_in": "bfloat16",
+            "new_stream": "float32",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="strided_rows",
     ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
