@@ -494,7 +494,10 @@ BUILT_IN_OUTPUTS = {"github-app", "threat-detection", "report-failure-as-issue",
 WORKFLOW_RUN_CONCLUSIONS = ["success", "failure", "timed_out"]
 
 
-def assert_fortnightly_frame(name, script, branches, timeouts=(120, 140)):
+ANY_FAILURE = "always() && contains(needs.*.result, 'failure')"
+
+
+def assert_fortnightly_frame(name, script, branches, timeouts=(120, 140), doctor_if=ANY_FAILURE):
     front, prompt = load_resolved_workflow(name)
     mine, _ = read_workflow_source(name)
     assert mine["imports"] == ["shared/shepherd.md"]
@@ -536,7 +539,7 @@ def assert_fortnightly_frame(name, script, branches, timeouts=(120, 140)):
     assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(agent)
 
     assert doctor["runs-on"] == "aklr-shepherd"
-    assert doctor["if"] == "always() && contains(needs.*.result, 'failure')"
+    assert doctor["if"] == doctor_if
     token = next(step for step in doctor["steps"] if step.get("id") == "app")
     assert {key: value for key, value in token["with"].items() if key.startswith("permission-")} == {
         "permission-actions": "write"
@@ -623,7 +626,9 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
 
 def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
     script = release_script()
-    front, on, jobs, handover_step = assert_fortnightly_frame(RELEASE, script, ["main"])
+    front, on, jobs, handover_step = assert_fortnightly_frame(
+        RELEASE, script, ["main"], doctor_if=ANY_FAILURE + " && needs.approve.result != 'failure'"
+    )
     assert len(front["steps"]) == 1
     assert [entry["cron"] for entry in on["schedule"]] == ["0 2 * * 4"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"now", "trial"}
@@ -631,7 +636,7 @@ def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
     assert front["checkout"] == {"fetch-depth": 0, "fetch": ["main", "site-data"]}
     assert set(jobs) == {
         "pre_activation", "activation", "gate", "validate", "report", "draft", "agent", "detection",
-        "safe_outputs", "publish", "doctor", "conclusion",
+        "safe_outputs", "approve", "publish", "doctor", "conclusion",
     }  # fmt: skip
 
     gate, validate, report = (jobs[job_name] for job_name in ("gate", "validate", "report"))
@@ -685,7 +690,7 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     script = release_script()
     front, prompt = load_resolved_workflow(RELEASE)
     jobs = load_compiled_lock(RELEASE)["jobs"]
-    draft, agent, publish = (jobs[job_name] for job_name in ("draft", "agent", "publish"))
+    draft, agent, approve, publish = (jobs[job_name] for job_name in ("draft", "agent", "approve", "publish"))
 
     assert draft["if"] == "needs.gate.outputs.phase == 'draft'" and draft["needs"] == "gate"
     assert draft["runs-on"] == "ubuntu-latest"
@@ -746,11 +751,20 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert "`harness/skills/release/references/release-notes.md`" in prompt
 
     environments = {name: job["environment"] for name, job in jobs.items() if "environment" in job}
-    assert environments == {"publish": "release-approval"} == {"publish": script.RELEASE_ENVIRONMENT}
-    assert {"gate", "draft", "safe_outputs"} <= set(publish["needs"])
-    assert "needs.gate.outputs.phase == 'draft' && inputs.trial != true" in publish["if"]
-    assert "always()" not in publish["if"] and "cancelled()" not in publish["if"]
-    assert publish["runs-on"] == "ubuntu-latest"
+    assert environments == {"approve": "release-approval"} == {"approve": script.RELEASE_ENVIRONMENT}
+    assert {"gate", "draft", "safe_outputs"} <= set(approve["needs"])
+    assert not approve.get("permissions") and "env" not in approve
+    assert [step.get("run") for step in approve["steps"] if "ghes-host-config" != step.get("id")] == [
+        'echo "A required reviewer approved this release."'
+    ]
+    assert {"gate", "draft", "detection", "approve"} <= set(publish["needs"])
+    for waits in (approve, publish):
+        assert "needs.gate.outputs.phase == 'draft' && inputs.trial != true" in waits["if"]
+        assert "always()" not in waits["if"] and "cancelled()" not in waits["if"]
+        assert waits["runs-on"] == "ubuntu-latest"
+    doctor = jobs["doctor"]
+    assert {"approve", "publish"} <= set(doctor["needs"])
+    assert set(doctor["needs"]) == set(jobs) - {"doctor", "conclusion", "pre_activation"}
     assert publish["permissions"] == {"actions": "read", "contents": "write"}
     published = publish["steps"][-1]
     assert published["env"] == {
@@ -772,10 +786,14 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert not re.search(r"SPUR|LLM|APP_PRIVATE_KEY", json.dumps([draft, publish]))
     writers = {name for name, job in jobs.items() if "write" in (job.get("permissions") or {}).values()}
     assert writers == {"report", "draft", "publish", "safe_outputs", "conclusion"}
+    assert not re.search(r"SPUR|LLM|APP_PRIVATE_KEY", json.dumps(approve))
 
     readme = " ".join((SHEPHERD / "README.md").read_text().split())
     assert "creates the environment `release-approval` under Settings → Environments" in readme
     assert "Required reviewers" in readme
+    assert "approves `approve` in `release-approval`" in readme
+    assert "Rejecting the approval publishes nothing and starts no doctor" in readme
+    assert "later runs of `fortnightly-release` wait behind it" in readme
 
 
 def test_the_agents_notes_reach_the_draft_of_this_runs_version_and_no_other_release(tmp_path):

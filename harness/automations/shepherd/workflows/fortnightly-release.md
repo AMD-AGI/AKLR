@@ -6,9 +6,9 @@ description: >-
   Thursday, while each release is published within days), or on any day a person asks for a release, a script
   starts a full AKLR-CI run on main and the run ends. When that run finishes green, a job with no model
   builds the wheel and the source distribution of the commit it validated, checks the wheel, attests where
-  both were built and drafts the GitHub Release, the agent writes the notes into the draft, and the publish
-  job waits in the environment release-approval until a required reviewer approves it: approving publishes
-  the draft, and GitHub tags the commit. A run that is not green drafts nothing and is reported in an issue.
+  both were built and drafts the GitHub Release, the agent writes the notes into the draft, and the approve
+  job waits in the environment release-approval until a required reviewer approves it: the publish job then
+  publishes the draft, and GitHub tags the commit. A run that is not green drafts nothing and is reported in an issue.
   The stack upgrade is the fortnightly-stack-upgrade workflow's.
 
 on:
@@ -275,10 +275,19 @@ jobs:
           path: ${{ runner.temp }}/generated-notes.md
           if-no-files-found: error
           overwrite: true
-  publish:
+  approve:
     needs: [gate, draft, detection, safe_outputs]
     if: needs.gate.outputs.phase == 'draft' && inputs.trial != true
     environment: release-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Go on once a required reviewer has approved
+        run: echo "A required reviewer approved this release."
+  publish:
+    needs: [gate, draft, detection, approve]
+    if: needs.gate.outputs.phase == 'draft' && inputs.trial != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -302,9 +311,9 @@ jobs:
           --release "$RELEASE" --commit "$COMMIT" --version "$VERSION"
           | tee -a "$GITHUB_STEP_SUMMARY"
   doctor:
-    needs: [activation, gate, validate, report, draft, agent, detection, safe_outputs]
+    needs: [activation, gate, validate, report, draft, agent, detection, safe_outputs, approve, publish]
     detection-gate: status-only
-    if: always() && contains(needs.*.result, 'failure')
+    if: always() && contains(needs.*.result, 'failure') && needs.approve.result != 'failure'
     runs-on: aklr-shepherd
     timeout-minutes: 10
     permissions:
@@ -348,8 +357,8 @@ Writing the notes is all this run asks of you. What a release is and what its no
 `harness/skills/release/SKILL.md`; how the notes are found and written is in
 `harness/skills/release/references/release-notes.md`. Read both before you write.
 
-After this run a person reads the draft, edits it when they want to, and approves the run's `publish` job,
-which publishes it. A release ships what its commit holds: you change no file of the repository.
+After this run a person reads the draft, edits it when they want to, and approves the run's `approve` job;
+its `publish` job then publishes it. A release ships what its commit holds: you change no file of the repository.
 
 ## Who instructs you
 

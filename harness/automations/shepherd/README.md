@@ -48,10 +48,12 @@ acts every second week; a week that releases nothing is tried again the next wee
 | Each `AKLR-CI` run on the upgrade PR | `fortnightly-stack-upgrade` | Fixes failures or demotes kernels that no longer qualify. Once green, adds CI evidence, marks the PR ready, and pings reviewers. |
 | Thursday 10:00 of the same week | `fortnightly-release` | Starts a full `AKLR-CI` run on `main`, or drafts immediately if one is already green on `main`'s head. |
 | When that `AKLR-CI` run finishes | `fortnightly-release` | If green, builds and checks the wheel, drafts GitHub Release `v<yy>.<m>.<n>` with the wheel, the source distribution and `SHA256SUMS`, and writes notes with the model and kernel performance CI measured for that commit. If red, opens an issue labeled `release`. |
-| When a reviewer approves | Reviewer (`publish` job) | Reads the draft on the Releases page and may edit its notes (not its title, tag or target), then approves `publish` in `release-approval` to publish and tag. |
+| When a reviewer approves | Reviewer (`approve` job), then `publish` | Reads the draft on the Releases page and may edit its notes (not its title, tag or target), then approves `approve` in `release-approval`; `publish` then publishes and tags. |
 
-Releases commit nothing to the repository and do not publish to PyPI yet. Rejecting `publish` publishes nothing
-(delete the draft, or let the next release replace it); retry a failed `publish` with "Re-run failed jobs".
+Releases commit nothing to the repository and do not publish to PyPI yet. Rejecting the approval publishes nothing
+and starts no doctor (delete the draft, or let the next release replace it); retry a failed `publish` with
+"Re-run failed jobs". While a release waits for approval, later runs of `fortnightly-release` wait behind it:
+approve or reject it to let them run.
 The wheel and the source distribution are signed with where they were built: check a downloaded file with
 `gh attestation verify <file> --repo <owner>/<repo>`.
 Stack upgrade PRs never block a release; code owners merge them when green. If upstream publishes again before
@@ -60,9 +62,10 @@ doctor.
 
 - **Patch release / retry after fixing `main`**: `gh workflow run fortnightly-release.lock.yml -f now=true`
   (to patch from the latest tag instead of `main`, see `harness/skills/release/SKILL.md`).
-- **Trial release**: `gh workflow run fortnightly-release.lock.yml -f now=true -f trial=true` (skips CI and
-  `publish`; drafts release and notes when `main` has a green full `AKLR-CI` run, started with
-  `gh workflow run ci.yaml --ref main -f gpu_priority=high` — delete the draft afterwards).
+- **Trial release**: `gh workflow run fortnightly-release.lock.yml -f now=true -f trial=true` (starts no CI
+  run and asks for no approval, so nothing is published; drafts release and notes when `main` has a green
+  full `AKLR-CI` run, started with `gh workflow run ci.yaml --ref main -f gpu_priority=high` — delete the
+  draft afterwards).
 - **Manual stack upgrade**: `gh workflow run fortnightly-stack-upgrade.lock.yml` (close a trial PR before CI
   turns green, since green CI marks it ready and notifies reviewers).
 - **Stop**: disable `fortnightly-release` or `fortnightly-stack-upgrade` on GitHub; `mode: observe` in
