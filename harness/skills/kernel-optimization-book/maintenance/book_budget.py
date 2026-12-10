@@ -17,10 +17,12 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
 - pages, prose words and bytes do not grow; with `--weekly`, pages drop by `WEEKLY_PAGES` and prose words by
   `WEEKLY_CUT` until they reach `TARGET_PAGES` and `TARGET_WORDS`, and do not grow after;
 - the prose words the change removes are at least `REMOVE_PER_ADD` times those it adds (git's word diff of the
-  counted pages), and each page it adds goes with `PAGES_PER_NEW_PAGE` pages it removes;
-- a page over a cap (`CASE_WORDS` for a case page, `CARD_WORDS` for any other page; `TITLE_WORDS` for a title;
-  `EVIDENCE_SHARE` of a page's prose under `## Evidence`) does not grow, and one the change edits shrinks by
-  `SHRINK_ON_EDIT`; a page the change adds is under every cap. The entry pages and the indexes have no word cap.
+  counted pages, and every word of a counted page git does not track yet), and each page it adds goes with
+  `PAGES_PER_NEW_PAGE` pages it removes;
+- a page goes over no cap it was under (`CASE_WORDS` for a case page, `CARD_WORDS` for any other page;
+  `TITLE_WORDS` for a title; `EVIDENCE_SHARE` of a page's prose under `## Evidence`); a page over a cap does not
+  grow in what that cap measures, and one the change edits (git's diff names it) shrinks by `SHRINK_ON_EDIT`; a page
+  the change adds is under every cap. The entry pages and the indexes have no word cap.
 """
 
 from __future__ import annotations
@@ -80,16 +82,26 @@ class PageSize:
             return None
         return CASE_WORDS if self.path.startswith("cases/") else CARD_WORDS
 
-    def over(self) -> list[str]:
-        """The caps the page is over, as words a reader can act on."""
-        reasons = []
+    def measures(self) -> dict[str, float]:
+        """What the caps hold the page to: its words, its title's words, the share of its prose under Evidence."""
+        return {
+            "words": self.prose + self.code,
+            "title": self.title,
+            "evidence": self.evidence / self.prose if self.prose else 0.0,
+        }
+
+    def over(self) -> dict[str, str]:
+        """The caps the page is over, by measure, as words a reader can act on."""
+        reasons = {}
         cap = self.cap
         if cap is not None and self.prose + self.code > cap:
-            reasons.append(f"{self.prose + self.code} words > {cap}")
+            reasons["words"] = f"{self.prose + self.code} words > {cap}"
         if self.title > TITLE_WORDS:
-            reasons.append(f"title {self.title} words > {TITLE_WORDS}")
+            reasons["title"] = f"title {self.title} words > {TITLE_WORDS}"
         if cap is not None and self.prose and self.evidence > EVIDENCE_SHARE * self.prose:
-            reasons.append(f"Evidence {self.evidence / self.prose:.0%} of its prose > {EVIDENCE_SHARE:.0%}")
+            reasons["evidence"] = (
+                f"Evidence {self.evidence / self.prose:.0%} of its prose > {EVIDENCE_SHARE:.0%}"
+            )
         return reasons
 
 
@@ -154,9 +166,23 @@ def pages_at(rev: str) -> dict[str, PageSize]:
     return out
 
 
+def untracked() -> list[str]:
+    """The counted pages of the working tree that git does not track: `git diff` leaves them out."""
+    prefix = _book_prefix()
+    names = _git("ls-files", "--others", "--", prefix).splitlines()
+    return [rel for rel in (name[len(prefix) + 1 :] for name in names) if counted(rel)]
+
+
+def edited(rev: str) -> set[str]:
+    """The counted pages the working tree changes against `rev`, by git's diff."""
+    prefix = _book_prefix()
+    names = _git("diff", "--name-only", rev, "--", prefix).splitlines()
+    return {rel for rel in (name[len(prefix) + 1 :] for name in names) if counted(rel)}
+
+
 def words_in_and_out(rev: str) -> tuple[int, int]:
     """Prose and code words the working tree adds and removes against `rev`, by git's word diff of the counted
-    pages."""
+    pages; every word of a counted page git does not track yet is added."""
     prefix = _book_prefix()
     diff = _git("diff", "--word-diff=porcelain", "--no-color", "-U0", rev, "--", prefix)
     added = removed = 0
@@ -173,6 +199,8 @@ def words_in_and_out(rev: str) -> tuple[int, int]:
             added += words(line[1:])
         elif line.startswith("-"):
             removed += words(line[1:])
+    for rel in untracked():
+        added += words((SKILL_ROOT / rel).read_text(encoding="utf-8", errors="replace"))
     return added, removed
 
 
@@ -225,11 +253,11 @@ def check(old: dict[str, PageSize], new: dict[str, PageSize], weekly: bool, rev:
         if after > before:
             broken.append(f"{what} grew: {before} -> {after}")
     if weekly:
-        if t_old.pages > TARGET_PAGES and t_new.pages > t_old.pages - WEEKLY_PAGES:
+        if t_old.pages > TARGET_PAGES and t_new.pages > max(TARGET_PAGES, t_old.pages - WEEKLY_PAGES):
             broken.append(
                 f"pages {t_old.pages} -> {t_new.pages}: a week cuts {WEEKLY_PAGES} until {TARGET_PAGES}"
             )
-        if t_old.prose > TARGET_WORDS and t_new.prose > (1 - WEEKLY_CUT) * t_old.prose:
+        if t_old.prose > TARGET_WORDS and t_new.prose > max(TARGET_WORDS, (1 - WEEKLY_CUT) * t_old.prose):
             broken.append(
                 f"prose words {t_old.prose} -> {t_new.prose}: a week cuts {WEEKLY_CUT:.0%} until {TARGET_WORDS}"
             )
@@ -243,21 +271,27 @@ def check(old: dict[str, PageSize], new: dict[str, PageSize], weekly: bool, rev:
             f"{len(new_pages)} page(s) added ({', '.join(new_pages)}), {len(gone_pages)} removed: "
             f"remove {PAGES_PER_NEW_PAGE} for each one added"
         )
+    changed = edited(rev)
     for path, page in sorted(new.items()):
         reasons = page.over()
         if not reasons:
             continue
         before = old.get(path)
         if before is None:
-            broken.append(f"{path} is new and over a cap: {'; '.join(reasons)}")
+            broken.append(f"{path} is new and over a cap: {'; '.join(reasons.values())}")
             continue
-        grown = page.prose + page.code > before.prose + before.code
-        edited = (page.prose, page.code, page.size) != (before.prose, before.code, before.size)
+        was_over, now, then = before.over(), page.measures(), before.measures()
+        newly = [reason for what, reason in reasons.items() if what not in was_over]
+        grown = [reason for what, reason in reasons.items() if what in was_over and now[what] > then[what]]
         shrunk = page.prose + page.code <= (1 - SHRINK_ON_EDIT) * (before.prose + before.code)
-        if grown or (edited and not shrunk):
+        if newly:
+            broken.append(f"{path} goes over a cap: {'; '.join(newly)}")
+        if grown:
+            broken.append(f"{path} is over a cap and the change grows it: {'; '.join(grown)}")
+        if path in changed and not newly and not grown and not shrunk:
             broken.append(
-                f"{path} is over a cap ({'; '.join(reasons)}) and the change "
-                f"{'grows it' if grown else f'cuts it by less than {SHRINK_ON_EDIT:.0%}'}"
+                f"{path} is over a cap ({'; '.join(reasons.values())}) and the change cuts it by less than "
+                f"{SHRINK_ON_EDIT:.0%}"
             )
     return broken
 
@@ -282,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     over = {path: page.over() for path, page in new.items() if page.over()}
     print(f"\n{len(over)} pages over a cap")
     for path, reasons in sorted(over.items()):
-        print(f"- {path}: {'; '.join(reasons)}")
+        print(f"- {path}: {'; '.join(reasons.values())}")
 
     rev = args.check or args.against
     status = 0
