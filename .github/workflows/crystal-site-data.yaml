@@ -1,0 +1,98 @@
+name: AKLR-crystal-site-data
+
+on:
+  pull_request:
+    paths:
+      - benchmarks/crystal/**
+      - .github/scripts/build_site.py
+      - .github/scripts/commit_site_data.sh
+      - .github/workflows/crystal-site-data.yaml
+      - .github/workflows/site.yaml
+  workflow_dispatch:
+  schedule:
+    - cron: '41 10 * * 6'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crystal-site-data-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name != 'schedule' || vars.AKLR_CRYSTAL_SITE_DATA_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s benchmarks/crystal -v
+
+  fetch:
+    needs: test
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'schedule' && vars.AKLR_CRYSTAL_SITE_DATA_ENABLED == 'true')
+    runs-on: [self-hosted, aklr-crystal-submit]
+    environment: crystal-results-read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch and validate approved Crystal results
+        env:
+          CRYSTAL_RESULTS_URL: ${{ secrets.CRYSTAL_RESULTS_URL }}
+          CRYSTAL_RESULTS_TOKEN: ${{ secrets.CRYSTAL_RESULTS_TOKEN }}
+        run: python3 benchmarks/crystal/report.py fetch "$RUNNER_TEMP/crystal-results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crystal-public-results
+          path: ${{ runner.temp }}/crystal-results.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: fetch
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: bot
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: crystal-public-results
+          path: ${{ runner.temp }}/crystal-export
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mint the AKLR bot token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AKLR_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Publish site-data/accuracy
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
+        run: |
+          main=$(git rev-parse HEAD)
+          git cat-file -e "$GITHUB_SHA:benchmarks/crystal/report.py"
+          git show "$GITHUB_SHA:benchmarks/crystal/report.py" > "$RUNNER_TEMP/crystal-report.py"
+          bash .github/scripts/commit_site_data.sh accuracy \
+            "accuracy: update Crystal results (run $GITHUB_RUN_ID)" \
+            python3 "$RUNNER_TEMP/crystal-report.py" render "$RUNNER_TEMP/crystal-export/crystal-results.json" "$main"
