@@ -280,6 +280,8 @@ def attach(model) -> None:
             held = getattr(module, attr)
             held[0].copy_(codes)
             held[1].copy_(scale)
+            # the dispatcher reads the layout off the tensor (aiter's shuffle_weight marks its output): the copy carries it
+            held[0].is_shuffled = getattr(codes, "is_shuffled", False)
             n_bytes += codes.numel() + 4 * scale.numel()
         _LOGGER.warning(
             "aklr fp8 linear: fp8 copies of %d %s weights (%.2f GB), served up to %d rows",

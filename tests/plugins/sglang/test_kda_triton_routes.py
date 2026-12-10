@@ -1284,14 +1284,20 @@ class KimiK3Models(ModuleType):
         return (x.float() @ w.float().T).to(out_dtype)
 
 
+def shuffled(weight, layout):
+    """aiter's shuffle_weight as attach sees it: the codes as they are (the identity here), marked as its output is."""
+    weight.is_shuffled = True
+    return weight
+
+
 @pytest.fixture
 def k3_model(monkeypatch, fp8_op):
     """sglang 1.0.0's KimiK3LinearForCausalLM as attach walks it, two KDA layers, two MLA layers and four MoE layers,
     on stand-ins of the sglang modules (its layer classes, bf16 GEMM and plain linear method) and of aiter's shuffle
-    (the identity here)."""
+    (the identity here, its mark kept)."""
     kimi_k3 = KimiK3Models()
     shuffle = ModuleType("aiter.ops.shuffle")
-    shuffle.shuffle_weight = lambda x, layout: x
+    shuffle.shuffle_weight = shuffled
     unquant = ModuleType("sglang.srt.layers.quantization.unquant")
     unquant.UnquantizedLinearMethod = UnquantizedLinearMethod
     for module in (kimi_k3, shuffle, unquant):
@@ -1364,10 +1370,14 @@ def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3
         assert same((codes, torch.cat([gate_up_scale, latent_scale])), quantized(layer.mlp.fp8_rows()))
         for linear, width in ((layer.self_attn.o_proj, O_PROJ_IN), (layer.mlp.routed_expert_up_proj, LATENT)):
             assert same(linear_copy(linear, width, fp8_op), quantized(linear.weight))
+            # the dispatcher reads the preshuffled layout off the copy itself
+            assert linear._aklr_fp8_linear[0].is_shuffled is True
+        assert layer.mlp._aklr_fp8_front[0].is_shuffled is False
         if isinstance(layer.self_attn, KdaAttention):
             assert same(
                 in_projection_copy(layer.self_attn, fp8_op), quantized(layer.self_attn.in_projection_weight)
             )
+            assert layer.self_attn._aklr_fp8_in_proj[0].is_shuffled is True
 
 
 def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_op):
