@@ -1,0 +1,135 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 16
+      }
+    },
+    {
+      "axes": {
+        "m": 32
+      }
+    },
+    {
+      "axes": {
+        "m": 64
+      }
+    },
+    {
+      "axes": {
+        "m": 96
+      }
+    },
+    {
+      "axes": {
+        "m": 128
+      }
+    },
+    {
+      "axes": {
+        "m": 192
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nthe input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards.\n\nAt M = 16: grid (16, 16), two waves per program, one out[row, col] each. The whole K = 4096 row\nof x and of weight is loaded at once as 32-bit words and split into BF16 pairs; a 512-way\nbatched (1x8) x (8x1) tl.dot and a tl.sum over the 512 FP32 partials give the value, stored\nas BF16.\nM = 32, 64 and 96: one wave per program; K is walked in 8 slabs of 512, each slab viewed as 64\nlanes x 8 consecutive K values and multiplied by a 64-way batched (1x8) x (8x1) tl.dot into a\n64-entry FP32 accumulator. A DPP reduction (row_shr 8, 4, 2, 1, then row_bcast 15 and 31)\nleaves the sum in lane 63, which stores it. M = 32: grid 512, one output per program; even and\nodd slabs feed two accumulators that are added before the reduction. M = 64: grid (32, 16),\ntwo rows x one column sharing each weight slab. M = 96: grid (256, 3), one row x two adjacent\ncolumns sharing each x slab.\nM = 128, 192 and 256: one wave per 2 x 2 tile (2 rows x 2 columns); grids (64, 8), (16, 8, 6)\nand (16, 8, 8). Each 512 slab of the two x rows and two weight rows feeds a 64-way batched\n(2x8) x (8x2) tl.dot into a (64, 2, 2) FP32 accumulator; M = 128 visits the slabs in the order\n0, 2, 4, 6, 1, 3, 5, 7, the others in order. At M = 128 and 192, v_permlane32_swap and\nv_permlane16_swap fold the four 64-lane vectors so each 16-lane row holds the partials of one\noutput, four DPP row_shr steps finish the sums, and lanes 15, 31, 47 and 63 store the tile.\nAt M = 256 each of the four vectors gets the six-step DPP reduction and lane 63 stores the tile.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 16, 32, 64, 96, 128, 192, 256).\n\"\"\"\n\nfrom triton.language import core\nimport torch\nimport triton\nimport triton.language as tl\n\n\n_K = tl.constexpr(4096)\n_N_MXFP4_GDN_GATE_M64 = tl.constexpr(16)\n\n\n_DPP_STEPS = tl.constexpr((280, 276, 274, 273, 322, 323))\n\n\n_SLAB_K = tl.constexpr(512)\n\n\n_NUM_SLABS = _K // _SLAB_K\n\n\n_WAVE = tl.constexpr(64)\n\n\n@core.extern\ndef _dpp_move_m64(value, control, _semantic=None):\n    signature = {\n        (core.float32, core.float32, core.int32, core.int32, core.int32, core.int1): (\n            \"llvm.amdgcn.update.dpp.f32\",\n            core.float32,\n        )\n    }\n    return core.extern_elementwise(\n        \"\", \"\", [value, value, control, 15, 15, True], signature, is_pure=False, _semantic=_semantic\n    )\n\n\n@triton.jit\ndef _opaque(value):\n    return tl.inline_asm_elementwise(\"\", \"=v,0\", [value], dtype=tl.float32, is_pure=False, pack=1)\n\n\n@triton.jit\ndef _dpp_sum(value, STEPS: tl.constexpr):\n    value = _opaque(value)\n    for step in tl.static_range(STEPS - 1):\n        value = _opaque(value + _dpp_move_m64(value, _DPP_STEPS[step]))\n    return value + _dpp_move_m64(value, _DPP_STEPS[STEPS - 1])\n\n\n@triton.jit\ndef _dpp_sum_pair(value0, value1):\n    return tl.split(_dpp_sum(tl.join(value0, value1), STEPS=6))\n\n\n@triton.jit\ndef _gemm_row_pairs(x, weight, out):\n    row = tl.program_id(0) * 2\n    col = tl.program_id(1)\n    slab_k = tl.arange(0, _SLAB_K)\n    acc0 = tl.zeros((_WAVE, 1, 1), tl.float32)\n    acc1 = tl.zeros((_WAVE, 1, 1), tl.float32)\n    for slab in tl.static_range(_NUM_SLABS):\n        k = slab * _SLAB_K + slab_k\n        wv = tl.load(weight + col * _K + k).reshape((_WAVE, 8, 1))\n        x0 = tl.load(x + row * _K + k).reshape((_WAVE, 1, 8))\n        x1 = tl.load(x + (row + 1) * _K + k).reshape((_WAVE, 1, 8))\n        acc0 = tl.dot(x0, wv, acc0)\n        acc1 = tl.dot(x1, wv, acc1)\n    value0, value1 = _dpp_sum_pair(acc0.reshape((_WAVE,)), acc1.reshape((_WAVE,)))\n    lane = tl.arange(0, _WAVE)\n    tl.store(out + row * _N_MXFP4_GDN_GATE_M64 + col + lane * 0, value0, mask=lane == _WAVE - 1)\n    tl.store(\n        out + (row + 1) * _N_MXFP4_GDN_GATE_M64 + col + lane * 0, value1, mask=lane == _WAVE - 1\n    )\n\n\ndef project_m64(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (16, 32, 64, 96)\n    assert n == 16 and k == 4096 and (weight_k == 4096)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert x.device == weight.device\n    _gemm_row_pairs[m // 2, n](x, weight, out, num_warps=1, num_stages=1, waves_per_eu=0)\n\n\n_DPP = tl.constexpr((280, 276, 274, 273, 322, 323))\n\n\n@triton.jit\ndef _dot_sum(lhs, rhs, SHAPE: tl.constexpr):\n    return tl.sum(tl.dot(lhs, rhs).reshape(SHAPE), axis=0)\n\n\n@core.extern\ndef _dpp_update(old, src, control, row_mask, bank_mask, bound_ctrl, _semantic=None):\n    return core.extern_elementwise(\n        \"\",\n        \"\",\n        [old, src, control, row_mask, bank_mask, bound_ctrl],\n        {\n            (core.float32, core.float32, core.int32, core.int32, core.int32, core.int1): (\n                \"llvm.amdgcn.update.dpp.f32\",\n                core.float32,\n            )\n        },\n        is_pure=False,\n        _semantic=_semantic,\n    )\n\n\n@triton.jit\ndef _unpack_bf16(words):\n    low = (words & 65535).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    high = (words >> 16).to(tl.uint16).to(tl.bfloat16, bitcast=True)\n    return tl.join(low, high)\n\n\n@triton.jit\ndef _gemm_m16(x, weight, out):\n    row = tl.program_id(0)\n    col = tl.program_id(1)\n    words = tl.arange(0, 2048)\n    x32 = x.to(tl.pointer_type(tl.uint32), bitcast=True)\n    w32 = weight.to(tl.pointer_type(tl.uint32), bitcast=True)\n    xv = _unpack_bf16(tl.load(x32 + row * 2048 + words)).reshape((512, 1, 8))\n    wv = _unpack_bf16(tl.load(w32 + col * 2048 + words)).reshape((512, 8, 1))\n    tl.store(out + row * 16 + col, _dot_sum(xv, wv, (512,)))\n\n\n@triton.jit\ndef _wave64_sum(partials):\n    value = _opaque(partials)\n    for step in tl.static_range(6):\n        moved = _dpp_update(value, value, _DPP[step], 15, 15, True)\n        value = _opaque(value + moved)\n    return value\n\n\n@triton.jit\ndef _gemm_pair(x, weight, out, PAIR_ROWS: tl.constexpr):\n    if PAIR_ROWS:\n        row = tl.program_id(0) * 2\n        col = tl.program_id(1)\n    else:\n        pid = tl.program_id(0).to(tl.uint32)\n        row = tl.program_id(1) * 32 + (pid & 31)\n        col = (pid >> 5) * 2\n    k512 = tl.arange(0, 512)\n    acc0 = tl.zeros((64, 1, 1), tl.float32)\n    acc1 = tl.zeros((64, 1, 1), tl.float32)\n    for slab in tl.static_range(8):\n        offsets = slab * 512 + k512\n        if PAIR_ROWS:\n            wv = tl.load(weight + col * 4096 + offsets, eviction_policy=\"evict_last\").reshape(\n                (64, 8, 1)\n            )\n            x0 = tl.load(x + row * 4096 + offsets, eviction_policy=\"evict_first\").reshape(\n                (64, 1, 8)\n            )\n            x1 = tl.load(x + (row + 1) * 4096 + offsets, eviction_policy=\"evict_first\").reshape(\n                (64, 1, 8)\n            )\n            acc0 = tl.dot(x0, wv, acc0)\n            acc1 = tl.dot(x1, wv, acc1)\n        else:\n            xv = tl.load(x + row * 4096 + offsets).reshape((64, 1, 8))\n            w0 = tl.load(weight + col * 4096 + offsets).reshape((64, 8, 1))\n            w1 = tl.load(weight + (col + 1) * 4096 + offsets).reshape((64, 8, 1))\n            acc0 = tl.dot(xv, w0, acc0)\n            acc1 = tl.dot(xv, w1, acc1)\n    if PAIR_ROWS:\n        values = tl.join(tl.sum(acc0.reshape((64,)), axis=0), tl.sum(acc1.reshape((64,)), axis=0))\n        tl.store(out + row * 16 + col + tl.arange(0, 2) * 16, values)\n    else:\n        value0, value1 = tl.split(_wave64_sum(tl.join(acc0.reshape((64,)), acc1.reshape((64,)))))\n        lane = tl.arange(0, 64)\n        tl.store(out + row * 16 + col + lane * 0, value0, mask=lane == 63)\n        tl.store(out + row * 16 + col + 1 + lane * 0, value1, mask=lane == 63)\n\n\ndef project_m16_m96(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (16, 32, 64, 96)\n    assert n == 16 and k == 4096 and (weight_k == 4096)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert x.device == weight.device\n    if m == 16:\n        _gemm_m16[16, 16](x, weight, out, num_warps=2, num_stages=1)\n    else:\n        _gemm_pair[256, 3](x, weight, out, PAIR_ROWS=False, num_warps=1, num_stages=1)\n\n\n_DPP_CONTROLS_M32 = tl.constexpr((280, 276, 274, 273, 322, 323))\n\n\n@triton.jit\ndef _dpp_move_m32(value, STEP: tl.constexpr):\n    return _dpp_update(value, value, _DPP_CONTROLS_M32[STEP], 15, 15, True)\n\n\n@triton.jit\ndef _gemm_m32(x, weight, out):\n    pid = tl.program_id(0).to(tl.uint32)\n    row = pid & 31\n    col = pid >> 5\n    k512 = tl.arange(0, 512)\n    acc0 = tl.zeros((64, 1, 1), tl.float32)\n    acc1 = tl.zeros((64, 1, 1), tl.float32)\n    for group in tl.static_range(4):\n        k0 = group * 2 * 512 + k512\n        k1 = (group * 2 + 1) * 512 + k512\n        x0 = tl.load(x + row * 4096 + k0, cache_modifier=\".ca\")\n        w0 = tl.load(weight + col * 4096 + k0, cache_modifier=\".ca\")\n        x1 = tl.load(x + row * 4096 + k1, cache_modifier=\".ca\")\n        w1 = tl.load(weight + col * 4096 + k1, cache_modifier=\".ca\")\n        acc0 = tl.dot(x0.reshape((64, 1, 8)), w0.reshape((64, 8, 1)), acc0)\n        acc1 = tl.dot(x1.reshape((64, 1, 8)), w1.reshape((64, 8, 1)), acc1)\n    value = _opaque(acc0.reshape((64,)) + acc1.reshape((64,)))\n    for step in tl.static_range(6):\n        value = _opaque(value + _dpp_move_m32(value, STEP=step))\n    lane = tl.arange(0, 64)\n    tl.store(out + row * 16 + col + lane * 0, value, mask=lane == 63)\n\n\ndef project_m32(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (16, 32, 64, 96)\n    assert n == 16 and k == 4096 and (weight_k == 4096)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert x.device == weight.device\n    _gemm_m32[512,](x, weight, out, num_warps=1, num_stages=1, waves_per_eu=1)\n\n\n_DPP_CONTROLS_M192 = tl.constexpr((280, 276, 274, 273, 296))\n\n\n_DPP_F32 = {\n    (tl.float32, tl.float32, tl.int32, tl.int32, tl.int32, tl.int1): (\n        \"llvm.amdgcn.update.dpp.f32\",\n        tl.float32,\n    )\n}\n\n\n@tl.core.extern\ndef _dpp(old, src, control, bank_mask, _semantic=None):\n    return tl.core.extern_elementwise(\n        \"\",\n        \"\",\n        [old, src, control, 15, bank_mask, True],\n        _DPP_F32,\n        is_pure=False,\n        _semantic=_semantic,\n    )\n\n\n@triton.jit\ndef _dpp_move_m192(value, STEP: tl.constexpr):\n    return _dpp(value, value, _DPP_CONTROLS_M192[STEP], 15)\n\n\n_K_SLICE = tl.constexpr(512)\n\n\n@triton.jit\ndef _swap_halves4_m192(a, b, c, d):\n    return tl.inline_asm_elementwise(\n        \"s_nop 0\\n\\tv_permlane32_swap_b32 $0, $1\\n\\tv_permlane32_swap_b32 $2, $3\",\n        \"=&v,=&v,=&v,=&v,0,1,2,3\",\n        [a, b, c, d],\n        dtype=(tl.float32,) * 4,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _swap_quarters2_m192(a, b):\n    return tl.inline_asm_elementwise(\n        \"s_nop 0\\n\\tv_permlane16_swap_b32 $0, $1\",\n        \"=&v,=&v,0,1\",\n        [a, b],\n        dtype=(tl.float32,) * 2,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _reduce_quarters_unpinned(a, b, c, d):\n    a0, a1, c0, c1 = _swap_halves4_m192(a, b, c, d)\n    q0, q1 = _swap_quarters2_m192(a0 + a1, c0 + c1)\n    packed = q0 + q1\n    for step in tl.static_range(4):\n        packed += _dpp_move_m192(packed, STEP=step)\n    return packed\n\n\n@triton.jit\ndef _gemm_m192(x, weight, out):\n    row = 2 * (tl.program_id(0) + 16 * tl.program_id(2))\n    col = 2 * tl.program_id(1)\n    k512 = tl.arange(0, _K_SLICE)\n    pair = tl.arange(0, 2)[:, None]\n    partial = tl.zeros((_WAVE, 2, 2), tl.float32)\n    for slab in tl.static_range(8):\n        k = slab * _K_SLICE + k512[None, :]\n        x2 = tl.load(x + (row + pair) * _K + k)\n        w2 = tl.load(weight + (col + pair) * _K + k)\n        xg = tl.permute(tl.reshape(x2, (2, _WAVE, 8)), (1, 0, 2))\n        wg = tl.permute(tl.reshape(w2, (2, _WAVE, 8)), (1, 2, 0))\n        partial = tl.dot(xg, wg, partial)\n    col0, col1 = tl.split(partial)\n    r00, r10 = tl.split(col0)\n    r01, r11 = tl.split(col1)\n    packed = _reduce_quarters_unpinned(r00, r01, r10, r11)\n    lane = tl.arange(0, _WAVE)\n    offset = row * _N_MXFP4_GDN_GATE_M64 + col + (lane >> 5) + (lane & 16)\n    tl.store(out + offset, packed, mask=lane & 15 == 15)\n\n\n_MAX_MEMORY = \"amdgpu-sched-strategy=max-memory-clause\"\n\n\ndef project_m192(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    _gemm_m192[16, 8, 6](\n        x, weight, out, num_warps=1, num_stages=1, waves_per_eu=6, llvm_fn_attrs=_MAX_MEMORY\n    )\n\n\n@triton.jit\ndef _identity(value):\n    return tl.inline_asm_elementwise(\"\", \"=v,0\", [value], dtype=tl.float32, is_pure=True, pack=1)\n\n\n@triton.jit\ndef _gemm_large(x, weight, out, EVEN_FIRST: tl.constexpr, SCALAR_OPAQUE: tl.constexpr):\n    row = 2 * (tl.program_id(2) * 16 + tl.program_id(0))\n    col = 2 * tl.program_id(1)\n    k512 = tl.arange(0, 512)\n    pair = tl.arange(0, 2)[:, None]\n    partial = tl.zeros((64, 2, 2), tl.float32)\n    for outer in tl.static_range(8):\n        slab = outer % 4 * 2 + outer // 4 if EVEN_FIRST else outer\n        k = slab * 512 + k512[None, :]\n        x2 = tl.load(x + (row + pair) * 4096 + k)\n        w2 = tl.load(weight + (col + pair) * 4096 + k)\n        x_groups = tl.permute(tl.reshape(x2, (2, 64, 8)), (1, 0, 2))\n        w_groups = tl.permute(tl.reshape(w2, (2, 64, 8)), (1, 2, 0))\n        partial = tl.dot(x_groups, w_groups, partial)\n    col0, col1 = tl.split(partial)\n    r00, r10 = tl.split(col0)\n    r01, r11 = tl.split(col1)\n    if SCALAR_OPAQUE:\n        r00 = _opaque(r00)\n        r01 = _opaque(r01)\n        r10 = _opaque(r10)\n        r11 = _opaque(r11)\n        for step in tl.static_range(6):\n            r00 = _opaque(r00 + _dpp_move_m32(r00, STEP=step))\n            r01 = _opaque(r01 + _dpp_move_m32(r01, STEP=step))\n            r10 = _opaque(r10 + _dpp_move_m32(r10, STEP=step))\n            r11 = _opaque(r11 + _dpp_move_m32(r11, STEP=step))\n    else:\n        for step in tl.static_range(6):\n            r00 = _identity(r00 + _dpp_move_m32(r00, STEP=step))\n        for step in tl.static_range(6):\n            r10 = _identity(r10 + _dpp_move_m32(r10, STEP=step))\n        for step in tl.static_range(6):\n            r01 = _identity(r01 + _dpp_move_m32(r01, STEP=step))\n        for step in tl.static_range(6):\n            r11 = _identity(r11 + _dpp_move_m32(r11, STEP=step))\n    lane = tl.arange(0, 64)[:, None]\n    cols = tl.arange(0, 2)[None, :]\n    offset = row * 16 + col + lane * 0 + cols\n    tl.store(out + offset, tl.join(r00, r01), mask=lane == 63)\n    tl.store(out + offset + 16, tl.join(r10, r11), mask=lane == 63)\n\n\ndef project_m256(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    _gemm_large[16, 8, 8](\n        x,\n        weight,\n        out,\n        EVEN_FIRST=False,\n        SCALAR_OPAQUE=False,\n        num_warps=1,\n        num_stages=1,\n        waves_per_eu=6,\n        llvm_fn_attrs=\"amdgpu-sched-strategy=max-memory-clause\",\n    )\n\n\n_DPP_CONTROLS_M128 = tl.constexpr((280, 276, 274, 273, 322, 323, 296))\n\n\n_M128_SCHEDULER = _MAX_MEMORY\n\n\n@triton.jit\ndef _dpp_move_m128(value, STEP: tl.constexpr):\n    return _dpp(value, value, _DPP_CONTROLS_M128[STEP], 15)\n\n\n@triton.jit\ndef _swap_halves4_m128(a, b, c, d):\n    return tl.inline_asm_elementwise(\n        \"s_nop 0\\n\\tv_permlane32_swap_b32 $0, $1\\n\\tv_permlane32_swap_b32 $2, $3\",\n        \"=&v,=&v,=&v,=&v,0,1,2,3\",\n        [a, b, c, d],\n        dtype=(tl.float32, tl.float32, tl.float32, tl.float32),\n        is_pure=False,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _swap_quarters2_m128(a, b):\n    return tl.inline_asm_elementwise(\n        \"s_nop 0\\n\\tv_permlane16_swap_b32 $0, $1\",\n        \"=&v,=&v,0,1\",\n        [a, b],\n        dtype=(tl.float32, tl.float32),\n        is_pure=False,\n        pack=1,\n    )\n\n\n@triton.jit\ndef _reduce_quarters(a, b, c, d):\n    a0, a1, c0, c1 = _swap_halves4_m128(a, b, c, d)\n    q0, q1 = _swap_quarters2_m128(a0 + a1, c0 + c1)\n    packed = q0 + q1\n    for step in tl.static_range(4):\n        packed = _identity(packed + _dpp_move_m128(packed, STEP=step))\n    return packed\n\n\n@triton.jit\ndef _tie_pair(a, b):\n    return tl.inline_asm_elementwise(\n        \"\", \"=v,=v,0,1\", [a, b], dtype=(tl.float32, tl.float32), is_pure=False, pack=1\n    )\n\n\n@triton.jit\ndef _gemm_2x2(\n    x,\n    weight,\n    out,\n    ROW_GROUP: tl.constexpr,\n    EVEN_FIRST: tl.constexpr,\n    PACKED_REDUCTION: tl.constexpr,\n    X_CACHE_MOD: tl.constexpr,\n    W_CACHE_MOD: tl.constexpr,\n):\n    if ROW_GROUP == 64:\n        row = 2 * tl.program_id(0)\n    else:\n        row = 2 * (tl.program_id(0) + ROW_GROUP * tl.program_id(2))\n    col = 2 * tl.program_id(1)\n    k512 = tl.arange(0, _K_SLICE)\n    pair = tl.arange(0, 2)[:, None]\n    partial = tl.zeros((_WAVE, 2, 2), tl.float32)\n    for outer in tl.static_range(_K // _K_SLICE):\n        if EVEN_FIRST:\n            slab = outer % 4 * 2 + outer // 4\n        else:\n            slab = outer\n        k = slab * _K_SLICE + k512[None, :]\n        x2 = tl.load(x + (row + pair) * _K + k, cache_modifier=X_CACHE_MOD)\n        w2 = tl.load(weight + (col + pair) * _K + k, cache_modifier=W_CACHE_MOD)\n        xg = tl.permute(tl.reshape(x2, (2, _WAVE, 8)), (1, 0, 2))\n        wg = tl.permute(tl.reshape(w2, (2, _WAVE, 8)), (1, 2, 0))\n        partial = tl.dot(xg, wg, partial)\n    col0, col1 = tl.split(partial)\n    r00, r10 = tl.split(col0)\n    r01, r11 = tl.split(col1)\n    if PACKED_REDUCTION:\n        packed = _reduce_quarters(r00, r01, r10, r11)\n        lane = tl.arange(0, _WAVE)\n        offset = row * _N_MXFP4_GDN_GATE_M64 + col + (lane >> 5) + (lane & 16)\n        tl.store(out + offset, packed, mask=lane & 15 == 15)\n    else:\n        for step in tl.static_range(6):\n            r00, r10 = _tie_pair(\n                r00 + _dpp_move_m128(r00, STEP=step), r10 + _dpp_move_m128(r10, STEP=step)\n            )\n            r01, r11 = _tie_pair(\n                r01 + _dpp_move_m128(r01, STEP=step), r11 + _dpp_move_m128(r11, STEP=step)\n            )\n        lane = tl.arange(0, _WAVE)[:, None]\n        cols = tl.arange(0, 2)[None, :]\n        offset = row * _N_MXFP4_GDN_GATE_M64 + col + lane * 0 + cols\n        tl.store(out + offset, tl.join(r00, r01), mask=lane == 63)\n        tl.store(out + offset + _N_MXFP4_GDN_GATE_M64, tl.join(r10, r11), mask=lane == 63)\n\n\ndef project_m128(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m = x.shape[0]\n    _gemm_2x2[64, 8](\n        x,\n        weight,\n        out,\n        ROW_GROUP=64,\n        EVEN_FIRST=True,\n        PACKED_REDUCTION=True,\n        X_CACHE_MOD=\"\",\n        W_CACHE_MOD=\"\",\n        num_warps=1,\n        num_stages=1,\n        waves_per_eu=5,\n        llvm_fn_attrs=_M128_SCHEDULER,\n    )\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    16: project_m16_m96,\n    32: project_m32,\n    64: project_m64,\n    96: project_m16_m96,\n    128: project_m128,\n    192: project_m192,\n    256: project_m256,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}

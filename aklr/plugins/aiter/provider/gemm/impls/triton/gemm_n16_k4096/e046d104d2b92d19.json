@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 15000
+      }
+    },
+    {
+      "axes": {
+        "m": 15360
+      }
+    },
+    {
+      "axes": {
+        "m": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 16, K = 4096 (b row-major as (n, k)) on gfx950, in Triton:\nthe input projection of Qwen3.5's gated delta-net gates b and a (in_proj_ba), eight shards.\n\nAt M = 15360 and 16384 the launch is an 8 x G grid of single-wave programs (G = 120 and 128);\nprogram (g, l) owns the 16-row tile G * g + l (G * g + G - 1 - l at 16384) and all 16 columns.\nK is walked in 128 steps of 32: the 16 x 32 x tile and the 16 x 32 weight tile are multiplied\nwith tl.dot (weight transposed) on 16 x 16 MFMA with fp32 accumulation, and the tile is stored\nwith .wt, converted to bf16 by the store.\nAt M = 15000: a 16 x 59 grid of single-wave programs, tile = 59 * g + l; programs with tile\n>= 938 exit. Tiles 0..936 run the same loop; tile 937 (8 valid rows) loads row 0 in place of\nrows >= 15000 and masks its store to rows < 15000.\n\nrun calls the entry _ENTRIES names for the rows M of a (M = 15000, 15360, 16384).\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _gemm_one_wave(x, weight, out, GROUP_M: tl.constexpr, REVERSE_LOCAL: tl.constexpr):\n    group = tl.program_id(0)\n    local = tl.program_id(1)\n    if REVERSE_LOCAL:\n        local = GROUP_M - 1 - local\n    tile_m = group * GROUP_M + local\n    rows = tile_m * 16 + tl.arange(0, 16)\n    rows = tl.max_contiguous(tl.multiple_of(rows, 16), 16)\n    cols = tl.max_contiguous(tl.multiple_of(tl.arange(0, 16), 16), 16)\n    kk = tl.arange(0, 32)\n    x_ptrs = x + rows[:, None] * 4096 + kk[None, :]\n    w_ptrs = weight + cols[:, None] * 4096 + kk[None, :]\n    acc = tl.zeros((16, 16), tl.float32)\n    for _ in tl.range(0, 4096, 32, loop_unroll_factor=1):\n        x_tile = tl.load(x_ptrs)\n        w_tile = tl.load(w_ptrs)\n        acc = tl.dot(x_tile, tl.trans(w_tile), acc)\n        x_ptrs += 32\n        w_ptrs += 32\n    tl.store(out + rows[:, None] * 16 + cols[None, :], acc, cache_modifier=\".wt\")\n\n\ndef project_m15360(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    grid_m = triton.cdiv(m, 16)\n    grid_x = 8\n    group_m = triton.cdiv(grid_m, grid_x)\n    waves_per_eu = 1\n    schedule = \"amdgpu-sched-strategy=iterative-ilp\"\n    _gemm_one_wave[grid_x, group_m](\n        x,\n        weight,\n        out,\n        GROUP_M=group_m,\n        REVERSE_LOCAL=m == 16384,\n        num_warps=1,\n        num_stages=1,\n        waves_per_eu=waves_per_eu,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=schedule,\n    )\n\n\n@triton.jit\ndef _gemm_m15000_full_tail(x, weight, out):\n    tile_m = tl.program_id(0) * 59 + tl.program_id(1)\n    if tile_m < 938:\n        rows = tile_m * 16 + tl.arange(0, 16)\n        cols = tl.arange(0, 16)\n        kk = tl.arange(0, 32)\n        w_ptrs = weight + cols[:, None] * 4096 + kk[None, :]\n        if tile_m < 937:\n            x_ptrs = x + rows[:, None] * 4096 + kk[None, :]\n            acc = tl.zeros((16, 16), tl.float32)\n            for _ in tl.range(0, 4096, 32, loop_unroll_factor=1):\n                x_tile = tl.load(x_ptrs)\n                w_tile = tl.load(w_ptrs)\n                acc = tl.dot(x_tile, tl.trans(w_tile), acc)\n                x_ptrs += 32\n                w_ptrs += 32\n            tl.store(out + rows[:, None] * 16 + cols[None, :], acc, cache_modifier=\".wt\")\n        else:\n            row_mask = rows < 15000\n            safe_rows = tl.where(row_mask, rows, 0)\n            x_ptrs = x + safe_rows[:, None] * 4096 + kk[None, :]\n            acc = tl.zeros((16, 16), tl.float32)\n            for _ in tl.range(0, 4096, 32, loop_unroll_factor=1):\n                x_tile = tl.load(x_ptrs)\n                w_tile = tl.load(w_ptrs)\n                acc = tl.dot(x_tile, tl.trans(w_tile), acc)\n                x_ptrs += 32\n                w_ptrs += 32\n            tl.store(\n                out + rows[:, None] * 16 + cols[None, :],\n                acc,\n                mask=row_mask[:, None],\n                cache_modifier=\".wt\",\n            )\n\n\ndef project_m15000_m16384(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    m, k = x.shape\n    if m == 15000:\n        _gemm_m15000_full_tail[16, 59](\n            x,\n            weight,\n            out,\n            num_warps=1,\n            num_stages=1,\n            waves_per_eu=1,\n            matrix_instr_nonkdim=16,\n            kpack=1,\n            llvm_fn_attrs=\"amdgpu-sched-strategy=max-memory-clause\",\n        )\n        return\n    grid_m = triton.cdiv(m, 16)\n    grid_x = 8\n    group_m = triton.cdiv(grid_m, grid_x)\n    waves_per_eu = 6\n    schedule = \"amdgpu-sched-strategy=iterative-ilp,amdgpu-post-ra-direction=bottomup\"\n    _gemm_one_wave[grid_x, group_m](\n        x,\n        weight,\n        out,\n        GROUP_M=group_m,\n        REVERSE_LOCAL=m == 16384,\n        num_warps=1,\n        num_stages=1,\n        waves_per_eu=waves_per_eu,\n        matrix_instr_nonkdim=16,\n        kpack=1,\n        llvm_fn_attrs=schedule,\n    )\n\n\n# The entry for each row count M this file serves.\n_ENTRIES = {\n    15000: project_m15000_m16384,\n    15360: project_m15360,\n    16384: project_m15000_m16384,\n}\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    _ENTRIES[a.shape[0]](a, b, out)\n"
+      }
+    ]
+  }
+}
