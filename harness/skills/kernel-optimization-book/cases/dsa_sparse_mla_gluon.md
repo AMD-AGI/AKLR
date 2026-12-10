@@ -42,7 +42,7 @@ and 8) is of them, not of `kernel_5/`.
   8-warp fp32 program per (token, head), no stored size). A producer runs an unmasked body when all its slots are live,
   else clamps a −1 slot to row 0 and masks it; 128 keys a step, rows via `buffer_load` to registers then LDS; latent QK
   on `mfma_scaled` e4m3 `[16, 16, 128]`, RoPE QK `[16, 16, 32]` fp8, P·V fp16; no async copy, raw wait or atomic.
-- **`kernel_6/`** is `kernel_5/`'s plan at 16 heads: no idle producer; a −1 slot's rows masked in the copy; tiles run
+- **`kernel_6/`** (withdrawn) is `kernel_5/`'s plan at 16 heads: no idle producer; a −1 slot's rows masked in the copy; tiles run
   up to the last live slot via `async_copy.buffer_load_to_shared`, `wait_group(0)` before QK; partials bf16 at 128 and
   256 tokens; the merge writes a token with at most one live slot directly.
 - **The five other 16-head texts** (not carried) *(field, E17)*: 1 token 1.311 (9.1 µs), 2 1.435 (8.91), 4 1.53 (9.02),
@@ -82,7 +82,7 @@ and 8) is of them, not of `kernel_5/`.
     baseline stays 56.7–61.1: the kernel moves. **Try one workgroup per token, no merge** (not timed there): at 256 tokens
     the FlyDSL kernel stored 47.6 µs (1.28) and the older Gluon one 56.9 (1.085), against 61.6 (0.973) for two splits
     of the newer Gluon kernel *(field, E15)*, which measured 0.925 against the older one *(field, E4)*; the FlyDSL source runs one split from 129 tokens.
-- **`kernel_6/` (16 heads), 21 of 29 sizes under 1.05, 2 under 1** *(field, E17)*:
+- **`kernel_6/` (16 heads, withdrawn), 21 of 29 sizes under 1.05, 2 under 1** *(field, E17)*:
   - **12 and 24 tokens, 0.679 (23.3 µs) and 0.834 (23.9):** 48 and 96 producers of four serial tiles; flat 23.3–26.1 µs
     over 12–48 tokens; baseline 15.8 → 19.9 µs.
   - **56, 72, 112, 120 tokens, 1.016, 1.045, 1.047, 1.04:** time steps 27.5 µs at 56 (224 producers) → 31.3 at 72

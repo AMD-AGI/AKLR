@@ -24,11 +24,11 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 
 | File under `sources/dsa_sparse_mla_many_tokens_gluon/` | Kernel | Lines |
 |---|---|---|
-| `kernel_1.py` | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 64-key tiles, a prefix of full tiles by async copy into two LDS panels refilled between the P·V calls, tiles with holes masked, bf16 P; delivered at 5120–16384 tokens (6 sizes) and, with `run` taking one more argument, at 1024–32768 tokens (32 sizes) against another baseline | 354 |
-| `kernel_2/` (2 files, entry `kernel.py`) | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 128-key tiles walked by a bit map, an anchor that moves only on a wave ballot, P as fp16 plus an fp8 residual, each LDS part refilled after its V read; delivered at 3072 tokens | 750 |
+| `kernel_1.py` | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 64-key tiles, a prefix of full tiles by async copy into two LDS panels refilled between the P·V calls, tiles with holes masked, bf16 P; delivered at 5120–16384 tokens (6 sizes) and, with `run` taking one more argument, at 1024–32768 tokens (32 sizes) against another baseline | 389 |
+| `kernel_2/` (2 files, entry `kernel.py`) | Gluon, 16 heads, key dim 576, top-k 2048: one program per token, 128-key tiles walked by a bit map, an anchor that moves only on a wave ballot, P as fp16 plus an fp8 residual, each LDS part refilled after its V read; delivered at 3072 tokens | 785 |
 | `kernel_3/` (2 files, entry `kernel.py`) | Gluon, 64 heads, key dim 576, top-k 2048: one program per token holding all 64 heads, QK on the fp8 scaled MFMA `[32, 32, 64]`, all 32 tiles of 64 keys, fp16 P, warp-pipeline stages; delivered at 1024 and 2048 tokens | 598 |
-| `kernel_4/` (2 files, entry `kernel.py`) | Gluon, 8 heads, key dim 576, top-k 2048: two launches, the slot lists of two tokens merged into events, then one program per pair with both tokens' heads as the 16 MFMA rows, fp16 P; delivered at 3072 and 4096 tokens | 755 |
-| `kernel_5.py` | Gluon, 8 heads, key dim 576, top-k 2048: one program per token, the 16 MFMA rows as two banks of 8 (two halves of q for QK, bf16 P and its residual for P·V), live 64-key tiles by a bit map, rescale on a ballot; delivered at 5120–16384 tokens (6 sizes) | 437 |
+| `kernel_4/` (2 files, entry `kernel.py`) | Gluon, 8 heads, key dim 576, top-k 2048: two launches, the slot lists of two tokens merged into events, then one program per pair with both tokens' heads as the 16 MFMA rows, fp16 P; delivered at 3072 and 4096 tokens | 765 |
+| `kernel_5.py` | Gluon, 8 heads, key dim 576, top-k 2048: one program per token, the 16 MFMA rows as two banks of 8 (two halves of q for QK, bf16 P and its residual for P·V), live 64-key tiles by a bit map, rescale on a ballot; delivered at 5120–16384 tokens (6 sizes) | 452 |
 
 ## Applies when
 

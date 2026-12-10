@@ -243,7 +243,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
   near-empty node, and 6.0–6.9 µs at 1024–4096 where it does work; 19.5% of the call at 8 tokens, 2.3–4.0% from 128
   up *(field, E61)*. Removing a kernel saves at least its node, about 4 µs there; since the timer signals only the
   timed kernels it reads a one-workgroup empty kernel at about 2.2 µs, more with the grid
-  (`../pitfalls/profiled_timer_floor.md` E9). Trimming work inside one near the floor saves at most its time above it
+  (`../pitfalls/profiled_timer_floor.md` E9–E10). Trimming work inside one near the floor saves at most its time above it
   (`few_tokens.md` §1–§2, `../gemm/small_m.md` §1). FlyDSL v0.3.2's mid-size sort runs two kernels
   (`moe_sorting_kernel.py:12-14`).
 - **A prologue launch is a few percent of a call, most at few tokens** (5.6% at 16 tokens, 2.4–3.4% at 88–512)

@@ -59,8 +59,7 @@ At N 8448 × K 7168 the withdrawn `kernel_3.py` stored less to m 112 (21.1, 25.2
   A class computes the row tile of its largest m, so time steps by class and the ratio moves with the baseline;
   at m 245–256, 1.05 needs 47.5–48.6 µs (3.0–5.5% under stored). To try, not
   timed: B `sc0 nt` in these classes (5–7% over `sc0` at m 8 on a streamed N 6144 weight, `../gemm/small_m.md` §2,
-  its E153; no difference at m 128, §6, its E193); split-7 rows past m 112 in `kernel_3.py` (28.6 µs at m 112
-  against 34.6).
+  its E153; no difference at m 128, §6, its E193).
 - **`kernel_7/` at m 115–125 and 325–380: 1.068–1.081 and 1.211–1.346** *(field, E18)*. To try, not timed:
   N 3648's split-K class for m 257–480 (160×192 split 4; 1.258–1.479 at m 325–430 on
   [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md)), 528 workgroups here.

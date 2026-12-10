@@ -269,8 +269,8 @@ has run the launcher once ([flydsl/attention](../flydsl/attention.md)).
 
 ## Result
 
-Nothing was timed for this page: speedup over the baseline and kernel time stored with each kernel, one run per
-kernel, ruler's settings not stored, 77 sizes *(field, E1, E2, E3, E4)*. Under 1.0: 64 tokens (0.956); under 1.05:
+Nothing was timed here: speedup over the baseline and kernel time stored with each kernel, one run each, ruler's
+settings not stored, 77 of 113 sizes *(field, E1, E2, E3, E4)*. Under 1.0: 64 tokens (0.956); under 1.05:
 128 tokens bf16/256 (1.047). Up to 3.008 at 1 token (fp32, I 256) and 1.474–1.59 at 4096–32768 tokens (fp32, I 512).
 Not timed: the FlyDSL gate-up kernel; any kernel on another bias dtype, intermediate dim or model dim.
 
