@@ -60,11 +60,20 @@ class MRotaryEmbedding(SimpleNamespace):
 
 
 class MHATokenToKVPool(SimpleNamespace):
-    pass
+    def set_kv_buffer(self, *args):
+        """Writes K/V; the route checks it is this class's own."""
+
+    def _store_kv_layer(self, *args):
+        """Stores one layer's rows."""
 
 
 class HybridLinearKVPool(SimpleNamespace):
-    pass
+    def set_kv_buffer(self, *args):
+        """Writes through to the MHA pool."""
+
+
+class QSATokenToKVPool(HybridLinearKVPool):
+    """sglang's QSA pool: the hybrid pool's write, its own index-key buffers."""
 
 
 class QuarkW8A8Fp8(SimpleNamespace):
@@ -150,7 +159,7 @@ def sglang(monkeypatch):
 
     full = MHATokenToKVPool(is_quantized_kv_cache=False, use_hnd=False, kv_cache_layout="nhd")
     keys, values = torch.zeros(16, KV_HEADS, DIM), torch.zeros(16, KV_HEADS, DIM)
-    pool = HybridLinearKVPool(
+    pool = QSATokenToKVPool(
         use_mla=False, full_kv_pool=full, get_key_buffer=lambda i: keys, get_value_buffer=lambda i: values
     )
     state = SimpleNamespace(gates=gates, keys=keys, values=values, breakable=False, pool=pool)

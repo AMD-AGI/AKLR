@@ -192,8 +192,8 @@ def _falls_back(layer, forward_batch) -> bool:
 
 def _pool_write(layer, forward_batch, rows):
     """The KV-store op's pool arguments where sglang's QSA backend writes the layer's K/V before a paged attention
-    (decode, target verify, the MTP draft's extend) outside a prefill graph, into a plain MHA pool behind the
-    hybrid one at unit KV scales; else None: the attention writes them itself."""
+    (decode, target verify, the MTP draft's extend) outside a prefill graph, into an MHA pool behind the hybrid
+    one (QSA's subclass of it among them), neither overriding the write, at unit KV scales; else None: the attention writes them itself."""
     from sglang.srt.layers.attention.qsa.glue import resolve_qsa_sparse_backend
     from sglang.srt.mem_cache.memory_pool import HybridLinearKVPool, MHATokenToKVPool, unwrap_write_loc
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -209,10 +209,14 @@ def _pool_write(layer, forward_batch, rows):
         return None
     pool = backend.token_to_kv_pool
     full = getattr(pool, "full_kv_pool", None)
+    # the hybrid pool (QSA's own subclass included) and its MHA pool as they write: no override of the write
     if (
-        type(pool) is not HybridLinearKVPool
+        not isinstance(pool, HybridLinearKVPool)
+        or type(pool).set_kv_buffer is not HybridLinearKVPool.set_kv_buffer
         or pool.use_mla
-        or type(full) is not MHATokenToKVPool
+        or not isinstance(full, MHATokenToKVPool)
+        or type(full).set_kv_buffer is not MHATokenToKVPool.set_kv_buffer
+        or type(full)._store_kv_layer is not MHATokenToKVPool._store_kv_layer
         or full.is_quantized_kv_cache
         or full.use_hnd
         or full.kv_cache_layout == "vectorized_5d"
