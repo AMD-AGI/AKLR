@@ -27,6 +27,7 @@ SHEPHERD_APP_LOGIN = "aklr-shepherd[bot]"
 BOT_LOGINS = (SHEPHERD_APP_LOGIN, "github-actions[bot]")
 UPGRADE_GREEN_LINE = "Stack upgrade: CI is green on {head}"
 VERSION_TAG_PATTERN = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+UNTAGGED_PREFIX = "untagged-"
 RELEASE_WORKFLOW, RELEASE_ENVIRONMENT, RELEASE_ISSUE_LABEL = (
     "fortnightly-release.lock.yml",
     "release-approval",
@@ -256,6 +257,12 @@ def distribution_names(names, version):
 
 def release_assets(release, version):
     return distribution_names([asset["name"] for asset in release["assets"]], version)
+
+
+def release_version(release):
+    tag = release["tag_name"]
+    named = (release["name"] or "") if release["draft"] and tag.startswith(UNTAGGED_PREFIX) else tag
+    return named if VERSION_TAG_PATTERN.fullmatch(named) else None
 
 
 def missing_labels(names):
@@ -772,11 +779,7 @@ class ReleaseManager:
 
     def list_version_drafts(self):
         releases = paginate_api(f"repos/{self.repository}/releases")
-        return [
-            release
-            for release in releases
-            if release["draft"] and VERSION_TAG_PATTERN.fullmatch(release["tag_name"])
-        ]
+        return [release for release in releases if release["draft"] and release_version(release)]
 
     def find_version_draft(self, commit, version):
         if not VERSION_TAG_PATTERN.fullmatch(version):
@@ -785,7 +788,7 @@ class ReleaseManager:
             raise ReleaseError(f"the tag {version} exists: that version is released")
 
         def holds_this_build(release):
-            made_here = release["tag_name"] == version and release["target_commitish"] == commit
+            made_here = release_version(release) == version and release["target_commitish"] == commit
             return made_here and all(release_assets(release, version).values())
 
         drafts = self.list_version_drafts()
@@ -846,13 +849,18 @@ class ReleaseManager:
                 raise ReleaseError(
                     f"the draft release {version} was created and is not listed with its files"
                 )
+        elif kept["tag_name"] != version:
+            restored = run_gh(
+                "api", f"repos/{self.repository}/releases/{kept['id']}", "-X", "PATCH", "-f", f"tag_name={version}"
+            )  # fmt: skip
+            kept = json.loads(restored)
         return {
             "version": version,
             "commit": commit,
             "release": kept["id"],
             "url": kept["html_url"],
             **release_assets(kept, version),
-            "superseded": [release["tag_name"] for release in superseded],
+            "superseded": [release_version(release) for release in superseded],
             "generated_notes": generated,
         }
 
@@ -870,10 +878,10 @@ class ReleaseManager:
                 "release; nothing is published"
             )
         release = github_api(f"repos/{self.repository}/releases/{release_id}")
-        if (release["tag_name"], release["target_commitish"]) != (version, commit):
+        if (release_version(release), release["target_commitish"]) != (version, commit):
             raise ReleaseError(
-                f"release {release_id} is {release['tag_name']} at {release['target_commitish']}, not the "
-                f"draft of {version} at {commit}"
+                f"release {release_id} is {release['name'] or release['tag_name']} at "
+                f"{release['target_commitish']}, not the draft of {version} at {commit}"
             )
         assets = release_assets(release, version)
         result = {
@@ -894,8 +902,9 @@ class ReleaseManager:
         if self.get_tag_commit(version):
             raise ReleaseError(f"the tag {version} exists: that version is released")
         published = run_gh(
-            "api", f"repos/{self.repository}/releases/{release_id}", "-X", "PATCH", "-F", "draft=false"
-        )
+            "api", f"repos/{self.repository}/releases/{release_id}", "-X", "PATCH",
+            "-f", f"tag_name={version}", "-F", "draft=false",
+        )  # fmt: skip
         return {**result, "url": json.loads(published)["html_url"]}
 
     def find_kernels_snapshot(self, site_commit, end):

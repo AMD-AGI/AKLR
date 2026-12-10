@@ -99,6 +99,9 @@ class FakeGitHub:
     def add_comment(self, number, body, login=APP_BOT):
         self.comments.setdefault(number, []).append({"user": {"login": login}, "body": body})
 
+    def write_notes(self, number, body="Notes.\n"):
+        self.release_by_id(number, "PATCH", {"body": body})
+
     def write_calls(self):
         return [
             call
@@ -152,9 +155,15 @@ class FakeGitHub:
             return ""
         made = self.releases[number]
         if method == "PATCH":
-            assert given == {"draft": "false"}, given
-            made.update(draft=False, published_at="2027-01-15T03:00:00Z")
-            self.tags[made["tag_name"]] = made["target_commitish"]
+            assert given and set(given) <= {"tag_name", "body", "draft"}, given
+            assert given.get("draft", "false") == "false", given
+            if made["draft"]:
+                made["tag_name"] = given.get("tag_name", f"untagged-{number}")
+            if "body" in given:
+                made["body"] = given["body"]
+            if "draft" in given:
+                made.update(draft=False, published_at="2027-01-15T03:00:00Z")
+                self.tags[made["tag_name"]] = made["target_commitish"]
         return json.dumps(made)
 
     def environment(self):
@@ -1012,6 +1021,31 @@ def test_a_draft_replaces_the_drafts_before_it_and_nothing_else(drafting):
     assert hub.releases[result["release"]]["assets"] == [{"name": name} for name in ASSETS]
 
 
+def test_a_draft_whose_notes_were_written_is_still_its_versions_draft(drafting):
+    hub = drafting.hub
+    manager = make_manager(drafting)
+    built = manager.build(GREEN_SHA, VERSION)
+    drafted = manager.draft(GREEN_SHA, VERSION, None, built["dist"])
+    number = drafted["release"]
+    hub.write_notes(number)
+    assert hub.releases[number]["tag_name"] == f"untagged-{number}"
+    hub.calls.clear()
+    assert manager.build(GREEN_SHA, VERSION) == {**built, "release": number, "dist": None}
+    assert not hub.write_calls()
+    assert manager.draft(GREEN_SHA, VERSION) == drafted
+    assert set(hub.releases) == {number} and hub.releases[number]["tag_name"] == VERSION
+    assert hub.releases[number]["body"] == "Notes.\n" and not hub.tags
+    assert hub.write_calls() == [
+        ("api", f"repos/{TEST_REPO}/releases/{number}", "-X", "PATCH", "-f", f"tag_name={VERSION}")
+    ]
+    hub.write_notes(number)
+    by_hand = hub.add_release("untagged-7", "f" * 40, name="nightly")
+    drafting.wheel_version = "27.1.1"
+    newer = manager.draft(MAIN_SHA, "v27.1.1", None, manager.build(MAIN_SHA, "v27.1.1")["dist"])
+    assert newer["superseded"] == [VERSION]
+    assert set(hub.releases) == {by_hand, newer["release"]}
+
+
 def test_what_cannot_be_drafted_changes_nothing(drafting, tmp_path):
     hub = drafting.hub
     manager = make_manager(drafting)
@@ -1176,7 +1210,9 @@ def test_the_wheel_installs_into_a_clean_environment_with_its_version_and_its_en
 
 def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
     hub = release.hub
-    number = hub.add_release(body="The first release.\n")
+    number = hub.add_release()
+    hub.write_notes(number, "The first release.\n")
+    assert hub.releases[number]["tag_name"] == f"untagged-{number}"
     result = make_manager(release).publish(number, GREEN_SHA, VERSION)
     assert result == {
         "published": True,
@@ -1188,8 +1224,18 @@ def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
         "checksums": CHECKSUMS,
     }
     assert hub.releases[number]["draft"] is False and hub.tags == {VERSION: GREEN_SHA}
+    assert hub.releases[number]["tag_name"] == VERSION
     assert hub.write_calls() == [
-        ("api", f"repos/{TEST_REPO}/releases/{number}", "-X", "PATCH", "-F", "draft=false")
+        (
+            "api",
+            f"repos/{TEST_REPO}/releases/{number}",
+            "-X",
+            "PATCH",
+            "-f",
+            f"tag_name={VERSION}",
+            "-F",
+            "draft=false",
+        )  # fmt: skip
     ]
     hub.calls.clear()
     assert make_manager(release).publish(number, GREEN_SHA, VERSION) == result
@@ -1210,6 +1256,11 @@ def test_nothing_is_published_that_nobody_must_approve_or_that_is_not_the_draft_
     for commit, version in ((MAIN_SHA, VERSION), (GREEN_SHA, "v27.1.1")):
         with pytest.raises(release.ReleaseError, match="draft"):
             manager.publish(number, commit, version)
+    hub.write_notes(number)
+    hub.releases[number]["name"] = "v27.1.1"
+    with pytest.raises(release.ReleaseError, match="draft"):
+        manager.publish(number, GREEN_SHA, VERSION)
+    hub.releases[number]["name"] = VERSION
     for body in (release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION), "", None):
         hub.releases[number]["body"] = body
         with pytest.raises(release.ReleaseError, match="notes"):
