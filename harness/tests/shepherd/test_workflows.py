@@ -595,8 +595,8 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert outputs["add-comment"] == {"max": 1, "target": "*", "required-labels": [label]}
 
     assert set(jobs) == {
-        "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "push_refused", "doctor",
-        "conclusion",
+        "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "push_refused",
+        "incomplete", "doctor", "conclusion",
     }  # fmt: skip
     for job_name, job in jobs.items():
         if job_name not in ("safe_outputs", "conclusion"):
@@ -919,6 +919,21 @@ def test_the_upgrades_agent_writes_nothing_under_dot_github():
     assert "`update_branch`: true" in prompt
     assert "that changes one is refused whole" in prompt
     assert "- Change a file under `.github/`." in prompt and "but `.github/README.md`" not in prompt
+
+
+def test_a_stack_upgrade_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():
+    jobs = load_compiled_lock(UPGRADE)["jobs"]
+    incomplete = jobs["incomplete"]
+    assert set(incomplete["needs"]) == {"agent", "detection"}
+    written = read_workflow_source(UPGRADE)[0]["jobs"]["incomplete"]
+    assert written["if"] == "contains(needs.agent.outputs.output_types, 'report_incomplete')"
+    assert written["if"] in incomplete["if"]
+    assert "output_types" in jobs["agent"]["outputs"]
+    assert incomplete["permissions"] == {}
+    (step,) = written["steps"]
+    assert incomplete["steps"][-1] == step
+    assert "uses" not in step and step["run"].rstrip().endswith("exit 1")
+    assert "incomplete" in jobs["doctor"]["needs"]
 
 
 def test_a_stack_upgrade_changes_none_of_cis_files_and_hands_what_ci_needs_to_main():

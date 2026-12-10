@@ -165,6 +165,17 @@ jobs:
         run: |
           echo "::error::The agent pushed to the pull request and no commit reached it: see safe_outputs."
           exit 1
+  incomplete:
+    needs: [agent, detection]
+    if: contains(needs.agent.outputs.output_types, 'report_incomplete')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail the run whose agent left its task incomplete
+        run: |
+          echo "::error::The agent left its task incomplete: see agent_output.json in the agent job's artifact."
+          exit 1
   gate:
     if: >-
       github.event_name != 'workflow_run' ||
@@ -203,7 +214,7 @@ jobs:
             jq -r '"phase=\(.phase)", "pr=\(.pr // "")"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
   doctor:
-    needs: [activation, gate, agent, detection, safe_outputs, push_refused]
+    needs: [activation, gate, agent, detection, safe_outputs, push_refused, incomplete]
     detection-gate: status-only
     if: always() && contains(needs.*.result, 'failure')
     runs-on: aklr-shepherd
