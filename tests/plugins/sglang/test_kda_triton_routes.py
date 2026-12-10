@@ -676,6 +676,18 @@ class KimiK3DeltaAttention:
         self._qkvgbfa_bs_limit = MERGED_IN_PROJ_ROWS
         self._bfa_alt_stream, self._bfa_bs_limit = side_stream, SIDE_STREAM_ROWS
 
+    def limit_merged_rows(self, rows):
+        """sglang's token limit of the merged in-projection (SGLANG_ROCM_K3_FUSE_KDA_INPROJ_MAX_TOKENS)."""
+        self._qkvgbfa_bs_limit = rows
+
+    @property
+    def merged_weight(self):
+        return self._qkvgbfa_layer.weight
+
+    def hold_mxfp8_copy(self, copy):
+        """The merged in-projection's MXFP8 copy, as the fp8 plugin's attach leaves it on the merged layer."""
+        self._qkvgbfa_layer = SimpleNamespace(weight=self.merged_weight, _aklr_mxfp8_linear=copy)
+
 
 class InProjOp:
     """kimi_k3_kda_in_proj as the route sees it: takes every call (``reason`` None) or declines it; its outputs are
@@ -1619,3 +1631,67 @@ def test_an_mxfp8_front_that_declines_hands_its_rows_to_the_fp8_copy(k3_model, f
     moe = k3_model.model.layers[0].mlp
     gate_up, _, _ = FRONT(moe, randn(torch.Generator().manual_seed(3), 8, MODEL))
     assert len(mx.calls) == 1 and len(fp8_op.front.calls) == 1 and gate_up.shape == (8, GATE_UP)
+
+
+def mxfp8_copy_of(weight):
+    """A stand-in MXFP8 copy of a merged in-projection weight: (codes, scales) of its shape."""
+    return weight.clone(), torch.ones(weight.shape[0], weight.shape[1] // 32)
+
+
+def test_on_sglang_1_0_past_the_merged_limit_the_in_projection_reads_its_mxfp8_copy(gated, monkeypatch):
+    """Past sglang's merged token limit, where sglang runs [q, k, v, g] and [f_a | b] as two GEMMs, a layer holding
+    the merged weight's MXFP8 copy runs the in-projection merged through kimi_k3_mxfp8_linear (bf16 out) on the
+    step's rows; the gated verify takes f_a, f_b left to it."""
+    hip = on_sglang_1_0(gated, monkeypatch)
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    copy = mxfp8_copy_of(gated.merged.weight)
+    gated.layer.hold_mxfp8_copy(copy)
+    gated.layer.limit_merged_rows(TOKENS - 1)
+    assert gated.run().shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is False
+    ((x, codes, scales, out_dtype),) = mx.calls
+    assert x is gated.run.hidden_states and (codes, scales) == copy and out_dtype == torch.bfloat16
+    assert not hip.calls and not gated.fa_op.calls and len(gated.op.calls) == 1
+
+
+def test_past_the_merged_limit_without_a_serving_mxfp8_copy_the_in_projection_is_sglangs(
+    in_proj, monkeypatch
+):
+    """Past the limit, a layer without the copy, or whose copy declines the rows, hands the in-projection back."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
+    layer.limit_merged_rows(IN_ROWS - 1)
+    assert IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT and not mx.calls
+    layer.hold_mxfp8_copy(mxfp8_copy_of(layer.merged_weight))
+    mx.reason = FallbackReason.NOT_QUALIFIED
+    assert (
+        IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT and len(mx.calls) == 1
+    )
+
+
+@pytest.mark.parametrize("defer_f_b", [False, True])
+def test_past_the_merged_limit_f_b_runs_as_sglangs_merged_branch_runs_it(in_proj, monkeypatch, defer_f_b):
+    """Outside a gated verify, past the limit the MXFP8 copy's merged GEMM is split as sglang splits its merged
+    in-projection, f_b applied to f_a in place by AITER's tuned GEMM (sglang's merged branch on gfx950), or f_a the
+    forget gate where f_b is deferred to the fused decode."""
+    hip = ModuleType("sglang.srt.models.kimi_k3_amd.kimi_k3_hip")
+    hip.calls = []
+    hip.kda_f_b_gemm_hip = lambda f_a, w: hip.calls.append((f_a, w)) or tiny_gemm(f_a, w)
+    monkeypatch.setitem(sys.modules, hip.__name__, hip)
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
+    layer.hold_mxfp8_copy(mxfp8_copy_of(layer.merged_weight))
+    layer.limit_merged_rows(IN_ROWS - 1)
+    qkv, beta, forget_gate, g = IN_PROJ(layer, in_proj.hidden_states, defer_f_b)
+    assert (qkv.shape, beta.shape, g.shape) == (
+        (IN_ROWS, 3 * HEADS * DIM),
+        (IN_ROWS, HEADS),
+        (IN_ROWS, HEADS * DIM),
+    )
+    if defer_f_b:
+        assert not hip.calls and forget_gate.shape == (IN_ROWS, DIM)
+        return
+    ((f_a, w),) = hip.calls
+    assert w is in_proj.weights[2] and f_a.shape == (IN_ROWS, DIM) and forget_gate.shape == (IN_ROWS, FORGET)

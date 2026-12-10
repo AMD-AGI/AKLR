@@ -18,7 +18,9 @@ way. ``AKLR_DISABLE=kimi_k3_fp8_linear@1.0`` hands every call back.
 
 Past those rows, up to a concurrency-48 verify step's (``MX_MAX_ROWS``), the projections are MFMA-bound: there the
 merged in-projection and the MoE front read MXFP8 copies (W8A8, x quantized every call; the router stays bf16) through
-kimi_k3_mxfp8_linear and kimi_k3_mxfp8_moe_front, made the same way where those ops serve."""
+kimi_k3_mxfp8_linear and kimi_k3_mxfp8_moe_front, made the same way where those ops serve. Past its own token limit
+(256) sglang splits the in-projection into two GEMMs; kda_in_proj's route runs it merged from the MXFP8 copy there
+(``mx_in_projection``)."""
 
 from __future__ import annotations
 
@@ -43,6 +45,7 @@ __all__ = [
     "kimi_k3_fp8_moe_front",
     "kimi_k3_mxfp8_linear",
     "kimi_k3_mxfp8_moe_front",
+    "mx_in_projection",
     "quantize",
     "quantize_mx",
 ]
@@ -400,6 +403,17 @@ def in_projection(attn, hidden_states) -> torch.Tensor | None:
     if held is None or not 0 < hidden_states.shape[0] <= MAX_ROWS or not hidden_states.is_contiguous():
         return None
     out = kimi_k3_fp8_linear(hidden_states, *held, out_dtype=hidden_states.dtype)
+    return None if isinstance(out, FallbackReason) else out
+
+
+def mx_in_projection(attn, hidden_states) -> torch.Tensor | None:
+    """The merged KDA in-projection of ``hidden_states`` from its MXFP8 copy (bf16, as sglang's), or None where the
+    copy does not serve these rows."""
+    layer = getattr(attn, "_qkvgbfa_layer", None)
+    held = None if layer is None else _mx_rows(layer, hidden_states, None)
+    if held is None:
+        return None
+    out = kimi_k3_mxfp8_linear(hidden_states, *held, out_dtype=hidden_states.dtype)
     return None if isinstance(out, FallbackReason) else out
 
 
