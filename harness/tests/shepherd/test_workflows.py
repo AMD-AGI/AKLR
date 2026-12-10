@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -69,6 +70,8 @@ def written_steps(front):
     for key in ("steps", "pre-steps", "pre-agent-steps", "post-steps"):
         for step in front.get(key) or []:
             yield key, step
+    for step in (front.get("safe-outputs") or {}).get("steps") or []:
+        yield "safe-outputs.steps", step
     custom = {f"jobs.{name}": job for name, job in (front.get("jobs") or {}).items()}
     outputs = (front.get("safe-outputs") or {}).get("jobs") or {}
     custom |= {f"safe-outputs.jobs.{name}": job for name, job in outputs.items()}
@@ -727,7 +730,7 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert {"validate", "report", "draft"} <= set(agent["needs"])
     assert "!cancelled() && needs.draft.result == 'success'" in agent["if"]
     assert "needs.activation.result == 'success'" in agent["if"]
-    assert set(front["safe-outputs"]) - BUILT_IN_OUTPUTS == {"update-release"}
+    assert set(front["safe-outputs"]) - BUILT_IN_OUTPUTS == {"update-release", "steps"}
     assert front["safe-outputs"]["update-release"] == {"max": 1, "footer": False}
     (config,) = {
         step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
@@ -773,6 +776,49 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     readme = " ".join((SHEPHERD / "README.md").read_text().split())
     assert "creates the environment `release-approval` under Settings → Environments" in readme
     assert "Required reviewers" in readme
+
+
+def test_the_agents_notes_reach_the_draft_of_this_runs_version_and_no_other_release(tmp_path):
+    front, _ = load_resolved_workflow(RELEASE)
+    (guard,) = front["safe-outputs"]["steps"]
+    assert guard["shell"] == "bash" and "${{" not in guard["run"]
+    assert guard["env"] == {
+        "VERSION": "${{ needs.gate.outputs.version }}",
+        "AGENT_OUTPUT": "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}",
+    }
+    steps = load_compiled_lock(RELEASE)["jobs"]["safe_outputs"]["steps"]
+    order = [step.get("id") or step.get("name") for step in steps]
+    assert (
+        order.index("setup-agent-output-env")
+        < order.index(guard["name"])
+        < order.index("process_safe_outputs")
+    )
+    compiled = steps[order.index(guard["name"])]
+    assert "if" not in compiled and "continue-on-error" not in compiled
+
+    def refused(items, version="v26.12.1"):
+        output = tmp_path / "agent_output.json"
+        output.write_text(json.dumps({"items": items}))
+        given = {"PATH": os.environ["PATH"], "VERSION": version, "AGENT_OUTPUT": str(output)}
+        ran = subprocess.run(
+            ["bash", "-e", "-o", "pipefail", "-c", guard["run"]], env=given, capture_output=True, text=True
+        )
+        assert ran.returncode in (0, 1), ran.stderr
+        return ran.returncode == 1 and ran.stdout
+
+    notes = {"type": "update_release", "operation": "replace", "body": "The notes."}
+    assert not refused([{**notes, "tag": "v26.12.1"}])
+    assert not refused([{"type": "noop", "message": "Nothing to write."}])
+    assert not refused([])
+    said = refused([{**notes, "tag": "v26.12.0"}])
+    assert "v26.12.0" in said and "v26.12.1" in said and said.startswith("::error::")
+    assert refused([{**notes, "tag": "v26.12.1"}, {**notes, "tag": "v26.12.0"}])
+    assert refused([{**notes, "type": "update-release", "tag": "v26.12.0"}])
+    assert refused([notes])
+    assert refused([{**notes, "tag": ""}])
+    assert refused([{**notes, "tag": " v26.12.1"}])
+    missing = {"PATH": os.environ["PATH"], "VERSION": "v26.12.1", "AGENT_OUTPUT": ""}
+    assert subprocess.run(["bash", "-e", "-o", "pipefail", "-c", guard["run"]], env=missing).returncode == 0
 
 
 def test_the_stack_upgrade_opens_a_draft_and_only_its_safe_output_makes_it_ready():

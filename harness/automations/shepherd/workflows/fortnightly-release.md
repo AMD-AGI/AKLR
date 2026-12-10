@@ -93,6 +93,21 @@ safe-outputs:
   update-release:
     max: 1
     footer: false
+  steps:
+    - name: Take the notes for this run's draft release only
+      shell: bash
+      env:
+        VERSION: ${{ needs.gate.outputs.version }}
+        AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
+      run: |
+        [[ -s "$AGENT_OUTPUT" ]] || exit 0
+        others='[.items[]? | select(((.type // "") | gsub("-"; "_")) == "update_release")
+          | .tag | select(. != $version) | tojson]'
+        jq -e --arg version "$VERSION" "$others"' | length == 0' "$AGENT_OUTPUT" > /dev/null && exit 0
+        jq -r --arg version "$VERSION" "$others"' | "::error::The notes name the release \(join(", ")).
+          This run writes the draft of \($version) and no other release: nothing is written."
+          | gsub("\\s+"; " ")' "$AGENT_OUTPUT"
+        exit 1
   mentions:
     allowed-collaborators: true
 
@@ -381,7 +396,8 @@ is here. `git push` has no credentials here: the one write is a safe output, bel
 ## How you write
 
 One call, once: `update_release`, with `tag` (the `version`), `operation` (`replace`) and `body` (the notes,
-all of them). Write the call's JSON object to a file and give it on stdin,
+all of them). A call with any other `tag` is refused and writes nothing: this run's draft is the one
+release it can change. Write the call's JSON object to a file and give it on stdin,
 `safeoutputs update_release . < /tmp/gh-aw/agent/release/notes.json`: as an argument of the command a body is
 cut at its first apostrophe. No line in the notes credits a model or a tool.
 
