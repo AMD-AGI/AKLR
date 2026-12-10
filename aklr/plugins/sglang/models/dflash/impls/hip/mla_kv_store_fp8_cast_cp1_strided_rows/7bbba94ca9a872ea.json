@@ -1,0 +1,560 @@
+{
+  "schema_version": 5,
+  "name": "mla_kv_store_fp8_cast_cp1_strided_rows",
+  "contract_id": "mla_kv_store_fp8_cast@1.0",
+  "description": "An MLA KV-cache write of a bf16 key into a plain FP8 pool under decode context parallelism, in one call where sglang 0.5.24 makes three (a cast of k_nope, a cast of k_rope, then set_mla_kv_buffer's scatter): a token's row is its 512 k_nope values then its 64 k_rope values, each as torch casts bf16 to float8_e4m3fn (round to nearest even; what rounds to 480 or more, NaN). A token's widened slot s is rank s % cp_world_size's, at row s // cp_world_size of kv_buffer: this rank's tokens' rows are stored there; slot 0 (sglang's graph padding) and the other ranks' tokens write nothing.",
+  "op_type": "dflash",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call, padding rows included."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of this rank's KV buffer."
+    }
+  },
+  "attrs": {
+    "cp_world_size": 1
+  },
+  "inputs": {
+    "k_nope": {
+      "shape": [
+        "n_tokens",
+        1,
+        512
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's latent key, 512 values (rows any distance apart; the 1 a heads dimension)."
+    },
+    "k_rope": {
+      "shape": [
+        "n_tokens",
+        1,
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's rotated key, 64 values (rows any distance apart)."
+    },
+    "loc": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "cp_world_size * n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each token's widened slot; 0 is not written."
+    },
+    "kv_buffer": {
+      "shape": [
+        "n_slots",
+        576
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's KV rows of the layer, 576 FP8 values each, as bytes. The tokens' rows are stored into it."
+    },
+    "rank": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "This rank in the decode context parallel group."
+    }
+  },
+  "outputs": {
+    "no_values": {
+      "shape": [0],
+      "dtype": "float32",
+      "description": "No values: the op's one result is kv_buffer, and a contract declares an output."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 55,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 65,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 75,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 85,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 95,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 105,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 115,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 125,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 165,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 170,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 175,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 185,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 190,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 195,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 205,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 210,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 215,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 225,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 230,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 235,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240,
+        "n_slots": 4096
+      },
+      "scalars": {
+        "rank": 0
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "k_nope": {
+            "kind": "strided_rows"
+          },
+          "k_rope": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// mla_kv_store_fp8_cast@1.0 on gfx950: an MLA KV-cache write of a bf16 key into a plain FP8 pool in one launch\n// where sglang 0.5.24 takes three (a cast of k_nope, a cast of k_rope, then set_mla_kv_buffer's scatter):\n//   a token's row [k_nope | k_rope] cast as torch casts bf16 to float8_e4m3fn (round to nearest even, what rounds\n//   to 480 or more NaN), stored at row loc / world of kv_buffer when loc % world == rank and loc is not the\n//   reserved slot 0 (CUDA-graph padding), else nothing.\n// One wavefront a token: a lane casts 8 NoPE values and, the first 32 lanes, 2 RoPE values; 4 tokens a 256-thread\n// block. The inputs are read where sglang's projections left them: rows any distance apart.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kNope = 512;\nconstexpr int kRope = 64;\nconstexpr int kRow = kNope + kRope;\n\ntemplate <typename V>\n__device__ __forceinline__ V load(const void* p) {\n  V v;\n  __builtin_memcpy(&v, p, sizeof(V));\n  return v;\n}\n\ntemplate <typename V>\n__device__ __forceinline__ void store(void* p, V v) { __builtin_memcpy(p, &v, sizeof(V)); }\n\n// torch's cast of a bf16 value to float8_e4m3fn (c10's fp8e4m3fn_from_fp32_value on the widened value)\n__device__ __forceinline__ uint32_t fp8_of(uint32_t bf) {\n  uint32_t f = bf << 16;\n  const uint32_t sign = f & 0x80000000u;\n  f ^= sign;\n  uint32_t r;\n  if (f >= (1087u << 20)) {  // 480 and above, inf, NaN\n    r = 0x7fu;\n  } else if (f < (121u << 23)) {  // below 2^-6: a denormal, rounded by the float32 sum\n    r = (__float_as_uint(__uint_as_float(f) + __uint_as_float(141u << 23)) - (141u << 23)) & 0xffu;\n  } else {\n    f += (static_cast<uint32_t>(7 - 127) << 23) + 0x7ffffu + ((f >> 20) & 1u);\n    r = (f >> 20) & 0xffu;\n  }\n  return r | (sign >> 24);\n}\n\n__device__ __forceinline__ uint32_t fp8_pair(uint32_t two) { return fp8_of(two & 0xffffu) | (fp8_of(two >> 16) << 8); }\n\n__global__ __launch_bounds__(256) void kv_cast_kernel(const uint16_t* __restrict__ k_nope, int64_t nope_step,\n                                                      const uint16_t* __restrict__ k_rope, int64_t rope_step,\n                                                      const int64_t* __restrict__ loc, uint8_t* __restrict__ kv,\n                                                      int T, int world, int rank) {\n  const int lane = threadIdx.x & 63;\n  const int64_t t = static_cast<int64_t>(blockIdx.x) * 4 + (threadIdx.x >> 6);\n  if (t >= T) return;\n  const int64_t l = loc[t];\n  if (l == 0 || l % world != rank) return;\n  uint8_t* row = kv + (l / world) * kRow;\n  const uint4 v = load<uint4>(k_nope + t * nope_step + 8 * lane);\n  store(row + 8 * lane, make_uint2(fp8_pair(v.x) | (fp8_pair(v.y) << 16), fp8_pair(v.z) | (fp8_pair(v.w) << 16)));\n  if (lane < kRope / 2)\n    store(row + kNope + 2 * lane, static_cast<uint16_t>(fp8_pair(load<uint32_t>(k_rope + t * rope_step + 2 * lane))));\n}\n\nbool rows_of(const at::Tensor& t, int64_t rows, int64_t width) {\n  return t.dim() == 3 && t.size(0) == rows && t.size(1) == 1 && t.size(2) == width && t.stride(2) == 1 &&\n         t.scalar_type() == at::kBFloat16;\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& k_nope, const at::Tensor& k_rope, const at::Tensor& loc, at::Tensor& kv_buffer,\n         int64_t cp_world_size, c10::string_view storage, int64_t rank, at::Tensor& no_values) {\n  (void)storage;    // rows any distance apart either way\n  (void)no_values;  // the contract's empty output\n  const int64_t T = loc.numel();\n  TORCH_CHECK(rows_of(k_nope, T, kNope) && rows_of(k_rope, T, kRope) && loc.is_contiguous() &&\n                  loc.scalar_type() == at::kLong && kv_buffer.dim() == 2 && kv_buffer.size(1) == kRow &&\n                  kv_buffer.is_contiguous() && kv_buffer.element_size() == 1 && cp_world_size >= 1 && rank >= 0 &&\n                  rank < cp_world_size,\n              \"mla_kv_store_fp8_cast: operands\");\n  if (T == 0) return;\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(kv_buffer.device());\n  hipLaunchKernelGGL(kv_cast_kernel, dim3(static_cast<uint32_t>((T + 3) / 4)), dim3(256), 0,\n                     at::hip::getCurrentHIPStreamMasqueradingAsCUDA(),\n                     reinterpret_cast<const uint16_t*>(k_nope.data_ptr()), k_nope.stride(0),\n                     reinterpret_cast<const uint16_t*>(k_rope.data_ptr()), k_rope.stride(0), loc.data_ptr<int64_t>(),\n                     reinterpret_cast<uint8_t*>(kv_buffer.data_ptr()), static_cast<int>(T),\n                     static_cast<int>(cp_world_size), static_cast<int>(rank));\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor k_nope, Tensor k_rope, Tensor loc, Tensor(a!) kv_buffer, int cp_world_size, str storage, \"\n        \"int rank, Tensor(b!) no_values) -> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}

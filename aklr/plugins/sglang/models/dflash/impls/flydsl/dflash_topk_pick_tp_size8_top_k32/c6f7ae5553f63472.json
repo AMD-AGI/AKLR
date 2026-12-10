@@ -1,0 +1,205 @@
+{
+  "schema_version": 5,
+  "name": "dflash_topk_pick_tp_size8_top_k32",
+  "contract_id": "dflash_topk_pick@1.0",
+  "description": "A DFLASH2 draft's candidates from the TP ranks' own, gathered: gathered[q, r, i] = (rank q's i-th candidate value of row r, its token as a float32), dflash_shard_topk's rows of every rank in rank order. token_ids[r, i] and values[r, i] are the i-th of the row's tp_size x top_k in the order: a NaN before every number, a greater number before a smaller, two zeros of either sign equal, and among equals the lower token, and among equal tokens the earlier in gathered's order; the token cast to int64 as torch casts a float32 (toward zero). With the ranks' shards the vocabulary in rank order that is the top_k first of the whole row: sglang 0.5.24's torch.topk of the gathered values and the gather of their ids, but for the order of equal values, which torch.topk leaves open. Tokens are integers below 2^24.",
+  "op_type": "dflash",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Rows of the draft's candidate step."
+    },
+    "tp_size": {
+      "type": "const",
+      "value": 8,
+      "description": "Ranks whose candidates are gathered."
+    },
+    "top_k": {
+      "type": "const",
+      "value": 32,
+      "description": "Candidates a row, of each rank and picked."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "gathered": {
+      "shape": [
+        "tp_size",
+        "n_rows",
+        "top_k",
+        2
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Every rank's candidates of each row, (value, token) each, rank-major."
+    }
+  },
+  "outputs": {
+    "token_ids": {
+      "shape": [
+        "n_rows",
+        "top_k"
+      ],
+      "dtype": "int64",
+      "description": "Each row's candidates' tokens, in order."
+    },
+    "values": {
+      "shape": [
+        "n_rows",
+        "top_k"
+      ],
+      "dtype": "float32",
+      "description": "Their values."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 4
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 8
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 12
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 16
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 24
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 28
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 32
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 48
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 56
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 64
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 72
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 88
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 96
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 104
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 112
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 128
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 176
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 192
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"dflash_topk_pick in FlyDSL for gfx950: per row, the top_k first of the TP ranks' candidates, [ranks, rows, top_k, 2]\nfloat32 (a value, its token as a float32), in the order: a greater value before a smaller (a NaN before every number,\ntwo zeros equal), among equals the lower token, among equal tokens the earlier candidate (rank-major).\n\nOne workgroup a row, a thread a candidate (ranks x top_k of them, at most 1024). Each candidate has one 64-bit key,\nits value's order key above its token's reversed one (unique but for a repeated (value, token)). Each wave takes the\nceil(top_k / waves)-th greatest of its lanes' keys, counted with multiplicity (two wave maxima a round, the lowest\nlane holding the key out); the least of the waves', t0, has at least top_k keys at or above it. Those (typically a\nfew more than top_k, equal values or not: the tokens tell them apart) go to LDS and are ranked by counting the keys\nabove each (and the equal ones before it). The top_k first store their token, cast to int64 toward zero as torch\ncasts a float32 (the tokens are integers below 2^24), and their value.\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir as _ir\nfrom flydsl._mlir.dialects import rocdl as _rocdl\nfrom flydsl._mlir.dialects import vector as _vector\nfrom flydsl.expr import range_constexpr\n\nSPAN = 0x7FFFFFFF  # a buffer resource's bytes: the rows are bounded by the launch's count, not by it\n\n\ndef _i32(v):\n    return fx.as_ir_value(fx.Int32(v))\n\n\ndef _vt(n):\n    return _ir.VectorType.get([n], _ir.IntegerType.get_signless(32))\n\n\ndef _rsrc(ptr, nbytes):\n    return fx.rocdl.get_buffer_rsrc(fx.rocdl.make_buffer_ptr(ptr, nbytes))\n\n\ndef _one(take):\n    return take.select(fx.Int32(1), fx.Int32(0))\n\n\ndef _value_key(bits):\n    \"\"\"A signed 32-bit order key of a float32's bits: greater for a value that goes first; any NaN above every\n    number, the two zeros one key. Never the least int32: no float32 has that key.\"\"\"\n    b = ((bits & 0x7FFFFFFF) == 0).select(fx.Int32(0), bits)\n    ordered = (b < 0).select(b ^ 0x7FFFFFFF, b)\n    return ((bits & 0x7FFFFFFF) > 0x7F800000).select(fx.Int32(0x7FFFFFFF), ordered)\n\n\ndef _token_key(bits):\n    \"\"\"An unsigned 32-bit key of a token's float32 bits, greater for a lower token; the two zeros one key.\"\"\"\n    b = ((bits & 0x7FFFFFFF) == 0).select(fx.Int32(0), bits)\n    ordered = (b < 0).select(b ^ -1, b ^ -0x80000000)\n    return ordered ^ -1\n\n\ndef _wide(hi, lo):\n    \"\"\"One signed 64-bit key: the signed hi above the unsigned lo.\"\"\"\n    return (fx.Int64(hi) << 32) | (fx.Int64(lo) & 0xFFFFFFFF)\n\n\n@functools.cache\ndef _build(ranks, k):\n    threads = ranks * k\n    waves = threads // 64\n    per_wave = -(-k // waves)\n\n    @flyc.kernel(known_block_size=[threads, 1, 1])\n    def k_dflash_topk_pick(\n        gathered: fx.Pointer, tokens_out: fx.Pointer, values_out: fx.Pointer, rows: fx.Int32\n    ):\n        tid, row = fx.Int32(fx.thread_idx.x), fx.Int32(fx.block_idx.x)\n        rank_of, slot = tid // k, tid % k\n        lane, wave = tid % 64, tid // 64\n        alloc = fx.SharedAllocator()\n        counter = alloc.allocate(fx.Array[fx.Int32, 4, 16]).peek().ptr\n        tops = alloc.allocate(fx.Array[fx.Int32, 2 * waves, 16]).peek().ptr\n        his = alloc.allocate(fx.Array[fx.Int32, threads + 4, 16]).peek().ptr\n        los = alloc.allocate(fx.Array[fx.Int32, threads + 4, 16]).peek().ptr\n        places = alloc.allocate(fx.Array[fx.Int32, threads + 4, 16]).peek().ptr\n        pairs = alloc.allocate(fx.Array[fx.Int32, 2 * threads, 16]).peek().ptr\n\n        r_in = _rsrc(gathered, SPAN)\n        pair = fx.Vector(\n            fx.rocdl.raw_ptr_buffer_load(_vt(2), r_in, _i32(((rank_of * rows + row) * k + slot) * 8), _i32(0))\n        )\n        value, token = pair[0], pair[1]\n        key = _value_key(value)\n        # the token key flipped to compare as a signed int32\n        low = _token_key(token) ^ -0x80000000\n        # the wave's per_wave-th greatest (key, low), with multiplicity: one lane out a round\n        alive = lane >= 0\n        for _ in range_constexpr(per_wave):\n            top = fx.coop.warp_reduce(alive.select(key, fx.Int32(-0x80000000)), fx.ReductionOp.MAX, width=64)\n            at_top = alive & (key == top)\n            top_low = fx.coop.warp_reduce(\n                at_top.select(low, fx.Int32(-0x80000000)), fx.ReductionOp.MAX, width=64\n            )\n            hit = fx.Int64(\n                _rocdl.ballot(_ir.IntegerType.get_signless(64), fx.as_ir_value(at_top & (low == top_low)))\n            )\n            alive = alive & ((hit & (fx.Int64(0) - hit)) != (fx.Int64(1) << fx.Int64(lane)))\n        if lane == 0:\n            fx.ptr_store(top, tops + 2 * wave)\n            fx.ptr_store(top_low, tops + 2 * wave + 1)\n        if tid == 0:\n            for j in range_constexpr(4):\n                fx.ptr_store(fx.Int32(0), counter + j)\n        fx.gpu.barrier()\n        # t0: the least of the waves'\n        t0, t0_low = fx.ptr_load(tops), fx.ptr_load(tops + 1)\n        for w in range_constexpr(1, waves):\n            wave_top, wave_low = fx.ptr_load(tops + 2 * w), fx.ptr_load(tops + 2 * w + 1)\n            less = (wave_top < t0) | ((wave_top == t0) & (wave_low < t0_low))\n            t0, t0_low = less.select(wave_top, t0), less.select(wave_low, t0_low)\n        # the candidates at or above t0, each with its 64-bit key and its place\n        if (key > t0) | ((key == t0) & (low >= t0_low)):\n            at = fx.atomic_add(counter, fx.Int32(1), syncscope=\"workgroup\")\n            fx.ptr_store(key, his + at)\n            fx.ptr_store(_token_key(token), los + at)\n            fx.ptr_store(tid, places + at)\n            fx.ptr_store(value, pairs + 2 * at)\n            fx.ptr_store(token, pairs + 2 * at + 1)\n        fx.gpu.barrier()\n        n = fx.ptr_load(counter)\n        if tid == 0:\n            for j in range_constexpr(4):\n                fx.ptr_store(fx.Int32(-0x80000000), his + n + j)\n                fx.ptr_store(fx.Int32(0), los + n + j)\n                fx.ptr_store(fx.Int32(threads), places + n + j)\n        fx.gpu.barrier()\n        if tid < n:\n            mine = _wide(fx.ptr_load(his + tid), fx.ptr_load(los + tid))\n            place = fx.ptr_load(places + tid)\n            rank = fx.Int32(0)\n            for j in range(0, (n + 3) // 4 * 4, 4):\n                hi4 = fx.Vector(fx.ptr_load(his + j, _vt(4)))\n                lo4 = fx.Vector(fx.ptr_load(los + j, _vt(4)))\n                pl4 = fx.Vector(fx.ptr_load(places + j, _vt(4)))\n                for e in range_constexpr(4):\n                    other = _wide(hi4[e], lo4[e])\n                    rank = rank + _one((other > mine) | ((other == mine) & (pl4[e] < place)))\n            if rank < k:\n                v = fx.ptr_load(pairs + 2 * tid)\n                t = fx.ptr_load(pairs + 2 * tid + 1).bitcast(fx.Float32).to(fx.Int32)\n                at = row * k + rank\n                words = [fx.as_ir_value(x) for x in (t, t >> 31)]\n                _rocdl.raw_ptr_buffer_store(\n                    _vector.from_elements(_vt(2), words), _rsrc(tokens_out, SPAN), _i32(at * 8), _i32(0)\n                )\n                _rocdl.raw_ptr_buffer_store(fx.as_ir_value(v), _rsrc(values_out, SPAN), _i32(at * 4), _i32(0))\n\n    @flyc.jit\n    def launch(\n        gathered: fx.Pointer,\n        tokens_out: fx.Pointer,\n        values_out: fx.Pointer,\n        rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        k_dflash_topk_pick(gathered, tokens_out, values_out, rows).launch(\n            grid=(rows, 1, 1), block=(threads, 1, 1), stream=stream\n        )\n\n    return flyc.compile[{\"llvm_options\": {\"amdgpu-kernarg-preload-count\": 4}}](launch)\n\n\ndef run(*, gathered, token_ids, values):\n    \"\"\"token_ids[r], values[r] = the top_k first of the ranks' candidates of row r, written in place.\"\"\"\n    ranks, rows, k, pair = gathered.shape\n    assert gathered.dtype == torch.float32 and pair == 2 and gathered.is_contiguous()\n    assert ranks * k <= 1024 and (ranks * k) % 64 == 0\n    assert token_ids.dtype == torch.int64 and token_ids.shape == (rows, k) and token_ids.is_contiguous()\n    assert values.dtype == torch.float32 and values.shape == (rows, k) and values.is_contiguous()\n    assert gathered.numel() * 4 <= SPAN\n    if rows == 0:\n        return\n    fn = _build(ranks, k)\n    ptrs = [flyc.from_c_void_p(fx.Int8, x.data_ptr()) for x in (gathered, token_ids, values)]\n    fn(*ptrs, rows, fx.Stream(torch._C._cuda_getCurrentRawStream(gathered.device.index)))\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,300 @@
+{
+  "schema_version": 5,
+  "name": "dflash_shard_argmax_shard_width20480",
+  "contract_id": "dflash_shard_argmax@1.0",
+  "description": "A TP rank's part of a DFLASH target verify's greedy pick, on its own shard of the vocabulary: per row the best score of the shard's columns below valid_width and the first column that has it, where sglang 0.5.24 gathers every rank's logits into the whole row, casts and softcaps it and takes torch.argmax. A logit's score is score_table at its 16 bits as an unsigned index: the float32 the served path makes of that bf16 value (its softcap, or the plain cast), so that scores equal where the served path's are equal. Order: a NaN score before every number, a greater number before a smaller, among equals the lower column, two zeros of either sign equal, as torch.argmax orders a row. out[r] = (that score, col_offset + its column as a float32, 0, 0), 16 bytes a row; a row without a column (valid_width 0) is (-inf, col_offset). valid_width counts no more than the shard's columns, and col_offset + shard_width is below 2^24.",
+  "op_type": "dflash",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows of the verify step: its requests' draft tokens."
+    },
+    "shard_width": {
+      "type": "const",
+      "value": 20480,
+      "description": "The shard's columns, its padding included."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "logits": {
+      "shape": [
+        "n_tokens",
+        "shard_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This rank's logits of each row, its vocabulary columns in order."
+    },
+    "score_table": {
+      "shape": [65536],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The score of each bf16 bit pattern, at the pattern as an unsigned index."
+    },
+    "valid_width": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The shard's columns inside the vocabulary, from the first; the rest are padding."
+    },
+    "col_offset": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The vocabulary index of the shard's first column."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        4
+      ],
+      "dtype": "float32",
+      "description": "Each row's (best score, its vocabulary index, 0, 0)."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      },
+      "scalars": {
+        "valid_width": 20480,
+        "col_offset": 61440
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"dflash_shard_argmax in FlyDSL for gfx950: per row of a vocabulary shard of bf16 logits, the best score and the\nfirst column that has it, a logit's score read from a table by its 16 bits.\n\nOne workgroup of 256 threads a row. Thread j loads the row's logits 8 at a time (16 B: vectors j, 256 + j, ..), reads\neach one's score at 4 * its bits in the table (every load of the thread issued before its first compare) and keeps\nits best: a NaN before every number, a greater number before a smaller, and among equals the lower column, as\ntorch's argmax orders a row (two zeros of either sign are equal). The workgroup's best is then taken in two steps\nthrough LDS, 16 threads over 16 values each, then one over those 16. Columns from valid_width on are not looked at\n(a shard's padding); a row without a column gives -inf at column 0.\n\nThe row's 16 bytes: the score, col_offset + its column as a float32, and two zeros. The rows' pitch, the valid\ncolumns and the offset are launch arguments: one build a shard width serves every row count.\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir as _ir\nfrom flydsl._mlir.dialects import rocdl as _rocdl\nfrom flydsl._mlir.dialects import vector as _vector\nfrom flydsl.expr import range_constexpr\n\nTHREADS = 256  # a workgroup's, a row's\nVEC = 8  # logits a load\nTABLE = 1 << 16  # a score a bf16 pattern\nFAN = 16  # values a thread reduces in a step: FAN * FAN == THREADS\nNONE = 0x7FFFFFFF  # the column of no candidate\nNEG_INF = -0x00800000  # float32 -inf's bits as an i32\nNAN_FROM = 0x7F800000  # a float32 is a NaN when its bits without the sign are above this\n\n\ndef _i32(v):\n    return fx.as_ir_value(fx.Int32(v))\n\n\ndef _vt(n):\n    return _ir.VectorType.get([n], _ir.IntegerType.get_signless(32))\n\n\ndef _rsrc(ptr, nbytes):\n    return fx.rocdl.get_buffer_rsrc(fx.rocdl.make_buffer_ptr(ptr, nbytes))\n\n\ndef _words(rsrc, voff, n):\n    \"\"\"n i32 words at voff (bytes); past the resource's bytes zeros.\"\"\"\n    return fx.Vector(fx.rocdl.raw_ptr_buffer_load(_vt(n), rsrc, _i32(voff), _i32(0)))\n\n\ndef _word(rsrc, voff):\n    return fx.Int32(fx.rocdl.raw_ptr_buffer_load(_ir.IntegerType.get_signless(32), rsrc, _i32(voff), _i32(0)))\n\n\ndef _is_nan(bits):\n    return (bits & 0x7FFFFFFF) > NAN_FROM\n\n\ndef wins(score, col, best, best_col):\n    \"\"\"Whether candidate (score, col) goes before (best, best_col), each a score's bits and its column (NONE: no\n    candidate): torch.argmax's order of a row's values, the lower column among equals.\"\"\"\n    nan, best_nan = _is_nan(score), _is_nan(best)\n    numbers = (nan | best_nan) == False  # noqa: E712 -- an i1 value, not a Python bool\n    a, b = score.bitcast(fx.Float32), best.bitcast(fx.Float32)\n    greater = (nan & (best_nan == False)) | (numbers & (a > b))  # noqa: E712\n    equal = (nan & best_nan) | (numbers & (a == b))\n    return (col != NONE) & ((best_col == NONE) | greater | (equal & (col < best_col)))\n\n\ndef _best_of(scores, cols):\n    \"\"\"The first-ranked of the candidates, in any order.\"\"\"\n    best, best_col = scores[0], cols[0]\n    for score, col in zip(scores[1:], cols[1:]):\n        take = wins(score, col, best, best_col)\n        best, best_col = take.select(score, best), take.select(col, best_col)\n    return best, best_col\n\n\n@functools.cache\ndef _build(width):\n    passes = -(-width // (VEC * THREADS))  # a thread's loads of a row\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def k_dflash_shard_argmax(\n        logits: fx.Pointer,\n        table: fx.Pointer,\n        out: fx.Pointer,\n        pitch: fx.Int64,\n        valid: fx.Int32,\n        offset: fx.Int32,\n    ):\n        tid, row = fx.Int32(fx.thread_idx.x), fx.Int32(fx.block_idx.x)\n        r_row = _rsrc(logits + fx.Int64(row) * pitch, width * 2)\n        r_table = _rsrc(table, TABLE * 4)\n        alloc = fx.SharedAllocator()\n        lds_score = alloc.allocate(fx.Array[fx.Int32, THREADS + FAN, 16]).peek().ptr\n        lds_col = alloc.allocate(fx.Array[fx.Int32, THREADS + FAN, 16]).peek().ptr\n\n        # the thread's logits, then their scores: the row's loads before the table's, the table's before a compare\n        loads = [_words(r_row, (p * THREADS + tid) * (VEC * 2), VEC // 2) for p in range(passes)]\n        scores, cols = [], []\n        for p in range_constexpr(passes):\n            for e in range_constexpr(VEC):\n                bits = loads[p][e // 2].shrui(fx.Int32(16 * (e % 2))) & 0xFFFF\n                scores.append(_word(r_table, bits * 4))\n                col = (p * THREADS + tid) * VEC + e\n                cols.append((col < valid).select(col, fx.Int32(NONE)))\n        # a thread's columns ascend, and so do the threads' at an equal place: any order gives the first column\n        best, best_col = _best_of(scores, cols)\n\n        fx.ptr_store(best, lds_score + tid)\n        fx.ptr_store(best_col, lds_col + tid)\n        fx.gpu.barrier()\n        if tid < FAN:\n            got = [fx.ptr_load(lds_score + tid * FAN + j) for j in range(FAN)]\n            got_cols = [fx.ptr_load(lds_col + tid * FAN + j) for j in range(FAN)]\n            best, best_col = _best_of(got, got_cols)\n            fx.ptr_store(best, lds_score + THREADS + tid)\n            fx.ptr_store(best_col, lds_col + THREADS + tid)\n        fx.gpu.barrier()\n        if tid == 0:\n            got = [fx.ptr_load(lds_score + THREADS + j) for j in range(FAN)]\n            got_cols = [fx.ptr_load(lds_col + THREADS + j) for j in range(FAN)]\n            best, best_col = _best_of(got, got_cols)\n            none = best_col == NONE\n            score = none.select(fx.Int32(NEG_INF), best)\n            index = (none.select(fx.Int32(0), best_col) + offset).to(fx.Float32).bitcast(fx.Int32)\n            words = [fx.as_ir_value(v) for v in (score, index, fx.Int32(0), fx.Int32(0))]\n            r_out = _rsrc(out + fx.Int64(row) * 16, 16)\n            _rocdl.raw_ptr_buffer_store(_vector.from_elements(_vt(4), words), r_out, _i32(0), _i32(0))\n\n    @flyc.jit\n    def launch(\n        logits: fx.Pointer,\n        table: fx.Pointer,\n        out: fx.Pointer,\n        pitch: fx.Int64,\n        valid: fx.Int32,\n        offset: fx.Int32,\n        rows: fx.Int32,\n        stream: fx.Stream,\n    ):\n        k_dflash_shard_argmax(logits, table, out, pitch, valid, offset).launch(\n            grid=(rows, 1, 1), block=(THREADS, 1, 1), stream=stream\n        )\n\n    return flyc.compile[{\"llvm_options\": {\"amdgpu-kernarg-preload-count\": 6}}](launch)\n\n\ndef run(*, logits, score_table, valid_width, col_offset, out):\n    \"\"\"out[r] = (the best score of logits[r, :valid_width], col_offset + its first column, 0, 0), written in place;\n    logits' rows any distance apart.\"\"\"\n    rows, width = logits.shape\n    assert logits.dtype == torch.bfloat16 and logits.stride(1) == 1 and width % VEC == 0\n    assert score_table.dtype == torch.float32 and score_table.shape == (TABLE,) and score_table.is_contiguous()\n    assert out.dtype == torch.float32 and out.shape == (rows, 4) and out.is_contiguous()\n    assert 0 <= col_offset and col_offset + width < 1 << 24, \"a column must be a float32's integer\"\n    if rows == 0:\n        return\n    fn = _build(width)\n    ptrs = [flyc.from_c_void_p(fx.Int8, x.data_ptr()) for x in (logits, score_table, out)]\n    fn(\n        *ptrs,\n        logits.stride(0) * 2,\n        max(0, min(int(valid_width), width)),\n        int(col_offset),\n        rows,\n        fx.Stream(torch._C._cuda_getCurrentRawStream(out.device.index)),\n    )\n"
+      }
+    ]
+  }
+}
