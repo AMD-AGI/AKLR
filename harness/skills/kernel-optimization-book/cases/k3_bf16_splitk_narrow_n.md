@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — split-K folds that wait, withdrawn from serving; tiled grids at m ≥ 893; N 1024, 2048 and 384 with a fold that does not wait"
+title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — split-K folds that wait, withdrawn; tiled grids at m ≥ 893; N 1024, 2048 and 384 with a fold that does not wait"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
@@ -99,7 +99,7 @@ m above 16384 raises.
     `kernel_7/`'s 8.79, 10.7; 20.0 at m 480 against 21.3 at m 475). m 8000 and up: `kernel_5/`'s N 2112 class for m
     8065–16384 (224×352 tiles) is stored at no size.
 - **Every fold of the one-file texts waits on other workgroups:** a late split (another stream on the CUs) runs the
-  wait out, so the split-K sizes of N 1280, 1536, 2112 and 3584 are withdrawn from serving. Start from a fold that
+  wait out, so the split-K sizes of N 1280, 1536, 2112 and 3584 are withdrawn. Start from a fold that
   does not wait.
 
   | Kernel | Fold (sizes) | Tag a waiter matches | Poll bound | When the bound is hit | Every split must be resident |
