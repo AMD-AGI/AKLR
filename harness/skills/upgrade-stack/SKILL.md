@@ -36,6 +36,12 @@ only, and needs `gh` logged in. A workflow run has already run it and hands over
 as `/tmp/gh-aw/agent/upgrade-stack/phase.json` (its `candidate`, when the run has one)
 and `status.json`: read those there; run the commands when upgrading by hand.
 
+A workflow run has no `gh`. Beside those two files it is handed `body.md`, the PR's body as it is
+now, and, when the head's run completed without `green`, what that run left: `failed-steps.log`,
+the log of every step that failed, and `artifacts/`, the run's unit test logs and validation
+reports, one folder for each artifact. By hand: `gh run view <the run's id> --log-failed` and
+`gh run download <the run's id>`.
+
 | Command | What it gives |
 |---|---|
 | `upgrade-phase` | `phase` (`off`: nothing to do; `open`: no open upgrade PR carries the candidate, open one; `update`: one does, act on its head), `pr` (the open upgrade PR's number, or null), `superseded` (open upgrade PRs the candidate replaces), `announce_green` (true when the green notification is due), `branch` (the branch to open in `open`, the open PR's head branch in `update`), `candidate` (the `stack` command's object, or null when the run did not look upstream), `reason` |
@@ -194,8 +200,9 @@ from: never an earlier run's memory, and never the PR's check list.
 1. **Read the PR**: `status`; what the branch changed (`git diff origin/main...HEAD`); and the
    body, whose breaking-change table says what each target changed to and what the PR did about
    it.
-2. **Read the head's run**: every job that is not `success`, and every failure in it, not the
-   first one, with [read-validation](../read-validation/SKILL.md), before changing anything.
+2. **Read the head's run** (`failed-steps.log` and `artifacts/`, Inputs): every job that is not
+   `success`, and every failure in it, not the first one, with
+   [read-validation](../read-validation/SKILL.md), before changing anything.
 3. **Fix or demote**, all that this run shows, by the Procedure's steps and the Rules. An
    interface the new stack broke is adapted. A kernel whose schema fails validation on the new
    baseline is demoted to a kernel-less schema. A node's spike or a platform fault is neither:

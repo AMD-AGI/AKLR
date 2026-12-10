@@ -72,9 +72,10 @@ can (the skill's "What a Run Does"):
   the fallbacks, the baselines, their tests and the documents. Make the skill's check of the declarations
   (Open, step 4), then open the pull request and end the run; do not wait for its CI.
 - `update`: the pull request is open, and it is all you start from: what its branch changed, the
-  breaking-change table in its body, and `status.json`. Its head's CI failed: read every failure in the
-  failed jobs' logs, fix all of them or demote the kernels that no longer qualify, and push once. Its head's
-  CI is green: write the evidence, make the pull request ready for review and post the notification.
+  breaking-change table in its body (`body.md`), and `status.json`. Its head's CI failed: read every
+  failure in `failed-steps.log` and `artifacts/`, fix all of them or demote the kernels that no longer
+  qualify, and push once. Its head's CI is green: write the evidence, make the pull request ready for review
+  and post the notification.
 
 Its branch is the `branch` of `phase.json`: the one to open in `open`, the pull request's head in `update`.
 `candidate`, when it is not null, is what the script found upstream.
@@ -83,8 +84,7 @@ The pull request opens as a draft: the workflow decides that, and a draft asks n
 `AKLR-CI` is what tests the new stack, the plugins' tests included, on GPU nodes this runner does not have.
 Each time it finishes, a run starts from the pull request. Run what the runner can
 (`python3 -m pip install pytest pyyaml` when they are missing) and say what you could not run. Read the
-upstream source of the old and the new versions through `gh api` or a clone of each release's tag under
-`/tmp/gh-aw/agent`.
+upstream source of the old and the new versions in a clone of each release's tag under `/tmp/gh-aw/agent`.
 
 One more safe output is yours here, once in a run: `mark_pull_request_as_ready_for_review`, with
 `pull_request_number` and `reason`. Call it only when the skill's Notification says to make the pull request

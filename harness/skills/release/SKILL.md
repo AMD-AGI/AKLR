@@ -26,6 +26,12 @@ only, and needs `gh` logged in. A workflow run has already run it and hands over
 as `/tmp/gh-aw/agent/release/phase.json` and `status.json`: read those there; run the commands when
 releasing by hand.
 
+A workflow run has no `gh`. Beside those two files it is handed `body.md`, the PR's body as it is
+now, and, when the head's run completed without `green`, what that run left: `failed-steps.log`,
+the log of every step that failed, and `artifacts/`, the run's unit test logs and validation
+reports, one folder for each artifact. By hand: `gh run view <the run's id> --log-failed` and
+`gh run download <the run's id>`.
+
 | Command | What it gives |
 |---|---|
 | `release-phase` | `phase` (`off`: nothing to do; `open`: open the release PR; `update`: the release PR is open, act on its head), `version` (like `v26.12.0`), `date` (the release day), `pr` (the release PR's number, or null), `superseded` (open release PRs this one replaces), `announce_green` (true when the green notification is due), `reason` |
@@ -87,7 +93,7 @@ memory or from the PR's check list.
    [read-validation](../read-validation/SKILL.md), then say in the body, under its own heading,
    which job failed and why, and that the fix goes to `main` through a normal pull request. Post
    no comment for it, and change nothing else here: no fix, no demotion, no rerun. The one
-   exception is a run that failed before any GPU job ran: `gh run view <the run's id>` then shows
+   exception is a run that failed before any GPU job ran: `failed-steps.log` then shows
    `code-lint` failed at its step `Hold a release PR to its notes`, and the fault is in this PR.
    It changes a file other than the notes, which goes to `main` in a pull request of its own, or
    it lacks `ci:gpu`, which a person adds. Say which in the body, under its own heading.

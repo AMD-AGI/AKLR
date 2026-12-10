@@ -668,6 +668,33 @@ def test_the_fortnightly_skills_and_prompts_name_the_phases_the_script_gives():
         assert all(f"`{phase}`" in prompt for phase in phases - {"off"})
 
 
+@pytest.mark.parametrize("name", [RELEASE, UPGRADE])
+def test_a_fortnightly_agent_has_no_gh_and_is_handed_its_pull_request_and_the_red_run_of_its_head(name):
+    front, prompt = load_resolved_workflow(name)
+    assert front["tools"]["github"] is False
+    agent = load_compiled_lock(name)["jobs"]["agent"]
+    assert agent["permissions"]["actions"] == "read"
+    (handover_step,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
+    handed = handover_step["run"]
+    assert 'gh pr view "$pr" --json body --jq .body > "$STATE_DIR/body.md"' in handed
+    assert 'select(.green == false and .run.status == "completed") | .run.id' in handed
+    assert 'gh run view "$run" --log-failed > "$STATE_DIR/failed-steps.log"' in handed
+    assert 'gh run download "$run" --name "$artifact" --dir "$STATE_DIR/artifacts/$artifact"' in handed
+    assert handover_step["env"]["GH_REPO"] == "${{ github.repository }}"
+    assert "| while" not in handed and "|| true" not in handed
+    ci = (LOCKS / release_script().CI_WORKFLOW).read_text()
+    assert 'select(test("^(unittest-.+-logs|validation-(report|check)-.+)$"))' in handed
+    for artifact in ("unittest-${{ github.job }}-logs", "validation-report-${{", "validation-check-${{"):
+        assert f"name: {artifact}" in ci, artifact
+    for given in ("`body.md`", "`failed-steps.log`", "`artifacts/`"):
+        assert given in prompt, given
+    assert "`gh` has no token here" in prompt
+    assert "shell and `gh`" not in prompt and "`gh api`" not in prompt
+    skill = (REPOSITORY / "harness/skills" / SKILLS[name] / "SKILL.md").read_text()
+    for given in ("`failed-steps.log`", "`artifacts/`"):
+        assert given in skill, given
+
+
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():
     for name in (RELEASE, UPGRADE):
         front, _ = load_resolved_workflow(name)
