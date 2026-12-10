@@ -251,7 +251,7 @@ non-finite weights around it. Plain Triton's `input_precision="bf16x3"` splits b
 fp32); Gluon's `mfma` ignores `TRITON_F32_DEFAULT=bf16x3` *(field, E13)*. Redo the split on every call.
 
 **Which fp32-accurate path, by token count (MiniMax-M2 routers).** VALU fp32 products and `gl.sum` at 1–16 tokens, the
-fp32 MFMA at 32–256, the three-term split or the fp32 MFMA from 1024. Three bf16 MFMAs take about 3/16 of the fp32
+fp32 MFMA or the three-term split above. Three bf16 MFMAs take about 3/16 of the fp32
 MFMA's time (0.1887–0.1891 measured *(field, E5)*); when that pays: [moe.md](moe.md) §5.1. At 13 selected branches the
 logits were within a GPU IEEE fp32 matmul's error against fp64 on 25 of 26 inputs (worst 1.00009×) *(field, E19)*;
 finite inputs, no guarantee for every input or for the top-8.
