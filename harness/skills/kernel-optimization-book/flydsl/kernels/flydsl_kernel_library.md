@@ -109,7 +109,7 @@ Read from aiter dbd8bf5; check it on your build.
 
 | Family | Reduction | Run to run |
 |---|---|---|
-| HGEMM | split 0 writes zero (or the bias) into C and raises a per-tile signal; the others spin on it, round their partial to the output dtype and add it with a bf16x2/f16x2 `atomicrmw fadd`; the last arrival resets counter and signal (`splitk_hgemm.py:401-504, 1015, 1059-1066`). No workspace. aiter 0.1.30's gfx950 HGEMM adds the bias into the first K slice's accumulator and its semaphore is a ticket never reset *(field, E5)* | **not bitwise reproducible** once an element receives 3 or more adds (a preloaded bias counts as one): on aiter dbd8bf5's `splitk_hgemm.py` 399 of 400 launches differed at split-K 2 with a bias and at 3, 4, 8; on aiter 0.1.30's HGEMM split-K 2 with a bias differed in none, 3, 4 and 8 in 345–399 *(field, E4)*. Count distinct outputs: one shape gave only 2 in 400, so a short run can look reproducible. Each split rounds to bf16: SNR 55.6 dB at split-K 1, 47.9 at 8 *(field, E4)*. For identical bytes use split-K ≤ 2 with no bias in C, or a fixed-order fold |
+| HGEMM | split 0 writes zero (or the bias) into C and raises a per-tile signal; the others spin on it, round their partial to the output dtype and add it with a bf16x2/f16x2 `atomicrmw fadd`; the last arrival resets counter and signal (`splitk_hgemm.py:401-504, 1015, 1059-1066`). No workspace. aiter 0.1.30's gfx950 HGEMM adds the bias into the first K slice's accumulator and its semaphore is a ticket never reset *(field, E5)* | **not bitwise reproducible** once an element receives 3 or more adds (a preloaded bias counts as one): on aiter dbd8bf5's `splitk_hgemm.py` 399 of 400 launches differed at split-K 2 with a bias and at 3, 4, 8; on aiter 0.1.30's HGEMM split-K 2 with a bias differed in none (16×2048), 3, 4 and 8 in 345–399 *(field, E4)*. Count distinct outputs: one shape gave only 2 in 400, so a short run can look reproducible. Each split rounds to bf16: SNR 55.6 dB at split-K 1, 47.9 at 8 *(field, E4)*. For identical bytes use split-K ≤ 2 with no bias in C, or a fixed-order fold |
 | fp8/int8 preshuffle | each split writes its own fp32 plane; the last arrival sums them in fixed pairwise order and resets the counter (`splitk_epilogue.py:29-161`); workspace and counters persist per stream (`gemm_kernels.py:989-1003`) | bitwise reproducible (400 repeats at split-K 2, 4, 8 and 16) |
 
 ## Before you reuse one
@@ -129,7 +129,7 @@ Read from aiter dbd8bf5; check it on your build.
 ## bf16 GEMM kernels described in the case pages
 
 FlyDSL bf16 GEMMs written for one (N, K) each, all deterministic (no atomics): the nearest worked designs for a new bf16
-GEMM. Narrow-N and wide-N split-K kernels also describe their wait in § Counter-signals of the page.
+GEMM. Narrow-N and wide-N split-K waits fail under contention: § Counter-signals of the page.
 
 | Kernel | Read it for | Case page, section |
 |---|---|---|

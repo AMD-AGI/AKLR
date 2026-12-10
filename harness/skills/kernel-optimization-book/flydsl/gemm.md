@@ -210,8 +210,8 @@ The rows of `fp4_gemm_4wave.py` and `mxfp4_preshuffle.py` are under § Unverifie
 - **A16 split-K trades reproducibility for speed:** split_k 4 and 8 gave 10 different bit patterns in 10 calls;
   split_k 4 took 0.305 of the unsplit time *(field, E20)*. Use split_k 1 where the output must be reproducible.
 - **PS tile algebra.** `tile_K_perm = 128 if mfma_scale else (64 if 8-bit else 32)` (PS:171; :214 in aiter's copy),
-  `mfma_scale` being fp8 on gfx950 with `tile_k % 128 == 0`. Four waves split N, two at `tile_n = 32`. The A tile
-  needs no multiple of 4096 B: 16×64×128 (2048 B) ran correctly, 16×64×64 raised a layout "profile mismatch"
+  `mfma_scale` being fp8 on gfx950 with `tile_k % 128 == 0`. Four waves split N, two at `tile_n = 32`. aiter's copy
+  needs no 4096-B multiple: 16×64×128 (2048 B) ran correctly, 16×64×64 raised a layout "profile mismatch"
   `ValueError` *(field, E21)*. Check a new tile against a reference, not a byte rule.
 - **PS waits.** `rocdl.s_waitcnt(num_b_loads)` passes a raw bitfield: `s_waitcnt(8)` emits
   `vmcnt(8) expcnt(0) lgkmcnt(0)`. In your own code write `rocdl.s_waitcnt(vmcnt=n)`.
@@ -257,7 +257,7 @@ FlyDSL's `Vector.load` passes no alignment, so the read carries only its element
 ## datapath §4 Waits around LDS
 
 - `fx.gpu.barrier()` lowers to a release fence, `s_barrier` and an acquire fence; in the ISA the release fence is an
-  `s_waitcnt lgkmcnt(0)`: it waits for the wave's `ds_*` operations, not for global stores or DMA fills (`vmcnt`).
+  `s_waitcnt lgkmcnt(0)`: it waits for the wave's `ds_*` operations, not for global stores or inline-asm DMA fills (`vmcnt`).
 - A bare `s_barrier` drops that `lgkmcnt(0)`: the LDS reads it no longer waits for must stay off the slots refilled
   after it (one spare ring slot per operand). Without the spare slot a bf16 GEMM was correct at K=1536 and wrong at
   K=7168 *(field, E9)*: test a barrier change at more than one K. With it the bare barrier bought nothing
@@ -392,7 +392,7 @@ structures; each was slower than aiter's tuned kernel).
 
 - Split-K must divide K, each split must be whole `tile_k` steps and hold at least `stages` of them; the catalog
   offers 1–13 (`gemm_kernels.py:80-81, 216-226`; `splitk_hgemm.py:155`).
-- `stages > 2` also needs `B_TO_LDS=True` (`splitk_hgemm.py:948`), and 1–13 is the tuner's cap, not the kernel's:
+- `stages > 2` also needs `B_TO_LDS=True` (`splitk_hgemm.py:949`), and 1–13 is the tuner's cap, not the kernel's:
   split 14 built, was correct and beat split 7, while split 28 with tile_k 128 took 1.51× split 14's time
   *(field, E32)*: keep tile_k 256 and stop at the stages floor. Near one round of 256 CUs, split-K 2 with tile_k 128 took
   1.32× the unsplit tile_k-256 kernel's time *(field, E32)*.
@@ -471,7 +471,7 @@ The per-kernel CUDA-graph timer (`../gemm/measurement.md` §1) leaves host launc
 eager caller.
 
 - **Call the `flyc.compile` object, not the `@flyc.jit` function, on any eager path.** On FlyDSL 0.5.0 a `@flyc.jit`
-  call traces and lowers again every call: 12–52 ms against 14.8–16.5 µs for the compiled object; behind a launch
+  call traces again every call: 12–52 ms against 14.8–16.5 µs for the compiled object; behind a launch
   cache that binds the signature and builds the key per call, as older FlyDSL's jit path does, 53–62 µs *(field, E3)*.
   Kernel time is the same on both paths *(field, E3)*. Do not wrap tensors with `flyc.from_torch_tensor` to save host
   time: it cost more *(field, E3)*.
