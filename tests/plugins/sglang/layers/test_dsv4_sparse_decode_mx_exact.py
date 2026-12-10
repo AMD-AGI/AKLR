@@ -35,7 +35,8 @@ def exact_condition(sparse_mla_source):
 
 
 def test_schemas_found():
-    assert len(SCHEMAS) == 2
+    # with and without the inverse RoPE, at the decode engine's compressed page sizes 128 and 256
+    assert len(SCHEMAS) == 4
 
 
 @pytest.mark.parametrize("path", SCHEMAS, ids=lambda p: p.parent.name)
