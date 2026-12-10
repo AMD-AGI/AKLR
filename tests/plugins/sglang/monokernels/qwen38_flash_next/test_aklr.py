@@ -244,3 +244,33 @@ def test_the_draft_tables_cover_every_request_slot_and_follow_the_shared_embeddi
     embedding[0] = torch.ones(4, 2560, dtype=torch.bfloat16)
     swapped, _ = runner.prepare_step(step, hidden)
     assert swapped is not table and swapped[0, layout.G_EMBED_W].item() == embedding[0].data_ptr()
+
+
+@pytest.mark.parametrize(("rows", "slots"), [(1, 4), (2, 4), (4, 4), (8, 7)])
+def test_the_moe_down_gives_each_wave_one_row_group_task(rows, slots):
+    """The down splits a step's expert slots into groups of ``dn_sg`` and gives each group an equal share of the
+    CTAs; the 160 row-group tasks of a group fit its waves in one round at every served width (8 rows: groups of 7,
+    as groups of 4 would leave 12 CTAs a group), and the scratch holds every group's partials."""
+    from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, WAVES
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import layout
+
+    assert layout.dn_sg(rows) == slots
+    groups = layout.max_groups(rows, slots)
+    assert (BLOCKS // groups) * WAVES >= layout.DN_RG
+    regions, _ = layout.scratch_layout(1, rows, max(1, rows // 4))
+    assert regions["L0.h2"] - regions["L0.dpart"] >= groups * rows * layout.HIDDEN * 8
+
+
+def test_the_draft_head_copy_is_e4m3_with_one_scale_a_row():
+    """The FP8 copy of the lm_head the draft reads: a row's largest weight maps to e4m3's 448, every weight is
+    within e4m3's rounding (2^-4 of the row's largest) of the bf16 one."""
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import draft_head
+
+    g = torch.Generator().manual_seed(0)
+    w = (torch.randn(300, 256, generator=g) * torch.rand(300, 1, generator=g)).bfloat16()
+    q, s = draft_head.quantize_rows(w, chunk=128)
+    amax = w.float().abs().amax(1)
+    assert q.dtype == torch.float8_e4m3fn and s.dtype == torch.float32
+    assert torch.allclose(s, amax / 448)
+    assert torch.equal(q.float().abs().amax(1), torch.full((300,), 448.0))
+    assert ((q.float() * s[:, None] - w.float()).abs() <= amax[:, None] / 16).all()
