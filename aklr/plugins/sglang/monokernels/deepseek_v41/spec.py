@@ -932,6 +932,11 @@ class _Launches:
         self.no_x = z(MAX_ROWS, HIDDEN)
         self.no_post = z(MAX_ROWS, HC, dtype=f32)
         self.no_comb = z(MAX_ROWS, HC, HC, dtype=f32)
+        # a folded K1's owed post that settles nothing: no x, no post, comb the identity (each stream its own,
+        # exactly: a product by 0 or 1 and sums with 0 round to the stream)
+        self.eye_comb = torch.eye(HC, dtype=f32, device=device).expand(MAX_ROWS, HC, HC).contiguous()
+        # (layer, rows, token parallel, compressor): whether a K1 with no owed post runs the folded launch
+        self.plain_by_fold: dict = {}
         # a K1 call's stand-ins for a dispatch check, made once: a check inside a capture records no kernel
         # (the residual apart from residual_out: an output aliasing an input is out of contract)
         self.no_residual = z(MAX_ROWS, HC, HIDDEN)
@@ -988,18 +993,23 @@ class _Launches:
         M = residual.shape[0]
         return self.q[:M], self.res_mid[:M], self.post_a[:M], self.comb_a[:M], self.pre_a[:M]
 
-    def _k1_call(self, L, x, residual, post, comb, pre, pos, slot, keys, tok_par, capture=None, comp=None):
-        """(the op, its call) of ``k1``."""
+    def _k1_call(
+        self, L, x, residual, post, comb, pre, pos, slot, keys, tok_par, capture=None, comp=None, settle=None
+    ):
+        """(the op, its call) of ``k1``. A K1 with no owed post takes the folded launch with a post that settles
+        nothing (``settle``) where AKLR serves only that (``plain_by_fold``)."""
         M = residual.shape[0]
         own = self.own(M, tok_par)
         n = own.stop - own.start
         fold = x is not None
+        if settle is None and not fold:
+            settle = self._plain_by_fold(L, residual, pre, pos, slot, keys, tok_par, capture, comp)
         captures, block = (self.no_captures[:M], -1) if capture is None else capture
         call = {
             "x": x[own] if fold else self.no_x[:n],
             "residual": residual[own],
             "post": post.view(M, HC)[own] if fold else self.no_post[:n],
-            "comb": comb[own] if fold else self.no_comb[:n],
+            "comb": comb[own] if fold else (self.eye_comb if settle else self.no_comb)[:n],
             "pre": pre[own],
             "positions": pos,
             "slots": slot,
@@ -1010,7 +1020,7 @@ class _Launches:
             "post_out": self.post_a[own],
             "comb_out": self.comb_a[own],
             "pre_out": self.pre_a[own],
-            "fold": fold,
+            "fold": fold or bool(settle),
             "tp_size": self.tp,
             "layout": self.layout,
         }
@@ -1046,6 +1056,21 @@ class _Launches:
                 name = "deepseek_v41_index_attn_front"
                 call["token_parallel"] = tok_par
         return name, call
+
+    def _plain_by_fold(self, L, residual, pre, pos, slot, keys, tok_par, capture, comp) -> bool:
+        """Whether layer ``L``'s K1 with no owed post runs the folded launch: AKLR serves no unfolded one there
+        but the folded one."""
+        M = residual.shape[0]
+        key = (L.i, M, tok_par, comp is not None)
+        if key not in self.plain_by_fold:
+            args = (L, None, residual, None, None, pre, pos, slot, keys, tok_par, capture, comp)
+            plain = self._k1_call(*args, settle=False)
+            folded = self._k1_call(*args, settle=True)
+            self.plain_by_fold[key] = (
+                api_of(plain[0]).fallback_reason(**plain[1]) is not None
+                and api_of(folded[0]).fallback_reason(**folded[1]) is None
+            )
+        return self.plain_by_fold[key]
 
     @staticmethod
     def query_fused(L, rows: int) -> bool:
