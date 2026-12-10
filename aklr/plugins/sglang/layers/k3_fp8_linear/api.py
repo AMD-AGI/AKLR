@@ -269,10 +269,6 @@ def attach(model) -> None:
             and _front_rows(layer.mlp)[0] % 16 == 0
         ]
     )
-    # the quantizing's float32 temporaries back to the device: sglang sizes its KV pool from the free memory it finds
-    # next, and blocks the caching allocator holds count as used
-    if torch.cuda.is_initialized():
-        torch.cuda.empty_cache()
 
 
 def _mx_tiles(weight) -> bool:
