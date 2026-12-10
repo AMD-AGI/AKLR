@@ -139,6 +139,19 @@ def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):
     assert spec["recipe"]["aiter"] == "stack"
 
 
+@pytest.mark.parametrize(
+    ("model", "repo"),
+    [("minimaxm3-fp4", "amd/MiniMax-M3-MXFP4"), ("minimaxm3-fp8", "MiniMaxAI/MiniMax-M3-MXFP8")],
+)
+def test_minimax_m3_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path, model, repo):
+    manifest = run_plan(tmp_path, "--models", model)
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned"
+    assert group["framework"]["id"] == "vllm" and group["gpus"] == 4
+    spec = read_json(tmp_path / f"plan/models/{model}/targets/mi355x/frameworks/vllm/plan.json")
+    assert spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == repo
+
+
 def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
     group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik3-fp4")
     recipe = read_json(recipe_path(group))
