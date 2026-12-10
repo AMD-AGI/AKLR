@@ -29,6 +29,13 @@ on. Before the first launch of a row count the route makes the waits of the kern
 vLLM lets a step run (``_raise_waits``): one gives up only after vLLM has stopped the step, never in a step whose
 output leaves.
 
+Where kimi_k3_latent_moe_front_fp8 has a measured schema (its dispatcher would serve a call of its rows), the route
+serves the layer's rows on it: the latent down projection's weight float8_e4m3fn, a float32 scale a row (the
+weight's copy quantized once, ``_fp8_weights``), the rows, the gate and the top-k as the bf16 op's. The copy (about
+26 MB a layer: 2.4 GB on a rank for Kimi-K3's 92) is made at the layer's first call outside a graph capture (vLLM's
+profiling run, so its memory counts there), and only then; a call the fp8 op declines runs the bf16 op.
+``AKLR_DISABLE=kimi_k3_latent_moe_front_fp8@1.0`` keeps every layer on the bf16 op.
+
 Each worker's log says what the routes do, at warning level, each line once: ``aklr latent-MoE front route serves:
 first at <rows> rows, layer <index>`` at the first call the op serves; ``aklr latent-MoE front route falls back:
 <what>`` for each distinct reason the routes leave a layer to vLLM, with the row count of its first call."""
@@ -47,9 +54,12 @@ import torch
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
-from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import (
+    KIMI_K3_LATENT_MOE_FRONT,
+    KIMI_K3_LATENT_MOE_FRONT_FP8,
+)
 
-__all__ = ["kimi_k3_latent_moe_front"]
+__all__ = ["kimi_k3_latent_moe_front", "kimi_k3_latent_moe_front_fp8"]
 
 _LOGGER = logging.getLogger(__name__)
 _K3 = ("0.34.0", "0.35.0")
@@ -68,6 +78,21 @@ def kimi_k3_latent_moe_front(
     gate_weight,
     correction_bias,
     down_weight,
+    topk_weights,
+    topk_ids,
+    routed_scaling_factor=1.0,
+    logits=None,
+    latent=None,
+): ...
+
+
+@api(KIMI_K3_LATENT_MOE_FRONT_FP8)
+def kimi_k3_latent_moe_front_fp8(
+    x,
+    gate_weight,
+    correction_bias,
+    down_weight,
+    down_scale,
     topk_weights,
     topk_ids,
     routed_scaling_factor=1.0,
@@ -96,8 +121,10 @@ class _Call(threading.local):
 
 _CALL = _Call()
 _SAID: set[str] = set()
-# (device, rows) whose serving kernel's waits were raised, or that the dispatcher declined but for warm-up
-_RAISED: set[tuple[torch.device, int]] = set()
+# (op, device, rows) whose serving kernel's waits were raised, or that the dispatcher declined but for warm-up
+_RAISED: set[tuple[str, torch.device, int]] = set()
+# a layer's fp8 copy of its down weight (codes, row scales), or None where the fp8 op serves none, by id(layer)
+_FP8: dict[int, tuple[torch.Tensor, torch.Tensor] | None] = {}
 
 
 @vllm_route(f"{_KIMI}.linear.KimiDecoderLayer.forward", f"{_KIMI_MOE}.forward", versions=_K3, group=_GROUP)
@@ -173,6 +200,7 @@ def _front(moe, x) -> _Kept | None:
     makes the calls the routes answer with what the op computes (``_not_the_ops``), a committed schema has a
     workload of the rows and the op's dispatcher takes the call."""
     n = x.shape[0] if x.dim() == 2 else -1
+    fp8 = _fp8_weights(moe, x)
     other = _not_the_ops(moe, x)
     if other is not None:
         _falls_back(other, n)
@@ -195,31 +223,104 @@ def _front(moe, x) -> _Kept | None:
         "logits": logits,
         "latent": latent,
     }
-    if (device, n) not in _RAISED:
-        _raise_waits(device, n, args, kwargs)
-    served = kimi_k3_latent_moe_front(*args, **kwargs)
+    served = FallbackReason.OUT_OF_CONTRACT
+    if fp8 is not None:
+        fp8_args = (*args[:3], *fp8, *args[4:])
+        if ("fp8", device, n) not in _RAISED:
+            _raise_waits(kimi_k3_latent_moe_front_fp8, ("fp8", device, n), fp8_args, kwargs)
+        served = kimi_k3_latent_moe_front_fp8(*fp8_args, **kwargs)
+        what = "the fp8 op"
+        if isinstance(served, FallbackReason):
+            _falls_back(f"the fp8 op declines ({served.value}): the bf16 op", n)
+    if isinstance(served, FallbackReason):
+        if ("bf16", device, n) not in _RAISED:
+            _raise_waits(kimi_k3_latent_moe_front, ("bf16", device, n), args, kwargs)
+        served, what = kimi_k3_latent_moe_front(*args, **kwargs), "the op"
     if isinstance(served, FallbackReason):
         _falls_back(f"the op declines ({served.value})", n)
         return None
     logits, weights, ids, latent = served
-    _serves(n, getattr(moe, "layer_idx", None))
+    _serves(n, getattr(moe, "layer_idx", None), what)
     return _Kept(moe, _rows(x), logits, latent, (weights, ids))
 
 
-def _raise_waits(device: torch.device, rows: int, args, kwargs) -> None:
-    """Before the first launch of ``rows`` rows on ``device``: the waits of the kernel the dispatcher serves the
-    call with give up no sooner than vLLM gives up on the step (its runtime's ``FrontState.wait_seconds``, which its
-    launches' builds read). A call the dispatcher declines for warm-up is asked again at the next."""
-    served = kimi_k3_latent_moe_front.serving(*args, **kwargs)
+def _raise_waits(op, key: tuple, args, kwargs) -> None:
+    """Before the first launch of ``op`` at a row count on a device (``key``): the waits of the kernel the
+    dispatcher serves the call with give up no sooner than vLLM gives up on the step (its runtime's
+    ``FrontState.wait_seconds``, which its launches' builds read). A call the dispatcher declines for warm-up is asked
+    again at the next."""
+    device = args[0].device
+    served = op.serving(*args, **kwargs)
     if isinstance(served, FallbackReason):
         if served is not FallbackReason.NOT_WARMED:
-            _RAISED.add((device, rows))
+            _RAISED.add(key)
         return
     # the kernel's module (aklr's Python builders' metadata): its package holds the kernel's other sources
     runtime = importlib.import_module(f"{served.misc['module_name'].rpartition('.')[0]}.runtime")
     state = runtime.state(device.index)
     state.wait_seconds = max(state.wait_seconds, _step_seconds())
-    _RAISED.add((device, rows))
+    _RAISED.add(key)
+
+
+def _fp8_weights(moe, x) -> tuple[torch.Tensor, torch.Tensor] | None:
+    """The layer's fp8 copy of its down weight (float8_e4m3fn codes, float32 row scales [rows, 1]: max |row| / 448,
+    the codes to nearest, kimi_k3_fp8_linear's format) where the fp8 op would serve a call of its rows, else None;
+    decided at the layer's first call outside a graph capture (vLLM's profiling run, so that the copy's memory counts
+    there), by the dispatcher's answer for a call of the op's fewest rows."""
+    key = id(moe)
+    if key in _FP8:
+        return _FP8[key]
+    if torch.cuda.is_current_stream_capturing():
+        return None
+    try:
+        weight = moe.experts.routed_input_transform.weight.data
+        gate = moe.gate
+    except AttributeError:
+        _FP8[key] = None
+        return None
+    rows = min(_fp8_rows(), default=None)
+    if rows is None or weight.dtype != torch.bfloat16 or weight.dim() != 2:
+        _FP8[key] = None
+        return None
+    device = weight.device
+    probe = (
+        torch.empty((rows, weight.shape[1]), dtype=torch.bfloat16, device=device),
+        gate.weight.data,
+        gate.e_score_correction_bias.data,
+        torch.empty(weight.shape, dtype=torch.float8_e4m3fn, device=device),
+        torch.empty((weight.shape[0], 1), dtype=torch.float32, device=device),
+        torch.empty((rows, moe.experts.router.top_k), dtype=torch.float32, device=device),
+        torch.empty((rows, moe.experts.router.top_k), dtype=torch.int32, device=device),
+    )
+    served = kimi_k3_latent_moe_front_fp8.serving(
+        *probe,
+        routed_scaling_factor=1.0,
+        logits=torch.empty((rows, gate.weight.shape[0]), dtype=torch.float32, device=device),
+        latent=torch.empty((rows, weight.shape[0]), dtype=torch.bfloat16, device=device),
+    )
+    if isinstance(served, FallbackReason) and served is not FallbackReason.NOT_WARMED:
+        _falls_back(f"no fp8 op ({served.value}): the bf16 op", x.shape[0])
+        _FP8[key] = None
+        return None
+    rows_ = weight.float()
+    scale = rows_.abs().amax(dim=1, keepdim=True).clamp_min(1e-30) / 448.0
+    codes = (rows_ / scale).clamp(-448.0, 448.0).to(torch.float8_e4m3fn)
+    _FP8[key] = (codes.contiguous(), scale.contiguous())
+    if "fp8 copies" not in _SAID:
+        _SAID.add("fp8 copies")
+        _LOGGER.warning("aklr latent-MoE front route: the down weights' fp8 copies made (the fp8 op serves)")
+    return _FP8[key]
+
+
+@functools.cache
+def _fp8_rows() -> frozenset[int]:
+    """The row counts kimi_k3_latent_moe_front_fp8's committed schemas have a workload of."""
+    rows: set[int] = set()
+    for path in committed_schema_paths(op_dir(KIMI_K3_LATENT_MOE_FRONT_FP8.op_package)):
+        data = json.loads(path.read_text())
+        if data["contract_id"] == KIMI_K3_LATENT_MOE_FRONT_FP8.contract_id:
+            rows.update(workload["axes"]["n_tokens"] for workload in data["workloads"])
+    return frozenset(rows)
 
 
 def _step_seconds() -> int:
@@ -360,12 +461,13 @@ def _falls_back(reason: str, rows: int) -> None:
         _LOGGER.warning("aklr latent-MoE front route falls back: %s, first at %d rows", reason, rows)
 
 
-def _serves(rows: int, layer: int | None) -> None:
-    """The route's line on the op's first served call."""
-    if "serves" not in _SAID:
-        _SAID.add("serves")
+def _serves(rows: int, layer: int | None, what: str = "the op") -> None:
+    """The route's line on each op's first served call."""
+    if f"serves {what}" not in _SAID:
+        _SAID.add(f"serves {what}")
         _LOGGER.warning(
-            "aklr latent-MoE front route serves: first at %d rows%s",
+            "aklr latent-MoE front route serves %s: first at %d rows%s",
+            what,
             rows,
             "" if layer is None else f", layer {layer}",
         )

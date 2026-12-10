@@ -27,13 +27,15 @@ On the GPU a step this image cannot run as served (no aiter) raises ``NotImpleme
 ``baseline_unbound``), and any other error of a step propagates: the timing never runs another path than the served
 one. Rows on the CPU run torch's float32 steps, for the CPU tests only."""
 
+import functools
+import json
 import logging
 
 import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["KimiK3LatentMoeFrontBaseline"]
+__all__ = ["KimiK3LatentMoeFrontBaseline", "KimiK3LatentMoeFrontFp8Baseline"]
 
 _LOGGER = logging.getLogger(__name__)
 _SOURCE = "kimi_k3_latent_moe_front's baseline: AKLR as in a served process"
@@ -154,3 +156,56 @@ def _aiters_choice() -> str:
     if decision.provider is None:
         return f"aiter's own ({decision.reason})"
     return f"{decision.provider} {decision.kernel_id}"
+
+
+# the down weight's codes times their row scales, rounded to bf16: made once, not timed
+_DEQUANTIZED: dict = {}
+
+
+class KimiK3LatentMoeFrontFp8Baseline(KimiK3LatentMoeFrontBaseline):
+    """What serves these rows without the fp8 op: kimi_k3_latent_moe_front's committed bf16 kernel of these rows (the
+    one vLLM's steps run today), built from its schema as the dispatcher builds it, on the down weight's codes times
+    their row scales rounded to bf16 (vLLM's own weight holds no fp8). Rows no committed bf16 kernel takes have no
+    served op to beat: ``NotImplementedError`` (bench: ``baseline_unbound``). On the CPU, the bf16 contract's CPU
+    steps."""
+
+    def baseline(self, *, x, down_weight, down_scale, **kwargs):
+        key = (down_weight.data_ptr(), down_scale.data_ptr(), tuple(down_weight.shape), down_weight.device)
+        if key not in _DEQUANTIZED:
+            _DEQUANTIZED[key] = (down_weight.float() * down_scale.float()).to(torch.bfloat16)
+        weight = _DEQUANTIZED[key]
+        if not x.is_cuda:
+            return super().baseline(x=x, down_weight=weight, **kwargs)
+        runnable = _bf16_kernel(x.shape[0])
+        if runnable is None:
+            raise NotImplementedError(f"no committed bf16 latent-MoE front kernel takes {x.shape[0]} rows")
+        call = dict(kwargs, x=x, down_weight=weight)
+        n = x.shape[0]
+        call.setdefault("routed_scaling_factor", 1.0)
+        if call.get("logits") is None:
+            call["logits"] = torch.empty(
+                (n, call["gate_weight"].shape[0]), dtype=torch.float32, device=x.device
+            )
+        if call.get("latent") is None:
+            call["latent"] = torch.empty((n, weight.shape[0]), dtype=x.dtype, device=x.device)
+        runnable(**call)
+        return {key_: call[key_] for key_ in ("logits", "topk_weights", "topk_ids", "latent")}
+
+
+@functools.cache
+def _bf16_kernel(rows: int):
+    """The runnable of kimi_k3_latent_moe_front's committed bf16 schema with a workload of ``rows`` rows, or None."""
+    from aklr.core.contract.locate import committed_schema_paths, op_dir
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.core.runtime.builder.registry import BuilderRegistry
+    from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
+
+    for path in committed_schema_paths(op_dir(KIMI_K3_LATENT_MOE_FRONT.op_package)):
+        data = path.read_bytes()
+        parsed = json.loads(data)
+        if parsed["contract_id"] != KIMI_K3_LATENT_MOE_FRONT.contract_id:
+            continue
+        if any(w["axes"]["n_tokens"] == rows for w in parsed["workloads"]):
+            schema = ContractRegistry.default().parse_schema(data, str(path))
+            return BuilderRegistry.get_instance().build(schema)
+    return None

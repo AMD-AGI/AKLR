@@ -15,7 +15,13 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["SCORE_SLACK", "KimiK3LatentMoeFrontReference", "renormalized", "tie_rank"]
+__all__ = [
+    "SCORE_SLACK",
+    "KimiK3LatentMoeFrontFp8Reference",
+    "KimiK3LatentMoeFrontReference",
+    "renormalized",
+    "tie_rank",
+]
 
 # what two biased scores may differ by and still rank either way: the order of a float32 sum moves a score by about
 # 1e-6 at Kimi-K3's 7168 columns
@@ -119,3 +125,9 @@ def _out_of_tie_order(picked, picked_logits, ranks, biased, logits, is_chosen):
     )
     passed_over = (unchosen_ties & (all_ranks < ranks.unsqueeze(-1))).flatten(1).any(dim=-1)
     return slots_out_of_order | passed_over
+
+
+class KimiK3LatentMoeFrontFp8Reference(KimiK3LatentMoeFrontReference):
+    def reference(self, *, down_weight, down_scale, **kwargs):
+        """kimi_k3_latent_moe_front's, on the down weight's codes times their row scales in float32 (exactly)."""
+        return super().reference(down_weight=down_weight.float() * down_scale.float(), **kwargs)

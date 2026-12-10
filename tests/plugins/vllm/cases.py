@@ -222,6 +222,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same front with the down projection's weight float8_e4m3fn, a float32 scale a row
+    PointSpec(
+        contract_id="kimi_k3_latent_moe_front_fp8@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256, "n_experts": 32, "latent_size": 64, "topk": 4},
+        dtypes={
+            "x": "bfloat16",
+            "gate_weight": "bfloat16",
+            "correction_bias": "float32",
+            "down_weight": "float8_e4m3fn",
+            "down_scale": "float32",
+            "logits": "float32",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "latent": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # a boundary of Muse Spark's DSpark draft backbone shrunk: three rows of 32, after the attention (a post-norm
     # without a weight) and after the feed-forward (its weight scales the branch)
     PointSpec(

@@ -18,6 +18,7 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     LecunNormalDistribution,
+    LogUniformDistribution,
     ToleranceBound,
     tolerance,
 )
@@ -29,10 +30,16 @@ from aklr.core.contract.spec import (
     TensorSpec,
     axis,
 )
-from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.baseline import KimiK3LatentMoeFrontBaseline
-from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.reference import KimiK3LatentMoeFrontReference
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.baseline import (
+    KimiK3LatentMoeFrontBaseline,
+    KimiK3LatentMoeFrontFp8Baseline,
+)
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.reference import (
+    KimiK3LatentMoeFrontFp8Reference,
+    KimiK3LatentMoeFrontReference,
+)
 
-__all__ = ["CONTRACTS", "KIMI_K3_LATENT_MOE_FRONT"]
+__all__ = ["CONTRACTS", "KIMI_K3_LATENT_MOE_FRONT", "KIMI_K3_LATENT_MOE_FRONT_FP8"]
 
 _FLOAT32_LARGEST = DTYPE_TRAITS["float32"].largest_finite_value
 _SAME_AS_X = DTypeSpec(same_as_tensor="x")
@@ -129,4 +136,43 @@ KIMI_K3_LATENT_MOE_FRONT = OpContract(
     baseline=KimiK3LatentMoeFrontBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_LATENT_MOE_FRONT,)
+
+def _with_fp8_down(contract: OpContract) -> OpContract:
+    """The contract whose latent down projection's weight is float8_e4m3fn, each row by its float32 scale (max |row|
+    / 448 of the bf16 weight: kimi_k3_fp8_linear's format); the rows, the gate and the top-k stay as they are."""
+    inputs = {}
+    for name, spec in contract.inputs.items():
+        if name != "down_weight":
+            inputs[name] = spec
+            continue
+        inputs[name] = TensorSpec(
+            description=f"{spec.description} As float8_e4m3fn codes, each row by its down_scale.",
+            shape=spec.shape,
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+            distribution=_FINITE,
+            lifetime="weight",
+        )
+        inputs["down_scale"] = TensorSpec(
+            description="down_weight's dequantization scale, a row's.",
+            shape=("latent_size", 1),
+            dtype=_FLOAT32,
+            # down_weight's rows are N(0, 1) codes: the weights about LeCun normal, 2**-6.5 at hidden_size 7168
+            distribution=LogUniformDistribution(log2_lo=-7, log2_hi=-6),
+            lifetime="weight",
+        )
+    fields = {name: getattr(contract, name) for name in type(contract).model_fields}
+    fields.update(
+        contract_id="kimi_k3_latent_moe_front_fp8@1.0",
+        description=contract.description
+        + " down_weight is float8_e4m3fn codes, each row by its float32 down_scale: latent is bf16((x . the row's "
+        "codes, summed in float32) * its scale).",
+        inputs=inputs,
+        reference=KimiK3LatentMoeFrontFp8Reference(),
+        baseline=KimiK3LatentMoeFrontFp8Baseline(),
+    )
+    return OpContract(**fields)
+
+
+KIMI_K3_LATENT_MOE_FRONT_FP8 = _with_fp8_down(KIMI_K3_LATENT_MOE_FRONT)
+
+CONTRACTS = (KIMI_K3_LATENT_MOE_FRONT, KIMI_K3_LATENT_MOE_FRONT_FP8)
