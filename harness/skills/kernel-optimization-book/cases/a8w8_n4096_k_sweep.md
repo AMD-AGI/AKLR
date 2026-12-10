@@ -115,7 +115,7 @@ Shared by the eleven kernels:
 - **B straight to registers** from the 16×16 preshuffled layout, two 16-byte loads per lane per K block
   (`../gemm/datapath.md` §10); N 4096 × K 4096 at m ≥ 64 and N 32768 × K 1024 at m ≥ 128 DMA B into LDS, where
   several waves share it (`../gemm/datapath.md` §7).
-- **A through XOR-swizzled LDS** for most sizes (`../gemm/datapath.md` §2, §5); the skinny paths (N 32768 × K 1024 at m ≤ 64,
+- **A through XOR-swizzled LDS** for most sizes (`../gemm/datapath.md` §2, §5); the skinny paths (N 32768 × K 1024 at m ≤ 32,
   N 16384 and 65536 × K 1536) store the whole slab once with its row stride padded by 16 bytes (`../gemm/datapath.md`
   §3).
 - **No K split at K ≤ 2048** except N 4096 × K 1024 at m 4–16. K 4096 splits inside the workgroup at m ≤ 256; K 8192
