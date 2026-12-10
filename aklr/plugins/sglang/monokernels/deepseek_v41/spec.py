@@ -55,6 +55,7 @@ the reserved dummy slot, as the normal path does.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import logging
 import os
@@ -86,7 +87,7 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         StepMetadata,
     )
 
-from aklr.plugins.sglang.monokernels.deepseek_v41 import CANDIDATES, HF_CONFIG, fused
+from aklr.plugins.sglang.monokernels.deepseek_v41 import CANDIDATES, HF_CONFIG
 
 logger = logging.getLogger(__name__)
 
@@ -862,6 +863,92 @@ def _described(call: dict) -> str:
         f"{k} {tuple(v.shape)} {v.stride()} {v.dtype} @{v.data_ptr() % 16}" if isinstance(v, torch.Tensor) else f"{k}={v}"
         for k, v in call.items()
     )
+
+
+_UNSERVED: set = set()
+
+
+def unserved(name: str, got, call: dict) -> bool:
+    """Whether ``got``, an op's answer to ``call``, is a fallback; the first of each (op, reason) logged with the
+    call that missed: SGLang's code runs instead."""
+    from aklr.core.runtime.dispatch import FallbackReason
+
+    if not isinstance(got, FallbackReason):
+        return False
+    if (name, got) not in _UNSERVED:
+        _UNSERVED.add((name, got))
+        logger.warning("monokernel: AKLR serves no %s (%s), SGLang's code runs: %s", name, got.value, _described(call))
+    return True
+
+
+def post_combine(layer, pending, pre, hc: int):
+    """The streams the owed post ``pending`` (x, residual, post, comb) of ``layer`` settles and their
+    mhc_combine by ``pre``: ``deepseek_v41_post_combine`` where AKLR serves the call, else SGLang's
+    hc_post and mhc_combine."""
+    x, residual, post, comb = pending
+    m = residual.shape[0]
+    call = {
+        "x": x, "residual": residual, "post": post.view(m, hc), "comb": comb, "pre": pre,
+        "residual_out": torch.empty_like(residual), "combined": residual.new_empty(m, residual.shape[2]),
+    }  # fmt: skip
+    if not unserved("deepseek_v41_post_combine", api_of("deepseek_v41_post_combine")(**call), call):
+        return call["residual_out"], call["combined"]
+    from sglang.kernels.ops.layernorm.mhc import mhc_combine
+
+    streams = layer.hc_post(x, residual, post, comb)
+    return streams, mhc_combine(streams.flatten(1), pre, hc, streams.dtype)
+
+
+def post_combine_norm(layer, pending, pre, hc: int, norm):
+    """``post_combine`` and the RMSNorm ``norm`` of its combine in one launch, ``deepseek_v41_post_combine_norm``:
+    (streams, combine, normed), or None where AKLR does not serve the call."""
+    x, residual, post, comb = pending
+    m = residual.shape[0]
+    combined = residual.new_empty(m, residual.shape[2])
+    call = {
+        "x": x, "residual": residual, "post": post.view(m, hc), "comb": comb, "pre": pre, "norm_weight": norm.weight,
+        "eps": float(getattr(norm, "variance_epsilon", getattr(norm, "eps", 1e-6))),
+        "residual_out": torch.empty_like(residual), "combined": combined, "normed": torch.empty_like(combined),
+    }  # fmt: skip
+    if unserved("deepseek_v41_post_combine_norm", api_of("deepseek_v41_post_combine_norm")(**call), call):
+        return None
+    return call["residual_out"], combined, call["normed"]
+
+
+def post_gate(engram, layer, pending, kv, input_ids):
+    """``engram``'s gate on the streams the owed post ``pending`` (x, residual, post, comb) of ``layer``
+    settles: ``deepseek_v41_post_gate`` where AKLR serves the call, else SGLang's hc_post and engram_gate."""
+    x, residual, post, comb = pending
+    t, hc, _ = residual.shape
+    image = engram.image_token_id is not None
+    call = {
+        "x": x, "residual": residual, "post": post.view(t, hc), "comb": comb, "kv": kv, "q_weight": engram.q_weight,
+        "k_weight": engram.k_weight, "image_tokens": image, "input_ids": input_ids if image else None,
+        "image_token_id": engram.image_token_id if image else 0, "eps": float(engram.eps),
+        "clamp_value": float(engram.clamp_value), "out": torch.empty_like(residual),
+    }  # fmt: skip
+    if not unserved("deepseek_v41_post_gate", api_of("deepseek_v41_post_gate")(**call), call):
+        return call["out"]
+    from sglang.srt.layers.engram import engram_gate
+
+    return engram_gate(
+        layer.hc_post(x, residual, post, comb), kv, engram.q_weight, engram.k_weight, engram.eps,
+        engram.clamp_value, input_ids if image else None, engram.image_token_id,
+    )  # fmt: skip
+
+
+def warm_posts(layer, weight, hc: int, *, norm=None, engram=None, rows: int = 6) -> None:
+    """The fused posts' ops on zero rows outside any capture, where they compile: ``post_combine``, and
+    ``post_combine_norm`` with ``norm`` or ``post_gate`` with ``engram``."""
+    h = weight.shape[0]
+    z = functools.partial(torch.zeros, dtype=torch.float32, device=weight.device)
+    bf = torch.bfloat16
+    pending = (z(rows, h, dtype=bf), z(rows, hc, h, dtype=bf), z(rows, hc), z(rows, hc, hc))
+    post_combine(layer, pending, z(rows, hc), hc)
+    if norm is not None:
+        post_combine_norm(layer, pending, z(rows, hc), hc, norm)
+    if engram is not None:
+        post_gate(engram, layer, pending, z(rows, (hc + 1) * h, dtype=bf), z(rows, dtype=torch.int64))
 
 
 def _fell_back(what: str, out, call=None) -> None:
@@ -1855,7 +1942,7 @@ class _Built:
         pending, pre = (None, hc_broadcast(x, m.hc_mult), None, None), None
         plan.state["tok_par"] = token_parallel(x.shape[0], self.launches.tp)
         tok_par = plan.state["tok_par"]
-        fuse = fused.enabled()
+        fuse = True  # the owed post rides in its reader's launch (``post_combine``, ``post_gate``)
         for i in range(m.start_layer, m.end_layer):
             engram = m.layers[i].engram
             if engram is not None:
@@ -1885,7 +1972,7 @@ class _Built:
             # mhc_combine widens x on load: no f32 copy first
             combined = mhc_combine(residual.flatten(1), pre, m.hc_mult, residual.dtype)
         else:
-            residual, combined = fused.post_combine(last, pending, pre, m.hc_mult)
+            residual, combined = post_combine(last, pending, pre, m.hc_mult)
         pre_hc_head = residual.flatten(1)
         hidden = m.norm(combined)
         if aux is None:
@@ -1926,7 +2013,7 @@ class _Built:
         elif _ENGRAM_SPLIT_CHECK and not torch.cuda.is_current_stream_capturing():
             _check_engram_kv(kv, engram.wkv(rows.flatten(-2))[0])
         if pending[0] is not None:
-            return fused.post_gate(engram, m.layers[i - 1], pending, kv, input_ids)
+            return post_gate(engram, m.layers[i - 1], pending, kv, input_ids)
         return engram_gate(
             pending[1],
             kv,
@@ -1947,7 +2034,7 @@ class _Built:
         layers go unused: the weight bytes are the cost); past it a GEMM a layer. The
         same GEMM on column slices: bitwise. Empty (SGLang's wkv in ``_engram``) past
         ``ENGRAM_SPLIT_ROWS`` rows, where the slices stop paying for the gather."""
-        from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+        from aklr.plugins.sglang.speculative.dsv41_glue import flag
 
         # aklr: on by default
         if not engram_rows or not flag("SGLANG_AMD_MONO_DSV41_ENGRAM_SPLIT", "1"):
@@ -2073,7 +2160,7 @@ class _Built:
             device=hash_ids.device,
         )
         from aklr.plugins.sglang.monokernels.deepseek_v41.engram_rows import MAX_LAYERS, engram_rows
-        from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+        from aklr.plugins.sglang.speculative.dsv41_glue import flag
 
         # SGLANG_AMD_MONO_DSV41_ENGRAM_ONE=1: every layer's rows in one launch, ids read in place
         if (
@@ -2226,7 +2313,7 @@ def _longest_context(hf_config) -> int:
 def _build(model, hf_config, ctx) -> _Built:
     from sglang.srt.runtime_context import get_parallel, get_spec
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41 import glue
+    from aklr.plugins.sglang.speculative import dsv41_glue as glue
 
     glue.install()
     first = len(ROPE_TABLES)
@@ -2265,7 +2352,10 @@ def _build(model, hf_config, ctx) -> _Built:
         comp_reqs=comp_reqs,
     )
     glue.prewarm(device)
-    fused.prewarm(model)
+    m = model.model
+    last = m.layers[m.end_layer - 1]
+    engrams = [m.layers[i].engram for i in range(m.start_layer + 1, m.end_layer) if m.layers[i].engram is not None]
+    warm_posts(last, last.input_layernorm.weight, m.hc_mult, engram=engrams[0] if engrams else None)
     return _Built(model, launches, layers)
 
 

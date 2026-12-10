@@ -12,7 +12,7 @@ sglang overlaps are run in order."""
 import torch
 
 from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
-from aklr.plugins.sglang.monokernels.deepseek_v41.reference import BLOCK_ROWS, PLAN_CTAS
+from aklr.plugins.sglang.monokernels.deepseek_v41.reference import BLOCK_ROWS, DRAFT_STAGES, PLAN_CTAS
 from aklr.plugins.sglang.monokernels.glm53.baseline import Glm53MoeLayerBaseline
 
 # keys an FP4 index plane page; the longest compressed context a walk plan's lengths reach
@@ -31,6 +31,10 @@ __all__ = [
     "IndexReindexLogitsBaseline",
     "IndexReindexTableBaseline",
     "IndexWalkPlanBaseline",
+    "DraftInjectBaseline",
+    "PostCombineBaseline",
+    "PostCombineNormBaseline",
+    "PostGateBaseline",
 ]
 
 
@@ -447,3 +451,78 @@ class IndexMapCompactBaseline(OpBaseline):
             "raw_out": torch.where(valid, pos, -1).int(),
             "page_out": torch.where(valid, page * PLANE_PAGE + pos % PLANE_PAGE, -1).int(),
         }
+
+
+# ---------------------------------------------------------------- an owed post fused into its reader
+def _settle(call):
+    """The owed post as the layer settles it: SGLang's hc_post (aiter's mhc_post), [rows, 4, hidden]."""
+    from sglang.kernels.ops.layernorm.mhc import hc_post
+
+    r = call["residual"]
+    return hc_post(call["x"], r, call["post"], call["comb"], r.shape[1]).view_as(r)
+
+
+class PostCombineBaseline(OpBaseline):
+    def baseline(self, **call):
+        """residual_out and combined: SGLang's hc_post, then its mhc_combine (DeepseekV4Model's head)."""
+        from sglang.kernels.ops.layernorm.mhc import mhc_combine
+
+        streams = _settle(call)
+        combined = mhc_combine(streams.flatten(1), call["pre"], streams.shape[1], streams.dtype)
+        return {"residual_out": streams, "combined": combined}
+
+
+class PostCombineNormBaseline(OpBaseline):
+    def baseline(self, **call):
+        """residual_out, combined and normed: SGLang's hc_post, mhc_combine and the final RMSNorm (the DSpark
+        draft's last stage)."""
+        from sglang.kernels.ops.layernorm.mhc import mhc_combine
+        from sglang.srt.layers.layernorm import rms_norm
+
+        streams = _settle(call)
+        combined = mhc_combine(streams.flatten(1), call["pre"], streams.shape[1], streams.dtype)
+        return {
+            "residual_out": streams,
+            "combined": combined,
+            "normed": rms_norm(combined, call["norm_weight"], call["eps"]),
+        }
+
+
+class PostGateBaseline(OpBaseline):
+    def baseline(self, **call):
+        """out: SGLang's hc_post, then its engram_gate (the Engram layer's write)."""
+        from sglang.srt.layers.engram import engram_gate
+
+        image = call.get("image_tokens")
+        out = engram_gate(
+            _settle(call), call["kv"], call["q_weight"], call["k_weight"], call["eps"], call["clamp_value"],
+            call["input_ids"] if image else None, call["image_token_id"] if image else None,
+        )  # fmt: skip
+        return {"out": out}
+
+
+# ---------------------------------------------------------------- a verify's committed KV into the draft stages
+class DraftInjectBaseline(OpBaseline):
+    def baseline(self, **call):
+        """Every pool in place: SGLang's committed_swa_locations, then a fused_k_norm_rope_flashmla per stage
+        (TargetHiddenKvInjector's commit into the draft)."""
+        from sglang.kernels.ops.attention.dsv4.kv_layout import KVLayout
+        from sglang.kernels.ops.attention.dsv4.norm_rope import fused_k_norm_rope_flashmla
+        from sglang.kernels.ops.speculative.dspark.commit_swa import committed_swa_locations
+
+        slots = committed_swa_locations(
+            call["cache_loc"], call["full_to_swa"], call["commit_lens"], call["rows_per_request"]
+        )
+        freqs_cis = _held(
+            call["freqs"],
+            "_aklr_sglang_cis",
+            lambda t: torch.view_as_complex(t.view(t.shape[0], -1, 2)).contiguous(),
+        )
+        for s in range(DRAFT_STAGES):
+            cache = call[f"swa_cache_{s}"]
+            fused_k_norm_rope_flashmla(
+                kv=call["kv"][:, s].contiguous(), kv_weight=call["kv_norm_weight"][s], eps=call["eps"],
+                freqs_cis=freqs_cis, positions=call["positions"], out_loc=slots, kvcache=_pool(cache),
+                page_size=cache.shape[1], layout=KVLayout.V4,
+            )  # fmt: skip
+        return {"swa_slots": slots}

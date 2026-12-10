@@ -45,7 +45,7 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         Requirements,
     )
 
-from aklr.plugins.sglang.monokernels.deepseek_v41 import draft_sampler, fused
+from aklr.plugins.sglang.monokernels.deepseek_v41 import draft_sampler
 from aklr.plugins.sglang.monokernels.deepseek_v41 import spec as target
 
 EXPERTS, TOPK = 128, 3  # the draft's route: the launch takes a FP4 group an ug task at 128 experts
@@ -188,7 +188,7 @@ TAIL_KEY = "_aklr_draft_tail"  # aklr: the attribute AKLR's draft leaves
 
 
 def _draft_tail() -> bool:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+    from aklr.plugins.sglang.speculative.dsv41_glue import flag
 
     return flag("SGLANG_AMD_MONO_DSV41_DRAFT_TAIL", "1")  # aklr: on by default
 
@@ -220,9 +220,9 @@ class _Draft:
             x = target.embed(lm.embed_tokens, input_ids).unsqueeze(1)
             x = x.repeat(1, lm.hc_mult, 1)
         # a stage's post folds into the next stage's K1, the last stage's into the head's
-        # combine (``fused.post_combine``)
+        # combine (``target.post_combine``)
         pending, pre = (None, x, None, None), None
-        fuse = fused.enabled()
+        fuse = True
         for j, L in enumerate(self.stages):
             out = target._launch(
                 self.launches, L, plan, positions, forward_batch, pending, pre
@@ -236,11 +236,11 @@ class _Draft:
         else:
             got = None
             if DRAFT_TAIL:
-                got = fused.post_combine_norm(
+                got = target.post_combine_norm(
                     self.stages[-1].module, pending, pre, lm.hc_mult, lm.stages[-1].norm
                 )
             if got is None:
-                _, x = fused.post_combine(
+                _, x = target.post_combine(
                     self.stages[-1].module, pending, pre, lm.hc_mult
                 )
             else:
@@ -274,7 +274,7 @@ def _build(model, hf_config, ctx) -> _Draft:
     launches.warm(layers, list(ctx.widths), tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
     draft_sampler.install(model, ctx.deadline_s)
     if DRAFT_TAIL:
-        fused.prewarm_tail(model.stages[-1], model.stages[-1].norm, model.hc_mult)  # aklr
+        target.warm_posts(model.stages[-1], model.stages[-1].norm.weight, model.hc_mult, norm=model.stages[-1].norm)
     return _Draft(model, launches, stages)
 
 

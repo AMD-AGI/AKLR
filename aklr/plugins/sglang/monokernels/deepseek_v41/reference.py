@@ -23,6 +23,7 @@ from aklr.plugins.sglang.layers.moe_topk.reference import DeepseekV4RouterRefere
 __all__ = [
     "BLOCK_ROWS",
     "CANDIDATE_BLOCKS",
+    "DRAFT_STAGES",
     "HC",
     "HIDDEN",
     "INDEX_DIM",
@@ -44,6 +45,10 @@ __all__ = [
     "IndexReindexLogitsReference",
     "IndexReindexTableReference",
     "IndexWalkPlanReference",
+    "DraftInjectReference",
+    "PostCombineNormReference",
+    "PostCombineReference",
+    "PostGateReference",
     "walk_plan",
 ]
 
@@ -54,6 +59,7 @@ TOPK = 512  # an index source's top-k compressed rows
 WINDOW = 128
 KEYS = TOPK + WINDOW  # a row's attention keys at most
 RECORD = 584  # a V4 record's bytes: 576 of data, then 8 of scales
+DRAFT_STAGES = 3  # DeepSeek-V4.1-Flash's DSpark draft's (dspark_target_layer_ids)
 INDEX_HEADS = 32
 INDEX_DIM = 128
 CANDIDATE_BLOCKS = 2048  # a candidate source's top blocks
@@ -895,3 +901,90 @@ class IndexMapCompactReference(OpReference):
             "raw_out": torch.where(valid, pos, -1).int(),
             "page_out": torch.where(valid, page * PLANE_PAGE + pos % PLANE_PAGE, -1).int(),
         }
+
+
+# ---------------------------------------------------------------- an owed post fused into its reader
+def _settled(call):
+    """The streams the owed post settles, each step an FMA in f32 as SGLang's mhc_post sums them, rounded to bf16."""
+    x, r = call["x"].float(), call["residual"].float()
+    post, comb = call["post"].float(), call["comb"].float()
+    hc = r.shape[1]
+    out = []
+    for k in range(hc):
+        v = torch.addcmul(r[:, 0] * comb[:, 0, k, None], x, post[:, k, None])
+        for j in range(1, hc):
+            v = torch.addcmul(v, r[:, j], comb[:, j, k, None])
+        out.append(v)
+    return _bf(torch.stack(out, 1))
+
+
+def _combined(streams, pre):
+    """mhc_combine: the rounded streams weighted by pre, summed in f32, rounded to bf16."""
+    return _bf((pre.float()[:, :, None] * streams.float()).sum(1))
+
+
+class PostCombineReference(OpReference):
+    def reference(self, **call):
+        """residual_out: the settled streams; combined: their combine by pre."""
+        streams = _settled(call)
+        return {"residual_out": streams, "combined": _combined(streams, call["pre"])}
+
+
+class PostCombineNormReference(OpReference):
+    def reference(self, **call):
+        """``PostCombineReference``'s, and normed: the RMSNorm of combined (as rounded)."""
+        streams = _settled(call)
+        y = _combined(streams, call["pre"])
+        yf = y.float()
+        normed = (
+            yf * torch.rsqrt(yf.square().mean(-1, keepdim=True) + call["eps"]) * call["norm_weight"].float()
+        )
+        return {"residual_out": streams, "combined": y, "normed": _bf(normed)}
+
+
+class PostGateReference(OpReference):
+    def reference(self, **call):
+        """out: SGLang's engram_gate (its torch path) on the settled streams."""
+        h = _settled(call).float()
+        hc, dim = h.shape[1:]
+        key, value = call["kv"].float().split([hc * dim, dim], dim=-1)
+        key = key.unflatten(-1, (hc, dim))
+        weight = call["q_weight"].float() * call["k_weight"].float()
+        eps = call["eps"]
+        rstd = torch.rsqrt(h.square().mean(-1) + eps) * torch.rsqrt(key.square().mean(-1) + eps)
+        dot = (h * weight * key).sum(-1) * rstd * dim**-0.5
+        gate = torch.sigmoid(torch.copysign(dot.abs().clamp_min(call["clamp_value"]).sqrt(), dot))
+        out = h + gate.unsqueeze(-1) * value.unsqueeze(-2)
+        if call.get("image_tokens"):
+            out = torch.where((call["input_ids"] == call["image_token_id"])[:, None, None], h, out)
+        return {"out": _bf(out)}
+
+
+# ---------------------------------------------------------------- a verify's committed KV into the draft stages
+class DraftInjectReference(OpReference):
+    """Its check: each stage's pool by its decoded records (``_pool_failure``)."""
+
+    def reference(self, **call):
+        """Each stage's pool with its committed rows' records, and the slots they wrote (written_slots)."""
+        kv, per = call["kv"], call["rows_per_request"]
+        rows = torch.arange(kv.shape[0], device=kv.device)
+        pos, freqs = call["positions"].long(), call["freqs"].float()
+        live = (rows % per < call["commit_lens"].long()[rows // per]) & (pos >= 0) & (pos < freqs.shape[0])
+        slots = torch.where(live, call["full_to_swa"][call["cache_loc"]], -1)
+        pair = freqs[pos.clamp(0, freqs.shape[0] - 1)]
+        out = {"written_slots": slots, "swa_slots": slots.int()}
+        for s in range(DRAFT_STAGES):
+            v = _rms_norm(kv[:, s].float(), call["kv_norm_weight"][s], call["eps"])
+            v = torch.cat((v[:, :NOPE], _rope(v[:, NOPE:], pair[:, 0::2], pair[:, 1::2])), dim=-1)
+            cache = call[f"swa_cache_{s}"].clone()
+            _write_records(cache, slots, v)
+            out[f"swa_cache_{s}"] = cache
+        return out
+
+    def check(self, outputs, expected, schema):
+        pools = [f"swa_cache_{s}" for s in range(DRAFT_STAGES)]
+        failures = super().check({**outputs, **{k: expected[k] for k in pools}}, expected, schema)
+        for name in pools:
+            if why := _pool_failure(outputs[name], expected[name], expected["written_slots"]):
+                failures[name] = why
+        return failures

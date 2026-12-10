@@ -157,7 +157,7 @@ def _mxfp8_head(hidden: torch.Tensor, lm_head) -> torch.Tensor | None:
 
 def install(model, deadline_s: float) -> None:
     """Offer the kernels' Markov block to the DSpark draft ``model``'s sampler."""
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+    from aklr.plugins.sglang.speculative.dsv41_glue import flag
 
     if not flag(ENV) or "_megakernel" in model.__dict__:
         return

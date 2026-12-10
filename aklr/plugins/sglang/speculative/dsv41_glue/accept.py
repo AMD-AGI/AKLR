@@ -10,7 +10,7 @@ import sys
 
 import torch
 
-from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag, route
+from aklr.plugins.sglang.speculative.dsv41_glue import flag, route
 
 ENV = "SGLANG_AMD_MONO_DSV41_ACCEPT"
 VERIFY = "sglang.srt.speculative.dspark_components.dspark_verify"
@@ -111,6 +111,4 @@ def install() -> None:
     # rank; replacing its step would leave the bonus seed unset
     spec_utils = importlib.import_module(SPEC_UTILS)
     if not hasattr(spec_utils, "simulated_acc_len_generator"):
-        route(
-            verify.TargetVerifyExecutor, "begin_simulated_step", _begin_simulated_step
-        )
+        route(verify.TargetVerifyExecutor, "begin_simulated_step", _begin_simulated_step)

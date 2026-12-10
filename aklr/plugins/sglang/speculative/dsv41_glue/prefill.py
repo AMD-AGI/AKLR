@@ -11,6 +11,7 @@ import importlib.util
 import logging
 import os
 import time
+from pathlib import Path
 
 import torch
 
@@ -85,9 +86,13 @@ _EDITS = (
 )
 
 
+def _cache_dir() -> Path:
+    """The patched aiter module's directory: ``SGLANG_AMD_MONO_CACHE_DIR``, else ~/.cache/aklr_monokernels."""
+    return Path(os.environ.get("SGLANG_AMD_MONO_CACHE_DIR") or Path.home() / ".cache" / "aklr_monokernels")
+
+
 def _strided_module():
     from aklr.plugins.compat.aiter import keep_fp4_prefill_kernels_as
-    from aklr.plugins.sglang.monokernels.common.hip_ext import cache_dir
 
     spec = importlib.util.find_spec(AITER_MODULE)
     if spec is None or spec.origin is None:
@@ -98,15 +103,13 @@ def _strided_module():
             return None, f"aiter's source differs at {old.strip()[:60]!r}"
         src = src.replace(old, new)
     digest = hashlib.sha256(src.encode()).hexdigest()[:16]
-    path = cache_dir() / "py" / f"pa_mqa_logits_fp4_prefill_strided_{digest}.py"
+    path = _cache_dir() / "py" / f"pa_mqa_logits_fp4_prefill_strided_{digest}.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(src)
         tmp.replace(path)
-    mspec = importlib.util.spec_from_file_location(
-        f"mono_pa_mqa_logits_fp4_prefill_{digest}", path
-    )
+    mspec = importlib.util.spec_from_file_location(f"mono_pa_mqa_logits_fp4_prefill_{digest}", path)
     module = importlib.util.module_from_spec(mspec)
     mspec.loader.exec_module(module)
     keep_fp4_prefill_kernels_as(module, importlib.import_module(AITER_MODULE))
@@ -137,14 +140,10 @@ class _Checked:
             )
             got = None
         # rows no CTA writes keep whatever they held, NaN too: compare the bits
-        if got is not None and torch.equal(
-            got.view(torch.int32), want.view(torch.int32)
-        ):
+        if got is not None and torch.equal(got.view(torch.int32), want.view(torch.int32)):
             return got
         self.off = True
-        _LOGGER.warning(
-            "DSV4.1 prefill MQA logits: the strided kernel differs; aiter's runs"
-        )
+        _LOGGER.warning("DSV4.1 prefill MQA logits: the strided kernel differs; aiter's runs")
         if out is not None:
             out.copy_(want)
             return out
@@ -223,7 +222,7 @@ _ACTIVE = []
 
 
 def install() -> None:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
+    from aklr.plugins.sglang.speculative.dsv41_glue import flag
 
     if not flag(ENV):
         return
@@ -252,9 +251,7 @@ def prewarm(device) -> None:
     )
 
     t0 = time.perf_counter()
-    rows = [16 << i for i in range(16) if 16 << i <= MAX_FUSED_ROWS] + [
-        2 * MAX_FUSED_ROWS
-    ]
+    rows = [16 << i for i in range(16) if 16 << i <= MAX_FUSED_ROWS] + [2 * MAX_FUSED_ROWS]
     try:
         for t in rows:
             ctas = max(1024, t)

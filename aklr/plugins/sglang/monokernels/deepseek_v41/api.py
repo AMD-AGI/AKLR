@@ -10,6 +10,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.contract import (
     DEEPSEEK_V41_ATTN_FFN,
     DEEPSEEK_V41_ATTN_FRONT,
     DEEPSEEK_V41_COMPRESS_ATTN_FRONT,
+    DEEPSEEK_V41_DRAFT_INJECT,
     DEEPSEEK_V41_INDEX_ATTN_FFN,
     DEEPSEEK_V41_INDEX_ATTN_FRONT,
     DEEPSEEK_V41_INDEX_LOGITS,
@@ -18,12 +19,16 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.contract import (
     DEEPSEEK_V41_INDEX_REINDEX_LOGITS,
     DEEPSEEK_V41_INDEX_REINDEX_TABLE,
     DEEPSEEK_V41_INDEX_WALK_PLAN,
+    DEEPSEEK_V41_POST_COMBINE,
+    DEEPSEEK_V41_POST_COMBINE_NORM,
+    DEEPSEEK_V41_POST_GATE,
 )
 
 __all__ = [
     "deepseek_v41_attn_ffn",
     "deepseek_v41_attn_front",
     "deepseek_v41_compress_attn_front",
+    "deepseek_v41_draft_inject",
     "deepseek_v41_index_attn_ffn",
     "deepseek_v41_index_attn_front",
     "deepseek_v41_index_logits",
@@ -32,6 +37,9 @@ __all__ = [
     "deepseek_v41_index_reindex_logits",
     "deepseek_v41_index_reindex_table",
     "deepseek_v41_index_walk_plan",
+    "deepseek_v41_post_combine",
+    "deepseek_v41_post_combine_norm",
+    "deepseek_v41_post_gate",
 ]
 
 
@@ -359,4 +367,68 @@ def deepseek_v41_index_map_compact(
     page_table,
     raw_out=None,
     page_out=None,
+): ...
+
+
+@api(DEEPSEEK_V41_POST_COMBINE)
+def deepseek_v41_post_combine(
+    x,
+    residual,
+    post,
+    comb,
+    pre,
+    residual_out=None,
+    combined=None,
+): ...
+
+
+@api(DEEPSEEK_V41_POST_COMBINE_NORM)
+def deepseek_v41_post_combine_norm(
+    x,
+    residual,
+    post,
+    comb,
+    pre,
+    norm_weight,
+    eps=1e-06,
+    residual_out=None,
+    combined=None,
+    normed=None,
+): ...
+
+
+@api(DEEPSEEK_V41_POST_GATE)
+def deepseek_v41_post_gate(
+    x,
+    residual,
+    post,
+    comb,
+    kv,
+    q_weight,
+    k_weight,
+    image_tokens=False,
+    input_ids=None,
+    image_token_id=0,
+    eps=1e-06,
+    clamp_value=1e-06,
+    out=None,
+): ...
+
+
+@api(DEEPSEEK_V41_DRAFT_INJECT)
+def deepseek_v41_draft_inject(
+    kv,
+    kv_norm_weight,
+    freqs,
+    positions,
+    cache_loc,
+    full_to_swa,
+    commit_lens,
+    swa_cache_0,  # written in place
+    swa_cache_1,  # written in place
+    swa_cache_2,  # written in place
+    rows_per_request=6,
+    layout="row_major",
+    eps=1e-06,
+    swa_slots=None,
 ): ...

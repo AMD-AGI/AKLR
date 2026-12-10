@@ -13,7 +13,7 @@ import torch
 import triton
 import triton.language as tl
 
-from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed, flag, route
+from aklr.plugins.sglang.speculative.dsv41_glue import agreed, flag, route
 
 ENV = "SGLANG_AMD_MONO_DSV41_METADATA"
 HIP = "sglang.srt.layers.attention.deepseek_v4_backend_hip_radix"
@@ -256,9 +256,7 @@ def _fused(backend, raw, inputs):
     qo, page = backend.target_verify_num_draft_tokens, backend.page_size
     bs = raw.seq_lens.shape[0]
     rows, dev, w = bs * qo, raw.seq_lens.device, hip.SWA_WINDOW
-    num_cols = max(
-        0, (min(backend.MAX_SEQ_LEN_FOR_CAPTURE, r2t.shape[1]) + page - 1) // page
-    )
+    num_cols = max(0, (min(backend.MAX_SEQ_LEN_FOR_CAPTURE, r2t.shape[1]) + page - 1) // page)
     align = hip.PAGE_INDEX_ALIGNED_SIZE
     c128p = page // 128
     w128 = -(-(num_cols * c128p) // align) * align
@@ -338,9 +336,7 @@ def _fused(backend, raw, inputs):
         )
         for r, table, lens in ((1, pt1, clamp1[0]), (2, pt2, clamp1[1]))
     }
-    return hip.DSV4Metadata(
-        core, None, c4_compress_metadata=None, c128_compress_metadata=None, **indexers
-    )
+    return hip.DSV4Metadata(core, None, c4_compress_metadata=None, c128_compress_metadata=None, **indexers)
 
 
 def disagrees(want, got, path="metadata") -> str | None:
@@ -356,10 +352,7 @@ def disagrees(want, got, path="metadata") -> str | None:
     if type(want) is not type(got):
         return f"{path}: {type(got).__name__} vs SGLang's {type(want).__name__}"
     if dataclasses.is_dataclass(want):
-        pairs = [
-            (f.name, getattr(want, f.name), getattr(got, f.name))
-            for f in dataclasses.fields(want)
-        ]
+        pairs = [(f.name, getattr(want, f.name), getattr(got, f.name)) for f in dataclasses.fields(want)]
     elif isinstance(want, dict):
         if want.keys() != got.keys():
             return f"{path}: keys differ"
@@ -402,16 +395,10 @@ def _slots(kind: int, t: torch.Tensor):
     metadata holds as an int32 copy) or request row per token (kind 2, ``t`` its
     req_pool_indices), else None."""
     backend = _IN_GRAPH.get()
-    core = getattr(
-        getattr(backend, "forward_metadata", None), "core_attn_metadata", None
-    )
+    core = getattr(getattr(backend, "forward_metadata", None), "core_attn_metadata", None)
     held = None if core is None else core.__dict__.get("_mono_slots")
     ref = None if held is None else held[0 if kind == 1 else 3]
-    if (
-        ref is None
-        or t.shape != ref.shape
-        or (kind == 2 and t.data_ptr() != ref.data_ptr())
-    ):
+    if ref is None or t.shape != ref.shape or (kind == 2 and t.data_ptr() != ref.data_ptr()):
         return None
     return held[kind]
 
@@ -428,18 +415,12 @@ def _translate(orig, self, kv_indices, *args, **kwargs):
 
 def _token_req_indices(orig, forward_batch, *args, **kwargs):
     got = None
-    if (
-        not args
-        and not kwargs.get("num_tokens")
-        and forward_batch.forward_mode.is_target_verify()
-    ):
+    if not args and not kwargs.get("num_tokens") and forward_batch.forward_mode.is_target_verify():
         got = _slots(2, forward_batch.req_pool_indices)
         n = forward_batch.batch_size * int(forward_batch.spec_info.draft_token_num)
         if got is not None and got.numel() != n:
             got = None
-    if got is not None and agreed(
-        "verify_req_rows", lambda: disagrees(orig(forward_batch), got)
-    ):
+    if got is not None and agreed("verify_req_rows", lambda: disagrees(orig(forward_batch), got)):
         return got
     return orig(forward_batch, *args, **kwargs)
 
@@ -496,9 +477,7 @@ def _block_meta_kernel(
         src_col = tl.minimum(tl.maximum((W - cl) + k, 0), W - 1)
         wmask = kmask & in_window
         off = tl.maximum(prefix - W + src_col, 0)
-        win_full = tl.load(R2T + rp * r2t_stride + off, mask=wmask, other=0).to(
-            tl.int64
-        )
+        win_full = tl.load(R2T + rp * r2t_stride + off, mask=wmask, other=0).to(tl.int64)
         win_swa = tl.load(MAP + win_full, mask=wmask, other=-1).to(tl.int32)
         in_block = (k >= cl) & (k < cl + QO)
         bmask = kmask & in_block
@@ -514,9 +493,7 @@ def _block_meta_kernel(
             tl.store(L32 + 3 * n + q, sl.to(tl.int32))
 
 
-def _draft_inputs_ok(
-    self, *, max_seq_len, req_pool_indices, seq_lens, out_cache_loc, block_size
-):
+def _draft_inputs_ok(self, *, max_seq_len, req_pool_indices, seq_lens, out_cache_loc, block_size):
     pool = self.token_to_kv_pool
     mapping = getattr(pool, "full_to_swa_index_mapping", None)
     return bool(
@@ -539,9 +516,7 @@ def _draft_inputs_ok(
     )
 
 
-def _draft_fused(
-    self, *, max_seq_len, req_pool_indices, seq_lens, out_cache_loc, block_size
-):
+def _draft_fused(self, *, max_seq_len, req_pool_indices, seq_lens, out_cache_loc, block_size):
     hip = sys.modules[HIP]
 
     pool, r2t, page = self.token_to_kv_pool, self.req_to_token, self.page_size
@@ -607,9 +582,7 @@ def _draft_fused(
     core.c0_flashmla_metadata = hip._create_flashmla_metadata()
     if slots:
         core.__dict__["_mono_slots"] = (out_cache_loc, swa_loc, None, None)
-    return hip.DSV4Metadata(
-        core, None, c4_compress_metadata=None, c128_compress_metadata=None
-    )
+    return hip.DSV4Metadata(core, None, c4_compress_metadata=None, c128_compress_metadata=None)
 
 
 def _draft_block_metadata(orig, self, *args, **kwargs):

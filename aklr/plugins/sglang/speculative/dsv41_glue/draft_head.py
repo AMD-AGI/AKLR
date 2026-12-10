@@ -12,7 +12,7 @@ import torch
 import triton
 import triton.language as tl
 
-from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed, flag, route
+from aklr.plugins.sglang.speculative.dsv41_glue import agreed, flag, route
 
 ENV = "SGLANG_AMD_MONO_DSV41_DRAFT_HEAD_FP8"
 DSPARK = "sglang.srt.models.dspark"
@@ -53,9 +53,7 @@ def quant_rows(x: torch.Tensor):
     q = torch.empty((m, k), dtype=torch.float8_e4m3fn, device=x.device)
     s = torch.empty((m, 1), dtype=torch.float32, device=x.device)
     if m:
-        _quant_kernel[(m,)](
-            x, q, s, k, x.stride(0), BK=triton.next_power_of_2(k), num_warps=8
-        )
+        _quant_kernel[(m,)](x, q, s, k, x.stride(0), BK=triton.next_power_of_2(k), num_warps=8)
     return q, s
 
 

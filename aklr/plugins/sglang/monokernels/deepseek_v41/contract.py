@@ -60,6 +60,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.baseline import (
     AttnFfnBaseline,
     AttnFrontBaseline,
     CompressAttnFrontBaseline,
+    DraftInjectBaseline,
     IndexAttnFfnBaseline,
     IndexAttnFrontBaseline,
     IndexLogitsBaseline,
@@ -68,10 +69,14 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.baseline import (
     IndexReindexLogitsBaseline,
     IndexReindexTableBaseline,
     IndexWalkPlanBaseline,
+    PostCombineBaseline,
+    PostCombineNormBaseline,
+    PostGateBaseline,
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
     BLOCK_ROWS,
     CANDIDATE_BLOCKS,
+    DRAFT_STAGES,
     HC,
     HIDDEN,
     INDEX_DIM,
@@ -85,6 +90,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
     AttnFfnReference,
     AttnFrontReference,
     CompressAttnFrontReference,
+    DraftInjectReference,
     IndexAttnFfnReference,
     IndexAttnFrontReference,
     IndexLogitsReference,
@@ -93,6 +99,9 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
     IndexReindexLogitsReference,
     IndexReindexTableReference,
     IndexWalkPlanReference,
+    PostCombineNormReference,
+    PostCombineReference,
+    PostGateReference,
 )
 
 __all__ = [
@@ -108,6 +117,10 @@ __all__ = [
     "DEEPSEEK_V41_INDEX_REINDEX_LOGITS",
     "DEEPSEEK_V41_INDEX_REINDEX_TABLE",
     "DEEPSEEK_V41_INDEX_WALK_PLAN",
+    "DEEPSEEK_V41_DRAFT_INJECT",
+    "DEEPSEEK_V41_POST_COMBINE",
+    "DEEPSEEK_V41_POST_COMBINE_NORM",
+    "DEEPSEEK_V41_POST_GATE",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -1225,6 +1238,261 @@ DEEPSEEK_V41_INDEX_MAP_COMPACT = OpContract(
     baseline=IndexMapCompactBaseline(),
 )
 
+# ---------------------------------------------------------------- an owed post fused into its reader
+_OWED = {
+    "x": _STREAM["x"].model_copy(
+        update={"description": "The last sublayer's output, the owed post's.", "shape": ("n_tokens", HIDDEN)}
+    ),
+    "residual": _STREAM["residual"].model_copy(update={"shape": ("n_tokens", HC, HIDDEN)}),
+    "post": _STREAM["post"].model_copy(
+        update={"description": "The owed post's mix of x into each stream.", "shape": ("n_tokens", HC)}
+    ),
+    "comb": _STREAM["comb"].model_copy(
+        update={
+            "description": "The owed post's mix of stream j into stream k at [j, k].",
+            "shape": ("n_tokens", HC, HC),
+        }
+    ),
+}
+_OWED_DESCRIPTION = (
+    "The streams the owed post settles: stream k is ((post_k x + comb_0k r_0) + comb_1k r_1) + ... in f32, each "
+    "step an FMA, rounded to bf16 (SGLang's mhc_post)"
+)
+_SETTLED_OUT = TensorSpec(
+    description="The settled streams.",
+    shape=("n_tokens", HC, HIDDEN),
+    dtype=_BF16,
+    error_bounds=tolerance(DType.BFLOAT16),
+)
+_COMBINED_OUT = TensorSpec(
+    description="mhc_combine of the settled streams by pre: sum over k of pre_k times stream k (as rounded), in f32.",
+    shape=("n_tokens", HIDDEN),
+    dtype=_BF16,
+    error_bounds=tolerance(DType.BFLOAT16),
+)
+_HEAD_PRE = _STREAM["pre"].model_copy(
+    update={
+        "description": "The head's pre: each settled stream's weight in its combine.",
+        "shape": ("n_tokens", HC),
+    }
+)
+
+DEEPSEEK_V41_POST_COMBINE = OpContract(
+    contract_id="deepseek_v41_post_combine@1.0",
+    description=_OWED_DESCRIPTION
+    + "; and their combine by the head's pre (SGLang's mhc_combine), in one launch.",
+    op_type="deepseek_v41",
+    axes={"n_tokens": _ROW_AXES["n_tokens"]},
+    inputs={**_OWED, "pre": _HEAD_PRE},
+    outputs={"residual_out": _SETTLED_OUT, "combined": _COMBINED_OUT},
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=PostCombineReference(),
+    baseline=PostCombineBaseline(),
+)
+
+DEEPSEEK_V41_POST_COMBINE_NORM = OpContract(
+    contract_id="deepseek_v41_post_combine_norm@1.0",
+    description=(
+        _OWED_DESCRIPTION
+        + "; their combine by pre (SGLang's mhc_combine); and the RMSNorm of the combine (as "
+        "rounded), in one launch: the DSpark draft's last stage and its final norm."
+    ),
+    op_type="deepseek_v41",
+    axes={"n_tokens": _ROW_AXES["n_tokens"]},
+    inputs={
+        **_OWED,
+        "pre": _HEAD_PRE,
+        "norm_weight": _weight("The final norm's weight.", (HIDDEN,), _BF16),
+        "eps": ScalarSpec(
+            description="The final norm's epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-6
+        ),
+    },
+    outputs={
+        "residual_out": _SETTLED_OUT,
+        "combined": _COMBINED_OUT,
+        "normed": TensorSpec(
+            description="The combine's RMSNorm: combined * rsqrt(mean(combined^2) + eps) * norm_weight, in f32.",
+            shape=("n_tokens", HIDDEN),
+            dtype=_BF16,
+            # the sum of squares in another order: within a bf16 rounding
+            error_bounds=ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=2**-7),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=PostCombineNormReference(),
+    baseline=PostCombineNormBaseline(),
+)
+
+DEEPSEEK_V41_POST_GATE = OpContract(
+    contract_id="deepseek_v41_post_gate@1.0",
+    description=(
+        _OWED_DESCRIPTION
+        + "; then SGLang's Engram gate on them: each stream k gains its gate times the value "
+        "(kv's last block), the gate sigmoid(signed sqrt(max(|dot|, clamp_value))) of dot the scaled dot product of "
+        "the RMS-normalized stream, q_weight_k * k_weight_k and the RMS-normalized key k (kv's block k) over "
+        "sqrt(5120), in f32; rows whose input id is image_token_id keep their streams (image_tokens)."
+    ),
+    op_type="deepseek_v41",
+    axes={"n_tokens": _ROW_AXES["n_tokens"]},
+    attrs={
+        "image_tokens": attr(
+            "Whether the model has an image token, whose rows bypass the gate.",
+            False,
+            True,
+            default=False,
+            param_name="image_tokens",
+        ),  # fmt: skip
+    },
+    inputs={
+        **_OWED,
+        "kv": _tensor(
+            "The Engram's wkv projection of the rows' hashed n-grams: a key per stream, then the value.",
+            ("n_tokens", (HC + 1) * HIDDEN),
+            _BF16,
+        ),
+        "q_weight": _weight("The gate's query weight per stream.", (HC, HIDDEN), _BF16),
+        "k_weight": _weight("The gate's key weight per stream.", (HC, HIDDEN), _BF16),
+        "input_ids": _tensor(
+            "Each row's token id; image_token_id's rows keep their streams.",
+            ("n_tokens",),
+            _I64,
+            # both kinds of rows, at image_token_id's default
+            IntRangeDistribution(lo=0, hi=1),
+            present_when="image_tokens",
+        ),
+        "image_token_id": ScalarSpec(
+            description="The image token's id (read when image_tokens).",
+            dtype=DType.INT64,
+            interval=(0, 2**31),
+            default=0,
+        ),  # fmt: skip
+        "eps": ScalarSpec(
+            description="The gate's RMS epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-6
+        ),
+        "clamp_value": ScalarSpec(
+            description="The gate's floor on |dot| before its square root.",
+            dtype=DType.FLOAT32,
+            interval=(0.0, 1.0),
+            default=1e-6,
+        ),  # fmt: skip
+    },
+    outputs={
+        "out": TensorSpec(
+            description="The gated streams.",
+            shape=("n_tokens", HC, HIDDEN),
+            dtype=_BF16,
+            # the norms' and the dot product's sums in other orders, through the gate
+            error_bounds=ToleranceBound(absolute_tolerance=2**-7, relative_tolerance=2**-7),
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=PostGateReference(),
+    baseline=PostGateBaseline(),
+)
+
+# ---------------------------------------------------------------- a verify's committed KV into the draft stages
+_DRAFT_SWA = _STEP["swa_cache"].model_copy(
+    update={"description": "A draft stage's SWA cache, " + _STEP["swa_cache"].description.partition(", ")[2]}
+)
+
+DEEPSEEK_V41_DRAFT_INJECT = OpContract(
+    contract_id="deepseek_v41_draft_inject@1.0",
+    description=(
+        "A DSpark verify's committed target KV into every draft stage's SWA cache, in one launch (SGLang's "
+        "committed_swa_locations and a fused_k_norm_rope_flashmla per stage): row r of request r // "
+        "rows_per_request is committed where r % rows_per_request < commit_lens[that request]; its slot is "
+        "full_to_swa[cache_loc[r]]. Each stage s writes, at the slot, the V4 record of kv[r, s] RMS-normalized "
+        "(over its 512 values, in f32) times kv_norm_weight[s], its last 64 values turned GPT-J style by the "
+        "rotary pair (freqs[position, 2i], freqs[position, 2i + 1]) = (cos, sin): the 448 nope values E4M3 at "
+        "a 64-block's E8M0 scale ceil(log2(max(amax, 1e-4) / 448)), the rope values bf16. Rows not committed, "
+        "or at a position past the table, write nothing."
+    ),
+    op_type="deepseek_v41",
+    axes={
+        "n_tokens": axis("Rows in this call: the verify's tokens.", 1, 2**12, is_var=True),
+        "n_requests": axis("Requests in the verify.", 1, 2**10, is_var=True),
+        "n_positions": _FRONT_AXES["n_positions"],
+        **_POOL_AXES,
+        "n_full_slots": axis(
+            "Slots of the full pool, a SWA slot each.", 1, 2**31, is_var=True, any_size=True
+        ),
+    },
+    attrs={
+        "rows_per_request": attr(
+            "A request's rows in the verify (its draft tokens).",
+            6,
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            8,
+            default=6,
+            param_name="rows_per_request",
+        ),  # fmt: skip
+    },
+    constraints=("n_tokens == n_requests * rows_per_request",),
+    inputs={
+        "kv": _tensor(
+            "Each stage's wkv projection of the committed target hidden.",
+            ("n_tokens", DRAFT_STAGES, 512),
+            _BF16,
+        ),
+        "kv_norm_weight": _weight("Each stage's kv_norm weight.", (DRAFT_STAGES, 512), _BF16),
+        "freqs": _weight(
+            "Per position, the 32 rotary (cos, sin) pairs, every stage's table alike.",
+            ("n_positions", 64),
+            _FP32,
+        ),
+        "positions": _tensor(
+            "Each row's position.", ("n_tokens",), _I64, IntRangeDistribution(lo=0, hi="n_positions - 1")
+        ),
+        "cache_loc": _tensor(
+            "Each row's slot in the full pool.",
+            ("n_tokens",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="n_full_slots - 1", distinct=True),
+        ),
+        "full_to_swa": _tensor(
+            "SGLang's full_to_swa_index_mapping: a full pool slot's SWA slot (distinct where rows are committed).",
+            ("n_full_slots",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="n_swa_pages * swa_page - 1", distinct=True),
+        ),
+        "commit_lens": _tensor(
+            "Each request's committed rows.",
+            ("n_requests",),
+            _I32,
+            IntRangeDistribution(lo=0, hi="rows_per_request"),
+        ),
+        **{f"swa_cache_{s}": _DRAFT_SWA for s in range(DRAFT_STAGES)},
+        "eps": ScalarSpec(
+            description="The kv_norms' epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-6
+        ),
+    },
+    outputs={
+        "swa_slots": TensorSpec(
+            description="Each row's SWA slot it wrote (committed_swa_locations'), -1 where it wrote none.",
+            shape=("n_tokens",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        )
+    },
+    # SGLang's pools: padded_pages (row_major for a contract's first)
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_layout_facts("row_major")),
+            "padded_pages": LayoutVariant(
+                layouts=dict.fromkeys((f"swa_cache_{s}" for s in range(DRAFT_STAGES)), Deepseekv4KvPages()),
+                detect_facts=_layout_facts("padded_pages"),
+            ),
+        }
+    ),
+    reference=DraftInjectReference(),
+    baseline=DraftInjectBaseline(),
+)
+
 CONTRACTS = (
     DEEPSEEK_V41_ATTN_FRONT,
     DEEPSEEK_V41_INDEX_ATTN_FRONT,
@@ -1237,4 +1505,8 @@ CONTRACTS = (
     DEEPSEEK_V41_INDEX_WALK_PLAN,
     DEEPSEEK_V41_INDEX_REINDEX_TABLE,
     DEEPSEEK_V41_INDEX_MAP_COMPACT,
+    DEEPSEEK_V41_POST_COMBINE,
+    DEEPSEEK_V41_POST_COMBINE_NORM,
+    DEEPSEEK_V41_POST_GATE,
+    DEEPSEEK_V41_DRAFT_INJECT,
 )
