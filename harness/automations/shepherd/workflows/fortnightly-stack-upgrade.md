@@ -111,7 +111,9 @@ safe-outputs:
     branch-prefix: upgrade-stack/
     fallback-as-issue: false
     signed-commits: false
-    protected-files: allowed
+    protected-files:
+      policy: blocked
+      exclude: [README.md, pyproject.toml, requirements.txt, /.github/README.md]
     allow-workflows: true
     allow-full-history-fetch: true
   push-to-pull-request-branch:
@@ -119,7 +121,9 @@ safe-outputs:
     required-labels: [upgrade-stack]
     fallback-as-pull-request: false
     signed-commits: false
-    protected-files: allowed
+    protected-files:
+      policy: blocked
+      exclude: [README.md, pyproject.toml, requirements.txt, /.github/README.md]
     allow-workflows: true
     allow-full-history-fetch: true
     allow-merged-base-baseline: true
@@ -148,6 +152,19 @@ jobs:
     timeout-minutes: 140
   safe_outputs:
     needs: [gate]
+  push_refused:
+    needs: [agent, detection, safe_outputs]
+    if: >-
+      contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch') &&
+      needs.safe_outputs.outputs.push_commit_sha == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail the run whose push did not reach the pull request
+        run: |
+          echo "::error::The agent pushed to the pull request and no commit reached it: see safe_outputs."
+          exit 1
   gate:
     if: >-
       github.event_name != 'workflow_run' ||
@@ -186,7 +203,7 @@ jobs:
             jq -r '"phase=\(.phase)", "pr=\(.pr // "")"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
   doctor:
-    needs: [activation, gate, agent, detection, safe_outputs]
+    needs: [activation, gate, agent, detection, safe_outputs, push_refused]
     detection-gate: status-only
     if: always() && contains(needs.*.result, 'failure')
     runs-on: aklr-shepherd
@@ -318,16 +335,32 @@ a body is cut at its first apostrophe.
 | Open the pull request | `create_pull_request` | `branch`, `title`, `body`. The workflow adds the labels `upgrade-stack` and `ci:gpu` |
 | Push to the pull request | `push_to_pull_request_branch` | `branch` (the pull request's head) and `message`. It appends your commits; it cannot force-push |
 | Rewrite the body | `update_pull_request` | `body`, all of it |
+| Take `main` when `conflict` is false | `update_pull_request` | `update_branch`: true, in the call that rewrites the body. GitHub merges `main` into the pull request's branch |
 | Post the green notification | `add_comment` | `item_number` (the pull request) and `body`. Nothing else is a comment: what you hand to a person goes in the body |
 | Make the pull request ready for review | `mark_pull_request_as_ready_for_review` | `pull_request_number` and `reason`. It posts `reason` as a comment on the pull request, so `reason` is the green notification and that run posts no `add_comment` |
 
 One of each in a run besides the closes, and nothing else writes. A run that has nothing to write ends with
 `noop` and one line that says why.
 
+Nothing you commit changes a file under `.github/`: a pull request or a push that changes one there
+but `.github/README.md` is refused whole, with every other change in it. So is one that changes a file under
+another top-level folder whose name starts with a dot, an `AGENTS.md` or a `CONTRIBUTING.md`. What the new
+stack needs of CI is handed to `main` (the skill's Procedure, step 8).
+
 In `open` the checkout is `main` as it is now: `git checkout -q -b <branch>`. In `update`,
-`git checkout -q -f <the pull request's head branch>` follows the pull request's head, and a merge of `main`
-is `git merge origin/main` (a merge, never a rebase), pushed with what else you changed in the one push. No
-commit trailer and no line in a body credits a model or a tool.
+`git checkout -q -f <the pull request's head branch>` follows the pull request's head. No commit trailer and
+no line in a body credits a model or a tool.
+
+Taking `main` (the skill's Repair, step 5) brings what `main` changed under `.github/`, so who merges it
+matters:
+
+- `conflict` is false: GitHub merges it, with `update_branch`. Do not merge `main` yourself. The calls are
+  done in the order you make them, so a run that also pushes calls `push_to_pull_request_branch` first.
+- `conflict` is true: merge it yourself, `git merge origin/main` (a merge, never a rebase), resolve what
+  conflicts, and push it with what else you changed in the one push. The files `main` brings count as
+  `main`'s only while `main` is where your checkout has it. When `main` moved while you worked and the
+  merge brings such a file, the push is refused, the run fails so that a person sees it, and a later run
+  merges again.
 
 ## The green notification
 
@@ -359,6 +392,7 @@ it only with `green` true, and after the body holds that run's evidence (the ski
 - Make a pull request ready for review but as "The green notification" says.
 - Edit anything under `aklr/core/runtime/`. When the work needs it, stop before editing and say which files,
   what change and why there is no way around it, in the body.
+- Change a file under `.github/` but `.github/README.md`.
 - Open a second pull request, or an issue. Comment on, close or push to a pull request that does not carry the
   label `upgrade-stack`.
 - Say a job passed that is pending, cancelled or did not run.

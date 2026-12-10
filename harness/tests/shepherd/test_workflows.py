@@ -492,6 +492,7 @@ def release_script():
 FORTNIGHTLY_TRIGGERS = {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
 BUILT_IN_OUTPUTS = {"github-app", "threat-detection", "report-failure-as-issue", "mentions"}
 WORKFLOW_RUN_CONCLUSIONS = ["success", "failure", "timed_out"]
+UPGRADE_UNPROTECTED = ["README.md", "pyproject.toml", "requirements.txt", "/.github/README.md"]
 
 
 ANY_FAILURE = "always() && contains(needs.*.result, 'failure')"
@@ -585,11 +586,8 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     target = "${{ needs.gate.outputs.pr }}"
     assert push["target"] == target and push["required-labels"] == [label]
     for output in (pull, push):
-        assert (output["signed-commits"], output["protected-files"], output["allow-workflows"]) == (
-            False,
-            "allowed",
-            True,
-        )
+        assert (output["signed-commits"], output["allow-workflows"]) == (False, True)
+        assert output["protected-files"] == {"policy": "blocked", "exclude": UPGRADE_UNPROTECTED}
         assert not {"allowed-files", "excluded-files", "auto-merge"} & set(output)
     assert push["allow-merged-base-baseline"] is True and "allow-merged-base-baseline" not in pull
     assert outputs["update-pull-request"] == {"target": target, "title": False, "body": True}
@@ -597,7 +595,8 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert outputs["add-comment"] == {"max": 1, "target": "*", "required-labels": [label]}
 
     assert set(jobs) == {
-        "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "doctor", "conclusion",
+        "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "push_refused", "doctor",
+        "conclusion",
     }  # fmt: skip
     for job_name, job in jobs.items():
         if job_name not in ("safe_outputs", "conclusion"):
@@ -885,16 +884,54 @@ def test_the_stack_upgrade_is_one_piece_of_work_and_what_its_skill_names_exists(
         assert f"def {name}(" in (REPOSITORY / path).read_text()
 
 
-def test_a_stack_upgrade_changes_no_workflow_and_hands_what_ci_needs_to_main():
+def test_the_upgrades_agent_writes_nothing_under_dot_github_but_its_readme():
+    (config,) = {
+        step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
+        for step in load_compiled_lock(UPGRADE)["jobs"]["safe_outputs"]["steps"]
+        if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
+    }
+    handlers = json.loads(config)
+    names = [name for name in UPGRADE_UNPROTECTED if not name.startswith("/")]
+    for handler in (handlers["create_pull_request"], handlers["push_to_pull_request_branch"]):
+        assert handler["protected_files_policy"] == "blocked"
+        assert handler["protect_top_level_dot_folders"] is True
+        assert not {"protected_dot_folder_excludes", "allowed_files"} & set(handler)
+        assert handler["protected_files_path_exclude"] == [".github/README.md"]
+        assert not set(names) & set(handler["protected_files"])
+        assert {"AGENTS.md", "CODEOWNERS"} <= set(handler["protected_files"])
+    assert handlers["push_to_pull_request_branch"]["allow_merged_base_baseline"] is True
+
+    jobs = load_compiled_lock(UPGRADE)["jobs"]
+    refused = jobs["push_refused"]
+    assert set(refused["needs"]) == {"agent", "detection", "safe_outputs"}
+    written = read_workflow_source(UPGRADE)[0]["jobs"]["push_refused"]
+    assert " ".join(written["if"].split()) == (
+        "contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch') && "
+        "needs.safe_outputs.outputs.push_commit_sha == ''"
+    )
+    assert " ".join(written["if"].split()) in refused["if"]
+    assert refused["permissions"] == {}
+    (step,) = written["steps"]
+    assert refused["steps"][-1] == step
+    assert "uses" not in step and step["run"].rstrip().endswith("exit 1")
+    assert "push_refused" in jobs["doctor"]["needs"]
+
+    prompt = " ".join(load_resolved_workflow(UPGRADE)[1].split())
+    assert "`update_branch`: true" in prompt
+    assert "but `.github/README.md` is refused whole" in prompt
+
+
+def test_a_stack_upgrade_changes_none_of_cis_files_and_hands_what_ci_needs_to_main():
     skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
     boundary = skill.split("\n## Boundary\n")[1].split("\n## ")[0]
-    assert "Do not change anything under `.github/workflows/`" in boundary
+    assert "Do not change anything under `.github/` but `.github/README.md`" in " ".join(boundary.split())
     procedure = skill.split("\n## Procedure\n")[1].split("\n## ")[0]
-    assert "**Leave CI's workflows to `main`.**" in procedure
+    assert "**Leave CI's files to `main`.**" in procedure
     open_pr = (REPOSITORY / "harness/skills/open-pr/SKILL.md").read_text()
-    assert "It changes nothing under `.github/workflows/`" in " ".join(open_pr.split())
+    assert "It changes nothing under `.github/` but `.github/README.md`" in " ".join(open_pr.split())
     readme = " ".join((SHEPHERD / "README.md").read_text().split())
     assert "a merge of `main` into its pull request's branch can carry CI's files" in readme
+    assert "cannot change anything under `.github/` but `.github/README.md`" in readme
 
 
 def test_the_fortnightly_prompts_name_the_phases_the_script_hands_their_agents():

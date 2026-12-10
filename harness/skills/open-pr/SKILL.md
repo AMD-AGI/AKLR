@@ -46,7 +46,7 @@ them before opening the pull request.
      code owners decide; keep such changes in a PR of their own. The stack upgrade PR (the
      `upgrade-stack` skill) is the exception for `scripts/`: it may carry the changes there that
      the new stack needs, listed separately in its body for the code owners. It changes nothing
-     under `.github/workflows/`.
+     under `.github/` but `.github/README.md`.
    - `aklr/core`: also whether a schema or measurement version changes, and which kernels changed
      result against main (below the baseline, failing the audit or accuracy).
 4. **Write the body** from the template: keep the sections the kinds need, delete the rest and

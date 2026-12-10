@@ -147,13 +147,14 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    written first ([tdd](../tdd/SKILL.md), `tests/AGENTS.md`).
 7. **Update the baselines** (`baseline.py` beside each contract): follow the upstream imports and
    arguments, so the baseline still calls what the engine calls.
-8. **Leave CI's workflows to `main`.** The workflows under `.github/workflows/` judge this PR,
-   so this PR changes none of them: not a check, not a time limit. When the new stack cannot
+8. **Leave CI's files to `main`.** What is under `.github/` judges this PR (the workflows, and
+   the scripts and actions they run), so this PR changes nothing there but the image table in
+   `.github/README.md` (step 1): not a check, not a time limit. When the new stack cannot
    pass one as it is written (a check that reads the installed aiter by a string a release tag
    does not carry, a job's time limit that a whole re-measurement outruns), say so in the body,
-   under its own heading: the workflow and its lines, what the new stack needs of them, and the
+   under its own heading: the file and its lines, what the new stack needs of them, and the
    run that shows it. A person changes them on `main` in a PR of their own, and this PR takes the
-   change by merging `main` (Repair, step 5).
+   change by taking `main` (Repair, step 5).
    - `scripts/install_aklr.sh` carries patches written against aiter `a6c759b1` and asserts that
      they still apply. `.github/workflows/e2e-perf-ci.yaml` runs it; `AKLR-CI` does not. When you
      change it, say in the body that the PR's CI did not exercise the change.
@@ -211,14 +212,16 @@ earlier session's memory, and never the PR's check list.
    interface the new stack broke is adapted. A kernel whose schema fails validation on the new
    baseline is demoted to a kernel-less schema. A node's spike or a platform fault is neither:
    say so in the body, under its own heading, and leave the rerun to a person. A job that fails
-   on a workflow's own check or time limit is not repaired here either: the change goes to
+   on a check or a time limit of CI's own is not repaired here either: the change goes to
    `main` (Procedure, step 8).
 4. **Push** the changes to the same PR as new commits, in one push, once the checks pass (Checks
    Before a Push): every push starts a full GPU run. When the push is refused because the branch
    moved, stop: the repair starts again from the new head.
-5. **Merge `main` into the branch** only when the branch does not merge into `main` cleanly, or
-   when a fix this PR needs has landed on `main` since the branch last took it. Merge, never
-   rebase, amend or force-push, and resolve what conflicts.
+5. **Take `main` into the branch** only when the branch does not merge into `main` cleanly, or
+   when a fix this PR needs has landed on `main` since the branch last took it. A branch that
+   merges cleanly is updated by GitHub (`gh pr update-branch <number>`), so that what `main`
+   changed under `.github/` arrives as `main` has it. One that does not is merged by hand:
+   merge, never rebase, amend or force-push, and resolve what conflicts.
 6. **Bring the body up to date**: the breaking-change table with what this repair changed, each
    demoted kernel with the run that measured it, and the evidence marked as out of date (Evidence).
 
@@ -281,8 +284,8 @@ review, and that is the first time anybody is asked.
 - Do not edit anything under `aklr/core/runtime/`. When the upgrade cannot be done without it,
   stop before editing and tell a code owner on the PR which files, what change and why, as the
   repository's `AGENTS.md` says: in the body, under its own heading.
-- Do not change anything under `.github/workflows/`. What the new stack needs of CI goes to
-  `main` in a PR of its own (Procedure, step 8).
+- Do not change anything under `.github/` but `.github/README.md`. What the new stack needs of
+  CI goes to `main` in a PR of its own (Procedure, step 8).
 - Do not change or call `qualify-downstream`.
 - Do not loosen a threshold, a bound or a test to make a kernel or a job pass.
 - Do not merge or approve.
