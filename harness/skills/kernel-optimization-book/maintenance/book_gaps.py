@@ -8,12 +8,12 @@ wrote none, is counted as not recorded rather than as a round that looked nothin
 this skill was named `kb` wrote the lines as `KB:` and its reads as `kb/<page>`: both count as today's.
 
 The lessons are the loop's files under `lessons/`, readable to their owner alone when the loop ran as root; a
-campaign whose `lessons/` cannot be read is read from `dashboard.json`, which holds each round's lesson as its
-`account`. The planning agent's own lookups are in `candidates/index.jsonl`, each measured candidate's `plan`:
+round whose file cannot be read, or is not there, is read from `dashboard.json`, which holds each round's lesson as
+its `account`. The planning agent's own lookups are in `candidates/index.jsonl`, each measured candidate's `plan`:
 its `KB:` lines are counted apart, as the plan's. `skill_reads` lists only files of a skill the loop was given
 with `--skill-dir`: a campaign started without one records none, whatever its agents read.
 
-    python maintenance/book_gaps.py <campaign workspace or forge_experiments dir> ...
+    python maintenance/book_gaps.py <campaign folder, $RUN, its workspace or forge_experiments dir> ...
     python maintenance/book_gaps.py ws1 ws2 --json gaps.json
 """
 
@@ -62,7 +62,14 @@ class Gaps:
 
 
 def experiments_dir(path: Path) -> Path | None:
-    for candidate in (path / "forge_experiments", path):
+    """The forge_experiments/ of a campaign given as its folder (`<campaign>/run/workspace/`), its task folder `$RUN`
+    (`$RUN/workspace/`), its workspace, or the folder itself."""
+    for candidate in (
+        path / "run" / "workspace" / "forge_experiments",
+        path / "workspace" / "forge_experiments",
+        path / "forge_experiments",
+        path,
+    ):
         if (candidate / "lessons").is_dir() or (candidate / "events.jsonl").is_file():
             return candidate
     return None
@@ -111,29 +118,36 @@ def read_campaign(root: Path, gaps: Gaps) -> None:
 
 
 def campaign_name(root: Path) -> str:
-    """The campaign's folder: forge_experiments/ sits in <campaign>/run/workspace/."""
-    parts = root.resolve().parts
-    return parts[-4] if len(parts) >= 4 and parts[-3:-1] == ("run", "workspace") else root.parent.name
+    """The campaign a forge_experiments/ belongs to: the task folder `$RUN` of `$RUN/workspace/forge_experiments`, or
+    the folder above it when the task folder has a fixed name (`<campaign>/run/`, `<campaign>/task/`)."""
+    root = root.resolve()
+    if root.parent.name != "workspace":
+        return root.parent.name if root.name == "forge_experiments" else root.name
+    run = root.parent.parent
+    return run.parent.name if run.name in ("run", "task") else run.name
 
 
 def lessons(root: Path) -> list[tuple[str, str]]:
-    """Each round's lesson as (iter_NNN, text): the files under lessons/, or the dashboard's copies where those cannot
-    be read or are not there."""
-    try:
-        files = sorted((root / "lessons").glob("iter_*.md"))
-        if files:
-            return [(lesson.stem, lesson.read_text(encoding="utf-8", errors="replace")) for lesson in files]
-    except PermissionError:
-        pass
+    """Each round's lesson as (iter_NNN, text): its file under lessons/, or the dashboard's copy of a round whose file
+    cannot be read or is not there."""
+    found = {}
     try:
         rounds = json.loads((root / "dashboard.json").read_text(encoding="utf-8")).get("rounds") or []
-    except (OSError, ValueError):
-        return []
-    return [
-        (f"iter_{int(r.get('iter') or 0):03d}", r.get("account") or "")
-        for r in rounds
-        if isinstance(r, dict) and r.get("account")
-    ]
+    except (OSError, ValueError, AttributeError):
+        rounds = []
+    for r in rounds:
+        if isinstance(r, dict) and r.get("account"):
+            found[f"iter_{int(r.get('iter') or 0):03d}"] = r["account"]
+    try:
+        files = sorted((root / "lessons").glob("iter_*.md"))
+    except OSError:
+        files = []
+    for lesson in files:
+        try:
+            found[lesson.stem] = lesson.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
+    return sorted(found.items())
 
 
 def read_plans(root: Path, gaps: Gaps) -> None:
@@ -197,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         "campaigns",
         nargs="+",
         type=Path,
-        help="campaign workspaces or their forge_experiments/",
+        help="campaign folders, task folders ($RUN), their workspaces or forge_experiments/",
     )
     parser.add_argument("--json", type=Path, help="also write the counts and questions here")
     args = parser.parse_args(argv)
@@ -206,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
         root = experiments_dir(path)
         if root is None:
             print(
-                f"skipped {path}: no forge_experiments/lessons or events.jsonl",
+                f"skipped {path}: no forge_experiments/ with lessons/ or events.jsonl",
                 file=sys.stderr,
             )
             continue
