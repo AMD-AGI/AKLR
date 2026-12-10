@@ -179,7 +179,7 @@ QSA_PROLOGUE_KV_STORE = OpContract(
     op_type="qwen4_exp",
     description=(
         f"{_TEXT}. Each row then writes its rotated K and its V, cast to the pools' dtype as torch casts (FP8 "
-        "unscaled: E4M3FN NaN from |x| >= 480), at its cache_locations slot of key_cache and value_cache, as "
+        "unscaled: E4M3FN NaN past |x| = 464, which rounds beyond 448), at its cache_locations slot of key_cache and value_cache, as "
         "sglang's set_kv_buffer does before the attention; slot 0, the CUDA graphs' padding slot that sglang's "
         "store skips, is never written. Unwritten slots and all other inputs are preserved."
     ),
