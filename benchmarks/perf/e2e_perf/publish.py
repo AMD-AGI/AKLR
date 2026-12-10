@@ -84,7 +84,9 @@ def attempt(row: dict, source: dict) -> dict:
     }
 
 
-def write_summary(section: Path, latest: dict, last_run: dict | None) -> None:
+def write_summary(
+    section: Path, latest: dict, last_run: dict | None, section_id: str = "e2e", title: dict = TITLE
+) -> None:
     """The section's entry for the dashboard home page: its groups' status counts and last run."""
     rows = list(latest["groups"].values())
     counts: dict[str, int] = {}
@@ -96,8 +98,8 @@ def write_summary(section: Path, latest: dict, last_run: dict | None) -> None:
         section / "section.json",
         {
             "schema": 1,
-            "id": "e2e",
-            "title": dict(TITLE),
+            "id": section_id,
+            "title": dict(title),
             "path": "index.html",
             "updated_at": latest["updated_at"],
             "last_run": last_run,
@@ -107,36 +109,37 @@ def write_summary(section: Path, latest: dict, last_run: dict | None) -> None:
     )
 
 
-def merge(
+def merge_groups(
     site: Path,
     section: Path,
     source: dict,
+    configured: list[str],
     *,
-    config: Path | str = DEFAULT_CONFIG,
-    descends: Callable[[str, str], bool] = git_descends,
-) -> dict:
-    """Replace the run's groups, keep the others, drop groups no longer configured, and rebuild the index.
+    keeps: Callable[[dict | None, dict], bool],
+    descends: Callable[[str, str], bool],
+    schema: int = SCHEMA,
+) -> tuple[dict, Path | None]:
+    """Replace the run's groups in a section of model/target/framework groups, keep the others, drop groups no
+    longer configured, and write its latest.json; `configured` lists the configured group keys in page order.
+    Returns the new latest.json and the section's previous state, copied to history/ (history.archive) for the
+    caller to re-render.
 
     A group published from a newer main commit is kept: re-running an older commit must not replace it.
-    Only a completed attempt replaces a group's measured results: an incomplete one keeps them, noting
-    itself in `last_attempt`, and their run key still differs from the plan's, so the next scheduled run
-    retries the group. An incomplete attempt still replaces a group that holds no matched pair.
+    A completed attempt replaces a group's results; an incomplete one replaces them unless
+    `keeps(published row, attempt row)`, and then notes itself in `last_attempt`; the kept run key still differs
+    from the plan's, so the next scheduled run retries the group.
     Groups are dropped only when no published group is newer than this run, so an older config cannot
     remove groups added since.
     """
     if not re.fullmatch(r"[A-Za-z0-9_-]+", source["run_id"]):
         raise ConfigError(f"invalid run id {source['run_id']!r}")
-    loaded = load_config(config)
-    enabled = {
-        group_key(g["model"]["id"], g["target"]["id"], g["framework"]["id"]): g for g in groups(loaded)
-    }
     run = {row["key"]: row for row in read_json(site / "manifest.json")["groups"]}
-    if missing := sorted(key for key in run if key not in enabled):
+    if missing := sorted(key for key in run if key not in configured):
         raise ConfigError(f"the run measured groups that are not configured: {', '.join(missing)}")
     previous = history.archive(section, source["run_id"], skip=("runs",))
     latest_path = section / "latest.json"
     prior = read_json(latest_path) if latest_path.is_file() else {}
-    entries = dict(prior.get("groups", {})) if prior.get("schema") == SCHEMA else {}
+    entries = dict(prior.get("groups", {})) if prior.get("schema") == schema else {}
     newer = {
         key
         for key, entry in entries.items()
@@ -148,7 +151,11 @@ def merge(
             continue
         relative = group_path(*key.split("/"))
         prior_row = entries.get(key)
-        if not row.get("complete") and usable(prior_row) and (section / relative / "results.json").is_file():
+        if (
+            not row.get("complete")
+            and keeps(prior_row, row)
+            and (section / relative / "results.json").is_file()
+        ):
             entries[key] = {**prior_row, "last_attempt": attempt(row, source)}
             print(f"{key}: {row['status']}; kept the results of run {prior_row['source']['run_id']}")
             continue
@@ -161,15 +168,40 @@ def merge(
                 shutil.copyfile(site / relative / "results.json", archive)
         entries[key] = {**row, "run_url": row.get("run_url") or source["run_url"], "source": source}
     if newer:
-        entries = {key: entries[key] for key in [*enabled, *entries] if key in entries}
+        entries = {key: entries[key] for key in [*configured, *entries] if key in entries}
     else:
-        entries = {key: entries[key] for key in enabled if key in entries}
+        entries = {key: entries[key] for key in configured if key in entries}
     for path in section.glob("models/*/targets/*/frameworks/*"):
         if path.is_dir() and group_key(path.parts[-5], path.parts[-3], path.parts[-1]) not in entries:
             remove_tree(path, section)
-    latest = {"schema": SCHEMA, "updated_at": utc_now(), "groups": entries}
+    latest = {"schema": schema, "updated_at": utc_now(), "groups": entries}
     write_json(latest_path, latest)
-    rows = list(entries.values())
+    return latest, previous
+
+
+def merge(
+    site: Path,
+    section: Path,
+    source: dict,
+    *,
+    config: Path | str = DEFAULT_CONFIG,
+    descends: Callable[[str, str], bool] = git_descends,
+) -> dict:
+    """Merge the run's groups (merge_groups) and rebuild the index; a group needs a matched AKLR on / off pair to
+    keep its results over an incomplete attempt."""
+    loaded = load_config(config)
+    configured = [
+        group_key(g["model"]["id"], g["target"]["id"], g["framework"]["id"]) for g in groups(loaded)
+    ]
+    latest, previous = merge_groups(
+        site,
+        section,
+        source,
+        configured,
+        keeps=lambda published, _attempt: usable(published),
+        descends=descends,
+    )
+    rows = list(latest["groups"].values())
     workloads = index_workloads(section, rows, loaded["workloads"])
     (section / "index.html").write_text(render_index(rows, repo_url(), workloads))
     write_summary(section, latest, source)
@@ -179,15 +211,18 @@ def merge(
     return latest
 
 
-def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG, home: str = "../index.html") -> dict:
-    """Re-render every group page and the index from the section's own results; no data changes.
-
-    `home` is the dashboard home seen from the section's index.
-    """
+def rerender_groups(
+    section: Path,
+    entry: Callable[[dict, dict, str | None], dict],
+    render_group: Callable[[dict, dict, str], str],
+    schema: int = SCHEMA,
+) -> dict:
+    """Re-render every group page of a section from its own results with `entry` and `render_group`, and write
+    the refreshed rows to its latest.json; no data changes."""
     latest_path = section / "latest.json"
     latest = read_json(latest_path)
-    if latest.get("schema") != SCHEMA:
-        raise ValueError(f"site-data/e2e latest.json schema {latest.get('schema')!r} is not {SCHEMA}")
+    if latest.get("schema") != schema:
+        raise ValueError(f"{section / 'latest.json'} schema {latest.get('schema')!r} is not {schema}")
     repo = repo_url()
     for key, row in latest["groups"].items():
         path = section / group_path(*key.split("/")) / "results.json"
@@ -202,9 +237,18 @@ def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG, home: str = 
         (path.parent / "index.html").write_text(render_group(results, fresh, repo))
         latest["groups"][key] = fresh
     write_json(latest_path, latest)
+    return latest
+
+
+def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG, home: str = "../index.html") -> dict:
+    """Re-render every group page and the index from the section's own results; no data changes.
+
+    `home` is the dashboard home seen from the section's index.
+    """
+    latest = rerender_groups(section, entry, render_group)
     rows = list(latest["groups"].values())
     workloads = index_workloads(section, rows, load_config(config)["workloads"])
-    (section / "index.html").write_text(render_index(rows, repo, workloads, home=home))
+    (section / "index.html").write_text(render_index(rows, repo_url(), workloads, home=home))
     summary = section / "section.json"
     write_summary(section, latest, read_json(summary).get("last_run") if summary.is_file() else None)
     return latest

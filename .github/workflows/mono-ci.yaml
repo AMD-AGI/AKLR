@@ -1,0 +1,423 @@
+name: AKLR-mono-ci
+
+# Mono kernel CI: each model/target/framework group's mono kernel, the framework's own (AKLR off) against AKLR's
+# (AKLR on), one AgentX point at concurrency 1 per side (benchmarks/perf/mono). A scheduled run measures only the
+# groups whose run key changed since site-data's mono/latest.json; a manual run measures every selected group
+# unless force is off; a PR run (the ci:mono-mi355x label) measures the models an allowlisted reviewer's
+# /mono-mi355x comment names and never publishes.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # GitHub cannot read a repository variable here. This hourly tick asks AKLR_MONO_SCHEDULE_CRON,
+    # default 14:41 UTC daily, whether this hour should run.
+    - cron: '41 * * * *'
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Model ids in mono.yaml, comma-separated, or all
+        type: string
+        default: all
+      frameworks:
+        description: Serving frameworks (sglang, vllm), comma-separated, or all
+        type: string
+        default: all
+      force:
+        description: Measure every selected group, even if unchanged since its published result
+        type: boolean
+        default: true
+      publish:
+        description: Publish the measured groups to the site (scheduled runs always do)
+        type: boolean
+        default: false
+      gpu_priority:
+        description: SaFE workload priority
+        type: choice
+        options:
+          - medium
+          - high
+        default: medium
+
+permissions:
+  contents: read
+
+concurrency:
+  # Its own group, as e2e's: a group holds one pending run, so sharing one would let a run replace another CI's.
+  # Ignored PR events and refused manual runs must not replace a requested run either. Hourly schedule ticks have
+  # a group of their own, so a tick never replaces a queued manual run. The allowlist here must match
+  # benchmarks/perf/allowlist.yaml (a test checks it); the plan job still authorizes against main's.
+  group: >-
+    ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, 'ci:mono-mi355x') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x' ||
+         github.event.label.name == 'ci:priority-high') &&
+        format('mono-pr-{0}', github.event.pull_request.number) ||
+        github.event_name == 'pull_request' && format('mono-ignored-{0}', github.run_id) ||
+        github.event_name == 'workflow_dispatch' &&
+        (github.ref != 'refs/heads/main' ||
+         !contains(fromJSON('["RuibinCheung", "xiaobochen-amd", "jiejingzhangamd", "zhenhuang12", "kyle-256"]'),
+                   github.triggering_actor)) &&
+        format('mono-refused-{0}', github.run_id) ||
+        github.event_name == 'schedule' && 'mono-schedule' ||
+        'mono' }}
+  # A new commit on a labeled PR, or ci:priority-high added to it, supersedes its running mono run; ignored PR
+  # events have a group of their own, and scheduled and manual runs still queue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: benchmarks/perf
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  # Each group is one SaFE workload, as e2e's: a manual run's priority, high for a PR with ci:priority-high,
+  # else medium. Adding ci:priority-high to a PR with ci:mono-mi355x restarts its run at high.
+  AKLR_GPU_PRIORITY: >-
+    ${{ inputs.gpu_priority ||
+        (github.event_name == 'pull_request' &&
+         contains(github.event.pull_request.labels.*.name, 'ci:priority-high') && 'high') ||
+        'medium' }}
+
+jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule' && vars.AKLR_MONO_SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      due: ${{ steps.cron.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE_CRON: ${{ vars.AKLR_MONO_SCHEDULE_CRON }}
+          SCHEDULE_DEFAULT: '41 14 * * *'
+          SCHEDULE_TICK_MINUTE: '41'
+        run: |
+          SCHEDULE_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          export SCHEDULE_AT
+          python3 .github/scripts/schedule_due.py
+        working-directory: .
+
+  plan:
+    needs: schedule-gate
+    if: >-
+      always() && !cancelled() && !failure() &&
+      (github.event_name != 'schedule' ||
+       (vars.AKLR_MONO_SCHEDULE_ENABLED == 'true' && needs.schedule-gate.outputs.due == 'true')) &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, 'ci:mono-mi355x') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'ci:mono-mi355x' ||
+         github.event.label.name == 'ci:priority-high')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      count: ${{ steps.resolve.outputs.count }}
+      skipped: ${{ steps.resolve.outputs.skipped }}
+      # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Read main's allowlist
+        # Authorize against main, not the checked-out copy a PR or an older commit can carry.
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/benchmarks/perf/allowlist.yaml?ref=main" > "$RUNNER_TEMP/allowlist.yaml"
+      - name: Read the PR comments that may authorize the mono kernel run
+        # Read them now rather than from the event, so a re-run after a reviewer's comment uses it.
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq '.[] | {user: .user.login, body: (.body // ""), url: .html_url}' | jq -s . > "$RUNNER_TEMP/pr-comments.json"
+      - name: Read the published run keys
+        # A missing file or branch means nothing is published yet; any other error fails the plan.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/mono/latest.json?ref=site-data" \
+            > "$RUNNER_TEMP/latest.json" 2> "$RUNNER_TEMP/latest.err"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/latest.err" || { cat "$RUNNER_TEMP/latest.err" >&2; exit 1; }
+            : > "$RUNNER_TEMP/latest.json"
+          fi
+      - name: Plan the changed groups
+        id: resolve
+        env:
+          MODELS: ${{ inputs.models || 'all' }}
+          FRAMEWORKS: ${{ inputs.frameworks || 'all' }}
+          # A PR run measures every requested group; it never publishes, so nothing to skip against.
+          FORCE: ${{ (github.event_name == 'pull_request' || inputs.force) && 'true' || '' }}
+          PR_COMMENTS: ${{ github.event_name == 'pull_request' && 'pr-comments.json' || '' }}
+          # A manual run needs an allowlisted reviewer (who clicked Run or Re-run) and main.
+          MANUAL_ACTOR: ${{ github.event_name == 'workflow_dispatch' && github.triggering_actor || '' }}
+          ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
+        run: |
+          python3 -m mono plan --models "$MODELS" --frameworks "$FRAMEWORKS" --commit "$GITHUB_SHA" \
+            --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
+            ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
+            ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
+            ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
+            --out "$RUNNER_TEMP/plan"
+      - name: Read the planned images from their registry for SaFE
+        # A SaFE pod runs the pinned image itself and has no Docker to inspect it with.
+        if: steps.resolve.outputs.count != '0'
+        run: python3 -m mono inspect-images --plan "$RUNNER_TEMP/plan"
+      - uses: actions/upload-artifact@v4
+        if: steps.resolve.outputs.skipped != 'true'
+        with:
+          name: mono-plan
+          path: ${{ runner.temp }}/plan/
+
+  sweep:
+    name: sweep (${{ matrix.model }}, ${{ matrix.target }}, ${{ matrix.framework }})
+    needs: plan
+    # A status function, as plan's and report's: a PR or manual run skips schedule-gate, and that skip would skip this.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    strategy:
+      fail-fast: false
+      # Up to four groups at a time, each on its own 8-GPU SaFE node, beside ci.yaml's and e2e's jobs.
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: aklr-safe
+    timeout-minutes: 720
+    env:
+      MONO_GROUP: models/${{ matrix.model }}/targets/${{ matrix.target }}/frameworks/${{ matrix.framework }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: mono-plan
+          path: ${{ runner.temp }}/plan
+      - name: Hand the group to its SaFE workload
+        env:
+          HF_HUB_DIR: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
+          FRAMEWORK_ID: ${{ matrix.framework }}
+        run: |
+          : "${HF_HUB_DIR:?set the repository variable AKLR_SHARED_HF_HUB_DIR to the HF hub cache under /shared_nfs}"
+          plan=$RUNNER_TEMP/plan/$MONO_GROUP
+          {
+            echo "IMAGE=$(jq -er '.image.run' "$plan/plan.json")"
+            echo "MONO_FRAMEWORK=$FRAMEWORK_ID"
+            echo "MONO_AITER=$(jq -er '.framework.aiter // "image"' "$plan/plan.json")"
+            echo "MONO_HF_HUB=$HF_HUB_DIR"
+            echo "MONO_PLAN=$(base64 -w0 "$plan/plan.json")"
+            echo "MONO_EXECUTION=$(base64 -w0 "$plan/execution.json")"
+          } >> "$GITHUB_ENV"
+      # The pod checks out this commit, installs AKLR into the image as it ships and measures each side, reading
+      # the weights from the workspace storage, mounted read-only.
+      - name: Measure one group on SaFE, the framework's mono kernel then AKLR's
+        id: safe
+        working-directory: .
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          AKLR_GPU_RUNNER: aklr-safe
+          SAFE_JOB_NAME: mono-${{ matrix.job_index }}
+          SAFE_WORKSPACE_STORAGE: readonly
+          # TIMEOUT_MINUTES limits the pod's sweep: the weights' read (up to a server's ready timeout) and each
+          # side's point (its ready timeout, then an hour). SAFE_TIMEOUT_MINUTES limits the workload, its wait
+          # for a node included.
+          TIMEOUT_MINUTES: 540
+          SAFE_TIMEOUT_MINUTES: 660
+          # crusoe-hyperloom-cicd admits at most about 1945.6 GiB a node.
+          SAFE_MEMORY: 1900Gi
+          PASS_ENV: >-
+            GITHUB_RUN_ID GITHUB_SHA MONO_GROUP MONO_FRAMEWORK MONO_AITER MONO_HF_HUB MONO_PLAN MONO_EXECUTION
+        run: |
+          set -euo pipefail
+          state=$(mktemp -d)
+          export TMPDIR=$state
+          out=$REPORTS/$MONO_GROUP
+          mkdir -p "$out"
+          # The pod's memory, a line every 15 s (safe_gpu_job.py), beside the group's server logs: a link, made
+          # before the install and the sweep, so the reports hold the record whatever ends this script.
+          for _ in 1 2 3 4 5; do
+            ln -f "$(dirname "$REPORTS")/memory.log" "$out/memory.log" 2> /dev/null && break
+            sleep 1
+          done
+          base64 -d <<< "$MONO_PLAN" > "$state/plan.json"
+          base64 -d <<< "$MONO_EXECUTION" > "$state/execution.json"
+          git config --global --add safe.directory '*'
+          # The checkout of the measured commit, before the install adds its files.
+          dirty=false
+          [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
+          export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
+            HF_HUB_CACHE=$MONO_HF_HUB HF_HUB_OFFLINE=1
+          scripts/install_aklr.sh "$state/cache" "$MONO_FRAMEWORK" "$MONO_AITER" 2>&1 | tee "$out/install.log"
+          set -a; . "$state/cache/aklr.env"; set +a
+          code=0
+          (cd benchmarks/perf && python3 -m mono sweep --plan "$state/plan.json" --work "$state/work" \
+            --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
+          # The reports return through the pod's log, which the node rotates past about 10 MiB: past
+          # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.
+          for cap in 2097152 524288 131072 0; do
+            find "$out" -name '*.log' -size +"$cap"c -print0 | while IFS= read -r -d '' log; do
+              tail -c "$cap" "$log" > "$log.tail" && mv "$log.tail" "$log"
+            done
+            size=$(tar -czf - -C "$out" . | wc -c)
+            (( size > 4194304 )) || break
+            echo "::warning::The reports are $size bytes compressed; the logs keep shorter tails"
+          done
+          exit "$code"
+      - name: Delete the SaFE workload
+        if: always()
+        working-directory: .
+        env:
+          AKLR_GPU_RUNNER: aklr-safe
+          SAFE_JOB_NAME: mono-${{ matrix.job_index }}
+        run: bash .github/scripts/gpu_job.sh delete
+      - name: Summarize the SaFE sweep
+        if: always() && (steps.safe.outcome == 'success' || steps.safe.outcome == 'failure')
+        env:
+          CODE: ${{ steps.safe.outcome == 'success' && '0' || '1' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          [[ ! -d $RUNNER_TEMP/gpu-reports ]] || cp -a "$RUNNER_TEMP/gpu-reports/." "$RUNNER_TEMP/results/"
+          python3 -m mono sweep --summarize "$CODE" --out "$RUNNER_TEMP/results/$MONO_GROUP"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mono-results-${{ matrix.job_index }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: ignore
+
+  report:
+    needs: [plan, sweep]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skipped != 'true' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
+    outputs:
+      site_ready: ${{ steps.site_artifact.outcome == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: mono-plan
+          path: ${{ runner.temp }}/plan
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.count != '0'
+        # No matching artifact is not an error; a failed download must not publish its groups as failed.
+        with:
+          pattern: mono-results-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      - name: Render the measured groups and the index
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -m mono report --plan "$RUNNER_TEMP/plan/manifest.json" \
+            --results "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/site" --run-url "$RUN_URL"
+      - uses: actions/upload-artifact@v4
+        id: site_artifact
+        with:
+          name: mono-site
+          path: ${{ runner.temp }}/site/
+      - name: Check the planned groups' sides
+        # A PR run needs every planned side of every group measured (an AKLR-only group's status is partial: no
+        # comparison); a scheduled or manual run passes unless no group measured a side, and its other groups only get
+        # a warning.
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          manifest=$RUNNER_TEMP/site/manifest.json
+          jq -r '.groups[] | "\(.key): \(.status)"' "$manifest"
+          jq -r '.groups[] | select(.complete | not) | "::warning::\(.key): \(.status)"' "$manifest"
+          if [[ $EVENT == pull_request ]]; then
+            jq -e 'all(.groups[]; .report and .complete)' "$manifest" > /dev/null
+          else
+            jq -e '(.groups | length) == 0 or any(.groups[]; .report and .status != "failed")' "$manifest" > /dev/null
+          fi
+
+  # Every result on the site comes from main: a PR run (the ci:mono-mi355x label) only uploads mono-site.
+  # The e2e perf bot publishes it, from its e2e-perf-bot environment, which deploys only from main; site.yaml then
+  # deploys site-data to Pages after this workflow completes.
+  publish:
+    needs: report
+    if: >-
+      ${{ !cancelled() && needs.report.outputs.site_ready == 'true' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.publish) }}
+    runs-on: ubuntu-latest
+    environment: e2e-perf-bot
+    timeout-minutes: 15
+    # Writes use the App token, not GITHUB_TOKEN. No concurrency group: a group keeps one pending job and
+    # would cancel a queued publish; commit_site_data.sh rebuilds on the new tip when its push is rejected.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that this run measured a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: mono-site
+          path: ${{ runner.temp }}/site
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AKLR_E2E_PERF_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_E2E_PERF_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Replace this run's groups in site-data/mono
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash ../../.github/scripts/commit_site_data.sh mono \
+            "mono: publish run $GITHUB_RUN_ID of ${GITHUB_SHA::12}" \
+            python3 -m mono publish --site "$RUNNER_TEMP/site" --run-id "$GITHUB_RUN_ID" \
+            --run-url "$RUN_URL" --commit "$GITHUB_SHA" --ref "$GITHUB_REF" --event "$GITHUB_EVENT_NAME" --section

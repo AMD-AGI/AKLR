@@ -1,0 +1,163 @@
+# The mono kernel CI: each model/target/framework group's mono kernel, the framework's own (the baseline side,
+# AKLR off) against AKLR's (the aklr side, AKLR on), one AgentX point at concurrency 1 for `duration_s` a side.
+#
+# The entries have agentx.yaml's shape: recipe_source, aiter and advisory_env as there; runner_label is
+# aklr-safe, the SaFE runner of the sweeps. Each side's recipe is
+# recipes/<family>/<target>/<framework>/serving.<model>.<side>.json, an AgentX recipe of one point; a group
+# without a baseline recipe measures the AKLR side only.
+#
+# Speculative decoding accepts drafts at InferenceX's golden acceptance length for the recipe's draft and
+# draft length, thinking on, as InferenceX's AgentX runs inject it (infx/srt_slurm/synthetic_acceptance.py);
+# the recipes set it (SGLANG_SIMULATE_ACC_*, or vLLM's synthetic_acceptance_length). Where InferenceX has no
+# curve for a recipe's draft, the entry says which value it borrows.
+duration_s: 1800
+models:
+  glm52-fp8:
+    display_name: GLM-5.2 FP8
+    family: GLM
+    precision: fp8
+    weights:
+      repo: zai-org/GLM-5.2-FP8
+      revision: f33c6dc501ee5a2c7e35155653b1b1abbc320951
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: aklr-safe
+        frameworks:
+          sglang:
+            recipe_source:
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              ref: main
+              config_key: glm5.2-fp8-mi355x-sglang-agentic-mtp
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/glm5.2/sglang/mi355x-fp8-mtp/agentic.yaml
+                model: zai-org/GLM-5.2-FP8
+                model-prefix: glm5.2
+                framework: sglang
+                runner_pattern: mi355x
+  dsv41flash-fp4:
+    display_name: DeepSeek-V4.1-Flash MXFP4
+    family: DeepSeek
+    precision: fp4
+    weights:
+      repo: deepseek-ai/DeepSeek-V4.1-Flash
+      revision: dba1be0a40aa45a94ad051997016db3960a90277
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: aklr-safe
+        frameworks:
+          sglang:
+            recipe_source:
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              ref: main
+              config_key: dsv41flash-fp4-mi355x-sglang-agentic-dspark
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/dsv41flash/sglang/mi355x-fp4-mtp/agentic.yaml
+                model: deepseek-ai/DeepSeek-V4.1-Flash
+                model-prefix: dsv41flash
+                framework: sglang
+                runner_pattern: mi355x
+  kimik3-fp4:
+    display_name: Kimi-K3 MXFP4
+    family: Kimi
+    precision: mxfp4
+    weights:
+      repo: moonshotai/Kimi-K3
+      revision: f831ab66814297da540d832a5235f8e904f29d06
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: aklr-safe
+        frameworks:
+          vllm:
+            aiter: stack
+            recipe_source:
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              ref: 57116fff418d7bb651567e722907253a12b75a67
+              config_key: kimik3-fp4-mi355x-vllm-agentic-mtp
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/kimik3/vllm/mi355x-fp4-mtp/agentic.yaml
+                model: moonshotai/Kimi-K3
+                model-prefix: kimik3
+                framework: vllm
+                runner_pattern: mi355x
+          sglang:
+            # InferenceX has no curve for SGLang's DSpark on Kimi-K3: the acceptance is vLLM's (3.84, kimik3 dspark
+            # probabilistic/block, 7 drafts).
+            aiter: stack
+            advisory_env:
+              PYTHONNOUSERSITE: "1"
+              SGLANG_AITER_HONOR_EXPLICIT_MEM_FRACTION: "1"
+              SGLANG_TIMEOUT_KEEP_ALIVE: "900"
+            recipe_source:
+              kind: cookbook
+              framework: sglang
+              url: https://docs.sglang.io/cookbook/autoregressive/Moonshotai/Kimi-K3
+  musespark-fp4:
+    display_name: Muse Spark Open MXFP4
+    family: Muse
+    precision: mxfp4
+    weights:
+      repo: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
+      revision: 17159bf7d2e7d6c79961efe1530ff40aea608ae2
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: aklr-safe
+        frameworks:
+          vllm:
+            # InferenceX has no curve for Muse Spark's DSpark draft: the acceptance is its DFlash2 draft's at the same
+            # 7 drafts (4.05, muse-spark-open-816b-a42b-nvfp4 dflash).
+            recipe_source:
+              kind: cookbook
+              framework: vllm
+              url: https://recipes.vllm.ai/amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4.json
+  dsv4pro-fp4:
+    display_name: DeepSeek-V4-Pro
+    family: DeepSeek
+    precision: fp4
+    weights:
+      repo: deepseek-ai/DeepSeek-V4-Pro-0813
+      revision: 72e1d3230f6c080a530b0a1d46f8eb4602340597
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: aklr-safe
+        frameworks:
+          sglang:
+            aiter: stack
+            recipe_source:
+              # InferenceX retired its V4-Pro lanes in 3041a7f9; this is the last one.
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              ref: 1f87891d5690d2e7c0d3951dee56a9caae7748db
+              config_key: dsv4-fp4-mi355x-sglang-agentic-mtp
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/dsv4/sglang/mi355x-fp4-mtp/agentic.yaml
+                model: deepseek-ai/DeepSeek-V4-Pro-0813
+                model-prefix: dsv4
+                framework: sglang
+                runner_pattern: mi355x
