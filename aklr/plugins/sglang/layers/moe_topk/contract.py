@@ -9,10 +9,16 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    LecunNormalDistribution,
+    PermutationDistribution,
+    StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
+    CompareSpec,
+    DeterminismLevel,
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -20,10 +26,10 @@ from aklr.core.contract.spec import (
     attr,
     axis,
 )
-from aklr.plugins.sglang.layers.moe_topk.baseline import DeepseekV4RouterBaseline
-from aklr.plugins.sglang.layers.moe_topk.reference import DeepseekV4RouterReference
+from aklr.plugins.sglang.layers.moe_topk.baseline import DeepseekV4RouterBaseline, KimiK3RouterBaseline
+from aklr.plugins.sglang.layers.moe_topk.reference import DeepseekV4RouterReference, KimiK3RouterReference
 
-__all__ = ["CONTRACTS", "DEEPSEEK_V4_ROUTER"]
+__all__ = ["CONTRACTS", "DEEPSEEK_V4_ROUTER", "KIMI_K3_ROUTER"]
 
 _FLOAT32_LARGEST = DTYPE_TRAITS["float32"].largest_finite_value
 
@@ -126,4 +132,90 @@ DEEPSEEK_V4_ROUTER = OpContract(
     baseline=DeepseekV4RouterBaseline(),
 )
 
-CONTRACTS = (DEEPSEEK_V4_ROUTER,)
+
+def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="storage", expected_value=value),)
+
+
+KIMI_K3_ROUTER = OpContract(
+    contract_id="kimi_k3_router@1.0",
+    description=(
+        "Kimi-K3's router as sglang 0.5.24's route_radix4 computes it on ROCm (896 experts, top 16, ungrouped): "
+        "each token's experts rank by sigmoid(router_logits) + correction_bias, the sigmoid "
+        "1 / (1 + 2^(-x log2(e))), a NaN ranking below every number and experts of equal value in aiter's wave64 "
+        "traversal order (route_radix4's tie priority); topk_ids are the 16 highest first, topk_weights their "
+        "unbiased sigmoids times routed_scaling_factor, divided by their sum when renormalize (by 1 when the sum is "
+        "not positive)."
+    ),
+    op_type="moe_topk",
+    axes={
+        "n_tokens": axis("Tokens routed in this call.", 1, 1024, is_var=True),
+        "n_experts": axis("Routed experts scored per token: Kimi-K3's 896.", 896, 896),
+        "topk": axis("Experts per token: Kimi-K3's 16.", 16, 16),
+    },
+    attrs={
+        "renormalize": attr(
+            "Whether the weights are divided by their sum.",
+            True,
+            False,
+            param_name="renormalize",
+            abbrev="renorm",
+        ),
+    },
+    inputs={
+        "router_logits": TensorSpec(
+            description=(
+                "Router logits per token: the router columns of Kimi-K3's fused front GEMM output, rows any "
+                "distance apart (the 1 is a heads dimension of one, for the strided-rows layout)."
+            ),
+            shape=("n_tokens", 1, "n_experts"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            # distinct logits a row; with biases of the model's size (below) two experts' ranking values can still
+            # be within the sigmoids' error of each other, which the reference's check lets rank either way
+            distribution=PermutationDistribution(),
+        ),
+        "correction_bias": TensorSpec(
+            description="Per-expert bias added to the sigmoids for ranking only.",
+            shape=("n_experts",),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            # about 0.02 across, Kimi-K3's spread
+            distribution=LecunNormalDistribution(fan_in="3 * n_experts"),
+            lifetime="weight",
+        ),
+        "routed_scaling_factor": ScalarSpec(
+            description="Multiplies every weight.",
+            dtype=DType.FLOAT32,
+            interval=(-_FLOAT32_LARGEST, _FLOAT32_LARGEST),
+            default=1.0,
+        ),
+    },
+    outputs={
+        "topk_weights": TensorSpec(
+            description="Per token: the winners' sigmoids, renormalized and scaled, highest ranking first.",
+            shape=("n_tokens", "topk"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            error_bounds=ToleranceBound(absolute_tolerance=1e-6, relative_tolerance=1e-5),
+        ),
+        "topk_ids": TensorSpec(
+            description="Per token: the 16 experts of highest ranking value, highest first.",
+            shape=("n_tokens", "topk"),
+            dtype=DTypeSpec(any_of=(DType.INT32,)),
+            # the reference's check lets experts within RANKING_SLACK of each other rank either way, then bit for bit
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # sglang's: the router columns of the [shared gate_up | router | latent] front output
+            "strided_rows": LayoutVariant(
+                layouts={"router_logits": StridedRows()}, detect_facts=_storage_facts("strided_rows")
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=KimiK3RouterReference(),
+    baseline=KimiK3RouterBaseline(),
+)
+
+CONTRACTS = (DEEPSEEK_V4_ROUTER, KIMI_K3_ROUTER)

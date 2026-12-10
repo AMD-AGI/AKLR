@@ -16,20 +16,50 @@ does not cover the shapes).
 
 kimi_k3_mla_prefill_gate: forward_extend's extend_attention_fwd on a zero prefix, which casts
 Q, K and V to FP8 for Kimi-K3's shapes on gfx950 (SGLANG_TRITON_FP8_PREFILL_ATTN, on by
-default), then the fused output gate."""
+default), then the fused output gate.
+
+kimi_k3_moe_front_gemm: sglang 0.5.24.dev809's _k3_bf16_gemm on the fp32 MoE front: its ROCm routing
+(k3_bf16_gemm_hip: aiter's FlyDSL tile where aiter's bf16 GEMM table tunes the shape, which for Kimi-K3.1's
+6016 x 7168 front aiter's own table does; none at 129 to 512 rows), else torch.mm into the fp32 output it
+allocates (hipBLASLt on ROCm).
+
+kimi_k3_moe_fused_front: the two launches that serve the step on sglang 0.5.24.dev809's ROCm decode path with
+AKLR on, asked of AKLR's dispatch: kimi_k3_moe_front_gemm, then kimi_k3_moe_front_shared (or
+kimi_k3_moe_front_split and sglang's down projection), each sglang's own where the op declines the call.
+
+kimi_k3_moe_fused_front_sorted: the front as AKLR's routes make it (kimi_k3_moe_fused_front, or its two
+launches where that declines), then the sort of the routes aiter's fused_moe makes for its BM = 16 experts
+(moe_sorting, which also zeroes the experts' output)."""
 
 import functools
+import logging
 
 import torch
 
 from aklr.core.contract.baseline import OpBaseline
+
+_LOGGER = logging.getLogger(__name__)
+# the block of the sort aiter's fused_moe makes for its BM = 16 experts
+_AITER_SORT_BLOCK = 16
+_NOTED: set = set()
 
 __all__ = [
     "KimiK3LatentMoeBaseline",
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
     "KimiK3MlaVerifyQBaseline",
+    "KimiK3MoeFrontGemmBaseline",
+    "KimiK3MoeFrontSplitBaseline",
+    "KimiK3MoeFusedFrontBaseline",
+    "KimiK3MoeFusedFrontSortedBaseline",
 ]
+
+
+def _note_once(line: str) -> None:
+    """A baseline's note of which launches it ran, logged once per process."""
+    if line not in _NOTED:
+        _NOTED.add(line)
+        _LOGGER.warning("%s", line)
 
 
 def _check_aiter_path():
@@ -219,3 +249,254 @@ class KimiK3MlaVerifyQBaseline(OpBaseline):
         if kernel_heads != heads:
             result = result.repeat(1, -(-kernel_heads // heads), 1)[:, :kernel_heads, :].contiguous()
         return {"q": result}
+
+
+class KimiK3MoeFrontGemmBaseline(OpBaseline):
+    def baseline(self, *, x, weight, out_dtype=None, out=None):
+        """_k3_bf16_gemm off an fp32 front, into the fp32 output it allocates: k3_bf16_gemm_hip (aiter's FlyDSL
+        tile for the shape, by aiter's bf16 GEMM table), and where that declines
+        torch.mm(x, weight.t(), out=out, out_dtype=out.dtype)."""
+        from sglang.srt.models import kimi_k3
+
+        if out is None:
+            out = torch.empty((x.shape[0], weight.shape[0]), dtype=torch.float32, device=x.device)
+        if not kimi_k3._is_hip or kimi_k3.k3_bf16_gemm_hip(x, weight, out) is None:
+            torch.mm(x, weight.t(), out=out, out_dtype=out.dtype)
+        return {"out": out}
+
+
+class KimiK3MoeFrontSplitBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_act,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+    ):
+        """What sglang 0.5.24's _forward_fused_hip runs on its fp32 front output in decode: situ_and_mul
+        on the gate and up columns with the latent's bf16 cast riding it (_forward_shared_casting_routed),
+        then route_radix4's kernel on the router columns (biased_grouped_topk_gpu), here writing the
+        caller's outputs."""
+        from sglang.kernels.ops.activation import situ_and_mul
+        from sglang.kernels.ops.moe import moe_route_radix4
+
+        si, latent_dim = shared_act.shape[-1], routed_input.shape[-1]
+        n_routed = correction_bias.shape[0]
+        gate_up, logits, latent = front.split((2 * si, n_routed, latent_dim), dim=-1)
+        situ_and_mul(gate_up, shared_act, float(beta), float(linear_beta), (latent, routed_input))
+        moe_route_radix4.build().run(
+            logits,
+            correction_bias,
+            topk_weights,
+            topk_ids,
+            topk_ids.shape[-1],
+            float(routed_scaling_factor),
+            bool(renormalize),
+        )
+        return {
+            "shared_act": shared_act,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+        }
+
+
+class KimiK3MoeFrontSharedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_w2,
+        shared_out,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+    ):
+        """kimi_k3_moe_front_split's baseline, then the shared experts' down projection as sglang 0.5.24's
+        _forward_shared_casting_routed runs it: _k3_bf16_gemm of the SiTU product into the caller's output."""
+        from sglang.srt.models import kimi_k3
+
+        split = KimiK3MoeFrontSplitBaseline().baseline(
+            front=front,
+            correction_bias=correction_bias,
+            shared_act=shared_w2.new_empty((front.shape[0], shared_w2.shape[1])),
+            routed_input=routed_input,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            renormalize=renormalize,
+            beta=beta,
+            linear_beta=linear_beta,
+            routed_scaling_factor=routed_scaling_factor,
+        )
+        down = kimi_k3._k3_bf16_gemm(split.pop("shared_act"), shared_w2, out=shared_out)
+        return {"shared_out": down if shared_out is None else shared_out, **split}
+
+
+class KimiK3MoeFusedFrontBaseline(OpBaseline):
+    def setup(self) -> None:
+        """AKLR's dispatch, started as the sglang plugin starts it in the engine's process: the step's two launches
+        are AKLR's ops where their measured kernels serve the call, and sglang's own where an op declines."""
+        from aklr.core.runtime.dispatch import DispatcherRegistry
+
+        DispatcherRegistry.default().init_once()
+
+    def baseline(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        shared_out=None,
+    ):
+        """The two launches that serve the step on sglang 0.5.24's ROCm decode path with AKLR on, as its routes
+        make them: the fp32 front GEMM (_k3_bf16_gemm of the merged front weight: kimi_k3_moe_front_gemm where it
+        serves the call, else sglang's own tile), then the SiTU launch on that front (kimi_k3_moe_front_shared;
+        where it declines kimi_k3_moe_front_split and sglang's down projection; where that declines too sglang's
+        own launches). Which of them a row count gets is logged once."""
+        from sglang.srt.models import kimi_k3
+
+        from aklr.core.runtime.dispatch import FallbackReason
+        from aklr.plugins.sglang.models.kimi_k3 import api
+
+        rows = x.shape[0]
+        if shared_out is None:
+            shared_out = x.new_empty((rows, shared_w2.shape[0]))
+        front = api.kimi_k3_moe_front_gemm(x=x, weight=front_weight, out_dtype=torch.float32)
+        gemm = "kimi_k3_moe_front_gemm"
+        if isinstance(front, FallbackReason):
+            gemm = f"sglang's (kimi_k3_moe_front_gemm: {front.value})"
+            front = KimiK3MoeFrontGemmBaseline().baseline(x=x, weight=front_weight)["out"]
+        call = {
+            "front": front,
+            "correction_bias": correction_bias,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+            "renormalize": renormalize,
+            "beta": beta,
+            "linear_beta": linear_beta,
+            "routed_scaling_factor": routed_scaling_factor,
+        }
+        outputs = {"routed_input": routed_input, "topk_weights": topk_weights, "topk_ids": topk_ids}
+        situ = "kimi_k3_moe_front_shared"
+        out = api.kimi_k3_moe_front_shared(shared_w2=shared_w2, shared_out=shared_out, **call)
+        if isinstance(out, FallbackReason):
+            declined = f"kimi_k3_moe_front_shared: {out.value}"
+            out = api.kimi_k3_moe_front_split(shared_act=x.new_empty((rows, shared_w2.shape[1])), **call)
+            if isinstance(out, FallbackReason):
+                situ = f"sglang's ({declined}; kimi_k3_moe_front_split: {out.value})"
+                outputs = KimiK3MoeFrontSharedBaseline().baseline(
+                    shared_w2=shared_w2, shared_out=shared_out, **call
+                )
+                shared_out = outputs.pop("shared_out")
+            else:
+                situ = f"kimi_k3_moe_front_split and sglang's down projection ({declined})"
+                kimi_k3._k3_bf16_gemm(out[0], shared_w2, out=shared_out)
+        _note_once(
+            f"kimi_k3_moe_fused_front's baseline at {rows} rows: the front GEMM is {gemm}, the SiTU launch {situ}"
+        )
+        return {"shared_out": shared_out, **outputs}
+
+
+class KimiK3MoeFusedFrontSortedBaseline(KimiK3MoeFusedFrontBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        front_weight,
+        correction_bias,
+        shared_w2,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        moe_out,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+        shared_out=None,
+        **_,
+    ):
+        """The launches that serve the step on sglang 0.5.24's ROCm decode path with AKLR on, where aiter's BM =
+        16 kernels run the experts: the front as AKLR's routes make it (kimi_k3_moe_fused_front where it serves
+        the call, else KimiK3MoeFusedFrontBaseline's two launches), then the sort aiter's fused_moe makes of that
+        routing before its first stage, by fused_moe's own call (moe_sorting with the aux arrays, accumulating
+        into the output it is handed: one launch below 75 rows, two from 75, which also zero that output). Which
+        front a row count gets is noted once."""
+        from aiter import fused_moe
+
+        from aklr.core.runtime.dispatch import FallbackReason
+        from aklr.plugins.sglang.models.kimi_k3 import api
+
+        rows = x.shape[0]
+        if shared_out is None:
+            shared_out = x.new_empty((rows, shared_w2.shape[0]))
+        call = {
+            "x": x,
+            "front_weight": front_weight,
+            "correction_bias": correction_bias,
+            "shared_w2": shared_w2,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+            "renormalize": renormalize,
+            "beta": beta,
+            "linear_beta": linear_beta,
+            "routed_scaling_factor": routed_scaling_factor,
+        }
+        front = "kimi_k3_moe_fused_front"
+        outputs = {"routed_input": routed_input, "topk_weights": topk_weights, "topk_ids": topk_ids}
+        out = api.kimi_k3_moe_fused_front(**call, shared_out=shared_out)
+        if isinstance(out, FallbackReason):
+            front = f"its two launches (kimi_k3_moe_fused_front: {out.value})"
+            outputs = super().baseline(**call, shared_out=shared_out)
+            shared_out = outputs.pop("shared_out")
+        sort = fused_moe.moe_sorting(
+            outputs["topk_ids"],
+            outputs["topk_weights"],
+            correction_bias.shape[0],
+            moe_out.shape[1],
+            moe_out.dtype,
+            _AITER_SORT_BLOCK,
+            accumulate=True,
+            output_aux=fused_moe.AUX_SORT_OPUS,
+            output=moe_out,
+        )
+        _note_once(
+            f"kimi_k3_moe_fused_front_sorted's baseline at {rows} rows: the front is {front}, the sort aiter's "
+            "moe_sorting"
+        )
+        sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids, moe_buf, m_indices, reverse_sorted = (
+            sort[:7]
+        )
+        return {
+            "shared_out": shared_out,
+            **outputs,
+            "moe_out": moe_buf,
+            "sorted_token_ids": sorted_ids,
+            "sorted_weights": sorted_weights,
+            "sorted_expert_ids": sorted_expert_ids,
+            "num_valid_ids": num_valid_ids,
+            "m_indices": m_indices,
+            "reverse_sorted": reverse_sorted,
+        }

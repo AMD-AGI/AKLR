@@ -3,8 +3,10 @@
 
 from aklr.plugins.sglang.layers.moe_topk.api import (
     deepseek_v4_router,
+    kimi_k3_router,
 )
 
 __all__ = [
     "deepseek_v4_router",
+    "kimi_k3_router",
 ]
