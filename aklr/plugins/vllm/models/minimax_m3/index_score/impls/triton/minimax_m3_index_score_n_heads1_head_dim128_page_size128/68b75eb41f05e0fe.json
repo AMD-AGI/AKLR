@@ -1,0 +1,259 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_index_score_n_heads1_head_dim128_page_size128",
+  "contract_id": "minimax_m3_index_score@1.0",
+  "description": "MiniMax-M3's indexer block scores over a step's prefill tokens, every sequence's back to back: sequence s owns query rows cu_seqlens[s]:cu_seqlens[s + 1], holds seq_lens[s] tokens of which those rows are the last, and reads the index keys of block b of its tokens (positions page_size * b .. page_size * b + page_size - 1) from page block_table[s, b] of index_cache. Row i of the sequence sits at position p = seq_lens[s] - (cu_seqlens[s + 1] - cu_seqlens[s]) + i and sees the keys at positions up to p. score[h, row, b] is the max of q[row, h] . k over the keys of block b the row sees, in float32; -inf where it sees none, for every b below score_blocks. max_query_len is at least every sequence's query rows.",
+  "op_type": "index_score",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Query rows, every sequence's back to back."
+    },
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Sequence offsets: sequences + 1."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the index-K cache."
+    },
+    "max_blocks": {
+      "type": "var",
+      "description": "Blocks a sequence's row of the block table holds."
+    },
+    "score_blocks": {
+      "type": "var",
+      "description": "Blocks a row of the score holds: at least the longest sequence's."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "Index heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Dims of an index query and key."
+    },
+    "page_size": {
+      "type": "const",
+      "value": 128,
+      "description": "Tokens of a block, and positions of a page."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's index query, per index head."
+    },
+    "index_cache": {
+      "shape": [
+        "n_pages",
+        "page_size",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's paged index-K cache: per page, each position's key, shared by the heads."
+    },
+    "block_table": {
+      "shape": [
+        "n_seqs",
+        "max_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_pages - 1",
+        "distinct": false
+      },
+      "description": "Each sequence's page per block."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Where each sequence's query rows start, then where the last ends."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "n_tokens",
+        "hi": "score_blocks * page_size",
+        "distinct": false
+      },
+      "description": "Each sequence's tokens: its prefix (computed in earlier steps) and its query rows. Drawn at least n_tokens, so that every sequence holds its query rows."
+    },
+    "max_query_len": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "At least every sequence's query rows (vLLM's max_query_len)."
+    }
+  },
+  "outputs": {
+    "score": {
+      "shape": [
+        "n_heads",
+        "n_tokens",
+        "score_blocks"
+      ],
+      "dtype": "float32",
+      "description": "Each index head's block scores per row."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1024,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 16
+      },
+      "scalars": {
+        "max_query_len": 1024
+      },
+      "accuracy": "passed",
+      "speedup": 3.801,
+      "microseconds": 4.91
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 16
+      },
+      "scalars": {
+        "max_query_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 4.629,
+      "microseconds": 5.0
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 32
+      },
+      "scalars": {
+        "max_query_len": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 4.719,
+      "microseconds": 8.45
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 64
+      },
+      "scalars": {
+        "max_query_len": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 3.978,
+      "microseconds": 18.3
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_seqs": 2,
+        "n_offsets": 3,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 128
+      },
+      "scalars": {
+        "max_query_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 2.181,
+      "microseconds": 64.8
+    },
+    {
+      "axes": {
+        "n_tokens": 32760,
+        "n_seqs": 4,
+        "n_offsets": 5,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 256
+      },
+      "scalars": {
+        "max_query_len": 32760
+      },
+      "accuracy": "passed",
+      "speedup": 1.507,
+      "microseconds": 299.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.5"
+    },
+    "author": "ruibzhan",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3 indexer block scores for prefill, one program per tile of BQ consecutive rows and one 128-token block:\nvLLM's kernel walks a tile's blocks in one program, 128 programs at 8K tokens; a program per block fills the GPU.\nA block no row of the tile sees, and any row that sees none of a block, scores -inf.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n_BQ = 128\n_NUM_WARPS = 4\n\n\n@triton.jit\ndef _score_kernel(\n    q_ptr, ik_ptr, score_ptr, bt_ptr, cu_ptr, seq_lens_ptr, num_heads,\n    stride_qn, stride_qh, stride_ikb, stride_ikp, stride_sh, stride_sn, stride_btb,\n    HEAD_DIM: tl.constexpr, BQ: tl.constexpr, BK: tl.constexpr,\n):\n    pid_q = tl.program_id(0)\n    blk = tl.program_id(1)\n    pid_bh = tl.program_id(2)\n    b = pid_bh // num_heads\n    h = pid_bh % num_heads\n    start = tl.load(cu_ptr + b)\n    q_len = tl.load(cu_ptr + b + 1) - start\n    if pid_q * BQ >= q_len:\n        return\n    prefix = tl.load(seq_lens_ptr + b) - q_len\n    rows = pid_q * BQ + tl.arange(0, BQ)\n    row_mask = rows < q_len\n    s_ptrs = score_ptr + h * stride_sh + (start + rows) * stride_sn + blk\n    i = blk * BK\n    # the tile's last row sits at prefix + its index: a block past it is seen by no row of the tile\n    if i > prefix + tl.minimum(q_len, (pid_q + 1) * BQ) - 1:\n        tl.store(s_ptrs, tl.full((BQ,), float(\"-inf\"), tl.float32), mask=row_mask)\n        return\n    d = tl.arange(0, HEAD_DIM)\n    q = tl.load(\n        q_ptr + (start + rows)[:, None] * stride_qn + h * stride_qh + d[None, :], mask=row_mask[:, None], other=0.0\n    )\n    off_k = tl.arange(0, BK)\n    page = tl.load(bt_ptr + b * stride_btb + blk).to(tl.int64)\n    k = tl.load(ik_ptr + page * stride_ikb + off_k[None, :] * stride_ikp + d[:, None])\n    qk = tl.dot(q, k)\n    if prefix + pid_q * BQ < i + BK:\n        qk = tl.where((rows + prefix)[:, None] >= (i + off_k)[None, :], qk, float(\"-inf\"))\n    tl.store(s_ptrs, tl.max(qk, axis=1), mask=row_mask)\n\n\ndef run(*, q, index_cache, block_table, cu_seqlens, seq_lens, max_query_len, score):\n    n_heads, head_dim = q.shape[1], q.shape[2]\n    batch = cu_seqlens.shape[0] - 1\n    grid = (triton.cdiv(int(max_query_len), _BQ), score.shape[2], batch * n_heads)\n    _score_kernel[grid](\n        q, index_cache, score, block_table, cu_seqlens, seq_lens, n_heads,\n        q.stride(0), q.stride(1), index_cache.stride(0), index_cache.stride(1), score.stride(0), score.stride(1),\n        block_table.stride(0),\n        HEAD_DIM=head_dim, BQ=_BQ, BK=index_cache.shape[1], num_warps=_NUM_WARPS,\n    )\n    return score\n"
+      }
+    ]
+  }
+}

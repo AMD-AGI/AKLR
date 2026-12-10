@@ -1,0 +1,179 @@
+{
+  "schema_version": 5,
+  "name": "moe_shared_add_hidden6144",
+  "contract_id": "moe_shared_add@1.0",
+  "description": "out = shared + round(routed * routed_scaling_factor): the product in float32 rounded to bfloat16, the sum in float32 rounded to bfloat16.",
+  "op_type": "moe_shared_add",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden": {
+      "type": "const",
+      "value": 6144,
+      "description": "The model's hidden size."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "shared": {
+      "shape": [
+        "m",
+        "hidden"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The shared experts' output."
+    },
+    "routed": {
+      "shape": [
+        "m",
+        "hidden"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The routed experts' output, unscaled."
+    },
+    "routed_scaling_factor": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies the routed output."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "hidden"
+      ],
+      "dtype": "bfloat16",
+      "description": "The layer's output."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.805,
+      "microseconds": 7.28
+    },
+    {
+      "axes": {
+        "m": 2048
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.801,
+      "microseconds": 12.5
+    },
+    {
+      "axes": {
+        "m": 4096
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.735,
+      "microseconds": 23.6
+    },
+    {
+      "axes": {
+        "m": 8192
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.684,
+      "microseconds": 43.9
+    },
+    {
+      "axes": {
+        "m": 12288
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.757,
+      "microseconds": 67.9
+    },
+    {
+      "axes": {
+        "m": 16384
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.77,
+      "microseconds": 90.7
+    },
+    {
+      "axes": {
+        "m": 24576
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.758,
+      "microseconds": 140.0
+    },
+    {
+      "axes": {
+        "m": 32768
+      },
+      "scalars": {
+        "routed_scaling_factor": 2.0
+      },
+      "accuracy": "passed",
+      "speedup": 1.708,
+      "microseconds": 191.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.5"
+    },
+    "author": "ruibzhan",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"An MoE layer's routed output scaled and added to its shared experts' output, one Triton launch: each element read\nonce from each and written once, where vLLM's in-place multiply and add read the routed output twice and write\ntwice. The product is rounded to bfloat16 before the sum, as vLLM's multiply leaves it.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _shared_add_kernel(shared_ptr, routed_ptr, out_ptr, numel, scale, BLOCK: tl.constexpr):\n    offs = tl.program_id(0).to(tl.int64) * BLOCK + tl.arange(0, BLOCK)\n    mask = offs < numel\n    shared = tl.load(shared_ptr + offs, mask=mask, other=0.0)\n    routed = tl.load(routed_ptr + offs, mask=mask, other=0.0)\n    scaled = (routed.to(tl.float32) * scale).to(routed.dtype)\n    out = shared.to(tl.float32) + scaled.to(tl.float32)\n    tl.store(out_ptr + offs, out.to(out_ptr.dtype.element_ty), mask=mask)\n\n\ndef _tile(rows):\n    \"\"\"(elements per program, warps): 4096 over 4 warps up to 8192 rows, then 2048, measured on MI355X at a\n    hidden size of 6144.\"\"\"\n    return (4096, 4) if rows <= 8192 else (2048, 4)\n\n\ndef run(*, shared, routed, routed_scaling_factor=1.0, out=None):\n    if out is None:\n        out = torch.empty_like(routed)\n    numel = routed.numel()\n    block, warps = _tile(routed.shape[0])\n    _shared_add_kernel[(triton.cdiv(numel, block),)](\n        shared, routed, out, numel, float(routed_scaling_factor), BLOCK=block, num_warps=warps\n    )\n    return out\n"
+      }
+    ]
+  }
+}
