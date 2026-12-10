@@ -21,8 +21,6 @@ from aklr.plugins.aiter.provider.fused_moe.reference import mxfp4_weight
 from aklr.plugins.sglang.layers.moe_topk.reference import DeepseekV4RouterReference
 
 __all__ = [
-    "BLOCK_ROWS",
-    "CANDIDATE_BLOCKS",
     "DRAFT_STAGES",
     "HC",
     "HIDDEN",
@@ -40,10 +38,7 @@ __all__ = [
     "IndexAttnFfnReference",
     "IndexAttnFrontReference",
     "IndexLogitsReference",
-    "IndexMapCompactReference",
     "IndexQueryAttnFrontReference",
-    "IndexReindexLogitsReference",
-    "IndexReindexTableReference",
     "IndexWalkPlanReference",
     "DraftInjectReference",
     "PostCombineReference",
@@ -61,8 +56,6 @@ RECORD = 584  # a V4 record's bytes: 576 of data, then 8 of scales
 DRAFT_STAGES = 3  # DeepSeek-V4.1-Flash's DSpark draft's (dspark_target_layer_ids)
 INDEX_HEADS = 32
 INDEX_DIM = 128
-CANDIDATE_BLOCKS = 2048  # a candidate source's top blocks
-BLOCK_ROWS = 8  # a candidate block's rows, and an index tile's keys
 PLAN_CTAS = 256  # the walk plan's workgroups
 MOE_INTER = 2304  # a routed and the shared expert's intermediate width, split over the TP group
 
@@ -636,12 +629,36 @@ def _routed(call, x, e):
     return mid @ mxfp4_weight(call["w2"][e], call["w2_scale"][e])[:, :real].T
 
 
+def _picks(call, x_routed, ids, weights):
+    """The routed experts' sum on rows x_routed: each pick's output times its weight to bf16, added in
+    pick order to bf16."""
+    out = x_routed.new_zeros(x_routed.shape[0], HIDDEN, dtype=torch.float32)
+    for j in range(ids.shape[1]):
+        for e in ids[:, j].unique().tolist():
+            picked = ids[:, j] == e
+            down = _routed(call, x_routed[picked], e)
+            out[picked] = _bf(out[picked] + _bf(down * weights[picked, j, None]))
+    return out
+
+
+def _alternate_route(call, logits, ids):
+    """(ids, weights) of each row's other route at a near tie: its topk-th expert by biased score swapped
+    for the next one, in the same pick, the weights renormalized over the new set times 1.5."""
+    scores = torch.where(logits > 20, logits, torch.nn.functional.softplus(logits)).sqrt()
+    order = (scores + call["correction_bias"].float()).topk(call["topk"] + 1, dim=-1).indices
+    out, nxt = order[:, -2:-1], order[:, -1:]
+    alt = torch.where(ids == out, nxt, ids)
+    picked = scores.gather(1, alt)
+    return alt, picked / picked.sum(-1, keepdim=True) * _ROUTED_SCALE
+
+
 def _moe(call, x):
-    """(This rank's MoE output on x before the group's sum, its rows of unsure routes): router
-    logits in f32, sqrt(softplus) scores, the topk experts by score plus correction_bias (aiter's
-    order), their weights the renormalized scores times 1.5; each pick's output times its weight to
-    bf16, added in pick order to bf16; plus the shared expert (vLLM's MXFP8, gate and up to bf16,
-    min(gate, 10) to bf16, silu to bf16, times clamp(up, -10, 10) to bf16, down to bf16), to bf16."""
+    """(This rank's MoE output on x before the group's sum, its rows of unsure routes, the output on
+    those rows by their other route): router logits in f32, sqrt(softplus) scores, the topk experts by
+    score plus correction_bias (aiter's order), their weights the renormalized scores times 1.5; each
+    pick's output times its weight to bf16, added in pick order to bf16; plus the shared expert (vLLM's
+    MXFP8, gate and up to bf16, min(gate, 10) to bf16, silu to bf16, times clamp(up, -10, 10) to bf16,
+    down to bf16), to bf16."""
     rows, topk = x.shape[0], call["topk"]
     logits = x @ call["router_weight"].float().T
     routing = DeepseekV4RouterReference().reference(
@@ -654,18 +671,18 @@ def _moe(call, x):
     )
     weights, ids = routing["topk_weights"], routing["topk_ids"].long()
     x_routed = _mxfp8(x, floor=1e-10, lowest=1, by_reciprocal=True)
-    out = x.new_zeros(rows, HIDDEN)
-    for j in range(topk):
-        for e in ids[:, j].unique().tolist():
-            picked = ids[:, j] == e
-            down = _routed(call, x_routed[picked], e)
-            out[picked] = _bf(out[picked] + _bf(down * weights[picked, j, None]))
+    out = _picks(call, x_routed, ids, weights)
+    ambiguous = _ambiguous(call, logits)
+    other = out.clone()
+    if ambiguous.any():
+        alt_ids, alt_weights = _alternate_route(call, logits, ids)
+        other[ambiguous] = _picks(call, x_routed[ambiguous], alt_ids[ambiguous], alt_weights[ambiguous])
     gate_up = _mxfp8(x) @ _mx_weight(call["shared_gate_up"], call["shared_gate_up_scale"]).T
     gate, up = _bf(gate_up).chunk(2, dim=-1)
     gate = _bf(gate.clamp(max=_LIMIT))
     mid = _bf(_bf(gate * torch.sigmoid(gate)) * up.clamp(-_LIMIT, _LIMIT))
     shared = _bf(_mxfp8(mid) @ _mx_weight(call["shared_down"], call["shared_down_scale"]).T)
-    return _bf(out + shared), _ambiguous(call, logits)
+    return _bf(out + shared), ambiguous, _bf(other + shared)
 
 
 def _ambiguous(call, logits):
@@ -696,11 +713,13 @@ def _attn_ffn(calls, rank, tables):
             if q == rank:
                 own, mine = seam, rows
         moes = [_moe(c, x) for c in calls]
-    out = _bf(sum(o.to(device) for o, _ in moes))[mine]
-    ambiguous = torch.stack([a.to(device) for _, a in moes]).any(0)[mine]
+    out = _bf(sum(o.to(device) for o, _, _ in moes))[mine]
+    other = _bf(sum(o.to(device) for _, _, o in moes))[mine]
+    ambiguous = torch.stack([a.to(device) for _, a, _ in moes]).any(0)[mine]
     streams, post, comb, pre, _ = own
     return {
         "ambiguous_rows": ambiguous,
+        "other_out": other.bfloat16(),
         "out": out.bfloat16(),
         "residual_out": streams.bfloat16(),
         "post_out": post,
@@ -710,12 +729,18 @@ def _attn_ffn(calls, rank, tables):
 
 
 class _FfnReference(DistOpReference):
-    """K2's check: out on the rows whose routes are sure (``_ambiguous``), the rest by the bounds."""
+    """K2's check: out against the reference's route, a row of a near tie (``_ambiguous``) against the
+    nearer of its two routes' outputs."""
 
     def check(self, outputs, expected, schema):
-        sure = ~expected["ambiguous_rows"][:, None]
-        out = torch.where(sure, outputs["out"], expected["out"])
-        return super().check({**outputs, "out": out}, expected, schema)
+        got = outputs["out"].float()
+        nearer = (got - expected["other_out"].float()).abs().amax(-1) < (
+            got - expected["out"].float()
+        ).abs().amax(-1)
+        other = (expected["ambiguous_rows"] & nearer)[:, None]
+        return super().check(
+            outputs, {**expected, "out": torch.where(other, expected["other_out"], expected["out"])}, schema
+        )
 
 
 class AttnFfnReference(_FfnReference):
@@ -793,23 +818,20 @@ class IndexLogitsReference(_LogitsReference):
         first row of the row's request, whose page table its rows share), for p below seq_lens where
         the row sees more than TOPK columns (valid)."""
         page_table, seq_lens = call["page_table"], call["seq_lens"]
-        row = torch.arange(page_table.shape[0], device=page_table.device)
+        rows, dev = page_table.shape[0], page_table.device
+        out = call.get("logits")
+        cols = out.shape[1] if out is not None else page_table.shape[1] * PLANE_PAGE
+        row = torch.arange(rows, device=dev)
         owners = row - row % call["rows_per_request"]
-        p = torch.arange(page_table.shape[1] * PLANE_PAGE, device=page_table.device)
+        # the columns any row sees, of the logits' (the server's are as wide as its longest context)
+        seen = min(int(seq_lens.max()), cols)
+        p = torch.arange(seen, device=dev)
         slots = page_table.long()[owners[:, None], p // PLANE_PAGE] * PLANE_PAGE + p % PLANE_PAGE
-        valid = (p < seq_lens[:, None]) & (seq_lens[:, None] > TOPK)
-        return {"logits": _logits(call, slots, valid), "valid": valid}
-
-
-class IndexReindexLogitsReference(_LogitsReference):
-    def reference(self, **call):
-        """logits: each row's score of column j * 8 + i, key i of index tile block_table[row, j], for
-        columns below block_lens where those are more than TOPK (valid)."""
-        table, lens = call["block_table"], call["block_lens"]
-        c = torch.arange(table.shape[1] * BLOCK_ROWS, device=table.device)
-        slots = table.long()[:, c // BLOCK_ROWS] * BLOCK_ROWS + c % BLOCK_ROWS
-        valid = (c < lens[:, None]) & (lens[:, None] > TOPK)
-        return {"logits": _logits(call, slots, valid), "valid": valid}
+        logits = torch.zeros(rows, cols, dtype=torch.float32, device=dev)
+        valid = torch.zeros(rows, cols, dtype=torch.bool, device=dev)
+        valid[:, :seen] = (p < seq_lens[:, None]) & (seq_lens[:, None] > TOPK)
+        logits[:, :seen] = _logits(call, slots, valid[:, :seen])
+        return {"logits": logits, "valid": valid}
 
 
 def walk_plan(seq_lens, rows_per_request, ctas=PLAN_CTAS):
@@ -847,59 +869,6 @@ class IndexWalkPlanReference(OpReference):
         seq_lens = call["seq_lens"]
         plan = walk_plan(seq_lens.tolist(), call["rows_per_request"])
         return {"walk_plan": torch.tensor(plan, dtype=torch.int32, device=seq_lens.device)}
-
-
-class IndexReindexTableReference(OpReference):
-    def reference(self, **call):
-        """Each row's candidate blocks (unordered, its kept ones first) with the newest, (seq_lens -
-        1) // 8, moved to the last kept place where it is kept (block_ids_out); each block's index
-        tile in its request's first row's page table (block_table, 0 for -1); and the columns the
-        row sees, its kept blocks' rows but the last's past seq_lens (block_lens)."""
-        ids, page_table, seq_lens = (
-            call["block_ids"].long(),
-            call["page_table"].long(),
-            call["seq_lens"].long(),
-        )
-        rows, width = ids.shape
-        live = ids >= 0
-        kept = live.sum(-1)
-        newest = (seq_lens - 1) // BLOCK_ROWS
-        place = torch.arange(width, device=ids.device)
-        at = torch.where(live & (ids == newest[:, None]), place, -1).amax(-1)
-        last = kept - 1
-        moved = torch.where(place == last[:, None], ids, 0).sum(-1)
-        swap = (at >= 0)[:, None]
-        out = torch.where(swap & (place == at[:, None]), moved[:, None], ids)
-        out = torch.where(swap & (place == last[:, None]), newest[:, None], out)
-        row = torch.arange(rows, device=ids.device)
-        owners = row - row % call["rows_per_request"]
-        units = PLANE_PAGE // BLOCK_ROWS
-        # the tiles of the places kept before the move
-        pages = page_table[owners[:, None], torch.where(live, out // units, 0)]
-        table = torch.where(live, pages * units + out % units, 0)
-        tail = torch.where(place == last[:, None], out, 0).sum(-1)
-        span = (seq_lens - tail * BLOCK_ROWS).clamp(0, BLOCK_ROWS)
-        lens = torch.where(kept > 0, (kept - 1) * BLOCK_ROWS + span, 0)
-        return {"block_ids_out": out.int(), "block_table": table.int(), "block_lens": lens.int()}
-
-
-class IndexMapCompactReference(OpReference):
-    def reference(self, **call):
-        """raw_out: column c's position block_ids[row, c // 8] * 8 + c % 8; page_out: its slot in the
-        row's page table; -1 stays -1."""
-        cols, ids, page_table = (
-            call["compact_cols"].long(),
-            call["block_ids"].long(),
-            call["page_table"].long(),
-        )
-        valid = cols >= 0
-        col = cols.clamp(min=0)
-        pos = ids.gather(1, col // BLOCK_ROWS) * BLOCK_ROWS + col % BLOCK_ROWS
-        page = page_table.gather(1, torch.where(valid, pos // PLANE_PAGE, 0))
-        return {
-            "raw_out": torch.where(valid, pos, -1).int(),
-            "page_out": torch.where(valid, page * PLANE_PAGE + pos % PLANE_PAGE, -1).int(),
-        }
 
 
 # ---------------------------------------------------------------- an owed post fused into its reader

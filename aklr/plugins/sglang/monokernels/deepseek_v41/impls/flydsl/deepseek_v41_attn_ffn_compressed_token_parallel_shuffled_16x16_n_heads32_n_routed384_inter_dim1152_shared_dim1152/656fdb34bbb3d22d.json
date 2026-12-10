@@ -444,12 +444,13 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
-        "lo": -1,
-        "hi": "n_swa_pages * swa_page - 1",
-        "distinct": false
+        "kind": "deepseekv41_key_table",
+        "top_hi": 512,
+        "window_hi": 128,
+        "comp_slots": "n_comp_pages * comp_page",
+        "swa_slots": "n_swa_pages * swa_page"
       },
-      "description": "K1's key table."
+      "description": "K1's key table: each row's top-k compressed rows (bit 31 set), then its window slots, -1 after."
     },
     "key_lens": {
       "shape": [
@@ -458,12 +459,12 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
-        "lo": 0,
-        "hi": 512,
-        "distinct": false
+        "kind": "deepseekv41_key_lens",
+        "top_hi": 512,
+        "window_hi": 128,
+        "width": 640
       },
-      "description": "K1's key_lens."
+      "description": "K1's key_lens: each row's keys, then its top-k rows of them."
     },
     "positions": {
       "shape": [

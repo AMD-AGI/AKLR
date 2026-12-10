@@ -30,7 +30,11 @@ from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     Deepseekv4Fp8KvCacheDistribution,
     Deepseekv4KvPages,
+    Deepseekv41KeyLensDistribution,
+    Deepseekv41KeyTableDistribution,
     Deepseekv41WalkPlanDistribution,
+    DistinctNonzeroDistribution,
+    DrawnIntRangeDistribution,
     DType,
     FiniteDistribution,
     GateUpInterleavedScales,
@@ -39,6 +43,7 @@ from aklr.core.contract.semantics import (
     LecunNormalDistribution,
     LogUniformDistribution,
     Preshuffle,
+    RequestBlockIndicesDistribution,
     SqnrBound,
     ToleranceBound,
     tolerance,
@@ -64,17 +69,12 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.baseline import (
     IndexAttnFfnBaseline,
     IndexAttnFrontBaseline,
     IndexLogitsBaseline,
-    IndexMapCompactBaseline,
     IndexQueryAttnFrontBaseline,
-    IndexReindexLogitsBaseline,
-    IndexReindexTableBaseline,
     IndexWalkPlanBaseline,
     PostCombineBaseline,
     PostGateBaseline,
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
-    BLOCK_ROWS,
-    CANDIDATE_BLOCKS,
     DRAFT_STAGES,
     HC,
     HIDDEN,
@@ -93,10 +93,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
     IndexAttnFfnReference,
     IndexAttnFrontReference,
     IndexLogitsReference,
-    IndexMapCompactReference,
     IndexQueryAttnFrontReference,
-    IndexReindexLogitsReference,
-    IndexReindexTableReference,
     IndexWalkPlanReference,
     PostCombineReference,
     PostGateReference,
@@ -110,10 +107,7 @@ __all__ = [
     "DEEPSEEK_V41_INDEX_ATTN_FFN",
     "DEEPSEEK_V41_INDEX_ATTN_FRONT",
     "DEEPSEEK_V41_INDEX_LOGITS",
-    "DEEPSEEK_V41_INDEX_MAP_COMPACT",
     "DEEPSEEK_V41_INDEX_QUERY_ATTN_FRONT",
-    "DEEPSEEK_V41_INDEX_REINDEX_LOGITS",
-    "DEEPSEEK_V41_INDEX_REINDEX_TABLE",
     "DEEPSEEK_V41_INDEX_WALK_PLAN",
     "DEEPSEEK_V41_DRAFT_INJECT",
     "DEEPSEEK_V41_POST_COMBINE",
@@ -646,6 +640,8 @@ DEEPSEEK_V41_COMPRESS_ATTN_FRONT = OpContract(
         "n_rows == n_tokens",
         "n_tokens >= 5",
         "n_tokens % rows_per_request == 0",
+        # a row's compressor rope reads comp_freqs at its position - 1
+        "n_comp_positions >= n_positions",
     ),
     inputs={
         **_STREAM,
@@ -677,7 +673,10 @@ DEEPSEEK_V41_COMPRESS_ATTN_FRONT = OpContract(
             "Each row's request: its kv ring rows from req_indices * ring_size.",
             ("n_tokens",),
             _I64,
-            IntRangeDistribution(lo=0, hi="n_ring_rows // ring_size - 1", distinct=True),
+            # a verify's rows of a request share its ring
+            RequestBlockIndicesDistribution(
+                lo=0, hi="n_ring_rows // ring_size - 1", group="rows_per_request"
+            ),
             shared=True,
         ),
         "comp_slots": _tensor(
@@ -912,14 +911,25 @@ DEEPSEEK_V41_ATTN_FFN = OpContract(
     inputs={
         **{k: v for k, v in _FFN_INPUTS.items() if k not in ("positions",)},
         "key_table": _tensor(
-            "K1's key table.",
+            "K1's key table: each row's top-k compressed rows (bit 31 set), then its window slots, -1 after.",
             ("n_tokens", KEYS),
             _I32,
-            IntRangeDistribution(lo=-1, hi="n_swa_pages * swa_page - 1"),
+            Deepseekv41KeyTableDistribution(
+                top_hi=f"{TOPK} * compressed",
+                window_hi=f"{KEYS} - {TOPK} * compressed",
+                comp_slots="n_comp_pages * comp_page",
+                swa_slots="n_swa_pages * swa_page",
+            ),
             shared=True,
         ),
         "key_lens": _tensor(
-            "K1's key_lens.", (2, "n_tokens"), _I32, IntRangeDistribution(lo=0, hi=TOPK), shared=True
+            "K1's key_lens: each row's keys, then its top-k rows of them.",
+            (2, "n_tokens"),
+            _I32,
+            Deepseekv41KeyLensDistribution(
+                top_hi=f"{TOPK} * compressed", window_hi=f"{KEYS} - {TOPK} * compressed", width=KEYS
+            ),
+            shared=True,
         ),
         "positions": _STEP["positions"],
     },
@@ -968,6 +978,8 @@ DEEPSEEK_V41_INDEX_ATTN_FFN = OpContract(
 )
 
 # ---------------------------------------------------------------- K2i
+# the columns a ratio-1 index source sees on the daily e2e (8k prompt, 1k output): what K2i's timing draws
+_SERVED_COLS = 9216
 _INDEX_QUERY_IN = {
     "index_q": _tensor(
         "Each row's index query, as deepseek_v41_index_query_attn_front writes it.",
@@ -1044,7 +1056,11 @@ DEEPSEEK_V41_INDEX_LOGITS = OpContract(
             IntRangeDistribution(lo=0, hi="n_plane_pages - 1"),
         ),
         "seq_lens": _tensor(
-            "The columns each row sees.", ("n_tokens",), _I32, IntRangeDistribution(lo=1, hi="n_cols")
+            "The columns each row sees: any up to the logits' (a server's longest context); drawn as long as the "
+            "daily e2e's contexts.",
+            ("n_tokens",),
+            _I32,
+            DrawnIntRangeDistribution(lo=1, hi="n_cols", draw_lo=1, draw_hi=f"min(n_cols, {_SERVED_COLS})"),
         ),
         "walk_plan": _tensor(
             "The step's walk plan of seq_lens (deepseek_v41_index_walk_plan's), or one of longer lengths: the scorer "
@@ -1052,7 +1068,7 @@ DEEPSEEK_V41_INDEX_LOGITS = OpContract(
             (PLAN_CTAS, 4),
             _I32,
             Deepseekv41WalkPlanDistribution(
-                rows="n_tokens", cols="n_cols", rows_per_request="rows_per_request"
+                rows="n_tokens", cols=f"min(n_cols, {_SERVED_COLS})", rows_per_request="rows_per_request"
             ),
         ),
     },
@@ -1068,46 +1084,6 @@ DEEPSEEK_V41_INDEX_LOGITS = OpContract(
     layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
     reference=IndexLogitsReference(),
     baseline=IndexLogitsBaseline(),
-)
-
-DEEPSEEK_V41_INDEX_REINDEX_LOGITS = OpContract(
-    contract_id="deepseek_v41_index_reindex_logits@1.0",
-    description=(
-        "A DeepSeek-V4.1-Flash index source's FP4 index scores of its candidate blocks' columns (a layer after the "
-        f"candidate source on a step past the candidate span): column j * {BLOCK_ROWS} + i is key i of block "
-        f"block_table[row, j], valid below block_lens[row] where it is more than {TOPK}. "
-        + _INDEX_LOGITS_DESCRIPTION
-    ),
-    op_type="deepseek_v41",
-    axes={"n_tokens": _ROW_AXES["n_tokens"], "n_plane_pages": _COMP_AXES["n_plane_pages"]},
-    attrs=_INDEX_ATTRS,
-    constraints=("n_tokens % rows_per_request == 0",),
-    inputs={
-        **_INDEX_QUERY_IN,
-        "block_table": _tensor(
-            "Each row's candidate blocks' index tiles (8 keys each), newest last.",
-            ("n_tokens", CANDIDATE_BLOCKS),
-            _I32,
-            IntRangeDistribution(lo=0, hi="8 * n_plane_pages - 1"),
-        ),
-        "block_lens": _tensor(
-            "The candidate columns each row sees.",
-            ("n_tokens",),
-            _I32,
-            IntRangeDistribution(lo=1, hi=CANDIDATE_BLOCKS * BLOCK_ROWS),
-        ),
-    },
-    outputs={
-        "logits": TensorSpec(
-            description=f"Each row's scores of its candidate columns, valid below block_lens where it is more than {TOPK}.",
-            shape=("n_tokens", CANDIDATE_BLOCKS * BLOCK_ROWS),
-            dtype=_FP32,
-            error_bounds=DEEPSEEK_V41_INDEX_LOGITS.outputs["logits"].error_bounds,
-        )
-    },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
-    reference=IndexReindexLogitsReference(),
-    baseline=IndexReindexLogitsBaseline(),
 )
 
 DEEPSEEK_V41_INDEX_WALK_PLAN = OpContract(
@@ -1135,104 +1111,6 @@ DEEPSEEK_V41_INDEX_WALK_PLAN = OpContract(
     layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
     reference=IndexWalkPlanReference(),
     baseline=IndexWalkPlanBaseline(),
-)
-
-DEEPSEEK_V41_INDEX_REINDEX_TABLE = OpContract(
-    contract_id="deepseek_v41_index_reindex_table@1.0",
-    description=(
-        "A step's REINDEX layers' table of the candidate source's blocks: each row's blocks (its kept ones first, "
-        "unordered, -1 past them) with the newest, (seq_lens - 1) // 8, moved to the last kept place where it is kept "
-        "(block_ids_out); each kept place's index tile in the page table of the request's first row (block b: "
-        "page_table[owner, b // 8] * 8 + b % 8; 0 for a place kept none) as block_table; and the candidate columns "
-        "the row sees: 8 a kept block, the last's only below seq_lens (block_lens)."
-    ),
-    op_type="deepseek_v41",
-    axes={
-        "n_tokens": _ROW_AXES["n_tokens"],
-        "max_pages": DEEPSEEK_V41_INDEX_LOGITS.axes["max_pages"],
-    },
-    attrs={"rows_per_request": _INDEX_ATTRS["rows_per_request"]},
-    constraints=("n_tokens % rows_per_request == 0",),
-    inputs={
-        "block_ids": _tensor(
-            "The candidate source's blocks of each row (SGLang's CandidateBlocks.ids): kept ones, then -1.",
-            ("n_tokens", CANDIDATE_BLOCKS),
-            _I32,
-            IntRangeDistribution(lo=0, hi="8 * max_pages - 1"),
-        ),
-        "page_table": _tensor(
-            "Each row's index pages.", ("n_tokens", "max_pages"), _I32, IntRangeDistribution(lo=0, hi=2**20)
-        ),
-        "seq_lens": _tensor(
-            "The columns each row sees.", ("n_tokens",), _I32, IntRangeDistribution(lo=1, hi="64 * max_pages")
-        ),
-    },
-    outputs={
-        "block_ids_out": TensorSpec(
-            description="The blocks, newest last.",
-            shape=("n_tokens", CANDIDATE_BLOCKS),
-            dtype=_I32,
-            error_bounds=_EXACT,
-        ),
-        "block_table": TensorSpec(
-            description="The blocks' index tiles.",
-            shape=("n_tokens", CANDIDATE_BLOCKS),
-            dtype=_I32,
-            error_bounds=_EXACT,
-        ),
-        "block_lens": TensorSpec(
-            description="The candidate columns each row sees.",
-            shape=("n_tokens",),
-            dtype=_I32,
-            error_bounds=_EXACT,
-        ),
-    },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
-    reference=IndexReindexTableReference(),
-    baseline=IndexReindexTableBaseline(),
-)
-
-DEEPSEEK_V41_INDEX_MAP_COMPACT = OpContract(
-    contract_id="deepseek_v41_index_map_compact@1.0",
-    description=(
-        f"A REINDEX layer's top-{TOPK} of its candidate columns mapped back to the page table: column c is key c % 8 "
-        "of block block_ids[row, c // 8], position p = block * 8 + c % 8; raw_out is p, page_out page_table[row, "
-        "p // 64] * 64 + p % 64; -1 stays -1."
-    ),
-    op_type="deepseek_v41",
-    axes={"n_tokens": _ROW_AXES["n_tokens"], "max_pages": DEEPSEEK_V41_INDEX_LOGITS.axes["max_pages"]},
-    inputs={
-        "compact_cols": _tensor(
-            "Each row's selected candidate columns; -1: none.",
-            ("n_tokens", TOPK),
-            _I32,
-            IntRangeDistribution(lo=-1, hi=CANDIDATE_BLOCKS * BLOCK_ROWS - 1),
-        ),
-        "block_ids": _tensor(
-            "Each row's candidate blocks, newest last (deepseek_v41_index_reindex_table's block_ids_out).",
-            ("n_tokens", CANDIDATE_BLOCKS),
-            _I32,
-            IntRangeDistribution(lo=0, hi="8 * max_pages - 1"),
-        ),
-        "page_table": DEEPSEEK_V41_INDEX_REINDEX_TABLE.inputs["page_table"],
-    },
-    outputs={
-        "raw_out": TensorSpec(
-            description="The positions (SGLang's sparse_raw_indices).",
-            shape=("n_tokens", TOPK),
-            dtype=_I32,
-            error_bounds=_EXACT,
-        ),
-        "page_out": TensorSpec(
-            description="The slots (SGLang's sparse_page_indices).",
-            shape=("n_tokens", TOPK),
-            dtype=_I32,
-            error_bounds=_EXACT,
-        ),
-    },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
-    reference=IndexMapCompactReference(),
-    baseline=IndexMapCompactBaseline(),
 )
 
 # ---------------------------------------------------------------- an owed post fused into its reader
@@ -1413,16 +1291,16 @@ DEEPSEEK_V41_DRAFT_INJECT = OpContract(
             "Each row's position.", ("n_tokens",), _I64, IntRangeDistribution(lo=0, hi="n_positions - 1")
         ),
         "cache_loc": _tensor(
-            "Each row's slot in the full pool.",
+            "Each row's slot in the full pool, one the mapping holds a SWA slot for.",
             ("n_tokens",),
             _I64,
-            IntRangeDistribution(lo=0, hi="n_full_slots - 1", distinct=True),
+            IntRangeDistribution(lo=0, hi="min(n_full_slots, n_swa_pages * swa_page - 1) - 1", distinct=True),
         ),
         "full_to_swa": _tensor(
-            "SGLang's full_to_swa_index_mapping: a full pool slot's SWA slot (distinct where rows are committed).",
+            "SGLang's full_to_swa_index_mapping: a full pool slot's SWA slot, distinct but for 0 (unmapped).",
             ("n_full_slots",),
             _I64,
-            IntRangeDistribution(lo=0, hi="n_swa_pages * swa_page - 1", distinct=True),
+            DistinctNonzeroDistribution(hi="n_swa_pages * swa_page - 1"),
         ),
         "commit_lens": _tensor(
             "Each request's committed rows.",
@@ -1465,10 +1343,7 @@ CONTRACTS = (
     DEEPSEEK_V41_ATTN_FFN,
     DEEPSEEK_V41_INDEX_ATTN_FFN,
     DEEPSEEK_V41_INDEX_LOGITS,
-    DEEPSEEK_V41_INDEX_REINDEX_LOGITS,
     DEEPSEEK_V41_INDEX_WALK_PLAN,
-    DEEPSEEK_V41_INDEX_REINDEX_TABLE,
-    DEEPSEEK_V41_INDEX_MAP_COMPACT,
     DEEPSEEK_V41_POST_COMBINE,
     DEEPSEEK_V41_POST_GATE,
     DEEPSEEK_V41_DRAFT_INJECT,

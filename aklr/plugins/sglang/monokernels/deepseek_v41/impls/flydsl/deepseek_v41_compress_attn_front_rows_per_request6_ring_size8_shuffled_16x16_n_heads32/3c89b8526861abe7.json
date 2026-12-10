@@ -351,10 +351,10 @@
       ],
       "dtype": "int64",
       "distribution": {
-        "kind": "int_range",
+        "kind": "request_block_indices",
         "lo": 0,
         "hi": "n_ring_rows // ring_size - 1",
-        "distinct": true
+        "group": 6
       },
       "description": "Each row's request: its kv ring rows from req_indices * ring_size."
     },

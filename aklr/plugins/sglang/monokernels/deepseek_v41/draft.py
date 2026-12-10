@@ -222,7 +222,7 @@ def _build(model, hf_config, ctx) -> _Draft:
     )
     # K1 with and without an owed post; K2 on the window: no index source, no top-k
     layers = dict(enumerate(stages))
-    launches.check_served(layers, target.SPEC_WIDTHS, tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
+    launches.check_served(layers, list(ctx.widths), tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
     launches.warm(layers, list(ctx.widths), tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
     draft_sampler.install(model, ctx.deadline_s)
     target.warm_posts(model.stages[-1], model.stages[-1].norm.weight, model.hc_mult)

@@ -14,10 +14,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.contract import (
     DEEPSEEK_V41_INDEX_ATTN_FFN,
     DEEPSEEK_V41_INDEX_ATTN_FRONT,
     DEEPSEEK_V41_INDEX_LOGITS,
-    DEEPSEEK_V41_INDEX_MAP_COMPACT,
     DEEPSEEK_V41_INDEX_QUERY_ATTN_FRONT,
-    DEEPSEEK_V41_INDEX_REINDEX_LOGITS,
-    DEEPSEEK_V41_INDEX_REINDEX_TABLE,
     DEEPSEEK_V41_INDEX_WALK_PLAN,
     DEEPSEEK_V41_POST_COMBINE,
     DEEPSEEK_V41_POST_GATE,
@@ -31,10 +28,7 @@ __all__ = [
     "deepseek_v41_index_attn_ffn",
     "deepseek_v41_index_attn_front",
     "deepseek_v41_index_logits",
-    "deepseek_v41_index_map_compact",
     "deepseek_v41_index_query_attn_front",
-    "deepseek_v41_index_reindex_logits",
-    "deepseek_v41_index_reindex_table",
     "deepseek_v41_index_walk_plan",
     "deepseek_v41_post_combine",
     "deepseek_v41_post_gate",
@@ -323,48 +317,11 @@ def deepseek_v41_index_logits(
 ): ...
 
 
-@api(DEEPSEEK_V41_INDEX_REINDEX_LOGITS)
-def deepseek_v41_index_reindex_logits(
-    index_q,
-    index_q_scale,
-    index_weights,
-    index_k,
-    index_k_scale,
-    block_table,
-    block_lens,
-    rows_per_request=1,
-    page8=False,
-    logits=None,
-): ...
-
-
 @api(DEEPSEEK_V41_INDEX_WALK_PLAN)
 def deepseek_v41_index_walk_plan(
     seq_lens,
     rows_per_request=1,
     walk_plan=None,
-): ...
-
-
-@api(DEEPSEEK_V41_INDEX_REINDEX_TABLE)
-def deepseek_v41_index_reindex_table(
-    block_ids,
-    page_table,
-    seq_lens,
-    rows_per_request=1,
-    block_ids_out=None,
-    block_table=None,
-    block_lens=None,
-): ...
-
-
-@api(DEEPSEEK_V41_INDEX_MAP_COMPACT)
-def deepseek_v41_index_map_compact(
-    compact_cols,
-    block_ids,
-    page_table,
-    raw_out=None,
-    page_out=None,
 ): ...
 
 

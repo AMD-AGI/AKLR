@@ -1,8 +1,8 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v41_index_reindex_logits_page8",
-  "contract_id": "deepseek_v41_index_reindex_logits@1.0",
-  "description": "A DeepSeek-V4.1-Flash index source's FP4 index scores of its candidate blocks' columns (a layer after the candidate source on a step past the candidate span): column j * 8 + i is key i of block block_table[row, j], valid below block_lens[row] where it is more than 512. Each row's score of a key: the sum over the 32 heads of its index weight times relu(the FP4 query head . the FP4 key, each at its E8M0 scales), in f32.",
+  "name": "deepseek_v41_index_logits_rows_per_request6_page8",
+  "contract_id": "deepseek_v41_index_logits@1.0",
+  "description": "A DeepSeek-V4.1-Flash index source's FP4 index scores of every column each row sees, by its request's page table, the first row's of its rows_per_request (column p: key p % 64 of page_table[that row, p // 64]): logits[row, p] for p < seq_lens[row], where a row sees more than 512 columns (SGLang's top-k takes every column of one that does not, and reads no logits). Each row's score of a key: the sum over the 32 heads of its index weight times relu(the FP4 query head . the FP4 key, each at its E8M0 scales), in f32. The step's walk plan (deepseek_v41_index_walk_plan of seq_lens) assigns the work.",
   "op_type": "deepseek_v41",
   "axes": {
     "n_tokens": {
@@ -12,10 +12,18 @@
     "n_plane_pages": {
       "type": "var",
       "description": "Pages of the FP4 index plane: 64 keys each."
+    },
+    "max_pages": {
+      "type": "var",
+      "description": "The page table's width."
+    },
+    "n_cols": {
+      "type": "var",
+      "description": "Columns of the logits: the page table's, or fewer (no row sees past them)."
     }
   },
   "attrs": {
-    "rows_per_request": 1,
+    "rows_per_request": 6,
     "page8": true
   },
   "inputs": {
@@ -89,331 +97,119 @@
       },
       "description": "The index plane's E8M0 scale codes."
     },
-    "block_table": {
+    "page_table": {
       "shape": [
         "n_tokens",
-        2048
+        "max_pages"
       ],
       "dtype": "int32",
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": "8 * n_plane_pages - 1",
+        "hi": "n_plane_pages - 1",
         "distinct": false
       },
-      "description": "Each row's candidate blocks' index tiles (8 keys each), newest last."
+      "description": "Each row's index pages."
     },
-    "block_lens": {
+    "seq_lens": {
       "shape": [
         "n_tokens"
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
+        "kind": "drawn_int_range",
         "lo": 1,
-        "hi": 16384,
-        "distinct": false
+        "hi": "n_cols",
+        "draw_lo": 1,
+        "draw_hi": "min(n_cols, 9216)"
       },
-      "description": "The candidate columns each row sees."
+      "description": "The columns each row sees: any up to the logits' (a server's longest context); drawn as long as the daily e2e's contexts."
+    },
+    "walk_plan": {
+      "shape": [256, 4],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "deepseekv41_walk_plan",
+        "rows": "n_tokens",
+        "cols": "min(n_cols, 9216)",
+        "rows_per_request": 6
+      },
+      "description": "The step's walk plan of seq_lens (deepseek_v41_index_walk_plan's), or one of longer lengths: the scorer stops each row at its seq_lens."
     }
   },
   "outputs": {
     "logits": {
       "shape": [
         "n_tokens",
-        16384
+        "n_cols"
       ],
       "dtype": "float32",
-      "description": "Each row's scores of its candidate columns, valid below block_lens where it is more than 512."
+      "description": "Each row's scores, valid below its seq_lens and where it sees more than 512 columns."
     }
   },
   "workloads": [
     {
       "axes": {
-        "n_tokens": 1,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 2,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 3,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 4,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 5,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 6,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 7,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 8,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 9,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 10,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 11,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 12,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 13,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 14,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 15,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 16,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 17,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 18,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 19,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 20,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 21,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 22,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 23,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 24,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 25,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 26,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 27,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 28,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 29,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 30,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 31,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 32,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 33,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 34,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 35,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 36,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 37,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 38,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 39,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 40,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 41,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 42,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 43,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 44,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 45,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 46,
-        "n_plane_pages": 256
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 47,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 48,
-        "n_plane_pages": 256
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     }
   ],
@@ -441,7 +237,7 @@
       "aiter": ">=0.1.21"
     },
     "author": "LI MOU",
-    "entry_point": "index_kernel.py::run_index_reindex_logits",
+    "entry_point": "index_kernel.py::run_index_logits",
     "sources": [
       {
         "path": "epoch.py",

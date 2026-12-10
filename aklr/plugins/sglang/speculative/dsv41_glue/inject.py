@@ -40,6 +40,10 @@ SGLANG_READS = {
         "write_target_hidden_kv(positions)",
         "write_target_hidden_kv(pool)",
         "project_target_hidden",
+        "store_commit_kv(kvs)",
+        "store_commit_kv(swa_loc)",
+        "store_commit_kv(positions)",
+        "store_commit_kv(pool)",
         "CommitKvProj",
         "is_unified_kv_triton",
         "stages",
@@ -172,6 +176,11 @@ def _write_target_hidden_kv(orig, self, *, main_hidden, swa_loc, positions, pool
         )
         if _store(st, kvs, positions, pool, committed):
             return None
+        # SGLang's store on the projections already made (its HIP writer takes contiguous rows)
+        self.store_commit_kv(
+            kvs=[kv.contiguous() for kv in kvs], swa_loc=committed.slots(), positions=positions, pool=pool
+        )
+        return None
     if committed is not None:
         swa_loc = committed.slots()
     return orig(self, main_hidden=main_hidden, swa_loc=swa_loc, positions=positions, pool=pool, **kwargs)

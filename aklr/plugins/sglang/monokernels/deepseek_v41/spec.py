@@ -86,7 +86,7 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         StepMetadata,
     )
 
-from aklr.plugins.sglang.monokernels.deepseek_v41 import CANDIDATES, HF_CONFIG
+from aklr.plugins.sglang.monokernels.deepseek_v41 import HF_CONFIG
 
 logger = logging.getLogger(__name__)
 
@@ -104,9 +104,6 @@ INDEX_DIM = HF_CONFIG["index_head_dim"]
 KEYS = TOPK + WINDOW  # a row's attention keys at most
 RECORD = 584  # a V4 record: 576 B of data, then 8 B of scales
 PLANE_ROWS = 64  # SGLang's FP4 index plane page (``compressed_page_size``)
-TOPK_BLOCKS = CANDIDATES["candidate_topk_blocks"]
-BLOCK_ROWS = CANDIDATES["candidate_block_size"]
-COMPACT = TOPK_BLOCKS * BLOCK_ROWS  # a REINDEX row's candidate columns
 CHUNK = 128  # the columns of a K2i score task
 PLAN_CTAS = 256  # the walk plan's workgroups
 HF_CONFIG_HEADS = 64  # the attention's heads over the TP group
@@ -144,22 +141,15 @@ SGLANG_READS = {
         "topk_transform_paged(page_size)",
         "topk_transform_paged(out_raw_indices)",
     ),
-    # K2i's top-k: SGLang's kernels on its logits
+    # K2i's top-k: SGLang's kernel on its logits
     "kernels/ops/attention/dsv4/candidate_blocks_hip.py": (
-        "select_candidate_blocks_hip",
         "topk_transform_paged_hip",
-        "select_candidate_blocks_hip(logits)",
-        "select_candidate_blocks_hip(seq_lens)",
-        "select_candidate_blocks_hip(topk_blocks)",
-        "select_candidate_blocks_hip(block_size)",
         "topk_transform_paged_hip(scores)",
         "topk_transform_paged_hip(seq_lens)",
         "topk_transform_paged_hip(page_table)",
         "topk_transform_paged_hip(page_indices)",
         "topk_transform_paged_hip(page_size)",
         "topk_transform_paged_hip(raw_indices)",
-        # ``CandidateBlocks.ids``
-        "ids",
     ),
     # SGLang's indexer query at decode row counts (``_index_query``)
     "kernels/ops/attention/dsv4/fp4_indexer_hip.py": (
@@ -254,8 +244,6 @@ SGLANG_READS = {
     "srt/layers/attention/dsv4/dsv41_sparse.py": (
         "is_candidate_source",
         "uses_candidates",
-        "candidate_topk_blocks",
-        "candidate_block_size",
         "n_heads",
         "wq_b",
         "weights_proj",
@@ -546,18 +534,12 @@ def shuffled_layout(attns) -> bool | None:
 
 
 def _indexer_reasons(*, i: int, attn) -> list[str]:
-    """What K2i needs of layer i's indexer past ``HF_CONFIG``: a candidate source's
-    blocks (optional HF-config keys, so read off the indexer), and SGLang's
-    decode-row query path, which ``_index_query`` runs."""
+    """What K2i needs of layer i's indexer past ``HF_CONFIG``: SGLang's decode-row query path, which
+    ``_index_query`` runs."""
     ix = attn.indexer
     if ix is None:
         return []
     reasons = []
-    if (ix.is_candidate_source or ix.uses_candidates) and (
-        ix.candidate_topk_blocks,
-        ix.candidate_block_size,
-    ) != (TOPK_BLOCKS, BLOCK_ROWS):
-        reasons.append(f"layer {i}: K2i scores candidate blocks of {TOPK_BLOCKS} x {BLOCK_ROWS} rows")
     if ix.weights_proj_hip_max_tokens < MAX_ROWS or attn.freqs_cis.dtype != (torch.complex64):
         reasons.append(
             f"layer {i}: K2i's query needs SGLang's split-K head-weight GEMV for "
@@ -955,7 +937,7 @@ class _Launches:
         self.no_residual = z(MAX_ROWS, HC, HIDDEN)
         self.no_pos = z(MAX_ROWS, dtype=torch.int64)
         self.no_slot = z(MAX_ROWS, dtype=i32)
-        # (layer, rows): why AKLR serves no compressor in that layer's K1 at those rows, or None
+        # (layer, rows, rows a request, ring size): why AKLR serves no compressor in that layer's K1 there, or None
         self.comp_verdicts: dict = {}
         # the (rows, rows a request or None: any, page8 or None: any) K2i is not served at (``check_served``)
         self.k2i_off: set = set()
@@ -983,15 +965,8 @@ class _Launches:
         context: a ratio-1 source's compressed length). Sized before SGLang sizes the KV cache."""
         f32 = dict(dtype=torch.float32, device=self.device)
         i32 = dict(dtype=torch.int32, device=self.device)
-        self.bound_max = -(-max(bound_max, COMPACT) // CHUNK) * CHUNK
+        self.bound_max = -(-bound_max // CHUNK) * CHUNK
         self.ilog = torch.empty(MAX_ROWS * self.bound_max, **f32)
-        # the REINDEX table's outputs: blocks newest last, their index tiles, each row's columns
-        self.cand_ids = torch.empty(MAX_ROWS, TOPK_BLOCKS, **i32)
-        self.cand_table = torch.empty(MAX_ROWS, TOPK_BLOCKS, **i32)
-        self.cand_bound = torch.empty(MAX_ROWS, **i32)
-        # the compact top-k as one page at slot 0, so a column is its own slot
-        self.compact_pos = torch.empty(MAX_ROWS, TOPK, **i32)
-        self.compact_table = torch.zeros(MAX_ROWS, 1, **i32)
         self.plans = {ratio: torch.zeros(PLAN_CTAS, 4, **i32) for ratio in (1, 2)}
 
     def own(self, rows: int, tok_par: bool) -> slice:
@@ -1137,21 +1112,17 @@ class _Launches:
         call = {"seq_lens": bounds, "rows_per_request": per_req, "walk_plan": self.plans[ratio]}
         _fell_back("the index walk plan", api_of("deepseek_v41_index_walk_plan")(**call), call)
 
-    def select(
-        self, *, kind, rows, per_req, ratio, query, plane, page_table, bounds, raw_out, page_out,
-        candidates=None, reindex_table_built=False, cols=None,
-    ):  # fmt: skip
-        """An index source's top-512 of each row (``kind``: full, producer or reindex), into SGLang's
-        sparse indices ``raw_out`` / ``page_out``. FULL and producer layers read the step's walk plan
-        of ``ratio``; a producer returns its candidate blocks for the step's REINDEX layers."""
-        from sglang.kernels.ops.attention.dsv4.candidate_blocks_hip import (
-            select_candidate_blocks_hip,
-            topk_transform_paged_hip,
-        )
+    def select(self, *, rows, per_req, ratio, query, plane, page_table, bounds, raw_out, page_out, cols=None):
+        """An index source's top-512 of each row of a single-level step into SGLang's sparse indices ``raw_out``
+        / ``page_out``: its scores on the step's walk plan of ``ratio``, then SGLang's top-k of them."""
+        from sglang.kernels.ops.attention.dsv4.candidate_blocks_hip import topk_transform_paged_hip
 
         payload, scale, page8 = plane
         q_fp4, q_scale, weights = query
-        index = {
+        # as wide as SGLang's logits for its top-k: the page table's columns, the server's longest bound at most
+        width = min(page_table.shape[1] * PLANE_ROWS, self.bound_max)
+        logits = self.ilog[: rows * width].view(rows, width)
+        call = {
             "index_q": q_fp4.view(torch.int8).view(rows, INDEX_HEADS, INDEX_DIM // 2),
             "index_q_scale": q_scale.view(torch.uint8).view(rows, 1, 4, 16, 4),
             "index_weights": weights,
@@ -1159,65 +1130,14 @@ class _Launches:
             "index_k_scale": scale,
             "rows_per_request": per_req,
             "page8": page8,
-        }
-        if kind == "reindex":
-            ids, lens = self.cand_ids[:rows], self.cand_bound[:rows]
-            table = self.cand_table[:rows]
-            if not reindex_table_built:
-                call = {
-                    "block_ids": _aligned(candidates.ids), "page_table": page_table, "seq_lens": bounds,
-                    "rows_per_request": per_req, "block_ids_out": ids, "block_table": table, "block_lens": lens,
-                }  # fmt: skip
-                _fell_back(
-                    "the index reindex table", api_of("deepseek_v41_index_reindex_table")(**call), call
-                )
-            compact = self.ilog[: rows * COMPACT].view(rows, COMPACT)
-            call = {**index, "block_table": table, "block_lens": lens, "logits": compact}
-            _fell_back("the index reindex logits", api_of("deepseek_v41_index_reindex_logits")(**call), call)
-            pos = self.compact_pos[:rows]
-            topk_transform_paged_hip(
-                scores=compact,
-                seq_lens=lens,
-                page_table=self.compact_table[:rows],
-                page_indices=pos,
-                page_size=COMPACT,
-                raw_indices=None,
-            )
-            # SGLang's sparse indices, through aligned copies where they are not
-            raw, page = _aligned(raw_out), _aligned(page_out)
-            call = {
-                "compact_cols": pos,
-                "block_ids": ids,
-                "page_table": page_table,
-                "raw_out": raw,
-                "page_out": page,
-            }
-            _fell_back("the index map compact", api_of("deepseek_v41_index_map_compact")(**call), call)
-            for dst, src in ((raw_out, raw), (page_out, page)):
-                if src is not dst:
-                    dst.copy_(src)
-            return None
-        # as wide as SGLang's logits for its top-k: the page table's columns, the server's longest bound at most
-        width = min(page_table.shape[1] * PLANE_ROWS, self.bound_max)
-        logits = self.ilog[: rows * width].view(rows, width)
-        call = {
-            **index,
             "page_table": page_table,
             "seq_lens": bounds,
             "walk_plan": self.plans[ratio],
             "logits": logits,
         }
         _fell_back("the index logits", api_of("deepseek_v41_index_logits")(**call), call)
-        published = None
-        if kind == "producer":
-            published = select_candidate_blocks_hip(
-                logits=logits,
-                seq_lens=bounds,
-                topk_blocks=TOPK_BLOCKS,
-                block_size=BLOCK_ROWS,
-            )
         # aklr: the bounded width picks SGLang's one-launch top-k; rows keep their stride
-        if kind == "full" and cols is not None and cols < logits.shape[1]:
+        if cols is not None and cols < logits.shape[1]:
             logits = logits[:, :cols]
         topk_transform_paged_hip(
             scores=logits,
@@ -1227,7 +1147,6 @@ class _Launches:
             page_size=PLANE_ROWS,
             raw_indices=raw_out,
         )
-        return published
 
     # ------------------------------------------------------------ warm-up
 
@@ -1381,12 +1300,6 @@ class _Launches:
                     {"seq_lens": bounds, "rows_per_request": per_req, "walk_plan": self.plans[1]},
                 )
             )
-            calls.append((
-                "deepseek_v41_index_reindex_table",
-                {"block_ids": torch.full((M, TOPK_BLOCKS), -1, **i32), "page_table": page_table, "seq_lens": bounds,
-                 "rows_per_request": per_req,
-                 "block_ids_out": self.cand_ids[:M], "block_table": self.cand_table[:M], "block_lens": self.cand_bound[:M]},
-            ))  # fmt: skip
             for page8 in (False, True):
                 common = {**query, **plane, "rows_per_request": per_req, "page8": page8}
                 calls.append((
@@ -1394,16 +1307,6 @@ class _Launches:
                     {**common, "page_table": page_table, "seq_lens": bounds, "walk_plan": self.plans[1],
                      "logits": self.ilog[: M * PLANE_ROWS].view(M, PLANE_ROWS)},
                 ))  # fmt: skip
-                calls.append((
-                    "deepseek_v41_index_reindex_logits",
-                    {**common, "block_table": self.cand_table[:M], "block_lens": self.cand_bound[:M],
-                     "logits": self.ilog[: M * COMPACT].view(M, COMPACT)},
-                ))  # fmt: skip
-        calls.append((
-            "deepseek_v41_index_map_compact",
-            {"compact_cols": self.compact_pos[:M], "block_ids": self.cand_ids[:M], "page_table": page_table,
-             "raw_out": torch.empty(M, TOPK, **i32), "page_out": torch.empty(M, TOPK, **i32)},
-        ))  # fmt: skip
         return calls
 
     def comp_served(self, L, M, comp) -> bool:
@@ -1411,11 +1314,16 @@ class _Launches:
         return self.comp_unserved(L, M, comp) is None
 
     def comp_unserved(self, L, M, comp):
-        """Why AKLR serves no K1 of layer ``L`` with its compressor at ``M`` rows, or None."""
-        call = self._front_call_for_check(L, M, comp)
-        return api_of("deepseek_v41_compress_attn_front").fallback_reason(**call)
+        """Why AKLR serves no K1 of layer ``L`` with its compressor at ``M`` rows, with and without an owed post
+        (a step takes either), or None."""
+        op = api_of("deepseek_v41_compress_attn_front")
+        for fold in (True, False):
+            reason = op.fallback_reason(**self._front_call_for_check(L, M, comp, fold))
+            if reason is not None:
+                return reason
+        return None
 
-    def _front_call_for_check(self, L, M, comp) -> dict:
+    def _front_call_for_check(self, L, M, comp, fold: bool = True) -> dict:
         n = M
         return {
             "x": self.no_x[:n], "residual": self.no_residual[:n], "post": self.no_post[:n], "comb": self.no_comb[:n],
@@ -1423,7 +1331,7 @@ class _Launches:
             **L.front,
             **L.query, **comp, "q": self.q[:M], "residual_out": self.res_mid[:n], "post_out": self.post_a[:n],
             "comb_out": self.comb_a[:n], "pre_out": self.pre_a[:n], "normed": self.normed[:M], "qr": self.qr[:M],
-            "index_q": self.iq[:M], "index_q_scale": self.iqs[:M], "index_weights": self.iw[:M], "fold": True,
+            "index_q": self.iq[:M], "index_q_scale": self.iqs[:M], "index_weights": self.iw[:M], "fold": fold,
             "tp_size": self.tp, "layout": self.layout,
         }  # fmt: skip
 
@@ -1448,15 +1356,7 @@ class _Launches:
                 common = dict(rows=M, per_req=per_req, ratio=1, query=query, plane=(*plane, page8),
                               page_table=page_table, bounds=bounds, raw_out=raw, page_out=page)  # fmt: skip
                 self.walk_plan(ratio=1, bounds=bounds, per_req=per_req)
-                self.select(kind="full", **common)
-                ids = torch.full((M, TOPK_BLOCKS), -1, **i32)
-                self.select(kind="reindex", candidates=_Candidates(ids), **common)
-
-
-class _Candidates(msgspec.Struct):
-    """A stand-in for SGLang's CandidateBlocks: its ids alone, which the REINDEX table reads."""
-
-    ids: Any
+                self.select(**common)
 
 
 # ---------------------------------------------------------------- the step
@@ -1631,7 +1531,7 @@ def _comp_args(launches, L, plan, backend, forward_batch, M, tok_par):
     if key not in plan.state:
         bound = _comp_bind(L, meta, req, get_token_to_kv_pool(), M, per_req)
         if bound is not None:
-            verdict = (L.i, M)
+            verdict = (L.i, M, bound["rows_per_request"], bound["ring_size"])
             if verdict not in launches.comp_verdicts:
                 reason = launches.comp_verdicts[verdict] = launches.comp_unserved(L, M, bound)
                 if reason is not None:
@@ -1741,12 +1641,17 @@ def _select(*, launches, L, plan, backend, positions, pos, forward_batch, M, com
         )
         return
     fits = low_ratio_decode_rows_fit_candidate_span(backend=backend, forward_batch=forward_batch)
-    two_level = (ix.is_candidate_source or ix.uses_candidates) and not fits
-    kind = "full" if not two_level else "reindex" if ix.uses_candidates else "producer"
+    if (ix.is_candidate_source or ix.uses_candidates) and not fits:
+        # a two-level step past the candidate span: SGLang's decode indexer publishes the candidate
+        # blocks and selects within them, at the candidate source and every layer that reads them
+        low_ratio_index_topk_hip_decode(
+            backend, attn, launches.normed[:M], launches.qr[:M], pos, forward_batch
+        )
+        return
     # aklr: a step whose every context fits the candidate span sees at most span / r columns
     # a row; SGLang's top-k picks its launch from the scores' width, so a FULL layer hands it
     # that bound (``_Launches.select``'s ``cols``) where the bound fits its one-block path
-    cols = _topk_cols(backend, r) if fits and kind == "full" else None
+    cols = _topk_cols(backend, r) if fits else None
     if L.plane is None:  # the layer's index plane, at its first launch (eager)
         L.plane = _index_plane(L=L, M=M, meta=meta, raw_idx=raw_idx)
     # the step's int32 bounds of this ratio, shared by all its index sources
@@ -1762,12 +1667,11 @@ def _select(*, launches, L, plan, backend, positions, pos, forward_batch, M, com
         query = (launches.iq[:M], launches.iqs[:M], launches.iw[:M])  # K1 computed it
     else:
         query = _index_query(attn=attn, x=launches.normed[:M], q_lora=launches.qr[:M], positions=pos)
-    if kind != "reindex" and ("k2i plan", r) not in plan.state:
-        # the step's walk plan of this ratio: its FULL and producer layers share it
+    if ("k2i plan", r) not in plan.state:
+        # the step's walk plan of this ratio: its index sources share it
         launches.walk_plan(ratio=r, bounds=bounds[:M], per_req=per_req)
         plan.state["k2i plan", r] = True
-    published = launches.select(
-        kind=kind,
+    launches.select(
         rows=M,
         per_req=per_req,
         ratio=r,
@@ -1777,16 +1681,8 @@ def _select(*, launches, L, plan, backend, positions, pos, forward_batch, M, com
         bounds=bounds[:M],
         raw_out=raw_idx[:M],
         page_out=page_idx[:M],
-        # the candidate source's blocks of this step, for the layers after it
-        candidates=plan.state["k2i candidates"] if kind == "reindex" else None,
-        # the step's REINDEX layers share one table (same blocks, page table, bounds)
-        reindex_table_built=kind == "reindex" and ("k2i reindex", r) in plan.state,
         cols=cols,
     )
-    if kind == "reindex":
-        plan.state["k2i reindex", r] = True
-    if kind == "producer":
-        plan.state["k2i candidates"] = published
 
 
 # aklr: SGLang's one-block top-k (``topk_main_kernel`` at level 1) takes rows up to this many
@@ -2319,7 +2215,7 @@ def _build(model, hf_config, ctx) -> _Built:
     ring = resolve_compress_state_ring_size(2)
     comp_reqs = [(n, ring) for n in launches.per_reqs] if launches.comp_on else []
     launches.check_served(
-        layers, SPEC_WIDTHS, tok_par_of=lambda m: token_parallel(m, p.tp_size), swa_width=WINDOW
+        layers, list(ctx.widths), tok_par_of=lambda m: token_parallel(m, p.tp_size), swa_width=WINDOW
     )
     launches.warm(
         layers,

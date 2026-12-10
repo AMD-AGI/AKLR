@@ -117,12 +117,13 @@
       ],
       "dtype": "int32",
       "distribution": {
-        "kind": "int_range",
+        "kind": "drawn_int_range",
         "lo": 1,
         "hi": "n_cols",
-        "distinct": false
+        "draw_lo": 1,
+        "draw_hi": "min(n_cols, 9216)"
       },
-      "description": "The columns each row sees."
+      "description": "The columns each row sees: any up to the logits' (a server's longest context); drawn as long as the daily e2e's contexts."
     },
     "walk_plan": {
       "shape": [256, 4],
@@ -130,7 +131,7 @@
       "distribution": {
         "kind": "deepseekv41_walk_plan",
         "rows": "n_tokens",
-        "cols": "n_cols",
+        "cols": "min(n_cols, 9216)",
         "rows_per_request": 1
       },
       "description": "The step's walk plan of seq_lens (deepseek_v41_index_walk_plan's), or one of longer lengths: the scorer stops each row at its seq_lens."
@@ -151,384 +152,768 @@
       "axes": {
         "n_tokens": 1,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 2,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 3,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 4,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 5,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 6,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 7,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 8,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 9,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 10,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 11,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 12,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 13,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 14,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 15,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 16,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 17,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 17,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 18,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 19,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 19,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 20,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 21,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 21,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 22,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 22,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 23,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 23,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 24,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 25,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 26,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 26,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 27,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 27,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 28,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 28,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 29,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 29,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 30,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 31,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 31,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 32,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 32,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 33,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 33,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 34,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 34,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 35,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 36,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 37,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 37,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 38,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 38,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 39,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 39,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 40,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 41,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 41,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 42,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 43,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 43,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 44,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 44,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 45,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 46,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 46,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 47,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 47,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     },
     {
       "axes": {
         "n_tokens": 48,
         "n_plane_pages": 256,
-        "max_pages": 128,
-        "n_cols": 8192
+        "max_pages": 8196,
+        "n_cols": 524544
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_plane_pages": 256,
+        "max_pages": 16388,
+        "n_cols": 1048704
       }
     }
   ],

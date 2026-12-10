@@ -2169,22 +2169,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     PointSpec(
-        contract_id="deepseek_v41_index_reindex_logits@1.0",
-        axes={"n_tokens": 6, "n_plane_pages": 4},
-        dtypes={
-            "index_q": "int8",
-            "index_q_scale": "uint8",
-            "index_weights": "bfloat16",
-            "index_k": "uint8",
-            "index_k_scale": "uint8",
-            "block_table": "int32",
-            "block_lens": "int32",
-            "logits": "float32",
-        },
-        attrs={"rows_per_request": 1, "page8": False},
-        layout_variant_name="row_major",
-    ),
-    PointSpec(
         contract_id="deepseek_v41_index_walk_plan@1.0",
         axes={"n_tokens": 6},
         dtypes={
@@ -2192,33 +2176,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "walk_plan": "int32",
         },
         attrs={"rows_per_request": 1},
-        layout_variant_name="row_major",
-    ),
-    PointSpec(
-        contract_id="deepseek_v41_index_reindex_table@1.0",
-        axes={"n_tokens": 6, "max_pages": 4},
-        dtypes={
-            "block_ids": "int32",
-            "page_table": "int32",
-            "seq_lens": "int32",
-            "block_ids_out": "int32",
-            "block_table": "int32",
-            "block_lens": "int32",
-        },
-        attrs={"rows_per_request": 1},
-        layout_variant_name="row_major",
-    ),
-    PointSpec(
-        contract_id="deepseek_v41_index_map_compact@1.0",
-        axes={"n_tokens": 6, "max_pages": 4},
-        dtypes={
-            "compact_cols": "int32",
-            "block_ids": "int32",
-            "page_table": "int32",
-            "raw_out": "int32",
-            "page_out": "int32",
-        },
-        attrs={},
         layout_variant_name="row_major",
     ),
     PointSpec(

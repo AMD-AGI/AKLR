@@ -35,5 +35,3 @@ HF_CONFIG = dict(
     index_n_heads=32,
     index_head_dim=128,
 )
-# a candidate source's (``candidate_source_layer_id``) top blocks, which K2i scores
-CANDIDATES = dict(candidate_topk_blocks=2048, candidate_block_size=8)
