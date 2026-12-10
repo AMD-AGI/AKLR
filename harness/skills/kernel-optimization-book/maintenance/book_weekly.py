@@ -11,22 +11,26 @@ Two sources, each written as JSON lines of candidates (`source`, `kind`, `where`
   files it changed, found by the files, since a follow-up rarely names the pull request it fixes.
 - `forge`: forge-loop campaigns' records. Each round's NEGATIVES, HELD-FIXED and DISPROOF lines; the planning
   agent's `KB: no-match` questions; directions kept with a gain, and directions whose expected gain was far from
-  what was measured; operator messages (forge-say); the validator's findings (`run/*_validate/*/report.json`); lanes dropped from a fan-out round;
-  why a campaign stopped (`run_terminated`, `STOP_REASON` of node_forge.sh); and each failing tool command, with
-  the book page that already names its error, when one does (a page that exists and still did not help).
+  what was measured; operator messages (forge-say); the validator's findings and demotions
+  (`$RUN/*_validate/*/report.json`); lanes dropped from a fan-out round; why a campaign stopped (`run_terminated`,
+  `STOP_REASON` of node_forge.sh); and each failing tool command, with the book page that already names its error,
+  when one does (a page that exists and still did not help). A campaign is named by its folder, its task folder
+  `$RUN`, its workspace or its forge_experiments/.
 
     python maintenance/book_weekly.py prs --since 2026-12-03 --out week/          # writes week/prs.jsonl
     python maintenance/book_weekly.py forge <campaign> ... --out week/            # writes week/forge.jsonl
     python maintenance/book_weekly.py digest week/                                # week/digest.md, by kind
 
-`--ledger FILE` (with `prs`) skips the pull requests the file lists and adds the ones read. Needs `gh` logged in for
-`prs`, and a checkout of the repository with its main for the follow-ups (`--repo-dir`, default the one this book is
-kept in). Writes nothing in the book.
+`--ledger FILE` (with `prs`) skips the pull requests the file lists and, once their candidates are written, adds the
+ones read; with it the candidates already in the output stay. Needs `gh` logged in for `prs`, and a checkout of the
+repository with its main for the follow-ups (`--repo-dir`, default the one this book is kept in). Writes nothing in
+the book.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import re
@@ -35,14 +39,15 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from book_gaps import campaign_name, experiments_dir, lessons
+
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
 BODY_SECTION_RE = re.compile(
-    r"^#{2,4}\s*(Tradeoffs?|Not run|Risks?|Tried and left out|Known limits?|Limitations|Review fixes|"
+    r"^(#{2,4})\s*(Tradeoffs?|Not run|Risks?|Tried and left out|Known limits?|Limitations|Review fixes|"
     r"Review follow-ups?)\b.*$",
     re.IGNORECASE | re.MULTILINE,
 )
-HEADING_RE = re.compile(r"^#{1,4}\s", re.MULTILINE)
 ACCEPTED_RE = re.compile(
     r"^\W*(fixed|confirmed|you were right|you're right|good catch|correction|changed|addressed|done|agreed)\b",
     re.IGNORECASE,
@@ -94,11 +99,16 @@ SIGNAL_WORDS = (
     "cancel",
     "revert",
 )
+# A word counts with no letter before it, in any of its forms: `hang` in "hangs", `barrier` in `s_barrier`, not
+# `hang` in "change" nor `fault` in "default".
+SIGNAL_RES = tuple(
+    (word, re.compile(rf"(?<![A-Za-z]){re.escape(word)}", re.IGNORECASE)) for word in SIGNAL_WORDS
+)
 NUMBERS_RE = re.compile(r"\b\d+ of \d+\b|\d+(?:\.\d+)? dB|\d+(?:\.\d+)?×")
 
 
 def signals(text: str) -> list[str]:
-    found = [word for word in SIGNAL_WORDS if word.lower() in text.lower()]
+    found = [word for word, pattern in SIGNAL_RES if pattern.search(text)]
     if NUMBERS_RE.search(text):
         found.append("numbers")
     return found
@@ -129,10 +139,16 @@ def gh_json(*args: str, cwd: Path | None = None):
     try:
         return json.loads(out)
     except ValueError:
-        # `--paginate` prints one array per page
-        return [
-            item for page in re.findall(r"\[.*?\](?=\s*\[|\s*$)", out, re.DOTALL) for item in json.loads(page)
-        ]
+        pass
+    # `--paginate` prints one array per page, one after the other
+    decoder, items, end = json.JSONDecoder(), [], 0
+    while True:
+        while end < len(out) and out[end].isspace():
+            end += 1
+        if end == len(out):
+            return items
+        page, end = decoder.raw_decode(out, end)
+        items += page
 
 
 def gh_paged(path: str) -> list:
@@ -140,11 +156,13 @@ def gh_paged(path: str) -> list:
 
 
 def body_sections(body: str) -> list[tuple[str, str]]:
+    """Each section of a description the pattern names, to the next heading of its level or above: its own
+    subsections stay in it."""
     out = []
     for match in BODY_SECTION_RE.finditer(body or ""):
         rest = body[match.end() :]
-        nxt = HEADING_RE.search(rest)
-        out.append((match.group(1), rest[: nxt.start() if nxt else len(rest)].strip()))
+        nxt = re.search(rf"^#{{1,{len(match.group(1))}}}\s", rest, re.MULTILINE)
+        out.append((match.group(2), rest[: nxt.start() if nxt else len(rest)].strip()))
     return out
 
 
@@ -222,7 +240,11 @@ def main_ref(repo_dir: Path) -> str:
     raise SystemExit(f"{repo_dir} has no main to look for follow-ups in")
 
 
-def collect_prs(since: str, until: str | None, repo: str, repo_dir: Path, ledger: Path | None) -> list[dict]:
+def collect_prs(
+    since: str, until: str | None, repo: str, repo_dir: Path, ledger: Path | None
+) -> tuple[list[dict], list[dict]]:
+    """The candidates of the window's pull requests that `ledger` does not list, and the ledger's lines for those
+    read, to add once the candidates are written."""
     window = f"merged:>={since}" + (f" merged:<={until}" if until else "")
     prs = gh_json(
         "pr",
@@ -241,11 +263,12 @@ def collect_prs(since: str, until: str | None, repo: str, repo_dir: Path, ledger
     done = set()
     if ledger and ledger.is_file():
         done = {json.loads(line)["pr"] for line in ledger.read_text().splitlines() if line.strip()}
-    rows = []
+    rows, read = [], []
     for pr in sorted(prs, key=lambda p: p["number"]):
         number, author = pr["number"], (pr.get("author") or {}).get("login", "")
         if number in done:
             continue
+        read.append({"pr": number, "merged": pr["mergedAt"]})
         url = f"https://github.com/{repo}/pull/{number}"
         files = [f["path"] for f in pr.get("files") or []]
         if (pr.get("author") or {}).get("is_bot") or author.startswith("app/") or author.endswith("[bot]"):
@@ -283,10 +306,7 @@ def collect_prs(since: str, until: str | None, repo: str, repo_dir: Path, ledger
                     "pr", kind, f"https://github.com/{repo}/commit/{sha}", message, pr=number, follows=number
                 )
             )
-        if ledger:
-            with ledger.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps({"pr": number, "merged": pr["mergedAt"]}) + "\n")
-    return rows
+    return rows, read
 
 
 # ---------------------------------------------------------------------------------------------------------- forge
@@ -306,13 +326,6 @@ ERROR_RE = re.compile(
 )
 
 
-def experiments(path: Path) -> Path | None:
-    for candidate_dir in (path / "run" / "workspace" / "forge_experiments", path / "forge_experiments", path):
-        if (candidate_dir / "events.jsonl").is_file():
-            return candidate_dir
-    return None
-
-
 def _json_lines(path: Path) -> list[dict]:
     rows = []
     if path.is_file():
@@ -324,27 +337,35 @@ def _json_lines(path: Path) -> list[dict]:
     return rows
 
 
+@functools.cache
+def book_texts() -> tuple[tuple[str, str], ...]:
+    """Each page of this book and its text, its whitespace folded to one space, in the order of their paths."""
+    return tuple(
+        (
+            page.relative_to(SKILL_ROOT).as_posix(),
+            re.sub(r"\s+", " ", page.read_text(encoding="utf-8", errors="replace")),
+        )
+        for page in sorted(SKILL_ROOT.rglob("*.md"))
+        if "cases/sources/" not in page.as_posix()
+    )
+
+
 def book_page_naming(error: str) -> str | None:
     """The page of this book whose text already holds the error's distinctive part, if one does."""
     needle = re.sub(r"\s+", " ", error).strip()[:60]
     if len(needle) < 12:
         return None
-    for page in SKILL_ROOT.rglob("*.md"):
-        if "cases/sources/" in page.as_posix():
-            continue
-        if needle in page.read_text(encoding="utf-8", errors="replace"):
-            return page.relative_to(SKILL_ROOT).as_posix()
-    return None
+    return next((page for page, text in book_texts() if needle in text), None)
 
 
 def collect_forge(paths: list[Path]) -> list[dict]:
     rows = []
     for path in paths:
-        root = experiments(path)
+        root = experiments_dir(path)
         if root is None:
-            print(f"skipped {path}: no forge_experiments/events.jsonl", file=sys.stderr)
+            print(f"skipped {path}: no forge_experiments/ with lessons/ or events.jsonl", file=sys.stderr)
             continue
-        campaign = path.name if root != path else root.parent.parent.parent.name
+        campaign = campaign_name(root)
 
         def where(what: str, campaign: str = campaign) -> str:
             return f"{campaign}:{what}"
@@ -371,19 +392,11 @@ def collect_forge(paths: list[Path]) -> list[dict]:
             dashboard = json.loads((root / "dashboard.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             dashboard = {}
-        for rnd in dashboard.get("rounds") or []:
-            for kind, text in LESSON_LINE_RE.findall(rnd.get("account") or ""):
+        for name, lesson in lessons(root):
+            for kind, text in LESSON_LINE_RE.findall(lesson):
                 if text.strip().lower().rstrip(".") in ("none", "no", "n/a", "untested"):
                     continue
-                rows.append(
-                    candidate(
-                        "forge",
-                        kind.lower(),
-                        where(f"iter_{int(rnd.get('iter') or 0):03d}"),
-                        text,
-                        campaign=campaign,
-                    )
-                )
+                rows.append(candidate("forge", kind.lower(), where(name), text, campaign=campaign))
         for direction in (dashboard.get("directions") or {}).get("ledger") or []:
             gain, expected = direction.get("gain_pct"), direction.get("expected_gain_pct")
             text = (
@@ -422,31 +435,37 @@ def collect_forge(paths: list[Path]) -> list[dict]:
                         )
                     )
         run = root.parent.parent
-        findings = Counter()
+        # a timed report moves a workload's failures (`numeric_mismatch`, `not_faster`, ...) from `findings` to
+        # `demotions`; the same failure on several workloads differs in its numbers alone, and counts as one
+        findings, first = Counter(), {}
         for report in sorted(run.glob("*_validate/*/report.json")):
             try:
                 data = json.loads(report.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
             for validator in data.get("validators") or []:
-                for finding in validator.get("findings") or []:
-                    findings[(finding.get("code"), (finding.get("detail") or "")[:120])] += 1
-        for (code, detail), n in findings.most_common():
+                for finding in [*(validator.get("findings") or []), *(validator.get("demotions") or [])]:
+                    detail = (finding.get("detail") or "")[:120]
+                    key = (finding.get("code"), re.sub(r"\d+(?:\.\d+)?", "#", detail))
+                    findings[key] += 1
+                    first.setdefault(key, detail)
+        for key, n in findings.most_common():
             rows.append(
                 candidate(
                     "forge",
                     "validate-finding",
                     where("validate"),
-                    f"{code} x{n}: {detail}",
+                    f"{key[0]} x{n}: {first[key]}",
                     campaign=campaign,
                 )
             )
-        log = run.parent / "logs" / "forge_loop.log"
-        if log.is_file():
-            for line in DROPPED_RE.findall(log.read_text(encoding="utf-8", errors="replace")):
-                rows.append(
-                    candidate("forge", "dropped-lane", where("forge_loop.log"), line, campaign=campaign)
-                )
+        # forge_loop.log: beside workspace/ when the loop is started by hand, under logs/ of node_forge.sh's folder
+        for log in (run / "forge_loop.log", run.parent / "logs" / "forge_loop.log"):
+            if log.is_file():
+                for line in DROPPED_RE.findall(log.read_text(encoding="utf-8", errors="replace")):
+                    rows.append(
+                        candidate("forge", "dropped-lane", where("forge_loop.log"), line, campaign=campaign)
+                    )
         progress = run.parent / "progress"
         if progress.is_file():
             for line in progress.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -529,9 +548,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "prs":
         if not args.repo:
             args.repo = gh_json("repo", "view", "--json", "nameWithOwner", cwd=args.repo_dir)["nameWithOwner"]
-        write_rows(
-            args.out / "prs.jsonl", collect_prs(args.since, args.until, args.repo, args.repo_dir, args.ledger)
-        )
+        rows, read = collect_prs(args.since, args.until, args.repo, args.repo_dir, args.ledger)
+        out = args.out / "prs.jsonl"
+        if args.ledger:
+            # the pull requests the ledger skips keep the candidates an earlier run wrote here
+            kept = {row["id"]: row for row in _json_lines(out)}
+            rows = list({**kept, **{row["id"]: row for row in rows}}.values())
+        write_rows(out, rows)
+        if args.ledger and read:
+            with args.ledger.open("a", encoding="utf-8") as handle:
+                handle.writelines(json.dumps(entry) + "\n" for entry in read)
     elif args.cmd == "forge":
         write_rows(args.out / "forge.jsonl", collect_forge(args.campaigns))
     else:
