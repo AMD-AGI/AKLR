@@ -1,6 +1,6 @@
 // Run only from the reviewed default-branch checkout, never the candidate tree.
 module.exports = async ({github, context, core, prNumber, commitSha = '', scheduleEnabled = '',
-  manualActors = '', triggeringActor = context.actor, profileId = ''}) => {
+  manualActors = '', triggeringActor = context.actor, defaultProfileId = '', requestedProfileId = ''}) => {
   const repository = 'AMD-AGI/AKLR';
   const defaultBranch = context.payload.repository.default_branch;
   if (`${context.repo.owner}/${context.repo.repo}` !== repository ||
@@ -16,16 +16,20 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
       throw new Error('Manual qualification requires an approved maintainer, including reruns.');
     }
   }
-  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) {
-    throw new Error('Configure the reviewed Crystal qualification profile first.');
-  }
   const prInput = String(prNumber ?? '').trim();
   const commitInput = String(commitSha).trim();
+  const profileInput = requestedProfileId.trim();
   if (context.eventName === 'schedule' &&
-      (scheduleEnabled !== 'true' || prInput || commitInput)) {
-    throw new Error('Scheduled qualification must be explicitly enabled and target main.');
+      (scheduleEnabled !== 'true' || prInput || commitInput || profileInput)) {
+    throw new Error(
+      'Scheduled qualification must be explicitly enabled and target main with the default Crystal profile.',
+    );
   }
   if (prInput && commitInput) throw new Error('Choose a PR number or a main commit, not both.');
+  const profileId = profileInput || defaultProfileId.trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) {
+    throw new Error('Select a valid Crystal profile ID or configure CRYSTAL_QUALIFICATION_PROFILE.');
+  }
 
   let sha;
   let number;
@@ -37,8 +41,8 @@ module.exports = async ({github, context, core, prNumber, commitSha = '', schedu
     const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
     if (pr.state !== 'open' || pr.head.repo?.full_name !== repository ||
         pr.base.ref !== defaultBranch || !/^[0-9a-f]{40}$/.test(pr.head.sha) ||
-        !pr.labels.some(l => l.name === 'ci:gpu')) {
-      throw new Error('Requires an open same-repository PR into the default branch with ci:gpu.');
+        !pr.labels.some(l => ['ci:gpu', 'ci:gpu-direct'].includes(l.name))) {
+      throw new Error('Requires an open same-repository PR into the default branch with ci:gpu or ci:gpu-direct.');
     }
     sha = pr.head.sha;
   } else {

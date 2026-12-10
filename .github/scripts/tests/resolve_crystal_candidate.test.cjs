@@ -39,7 +39,7 @@ function fixture(mode = 'pr') {
     sha, actor: 'amd-nithya', eventName: mode === 'schedule' ? 'schedule' : 'workflow_dispatch',
     ref: 'refs/heads/main', payload: {repository: {default_branch: 'main'}}},
     core: {setOutput: (key, value) => { output[key] = value; }},
-    manualActors: 'amd-nithya,zhenhuang12', profileId: 'aklr-sglang-v1',
+    manualActors: 'amd-nithya,zhenhuang12', defaultProfileId: 'aklr-sglang-v1',
     prNumber: mode === 'pr' ? '42' : '', scheduleEnabled: mode === 'schedule' ? 'true' : ''};
   return {args, pr, runs, jobs, output, sha, calls, comparison};
 }
@@ -48,6 +48,36 @@ test('accepts the exact head only after native GPU tests pass', async () => {
   const f = fixture();
   await resolve(f.args);
   assert.deepEqual(f.output, {sha: f.sha, pull_request: '42', profile_id: 'aklr-sglang-v1'});
+});
+
+test('accepts native direct-runner GPU CI for the exact PR head', async () => {
+  const f = fixture();
+  f.pr.labels = [{name: 'ci:gpu-direct'}];
+  await resolve(f.args);
+  assert.equal(f.output.sha, f.sha);
+});
+
+test('manual dispatch prefers the explicitly selected profile', async () => {
+  const f = fixture();
+  f.args.requestedProfileId = ' aklr-text-e2e-pilot ';
+  await resolve(f.args);
+  assert.equal(f.output.profile_id, 'aklr-text-e2e-pilot');
+});
+
+test('manual dispatch can use an explicit profile without a configured default', async () => {
+  const f = fixture('main');
+  f.args.defaultProfileId = '';
+  f.args.requestedProfileId = 'aklr-text-e2e-pilot';
+  await resolve(f.args);
+  assert.equal(f.output.profile_id, 'aklr-text-e2e-pilot');
+});
+
+test('manual dispatch rejects an invalid override before native CI lookup', async () => {
+  const f = fixture();
+  f.args.requestedProfileId = '../unreviewed-profile';
+  await assert.rejects(resolve(f.args), /profile ID/);
+  assert.equal(f.calls.runs, 0);
+  assert.equal(f.calls.pulls, 0);
 });
 
 for (const [name, change] of [
@@ -129,6 +159,13 @@ for (const field of ['prNumber', 'commitSha']) {
   });
 }
 
+test('schedule cannot override the configured profile', async () => {
+  const f = fixture('schedule');
+  f.args.requestedProfileId = 'aklr-text-e2e-pilot';
+  await assert.rejects(resolve(f.args), /default Crystal profile/);
+  assert.equal(f.calls.runs, 0);
+});
+
 test('manual release commit must be an ancestor of the captured main head', async () => {
   const f = fixture('main');
   f.args.commitSha = f.sha;
@@ -169,8 +206,8 @@ for (const [name, change] of [
   ['unset maintainer list', f => {f.args.manualActors = '';}],
   ['unlisted initiator', f => {f.args.context.actor = 'other';}],
   ['unlisted rerun initiator', f => {f.args.triggeringActor = 'other';}],
-  ['missing profile', f => {f.args.profileId = '';}],
-  ['unsafe profile', f => {f.args.profileId = '../secret';}],
+  ['missing profile', f => {f.args.defaultProfileId = '';}],
+  ['unsafe profile', f => {f.args.defaultProfileId = '../secret';}],
 ]) {
   test(`rejects ${name} before any candidate or CI lookup`, async () => {
     const f = fixture();

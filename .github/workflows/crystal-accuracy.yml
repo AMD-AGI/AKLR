@@ -7,11 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       pull_request:
-        description: Optional open AKLR PR number; leave both inputs empty to test merged main
+        description: Optional open AKLR PR number. Leave the PR number and commit SHA empty to test merged main
         required: false
         type: string
       commit_sha:
         description: Optional full release commit SHA already on main; do not combine with a PR number
+        required: false
+        type: string
+      profile_id:
+        description: Optional Crystal profile ID from the deployed allowlist. Leave empty to use the repository default
         required: false
         type: string
 
@@ -53,14 +57,16 @@ jobs:
           SCHEDULE_ENABLED: ${{ vars.CRYSTAL_SCHEDULE_ENABLED }}
           MANUAL_ACTORS: ${{ vars.CRYSTAL_MANUAL_ACTORS }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          PROFILE_ID: ${{ vars.CRYSTAL_QUALIFICATION_PROFILE }}
+          DEFAULT_PROFILE_ID: ${{ vars.CRYSTAL_QUALIFICATION_PROFILE }}
+          REQUESTED_PROFILE_ID: ${{ inputs.profile_id }}
         with:
           script: |
             const resolve = require('./.github/scripts/resolve_crystal_candidate.cjs');
             await resolve({github, context, core, prNumber: process.env.PR_NUMBER,
               commitSha: process.env.COMMIT_SHA, scheduleEnabled: process.env.SCHEDULE_ENABLED,
               manualActors: process.env.MANUAL_ACTORS, triggeringActor: process.env.TRIGGERING_ACTOR,
-              profileId: process.env.PROFILE_ID});
+              defaultProfileId: process.env.DEFAULT_PROFILE_ID,
+              requestedProfileId: process.env.REQUESTED_PROFILE_ID});
 
   build:
     needs: resolve
@@ -165,3 +171,8 @@ jobs:
             --image "ghcr.io/amd-agi/aklr-sglang@${IMAGE_DIGEST}" \
             --profile-id "$PROFILE_ID" \
             --workflow-run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            printf 'Crystal accepted the qualification for [`%s`](%s/%s/commit/%s).\n\n' \
+              "$CANDIDATE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$CANDIDATE_SHA"
+            printf 'The **Crystal / AKLR Correctness** check will report the result on that commit.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
