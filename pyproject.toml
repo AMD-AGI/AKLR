@@ -54,6 +54,8 @@ line-length = 110
 extend-exclude = [
     "aklr/plugins/sglang/monokernels/common",
     "aklr/plugins/sglang/monokernels/deepseek_v41",
+    "aklr/plugins/sglang/monokernels/kimi_k3",
+    "aklr/plugins/sglang/monokernels/kimi_k31",
 ]
 force-exclude = true
 

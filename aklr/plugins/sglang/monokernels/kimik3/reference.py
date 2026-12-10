@@ -13,7 +13,11 @@ on ranks that hold them alike it is sglang's layer, where every rank computes th
 
 kimik3_kda_front: the attention side's read (attn_res), the three projections each rounded to bf16, the
 chain verify in ReplaySSM ring mode (kda_chain_verify_ring) and the gated output norm; the convolution's
-state takes each live request's last three inputs, as sglang 0.5.23's convolution leaves it."""
+state takes each live request's last three inputs, as sglang 0.5.23's convolution leaves it.
+
+kimik3_mla_front: the attention side's read (attn_res), each projection and norm rounded to bf16, every packed
+value rounded to bf16 before its float8 cast; the packed query's heads come from the ranks that own them, each
+from its own call, as the launch takes them."""
 
 import torch
 
@@ -23,7 +27,14 @@ from aklr.plugins.aiter.provider.fused_moe.reference import FusedMoeReference
 from aklr.plugins.sglang.layers.attn_residual.reference import AddAttnResReference, AttnResReference
 from aklr.plugins.sglang.layers.kda_backend_hip.reference import HEAD_DIM, KdaChainVerifyRingReference
 
-__all__ = ["ACT_BITS", "HEAD_DIM", "Kimik3KdaFrontReference", "Kimik3PostAttnReference", "share"]
+__all__ = [
+    "ACT_BITS",
+    "HEAD_DIM",
+    "Kimik3KdaFrontReference",
+    "Kimik3MlaFrontReference",
+    "Kimik3PostAttnReference",
+    "share",
+]
 
 # the routed experts' linears take their inputs in MXFP8 per 1 x 32, aiter's a8w4 arithmetic, as sglang's own
 # experts under AITER_SITUV2_A8W4
@@ -275,3 +286,50 @@ class Kimik3KdaFrontReference(OpReference):
             if not is_passed:
                 failures[name] = why
         return failures
+
+
+def _mla_front(call):
+    """One rank's call: (its heads' packed query [n_tokens, n_heads, packed_dim], k_nope, the rope columns, the
+    gate, the bank as the call leaves it), in float32 at bf16 values."""
+    heads, kv_lora, nope = call["kc_weight"].shape
+    q_lora = call["q_a_norm_weight"].shape[0]
+    seam = AttnResReference().reference(
+        prefix=call["prefix"],
+        bank=call["bank"],
+        score_weight=call["res_proj_weight"].float() * call["res_norm_weight"].float(),
+        norm_weight=call["in_norm_weight"],
+        score_eps=call["eps"],
+        norm_eps=call["eps"],
+        n_valid_rows=call["n_blocks"],
+        write_bank=call["write_bank"],
+    )
+    x = seam["normalized"].float()
+    latent = rounded_to_bfloat16(x @ call["qkv_a_weight"].float().T)
+    q_lat = rounded_to_bfloat16(_rms_norm(latent[:, :q_lora], call["q_a_norm_weight"], call["eps"]))
+    k_nope = rounded_to_bfloat16(
+        _rms_norm(latent[:, q_lora : q_lora + kv_lora], call["kv_a_norm_weight"], call["eps"])
+    )
+    q = rounded_to_bfloat16(q_lat @ call["q_b_weight"].float().T).view(x.shape[0], heads, -1)
+    absorbed = rounded_to_bfloat16(torch.einsum("thn,hkn->thk", q[..., :nope], call["kc_weight"].float()))
+    packed = torch.cat([absorbed, q[..., nope:]], dim=-1)
+    gate = rounded_to_bfloat16(x @ call["g_weight"].float().T)
+    return packed, k_nope, latent[:, q_lora + kv_lora :], gate, seam["bank"]
+
+
+class Kimik3MlaFrontReference(DistOpReference):
+    def reference(self, calls, rank):
+        """q_packed (every rank's heads, each from its own call), then ``rank``'s k_nope8, k_pe8, gate and bank."""
+        fronts = [_mla_front(c) for c in calls]
+        group = torch.cat([packed for packed, *_ in fronts], dim=1)
+        call = calls[rank]
+        kernel_heads = call["q_packed"].shape[1]
+        heads = torch.arange(kernel_heads, device=group.device) % group.shape[1]
+        _, k_nope, k_pe, gate, bank = fronts[rank]
+        fp8 = call["q_packed"].dtype
+        return {
+            "q_packed": group[:, heads].to(fp8),
+            "k_nope8": k_nope.to(fp8),
+            "k_pe8": k_pe.to(fp8),
+            "gate": gate.to(call["prefix"].dtype),
+            "bank": bank,
+        }

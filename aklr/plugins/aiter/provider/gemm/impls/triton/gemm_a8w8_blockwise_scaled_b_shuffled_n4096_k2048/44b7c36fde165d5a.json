@@ -1,0 +1,155 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k2048",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4096,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 32,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 16,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"q_b_proj of GLM-5.2's block-fp8 MLA attention (GLM-5.2-FP8, TP4: q_lora 2048 -> 16 heads x 256)\nin decode (M = 32) on gfx950: fp8 activations at 1 x 128 scales times aiter's 16 x 16 shuffled\nfp8 weight at 128 x 128 scales, bf16 out.\n\nAn 8-wave program owns 16 rows and 32 output columns; the waves split the K128 groups, read them\nstraight into registers, multiply them with 16 x 16 x 32 fp8 MFMAs, scale each group's partial\nby its activation and weight scales in fp32 and sum the waves' partials through LDS.\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as _range\n\n@gluon.jit\ndef _packed_gemm(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, BN: gl.constexpr, PARTS: gl.constexpr):\n    BM: gl.constexpr = 32\n    WIDE: gl.constexpr = BN == 32\n    gl.static_assert(K % (128 * PARTS) == 0)\n    gl.static_assert(128 % BN == 0)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[PARTS, 1, 1])\n    lhs: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    rhs: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    al: gl.constexpr = gl.BlockedLayout([1, 1, 16], [1, 8, 8], [PARTS, 1, 1], [2, 1, 0])\n    bl: gl.constexpr = gl.BlockedLayout([1, 16, 1], [1, 4, 16], [PARTS, 1, 1], [2, 1, 0])\n    if WIDE:\n        red: gl.constexpr = gl.BlockedLayout([PARTS, 1, 1], [1, 2, 32], [1, PARTS, 1], [2, 0, 1])\n    else:\n        red: gl.constexpr = gl.BlockedLayout([1, 1, 4], [1, 16, 4], [1, PARTS, 1], [2, 1, 0])\n    pid = gl.program_id(0)\n    tiles_n: gl.constexpr = (N + BN - 1) // BN\n    tm = pid // tiles_n * BM\n    tn = pid % tiles_n * BN\n    pa = gl.arange(0, PARTS, gl.SliceLayout(1, gl.SliceLayout(2, al)))\n    am = tm + gl.arange(0, BM, gl.SliceLayout(0, gl.SliceLayout(2, al)))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(1, al)))\n    pb = gl.arange(0, PARTS, gl.SliceLayout(1, gl.SliceLayout(2, bl)))\n    bk = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(2, bl)))\n    bn = tn + gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, bl)))\n    ao = am[None, :, None] * XM + (pa[:, None, None] * 128 + ak[None, None, :]) * XK\n    wo = bn[None, None, :] // 16 * K * 16 + pb[:, None, None] * 2048 + bk[None, :, None] // 16 * 256 + bn[None, None, :] % 16 * 16 + bk[None, :, None] % 16\n    if WIDE:\n        if XK == 1:\n            ao = gl.max_contiguous(ao, [1, 1, 128])\n        wo = gl.max_contiguous(wo, [1, 16, 1])\n    sl: gl.constexpr = gl.SliceLayout(2, mma)\n    ps = gl.arange(0, PARTS, gl.SliceLayout(1, sl))\n    sm = tm + gl.arange(0, BM, gl.SliceLayout(0, sl))\n    acc = gl.zeros((PARTS, BM, BN), gl.float32, mma)\n    zero = gl.zeros((PARTS, BM, BN), gl.float32, mma)\n    for i in _range(K // (128 * PARTS), loop_unroll_factor=2 if WIDE else 1, num_stages=1):\n        a = gl.amd.cdna4.buffer_load(X, ao + i * PARTS * 128 * XK, (am[None, :, None] < M) | (M % BM == 0), 0.0)\n        b = gl.amd.cdna4.buffer_load(W, wo + i * PARTS * 2048, (bn[None, None, :] < N) | (N % BN == 0), 0.0)\n        partial = gl.amd.cdna4.mfma(gl.convert_layout(a, lhs), gl.convert_layout(b, rhs), zero)\n        sa = gl.load(XS + sm[None, :] * XSM + (ps[:, None] + i * PARTS) * XSK, (sm[None, :] < M) | (M % BM == 0), 0.0)\n        sw = gl.load(WS + tn // 128 * WSN + (ps + i * PARTS) * WSK)\n        acc += partial * sa[:, :, None] * sw[:, None, None]\n    if WIDE:\n        shared = gl.allocate_shared_memory(gl.float32, (PARTS, BM, BN), gl.SwizzledSharedLayout(4, 1, 8, [2, 1, 0]))\n        shared.store(acc)\n        merged = shared.load(red)\n    else:\n        merged = gl.convert_layout(acc, red)\n    result = gl.sum(merged, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, red)\n    om = tm + gl.arange(0, BM, gl.SliceLayout(1, out_layout))\n    on = tn + gl.arange(0, BN, gl.SliceLayout(0, out_layout))\n    gl.store(Y + om[:, None] * N + on[None, :], result.to(gl.bfloat16), ((om[:, None] < M) | (M % BM == 0)) & ((on[None, :] < N) | (N % BN == 0)))\n\n@gluon.jit\ndef _decode_gemm(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, BM: gl.constexpr):\n    BN: gl.constexpr = 32\n    PARTS: gl.constexpr = 8\n    gl.static_assert(K % (128 * PARTS) == 0)\n    gl.static_assert(128 % BN == 0)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[PARTS, 1, 1])\n    lhs: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    rhs: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    al: gl.constexpr = gl.BlockedLayout([1, 1, 16], [1, 8, 8], [PARTS, 1, 1], [2, 1, 0])\n    bl: gl.constexpr = gl.BlockedLayout([1, 16, 1], [1, 4, 16], [PARTS, 1, 1], [2, 1, 0])\n    if BM == 16:\n        red: gl.constexpr = gl.BlockedLayout([PARTS, 1, 2], [1, 4, 16], [1, PARTS, 1], [2, 1, 0])\n    else:\n        red: gl.constexpr = gl.BlockedLayout([PARTS, 1, 1], [1, 4, 16], [1, PARTS, 1], [2, 0, 1])\n    pid = gl.program_id(0)\n    if BM == 32:\n        pid = pid.to(gl.uint32)\n    tm = gl.program_id(1) * BM\n    tn = pid * BN\n    pa = gl.arange(0, PARTS, gl.SliceLayout(1, gl.SliceLayout(2, al)))\n    am = tm + gl.arange(0, BM, gl.SliceLayout(0, gl.SliceLayout(2, al)))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(1, al)))\n    pb = gl.arange(0, PARTS, gl.SliceLayout(1, gl.SliceLayout(2, bl)))\n    bk = gl.arange(0, 128, gl.SliceLayout(0, gl.SliceLayout(2, bl)))\n    bn = tn + gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, bl)))\n    ao = am[None, :, None] * XM + (pa[:, None, None] * 128 + ak[None, None, :]) * XK\n    ao -= tm * XM\n    X += tm * XM\n    wo = bn[None, None, :] // 16 * K * 16 + pb[:, None, None] * 2048 + bk[None, :, None] // 16 * 256 + bn[None, None, :] % 16 * 16 + bk[None, :, None] % 16\n    wo -= tn // 16 * K * 16\n    W += tn // 16 * K * 16\n    if XK == 1:\n        ao = gl.max_contiguous(ao, [1, 1, 128])\n    wo = gl.max_contiguous(wo, [1, 16, 1])\n    sl: gl.constexpr = gl.SliceLayout(2, mma)\n    ps = gl.arange(0, PARTS, gl.SliceLayout(1, sl))\n    sm = tm + gl.arange(0, BM, gl.SliceLayout(0, sl))\n    acc = gl.zeros((PARTS, BM, BN), gl.float32, mma)\n    zero = gl.zeros((PARTS, BM, BN), gl.float32, mma)\n    for i in _range(K // (128 * PARTS), loop_unroll_factor=2, num_stages=1):\n        a = gl.amd.cdna4.buffer_load(X, ao + i * PARTS * 128 * XK, (am[None, :, None] < M) | (M % BM == 0), 0.0)\n        b = gl.amd.cdna4.buffer_load(W, wo + i * PARTS * 2048, (bn[None, None, :] < N) | (N % BN == 0), 0.0)\n        partial = gl.amd.cdna4.mfma(gl.convert_layout(a, lhs), gl.convert_layout(b, rhs), zero)\n        sa = gl.load(XS + sm[None, :] * XSM + (ps[:, None] + i * PARTS) * XSK, (sm[None, :] < M) | (M % BM == 0), 0.0)\n        sw = gl.load(WS + tn // 128 * WSN + (ps + i * PARTS) * WSK)\n        acc += partial * sa[:, :, None] * sw[:, None, None]\n    if BM == 16:\n        shared = gl.allocate_shared_memory(gl.float32, (PARTS, BM, BN), gl.SwizzledSharedLayout(4, 2, 4, [2, 1, 0]))\n        shared.store(acc)\n        merged = shared.load(red)\n    else:\n        merged = gl.convert_layout(acc, red)\n    result = gl.sum(merged, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, red)\n    om = tm + gl.arange(0, BM, gl.SliceLayout(1, out_layout))\n    on = tn + gl.arange(0, BN, gl.SliceLayout(0, out_layout))\n    if BM == 32:\n        gl.amd.cdna4.buffer_store(result.to(gl.bfloat16), Y, om[:, None] * N + on[None, :], ((om[:, None] < M) | (M % BM == 0)) & ((on[None, :] < N) | (N % BN == 0)))\n    else:\n        gl.store(Y + om[:, None] * N + on[None, :], result.to(gl.bfloat16), ((om[:, None] < M) | (M % BM == 0)) & ((on[None, :] < N) | (N % BN == 0)))\n\ndef fp8_a8w8_block_scaled_gemm(x, x_scales, weight, weight_scales, *, out: torch.Tensor, group_n=128, group_k=128, block_m=32, precision_config=None):\n    m, k = x.shape\n    n = weight.shape[0]\n    assert group_n == group_k == 128 and k % 128 == 0 and (n % 16 == 0)\n    if m in (32, 64) and n == 4096 and (k == 2048):\n        bm = 16 if m == 32 else 32\n        _decode_gemm[128, m // bm](x, x_scales, weight, weight_scales, out, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), bm, num_warps=8)\n    else:\n        parts = 8 if k % 1024 == 0 else 4 if k % 512 == 0 else 1\n        bn = 16 if m <= 32 else 32\n        _packed_gemm[(m + 31) // 32 * ((n + bn - 1) // bn),](x, x_scales, weight, weight_scales, out, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), bn, parts, num_warps=parts)\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (4096, 2048) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      }
+    ]
+  }
+}

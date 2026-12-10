@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 128
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nBF16 projection using one-wave, four-way folded CDNA4 MFMAs.\n\nThe 4x4 family uses one full-K product; the 4x8 family uses two independent\nK products. Only matching fold diagonals contribute to the output. Traversal\nand load/reduction order are separate launch policies.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _diagonal4(acc):\n    \"\"\"Select the register-local N-fold diagonal, without a layout conversion.\"\"\"\n    RN: gl.constexpr = acc.shape[-1] // 4\n    if len(acc.shape) == 2:\n        even, odd = gl.split(acc.reshape((16, RN, 2, 2)))\n    else:\n        even, odd = gl.split(acc.reshape((2, 16, RN, 2, 2)))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    vl: gl.constexpr = v0.type.layout\n    if len(acc.shape) == 2:\n        fold = gl.arange(0, 16, gl.SliceLayout(1, vl))[:, None] % 4\n    else:\n        fold = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, vl)))[None, :, None] % 4\n    return gl.where(fold < 2, gl.where(fold % 2 == 0, v0, v1),\n                    gl.where(fold % 2 == 0, v2, v3))\n\n\n@gluon.jit\ndef _full_k(\n    X, W, O, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr,\n    BK: gl.constexpr, PACK: gl.constexpr, ROW_GROUPED: gl.constexpr,\n):\n    # Each 4x4 output tile becomes a 16x16 MFMA with K split over four folds.\n    # Matching load and dot packets make layout conversion register-only.\n    GROUP: gl.constexpr = 8\n    la: gl.constexpr = gl.BlockedLayout([1, PACK], [16, 4], [1, 1], [0, 1])\n    lb: gl.constexpr = gl.BlockedLayout([PACK, 1], [4, 16], [1, 1], [1, 0])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 1])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, PACK)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, PACK)\n    pm = gl.program_id(0)\n    pn = gl.program_id(1)\n    if ROW_GROUPED:\n        pm = pm * 8 + gl.program_id(2)\n    gl.assume(pm >= 0)\n    gl.assume(pm < gl.cdiv(M, 4))\n    gl.assume(pn >= 0)\n    gl.assume(pn < gl.cdiv(N, 4))\n    rm = gl.arange(0, 16, gl.SliceLayout(1, la))\n    rn = gl.arange(0, 16, gl.SliceLayout(0, lb))\n    ka = gl.arange(0, BK, gl.SliceLayout(0, la))\n    kb = gl.arange(0, BK, gl.SliceLayout(1, lb))\n    ak = (ka[None, :] // GROUP * 4 + rm[:, None] % 4) * GROUP + ka[None, :] % GROUP\n    bk = (kb[:, None] // GROUP * 4 + rn[None, :] % 4) * GROUP + kb[:, None] % GROUP\n    xp = X + pm * 4 * XM\n    wp = W + pn * 4 * WN\n    if M % 4 == 0 and K == 4 * BK:\n        a = gl.load(xp + (rm[:, None] // 4 * XM + ak * XK))\n    else:\n        a = gl.load(xp + (rm[:, None] // 4 * XM + ak * XK),\n                    (pm * 4 + rm[:, None] // 4 < M) & (ak < K), other=0)\n    if N % 4 == 0 and K == 4 * BK:\n        b = gl.load(wp + (rn[None, :] // 4 * WN + bk * WK))\n    else:\n        b = gl.load(wp + (rn[None, :] // 4 * WN + bk * WK),\n                    (pn * 4 + rn[None, :] // 4 < N) & (bk < K), other=0)\n    acc = gl.amd.cdna4.mfma(gl.convert_layout(a, da), gl.convert_layout(b, db),\n                           gl.zeros((16, 16), gl.float32, mma))\n    result = gl.sum(_diagonal4(acc).reshape((4, 4, 4)), 1)\n    ol: gl.constexpr = result.type.layout\n    r = gl.arange(0, 4, gl.SliceLayout(1, ol))\n    n = gl.arange(0, 4, gl.SliceLayout(0, ol))\n    base = O + pm * 4 * N + pn * 4\n    if M % 4 == 0 and N % 4 == 0:\n        gl.amd.cdna4.buffer_store(result.to(gl.bfloat16), base, r[:, None] * N + n[None, :])\n    else:\n        gl.amd.cdna4.buffer_store(result.to(gl.bfloat16), base, r[:, None] * N + n[None, :],\n                                  (pm * 4 + r[:, None] < M) & (pn * 4 + n[None, :] < N))\n\n\n@gluon.jit\ndef _dual_k(\n    X, W, O, M: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr,\n    CYCLIC_ROWS: gl.constexpr, WEIGHT_FIRST: gl.constexpr, LOCAL_K_FIRST: gl.constexpr,\n):\n    # A 4x8 tile has two register-local K products, each with four folds.\n    GROUP: gl.constexpr = 16\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 1, 1])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    la: gl.constexpr = gl.BlockedLayout([1, 1, 8], [1, 16, 4], [1, 1, 1], [1, 2, 0])\n    lb: gl.constexpr = gl.BlockedLayout([1, 8, 1], [1, 4, 16], [1, 1, 1], [2, 1, 0])\n    if CYCLIC_ROWS:\n        pid = gl.program_id(0)\n        gl.assume(pid >= 0)\n        gl.assume(pid < M)\n        # Exact floor(pid / 34) on [0,136). Each N panel rotates rows by two.\n        pn = (pid * 241) >> 13\n        raw = pid - pn * 32\n        pm = gl.where(raw < 34, raw, raw - 34)\n    else:\n        pm, pn = gl.program_id(0), gl.program_id(1)\n    gl.assume(pm >= 0)\n    gl.assume(pm < M // 4)\n    gl.assume(pn >= 0)\n    gl.assume(pn < 4)\n    pa = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, la)))[:, None, None]\n    ra = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, la)))[None, :, None]\n    ka = gl.arange(0, 512, gl.SliceLayout(0, gl.SliceLayout(0, la))).expand_dims(0).expand_dims(0)\n    pb = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, lb)))[:, None, None]\n    kb = gl.arange(0, 512, gl.SliceLayout(0, gl.SliceLayout(2, lb)))[None, :, None]\n    nb = gl.arange(0, 32, gl.SliceLayout(0, gl.SliceLayout(0, lb))).expand_dims(0).expand_dims(0)\n    rr = pm * 4 + ra // 4\n    nn = pn * 8 + nb // 4\n    ak = pa * 2048 + (ka // GROUP * 4 + ra % 4) * GROUP + ka % GROUP\n    bk = pb * 2048 + (kb // GROUP * 4 + nb % 4) * GROUP + kb % GROUP\n    if WEIGHT_FIRST:\n        b = gl.load(W + (nn * WN + bk * WK))\n        a = gl.load(X + (rr * XM + ak * XK))\n    else:\n        a = gl.load(X + (rr * XM + ak * XK))\n        b = gl.load(W + (nn * WN + bk * WK))\n    acc = gl.amd.cdna4.mfma(gl.convert_layout(a, da), gl.convert_layout(b, db),\n                           gl.zeros((2, 16, 32), gl.float32, mma))\n    selected = _diagonal4(acc).reshape((2, 4, 4, 8))\n    if LOCAL_K_FIRST:\n        result = gl.sum(gl.sum(selected, 0), 1)\n    else:\n        result = gl.sum(gl.sum(selected, 2), 0)\n    ol: gl.constexpr = result.type.layout\n    om = pm * 4 + gl.arange(0, 4, gl.SliceLayout(1, ol))\n    on = pn * 8 + gl.arange(0, 8, gl.SliceLayout(0, ol))\n    gl.store(O + (om[:, None] * 32 + on[None, :]), result.to(gl.bfloat16))\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> None:\n    \"\"\"BF16 x @ weight.T, with positive 2-D strides and FP32 accumulation.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n\n    dual = n == 32 and k == 4096 and m in (136, 192)\n    if dual:\n        _dual_k[(m,) if m == 136 else (m // 4, 4)](\n            x, weight, out, m, *x.stride(), *weight.stride(),\n            CYCLIC_ROWS=m == 136, WEIGHT_FIRST=m == 136, LOCAL_K_FIRST=m == 136,\n            num_warps=1, num_stages=1)\n    else:\n        grouped = (m, n, k) == (256, 32, 4096)\n        grid = (8, 8, 8) if grouped else (triton.cdiv(m, 4), triton.cdiv(n, 4))\n        bk = max(32, triton.next_power_of_2(triton.cdiv(k, 4)))\n        # Wide packets plus iterative ILP expose early loads on the smaller grid.\n        attrs = [[\"amdgpu-sched-strategy\", \"iterative-ilp\"]] if (m, n, k) == (128, 32, 4096) else []\n        _full_k[grid](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(),\n            BK=bk, PACK=min(256, bk // 4), ROW_GROUPED=grouped,\n            num_warps=1, num_stages=1, llvm_fn_attrs=attrs)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}
