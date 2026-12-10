@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A sampled DSpark draft's Markov block in two launches a step (``gfx950/markov``), offered
+"""A sampled DSpark draft's Markov block in two launches a step (``markov``), offered
 through SGLang's draft sampler entry; checked against SGLang's ``draft_markov_block`` before
 capture on every rank. ``SGLANG_AMD_MONO_DSV41_MARKOV=0`` keeps SGLang's steps."""
 
@@ -168,7 +168,7 @@ def install(model, deadline_s: float) -> None:
 
 
 def _why_not(model, step_logits) -> str | None:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950 import markov
+    from aklr.plugins.sglang.speculative.dsv41_glue import markov
 
     head = getattr(model, "markov_head", None)
     if type(head).__name__ != "DSparkV4MarkovHead":
@@ -214,7 +214,7 @@ class _Sampler:
     def __init__(
         self, model, deadline_s, gamma, noise, draft_tokens, step_logits, temps
     ):
-        from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950 import markov
+        from aklr.plugins.sglang.speculative.dsv41_glue import markov
 
         head = model.markov_head
         shard, group = head._tp_shard, head._shard_group
@@ -358,7 +358,7 @@ def _factory(
     """SGLang's draft sampler factory: bs -> the kernels' step, or None (SGLang's)."""
     import torch.distributed as dist
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950 import markov
+    from aklr.plugins.sglang.speculative.dsv41_glue import markov
 
     def keep(why):
         _LOGGER.info("DSpark draft: SGLang's Markov block runs (%s)", why)

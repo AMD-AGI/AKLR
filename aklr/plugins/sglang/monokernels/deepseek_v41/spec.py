@@ -2134,7 +2134,7 @@ class _Built:
             dtype=torch.bfloat16,
             device=hash_ids.device,
         )
-        from aklr.plugins.sglang.monokernels.deepseek_v41.engram_rows import MAX_LAYERS, engram_rows
+        from aklr.plugins.sglang.models.deepseek_v41.engram_rows import MAX_LAYERS, engram_rows
         from aklr.plugins.sglang.speculative.dsv41_glue import flag
 
         # SGLANG_AMD_MONO_DSV41_ENGRAM_ONE=1: every layer's rows in one launch, ids read in place

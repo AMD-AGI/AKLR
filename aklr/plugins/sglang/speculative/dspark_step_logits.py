@@ -22,7 +22,7 @@ one buffer for every batch size, read after ``DraftBlockProposer.propose`` retur
 allocates its logits per call and runs SGLang's code.
 
 A megakernel draft sampler that steps on the shards too (the monokernel draft's Markov kernels,
-``monokernels/deepseek_v41/draft_sampler.py``) writes the same buffer at the batch sizes it serves
+``speculative/dsv41_glue/draft_sampler.py``) writes the same buffer at the batch sizes it serves
 (``megakernel_shards``): the gather before a sampled accept is the one here at every batch size."""
 
 from __future__ import annotations

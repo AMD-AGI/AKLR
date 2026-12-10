@@ -21,7 +21,7 @@ EXCHANGE_BYTES = MAX_SEQUENCES * 16 * 16
 @functools.cache
 def ops():
     """``torch.ops`` of ``markov.hip``, built at first use."""
-    from aklr.plugins.sglang.monokernels.common.hip_ext import load
+    from aklr.plugins.sglang.speculative.dsv41_glue.hip_ext import load
 
     sources = {p.name: p.read_text() for p in sorted(_HERE.glob("*.hip"))}
     return load("aklr_dsv41_markov", sources, "gfx950")
@@ -33,7 +33,7 @@ class Exchange:
     together, ``group`` the gloo group)."""
 
     def __init__(self, group, rank: int, size: int, device: torch.device):
-        from aklr.plugins.sglang.monokernels.common.peer import PeerBuffer
+        from aklr.plugins.sglang.speculative.dsv41_glue.peer import PeerBuffer
 
         self.rank, self.size = rank, size
         self._buffer = PeerBuffer(EXCHANGE_BYTES, group, rank, size, device)

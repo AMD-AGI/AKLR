@@ -45,8 +45,8 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         Requirements,
     )
 
-from aklr.plugins.sglang.monokernels.deepseek_v41 import draft_sampler
 from aklr.plugins.sglang.monokernels.deepseek_v41 import spec as target
+from aklr.plugins.sglang.speculative.dsv41_glue import draft_sampler
 
 EXPERTS, TOPK = 128, 3  # the draft's route: the launch takes a FP4 group an ug task at 128 experts
 WINDOW, SWA_WIDTH = 128, 192  # a row's window index slots: the window + the block

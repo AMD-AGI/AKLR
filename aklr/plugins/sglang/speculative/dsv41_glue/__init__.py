@@ -11,6 +11,9 @@ The spec installs it under ``--enable-amd-monokernel``; this step installs it, o
 DeepSeek-V4.1-Flash, so the verify logits step (``dspark_verify_logits``) also takes the server's verify graphs.
 ``SGLANG_AMD_MONO_DSV41_GLUE=0`` keeps all of SGLang's code, and each piece has a switch of its own (its ``ENV``).
 
+The sampled draft's Markov block (``draft_sampler``: its kernels ``markov``, their peer memory ``peer`` and the
+extension build ``hip_ext``) is here too; only the monokernel draft's spec installs it.
+
 It also turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (``SGLANG_KNOBS``), which SGLang keeps off
 by default; a value the server sets stays. The same way it keeps the dense layers' fp8 weights in aiter's (16, 16)
 shuffle for aiter's preshuffled MXFP8 GEMM (``SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE``).
