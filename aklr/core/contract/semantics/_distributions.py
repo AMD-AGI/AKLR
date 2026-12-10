@@ -250,6 +250,69 @@ class CausalTopkDistribution(Distribution):
         return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
 
 
+# rows per step of CausalBlockTopkDistribution.sample; the range of each half of a draw's score
+_CAUSAL_BLOCK_TOPK_ROWS = 256
+_CAUSAL_BLOCK_TOPK_SPAN = 1 << 20
+
+
+class CausalBlockTopkDistribution(Distribution):
+    """Top-k blocks of a causal sequence's tokens, as a block-sparse attention's indexer selects them: distinct
+    blocks in [0, hi], valid ones first, then -1. Drawn as one new sequence of blocks of ``block_size`` tokens,
+    row r at position r: each row selects its own block r // block_size, then the earlier blocks of the highest
+    scores, all of them where they fit. A score is half the block's own draw, which every row of the sequence
+    shares, and half the row's: neighbouring rows share some of their blocks, about as many as MiniMax-M3's
+    indexer has them share on an 8K prompt. Each leading dim draws its own sequence. Bit-exact per seed
+    (distinct integer scores)."""
+
+    kind: Literal["causal_block_topk"] = "causal_block_topk"
+    hi: str | int
+    block_size: int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        import torch
+
+        if not DTYPE_TRAITS[dtype].is_integral or torch_dtypes(dtype)[0] == torch.bool:
+            return False
+        limits = torch.iinfo(torch_dtypes(dtype)[0])
+        hi = self.constant_value("hi")
+        return limits.min <= -1 and (hi is None or hi <= limits.max)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        *batch, rows, k = shape
+        n_blocks = -(-rows // self.block_size)
+        if n_blocks > self.hi + 1:
+            raise ValueError(f"{rows} rows of {self.block_size} need {n_blocks} blocks, past [0, {self.hi}]")
+        sequences = math.prod(batch)
+        out = torch.full((sequences, rows, k), -1, dtype=torch.int64)
+        column = torch.arange(n_blocks)
+        span = _CAUSAL_BLOCK_TOPK_SPAN
+        shared = torch.randint(0, span, (sequences, 1, n_blocks), generator=generator)
+        width = min(k, n_blocks)
+        for start in range(0, rows, _CAUSAL_BLOCK_TOPK_ROWS):
+            row = torch.arange(start, min(rows, start + _CAUSAL_BLOCK_TOPK_ROWS))
+            own = (row // self.block_size)[None, :, None]
+            own_draw = torch.randint(0, span, (sequences, row.numel(), n_blocks), generator=generator)
+            # the column in the low digits leaves no two scores of a row equal; the row's own block scores
+            # highest, the blocks after it -1
+            scores = ((shared + own_draw) * n_blocks + column).masked_fill(column > own, -1)
+            scores = scores.masked_fill(column == own, 2 * span * n_blocks)
+            top = scores.topk(width, dim=-1)
+            out[:, start : start + row.numel(), :width] = torch.where(top.values >= 0, top.indices, -1)
+        return out.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if not bool(((tensor >= -1) & (tensor <= self.hi)).all()):
+            return False
+        valid = tensor >= 0
+        if bool((valid[..., 1:] & ~valid[..., :-1]).any()):
+            return False
+        ordered = tensor.sort(dim=-1).values
+        return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
+
+
 # rows per step of SparseTopkDistribution.sample, and the least entries its rows are drawn from
 _SPARSE_TOPK_ROWS = 256
 _SPARSE_TOPK_SPAN = 4096
@@ -678,6 +741,7 @@ DistributionUnion = Annotated[
     | LogUniformDistribution
     | IntRangeDistribution
     | CausalTopkDistribution
+    | CausalBlockTopkDistribution
     | SparseTopkDistribution
     | VisibleLengthDistribution
     | ExpertMaskDistribution

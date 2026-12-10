@@ -465,4 +465,89 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"out_heads": 16},
         layout_variant_name="row_major",
     ),
+    # MiniMax-M3's sparse prefill attention shrunk: two sequences' 300 rows over three blocks, four query heads
+    # to a KV head, top-4 blocks
+    PointSpec(
+        contract_id="minimax_m3_sparse_attn@1.0",
+        axes={
+            "n_tokens": 300,
+            "n_seqs": 2,
+            "n_offsets": 3,
+            "n_pages": 16,
+            "max_blocks": 4,
+            "n_heads": 8,
+            "n_kv_heads": 2,
+            "head_dim": 128,
+            "page_size": 128,
+            "topk": 4,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "kv_cache": "float8_e4m3fn",
+            "topk_indices": "int32",
+            "block_table": "int32",
+            "cu_seqlens": "int32",
+            "seq_lens": "int32",
+            "k_scale": "float32",
+            "v_scale": "float32",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # an MXFP8 linear shrunk: 40 rows, 64 output columns, two 128-long dot_scaled steps
+    PointSpec(
+        contract_id="mxfp8_gemm@1.0",
+        axes={"m": 40, "n": 64, "k": 256},
+        dtypes={
+            "a": "float8_e4m3fn",
+            "a_scale": "float8_e8m0",
+            "b": "float8_e4m3fn",
+            "b_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # an fp32 MoE gate shrunk: 40 rows of 256 against 24 experts' weights split in three bf16 terms
+    PointSpec(
+        contract_id="bf16x3_router_gemm@1.0",
+        axes={"m": 40, "n": 24, "k": 256, "terms": 3},
+        dtypes={"x": "bfloat16", "weight_split": "bfloat16", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # an MoE layer's routed output scaled and added to its shared experts' output: 40 rows of 96
+    PointSpec(
+        contract_id="moe_shared_add@1.0",
+        axes={"m": 40, "hidden": 96},
+        dtypes={"shared": "bfloat16", "routed": "bfloat16", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # MiniMax-M3's indexer block scores shrunk: two sequences' 300 rows, two index heads, a score row of 4 blocks
+    PointSpec(
+        contract_id="minimax_m3_index_score@1.0",
+        axes={
+            "n_tokens": 300,
+            "n_seqs": 2,
+            "n_offsets": 3,
+            "n_pages": 16,
+            "max_blocks": 16,
+            "score_blocks": 4,
+            "n_heads": 2,
+            "head_dim": 128,
+            "page_size": 128,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "index_cache": "bfloat16",
+            "block_table": "int32",
+            "cu_seqlens": "int32",
+            "seq_lens": "int32",
+            "score": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
