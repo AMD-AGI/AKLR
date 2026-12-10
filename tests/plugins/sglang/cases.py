@@ -376,6 +376,46 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"topk": 16},
         layout_variant_name="gate_up_interleaved",
     ),
+    # Kimi-K3's prefill reduce-scatter and all-gather shrunk, a one-rank group in the int8 and the int4
+    # codecs (the generic tests draw one rank's inputs)
+    PointSpec(
+        contract_id="kimi_k3_reduce_scatter@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "latent_size": 256, "hidden_size": 512},
+        dtypes={
+            "latent": "bfloat16",
+            "shared": "bfloat16",
+            "latent_out": "bfloat16",
+            "shared_out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_gather@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int8"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_reduce_scatter@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "latent_size": 256, "hidden_size": 512},
+        dtypes={
+            "latent": "bfloat16",
+            "shared": "bfloat16",
+            "latent_out": "bfloat16",
+            "shared_out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="kimi_k3_all_gather@1.0",
+        axes={"n_tokens": 4, "n_local": 4, "hidden_size": 256},
+        dtypes={"inp": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "codec": "int4"},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's MoE layer from o_proj on shrunk, one rank: three bank rows, the experts as
     # kimi_k3_latent_moe's
     PointSpec(

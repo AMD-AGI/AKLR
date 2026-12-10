@@ -12,6 +12,8 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
+from aklr.plugins.sglang.models.kimi_k3 import failstop
+from aklr.plugins.sglang.models.kimi_k3.collectives import kimi_k3_all_gather, kimi_k3_reduce_scatter
 from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_DCP_VERIFY_EXCHANGE,
     KIMI_K3_LATENT_MOE,
@@ -115,38 +117,244 @@ def kimi_k3_dcp_verify_exchange(part, lse, empty, gate=None, tp_size=1, base_e=T
 def _forward_fused(self, hidden_states, *, prefix_sum):
     """The front, routing, routed and shared experts as one op writing both partial sums into
     the buffer sglang all-reduces; then sglang's all-reduce, latent norm, up projection and
-    tail add, as its single-collective branch runs them."""
-    if moe_blocks.runtime_falls_back() or latent_moe_falls_back(self):
+    tail add, as its single-collective branch runs them. A prefill block of
+    ``TAIL_ROWS_MIN`` to ``TAIL_ROWS_MAX`` rows whose collectives kimi_k3_reduce_scatter and
+    kimi_k3_all_gather serve runs the tail on this rank's eighth of the rows instead
+    (``_tail_on_rows``), off the op's partial sums or, where the op does not serve, sglang's."""
+    if moe_blocks.runtime_falls_back():
+        return FallbackReason.OUT_OF_CONTRACT
+    num_tokens, hidden_size = hidden_states.shape
+    # once the ranks have agreed the collectives do not serve, sglang's single all-reduce
+    on_rows = _tail_on_rows_taken(self, num_tokens) and TAIL_OPS.get(hidden_states.device, True)
+    op_falls_back = latent_moe_falls_back(self)
+    if op_falls_back and not on_rows:
         return FallbackReason.OUT_OF_CONTRACT
     from sglang.srt.models import kimi_k3
 
-    num_tokens, hidden_size = hidden_states.shape
     latent_dim = self.moe_hidden_size
-    latent_numel = num_tokens * latent_dim
-    with kimi_k3.use_symmetric_memory(
-        kimi_k3.get_parallel().tp_group, disabled=not kimi_k3.is_allocation_symmetric()
-    ):
-        buf = hidden_states.new_empty(latent_numel + num_tokens * hidden_size)
-    experts = self.experts
-    out = kimi_k3_latent_moe(
-        hidden_states=hidden_states,
-        front_weight=self._front_w,
-        correction_bias=self.gate.e_score_correction_bias,
-        w1=experts.w13_weight,
-        w1_scale=experts.w13_weight_scale,
-        w2=experts.w2_weight,
-        w2_scale=experts.w2_weight_scale,
-        shared_w2=self.shared_experts.down_proj.weight,
-        topk=self.topk.topk_config.top_k,
-        latent=buf[:latent_numel].view(num_tokens, latent_dim),
-        shared=buf[latent_numel:].view(num_tokens, hidden_size),
-    )
+
+    def partial_sums(rows):
+        with kimi_k3.use_symmetric_memory(
+            kimi_k3.get_parallel().tp_group, disabled=not kimi_k3.is_allocation_symmetric()
+        ):
+            buf = hidden_states.new_empty(rows * (latent_dim + hidden_size))
+        return (
+            buf,
+            buf[: rows * latent_dim].view(rows, latent_dim),
+            buf[rows * latent_dim :].view(rows, hidden_size),
+        )
+
+    # on a rank's rows the block is padded to a multiple of the TP size with zero rows, which the
+    # reduce-scatter carries and the all-gather's slice drops
+    padded = num_tokens + (-num_tokens % TAIL_TP_SIZE if on_rows else 0)
+    buf, latent_all, shared_all = partial_sums(padded)
+    tail = _tail_calls(latent_all, shared_all) if on_rows else None
+    if tail is not None and not _tail_collectives(*tail):
+        # the ranks' first block: the collectives do not serve
+        tail, on_rows = None, False
+        if op_falls_back:
+            return FallbackReason.OUT_OF_CONTRACT
+        if padded > num_tokens:
+            padded = num_tokens
+            buf, latent_all, shared_all = partial_sums(padded)
+    if padded > num_tokens:
+        latent_all[num_tokens:].zero_()
+        shared_all[num_tokens:].zero_()
+    latent = latent_all[:num_tokens]
+    shared = shared_all[:num_tokens]
+    out = FallbackReason.OUT_OF_CONTRACT
+    if not op_falls_back:
+        experts = self.experts
+        out = kimi_k3_latent_moe(
+            hidden_states=hidden_states,
+            front_weight=self._front_w,
+            correction_bias=self.gate.e_score_correction_bias,
+            w1=experts.w13_weight,
+            w1_scale=experts.w13_weight_scale,
+            w2=experts.w2_weight,
+            w2_scale=experts.w2_weight_scale,
+            shared_w2=self.shared_experts.down_proj.weight,
+            topk=self.topk.topk_config.top_k,
+            latent=latent,
+            shared=shared,
+        )
     if isinstance(out, FallbackReason):
-        return out
+        if not on_rows:
+            return out
+        _sglang_partial_sums(self, hidden_states, latent, shared)
+    if on_rows:
+        if "tail_on_rows" not in _SEEN:
+            _SEEN.add("tail_on_rows")
+            _LOGGER.info("aklr kimi_k3 MoE tail on a rank's eighth of %d rows", num_tokens)
+        if padded > num_tokens and "tail_on_padded_rows" not in _SEEN:
+            _SEEN.add("tail_on_padded_rows")
+            _LOGGER.info(
+                "aklr kimi_k3 MoE tail on a rank's eighth of %d rows padded to %d", num_tokens, padded
+            )
+        return _tail_on_rows(self, *tail, prefix_sum, num_tokens)
+    latent_numel = num_tokens * latent_dim
     buf = self._reduce_latent_and_shared(buf)
     latent = self._latent_norm(buf[:latent_numel].view(num_tokens, latent_dim))
     up, _ = self.routed_expert_up_proj(latent)
     return kimi_k3._add3(up, buf[latent_numel:].view(num_tokens, hidden_size), prefix_sum, prefetch_bc=True)
+
+
+# A prefill block's rows from which the MoE tail runs on a rank's eighth of them: ATOM's floor for the same split
+# (_MOE_ROW_SHARD_MIN_TOKENS); the daily recipe's blocks are 8192 or 16384 rows.
+TAIL_ROWS_MIN = 4096
+# the most rows the collectives' contracts take (n_tokens), the block padded
+TAIL_ROWS_MAX = 65536
+TAIL_TP_SIZE = 8
+# the sglang release whose single-collective branch _sglang_partial_sums repeats
+_TAIL_ROWS_VERSIONS = ("0.5.23",)
+
+
+def _tail_on_rows_taken(moe, num_tokens: int) -> bool:
+    """Whether the MoE tail runs on this rank's eighth of the rows: an eager block of
+    TAIL_ROWS_MIN to TAIL_ROWS_MAX rows (padded) at TP8 on sglang 0.5.23's single-collective branch (no K3 all-reduce
+    fusion), with a latent norm and an unquantized up projection."""
+    import torch
+    from sglang.srt.layers.communication import k3_ar_fusion
+    from sglang.srt.runtime_context import get_parallel
+
+    parallel = get_parallel()
+    return (
+        TAIL_ROWS_MIN <= num_tokens <= TAIL_ROWS_MAX - (-num_tokens % TAIL_TP_SIZE)
+        and parallel.tp_size == TAIL_TP_SIZE
+        and parallel.tp_group.world_size == TAIL_TP_SIZE
+        and parallel.moe_ep_size == 1
+        and not torch.cuda.is_current_stream_capturing()
+        and not k3_ar_fusion.enabled()
+        and moe.shared_experts is not None
+        and moe.routed_expert_norm is not None
+        and moe.routed_expert_up_proj is not None
+        and type(moe.routed_expert_up_proj.quant_method).__name__ == "UnquantizedLinearMethod"
+        and sglang_version_matches(sglang_version(), _TAIL_ROWS_VERSIONS)
+    )
+
+
+def _sglang_partial_sums(moe, hidden_states, latent, shared) -> None:
+    """sglang 0.5.23's _forward_fused up to its single collective: the merged front, then the
+    shared experts into ``shared`` and the routed ones into ``latent``, both TP-partial."""
+    import torch
+    from sglang.srt.models import kimi_k3
+
+    fused = kimi_k3._k3_bf16_gemm(
+        hidden_states, moe._front_w, out_dtype=torch.float32 if moe._front_fp32 else None
+    )
+    gate_up, router_logits, routed_input = torch.split(fused, moe._front_sizes, dim=-1)
+    if hidden_states.shape[0] > 1 and kimi_k3._is_hip and not kimi_k3._aiter_k3_opt:
+        router_logits = router_logits.contiguous()
+    if moe._moe_front_needs_dense_bf16:
+        routed_input = routed_input.to(hidden_states.dtype).contiguous()
+    moe._forward_shared(gate_up, shared)
+    moe._forward_routed(hidden_states, router_logits, routed_input, latent)
+
+
+def _tail_calls(latent, shared) -> tuple[dict, dict]:
+    """The tail's reduce-scatter and all-gather calls on the padded partial sums: their outputs, a rank's rows and
+    the gathered block."""
+    rows = latent.shape[0] // TAIL_TP_SIZE
+    latent_rows = latent.new_empty(rows, latent.shape[1])
+    shared_rows = shared.new_empty(rows, shared.shape[1])
+    rs = {"latent": latent, "shared": shared, "latent_out": latent_rows, "shared_out": shared_rows}
+    rs |= {"tp_size": TAIL_TP_SIZE, "codec": TAIL_CODEC}
+    ag = {
+        "inp": shared_rows,
+        "out": shared.new_empty(shared.shape),
+        "tp_size": TAIL_TP_SIZE,
+        "codec": TAIL_CODEC,
+    }
+    return rs, ag
+
+
+def _tail_on_rows(moe, rs, ag, prefix_sum, num_tokens):
+    """The tail of sglang's single-collective branch with the latent norm and the up projection
+    on this rank's eighth of the rows: the [latent | shared] partial sums, padded to a multiple
+    of the TP size, reduce-scattered by row, bf16(up + shared) on the rank's rows, gathered,
+    the first ``num_tokens`` rows kept, then the pending prefix added, the roundings of sglang's
+    _add3. A call a collective declines (every rank alike: the same shapes, the same kernels)
+    runs torch.distributed's over the TP device group instead (sglang's group all-gather writes
+    zeros in its warm-up)."""
+    import torch.distributed as dist
+    from sglang.srt.runtime_context import get_parallel
+
+    tp = get_parallel().tp_group
+    latent_rows, shared_rows, out = rs["latent_out"], rs["shared_out"], ag["out"]
+    if isinstance(kimi_k3_reduce_scatter(**rs), FallbackReason):
+        dist.reduce_scatter_tensor(latent_rows, rs["latent"], group=tp.device_group)
+        dist.reduce_scatter_tensor(shared_rows, rs["shared"], group=tp.device_group)
+    up, _ = moe.routed_expert_up_proj(moe._latent_norm(latent_rows))
+    tail_rows = up + shared_rows
+    if isinstance(kimi_k3_all_gather(**(ag | {"inp": tail_rows})), FallbackReason):
+        dist.all_gather_into_tensor(out, tail_rows, group=tp.device_group)
+    failstop.check(out.device, tp.cpu_group)
+    out = out[:num_tokens]
+    return out if prefix_sum is None else out + prefix_sum
+
+
+# the wire format of the tail's reduce-scatter and all-gather (kimi_k3_reduce_scatter, kimi_k3_all_gather)
+TAIL_CODEC = "int8"
+# by device: whether every rank serves both collectives and set their groups up; their groups
+TAIL_OPS: dict = {}
+TAIL_GROUPS: dict = {}
+# an in-kernel wait gives up after this long (the kernels' own 10 s; a prefill rank can be late by more)
+_TAIL_WAIT_SECONDS = 600
+
+
+def _tail_collectives(rs: dict, ag: dict) -> bool:
+    """Whether the tail's collectives run as kimi_k3_reduce_scatter and kimi_k3_all_gather, decided once a device
+    by every rank of the TP group alike (their kernels wait on each other inside): each rank asks its dispatcher
+    with the call's tensors (the ops serve any row count) and the ranks agree over the TP group's CPU group; then
+    the serving kernels' groups are set up through their runtimes, and the ranks agree they all were. Else the
+    MoE runs sglang's single all-reduce (``_forward_fused``)."""
+    import importlib
+
+    import torch.distributed as dist
+    from sglang.srt.runtime_context import get_parallel
+
+    device = rs["latent"].device
+    if device in TAIL_OPS:
+        return TAIL_OPS[device]
+    tp = get_parallel().tp_group
+    packages, why = [], ""
+    for op, call in ((kimi_k3_reduce_scatter, rs), (kimi_k3_all_gather, ag)):
+        served = op.serving(**call)
+        if isinstance(served, FallbackReason):
+            why = f"{op.__name__}: {served.value}"
+            break
+        packages.append(served.misc["module_name"].rpartition(".")[0])
+    verdicts = [None] * tp.world_size
+    dist.all_gather_object(verdicts, (why, tuple(packages)), group=tp.cpu_group)
+    why = next((w for w, _ in verdicts if w), "")
+    if not why and len({p for _, p in verdicts}) != 1:
+        why = "the ranks' dispatchers serve the collectives with different kernels"
+    ok = not why
+    if ok:
+        for package in packages:
+            if (device, package) not in TAIL_GROUPS:
+                runtime = importlib.import_module(f"{package}.runtime")
+                TAIL_GROUPS[(device, package)] = runtime.setup(
+                    tp.cpu_group, tp.rank_in_group, tp.world_size, device
+                )
+        groups = [TAIL_GROUPS[(device, package)] for package in packages]
+        set_up = [None] * tp.world_size
+        dist.all_gather_object(set_up, all(group is not None for group in groups), group=tp.cpu_group)
+        ok = all(set_up)
+        why = "" if ok else "a rank's collective group could not be set up"
+        for group in groups if ok else ():
+            group.wait_seconds = max(group.wait_seconds, _TAIL_WAIT_SECONDS)
+            failstop.watch(group, device)
+    TAIL_OPS[device] = ok
+    if ok:
+        _LOGGER.info(
+            "aklr kimi_k3 MoE tail on rows: kimi_k3_reduce_scatter / kimi_k3_all_gather (%s) by %s",
+            TAIL_CODEC,
+            ", ".join(packages),
+        )
+    else:
+        _LOGGER.warning("aklr kimi_k3 MoE tail on rows not taken, sglang's all-reduce: %s", why)
+    return ok
 
 
 def latent_moe_falls_back(moe) -> bool:
