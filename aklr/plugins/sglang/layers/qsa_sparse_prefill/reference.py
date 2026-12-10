@@ -53,8 +53,9 @@ class QsaSparsePrefillReference(OpReference):
         sm_scale, **_,
     ):  # fmt: skip
         """Per row and query head: softmax over the attended tokens of q . k * sm_scale, applied to their v; 0 for
-        a row that attends none. The scale multiplies each score's distance from the row's largest, which the
-        softmax reads alone: no product passes float32 that q . k does not, and a q . k that does shows as nan."""
+        a row that attends none. The scale multiplies each score's distance from the row's largest, taken in float64
+        (a distance of two float32 scores, or its product with the scale, may pass float32 where the scaled one does
+        not), which the softmax reads alone; a q . k that passes float32 shows as nan."""
         positions = attended_positions(topk_indices, cu_seqlens_q, seq_lens)
         attended = positions >= 0
         request, _ = row_requests(cu_seqlens_q, seq_lens, q.shape[0])
@@ -71,7 +72,8 @@ class QsaSparsePrefillReference(OpReference):
             queries = q[rows].float().unflatten(1, (n_kv_heads, group))  # [rows, n_kv_heads, group, dim]
             dots = torch.einsum("rkgd,rtkd->rkgt", queries, keys)
             dots = dots.masked_fill(~attended[rows, None, None, :], float("-inf"))
-            scores = (dots - dots.amax(dim=-1, keepdim=True)) * float(sm_scale)
+            distances = dots.double() - dots.amax(dim=-1, keepdim=True).double()
+            scores = (distances * float(sm_scale)).float()
             # weight 0 for the tokens not attended: every token of a row with none, whose scores are nan
             weights = torch.softmax(scores, dim=-1).masked_fill(~attended[rows, None, None, :], 0.0)
             output[rows] = torch.einsum("rkgt,rtkd->rkgd", weights, values).flatten(1, 2)
