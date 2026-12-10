@@ -31,7 +31,7 @@ PYTHONPATH=benchmarks/kernels python3 -m kernels_report --help
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `SECTION` | 必填 | 输出目录，即 `site-data` 检出中的 `kernels/`；除 `history/` 外，其中内容会被替换 |
+| `SECTION` | 必填 | 输出目录，即 `site-data` 检出中的 `kernels/`；其中内容会被替换 |
 | `--run-id` | `$GITHUB_RUN_ID`，否则为 `local` | 写入 `section.json` 的 `last_run.run_id` |
 | `--run-url` | 留空 | 写入 `last_run.run_url`；只有 `https://` 链接才会在首页显示为运行链接 |
 | `--repo-url` | `$GITHUB_SERVER_URL/$GITHUB_REPOSITORY`，否则为 `https://github.com/AMD-AGI/AKLR` | commit、运行和 kernel 源码链接的前缀 |
@@ -53,11 +53,8 @@ PYTHONPATH=benchmarks/kernels python3 -m kernels_report /tmp/site-data/kernels
 ├── index.html                      # contract 总表，中英文
 ├── section.json                    # build_site.py 读取的首页条目
 ├── data.json                       # 全部 contract 与点的 JSON
-├── contracts/<contract-id>.html    # 每个 contract 一页；ID 中的 "@" 替换为 "-"
-└── history/<YYYY-MM-DD>/           # 此前最近 7 天各自的最后状态，结构相同
+└── contracts/<contract-id>.html    # 每个 contract 一页；ID 中的 "@" 替换为 "-"
 ```
-
-如果本次运行已是新的 UTC 日期，替换栏目之前，会先把当前的 `data.json` 和 `section.json` 作为其所属日期的最后状态存入 `history/<day>/`。之后每次运行都用自己的代码，根据 `data.json` 重新渲染保留的各天，只保留最近 7 天。某天的 `data.json` 若已无法被当前代码读取，则保留其原有页面。看板的历史菜单可在这些日期与最新状态之间切换。
 
 ## 3. 数据来源
 

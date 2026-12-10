@@ -31,7 +31,7 @@ PYTHONPATH=benchmarks/kernels python3 -m kernels_report --help
 
 | Argument | Default | Description |
 | --- | --- | --- |
-| `SECTION` | Required | Output directory, `kernels/` in a `site-data` checkout; its contents are replaced, except `history/` |
+| `SECTION` | Required | Output directory, `kernels/` in a `site-data` checkout; its contents are replaced |
 | `--run-id` | `$GITHUB_RUN_ID`, else `local` | Written to `section.json` `last_run.run_id` |
 | `--run-url` | Empty | Written to `last_run.run_url`; the home page links the run only for an `https://` URL |
 | `--repo-url` | `$GITHUB_SERVER_URL/$GITHUB_REPOSITORY`, else `https://github.com/AMD-AGI/AKLR` | Base of commit, run and kernel source links |
@@ -53,11 +53,8 @@ It prints `<N> contracts, <served>/<points> points served at <commit>: <status_c
 ├── index.html                      # Contract table, English and Chinese
 ├── section.json                    # Home page entry read by build_site.py
 ├── data.json                       # Every contract and point as JSON
-├── contracts/<contract-id>.html    # One page per contract; "@" in the ID becomes "-"
-└── history/<YYYY-MM-DD>/           # The last state of each of the 7 newest earlier days, same layout
+└── contracts/<contract-id>.html    # One page per contract; "@" in the ID becomes "-"
 ```
-
-Before replacing the section, a run on a new UTC day keeps the section's current `data.json` and `section.json` as the last state of their day under `history/<day>/`. Each run then re-renders the kept days from their `data.json` with its own code and removes all but the newest 7. A day whose `data.json` this code can no longer read keeps its pages. The dashboard's history menu switches between these days and the latest state.
 
 ## 3. Data Sources
 

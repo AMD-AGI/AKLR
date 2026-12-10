@@ -69,8 +69,7 @@ Every result on the site comes from `main`; PR runs only upload the `e2e-site` a
 - keeps a group already published from a newer `main` commit;
 - replaces a group's results only with a completed attempt, every point matched. An incomplete attempt keeps the numbers of a group that already holds matched pairs and records itself in the row's `last_attempt`: the index shows the attempt's status and error, greys the kept numbers and names their run ("run N (date); the numbers are still from run M (date)"), and `section.json` counts the row by the attempt's status. The kept row keeps its old run key, so the next scheduled run measures the group again; a completed attempt replaces the row;
 - drops groups no longer in `e2e.yaml`, and archives each group's `results.json` under `e2e/runs/<run-id>/`;
-- rewrites `e2e/latest.json`, `e2e/index.html` and `e2e/section.json`;
-- keeps the section's previous state, without `runs/`, under `e2e/history/<run-id>/` (the run ID its `section.json` named) and re-renders it, keeping only the newest 30. `rerender` re-renders these past states with the latest one; a past state this code can no longer read keeps its pages. Each section page and the home page have a history menu that switches between them.
+- rewrites `e2e/latest.json`, `e2e/index.html` and `e2e/section.json`.
 
 [site.yaml](../../../.github/workflows/site.yaml) runs after each scheduled or manual `AKLR-e2e-perf-ci` run on `main` completes and deploys the newest `site-data` to GitHub Pages.
 
@@ -94,7 +93,7 @@ python3 -m e2e_perf pipeline --help
 | `sweep` | Measure one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, read the weight snapshot into the page cache (32 files at a time, kept mapped until the first mode's server is ready, so that it does not load them cold), then AKLR off and on. Before each mode's server starts, it waits until `amd-smi` reads 0% VRAM use on every GPU; after 300 seconds it aborts |
 | `report` | Pair AKLR off/on points and render the index, one page per measured group, and `manifest.json` |
 | `publish` | Merge a `report` site into `e2e/` of a `site-data` checkout (section 1.4) |
-| `rerender` | Re-render the pages in `e2e/` of a `site-data` checkout, and those of its past states in `e2e/history/`, from the results they hold, with this checkout's code |
+| `rerender` | Re-render the pages in `e2e/` of a `site-data` checkout from the results it holds, with this checkout's code |
 
 ### 2.2 Run One Group with pipeline
 

@@ -64,8 +64,6 @@ flowchart TD
 
 站点上的所有结果都来自 `main`。各个 CI 只写 `site-data` 分支中属于自己的目录。整个仓库只有 [site.yaml](../../../.github/workflows/site.yaml) 有 `pages: write` 权限，由它把这个分支部署到 GitHub Pages。**site.yaml** 在 `main` 上的每次 `AKLR-agentx-ci` 运行结束后触发，也可以手动运行。它部署最新的 `site-data`：所有带 `section.json` 的目录，以及根据这些文件生成的首页。
 
-合并一次运行之前，`publish` 会把 `agentx/` 的当前状态复制到 `agentx/history/<run-id>/`（`run-id` 取自其 `section.json`），并重新渲染这份副本。`rerender` 会连同最新状态一起重新渲染这些历史状态；已无法被当前代码读取的历史状态保留原有页面。只保留最近 30 份。栏目各页和首页都有历史菜单，可在最新状态和这些历史状态之间切换。
-
 ## 2. CLI 命令介绍
 
 ### 2.1 准备环境与命令入口
