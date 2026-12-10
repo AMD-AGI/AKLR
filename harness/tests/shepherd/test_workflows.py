@@ -595,7 +595,7 @@ def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
     assert [entry["cron"] for entry in on["schedule"]] == ["0 2 * * 4"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"now", "trial"}
     assert front["permissions"] == {"contents": "read", "actions": "read"}
-    assert front["checkout"] == {"fetch-depth": 0, "fetch": ["main"]}
+    assert front["checkout"] == {"fetch-depth": 0, "fetch": ["main", "site-data"]}
     assert set(jobs) == {
         "pre_activation", "activation", "gate", "validate", "report", "draft", "agent", "detection",
         "safe_outputs", "publish", "doctor", "conclusion",
@@ -608,7 +608,7 @@ def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
         "github.event.workflow_run.event == 'workflow_dispatch' )"
     )
     assert gate["permissions"] == {"actions": "read", "contents": "read"}
-    assert set(gate["outputs"]) == {"decided", "phase", "version", "commit", "ci_run"}
+    assert set(gate["outputs"]) == {"decided", "phase", "version", "commit", "previous", "ci_run"}
     decide_step = next(step for step in gate["steps"] if step.get("id") == "phase")
     assert decide_step["env"] == {
         "GH_TOKEN": "${{ github.token }}",
@@ -618,6 +618,7 @@ def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
     assert '[[ "$GITHUB_EVENT_NAME" != workflow_run ]] || given+=(--run "$RUN")' in decide_step["run"]
     assert '[[ "$RELEASE_NOW" != true ]] || given+=(--now)' in decide_step["run"]
     assert '"$RELEASE_SCRIPT" release-phase --event "$GITHUB_EVENT_NAME" "${given[@]}")' in decide_step["run"]
+    assert '"previous=\\(.previous // "")"' in decide_step["run"]
 
     assert validate["if"] == "needs.gate.outputs.phase == 'validate' && inputs.trial != true"
     assert validate["needs"] == "gate" and validate["permissions"] == {"contents": "read"}
@@ -654,18 +655,43 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     draft, agent, publish = (jobs[job_name] for job_name in ("draft", "agent", "publish"))
 
     assert draft["if"] == "needs.gate.outputs.phase == 'draft'" and draft["needs"] == "gate"
-    assert draft["runs-on"] == "ubuntu-latest" and draft["permissions"] == {"contents": "write"}
+    assert draft["runs-on"] == "ubuntu-latest"
+    assert draft["permissions"] == {"attestations": "write", "contents": "write", "id-token": "write"}
     (checkout,) = [step for step in draft["steps"] if "actions/checkout" in step.get("uses", "")]
     assert checkout["with"] == {"fetch-depth": 0, "persist-credentials": False}
     assert any(step.get("run") == "python3 -m pip install build" for step in draft["steps"])
-    drafted = draft["steps"][-1]
-    assert drafted["env"] == {
+    built, attested, drafted, uploaded = draft["steps"][-4:]
+    commit_and_version = {
         "GH_TOKEN": "${{ github.token }}",
         "COMMIT": "${{ needs.gate.outputs.commit }}",
         "VERSION": "${{ needs.gate.outputs.version }}",
     }
-    assert 'release.py draft \\\n  --commit "$COMMIT" --version "$VERSION")' in drafted["run"]
-    assert "${{" not in drafted["run"]
+    assert built["id"] == "build" and built["env"] == commit_and_version
+    assert 'release.py build \\\n  --commit "$COMMIT" --version "$VERSION")' in built["run"]
+    assert 'echo "dist=$(jq -r \'.dist // ""\' <<< "$built")" >> "$GITHUB_OUTPUT"' in built["run"]
+    assert attested["uses"].startswith("actions/attest-build-provenance@")
+    assert attested["if"] == "steps.build.outputs.dist != ''"
+    assert attested["with"]["subject-path"].splitlines() == [
+        "${{ steps.build.outputs.dist }}/*.whl",
+        "${{ steps.build.outputs.dist }}/*.tar.gz",
+    ]
+    assert not [step["uses"] for step in draft["steps"] if "sbom" in step.get("uses", "")]
+    assert drafted["id"] == "draft" and drafted["env"] == commit_and_version | {
+        "PREVIOUS": "${{ needs.gate.outputs.previous }}",
+        "DIST": "${{ steps.build.outputs.dist }}",
+    }
+    assert '[[ -z "$PREVIOUS" ]] || given+=(--previous "$PREVIOUS")' in drafted["run"]
+    assert '[[ -z "$DIST" ]] || given+=(--dist "$DIST")' in drafted["run"]
+    assert 'release.py draft \\\n  --commit "$COMMIT" --version "$VERSION" "${given[@]}")' in drafted["run"]
+    assert 'jq -r .generated_notes <<< "$drafted" > "$RUNNER_TEMP/generated-notes.md"' in drafted["run"]
+    assert "${{" not in built["run"] + drafted["run"]
+    assert uploaded["uses"].startswith("actions/upload-artifact@")
+    assert {key: value for key, value in uploaded["with"].items() if key != "retention-days"} == {
+        "name": "release-generated-notes",
+        "path": "${{ runner.temp }}/generated-notes.md",
+        "if-no-files-found": "error",
+        "overwrite": True,
+    }
     assert draft["outputs"] == {"release": "${{ steps.draft.outputs.release }}"}
 
     assert {"validate", "report", "draft"} <= set(agent["needs"])
@@ -706,6 +732,9 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     ran = {name: " ".join(step.get("run", "") for step in job.get("steps", [])) for name, job in jobs.items()}
     assert [name for name, run in ran.items() if "release.py publish" in run] == ["publish"]
     assert [name for name, run in ran.items() if "release.py draft" in run] == ["draft"]
+    assert [name for name, run in ran.items() if "release.py build" in run] == ["draft"]
+    signers = {name for name, job in jobs.items() if "id-token" in (job.get("permissions") or {})}
+    assert signers == {"draft"}
     assert not re.search(r"SPUR|LLM|APP_PRIVATE_KEY", json.dumps([draft, publish]))
     writers = {name for name, job in jobs.items() if "write" in (job.get("permissions") or {}).values()}
     assert writers == {"report", "draft", "publish", "safe_outputs", "conclusion"}
@@ -898,9 +927,18 @@ def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_re
     (handover_step,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
     handed = handover_step["run"]
     assert handover_step["env"]["RUN"] == "${{ needs.gate.outputs.ci_run }}"
+    assert handover_step["env"]["COMMIT"] == "${{ needs.gate.outputs.commit }}"
+    assert handover_step["env"]["PREVIOUS"] == "${{ needs.gate.outputs.previous }}"
     assert 'printf \'%s\\n\' "$PHASE_JSON" > "$STATE_DIR/phase.json"' in handed
     assert 'select(test("^validation-(report|check)-.+$"))' in handed
     assert 'gh run download "$RUN" --name "$artifact" --dir "$STATE_DIR/artifacts/$artifact"' in handed
+    assert 'gh run download "$GITHUB_RUN_ID" --name release-generated-notes --dir "$STATE_DIR"' in handed
+    assert '[[ -z "$PREVIOUS" ]] || given+=(--previous "$PREVIOUS")' in handed
+    assert (
+        'release.py perf-diff --commit "$COMMIT" \\\n'
+        '  --artifacts "$STATE_DIR/artifacts" "${given[@]}" > "$STATE_DIR/perf-diff.json"'
+    ) in handed
+    assert "${{" not in handed
     ci = (LOCKS / release_script().CI_WORKFLOW).read_text()
     for artifact in ("validation-report-${{", "validation-check-${{"):
         assert f"name: {artifact}" in ci, artifact
@@ -908,13 +946,57 @@ def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_re
         "`/tmp/gh-aw/agent/release/`",
         "`phase.json`",
         "`artifacts/`",
+        "`generated-notes.md`",
+        "`perf-diff.json`",
         "`version`",
         "`commit`",
         "`previous`",
         "`run`",
         "`jobs`",
+        "`models`",
+        "`kernels`",
+        "`validation`",
+        "`same_run`",
+        "`image_changed`",
+        "`enabled_tput_change`",
+        "`added`",
+        "`withdrawn`",
+        "`changed`",
+        "`matched`",
     ):
         assert given in prompt, given
+    assert "release.py build" in prompt and "release.py perf-diff" in prompt
+
+
+def test_the_notes_show_performance_against_the_previous_release_and_who_is_new():
+    script = release_script()
+    notes = (REPOSITORY / "harness/skills/release/references/release-notes.md").read_text()
+    headings = re.findall(r"^\d+\. \*\*`(### [^`]+)`\*\*", notes, re.M)
+    assert headings == [
+        "### Highlights",
+        "### Breaking changes and upgrading",
+        "### Model performance",
+        "### Kernels",
+        "### Fixes",
+        "### Known issues",
+        "### Pull requests and thanks",
+        "### New Contributors",
+    ]
+    template = notes.split("```markdown\n")[1].split("```")[0]
+    assert [line for line in template.splitlines() if line.startswith("### ")] == headings
+    assert template.index("### New Contributors") < template.index("**Full Changelog**")
+    assert "@<login> made their first contribution in #<PR>" in template
+    flat = " ".join(notes.split())
+    for field in ("same_run", "image_changed", "enabled_tput_change", "matched", "exact"):
+        assert f"`{field}`" in flat, field
+    assert "`release.py perf-diff`" in flat and script.SITE_DATA_REF.split("/")[-1] in flat
+    skill = " ".join((REPOSITORY / "harness/skills/release/SKILL.md").read_text().split())
+    for named in ("`SHA256SUMS`", "source distribution", "`python -m build`", "release.py perf-diff"):
+        assert named in skill, named
+    assert f"gh release create <version> <wheel> <sdist> {script.CHECKSUMS_FILE}" in skill
+    assert "gh attestation verify" in skill
+    readme = " ".join((SHEPHERD / "README.md").read_text().split())
+    assert "`SHA256SUMS`" in readme and "gh attestation verify" in readme
 
 
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():

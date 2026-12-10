@@ -1,12 +1,17 @@
 import argparse
 import base64
+import configparser
+import hashlib
+import importlib.util
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 import tempfile
 import urllib.request
+import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -28,6 +33,43 @@ RELEASE_WORKFLOW, RELEASE_ENVIRONMENT, RELEASE_ISSUE_LABEL = (
     "release",
 )
 DRAFT_NOTES_PLACEHOLDER = "The notes of {version} are not written yet."
+CHECKSUMS_FILE = "SHA256SUMS"
+ASSET_LABELS = {"wheel": "wheel", "sdist": "source distribution", "checksums": CHECKSUMS_FILE}
+ENTRY_POINT_GROUPS = ("sglang.srt.plugins", "vllm.general_plugins", "aiter.plugins")
+PLUGIN_DATA_DIR, PLUGIN_DATA_SUFFIXES = "aklr/plugins", (".json", ".hip", ".cuh")
+SMOKE_SCRIPT = (
+    "import importlib.metadata, json, sys, aklr\n"
+    "found = {\n"
+    "    group: {entry.name: entry.value for entry in importlib.metadata.entry_points(group=group)}\n"
+    "    for group in sys.argv[1:]\n"
+    "}\n"
+    "seen = {'version': importlib.metadata.version('aklr'), 'file': aklr.__file__, 'entry_points': found}\n"
+    "print(json.dumps(seen))\n"
+)
+SITE_DATA_REF = "origin/site-data"
+E2E_RUNS_DIR, KERNELS_SECTION_PATH, KERNELS_DATA_PATH = (
+    "e2e/runs",
+    "kernels/section.json",
+    "kernels/data.json",
+)
+E2E_RESULTS_PATTERN = re.compile(
+    rf"{E2E_RUNS_DIR}/[^/]+/models/[^/]+/targets/[^/]+/frameworks/[^/]+/results\.json"
+)
+E2E_UTILS_PATH = REPO_ROOT / "benchmarks/perf/e2e_perf/utils.py"
+E2E_SUMMARY_FIELDS = (
+    "matched",
+    "expected",
+    "tput_geomean_ratio",
+    "intvty_geomean_ratio",
+    "disabled_tput_geomean",
+    "enabled_tput_geomean",
+    "disabled_intvty_geomean",
+    "enabled_intvty_geomean",
+    "min_ratio",
+    "max_ratio",
+)
+SERVED_REASON = "served"
+VALIDATION_REPORTS_GLOB = "validation-report-*/report.json"
 VALIDATION_FAILED_TITLE = "Release validation failed on {branch} at {commit}"
 DOCKER_HUB_TAGS_URL = "https://hub.docker.com/v2/repositories/{image}/tags?page_size=100&name={name}"
 RAW_GITHUB_FILE_URL = "https://raw.githubusercontent.com/{repository}/{tag}/{path}"
@@ -71,26 +113,98 @@ def run_git(root, *command):
     ).stdout
 
 
-def build_wheel(root, commit, version, out):
+def sanitized_environment():
+    return {name: value for name, value in os.environ.items() if not name.endswith("_TOKEN")}
+
+
+def file_sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def build_distributions(root, commit, version, out):
+    out = Path(out)
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "aklr"
         run_git(root, "worktree", "add", "--detach", str(tree), commit)
         try:
             if not run_git(root, "tag", "--list", version).strip():
                 run_git(root, "tag", version, commit)
-            sanitized_env = {name: value for name, value in os.environ.items() if not name.endswith("_TOKEN")}
-            command = [sys.executable, "-m", "build", "--wheel", "--outdir", str(out), str(tree)]
-            subprocess.run(command, check=True, stdout=sys.stderr, env=sanitized_env)
+            command = [sys.executable, "-m", "build", "--outdir", str(out), str(tree)]
+            subprocess.run(command, check=True, stdout=sys.stderr, env=sanitized_environment())
         finally:
             run_git(root, "worktree", "remove", "--force", str(tree))
-    wheels = sorted(Path(out).glob("*.whl"))
-    if len(wheels) != 1:
-        raise ReleaseError(f"the build left {len(wheels)} wheels in {out}")
-    return wheels[0]
+    built = {}
+    for kind, pattern in (("wheel", "*.whl"), ("sdist", "*.tar.gz")):
+        found = sorted(out.glob(pattern))
+        if len(found) != 1:
+            raise ReleaseError(f"the build left {len(found)} {ASSET_LABELS[kind]}s in {out}")
+        built[kind] = found[0]
+    built["checksums"] = out / CHECKSUMS_FILE
+    listed = sorted(built[kind] for kind in ("wheel", "sdist"))
+    built["checksums"].write_text("".join(f"{file_sha256(file)}  {file.name}\n" for file in listed))
+    return built
+
+
+def verify_wheel(root, commit, version, wheel):
+    name = Path(wheel).name
+    tracked = run_git(root, "ls-tree", "-r", "-z", "--name-only", commit, "--", PLUGIN_DATA_DIR).split("\0")
+    data = [file for file in tracked if file.endswith(PLUGIN_DATA_SUFFIXES)]
+    if not data:
+        raise ReleaseError(f"{commit[:12]} tracks no data file under {PLUGIN_DATA_DIR}")
+    entry_points_path = f"aklr-{version[1:]}.dist-info/entry_points.txt"
+    with zipfile.ZipFile(wheel) as archive:
+        packed = set(archive.namelist())
+        entry_points = archive.read(entry_points_path).decode() if entry_points_path in packed else None
+    missing = [file for file in data if file not in packed]
+    if missing:
+        raise ReleaseError(
+            f"{name} lacks {len(missing)} of the {len(data)} data files {commit[:12]} tracks under "
+            f"{PLUGIN_DATA_DIR}: {', '.join(missing[:3])}"
+        )
+    if entry_points is None:
+        raise ReleaseError(f"{name} has no {entry_points_path}")
+    declared = configparser.ConfigParser(delimiters=("=",))
+    declared.read_string(entry_points)
+    undeclared = [group for group in ENTRY_POINT_GROUPS if not declared.has_option(group, "aklr")]
+    if undeclared:
+        raise ReleaseError(f"{name} declares no entry point aklr in {', '.join(undeclared)}")
+
+
+def smoke_install(wheel, version):
+    name, environment = Path(wheel).name, sanitized_environment()
+    with tempfile.TemporaryDirectory() as tmp:
+        python = Path(tmp) / "venv/bin/python"
+        pip = ["-m", "pip", "install", "--quiet", "--no-deps", "--no-index", "--no-cache-dir"]
+        commands = (
+            [sys.executable, "-m", "venv", str(python.parents[1])],
+            [str(python), *pip, "--disable-pip-version-check", str(wheel)],
+            [str(python), "-I", "-c", SMOKE_SCRIPT, *ENTRY_POINT_GROUPS],
+        )
+        for command in commands:
+            done = subprocess.run(command, capture_output=True, text=True, cwd=tmp, env=environment)
+            if done.returncode:
+                said = (done.stderr or done.stdout).strip()[-2000:]
+                raise ReleaseError(f"{name} does not install into a clean environment: {said}")
+        seen = json.loads(done.stdout.splitlines()[-1])
+        installed_there = Path(seen["file"]).resolve().is_relative_to(Path(tmp).resolve())
+    problems = []
+    if seen["version"] != version[1:]:
+        problems.append(f"its version is {seen['version']}, not {version[1:]}")
+    if not installed_there:
+        problems.append(f"aklr was imported from {seen['file']}, not from the wheel")
+    undiscovered = [group for group in ENTRY_POINT_GROUPS if "aklr" not in seen["entry_points"][group]]
+    if undiscovered:
+        problems.append(f"no entry point aklr is found in {', '.join(undiscovered)}")
+    if problems:
+        raise ReleaseError(f"{name}, installed into a clean environment: {'; '.join(problems)}")
 
 
 def github_api(path):
     return json.loads(run_gh("api", path))
+
+
+def github_api_call(path, *given):
+    return json.loads(run_gh("api", path, *given))
 
 
 def paginate_api(path, key=None):
@@ -129,10 +243,189 @@ def version_numbers(version):
     return tuple(int(part) for part in VERSION_TAG_PATTERN.fullmatch(version).groups())
 
 
-def find_wheel(release, version):
-    names = [asset["name"] for asset in release["assets"]]
-    wheels = [name for name in names if name.startswith(f"aklr-{version[1:]}-") and name.endswith(".whl")]
-    return wheels[0] if wheels else None
+def distribution_names(names, version):
+    number = version[1:]
+    wheels = [name for name in names if name.startswith(f"aklr-{number}-") and name.endswith(".whl")]
+    sdist = f"aklr-{number}.tar.gz"
+    return {
+        "wheel": wheels[0] if len(wheels) == 1 else None,
+        "sdist": sdist if sdist in names else None,
+        "checksums": CHECKSUMS_FILE if CHECKSUMS_FILE in names else None,
+    }
+
+
+def release_assets(release, version):
+    return distribution_names([asset["name"] for asset in release["assets"]], version)
+
+
+def missing_labels(names):
+    return ", ".join(ASSET_LABELS[kind] for kind, name in names.items() if name is None)
+
+
+def resolve_commit(root, ref):
+    command = ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
+    done = subprocess.run(command, capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def is_ancestor(root, ancestor, commit):
+    command = ["git", "-C", str(root), "merge-base", "--is-ancestor", ancestor, commit]
+    return subprocess.run(command, capture_output=True).returncode == 0
+
+
+def read_site_json(root, site_commit, path):
+    return json.loads(run_git(root, "show", f"{site_commit}:{path}"))
+
+
+def load_e2e_pairing():
+    spec = importlib.util.spec_from_file_location("e2e_perf_utils", E2E_UTILS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.pair
+
+
+def geometric_mean(values):
+    return statistics.geometric_mean(values) if values else None
+
+
+def point_key(point):
+    return json.dumps(point["dims"], sort_keys=True)
+
+
+def served_speedups(contract):
+    return {
+        point_key(point): point.get("speedup")
+        for point in contract["points"]
+        if point["reason"] == SERVED_REASON
+    }
+
+
+def serving_kernels(snapshot):
+    kernels = {}
+    for contract in snapshot["contracts"]:
+        for point in contract["points"]:
+            if point["reason"] != SERVED_REASON:
+                continue
+            kernel = kernels.setdefault(
+                (contract["contract_id"], point["kernel"]), {"language": point.get("language"), "points": {}}
+            )
+            kernel["points"][point_key(point)] = point.get("speedup")
+    return kernels
+
+
+def describe_kernel(key, kernel):
+    speedups = [speedup for speedup in kernel["points"].values() if speedup is not None]
+    return {
+        "contract_id": key[0],
+        "kernel": key[1],
+        "language": kernel["language"],
+        "served": len(kernel["points"]),
+        "geomean": geometric_mean(speedups),
+        "lowest": min(speedups, default=None),
+        "highest": max(speedups, default=None),
+    }
+
+
+def matched_geomeans(before, after):
+    shared = [key for key in before if after.get(key) is not None and before[key] is not None]
+    return {
+        "points": len(shared),
+        "before_geomean": geometric_mean([before[key] for key in shared]),
+        "after_geomean": geometric_mean([after[key] for key in shared]),
+    }
+
+
+def kernels_totals(snapshot):
+    contracts, counts = snapshot["contracts"], {}
+    for contract in contracts:
+        counts[contract["status"]] = counts.get(contract["status"], 0) + 1
+    return {
+        "commit": snapshot["commit"],
+        "exact": snapshot["exact"],
+        "site_data": snapshot["site_data"],
+        "generated_at": snapshot.get("generated_at"),
+        "contracts": len(contracts),
+        "points": sum(len(contract["points"]) for contract in contracts),
+        "served": sum(contract["served"] for contract in contracts),
+        "kernels": len(serving_kernels(snapshot)),
+        "status_counts": dict(sorted(counts.items())),
+    }
+
+
+def describe_contract(contract):
+    return contract and {
+        "status": contract["status"],
+        "points": len(contract["points"]),
+        "served": contract["served"],
+        "geomean": contract["geomean"],
+    }
+
+
+def compare_kernel_snapshots(before, after):
+    compared = {
+        "before": before and kernels_totals(before),
+        "after": after and kernels_totals(after),
+        "added": [],
+        "withdrawn": [],
+        "changed": [],
+        "contracts": [],
+    }
+    sides = [
+        {contract["contract_id"]: contract for contract in snapshot["contracts"]} if snapshot else {}
+        for snapshot in (before, after)
+    ]
+    for contract_id in sorted(set(sides[0]) | set(sides[1])):
+        old, new = sides[0].get(contract_id), sides[1].get(contract_id)
+        matched = matched_geomeans(served_speedups(old), served_speedups(new)) if old and new else None
+        compared["contracts"].append(
+            {
+                "contract_id": contract_id,
+                "group": (new or old).get("group"),
+                "before": describe_contract(old) if before else None,
+                "after": describe_contract(new),
+                "matched": matched,
+            }
+        )
+    if not before or not after:
+        return compared
+    old, new = serving_kernels(before), serving_kernels(after)
+    compared["added"] = [describe_kernel(key, new[key]) for key in sorted(new) if key not in old]
+    compared["withdrawn"] = [describe_kernel(key, old[key]) for key in sorted(old) if key not in new]
+    for key in sorted(set(old) & set(new)):
+        matched = matched_geomeans(old[key]["points"], new[key]["points"])
+        if matched["points"] and matched["before_geomean"] != matched["after_geomean"]:
+            compared["changed"].append({"contract_id": key[0], "kernel": key[1], **matched})
+    return compared
+
+
+def summarize_validation_reports(artifacts, commit):
+    reports = []
+    for path in sorted(Path(artifacts).glob(VALIDATION_REPORTS_GLOB)) if artifacts else []:
+        report = json.loads(path.read_text())
+        validators = report.get("validators") or []
+        records = [record for validator in validators for record in validator.get("records") or []]
+        reports.append(
+            {
+                "artifact": path.parent.name,
+                "head_sha": report.get("head_sha"),
+                "matches_commit": report.get("head_sha") == commit,
+                "hardware": (report.get("platform") or {}).get("hardware"),
+                "validators": {validator["name"]: validator["status"] for validator in validators},
+                "points": len(records),
+                "passed": sum(record["verdict"] == "passed" for record in records),
+                "demoted": [
+                    {
+                        "schema_path": record["schema_path"],
+                        "workload": record["workload"],
+                        "verdict": record["verdict"],
+                        "speedup": (record.get("comparison") or {}).get("speedup"),
+                    }
+                    for record in records
+                    if record.get("is_demoted")
+                ],
+            }
+        )
+    return reports
 
 
 def fetch_newest_image(source):
@@ -485,41 +778,82 @@ class ReleaseManager:
             if release["draft"] and VERSION_TAG_PATTERN.fullmatch(release["tag_name"])
         ]
 
-    def draft(self, commit, version):
+    def find_version_draft(self, commit, version):
         if not VERSION_TAG_PATTERN.fullmatch(version):
             raise ReleaseError(f"{version} is not a version like v26.12.0")
         if self.get_tag_commit(version):
             raise ReleaseError(f"the tag {version} exists: that version is released")
 
-        def is_this_draft(release):
+        def holds_this_build(release):
             made_here = release["tag_name"] == version and release["target_commitish"] == commit
-            return made_here and find_wheel(release, version)
+            return made_here and all(release_assets(release, version).values())
 
         drafts = self.list_version_drafts()
-        kept = next((release for release in drafts if is_this_draft(release)), None)
-        superseded = [release for release in drafts if release is not kept]
-        if kept is None:
-            out = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / f"release-{version}"
-            wheel = build_wheel(self.root, commit, version, out)
-            if not wheel.name.startswith(f"aklr-{version[1:]}-"):
-                raise ReleaseError(f"the wheel is {wheel.name}, not version {version[1:]}")
+        kept = next((release for release in drafts if holds_this_build(release)), None)
+        return kept, [release for release in drafts if release is not kept]
+
+    def build(self, commit, version):
+        kept, _ = self.find_version_draft(commit, version)
+        built = {"version": version, "commit": commit, "release": kept and kept["id"], "dist": None}
+        if kept:
+            return {**built, **release_assets(kept, version)}
+        out = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / f"release-{version}"
+        files = build_distributions(self.root, commit, version, out)
+        names = distribution_names([file.name for file in files.values()], version)
+        if not all(names.values()):
+            left = ", ".join(sorted(file.name for file in files.values()))
+            raise ReleaseError(f"the build left {left}: no {missing_labels(names)} of version {version[1:]}")
+        verify_wheel(self.root, commit, version, files["wheel"])
+        smoke_install(files["wheel"], version)
+        return {**built, "dist": str(out), **names}
+
+    def built_files(self, commit, version, dist):
+        if dist is None:
+            raise ReleaseError(
+                f"no draft release of {version} at {commit[:12]} holds its files, and no built files were given"
+            )
+        names = distribution_names([path.name for path in Path(dist).iterdir()], version)
+        if not all(names.values()):
+            raise ReleaseError(f"{dist} has no {missing_labels(names)} of version {version[1:]}")
+        files = [Path(dist) / names[kind] for kind in ("wheel", "sdist", "checksums")]
+        listed = dict(line.split()[::-1] for line in files[2].read_text().splitlines())
+        if listed != {file.name: file_sha256(file) for file in files[:2]}:
+            raise ReleaseError(
+                f"{files[2]} does not list the digests of {files[0].name} and {files[1].name} as they are"
+            )
+        return files
+
+    def generated_notes(self, version, commit, previous):
+        given = ["-f", f"tag_name={version}", "-f", f"target_commitish={commit}"]
+        if previous:
+            given += ["-f", f"previous_tag_name={previous}"]
+        return github_api_call(f"repos/{self.repository}/releases/generate-notes", *given)["body"]
+
+    def draft(self, commit, version, previous=None, dist=None):
+        kept, superseded = self.find_version_draft(commit, version)
+        files = [] if kept else self.built_files(commit, version, dist)
+        generated = self.generated_notes(version, commit, previous)
         for release in superseded:
             run_gh("api", f"repos/{self.repository}/releases/{release['id']}", "-X", "DELETE")
         if kept is None:
             run_gh(
                 "release", "create", version, "--repo", self.repository, "--draft", "--target", commit,
-                "--title", version, "--notes", DRAFT_NOTES_PLACEHOLDER.format(version=version), str(wheel),
+                "--title", version, "--notes", DRAFT_NOTES_PLACEHOLDER.format(version=version),
+                *(str(file) for file in files),
             )  # fmt: skip
-            kept = next((release for release in self.list_version_drafts() if is_this_draft(release)), None)
+            kept, _ = self.find_version_draft(commit, version)
             if kept is None:
-                raise ReleaseError(f"the draft release {version} was created and is not listed")
+                raise ReleaseError(
+                    f"the draft release {version} was created and is not listed with its files"
+                )
         return {
             "version": version,
             "commit": commit,
             "release": kept["id"],
             "url": kept["html_url"],
-            "wheel": find_wheel(kept, version),
+            **release_assets(kept, version),
             "superseded": [release["tag_name"] for release in superseded],
+            "generated_notes": generated,
         }
 
     def publish(self, release_id, commit, version):
@@ -541,26 +875,134 @@ class ReleaseManager:
                 f"release {release_id} is {release['tag_name']} at {release['target_commitish']}, not the "
                 f"draft of {version} at {commit}"
             )
-        wheel = find_wheel(release, version)
+        assets = release_assets(release, version)
         result = {
             "published": True,
             "version": version,
             "commit": commit,
             "url": release["html_url"],
-            "wheel": wheel,
+            **assets,
         }
         if not release["draft"]:
             return result
         if (release["body"] or "").strip() in ("", DRAFT_NOTES_PLACEHOLDER.format(version=version)):
             raise ReleaseError(f"the notes of the draft release {version} are not written")
-        if not wheel:
-            raise ReleaseError(f"the draft release {version} has no wheel of version {version[1:]}")
+        if not all(assets.values()):
+            raise ReleaseError(
+                f"the draft release {version} has no {missing_labels(assets)} of version {version[1:]}"
+            )
         if self.get_tag_commit(version):
             raise ReleaseError(f"the tag {version} exists: that version is released")
         published = run_gh(
             "api", f"repos/{self.repository}/releases/{release_id}", "-X", "PATCH", "-F", "draft=false"
         )
         return {**result, "url": json.loads(published)["html_url"]}
+
+    def find_kernels_snapshot(self, site_commit, end):
+        if not end:
+            return None
+        published = run_git(self.root, "log", "--format=%H", site_commit, "--", KERNELS_SECTION_PATH)
+        for site in published.split():
+            section = read_site_json(self.root, site, KERNELS_SECTION_PATH)
+            built_from = (section.get("last_run") or {}).get("commit")
+            if built_from and is_ancestor(self.root, built_from, end):
+                data = read_site_json(self.root, site, KERNELS_DATA_PATH)
+                return {**data, "site_data": site, "exact": data["commit"] == end}
+        return None
+
+    def compare_models(self, site_commit, ends):
+        listed = run_git(self.root, "ls-tree", "-r", "--name-only", site_commit, "--", E2E_RUNS_DIR)
+        pair, groups, reached = load_e2e_pairing(), {}, {}
+        server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
+
+        def reaches(sha, end):
+            if (sha, end) not in reached:
+                reached[sha, end] = is_ancestor(self.root, sha, end)
+            return reached[sha, end]
+
+        for path in filter(E2E_RESULTS_PATTERN.fullmatch, listed.splitlines()):
+            results = read_site_json(self.root, site_commit, path)
+            try:
+                run, paired = results["run"], pair(results)
+                group = "/".join(results[part]["id"] for part in ("model", "target", "framework"))
+                if not paired["complete"] or run.get("source_dirty") or not run.get("aklr_sha"):
+                    continue
+                summary = {
+                    "run_id": str(run["id"]),
+                    "run_url": f"{server}/{self.repository}/actions/runs/{run['id']}",
+                    "aklr_sha": run["aklr_sha"],
+                    "image": (run.get("image") or {}).get("run"),
+                    "measured_at": run.get("finished_at"),
+                    **{field: paired[field] for field in E2E_SUMMARY_FIELDS},
+                }
+                points = [(row["workload"], row["conc"]) for row in paired["rows"]]
+            except (KeyError, TypeError, ValueError) as error:
+                raise ReleaseError(f"{path} at {site_commit[:12]} is not an e2e result: {error!r}") from error
+            groups.setdefault(group, []).append((summary["measured_at"] or "", summary, points, results))
+        models = []
+        for group in sorted(groups):
+            runs = sorted(groups[group], key=lambda item: item[0])
+            chosen = {
+                side: next(
+                    (item for item in reversed(runs) if end and reaches(item[1]["aklr_sha"], end)), None
+                )
+                for side, end in ends.items()
+            }
+            before, after = chosen["before"], chosen["after"]
+            if not before and not after:
+                continue
+            both = bool(before and after)
+            same_run = both and before[1]["run_id"] == after[1]["run_id"]
+            comparable = both and not same_run and before[2] == after[2]
+            results = (after or before)[3]
+            models.append(
+                {
+                    "group": group,
+                    "model": results["model"].get("display_name") or results["model"]["id"],
+                    "target": results["target"]["id"],
+                    "framework": results["framework"]["id"],
+                    "before": before and before[1],
+                    "after": after and after[1],
+                    "same_run": same_run,
+                    "image_changed": before[1]["image"] != after[1]["image"] if both else None,
+                    **{
+                        f"enabled_{metric}_change": after[1][f"enabled_{metric}_geomean"]
+                        / before[1][f"enabled_{metric}_geomean"]
+                        if comparable
+                        else None
+                        for metric in ("tput", "intvty")
+                    },
+                }
+            )
+        return models
+
+    def perf_diff(self, commit, previous=None, site_data=SITE_DATA_REF, artifacts=None):
+        site_commit = resolve_commit(self.root, site_data)
+        compared = {
+            "commit": commit,
+            "previous": previous,
+            "site_data": site_commit,
+            "models": [],
+            "kernels": None,
+            "validation": summarize_validation_reports(artifacts, commit),
+        }
+        if site_commit is None:
+            return compared
+        ends = {
+            "before": previous and resolve_commit(self.root, previous),
+            "after": resolve_commit(self.root, commit),
+        }
+        unknown = [
+            ref for ref, end in ((previous, ends["before"]), (commit, ends["after"])) if ref and not end
+        ]
+        if unknown:
+            raise ReleaseError(f"{', '.join(unknown)} is not a commit of this checkout")
+        snapshots = [self.find_kernels_snapshot(site_commit, ends[side]) for side in ("before", "after")]
+        return {
+            **compared,
+            "models": self.compare_models(site_commit, ends),
+            "kernels": compare_kernel_snapshots(*snapshots),
+        }
 
     def report(self, run_id):
         run = github_api(f"repos/{self.repository}/actions/runs/{run_id}")
@@ -626,12 +1068,24 @@ def main(argv=None):
         "stack", help="the newest release images and their aiter, as stack.json would hold them"
     )
     subparsers.add_parser("status").add_argument("--pr", required=True, type=int)
-    draft_parser = subparsers.add_parser("draft", help="build the wheel of a commit and draft its release")
+    build_parser = subparsers.add_parser(
+        "build", help="build and check a commit's wheel and source distribution, unless its draft holds them"
+    )
+    draft_parser = subparsers.add_parser("draft", help="draft a commit's release with the files built for it")
+    draft_parser.add_argument("--previous", help="the newest version tag before this release")
+    draft_parser.add_argument("--dist", help="the folder the build left its files in")
     publish_parser = subparsers.add_parser("publish", help="publish the approved draft release")
     publish_parser.add_argument("--release", required=True, type=int, help="the draft release's id")
-    for command in (draft_parser, publish_parser):
+    for command in (build_parser, draft_parser, publish_parser):
         command.add_argument("--commit", required=True)
         command.add_argument("--version", required=True)
+    perf_parser = subparsers.add_parser(
+        "perf-diff", help="what site-data holds for a commit against the release before it"
+    )
+    perf_parser.add_argument("--commit", required=True)
+    perf_parser.add_argument("--previous", help="the newest version tag before this release")
+    perf_parser.add_argument("--site-data", default=SITE_DATA_REF, help="the ref of the site-data branch")
+    perf_parser.add_argument("--artifacts", help="the folder of the green run's validation reports")
     subparsers.add_parser("report", help="open the issue for a validation that is not green").add_argument(
         "--run", required=True, type=int
     )
@@ -647,7 +1101,11 @@ def main(argv=None):
             "upgrade-phase": lambda: release.upgrade_phase(event, args.branch, args.today),
             "stack": release.stack,
             "status": lambda: release.status(args.pr),
-            "draft": lambda: release.draft(args.commit, args.version),
+            "build": lambda: release.build(args.commit, args.version),
+            "draft": lambda: release.draft(args.commit, args.version, args.previous, args.dist),
+            "perf-diff": lambda: release.perf_diff(
+                args.commit, args.previous, args.site_data, args.artifacts
+            ),
             "publish": lambda: release.publish(args.release, args.commit, args.version),
             "report": lambda: release.report(args.run),
         }[args.command]()

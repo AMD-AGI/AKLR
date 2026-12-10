@@ -1,20 +1,27 @@
 ---
 name: release
-description: Release AKLR - what a release is (a commit of `main` that a full AKLR-CI run found green, published as a GitHub Release with that commit's wheel and its notes), how a version is numbered, how the notes are written from the code diff and the green run's validation reports, and how the latest release is patched. Use when writing or reviewing a release's notes, when a person releases AKLR or asks what a release still needs, or when the latest release needs a patch. It never approves, tags or publishes.
+description: Release AKLR - what a release is (a commit of `main` that a full AKLR-CI run found green, published as a GitHub Release with that commit's wheel, source distribution and notes), how a version is numbered, how the notes are written from the code diff, the green run's validation reports and the performance measured against the previous release, and how the latest release is patched. Use when writing or reviewing a release's notes, when a person releases AKLR or asks what a release still needs, or when the latest release needs a patch. It never approves, tags or publishes.
 ---
 
 # Release AKLR
 
 A release is a commit of `main` that a full `AKLR-CI` run found green, published as a GitHub Release
-with that commit's wheel. Nothing is committed for it: there is no release pull request and no notes
-file in the repository. The stack upgrade is a pull request of its own
+with that commit's wheel, its source distribution and `SHA256SUMS`, the digests of both. Nothing is
+committed for it: there is no release pull request and no notes file in the repository. The stack
+upgrade is a pull request of its own
 ([upgrade-stack](../upgrade-stack/SKILL.md)), and a release ships whatever stack `main` holds.
 
 A release has four parts, in this order. This skill writes the third:
 
 1. **A validated commit.** A full `AKLR-CI` run is green on a commit of `main`. A manual run of
    `AKLR-CI` on `main` is a full one: it validates every schema and runs the three GPU jobs.
-2. **A draft.** A draft GitHub Release targets that commit and holds the wheel built from it.
+2. **A draft.** A draft GitHub Release targets that commit and holds the wheel and the source
+   distribution built from it, and `SHA256SUMS`. The wheel is checked before it is drafted: it
+   holds every data file the commit tracks under `aklr/plugins/`, and installed alone into a clean
+   environment it imports, reports the release's version and is found under the entry points of
+   SGLang, vLLM and aiter. A file CI built carries a build provenance attestation:
+   `gh attestation verify <file> --repo <owner>/<repo>` confirms a downloaded file is the one the
+   repository's workflow built.
 3. **Notes.** The notes are written into the draft.
 4. **Approval.** A person reads the draft and approves it. Publishing the draft is what creates
    the tag, on that commit.
@@ -36,6 +43,8 @@ as the last column says.
 | `previous` | The newest version tag, or none for the first release | `git tag --list 'v*' --sort=-v:refname` |
 | `run` | The green `AKLR-CI` run on `commit`: its URL, and the result of each of `aiter-test`, `sglang-test` and `vllm-test` | `gh run list --workflow ci.yaml --commit <commit>` |
 | Validation reports | That run's validation report artifacts, one folder for each | `gh run download <the run's id>` |
+| Performance comparison | What CI measured at `commit` against `previous`: each model end to end, and the kernels | `git fetch origin site-data`, then `python3 harness/automations/shepherd/scripts/release.py perf-diff --commit <commit> --previous <previous> --artifacts <the reports' folder>` |
+| GitHub's generated notes | The pull requests merged in `<previous>..<commit>` with their authors, and who contributed for the first time | `gh api repos/<owner>/<repo>/releases/generate-notes -f tag_name=<version> -f target_commitish=<commit> -f previous_tag_name=<previous>`, which takes write access |
 
 - The version is `v<yy>.<m>.<n>`: the two-digit year and the month, not zero-padded, of the day in
   Beijing the draft is made, and `<n>` the number of releases that month before it, from 0. Regular
@@ -49,13 +58,15 @@ as the last column says.
 
 ## Notes
 
-The draft release of `version` exists, with the wheel, and its body is where the notes go.
+The draft release of `version` exists, with its files, and its body is where the notes go.
 
 1. **Find what changed** in `<previous>..<commit>`, the code diff first and the commit log second,
    as [references/release-notes.md](references/release-notes.md) says.
 2. **Take the numbers from the green run**: its URL is the evidence the notes link to, and its
    validation reports hold the measurements. A speedup is what CI wrote into a schema file or what
-   those reports hold, never a local measurement.
+   those reports hold, never a local measurement. What changed since the previous release, for a
+   model and for a kernel, is what the performance comparison holds, with the runs that measured
+   it.
 3. **Write the notes into the draft**, all of them, in one write that replaces its body:
    `gh release edit <version> --notes-file <file>`, or the write its caller gives for it.
 
@@ -85,11 +96,15 @@ automates this path: a code owner runs each step.
    schema and runs the GPU jobs.
 5. When that run is green (success, all three GPU jobs success), tag the branch's head with the
    month's next number: `git tag <version> <head>` and `git push origin <version>`.
-6. Build the wheel from the tag, in a clean checkout of it: `python -m build --wheel`. The wheel's
-   version comes from the tag.
-7. Write the notes as [references/release-notes.md](references/release-notes.md) says, and create
-   the GitHub Release from them: `gh release create <version> <wheel> --title <version>
-   --notes-file <the notes>`.
+6. Build the wheel and the source distribution from the tag, in a clean checkout of it:
+   `python -m build`. Their version comes from the tag. Install the wheel alone into a new virtual
+   environment (`pip install --no-deps <wheel>`) and see that `import aklr` works there and
+   `importlib.metadata.version("aklr")` is the version.
+7. List both files' digests, in the folder that holds them: `sha256sum <wheel> <sdist> > SHA256SUMS`.
+8. Write the notes as [references/release-notes.md](references/release-notes.md) says, and create
+   the GitHub Release from them: `gh release create <version> <wheel> <sdist> SHA256SUMS
+   --title <version> --notes-file <the notes>`. Files built by hand carry no attestation: say so
+   in the notes.
 
 ## Boundary
 
@@ -100,7 +115,7 @@ automates this path: a code owner runs each step.
   in a pull request of its own, and the release is validated again after it.
 - Do not change or call `qualify-downstream`.
 - Do not claim a job passed that is pending, cancelled or did not run.
-- Publishing to PyPI is not done yet: the release is the tag, the GitHub Release and its wheel.
+- Publishing to PyPI is not done yet: the release is the tag, the GitHub Release and its files.
 
 ## Completion
 

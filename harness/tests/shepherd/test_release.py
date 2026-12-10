@@ -1,9 +1,12 @@
 import base64
+import hashlib
 import importlib.util
 import itertools
 import json
+import math
 import re
 import subprocess
+import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +18,10 @@ APP_BOT, ACTIONS_BOT = "aklr-shepherd[bot]", "github-actions[bot]"
 MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY = (date(2027, 1, day) for day in (11, 12, 13, 14, 15))
 VERSION = "v27.1.0"
 WHEEL = "aklr-27.1.0-py3-none-any.whl"
+SDIST = "aklr-27.1.0.tar.gz"
+CHECKSUMS = "SHA256SUMS"
+ASSETS = (WHEEL, SDIST, CHECKSUMS)
+ENTRY_POINT_GROUPS = ("sglang.srt.plugins", "vllm.general_plugins", "aiter.plugins")
 CREATED = "2027-01-14T02:00:00Z"
 HEAD_SHA, GREEN_SHA, MAIN_SHA, RELEASED_SHA = "a" * 40, "b" * 40, "c" * 40, "9" * 40
 FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
@@ -73,7 +80,7 @@ class FakeGitHub:
         where = {"branch": "main", "actor": APP_BOT, **where}
         return self.add_ci_run(head, conclusion, number, jobs, "workflow_dispatch", **where)
 
-    def add_release(self, version=VERSION, commit=GREEN_SHA, draft=True, assets=(WHEEL,), **more):
+    def add_release(self, version=VERSION, commit=GREEN_SHA, draft=True, assets=ASSETS, **more):
         number = next(self.release_ids)
         self.releases[number] = {
             "id": number,
@@ -96,7 +103,8 @@ class FakeGitHub:
         return [
             call
             for call in self.calls
-            if "-f" in call or "-X" in call or call[0] == "release" and call[1] != "view"
+            if not call[1].endswith("/releases/generate-notes")
+            and ("-f" in call or "-X" in call or call[0] == "release" and call[1] != "view")
         ]
 
     @staticmethod
@@ -126,10 +134,12 @@ class FakeGitHub:
         version, flags = command[2], command[3:]
         assert "--draft" in flags and "--verify-tag" not in flags, command
         assert flags[flags.index("--title") + 1] == version, command
+        files = flags[flags.index("--notes") + 2 :]
+        assert files and all(Path(file).is_file() for file in files), command
         self.add_release(
             version,
             flags[flags.index("--target") + 1],
-            assets=[Path(flags[-1]).name],
+            assets=[Path(file).name for file in files],
             body=flags[flags.index("--notes") + 1],
         )
         return ""
@@ -182,6 +192,10 @@ class FakeGitHub:
             return json.dumps({"sha": self.head})
         if re.fullmatch(r"releases\?.*", path):
             return json.dumps(self.page(list(self.releases.values()), path))
+        if path == "releases/generate-notes":
+            since = given.get("previous_tag_name", "the first commit")
+            body = f"## What's Changed\n* a change by @ann in #1\n\nSince {since} at {given['target_commitish']}\n"
+            return json.dumps({"name": given["tag_name"], "body": body})
         if match := re.fullmatch(r"releases/(\d+)", path):
             return self.release_by_id(int(match[1]), method, given)
         if path == "environments/release-approval":
@@ -894,34 +908,68 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
     assert not [call for call in hub.calls if call[0] == "fetch"] and not hub.write_calls()
 
 
+def sha256_of(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write_distributions(out, version="27.1.0"):
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    wheel, sdist = out / f"aklr-{version}-py3-none-any.whl", out / f"aklr-{version}.tar.gz"
+    wheel.write_text("wheel")
+    sdist.write_text("sdist")
+    checksums = out / CHECKSUMS
+    checksums.write_text("".join(f"{sha256_of(file)}  {file.name}\n" for file in (wheel, sdist)))
+    return {"wheel": wheel, "sdist": sdist, "checksums": checksums}
+
+
 @pytest.fixture
 def drafting(release, monkeypatch, tmp_path):
-    built = []
+    built, checked = [], []
 
     def build(root, commit, version, out):
         built.append((commit, version))
-        wheel = Path(out) / f"aklr-{release.wheel_version}-py3-none-any.whl"
-        wheel.parent.mkdir(parents=True, exist_ok=True)
-        wheel.write_text("wheel")
-        return wheel
+        return write_distributions(out, release.wheel_version)
 
-    release.wheel_version, release.built = "27.1.0", built
-    monkeypatch.setattr(release, "build_wheel", build)
+    def verify(root, commit, version, wheel):
+        checked.append(("contents", commit, version, Path(wheel).name))
+
+    def install(wheel, version):
+        checked.append(("install", version, Path(wheel).name))
+
+    release.wheel_version, release.built, release.checked = "27.1.0", built, checked
+    monkeypatch.setattr(release, "build_distributions", build)
+    monkeypatch.setattr(release, "verify_wheel", verify)
+    monkeypatch.setattr(release, "smoke_install", install)
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     return release
 
 
-def test_a_green_commit_is_drafted_with_its_wheel_and_no_tag(drafting):
+def test_a_green_commit_is_built_checked_and_drafted_with_its_three_files_and_no_tag(drafting, tmp_path):
     hub = drafting.hub
-    result = make_manager(drafting).draft(GREEN_SHA, VERSION)
+    manager = make_manager(drafting)
+    built = manager.build(GREEN_SHA, VERSION)
+    names = {"wheel": WHEEL, "sdist": SDIST, "checksums": CHECKSUMS}
+    assert built == {
+        "version": VERSION,
+        "commit": GREEN_SHA,
+        "release": None,
+        "dist": str(tmp_path / f"release-{VERSION}"),
+        **names,
+    }
+    assert drafting.built == [(GREEN_SHA, VERSION)]
+    assert drafting.checked == [("contents", GREEN_SHA, VERSION, WHEEL), ("install", VERSION, WHEEL)]
+    assert not hub.releases and not hub.write_calls()
+    result = manager.draft(GREEN_SHA, VERSION, "v26.12.1", built["dist"])
     ((number, made),) = hub.releases.items()
     assert result == {
         "version": VERSION,
         "commit": GREEN_SHA,
         "release": number,
         "url": made["html_url"],
-        "wheel": WHEEL,
+        **names,
         "superseded": [],
+        "generated_notes": f"## What's Changed\n* a change by @ann in #1\n\nSince v26.12.1 at {GREEN_SHA}\n",
     }
     assert (made["draft"], made["tag_name"], made["target_commitish"], made["name"]) == (
         True,
@@ -929,43 +977,77 @@ def test_a_green_commit_is_drafted_with_its_wheel_and_no_tag(drafting):
         GREEN_SHA,
         VERSION,
     )
-    assert made["assets"] == [{"name": WHEEL}]
+    assert made["assets"] == [{"name": name} for name in ASSETS]
     assert made["body"] == drafting.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION)
-    assert not hub.tags and drafting.built == [(GREEN_SHA, VERSION)]
+    assert not hub.tags
     hub.calls.clear()
-    assert make_manager(drafting).draft(GREEN_SHA, VERSION) == result
+    assert manager.build(GREEN_SHA, VERSION) == {**built, "release": number, "dist": None}
+    assert manager.draft(GREEN_SHA, VERSION, "v26.12.1") == result
     assert not hub.write_calls() and len(drafting.built) == 1
+
+
+def test_the_first_release_asks_github_for_its_notes_without_a_previous_tag(drafting):
+    hub = drafting.hub
+    manager = make_manager(drafting)
+    result = manager.draft(GREEN_SHA, VERSION, None, manager.build(GREEN_SHA, VERSION)["dist"])
+    assert result["generated_notes"].endswith(f"Since the first commit at {GREEN_SHA}\n")
+    (asked,) = [call for call in hub.calls if call[1].endswith("/releases/generate-notes")]
+    assert asked[2:] == ("-f", f"tag_name={VERSION}", "-f", f"target_commitish={GREEN_SHA}")
 
 
 def test_a_draft_replaces_the_drafts_before_it_and_nothing_else(drafting):
     hub = drafting.hub
+    manager = make_manager(drafting)
     hub.add_release(VERSION, "d" * 40)
     hub.add_release("v26.12.3", "e" * 40)
-    hub.add_release(VERSION, GREEN_SHA, assets=())
+    for missing in ASSETS:
+        hub.add_release(VERSION, GREEN_SHA, assets=[name for name in ASSETS if name != missing])
     published = hub.add_release("v26.12.0", RELEASED_SHA, draft=False, published_at="2026-12-18T03:00:00Z")
     by_hand = hub.add_release("nightly", "f" * 40)
-    result = make_manager(drafting).draft(GREEN_SHA, VERSION)
+    built = manager.build(GREEN_SHA, VERSION)
+    assert built["release"] is None and built["dist"]
+    result = manager.draft(GREEN_SHA, VERSION, None, built["dist"])
     assert set(hub.releases) == {published, by_hand, result["release"]}
-    assert result["superseded"] == [VERSION, "v26.12.3", VERSION]
-    assert hub.releases[result["release"]]["assets"] == [{"name": WHEEL}]
+    assert result["superseded"] == [VERSION, "v26.12.3", VERSION, VERSION, VERSION]
+    assert hub.releases[result["release"]]["assets"] == [{"name": name} for name in ASSETS]
 
 
-def test_what_cannot_be_drafted_changes_nothing(drafting):
+def test_what_cannot_be_drafted_changes_nothing(drafting, tmp_path):
     hub = drafting.hub
+    manager = make_manager(drafting)
     stale = hub.add_release(VERSION, "d" * 40)
     drafting.wheel_version = "27.1.1.dev3"
     with pytest.raises(drafting.ReleaseError, match="27.1.0"):
-        make_manager(drafting).draft(GREEN_SHA, VERSION)
+        manager.build(GREEN_SHA, VERSION)
+    with pytest.raises(drafting.ReleaseError, match="27.1.0"):
+        manager.draft(GREEN_SHA, VERSION, None, str(tmp_path / f"release-{VERSION}"))
     drafting.wheel_version = "27.1.0"
+    with pytest.raises(drafting.ReleaseError, match="built"):
+        manager.draft(GREEN_SHA, VERSION)
+    for name, said in ((WHEEL, "wheel"), (SDIST, "source distribution"), (CHECKSUMS, CHECKSUMS)):
+        files = write_distributions(tmp_path / f"without-{name}")
+        (files["wheel"].parent / name).unlink()
+        with pytest.raises(drafting.ReleaseError, match=said):
+            manager.draft(GREEN_SHA, VERSION, None, str(files["wheel"].parent))
+    files = write_distributions(tmp_path / "rebuilt")
+    files["sdist"].write_text("another sdist")
+    with pytest.raises(drafting.ReleaseError, match="digests"):
+        manager.draft(GREEN_SHA, VERSION, None, str(files["wheel"].parent))
+    files = write_distributions(tmp_path / "good")
     hub.tags[VERSION] = RELEASED_SHA
-    with pytest.raises(drafting.ReleaseError, match="tag"):
-        make_manager(drafting).draft(GREEN_SHA, VERSION)
-    with pytest.raises(drafting.ReleaseError, match="version"):
-        make_manager(drafting).draft(GREEN_SHA, "27.1")
+    for refused in (
+        lambda: manager.build(GREEN_SHA, VERSION),
+        lambda: manager.draft(GREEN_SHA, VERSION, None, str(files["wheel"].parent)),
+    ):
+        with pytest.raises(drafting.ReleaseError, match="tag"):
+            refused()
+    for refused in (lambda: manager.build(GREEN_SHA, "27.1"), lambda: manager.draft(GREEN_SHA, "27.1")):
+        with pytest.raises(drafting.ReleaseError, match="version"):
+            refused()
     assert set(hub.releases) == {stale} and not hub.write_calls()
 
 
-def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the_answer(
+def test_both_distributions_are_built_from_the_commit_with_no_token_and_their_digests_are_listed(
     release, tmp_path, capfd, monkeypatch
 ):
     fake = tmp_path / "path/build"
@@ -975,7 +1057,11 @@ def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the
         "import os, sys\n"
         "from pathlib import Path\n"
         "print('adding a file', sorted(name for name in os.environ if name.endswith('_TOKEN')))\n"
-        "Path(sys.argv[sys.argv.index('--outdir') + 1], 'aklr-27.1.0-py3-none-any.whl').write_text(sys.argv[-1])\n"
+        "print('flags', [flag for flag in sys.argv[1:] if flag.startswith('--')])\n"
+        "out = Path(sys.argv[sys.argv.index('--outdir') + 1])\n"
+        "(out / 'aklr-27.1.0-py3-none-any.whl').write_text(sys.argv[-1])\n"
+        "if not os.environ.get('WHEEL_ONLY'):\n"
+        "    (out / 'aklr-27.1.0.tar.gz').write_text('sdist of ' + sys.argv[-1])\n"
     )
     monkeypatch.setenv("PYTHONPATH", str(fake.parent))
     monkeypatch.setenv("GH_TOKEN", "writes")
@@ -984,14 +1070,108 @@ def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the
     monkeypatch.setattr(release, "run_git", lambda root, *command: calls.append(command) or "")
     out = tmp_path / "out"
     out.mkdir()
-    wheel = release.build_wheel(tmp_path, GREEN_SHA, VERSION, out)
+    built = release.build_distributions(tmp_path, GREEN_SHA, VERSION, out)
     result = capfd.readouterr()
-    assert wheel == out / WHEEL and Path(wheel.read_text()).name == "aklr"
-    assert result.out == "" and "adding a file []" in result.err
+    assert built == {"wheel": out / WHEEL, "sdist": out / SDIST, "checksums": out / CHECKSUMS}
+    assert Path(built["wheel"].read_text()).name == "aklr"
+    assert result.out == "" and "adding a file []" in result.err and "flags ['--outdir']" in result.err
+    assert built["checksums"].read_text() == "".join(
+        f"{sha256_of(out / name)}  {name}\n" for name in (WHEEL, SDIST)
+    )
     assert [call[:2] for call in calls] == [("worktree", "add"), ("tag", "--list"), ("tag", VERSION)] + [
         ("worktree", "remove")
     ]
     assert calls[0][-1] == GREEN_SHA and calls[2] == ("tag", VERSION, GREEN_SHA)
+    (out / SDIST).unlink()
+    monkeypatch.setenv("WHEEL_ONLY", "1")
+    with pytest.raises(release.ReleaseError, match="source distribution"):
+        release.build_distributions(tmp_path, GREEN_SHA, VERSION, out)
+
+
+def git(root, *command):
+    quiet = ("-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+    done = subprocess.run(["git", "-C", str(root), *quiet, *command], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def commit_files(root, files, message="change"):
+    for name, text in files.items():
+        path = Path(root) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "--allow-empty", "-m", message)
+    return git(root, "rev-parse", "HEAD")
+
+
+def make_repo(root):
+    root.mkdir(parents=True)
+    git(root, "init", "-q", "-b", "main")
+    return root, commit_files(root, {"README.md": "aklr\n"}, "start")
+
+
+def make_wheel(path, version="27.1.0", files=(), groups=ENTRY_POINT_GROUPS):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    info = f"aklr-{version}.dist-info"
+    with zipfile.ZipFile(path, "w") as wheel:
+        wheel.writestr("aklr/__init__.py", "")
+        for name in files:
+            wheel.writestr(name, "{}")
+        wheel.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\nName: aklr\nVersion: {version}\n")
+        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        if groups is not None:
+            entry_points = "".join(f"[{group}]\naklr = aklr:register\n\n" for group in groups)
+            wheel.writestr(f"{info}/entry_points.txt", entry_points)
+        wheel.writestr(f"{info}/RECORD", "")
+    return path
+
+
+def test_a_wheel_holds_every_plugin_data_file_its_commit_tracks_and_the_three_entry_points(release, tmp_path):
+    root, start = make_repo(tmp_path / "repo")
+    data = [
+        "aklr/plugins/aiter/provider/gemm/impls/flydsl/kernel/1.json",
+        "aklr/plugins/vllm/models/model/op/impls/flydsl/kernel/2.json",
+        "aklr/plugins/sglang/monokernels/model/gfx950/kernel.hip",
+        "aklr/plugins/sglang/monokernels/model/gfx950/kernel.cuh",
+    ]
+    others = ["aklr/plugins/README.md", "tests/data.json", "aklr/core/data.json"]
+    commit = commit_files(root, dict.fromkeys([*data, *others], "{}"))
+    release.verify_wheel(root, commit, VERSION, make_wheel(tmp_path / "whole" / WHEEL, files=data))
+    with pytest.raises(release.ReleaseError, match=re.escape(data[1])):
+        release.verify_wheel(root, commit, VERSION, make_wheel(tmp_path / "short" / WHEEL, files=data[:1]))
+    with pytest.raises(release.ReleaseError, match=r"aiter\.plugins"):
+        wheel = make_wheel(tmp_path / "two" / WHEEL, files=data, groups=ENTRY_POINT_GROUPS[:2])
+        release.verify_wheel(root, commit, VERSION, wheel)
+    with pytest.raises(release.ReleaseError, match=r"entry_points\.txt"):
+        release.verify_wheel(
+            root, commit, VERSION, make_wheel(tmp_path / "none" / WHEEL, files=data, groups=None)
+        )
+    with pytest.raises(release.ReleaseError, match="tracks no"):
+        release.verify_wheel(root, start, VERSION, make_wheel(tmp_path / "start" / WHEEL))
+    pyproject = (ROOT.parents[2] / "pyproject.toml").read_text()
+    declared = re.findall(r'^\[project\.entry-points\."([^"]+)"\]$', pyproject, re.M)
+    assert sorted(release.ENTRY_POINT_GROUPS) == sorted(declared) == sorted(ENTRY_POINT_GROUPS)
+    package_data = pyproject.split("[tool.setuptools.package-data]")[1].split("\n\n")[0]
+    assert set(release.PLUGIN_DATA_SUFFIXES) == set(re.findall(r'\*(\.\w+)"', package_data))
+    assert '"aklr.plugins" = [' in package_data
+
+
+def test_the_wheel_installs_into_a_clean_environment_with_its_version_and_its_entry_points(
+    release, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("GH_TOKEN", "writes")
+    release.smoke_install(make_wheel(tmp_path / WHEEL), VERSION)
+    other = make_wheel(
+        tmp_path / "other" / "aklr-27.1.1-py3-none-any.whl", "27.1.1", groups=ENTRY_POINT_GROUPS[:1]
+    )
+    with pytest.raises(release.ReleaseError) as refused:
+        release.smoke_install(other, VERSION)
+    said = str(refused.value)
+    assert "27.1.1" in said and all(group in said for group in ENTRY_POINT_GROUPS[1:])
+    assert ENTRY_POINT_GROUPS[0] not in said
+    with pytest.raises(release.ReleaseError, match="install"):
+        release.smoke_install(tmp_path / "missing" / WHEEL, VERSION)
 
 
 def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
@@ -1004,6 +1184,8 @@ def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
         "commit": GREEN_SHA,
         "url": hub.releases[number]["html_url"],
         "wheel": WHEEL,
+        "sdist": SDIST,
+        "checksums": CHECKSUMS,
     }
     assert hub.releases[number]["draft"] is False and hub.tags == {VERSION: GREEN_SHA}
     assert hub.write_calls() == [
@@ -1032,10 +1214,19 @@ def test_nothing_is_published_that_nobody_must_approve_or_that_is_not_the_draft_
         hub.releases[number]["body"] = body
         with pytest.raises(release.ReleaseError, match="notes"):
             manager.publish(number, GREEN_SHA, VERSION)
-    hub.releases[number].update(body="Notes.\n", assets=[])
+    hub.releases[number]["body"] = "Notes.\n"
+    for missing, said in ((WHEEL, "wheel"), (SDIST, "source distribution"), (CHECKSUMS, CHECKSUMS)):
+        hub.releases[number]["assets"] = [{"name": name} for name in ASSETS if name != missing]
+        with pytest.raises(release.ReleaseError, match=said):
+            manager.publish(number, GREEN_SHA, VERSION)
+    hub.releases[number]["assets"] = [
+        {"name": "aklr-27.1.1-py3-none-any.whl"},
+        {"name": SDIST},
+        {"name": CHECKSUMS},
+    ]
     with pytest.raises(release.ReleaseError, match="wheel"):
         manager.publish(number, GREEN_SHA, VERSION)
-    hub.releases[number]["assets"] = [{"name": WHEEL}]
+    hub.releases[number]["assets"] = [{"name": name} for name in ASSETS]
     hub.tags[VERSION] = MAIN_SHA
     with pytest.raises(release.ReleaseError, match="tag"):
         manager.publish(number, GREEN_SHA, VERSION)
@@ -1068,6 +1259,371 @@ def test_a_red_validation_is_reported_once_in_an_issue(release):
     assert len(hub.issues) == 1
 
 
+def geomean(values):
+    return math.exp(sum(map(math.log, values)) / len(values))
+
+
+def publish_site_data(root, files, message="publish"):
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    known = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "site-data"])
+    if known.returncode:
+        git(root, "checkout", "-q", "--orphan", "site-data")
+        git(root, "rm", "-rfq", ".")
+    else:
+        git(root, "checkout", "-q", "site-data")
+    commit = commit_files(root, {name: json.dumps(value) for name, value in files.items()}, message)
+    git(root, "checkout", "-q", branch)
+    return commit
+
+
+E2E_OFF, E2E_ON = ((100.0, 10.0), (200.0, 20.0)), ((120.0, 11.0), (260.0, 24.0))
+
+
+def e2e_run(model, run_id, commit, finished, image="sglang:v1", on=E2E_ON, **run):
+    def points(values):
+        return [
+            {"workload": "chat", "conc": conc, "status": "ok", "tput_per_gpu": tput}
+            | {"p90_full_response_intvty": intvty}
+            for conc, (tput, intvty) in zip((1, 32), values)
+        ]
+
+    path = f"e2e/runs/{run_id}/models/{model}/targets/mi355x/frameworks/sglang/results.json"
+    results = {
+        "schema": 1,
+        "model": {"id": model, "display_name": model.upper()},
+        "target": {"id": "mi355x"},
+        "framework": {"id": "sglang"},
+        "run": {
+            "id": str(run_id),
+            "aklr_sha": commit,
+            "finished_at": finished,
+            "completed": True,
+            "source_dirty": False,
+            "image": {"run": image},
+            "workloads": [{"id": "chat", "concurrency": [1, 32]}],
+            **run,
+        },
+        "modes": {"disabled": {"points": points(E2E_OFF)}, "enabled": {"points": points(on)}},
+    }
+    return {path: results}
+
+
+def e2e_summary(run_id, commit, finished, image="sglang:v1", on=E2E_ON):
+    ratios = [after[0] / before[0] for before, after in zip(E2E_OFF, on)]
+    return {
+        "run_id": str(run_id),
+        "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{run_id}",
+        "aklr_sha": commit,
+        "image": image,
+        "measured_at": finished,
+        "matched": 2,
+        "expected": 2,
+        "tput_geomean_ratio": pytest.approx(geomean(ratios)),
+        "intvty_geomean_ratio": pytest.approx(geomean([b[1] / a[1] for a, b in zip(E2E_OFF, on)])),
+        "disabled_tput_geomean": pytest.approx(geomean([point[0] for point in E2E_OFF])),
+        "enabled_tput_geomean": pytest.approx(geomean([point[0] for point in on])),
+        "disabled_intvty_geomean": pytest.approx(geomean([point[1] for point in E2E_OFF])),
+        "enabled_intvty_geomean": pytest.approx(geomean([point[1] for point in on])),
+        "min_ratio": pytest.approx(min(ratios)),
+        "max_ratio": pytest.approx(max(ratios)),
+    }
+
+
+def kernel_point(dims, kernel=None, speedup=None, reason=None):
+    served = {"reason": "served", "kernel": kernel, "language": "flydsl", "speedup": speedup}
+    return {"dims": dims, **(served if kernel else {"reason": reason or "not_qualified", "kernel": None})}
+
+
+def kernel_contract(contract_id, points):
+    speedups = [point["speedup"] for point in points if point["reason"] == "served"]
+    status = "ok" if len(speedups) == len(points) else "partial" if speedups else "not-served"
+    return {
+        "contract_id": contract_id,
+        "op_type": contract_id.split("@")[0],
+        "group": "aiter." + contract_id.split("@")[0],
+        "status": status,
+        "served": len(speedups),
+        "geomean": geomean(speedups) if speedups else None,
+        "points": points,
+    }
+
+
+def kernels_section(commit, contracts):
+    return {
+        "kernels/section.json": {"schema": 1, "id": "kernels", "last_run": {"commit": commit}},
+        "kernels/data.json": {"schema": 1, "commit": commit, "generated_at": "2027-01-01T00:00:00Z"}
+        | {"contracts": contracts},
+    }
+
+
+@pytest.fixture
+def history(tmp_path):
+    root, start = make_repo(tmp_path / "repo")
+    previous = commit_files(root, {"a": "1"})
+    git(root, "tag", "v26.12.1", previous)
+    git(root, "checkout", "-q", "-b", "pull-request")
+    aside = commit_files(root, {"b": "1"})
+    git(root, "checkout", "-q", "main")
+    between = commit_files(root, {"a": "2"})
+    commit = commit_files(root, {"a": "3"})
+    later = commit_files(root, {"a": "4"})
+    return root, {"start": start, "previous": previous, "aside": aside, "between": between} | {
+        "commit": commit,
+        "later": later,
+    }
+
+
+def perf_diff(release, root, commit, previous="v26.12.1", artifacts=None):
+    return make_manager(release, root).perf_diff(commit, previous, "site-data", artifacts)
+
+
+def test_a_models_gain_is_its_newest_complete_run_on_the_release_against_the_one_on_the_release_before(
+    release, history
+):
+    root, at = history
+    slower, faster = ((110.0, 10.5), (230.0, 22.0)), ((150.0, 12.0), (300.0, 27.0))
+    site = publish_site_data(
+        root,
+        e2e_run("glm", 10, at["start"], "2027-01-01T00:00:00Z", on=slower)
+        | e2e_run("glm", 11, at["previous"], "2027-01-02T00:00:00Z")
+        | e2e_run("glm", 12, at["between"], "2027-01-03T00:00:00Z", "sglang:v2", completed=False)
+        | e2e_run("glm", 13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
+        | e2e_run("glm", 14, at["later"], "2027-01-05T00:00:00Z", "sglang:v2")
+        | e2e_run("glm", 15, at["aside"], "2027-01-06T00:00:00Z")
+        | e2e_run("glm", 16, at["commit"], "2027-01-07T00:00:00Z", source_dirty=True)
+        | e2e_run("kimi", 11, at["previous"], "2027-01-02T00:00:00Z")
+        | e2e_run("muse", 13, at["commit"], "2027-01-04T00:00:00Z")
+        | e2e_run("qwen", 14, at["later"], "2027-01-05T00:00:00Z"),
+    )
+    result = perf_diff(release, root, at["commit"])
+    assert (result["commit"], result["previous"], result["site_data"]) == (at["commit"], "v26.12.1", site)
+    assert result["kernels"] == {"before": None, "after": None, "added": [], "withdrawn": []} | {
+        "changed": [],
+        "contracts": [],
+    }
+    assert result["validation"] == []
+    glm, kimi, muse = result["models"]
+    before = e2e_summary(11, at["previous"], "2027-01-02T00:00:00Z")
+    after = e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
+    assert glm == {
+        "group": "glm/mi355x/sglang",
+        "model": "GLM",
+        "target": "mi355x",
+        "framework": "sglang",
+        "before": before,
+        "after": after,
+        "same_run": False,
+        "image_changed": True,
+        "enabled_tput_change": pytest.approx(geomean([150.0, 300.0]) / geomean([120.0, 260.0])),
+        "enabled_intvty_change": pytest.approx(geomean([12.0, 27.0]) / geomean([11.0, 24.0])),
+    }
+    assert (kimi["group"], kimi["before"], kimi["after"]) == ("kimi/mi355x/sglang", before, before)
+    assert (kimi["same_run"], kimi["image_changed"]) == (True, False)
+    assert (kimi["enabled_tput_change"], kimi["enabled_intvty_change"]) == (None, None)
+    assert (muse["group"], muse["before"]) == ("muse/mi355x/sglang", None)
+    assert muse["after"] == e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z")
+    assert (muse["same_run"], muse["image_changed"], muse["enabled_tput_change"]) == (False, None, None)
+
+    first = perf_diff(release, root, at["commit"], None)
+    assert first["previous"] is None
+    assert [(model["group"], model["before"]) for model in first["models"]] == [
+        ("glm/mi355x/sglang", None),
+        ("kimi/mi355x/sglang", None),
+        ("muse/mi355x/sglang", None),
+    ]
+    assert first["models"][0]["after"] == after and first["models"][1]["after"] == before
+
+
+def test_runs_that_measured_other_workloads_give_ratios_and_no_change_of_absolute_throughput(
+    release, history
+):
+    root, at = history
+    other = [{"id": "chat", "concurrency": [1, 64]}]
+    files = e2e_run("glm", 11, at["previous"], "2027-01-02T00:00:00Z") | e2e_run(
+        "glm", 13, at["commit"], "2027-01-04T00:00:00Z", workloads=other
+    )
+    (results,) = [value for name, value in files.items() if "/13/" in name]
+    for mode in results["modes"].values():
+        mode["points"][1]["conc"] = 64
+    publish_site_data(root, files)
+    (glm,) = perf_diff(release, root, at["commit"])["models"]
+    assert glm["before"]["run_id"] == "11" and glm["after"]["run_id"] == "13"
+    assert (glm["same_run"], glm["image_changed"]) == (False, False)
+    assert (glm["enabled_tput_change"], glm["enabled_intvty_change"]) == (None, None)
+
+
+def test_the_kernels_are_compared_between_what_was_published_for_each_release(release, history):
+    root, at = history
+    gemm, attn, topk = "gemm@1.0", "attn@1.0", "topk@1.0"
+    old = [
+        kernel_contract(
+            gemm,
+            [
+                kernel_point({"n": "1"}, "gemm_a", 2.0),
+                kernel_point({"n": "2"}, "gemm_a", 1.5),
+                kernel_point({"n": "3"}),
+            ],
+        ),
+        kernel_contract(attn, [kernel_point({"t": "1"}, "attn_old", 1.2)]),
+    ]
+    new = [
+        kernel_contract(
+            gemm,
+            [
+                kernel_point({"n": "1"}, "gemm_a", 2.2),
+                kernel_point({"n": "2"}, "gemm_b", 1.8),
+                kernel_point({"n": "3"}, "gemm_b", 1.1),
+            ],
+        ),
+        kernel_contract(attn, [kernel_point({"t": "1"}, reason="not_measured")]),
+        kernel_contract(topk, [kernel_point({"k": "1"}, "topk_new", 3.0)]),
+    ]
+    publish_site_data(root, kernels_section(at["start"], []))
+    before_site = publish_site_data(root, kernels_section(at["previous"], old))
+    publish_site_data(root, kernels_section(at["between"], old))
+    after_site = publish_site_data(root, kernels_section(at["commit"], new))
+    publish_site_data(root, kernels_section(at["later"], []))
+    result = perf_diff(release, root, at["commit"])
+    kernels = result["kernels"]
+    assert result["models"] == []
+    assert kernels["before"] == {
+        "commit": at["previous"],
+        "exact": True,
+        "site_data": before_site,
+        "generated_at": "2027-01-01T00:00:00Z",
+        "contracts": 2,
+        "points": 4,
+        "served": 3,
+        "kernels": 2,
+        "status_counts": {"ok": 1, "partial": 1},
+    }
+    assert kernels["after"] == {
+        "commit": at["commit"],
+        "exact": True,
+        "site_data": after_site,
+        "generated_at": "2027-01-01T00:00:00Z",
+        "contracts": 3,
+        "points": 5,
+        "served": 4,
+        "kernels": 3,
+        "status_counts": {"not-served": 1, "ok": 2},
+    }
+    assert kernels["added"] == [
+        {"contract_id": gemm, "kernel": "gemm_b", "language": "flydsl", "served": 2}
+        | {"geomean": pytest.approx(geomean([1.8, 1.1])), "lowest": 1.1, "highest": 1.8},
+        {"contract_id": topk, "kernel": "topk_new", "language": "flydsl", "served": 1}
+        | {"geomean": pytest.approx(3.0), "lowest": 3.0, "highest": 3.0},
+    ]
+    assert kernels["withdrawn"] == [
+        {"contract_id": attn, "kernel": "attn_old", "language": "flydsl", "served": 1}
+        | {"geomean": pytest.approx(1.2), "lowest": 1.2, "highest": 1.2},
+    ]
+    assert kernels["changed"] == [
+        {"contract_id": gemm, "kernel": "gemm_a", "points": 1}
+        | {"before_geomean": pytest.approx(2.0), "after_geomean": pytest.approx(2.2)},
+    ]
+    assert kernels["contracts"] == [
+        {
+            "contract_id": attn,
+            "group": "aiter.attn",
+            "before": {"status": "ok", "points": 1, "served": 1, "geomean": pytest.approx(1.2)},
+            "after": {"status": "not-served", "points": 1, "served": 0, "geomean": None},
+            "matched": {"points": 0, "before_geomean": None, "after_geomean": None},
+        },
+        {
+            "contract_id": gemm,
+            "group": "aiter.gemm",
+            "before": {"status": "partial", "points": 3, "served": 2}
+            | {"geomean": pytest.approx(geomean([2.0, 1.5]))},
+            "after": {"status": "ok", "points": 3, "served": 3}
+            | {"geomean": pytest.approx(geomean([2.2, 1.8, 1.1]))},
+            "matched": {"points": 2, "before_geomean": pytest.approx(geomean([2.0, 1.5]))}
+            | {"after_geomean": pytest.approx(geomean([2.2, 1.8]))},
+        },
+        {
+            "contract_id": topk,
+            "group": "aiter.topk",
+            "before": None,
+            "after": {"status": "ok", "points": 1, "served": 1, "geomean": pytest.approx(3.0)},
+            "matched": None,
+        },
+    ]
+
+    first = perf_diff(release, root, at["commit"], None)["kernels"]
+    assert first["before"] is None and first["after"] == kernels["after"]
+    assert (first["added"], first["withdrawn"], first["changed"]) == ([], [], [])
+    assert [contract["before"] for contract in first["contracts"]] == [None, None, None]
+    aside = perf_diff(release, root, at["commit"], at["aside"])["kernels"]["before"]
+    assert (aside["commit"], aside["exact"], aside["site_data"]) == (at["previous"], False, before_site)
+    unpublished = perf_diff(release, root, at["start"], None)["kernels"]
+    assert (unpublished["after"]["commit"], unpublished["after"]["contracts"]) == (at["start"], 0)
+
+
+def test_the_green_runs_reports_are_counted_and_where_nothing_is_published_nothing_is_compared(
+    release, history, tmp_path
+):
+    root, at = history
+    artifacts = tmp_path / "artifacts"
+
+    def record(axes, verdict="passed", speedup=1.5):
+        return {
+            "schema_path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/kernel/1.json",
+            "workload": {"axes": axes},
+            "verdict": verdict,
+            "is_demoted": verdict != "passed",
+            "versus": "baseline",
+            "comparison": {"speedup": speedup},
+        }
+
+    report = {
+        "head_sha": at["commit"],
+        "platform": {"hardware": "MI355X"},
+        "validators": [
+            {"name": "audit", "status": "passed"},
+            {"name": "bench", "status": "passed", "records": [record({"n": 1}), record({"n": 2})]}
+            | {"demotions": [{}]},
+        ],
+    }
+    report["validators"][1]["records"].append(record({"n": 3}, "regressed", 0.9))
+    for name, head in (
+        ("validation-report-aiter-test-1", at["commit"]),
+        ("validation-report-vllm-test-1", "f" * 40),
+    ):
+        (artifacts / name).mkdir(parents=True)
+        (artifacts / name / "report.json").write_text(json.dumps({**report, "head_sha": head}))
+    (artifacts / "validation-check-vllm-test-1").mkdir()
+    (artifacts / "validation-check-vllm-test-1/report.json").write_text(json.dumps({"validators": []}))
+    (artifacts / "validation-report-sglang-test-1").mkdir()
+    result = perf_diff(release, root, at["commit"], artifacts=artifacts)
+    assert (result["site_data"], result["models"], result["kernels"]) == (None, [], None)
+    aiter, vllm = result["validation"]
+    assert aiter == {
+        "artifact": "validation-report-aiter-test-1",
+        "head_sha": at["commit"],
+        "matches_commit": True,
+        "hardware": "MI355X",
+        "validators": {"audit": "passed", "bench": "passed"},
+        "points": 3,
+        "passed": 2,
+        "demoted": [
+            {
+                "schema_path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/kernel/1.json",
+                "workload": {"axes": {"n": 3}},
+                "verdict": "regressed",
+                "speedup": 0.9,
+            }
+        ],
+    }
+    assert (vllm["artifact"], vllm["matches_commit"]) == ("validation-report-vllm-test-1", False)
+    publish_site_data(root, {"agentx/section.json": {"schema": 1}})
+    empty = perf_diff(release, root, at["commit"])
+    assert empty["site_data"] and empty["models"] == [] and empty["validation"] == []
+    assert empty["kernels"] == {"before": None, "after": None, "added": [], "withdrawn": []} | {
+        "changed": [],
+        "contracts": [],
+    }
+
+
 def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafting, capsys, monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", TEST_REPO)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
@@ -1095,8 +1651,26 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafti
     assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-06" in result["reason"]
     result = run("status", "--pr", "7")
     assert (result["pr"], result["behind"]) == (7, 0)
-    drafted = run("draft", "--commit", GREEN_SHA, "--version", VERSION)
-    assert (drafted["version"], drafted["wheel"]) == (VERSION, WHEEL)
+    built = run("build", "--commit", GREEN_SHA, "--version", VERSION)
+    assert (built["wheel"], built["sdist"], built["checksums"]) == ASSETS
+    drafted = run(
+        "draft",
+        "--commit",
+        GREEN_SHA,
+        "--version",
+        VERSION,
+        "--previous",
+        "v26.12.0",
+        "--dist",
+        built["dist"],
+    )
+    assert (drafted["version"], drafted["wheel"], drafted["sdist"]) == (VERSION, WHEEL, SDIST)
+    assert "Since v26.12.0" in drafted["generated_notes"]
+    compared = run("perf-diff", "--commit", GREEN_SHA, "--site-data", "refs/heads/no-such-branch")
+    assert compared == {"commit": GREEN_SHA, "previous": None, "site_data": None, "models": []} | {
+        "kernels": None,
+        "validation": [],
+    }
     assert run("report", "--run", str(red))["reported"] is True
     given = ("--release", str(drafted["release"]), "--commit", GREEN_SHA, "--version", VERSION)
     assert drafting.main(["publish", *given]) == 1
@@ -1109,6 +1683,10 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafti
         ["publish", "--pr", "7"],
         ["publish", "--release", "501", "--commit", GREEN_SHA],
         ["draft", "--commit", GREEN_SHA],
+        ["build", "--commit", GREEN_SHA],
+        ["build", "--commit", GREEN_SHA, "--version", VERSION, "--dist", "dist"],
+        ["perf-diff"],
+        ["perf-diff", "--commit", GREEN_SHA, "--version", VERSION],
         ["report"],
         ["status"],
         ["status", "--pr", "7", "--today", "2027-01-15"],
