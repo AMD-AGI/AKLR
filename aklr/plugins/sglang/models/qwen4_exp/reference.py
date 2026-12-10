@@ -105,16 +105,18 @@ class QsaPrologueKvStoreReference(OpReference):
         **_,
     ):
         """The rotated Q (_prologue), each row's heads side by side, in BF16; then both pools as the call leaves
-        them: each row's rotated K and its V cast to the pool's dtype at its slot."""
+        them: each row's rotated K and its V cast to the pool's dtype at its slot, but for slot 0 (sglang's
+        reserved padding slot, which its store skips)."""
         query, keys = _prologue(
             projected_query_gate, projected_key, q_norm_weight, k_norm_weight, positions, cos_sin_cache, eps
         )
         pool_dtype = key_cache.dtype
-        # .float() may return its input itself: the pools are written in copies
-        key_cache = key_cache.float().clone()
-        value_cache = value_cache.float().clone()
-        key_cache[cache_locations] = _rounded(keys, pool_dtype)
-        value_cache[cache_locations] = _rounded(projected_value.float(), pool_dtype)
+        # BF16 or FP8 pools: .float() is a new tensor, written in place below
+        key_cache, value_cache = key_cache.float(), value_cache.float()
+        written = cache_locations != 0
+        locations = cache_locations[written]
+        key_cache[locations] = _rounded(keys[written], pool_dtype)
+        value_cache[locations] = _rounded(projected_value.float()[written], pool_dtype)
         return {
             "rotated_query": query.reshape(query.shape[0], -1).to(torch.bfloat16),
             "key_cache": key_cache.to(pool_dtype),

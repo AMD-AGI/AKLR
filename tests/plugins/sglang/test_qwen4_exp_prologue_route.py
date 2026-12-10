@@ -56,7 +56,8 @@ class GemmaRMSNorm(SimpleNamespace):
 
 
 class MRotaryEmbedding(SimpleNamespace):
-    pass
+    def __call__(self, positions, q, k):
+        return q, k
 
 
 class MHATokenToKVPool(SimpleNamespace):
@@ -146,6 +147,16 @@ def layer_of(*, qsa=True, fp8_o_proj=True):
     )
 
 
+def fused_qk_gemma_rmsnorm_with_gate(q_gate, k, q_weight, k_weight, eps, head_dim, heads):
+    """sglang's fused QK norm and gate split, as shapes: (rows * heads, dim) Q and gate, (rows * kv heads, dim) K."""
+    rows = q_gate.shape[0]
+    return (
+        torch.zeros(rows * heads, head_dim),
+        torch.zeros(rows * (k.shape[1] // head_dim), head_dim),
+        torch.zeros(rows * heads, head_dim),
+    )
+
+
 @pytest.fixture
 def sglang(monkeypatch):
     """sglang 0.5.23's modules the route imports, as stand-ins; returns the gate kernel's calls and the pools."""
@@ -189,6 +200,7 @@ def sglang(monkeypatch):
             "is_in_breakable_cuda_graph": lambda: state.breakable
         },
         "sglang.kernels.ops.gemm.smallm_fp8_gfx950": {"smallm_fp8_gemm_enabled": lambda: True},
+        "sglang.srt.models.utils": {"fused_qk_gemma_rmsnorm_with_gate": fused_qk_gemma_rmsnorm_with_gate},
     }
     for name, attrs in modules.items():
         stand_in = ModuleType(name)
@@ -197,6 +209,7 @@ def sglang(monkeypatch):
     models = ModuleType("sglang.srt.models")
     models.qwen4_exp = sys.modules["sglang.srt.models.qwen4_exp"]
     models.qwen3_5 = sys.modules["sglang.srt.models.qwen3_5"]
+    models.utils = sys.modules["sglang.srt.models.utils"]
     monkeypatch.setitem(sys.modules, "sglang.srt.models", models)
     monkeypatch.setattr(torch.version, "hip", "7.2")
     return state
@@ -302,3 +315,17 @@ def test_another_pool_leaves_the_write_to_the_attention(sglang, ops):
     forward(layer, batch_of(Mode(decode=True)))
     assert ops["qsa_prologue"].calls and not ops["qsa_prologue_kv_store"].calls
     assert layer.attn.calls[0]["save_kv_cache"] is True
+
+
+def test_a_decline_after_the_projection_leaves_the_pool_write_to_the_attention(sglang, ops):
+    """The op declines at the call (after qkv_proj): sglang's prologue runs on that projection, and the attention
+    gets real K/V and writes them itself."""
+    ops["qsa_prologue_kv_store"].result = FallbackReason.NO_WORKLOAD
+    layer = layer_of()
+    assert forward(layer, batch_of(Mode(verify=True))) == "o_proj output"
+    assert len(layer.qkv_proj.inputs) == 1
+    (attention,) = layer.attn.calls
+    assert attention["save_kv_cache"] is True
+    assert attention["k"].shape == (ROWS, KV_SIZE) and attention["v"].shape == (ROWS, KV_SIZE)
+    (gate,) = sglang.gates
+    assert gate["gate"].shape == (ROWS, Q_SIZE)

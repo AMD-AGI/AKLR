@@ -44,6 +44,8 @@ _FINITE = FiniteDistribution()
 # A gate saw 1.13 times a 2**-5 bound on one element in 12.6 million. A pool's FP8 step is 2**-3 relative.
 _ROTATED_BOUND = ToleranceBound(absolute_tolerance=2**-3, relative_tolerance=2**-6)
 _CACHE_BOUND = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=0.125 + 2**-3)
+# an FP8 pool holds the rotated K one FP8 step away; a BF16 pool the rotated K as checked for rotated_key, V as is
+_POOL_BOUNDS = (("key_cache.dtype == 'float8_e4m3fn'", _CACHE_BOUND), (None, _ROTATED_BOUND))
 
 _TEXT = (
     "Qwen3.8's QSA attention prologue on one rank, on qkv_proj's output viewed per head: each query head's query "
@@ -176,9 +178,10 @@ QSA_PROLOGUE_KV_STORE = OpContract(
     contract_id="qsa_prologue_kv_store@1.0",
     op_type="qwen4_exp",
     description=(
-        f"{_TEXT}. Each row then writes its rotated K and its V, cast to the pools' dtype (FP8 unscaled), at its "
-        "cache_locations slot of key_cache and value_cache, as sglang's set_kv_buffer does before the attention. "
-        "Unwritten slots and all other inputs are preserved."
+        f"{_TEXT}. Each row then writes its rotated K and its V, cast to the pools' dtype as torch casts (FP8 "
+        "unscaled: E4M3FN NaN from |x| >= 480), at its cache_locations slot of key_cache and value_cache, as "
+        "sglang's set_kv_buffer does before the attention; slot 0, the CUDA graphs' padding slot that sglang's "
+        "store skips, is never written. Unwritten slots and all other inputs are preserved."
     ),
     axes={
         **_AXES,
@@ -205,7 +208,7 @@ QSA_PROLOGUE_KV_STORE = OpContract(
             dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN, DType.BFLOAT16)),
             distribution=_FINITE,
             mutable=True,
-            error_bounds=_CACHE_BOUND,
+            error_bounds=_POOL_BOUNDS,
         ),
         "value_cache": TensorSpec(
             description="This layer's value pool, as the key pool.",
@@ -213,7 +216,7 @@ QSA_PROLOGUE_KV_STORE = OpContract(
             dtype=DTypeSpec(same_as_tensor="key_cache"),
             distribution=_FINITE,
             mutable=True,
-            error_bounds=_CACHE_BOUND,
+            error_bounds=_POOL_BOUNDS,
         ),
     },
     outputs={"rotated_query": _QUERY},
