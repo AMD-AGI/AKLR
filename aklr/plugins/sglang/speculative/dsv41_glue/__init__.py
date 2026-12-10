@@ -5,8 +5,8 @@
 
 The DeepSeek-V4.1 monokernel's glue (this package: the steps' attention metadata in one launch, the committed KV
 into the draft stages, the fused greedy accept tail, the prefill indexer kernels compiled once) wraps functions
-SGLang's own forward calls just the same: each piece routes an SGLang function to the monokernel's ops where AKLR
-serves the call (``metadata``, ``inject``), or keeps SGLang's code where its first eager call disagrees (the others).
+SGLang's own forward calls just the same: each piece keeps SGLang's code where its first eager call disagrees, but
+``inject``, which routes SGLang's store to the monokernel's ``deepseek_v41_draft_inject`` where AKLR serves the call.
 The spec installs it under ``--enable-amd-monokernel``; this step installs it, once a process, when SGLang builds
 DeepSeek-V4.1-Flash, so the verify logits step (``dspark_verify_logits``) also takes the server's verify graphs.
 ``SGLANG_AMD_MONO_DSV41_GLUE=0`` keeps all of SGLang's code, and each piece has a switch of its own (its ``ENV``).

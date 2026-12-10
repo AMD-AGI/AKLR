@@ -60,7 +60,6 @@ import importlib.util
 import logging
 import os
 import re
-import struct
 from typing import Any
 
 import msgspec
@@ -116,9 +115,7 @@ INDEX_QUERY_FROM = 5  # K1 computes an index source's index query from this many
 
 _SHARED = ("gate_proj", "up_proj", "down_proj")
 # the checkpoint's shared expert tensors, as the model loader reads them
-_CKPT_SHARED = re.compile(
-    r"layers\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)"
-)
+_CKPT_SHARED = re.compile(r"layers\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)")
 _CKPT_PROJ = {"w1": "gate_proj", "w3": "up_proj", "w2": "down_proj"}
 # (freqs_cis, table) pairs per process, so the target and the draft share equal tables
 ROPE_TABLES: list = []
@@ -437,11 +434,7 @@ def api_of(name: str):
 def _covered_layers(config) -> list[int]:
     """The layers K1 and K2 can run: not hash-routed, compress ratio 0, 1 or 2."""
     first = getattr(config, "num_hash_layers", 0) or 0
-    return [
-        i
-        for i in range(first, config.num_hidden_layers)
-        if config.compress_ratios[i] in (0, 1, 2)
-    ]
+    return [i for i in range(first, config.num_hidden_layers) if config.compress_ratios[i] in (0, 1, 2)]
 
 
 def _config_disable_reasons(cfg, hf_config) -> list[str]:
@@ -461,8 +454,7 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
         reasons.append("needs the paged SWA cache, not unified_kv")
     if get_bool_env_var("AITER_FORCE_A8W4"):
         reasons.append(
-            "needs the MXFP4 experts in aiter's gate / up interleaved layout, not "
-            "AITER_FORCE_A8W4"
+            "needs the MXFP4 experts in aiter's gate / up interleaved layout, not AITER_FORCE_A8W4"
         )
     if importlib.util.find_spec("flydsl") is None:
         reasons.append("needs FlyDSL")
@@ -490,20 +482,11 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
             reasons.append(f"layer {i}: needs the fused mHC boundary and a routed MoE")
         if not getattr(moe.experts.w13_weight, "is_shuffled", False):
             reasons.append(f"layer {i}: MoE weights not in aiter's shuffle")
-        if any(
-            ("shared expert fp8", i, p, k) not in copies
-            for p in _SHARED
-            for k in ("weight", "scale")
-        ):
+        if any(("shared expert fp8", i, p, k) not in copies for p in _SHARED for k in ("weight", "scale")):
             unseen.append(i)
         if a.q_head_norm or not a.fuse_wqa_wkv or a.n_local_heads != heads:
-            reasons.append(
-                f"layer {i}: K1 needs the fused wqkv_a, {heads} local heads and no "
-                "q head norm"
-            )
-        if (a.compressor is not None or a.indexer is not None) and (
-            a.compress_ratio not in (1, 2)
-        ):
+            reasons.append(f"layer {i}: K1 needs the fused wqkv_a, {heads} local heads and no q head norm")
+        if (a.compressor is not None or a.indexer is not None) and (a.compress_ratio not in (1, 2)):
             reasons.append(
                 f"layer {i}: a compressor or indexer at compress ratio "
                 f"{a.compress_ratio}; SGLang's low-ratio sources serve ratio 1 or 2"
@@ -511,17 +494,10 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
         reasons += _indexer_reasons(i=i, attn=a)
         reasons += attn_layout_reasons(f"layer {i}", a)
     if shuffled_layout(model.model.layers[i].self_attn for i in covered) is None:
-        reasons.append(
-            "wqkv_a / wq_b / wo_b are aiter-preshuffled on some layers and row-major "
-            "on others"
-        )
+        reasons.append("wqkv_a / wq_b / wo_b are aiter-preshuffled on some layers and row-major on others")
     if unseen:
-        reasons.append(
-            "the shared expert's FP8 checkpoint tensors were not seen at load "
-            f"(layers {unseen})"
-        )
+        reasons.append(f"the shared expert's FP8 checkpoint tensors were not seen at load (layers {unseen})")
     return reasons
-
 
 
 def _qkv_linears(attn) -> list:
@@ -534,8 +510,7 @@ def attn_layout_reasons(where: str, attn) -> list[str]:
     of an attention weight is unsupported."""
     linears = _qkv_linears(attn) + [attn.wq_b, attn.wo_a, attn.wo_b]
     if any(
-        getattr(lin, "aiter_bpreshuffled", False)
-        or getattr(lin, "mxfp8_native_ready", False)
+        getattr(lin, "aiter_bpreshuffled", False) or getattr(lin, "mxfp8_native_ready", False)
         for lin in linears
     ) or getattr(attn.wo_a, "mxfp8_aiter_preshuffled", False):
         return [
@@ -583,9 +558,7 @@ def _indexer_reasons(*, i: int, attn) -> list[str]:
         ix.candidate_block_size,
     ) != (TOPK_BLOCKS, BLOCK_ROWS):
         reasons.append(f"layer {i}: K2i scores candidate blocks of {TOPK_BLOCKS} x {BLOCK_ROWS} rows")
-    if ix.weights_proj_hip_max_tokens < MAX_ROWS or attn.freqs_cis.dtype != (
-        torch.complex64
-    ):
+    if ix.weights_proj_hip_max_tokens < MAX_ROWS or attn.freqs_cis.dtype != (torch.complex64):
         reasons.append(
             f"layer {i}: K2i's query needs SGLang's split-K head-weight GEMV for "
             f"{MAX_ROWS} rows and a complex64 RoPE table"
@@ -613,9 +586,7 @@ def _load_tensor(copies: dict, model, name: str, tensor: torch.Tensor) -> None:
 
     if name == "embed.weight":
         # a whole copy per rank skips the vocab-parallel all-reduce, which only adds zeros
-        model.model.embed_tokens.__dict__[FULL_EMBEDDING] = tensor.to(
-            torch.cuda.current_device(), copy=True
-        )
+        model.model.embed_tokens.__dict__[FULL_EMBEDDING] = tensor.to(torch.cuda.current_device(), copy=True)
         return
     m = _CKPT_SHARED.fullmatch(name)
     if m is None or int(m["i"]) not in _covered_layers(model.config):
@@ -652,9 +623,7 @@ def mxfp8_exact(w: torch.Tensor, tag: str):
     e = torch.ceil(torch.log2(amax.clamp_min(2.0**-126) / 448.0)).clamp(-127, 127)
     scale = torch.exp2(e)[:, None, :, None]
     q = (blocks / scale).to(torch.float8_e4m3fn)
-    if not torch.equal(
-        (q.float() * scale).to(w.dtype), w.view(n // 32, 32, k // 32, 32)
-    ):
+    if not torch.equal((q.float() * scale).to(w.dtype), w.view(n // 32, 32, k // 32, 32)):
         raise RuntimeError(f"{tag}: the bf16 weight is not MXFP8 at 32 x 32 blocks")
     return q.view(n, k).contiguous(), (e + 127).to(torch.uint8).contiguous()
 
@@ -728,7 +697,12 @@ def _weights(copies: dict, tables: list, layer, i: int, topk: int) -> _Layer:
         wqkv = _keep(copies, torch.cat(u8s).view(a.wq_a.weight.dtype), "wqkv fp8", i)
         wqkv_s = _keep(
             copies,
-            torch.cat([e8m0(lin.weight_scale_inv, f"layer {i} {n_}") for n_, lin in (("wq_a", a.wq_a), ("wkv", a.wkv))]),
+            torch.cat(
+                [
+                    e8m0(lin.weight_scale_inv, f"layer {i} {n_}")
+                    for n_, lin in (("wq_a", a.wq_a), ("wkv", a.wkv))
+                ]
+            ),
             "e8m0 scale codes",
             i,
             "wqkv",
@@ -759,7 +733,9 @@ def _weights(copies: dict, tables: list, layer, i: int, topk: int) -> _Layer:
     if a.wo_a.weight.dtype == e4m3:
         woa, woa_s = a.wo_a.weight, _codes(copies, i, "wo_a", a.wo_a)
     else:  # SGLang dequantized the checkpoint's FP8 wo_a to bf16 at load
-        woa, woa_s = mxfp8_exact(a.wo_a.weight.reshape(groups * 1024, heads // groups * HEAD_DIM), f"layer {i} wo_a")
+        woa, woa_s = mxfp8_exact(
+            a.wo_a.weight.reshape(groups * 1024, heads // groups * HEAD_DIM), f"layer {i} wo_a"
+        )
         _keep(copies, woa, "wo_a mxfp8", i, "weight")
         _keep(copies, woa_s, "wo_a mxfp8", i, "scale")
     sink = a.attn_sink.detach()[p.tp_rank * heads : (p.tp_rank + 1) * heads]
@@ -789,10 +765,7 @@ def _weights(copies: dict, tables: list, layer, i: int, topk: int) -> _Layer:
     L = _Layer(i, layer, front, ffn, query)
     L.ratio = a.compress_ratio
     # the DSpark draft's window-only attention has neither
-    L.index = (
-        getattr(a, "compressor", None) is not None
-        or getattr(a, "indexer", None) is not None
-    )
+    L.index = getattr(a, "compressor", None) is not None or getattr(a, "indexer", None) is not None
     L.cw = _comp_weights(a, i)
     return L
 
@@ -860,7 +833,9 @@ def _boundary_out(layer, defer_post, x, residual, post, comb, pre):
 def _described(call: dict) -> str:
     """A call's arguments: each tensor's shape, strides, dtype and address mod 16, each scalar's value."""
     return ", ".join(
-        f"{k} {tuple(v.shape)} {v.stride()} {v.dtype} @{v.data_ptr() % 16}" if isinstance(v, torch.Tensor) else f"{k}={v}"
+        f"{k} {tuple(v.shape)} {v.stride()} {v.dtype} @{v.data_ptr() % 16}"
+        if isinstance(v, torch.Tensor)
+        else f"{k}={v}"
         for k, v in call.items()
     )
 
@@ -877,7 +852,9 @@ def unserved(name: str, got, call: dict) -> bool:
         return False
     if (name, got) not in _UNSERVED:
         _UNSERVED.add((name, got))
-        logger.warning("monokernel: AKLR serves no %s (%s), SGLang's code runs: %s", name, got.value, _described(call))
+        logger.warning(
+            "monokernel: AKLR serves no %s (%s), SGLang's code runs: %s", name, got.value, _described(call)
+        )
     return True
 
 
@@ -897,22 +874,6 @@ def post_combine(layer, pending, pre, hc: int):
 
     streams = layer.hc_post(x, residual, post, comb)
     return streams, mhc_combine(streams.flatten(1), pre, hc, streams.dtype)
-
-
-def post_combine_norm(layer, pending, pre, hc: int, norm):
-    """``post_combine`` and the RMSNorm ``norm`` of its combine in one launch, ``deepseek_v41_post_combine_norm``:
-    (streams, combine, normed), or None where AKLR does not serve the call."""
-    x, residual, post, comb = pending
-    m = residual.shape[0]
-    combined = residual.new_empty(m, residual.shape[2])
-    call = {
-        "x": x, "residual": residual, "post": post.view(m, hc), "comb": comb, "pre": pre, "norm_weight": norm.weight,
-        "eps": float(getattr(norm, "variance_epsilon", getattr(norm, "eps", 1e-6))),
-        "residual_out": torch.empty_like(residual), "combined": combined, "normed": torch.empty_like(combined),
-    }  # fmt: skip
-    if unserved("deepseek_v41_post_combine_norm", api_of("deepseek_v41_post_combine_norm")(**call), call):
-        return None
-    return call["residual_out"], combined, call["normed"]
 
 
 def post_gate(engram, layer, pending, kv, input_ids):
@@ -937,16 +898,14 @@ def post_gate(engram, layer, pending, kv, input_ids):
     )  # fmt: skip
 
 
-def warm_posts(layer, weight, hc: int, *, norm=None, engram=None, rows: int = 6) -> None:
+def warm_posts(layer, weight, hc: int, *, engram=None, rows: int = 6) -> None:
     """The fused posts' ops on zero rows outside any capture, where they compile: ``post_combine``, and
-    ``post_combine_norm`` with ``norm`` or ``post_gate`` with ``engram``."""
+    ``post_gate`` with ``engram``."""
     h = weight.shape[0]
     z = functools.partial(torch.zeros, dtype=torch.float32, device=weight.device)
     bf = torch.bfloat16
     pending = (z(rows, h, dtype=bf), z(rows, hc, h, dtype=bf), z(rows, hc), z(rows, hc, hc))
     post_combine(layer, pending, z(rows, hc), hc)
-    if norm is not None:
-        post_combine_norm(layer, pending, z(rows, hc), hc, norm)
     if engram is not None:
         post_gate(engram, layer, pending, z(rows, (hc + 1) * h, dtype=bf), z(rows, dtype=torch.int64))
 
@@ -1209,7 +1168,9 @@ class _Launches:
                     "block_ids": _aligned(candidates.ids), "page_table": page_table, "seq_lens": bounds,
                     "rows_per_request": per_req, "block_ids_out": ids, "block_table": table, "block_lens": lens,
                 }  # fmt: skip
-                _fell_back("the index reindex table", api_of("deepseek_v41_index_reindex_table")(**call), call)
+                _fell_back(
+                    "the index reindex table", api_of("deepseek_v41_index_reindex_table")(**call), call
+                )
             compact = self.ilog[: rows * COMPACT].view(rows, COMPACT)
             call = {**index, "block_table": table, "block_lens": lens, "logits": compact}
             _fell_back("the index reindex logits", api_of("deepseek_v41_index_reindex_logits")(**call), call)
@@ -1224,7 +1185,13 @@ class _Launches:
             )
             # SGLang's sparse indices, through aligned copies where they are not
             raw, page = _aligned(raw_out), _aligned(page_out)
-            call = {"compact_cols": pos, "block_ids": ids, "page_table": page_table, "raw_out": raw, "page_out": page}
+            call = {
+                "compact_cols": pos,
+                "block_ids": ids,
+                "page_table": page_table,
+                "raw_out": raw,
+                "page_out": page,
+            }
             _fell_back("the index map compact", api_of("deepseek_v41_index_map_compact")(**call), call)
             for dst, src in ((raw_out, raw), (page_out, page)):
                 if src is not dst:
@@ -1233,7 +1200,13 @@ class _Launches:
         # as wide as SGLang's logits for its top-k: the page table's columns, the server's longest bound at most
         width = min(page_table.shape[1] * PLANE_ROWS, self.bound_max)
         logits = self.ilog[: rows * width].view(rows, width)
-        call = {**index, "page_table": page_table, "seq_lens": bounds, "walk_plan": self.plans[ratio], "logits": logits}
+        call = {
+            **index,
+            "page_table": page_table,
+            "seq_lens": bounds,
+            "walk_plan": self.plans[ratio],
+            "logits": logits,
+        }
         _fell_back("the index logits", api_of("deepseek_v41_index_logits")(**call), call)
         published = None
         if kind == "producer":
@@ -1286,7 +1259,9 @@ class _Launches:
             "index_slots": torch.zeros(M, dtype=torch.int64, device=dev),
             "kv_ring": torch.zeros(ring, 1024, dtype=torch.float32, device=dev),
             "comp_cache": pages(
-                "a stand-in pool", torch.zeros(1, -(-128 * RECORD // 576) * 576, dtype=torch.uint8, device=dev), 128
+                "a stand-in pool",
+                torch.zeros(1, -(-128 * RECORD // 576) * 576, dtype=torch.uint8, device=dev),
+                128,
             ),
             "index_k": torch.zeros(1, 1, 4, PLANE_ROWS, 16, dtype=torch.uint8, device=dev),
             "index_k_scale": torch.zeros(1, 1, 4, PLANE_ROWS, dtype=torch.uint8, device=dev),
@@ -1310,7 +1285,18 @@ class _Launches:
                     x = self.no_x[:M] if fold else None
                     post = self.no_post[:M].unsqueeze(-1) if fold else None
                     comb = self.no_comb[:M] if fold else None
-                    self.k1(L0, x, s["residual"], post, comb, self.first_pre[:M], s["pos"], s["slot"], s["keys"], tok_par=tok)
+                    self.k1(
+                        L0,
+                        x,
+                        s["residual"],
+                        post,
+                        comb,
+                        self.first_pre[:M],
+                        s["pos"],
+                        s["slot"],
+                        s["keys"],
+                        tok_par=tok,
+                    )
                     if L.cw is not None and self.query_fused(L, M) and not tok:
                         for per_req, ring in comp_reqs:
                             if M % per_req == 0:
@@ -1356,21 +1342,24 @@ class _Launches:
         if k2i_unserved:
             logger.warning(
                 "monokernel: AKLR serves no kernel of %s: SGLang's indexer selects at those steps",
-                "; ".join(f"{name} at {sorted(set(rows))} rows ({why})" for (name, why), rows in k2i_unserved.items()),
+                "; ".join(
+                    f"{name} at {sorted(set(rows))} rows ({why})"
+                    for (name, why), rows in k2i_unserved.items()
+                ),
             )
         if unserved:
             raise RuntimeError(
                 "DeepSeek-V4.1 monokernel: AKLR serves no kernel of "
-                + "; ".join(f"{name} at {sorted(set(rows))} rows ({why})" for (name, why), rows in unserved.items())
+                + "; ".join(
+                    f"{name} at {sorted(set(rows))} rows ({why})" for (name, why), rows in unserved.items()
+                )
                 + " (AKLR_MIN_SPEEDUP=0 serves unmeasured kernels)"
             )
 
     def k2i_on(self, M: int, per_req: int, page8: bool) -> bool:
         """Whether AKLR serves every K2i op a step of ``M`` rows, ``per_req`` a request, takes on a plane of
         ``page8``'s layout (``check_served``)."""
-        return not any(
-            (M, r, p) in self.k2i_off for r in (per_req, None) for p in (page8, None)
-        )
+        return not any((M, r, p) in self.k2i_off for r in (per_req, None) for p in (page8, None))
 
     def _k2i_calls(self, M: int) -> list:
         """(op, call) of each K2i op a step of ``M`` rows may take, on stand-in tensors."""
@@ -1386,7 +1375,12 @@ class _Launches:
         for per_req in self.per_reqs:
             if M % per_req:
                 continue
-            calls.append(("deepseek_v41_index_walk_plan", {"seq_lens": bounds, "rows_per_request": per_req, "walk_plan": self.plans[1]}))
+            calls.append(
+                (
+                    "deepseek_v41_index_walk_plan",
+                    {"seq_lens": bounds, "rows_per_request": per_req, "walk_plan": self.plans[1]},
+                )
+            )
             calls.append((
                 "deepseek_v41_index_reindex_table",
                 {"block_ids": torch.full((M, TOPK_BLOCKS), -1, **i32), "page_table": page_table, "seq_lens": bounds,
@@ -1561,7 +1555,12 @@ def _step_tensors(launches, plan, backend, forward_batch, positions, M: int) -> 
         slot = slot.to(torch.int32).contiguous()
     fm = backend.forward_metadata
     md = fm.core_attn_metadata
-    named = {"pos": positions[:M].long().contiguous(), "slot": slot, "idx": md.swa_page_indices, "lens": md.swa_topk_lengths}
+    named = {
+        "pos": positions[:M].long().contiguous(),
+        "slot": slot,
+        "idx": md.swa_page_indices,
+        "lens": md.swa_topk_lengths,
+    }
     for r in launches.topk_ratios:
         named["topk lens", r] = md.sparse_topk_lengths(r)
     for r in launches.index_ratios if launches.ilog is not None else ():
@@ -1669,9 +1668,7 @@ def _comp_bind(L, meta, req, pool, M, per_req):
     ):
         reasons.append(f"the index keys are not in the {PLANE_ROWS}-row split FP4 plane")
     if reasons:
-        logger.warning(
-            "monokernel: layer %d keeps SGLang's compressor: %s", L.i, "; ".join(reasons)
-        )
+        logger.warning("monokernel: layer %d keeps SGLang's compressor: %s", L.i, "; ".join(reasons))
         return None
     return {
         **L.cw,
@@ -1687,9 +1684,7 @@ def _comp_bind(L, meta, req, pool, M, per_req):
     }
 
 
-def _select(
-    *, launches, L, plan, backend, positions, pos, forward_batch, M, comp_done=False
-) -> None:
+def _select(*, launches, L, plan, backend, positions, pos, forward_batch, M, comp_done=False) -> None:
     """An index source between K1 and K2.
 
     A KV source's compressor runs on K1's normed input, as SGLang's low-ratio path
@@ -1730,16 +1725,14 @@ def _select(
     page8 = bool(get_token_to_kv_pool().low_ratio_index_k_page8(L.i))
     if not launches.k2i_on(M, plan.key.tokens_per_request, page8):
         # a step AKLR serves no K2i at: SGLang's decode indexer selects, at every index source of it
-        low_ratio_index_topk_hip_decode(backend, attn, launches.normed[:M], launches.qr[:M], pos, forward_batch)
+        low_ratio_index_topk_hip_decode(
+            backend, attn, launches.normed[:M], launches.qr[:M], pos, forward_batch
+        )
         return
-    if low_ratio_decode_rows_are_identity(
-        backend=backend, forward_batch=forward_batch, ratio=r
-    ):
+    if low_ratio_decode_rows_are_identity(backend=backend, forward_batch=forward_batch, ratio=r):
         # every row sees at most index_topk rows: its top-k is every row, in order
         topk_transform_paged(
-            scores=torch.empty(
-                (page_idx.shape[0], 1), dtype=torch.float32, device=page_idx.device
-            ),
+            scores=torch.empty((page_idx.shape[0], 1), dtype=torch.float32, device=page_idx.device),
             seq_lens=meta.compressed_seq_lens,
             page_tables=meta.page_table,
             out_page_indices=page_idx,
@@ -1747,9 +1740,7 @@ def _select(
             out_raw_indices=raw_idx,
         )
         return
-    fits = low_ratio_decode_rows_fit_candidate_span(
-        backend=backend, forward_batch=forward_batch
-    )
+    fits = low_ratio_decode_rows_fit_candidate_span(backend=backend, forward_batch=forward_batch)
     two_level = (ix.is_candidate_source or ix.uses_candidates) and not fits
     kind = "full" if not two_level else "reindex" if ix.uses_candidates else "producer"
     # aklr: a step whose every context fits the candidate span sees at most span / r columns
@@ -1770,9 +1761,7 @@ def _select(
     if launches.query_fused(L, M):
         query = (launches.iq[:M], launches.iqs[:M], launches.iw[:M])  # K1 computed it
     else:
-        query = _index_query(
-            attn=attn, x=launches.normed[:M], q_lora=launches.qr[:M], positions=pos
-        )
+        query = _index_query(attn=attn, x=launches.normed[:M], q_lora=launches.qr[:M], positions=pos)
     if kind != "reindex" and ("k2i plan", r) not in plan.state:
         # the step's walk plan of this ratio: its FULL and producer layers share it
         launches.walk_plan(ratio=r, bounds=bounds[:M], per_req=per_req)
@@ -1887,21 +1876,15 @@ class _Built:
         # DSpark's captures, [MAX_ROWS, layers * hidden]: K1 writes each layer's block
         self._packed: torch.Tensor | None = None
 
-    def forward(
-        self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **__
-    ):
+    def forward(self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **__):
         """``DeepseekV4ForCausalLM.forward`` for a routed step: SGLang's input
         preparation and logits processor around the backbone."""
         from sglang.srt.layers.layer_boundary import get_attn_tp_context
 
         lm = self.lm
-        input_ids, input_embeds = lm.prepare_language_model_inputs(
-            input_ids, forward_batch, input_embeds
-        )
+        input_ids, input_embeds = lm.prepare_language_model_inputs(input_ids, forward_batch, input_embeds)
         with get_attn_tp_context().maybe_input_scattered(forward_batch):
-            out = self._backbone(
-                plan, input_ids, positions, forward_batch, input_embeds
-            )
+            out = self._backbone(plan, input_ids, positions, forward_batch, input_embeds)
         aux = None
         if lm.capture_aux_hidden_states:
             out, aux = out
@@ -1922,11 +1905,7 @@ class _Built:
 
         m = self.model
         self._warm_normal_moe()
-        x = (
-            input_embeds
-            if input_embeds is not None
-            else embed(m.embed_tokens, input_ids)
-        )
+        x = input_embeds if input_embeds is not None else embed(m.embed_tokens, input_ids)
         # the compressor caches each step's rotary tables on the batch
         for attr in ("freqs_cis_c4", "freqs_cis_c128"):
             if hasattr(forward_batch, attr):
@@ -2057,9 +2036,7 @@ class _Built:
         if L * T <= ENGRAM_ONE_GEMM_ROWS.get(tp, 0) and "all" in slices:
             w, sc, shuffled = slices["all"]
             # [L T, L n]: layer j's rows times layer j's slice on the diagonal
-            parts = aiter_mxfp8_blockscaled_linear(
-                rows, w, sc, weight_preshuffled=shuffled
-            )
+            parts = aiter_mxfp8_blockscaled_linear(rows, w, sc, weight_preshuffled=shuffled)
             every = get_tp_group().all_gather(parts, dim=0).view(tp, L, T, L, n)
             kv = torch.diagonal(every, dim1=1, dim2=3).permute(3, 1, 0, 2)
         else:
@@ -2144,9 +2121,7 @@ class _Built:
 
         m = self.model
         engrams = [
-            m.layers[i].engram
-            for i in range(m.start_layer, m.end_layer)
-            if m.layers[i].engram is not None
+            m.layers[i].engram for i in range(m.start_layer, m.end_layer) if m.layers[i].engram is not None
         ]
         embeds = [e.embed for e in engrams]
         if not embeds or hash_ids.shape[0] == 0:
@@ -2200,9 +2175,7 @@ class _Built:
         if ca is not None and not ca.disabled and ca.should_custom_ar(out):
             # one shard owns each row, the others add zeros: the bf16 sum is the owner's
             # bits (a -0 comes out +0, the same to the wkv GEMM), on the custom all-reduce
-            out = outplace_all_reduce(
-                out, group_name=group.unique_name, outplace_all_reduce_method="ca"
-            )
+            out = outplace_all_reduce(out, group_name=group.unique_name, outplace_all_reduce_method="ca")
         else:
             # integer addition keeps every bf16 bit, on NCCL
             inplace_all_reduce(out.view(torch.int32), group_name=group.unique_name)
@@ -2210,9 +2183,7 @@ class _Built:
         self._engram_stack = (out, [e.layer_hash_index for e in engrams])
         return {e.layer_hash_index: out[k] for k, e in enumerate(engrams)}
 
-    def _layer(
-        self, L, plan, positions, forward_batch, pending_post, prev_pre, defer_post
-    ):
+    def _layer(self, L, plan, positions, forward_batch, pending_post, prev_pre, defer_post):
         """One layer: the previous layer's pending post (x, residual, post, comb)
         and pre in; the fused boundary's outputs out."""
         self._warm_normal_moe()
@@ -2249,7 +2220,9 @@ class _Built:
         order = sorted(targets)
         if self._packed is None:
             if torch.cuda.is_current_stream_capturing():
-                raise RuntimeError("DeepSeek-V4.1 monokernel: DSpark's capture buffer first reached inside a CUDA graph capture")
+                raise RuntimeError(
+                    "DeepSeek-V4.1 monokernel: DSpark's capture buffer first reached inside a CUDA graph capture"
+                )
             self._packed = self.launches.res_mid.new_empty(MAX_ROWS, len(order) * HIDDEN)
         j = order.index(L.i)
         plan.state["dspark_aux"].append(self._packed[:M, j * HIDDEN : (j + 1) * HIDDEN])
@@ -2293,9 +2266,7 @@ _engram_checked = [0, 0, 0.0]
 def _check_engram_kv(kv, ref) -> None:
     _engram_checked[0] += 1
     _engram_checked[1] += int(not torch.equal(kv, ref))
-    rel = (
-        (kv.float() - ref.float()).norm() / ref.float().norm().clamp(min=1e-30)
-    ).item()
+    rel = ((kv.float() - ref.float()).norm() / ref.float().norm().clamp(min=1e-30)).item()
     _engram_checked[2] = max(_engram_checked[2], rel)
     if _engram_checked[0] % 50 == 0:
         logger.info(
@@ -2333,9 +2304,13 @@ def _build(model, hf_config, ctx) -> _Built:
         # the indexer's buffers, sized here: before SGLang sizes the KV cache
         launches.enable_k2i(_longest_context(hf_config))
     launches.topk_ratios = sorted({L.ratio for L in layers.values() if L.ratio})
-    launches.index_ratios = sorted({L.ratio for L in layers.values() if L.module.self_attn.indexer is not None})
+    launches.index_ratios = sorted(
+        {L.ratio for L in layers.values() if L.module.self_attn.indexer is not None}
+    )
     # a KV source's compressor in K1: decode steps, and DSpark's static verify blocks
-    launches.comp_on = os.environ.get("SGLANG_AMD_MONO_DSV41_FUSED_COMPRESSOR", "1") == "1"  # aklr: on by default
+    launches.comp_on = (
+        os.environ.get("SGLANG_AMD_MONO_DSV41_FUSED_COMPRESSOR", "1") == "1"
+    )  # aklr: on by default
     from sglang.srt.mem_cache.deepseek_v4_memory_pool import resolve_compress_state_ring_size
 
     spec = get_spec()
@@ -2343,7 +2318,9 @@ def _build(model, hf_config, ctx) -> _Built:
     launches.per_reqs = (1, draft_rows) if draft_rows > 1 else (1,)
     ring = resolve_compress_state_ring_size(2)
     comp_reqs = [(n, ring) for n in launches.per_reqs] if launches.comp_on else []
-    launches.check_served(layers, SPEC_WIDTHS, tok_par_of=lambda m: token_parallel(m, p.tp_size), swa_width=WINDOW)
+    launches.check_served(
+        layers, SPEC_WIDTHS, tok_par_of=lambda m: token_parallel(m, p.tp_size), swa_width=WINDOW
+    )
     launches.warm(
         layers,
         list(ctx.widths),
@@ -2354,7 +2331,9 @@ def _build(model, hf_config, ctx) -> _Built:
     glue.prewarm(device)
     m = model.model
     last = m.layers[m.end_layer - 1]
-    engrams = [m.layers[i].engram for i in range(m.start_layer + 1, m.end_layer) if m.layers[i].engram is not None]
+    engrams = [
+        m.layers[i].engram for i in range(m.start_layer + 1, m.end_layer) if m.layers[i].engram is not None
+    ]
     warm_posts(last, last.input_layernorm.weight, m.hc_mult, engram=engrams[0] if engrams else None)
     return _Built(model, launches, layers)
 

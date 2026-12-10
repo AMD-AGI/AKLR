@@ -30,6 +30,7 @@ SGLANG_READS = {
         "DSparkV4MarkovHead",
         "compute_base_logits",
         "collapse_hc_head",
+        "stages",
         "_use_fp32_lm_head",
         "_opt_markov_w2_tp_shard",
         "markov_head",
@@ -263,18 +264,9 @@ class _Sampler:
         return out.view(bs, self.gamma), confidence_features
 
     def _base_logits(self, hidden_states):
-        """``compute_base_logits``; from the draft forward's normed rows when it left them
-        (``draft.DRAFT_TAIL``) for these very rows."""
-        from aklr.plugins.sglang.monokernels.deepseek_v41.draft import TAIL_KEY
-
+        """``compute_base_logits``, its head ``_mxfp8_head`` where that serves the rows."""
         model = self.model
-        tail = model.__dict__.get(TAIL_KEY)
-        if (
-            tail is None
-            or tail[0].data_ptr() != hidden_states.data_ptr()
-            or tail[0].numel() != hidden_states.numel()
-            or getattr(model, "_use_fp32_lm_head", False)
-        ):
+        if getattr(model, "_use_fp32_lm_head", False):
             return model.compute_base_logits(hidden_states)
         from sglang.srt.models.dspark import (
             gather_and_crop_vocab,
@@ -282,7 +274,7 @@ class _Sampler:
         )
 
         x_post_hc = model.collapse_hc_head(hidden_states)
-        normed = tail[1].view_as(x_post_hc)
+        normed = model.stages[-1].norm(x_post_hc)
         logits = _mxfp8_head(normed, model.lm_head)
         if logits is None:
             logits = project_through_lm_head(normed, model.lm_head)

@@ -51,9 +51,7 @@ from aklr.plugins.sglang.monokernels.deepseek_v41 import spec as target
 EXPERTS, TOPK = 128, 3  # the draft's route: the launch takes a FP4 group an ug task at 128 experts
 WINDOW, SWA_WIDTH = 128, 192  # a row's window index slots: the window + the block
 # the checkpoint's draft stages are mtp.{stage}
-_CKPT_SHARED = re.compile(
-    r"mtp\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)"
-)
+_CKPT_SHARED = re.compile(r"mtp\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)")
 
 # by file under sglang/ (``f(p)``: a parameter, ``"x"``: a literal); test_contract.py pins them
 SGLANG_READS = {
@@ -93,9 +91,7 @@ SGLANG_READS = {
         "compress_ratio",
     ),
     "srt/runtime_context.py": ("get_parallel", "get_spec", '"tp_group"'),
-    "srt/speculative/dspark_components/dspark_config.py": (
-        "dspark_gamma_from_num_draft_tokens",
-    ),
+    "srt/speculative/dspark_components/dspark_config.py": ("dspark_gamma_from_num_draft_tokens",),
 }
 
 
@@ -106,9 +102,7 @@ def _tokens_per_request(model) -> int:
         dspark_gamma_from_num_draft_tokens,
     )
 
-    gamma = dspark_gamma_from_num_draft_tokens(
-        int(get_spec().speculative_num_draft_tokens)
-    )
+    gamma = dspark_gamma_from_num_draft_tokens(int(get_spec().speculative_num_draft_tokens))
     return gamma if model.sample_from_anchor else gamma + 1
 
 
@@ -122,47 +116,32 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
         getattr(hf_config, "dspark_num_experts_per_tok", None),
     )
     if route != (EXPERTS, TOPK):
-        reasons.append(
-            f"draft route {route}: the kernels take {EXPERTS} experts, top-{TOPK}"
-        )
+        reasons.append(f"draft route {route}: the kernels take {EXPERTS} experts, top-{TOPK}")
     rows = _tokens_per_request(model)
     if WINDOW + rows > SWA_WIDTH:
         reasons.append(f"a draft block of {rows} rows past {SWA_WIDTH} window slots")
     if not getattr(model, "hc_pre_from_prev_sublayer", False):
         reasons.append("needs V4.1's mHC hand-off between stages")
     if not envs.SGLANG_DSPARK_EMBED_IN_GRAPH.get():
-        reasons.append(
-            "needs SGLANG_DSPARK_EMBED_IN_GRAPH: the forward embeds the block"
-        )
+        reasons.append("needs SGLANG_DSPARK_EMBED_IN_GRAPH: the forward embeds the block")
     heads = target.HF_CONFIG_HEADS // get_parallel().tp_size
     for i, stage in enumerate(model.stages):
         a, moe = stage.self_attn, stage.mlp
         if a.compress_ratio != 0 or a.q_head_norm or a.n_local_heads != heads:
             reasons.append(
-                f"stage {i}: needs a window-only attention with {heads} local heads "
-                "and no q head norm"
+                f"stage {i}: needs a window-only attention with {heads} local heads and no q head norm"
             )
-        if moe.gate.weight.shape[0] != EXPERTS or not getattr(
-            moe.experts.w13_weight, "is_shuffled", False
-        ):
+        if moe.gate.weight.shape[0] != EXPERTS or not getattr(moe.experts.w13_weight, "is_shuffled", False):
             reasons.append(f"stage {i}: needs {EXPERTS} experts in aiter's shuffle")
         reasons += target.attn_layout_reasons(f"stage {i}", a)
         if any(
-            ("shared expert fp8", i, p, k) not in copies
-            for p in target._SHARED
-            for k in ("weight", "scale")
+            ("shared expert fp8", i, p, k) not in copies for p in target._SHARED for k in ("weight", "scale")
         ):
             unseen.append(i)
     if target.shuffled_layout(s.self_attn for s in model.stages) is None:
-        reasons.append(
-            "wqkv / wq_b / wo_b are aiter-preshuffled on some stages and row-major "
-            "on others"
-        )
+        reasons.append("wqkv / wq_b / wo_b are aiter-preshuffled on some stages and row-major on others")
     if unseen:
-        reasons.append(
-            "the shared expert's FP8 checkpoint tensors were not seen at load "
-            f"(stages {unseen})"
-        )
+        reasons.append(f"the shared expert's FP8 checkpoint tensors were not seen at load (stages {unseen})")
     return reasons
 
 
@@ -183,28 +162,13 @@ def _load_tensor(copies: dict, model, name: str, tensor: torch.Tensor) -> None:
     copies["shared expert fp8", i, proj, m["kind"]] = shard.contiguous()
 
 
-# SGLANG_AMD_MONO_DSV41_DRAFT_TAIL=1: the last stage's post + combine and the draft's last norm in one launch
-TAIL_KEY = "_aklr_draft_tail"  # aklr: the attribute AKLR's draft leaves
-
-
-def _draft_tail() -> bool:
-    from aklr.plugins.sglang.speculative.dsv41_glue import flag
-
-    return flag("SGLANG_AMD_MONO_DSV41_DRAFT_TAIL", "1")  # aklr: on by default
-
-
-DRAFT_TAIL = _draft_tail()
-
-
 class _Draft:
     """One rank's draft monokernels: its launches, each stage's weights, the forward."""
 
     def __init__(self, lm, launches, stages: list):
         self.lm, self.launches, self.stages = lm, launches, stages
 
-    def forward(
-        self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **__
-    ):
+    def forward(self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **__):
         """``DeepseekV4ForCausalLMDSpark.forward`` for a routed draft step."""
         from sglang.kernels.ops.layernorm.mhc import mhc_combine
         from sglang.srt.layers.logits_processor import LogitsProcessorOutput
@@ -224,9 +188,7 @@ class _Draft:
         pending, pre = (None, x, None, None), None
         fuse = True
         for j, L in enumerate(self.stages):
-            out = target._launch(
-                self.launches, L, plan, positions, forward_batch, pending, pre
-            )
+            out = target._launch(self.launches, L, plan, positions, forward_batch, pending, pre)
             defer = j + 1 < len(self.stages) or fuse
             x, pre, post = target._boundary_out(L.module, defer, *out)
             pending = post if defer else (None, x, None, None)
@@ -234,19 +196,9 @@ class _Draft:
             # mhc_combine widens x on load: no f32 copy first
             x = mhc_combine(x.flatten(1), pre, lm.hc_mult, x.dtype)
         else:
-            got = None
-            if DRAFT_TAIL:
-                got = target.post_combine_norm(
-                    self.stages[-1].module, pending, pre, lm.hc_mult, lm.stages[-1].norm
-                )
-            if got is None:
-                _, x = target.post_combine(
-                    self.stages[-1].module, pending, pre, lm.hc_mult
-                )
-            else:
-                # the draft sampler's base logits read ``normed`` (``draft_sampler._Sampler.step``)
-                _, x, normed = got
-                lm.__dict__[TAIL_KEY] = (x, normed)
+            # aklr: upstream's fused draft tail (the combine's norm in this launch) is slower than the norm the
+            # draft sampler's head runs (``draft_sampler._Sampler._base_logits``)
+            _, x = target.post_combine(self.stages[-1].module, pending, pre, lm.hc_mult)
         return LogitsProcessorOutput(next_token_logits=None, hidden_states=x)
 
 
@@ -273,8 +225,7 @@ def _build(model, hf_config, ctx) -> _Draft:
     launches.check_served(layers, target.SPEC_WIDTHS, tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
     launches.warm(layers, list(ctx.widths), tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
     draft_sampler.install(model, ctx.deadline_s)
-    if DRAFT_TAIL:
-        target.warm_posts(model.stages[-1], model.stages[-1].norm.weight, model.hc_mult, norm=model.stages[-1].norm)
+    target.warm_posts(model.stages[-1], model.stages[-1].norm.weight, model.hc_mult)
     return _Draft(model, launches, stages)
 
 

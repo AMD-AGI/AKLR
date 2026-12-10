@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """DeepSeek-V4.1-Flash (MXFP4 experts) on gfx950: the spec in ``spec.py`` and the draft's in ``draft.py``,
-the layer ops (K1, K2 and the index sources' K2i) in this package, and the SGLang glue around them
-(``glue``, ``fused``, ``engram_rows``, ``draft_sampler``).
+the ops in this package (the layers' K1, K2 and the index sources' K2i; the owed mHC post fused into its reader;
+the committed KV into the draft stages), the Engram rows' gather (``engram_rows``) and the sampled draft's Markov
+block (``draft_sampler``, ``gfx950/markov``). The SGLang glue around them is ``speculative.dsv41_glue``.
 
 The launches are sgl-amd-mono's DeepSeek-V4.1 mono decode (Apache-2.0), adapted from vLLM's, whose shared
 stages come from ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C) 2026,

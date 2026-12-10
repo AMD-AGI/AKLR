@@ -46,7 +46,6 @@ __all__ = [
     "IndexReindexTableReference",
     "IndexWalkPlanReference",
     "DraftInjectReference",
-    "PostCombineNormReference",
     "PostCombineReference",
     "PostGateReference",
     "walk_plan",
@@ -928,18 +927,6 @@ class PostCombineReference(OpReference):
         """residual_out: the settled streams; combined: their combine by pre."""
         streams = _settled(call)
         return {"residual_out": streams, "combined": _combined(streams, call["pre"])}
-
-
-class PostCombineNormReference(OpReference):
-    def reference(self, **call):
-        """``PostCombineReference``'s, and normed: the RMSNorm of combined (as rounded)."""
-        streams = _settled(call)
-        y = _combined(streams, call["pre"])
-        yf = y.float()
-        normed = (
-            yf * torch.rsqrt(yf.square().mean(-1, keepdim=True) + call["eps"]) * call["norm_weight"].float()
-        )
-        return {"residual_out": streams, "combined": y, "normed": _bf(normed)}
 
 
 class PostGateReference(OpReference):

@@ -33,7 +33,6 @@ __all__ = [
     "IndexWalkPlanBaseline",
     "DraftInjectBaseline",
     "PostCombineBaseline",
-    "PostCombineNormBaseline",
     "PostGateBaseline",
 ]
 
@@ -470,22 +469,6 @@ class PostCombineBaseline(OpBaseline):
         streams = _settle(call)
         combined = mhc_combine(streams.flatten(1), call["pre"], streams.shape[1], streams.dtype)
         return {"residual_out": streams, "combined": combined}
-
-
-class PostCombineNormBaseline(OpBaseline):
-    def baseline(self, **call):
-        """residual_out, combined and normed: SGLang's hc_post, mhc_combine and the final RMSNorm (the DSpark
-        draft's last stage)."""
-        from sglang.kernels.ops.layernorm.mhc import mhc_combine
-        from sglang.srt.layers.layernorm import rms_norm
-
-        streams = _settle(call)
-        combined = mhc_combine(streams.flatten(1), call["pre"], streams.shape[1], streams.dtype)
-        return {
-            "residual_out": streams,
-            "combined": combined,
-            "normed": rms_norm(combined, call["norm_weight"], call["eps"]),
-        }
 
 
 class PostGateBaseline(OpBaseline):

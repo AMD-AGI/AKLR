@@ -20,7 +20,6 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.contract import (
     DEEPSEEK_V41_INDEX_REINDEX_TABLE,
     DEEPSEEK_V41_INDEX_WALK_PLAN,
     DEEPSEEK_V41_POST_COMBINE,
-    DEEPSEEK_V41_POST_COMBINE_NORM,
     DEEPSEEK_V41_POST_GATE,
 )
 
@@ -38,7 +37,6 @@ __all__ = [
     "deepseek_v41_index_reindex_table",
     "deepseek_v41_index_walk_plan",
     "deepseek_v41_post_combine",
-    "deepseek_v41_post_combine_norm",
     "deepseek_v41_post_gate",
 ]
 
@@ -379,21 +377,6 @@ def deepseek_v41_post_combine(
     pre,
     residual_out=None,
     combined=None,
-): ...
-
-
-@api(DEEPSEEK_V41_POST_COMBINE_NORM)
-def deepseek_v41_post_combine_norm(
-    x,
-    residual,
-    post,
-    comb,
-    pre,
-    norm_weight,
-    eps=1e-06,
-    residual_out=None,
-    combined=None,
-    normed=None,
 ): ...
 
 

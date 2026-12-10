@@ -70,7 +70,6 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.baseline import (
     IndexReindexTableBaseline,
     IndexWalkPlanBaseline,
     PostCombineBaseline,
-    PostCombineNormBaseline,
     PostGateBaseline,
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
@@ -99,7 +98,6 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
     IndexReindexLogitsReference,
     IndexReindexTableReference,
     IndexWalkPlanReference,
-    PostCombineNormReference,
     PostCombineReference,
     PostGateReference,
 )
@@ -119,7 +117,6 @@ __all__ = [
     "DEEPSEEK_V41_INDEX_WALK_PLAN",
     "DEEPSEEK_V41_DRAFT_INJECT",
     "DEEPSEEK_V41_POST_COMBINE",
-    "DEEPSEEK_V41_POST_COMBINE_NORM",
     "DEEPSEEK_V41_POST_GATE",
 ]
 
@@ -1290,39 +1287,6 @@ DEEPSEEK_V41_POST_COMBINE = OpContract(
     baseline=PostCombineBaseline(),
 )
 
-DEEPSEEK_V41_POST_COMBINE_NORM = OpContract(
-    contract_id="deepseek_v41_post_combine_norm@1.0",
-    description=(
-        _OWED_DESCRIPTION
-        + "; their combine by pre (SGLang's mhc_combine); and the RMSNorm of the combine (as "
-        "rounded), in one launch: the DSpark draft's last stage and its final norm."
-    ),
-    op_type="deepseek_v41",
-    axes={"n_tokens": _ROW_AXES["n_tokens"]},
-    inputs={
-        **_OWED,
-        "pre": _HEAD_PRE,
-        "norm_weight": _weight("The final norm's weight.", (HIDDEN,), _BF16),
-        "eps": ScalarSpec(
-            description="The final norm's epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-6
-        ),
-    },
-    outputs={
-        "residual_out": _SETTLED_OUT,
-        "combined": _COMBINED_OUT,
-        "normed": TensorSpec(
-            description="The combine's RMSNorm: combined * rsqrt(mean(combined^2) + eps) * norm_weight, in f32.",
-            shape=("n_tokens", HIDDEN),
-            dtype=_BF16,
-            # the sum of squares in another order: within a bf16 rounding
-            error_bounds=ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=2**-7),
-        ),
-    },
-    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
-    reference=PostCombineNormReference(),
-    baseline=PostCombineNormBaseline(),
-)
-
 DEEPSEEK_V41_POST_GATE = OpContract(
     contract_id="deepseek_v41_post_gate@1.0",
     description=(
@@ -1506,7 +1470,6 @@ CONTRACTS = (
     DEEPSEEK_V41_INDEX_REINDEX_TABLE,
     DEEPSEEK_V41_INDEX_MAP_COMPACT,
     DEEPSEEK_V41_POST_COMBINE,
-    DEEPSEEK_V41_POST_COMBINE_NORM,
     DEEPSEEK_V41_POST_GATE,
     DEEPSEEK_V41_DRAFT_INJECT,
 )

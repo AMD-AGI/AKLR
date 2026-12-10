@@ -2237,23 +2237,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     PointSpec(
-        contract_id="deepseek_v41_post_combine_norm@1.0",
-        axes={"n_tokens": 6},
-        dtypes={
-            "x": "bfloat16",
-            "residual": "bfloat16",
-            "post": "float32",
-            "comb": "float32",
-            "pre": "float32",
-            "norm_weight": "bfloat16",
-            "residual_out": "bfloat16",
-            "combined": "bfloat16",
-            "normed": "bfloat16",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    PointSpec(
         contract_id="deepseek_v41_post_gate@1.0",
         axes={"n_tokens": 6},
         dtypes={
