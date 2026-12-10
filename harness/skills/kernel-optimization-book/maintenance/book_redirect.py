@@ -11,12 +11,15 @@ Each line of the table, tab-separated, says where a page or one of its sections 
     python maintenance/book_redirect.py             # rewrite them in every page and in analysis/points.jsonl
 
 Rewritten, outside fenced code: a Markdown link and a path alone in a code span (resolved from the citing page as
-maintenance/book_lint.py resolves it), with the `§n` after it; the `page` of analysis/points.jsonl. A page that went
-elsewhere takes its analysis/cases/<page>.json with it, which is deleted. Not rewritten, and listed, so that a person
-fixes them: a `§n` of a page that went elsewhere and whose sections the table renumbers but not that one (a page
-that stays keeps the numbers of the sections it keeps), a reference to a removed page, a
-section list or range (`§3–5`, `§3, §7`), and an evidence line `- S<n> page.md:<line>`, which
-maintenance/book_reanchor.py moves. Run maintenance/book_index.py and maintenance/book_lint.py after it.
+maintenance/book_lint.py resolves it, to a page that is there or that the table moves), with the `§n` after it; the
+`page` of analysis/points.jsonl. A removed case page's analysis/cases/<page>.json is deleted. Not rewritten, and
+listed, so that a person fixes them: a `§n` of a page that went elsewhere and whose sections the table renumbers but
+not that one (a page that stays keeps the numbers of the sections it keeps), a reference to a removed page, a
+section list or range (`§3–5`, `§2–§4`, `§3, §7`) of a page that went elsewhere, a list, range or subsection
+(`§3.2`) that takes in a section the table moves, an evidence line `- S<n> page.md:<line>`, which
+maintenance/book_reanchor.py moves, one `- S<n> page.md:` with no line, and the analysis/cases/<page>.json of a case
+page that went elsewhere, whose kernels and contracts go into the new page's by hand. Run maintenance/book_index.py
+and maintenance/book_lint.py after it.
 """
 
 from __future__ import annotations
@@ -40,8 +43,13 @@ REF_RE = re.compile(
     r"(?P<link>\[[^\]]*\]\()(?P<ltarget>[^)\s#]+\.md)(?P<lrest>(?:#[^)]*)?\))"
     r"|`(?P<ctarget>[\w./-]+\.md)`"
 )
-SECTION_AFTER_RE = re.compile(r"\s*§\s?(\d+(?:\s*[–-]\s*\d+)?(?:\s*,\s*§\s?\d+(?:\s*[–-]\s*\d+)?)*)")
-EVIDENCE_LINE_RE = re.compile(r"^- S\d+ (?P<page>[\w./-]+\.md):\d+", re.MULTILINE)
+# the section reference after a page, whole: one section (`§3`, `§3.2`), or a range or list of them (`§3–5`, `§2–§4`,
+# `§3, §7`, `§3 and §7`)
+SECTION_AFTER_RE = re.compile(
+    r"\s*§\s?\d+(?:\.\d+)*(?:(?:\s*[–-]\s*(?:§\s?)?|\s*,\s*§\s?|\s+(?:and|or)\s+§\s?)\d+(?:\.\d+)*)*"
+)
+SINGLE_SECTION_RE = re.compile(r"§\s?(?P<number>\d+)(?P<sub>(?:\.\d+)*)")
+EVIDENCE_LINE_RE = re.compile(r"^- S\d+ (?P<page>[\w./-]+\.md)(?P<line>:\d+)?", re.MULTILINE)
 ENTRY_RE = re.compile(r"^(?P<page>[\w./-]+\.md)(?:\s*§\s?(?P<section>\d+))?$")
 
 
@@ -50,8 +58,12 @@ class Table:
     pages: dict = field(default_factory=dict)  # old page -> new page, or None when removed
     sections: dict = field(default_factory=dict)  # (old page, section) -> (new page, section)
 
-    def renumbered(self, page: str) -> bool:
-        return any(old == page for old, _ in self.sections)
+    def renumbered(self, page: str) -> set[str]:
+        """The sections of `page` the table moves."""
+        return {section for old, section in self.sections if old == page}
+
+    def moves(self, page: str) -> bool:
+        return page in self.pages or bool(self.renumbered(page))
 
 
 def read_table(path: Path) -> Table:
@@ -85,9 +97,9 @@ def read_table(path: Path) -> Table:
     return table
 
 
-def resolve(citing: Path, target: str, link: bool) -> str | None:
+def resolve(citing: Path, target: str, link: bool, table: Table) -> str | None:
     """The book path a reference names: a link from the citing page's folder; a code span from there or from the
-    book's root."""
+    book's root, whichever names a page that is there or that the table moves (it may be deleted already)."""
     bases = [citing.parent] if link else [citing.parent, SKILL_ROOT]
     for base in bases:
         candidate = (base / target).resolve()
@@ -95,8 +107,19 @@ def resolve(citing: Path, target: str, link: bool) -> str | None:
             rel = candidate.relative_to(SKILL_ROOT.resolve()).as_posix()
         except ValueError:
             continue
-        return rel
+        if link or candidate.is_file() or table.moves(rel):
+            return rel
     return None
+
+
+def section_numbers(ref: str) -> set[str]:
+    """The sections a section reference names, by their top-level number, those inside a range included."""
+    numbers = set()
+    for part in re.split(r",|\band\b|\bor\b", ref):
+        ends = [int(n) for n in re.findall(r"(\d+)(?:\.\d+)*", part)]
+        if ends:
+            numbers.update(str(n) for n in range(min(ends), max(ends) + 1))
+    return numbers
 
 
 def spell(citing: Path, page: str, like: str, link: bool) -> str:
@@ -130,35 +153,37 @@ def rewrite_text(citing: Path, text: str, table: Table, result: Result) -> str:
             continue
         link = match.group("ltarget") is not None
         target = match.group("ltarget") if link else match.group("ctarget")
-        page = resolve(citing, target, link)
-        if page is None:
+        page = resolve(citing, target, link, table)
+        if page is None or not table.moves(page):
             continue
         after = SECTION_AFTER_RE.match(text, match.end())
-        sections = after.group(1) if after else None
+        ref = after.group(0).strip() if after else ""
+        single = SINGLE_SECTION_RE.fullmatch(ref)
         line = text.count("\n", 0, match.start()) + 1
         where = f"{rel_citing}:{line}"
         new_page, new_section = page, None
-        moved = False
-        if sections and re.fullmatch(r"\d+", sections.strip()) and (page, sections.strip()) in table.sections:
-            new_page, new_section = table.sections[(page, sections.strip())]
-            moved = True
+        if single and not single.group("sub") and (page, single.group("number")) in table.sections:
+            new_page, new_section = table.sections[(page, single.group("number"))]
         elif page in table.pages:
             if table.pages[page] is None:
                 result.unresolved.append(f"{where}: cites {page}, which was removed")
                 continue
-            if sections and table.renumbered(page):
-                result.unresolved.append(
-                    f"{where}: cites {page} §{sections}: the table renumbers its sections but not this"
-                )
+            if ref and not single:
+                result.unresolved.append(f"{where}: cites {page} {ref}: a list or range, move it by hand")
                 continue
-            if sections and not re.fullmatch(r"\d+", sections.strip()):
+            if ref and table.renumbered(page):
                 result.unresolved.append(
-                    f"{where}: cites {page} §{sections}: a list or range, move it by hand"
+                    f"{where}: cites {page} {ref}: the table renumbers its sections but not this"
                 )
                 continue
             new_page = table.pages[page]
-            moved = True
-        if not moved:
+        else:
+            # the page stays: a list, range or subsection that takes in a section the table moves is a person's
+            if ref and section_numbers(ref) & table.renumbered(page):
+                result.unresolved.append(
+                    f"{where}: cites {page} {ref}: a list, range or subsection of a section the table moves, "
+                    "move it by hand"
+                )
             continue
         spelled = spell(citing, new_page, target, link)
         if link:
@@ -173,16 +198,23 @@ def rewrite_text(citing: Path, text: str, table: Table, result: Result) -> str:
         out.append(replacement)
         last = end
         result.rewritten.append(
-            f"{where}: {page}{f' §{sections}' if sections else ''} -> {new_page}"
-            f"{f' §{new_section}' if new_section else (f' §{sections}' if sections else '')}"
+            f"{where}: {page}{f' {ref}' if ref else ''} -> {new_page}"
+            f"{f' §{new_section}' if new_section else (f' {ref}' if ref else '')}"
         )
     out.append(text[last:])
     new_text = "".join(out)
     for match in EVIDENCE_LINE_RE.finditer(new_text):
-        if match.group("page") in table.pages or any(old == match.group("page") for old, _ in table.sections):
-            line = new_text.count("\n", 0, match.start()) + 1
+        page = resolve(citing, match.group("page"), False, table)
+        if page is None:
+            continue
+        line = new_text.count("\n", 0, match.start()) + 1
+        if match.group("line") and table.moves(page):
+            result.unresolved.append(f"{rel_citing}:{line}: evidence line cites {page}: book_reanchor.py")
+        elif not match.group("line") and page in table.pages:
+            # what it says of the page (`its E1–E3`) may not hold of the new one: a person reads it again
+            went = f"went to {table.pages[page]}" if table.pages[page] else "was removed"
             result.unresolved.append(
-                f"{rel_citing}:{line}: evidence line cites {match.group('page')}: book_reanchor.py"
+                f"{rel_citing}:{line}: evidence line cites {page}, which {went}, with no line: fix it by hand"
             )
     return new_text
 
@@ -236,10 +268,18 @@ def main(argv: list[str] | None = None) -> int:
     rewrite_points(table, result, not args.dry_run)
     for old, new in sorted(table.pages.items()):
         mapping = CASE_MAPS / f"{Path(old).stem}.json"
-        if old.startswith("cases/") and mapping.is_file():
-            result.rewritten.append(f"analysis/cases/{mapping.name}: deleted ({old} -> {new or 'removed'})")
+        if not old.startswith("cases/") or not mapping.is_file():
+            continue
+        if new is None:
+            result.rewritten.append(f"analysis/cases/{mapping.name}: deleted ({old} removed)")
             if not args.dry_run:
                 mapping.unlink()
+        else:
+            # its kernels and contracts are not to be lost: the new page's entries and rows take them by hand
+            result.unresolved.append(
+                f"analysis/cases/{mapping.name}: {old} went to {new}: merge its sources and contracts into "
+                f"analysis/cases/{Path(new).stem}.json by hand, then delete it"
+            )
     print(f"{len(result.rewritten)} rewritten, {len(result.unresolved)} left for a person")
     for line in result.rewritten:
         print(f"  {line}")
