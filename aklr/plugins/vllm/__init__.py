@@ -51,12 +51,8 @@ def _register() -> None:
     if aiter_plugin == "capture":
         # the sglang plugin's: it enables AKLR around sglang's decode CUDA graph captures
         raise ValueError("AKLR_AITER_PLUGIN=capture: the vllm plugin has no capture-only mode; use 1 or 0")
-    if not all_disabled and (env.AKLR_VLLM_PLUGIN or aiter_plugin == "1"):
-        # fixes of the code vLLM serves on, only where AKLR serves in it: with AKLR off vLLM runs as installed
-        compat.apply("vllm")
-    else:
-        # as installed, a stack that needs the fixes is no baseline
-        compat.reject_unpatched("vllm")
+    # fixes of the code vLLM serves on, with AKLR on or off: AKLR_COMPAT_PATCHES=none runs it as installed
+    compat.apply("vllm")
     if aiter_plugin == "1" and not all_disabled:
         from aklr.plugins.aiter.provider import enable
 

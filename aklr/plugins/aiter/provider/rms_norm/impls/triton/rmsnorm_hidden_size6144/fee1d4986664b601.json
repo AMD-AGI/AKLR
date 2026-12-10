@@ -63,7 +63,10 @@
       },
       "scalars": {
         "epsilon": 9.999999974752427e-07
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.328,
+      "microseconds": 2.14
     }
   ],
   "layout_variants": {
