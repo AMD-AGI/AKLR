@@ -220,6 +220,28 @@ def run_link(lang: str, run_id: str | None, run_url: str | None) -> str:
     return f'<a href="{escape(run_url)}">{label}</a>' if run_url else label
 
 
+def td(content: str, cls: str = "") -> str:
+    return f'<td class="{cls}">{content}</td>' if cls else f"<td>{content}</td>"
+
+
+def attempt_note(lang: str, row: dict) -> str:
+    """For a row that kept its numbers over a later incomplete attempt, whose status it shows: that attempt's run
+    and the run the numbers are still from."""
+    attempt = row.get("last_attempt")
+    if not attempt:
+        return ""
+    tried = run_link(lang, attempt.get("run_id"), attempt.get("run_url"))
+    tried_at = escape(str(attempt.get("at") or "")[:10])
+    shown = run_link(lang, row.get("run_id"), row.get("run_url"))
+    measured = escape((row.get("measured_at") or "")[:10])
+    note = tr(
+        lang,
+        f"{tried} ({tried_at}); the numbers are still from {shown} ({measured})",
+        f"{tried}（{tried_at}）；数据仍来自 {measured} 的{shown}",
+    )
+    return f'<br><span class="muted">{note}</span>'
+
+
 def commit_link(sha: str | None, repo_url: str) -> str:
     if not sha or sha == "unknown":
         return "—"
@@ -305,7 +327,10 @@ def index_page(
             label = f'<a href="{group_path(*ids).as_posix()}/index.html?lang={lang}">{label}</a>'
         parallel = f" · TP{row['gpus']}" if row.get("gpus") else ""
         detail = f'<br><span class="muted">{escape(row["target"]["id"])} · {escape(row["framework"]["id"])}{parallel}</span>'
-        error = str(row.get("error") or "")
+        # A row kept over an incomplete attempt shows that attempt's status and its own numbers greyed.
+        attempt = row.get("last_attempt")
+        status = (attempt or row)["status"]
+        error = str((attempt or row).get("error") or "")
         error_line = f'<br><span class="muted">{escape(error[:300])}{"…" if len(error) > 300 else ""}</span>'
         span = (
             f"{times(row['min_ratio'])} – {times(row['max_ratio'])}"
@@ -316,14 +341,16 @@ def index_page(
         intvty = row.get("intvty_geomean_ratio")
         measured = escape((row.get("measured_at") or "—")[:10])
         link = run_link(lang, row.get("run_id"), row.get("run_url"))
+        grey = "muted" if attempt else ""
+        matched = f"{row.get('matched', 0)}/{row.get('expected') or '—'}"
         rows.setdefault(row["framework"]["id"], []).append(
             f"<tr><td>{label}{detail}</td>"
-            f"<td>{escape(status_label(lang, row['status']))}{error_line if error else ''}</td>"
-            f"<td>{row.get('matched', 0)}/{row.get('expected') or '—'}</td>"
-            f"<td>{num(row.get('disabled_tput_geomean'))}</td><td>{num(row.get('enabled_tput_geomean'))}</td>"
-            f'<td class="{delta_class(gain)}">{times(gain)}</td>'
-            f"<td>{num(row.get('disabled_intvty_geomean'))}</td><td>{num(row.get('enabled_intvty_geomean'))}</td>"
-            f'<td class="{delta_class(intvty)}">{times(intvty)}</td><td>{span}</td>'
+            f"<td>{escape(status_label(lang, status))}{error_line if error else ''}{attempt_note(lang, row)}</td>"
+            f"{td(matched, grey)}"
+            f"{td(num(row.get('disabled_tput_geomean')), grey)}{td(num(row.get('enabled_tput_geomean')), grey)}"
+            f"{td(times(gain), grey or delta_class(gain))}"
+            f"{td(num(row.get('disabled_intvty_geomean')), grey)}{td(num(row.get('enabled_intvty_geomean')), grey)}"
+            f"{td(times(intvty), grey or delta_class(intvty))}{td(span, grey)}"
             f"<td>{measured}{'<br>' + link if link else ''}</td>"
             f"<td>{commit_link(row.get('aklr_sha'), repo_url)}</td></tr>"
         )

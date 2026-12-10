@@ -258,6 +258,28 @@ def test_publish_keeps_groups_of_a_newer_commit(tmp_path):
     assert "1.100×" in (tmp_path / "section" / GROUP / "index.html").read_text()
 
 
+def test_an_incomplete_attempt_keeps_the_last_complete_numbers_greyed_under_its_own_status(tmp_path):
+    site_from(tmp_path, {GROUP: results(run_id="1")}, run_id="1", name="good")
+    publish_run(tmp_path, tmp_path / "good", "1")
+    short = results(enabled=[point(conc, 110.0, 55.0) for conc in CONCS[:-1]], completed=False, run_id="2")
+    short["run"]["error"] = "server not ready after 3600 s"
+    site_from(tmp_path, {GROUP: short}, run_id="2", name="short")
+    latest = publish_run(tmp_path, tmp_path / "short", "2")
+    row = latest["groups"][GROUP_KEY]
+    assert (row["source"]["run_id"], row["last_attempt"]["run_id"]) == ("1", "2")
+    for rerendered in (False, True):
+        if rerendered:
+            publish.rerender(tmp_path / "section")
+        html = (tmp_path / "section/index.html").read_text()
+        cells = html.split("<tbody>")[1].split("</tr>")[0].split("<td")
+        # the row's status is the latest attempt's, its numbers the kept run's, greyed
+        assert "Partial success" in cells[2] and "server not ready after 3600 s" in cells[2]
+        assert 'the numbers are still from <a href="https://example.invalid/runs/1">run 1</a>' in cells[2]
+        assert all(cell.startswith(' class="muted">') for cell in cells[3:11])
+        assert "1.100×" in cells[6]
+        assert read_json(tmp_path / "section/section.json")["status_counts"] == {"partial": 1}
+
+
 def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tmp_path):
     measured = results()
     measured["run"]["workloads"] = [{"id": WORKLOAD, "isl": 4096, "osl": 512, "concurrency": CONCS}]
