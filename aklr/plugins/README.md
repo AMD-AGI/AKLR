@@ -77,6 +77,7 @@ A monokernel runs a model's whole decode step as a few launches per decoder laye
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
 - `kimik3/`: Kimi-K3 MXFP4 at TP8 on SGLang 0.5.23, two AKLR layer ops: a KDA layer's attention up to o_proj, and every MoE layer from o_proj on;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
+- `kimi_k31/` (with `kimi_k3/`, the launches a step of one request runs): Kimi-K3.1 on gfx950 at TP8 on SGLang 0.5.24.dev809, a DFLASH or DSpark verify step of one request at 5, 6 or 8 draft tokens (steps of 2 to 48 requests too with `SGLANG_AMD_MONO_K31_WIDE=1`), and in every step the DSA layers' DCP reduce as one launch; on with `--enable-amd-monokernel` and `SGLANG_PLUGINS=aklr` (the image ships sgl-amd-mono too, and with both loaded the flag stops start-up and asks for one plugin); layer 0, the rest of the DSA layers' attention, prefill and the draft model run SGLang's code, with AKLR's routes on it. Its launches are sgl-amd-mono's, vendored (below), the DCP reduce AKLR's.
 - `deepseek_v4_pro/`: DeepSeek-V4-Pro on gfx950, TP8, a DSpark verify step of up to 84 rows: SGLang's own forward with the small kernels around its GEMMs and attention fused (`glue/`, below). V4-Pro shares V4.1-Flash's HF architecture: SGLang routes the steps of the member whose `model_type` matches (`family.py`).
 
 Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`):
@@ -97,7 +98,7 @@ Rules:
   - AKLR serves the layer's op: a validated kernel measured faster than SGLang (a vendored package: the spec's own start-up checks accept the setup).
 - sgl-amd-mono: SGLang runs one monokernel plugin. With both loaded, `--enable-amd-monokernel` on a model AKLR covers stops start-up and asks for one: `SGLANG_PLUGINS=aklr` or `SGLANG_PLUGINS=sgl_amd_mono`. SGLang's ROCm images ship sgl-amd-mono, so AKLR's monokernels need `SGLANG_PLUGINS=aklr` there.
 - Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with a draft, `draft.py`.
-- A vendored package (`deepseek_v41/`, with `common/`, its device runtime) keeps `spec.py` and `draft.py` and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
+- A vendored package (`deepseek_v41/`, `kimi_k31/` with `kimi_k3/`; `common/` is their device runtime) keeps `spec.py` (and `draft.py`, for a model with a draft spec) and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
 - No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build (and on SGLang's own forward through `speculative/dsv41_glue.py`): each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
 - `deepseek_v4_pro/` has no layer launches: its spec runs SGLang's forward with the glue (`deepseek_v4_pro/glue/`) routed into it. Each piece routes SGLang functions at build and acts only inside a step the spec serves (the metadata pieces: a step whose `shape_key` SGLang routes to it). As the V4.1-Flash glue does (sgl-amd-mono#95), each piece checks itself once at start-up: its first eager call runs SGLang's code on the same input too, and the piece stays on only if the two agree on every rank (bitwise for the integer and same-code pieces, within 1 bf16 ulp for those that sum in another order); else, or where its kernel does not build, SGLang's code runs (`V4-Pro glue <piece>: ...` in the log). Its kernels (`deepseek_v4_pro/gfx950/`) are HIP built by SGLang's `load_jit`, and one FlyDSL GEMM; those derived from SGLang's, aiter's or AKLR's are listed in `monokernels/VENDORED.md`.
 - Fallback: a setup the spec cannot run stops start-up with the reason; prefill, and a layer at a batch size no kernel serves, run SGLang's code. Within a step, a layer launch that falls back raises (a captured CUDA graph cannot fall back); the head, the embedding and the draft entry fall back to SGLang's code.
@@ -136,6 +137,28 @@ and by running the model. Each has a switch.
   launch, the inverse RoPE in aiter's epilogue, where that measured faster: calls of at most two key tiles at any
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
+
+## vLLM's AITER flash-attention metadata, a route with no op behind it
+
+`vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0, any model whose attention runs on vLLM's ROCm AITER
+flash-attention backend, `AiterFlashAttentionMetadataBuilder`). For a batch with prompt rows vLLM's `build` copies
+the batch's sequence lengths from the device (`seq_lens.cpu()`), which waits for everything the device has queued:
+under async scheduling, for the step before. It reads the copy on the prompt rows alone, where the lengths are on
+the host already (`seq_lens_cpu_upper_bound`, which vLLM documents as precise for prefill rows). The route runs
+vLLM's `build` with that bound in the place of the device lengths and hands the device lengths on to the metadata:
+it changes when the host waits, not what is computed, so it has no contract and no `aklr validate`.
+
+- Taken: an eager batch in vLLM's order whose rows past the decodes are all longer than the builder's
+  `reorder_batch_threshold` and reported by the runner as prefilling (`is_prefilling`), with decodes of more than
+  one row or none. Left to vLLM: a batch with no prompt row (vLLM makes no copy there), decodes of one row beside
+  prompt rows (their sliding-window table reads the device lengths), a graph capture, the batches vLLM makes up for
+  warm-up and profiling, and a speculator's builder (it reports no row as prefilling).
+- Each builder's first batch the route can take is compared with vLLM's copy, once; a difference turns the route
+  off for that builder. Later batches rest on vLLM's statement about the bound.
+- Where it pays: steps that mix decode rows with a chunk of a prompt under async scheduling and speculative
+  decoding (Muse Spark at 48 requests, MI355X x8, TP8). A server that has no such step sees no change.
+- `AKLR_DISABLE=vllm_aiter_fa_host_seq_lens@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_aiter_fa_metadata.py`.
 
 ## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 

@@ -3,10 +3,11 @@
 
 """Kimi-K3's layers on one rank of its TP group: the MoE from hidden_states to the two partial
 sums its fused front path all-reduces, and the MLA layers' value absorption and prefill
-attention, each with the output gate.
+attention, each with the output gate, the query of their target verify under DCP, and that
+verify's head exchange.
 
 A model is a scenario: Kimi-K3 at TP8 is model_dim 7168, latent_dim 3584, n_routed 896, topk
-16, inter_dim 384 and shared_inter_dim 768, and 12 MLA heads."""
+16, inter_dim 384 and shared_inter_dim 768, and 12 MLA heads (96 over the DCP group)."""
 
 from __future__ import annotations
 
@@ -20,11 +21,13 @@ from aklr.core.contract.semantics import (
     FiniteDistribution,
     GateUpInterleavedScales,
     GateUpInterleavedWeight,
+    IntRangeDistribution,
     LecunNormalDistribution,
     LogUniformDistribution,
     SqnrBound,
     StridedRows,
     ToleranceBound,
+    tolerance,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
@@ -40,12 +43,14 @@ from aklr.core.contract.spec import (
     derived_axis,
 )
 from aklr.plugins.sglang.models.kimi_k3.baseline import (
+    KimiK3DcpVerifyExchangeBaseline,
     KimiK3LatentMoeBaseline,
     KimiK3MlaPrefillGateBaseline,
     KimiK3MlaVcOutputGateBaseline,
     KimiK3MlaVerifyQBaseline,
 )
 from aklr.plugins.sglang.models.kimi_k3.reference import (
+    KimiK3DcpVerifyExchangeReference,
     KimiK3LatentMoeReference,
     KimiK3MlaPrefillGateReference,
     KimiK3MlaVcOutputGateReference,
@@ -54,6 +59,7 @@ from aklr.plugins.sglang.models.kimi_k3.reference import (
 
 __all__ = [
     "CONTRACTS",
+    "KIMI_K3_DCP_VERIFY_EXCHANGE",
     "KIMI_K3_LATENT_MOE",
     "KIMI_K3_MLA_PREFILL_GATE",
     "KIMI_K3_MLA_VC_OUTPUT_GATE",
@@ -424,4 +430,100 @@ KIMI_K3_MLA_VERIFY_Q = OpContract(
     baseline=KimiK3MlaVerifyQBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_LATENT_MOE, KIMI_K3_MLA_VC_OUTPUT_GATE, KIMI_K3_MLA_PREFILL_GATE, KIMI_K3_MLA_VERIFY_Q)
+KIMI_K3_DCP_VERIFY_EXCHANGE = OpContract(
+    contract_id="kimi_k3_dcp_verify_exchange@1.0",
+    description=(
+        "The head exchange of Kimi-K3's absorbed MLA target verify under decode context parallelism on the "
+        "aiter backend, as sglang masks the asm cp round-robin kernel's empty shards and merges the partials "
+        "(dcp_a2a_lse_reduce: pack, all-to-all, LSE combine), on one rank of the DCP group. Every rank r calls "
+        "the op once, with its own part, lse and empty. Where rank s's empty[t] holds, its partials of row t "
+        "are taken as 0 and its LSEs as -1e30. For rank r's heads h (r * heads_per_rank ..) and each row t: "
+        "l_s = rank s's LSE of (t, h) after its mask, NaN and +inf taken as -inf; m = the maximum over s, 0 "
+        "where all are -inf; w_s = exp(l_s - m) (exp2 where base_e is false); v = (the sum over s, in rank "
+        "order, of w_s * part_s[t, h]) / max(the sum over s of w_s, 1), in float32. out[t, h - r * "
+        "heads_per_rank] = bf16(v); with a gate, bf16(bf16(v) * bf16(sigmoid(gate[t, h - r * "
+        "heads_per_rank]))), as the o_proj wrapper's output gate rounds."
+    ),
+    op_type="kimi_k3",
+    axes={
+        "n_tokens": axis("Rows of the verify step, the same on every rank.", 1, 65536, is_var=True),
+        "n_heads": axis("Heads every rank attends with: the group's.", 1, 1024),
+        "head_dim": axis(
+            "Columns of a head's partial: the latent's, or the value's where every head is projected first.",
+            64,
+            1024,
+            multiple_of=64,
+        ),
+        "heads_per_rank": derived_axis(
+            "Heads a rank combines: rank r's are r * heads_per_rank on.", "n_heads // tp_size"
+        ),
+    },
+    attrs={
+        "tp_size": attr(
+            "Ranks of the DCP group, Kimi-K3's TP group.", 1, 2, 4, 8, default=1, param_name="tp_size"
+        ),
+        "base_e": attr(
+            "Whether the LSEs are natural logarithms (else base 2).",
+            True,
+            False,
+            default=True,
+            param_name="base_e",
+            abbrev="e",
+        ),
+        "has_gate": attr(
+            "Whether a gate is passed: the merged values gated.", False, True, default=False, abbrev="gate"
+        ),
+    },
+    constraints=("n_heads % tp_size == 0",),
+    inputs={
+        "part": TensorSpec(
+            description="This rank's partial output of every head over its shard of the KV cache.",
+            shape=("n_tokens", "n_heads", "head_dim"),
+            dtype=_BF16,
+            distribution=FiniteDistribution(),
+        ),
+        "lse": TensorSpec(
+            description="This rank's log-sum-exp of every head's partial over its shard.",
+            shape=("n_tokens", "n_heads"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            distribution=FiniteDistribution(),
+        ),
+        "empty": TensorSpec(
+            description="The rows whose shard of the KV cache on this rank is empty (the backend's cprr_empty_rows).",
+            shape=("n_tokens",),
+            dtype=DTypeSpec(any_of=(DType.BOOL,)),
+            distribution=IntRangeDistribution(lo=0, hi=1),
+        ),
+        "gate": TensorSpec(
+            description="g_proj's output on this rank: the gate logits of its heads' values.",
+            shape=("n_tokens", "heads_per_rank", "head_dim"),
+            # an optional tensor names its dtypes
+            dtype=_BF16,
+            present_when="has_gate",
+            distribution=FiniteDistribution(),
+        ),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="This rank's heads merged over the group's shards (gated, o_proj's input).",
+            shape=("n_tokens", "heads_per_rank", "head_dim"),
+            dtype=_BF16,
+            # a bf16 rounding of a float32 weighted sum (two more with the gate) whose weights a kernel's exp
+            # may take an ulp apart
+            error_bounds=tolerance(DType.BFLOAT16),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=KimiK3DcpVerifyExchangeReference(),
+    baseline=KimiK3DcpVerifyExchangeBaseline(),
+)
+
+CONTRACTS = (
+    KIMI_K3_LATENT_MOE,
+    KIMI_K3_MLA_VC_OUTPUT_GATE,
+    KIMI_K3_MLA_PREFILL_GATE,
+    KIMI_K3_MLA_VERIFY_Q,
+    KIMI_K3_DCP_VERIFY_EXCHANGE,
+)

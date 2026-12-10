@@ -52,6 +52,9 @@ def _register() -> None:
         for package in op_packages():
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
+        # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
+        # hand to AKLR
+        importlib.import_module(f"{__name__}.aiter_gemm")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
         from aklr.plugins.sglang.speculative import (  # noqa: F401
             dspark_step_logits,

@@ -310,13 +310,15 @@ def register_calls(monkeypatch):
     ],
 )
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
-    """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes and the
-    monokernel specs alike, and AKLR_DISABLE=1 turns both off; the compat patches apply only with them,
-    and without them the stack is checked to need none."""
+    """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes (the op packages' and
+    the one at sglang's own call of aiter's fp8 GEMM) and the monokernel specs alike, and AKLR_DISABLE=1
+    turns both off; the compat patches apply only with them, and without them the stack is checked to need
+    none."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
-    expected = ["monokernel specs", "aklr.plugins.sglang.x.y.api", "install"] if on else []
+    routes = ["aklr.plugins.sglang.x.y.api", "aklr.plugins.sglang.aiter_gemm"]
+    expected = ["monokernel specs", *routes, "install"] if on else []
     assert register_calls == ["compat sglang" if on else "unpatched sglang", "aklr starts", *expected]
 
 
