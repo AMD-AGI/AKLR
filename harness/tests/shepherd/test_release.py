@@ -12,7 +12,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 TEST_REPO = "o/r"
 APP_BOT, ACTIONS_BOT = "aklr-shepherd[bot]", "github-actions[bot]"
-ANCHOR = date(2026, 12, 18)
 MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY = (date(2027, 1, day) for day in (11, 12, 13, 14, 15))
 VERSION = "v27.1.0"
 WHEEL = "aklr-27.1.0-py3-none-any.whl"
@@ -283,54 +282,16 @@ def release(monkeypatch):
     return module
 
 
-def make_manager(release, root=None, config=None):
-    return release.ReleaseManager(TEST_REPO, root or ROOT.parents[2], config or ROOT / "RESOURCES.md")
+def make_manager(release, root=None):
+    return release.ReleaseManager(TEST_REPO, root or ROOT.parents[2])
 
 
 def phase(release, today, event="schedule", run=None, now=False):
     return make_manager(release).release_phase(event, run, now, today)
 
 
-def test_the_anchor_and_the_floor_are_what_the_owner_fixed(release):
-    assert release.load_release_anchor(ROOT / "RESOURCES.md") == ANCHOR
+def test_the_floor_is_what_the_owner_fixed(release):
     assert release.AITER_FLOOR == FLOOR
-
-
-def test_only_the_calendar_needs_the_anchor(release, tmp_path):
-    config = tmp_path / "RESOURCES.md"
-    config.write_text("---\nmode: run\n---\n")
-    manager = make_manager(release, config=config)
-    with pytest.raises(release.ReleaseError, match="release.anchor"):
-        manager.release_phase("schedule", day=MONDAY)
-    assert manager.release_phase("workflow_dispatch", release_now=True, day=MONDAY)["phase"] == "validate"
-    red = release.hub.add_validation(conclusion="failure", jobs=ONE_RED)
-    assert manager.release_phase("workflow_run", red, day=MONDAY)["phase"] == "report"
-    with pytest.raises(release.ReleaseError, match="release.anchor"):
-        manager.upgrade_phase("schedule", day=MONDAY)
-    assert manager.upgrade_phase("workflow_run", "upgrade-stack/x", MONDAY)["phase"] == "off"
-
-
-@pytest.mark.parametrize(
-    "anchor",
-    [date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 20), date(2026, 12, 21)],
-    ids=["wednesday", "thursday", "sunday", "monday"],
-)
-def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, anchor):
-    config = tmp_path / "RESOURCES.md"
-    config.write_text(f"---\nrelease: {{anchor: {anchor}}}\n---\n")
-    calendar, eve, period = (
-        make_manager(release, config=config),
-        anchor - timedelta(days=1),
-        timedelta(days=14),
-    )
-    for day in (eve - timedelta(days=1), anchor + timedelta(days=1), eve + period - timedelta(days=1)):
-        result = calendar.release_phase("schedule", day=day)
-        assert result["phase"] == "off", day
-        assert not re.search("day\\b", result["reason"].replace("release day", "")), result["reason"]
-    for day in (eve, anchor, eve + period):
-        result = calendar.release_phase("schedule", day=day)
-        assert (result["phase"], result["commit"]) == ("validate", MAIN_SHA), day
-        assert not re.search("day\\b", result["reason"].replace("release day", "")), result["reason"]
 
 
 @pytest.mark.parametrize(
@@ -345,13 +306,15 @@ def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, an
             date(2026, 12, 18),
             "v26.12.0",
         ),
-        (["v26.12.0"], date(2026, 12, 31), "v27.1.0"),
+        (["v26.12.0"], date(2026, 12, 31), "v26.12.1"),
         (["v26.12.0"], date(2027, 1, 1), "v27.1.0"),
         (["v27.1.0"], date(2027, 1, 15), "v27.1.1"),
     ],
-    ids=["none", "next", "after-a-gap", "numeric", "other-months", "eve", "january", "january-next"],
+    ids=["none", "next", "after-a-gap", "numeric", "other-months", "last-day", "january", "january-next"],
 )
-def test_a_version_is_the_year_the_month_and_the_next_free_number_of_its_day(release, tags, day, version):
+def test_a_version_is_the_year_the_month_and_the_next_free_number_of_the_day_it_is_drafted(
+    release, tags, day, version
+):
     release.hub.tags = dict.fromkeys(tags, RELEASED_SHA)
     release.hub.add_validation()
     result = phase(release, day, "workflow_dispatch", now=True)
@@ -363,46 +326,69 @@ def test_the_day_is_beijings(release):
     assert release.beijing_today(datetime(2027, 1, 14, 15, 30, tzinfo=timezone.utc)) == THURSDAY
 
 
-def test_a_release_day_is_the_anchor_or_a_whole_number_of_fortnights_after_it(release):
-    for day in (
-        date(2026, 12, 10),
-        date(2026, 12, 16),
-        MONDAY,
-        WEDNESDAY,
-        date(2027, 1, 7),
-        date(2027, 1, 16),
-    ):
-        result = phase(release, day)
-        assert result == {**OFF, "reason": result["reason"]}, day
-        assert "release day" in result["reason"]
-        assert phase(release, day, "workflow_dispatch")["phase"] == "off", day
-    for day in (
-        date(2026, 12, 17),
-        date(2026, 12, 18),
-        date(2026, 12, 31),
-        THURSDAY,
-        FRIDAY,
-        date(2027, 1, 28),
-    ):
+def test_the_timer_validates_main_unless_a_version_was_released_in_the_seven_days_before(release):
+    hub = release.hub
+    for day in (MONDAY, THURSDAY, FRIDAY):
         result = phase(release, day)
         assert result == {**OFF, "phase": "validate", "commit": MAIN_SHA, "reason": result["reason"]}, day
         assert result["reason"]
-    assert not release.hub.write_calls()
-
-
-def test_a_release_day_is_released_once(release):
-    hub = release.hub
-    hub.add_release(draft=False, published_at="2027-01-13T16:30:00Z")
-    for day in (THURSDAY, FRIDAY):
+    hub.add_release(draft=False, published_at="2027-01-15T03:00:00Z")
+    for days in (0, 3, 6, 7):
+        day = FRIDAY + timedelta(days=days)
         result = phase(release, day)
         assert result == {**OFF, "reason": result["reason"]}, day
-        assert VERSION in result["reason"]
-    assert phase(release, FRIDAY, "workflow_dispatch", now=True)["phase"] == "validate"
-    hub.releases.clear()
-    hub.add_release(draft=False, published_at="2027-01-13T15:30:00Z")
+        assert VERSION in result["reason"] and "2027-01-15" in result["reason"]
+        assert phase(release, day, "workflow_dispatch")["phase"] == "off", day
+        assert phase(release, day, "workflow_dispatch", now=True)["phase"] == "validate", day
+    for days in (-1, 8, 13, 20):
+        day = FRIDAY + timedelta(days=days)
+        assert phase(release, day)["phase"] == "validate", day
+    assert not hub.write_calls()
+
+
+def test_only_a_published_version_holds_the_timer_back_and_its_day_is_beijings(release):
+    hub = release.hub
     hub.add_release("v27.1.1")
     hub.add_release("nightly", draft=False, published_at="2027-01-14T03:00:00Z")
     assert phase(release, THURSDAY)["phase"] == "validate"
+    hub.add_release("v26.12.0", draft=False, published_at="2027-01-06T15:30:00Z")
+    assert phase(release, THURSDAY)["phase"] == "validate"
+    hub.add_release(draft=False, published_at="2027-01-06T16:30:00Z")
+    result = phase(release, THURSDAY)
+    assert result["phase"] == "off" and VERSION in result["reason"] and "2027-01-07" in result["reason"]
+
+
+@pytest.mark.parametrize("days_to_publish", range(4))
+def test_weekly_timers_act_once_a_fortnight_while_each_release_is_published_by_sunday(
+    release, tmp_path, days_to_publish
+):
+    hub = release.hub
+    upstreams(hub)
+    (tmp_path / "stack.json").write_text("{}")
+    monday, acted = date(2026, 12, 14), []
+    for week in range(6):
+        thursday = monday + timedelta(days=3)
+        acted.append((upgrade(release, tmp_path, today=monday)["phase"], phase(release, thursday)["phase"]))
+        if acted[-1][1] == "validate":
+            published = thursday + timedelta(days=days_to_publish)
+            hub.add_release(f"v0.0.{week}", draft=False, published_at=f"{published}T03:00:00Z")
+        monday += timedelta(days=7)
+    assert acted == [("open", "validate"), ("off", "off")] * 3
+
+
+def test_a_week_that_released_nothing_is_tried_again_the_next_week(release, tmp_path):
+    hub = release.hub
+    upstreams(hub)
+    (tmp_path / "stack.json").write_text("{}")
+    assert phase(release, THURSDAY)["phase"] == "validate"
+    week = timedelta(days=7)
+    assert upgrade(release, tmp_path, today=MONDAY + week)["phase"] == "open"
+    assert phase(release, THURSDAY + week)["phase"] == "validate"
+    hub.add_release(draft=False, published_at=f"{FRIDAY + week}T03:00:00Z")
+    assert upgrade(release, tmp_path, today=MONDAY + 2 * week)["phase"] == "off"
+    assert phase(release, THURSDAY + 2 * week)["phase"] == "off"
+    assert upgrade(release, tmp_path, today=MONDAY + 3 * week)["phase"] == "open"
+    assert phase(release, THURSDAY + 3 * week)["phase"] == "validate"
 
 
 def test_the_head_of_main_is_validated_unless_a_full_run_of_it_is_green_or_still_running(release):
@@ -491,9 +477,9 @@ def test_a_patch_takes_the_next_number_of_its_month_and_the_regular_release_shif
         return result["version"], result["previous"]
 
     assert released(date(2026, 12, 17), 1) == ("v26.12.0", None)
-    assert released(date(2026, 12, 31), 2) == ("v27.1.0", "v26.12.0")
-    assert released(date(2027, 1, 6), 3) == ("v27.1.1", "v27.1.0")
-    assert released(THURSDAY, 4) == ("v27.1.2", "v27.1.1")
+    assert released(date(2026, 12, 31), 2) == ("v26.12.1", "v26.12.0")
+    assert released(date(2027, 1, 6), 3) == ("v27.1.0", "v26.12.1")
+    assert released(THURSDAY, 4) == ("v27.1.1", "v27.1.0")
 
 
 def test_a_head_whose_ci_turned_green_is_announced_once(release, tmp_path):
@@ -820,44 +806,27 @@ def test_a_newer_upstream_stack_opens_an_upgrade_pull_request(release, tmp_path)
     assert not release.hub.write_calls()
 
 
-def test_the_timer_looks_upstream_only_in_the_week_before_a_release_day(release, tmp_path):
+def test_the_timer_does_not_look_upstream_in_the_seven_days_after_a_release(release, tmp_path):
     hub = release.hub
     upstreams(hub)
     (tmp_path / "stack.json").write_text("{}")
     add_upgrade_pr(hub, 20, "e" * 40, {})
-    idle = (
-        date(2026, 11, 30),
-        date(2026, 12, 7),
-        date(2027, 1, 4),
-        date(2027, 1, 8),
-        date(2027, 1, 16),
-        date(2027, 1, 18),
-    )
+    hub.add_release(draft=False, published_at="2027-01-15T03:00:00Z")
+    idle = (FRIDAY, date(2027, 1, 18), date(2027, 1, 22))
     for day in idle:
         result = upgrade(release, tmp_path, today=day)
         assert result == {
             "phase": "off", "pr": None, "superseded": [], "announce_green": False, "branch": None, "candidate": None,
             "reason": result["reason"],
         }, day  # fmt: skip
-        assert "release day" in result["reason"]
+        assert VERSION in result["reason"] and "2027-01-15" in result["reason"]
     assert not [call for call in hub.calls if call[0] == "fetch"]
-    for day in (date(2026, 12, 14), date(2027, 1, 9), MONDAY, FRIDAY, date(2027, 1, 25)):
+    for day in (MONDAY, THURSDAY, date(2027, 1, 23), date(2027, 1, 25)):
         result = upgrade(release, tmp_path, today=day)
         assert (result["phase"], result["superseded"]) == ("open", [20]), day
     for day in idle:
         assert upgrade(release, tmp_path, "workflow_dispatch", today=day)["phase"] == "open", day
         assert upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH, day)["pr"] == 20, day
-
-
-@pytest.mark.parametrize("weekday", range(7))
-def test_a_weekly_timer_looks_upstream_once_a_fortnight_whatever_its_weekday(release, tmp_path, weekday):
-    upstreams(release.hub)
-    (tmp_path / "stack.json").write_text("{}")
-    first = date(2026, 12, 14) + timedelta(days=weekday)
-    looked = [
-        upgrade(release, tmp_path, today=first + timedelta(days=7 * week))["phase"] for week in range(8)
-    ]
-    assert looked == (["open", "off"] if weekday <= 4 else ["off", "open"]) * 4
 
 
 def test_an_open_upgrade_is_updated_while_it_carries_upstreams_newest_stack_and_replaced_when_not(
@@ -1099,13 +1068,12 @@ def test_a_red_validation_is_reported_once_in_an_issue(release):
     assert len(hub.issues) == 1
 
 
-def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
-    drafting, capsys, monkeypatch, tmp_path
-):
+def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafting, capsys, monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", TEST_REPO)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
     hub = drafting.hub
     hub.add_pull()
+    hub.add_release("v26.12.0", RELEASED_SHA, draft=False, published_at="2027-01-06T03:00:00Z")
     green = hub.add_validation(GREEN_SHA)
     red = hub.add_validation(GREEN_SHA, "failure", 2, ONE_RED)
 
@@ -1123,20 +1091,19 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
     assert run("release-phase", "--event", "schedule")["phase"] == "validate"
     assert run("upgrade-phase", "--branch", "upgrade-stack/other")["phase"] == "off"
     assert run("upgrade-phase", "--branch", UPGRADE_BRANCH)["pr"] == 7
-    result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-04")
-    assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-15" in result["reason"]
-    missing_config = str(tmp_path / "RESOURCES.md")
-    result = run("--config", missing_config, "status", "--pr", "7")
+    result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-11")
+    assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-06" in result["reason"]
+    result = run("status", "--pr", "7")
     assert (result["pr"], result["behind"]) == (7, 0)
-    drafted = run("--config", missing_config, "draft", "--commit", GREEN_SHA, "--version", VERSION)
+    drafted = run("draft", "--commit", GREEN_SHA, "--version", VERSION)
     assert (drafted["version"], drafted["wheel"]) == (VERSION, WHEEL)
-    assert run("--config", missing_config, "report", "--run", str(red))["reported"] is True
+    assert run("report", "--run", str(red))["reported"] is True
     given = ("--release", str(drafted["release"]), "--commit", GREEN_SHA, "--version", VERSION)
     assert drafting.main(["publish", *given]) == 1
     result = capsys.readouterr()
     assert result.out == "" and result.err.startswith("release.py publish: ") and "notes" in result.err
     hub.releases[drafted["release"]]["body"] = "Notes.\n"
-    assert run("--config", missing_config, "publish", *given)["published"] is True
+    assert run("publish", *given)["published"] is True
     for argv in (
         ["publish"],
         ["publish", "--pr", "7"],

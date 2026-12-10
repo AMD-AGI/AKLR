@@ -588,12 +588,11 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert "`harness/skills/open-pr/SKILL.md`" in load_resolved_workflow(UPGRADE)[1]
 
 
-def test_the_release_validates_main_on_the_eve_of_a_release_day_or_when_asked():
+def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
     script = release_script()
     front, on, jobs, handover_step = assert_fortnightly_frame(RELEASE, script, ["main"])
     assert len(front["steps"]) == 1
-    eve = (script.load_release_anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
-    assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
+    assert [entry["cron"] for entry in on["schedule"]] == ["0 2 * * 4"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"now", "trial"}
     assert front["permissions"] == {"contents": "read", "actions": "read"}
     assert front["checkout"] == {"fetch-depth": 0, "fetch": ["main"]}
@@ -749,8 +748,9 @@ def test_the_stack_upgrade_is_one_piece_of_work_and_what_its_skill_names_exists(
     prompt = " ".join(load_resolved_workflow(UPGRADE)[1].split())
     skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
     sections = {line.removeprefix("## ") for line in skill.splitlines() if line.startswith("## ")}
-    assert {"What a Run Does", "Open", "Repair", "Finish", "Notification"} <= sections
-    assert 'the skill\'s "What a Run Does"' in prompt and "the skill's Notification" in prompt
+    assert {"Open", "Repair", "Finish", "Evidence", "Ready for Review"} <= sections
+    for section in ("Open", "Repair", "Finish"):
+        assert f"The skill's {section}" in prompt, section
     completeness_checks = {
         "tests/plugins/sglang/test_hook.py": "test_every_route_was_tested_on_the_installed_sglang",
         "tests/plugins/sglang/test_monokernels.py": "test_every_spec_was_tested_on_the_installed_sglang",
@@ -773,7 +773,7 @@ def test_a_stack_upgrade_changes_no_workflow_and_hands_what_ci_needs_to_main():
     assert "a merge of `main` into its pull request's branch can carry CI's files" in readme
 
 
-def test_the_fortnightly_skills_and_prompts_name_the_phases_the_script_gives():
+def test_the_fortnightly_prompts_name_the_phases_the_script_hands_their_agents():
     script = (SHEPHERD / "scripts/release.py").read_text()
     phases = {
         RELEASE: ({"off", "validate", "report", "draft"}, {"draft"}),
@@ -782,12 +782,47 @@ def test_the_fortnightly_skills_and_prompts_name_the_phases_the_script_gives():
     given = set(re.findall(r'"phase": "(\w+)"', script))
     assert given == {phase for named, _ in phases.values() for phase in named}
     for name, (named, acted_on) in phases.items():
-        skill = (REPOSITORY / "harness/skills" / SKILLS[name] / "SKILL.md").read_text()
         prompt = load_resolved_workflow(name)[1]
-        assert all(f"`{phase}`" in skill for phase in named), name
         assert all(f"`{phase}`" in prompt for phase in acted_on), name
         agent_condition = load_compiled_lock(name)["jobs"]["agent"]["if"]
         assert not [phase for phase in named - acted_on if f"'{phase}'" in agent_condition], name
+
+
+def test_the_release_and_upgrade_skills_name_nothing_of_the_workflows_that_call_them():
+    callers_own = (
+        "fortnightly-",
+        "/tmp/gh-aw/",
+        "safeoutputs",
+        "safe output",
+        "release-approval",
+        "upgrade-phase",
+        "release-phase",
+        "phase.json",
+        "status.json",
+    )
+    for skill in SKILLS.values():
+        files = [
+            path for path in sorted((REPOSITORY / "harness/skills" / skill).rglob("*")) if path.is_file()
+        ]
+        assert files, skill
+        for path in files:
+            text = path.read_text().lower()
+            assert not [name for name in callers_own if name in text], path
+
+
+def test_the_upgrades_prompt_holds_the_green_notification_the_script_finds():
+    script = release_script()
+    prompt = " ".join(load_resolved_workflow(UPGRADE)[1].split())
+    line = script.UPGRADE_GREEN_LINE.format(head="<first 12 characters of the head commit>")
+    assert f"`{line}`" in prompt
+    for given in (
+        "`announce_green`",
+        "`draft`",
+        "`reviewers`",
+        "`mark_pull_request_as_ready_for_review`",
+        "`add_comment`",
+    ):
+        assert given in prompt, given
 
 
 def test_the_upgrades_agent_is_handed_its_pull_request_and_the_red_run_of_its_head():
@@ -804,11 +839,20 @@ def test_the_upgrades_agent_is_handed_its_pull_request_and_the_red_run_of_its_he
     ci = (LOCKS / release_script().CI_WORKFLOW).read_text()
     for artifact in ("unittest-${{ github.job }}-logs", "validation-report-${{", "validation-check-${{"):
         assert f"name: {artifact}" in ci, artifact
-    for given in ("`body.md`", "`failed-steps.log`", "`artifacts/`"):
+    for given in (
+        "`/tmp/gh-aw/agent/upgrade-stack/`",
+        "`phase.json`",
+        "`status.json`",
+        "`body.md`",
+        "`failed-steps.log`",
+        "`artifacts/`",
+        "`superseded`",
+        "`candidate`",
+        "`green`",
+        "`conflict`",
+        "`behind`",
+    ):
         assert given in prompt, given
-    skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
-    for given in ("`failed-steps.log`", "`artifacts/`"):
-        assert given in skill, given
 
 
 def test_the_upgrades_agent_can_run_what_code_lint_runs_before_it_opens_or_pushes():
@@ -860,9 +904,17 @@ def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_re
     ci = (LOCKS / release_script().CI_WORKFLOW).read_text()
     for artifact in ("validation-report-${{", "validation-check-${{"):
         assert f"name: {artifact}" in ci, artifact
-    skill = (REPOSITORY / "harness/skills/release/SKILL.md").read_text()
-    for given in ("`/tmp/gh-aw/agent/release/phase.json`", "`artifacts/`"):
-        assert given in skill, given
+    for given in (
+        "`/tmp/gh-aw/agent/release/`",
+        "`phase.json`",
+        "`artifacts/`",
+        "`version`",
+        "`commit`",
+        "`previous`",
+        "`run`",
+        "`jobs`",
+    ):
+        assert given in prompt, given
 
 
 def test_the_release_and_the_stack_upgrade_name_one_model_and_read_no_variable_for_it():

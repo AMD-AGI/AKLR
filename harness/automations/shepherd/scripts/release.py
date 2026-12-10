@@ -11,11 +11,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_CONFIG_PATH = SCRIPT_DIR.parent / "RESOURCES.md"
 REPO_ROOT = SCRIPT_DIR.parents[3]
 BEIJING_TZ = timezone(timedelta(hours=8))
-RELEASE_PERIOD_DAYS = 14
-UPGRADE_WINDOW_DAYS = 7
+TIMER_REST_DAYS = 7
 AITER_FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
 UPGRADE_LABEL, UPGRADE_BRANCH_PREFIX = "upgrade-stack", "upgrade-stack/"
 UPGRADE_BRANCH_PATTERN = re.compile(rf"{re.escape(UPGRADE_BRANCH_PREFIX)}.+")
@@ -121,17 +119,6 @@ def beijing_today(now=None):
     return (now or datetime.now(BEIJING_TZ)).astimezone(BEIJING_TZ).date()
 
 
-def load_release_anchor(config=DEFAULT_CONFIG_PATH):
-    import yaml
-
-    front = yaml.safe_load(Path(config).read_text().split("\n---\n")[0]) or {}
-    value = (front.get("release") or {}).get("anchor")
-    if value is None:
-        raise ReleaseError(f"{config} has no release.anchor")
-    value = value if isinstance(value, date) else date.fromisoformat(str(value))
-    return value
-
-
 def published_date(release):
     return (
         datetime.fromisoformat(release["published_at"].replace("Z", "+00:00")).astimezone(BEIJING_TZ).date()
@@ -207,8 +194,8 @@ def compare_aiter_commits(base, head):
 
 
 class ReleaseManager:
-    def __init__(self, repository, root=REPO_ROOT, config=DEFAULT_CONFIG_PATH):
-        self.repository, self.root, self.config = repository, Path(root), config
+    def __init__(self, repository, root=REPO_ROOT):
+        self.repository, self.root = repository, Path(root)
 
     def list_upgrade_pulls(self):
         fields = "number,state,headRefName,headRefOid,isCrossRepository,createdAt"
@@ -285,22 +272,9 @@ class ReleaseManager:
                 }
             return self._after_validation(off, run, day)
         if not release_now:
-            release_date = self.next_release_date(day)
-            window_open_date = release_date - timedelta(days=1)
-            if day < window_open_date:
-                return {
-                    **off,
-                    "reason": f"{release_date} is the next release day; its validation starts on {window_open_date}",
-                }
-            published = [
-                release["tag_name"]
-                for release in paginate_api(f"repos/{self.repository}/releases")
-                if VERSION_TAG_PATTERN.fullmatch(release["tag_name"])
-                and release["published_at"]
-                and published_date(release) >= window_open_date
-            ]
-            if published:
-                return {**off, "reason": f"{published[0]} is the release of the release day {release_date}"}
+            resting = self.timer_rest_reason(day)
+            if resting:
+                return {**off, "reason": f"{resting}; the timer validates again after that"}
         head = github_api(f"repos/{self.repository}/commits/{branch}")["sha"]
         runs = paginate_api(
             f"repos/{self.repository}/actions/workflows/{CI_WORKFLOW}/runs"
@@ -336,11 +310,10 @@ class ReleaseManager:
         released = [name for name, tagged in tags.items() if tagged == commit]
         if released:
             return {**off, "reason": f"{commit[:12]} is released as {released[0]}"}
-        release_date = self.next_release_date(day)
         return {
             **validated,
             "phase": "draft",
-            "version": self.next_version(release_date if (release_date - day).days <= 1 else day, tags),
+            "version": self.next_version(day, tags),
             "previous": max(tags, key=version_numbers, default=None),
             "reason": f"AKLR-CI run {run['id']} is green on {commit[:12]}",
         }
@@ -370,14 +343,9 @@ class ReleaseManager:
             }
             return {**update_phase, "reason": f"AKLR-CI finished on {branch}, the branch of #{pr_number}"}
         if event == "schedule":
-            day = day or beijing_today()
-            release_date = self.next_release_date(day)
-            if (release_date - day).days >= UPGRADE_WINDOW_DAYS:
-                return {
-                    **off,
-                    "reason": f"{release_date}, the next release day, is a week or more away; "
-                    "the timer looks upstream in the week before a release day",
-                }
+            resting = self.timer_rest_reason(day or beijing_today())
+            if resting:
+                return {**off, "reason": f"{resting}; the timer looks upstream again after that"}
         candidate = self.stack()
         versions = candidate["versions"]
         open_phase = {
@@ -411,10 +379,20 @@ class ReleaseManager:
         content = github_api(f"repos/{self.repository}/contents/stack.json?ref={pull['headRefOid']}")
         return json.loads(base64.b64decode(content["content"]))
 
-    def next_release_date(self, day):
-        anchor_date = load_release_anchor(self.config)
-        days = (day - anchor_date).days
-        return anchor_date + timedelta(days=max(0, -(-days // RELEASE_PERIOD_DAYS)) * RELEASE_PERIOD_DAYS)
+    def timer_rest_reason(self, day):
+        recent = [
+            (published_date(release), release["tag_name"])
+            for release in paginate_api(f"repos/{self.repository}/releases")
+            if VERSION_TAG_PATTERN.fullmatch(release["tag_name"]) and release["published_at"]
+        ]
+        recent = [(published, version) for published, version in recent if published <= day]
+        if not recent:
+            return None
+        published, version = max(recent)
+        rest_ends = published + timedelta(days=TIMER_REST_DAYS)
+        if day > rest_ends:
+            return None
+        return f"{version} was released on {published}, and the timers rest until {rest_ends}"
 
     def status(self, pr_number):
         pull = github_api(f"repos/{self.repository}/pulls/{pr_number}")
@@ -631,12 +609,7 @@ class ReleaseManager:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="The fortnightly release and the stack upgrade: calendar, stack, status and publishing."
-    )
-    parser.add_argument(
-        "--config",
-        default=str(DEFAULT_CONFIG_PATH),
-        help="RESOURCES.md, whose front matter holds release.anchor",
+        description="The fortnightly release and the stack upgrade: timing, stack, status and publishing."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     release_phase_parser = subparsers.add_parser("release-phase", help="what a release run is for")
@@ -667,7 +640,7 @@ def main(argv=None):
         repository = os.environ.get("GITHUB_REPOSITORY") or run_gh(
             "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"
         )
-        release = ReleaseManager(repository.strip(), config=args.config)
+        release = ReleaseManager(repository.strip())
         event = getattr(args, "event", None) or os.environ.get("GITHUB_EVENT_NAME") or "workflow_dispatch"
         result = {
             "release-phase": lambda: release.release_phase(event, args.run, args.now, args.today),

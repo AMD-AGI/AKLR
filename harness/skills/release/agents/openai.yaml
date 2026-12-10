@@ -1,4 +1,4 @@
 interface:
   display_name: "Release AKLR"
-  short_description: "Write a draft release's notes; approve, patch or try an AKLR release"
+  short_description: "Write an AKLR release's notes, or patch the latest release"
   default_prompt: "Use $release to write the notes of AKLR's draft release."

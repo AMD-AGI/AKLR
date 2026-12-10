@@ -12,8 +12,9 @@ Sources this page is adapted from:
 - gh-aw's release workflow pattern (`.github/aw/release-workflow.md`), for Highlights a reader
   takes in within 30 seconds.
 
-`version`, `commit`, `previous` and `run` below are the fields of `release.py release-phase`'s
-object ([the skill's Inputs](../SKILL.md#inputs)).
+`version`, `commit`, `previous` and `run` below are the release's inputs
+([the skill's Inputs](../SKILL.md#inputs)): the version, the commit it ships, the newest version tag
+before it, and the green `AKLR-CI` run on that commit, with its validation reports.
 
 ## Find what changed
 
@@ -28,7 +29,7 @@ object ([the skill's Inputs](../SKILL.md#inputs)).
 3. **The commit log is secondary**: `git log --oneline --no-merges <previous>..<commit>` gives
    intent, the PR numbers and the authors. Where a commit message and the diff disagree, write what
    the diff does.
-4. **The first release has no previous tag** (`previous` is null): describe what AKLR contains at
+4. **The first release has no previous tag** (there is no `previous`): describe what AKLR contains at
    `commit` (the stack it supports, the engines and routes, the ops and how many kernels serve them)
    instead of a change.
 

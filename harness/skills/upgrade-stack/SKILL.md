@@ -1,6 +1,6 @@
 ---
 name: upgrade-stack
-description: Upgrade AKLR's stack (`stack.json` - the SGLang and vLLM release images and the aiter commit) in a pull request of its own, adapted to the new stack in full before it opens - test the SGLang, vLLM and aiter plugins' interfaces, list the breaking changes, adapt every route and monokernel spec, the aiter provider, fallbacks and baselines, and open `upgrade-stack/...` from `main` as a draft; then act on the CI of its current head, repair what it shows, demote kernels that no longer qualify to kernel-less schemas, write that head's evidence, and make it ready for review and tell the reviewers once when it is green. Use in the fortnightly-stack-upgrade workflow, and when a person moves AKLR to a new SGLang, vLLM or aiter by hand. It never merges.
+description: Upgrade AKLR's stack (`stack.json` - the SGLang and vLLM release images and the aiter commit) in a pull request of its own, adapted to the new stack in full before it opens - test the SGLang, vLLM and aiter plugins' interfaces, list the breaking changes, adapt every route and monokernel spec, the aiter provider, fallbacks and baselines, and open `upgrade-stack/...` from `main` as a draft; then act on the CI of its current head, repair what it shows, demote kernels that no longer qualify to kernel-less schemas, write that head's evidence, and make it ready for review when it is green. Use when moving AKLR to a new SGLang, vLLM or aiter, and when opening, repairing or finishing the stack upgrade pull request. It never merges.
 ---
 
 # Upgrade AKLR's Stack
@@ -13,14 +13,11 @@ review found.
 
 The upgrade is its own pull request, apart from the release, and it is one piece of
 work: a PR adapted to the new stack in full, green in its own `AKLR-CI`, and ready for review.
-Once a fortnight, at 09:00 Beijing time on the Monday before a release day, the workflow checks
-upstream; when something is newer and no upgrade PR is open, a run does the whole adaptation and
-opens the PR as a draft. The PR's `AKLR-CI` is what tests the new stack, on GPU nodes. Each time
-it finishes, a run starts from the PR: it repairs a red head, and it makes a green one ready for
-review, which is when somebody is first asked to review it. The PR
-is merged whenever its CI is green and a code owner approves: it has no deadline and never blocks
-a release, which ships what `main` holds with or without it. When upstream publishes again before
-it is merged, the next check closes it and opens a new one from `main`.
+It opens as a draft once the whole adaptation is done. Its `AKLR-CI` is what tests the new stack,
+on GPU nodes: a red head is repaired, and a green one is made ready for review, which is when
+somebody is first asked to review it. The PR is merged whenever its CI is green and a code owner
+approves: it has no deadline and never blocks a release, which ships what `main` holds with or
+without it.
 
 ## Required Context
 
@@ -31,45 +28,33 @@ Read `stack.json`, `aklr/plugins/README.md` ("Enabling the plugin and upgrading 
 
 ## Inputs
 
-`python3 harness/automations/shepherd/scripts/release.py <command>` prints one JSON object, reads
-only, and needs `gh` logged in. A workflow run has already run it and hands over the same objects
-as `/tmp/gh-aw/agent/upgrade-stack/phase.json` (its `candidate`, when the run has one)
-and `status.json`: read those there; run the commands when upgrading by hand.
+Where the PR stands decides what is done, so find that before changing anything. Whoever asks for
+the upgrade may hand these over; by hand, find them as the last column says.
 
-A workflow run has no `gh`. Beside those two files it is handed `body.md`, the PR's body as it is
-now, and, when the head's run completed without `green`, what that run left: `failed-steps.log`,
-the log of every step that failed, and `artifacts/`, the run's unit test logs and validation
-reports, one folder for each artifact. By hand: `gh run view <the run's id> --log-failed` and
-`gh run download <the run's id>`.
-
-| Command | What it gives |
+| Input | By hand |
 |---|---|
-| `upgrade-phase` | `phase` (`off`: nothing to do; `open`: no open upgrade PR carries the candidate, open one; `update`: one does, act on its head), `pr` (the open upgrade PR's number, or null), `superseded` (open upgrade PRs the candidate replaces), `announce_green` (true when the green notification is due), `branch` (the branch to open in `open`, the open PR's head branch in `update`), `candidate` (the `stack` command's object, or null when the run did not look upstream), `reason` |
-| `stack` | The candidate `stack.json` and which of its four fields change: Procedure, step 1 |
-| `status --pr <number>` | `head`, `draft` (the PR is still a draft), the `AKLR-CI` `run` on that head (`url`, `status`, `conclusion`), `jobs` (`aiter-test`, `sglang-test`, `vllm-test`), `green`, `conflict` (the branch does not merge into `main` cleanly), `behind` (commits on `main` the head lacks), `reviewers` (the logins GitHub asked to review) |
+| The candidate: the newest SGLang and vLLM release images and the aiter they pin, as `stack.json` would hold them | `python3 harness/automations/shepherd/scripts/release.py stack` (Procedure, step 1) |
+| The open upgrade PRs (label `upgrade-stack`, branch `upgrade-stack/...`) and the `stack.json` each carries | `gh pr list --label upgrade-stack` |
+| The PR's head, whether it is still a draft, whether its branch merges into `main` cleanly, and the commits of `main` it lacks | `gh pr view <number>` |
+| The `AKLR-CI` run on that head, and the result of each of `aiter-test`, `sglang-test` and `vllm-test` | `gh pr checks <number>` |
+| What a run that is not green left: the log of every step that failed, the unit test logs and the validation reports | `gh run view <the run's id> --log-failed`, `gh run download <the run's id>` |
+| The PR's body as it is now | `gh pr view <number> --json body` |
 
-- `green` is true only when `AKLR-CI` concluded success on the PR's current head and all three GPU
-  jobs ran and succeeded. Nothing else counts as "CI passed" in this skill.
-- `off` is nothing to do; `reason` says why.
-- A workflow run writes through its safe outputs: one PR opened, pushes to that PR's branch, its
-  body replaced, the PRs it replaces closed, the PR made ready for review, and one comment, which
-  is the green notification and nothing else. By hand the same writes go through `git` and `gh`.
+Green means `AKLR-CI` concluded success on the PR's current head and all three GPU jobs ran and
+succeeded. Nothing else counts as "CI passed" in this skill.
 
-## What a Run Does
+The work takes the PR from where it stands as far toward its end as it can:
 
-A run takes the PR from where it stands as far toward that end as it can. `phase` and `status` say
-where the PR stands.
-
-| Where the PR stands | The run |
+| Where the PR stands | Do |
 |---|---|
-| `open`: no open upgrade PR carries the candidate | Does the whole adaptation, then opens the draft: Open |
-| `update`, the head's `run` completed and `green` is false | Repairs the head: Repair |
-| `update`, `green` is true | Writes the evidence, makes the PR ready and notifies: Finish |
-| `update`, `run` is null or not completed | Changes nothing on that run's account. Merges `main` when `conflict` is true (Repair, step 5) |
+| No open upgrade PR carries the candidate | The whole adaptation, then open the draft: Open |
+| The head's run completed and is not green | Repair the head: Repair |
+| The head's run is green | Write the evidence and make the PR ready: Finish |
+| The head has no run, or its run has not completed | Nothing on that run's account. Merge `main` when the branch does not merge into it cleanly (Repair, step 5) |
 
 ## Open
 
-When `phase` is `open`: upstream has something newer, and no open upgrade PR carries it.
+When upstream has something newer, and no open upgrade PR carries it.
 
 The whole static adaptation is done before the draft opens: `stack.json`, every SGLang and vLLM
 route, every monokernel spec, the aiter provider, the fallbacks, the baselines, their tests and
@@ -77,10 +62,10 @@ the documents (Procedure, steps 1 to 8). Where no image can be run, a target is 
 upstream source at the old release's tag and at the new one's. The PR's CI then shows what only
 a GPU can: a test that fails in the image, a kernel the new baseline outruns.
 
-1. **Close what it replaces.** Each upgrade PR `superseded` lists is closed with one sentence naming the
-   newer versions that replace it. Its changes are not carried over: this PR starts again from
-   `main`.
-2. **Branch** `branch` (`upgrade-stack/sglang-<version>-vllm-<version>`) from `main` as it is now.
+1. **Close what it replaces.** Each open upgrade PR that carries an older stack than the candidate
+   is closed with one sentence naming the newer versions that replace it. Its changes are not
+   carried over: this PR starts again from `main`.
+2. **Branch** `upgrade-stack/sglang-<version>-vllm-<version>` from `main` as it is now.
 3. **Upgrade**, by the Procedure's ten steps below, all of them, and commit on that branch.
 4. **Check the declarations.** Three tests fail on a route or a spec that is not declared for
    the installed release, and skip where the engine is not installed:
@@ -92,26 +77,26 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    route that cannot be adapted without `aklr/core/runtime/`: it is named in the body, for a code
    owner (Boundary).
 5. **Open the PR**, once the checks pass (Checks Before a Push):
-   - head `branch`, base `main`;
+   - head that branch, base `main`;
    - title as `open-pr` asks, for example #253's `chore(stack): sglang 0.5.23, vLLM 0.34.0, aiter
      v0.1.29`;
    - labels `upgrade-stack` and `ci:gpu`;
-   - a draft: nobody is asked to review a stack its CI has not passed, and GitHub requests the
-     reviewers from `.github/CODEOWNERS` when the PR is made ready (Notification). The workflow
-     decides this, not the agent; by hand, `gh pr create --draft`.
+   - a draft (`gh pr create --draft`): nobody is asked to review a stack its CI has not passed,
+     and GitHub requests the reviewers from `.github/CODEOWNERS` when the PR is made ready (Ready
+     for Review).
 6. **Write the body** as `open-pr` asks for the kinds the diff has, with the evidence of step 10.
    What CI needs changed on `main` is listed on its own for the code owners (step 8).
    `Verification` starts as "CI has not finished on this head": no run exists yet.
-7. **Stop.** The PR's `AKLR-CI` tests the new stack on GPU, and that takes hours. A workflow run
-   does not wait for it: another run starts when it finishes, from the PR (Repair or Finish).
+7. **Stop.** The PR's `AKLR-CI` tests the new stack on GPU, and that takes hours. Do not wait for
+   it: when it finishes, the work goes on from the PR (Repair or Finish).
 
 ## Procedure
 
 1. **Fix the versions.** Take the candidate from
-   `python3 harness/automations/shepherd/scripts/release.py stack` (in a workflow run, `candidate`
-   of `/tmp/gh-aw/agent/upgrade-stack/phase.json`). In it `stack` is the new `stack.json`, `changed` says which of
-   its four fields move, `versions` the SGLang and vLLM releases, `aiter` the commit each image
-   pins.
+   `python3 harness/automations/shepherd/scripts/release.py stack`, which reads only and prints
+   one JSON object, or from whoever hands that object over. In it `stack` is the new `stack.json`,
+   `changed` says which of its four fields move, `versions` the SGLang and vLLM releases, `aiter`
+   the commit each image pins.
    - Write `stack` into `stack.json` as given: images pinned by digest, `aiter` a 40-character
      commit. Do not work the stack out by hand, and do not edit a value the script gave. When the
      script fails, it could not resolve something: report its message and stop; do not guess.
@@ -134,10 +119,10 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    | aiter | `tests/plugins/aiter/provider/test_provider*.py`, against `tests/plugin_contracts.json` of ROCm/aiter at the new commit (each op's version and signature) | `aiter-test`: `aiter_image` with `stack.json`'s `aiter` built from source |
 
    `stack.json`'s `aiter` reaches `aiter-test` only; the other two jobs run the aiter their image
-   ships, which can be older or newer. By hand, run them in each image on a GPU node before
-   pushing. A workflow run has no image and no GPU, and these tests run in the PR's `AKLR-CI`:
-   there, write the table from the upstream source instead, comparing every route's target and
-   the spec interface at the old release's tag and the new one's, and aiter's
+   ships, which can be older or newer. Where the images and a GPU node are at hand, run the
+   tests in each image before pushing. Where they are not, the tests run in the PR's `AKLR-CI`:
+   write the table from the upstream source instead, comparing every route's target and the spec
+   interface at the old release's tag and the new one's, and aiter's
    `tests/plugin_contracts.json` at the old commit and the new.
 3. **Adapt the SGLang routes** (`aklr/plugins/sglang/`), every one, and every spec in
    `monokernels.SPECS`. Each ends this step declared for the new release.
@@ -209,21 +194,20 @@ The PR opens, or takes a push, only when all three pass:
 3. `python -m aklr validate --base origin/main --validators audit --out <a folder outside the
    checkout>`: the audit of the schemas the branch changes, as `code-lint` runs it.
 
-They need what `code-lint` installs: `requirements.txt` and a CPU torch. A workflow run is given
-a Python that has them; its prompt says where.
+They need what `code-lint` installs: `requirements.txt` and a CPU torch.
 
 ## Repair
 
-When `phase` is `update` and the head's run completed without `green`. The PR is all a run starts
-from: never an earlier run's memory, and never the PR's check list.
+When the head's run completed and is not green. The PR is all the repair starts from: never an
+earlier session's memory, and never the PR's check list.
 
-1. **Read the PR**: `status`; what the branch changed (`git diff origin/main...HEAD`); and the
-   body, whose breaking-change table says what each target changed to and what the PR did about
-   it.
-2. **Read the head's run** (`failed-steps.log` and `artifacts/`, Inputs): every job that is not
-   `success`, and every failure in it, not the first one, with
+1. **Read the PR**: its head and that head's run (Inputs); what the branch changed
+   (`git diff origin/main...HEAD`); and the body, whose breaking-change table says what each
+   target changed to and what the PR did about it.
+2. **Read the head's run** (the failed steps' log, the unit test logs and the validation reports,
+   Inputs): every job that is not `success`, and every failure in it, not the first one, with
    [read-validation](../read-validation/SKILL.md), before changing anything.
-3. **Fix or demote**, all that this run shows, by the Procedure's steps and the Rules. An
+3. **Fix or demote**, all that the run shows, by the Procedure's steps and the Rules. An
    interface the new stack broke is adapted. A kernel whose schema fails validation on the new
    baseline is demoted to a kernel-less schema. A node's spike or a platform fault is neither:
    say so in the body, under its own heading, and leave the rerun to a person. A job that fails
@@ -231,21 +215,22 @@ from: never an earlier run's memory, and never the PR's check list.
    `main` (Procedure, step 8).
 4. **Push** the changes to the same PR as new commits, in one push, once the checks pass (Checks
    Before a Push): every push starts a full GPU run. When the push is refused because the branch
-   moved, stop, and let the next run start from the new head.
-5. **Merge `main` into the branch** only when `conflict` is true, or when a fix this PR needs has
-   landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase, amend or
-   force-push, and resolve what conflicts.
-6. **Bring the body up to date**: the breaking-change table with what this run changed, each
+   moved, stop: the repair starts again from the new head.
+5. **Merge `main` into the branch** only when the branch does not merge into `main` cleanly, or
+   when a fix this PR needs has landed on `main` since the branch last took it. Merge, never
+   rebase, amend or force-push, and resolve what conflicts.
+6. **Bring the body up to date**: the breaking-change table with what this repair changed, each
    demoted kernel with the run that measured it, and the evidence marked as out of date (Evidence).
 
 ## Finish
 
-When `phase` is `update` and `green` is true.
+When the head's run is green.
 
-1. **`conflict` is true**: merge `main` into the branch (Repair, step 5), push, mark the evidence
-   as out of date and stop. The head moved, and the run that follows its CI finishes it.
+1. **The branch does not merge into `main` cleanly**: merge `main` into it (Repair, step 5), push,
+   mark the evidence as out of date and stop. The head moved, and its new run decides what comes
+   next.
 2. **Otherwise change no code.** Write the evidence of the head's run (Evidence).
-3. **Make the PR ready and notify** when `announce_green` is true (Notification).
+3. **Make the PR ready for review** (Ready for Review).
 
 ## Evidence
 
@@ -253,36 +238,25 @@ What the body says this PR passed is the completed `AKLR-CI` run on its current 
 else: no local run, no run of an earlier head, no run still in progress.
 
 - Write the run's URL, the head commit, and each of `aiter-test`, `sglang-test` and `vllm-test`
-  with its result, as `status` reports them.
+  with its result, as the run reports them.
 - When the head moves, mark the evidence in the body as out of date, naming the head it was for,
   and rewrite it when the new head's run completes.
 - A demoted kernel is no longer on the final head. Its failing measurement comes from the last run
   that measured it: give that run's URL and head beside the numbers (step 10).
 - Updating the body replaces all of it: carry every existing section over, changed or not.
 
-## Notification
+## Ready for Review
 
-Exactly two notifications exist, both when the final head's CI is green: `announce_green` is true.
-GitHub requests the code owners' review when the PR is made ready, and the bot comments once.
-There is no reminder by date, and no other comment: a red run, a conflict that could not be resolved
-and anything handed to a person are written in the body, each under its own heading.
+The PR is made ready for review when its current head's run is green and the body holds that
+run's evidence, and not before: `gh pr ready <number>`. GitHub then requests the code owners'
+review, and that is the first time anybody is asked.
 
-| `announce_green` | `draft` | Do |
-|---|---|---|
-| true | true | Make the PR ready for review, with the comment below. A workflow run does both in one call: the safe output that makes the PR ready posts its `reason` as the comment, so the comment is that `reason` and nothing else is posted. By hand: `gh pr ready <number>`, then the comment |
-| true | false | Post the comment: the head moved after the PR became ready, and is green again |
-| false | either | Nothing. A PR a person made a draft again after the comment stays a draft |
-
-The comment's first line is fixed, and the script finds the comment by it, so write it exactly,
-with nothing before it:
-
-`Stack upgrade: CI is green on <first 12 characters of the head commit>`
-
-After the first line: the run's URL, then who is asked to approve and merge. On a PR that was a
-draft, say that it is now ready for review and that GitHub asks its code owners, and mention
-nobody: `reviewers` is empty until the PR is ready. On a PR that was ready already, mention each
-login in `status`'s `reviewers` with `@`; when the list is empty, post anyway and say that nobody
-was requested to review. Post it only with `green` true.
+- Nobody is asked while the head is red, and there is no reminder by date. A red run, a conflict
+  that could not be resolved and anything handed to a person are written in the body, each under
+  its own heading.
+- A PR that is ready already, whose head moved and is green again, gets its evidence rewritten
+  for the new head: the reviewers are told once that the new head is green, with the run's URL.
+- A PR a person made a draft again stays a draft.
 
 ## Rules
 
@@ -315,10 +289,10 @@ was requested to review. Post it only with `green` true.
 
 ## Completion
 
-Report where the PR stood and what the run did (Open, Repair or Finish), the PR's URL and head,
+Report where the PR stood and what was done (Open, Repair or Finish), the PR's URL and head,
 the PRs closed, the stack before and after, the
 breaking-change table, the routes, provider versions, fallbacks and baselines adapted, what CI
 needs changed on `main` and why, the kernels demoted with their evidence, the state of the head's
 run and of each
-GPU job, whether the PR was made ready for review, the comment posted (its first line), and what
+GPU job, whether the PR was made ready for review, any comment posted, and what
 did not run.
