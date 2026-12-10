@@ -692,6 +692,37 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"max_seq_len": 2},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8's prefill shrunk: three value heads a key head, on a BF16 checkpoint
+    PointSpec(
+        contract_id="gdn_prefill_sigmoid_gate@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_sequences": 2,
+            "n_slots": 4,
+            "n_v_heads": 6,
+            "key_dim": 128,
+            "value_dim": 128,
+            "conv_dim": 1280,
+            "n_starts": 3,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "cu_seqlens": "int32",
+            "has_initial_state": "bool",
+            "conv_weight": "bfloat16",
+            "conv_bias": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "normalized": "bfloat16",
+        },
+        attrs={"max_seq_len": 2},
+        layout_variant_name="row_major",
+    ),
     # Qwen3.5's MoE block shrunk: 16 routed experts of hidden and intermediate size 256,
     # the shared one fused in last, the experts fp8 and shuffled as sglang holds them
     PointSpec(
