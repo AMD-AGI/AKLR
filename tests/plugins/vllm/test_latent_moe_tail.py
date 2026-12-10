@@ -22,6 +22,7 @@ import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import api, failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
@@ -280,6 +281,64 @@ def test_the_up_projection_op_runs_between_vllms_all_reduces(vllm_tp, op, monkey
     assert torch.equal(up_weight, run.routed_output_transform.up_proj.weight[cols])
     assert columns.data_ptr() == shared[:, cols].data_ptr() and columns.stride() == (HIDDEN, 1)
     assert kwargs == {"eps": run.routed_output_transform.norm.variance_epsilon, "storage": "strided_rows"}
+
+
+class Norm:
+    """The latent RMSNorm as vLLM's own tail calls it: three times its input here."""
+
+    def __init__(self, weight, eps):
+        self.weight, self.variance_epsilon = weight, eps
+
+    def __call__(self, x):
+        return x * 3
+
+
+@pytest.mark.parametrize(
+    ("served", "sequence_parallel"),
+    [(False, False), (True, False), (False, True)],
+    ids=["up_projection_declines", "up_projection_serves", "sequence_parallel"],
+)
+def test_a_prefills_all_reduces_go_through_the_codec_entry(
+    vllm_tp, op, monkeypatch, served, sequence_parallel
+):
+    """A tail whose all-reduces reach prefill_ar.MIN_BYTES (here 40 rows): the latent's and the whole shared
+    output's go through the codec entry, vLLM's own all-reduce and final reduce not called; between them the norm
+    and up-projection are the op's where it serves, else vLLM's own norm and GEMM into this rank's columns. Under
+    vLLM's sequence parallelism, where vLLM's final reduce reduces nothing, that one stays vLLM's."""
+    monkeypatch.setattr(prefill_ar, "MIN_BYTES", 40 * LATENT * 2)
+    up = UpProj(None if served else FallbackReason.NO_WORKLOAD)
+    monkeypatch.setattr(api, "kimi_k3_latent_up_proj", up)
+    entry = []
+    monkeypatch.setattr(prefill_ar, "all_reduce", lambda t, site: entry.append((site, t)) or t * 2)
+
+    def vllms_all_reduce(t):
+        raise AssertionError("vLLM's all-reduce")
+
+    sys.modules["vllm.distributed"].tensor_model_parallel_all_reduce = vllms_all_reduce
+
+    def final_reduce(states, trunc, output_is_reduced):
+        return "final", states, trunc, output_is_reduced
+
+    run, (fused, shared) = runner(final_reduce=final_reduce), outputs(40)
+    run.moe_config = SimpleNamespace(is_sequence_parallel=sequence_parallel)
+    norm = run.routed_output_transform.norm
+    run.routed_output_transform.norm = Norm(norm.weight, norm.variance_epsilon)
+    cols = slice(0, HIDDEN // TP)
+    expected = shared.clone()
+    expected[:, cols] += (fused * 2 * 3) @ run.routed_output_transform.up_proj.weight.t()
+    out = TAIL(run, fused, shared, None)
+    assert [site for site, _ in entry] == (["latent"] if sequence_parallel else ["latent", "moe out"])
+    assert entry[0][1] is fused and op.asked == [] and op.setups == []
+    if sequence_parallel:
+        assert out[0] == "final" and out[1] is shared
+    else:
+        assert entry[1][1] is shared and torch.equal(out, shared * 2)
+    if served:
+        ((args, _),) = up.calls
+        assert torch.equal(args[0], fused * 2)
+    else:
+        assert up.calls == []
+        torch.testing.assert_close(shared, expected, rtol=2**-7, atol=2**-5)
 
 
 def shared_rows(width=HIDDEN, pitch=HIDDEN, n=40):
