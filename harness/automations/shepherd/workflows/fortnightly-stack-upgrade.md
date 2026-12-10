@@ -110,6 +110,7 @@ safe-outputs:
     protected-files: allowed
     allow-workflows: true
     allow-full-history-fetch: true
+    allow-merged-base-baseline: true
   update-pull-request:
     target: ${{ needs.gate.outputs.pr }}
     title: false

@@ -543,6 +543,7 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
             True,
         )
         assert not {"allowed-files", "excluded-files", "auto-merge"} & set(output)
+    assert push["allow-merged-base-baseline"] is True and "allow-merged-base-baseline" not in pull
     assert outputs["update-pull-request"] == {"target": target, "title": False, "body": True}
     assert outputs["close-pull-request"] == {"max": 3, "target": "*", "required-labels": [label]}
     assert outputs["add-comment"] == {"max": 1, "target": "*", "required-labels": [label]}

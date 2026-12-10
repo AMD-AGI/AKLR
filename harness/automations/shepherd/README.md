@@ -118,6 +118,9 @@ before it had opened its pull request. Its jobs' time limits are what bound it.
 - **What `AKLR-CI` run counts** for a release is one this workflow can vouch for: a manual run of `ci.yaml`
   on the default branch, in this repository. Every `AKLR-CI` run that finishes on `main` starts a release
   run; all but a manual run the App started end before any agent starts.
+- A push that merges `main` into the upgrade pull request is measured against the `main` it merged, not
+  against the pull request's head (`allow-merged-base-baseline: true`): `main` moves while the agent works,
+  and gh-aw otherwise counts the whole merge toward its 4096 KB limit on a push and refuses it.
 - The CI run the upgrade's agent reads is the one of this repository's `upgrade-stack/...` branch on the pull
   request's head. Of the head's runs the newest that was not cancelled counts: opening a labeled pull request
   starts several at once and cancels all but one.
