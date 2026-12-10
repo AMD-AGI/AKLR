@@ -99,106 +99,57 @@
     {
       "axes": {
         "m": 1
-      },
-      "accuracy": "passed",
-      "speedup": 1.211,
-      "microseconds": 5.48
+      }
     },
     {
       "axes": {
         "m": 2
-      },
-      "accuracy": "passed",
-      "speedup": 1.213,
-      "microseconds": 5.48
+      }
     },
     {
       "axes": {
         "m": 4
-      },
-      "accuracy": "passed",
-      "speedup": 1.198,
-      "microseconds": 5.56
+      }
     },
     {
       "axes": {
         "m": 8
-      },
-      "accuracy": "passed",
-      "speedup": 1.184,
-      "microseconds": 5.62
+      }
     },
     {
       "axes": {
         "m": 16
-      },
-      "accuracy": "passed",
-      "speedup": 1.145,
-      "microseconds": 5.79
+      }
     },
     {
       "axes": {
         "m": 32
-      },
-      "accuracy": "passed",
-      "speedup": 1.167,
-      "microseconds": 5.71
+      }
     },
     {
       "axes": {
         "m": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.168,
-      "microseconds": 5.7
+      }
     },
     {
       "axes": {
         "m": 128
-      },
-      "accuracy": "passed",
-      "speedup": 1.277,
-      "microseconds": 6.12
+      }
     },
     {
       "axes": {
         "m": 256
-      },
-      "accuracy": "passed",
-      "speedup": 1.177,
-      "microseconds": 7.89
+      }
     },
     {
       "axes": {
         "m": 512
-      },
-      "accuracy": "passed",
-      "speedup": 1.136,
-      "microseconds": 11.4
+      }
     },
     {
       "axes": {
         "m": 1024
-      },
-      "accuracy": "passed",
-      "speedup": 1.106,
-      "microseconds": 15.9
-    },
-    {
-      "axes": {
-        "m": 2048
-      },
-      "accuracy": "passed",
-      "speedup": 1.074,
-      "microseconds": 26.3
-    },
-    {
-      "axes": {
-        "m": 4096
-      },
-      "accuracy": "passed",
-      "speedup": 0.74,
-      "microseconds": 46.5
+      }
     }
   ],
   "layout_variants": {
@@ -207,7 +158,10 @@
         "layouts": {
           "b": {
             "kind": "preshuffle",
-            "tile": [16, 16]
+            "tile": [
+              16,
+              16
+            ]
           },
           "a_scale": {
             "kind": "column_major"
