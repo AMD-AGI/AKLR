@@ -258,8 +258,9 @@ class FakeGitHub:
             return json.dumps({"jobs": self.page(jobs, path)})
         if match := re.fullmatch(r"issues/(\d+)/timeline\?.*", path):
             return json.dumps(self.page(self.timeline.get(int(match[1]), []), path))
-        if match := re.fullmatch(r"compare/[\w/-]+\.\.\.([0-9a-f]+)", path):
-            return json.dumps({"behind_by": self.behind.get(match[1], 0)})
+        if match := re.fullmatch(r"compare/([\w/-]+)\.\.\.([0-9a-f]+)", path):
+            status = self.compared.get((match[1], match[2]), "ahead")
+            return json.dumps({"behind_by": self.behind.get(match[2], 0), "status": status})
         if match := re.fullmatch(r"contents/stack\.json\?ref=([0-9a-f]+)", path):
             text = self.files[match[1]].encode()
             return json.dumps({"encoding": "base64", "content": base64.encodebytes(text).decode()})
@@ -503,6 +504,25 @@ def test_a_patch_takes_the_next_number_of_its_month_and_the_regular_release_shif
     assert released(date(2026, 12, 31), 2) == ("v26.12.1", "v26.12.0")
     assert released(date(2027, 1, 6), 3) == ("v27.1.0", "v26.12.1")
     assert released(THURSDAY, 4) == ("v27.1.1", "v27.1.0")
+
+
+def test_a_validated_commit_the_newest_release_already_holds_is_not_drafted(release):
+    hub = release.hub
+    hub.tags = {"v26.12.0": "e" * 40, "v26.12.1": RELEASED_SHA}
+    older = hub.add_validation(GREEN_SHA)
+    hub.compared[RELEASED_SHA, GREEN_SHA] = "behind"
+    result = phase(release, MONDAY, "workflow_run", older)
+    assert result == {**OFF, "reason": result["reason"]}
+    assert "v26.12.1" in result["reason"] and GREEN_SHA[:12] in result["reason"]
+    hub.head = GREEN_SHA
+    result = phase(release, MONDAY, "workflow_dispatch", now=True)
+    assert result == {**OFF, "reason": result["reason"]} and "v26.12.1" in result["reason"]
+    for status in ("ahead", "diverged"):
+        hub.compared[RELEASED_SHA, GREEN_SHA] = status
+        result = phase(release, MONDAY, "workflow_run", older)
+        assert (result["phase"], result["version"]) == ("draft", VERSION), status
+        assert result["previous"] == "v26.12.1"
+    assert not hub.write_calls()
 
 
 def test_a_head_whose_ci_turned_green_is_announced_once(release, tmp_path):

@@ -554,13 +554,24 @@ class ReleaseManager:
         released = [name for name, tagged in tags.items() if tagged == commit]
         if released:
             return {**off, "reason": f"{commit[:12]} is released as {released[0]}"}
+        previous = max(tags, key=version_numbers, default=None)
+        if previous and self.release_holds(tags[previous], commit):
+            return {
+                **off,
+                "reason": f"{previous}, the newest release, already holds {commit[:12]}: "
+                "a version is never given to a commit older than a release",
+            }
         return {
             **validated,
             "phase": "draft",
             "version": self.next_version(day, tags),
-            "previous": max(tags, key=version_numbers, default=None),
+            "previous": previous,
             "reason": f"AKLR-CI run {run['id']} is green on {commit[:12]}",
         }
+
+    def release_holds(self, released_commit, commit):
+        compared = github_api(f"repos/{self.repository}/compare/{released_commit}...{commit}")
+        return compared["status"] in ("behind", "identical")
 
     def upgrade_phase(self, event, branch=None, day=None):
         pulls = self.list_upgrade_pulls()
