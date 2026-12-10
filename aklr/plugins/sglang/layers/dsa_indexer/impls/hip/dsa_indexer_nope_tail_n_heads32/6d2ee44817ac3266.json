@@ -1,0 +1,641 @@
+{
+  "schema_version": 5,
+  "name": "dsa_indexer_nope_tail_n_heads32",
+  "contract_id": "dsa_indexer_nope_tail@1.0",
+  "description": "A NoPE DSA indexer's preparation after its GEMMs on one decode context parallel rank (Kimi-K3.1's RocmNoPEPrologue.forward on HIP, the plain index-K format, the cache sharded by token over the ranks). key_gate is the merged [wk | weights_proj] GEMM's output: a token's key, then its n_heads head gates. Each query head is quantized to q_fp8 at its own scale; its head weight is bf16(gate * n_heads^-0.5) times that scale times 128^-0.5. A token's widened slot s is rank s % cp_world_size's, at its local slot s // cp_world_size: this rank's tokens' keys, LayerNorm(key) in float32 (k_norm_weight, k_norm_bias, k_norm_eps) rounded to bf16, are stored into index_k_cache at their local slots as fp8 values at a scale of 2^ceil(log2(max(amax, 0.0001) / 448)) of their values, and that scale in fp32; the other ranks' tokens write nothing.",
+  "op_type": "dsa_indexer",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call, padding rows included."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Indexer heads."
+    },
+    "key_gate_cols": {
+      "type": "const",
+      "value": 160,
+      "description": "The merged GEMM's columns: the key, then a gate per head."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the index-K cache."
+    }
+  },
+  "attrs": {
+    "cp_world_size": 8
+  },
+  "inputs": {
+    "key_gate": {
+      "shape": [
+        "n_tokens",
+        "key_gate_cols"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's merged [wk | weights_proj] GEMM output: its key, then its head gates."
+    },
+    "query": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's query heads, wq_b's output."
+    },
+    "k_norm_weight": {
+      "shape": [128],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "k_norm's (LayerNorm) weight, float32."
+    },
+    "k_norm_bias": {
+      "shape": [128],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "k_norm's bias, float32."
+    },
+    "out_cache_loc": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "64 * n_pages - 1",
+        "distinct": true
+      },
+      "description": "Each token's widened slot: rank s % cp_world_size's, its local slot s // cp_world_size (page local // 64, key local % 64); distinct but for sglang's graph padding rows, which all write slot 0, a slot no sequence reads."
+    },
+    "index_k_cache": {
+      "shape": [
+        "n_pages",
+        64,
+        132
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": 6,
+        "log2_hi": 8
+      },
+      "description": "This layer's index-K cache, as sglang views it: pages of 64 keys, their 128 fp8 values in 16 x 16 tiles (16 keys by 16 values) and then their fp32 scales, each page's bytes compared as fp8 values. The tokens' keys are stored into it."
+    },
+    "rank": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "This rank in the decode context parallel group."
+    },
+    "k_norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "k_norm's epsilon."
+    }
+  },
+  "outputs": {
+    "q_fp8": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        128
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Each token's query heads in fp8 at their scales."
+    },
+    "head_weights": {
+      "shape": [
+        "n_tokens",
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "description": "Each token's head weights, each with its head's fp8 scale folded in."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 45,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 50,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 55,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 60,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 65,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 70,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 75,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 80,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 85,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 90,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 95,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 100,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 105,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 110,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 115,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 125,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 130,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 135,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 140,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 145,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 150,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 155,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 165,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 170,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 175,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 185,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 190,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 195,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 200,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 205,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 210,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 215,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 220,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 225,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 230,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 235,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240,
+        "n_pages": 64
+      },
+      "scalars": {
+        "rank": 3,
+        "k_norm_eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0",
+      "sglang": ">=0.5.24"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// dsa_indexer_nope_tail@1.0 on gfx950: Kimi-K3.1's NoPE DSA-indexer tail after its GEMMs in one launch, where\n// sglang 0.5.24 runs three:\n//   key_gate [T, 128 + H] bf16: the merged [wk | weights_proj] GEMM's output, the key then the H head gates\n//   key -> (columns 0-127)\n//        -> LayerNorm (fp32 weight and bias, Kimi-K3.1's index_k_norm_fp32, as sglang's fla gated-norm kernel\n//           without a gate: fp32 math, rstd by rsqrt, bf16 out)\n//        -> per-row FP8 quant (aiter indexer_k_quant_and_cache: scale = max(amax, 1e-4) / 448, ue8m0 rounding,\n//           x * (1 / scale)) into the paged, MFMA-16x16-preshuffled index-K cache at this rank's local slot: a widened slot s is this rank's when s % n_ranks == rank, its row s / n_ranks\n//           (sglang's dcp_local_store_loc), else not written\n//   query [T, H, 128] bf16 -> per-row FP8 quant (sglang's triton indexer_q_quant_head_gate: scale = max(amax, 1e-4)\n//        * (1 / 448), ue8m0 rounding, clamp(q / scale)) and the head weight float(bf16(gate * H^-0.5)) * scale * sm\n// One 32-lane half-wave per 128-wide row, 4 elements a lane; 8 rows a 256-thread block: the T * H query rows first,\n// then the T key rows.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cmath>\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kD = 128;\nconstexpr int kPage = 64;\nconstexpr int kStride = kD + 4;  // bytes a cache token: 128 FP8 values, then (per page) the fp32 scales\nconstexpr int kRowsPerBlock = 8;\n\n__device__ __forceinline__ float bf2f(uint16_t v) { return __uint_as_float(static_cast<uint32_t>(v) << 16); }\n\n__device__ __forceinline__ uint16_t f2bf(float f) {  // round to nearest even (finite inputs)\n  uint32_t u = __float_as_uint(f);\n  u += 0x7fffu + ((u >> 16) & 1u);\n  return static_cast<uint16_t>(u >> 16);\n}\n\n__device__ __forceinline__ float hmax32(float v) {  // max over the 32 lanes of this half-wave\n#pragma unroll\n  for (int m = 16; m >= 1; m >>= 1) v = fmaxf(v, __shfl_xor(v, m, 32));\n  return v;\n}\n\n__device__ __forceinline__ float hsum32(float v) {\n#pragma unroll\n  for (int m = 16; m >= 1; m >>= 1) v += __shfl_xor(v, m, 32);\n  return v;\n}\n\n// four fp32 (already within +-448) to four OCP e4m3fn bytes, round to nearest even\n__device__ __forceinline__ uint32_t pack_fp8x4(float a, float b, float c, float d) {\n  int w = __builtin_amdgcn_cvt_pk_fp8_f32(a, b, 0, false);\n  w = __builtin_amdgcn_cvt_pk_fp8_f32(c, d, w, true);\n  return static_cast<uint32_t>(w);\n}\n\n__global__ __launch_bounds__(256) void fidx_kernel(\n    const uint16_t* __restrict__ key_gate, int64_t kg_stride, const uint16_t* __restrict__ query,\n    const float* __restrict__ ln_w, const float* __restrict__ ln_b, float eps, uint8_t* __restrict__ cache,\n    const int64_t* __restrict__ slot, int n_ranks, int rank, uint8_t* __restrict__ q8, float* __restrict__ weights,\n    int T, int H, float gate_scale, float softmax_scale, bool ue8m0) {\n  const int lane = threadIdx.x & 31;\n  const int row = blockIdx.x * kRowsPerBlock + (threadIdx.x >> 5);\n  const int qrows = T * H;\n  if (row >= qrows + T) return;\n  const int d = lane * 4;\n  if (row < qrows) {\n    const uint2 raw = *reinterpret_cast<const uint2*>(query + static_cast<int64_t>(row) * kD + d);\n    float v[4] = {bf2f(raw.x & 0xffffu), bf2f(raw.x >> 16), bf2f(raw.y & 0xffffu), bf2f(raw.y >> 16)};\n    float amax = fmaxf(fmaxf(fabsf(v[0]), fabsf(v[1])), fmaxf(fabsf(v[2]), fabsf(v[3])));\n    amax = fmaxf(hmax32(amax), 1e-4f);\n    float scale = amax * (1.0f / 448.0f);\n    if (ue8m0) scale = exp2f(ceilf(log2f(scale)));\n    float o[4];\n#pragma unroll\n    for (int i = 0; i < 4; ++i) o[i] = fminf(fmaxf(v[i] / scale, -448.0f), 448.0f);\n    *reinterpret_cast<uint32_t*>(q8 + static_cast<int64_t>(row) * kD + d) = pack_fp8x4(o[0], o[1], o[2], o[3]);\n    if (lane == 0) {\n      const int t = row / H, h = row - t * H;\n      const float g = bf2f(f2bf(bf2f(key_gate[static_cast<int64_t>(t) * kg_stride + kD + h]) * gate_scale));\n      weights[row] = g * scale * softmax_scale;\n    }\n    return;\n  }\n  const int t = row - qrows;\n  const uint2 raw = *reinterpret_cast<const uint2*>(key_gate + static_cast<int64_t>(t) * kg_stride + d);\n  const float4 wr = *reinterpret_cast<const float4*>(ln_w + d);\n  const float4 br = *reinterpret_cast<const float4*>(ln_b + d);\n  float x[4] = {bf2f(raw.x & 0xffffu), bf2f(raw.x >> 16), bf2f(raw.y & 0xffffu), bf2f(raw.y >> 16)};\n  const float w[4] = {wr.x, wr.y, wr.z, wr.w};\n  const float b[4] = {br.x, br.y, br.z, br.w};\n  const float mean = hsum32((x[0] + x[1]) + (x[2] + x[3])) * (1.0f / kD);\n  float c[4], sq = 0.0f;\n#pragma unroll\n  for (int i = 0; i < 4; ++i) {\n    c[i] = x[i] - mean;\n    sq += c[i] * c[i];\n  }\n  const float rstd = rsqrtf(hsum32(sq) * (1.0f / kD) + eps);\n  float y[4], amax = 0.0f;\n#pragma unroll\n  for (int i = 0; i < 4; ++i) {\n    y[i] = bf2f(f2bf(c[i] * rstd * w[i] + b[i]));\n    amax = fmaxf(amax, fabsf(y[i]));\n  }\n  const int64_t widened = slot[t];\n  amax = hmax32(amax);\n  if (widened < 0 || widened % n_ranks != rank) return;\n  const int64_t s = widened / n_ranks;\n  float scale = fmaxf(amax, 1e-4f) / 448.0f;\n  if (ue8m0) scale = exp2f(ceilf(log2f(scale)));\n  const float inv = 1.0f / scale;\n  const int64_t blk = s / kPage;\n  const int off = static_cast<int>(s - blk * kPage);\n  uint8_t* base = cache + blk * (kPage * kStride);\n  const int64_t dst = (off / 16) * (16 * kD) + (d / 16) * 256 + (off % 16) * 16 + (d % 16);\n  *reinterpret_cast<uint32_t*>(base + dst) = pack_fp8x4(y[0] * inv, y[1] * inv, y[2] * inv, y[3] * inv);\n  if (lane == 0) reinterpret_cast<float*>(base + kPage * kD)[off] = scale;\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& key_gate, const at::Tensor& query, const at::Tensor& k_norm_weight,\n         const at::Tensor& k_norm_bias, const at::Tensor& out_cache_loc, at::Tensor& index_k_cache, int64_t rank,\n         int64_t cp_world_size, double k_norm_eps, at::Tensor& q_fp8, at::Tensor& head_weights) {\n  const int T = key_gate.size(0), H = query.size(1);\n  TORCH_CHECK(key_gate.size(1) == kD + H && key_gate.stride(1) == 1 && query.size(0) == T && query.size(2) == kD &&\n                  query.is_contiguous() && out_cache_loc.size(0) == T && out_cache_loc.is_contiguous() &&\n                  index_k_cache.size(1) == kPage && index_k_cache.size(2) == kStride && index_k_cache.is_contiguous() &&\n                  q_fp8.is_contiguous() && head_weights.is_contiguous() && k_norm_weight.is_contiguous() &&\n                  k_norm_bias.is_contiguous() && k_norm_weight.scalar_type() == at::kFloat &&\n                  k_norm_bias.scalar_type() == at::kFloat && cp_world_size >= 1 && rank >= 0 && rank < cp_world_size,\n              \"dsa_indexer_nope_tail: operands\");\n  if (T == 0) return;\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(key_gate.device());\n  const int rows = T * (H + 1);\n  hipLaunchKernelGGL(fidx_kernel, dim3((rows + kRowsPerBlock - 1) / kRowsPerBlock), dim3(256), 0,\n                     at::hip::getCurrentHIPStreamMasqueradingAsCUDA(),\n                     reinterpret_cast<const uint16_t*>(key_gate.data_ptr()), key_gate.stride(0),\n                     reinterpret_cast<const uint16_t*>(query.data_ptr()),\n                     k_norm_weight.data_ptr<float>(), k_norm_bias.data_ptr<float>(), static_cast<float>(k_norm_eps),\n                     reinterpret_cast<uint8_t*>(index_k_cache.data_ptr()), out_cache_loc.data_ptr<int64_t>(),\n                     static_cast<int>(cp_world_size), static_cast<int>(rank),\n                     reinterpret_cast<uint8_t*>(q_fp8.data_ptr()), head_weights.data_ptr<float>(), T, H,\n                     // n_heads^-0.5 and HEAD_DIM^-0.5 as sglang's python computes them, then to fp32\n                     static_cast<float>(std::pow(static_cast<double>(H), -0.5)),\n                     static_cast<float>(std::pow(static_cast<double>(kD), -0.5)), true);\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor key_gate, Tensor query, Tensor k_norm_weight, Tensor k_norm_bias, Tensor out_cache_loc, \"\n        \"Tensor(a!) index_k_cache, int rank, int cp_world_size, float k_norm_eps, Tensor(b!) q_fp8, \"\n        \"Tensor(c!) head_weights) -> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}

@@ -16,9 +16,13 @@ does not cover the shapes).
 
 kimi_k3_mla_prefill_gate: forward_extend's extend_attention_fwd on a zero prefix, which casts
 Q, K and V to FP8 for Kimi-K3's shapes on gfx950 (SGLANG_TRITON_FP8_PREFILL_ATTN, on by
-default), then the fused output gate."""
+default), then the fused output gate.
+
+kimi_k3_mla_latent_gate (sglang 0.5.24.dev809): prepare_qkv_latent's fused_qkv_a_proj_with_mqa and
+_compute_output_gate's g_proj, two unquantized linears of the layer's input."""
 
 import functools
+import types
 
 import torch
 
@@ -26,6 +30,8 @@ from aklr.core.contract.baseline import OpBaseline
 
 __all__ = [
     "KimiK3LatentMoeBaseline",
+    "KimiK3MlaLatentGateBaseline",
+    "KimiK3MlaLatentGateIndexBaseline",
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
     "KimiK3MlaVerifyQBaseline",
@@ -163,6 +169,34 @@ class KimiK3MlaVcOutputGateBaseline(OpBaseline):
             return {"output": result}
         output.copy_(result)
         return {"output": output}
+
+
+class KimiK3MlaLatentGateBaseline(OpBaseline):
+    def baseline(self, *, hidden_states, weight, latent, gate):
+        """UnquantizedLinearMethod.apply, as both modules' forward calls it without a bias, on the
+        weight's two row ranges."""
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+        method, latent_dim = UnquantizedLinearMethod(), latent.shape[1]
+        return {
+            "latent": method.apply(types.SimpleNamespace(weight=weight[:latent_dim]), hidden_states),
+            "gate": method.apply(types.SimpleNamespace(weight=weight[latent_dim:]), hidden_states),
+        }
+
+
+class KimiK3MlaLatentGateIndexBaseline(OpBaseline):
+    def baseline(self, *, hidden_states, weight, latent, gate, index):
+        """UnquantizedLinearMethod.apply on the weight's three row ranges: the two modules' forwards, and
+        the indexer's NoPE prologue's call on its merged [wk | weights_proj] weight."""
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+        method, n1 = UnquantizedLinearMethod(), latent.shape[1]
+        n2 = n1 + gate.shape[1]
+        return {
+            "latent": method.apply(types.SimpleNamespace(weight=weight[:n1]), hidden_states),
+            "gate": method.apply(types.SimpleNamespace(weight=weight[n1:n2]), hidden_states),
+            "index": method.apply(types.SimpleNamespace(weight=weight[n2:]), hidden_states),
+        }
 
 
 @functools.cache

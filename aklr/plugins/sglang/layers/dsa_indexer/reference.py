@@ -30,6 +30,8 @@ __all__ = [
     "ROPE_DIM",
     "SCALE_FLOOR",
     "DsaIndexerKeyPrepareReference",
+    "DsaIndexerNopeTailKvStoreReference",
+    "DsaIndexerNopeTailReference",
     "DsaIndexerPrepareFp8Reference",
     "DsaIndexerPrepareReference",
     "fp8_scales",
@@ -321,3 +323,79 @@ class DsaIndexerKeyPrepareReference(_IndexKCacheReference):
             "index_k_cache": cache,
             "written_slots": out_cache_loc,
         }
+
+
+def local_slots(out_cache_loc, cp_world_size, rank):
+    """(this rank's tokens, their local slots): a widened slot s is rank s % cp_world_size's, at its row
+    s // cp_world_size (sglang's dcp_local_store_loc), as Kimi-K3.1 shards index-K by token under DCP."""
+    owned = (out_cache_loc >= 0) & (out_cache_loc % cp_world_size == rank)
+    return owned, out_cache_loc[owned] // cp_world_size
+
+
+class DsaIndexerNopeTailReference(_IndexKCacheReference):
+    def reference(
+        self,
+        *,
+        key_gate,
+        query,
+        k_norm_weight,
+        k_norm_bias,
+        out_cache_loc,
+        index_k_cache,
+        rank,
+        cp_world_size,
+        k_norm_eps,
+        **_,
+    ):
+        """Each query head over its scale; head_weights bf16(gate * n_heads^-0.5) * that scale *
+        HEAD_DIM^-0.5; this rank's keys, LayerNorm(key) rounded to bf16, stored at their local slots, and
+        those slots, for check."""
+        n_heads = query.shape[1]
+        rows = key_gate.float()
+        k = rows[:, :HEAD_DIM]
+        mean = k.mean(-1, keepdim=True)
+        variance = (k - mean).square().mean(-1, keepdim=True)
+        k = _bf16(
+            (k - mean) / torch.sqrt(variance + k_norm_eps) * k_norm_weight.float() + k_norm_bias.float()
+        )
+        owned, slots = local_slots(out_cache_loc, cp_world_size, rank)
+        q = query.float()
+        q_scales = fp8_scales(q)
+        gate = _bf16(rows[:, HEAD_DIM:] * n_heads**-0.5)
+        return {
+            "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
+            "head_weights": gate * q_scales * HEAD_DIM**-0.5,
+            "index_k_cache": stored_index_cache(index_k_cache, slots, k[owned], fp8_scales(k)[owned]),
+            "written_slots": slots,
+        }
+
+
+class DsaIndexerNopeTailKvStoreReference(DsaIndexerNopeTailReference):
+    def reference(self, *, k_nope, k_rope, kv_buffer, out_cache_loc, rank, cp_world_size, **tail):
+        """DsaIndexerNopeTailReference's entries, and kv_buffer with this rank's tokens' fp8_ds_mla rows
+        stored (dsa_backend's DsaKvStoreFp8Reference, the slots the tail's) with those rows, for check."""
+        from aklr.plugins.sglang.layers.dsa_backend.reference import DsaKvStoreFp8Reference
+
+        stored = DsaKvStoreFp8Reference().reference(
+            k_nope=k_nope,
+            k_rope=k_rope,
+            loc=out_cache_loc,
+            kv_buffer=kv_buffer,
+            rank=rank,
+            cp_world_size=cp_world_size,
+        )
+        entries = super().reference(
+            out_cache_loc=out_cache_loc, rank=rank, cp_world_size=cp_world_size, **tail
+        )
+        return {**entries, "kv_buffer": stored["kv_buffer"], "written_rows": stored["written_rows"]}
+
+    def check(self, outputs, expected, schema):
+        """DsaIndexerNopeTailReference's check, and kv_buffer byte for byte outside the fp8 values of the rows
+        written, as DsaKvStoreFp8Reference's check holds it (dsa_backend's ``kv_bytes_failure``)."""
+        from aklr.plugins.sglang.layers.dsa_backend.reference import kv_bytes_failure
+
+        failures = super().check(outputs, expected, schema)
+        why = kv_bytes_failure(outputs["kv_buffer"], expected["kv_buffer"], expected["written_rows"])
+        if why is not None:
+            failures.setdefault("kv_buffer", why)
+        return failures

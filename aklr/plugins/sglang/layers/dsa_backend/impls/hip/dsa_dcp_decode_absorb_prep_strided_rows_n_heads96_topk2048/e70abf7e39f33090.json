@@ -1,0 +1,611 @@
+{
+  "schema_version": 5,
+  "name": "dsa_dcp_decode_absorb_prep_strided_rows_n_heads96_topk2048",
+  "contract_id": "dsa_dcp_decode_absorb_prep@1.0",
+  "description": "dsa_dcp_decode_prep with the queries' absorption in the same call, where sglang 0.5.24's ROCm path makes three (forward_absorb_rocm_prepare's torch.bmm of the replicated queries on bf16 weights at unit scale, then dsa_dcp_decode_prep's two): q_nope is the queries before absorption, 128 values a head, and what is quantized to MXFP8 is their absorbed form, bf16(q_nope . w_kc^T) per head, 512 values; slots, q_rope and every output as dsa_dcp_decode_prep's.",
+  "op_type": "dsa_backend",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows: tokens."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 96,
+      "description": "Query heads every DCP rank attends."
+    },
+    "n_queries": {
+      "type": "var",
+      "description": "Query heads of every row: the rows of q_nope and q_rope."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Slots per row, 2048: all the kernel takes."
+    }
+  },
+  "attrs": {
+    "cp_world_size": 8
+  },
+  "inputs": {
+    "slots": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": 16777216,
+        "distinct": false
+      },
+      "description": "Each row's global top-k as KV slots, -1 where a slot is not selected."
+    },
+    "q_nope": {
+      "shape": [
+        "n_queries",
+        1,
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's queries before absorption, 128 values a head, a head after a head: head h of row r at r * n_heads + h (heads any distance apart: sglang's are the first columns of q_b's [nope | rope] heads)."
+    },
+    "w_kc": {
+      "shape": [
+        "n_heads",
+        512,
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 128
+      },
+      "description": "Per head, kv_b_proj's key rows as the absorption's weights: 512 rows of 128 values (sglang holds a DCP replica of them as their (heads, 128, 512) transpose, contiguous)."
+    },
+    "q_rope": {
+      "shape": [
+        "n_queries",
+        1,
+        64
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's RoPE queries, 64 values a head, laid out as q_nope's."
+    },
+    "rank": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "This rank in the decode context parallel group."
+    }
+  },
+  "outputs": {
+    "local_slots": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "This rank's slots as local rows at the front of each row, in order; -1 after."
+    },
+    "lengths": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "description": "This rank's slot count per row."
+    },
+    "q_fp8": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        512
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "The absorbed queries in fp8 at their MXFP8 block scales."
+    },
+    "q_scale": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        16
+      ],
+      "dtype": "uint8",
+      "description": "The MXFP8 block scales' exponents plus 127, 16 a head."
+    },
+    "q_rope_out": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        64
+      ],
+      "dtype": "bfloat16",
+      "description": "q_rope packed dense."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_queries": 480
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_queries": 960
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_queries": 1440
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_queries": 1920
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_queries": 2400
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_queries": 2880
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35,
+        "n_queries": 3360
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_queries": 3840
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 45,
+        "n_queries": 4320
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 50,
+        "n_queries": 4800
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 55,
+        "n_queries": 5280
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_queries": 5760
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 65,
+        "n_queries": 6240
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70,
+        "n_queries": 6720
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 75,
+        "n_queries": 7200
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_queries": 7680
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 85,
+        "n_queries": 8160
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 90,
+        "n_queries": 8640
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 95,
+        "n_queries": 9120
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 100,
+        "n_queries": 9600
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 105,
+        "n_queries": 10080
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 110,
+        "n_queries": 10560
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 115,
+        "n_queries": 11040
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_queries": 11520
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 125,
+        "n_queries": 12000
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 130,
+        "n_queries": 12480
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 135,
+        "n_queries": 12960
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 140,
+        "n_queries": 13440
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 145,
+        "n_queries": 13920
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 150,
+        "n_queries": 14400
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 155,
+        "n_queries": 14880
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160,
+        "n_queries": 15360
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 165,
+        "n_queries": 15840
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 170,
+        "n_queries": 16320
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 175,
+        "n_queries": 16800
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 180,
+        "n_queries": 17280
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 185,
+        "n_queries": 17760
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 190,
+        "n_queries": 18240
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 195,
+        "n_queries": 18720
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 200,
+        "n_queries": 19200
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 205,
+        "n_queries": 19680
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 210,
+        "n_queries": 20160
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 215,
+        "n_queries": 20640
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 220,
+        "n_queries": 21120
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 225,
+        "n_queries": 21600
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 230,
+        "n_queries": 22080
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 235,
+        "n_queries": 22560
+      },
+      "scalars": {
+        "rank": 3
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_queries": 23040
+      },
+      "scalars": {
+        "rank": 3
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "q_nope": {
+            "kind": "strided_rows"
+          },
+          "q_rope": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "hip",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "hip": ">=7.0",
+      "sglang": ">=0.5.24"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.hip::run",
+    "sources": [
+      {
+        "path": "kernel.hip",
+        "content": "// dsa_dcp_decode_absorb_prep@1.0 on gfx950: dsa_dcp_decode_prep with the queries' absorption in the same launch, where\n// Kimi-K3.1's sparse MLA decode under DCP (sglang 0.5.24) takes three: forward_absorb_rocm_prepare's torch.bmm of the\n// replicated queries (hipBLASLt), then dcp_localize_compact and sparse_mla_decode_gfx950's MXFP8 quantization.\n//   slots [R, 2048] int32, the global top-k as KV slots (-1: none) -> this rank's (slot % world == rank, slot >= 0) as\n//   local rows slot / world at the front in order, -1 after them; lengths[r] = their count\n//   q_nope [R * H, 1, 128] bf16, the queries before absorption (head h of row r at r * H + h, heads any distance\n//   apart), w_kc [H, 512, 128] bf16 -> a = bf16(q_nope . w_kc[h]^T), 512 values a head, to MXFP8 per 32 values:\n//   e = clamp(ceil(log2(max(amax, 1e-30) / 448)), -127, 127), the scale byte e + 127, fp8 e4m3 of a * 2^-e\n//   q_rope [R * H, 1, 64] bf16 repacked dense\n// Grid R + 2 H blocks of 256 threads: block r < R compacts row r's slots (8 slots a thread, a block scan); block\n// R + 2 h + c absorbs and quantizes head h's values 256 c .. 256 c + 255 of every row, a wave 64 of them: two\n// 32-value blocks, each two MFMA 16x16x32 tiles (the weights the row operand, the queries the column operand) laid\n// so that a lane ends with 8 consecutive values of one row: a block's amax is its lanes 16 and 32 apart, its fp8\n// values go out 8 bytes a lane, a wave's two scale bytes together. A wave holds its 64 weight rows (16 KB, read\n// once) and takes the rows 16 at a time, the queries of 80 rows read together; the block scale's exponent is read\n// off the amax's bits. The head's first block repacks its RoPE parts, 4 values a thread.\n\n#include <ATen/ATen.h>\n#include <ATen/hip/HIPContext.h>\n#include <ATen/hip/impl/HIPGuardImplMasqueradingAsCUDA.h>\n#include <c10/hip/HIPException.h>\n#include <hip/hip_runtime.h>\n#include <torch/library.h>\n\n#include <cstdint>\n\nnamespace {\n\nconstexpr int kTopK = 2048;\nconstexpr int kDv = 512;\nconstexpr int kNope = 128;\nconstexpr int kRope = 64;\nconstexpr int kTiles = 4;            // 16-value tiles a wave\nconstexpr int kSteps = kNope / 32;   // MFMA steps of 32 K\nconstexpr int kChunk = 5;            // 16-row steps whose queries a wave holds at a time\n\ntypedef __bf16 bf16x8_t __attribute__((ext_vector_type(8)));\ntypedef float float4_t __attribute__((ext_vector_type(4)));\n\n// float32 to the nearest bf16, ties to even (torch's cast), as a float\n__device__ __forceinline__ float bf16_round(float f) {\n  uint32_t u = __float_as_uint(f);\n  if ((u & 0x7fffffffu) > 0x7f800000u) return __uint_as_float((u | 0x00400000u) & 0xffff0000u);\n  u += 0x7fffu + ((u >> 16) & 1u);\n  return __uint_as_float(u & 0xffff0000u);\n}\n\n__global__ __launch_bounds__(256) void absorb_prep_kernel(\n    const int32_t* __restrict__ slots, int64_t slots_stride, int32_t* __restrict__ local,\n    int32_t* __restrict__ lengths, const uint16_t* __restrict__ q_nope, int64_t qn_r, int64_t qn_h,\n    const uint16_t* __restrict__ w_kc, const uint16_t* __restrict__ q_rope, int64_t qr_r, int64_t qr_h,\n    uint8_t* __restrict__ q8, uint8_t* __restrict__ qs, uint16_t* __restrict__ qr, int R, int H, int world,\n    int rank) {\n  const int tid = threadIdx.x, lane = tid & 63, wave = tid >> 6;\n  if (static_cast<int>(blockIdx.x) < R) {\n    const int r = blockIdx.x;\n    __shared__ int s_wave[4];\n    const int32_t* row = slots + static_cast<int64_t>(r) * slots_stride + 8 * tid;\n    int x[8];\n    int own = 0;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) {\n      x[i] = row[i];\n      own += (x[i] >= 0 && x[i] % world == rank) ? 1 : 0;\n    }\n    // exclusive scan of the owned counts in thread order\n    int incl = own;\n#pragma unroll\n    for (int o = 1; o < 64; o <<= 1) {\n      const int y = __shfl_up(incl, o, 64);\n      if (lane >= o) incl += y;\n    }\n    if (lane == 63) s_wave[wave] = incl;\n    __syncthreads();\n    int base = 0, n = 0;\n#pragma unroll\n    for (int w = 0; w < 4; ++w) {\n      base += w < wave ? s_wave[w] : 0;\n      n += s_wave[w];\n    }\n    int o_own = base + incl - own;  // owned before this thread\n    int o_not = 8 * tid - o_own;    // not owned before this thread\n    int32_t* out = local + static_cast<int64_t>(r) * kTopK;\n#pragma unroll\n    for (int i = 0; i < 8; ++i) {\n      if (x[i] >= 0 && x[i] % world == rank) {\n        out[o_own++] = x[i] / world;\n      } else {\n        out[n + o_not++] = -1;\n      }\n    }\n    if (tid == 0) lengths[r] = n;\n    return;\n  }\n  const int blk = static_cast<int>(blockIdx.x) - R;\n  const int h = blk >> 1;\n  const int n0 = (blk & 1) * 256 + wave * 64;  // this wave's 64 values\n  const int frag = lane & 15, quad = lane >> 4;\n  // The MFMA's row operand: tile u = 2 g + p is the 32-value block g's values 8 j + 4 p .. + 3 (j = 0..3), so that\n  // the lane that ends with a tile's values 4 quad .. + 3 holds 8 consecutive values of the block over its two\n  // tiles. This lane: the weights' row of tile value frag, 8 K at 32 s + 8 quad.\n  bf16x8_t a[kTiles][kSteps];\n  const uint16_t* wp =\n      w_kc + (static_cast<int64_t>(h) * kDv + n0 + 8 * (frag >> 2) + (frag & 3)) * kNope + 8 * quad;\n#pragma unroll\n  for (int u = 0; u < kTiles; ++u) {\n#pragma unroll\n    for (int s = 0; s < kSteps; ++s) {\n      a[u][s] = *reinterpret_cast<const bf16x8_t*>(wp + (32 * (u >> 1) + 4 * (u & 1)) * kNope + 32 * s);\n    }\n  }\n  // The rows 16 at a time, kChunk such steps' queries (the column operand: a row's 8 K at 32 s + 8 quad) and RoPE\n  // parts read together before the first is used: a step then waits on no load.\n  const uint16_t* qh = q_nope + static_cast<int64_t>(h) * qn_h + 8 * quad;\n  const uint16_t* rh = q_rope + static_cast<int64_t>(h) * qr_h + 4 * (tid & 15);\n  for (int c0 = 0; c0 < R; c0 += 16 * kChunk) {\n    bf16x8_t b[kChunk][kSteps];\n    uint2 rope[kChunk];\n#pragma unroll\n    for (int c = 0; c < kChunk; ++c) {\n      const int row = c0 + 16 * c + frag;\n#pragma unroll\n      for (int s = 0; s < kSteps; ++s) {\n        b[c][s] = row < R ? *reinterpret_cast<const bf16x8_t*>(qh + static_cast<int64_t>(row) * qn_r + 32 * s)\n                          : bf16x8_t{};\n      }\n      // by the head's first block: a thread 4 RoPE values of row c0 + 16 c + tid / 16\n      const int rr = c0 + 16 * c + (tid >> 4);\n      rope[c] = (blk & 1) == 0 && rr < R ? *reinterpret_cast<const uint2*>(rh + static_cast<int64_t>(rr) * qr_r)\n                                         : make_uint2(0u, 0u);\n    }\n#pragma unroll\n    for (int c = 0; c < kChunk; ++c) {\n      const int row = c0 + 16 * c + frag;\n      if (c0 + 16 * c >= R) break;\n      float4_t acc[kTiles];\n#pragma unroll\n      for (int u = 0; u < kTiles; ++u) {\n        acc[u] = float4_t{};\n#pragma unroll\n        for (int s = 0; s < kSteps; ++s) {\n          acc[u] = __builtin_amdgcn_mfma_f32_16x16x32_bf16(a[u][s], b[c][s], acc[u], 0, 0, 0);\n        }\n      }\n      // this lane: block g's values 8 quad .. + 7 of row\n      uint32_t fp8[kTiles], scales = 0u;\n#pragma unroll\n      for (int g = 0; g < kTiles / 2; ++g) {\n        float v[8], amax = 0.0f;\n#pragma unroll\n        for (int i = 0; i < 4; ++i) {\n          v[i] = bf16_round(acc[2 * g][i]);\n          v[4 + i] = bf16_round(acc[2 * g + 1][i]);\n          amax = fmaxf(amax, fmaxf(fabsf(v[i]), fabsf(v[4 + i])));\n        }\n        amax = fmaxf(amax, __shfl_xor(amax, 16, 64));\n        amax = fmaxf(amax, __shfl_xor(amax, 32, 64));\n        // e = clamp(ceil(log2(amax / 448)), -127, 127). 448 = 1.75 * 2^8, so a finite amax gives its exponent less\n        // 8, one more past 1.75: -108 (at 1e-30) to 120, inside the clamp. An infinite amax (an absorption past\n        // float32) has no such exponent: its log2 is infinite, which the clamp makes 127, and 2^-127 is subnormal.\n        const uint32_t bits = __float_as_uint(fmaxf(amax, 1e-30f));\n        const bool infinite = bits >= 0x7f800000u;\n        const int e = infinite ? 127 : static_cast<int>(bits >> 23) - 135 + ((bits & 0x7fffffu) > 0x600000u ? 1 : 0);\n        const float m = __uint_as_float(infinite ? 0x00400000u : static_cast<uint32_t>(127 - e) << 23);  // 2^-e\n        int lo = __builtin_amdgcn_cvt_pk_fp8_f32(v[0] * m, v[1] * m, 0, false);\n        lo = __builtin_amdgcn_cvt_pk_fp8_f32(v[2] * m, v[3] * m, lo, true);\n        int hi = __builtin_amdgcn_cvt_pk_fp8_f32(v[4] * m, v[5] * m, 0, false);\n        hi = __builtin_amdgcn_cvt_pk_fp8_f32(v[6] * m, v[7] * m, hi, true);\n        fp8[2 * g] = static_cast<uint32_t>(lo);\n        fp8[2 * g + 1] = static_cast<uint32_t>(hi);\n        scales |= static_cast<uint32_t>(e + 127) << (8 * g);\n      }\n      if (row < R) {\n        const int64_t dense = static_cast<int64_t>(row) * H + h;\n        uint8_t* dst = q8 + dense * kDv + n0 + 8 * quad;\n        *reinterpret_cast<uint2*>(dst) = make_uint2(fp8[0], fp8[1]);\n        *reinterpret_cast<uint2*>(dst + 32) = make_uint2(fp8[2], fp8[3]);\n        if (quad == 0) {\n          *reinterpret_cast<uint16_t*>(qs + dense * (kDv / 32) + (n0 >> 5)) = static_cast<uint16_t>(scales);\n        }\n      }\n      const int64_t rr = c0 + 16 * c + (tid >> 4);\n      if ((blk & 1) == 0 && rr < R) {\n        *reinterpret_cast<uint2*>(qr + (rr * H + h) * kRope + 4 * (tid & 15)) = rope[c];\n      }\n    }\n  }\n}\n\n}  // namespace\n\nvoid run(const at::Tensor& slots, const at::Tensor& q_nope, const at::Tensor& w_kc, const at::Tensor& q_rope,\n         int64_t cp_world_size, c10::string_view storage, int64_t rank, at::Tensor& local_slots,\n         at::Tensor& lengths, at::Tensor& q_fp8, at::Tensor& q_scale, at::Tensor& q_rope_out) {\n  (void)storage;  // heads any distance apart either way\n  // q_nope [R * H, 1, 128], q_rope [R * H, 1, 64]: head h of row r at r * H + h\n  const int R = slots.size(0);\n  TORCH_CHECK(R > 0 || q_nope.size(0) == 0, \"dsa_dcp_decode_absorb_prep: operands\");\n  if (R == 0) return;\n  const int H = w_kc.size(0);\n  TORCH_CHECK(slots.dim() == 2 && slots.size(1) == kTopK && slots.stride(1) == 1 && q_nope.dim() == 3 &&\n                  q_nope.size(0) == static_cast<int64_t>(R) * H && q_nope.size(1) == 1 && q_nope.size(2) == kNope &&\n                  q_nope.stride(2) == 1 && q_nope.stride(0) % 8 == 0 && w_kc.dim() == 3 && w_kc.size(1) == kDv &&\n                  w_kc.size(2) == kNope && w_kc.is_contiguous() && q_rope.dim() == 3 &&\n                  q_rope.size(0) == q_nope.size(0) && q_rope.size(1) == 1 && q_rope.size(2) == kRope &&\n                  q_rope.stride(2) == 1 && q_rope.stride(0) % 4 == 0 && local_slots.is_contiguous() &&\n                  lengths.is_contiguous() && q_fp8.is_contiguous() && q_scale.is_contiguous() &&\n                  q_rope_out.is_contiguous() && q_fp8.size(0) == R && q_fp8.size(1) == H && cp_world_size >= 1 &&\n                  rank >= 0 && rank < cp_world_size,\n              \"dsa_dcp_decode_absorb_prep: operands\");\n  const at::hip::OptionalHIPGuardMasqueradingAsCUDA guard(q_nope.device());\n  hipLaunchKernelGGL(absorb_prep_kernel, dim3(R + 2 * H), dim3(256), 0,\n                     at::hip::getCurrentHIPStreamMasqueradingAsCUDA(), slots.data_ptr<int32_t>(), slots.stride(0),\n                     local_slots.data_ptr<int32_t>(), lengths.data_ptr<int32_t>(),\n                     reinterpret_cast<const uint16_t*>(q_nope.data_ptr()), H * q_nope.stride(0), q_nope.stride(0),\n                     reinterpret_cast<const uint16_t*>(w_kc.data_ptr()),\n                     reinterpret_cast<const uint16_t*>(q_rope.data_ptr()), H * q_rope.stride(0), q_rope.stride(0),\n                     reinterpret_cast<uint8_t*>(q_fp8.data_ptr()), reinterpret_cast<uint8_t*>(q_scale.data_ptr()),\n                     reinterpret_cast<uint16_t*>(q_rope_out.data_ptr()), R, H, static_cast<int>(cp_world_size),\n                     static_cast<int>(rank));\n  C10_HIP_CHECK(hipGetLastError());\n}\n\n#define TORCH_LIBRARY_EXPAND(ns, m) TORCH_LIBRARY(ns, m)\nTORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {\n  m.def(\"run(Tensor slots, Tensor q_nope, Tensor w_kc, Tensor q_rope, int cp_world_size, str storage, int rank, \"\n        \"Tensor(a!) local_slots, Tensor(b!) lengths, Tensor(c!) q_fp8, Tensor(d!) q_scale, \"\n        \"Tensor(e!) q_rope_out) -> ()\",\n        &run);\n}\n"
+      }
+    ]
+  }
+}
