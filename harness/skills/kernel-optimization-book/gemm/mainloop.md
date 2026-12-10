@@ -277,7 +277,7 @@ In FlyDSL: `../flydsl/gemm.md` § mainloop §6.
 
 - 8-wave candidates race `waves_per_eu=2` with AGPR budgets 32, 48 and 64 (`_NT_CANDIDATES`, FP8:3193).
 - **A `waves_per_eu` hint above what a loop's registers allow does not move it to that tier** (same register counts,
-  no difference in time) *(field, E63)*: only fewer live registers do. Read `.vgpr_count` and `.vgpr_spill_count`
+  no difference in time) *(field, E63)*: only fewer live registers do. Read `.amdhsa_next_free_vgpr` and `.vgpr_spill_count`
   after any hint.
 - **Fully unrolling a short K loop pays only without spills, and not always then:** rolled took 1.032–1.090× where
   unrolled fit; a spilling unroll took 485.5 against 53.7 µs *(field, E64)*.

@@ -85,7 +85,7 @@ Cases: counters zeroed in the call, N 6144 × K 16384, `../cases/bf16_n6144_k163
 
 Not this: an owner split that polls its partners. With partners half the grid apart a polling fold was wrong in
 every call on CU-limited streams; 4 workgroups apart it stayed right there *(field, E28)*, which proves nothing: a
-partner that another stream keeps off the CUs never arrives, near or far.
+partner that another stream keeps off the CUs arrives too late, near or far.
 
 In FlyDSL: `../flydsl/gemm.md` § wait_free_fold How to write it.
 
