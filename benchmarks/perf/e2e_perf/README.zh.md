@@ -220,7 +220,7 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
-  # glm52-fp8、musespark-fp4、dsv41flash-fp4、kimik3-fp4 结构相同
+  # glm52-fp8、musespark-fp4、dsv41flash-fp4-tp4、kimik3-fp4 结构相同
 ```
 
 | 字段 | 说明 |

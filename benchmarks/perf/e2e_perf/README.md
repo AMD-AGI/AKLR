@@ -221,7 +221,7 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
-  # glm52-fp8, musespark-fp4, dsv41flash-fp4 and kimik3-fp4 follow the same shape
+  # glm52-fp8, musespark-fp4, dsv41flash-fp4-tp4 and kimik3-fp4 follow the same shape
 ```
 
 | Field | Description |
