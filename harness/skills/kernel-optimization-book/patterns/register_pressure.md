@@ -38,9 +38,10 @@ sources:
 - **The wrong reading.** rocprofv3 1.3.5's trace split is wrong above 128 arch VGPRs: 128 move from `VGPR_Count` to
   `Accum_VGPR_Count` (200 arch + 0 AGPRs reads 72 + 128); the sum was right at every allocation tested
   (64 to 264 registers) *(field, E2)*. Take the split from
-  the ISA (`.num_vgpr` / `.num_agpr`, or `.amdhsa_accum_offset` and `.amdhsa_next_free_vgpr`); metadata `.vgpr_count`
-  is the arch + AGPR total. On another rocprofv3 version, check once against a probe of known allocation. Identical
-  counts across variants may be one cached binary, or two kernels with the same allocation: diff the ISA (S15).
+  the ISA (`.num_vgpr` / `.num_agpr`, or `.amdhsa_accum_offset` and `.amdhsa_next_free_vgpr`), not the metadata's
+  `.vgpr_count` (`../gemm/attribution.md` §9). On another rocprofv3 version, check once against a probe of known
+  allocation. Identical counts across variants may be one cached binary, or two kernels with the same allocation:
+  diff the ISA (S15).
 - **An unreachable tier.** `; Occupancy:` ignores workgroup quantization (S16): an 8-wave workgroup reaches only
   2/4/6/8 waves per SIMD (S17). At unchanged occupancy, freed registers buy nothing on their own (S18).
   `analysis/budget.py --isa <NN_final_isa.s> --waves W` lists each reachable tier's ceiling; `analysis/isa_diff.py`

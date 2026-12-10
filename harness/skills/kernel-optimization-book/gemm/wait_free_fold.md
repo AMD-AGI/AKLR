@@ -83,9 +83,9 @@ Cases: counters zeroed in the call, N 6144 × K 16384, `../cases/bf16_n6144_k163
 `../cases/bf16_k4096_splitk_hgemm.md` (§ N 64–256 at m 256–4096); N 384 and 2048 × K 7168,
 `../cases/k3_bf16_splitk_narrow_n.md`.
 
-Not this: an owner split that polls its partners. With partners half the grid apart in dispatch order a polling
-fold was wrong in every call on CU-limited streams; 4 workgroups apart it stayed right, so a masked-stream test
-shows nothing unless partners are far apart *(field, E28)*.
+Not this: an owner split that polls its partners. With partners half the grid apart a polling fold was wrong in
+every call on CU-limited streams; 4 workgroups apart it stayed right there *(field, E28)*, which proves nothing: a
+partner that another stream keeps off the CUs never arrives, near or far.
 
 In FlyDSL: `../flydsl/gemm.md` § wait_free_fold How to write it.
 

@@ -108,8 +108,9 @@ next block-fp8 linear; 16 MoE kernels quantize their own GEMM inputs per 1×128 
 - **Check quantization against the output's bound.** References quantize the bf16-rounded output. Quantizing the fp32
   precursor instead failed a two-rounding bound on synthetic groups *(field, E10)* but passed a GDN prefill kernel's own
   bounds (peak 0.64 of the bound, one input set) *(field, E17)*: the output's bound decides.
-- **Floor amax at 1e-10 before forming the scale**, as all 68 quantizing kernels do: an all-zero group gets zero codes
-  (without the floor, code 0xFE *(field, E10)*).
+- **Floor the scale as the reference does.** All 68 quantizing kernels floor amax at 1e-10: an all-zero group gets
+  zero codes (no floor: 0xFE *(field, E10)*). A reference clamping the scale at `max(amax / 448, fp32 tiny)` keeps
+  groups far below 1e-10, which that floor leaves a few low codes or zero.
 - **Keep each group of 128 inside one wave**, so its amax needs no LDS: no warps on the 128 axis, like
   `BlockedLayout([1, 8], [8, 8], [1, 1], [1, 0])` at `num_warps=1` (the recipe). `[1, 8], [16, 4], [2, 2]` on
   32 × 128 adds 256 bytes of LDS and an `s_barrier`.

@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — K split 4–16 ways across workgroups at m ≤ 112 and folded in a fixed order inside the launch; tiled or lightly split grids at m ≥ 893; N 1024 and 2048 × K 7168 at m 1–128 with the same in-workgroup ring and a fold that does not wait; N 384 × K 7168 (DeepSeek-V4-Pro) at m 7–256 on narrower tiles, with that fold at m 256"
+title: "bf16 GEMM, N 144–3584 × K 7168 (Kimi-K3) — split-K folds that wait, withdrawn from serving; tiled grids at m ≥ 893; N 1024, 2048 and 384 with a fold that does not wait"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
@@ -100,7 +100,9 @@ m above 16384 raises.
   - fp32 output, m 40–120 and 475: the second delivery's rotated K walks (7.8, 9.37 µs at m 50, 80 against
     `kernel_7/`'s 8.79, 10.7; 20.0 at m 480 against 21.3 at m 475). m 8000 and up: `kernel_5/`'s N 2112 class for m
     8065–16384 (224×352 tiles) is stored at no size.
-- **Every fold of the one-file texts waits on other workgroups:**
+- **Every fold of the one-file texts waits on other workgroups:** a late split (another stream on the CUs) runs the
+  wait out, so the split-K sizes of N 1280, 1536, 2112 and 3584 are withdrawn from serving. Start from a fold that
+  does not wait.
 
   | Kernel | Fold (sizes) | Tag a waiter matches | Poll bound | When the bound is hit | Every split must be resident |
   |---|---|---|---|---|---|

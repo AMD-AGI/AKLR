@@ -201,6 +201,8 @@ split-K protocol stubbed out; its share grows as the call gets shorter.
 - **Race the partial format: fp32, fp32 rounded to 24 bits (four packed in three dwords), or bf16 folded in fp32.**
   bf16 partials folded in fp32 in split order beat 24-bit ones by 2.1–6.6% at three of four m, with fp32's SNR;
   24-bit ones against fp32 won or lost a few % by m *(field, E176)*. bf16 partials added into a bf16 C with atomics fail the gate above.
+  Below fp32 a partial errs by its own size: cancelling partials 65537 and −65536 fold to 2 at 24 bits, 0 in bf16,
+  not 1 (computed), which random inputs never show.
 - **Race the partials' scope together with where a tile's splits run: neither decides alone.** Splits on different
   XCDs need agent scope (`sc1`; `sc0 sc1` cost nothing against it *(field, E177)*); splits on one XCD can stay
   XCD-local (§ Where the fold runs). On gfx950 `sc0 sc1` does not bypass the MALL

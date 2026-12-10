@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 6016–8448 × K 7168 and N 7168 × K 35840 (Kimi-K3) — split K 2–8 ways at m ≤ 112 with an in-launch fixed-order fold, a 4-wave AGPR tile or a split tail at large m; N 6144 × K 30720 at m 1–640 with the fold as a second launch; N 8448 × K 7168 on tile classes to m 384"
+title: "bf16 GEMM, N 6016–8448 × K 7168 and N 7168 × K 35840 (Kimi-K3) — in-launch split-K folds that wait, withdrawn from serving; 4-wave AGPR tiles at large m; a second-launch fold at K 30720"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
@@ -81,7 +81,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
     stored 1.065 (20.1) at m 64 on 80-column tiles split 3 (`kernel_2/` of `bf16_n3648_k7168_tile_classes.md`).
     A row carried to N 8448 is recounted against 256 CUs (66 column blocks): 240×128 split 4 and 192×128 split 2
     would be 264 workgroups.
-- **Waits that run out** (correctness):
+- **Waits that run out** (correctness; these split-K sizes are withdrawn from serving):
 
   | Kernel | Fold | Tag matched | Poll bound | On timeout | All splits resident? |
   |---|---|---|---|---|---|
