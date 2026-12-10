@@ -67,8 +67,8 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 - **Wave priority and reverse token order are untimed.** Four texts set `s_setprio` around loads and softmax, the fifth
   gives its pipeline stages priorities; four give program p token `tokens − 1 − p` so the longest lists start first.
   On a FlyDSL fp8 MLA, level-1 windows were within 0.6% of level 0 ([attention/schedule_sync](../attention/schedule_sync.md) §5).
-- **Cache past 2³¹ − 2 bytes: only `kernel_3/` falls back to 64-bit `gl.load`**; the others read through 32-bit buffer
-  offsets ([cases/dsa_sparse_mla_gluon](dsa_sparse_mla_gluon.md) §5). `kernel_3/` and `kernel_5.py` bound it at 2³¹,
+- **Cache past 2³¹ − 2 bytes: every kernel falls back to 64-bit addresses**, `kernel_3/` by `gl.load`, the others
+  under `WIDE` ([cases/dsa_sparse_mla_gluon](dsa_sparse_mla_gluon.md) §5). `kernel_3/` and `kernel_5.py` bound it at 2³¹,
   the same caches for 576-byte rows at a stride of 576 (computed).
 
 ## Mechanism
@@ -125,7 +125,7 @@ to bf16 on load at 8 and 16 heads, used as fp8 at 64.
   switching at 8192 and 12288 tokens ([triton/tuning](../triton/tuning.md) §14).
 
 **Porting** (read from the sources; no port was made or timed). Shape constants: `kernel_1.py` asserts 16 heads,
-top-k 2048 (32 tiles of 64), row 576, cache under 2³¹ − 2; `kernel_2/` the same by `static_assert`, 16 tiles of 128;
+top-k 2048 (32 tiles of 64), row 576; `kernel_2/` the same by `static_assert`, 16 tiles of 128;
 `kernel_3/` takes heads and top-k as constexprs (blocks of 64 heads, the last masked) and asserts 512; `kernel_4/`
 pairs 8 heads from 2048 tokens (else blocks of 8), top-k at most 2048; `kernel_5.py` asserts 8 heads, 2048, 576.
 
