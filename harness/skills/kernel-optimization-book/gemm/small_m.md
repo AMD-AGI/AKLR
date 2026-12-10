@@ -186,8 +186,8 @@ split-K protocol stubbed out; its share grows as the call gets shorter.
   won where it alone had 256 workgroups (N=2048, m ≤ 8) and split-K won from m=16, and by 1.77–2.09× where whole K had
   16–32 workgroups *(field, E160)*. Race the two at each N and m.
 - **Where the fold runs: on hand-written FlyDSL split-K kernels at N=896, K=7168, a tile's splits on one XCD paid up
-  to m=64 and cost at m=256.** Launch-tagged bf16 partials folded in the XCD's L2 beat device scope with the splits
-  spread and a tag-polling fold by 20–25% at m 16–64; at m=256 an arrival counter was 6.6% faster with the splits spread *(field, E172)*. The
+  to m=64 and cost at m=256.** Launch-tagged bf16 partials folded in the XCD's L2 beat device scope with splits
+  spread and polling by 20–25% at m 16–64; at m=256 an arrival counter was 6.6% faster with the splits spread *(field, E172)*. The
   tuned tables do not carry over in N or K *(field, E175)*: retune the tile and split depth before comparing folds.
 - A per-split marginal cost does not show the reduction: price the whole kernel.
 
@@ -201,8 +201,8 @@ split-K protocol stubbed out; its share grows as the call gets shorter.
 - **Race the partial format: fp32, fp32 rounded to 24 bits (four packed in three dwords), or bf16 folded in fp32.**
   bf16 partials folded in fp32 in split order beat 24-bit ones by 2.1–6.6% at three of four m, with fp32's SNR;
   24-bit ones against fp32 won or lost a few % by m *(field, E176)*. bf16 partials added into a bf16 C with atomics fail the gate above.
-  Below fp32 a partial errs by its own size: cancelling partials 65537 and −65536 fold to 0 or 2 at 24 bits (by its
-  rounding), 0 in bf16, never 1 (computed), which random inputs never show.
+  Below fp32 a partial errs by its own size: cancelling partials 65537 and −65536 fold to 0 or 2 at 24 bits, 0 in bf16,
+  not 1 (computed), which random inputs never show.
 - **Race the partials' scope together with where a tile's splits run: neither decides alone.** Splits on different
   XCDs need agent scope (`sc1`; `sc0 sc1` cost nothing against it *(field, E177)*); splits on one XCD can stay
   XCD-local (§ Where the fold runs). On gfx950 `sc0 sc1` does not bypass the MALL
@@ -325,7 +325,7 @@ The lookup (`get_GEMM_A16W16_config`, `aiter/tuned_gemm.py:130`) matches `gfx`, 
 
 | M | granularity 0 | granularity 1 |
 |---|---|---|
-| 1–15 | 16 (next power of two from aiter 0.1.30) | next power of two |
+| 1–15 | 16 | next power of two |
 | 16–256 | multiple of 16 | next power of two |
 | 257–1024 | multiple of 32 | next power of two |
 | 1025–4096 | multiple of 64 | next power of two |

@@ -25,7 +25,7 @@ trace with rocprofv3, and PMC cache and HBM counters as a separate run). What th
 
 - **§Error Handling**: `Option 'spirv-expand-step' registered more than once!`, then `caught signal 6` and a hang that
   outlived SIGTERM: `import torch` alone triggered it under rocprofv3 1.3.5, with `--kernel-trace` and with `--pmc`
-  *(field, E1)*. Where that `import torch` under `timeout -s KILL` aborts, time kernels with `torch.profiler`.
+  *(field, E1)*. Where `import torch` under `timeout -s KILL` aborts, time kernels with `torch.profiler`.
 
 ## kernel-trace-analysis
 
@@ -67,7 +67,7 @@ full-size requests (§ kernel-trace-analysis).
 
 FlyDSL's skills cover gfx942 (CDNA3) next to gfx950; this book has not re-measured them there.
 
-- gfx942's occupancy inputs (64 KB LDS, 512-byte LDS blocks by CDNA3 §3.6.5, not 256), a PA decode register example: kernel-trace-analysis
+- gfx942's occupancy inputs (64 KB LDS, 512-byte LDS blocks), a PA decode register example: kernel-trace-analysis
   §Register pressure check. The PA decode L2 / HBM worked example: §L2 / HBM efficiency analysis. fp8 MFMA latencies:
   §MFMA latency reference.
 - One hardware pass per PMC job (multi-pass collection hung gfx942): capture-kernel-trace §PMC Mode.

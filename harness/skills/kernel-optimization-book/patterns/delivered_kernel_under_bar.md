@@ -73,7 +73,7 @@ size issues in the source: the weak sizes are on that path.
 
 | Kernel | Sizes | What the page says | Case |
 |---|---|---|---|
-| bf16 GEMM, N 2624–6144 × K 2048–6144, FlyDSL | m ≥ 2 at N 2624, m ≥ 4 at the other three | a pack kernel rewrites the whole `b` every call: 0.250–0.996; the pack alone is 56–64% of the call at m 16 (measured) | [cases/bf16_glm52_wide_n](../cases/bf16_glm52_wide_n.md) § Counter-signals (S1) |
+| bf16 GEMM, N 2624–6144 × K 2048–6144, FlyDSL | m ≥ 2 at N 2624, else m ≥ 4 | a pack kernel rewrites `b` every call: 0.250–0.996; the pack alone is 56–64% of the call at m 16 (measured) | [cases/bf16_glm52_wide_n](../cases/bf16_glm52_wide_n.md) § Counter-signals (S1) |
 | bf16 GEMM, N 32–256 × K 6144 | N 128 at m ≥ 8; N 256 and N 32 at m 16–1024 | 0.490–1.012 in the earlier run: split-K paths, most first packing `b` every call (measured) | [cases/bf16_glm52_narrow_n](../cases/bf16_glm52_narrow_n.md) § Counter-signals (S2) |
 | bf16 GEMM, N 1024 × K 4096 | m 4, 512, 1024, 2048 | packs the whole 8 MiB `b` in a second launch: 0.584–0.973 (measured); the file's one-launch rows are unreachable (read) | [cases/bf16_k4096_splitk_hgemm](../cases/bf16_k4096_splitk_hgemm.md) § Counter-signals (S3) |
 | MXFP4 fused MoE, hidden 6144, 257 experts, inter 256, the kernel for every token count | 4, 16, 128, 512, 1024 tokens | weights and scales repacked every call, two extra launches: 0.137–0.431 (measured) | [cases/fused_moe_shuffled_16x16](../cases/fused_moe_shuffled_16x16.md) § Counter-signals (S4) |

@@ -32,8 +32,8 @@ sources:
 
 1. **The launch itself.** On the per-kernel CUDA-graph timer an empty kernel and each extra launch have a floor
    (`../gemm/measurement.md` §1), so a split-K fold in a separate launch adds one (S5).
-2. **The host path.** A `@flyc.jit` call re-binds and re-keys every launch (v0.3.2); on FlyDSL 0.5.0
-   it traces and lowers again (S6, S7).
+2. **The host path.** A `@flyc.jit` call re-binds and re-keys every launch (0.3.2), traces again on
+   0.5.0 (S6, S7).
 3. **A per-tile fixed cost `F`** (prologue, epilogue, tail peel, setup, drain); its share grows as K shrinks (S8).
 4. **The split-K reduction** (S9): a zeroing node or a second reduce launch adds about one graph-node floor, a fifth
    to under half of an M = 1 call in a Triton split-K GEMM; atomics into C with no zeroing node add 0.1–0.3 µs *(field, E1)*.
@@ -58,7 +58,7 @@ sources:
   M 1–64; no difference at a 16.6 µs call, at N 2048, K 2048, M 16 or at N 7168, K 512, M 14–112; slower nowhere
   measured *(field, E2)* *(field, E3)*: leave it on and time it on your own small-M buckets. Pass operands as `fx.Pointer` (`flydsl/gemm.md` § small_m §6, S22) and confirm
   `.amdhsa_user_sgpr_kernarg_preload_length` > 0 in the dumped ISA (S23). FlyDSL 0.5 dumps it with
-  `FLYDSL_DEBUG_DUMP_ASM=1`, disk cache or not, in a fresh process.
+  `FLYDSL_DEBUG_DUMP_ASM=1` in a fresh process.
 - Keep the split-K fold in the GEMM launch, fixed order, done by the last split to arrive on an atomic counter
   (`gemm/small_m.md` §4, S24); a bounded wait with hand-off is another safe form (`attention/split_kv.md` §2).
 - Split-K on latency-bound rows and single N-blocks (S26) — `gemm/small_m.md` §4. Elsewhere race the splits with

@@ -53,7 +53,7 @@ kernel's time at every place measured, and agent-scope fences in place of scoped
 After its main loop, each split of a one-launch split-K kernel:
 
 1. Stores its packed partial into its own plane with `sc0 sc1` (aux 17), so the data meets across XCDs. With every
-   split of a tile on one XCD the planes can stay XCD-local, up to 25% ahead of a polling fold at m ≤ 64 on one kernel
+   split of a tile on one XCD the planes can stay XCD-local, up to 25% ahead of polling at m ≤ 64 on one kernel
    (`small_m.md` §4, Where the fold runs): race placement together with scope.
 2. `s_waitcnt vmcnt(0)` and a barrier: the stores are acknowledged before the split counts in.
 3. Thread 0 adds 1 to the tile's counter with an agent-scope atomic add returning the old count, and passes it to
@@ -166,7 +166,7 @@ One launch with this fold against the same kernel without a split:
   compare-and-swap to the split that completes it. No wrong or nondeterministic output in any concurrency arm, though
   the records do not say whether any wait ran out *(field, E21)*; the kernel reads 1.146–1.870 over aiter's tuned
   bf16 GEMM *(field, E22)*, the fold's share not separated. Without a wait, at m=128 fewer splits win back part of
-  the speed, fp16 partials 2.7% (wrong where sums overflow fp16 or partials cancel); bf16-rounded partials broke the accuracy bound
+  the speed, fp16 partials 2.7% (wrong where sums overflow or cancel); bf16-rounded partials broke the accuracy bound
   *(field, E18)*.
 - A separate fold launch can still win: on N = K = 6144 at m=128 the launch-tagged counter fold read 24.66 µs
   against 23.87 for the fold launch *(field, E7)*.

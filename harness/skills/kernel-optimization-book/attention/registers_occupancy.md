@@ -30,7 +30,7 @@ sources:
 - Waves per SIMD = `min(8, floor(512 / roundup8(align4(arch) + agpr)))`, rounded down to whole workgroups
   (`../gemm/grid_pricing.md` §4). *Occupancy N* here means N co-resident workgroups per CU. A wave addresses at most
   256 arch VGPRs; AGPRs come out of the same pool.
-- Read `.amdhsa_next_free_vgpr` and `.amdhsa_accum_offset` from the descriptor, spills and private segment from the metadata;
+- Read `.amdhsa_next_free_vgpr`, `.amdhsa_accum_offset`, `.vgpr_spill_count` and `.private_segment_fixed_size` from the ISA;
   rocprof's register columns are wrong above 128 arch VGPRs (`../gemm/attribution.md` §9). *(field, E1)* A kernel
   reported as 172 VGPR was 256 + 81 = 337: one wave per SIMD.
 - An 8-wave workgroup reaches only 2/4/6/8 waves per SIMD. *(field, E2)* At 3 waves/SIMD the second workgroup does not
