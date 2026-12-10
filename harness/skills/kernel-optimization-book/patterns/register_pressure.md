@@ -2,7 +2,7 @@
 title: "Register pressure: VGPR / AGPR spills, or occupancy below the plan"
 kind: pattern
 signals: ["vgpr_spill_count > 0", "scratch_ loads and stores in the hot loop", "v_accvgpr_read / v_accvgpr_write in the hot loop",
-  ".vgpr_count (the arch + AGPR total) above a reachable occupancy tier", ".private_segment_fixed_size > 0", "one wave per SIMD"]
+  ".amdhsa_next_free_vgpr above a reachable occupancy tier", ".private_segment_fixed_size > 0", "one wave per SIMD"]
 ops: [gemm, grouped_gemm, fused_moe, attention]
 gens: [gfx950]
 flydsl: 0.3.2
@@ -90,7 +90,7 @@ Recorded once, no test case; measure before acting.
 - S6 gemm/correctness.md:114 spills void partial vmcnt waits
 - S7 gemm/schedule_and_locality.md:219 >256 accumulator dwords per lane
 - S8 gemm/mainloop.md:280 unrolling a short K loop needs headroom
-- S9 gemm/datapath.md:187 prefetch over a tier
+- S9 gemm/datapath.md:195 prefetch over a tier
 - S10 gemm/schedule_and_locality.md:135 relaxed fence hoisted VALU
 - S11 gemm/schedule_and_locality.md:165 early fragment reads spilled at 256 VGPRs
 - S12 gemm/attribution.md:221 allocator limits interleaving
@@ -107,7 +107,7 @@ Recorded once, no test case; measure before acting.
 - S24 gemm/schedule_and_locality.md:148 amdgpu-sched-strategy per tile
 - S25 gemm/schedule_and_locality.md:144 gate masks on vgpr_spill_count
 - S26 gemm/schedule_and_locality.md:261 insertions lengthen live ranges
-- S27 gemm/datapath.md:289 shared transpose-read bases
+- S27 gemm/datapath.md:301 shared transpose-read bases
 - S28 ROCm/FlyDSL@dd8373349:.claude/skills/gemm-optimization/SKILL.md:623 async copy saves arch VGPRs
 - S29 ../flydsl/language/limits.md:102 maxnreg does nothing; num-vgpr spills
 - S30 gemm/mainloop.md:240 too few AGPRs for an inline-asm accumulator

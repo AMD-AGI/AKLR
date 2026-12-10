@@ -46,8 +46,8 @@ in order) makes it an error.
 
 - **The recorded speedup is GPU time in CUDA-graph replays** (`../gemm/measurement.md` §1); a replay runs no
   Python, so a launcher's host work is outside it.
-- **A `@flyc.jit` launcher does host work on every call:** it checks captured globals, binds the signature and
-  rebuilds the cache key before it reaches the cached call state (`JitFunction.__call__`, S2). `flyc.compile[hints]`
+- **A `@flyc.jit` launcher does host work on every call:** on FlyDSL 0.3.2 it checks globals, binds and
+  rebuilds the cache key (`JitFunction.__call__`, S2); bare on 0.5 it traces again. `flyc.compile[hints]`
   applied to a launcher with no other arguments returns the launcher itself, so it still pays it (S2). The router's
   15-argument launcher: 85.8–96.1 µs per eager call against 5.8–9.5 µs of GPU time per replayed call
   *(field, E1)*. Other argument counts: `../flydsl/attention.md` § measurement §6, `../flydsl/gemm.md` § autotune §6.
@@ -59,7 +59,7 @@ The router kernel's launch path, the shape to look for, is in `../cases/biased_t
 - Ask how the call site runs: in a captured graph, or eagerly. For an eager call site, time eager calls back to back
   against the baseline called the same way, beside the graph ruler.
 - Read the launch path: a `@flyc.jit` function called directly, or wrapped by `flyc.compile[hints]` with no other
-  arguments, re-binds and rebuilds its cache key on every call (S2).
+  arguments, re-binds and rebuilds its cache key on every call (S2); bare on FlyDSL 0.5 it traces again.
 
 ## Fix or workaround
 
@@ -71,10 +71,10 @@ The router kernel's launch path, the shape to look for, is in `../cases/biased_t
 ## Scope
 
 - Any launcher that runs Python on every call; observed on one FlyDSL kernel.
-- Call sites that replay a CUDA graph do not pay it: a replayed router call costs 6.6× (16384) to 17.0× (8) less
+- Call sites that replay a CUDA graph do not pay it: a replayed router call costs 6.7× (16384) to 17.0× (8) less
   than an eager one, and the lead over aiter holds on both graph rulers while eagerly it loses at every n_tokens,
   0.41–0.48× *(field, E3)*.
-- At n_tokens 8–893 the flushed graph timer reads the router flat at 4.25–4.32 µs while warm replays read
+- At n_tokens 8–893 a flushed graph timer with a 4 µs floor read the router flat at 4.25–4.32 µs while warm replays read
   2.75–3.25 µs, so small-n_tokens leads on the flushed ruler are lower bounds *(field, E3)*.
 - Not this trap: the floor that timing under profiling puts under kernels shorter than about 4.5 µs (`profiled_timer_floor.md`).
 

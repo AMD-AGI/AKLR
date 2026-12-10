@@ -97,7 +97,7 @@ floor *(field, E5)*.
 All four profiled rulers measured (Kineto of a graph replay with queue profiling forced; CUDA events with it forced;
 the tracer with and without the flush) have the floor: the empty kernel of 1.58 µs back to back reads 3.98–4.47 µs
 on them, and it does not depend on the workgroup count (a 1-workgroup spin of 1.96 µs reads 4.46 µs) *(field, E8)*.
-A kernel or baseline shorter than about 4.4 µs back to back reads at the floor of whichever ruler times it.
+A kernel or baseline shorter than about 4.4 µs back to back reads at the floor of whichever of these rulers times it.
 
 Above the floor, the tracer with the flush and Kineto read 2–5% high from 5.35 to 21.6 µs even on a spin kernel that
 touches no memory (small gaps that can differ by GPU; CUDA events forced and the tracer without the flush read within

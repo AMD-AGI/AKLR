@@ -7,9 +7,9 @@ gens: [gfx950]
 # Communication
 
 The collectives of a multi-GPU step: the allreduce that joins TP's partial results, and the all-to-all dispatch
-and combine that move tokens to their experts and back under EP. One kind of kernel moves data between GPUs
+and combine that move tokens to their experts and back under EP. Two kinds of kernel move data between GPUs
 inside the op: a fused EP MoE, whose FlyDSL kernels, taken from aiter's `MegaMoEV2`, dispatch, run both GEMMs
-and combine in one launch per rank. The allreduce and standalone dispatch/combine kernels are aiter's (custom
+and combine in one launch per rank; and a TP layer doing its own all-reduces. The allreduce and standalone dispatch/combine kernels are aiter's (custom
 allreduce, the FlyDSL EP dispatch/combine) and RCCL's. These pages are for choosing a parallel layout and for
 reading a collective's time in a trace. Design pages for kernels that move data between GPUs, the fused EP MoE's
 included, go here.

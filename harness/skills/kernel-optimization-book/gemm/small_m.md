@@ -376,7 +376,7 @@ Recorded once, no test case; measure before acting.
   1.2% of the step landed in other kernels, and a +10% uniform gain was −1% weighted by call counts
   *(field, E11, E12, E13)*.
 - §1: **A single-shape tuner on an idle GPU overvalues split-K** when the step's concurrent work holds the CUs it
-  borrows (`../patterns/low_cu_utilization.md` § Rule out first): fifty such rows made the step 18% slower
+  borrows (`../patterns/low_cu_utilization.md` § Unverified records): fifty such rows made the step 18% slower
   *(field, E14)*.
 - §3: **Start from aiter's skinny kernel, then retune its grid.** At N=2560, K=5120 runs without this book that ported it
   and cut its slab for 256 workgroups reached 5.58–5.81 µs at m 1–4; runs with the book that kept its delivered kernels
