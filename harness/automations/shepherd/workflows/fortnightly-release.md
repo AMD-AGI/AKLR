@@ -186,6 +186,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Report the validation that is not green
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ needs.gate.outputs.ci_run }}
@@ -217,6 +218,7 @@ jobs:
         run: python3 -m pip install build
       - name: Build the wheel and the source distribution, and check the wheel
         id: build
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ needs.gate.outputs.commit }}
@@ -235,6 +237,7 @@ jobs:
             ${{ steps.build.outputs.dist }}/*.tar.gz
       - name: Draft the release with what was built
         id: draft
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ needs.gate.outputs.commit }}
@@ -273,6 +276,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Publish the draft release the reviewer approved
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ needs.draft.outputs.release }}

@@ -65,6 +65,36 @@ def leaf_paths(mapping, prefix=()):
     return paths
 
 
+def written_steps(front):
+    for key in ("steps", "pre-steps", "pre-agent-steps", "post-steps"):
+        for step in front.get(key) or []:
+            yield key, step
+    custom = {f"jobs.{name}": job for name, job in (front.get("jobs") or {}).items()}
+    outputs = (front.get("safe-outputs") or {}).get("jobs") or {}
+    custom |= {f"safe-outputs.jobs.{name}": job for name, job in outputs.items()}
+    for where, job in custom.items():
+        for key in ("steps", "pre-steps", "setup-steps"):
+            for step in job.get(key) or []:
+                yield f"{where}.{key}", step
+
+
+@pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
+def test_a_step_that_pipes_fails_when_the_command_before_the_pipe_fails(path):
+    front, _ = load_resolved_workflow(path.stem)
+    piped = [
+        (where, step)
+        for where, step in written_steps(front)
+        if re.search(r"(?<!\|)\|(?!\|)", re.sub(r"'[^']*'", "''", step.get("run", "")))
+    ]
+    assert not [(where, step.get("name")) for where, step in piped if step.get("shell") != "bash"]
+    if path.stem == RELEASE:
+        assert {where for where, _ in piped} == {
+            "jobs.report.steps",
+            "jobs.draft.steps",
+            "jobs.publish.steps",
+        }
+
+
 def test_a_workflow_and_its_imports_set_nothing_twice_but_the_network_allow_list():
     for path in SOURCES:
         front, _ = read_workflow_source(path.stem)
@@ -729,6 +759,7 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert (
         'release.py publish --release "$RELEASE" --commit "$COMMIT" --version "$VERSION"' in published["run"]
     )
+    assert published["shell"] == "bash"
     ran = {name: " ".join(step.get("run", "") for step in job.get("steps", [])) for name, job in jobs.items()}
     assert [name for name, run in ran.items() if "release.py publish" in run] == ["publish"]
     assert [name for name, run in ran.items() if "release.py draft" in run] == ["draft"]
