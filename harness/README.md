@@ -17,7 +17,7 @@ The initial layout is intentionally small: the skills are usable guidance, and
 
 `open-pr` opens the pull request of any step, with the evidence its kinds need.
 `read-validation` reads a validation result, local or from CI, per Point.
-`release` opens and updates the fortnightly release pull request, which holds only the release notes; it never merges, tags or publishes.
+`release` writes the notes of a draft GitHub Release of a commit of `main` that a full CI run found green, and says how a person approves or patches one; it never approves, tags or publishes.
 `upgrade-stack` moves `stack.json` to new SGLang, vLLM and aiter and adapts AKLR to them, in a pull request of its own.
 `tdd` is the red-green loop for a change to what code under `aklr/` does, and for any test.
 `bad-cases` lists mistakes agents have made in AKLR, checked when reviewing a change or opening a pull request.

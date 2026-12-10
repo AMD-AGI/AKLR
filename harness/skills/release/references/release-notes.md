@@ -1,53 +1,48 @@
-# Writing a Section of `RELEASE-NOTES.md`
+# Writing a Release's Notes
 
-`RELEASE-NOTES.md`, at the repository root, has one section per released version, newest first.
-The release PR adds the section; when the PR is merged, the publish script makes the section, as
-written at the merge commit, the body of the GitHub Release. Nothing rewrites it on the way, so
-what is in the PR is what users read.
+The notes of a version are the body of its GitHub Release, and they are written straight into the
+draft release: no file in the repository holds them. A person may edit the draft before approving
+it; nothing else rewrites it, so what the draft says is what users read.
 
 Sources this page is adapted from:
 
-- obra/superpowers' `RELEASE-NOTES.md`, for the style: behaviour first, then the measured numbers.
+- obra/superpowers' release notes, for the style: behaviour first, then the measured numbers.
 - github/awesome-copilot's `github-release` skill, for the procedure: the code diff first, the
   commit log second.
 - gh-aw's release workflow pattern (`.github/aw/release-workflow.md`), for Highlights a reader
   takes in within 30 seconds.
 
-## Heading
-
-`## <version> (<date>)`: `version` and `date` from `release.py release-phase`. For example
-`## v26.12.0 (2026-12-18)` or `## v27.1.0 (2027-01-01)`. The script finds the section by this
-heading: no other text on the line, and one section per version.
+`version`, `commit`, `previous` and `run` below are the fields of `release.py release-phase`'s
+object ([the skill's Inputs](../SKILL.md#inputs)).
 
 ## Find what changed
 
-1. **The previous release** is the newest version tag: `git tag --list 'v*' --sort=-version:refname`.
-2. **The code diff is the primary source.** From that tag to `main`, which is the release
-   branch's head: `git diff --stat <tag>..HEAD -- aklr stack.json`, then read the files that
-   define what a user meets: `stack.json`, the routes and their `versions` under
-   `aklr/plugins/sglang/` and `aklr/plugins/vllm/`, the provider under
+1. **The previous release** is `previous`, the newest version tag. The release holds
+   `<previous>..<commit>`.
+2. **The code diff is the primary source**: `git diff --stat <previous>..<commit> -- aklr stack.json`,
+   then read the files that define what a user meets: `stack.json`, the routes and their `versions`
+   under `aklr/plugins/sglang/` and `aklr/plugins/vllm/`, the provider under
    `aklr/plugins/aiter/provider/`, and `aklr/core/platform/env.py`. For kernels,
-   `git diff --name-status <tag>..HEAD -- aklr/plugins` lists the schema files added and deleted.
-3. **The commit log is secondary**: `git log --oneline --no-merges <tag>..HEAD` gives intent and
-   the PR numbers. Where a commit message and the diff disagree, write what the diff does.
-4. **The first release has no previous tag**: describe what AKLR contains now (the stack it
-   supports, the engines and routes, the ops and how many kernels serve them) instead of a change.
-5. **A version that was not released.** When `RELEASE-NOTES.md` has a section whose version has no
-   tag, that release was not published (its publish failed and was not run again). Fold
-   its content into this version's section and delete its heading: its changes ship now, under this
-   version. It usually is this same version, since a version with no tag is given out again: then
-   rewrite that section in place, with the `date` `release-phase` gives, instead of adding a second one.
+   `git diff --name-status <previous>..<commit> -- aklr/plugins` lists the schema files added and
+   deleted.
+3. **The commit log is secondary**: `git log --oneline --no-merges <previous>..<commit>` gives
+   intent, the PR numbers and the authors. Where a commit message and the diff disagree, write what
+   the diff does.
+4. **The first release has no previous tag** (`previous` is null): describe what AKLR contains at
+   `commit` (the stack it supports, the engines and routes, the ops and how many kernels serve them)
+   instead of a change.
 
 ## Sections
 
-In this order. Leave out a section with nothing to say; do not write "None".
+In this order, with no heading above them: the release's title is its version. Leave out a
+section with nothing to say; do not write "None".
 
 1. **Opening paragraph**, no heading: two or three plain sentences on what this release changes
    for someone serving a model with AKLR.
 2. **`### Highlights`**: three to five bullets, readable in 30 seconds. Each is a change a user
    notices, with its number where it has one.
 3. **`### Breaking changes and upgrading`**: the stack before and after (SGLang, vLLM and aiter:
-   version, image tag, aiter commit), filled from `stack.json` at the tag and at the head, and
+   version, image tag, aiter commit), filled from `stack.json` at `previous` and at `commit`, and
    present only when a stack upgrade PR was merged in between; the engine versions no longer
    declared, anything a user must change (an environment variable, a flag, an import), and what
    now falls back to the engine's own code.
@@ -57,12 +52,16 @@ In this order. Leave out a section with nothing to say; do not write "None".
    its threshold, and whether its workloads stay as a kernel-less schema.
 5. **`### Fixes`**: wrong results, crashes and regressions fixed, each by its symptom.
 6. **`### Known issues`**: what a user can run into in this version, and the way around it.
-7. **`### Pull requests and thanks`**: the PR numbers behind the section, and the people who
+7. **`### Pull requests and thanks`**: the PR numbers behind the notes, and the people who
    reported or contributed.
+8. **The last line**, always, with the repository's own owner and name:
+   `**Full Changelog**: https://github.com/<owner>/<repo>/compare/<previous>...<version>`. For the
+   first release, which has no previous tag: `https://github.com/<owner>/<repo>/commits/<version>`.
+
+A patch release stays short: the opening paragraph, `### Fixes`, `### Pull requests and thanks` and
+the last line. Add another section only when the patch changes what it covers.
 
 ```markdown
-## v27.1.0 (2027-01-01)
-
 <What this release changes for someone serving a model with AKLR, in two or three sentences.>
 
 ### Highlights
@@ -97,6 +96,8 @@ In this order. Leave out a section with nothing to say; do not write "None".
 ### Pull requests and thanks
 
 #<PR>, #<PR>. Thanks to @<login> for <what>.
+
+**Full Changelog**: https://github.com/<owner>/<repo>/compare/v26.12.1...v27.1.0
 ```
 
 ## Rules
@@ -112,7 +113,8 @@ In this order. Leave out a section with nothing to say; do not write "None".
   own code) and the GPU.
 - **Write for a user of AKLR**, not for a reviewer of the diff: no file-by-file account, no
   internal renames, no test or CI changes unless a user is affected.
-- **Do not announce what is not there.** Publishing to PyPI is not done yet: the notes point to
-  the GitHub Release's wheel, never to `pip install` from PyPI.
+- **Installing is the GitHub Release's wheel.** Where the notes say how to install, they say to
+  download the wheel attached to this release and install that file. They never write
+  `pip install aklr`, which installs from an index AKLR is not on.
 - **Short sentences, plain words, no emoji.** A reader should finish Highlights knowing whether to
   upgrade.

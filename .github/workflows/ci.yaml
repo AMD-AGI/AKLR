@@ -90,12 +90,6 @@ jobs:
         ${{ github.event_name != 'pull_request' ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu') ||
             contains(github.event.pull_request.labels.*.name, 'ci:gpu-direct') }}
-      # release: the release PR. It changes its notes and nothing else (Hold a release PR to its notes),
-      # and every schema is validated, as on a dispatch (Select lint range gives no validation base).
-      # The label selects the scope only: GPU jobs still need ci:gpu or ci:gpu-direct.
-      IS_RELEASE_PR: >-
-        ${{ github.event_name == 'pull_request' &&
-            contains(github.event.pull_request.labels.*.name, 'release') }}
     outputs:
       gpu_enabled: ${{ env.GPU_ENABLED }}
       gpu_runner: ${{ env.AKLR_GPU_RUNNER }}
@@ -120,20 +114,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # With no validation base a new kernel is held to the retention threshold and timed against no
-      # served kernel, and no measured field is audited: a change of its own lands on main first.
-      # HEAD is the merge commit; HEAD^1 the base, so main merged into the branch is no change here.
-      - name: Hold a release PR to its notes
-        id: validate-release-pr
-        if: env.IS_RELEASE_PR == 'true'
-        run: |
-          refuse() { echo "::error::$1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-          [[ $GPU_ENABLED == true ]] ||
-            refuse 'A release pull request (the label release) is validated on GPU: add ci:gpu or ci:gpu-direct.'
-          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          mapfile -t others < <(grep -vxF -e RELEASE-NOTES.md -e '' <<< "$changed" || true)
-          (( ${#others[@]} == 0 )) ||
-            refuse "A release pull request (the label release) changes RELEASE-NOTES.md and nothing else; this one also changes ${#others[@]} file(s): ${others[*]:0:5}. Land them on main in a pull request of their own. If this is not the release pull request, take the label release off."
       # The test jobs' images and the baseline AITER (ROCm/aiter at this commit, installed in
       # aiter-test); the test jobs read them from this job's outputs.
       - name: Read stack.json
@@ -225,7 +205,7 @@ jobs:
     needs: code-lint
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
-    # A full validation (no base: a force push, a replaced run, a dispatch, a PR labeled release) benches every schema.
+    # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
     # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
     timeout-minutes: 480
     env:

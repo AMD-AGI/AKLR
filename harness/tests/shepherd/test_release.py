@@ -1,5 +1,6 @@
 import base64
 import importlib.util
+import itertools
 import json
 import re
 import subprocess
@@ -14,16 +15,14 @@ APP_BOT, ACTIONS_BOT = "aklr-shepherd[bot]", "github-actions[bot]"
 ANCHOR = date(2026, 12, 18)
 MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY = (date(2027, 1, day) for day in (11, 12, 13, 14, 15))
 VERSION = "v27.1.0"
+WHEEL = "aklr-27.1.0-py3-none-any.whl"
 CREATED = "2027-01-14T02:00:00Z"
-HEAD_SHA, MERGE_SHA, MAIN_SHA = "a" * 40, "b" * 40, "c" * 40
+HEAD_SHA, GREEN_SHA, MAIN_SHA, RELEASED_SHA = "a" * 40, "b" * 40, "c" * 40, "9" * 40
 FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
 SGLANG_AITER, VLLM_AITER = "5" * 40, "1" * 40
 GPU_JOBS = ("aiter-test", "sglang-test", "vllm-test")
-NOTES = (
-    "# Release notes\n\n## v27.10.0 (2027-10-08)\n\nLater.\n\n"
-    "## v27.1.0 (2027-01-15)\n\nThe first release.\n\n### Highlights\n\n- One.\n\n"
-    "## v26.12.0 (2026-12-18)\n\nEarlier.\n"
-)
+ONE_RED = {**dict.fromkeys(GPU_JOBS, "success"), "vllm-test": "failure"}
+OFF = {"phase": "off", "version": None, "commit": None, "previous": None, "run": None, "jobs": None}
 
 
 class FakeGhError(subprocess.CalledProcessError):
@@ -37,17 +36,18 @@ class FakeGitHub:
         self.timeline, self.behind, self.files = {}, {}, {}
         self.tags, self.releases, self.calls, self.web = {}, {}, [], {}
         self.commits, self.compared, self.saml = {}, {}, False
+        self.head, self.issues, self.reviewers = MAIN_SHA, [], ["ann"]
+        self.release_ids = itertools.count(501)
 
-    def add_pull(self, number=7, version=VERSION, state="OPEN", head=HEAD_SHA, created=CREATED, **more):
+    def add_pull(self, number=7, state="OPEN", head=HEAD_SHA, created=CREATED, **more):
         self.pulls[number] = {
             "number": number,
             "state": state,
-            "headRefName": f"release/{version}",
+            "headRefName": UPGRADE_BRANCH,
             "isCrossRepository": False,
-            "labels": ["release", "ci:gpu"],
+            "labels": ["upgrade-stack", "ci:gpu"],
             "createdAt": created,
             "head": head,
-            "merge_commit": MERGE_SHA if state == "MERGED" else None,
             "mergeable": True,
             "draft": False,
             "base": "main",
@@ -64,16 +64,41 @@ class FakeGitHub:
         run["head_repository"] = where.get("repository", TEST_REPO) and {
             "full_name": where.get("repository", TEST_REPO)
         }
-        run["head_branch"] = where.get("branch", f"release/{VERSION}")
+        run["head_sha"], run["head_branch"] = head, where.get("branch", UPGRADE_BRANCH)
+        run["actor"] = {"login": where.get("actor", "somebody")}
         self.runs.setdefault(head, []).append(run)
         self.jobs[run["id"]] = dict.fromkeys(GPU_JOBS, "success") if jobs is None else jobs
         return run["id"]
+
+    def add_validation(self, head=MAIN_SHA, conclusion="success", number=1, jobs=None, **where):
+        where = {"branch": "main", "actor": APP_BOT, **where}
+        return self.add_ci_run(head, conclusion, number, jobs, "workflow_dispatch", **where)
+
+    def add_release(self, version=VERSION, commit=GREEN_SHA, draft=True, assets=(WHEEL,), **more):
+        number = next(self.release_ids)
+        self.releases[number] = {
+            "id": number,
+            "tag_name": version,
+            "target_commitish": commit,
+            "name": version,
+            "draft": draft,
+            "body": None,
+            "assets": [{"name": name} for name in assets],
+            "html_url": f"https://github.com/{TEST_REPO}/releases/{number}",
+            "published_at": None,
+            **more,
+        }
+        return number
 
     def add_comment(self, number, body, login=APP_BOT):
         self.comments.setdefault(number, []).append({"user": {"login": login}, "body": body})
 
     def write_calls(self):
-        return [call for call in self.calls if "-f" in call or call[0] == "release" and call[1] != "view"]
+        return [
+            call
+            for call in self.calls
+            if "-f" in call or "-X" in call or call[0] == "release" and call[1] != "view"
+        ]
 
     @staticmethod
     def page(items, path):
@@ -98,45 +123,85 @@ class FakeGitHub:
         assert set(fields.split(",")) <= set(rows[0] if rows else fields.split(",")), fields
         return json.dumps([{key: row[key] for key in fields.split(",")} for row in rows])
 
+    def create_release(self, command):
+        version, flags = command[2], command[3:]
+        assert "--draft" in flags and "--verify-tag" not in flags, command
+        assert flags[flags.index("--title") + 1] == version, command
+        self.add_release(
+            version,
+            flags[flags.index("--target") + 1],
+            assets=[Path(flags[-1]).name],
+            body=flags[flags.index("--notes") + 1],
+        )
+        return ""
+
+    def release_by_id(self, number, method, given):
+        if number not in self.releases:
+            raise FakeGhError("gh: Not Found (HTTP 404)")
+        if method == "DELETE":
+            del self.releases[number]
+            return ""
+        made = self.releases[number]
+        if method == "PATCH":
+            assert given == {"draft": "false"}, given
+            made.update(draft=False, published_at="2027-01-15T03:00:00Z")
+            self.tags[made["tag_name"]] = made["target_commitish"]
+        return json.dumps(made)
+
+    def environment(self):
+        rules = [{"type": "branch_policy"}]
+        if self.reviewers is not None:
+            reviewers = [{"type": "User", "reviewer": {"login": login}} for login in self.reviewers]
+            rules.append({"type": "required_reviewers", "reviewers": reviewers})
+        return json.dumps({"name": "release", "protection_rules": rules})
+
+    def create_issue(self, given):
+        number = 900 + len(self.issues)
+        issue = {"number": number, "title": given["title"], "body": given["body"]}
+        issue.update(labels=[given["labels[]"]], html_url=f"https://github.com/{TEST_REPO}/issues/{number}")
+        self.issues.append(issue)
+        return json.dumps(issue)
+
     def gh(self, *command):
         self.calls.append(command)
         if command[:2] == ("pr", "list"):
             return self.list_pulls(command)
-        if command[:2] == ("release", "view"):
-            if command[2] not in self.releases:
-                raise FakeGhError("release not found")
-            return json.dumps(self.releases[command[2]])
         if command[:2] == ("release", "create"):
-            assert self.tags[command[2]] and "--verify-tag" in command
-            notes = Path(command[command.index("--notes-file") + 1]).read_text()
-            self.releases[command[2]] = {"assets": [{"name": Path(command[-1]).name}], "notes": notes}
-            return ""
-        if command[:2] == ("release", "upload"):
-            self.releases[command[2]]["assets"].append({"name": Path(command[3]).name})
-            return ""
+            return self.create_release(command)
         assert command[0] == "api", command
         path, given = command[1], dict(pair.split("=", 1) for pair in command[2:] if "=" in pair)
+        method = command[command.index("-X") + 1] if "-X" in command else "GET"
         if path.startswith("repos/ROCm/aiter/"):
             if self.saml:
                 raise FakeGhError("Resource protected by organization SAML enforcement")
             return self.aiter(path.removeprefix("repos/ROCm/aiter/"))
+        if path == f"repos/{TEST_REPO}":
+            return json.dumps({"default_branch": "main"})
         assert path.startswith(f"repos/{TEST_REPO}/"), path
         path = path.removeprefix(f"repos/{TEST_REPO}/")
+        if path == "commits/main":
+            return json.dumps({"sha": self.head})
+        if re.fullmatch(r"releases\?.*", path):
+            return json.dumps(self.page(list(self.releases.values()), path))
+        if match := re.fullmatch(r"releases/(\d+)", path):
+            return self.release_by_id(int(match[1]), method, given)
+        if path == "environments/release":
+            return self.environment()
+        if re.fullmatch(r"issues\?state=open&labels=release&.*", path):
+            return json.dumps(self.page(self.issues, path))
+        if path == "issues":
+            return self.create_issue(given)
+        if match := re.fullmatch(r"actions/runs/(\d+)", path):
+            (run,) = [run for runs in self.runs.values() for run in runs if run["id"] == int(match[1])]
+            return json.dumps(run)
         if match := re.fullmatch(r"issues/(\d+)/comments(\?.*)?", path):
-            number = int(match[1])
-            if given:
-                self.add_comment(number, given["body"], ACTIONS_BOT)
-                return "{}"
-            return json.dumps(self.page(self.comments.get(number, []), path))
+            return json.dumps(self.page(self.comments.get(int(match[1]), []), path))
         if match := re.fullmatch(r"pulls/(\d+)", path):
             pull = self.pulls[int(match[1])]
-            merged = pull["state"] == "MERGED"
             return json.dumps(
                 {
                     "number": pull["number"],
                     "state": "open" if pull["state"] == "OPEN" else "closed",
-                    "merged": merged,
-                    "merge_commit_sha": pull["merge_commit"],
                     "mergeable": pull["mergeable"],
                     "draft": pull["draft"],
                     "labels": [{"name": label} for label in pull["labels"]],
@@ -158,7 +223,14 @@ class FakeGitHub:
             return json.dumps({"workflow_runs": self.page(runs, path)})
         if match := re.fullmatch(r"actions/runs/(\d+)/jobs\?filter=latest&.*", path):
             jobs = [
-                {"name": name, "conclusion": conclusion, "status": "completed" if conclusion else "queued"}
+                {
+                    "name": name,
+                    "conclusion": conclusion,
+                    "status": "completed" if conclusion else "queued",
+                    "html_url": f"https://github.com/{TEST_REPO}/actions/runs/{match[1]}/job/{name}",
+                    "steps": [{"name": "Set up", "conclusion": "success"}]
+                    + [{"name": f"Run {name}", "conclusion": conclusion}],
+                }
                 for name, conclusion in self.jobs[int(match[1])].items()
             ]
             return json.dumps({"jobs": self.page(jobs, path)})
@@ -179,9 +251,6 @@ class FakeGitHub:
                 if name.startswith(match[1])
             ]
             return json.dumps(found)
-        if path == "git/refs":
-            self.tags[given["ref"].removeprefix("refs/tags/")] = given["sha"]
-            return "{}"
         raise AssertionError(command)
 
     def aiter(self, path):
@@ -218,8 +287,8 @@ def make_manager(release, root=None, config=None):
     return release.ReleaseManager(TEST_REPO, root or ROOT.parents[2], config or ROOT / "RESOURCES.md")
 
 
-def phase(release, today, event="schedule", branch=None, opening=False):
-    return make_manager(release).release_phase(event, branch, opening, today)
+def phase(release, today, event="schedule", run=None, now=False):
+    return make_manager(release).release_phase(event, run, now, today)
 
 
 def test_the_anchor_and_the_floor_are_what_the_owner_fixed(release):
@@ -230,25 +299,15 @@ def test_the_anchor_and_the_floor_are_what_the_owner_fixed(release):
 def test_only_the_calendar_needs_the_anchor(release, tmp_path):
     config = tmp_path / "RESOURCES.md"
     config.write_text("---\nmode: run\n---\n")
-    release.hub.add_pull(created="2027-01-01T02:00:00Z")
+    manager = make_manager(release, config=config)
     with pytest.raises(release.ReleaseError, match="release.anchor"):
-        make_manager(release, config=config).release_phase("schedule", day=MONDAY)
-    result = make_manager(release, config=config).release_phase(
-        "workflow_run", f"release/{VERSION}", day=MONDAY
-    )
-    assert (result["phase"], result["pr"]) == ("update", 7)
-    assert (
-        make_manager(release, config=config).release_phase("workflow_dispatch", opening=True, day=MONDAY)[
-            "phase"
-        ]
-        == "off"
-    )
+        manager.release_phase("schedule", day=MONDAY)
+    assert manager.release_phase("workflow_dispatch", release_now=True, day=MONDAY)["phase"] == "validate"
+    red = release.hub.add_validation(conclusion="failure", jobs=ONE_RED)
+    assert manager.release_phase("workflow_run", red, day=MONDAY)["phase"] == "report"
     with pytest.raises(release.ReleaseError, match="release.anchor"):
-        make_manager(release, config=config).upgrade_phase("schedule", day=MONDAY)
-    assert (
-        make_manager(release, config=config).upgrade_phase("workflow_run", "upgrade-stack/x", MONDAY)["phase"]
-        == "off"
-    )
+        manager.upgrade_phase("schedule", day=MONDAY)
+    assert manager.upgrade_phase("workflow_run", "upgrade-stack/x", MONDAY)["phase"] == "off"
 
 
 @pytest.mark.parametrize(
@@ -265,10 +324,12 @@ def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, an
         timedelta(days=14),
     )
     for day in (eve - timedelta(days=1), anchor + timedelta(days=1), eve + period - timedelta(days=1)):
-        assert calendar.release_phase("schedule", day=day)["phase"] == "off", day
-    for day, due in ((eve, anchor), (anchor, anchor), (eve + period, anchor + period)):
         result = calendar.release_phase("schedule", day=day)
-        assert (result["phase"], result["date"]) == ("open", due.isoformat()), day
+        assert result["phase"] == "off", day
+        assert not re.search("day\\b", result["reason"].replace("release day", "")), result["reason"]
+    for day in (eve, anchor, eve + period):
+        result = calendar.release_phase("schedule", day=day)
+        assert (result["phase"], result["commit"]) == ("validate", MAIN_SHA), day
         assert not re.search("day\\b", result["reason"].replace("release day", "")), result["reason"]
 
 
@@ -278,21 +339,23 @@ def test_the_release_day_takes_its_weekday_from_the_anchor(release, tmp_path, an
         ([], date(2026, 12, 18), "v26.12.0"),
         (["v26.12.0"], date(2026, 12, 18), "v26.12.1"),
         (["v26.12.1"], date(2026, 12, 18), "v26.12.2"),
-        (["v26.12.0", "v26.12.3", "v26.12.10"], date(2026, 12, 31), "v26.12.11"),
+        (["v26.12.0", "v26.12.3", "v26.12.10"], date(2026, 12, 30), "v26.12.11"),
         (
             ["v26.11.4", "v26.1.3", "v25.12.7", "v26.120.0", "v26.12.0rc1", "v27.12.0"],
             date(2026, 12, 18),
             "v26.12.0",
         ),
+        (["v26.12.0"], date(2026, 12, 31), "v27.1.0"),
         (["v26.12.0"], date(2027, 1, 1), "v27.1.0"),
         (["v27.1.0"], date(2027, 1, 15), "v27.1.1"),
     ],
-    ids=["none", "next", "after-a-gap", "numeric", "other-months", "january", "january-next"],
+    ids=["none", "next", "after-a-gap", "numeric", "other-months", "eve", "january", "january-next"],
 )
 def test_a_version_is_the_year_the_month_and_the_next_free_number_of_its_day(release, tags, day, version):
-    release.hub.tags = dict.fromkeys(tags, MERGE_SHA)
-    result = phase(release, day, "workflow_dispatch", opening=True)
-    assert (result["phase"], result["version"], result["date"]) == ("open", version, day.isoformat())
+    release.hub.tags = dict.fromkeys(tags, RELEASED_SHA)
+    release.hub.add_validation()
+    result = phase(release, day, "workflow_dispatch", now=True)
+    assert (result["phase"], result["version"], result["commit"]) == ("draft", version, MAIN_SHA)
 
 
 def test_the_day_is_beijings(release):
@@ -309,164 +372,168 @@ def test_a_release_day_is_the_anchor_or_a_whole_number_of_fortnights_after_it(re
         date(2027, 1, 7),
         date(2027, 1, 16),
     ):
-        assert phase(release, day)["phase"] == "off", day
-    windows = {
-        date(2026, 12, 17): ("v26.12.0", "2026-12-18"),
-        date(2026, 12, 18): ("v26.12.0", "2026-12-18"),
-        date(2026, 12, 31): ("v27.1.0", "2027-01-01"),
-        THURSDAY: (VERSION, "2027-01-15"),
-        FRIDAY: (VERSION, "2027-01-15"),
-        date(2027, 1, 28): (VERSION, "2027-01-29"),
-    }
-    for day, (version, due) in windows.items():
         result = phase(release, day)
-        assert result == {
-            "phase": "open", "version": version, "date": due, "pr": None, "superseded": [],
-            "announce_green": False, "reason": result["reason"],
-        }, day  # fmt: skip
+        assert result == {**OFF, "reason": result["reason"]}, day
+        assert "release day" in result["reason"]
+        assert phase(release, day, "workflow_dispatch")["phase"] == "off", day
+    for day in (
+        date(2026, 12, 17),
+        date(2026, 12, 18),
+        date(2026, 12, 31),
+        THURSDAY,
+        FRIDAY,
+        date(2027, 1, 28),
+    ):
+        result = phase(release, day)
+        assert result == {**OFF, "phase": "validate", "commit": MAIN_SHA, "reason": result["reason"]}, day
         assert result["reason"]
+    assert not release.hub.write_calls()
 
 
-@pytest.mark.parametrize("state", ["OPEN", "MERGED", "CLOSED"])
-def test_a_window_opens_once_whatever_became_of_the_pull_request_opened_in_it(release, state):
-    release.hub.add_pull(state=state, created="2027-01-13T16:30:00Z")
+def test_a_release_day_is_released_once(release):
+    hub = release.hub
+    hub.add_release(draft=False, published_at="2027-01-13T16:30:00Z")
     for day in (THURSDAY, FRIDAY):
         result = phase(release, day)
-        assert (result["phase"], result["pr"]) == (("update", 7) if state == "OPEN" else ("off", None)), day
-    release.hub.add_pull(state=state, created="2027-01-13T15:30:00Z")
-    result = phase(release, THURSDAY)
-    assert (result["phase"], result["superseded"]) == ("open", [7] if state == "OPEN" else [])
+        assert result == {**OFF, "reason": result["reason"]}, day
+        assert VERSION in result["reason"]
+    assert phase(release, FRIDAY, "workflow_dispatch", now=True)["phase"] == "validate"
+    hub.releases.clear()
+    hub.add_release(draft=False, published_at="2027-01-13T15:30:00Z")
+    hub.add_release("v27.1.1")
+    hub.add_release("nightly", draft=False, published_at="2027-01-14T03:00:00Z")
+    assert phase(release, THURSDAY)["phase"] == "validate"
 
 
-def test_an_open_pull_request_is_updated_outside_the_window_and_closed_for_the_next_one(release):
+def test_the_head_of_main_is_validated_unless_a_full_run_of_it_is_green_or_still_running(release):
     hub = release.hub
-    hub.add_pull(5, version="v26.12.0", created="2026-12-17T02:00:00Z")
-    result = phase(release, MONDAY)
-    assert (result["phase"], result["pr"], result["version"], result["superseded"]) == (
-        "update",
-        5,
-        "v26.12.0",
-        [],
-    )
-    hub.add_pull(6, version="v27.1.0", created="2026-12-31T02:00:00Z")
-    assert (phase(release, MONDAY)["pr"], phase(release, MONDAY)["version"]) == (6, "v27.1.0")
-    result = phase(release, THURSDAY)
-    assert (result["phase"], result["pr"], result["version"], result["superseded"]) == (
-        "open",
-        None,
-        VERSION,
-        [5, 6],
-    )
+    result = phase(release, MONDAY, "workflow_dispatch", now=True)
+    assert result == {**OFF, "phase": "validate", "commit": MAIN_SHA, "reason": result["reason"]}
+    hub.add_validation(conclusion=None, jobs=dict.fromkeys(GPU_JOBS), actor="ann")
+    result = phase(release, MONDAY, "workflow_dispatch", now=True)
+    assert result == {**OFF, "reason": result["reason"]}
+    assert f"https://github.com/{TEST_REPO}/actions/runs/101" in result["reason"]
+    hub.runs.clear()
+    hub.add_validation(conclusion="failure", jobs=ONE_RED)
+    assert phase(release, MONDAY, "workflow_dispatch", now=True)["phase"] == "validate"
+    hub.add_validation(number=2, actor="ann")
+    for day, given in ((MONDAY, {"now": True}), (THURSDAY, {})):
+        result = phase(release, day, "workflow_dispatch", **given)
+        assert result == {
+            "phase": "draft",
+            "version": VERSION,
+            "commit": MAIN_SHA,
+            "previous": None,
+            "run": {
+                "id": 102,
+                "url": f"https://github.com/{TEST_REPO}/actions/runs/102",
+                "status": "completed",
+                "conclusion": "success",
+            },
+            "jobs": dict.fromkeys(GPU_JOBS, "success"),
+            "reason": result["reason"],
+        }, day
+    hub.runs.clear()
+    hub.add_ci_run(MAIN_SHA, event="push", branch="main")
+    hub.add_ci_run(MAIN_SHA, number=2, event="workflow_dispatch", branch="side")
+    hub.add_validation(number=3, repository="fork/r")
+    hub.add_validation("d" * 40, number=4)
+    hub.add_validation(conclusion="cancelled", number=5, jobs={})
+    assert phase(release, MONDAY, "workflow_dispatch", now=True)["phase"] == "validate"
+    assert not hub.write_calls()
 
 
-def test_a_release_pull_request_is_this_repositorys_labeled_one_on_a_version_branch(release):
+def test_a_finished_validation_this_workflow_started_is_drafted_when_green_and_reported_when_red(release):
     hub = release.hub
-    hub.add_pull(3, isCrossRepository=True)
-    hub.add_pull(4, labels=["ci:gpu"])
-    hub.add_pull(5, version="notes")
-    hub.add_pull(6, version="v27.1.0-rc")
-    for day in (MONDAY, THURSDAY):
-        result = phase(release, day)
-        assert (result["phase"], result["pr"], result["superseded"]) == (
-            "off" if day == MONDAY else "open",
-            None,
-            [],
-        )
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["phase"] == "off"
-    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "open"
-
-
-def test_a_finished_ci_run_tends_only_the_open_release_pull_request_of_its_branch(release):
-    hub = release.hub
-    assert phase(release, THURSDAY, "workflow_run", f"release/{VERSION}")["phase"] == "off"
-    hub.add_pull(created="2027-01-01T02:00:00Z")
-    result = phase(release, MONDAY, "workflow_run", f"release/{VERSION}")
-    assert (result["phase"], result["pr"], result["version"], result["superseded"]) == (
-        "update",
-        7,
-        VERSION,
-        [],
-    )
-    result = phase(release, THURSDAY, "workflow_run", f"release/{VERSION}")
-    assert (result["phase"], result["pr"], result["superseded"]) == ("update", 7, [])
-    for branch in ("release/v26.12.0", None):
-        result = phase(release, MONDAY, "workflow_run", branch)
-        assert (result["phase"], result["pr"], result["version"]) == ("off", None, None)
-    hub.add_pull(state="MERGED")
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["phase"] == "off"
-
-
-def test_a_release_asked_for_by_hand_opens_now_unless_one_is_open(release):
-    hub = release.hub
-    result = phase(release, MONDAY, "workflow_dispatch", opening=True)
+    hub.tags = {"v26.12.0": RELEASED_SHA, "v26.12.10": "d" * 40, "v26.12.9": "e" * 40, "v25.12.30": "f" * 40}
+    green = hub.add_validation(GREEN_SHA)
+    result = phase(release, MONDAY, "workflow_run", green)
     assert result == {
-        "phase": "open", "version": VERSION, "date": "2027-01-11", "pr": None, "superseded": [], "announce_green": False,
+        "phase": "draft",
+        "version": VERSION,
+        "commit": GREEN_SHA,
+        "previous": "v26.12.10",
+        "run": {
+            "id": green,
+            "url": f"https://github.com/{TEST_REPO}/actions/runs/{green}",
+            "status": "completed",
+            "conclusion": "success",
+        },
+        "jobs": dict.fromkeys(GPU_JOBS, "success"),
         "reason": result["reason"],
-    }  # fmt: skip
-    hub.add_pull(5, version="v26.12.0", created="2026-12-17T02:00:00Z")
-    for day in (MONDAY, THURSDAY):
-        result = phase(release, day, "workflow_dispatch", opening=True)
-        assert (result["phase"], result["version"], result["pr"], result["superseded"]) == (
-            "off",
-            None,
-            None,
-            [],
-        )
-        assert "#5" in result["reason"]
-    hub.add_pull(5, version="v26.12.0", state="MERGED", created="2026-12-17T02:00:00Z")
-    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["phase"] == "open"
+    }
+    red = hub.add_validation(GREEN_SHA, "failure", 2, ONE_RED)
+    result = phase(release, MONDAY, "workflow_run", red)
+    assert (result["phase"], result["version"], result["commit"]) == ("report", None, GREEN_SHA)
+    assert (result["run"]["id"], result["jobs"]) == (red, ONE_RED)
+    skipped = hub.add_validation(GREEN_SHA, "success", 3, {**ONE_RED, "vllm-test": "skipped"})
+    assert phase(release, MONDAY, "workflow_run", skipped)["phase"] == "report"
+    for number, where in enumerate(({"actor": "ann"}, {"branch": "side"}, {"repository": "fork/r"}), 4):
+        other = hub.add_validation(GREEN_SHA, number=number, **where)
+        result = phase(release, MONDAY, "workflow_run", other)
+        assert result == {**OFF, "reason": result["reason"]}, where
+    pushed = hub.add_ci_run(GREEN_SHA, number=9, event="push", branch="main", actor=APP_BOT)
+    assert phase(release, MONDAY, "workflow_run", pushed)["phase"] == "off"
+    hub.tags[VERSION] = GREEN_SHA
+    result = phase(release, MONDAY, "workflow_run", green)
+    assert result == {**OFF, "reason": result["reason"]} and VERSION in result["reason"]
+    assert not hub.write_calls()
 
 
 def test_a_patch_takes_the_next_number_of_its_month_and_the_regular_release_shifts(release):
     hub = release.hub
 
-    def released(number, day, created):
-        result = phase(release, day, "workflow_dispatch", opening=day.weekday() != 3)
-        assert result["phase"] == "open", day
-        hub.add_pull(number, version=result["version"], state="MERGED", created=created)
-        hub.tags[result["version"]] = MERGE_SHA
-        return result["version"]
+    def released(day, number):
+        run = hub.add_validation(f"{number}" * 40, number=number)
+        result = phase(release, day, "workflow_run", run)
+        assert result["phase"] == "draft", day
+        hub.tags[result["version"]] = result["commit"]
+        return result["version"], result["previous"]
 
-    assert released(1, date(2026, 12, 17), "2026-12-17T02:00:00Z") == "v26.12.0"
-    assert released(2, date(2026, 12, 31), "2026-12-31T02:00:00Z") == "v27.1.0"
-    assert phase(release, THURSDAY)["version"] == "v27.1.1"
-    assert released(3, date(2027, 1, 6), "2027-01-06T02:00:00Z") == "v27.1.1"
-    assert released(4, THURSDAY, CREATED) == "v27.1.2"
+    assert released(date(2026, 12, 17), 1) == ("v26.12.0", None)
+    assert released(date(2026, 12, 31), 2) == ("v27.1.0", "v26.12.0")
+    assert released(date(2027, 1, 6), 3) == ("v27.1.1", "v27.1.0")
+    assert released(THURSDAY, 4) == ("v27.1.2", "v27.1.1")
 
 
-def test_a_head_whose_ci_turned_green_is_announced_once(release):
+def test_a_head_whose_ci_turned_green_is_announced_once(release, tmp_path):
     hub = release.hub
-    hub.add_pull(created="2027-01-01T02:00:00Z")
+    line = "Stack upgrade: CI is green on {}"
+
+    def announce():
+        return upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)["announce_green"]
+
+    hub.add_pull()
     hub.add_ci_run(conclusion=None, jobs=dict.fromkeys(GPU_JOBS))
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is False
+    assert announce() is False
     hub.runs.clear()
     hub.add_ci_run()
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is True
-    assert phase(release, MONDAY)["announce_green"] is True
-    hub.add_comment(7, f"Release {VERSION}: CI is green on {'9' * 12}\n\nAn earlier head.")
-    hub.add_comment(7, f"Release {VERSION}: CI is green on {HEAD_SHA[:12]}\n\nSomebody else.", "somebody")
-    assert phase(release, MONDAY)["announce_green"] is True
-    hub.add_comment(7, f"@a @b please approve and merge.\nRelease {VERSION}: CI is green on {HEAD_SHA[:12]}")
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is False
-    hub.add_pull(head="d" * 40, created="2027-01-01T02:00:00Z")
-    hub.add_ci_run("d" * 40, "failure", jobs={**dict.fromkeys(GPU_JOBS, "success"), "vllm-test": "failure"})
-    assert phase(release, MONDAY)["announce_green"] is False
+    assert announce() is True
+    hub.add_comment(7, line.format("9" * 12) + "\n\nAn earlier head.")
+    hub.add_comment(7, line.format(HEAD_SHA[:12]) + "\n\nSomebody else.", "somebody")
+    assert announce() is True
+    hub.add_comment(7, "@a @b please approve and merge.\n" + line.format(HEAD_SHA[:12]))
+    assert announce() is False
+    hub.add_pull(head="d" * 40)
+    hub.add_ci_run("d" * 40, "failure", jobs=ONE_RED)
+    assert announce() is False
     hub.add_ci_run("d" * 40, number=2)
-    assert phase(release, MONDAY)["announce_green"] is True
-    hub.add_comment(7, f"Release {VERSION}: CI is green on {'d' * 12}", ACTIONS_BOT)
-    assert phase(release, MONDAY)["announce_green"] is False
+    assert announce() is True
+    hub.add_comment(7, line.format("d" * 12), ACTIONS_BOT)
+    assert announce() is False
 
 
-def test_every_page_of_a_list_is_read(release):
-    release.hub.add_pull(created="2027-01-01T02:00:00Z")
-    release.hub.add_ci_run()
+def test_every_page_of_a_list_is_read(release, tmp_path):
+    hub = release.hub
+    hub.add_pull()
+    hub.add_ci_run()
     for index in range(250):
-        release.hub.add_comment(7, f"comment {index}", "somebody")
-    release.hub.add_comment(7, f"Release {VERSION}: CI is green on {HEAD_SHA[:12]}")
-    assert phase(release, MONDAY)["announce_green"] is False
-    release.hub.tags = {f"v27.1.{number}": MERGE_SHA for number in range(250)}
-    release.hub.pulls.clear()
-    assert phase(release, MONDAY, "workflow_dispatch", opening=True)["version"] == "v27.1.250"
+        hub.add_comment(7, f"comment {index}", "somebody")
+    hub.add_comment(7, f"Stack upgrade: CI is green on {HEAD_SHA[:12]}")
+    assert upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)["announce_green"] is False
+    hub.tags = {f"v27.1.{number}": RELEASED_SHA for number in range(250)}
+    hub.add_validation()
+    assert phase(release, MONDAY, "workflow_dispatch", now=True)["version"] == "v27.1.250"
 
 
 def test_green_is_a_successful_run_on_the_head_whose_three_gpu_jobs_ran_and_passed(release):
@@ -519,7 +586,6 @@ def test_a_newer_run_that_was_cancelled_does_not_hide_the_run_that_ran(release):
         dict.fromkeys(GPU_JOBS, "success"),
         True,
     )
-    assert phase(release, MONDAY, "workflow_run", f"release/{VERSION}")["announce_green"] is True
     hub.add_ci_run(
         conclusion="failure", number=4, jobs={**dict.fromkeys(GPU_JOBS, "success"), "vllm-test": "failure"}
     )
@@ -592,15 +658,6 @@ def test_the_status_says_how_far_the_head_is_behind_its_base(release):
     hub.behind[HEAD_SHA] = 3
     assert make_manager(release).status(7)["behind"] == 3
     assert not hub.write_calls()
-
-
-def test_the_notes_of_a_version_are_its_section_as_written(release):
-    heading, body = release.extract_notes_section(NOTES, VERSION)
-    assert heading == "## v27.1.0 (2027-01-15)"
-    assert body == "The first release.\n\n### Highlights\n\n- One.\n"
-    assert release.extract_notes_section(NOTES, "v26.12.0")[1] == "Earlier.\n"
-    with pytest.raises(release.ReleaseError, match="v27.2.0"):
-        release.extract_notes_section(NOTES, "v27.2.0")
 
 
 HUB = "https://hub.docker.com/v2/repositories"
@@ -743,8 +800,7 @@ def upgrade(release, root, event="schedule", branch=None, today=MONDAY):
 
 
 def add_upgrade_pr(hub, number, head, stack, **more):
-    given = {"headRefName": UPGRADE_BRANCH, "labels": ["upgrade-stack", "ci:gpu"]}
-    hub.add_pull(number, head=head, **{**given, **more})
+    hub.add_pull(number, head=head, **more)
     hub.files[head] = json.dumps(stack, indent=2) + "\n"
     return number
 
@@ -841,7 +897,7 @@ def test_an_upgrade_pull_request_is_this_repositorys_labeled_one_on_an_upgrade_b
     add_upgrade_pr(hub, 20, "e" * 40, {}, isCrossRepository=True)
     add_upgrade_pr(hub, 21, "e" * 40, {}, labels=["ci:gpu"])
     add_upgrade_pr(hub, 22, "e" * 40, {}, headRefName="stack/sglang-v1.0.0")
-    hub.add_pull(23)
+    add_upgrade_pr(hub, 23, "e" * 40, {}, labels=["release", "ci:gpu"])
     result = upgrade(release, tmp_path)
     assert (result["phase"], result["superseded"]) == ("open", [])
     for number in (20, 21, 22, 23):
@@ -862,7 +918,7 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
     assert upgrade(release, tmp_path, "workflow_run", "upgrade-stack/other")["phase"] == "off"
     hub.add_ci_run("e" * 40, branch=UPGRADE_BRANCH)
     assert upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)["announce_green"] is True
-    hub.add_comment(20, f"Release {VERSION}: CI is green on {'e' * 12}")
+    hub.add_comment(20, f"Another pull request: CI is green on {'e' * 12}")
     assert upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)["announce_green"] is True
     hub.add_comment(20, f"@a please approve.\nStack upgrade: CI is green on {'e' * 12}")
     assert upgrade(release, tmp_path, "workflow_run", UPGRADE_BRANCH)["announce_green"] is False
@@ -870,75 +926,74 @@ def test_a_finished_ci_run_tends_its_upgrade_without_looking_upstream_and_announ
 
 
 @pytest.fixture
-def publishing(release, monkeypatch, tmp_path):
+def drafting(release, monkeypatch, tmp_path):
     built = []
 
-    def git(root, *command):
-        assert command == ("show", f"{MERGE_SHA}:RELEASE-NOTES.md"), command
-        return release.notes_text
-
     def build(root, commit, version, out):
-        built.append((commit, version, version in release.hub.tags))
+        built.append((commit, version))
         wheel = Path(out) / f"aklr-{release.wheel_version}-py3-none-any.whl"
         wheel.parent.mkdir(parents=True, exist_ok=True)
         wheel.write_text("wheel")
         return wheel
 
-    release.notes_text, release.wheel_version, release.built = NOTES, "27.1.0", built
-    monkeypatch.setattr(release, "run_git", git)
+    release.wheel_version, release.built = "27.1.0", built
     monkeypatch.setattr(release, "build_wheel", build)
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     return release
 
 
-def test_a_merged_release_is_published_whenever_it_runs(publishing, monkeypatch, tmp_path):
-    hub = publishing.hub
-    hub.add_pull(state="MERGED")
-    hub.tags[VERSION + "0"] = MAIN_SHA
-    monkeypatch.setattr(publishing, "beijing_today", lambda now=None: TUESDAY)
-    missing_config = tmp_path / "RESOURCES.md"
-    result = make_manager(publishing, config=missing_config).publish(7)
+def test_a_green_commit_is_drafted_with_its_wheel_and_no_tag(drafting):
+    hub = drafting.hub
+    result = make_manager(drafting).draft(GREEN_SHA, VERSION)
+    ((number, made),) = hub.releases.items()
     assert result == {
-        "published": True, "version": VERSION, "pr": 7, "commit": MERGE_SHA,
-        "wheel": "aklr-27.1.0-py3-none-any.whl",
-    }  # fmt: skip
-    assert hub.tags == {VERSION + "0": MAIN_SHA, VERSION: MERGE_SHA} and publishing.built == [
-        (MERGE_SHA, VERSION, False)
-    ]
-    assert hub.releases[VERSION]["assets"] == [{"name": "aklr-27.1.0-py3-none-any.whl"}]
-    assert hub.releases[VERSION]["notes"] == "The first release.\n\n### Highlights\n\n- One.\n"
-    create = next(call for call in hub.calls if call[:2] == ("release", "create"))
-    assert create[create.index("--title") + 1] == VERSION and not hub.comments
+        "version": VERSION,
+        "commit": GREEN_SHA,
+        "release": number,
+        "url": made["html_url"],
+        "wheel": WHEEL,
+        "superseded": [],
+    }
+    assert (made["draft"], made["tag_name"], made["target_commitish"], made["name"]) == (
+        True,
+        VERSION,
+        GREEN_SHA,
+        VERSION,
+    )
+    assert made["assets"] == [{"name": WHEEL}]
+    assert made["body"] == drafting.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION)
+    assert not hub.tags and drafting.built == [(GREEN_SHA, VERSION)]
     hub.calls.clear()
-    assert make_manager(publishing, config=missing_config).publish(7)["published"] is True
-    assert not hub.write_calls()
-    hub.releases[VERSION]["assets"] = []
-    make_manager(publishing).publish(7)
-    assert [call[:2] for call in hub.write_calls()] == [("release", "upload")]
-    hub.calls.clear()
-    hub.releases.clear()
-    assert make_manager(publishing).publish(7)["published"] is True
-    assert [call[:2] for call in hub.write_calls()] == [("release", "create")] and hub.tags[
-        VERSION
-    ] == MERGE_SHA
+    assert make_manager(drafting).draft(GREEN_SHA, VERSION) == result
+    assert not hub.write_calls() and len(drafting.built) == 1
 
 
-def test_what_main_let_be_merged_is_published_and_no_ci_run_is_read(publishing):
-    hub = publishing.hub
-    hub.add_pull(state="MERGED")
-    hub.add_ci_run(conclusion="failure", jobs={**dict.fromkeys(GPU_JOBS, "success"), "vllm-test": "failure"})
-    assert make_manager(publishing).publish(7)["published"] is True and hub.tags == {VERSION: MERGE_SHA}
-    assert not [call for call in hub.calls if call[0] == "api" and "/actions/" in call[1]]
-    assert not hub.comments
+def test_a_draft_replaces_the_drafts_before_it_and_nothing_else(drafting):
+    hub = drafting.hub
+    hub.add_release(VERSION, "d" * 40)
+    hub.add_release("v26.12.3", "e" * 40)
+    hub.add_release(VERSION, GREEN_SHA, assets=())
+    published = hub.add_release("v26.12.0", RELEASED_SHA, draft=False, published_at="2026-12-18T03:00:00Z")
+    by_hand = hub.add_release("nightly", "f" * 40)
+    result = make_manager(drafting).draft(GREEN_SHA, VERSION)
+    assert set(hub.releases) == {published, by_hand, result["release"]}
+    assert result["superseded"] == [VERSION, "v26.12.3", VERSION]
+    assert hub.releases[result["release"]]["assets"] == [{"name": WHEEL}]
 
 
-def test_the_version_published_is_the_one_in_the_release_branch(publishing):
-    hub = publishing.hub
-    publishing.wheel_version = "27.10.0"
-    hub.add_pull(8, version="v27.10.0", state="MERGED")
-    result = make_manager(publishing).publish(8)
-    assert (result["published"], result["version"], result["pr"]) == (True, "v27.10.0", 8)
-    assert hub.tags == {"v27.10.0": MERGE_SHA} and hub.releases["v27.10.0"]["notes"] == "Later.\n"
+def test_what_cannot_be_drafted_changes_nothing(drafting):
+    hub = drafting.hub
+    stale = hub.add_release(VERSION, "d" * 40)
+    drafting.wheel_version = "27.1.1.dev3"
+    with pytest.raises(drafting.ReleaseError, match="27.1.0"):
+        make_manager(drafting).draft(GREEN_SHA, VERSION)
+    drafting.wheel_version = "27.1.0"
+    hub.tags[VERSION] = RELEASED_SHA
+    with pytest.raises(drafting.ReleaseError, match="tag"):
+        make_manager(drafting).draft(GREEN_SHA, VERSION)
+    with pytest.raises(drafting.ReleaseError, match="version"):
+        make_manager(drafting).draft(GREEN_SHA, "27.1")
+    assert set(hub.releases) == {stale} and not hub.write_calls()
 
 
 def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the_answer(
@@ -960,106 +1015,144 @@ def test_the_wheel_is_built_from_the_commit_with_no_token_and_its_log_is_not_the
     monkeypatch.setattr(release, "run_git", lambda root, *command: calls.append(command) or "")
     out = tmp_path / "out"
     out.mkdir()
-    wheel = release.build_wheel(tmp_path, MERGE_SHA, VERSION, out)
+    wheel = release.build_wheel(tmp_path, GREEN_SHA, VERSION, out)
     result = capfd.readouterr()
-    assert wheel == out / "aklr-27.1.0-py3-none-any.whl" and Path(wheel.read_text()).name == "aklr"
+    assert wheel == out / WHEEL and Path(wheel.read_text()).name == "aklr"
     assert result.out == "" and "adding a file []" in result.err
     assert [call[:2] for call in calls] == [("worktree", "add"), ("tag", "--list"), ("tag", VERSION)] + [
         ("worktree", "remove")
     ]
-    assert calls[0][-1] == MERGE_SHA and calls[2] == ("tag", VERSION, MERGE_SHA)
+    assert calls[0][-1] == GREEN_SHA and calls[2] == ("tag", VERSION, GREEN_SHA)
 
 
-@pytest.mark.parametrize(
-    "more",
-    [
-        {"isCrossRepository": True},
-        {"labels": ["ci:gpu"]},
-        {"headRefName": "release/notes"},
-        {"headRefName": "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0", "labels": ["upgrade-stack", "release"]},
-        {"base": "side"},
-        {"state": "OPEN"},
-        {"state": "CLOSED"},
-    ],
-    ids=["fork", "unlabeled", "not-a-version", "upgrade", "another-base", "open", "closed"],
-)
-def test_a_pull_request_that_is_not_a_merged_release_is_not_published_and_nothing_is_written(
-    publishing, more
-):
-    hub = publishing.hub
-    hub.add_pull(**{"state": "MERGED", **more})
-    result = make_manager(publishing).publish(7)
-    assert (result["published"], result["pr"]) == (False, 7) and result["reason"]
-    assert not hub.write_calls() and not hub.comments and not hub.tags and not publishing.built
+def test_an_approved_draft_is_published_and_github_tags_its_commit(release):
+    hub = release.hub
+    number = hub.add_release(body="The first release.\n")
+    result = make_manager(release).publish(number, GREEN_SHA, VERSION)
+    assert result == {
+        "published": True,
+        "version": VERSION,
+        "commit": GREEN_SHA,
+        "url": hub.releases[number]["html_url"],
+        "wheel": WHEEL,
+    }
+    assert hub.releases[number]["draft"] is False and hub.tags == {VERSION: GREEN_SHA}
+    assert hub.write_calls() == [
+        ("api", f"repos/{TEST_REPO}/releases/{number}", "-X", "PATCH", "-F", "draft=false")
+    ]
+    hub.calls.clear()
+    assert make_manager(release).publish(number, GREEN_SHA, VERSION) == result
+    assert not hub.write_calls()
 
 
-def test_what_cannot_be_made_stops_the_release_before_its_tag(publishing):
-    hub = publishing.hub
-    hub.add_pull(state="MERGED")
-    publishing.notes_text = "# Release notes\n\n## v26.12.0 (2026-12-18)\n\nEarlier.\n"
-    with pytest.raises(publishing.ReleaseError, match="RELEASE-NOTES.md"):
-        make_manager(publishing).publish(7)
-    publishing.notes_text = NOTES
-    publishing.wheel_version = "27.1.1.dev3"
-    with pytest.raises(publishing.ReleaseError, match="27.1.0"):
-        make_manager(publishing).publish(7)
-    publishing.wheel_version = "27.1.0"
+def test_nothing_is_published_that_nobody_must_approve_or_that_is_not_the_draft_this_run_made(release):
+    hub = release.hub
+    manager = make_manager(release)
+    number = hub.add_release(body="Notes.\n")
+    for reviewers in ([], None):
+        hub.reviewers = reviewers
+        with pytest.raises(release.ReleaseError, match="required reviewers"):
+            manager.publish(number, GREEN_SHA, VERSION)
+    hub.reviewers = ["ann"]
+    with pytest.raises(subprocess.CalledProcessError):
+        manager.publish(number + 1, GREEN_SHA, VERSION)
+    for commit, version in ((MAIN_SHA, VERSION), (GREEN_SHA, "v27.1.1")):
+        with pytest.raises(release.ReleaseError, match="draft"):
+            manager.publish(number, commit, version)
+    for body in (release.DRAFT_NOTES_PLACEHOLDER.format(version=VERSION), "", None):
+        hub.releases[number]["body"] = body
+        with pytest.raises(release.ReleaseError, match="notes"):
+            manager.publish(number, GREEN_SHA, VERSION)
+    hub.releases[number].update(body="Notes.\n", assets=[])
+    with pytest.raises(release.ReleaseError, match="wheel"):
+        manager.publish(number, GREEN_SHA, VERSION)
+    hub.releases[number]["assets"] = [{"name": WHEEL}]
     hub.tags[VERSION] = MAIN_SHA
-    with pytest.raises(publishing.ReleaseError, match="tag"):
-        make_manager(publishing).publish(7)
-    assert hub.tags == {VERSION: MAIN_SHA} and not hub.releases
-    bodies = [comment["body"] for comment in hub.comments[7]]
-    assert len(bodies) == 3 and all(
-        body.startswith(f"Release {VERSION} could not be published: ") for body in bodies
-    )
+    with pytest.raises(release.ReleaseError, match="tag"):
+        manager.publish(number, GREEN_SHA, VERSION)
+    assert hub.releases[number]["draft"] is True and not hub.write_calls()
+
+
+def test_a_red_validation_is_reported_once_in_an_issue(release):
+    hub = release.hub
+    run = hub.add_validation(GREEN_SHA, "failure", jobs={"code-lint": "success", **ONE_RED})
+    result = make_manager(release).report(run)
+    (issue,) = hub.issues
+    assert result == {"reported": True, "issue": issue["number"], "url": issue["html_url"]}
+    assert issue["title"] == f"Release validation failed on main at {GREEN_SHA[:12]}"
+    assert issue["labels"] == ["release"]
+    for said in (
+        f"https://github.com/{TEST_REPO}/actions/runs/{run}",
+        GREEN_SHA,
+        "| `vllm-test` | failure | Run vllm-test |",
+        f"gh run view {run} --log-failed",
+        "gh workflow run fortnightly-release.lock.yml -f now=true",
+    ):
+        assert said in issue["body"], said
+    assert "aiter-test" not in issue["body"] and "code-lint" not in issue["body"]
+    hub.calls.clear()
+    assert make_manager(release).report(run) == {**result, "reported": False}
+    assert not hub.write_calls()
+    green = hub.add_validation(GREEN_SHA, number=2)
+    with pytest.raises(release.ReleaseError, match="green"):
+        make_manager(release).report(green)
+    assert len(hub.issues) == 1
 
 
 def test_the_command_line_prints_one_object_and_takes_each_commands_flags(
-    publishing, capsys, monkeypatch, tmp_path
+    drafting, capsys, monkeypatch, tmp_path
 ):
     monkeypatch.setenv("GITHUB_REPOSITORY", TEST_REPO)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
-    hub = publishing.hub
-    hub.add_pull(created="2027-01-01T02:00:00Z")
+    hub = drafting.hub
+    hub.add_pull()
+    green = hub.add_validation(GREEN_SHA)
+    red = hub.add_validation(GREEN_SHA, "failure", 2, ONE_RED)
 
     def run(*argv):
-        assert publishing.main(list(argv)) == 0
+        assert drafting.main(list(argv)) == 0
         return json.loads(capsys.readouterr().out)
 
-    assert run("release-phase", "--today", "2027-01-11")["phase"] == "off"
-    assert run("release-phase", "--today", "2027-01-11", "--branch", f"release/{VERSION}")["pr"] == 7
-    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "update"
-    assert (
-        "#7"
-        in run("release-phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--open")["reason"]
-    )
-    monkeypatch.setattr(publishing, "beijing_today", lambda now=None: THURSDAY)
-    assert run("release-phase", "--event", "schedule")["superseded"] == [7]
-    assert run("upgrade-phase", "--branch", UPGRADE_BRANCH)["phase"] == "off"
+    result = run("release-phase", "--today", "2027-01-11", "--run", str(green))
+    assert (result["phase"], result["version"]) == ("draft", VERSION)
+    assert run("release-phase", "--today", "2027-01-11", "--run", str(red))["phase"] == "report"
+    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "off"
+    result = run("release-phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--now")
+    assert (result["phase"], result["commit"]) == ("validate", MAIN_SHA)
+    monkeypatch.setattr(drafting, "beijing_today", lambda now=None: THURSDAY)
+    assert run("release-phase", "--event", "schedule")["phase"] == "validate"
+    assert run("upgrade-phase", "--branch", "upgrade-stack/other")["phase"] == "off"
+    assert run("upgrade-phase", "--branch", UPGRADE_BRANCH)["pr"] == 7
     result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-04")
     assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-15" in result["reason"]
     missing_config = str(tmp_path / "RESOURCES.md")
     result = run("--config", missing_config, "status", "--pr", "7")
     assert (result["pr"], result["behind"]) == (7, 0)
-    assert run("--config", missing_config, "publish", "--pr", "7") == {
-        "published": False, "pr": 7, "version": VERSION, "reason": "the pull request is not merged",
-    }  # fmt: skip
-    hub.add_pull(state="MERGED")
-    hub.tags[VERSION] = MAIN_SHA
-    assert publishing.main(["publish", "--pr", "7"]) == 1
+    drafted = run("--config", missing_config, "draft", "--commit", GREEN_SHA, "--version", VERSION)
+    assert (drafted["version"], drafted["wheel"]) == (VERSION, WHEEL)
+    assert run("--config", missing_config, "report", "--run", str(red))["reported"] is True
+    given = ("--release", str(drafted["release"]), "--commit", GREEN_SHA, "--version", VERSION)
+    assert drafting.main(["publish", *given]) == 1
     result = capsys.readouterr()
-    assert result.out == "" and result.err.startswith("release.py publish: ")
+    assert result.out == "" and result.err.startswith("release.py publish: ") and "notes" in result.err
+    hub.releases[drafted["release"]]["body"] = "Notes.\n"
+    assert run("--config", missing_config, "publish", *given)["published"] is True
     for argv in (
         ["publish"],
+        ["publish", "--pr", "7"],
+        ["publish", "--release", "501", "--commit", GREEN_SHA],
+        ["draft", "--commit", GREEN_SHA],
+        ["report"],
         ["status"],
-        ["publish", "--pr", "7", "--today", "2027-01-15"],
         ["status", "--pr", "7", "--today", "2027-01-15"],
         ["stack", "--today", "2027-01-15"],
+        ["release-phase", "--open"],
+        ["release-phase", "--branch", "main"],
+        ["upgrade-phase", "--now"],
+        ["upgrade-phase", "--run", "101"],
         ["notes", "--version", VERSION],
-        ["upgrade-phase", "--open"],
         ["phase"],
         ["upgrade"],
-        ["update-branch", "--pr", "7"],
     ):
         with pytest.raises(SystemExit):
-            publishing.main(argv)
+            drafting.main(argv)

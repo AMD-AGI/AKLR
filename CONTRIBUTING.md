@@ -76,24 +76,6 @@ It also raises the e2e perf run of a PR with `ci:e2e-perf-mi355x`, which always 
 high: adding it to such a PR cancels the running e2e perf run and starts it again at high.
 Scheduled e2e perf runs stay at medium.
 
-A PR's run validates only the schemas the PR changes. The label `release`, which the release pull
-request carries, makes it validate every schema, as a manual run does:
-
-| Trigger | Validated |
-| --- | --- |
-| PR | The schemas the PR changes |
-| PR with `release` | Every schema; the PR may change `RELEASE-NOTES.md` only |
-| Push to `main` | The schemas changed since the last push; every schema after a force push or a replaced run |
-| Manual run | Every schema |
-
-`release` alone starts no GPU job, and `code-lint` fails a PR that carries it without `ci:gpu` or
-`ci:gpu-direct`. A full run on the GPU takes hours. The release pull request changes only the
-release notes, so validated as any other PR its run would validate nothing. A PR labeled `release`
-that changes any other file fails `code-lint`: a run with no base holds a new kernel to the
-retention threshold instead of the entry one and times it against no served kernel. Such a change
-goes to `main` in a PR of its own. Do not put `release` on any other PR: the release automation
-takes a PR that carries it for the release pull request.
-
 An `aklr-gpu` runner needs Linux, Docker access, ROCm GPU devices (`/dev/kfd` and `/dev/dri`),
 network access to the images in `stack.json`, and enough local disk for image pulls, source
 copies and builds. Docker must run on the runner host. Dedicate the visible GPUs to this

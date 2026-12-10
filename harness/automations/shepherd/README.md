@@ -55,68 +55,74 @@ that key runs one program there, `scripts/spur_gate.py`.
 ## The release
 
 AKLR is released every two weeks, and its stack is upgraded in a pull request of its own. No issue asks for
-either and the foreman starts neither: two workflows run on timers, and a third on an event.
+either and the foreman starts neither: two workflows run on timers and on the `AKLR-CI` runs they wait for.
 
 | When (Beijing time) | Who | What |
 |---|---|---|
 | Monday 09:00 before a release day (once a fortnight, now four days ahead) | agent, `workflows/fortnightly-stack-upgrade.md` | Checks upstream. When a newer SGLang, vLLM or aiter exists and no upgrade pull request is open, adapts AKLR to them in full and opens one from `upgrade-stack/...`, as a draft: `stack.json` on the newest release images and their aiter, and every route, monokernel spec, provider version and baseline adapted to them, labeled `upgrade-stack` and `ci:gpu`. When one is open, acts on its head's CI as the next row says. |
-| 10:00 on the day before a release day (now a Thursday) | agent, `workflows/fortnightly-release.md` | Opens the release pull request from `release/<version>`, labeled `release` and `ci:gpu`. With the label `release`, `AKLR-CI` validates every schema, not only the pull request's own change. It holds only the version's section of `RELEASE-NOTES.md`: a release ships what `main` holds. An earlier release pull request still open is closed. |
-| Each time `AKLR-CI` finishes on either pull request's branch | agent | Reads the CI of the pull request's head, writes the head's evidence into the body, and comments once, mentioning the reviewers, when the final head is green. On the upgrade pull request it starts from the pull request (its branch, its body's breaking-change table and the failed jobs' logs), repairs all that a red head's CI shows or demotes a kernel that no longer qualifies, and makes the pull request ready for review when the head is green: until then it is a draft, which asks nobody to review. |
-| When a release pull request is merged | script, no model, `fortnightly-release-publish.yml` | Tags the merge commit `v<yy>.<m>.<n>`, builds the wheel and creates the GitHub Release from the notes. It reads no CI: `main`'s required checks decide what can be merged. |
+| Each time `AKLR-CI` finishes on the upgrade pull request's branch | agent, the same workflow | Starts from the pull request (its branch, its body's breaking-change table and the failed jobs' logs). While the head's CI is red it repairs all that the CI shows or demotes a kernel that no longer qualifies. When the head is green it writes the head's evidence into the body, makes the pull request ready for review and comments once, mentioning the reviewers: until then it is a draft, which asks nobody to review. |
+| 10:00 on the day before a release day (now a Thursday) | script, `workflows/fortnightly-release.md` | Starts a full `AKLR-CI` run on `main`: a manual run validates every schema and runs the three GPU jobs. When a full run is already green on the head of `main`, the release is drafted at once. |
+| When that `AKLR-CI` run finishes | script, then agent, the same workflow | Green: a job with no model builds the wheel of the commit the run validated and creates a draft GitHub Release `v<yy>.<m>.<n>` for it, and the agent writes the notes into the draft. Not green: nothing is drafted, and one issue labeled `release` names the failed jobs. |
+| When a required reviewer approves | script, no model, the `publish` job of that run | The job waits in the environment `release`. Approving it publishes the draft, and GitHub tags the commit. |
 
 A release day is `release.anchor` of [`RESOURCES.md`](RESOURCES.md) plus a whole number of fortnights: now every
 second Friday. Its weekday is the anchor's; the timers of `workflows/fortnightly-release.md` (the day before
 it) and of `workflows/fortnightly-stack-upgrade.md` (Monday) are the other places that name a weekday. The
 version is `v<yy>.<m>.<n>`: the year and month of the release day, and the number of releases that month
-before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`). Code owners sign a release by
-approving and merging its pull request; nothing else confirms it, and the merge publishes. A release pull request
-still open when the next period's is due to open is closed and a new one opened from `main`. An upgrade pull
-request is merged whenever its CI is green and a code owner approves; it has no deadline and blocks no release.
-When upstream publishes again before it is merged, the next check closes it and opens a new one from `main`.
-The upgrade's timer fires every Monday, since a `cron` cannot say every second week: `scripts/release.py upgrade-phase`
-looks upstream only when the next release day is less than a week away and answers `off` in the other week,
-when no agent runs. A run started by hand looks upstream on any day. When a release
-pull request's CI is red, the fault is on `main`: the fix goes to `main` through a normal pull request, and the
-agent then merges `main` into the release branch. A release pull request that changes any file but
-`RELEASE-NOTES.md`, or lacks `ci:gpu`, fails `code-lint` instead, before any GPU job: what it adds goes to
-`main` in a pull request of its own. Neither pull request is ever rebased or force-pushed.
+before it, from 0 (2026-12-18 is `v26.12.0`, 2027-01-01 `v27.1.0`).
+
+A release commits nothing: no pull request, and no notes file in the repository. It is a commit of `main`
+with a green full `AKLR-CI` run, the notes are the body of its GitHub Release, and a required reviewer of the
+environment `release` signs it by approving the `publish` job. The reviewer reads the draft on the Releases
+page first and may edit its notes there. Rejecting the job publishes nothing; the draft is deleted by hand,
+or when the next release is drafted. When the validation is red, the fault is on `main`: the fix goes to
+`main` through a normal pull request, and a person starts the release again.
+
+An upgrade pull request is merged whenever its CI is green and a code owner approves; it has no deadline and
+blocks no release. When upstream publishes again before it is merged, the next check closes it and opens a new
+one from `main`. The upgrade's timer fires every Monday, since a `cron` cannot say every second week:
+`scripts/release.py upgrade-phase` looks upstream only when the next release day is less than a week away and
+answers `off` in the other week, when no agent runs. A run started by hand looks upstream on any day. The
+release's timer fires every Thursday in the same way, and `release-phase` answers `off` in the other week.
+The upgrade pull request is never rebased or force-pushed.
 
 The agents follow the skills `release` and `upgrade-stack` (`harness/skills/`); `scripts/release.py` decides what
-a run is for and publishes. PyPI is not published to yet. A release or upgrade run has no AI-credit cap
+a run is for, drafts and publishes. PyPI is not published to yet. A release or upgrade run has no AI-credit cap
 (`max-ai-credits: -1`): adapting AKLR to a new stack passed gh-aw's default of 1000 a run in its first minutes.
 An upgrade run has in effect no cap on model calls either (`max-turns: 100000`; gh-aw takes no `-1` here, and
 `0` means its default of 500): the first upgrade that passed used 468 calls, and the next was stopped at 500
 before it had opened its pull request. Its jobs' time limits are what bound it.
 
-- **Stop either** by disabling its workflow on GitHub (`fortnightly-release`, `fortnightly-stack-upgrade`, or
-  `fortnightly-release-publish` for publishing). `mode` in `RESOURCES.md` does not reach them.
-- **Try them** with `gh workflow run fortnightly-release.lock.yml -f open=true -f draft=true` and
-  `gh workflow run fortnightly-stack-upgrade.lock.yml`. A release's trial opens its pull request as a draft,
-  but the pull request is a real one, with a full GPU CI: close it afterwards, and never merge it, since merging
-  a release pull request publishes it. The upgrade has no trial input: its pull request is a draft whoever
-  started the run, and the first run that finds its CI green makes it ready for review and tells the
-  reviewers, so close a trial's pull request before then. A release pull request opened on a release day or the day before it is that
-  period's, a trial's included, and the timer opens no other: after closing such a trial, take its label
-  `release` off and run `gh workflow run fortnightly-release.lock.yml`.
+- **Before the first release**, a repository admin creates the environment `release` under Settings →
+  Environments and gives it Required reviewers: the people who may publish. GitHub creates a missing
+  environment without reviewers the first time a job names it, so `release.py publish` refuses to publish
+  while the environment has none.
+- **Stop either** by disabling its workflow on GitHub (`fortnightly-release` or `fortnightly-stack-upgrade`).
+  `mode` in `RESOURCES.md` does not reach them.
+- **Try the release** with `gh workflow run fortnightly-release.lock.yml -f now=true -f trial=true`. A trial
+  starts no `AKLR-CI` run and has no `publish` job. When a full `AKLR-CI` run is green on the head of `main`
+  (`gh workflow run ci.yaml --ref main -f gpu_priority=high` starts one), it drafts the release and writes its
+  notes; delete the draft afterwards. Without `trial`, the run that follows a validation is a real one: it
+  waits for approval, and rejecting it publishes nothing.
+- **Try the upgrade** with `gh workflow run fortnightly-stack-upgrade.lock.yml`. It has no trial input: its
+  pull request is a draft whoever started the run, and the first run that finds its CI green makes it ready
+  for review and tells the reviewers, so close a trial's pull request before then.
 - **A patch release**: the fix lands on `main` through a normal pull request, then
-  `gh workflow run fortnightly-release.lock.yml -f open=true` opens a release pull request on any day when none is open.
-  Merging it publishes. The skill `release` also gives the steps a code owner runs by hand to patch from the
+  `gh workflow run fortnightly-release.lock.yml -f now=true` validates the head of `main` on any day and
+  releases it as above. The skill `release` also gives the steps a code owner runs by hand to patch from the
   latest tag when `main` holds changes that must not ship; nothing automates them.
-- **A fix for a red release pull request landed on `main`**: nothing starts a run on its account. Run
-  `gh workflow run fortnightly-release.lock.yml`, or press "Update branch" on the pull request.
-- **A publish that failed**: run it again with `gh workflow run fortnightly-release-publish.yml -f pr=<number>`.
-  It keeps a tag, a Release and a wheel that already exist.
-- **What keeps a red release from being published** is `main`'s ruleset, not the publish: every merged release
-  pull request is published. The ruleset must require the check `coverage-report`, the last job of `AKLR-CI`: it
-  always runs, and fails unless `code-lint` succeeded and, on a pull request with `ci:gpu`, all three GPU jobs
-  did. Requiring `code-lint` alone is not enough: a GPU job can fail beside it. A release pull request without
-  `ci:gpu` fails `code-lint`. A merge that bypasses the ruleset publishes what it merged, and so does a
-  repository without the ruleset, a fork included.
-- The CI run the agent reads is the one of this repository's `release/<version>` branch on the pull request's
-  head. Of the head's runs the newest that was not cancelled counts: opening a labeled pull request starts
-  several at once and cancels all but one.
-- A run of `fortnightly-release`, `fortnightly-stack-upgrade` or `fortnightly-release-publish` that fails starts
-  the doctor, as a failed shepherd run does.
+- **A validation that was red**: after the fix lands on `main`, run
+  `gh workflow run fortnightly-release.lock.yml -f now=true`. Nothing starts a run on the fix's account.
+- **A publish that failed** published nothing. Re-run the `publish` job of that run ("Re-run failed jobs"):
+  it waits for the approval again and publishes the same draft.
+- **What `AKLR-CI` run counts** for a release is one this workflow can vouch for: a manual run of `ci.yaml`
+  on the default branch, in this repository. Every `AKLR-CI` run that finishes on `main` starts a release
+  run; all but a manual run the App started end before any agent starts.
+- The CI run the upgrade's agent reads is the one of this repository's `upgrade-stack/...` branch on the pull
+  request's head. Of the head's runs the newest that was not cancelled counts: opening a labeled pull request
+  starts several at once and cancels all but one.
+- A run of `fortnightly-release` or `fortnightly-stack-upgrade` that fails starts the doctor, as a failed
+  shepherd run does.
 
 ## When it stops
 
@@ -142,8 +148,7 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 
 | | |
 |---|---|
-| [`workflows/`](workflows) | The foreman, the playbook, the doctor, the release and the stack upgrade, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, network, tools and App all five import, and `shared/fortnightly-pull-request.md` what the release and the stack upgrade share: the model, the gate, the safe outputs and the prompt's rules. |
-| [`fortnightly-release-publish.yml`](../../../.github/workflows/fortnightly-release-publish.yml) | Publishes a merged release pull request, with no model; written by hand and not compiled. |
+| [`workflows/`](workflows) | The foreman, the playbook, the doctor, the release and the stack upgrade, compiled to `.github/workflows/`; `shared/shepherd.md` is the engine, network, tools and App all five import. |
 | [`shepherd-spur.yml`](../../../.github/workflows/shepherd-spur.yml) | The node's workflow: holds a request's node, runs its batches. |
 | [`RESOURCES.md`](RESOURCES.md) | Every limit, what a batch's job is made of and what it returns; the scripts read its front matter. |
 | [`scripts/`](scripts) | `shepherd.py` does everything deterministic for a request; `release.py` does it for the release and the stack upgrade; `spur.py` and `spur_gate.py` reach spur; `targets.py` lists targets; `campaign-runner/` is what a batch runs. |
@@ -152,9 +157,9 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 
 Give the repository the runner (see [The runner](#the-runner)), the issue label `shepherd` (the script creates
 the `shepherd:<status>` labels itself), the labels `release` and `upgrade-stack`, and a GitHub App
-installed on it with issues, pull requests, contents, actions and workflows write. The release and the stack
-upgrade ask for workflows write on every run: a merge of `main` into their pull request's branch can carry CI's
-files. The foreman starts workflows as the App, and the workflows expect its bot login to
+installed on it with issues, pull requests, contents, actions and workflows write, and the environment
+`release` with its required reviewers ([the release](#the-release)). The stack upgrade asks for workflows
+write on every run: a merge of `main` into its pull request's branch can carry CI's files. The foreman starts workflows as the App, and the workflows expect its bot login to
 be `aklr-shepherd[bot]`. Then add:
 
 - The secrets `SHEPHERD_LLM_API_KEY` (the model gateway's subscription key, for the workflows' agents),
@@ -165,9 +170,9 @@ be `aklr-shepherd[bot]`. Then add:
   `["alice", "bob"]`) and `SHEPHERD_LLM_MODEL` (the model of the foreman's, the playbook's and the doctor's
   agents).
 
-The release and the stack upgrade read no variable for their model: `workflows/shared/fortnightly-pull-request.md`
-names it for both (`model: Claude-Opus-5.5`, the name the gateway takes), and changing it is a change to that
-file and both locks. The model gateway's URL is not a variable either:
+The release and the stack upgrade read no variable for their model: each workflow names it
+(`model: Claude-Opus-5.5`, the name the gateway takes), and changing it is a change to both files and both
+locks. The model gateway's URL is not a variable either:
 `workflows/shared/shepherd.md` names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it
 compiles.
 
@@ -204,8 +209,8 @@ shepherd where the cluster has one.
 ## The runner
 
 A self-hosted runner carries the label `aklr-shepherd`, and nothing else. Every job that runs a script of the
-shepherd's or calls a model runs on it; gh-aw's housekeeping jobs run on GitHub's runners, and so does the
-`publish` job of `fortnightly-release-publish.yml`, which installs what builds the wheel. It must reach GitHub,
+shepherd's or calls a model runs on it; gh-aw's housekeeping jobs run on GitHub's runners, and so do the
+`draft` job of `fortnightly-release`, which installs what builds the wheel, and its `publish` job. It must reach GitHub,
 the spur login node (SSH) and the model gateway.
 
 The node's job holds a runner for as long as batches are queued, and with one runner nothing else of the

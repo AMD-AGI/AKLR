@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # code-lint's lint range and validation base, from the event. Reads PUSH_BEFORE, FULL_LINT,
-# IS_RELEASE_PR, AKLR_BOT_LOGIN, AKLR_BOT_PR and GH_TOKEN; writes validation_base, measured_by_bot and the
+# AKLR_BOT_LOGIN, AKLR_BOT_PR and GH_TOKEN; writes validation_base, measured_by_bot and the
 # pre-commit args to $GITHUB_OUTPUT.
 set -eo pipefail
 
@@ -13,8 +13,7 @@ if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
   # Checkout tests the PR merge commit; its first parent is the
   # base the merge was made on (the merge-base rule), not the payload's base.sha.
   base=$(git rev-parse HEAD^1)
-  # A PR labeled release validates everything.
-  [[ $IS_RELEASE_PR == true ]] || validation_base=$base
+  validation_base=$base
   measured_by_bot=$AKLR_BOT_PR
 elif [[ -n "$PUSH_BEFORE" ]] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
   base=$PUSH_BEFORE
