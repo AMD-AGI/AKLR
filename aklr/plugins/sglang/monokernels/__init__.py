@@ -30,9 +30,6 @@ FLAG_STEPS = ("handle_monokernel", "handle_amd_monokernel")
 SPECS = {
     "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23", "1.0.0")),
     "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23", "1.0.0")),
-    # not on 1.0.0: its gfx950 aiter path feeds the routed experts from an fp32 fused front (KimiK3MoE._front_fp32),
-    # which kimik3_post_attn's bf16 front does not compute; every MoE layer would refuse it at start-up
-    "KimiK3ForConditionalGeneration": ("aklr.plugins.sglang.monokernels.kimik3.spec:SPEC", ("0.5.23",)),
     "DeepseekV4ForCausalLM": {
         "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23", "1.0.0")),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23", "1.0.0")),

@@ -53,10 +53,6 @@ def _register() -> None:
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
-        from aklr.plugins.sglang.speculative import (  # noqa: F401
-            dspark_step_logits,
-            dspark_verify_logits,
-            dsv41_glue,
-        )
+        from aklr.plugins.sglang.speculative import dspark_verify_logits, dsv41_glue  # noqa: F401
     if layer_routes or capture_only:
         hook.install()

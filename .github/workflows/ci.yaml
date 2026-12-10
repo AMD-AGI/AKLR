@@ -404,7 +404,8 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
     env:
-      TIMEOUT_MINUTES: 60
+      # A full validation (aklr/core or stack.json changed) benches every vLLM schema before the aiter check
+      TIMEOUT_MINUTES: 150
       IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       TESTS: tests/plugins/vllm
       PLUGINS: --under aklr/plugins/vllm
