@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
+from aklr.plugins.vllm.models.muse_spark import _row_stream
+from aklr.plugins.vllm.models.muse_spark._row_stream import ROW_STREAM_ROWS
 from aklr.plugins.vllm.models.muse_spark._tp_shard import (
     LAST_ROWS,
     SHARDED_ROWS,
@@ -17,7 +19,7 @@ from aklr.plugins.vllm.models.muse_spark._tp_shard import (
 )
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
-__all__ = ["LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
+__all__ = ["LAST_ROWS", "ROW_STREAM_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
@@ -90,6 +92,38 @@ def _torch_linear(self, layer, x, bias=None):
             skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
         )
     return gemm_a16w16(x, layer.weight, bias) if out is None else out
+
+
+@vllm_route(
+    "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner.forward",
+    "vllm.model_executor.layers.fused_moe.runner.moe_runner.MoERunner._maybe_reduce_final_output",
+    versions=_VERSIONS,
+)
+def _reduce_final_output(self, states, trunc_size, output_is_reduced=None):
+    """Muse Spark's MoE output under expert parallelism while a row-kept layer's experts run on this runner
+    (_row_stream): this rank's partial as it is, which the layer reduce-scatters by rows; any other runner's or
+    step's output is vLLM's all-reduce."""
+    deferred = _row_stream.leave_unreduced(self, states, trunc_size, output_is_reduced)
+    return FallbackReason.OUT_OF_CONTRACT if deferred is None else deferred
+
+
+@vllm_route(
+    "vllm.model_executor.models.llama.LlamaForCausalLM.forward",
+    "vllm.models.muse_spark.amd.model.MuseSparkModel.forward",
+    versions=_VERSIONS,
+)
+def _model_forward(self, input_ids, positions, intermediate_tensors, inputs_embeds=None):
+    """An eager step of ROW_STREAM_ROWS rows or more under TP8 with expert parallelism (a prefill chunk) with the
+    residual stream kept by rows across the ranks (_row_stream): the reduces of a layer's attention and MoE as
+    reduce-scatters, the boundary norms, the router, the pooler and the unpooler on this rank's eighth of the rows,
+    all-gathers where another rank reads the rows. Any other step or model is vLLM's forward."""
+
+    def linear(layer, rows):
+        # vLLM's own projection of the pooler or unpooler (F.linear), on this rank's rows
+        return original(_torch_linear)(layer.quant_method, layer, rows, None)
+
+    out = _row_stream.forward(self, input_ids, positions, intermediate_tensors, inputs_embeds, linear)
+    return FallbackReason.OUT_OF_CONTRACT if out is None else out
 
 
 @vllm_route(
