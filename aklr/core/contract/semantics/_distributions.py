@@ -319,6 +319,29 @@ class SparseTopkDistribution(Distribution):
         return bool(((tensor >= -1) & (tensor <= self.hi)).all())
 
 
+class DrawnSparseTopkDistribution(Distribution):
+    """Top-k positions of sparse attention rows: any of [0, hi] in any order and number, -1 for none. Drawn as
+    SparseTopkDistribution draws [0, draw_hi], the part of the range a benchmark's long cached prefixes make valid for
+    every row it draws."""
+
+    kind: Literal["drawn_sparse_topk"] = "drawn_sparse_topk"
+    draw_hi: str | int
+    hi: str | int
+    # (lo, hi) order for op.py's check: draw_hi <= hi
+    expr_fields = ("draw_hi", "hi")
+
+    def accepts_dtype(self, dtype):
+        return SparseTopkDistribution(hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        if not 0 <= self.draw_hi <= self.hi:
+            raise ValueError(f"the drawn range [0, {self.draw_hi}] is not in [0, {self.hi}]")
+        return SparseTopkDistribution(hi=self.draw_hi).sample(shape, dtype, generator)
+
+    def contains(self, tensor, dtype):
+        return bool(((tensor >= -1) & (tensor <= self.hi)).all())
+
+
 class VisibleLengthDistribution(Distribution):
     """Each row's visible length of a context of at most ``hi`` positions: any of [0, hi]. Drawn as
     long contexts', uniform in the upper half [hi - hi // 2, hi], but every 64th row (63, 127, ...)
@@ -845,6 +868,7 @@ DistributionUnion = Annotated[
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
+    | DrawnSparseTopkDistribution
     | PackedRequestRowsDistribution,
     Field(discriminator="kind"),
 ]

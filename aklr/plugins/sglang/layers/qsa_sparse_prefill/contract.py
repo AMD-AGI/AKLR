@@ -11,10 +11,11 @@ from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     DTYPE_TRAITS,
     CuSeqlensDistribution,
+    DrawnIntRangeDistribution,
+    DrawnSparseTopkDistribution,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
-    SparseTopkDistribution,
     SqnrBound,
 )
 from aklr.core.contract.spec import (
@@ -68,9 +69,9 @@ QSA_SPARSE_PREFILL = OpContract(
         "n_slots": axis("Slots of the KV pool.", 1, 2**31 - 1, is_var=True, any_size=True),
         "n_reqs": axis("Rows of req_to_token: the request pool.", 1, 2**31 - 1, is_var=True, any_size=True),
         "max_context": axis(
-            "Positions a request row of req_to_token holds: sglang's context length (Qwen3.8's 262144) and a few.",
+            "Positions a request row of req_to_token holds: sglang's context length and a few.",
             1,
-            327680,
+            2**31 - 1,
             is_var=True,
             any_size=True,
         ),
@@ -115,25 +116,29 @@ QSA_SPARSE_PREFILL = OpContract(
         ),
         "seq_lens": TensorSpec(
             description=(
-                "Each request's context length, its cached prefix and its query rows; at least its query rows. "
-                "Drawn long: at least n_rows + (max_context - n_rows) // 2, so every row sees past the top-k "
-                "entries drawn."
+                "Each request's context length, its cached prefix and its query rows; at least its query rows, at "
+                "most max_context. Drawn long: at least n_rows + (max_context - n_rows) // 2, so every row sees past "
+                "the top-k entries drawn."
             ),
             shape=("n_seqs",),
             dtype=_INT32,
-            distribution=IntRangeDistribution(lo="n_rows + (max_context - n_rows) // 2", hi="max_context"),
+            distribution=DrawnIntRangeDistribution(
+                lo=1, hi="max_context", draw_lo="n_rows + (max_context - n_rows) // 2", draw_hi="max_context"
+            ),
         ),
         "topk_indices": TensorSpec(
             description=(
                 "Each row's top-k logical positions of its request's context, in any order and number, -1 for "
-                "none; sglang's indexer names distinct positions the row sees, valid ones first. Drawn below every "
-                "row's position: distinct entries of one run of the cached prefix (every 64th row starts with the "
-                "entries 0 to 7), then two entries of three rows in four made -1, the last of that range, or "
-                "repeats."
+                "none: any position of a req_to_token row; sglang's indexer names distinct positions the row sees, "
+                "valid ones first. Drawn below every row's position: distinct entries of one run of the cached "
+                "prefix (every 64th row starts with the entries 0 to 7), then two entries of three rows in four made "
+                "-1, the last of that range, or repeats."
             ),
             shape=("n_rows", "topk"),
             dtype=_INT32,
-            distribution=SparseTopkDistribution(hi="(max_context - n_rows) // 2"),
+            distribution=DrawnSparseTopkDistribution(
+                draw_hi="(max_context - n_rows) // 2", hi="max_context - 1"
+            ),
         ),
         "sm_scale": ScalarSpec(
             description="Multiplies every score.",

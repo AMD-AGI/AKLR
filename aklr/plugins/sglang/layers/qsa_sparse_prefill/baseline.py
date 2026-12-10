@@ -12,6 +12,8 @@ step here, and the longest query run is handed to the kernel's interface (its ma
 
 from __future__ import annotations
 
+import weakref
+
 from aklr.core.contract.baseline import OpBaseline
 
 __all__ = ["QsaSparsePrefillBaseline"]
@@ -23,15 +25,17 @@ def _version(t):
 
 def _step(made, cu_seqlens_q, seq_lens, k_cache, v_cache, req_to_token, req_pool_indices):
     """What sglang has on the host a step, made once for every layer: the context and query lengths, the context
-    lengths on the GPU, and, for a chunk without a cached prefix, its K/V. Made when a call brings inputs the call
-    before did not (another tensor, or the same one written since), which a timed call, repeating the inputs of the
-    call that warmed it, does not; a call that meets new inputs inside a CUDA graph capture keeps none."""
+    lengths on the GPU, and, for a chunk without a cached prefix, its K/V. Made anew by every call outside a CUDA graph
+    capture, which reads the host; a call inside one, which cannot, takes what the call before it made from the same
+    tensors: alive (an address of a freed tensor reused is not the same tensor), every one it read, and none written
+    since (a tensor that counts its writes; an inference tensor does not, and is taken unchanged since that call). A
+    timed call repeats the inputs of the call that warmed it; a capture that meets other inputs keeps none."""
     import torch
 
-    key = tuple(
-        (t.data_ptr(), _version(t)) for t in (cu_seqlens_q, seq_lens, k_cache, req_to_token, req_pool_indices)
-    )
-    if made.get("key") == key:
+    inputs = (cu_seqlens_q, seq_lens, k_cache, v_cache, req_to_token, req_pool_indices)
+    versions = tuple(_version(t) for t in inputs)
+    capturing = torch.cuda.is_current_stream_capturing()
+    if capturing and made.get("versions") == versions and all(r() is t for r, t in zip(made["refs"], inputs)):
         return made
     extend = cu_seqlens_q.diff()
     lengths = seq_lens.tolist()
@@ -44,14 +48,15 @@ def _step(made, cu_seqlens_q, seq_lens, k_cache, v_cache, req_to_token, req_pool
         slots = req_to_token[req_pool_indices.long()[request], position].long()
         chunk = (k_cache[slots].to(torch.bfloat16), v_cache[slots].to(torch.bfloat16))
     step = dict(
-        key=key,
+        refs=tuple(weakref.ref(t) for t in inputs),
+        versions=versions,
         extend=extend,
         max_q=max(extend_cpu),
         lengths=lengths,
         lengths_gpu=torch.tensor(lengths, dtype=torch.int32, device=seq_lens.device),
         chunk=chunk,
     )
-    if not torch.cuda.is_current_stream_capturing():
+    if not capturing:
         made.clear()
         made.update(step)
     return step
