@@ -124,7 +124,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.781,
-      "microseconds": 20.2
+      "microseconds": 20.3
     },
     {
       "axes": {
@@ -135,7 +135,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.571,
+      "speedup": 1.576,
       "microseconds": 37.8
     },
     {
@@ -147,8 +147,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.582,
-      "microseconds": 52.4
+      "speedup": 1.596,
+      "microseconds": 52.1
     },
     {
       "axes": {
@@ -159,8 +159,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.632,
-      "microseconds": 69.0
+      "speedup": 1.642,
+      "microseconds": 68.6
     },
     {
       "axes": {
@@ -171,8 +171,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.65,
-      "microseconds": 100.0
+      "speedup": 1.651,
+      "microseconds": 99.7
     },
     {
       "axes": {
@@ -183,8 +183,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.65,
-      "microseconds": 125.0
+      "speedup": 1.626,
+      "microseconds": 123.0
     },
     {
       "axes": {
@@ -195,8 +195,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.653,
-      "microseconds": 131.0
+      "speedup": 1.615,
+      "microseconds": 134.0
     },
     {
       "axes": {
@@ -207,8 +207,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.626,
-      "microseconds": 245.0
+      "speedup": 1.53,
+      "microseconds": 267.0
     },
     {
       "axes": {
@@ -219,8 +219,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.563,
-      "microseconds": 265.0
+      "speedup": 1.569,
+      "microseconds": 264.0
     }
   ],
   "layout_variants": {

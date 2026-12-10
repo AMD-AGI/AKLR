@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nSmall-batch BF16 projections using native packed dot products on MI355.\n\nAt M = 1 one single-wave workgroup computes each of the 32 outputs: its lanes\nload eight-element BF16 vectors of the activation row and of one weight row,\n64 interleaved K segments are accumulated as packed BF16 dot products in FP32,\nand the segment sums are reduced in registers before one BF16 store. Other\nlayouts take a masked strided path.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _packed_gemv(\n    X,\n    W,\n    Y,\n    M: gl.constexpr,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    SEGMENTS: gl.constexpr,\n    VECTOR: gl.constexpr,\n):\n    row = gl.program_id(0) if M > 1 else 0\n    col = gl.program_id(1)\n    if M == 1:\n        # The exact launch grid makes these bounds valid. They let LLVM\n        # simplify the scalar weight-row address on the single-wave path.\n        gl.assume(col >= 0)\n        gl.assume(col < N)\n\n    # Adjacent lanes load adjacent short BF16 vectors. Segments are\n    # independent dot products, reduced only after FP32 accumulation.\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, VECTOR], [64, 1], [1, 1], [1, 0]\n    )\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 1, 2]\n    )\n    segment = gl.arange(0, SEGMENTS, gl.SliceLayout(1, load_layout))\n    inner = gl.arange(0, K // SEGMENTS, gl.SliceLayout(0, load_layout))\n    k = (\n        segment[:, None] * VECTOR\n        + (inner[None, :] // VECTOR) * (SEGMENTS * VECTOR)\n        + inner[None, :] % VECTOR\n    )\n    x = gl.load(X + row * K + k)\n    w = gl.load(W + col * K + k)\n\n    # Batched 1-by-K times K-by-1 dot_fma lowers to native packed BF16\n    # dot2 instructions. These layout changes only reindex registers.\n    a_load: gl.constexpr = gl.BlockedLayout(\n        [1, 1, VECTOR], [64, 1, 1], [1, 1, 1], [2, 0, 1]\n    )\n    b_load: gl.constexpr = gl.BlockedLayout(\n        [1, VECTOR, 1], [64, 1, 1], [1, 1, 1], [1, 0, 2]\n    )\n    a = gl.convert_layout(x, gl.SliceLayout(1, a_load))[:, None, :]\n    b = gl.convert_layout(w, gl.SliceLayout(2, b_load))[:, :, None]\n    a = gl.convert_layout(a, gl.DotOperandLayout(0, dot_layout, 0))\n    b = gl.convert_layout(b, gl.DotOperandLayout(1, dot_layout, 0))\n    accumulator = gl.zeros((SEGMENTS, 1, 1), gl.float32, dot_layout)\n    partial = gl.dot_fma(a, b, accumulator)\n    partial = gl.sum(gl.sum(partial, 2), 1)\n    result = gl.sum(partial, 0)\n    gl.store(Y + row * N + col, result)\n\n\n@gluon.jit\ndef _strided_gemv(\n    X,\n    W,\n    Y,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    X_ROW_STRIDE: gl.constexpr,\n    X_K_STRIDE: gl.constexpr,\n    W_ROW_STRIDE: gl.constexpr,\n    W_K_STRIDE: gl.constexpr,\n    BLOCK_K: gl.constexpr,\n):\n    row = gl.program_id(0)\n    col = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([4], [64], [4], [0])\n    k = gl.arange(0, BLOCK_K, layout=layout)\n    x = gl.load(\n        X + row * X_ROW_STRIDE + k * X_K_STRIDE, k < K, other=0\n    ).to(gl.float32)\n    w = gl.load(\n        W + col * W_ROW_STRIDE + k * W_K_STRIDE, k < K, other=0\n    ).to(gl.float32)\n    gl.store(Y + row * N + col, gl.sum(x * w, 0))\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x[M, K] @ weight[N, K].T with FP32 accumulation.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and (block_m & (block_m - 1)) == 0\n    assert block_n > 0 and (block_n & (block_n - 1)) == 0\n    assert block_k > 0 and (block_k & (block_k - 1)) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n\n    if (\n        m in (1, 2, 4)\n        and k == 4096\n        and x.stride() == (k, 1)\n        and weight.stride() == (k, 1)\n    ):\n        # Preserve the narrow-vector M=1 schedule. M=2/4 use wider loads\n        # and two independent 32-term dots per lane, with no LDS reduction.\n        segments = 64 if m == 1 else 128\n        vector = 8 if m == 1 else 32\n        _packed_gemv[(m, n)](\n            x, weight, out, m, n, k, segments, vector,\n            num_warps=1,\n        )\n    else:\n        _strided_gemv[(m, n)](\n            x, weight, out, n, k,\n            x.stride(0), x.stride(1), weight.stride(0), weight.stride(1),\n            triton.next_power_of_2(k), num_warps=4,\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

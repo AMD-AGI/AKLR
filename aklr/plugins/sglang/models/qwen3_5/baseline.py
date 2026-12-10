@@ -32,6 +32,7 @@ __all__ = [
     "GdnDecodeGroupFp8QuantBaseline",
     "GdnPrefillBaseline",
     "GdnPrefillGroupFp8QuantBaseline",
+    "GdnPrefillSigmoidGateBaseline",
     "GdnReplayVerifyTokenFp8QuantBaseline",
 ]
 
@@ -223,6 +224,84 @@ class GdnPrefillBaseline(OpBaseline):
                 eps,
             )
         }
+
+
+class GdnPrefillSigmoidGateBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        cu_seqlens,
+        has_initial_state,
+        conv_weight,
+        conv_bias,
+        a_log,
+        dt_bias,
+        norm_weight,
+        max_seq_len=2048,
+        scale=128**-0.5,
+        eps=1e-6,
+        normalized=None,
+    ):
+        """SGLang 0.5.23's Triton prefill of a Qwen3.8 layer (Qwen3_5GatedDeltaNet.forward on an
+        extend batch) up to the BF16 input of its output projection. With three value heads a key
+        head and 10240 convolution channels sglang's fused projection split and its fused
+        Q/K/V split serve neither, so the projections are split and joined in torch."""
+        from sglang.kernels.ops.attention.fla.chunk import chunk_gated_delta_rule
+        from sglang.kernels.ops.attention.fla.layernorm_gated import _layer_norm_fwd
+        from sglang.kernels.ops.attention.linear.fused_gdn_gating import fused_gdn_gating
+        from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_fn
+
+        _slots, heads, value_dim, key_dim = delta_state.shape
+        key_heads = (conv_state.shape[1] - heads * value_dim) // (2 * key_dim)
+        rows, key_width, value_width = projected_qkvz.shape[0], key_heads * key_dim, heads * value_dim
+        q, k, v, z = projected_qkvz.split([key_width, key_width, value_width, value_width], dim=-1)
+        b, a = (t.contiguous() for t in projected_ba.split([heads, heads], dim=-1))
+        mixed = causal_conv1d_fn(
+            torch.cat((q, k, v), dim=-1).transpose(0, 1),
+            conv_weight,
+            conv_bias,
+            conv_states=conv_state,
+            query_start_loc=cu_seqlens,
+            seq_lens_cpu=[max_seq_len] * cache_indices.numel(),
+            cache_indices=cache_indices,
+            has_initial_state=has_initial_state,
+            activation="silu",
+        ).transpose(0, 1)[:rows]
+        q, k, v = torch.split(mixed, [key_width, key_width, value_width], dim=-1)
+        g, beta = fused_gdn_gating(a_log, a, b, dt_bias)
+        # Normal serving allocates fresh slots zeroed. A standalone contract call
+        # must give fresh slots the same initial value even with stale pool contents.
+        initial = delta_state[cache_indices]
+        delta_state[cache_indices] = torch.where(has_initial_state[:, None, None, None], initial, 0)
+        core, _, _ = chunk_gated_delta_rule(
+            q=q.view(1, rows, key_heads, key_dim),
+            k=k.view(1, rows, key_heads, key_dim),
+            v=v.view(1, rows, heads, value_dim),
+            g=g,
+            beta=beta,
+            scale=scale,
+            initial_state=delta_state,
+            initial_state_indices=cache_indices,
+            cu_seqlens=cu_seqlens,
+            head_first=False,
+            use_qk_l2norm_in_kernel=True,
+            inplace_update=True,
+        )
+        normed, _, _ = _layer_norm_fwd(
+            core.reshape(-1, value_dim),
+            norm_weight,
+            None,
+            eps,
+            z=z.reshape(-1, value_dim),
+            is_rms_norm=True,
+            activation="sigmoid",
+        )
+        return {"normalized": normed.reshape(rows, heads, value_dim)}
 
 
 def _decode_normalized(

@@ -305,6 +305,50 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8's QSA indexer selection, paged decode rows: two verify requests of four draft tokens,
+    # the indexer's 4 heads padded to 8 as sglang passes them, blocks (512 wide) and tokens (2051)
+    *(
+        PointSpec(
+            contract_id="qsa_indexer_decode_topk@1.0",
+            axes={
+                "n_rows": 8,
+                "q_heads": 8,
+                "head_dim": 128,
+                "n_pages": 128,
+                "page_size": 16,
+                "max_pages": 64,
+                "out_width": width,
+            },
+            dtypes={
+                "q": "bfloat16",
+                "k_cache": "bfloat16",
+                "page_table": "int32",
+                "lengths": "int32",
+                "positions": "int32",
+                "seq_lens": "int32",
+                "out": "int32",
+            },
+            attrs={"n_index_heads": 4},
+            layout_variant_name="row_major",
+        )
+        for width in (512, 2051)
+    ),
+    # its packed prefill rows: one request's 64 new tokens over 1024 compressed keys
+    PointSpec(
+        contract_id="qsa_indexer_prefill_topk@1.0",
+        axes={"n_rows": 64, "q_heads": 4, "head_dim": 128, "n_keys": 1024, "out_width": 2051},
+        dtypes={
+            "q": "bfloat16",
+            "keys": "bfloat16",
+            "row_starts": "int32",
+            "row_ends": "int32",
+            "positions": "int64",
+            "seq_lens": "int32",
+            "out": "int32",
+        },
+        attrs={"n_index_heads": 4},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's latent MoE shrunk: 32 routed experts of latent size 256 in their
     # gate-up-interleaved layout, as sglang holds them for aiter's a8w4 path
     PointSpec(
@@ -412,6 +456,42 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_blocks": 2, "write_bank": True},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's MLA front shrunk: two heads a rank, three kernel heads (the first again), four rows, three bank rows of
+    # which the layer writes the third
+    PointSpec(
+        contract_id="kimik3_mla_front@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 256,
+            "q_lora_rank": 128,
+            "kv_lora_rank": 128,
+            "rope_dim": 16,
+            "nope_dim": 16,
+            "n_heads": 2,
+            "kernel_heads": 3,
+            "n_bank_rows": 3,
+            "gate_rows": 32,
+        },
+        dtypes={
+            "prefix": "bfloat16",
+            "bank": "bfloat16",
+            "res_proj_weight": "bfloat16",
+            "res_norm_weight": "bfloat16",
+            "in_norm_weight": "bfloat16",
+            "qkv_a_weight": "bfloat16",
+            "q_a_norm_weight": "bfloat16",
+            "kv_a_norm_weight": "bfloat16",
+            "q_b_weight": "bfloat16",
+            "kc_weight": "bfloat16",
+            "g_weight": "bfloat16",
+            "q_packed": "float8_e4m3fn",
+            "k_nope8": "float8_e4m3fn",
+            "k_pe8": "float8_e4m3fn",
+            "gate": "bfloat16",
+        },
+        attrs={"tp_size": 1, "n_blocks": 2, "write_bank": True},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's MLA decode: two heads over a small latent cache
     # absorbed MLA decode: two heads over a small latent cache
     PointSpec(
@@ -512,6 +592,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         dtypes={"q_nope": "bfloat16", "q_pe": "bfloat16", "q": "float8_e4m3fn"},
         attrs={},
         layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's DCP target-verify head exchange shrunk to a group of one rank: two heads of 64 values, projected
+    # first and gated
+    PointSpec(
+        contract_id="kimi_k3_dcp_verify_exchange@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 64},
+        dtypes={"part": "bfloat16", "lse": "float32", "empty": "bool", "gate": "bfloat16", "out": "bfloat16"},
+        attrs={"tp_size": 1, "base_e": True, "has_gate": True},
+        layout_variant_name="row_major",
     ),
     # MiniMax-M2's MoE shrunk: every routed expert on the rank, then half of them (expert
     # parallelism); the experts as sglang holds them for aiter
@@ -635,6 +724,37 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "projected_ba": "bfloat16",
             "conv_state": "bfloat16",
             "delta_state": "float32",
+            "cache_indices": "int32",
+            "cu_seqlens": "int32",
+            "has_initial_state": "bool",
+            "conv_weight": "bfloat16",
+            "conv_bias": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "norm_weight": "bfloat16",
+            "normalized": "bfloat16",
+        },
+        attrs={"max_seq_len": 2},
+        layout_variant_name="row_major",
+    ),
+    # Qwen3.8's prefill shrunk: three value heads a key head, on a BF16 checkpoint
+    PointSpec(
+        contract_id="gdn_prefill_sigmoid_gate@1.0",
+        axes={
+            "n_tokens": 4,
+            "n_sequences": 2,
+            "n_slots": 4,
+            "n_v_heads": 6,
+            "key_dim": 128,
+            "value_dim": 128,
+            "conv_dim": 1280,
+            "n_starts": 3,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
             "cache_indices": "int32",
             "cu_seqlens": "int32",
             "has_initial_state": "bool",
