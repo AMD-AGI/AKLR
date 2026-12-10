@@ -96,7 +96,7 @@ At N 8448 × K 7168 the withdrawn `kernel_3.py` stored less to m 112 (21.1, 25.2
   call's clear, and a timed-out fold leaves late flags set for the next. Write scratch in the same call before
   reading it.
 - **n8448 rounds partials to 24 bits at m 24–112** (round to nearest, ties away) before the fp32 fold: added
-  error ≤ 2⁻¹⁶ of each partial, about 96 dB under it against the 45 dB bound (computed).
+  error ≤ 2⁻¹⁶ of each partial, about 96 dB under it where partials do not cancel, against the 45 dB bound (computed).
 
 ## Mechanism
 

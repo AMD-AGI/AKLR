@@ -359,8 +359,8 @@ a kernel with atomics or cross-wave races many more times yourself ([../gemm/cor
 ## 9. Matching the reference beyond rounding points
 
 - **Ties.** Qwen2-MoE top-k ties go to the lower expert id and the ids must equal it: build order-preserving integer
-  keys mapping −0 to +0 with `511 - expert` in the low bits. Elsewhere take the lower id too:
-  `(av > bv) | (av == bv) & (ai < bi)`.
+  keys mapping −0 to +0 with `511 - expert` in the low bits. Elsewhere take the reference's tie order, often the
+  lower id: `(av > bv) | (av == bv) & (ai < bi)`.
 - **The reference, not the baseline.** DeepSeek-V2 adds the correction bias in fp32 as the reference does, not in bf16
   as sglang's top-k receives it.
 - **NaN on purpose.** `gl.maximum(x, -float("inf"))` turns a NaN into −inf *(field, E11)*. `gl.maximum`/`gl.max` drop a

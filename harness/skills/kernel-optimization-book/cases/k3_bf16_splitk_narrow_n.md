@@ -116,7 +116,7 @@ m above 16384 raises.
   the previous call's clear. `kernel_5/`, `kernel_6.py`, `kernel_7/` wait for no workgroup; their `torch.empty`
   scratch is right only while no leftover word equals the launch's tag.
 - **24-bit partials** (n1280 m 56–112, 893 and the 2732 tail; n3584 m 21–56): at most 2⁻¹⁶ of each partial, about
-  96 dB under it against a 45 dB bound (computed). Deterministic.
+  96 dB under it where partials do not cancel, against a 45 dB bound (computed). Deterministic.
 - **n1280's docstring is stale**: m 16–112 load into registers, m 2732 runs two workgroups a tile, m 16–48 keep fp32.
 - **Code no measured size reaches**: n144's fallbacks; n1280's two-launch split; n1536's branches for m 897–1024,
   2817–4096 and 113–896 (K split 16 at m 113–224, 8 at 225–448); `kernel_8.py` builds an unlisted m on the next
