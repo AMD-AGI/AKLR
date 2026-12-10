@@ -492,7 +492,7 @@ def release_script():
 FORTNIGHTLY_TRIGGERS = {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
 BUILT_IN_OUTPUTS = {"github-app", "threat-detection", "report-failure-as-issue", "mentions"}
 WORKFLOW_RUN_CONCLUSIONS = ["success", "failure", "timed_out"]
-UPGRADE_UNPROTECTED = ["README.md", "pyproject.toml", "requirements.txt", "/.github/README.md"]
+UPGRADE_UNPROTECTED = ["README.md", "pyproject.toml", "requirements.txt"]
 
 
 ANY_FAILURE = "always() && contains(needs.*.result, 'failure')"
@@ -884,20 +884,19 @@ def test_the_stack_upgrade_is_one_piece_of_work_and_what_its_skill_names_exists(
         assert f"def {name}(" in (REPOSITORY / path).read_text()
 
 
-def test_the_upgrades_agent_writes_nothing_under_dot_github_but_its_readme():
+def test_the_upgrades_agent_writes_nothing_under_dot_github():
     (config,) = {
         step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
         for step in load_compiled_lock(UPGRADE)["jobs"]["safe_outputs"]["steps"]
         if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
     }
     handlers = json.loads(config)
-    names = [name for name in UPGRADE_UNPROTECTED if not name.startswith("/")]
     for handler in (handlers["create_pull_request"], handlers["push_to_pull_request_branch"]):
         assert handler["protected_files_policy"] == "blocked"
         assert handler["protect_top_level_dot_folders"] is True
-        assert not {"protected_dot_folder_excludes", "allowed_files"} & set(handler)
-        assert handler["protected_files_path_exclude"] == [".github/README.md"]
-        assert not set(names) & set(handler["protected_files"])
+        excludes = {"protected_dot_folder_excludes", "protected_files_path_exclude", "allowed_files"}
+        assert not excludes & set(handler)
+        assert not set(UPGRADE_UNPROTECTED) & set(handler["protected_files"])
         assert {"AGENTS.md", "CODEOWNERS"} <= set(handler["protected_files"])
     assert handlers["push_to_pull_request_branch"]["allow_merged_base_baseline"] is True
 
@@ -918,20 +917,24 @@ def test_the_upgrades_agent_writes_nothing_under_dot_github_but_its_readme():
 
     prompt = " ".join(load_resolved_workflow(UPGRADE)[1].split())
     assert "`update_branch`: true" in prompt
-    assert "but `.github/README.md` is refused whole" in prompt
+    assert "that changes one is refused whole" in prompt
+    assert "- Change a file under `.github/`." in prompt and "but `.github/README.md`" not in prompt
 
 
 def test_a_stack_upgrade_changes_none_of_cis_files_and_hands_what_ci_needs_to_main():
     skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
     boundary = skill.split("\n## Boundary\n")[1].split("\n## ")[0]
-    assert "Do not change anything under `.github/` but `.github/README.md`" in " ".join(boundary.split())
+    assert "Do not change anything under `.github/`." in boundary
+    assert "but `.github/README.md`" not in skill
+    versions = skill.split("1. **Fix the versions.**")[1].split("\n2. **")[0]
+    assert "The image table in `.github/README.md` is not this PR's to change" in " ".join(versions.split())
     procedure = skill.split("\n## Procedure\n")[1].split("\n## ")[0]
     assert "**Leave CI's files to `main`.**" in procedure
     open_pr = (REPOSITORY / "harness/skills/open-pr/SKILL.md").read_text()
-    assert "It changes nothing under `.github/` but `.github/README.md`" in " ".join(open_pr.split())
+    assert "It changes nothing under `.github/`." in " ".join(open_pr.split())
     readme = " ".join((SHEPHERD / "README.md").read_text().split())
     assert "a merge of `main` into its pull request's branch can carry CI's files" in readme
-    assert "cannot change anything under `.github/` but `.github/README.md`" in readme
+    assert "cannot change anything under `.github/`:" in readme
 
 
 def test_the_fortnightly_prompts_name_the_phases_the_script_hands_their_agents():

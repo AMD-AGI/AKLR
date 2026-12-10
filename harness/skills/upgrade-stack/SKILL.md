@@ -103,9 +103,12 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    - `aiter` is the newer of the two commits the images pin, and never older than the fixed floor
      `a6c759b1fc700cbe856ebc57770c549ac010ea3b`, the first aiter that supports kernel providers.
      The floor does not move with `stack.json`.
-   - Change the documents that name these versions with it: the image table in
-     `.github/README.md`, the tutorials under `docs/` (`sglang_plugin_tutorial.md`,
-     `vllm_plugin_tutorial.md` and their `.zh.md`), and `aklr/plugins/README.md`.
+   - Change the documents that name these versions with it: the tutorials under `docs/`
+     (`sglang_plugin_tutorial.md`, `vllm_plugin_tutorial.md` and their `.zh.md`), and
+     `aklr/plugins/README.md`.
+   - The image table in `.github/README.md` is not this PR's to change (step 8). Give its two
+     rows as they should read in the body, under its own heading, for a person to change on
+     `main` once this PR is merged.
    - When `changed` is false for all four, say that there is nothing newer and stop here: open no
      PR. What Open's step 1 closed stays closed.
 2. **Test the interfaces** of the three plugins on the new stack, and write the breaking-change
@@ -148,8 +151,8 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
 7. **Update the baselines** (`baseline.py` beside each contract): follow the upstream imports and
    arguments, so the baseline still calls what the engine calls.
 8. **Leave CI's files to `main`.** What is under `.github/` judges this PR (the workflows, and
-   the scripts and actions they run), so this PR changes nothing there but the image table in
-   `.github/README.md` (step 1): not a check, not a time limit. When the new stack cannot
+   the scripts and actions they run), so this PR changes nothing there: not a check, not a time
+   limit, not the folder's `README.md`. When the new stack cannot
    pass one as it is written (a check that reads the installed aiter by a string a release tag
    does not carry, a job's time limit that a whole re-measurement outruns), say so in the body,
    under its own heading: the file and its lines, what the new stack needs of them, and the
@@ -284,8 +287,8 @@ review, and that is the first time anybody is asked.
 - Do not edit anything under `aklr/core/runtime/`. When the upgrade cannot be done without it,
   stop before editing and tell a code owner on the PR which files, what change and why, as the
   repository's `AGENTS.md` says: in the body, under its own heading.
-- Do not change anything under `.github/` but `.github/README.md`. What the new stack needs of
-  CI goes to `main` in a PR of its own (Procedure, step 8).
+- Do not change anything under `.github/`. What the new stack needs there goes to `main` in a
+  PR of its own (Procedure, steps 1 and 8).
 - Do not change or call `qualify-downstream`.
 - Do not loosen a threshold, a bound or a test to make a kernel or a job pass.
 - Do not merge or approve.

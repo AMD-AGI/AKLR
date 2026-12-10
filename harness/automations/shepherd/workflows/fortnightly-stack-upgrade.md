@@ -113,7 +113,7 @@ safe-outputs:
     signed-commits: false
     protected-files:
       policy: blocked
-      exclude: [README.md, pyproject.toml, requirements.txt, /.github/README.md]
+      exclude: [README.md, pyproject.toml, requirements.txt]
     allow-workflows: true
     allow-full-history-fetch: true
   push-to-pull-request-branch:
@@ -123,7 +123,7 @@ safe-outputs:
     signed-commits: false
     protected-files:
       policy: blocked
-      exclude: [README.md, pyproject.toml, requirements.txt, /.github/README.md]
+      exclude: [README.md, pyproject.toml, requirements.txt]
     allow-workflows: true
     allow-full-history-fetch: true
     allow-merged-base-baseline: true
@@ -342,10 +342,10 @@ a body is cut at its first apostrophe.
 One of each in a run besides the closes, and nothing else writes. A run that has nothing to write ends with
 `noop` and one line that says why.
 
-Nothing you commit changes a file under `.github/`: a pull request or a push that changes one there
-but `.github/README.md` is refused whole, with every other change in it. So is one that changes a file under
+Nothing you commit changes a file under `.github/`, its `README.md` included: a pull request or a push
+that changes one is refused whole, with every other change in it. So is one that changes a file under
 another top-level folder whose name starts with a dot, an `AGENTS.md` or a `CONTRIBUTING.md`. What the new
-stack needs of CI is handed to `main` (the skill's Procedure, step 8).
+stack needs there is handed to a person in the body (the skill's Procedure, steps 1 and 8).
 
 In `open` the checkout is `main` as it is now: `git checkout -q -b <branch>`. In `update`,
 `git checkout -q -f <the pull request's head branch>` follows the pull request's head. No commit trailer and
@@ -392,7 +392,7 @@ it only with `green` true, and after the body holds that run's evidence (the ski
 - Make a pull request ready for review but as "The green notification" says.
 - Edit anything under `aklr/core/runtime/`. When the work needs it, stop before editing and say which files,
   what change and why there is no way around it, in the body.
-- Change a file under `.github/` but `.github/README.md`.
+- Change a file under `.github/`.
 - Open a second pull request, or an issue. Comment on, close or push to a pull request that does not carry the
   label `upgrade-stack`.
 - Say a job passed that is pending, cancelled or did not run.

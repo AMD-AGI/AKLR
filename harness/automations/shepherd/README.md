@@ -58,8 +58,8 @@ The wheel and the source distribution are signed with where they were built: che
 `gh attestation verify <file> --repo <owner>/<repo>`.
 Stack upgrade PRs never block a release; code owners merge them when green. If upstream publishes again before
 one is merged, it is closed and a new one is opened from `main`. The upgrade's agent cannot change anything
-under `.github/` but `.github/README.md`: a pull request or a push that does is refused, and what a new stack
-needs of CI is changed on `main` by a person. A run of either workflow that fails starts the doctor.
+under `.github/`: a pull request or a push that does is refused, and what a new stack needs there (a check or
+a time limit of CI's, the image table in `.github/README.md`) is changed on `main` by a person. A run of either workflow that fails starts the doctor.
 
 - **Patch release / retry after fixing `main`**: `gh workflow run fortnightly-release.lock.yml -f now=true`
   (to patch from the latest tag instead of `main`, see `harness/skills/release/SKILL.md`).
