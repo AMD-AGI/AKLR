@@ -184,6 +184,12 @@ locks. The model gateway's URL is not a variable either:
 `workflows/shared/shepherd.md` names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it
 compiles.
 
+The commits an agent makes carry the App as author and committer, not gh-aw's `github-actions[bot]`:
+`workflows/shared/shepherd.md` names both (`engine.env.GIT_AUTHOR_*`, `GIT_COMMITTER_*`), with the App's
+noreply address, `<the bot's user id>+aklr-shepherd[bot]@users.noreply.github.com`. The id is the one
+`gh api 'users/aklr-shepherd[bot]'` gives; another App means another id there. The commits stay unsigned
+(`signed-commits: false`).
+
 On the spur cluster, as the user of `SHEPHERD_SPUR_HOST`, who may submit with `job.account`, `job.qos` and
 `job.partition` of `RESOURCES.md` and run Docker on its nodes:
 

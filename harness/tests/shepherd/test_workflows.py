@@ -134,12 +134,24 @@ def test_a_lock_needs_no_source_in_dot_github(path):
 @pytest.mark.parametrize("path", SOURCES, ids=lambda path: path.stem)
 def test_the_model_gateway_is_declared_to_gh_aws_api_proxy(path):
     front, _ = load_resolved_workflow(path.stem)
+    app_email = f"360608838+{APP}@users.noreply.github.com"
+    git_identity = {
+        "GIT_AUTHOR_NAME": APP,
+        "GIT_AUTHOR_EMAIL": app_email,
+        "GIT_COMMITTER_NAME": APP,
+        "GIT_COMMITTER_EMAIL": app_email,
+    }
     assert front["engine"]["env"] == {
         "ANTHROPIC_API_KEY": "${{ secrets.SHEPHERD_LLM_API_KEY }}",
         "ANTHROPIC_BASE_URL": "https://llm-api.amd.com/Anthropic",
+        **git_identity,
     }
     assert front["sandbox"]["agent"]["targets"] == {"anthropic": {"auth-header": "Ocp-Apim-Subscription-Key"}}
     jobs = load_compiled_lock(path.stem)["jobs"]
+    engine_steps = [step for step in jobs["agent"]["steps"] if "GIT_AUTHOR_NAME" in step.get("env", {})]
+    assert len(engine_steps) == 1
+    assert {name: engine_steps[0]["env"][name] for name in git_identity} == git_identity
+    assert "github-actions[bot]" not in json.dumps(engine_steps[0]["env"])
     for name in ("agent", "detection"):
         runs = "\n".join(step.get("run", "") for step in jobs[name]["steps"])
         assert "--anthropic-api-base-path /Anthropic" in runs

@@ -1180,10 +1180,10 @@ jobs:
           GITHUB_AW: true
           GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
           GITHUB_WORKSPACE: ${{ github.workspace }}
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 360608838+aklr-shepherd[bot]@users.noreply.github.com
+          GIT_AUTHOR_NAME: aklr-shepherd[bot]
+          GIT_COMMITTER_EMAIL: 360608838+aklr-shepherd[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: aklr-shepherd[bot]
           MCP_TIMEOUT: 120000
           MCP_TOOL_TIMEOUT: 60000
           RUNNER_TEMP: ${{ runner.temp }}
@@ -1984,10 +1984,10 @@ jobs:
           GITHUB_AW: true
           GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
           GITHUB_WORKSPACE: ${{ github.workspace }}
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 360608838+aklr-shepherd[bot]@users.noreply.github.com
+          GIT_AUTHOR_NAME: aklr-shepherd[bot]
+          GIT_COMMITTER_EMAIL: 360608838+aklr-shepherd[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: aklr-shepherd[bot]
           MCP_TIMEOUT: 120000
           MCP_TOOL_TIMEOUT: 60000
           RUNNER_TEMP: ${{ runner.temp }}
