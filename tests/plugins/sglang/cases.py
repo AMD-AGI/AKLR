@@ -504,6 +504,30 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's dense projection from an fp8 copy shrunk: two 16-row tiles of a 512-wide weight
+    PointSpec(
+        contract_id="kimi_k3_fp8_linear@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float32", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's merged MoE front shrunk: 32 rows of each block, the router's bf16
+    PointSpec(
+        contract_id="kimi_k3_fp8_moe_front@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "gate_up_rows": 32, "router_rows": 32, "latent_rows": 32},
+        dtypes={
+            "x": "bfloat16",
+            "gate_up_weight": "float8_e4m3fn",
+            "gate_up_scale": "float32",
+            "router_weight": "bfloat16",
+            "latent_weight": "float8_e4m3fn",
+            "latent_scale": "float32",
+            "out": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # the same without f_b, which the gated KDA verify applies to f_a
     PointSpec(
         contract_id="kimi_k3_kda_in_proj_fa@1.0",

@@ -884,6 +884,10 @@ class KDAAttnBackend(SimpleNamespace):
     def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
         return VERIFY(self, layer, forward_batch, mixed_qkv, a, b)
 
+    def use_hip_chain_verify(self):
+        """sglang 1.0.0's own gfx950 chain verify ahead of its Triton kernel (here one no call may reach)."""
+        self._hip_chain_verify_fn = unasked()
+
 
 class KdaLayer(KimiK3DeltaAttention):
     """sglang 0.5.23's KDA layer on HIP (its fused-decode flag down), its forward in a target verify as sglang's as
@@ -901,6 +905,16 @@ class KdaLayer(KimiK3DeltaAttention):
     def ready_fused_decode(self):
         """sglang's own fused decode set up, as it is off HIP only."""
         self._kda_fused_decode_ready = True
+
+    def merge_in_projection(self, w_qkvg, w_bfa):
+        """sglang 1.0.0's whole in-projection in one weight; its stand-in linear layer."""
+        self._qkvgbfa_sizes = [3 * HEADS * DIM, HEADS * DIM, DIM, HEADS, 6]
+        self._qkvgbfa_layer = SimpleNamespace(weight=torch.cat([w_qkvg, w_bfa]))
+        return self._qkvgbfa_layer
+
+    def hold_fp8_copy(self, copy):
+        """The merged in-projection's fp8 copy, as the fp8 plugin's attach leaves it."""
+        self._aklr_fp8_in_proj = copy
 
     def forward(self, hidden_states, positions, forward_batch, zero_allocator):
         qkv, beta, forget_gate, g = IN_PROJ(self, hidden_states, False)
@@ -979,13 +993,11 @@ def test_a_declined_gated_op_leaves_f_b_and_o_norm_to_the_layer(gated, declines)
 
 def on_sglang_1_0(gated, monkeypatch):
     """The gated forward as on sglang 1.0.0's gfx950: the whole in-projection merged into one weight (its GEMM is
-    sglang's), and the backend's own gfx950 chain verify ahead of its Triton kernel; f_b where sglang applies it,
-    AITER's tuned GEMM, recorded."""
-    layer = gated.layer
+    sglang's: ``gated.merged`` its layer), and the backend's own gfx950 chain verify ahead of its Triton kernel; f_b
+    where sglang applies it, AITER's tuned GEMM, recorded."""
     w_qkvg, w_bfa, _ = gated.in_proj.weights
-    layer._qkvgbfa_sizes = [3 * HEADS * DIM, HEADS * DIM, DIM, HEADS, 6]
-    layer._qkvgbfa_layer = SimpleNamespace(weight=torch.cat([w_qkvg, w_bfa]))
-    layer.backend._hip_chain_verify_fn = unasked()
+    gated.merged = gated.layer.merge_in_projection(w_qkvg, w_bfa)
+    gated.layer.backend.use_hip_chain_verify()
     hip = ModuleType("sglang.srt.models.kimi_k3_amd.kimi_k3_hip")
     hip.calls = []
     hip.kda_f_b_gemm_hip = lambda f_a, w: hip.calls.append((f_a, w)) or tiny_gemm(f_a, w)
@@ -1011,7 +1023,7 @@ def test_on_sglang_1_0_the_gated_op_takes_the_merged_in_projections_f_a_past_its
     assert f_a.shape == (TOKENS, 1, DIM) and f_a.stride(0) == row
     assert gate.data_ptr() == qkv.data_ptr() + 3 * HEADS * DIM * 2 and gate.stride(0) == row
     assert f_a.data_ptr() == qkv.data_ptr() + QKVG * 2 and qkv.stride(0) == row
-    merged = UnquantizedLinearMethod().apply(gated.layer._qkvgbfa_layer, gated.run.hidden_states)
+    merged = UnquantizedLinearMethod().apply(gated.merged, gated.run.hidden_states)
     assert torch.equal(f_a[:, 0], merged[:, QKVG : QKVG + DIM])
 
 
@@ -1145,13 +1157,14 @@ def test_on_sglang_1_0_the_merged_in_projection_reads_its_fp8_copy(gated, monkey
     """Where the layer holds the copy, the merged in-projection's GEMM is kimi_k3_fp8_linear's on the step's rows (bf16
     out); f_a, [q, k, v, g] and b are its column slices as from sglang's GEMM."""
     on_sglang_1_0(gated, monkeypatch)
-    gated.layer._aklr_fp8_in_proj = copy_of(gated.layer._qkvgbfa_layer.weight)
+    copy = copy_of(gated.merged.weight)
+    gated.layer.hold_fp8_copy(copy)
     assert gated.run().shape == (1, TOKENS, HEADS, DIM)
     ((x, weight, scale, out_dtype),) = fp8_op.calls
     assert x is gated.run.hidden_states and out_dtype == torch.bfloat16
-    assert (weight, scale) == gated.layer._aklr_fp8_in_proj
+    assert (weight, scale) == copy
     ((_, call),) = gated.op.calls
-    merged = UnquantizedLinearMethod().apply(gated.layer._qkvgbfa_layer, gated.run.hidden_states)
+    merged = UnquantizedLinearMethod().apply(gated.merged, gated.run.hidden_states)
     assert torch.equal(call["f_a"][:, 0], merged[:, QKVG : QKVG + DIM])
 
 
@@ -1161,7 +1174,7 @@ def test_on_sglang_1_0_an_in_projection_the_copy_does_not_serve_is_sglangs_gemm(
 ):
     """A declined op, or rows past the copies' limit, leave the merged in-projection to sglang's GEMM."""
     on_sglang_1_0(gated, monkeypatch)
-    gated.layer._aklr_fp8_in_proj = copy_of(gated.layer._qkvgbfa_layer.weight)
+    gated.layer.hold_fp8_copy(copy_of(gated.merged.weight))
     if why == "declined":
         fp8_op.reason = FallbackReason.NOT_MEASURED
     else:
@@ -1169,7 +1182,7 @@ def test_on_sglang_1_0_an_in_projection_the_copy_does_not_serve_is_sglangs_gemm(
     assert gated.run().shape == (1, TOKENS, HEADS, DIM)
     assert len(fp8_op.calls) == (why == "declined")
     ((_, call),) = gated.op.calls
-    merged = UnquantizedLinearMethod().apply(gated.layer._qkvgbfa_layer, gated.run.hidden_states)
+    merged = UnquantizedLinearMethod().apply(gated.merged, gated.run.hidden_states)
     assert torch.equal(call["f_a"][:, 0], merged[:, QKVG : QKVG + DIM])
 
 
@@ -1196,14 +1209,22 @@ def o_proj(gen, width=O_PROJ_IN):
 
 
 class KimiK3MoE:
-    """sglang 1.0.0's MoE layer as the front route and attach read it: its merged bf16 front in float32 and its latent
-    up-projection (latent rows back to the hidden size)."""
+    """sglang 1.0.0's MoE layer as the front route and attach read it: its merged bf16 front in float32
+    (``front_weight``) and its latent up-projection (latent rows back to the hidden size)."""
 
     def __init__(self, gen):
         self._front_w = randn(gen, GATE_UP + EXPERTS + LATENT, MODEL)
         self._front_sizes = [GATE_UP, EXPERTS, LATENT]
         self._front_fp32, self._moe_front_needs_dense_bf16 = True, True
         self.routed_expert_up_proj = o_proj(gen, LATENT)
+
+    @property
+    def front_weight(self):
+        return self._front_w
+
+    def fp8_rows(self):
+        """The front's rows an fp8 copy holds: [shared gate_up | latent down_proj], the router's left out."""
+        return torch.cat([self._front_w[:GATE_UP], self._front_w[GATE_UP + EXPERTS :]])
 
 
 class KdaAttention:
@@ -1213,6 +1234,10 @@ class KdaAttention:
         self._qkvgbfa_layer = SimpleNamespace(weight=randn(gen, QKVG + BFA, MODEL))
         self.o_proj = o_proj(gen)
 
+    @property
+    def in_projection_weight(self):
+        return self._qkvgbfa_layer.weight
+
 
 class MlaAttention:
     """sglang 1.0.0's MLA layer as attach reads it: its o_proj."""
@@ -1221,21 +1246,30 @@ class MlaAttention:
         self.o_proj = o_proj(gen)
 
 
+class KimiK3Models(ModuleType):
+    """sglang.srt.models.kimi_k3 as the fp8 plugin reads it: its layer classes, its HIP flags and its bf16 GEMM, whose
+    weights are recorded in ``gemms``."""
+
+    def __init__(self):
+        super().__init__("sglang.srt.models.kimi_k3")
+        self.KimiK3DeltaAttention, self.KimiK3MLAAttention, self.KimiK3MoE = (
+            KdaAttention,
+            MlaAttention,
+            KimiK3MoE,
+        )
+        self.gemms, self._is_hip, self._aiter_k3_opt = [], True, True
+
+    def _k3_bf16_gemm(self, x, w, out=None, out_dtype=None):
+        self.gemms.append(w)
+        return (x.float() @ w.float().T).to(out_dtype)
+
+
 @pytest.fixture
 def k3_model(monkeypatch, fp8_op):
     """sglang 1.0.0's KimiK3LinearForCausalLM as attach walks it, two KDA layers, two MLA layers and four MoE layers,
     on stand-ins of the sglang modules (its layer classes, bf16 GEMM and plain linear method) and of aiter's shuffle
     (the identity here)."""
-    kimi_k3 = ModuleType("sglang.srt.models.kimi_k3")
-    kimi_k3.KimiK3DeltaAttention, kimi_k3.KimiK3MLAAttention, kimi_k3.KimiK3MoE = (
-        KdaAttention,
-        MlaAttention,
-        KimiK3MoE,
-    )
-    kimi_k3.gemms, kimi_k3._is_hip, kimi_k3._aiter_k3_opt = [], True, True
-    kimi_k3._k3_bf16_gemm = lambda x, w, out=None, out_dtype=None: (
-        kimi_k3.gemms.append(w) or (x.float() @ w.float().T).to(out_dtype)
-    )
+    kimi_k3 = KimiK3Models()
     shuffle = ModuleType("aiter.ops.shuffle")
     shuffle.shuffle_weight = lambda x, layout: x
     unquant = ModuleType("sglang.srt.layers.quantization.unquant")
@@ -1250,6 +1284,45 @@ def k3_model(monkeypatch, fp8_op):
     return SimpleNamespace(model=SimpleNamespace(layers=layers), sglang=kimi_k3)
 
 
+def quantized(weight):
+    """A bf16 weight's per-channel fp8 codes and float32 scales [N]: a row's max |w| / 448, the codes the rounded
+    quotients."""
+    scale = weight.float().abs().amax(dim=1) / 448
+    return (weight.float() / scale[:, None]).to(torch.float8_e4m3fn), scale
+
+
+def same(copy, expected):
+    """Whether an fp8 copy's (codes, scales) are exactly ``expected``'s."""
+    (codes, scale), (want_codes, want_scale) = copy, expected
+    return (
+        codes.dtype == torch.float8_e4m3fn
+        and torch.equal(codes.view(torch.uint8), want_codes.view(torch.uint8))
+        and torch.equal(scale, want_scale)
+    )
+
+
+def front_copy(moe, fp8_op):
+    """The fp8 copy the front route reads for ``moe``, from one call: (gate_up codes, gate_up scales, router rows,
+    latent codes, latent scales)."""
+    n = len(fp8_op.front.calls)
+    FRONT(moe, randn(torch.Generator().manual_seed(3), 8, MODEL))
+    return fp8_op.front.calls[n][1:]
+
+
+def linear_copy(layer, width, fp8_op):
+    """The fp8 copy the plain linear route reads for ``layer``, from one call: (codes, scales)."""
+    n = len(fp8_op.calls)
+    APPLY(UnquantizedLinearMethod(), layer, randn(torch.Generator().manual_seed(4), 8, width))
+    return fp8_op.calls[n][1:3]
+
+
+def in_projection_copy(attn, fp8_op):
+    """The fp8 copy kda_in_proj's route reads for ``attn``, from one call: (codes, scales)."""
+    n = len(fp8_op.calls)
+    fp8_api.in_projection(attn, randn(torch.Generator().manual_seed(5), 8, MODEL))
+    return fp8_op.calls[n][1:3]
+
+
 def test_the_fp8_routes_take_sglangs_parameters():
     assert parameters(FRONT) == [("self", P, EMPTY), ("hidden_states", P, EMPTY), ("cast_routed", P, True)]
     assert parameters(APPLY) == [("self", P, EMPTY), ("layer", P, EMPTY), ("x", P, EMPTY), ("bias", P, None)]
@@ -1259,63 +1332,74 @@ def test_the_fp8_routes_take_sglangs_parameters():
     assert parameters(POST_LOAD) == [("orig", P, EMPTY), ("self", P, EMPTY)]
 
 
-def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3_model):
-    """sglang's post-load runs first; then every merged in-projection and every MoE front without its router hold
-    float8_e4m3fn codes and float32 scales [N]: a row's max |w| / 448, the codes the rounded quotients."""
+def test_after_the_weights_load_each_projection_gets_its_per_channel_fp8_copy(k3_model, fp8_op):
+    """sglang's post-load runs first; then the routes read per-channel fp8 copies of every merged in-projection, every
+    MoE front without its router, every attention o_proj and every latent up-projection: float8_e4m3fn codes and
+    float32 scales [N], a row's max |w| / 448, the codes the rounded quotients."""
     ran = []
     assert POST_LOAD(lambda model: ran.append(model) or "loaded", k3_model) == "loaded" and ran == [k3_model]
     for layer in k3_model.model.layers:
+        gate_up, gate_up_scale, _, latent, latent_scale = front_copy(layer.mlp, fp8_op)
+        codes = torch.cat([gate_up.view(torch.uint8), latent.view(torch.uint8)]).view(torch.float8_e4m3fn)
+        assert same((codes, torch.cat([gate_up_scale, latent_scale])), quantized(layer.mlp.fp8_rows()))
+        for linear, width in ((layer.self_attn.o_proj, O_PROJ_IN), (layer.mlp.routed_expert_up_proj, LATENT)):
+            assert same(linear_copy(linear, width, fp8_op), quantized(linear.weight))
         if isinstance(layer.self_attn, KdaAttention):
-            codes, scale = layer.self_attn._aklr_fp8_in_proj
-            weight = layer.self_attn._qkvgbfa_layer.weight
-        codes, scale = layer.mlp._aklr_fp8_front
-        w = layer.mlp._front_w
-        weight = torch.cat([w[:GATE_UP], w[GATE_UP + EXPERTS :]])
-        assert codes.dtype == torch.float8_e4m3fn and scale.dtype == torch.float32
-        assert torch.equal(scale, weight.float().abs().amax(dim=1) / 448)
-        assert torch.equal(codes, (weight.float() / scale[:, None]).to(torch.float8_e4m3fn))
-    assert sum(isinstance(layer.self_attn, KdaAttention) and hasattr(layer.self_attn, "_aklr_fp8_in_proj")
-               for layer in k3_model.model.layers) == 2  # fmt: skip
-    for layer in k3_model.model.layers:
-        for linear in (layer.self_attn.o_proj, layer.mlp.routed_expert_up_proj):
-            codes, scale = linear._aklr_fp8_linear
-            assert torch.equal(scale, linear.weight.float().abs().amax(dim=1) / 448)
+            assert same(
+                in_projection_copy(layer.self_attn, fp8_op), quantized(layer.self_attn.in_projection_weight)
+            )
 
 
 def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_op):
-    """Where the dispatcher serves the ops at none of the probe rows, the server holds no fp8 copy."""
+    """Where the dispatcher serves the ops at none of the probe rows, the server holds no fp8 copy: every route hands
+    its call back to sglang."""
     fp8_op.verdict = fp8_op.front.verdict = FallbackReason.NO_SCHEMA
     fp8_api.attach(k3_model)
-    assert not any(hasattr(layer.mlp, "_aklr_fp8_front") for layer in k3_model.model.layers)
-    assert not any(hasattr(layer.self_attn, "_aklr_fp8_in_proj") for layer in k3_model.model.layers)
+    x = randn(torch.Generator().manual_seed(3), 8, MODEL)
+    for layer in k3_model.model.layers:
+        assert FRONT(layer.mlp, x) is FallbackReason.OUT_OF_CONTRACT
+        assert (
+            APPLY(UnquantizedLinearMethod(), layer.self_attn.o_proj, x[:, :O_PROJ_IN])
+            is FallbackReason.OUT_OF_CONTRACT
+        )
+        if isinstance(layer.self_attn, KdaAttention):
+            assert fp8_api.in_projection(layer.self_attn, x) is None
+    assert not fp8_op.calls and not fp8_op.front.calls
 
 
-def test_a_second_post_load_refreshes_the_copies_in_place(k3_model):
+def test_a_second_post_load_refreshes_the_copies_in_place(k3_model, fp8_op):
     """Captured graphs hold the copies' storage: a later post-load writes the new weights' codes into it."""
     fp8_api.attach(k3_model)
     moe = k3_model.model.layers[0].mlp
-    held = moe._aklr_fp8_front
-    moe._front_w.mul_(2)
+    held = front_copy(moe, fp8_op)
+    moe.front_weight.mul_(2)
     fp8_api.attach(k3_model)
-    assert moe._aklr_fp8_front is held or all(a is b for a, b in zip(moe._aklr_fp8_front, held))
-    assert torch.equal(held[1], torch.cat([moe._front_w[:GATE_UP], moe._front_w[GATE_UP + EXPERTS :]]).float().abs()
-                       .amax(dim=1) / 448)  # fmt: skip
+    now = front_copy(moe, fp8_op)
+    assert all(a.data_ptr() == b.data_ptr() for a, b in zip(held, now))
+    assert torch.equal(torch.cat([now[1], now[4]]), quantized(moe.fp8_rows())[1])
 
 
-# what keeps a MoE front on sglang's own merged GEMM
+# what keeps a MoE front on sglang's own merged GEMM: (the layer, its rows)
 FRONT_STAYS_WITH_SGLANG = {
-    "no_copy": lambda moe, x: (delattr(moe, "_aklr_fp8_front"), x)[1],
-    "past_the_copies_rows": lambda moe, x: torch.zeros(fp8_api.MAX_ROWS + 1, MODEL, dtype=torch.bfloat16),
-    "float32_rows": lambda moe, x: x.float(),
-    "rows_not_dense": lambda moe, x: torch.zeros(x.shape[0], 2 * MODEL, dtype=torch.bfloat16)[:, :MODEL],
+    "no_copy": lambda moe, x: (KimiK3MoE(torch.Generator().manual_seed(1)), x),
+    "past_the_copies_rows": lambda moe, x: (
+        moe,
+        torch.zeros(fp8_api.MAX_ROWS + 1, MODEL, dtype=torch.bfloat16),
+    ),
+    "float32_rows": lambda moe, x: (moe, x.float()),
+    "rows_not_dense": lambda moe, x: (
+        moe,
+        torch.zeros(x.shape[0], 2 * MODEL, dtype=torch.bfloat16)[:, :MODEL],
+    ),
 }
 
 
 @pytest.mark.parametrize("change", FRONT_STAYS_WITH_SGLANG.values(), ids=list(FRONT_STAYS_WITH_SGLANG))
 def test_other_moe_fronts_stay_with_sglang(k3_model, fp8_op, change):
     fp8_api.attach(k3_model)
-    moe = k3_model.model.layers[0].mlp
-    hidden_states = change(moe, randn(torch.Generator().manual_seed(3), 8, MODEL))
+    moe, hidden_states = change(
+        k3_model.model.layers[0].mlp, randn(torch.Generator().manual_seed(3), 8, MODEL)
+    )
     assert FRONT(moe, hidden_states) is FallbackReason.OUT_OF_CONTRACT and not fp8_op.front.calls
 
 
@@ -1331,8 +1415,8 @@ def test_a_declined_moe_front_goes_back_to_sglang_whole(k3_model, fp8_op):
 
 @pytest.mark.parametrize("which", ["o_proj", "latent_up"])
 def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8_op, which):
-    """An o_proj or a MoE latent up-projection holding a copy: its apply is kimi_k3_fp8_linear's (bf16 out), its
-    apply_into writes the op's output into the caller's storage."""
+    """An o_proj or a MoE latent up-projection holding a copy: its apply is kimi_k3_fp8_linear's (bf16 out) on the
+    copy, its apply_into writes the op's output into the caller's storage."""
     fp8_api.attach(k3_model)
     layer, width = (
         (k3_model.model.layers[1].self_attn.o_proj, O_PROJ_IN)
@@ -1342,7 +1426,7 @@ def test_a_layer_holding_an_fp8_copy_runs_its_plain_linear_from_it(k3_model, fp8
     x = randn(torch.Generator().manual_seed(4), 8, width)
     out = APPLY(UnquantizedLinearMethod(), layer, x)
     ((call_x, weight, scale, out_dtype),) = fp8_op.calls
-    assert call_x is x and (weight, scale) == layer._aklr_fp8_linear and out_dtype == torch.bfloat16
+    assert call_x is x and same((weight, scale), quantized(layer.weight)) and out_dtype == torch.bfloat16
     assert torch.equal(out, (x.float() @ (weight.float() * scale[:, None]).T).bfloat16())
     output = torch.empty(8, MODEL, dtype=torch.bfloat16)
     assert APPLY_INTO(UnquantizedLinearMethod(), layer, x, output) is output and torch.equal(output, out)
@@ -1378,7 +1462,7 @@ def test_other_plain_linears_stay_with_sglang(k3_model, fp8_op, change):
 
 
 def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op):
-    """Where kimi_k3_fp8_moe_front serves the rows, the front is its one launch on views of the (row-major) copy's
+    """Where kimi_k3_fp8_moe_front serves the rows, the front is its one launch on views of one (row-major) copy's
     gate_up and latent rows and the front weight's router rows, split as sglang splits its merged front; no bf16 GEMM
     runs."""
     fp8_op.verdict = FallbackReason.NO_SCHEMA
@@ -1387,11 +1471,11 @@ def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op)
     hidden_states = randn(torch.Generator().manual_seed(3), 8, MODEL)
     gate_up, router_logits, routed_input = FRONT(moe, hidden_states)
     ((x, gu_w, gu_s, router_w, lat_w, lat_s),) = fp8_op.front.calls
-    codes, scale = moe._aklr_fp8_front
-    assert x is hidden_states and gu_w.data_ptr() == codes.data_ptr() and gu_w.shape == (GATE_UP, MODEL)
-    assert lat_w.data_ptr() == codes[GATE_UP].data_ptr() and lat_w.shape == (LATENT, MODEL)
-    assert torch.equal(torch.cat([gu_s, lat_s]), scale)
-    assert router_w.data_ptr() == moe._front_w[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
+    assert x is hidden_states and gu_w.shape == (GATE_UP, MODEL) and lat_w.shape == (LATENT, MODEL)
+    assert lat_w.data_ptr() == gu_w.data_ptr() + GATE_UP * MODEL  # one copy, the latent rows after gate_up's
+    codes = torch.cat([gu_w.view(torch.uint8), lat_w.view(torch.uint8)]).view(torch.float8_e4m3fn)
+    assert same((codes, torch.cat([gu_s, lat_s])), quantized(moe.fp8_rows()))
+    assert router_w.data_ptr() == moe.front_weight[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
     assert not fp8_op.calls and not k3_model.sglang.gemms
     assert (gate_up.shape, router_logits.shape, routed_input.shape) == (
         (8, GATE_UP),
@@ -1402,8 +1486,13 @@ def test_a_moe_front_whose_own_op_serves_it_runs_in_one_launch(k3_model, fp8_op)
 
 
 def test_a_server_whose_front_op_alone_has_a_schema_still_holds_the_copy(k3_model, fp8_op):
-    """The front's copy is made where either op serves it: here only kimi_k3_fp8_moe_front."""
+    """The front's copy is made where either op serves it: here only kimi_k3_fp8_moe_front; the linear projections
+    hold none."""
     fp8_op.verdict, fp8_op.front.verdict = FallbackReason.NO_SCHEMA, None
     fp8_api.attach(k3_model)
-    assert all(hasattr(layer.mlp, "_aklr_fp8_front") for layer in k3_model.model.layers)
-    assert not any(hasattr(layer.self_attn, "_aklr_fp8_in_proj") for layer in k3_model.model.layers)
+    x = randn(torch.Generator().manual_seed(3), 8, MODEL)
+    for layer in k3_model.model.layers:
+        assert not isinstance(FRONT(layer.mlp, x), FallbackReason)
+        if isinstance(layer.self_attn, KdaAttention):
+            assert fp8_api.in_projection(layer.self_attn, x) is None
+    assert len(fp8_op.front.calls) == len(k3_model.model.layers) and not fp8_op.calls

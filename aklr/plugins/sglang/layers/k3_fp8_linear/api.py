@@ -157,7 +157,8 @@ def attach(model) -> None:
             [
                 layer.mlp.routed_expert_up_proj
                 for layer in layers
-                if isinstance(layer.mlp, KimiK3MoE) and getattr(layer.mlp, "routed_expert_up_proj", None) is not None
+                if isinstance(layer.mlp, KimiK3MoE)
+                and getattr(layer.mlp, "routed_expert_up_proj", None) is not None
             ],
             _plain_linear_weight,
             "_aklr_fp8_linear",
