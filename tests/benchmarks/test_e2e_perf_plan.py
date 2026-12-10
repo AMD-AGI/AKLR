@@ -353,6 +353,12 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
 
 
+def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
+    """A PR or manual run skips schedule-gate; without a status function the sweep inherits that skip."""
+    sweep = " ".join(e2e_workflow()["jobs"]["sweep"]["if"].split())
+    assert "!cancelled() && needs.plan.result == 'success'" in sweep
+
+
 def test_workflow_queue_allowlist_matches_the_allowlist_file():
     concurrency = e2e_workflow()["concurrency"]
     lists = re.findall(r"fromJSON\('(\[[^']*\])'\),\s*github\.triggering_actor\)", concurrency["group"])

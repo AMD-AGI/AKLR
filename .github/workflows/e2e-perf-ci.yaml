@@ -200,7 +200,10 @@ jobs:
   sweep:
     name: sweep (${{ matrix.model }}, ${{ matrix.target }}, ${{ matrix.framework }})
     needs: plan
-    if: ${{ needs.plan.outputs.count != '0' && needs.plan.outputs.attempt == github.run_attempt }}
+    # A status function, as plan's and report's: a PR or manual run skips schedule-gate, and that skip would skip this.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' &&
+          needs.plan.outputs.attempt == github.run_attempt }}
     strategy:
       fail-fast: false
       # Up to four groups at a time, each on its own 8-GPU SaFE node, beside ci.yaml's jobs.
