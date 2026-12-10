@@ -657,6 +657,18 @@ def test_the_stack_upgrade_is_one_piece_of_work_and_what_its_skill_names_exists(
         assert f"def {name}(" in (REPOSITORY / path).read_text()
 
 
+def test_a_stack_upgrade_changes_no_workflow_and_hands_what_ci_needs_to_main():
+    skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
+    boundary = skill.split("\n## Boundary\n")[1].split("\n## ")[0]
+    assert "Do not change anything under `.github/workflows/`" in boundary
+    procedure = skill.split("\n## Procedure\n")[1].split("\n## ")[0]
+    assert "**Leave CI's workflows to `main`.**" in procedure
+    open_pr = (REPOSITORY / "harness/skills/open-pr/SKILL.md").read_text()
+    assert "It changes nothing under `.github/workflows/`" in " ".join(open_pr.split())
+    readme = " ".join((SHEPHERD / "README.md").read_text().split())
+    assert "a merge of `main` into their pull request's branch can carry CI's files" in readme
+
+
 def test_the_fortnightly_skills_and_prompts_name_the_phases_the_script_gives():
     script = (SHEPHERD / "scripts/release.py").read_text()
     phases = set(re.findall(r'"phase": "(\w+)"', script))

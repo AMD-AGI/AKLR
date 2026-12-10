@@ -100,8 +100,8 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
      reviewers from `.github/CODEOWNERS` when the PR is made ready (Notification). The workflow
      decides this, not the agent; by hand, `gh pr create --draft`.
 6. **Write the body** as `open-pr` asks for the kinds the diff has, with the evidence of step 10.
-   CI changes are listed on their own for the code owners (step 8). `Verification` starts as "CI
-   has not finished on this head": no run exists yet.
+   What CI needs changed on `main` is listed on its own for the code owners (step 8).
+   `Verification` starts as "CI has not finished on this head": no run exists yet.
 7. **Stop.** The PR's `AKLR-CI` tests the new stack on GPU, and that takes hours. A workflow run
    does not wait for it: another run starts when it finishes, from the PR (Repair or Finish).
 
@@ -162,16 +162,19 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    written first ([tdd](../tdd/SKILL.md), `tests/AGENTS.md`).
 7. **Update the baselines** (`baseline.py` beside each contract): follow the upstream imports and
    arguments, so the baseline still calls what the engine calls.
-8. **Fix CI only where the new stack breaks CI's own checks.** Change CI's files
-   (`.github/workflows/`, `scripts/`) just enough to run, and nothing else in them. #253 did this:
-   `aiter-test` identified the installed aiter by its version string, which a release tag does not
-   carry, so it now reads the commit pip recorded.
+8. **Leave CI's workflows to `main`.** The workflows under `.github/workflows/` judge this PR,
+   so this PR changes none of them: not a check, not a time limit. When the new stack cannot
+   pass one as it is written (a check that reads the installed aiter by a string a release tag
+   does not carry, a job's time limit that a whole re-measurement outruns), say so in the body,
+   under its own heading: the workflow and its lines, what the new stack needs of them, and the
+   run that shows it. A person changes them on `main` in a PR of their own, and this PR takes the
+   change by merging `main` (Repair, step 5).
    - `scripts/install_aklr.sh` carries patches written against aiter `a6c759b1` and asserts that
      they still apply. `.github/workflows/e2e-perf-ci.yaml` runs it; `AKLR-CI` does not. When you
      change it, say in the body that the PR's CI did not exercise the change.
-   - A PR that changes CI runs its own CI, so that run alone is not evidence for those lines
-     (`open-pr`). List them apart in the body: which lines, and why the new stack needs each, for
-     the code owners to judge. The upgrade PR carries them, as `open-pr` allows.
+   - A PR's own CI run is not evidence for the lines of `scripts/` it changes (`open-pr`). List
+     them apart in the body: which lines, and why the new stack needs each, for the code owners
+     to judge. The upgrade PR carries them, as `open-pr` allows.
 9. **Re-validate the kernels.** Once `stack.json` changes, `AKLR-CI` re-measures every schema
    against the new baseline.
    - A kernel no longer qualifies when validation fails its schema file with
@@ -206,7 +209,9 @@ from: never an earlier run's memory, and never the PR's check list.
 3. **Fix or demote**, all that this run shows, by the Procedure's steps and the Rules. An
    interface the new stack broke is adapted. A kernel whose schema fails validation on the new
    baseline is demoted to a kernel-less schema. A node's spike or a platform fault is neither:
-   say so in the body, under its own heading, and leave the rerun to a person.
+   say so in the body, under its own heading, and leave the rerun to a person. A job that fails
+   on a workflow's own check or time limit is not repaired here either: the change goes to
+   `main` (Procedure, step 8).
 4. **Push** the changes to the same PR as new commits, in one push: every push starts a full GPU
    run. When the push is refused because the branch moved, stop, and let the next run start from
    the new head.
@@ -285,6 +290,8 @@ was requested to review. Post it only with `green` true.
 - Do not edit anything under `aklr/core/runtime/`. When the upgrade cannot be done without it,
   stop before editing and tell a code owner on the PR which files, what change and why, as the
   repository's `AGENTS.md` says: in the body, under its own heading.
+- Do not change anything under `.github/workflows/`. What the new stack needs of CI goes to
+  `main` in a PR of its own (Procedure, step 8).
 - Do not change or call `qualify-downstream`.
 - Do not loosen a threshold, a bound or a test to make a kernel or a job pass.
 - Do not merge or approve.
@@ -293,7 +300,8 @@ was requested to review. Post it only with `green` true.
 
 Report where the PR stood and what the run did (Open, Repair or Finish), the PR's URL and head,
 the PRs closed, the stack before and after, the
-breaking-change table, the routes, provider versions, fallbacks and baselines adapted, the CI lines
-changed and why, the kernels demoted with their evidence, the state of the head's run and of each
+breaking-change table, the routes, provider versions, fallbacks and baselines adapted, what CI
+needs changed on `main` and why, the kernels demoted with their evidence, the state of the head's
+run and of each
 GPU job, whether the PR was made ready for review, the comment posted (its first line), and what
 did not run.

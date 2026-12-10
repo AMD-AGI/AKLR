@@ -152,8 +152,9 @@ fails or says nothing leaves the request to its owner, and so does a request alr
 
 Give the repository the runner (see [The runner](#the-runner)), the issue label `shepherd` (the script creates
 the `shepherd:<status>` labels itself), the labels `release` and `upgrade-stack`, and a GitHub App
-installed on it with issues, pull requests, contents, actions and workflows write. The stack upgrade asks for
-workflows write on every run: its pull request may change CI's files. The foreman starts workflows as the App, and the workflows expect its bot login to
+installed on it with issues, pull requests, contents, actions and workflows write. The release and the stack
+upgrade ask for workflows write on every run: a merge of `main` into their pull request's branch can carry CI's
+files. The foreman starts workflows as the App, and the workflows expect its bot login to
 be `aklr-shepherd[bot]`. Then add:
 
 - The secrets `SHEPHERD_LLM_API_KEY` (the model gateway's subscription key, for the workflows' agents),
