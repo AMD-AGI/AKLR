@@ -1,0 +1,108 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 192
+      },
+      "accuracy": "passed",
+      "speedup": 2.444,
+      "microseconds": 3.52
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nMI355 BF16 GEMM with a register-only, four-fold MFMA projection.\n\nA real 4 x RN output tile is embedded in a (4*4) x (4*RN) MFMA tile.\nFold f uses k = 128*panel + 4*STRIPE*(q//STRIPE) + f*STRIPE + q%STRIPE.\nOnly equal-fold products are retained; their FP32 sum is rounded once to BF16.\nThe masked fallback shares this indexing and epilogue, but uses a simple loop.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n# These are compile-time schedules, not a runtime autotuner or kernel cache.\n# A/B refer to MFMA operands: W/X normally, X/W when NATIVE is set.\n_SCHEDULES = {\n    128: dict(RN=4, STRIPE=16),\n    136: dict(ORDER=\"linear\", GLOBAL_B=True, EARLY_A=True),\n    192: dict(CACHE_B=\".cg\", EARLY_A=True, SINGLE_STORE=True),\n    256: dict(CACHE_A=\".cg\", EARLY_A=True, NATIVE=True, SINGLE_STORE=True),\n}\n\n\n@gluon.jit\ndef _load_fragment(P, base, q: gl.constexpr, ORDER: gl.constexpr,\n                   DOT: gl.constexpr, CACHE: gl.constexpr, GLOBAL: gl.constexpr):\n    # Both permutations visit the 32 aligned K128 panels exactly once.\n    if ORDER == \"bitreverse\":\n        panel: gl.constexpr = ((q % 2) * 16 + (q // 2 % 2) * 8\n                               + (q // 4 % 2) * 4 + (q // 8 % 2) * 2\n                               + q // 16)\n    else:\n        gl.static_assert(ORDER == \"linear\")\n        panel: gl.constexpr = q\n    offset = base + panel * 128\n    if GLOBAL:\n        value = gl.load(P + offset, cache_modifier=CACHE)\n    else:\n        value = gl.amd.cdna4.buffer_load(P, offset, cache=CACHE)\n    return gl.convert_layout(value, DOT)\n\n\n@gluon.jit\ndef _store_diagonal(acc, Y, pm, pn, M: gl.constexpr, N: gl.constexpr, RN: gl.constexpr,\n                    SINGLE_STORE: gl.constexpr):\n    # Canonical orientation is [channel*4 + fold, row*4 + fold].\n    # Extract (rather than zero-multiply) the diagonal to discard cross-fold NaNs.\n    red: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [0, 1])\n    v = gl.convert_layout(acc, red)\n    even, odd = gl.split(v.reshape(RN * 4, 4, 2, 2))\n    v0, v2 = gl.split(even)\n    v1, v3 = gl.split(odd)\n    rr = gl.arange(0, RN * 4, gl.SliceLayout(1, v0.type.layout))\n    chosen = gl.where(rr[:, None] % 4 < 2,\n                      gl.where(rr[:, None] % 2 == 0, v0, v1),\n                      gl.where(rr[:, None] % 2 == 0, v2, v3))\n    values = gl.sum(chosen.reshape(RN, 4, 4), 1)\n    if SINGLE_STORE and RN == 8:\n        # The reduction leaves duplicate lanes. Use lane bit 1 for channel bit 2\n        # instead of a second register: 32 active lanes now issue one BF16 store.\n        # Lane bits map to: duplicate, channel[2,0,1], row[0,1].\n        writeback: gl.constexpr = gl.DistributedLinearLayout(\n            reg_bases=[], lane_bases=[[0, 0], [4, 0], [1, 0], [2, 0], [0, 1], [0, 2]],\n            warp_bases=[], block_bases=[], shape=[8, 4])\n        values = gl.convert_layout(values, writeback)\n    cols = pn * RN + gl.arange(0, RN, gl.SliceLayout(1, values.type.layout))\n    rows = pm * 4 + gl.arange(0, 4, gl.SliceLayout(0, values.type.layout))\n    if M % 4 == 0 and N % RN == 0:\n        gl.amd.cdna4.buffer_store(values.to(gl.bfloat16), Y, rows[None, :] * N + cols[:, None])\n    else:\n        gl.store(Y + rows[None, :] * N + cols[:, None], values,\n                 (rows[None, :] < M) & (cols[:, None] < N))\n\n\n@gluon.jit\ndef _projection(A, B, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n                AS0: gl.constexpr, AS1: gl.constexpr, BS0: gl.constexpr, BS1: gl.constexpr,\n                TUNED: gl.constexpr, RN: gl.constexpr = 8, STRIPE: gl.constexpr = 8,\n                ORDER: gl.constexpr = \"bitreverse\", LOOK: gl.constexpr = 8,\n                CACHE_A: gl.constexpr = \"\", CACHE_B: gl.constexpr = \"\",\n                GLOBAL_B: gl.constexpr = False,\n                EARLY_A: gl.constexpr = False, NATIVE: gl.constexpr = False,\n                SINGLE_STORE: gl.constexpr = False, GROUP: gl.constexpr = 8):\n    gl.static_assert(LOOK >= 1 and LOOK <= 32 and 32 % STRIPE == 0)\n    pid = gl.program_id(0).to(gl.uint32)\n    if not TUNED:\n        pn = pid % gl.cdiv(N, RN)\n        pm = pid // gl.cdiv(N, RN)\n    elif M == 128:\n        pn = pid // 32\n        pm = pid % 32\n        pm = (pm % 4) * 8 + pm // 4\n    elif M == 136:\n        # 128-row body first, then the two four-row tail tiles per channel tile.\n        body: gl.constexpr = 32 * (N // RN)\n        pn = gl.where(pid < body, pid // 32, (pid - body) // 2)\n        pm = gl.where(pid < body, pid % 32, 32 + (pid - body) % 2)\n    else:\n        # Group input tiles, then transpose over an 8 x (M/32) grid.\n        gl.static_assert((M // 4) % GROUP == 0)\n        pn = (pid // GROUP) % (N // RN)\n        pm = (pid // (GROUP * (N // RN))) * GROUP + pid % GROUP\n        pm = (pm % 8) * (M // 32) + pm // 8\n\n    RM: gl.constexpr = 4 if NATIVE else RN\n    RC: gl.constexpr = RN if NATIVE else 4\n    pa, pb = (pm, pn) if NATIVE else (pn, pm)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=not NATIVE,\n        warps_per_cta=[1, 1])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    # Keep the two explicit load layouts: transposing one into the other can\n    # alter register allocation even when the logical tensor is unchanged.\n    la: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    lb: gl.constexpr = gl.BlockedLayout([8, 1], [4, 16], [1, 1], [1, 0])\n    ra = gl.arange(0, RM * 4, gl.SliceLayout(1, la))\n    ka = gl.arange(0, 32, gl.SliceLayout(0, la))\n    kb = gl.arange(0, 32, gl.SliceLayout(1, lb))\n    rb = gl.arange(0, RC * 4, gl.SliceLayout(0, lb))\n    ak = ((ra[:, None] % 4) * STRIPE\n          + ka[None, :] // STRIPE * (STRIPE * 4) + ka[None, :] % STRIPE)\n    bk = ((rb[None, :] % 4) * STRIPE\n          + kb[:, None] // STRIPE * (STRIPE * 4) + kb[:, None] % STRIPE)\n    ar = pa * RM + ra[:, None] // 4\n    br = pb * RC + rb[None, :] // 4\n    ao = ar * AS0 + ak * AS1\n    bo = br * BS0 + bk * BS1\n    acc = gl.zeros((RM * 4, RC * 4), gl.float32, mma)\n\n    if TUNED:\n        # Interleaved, fully unrolled register FIFOs. LOOK controls lookahead;\n        # EARLY_A places the A refill before MFMA. B always refills afterwards.\n        # No LDS or cross-wave synchronization is needed.\n        av, bv = (), ()\n        for q in gl.static_range(LOOK):\n            av += (_load_fragment(A, ao, q, ORDER, da, CACHE_A, False),)\n            bv += (_load_fragment(B, bo, q, ORDER, db, CACHE_B, GLOBAL_B),)\n        for q in gl.static_range(32):\n            a, b = av[0], bv[0]\n            av, bv = av[1:], bv[1:]\n            if EARLY_A and q + LOOK < 32:\n                av += (_load_fragment(A, ao, q + LOOK, ORDER, da, CACHE_A, False),)\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n            if not EARLY_A and q + LOOK < 32:\n                av += (_load_fragment(A, ao, q + LOOK, ORDER, da, CACHE_A, False),)\n            if q + LOOK < 32:\n                bv += (_load_fragment(B, bo, q + LOOK, ORDER, db, CACHE_B, GLOBAL_B),)\n    else:\n        # Same folded product for arbitrary positive strides and ragged M/N/K.\n        # A bounded loop avoids code-size growth with K in the general path.\n        for q in range(gl.cdiv(K, 128)):\n            a = gl.load(A + ao + q * 128 * AS1,\n                        (ar < (M if NATIVE else N)) & (ak + q * 128 < K), 0)\n            b = gl.load(B + bo + q * 128 * BS1,\n                        (br < (N if NATIVE else M)) & (bk + q * 128 < K), 0)\n            acc = gl.amd.cdna4.mfma(gl.convert_layout(a, da), gl.convert_layout(b, db), acc)\n    if NATIVE:\n        acc = acc.permute(1, 0)\n    _store_diagonal(acc, Y, pm, pn, M, N, RN, SINGLE_STORE)\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> None:\n    \"\"\"Compute x @ weight.T with positive 2-D strides into the caller's contiguous BF16 out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    tuned = (m in _SCHEDULES and n == 32 and k == 4096\n             and x.stride() == (4096, 1) and weight.stride() == (4096, 1))\n    schedule = _SCHEDULES[m] if tuned else {}\n    rn = schedule.get(\"RN\", 8)\n    a, b = (x, weight) if schedule.get(\"NATIVE\", False) else (weight, x)\n    _projection[(triton.cdiv(m, 4) * triton.cdiv(n, rn),)](\n        a, b, out, m, n, k, a.stride(0), a.stride(1), b.stride(0), b.stride(1),\n        tuned, **schedule, num_warps=1, num_stages=1)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

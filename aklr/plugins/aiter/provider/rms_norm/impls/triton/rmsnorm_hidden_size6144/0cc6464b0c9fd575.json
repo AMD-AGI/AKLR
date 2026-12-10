@@ -1,0 +1,169 @@
+{
+  "schema_version": 5,
+  "name": "rmsnorm_hidden_size6144",
+  "contract_id": "rmsnorm@1.0",
+  "description": "aiter's rmsnorm: normalized = input * rsqrt(mean(input**2) + epsilon) * weight, the mean over the hidden axis.",
+  "op_type": "rms_norm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "input": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "Scale of each normalized column."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.017,
+      "microseconds": 6.05
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.053,
+      "microseconds": 9.85
+    },
+    {
+      "axes": {
+        "n_tokens": 3072
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.171,
+      "microseconds": 12.1
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.079,
+      "microseconds": 16.5
+    },
+    {
+      "axes": {
+        "n_tokens": 5120
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.046,
+      "microseconds": 20.3
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 0.987,
+      "microseconds": 24.9
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 0.91,
+      "microseconds": 34.6
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon RMSNorm of bf16 rows of width 6144, at 1024 to 8192 rows.\n\nnormalized = input * rsqrt(sum(input**2) / 6144 + epsilon) * weight; the sum of squares and the scaling are in\nfloat32, and epsilon is read at run time.\n\nEvery path reads a row as three chunks of 2048 values in four-wave programs and rounds to bf16 once. The row count\npicks the tiling:\n\n- 1024 rows: one program per row; the squares are summed with packed bf16 pair dot products in float32.\n- 2048 rows: one program per four rows a quarter of the batch apart; it loads the weights once and stores each row as\n  soon as it is scaled.\n- 3072 and 5120 rows: one program per four adjacent rows, the squares summed per row with packed dot products; a band\n  of programs, chosen by launch id, loads with another cache policy than the rest.\n- 4096 and 6144 rows: one program per four (4096) or eight (6144) adjacent rows, walking two halves of the batch in\n  turn; the first 512 programs load with another cache policy than the rest.\n- any other row count: one program per row, widened to float32 before squaring; the rows are walked as eight\n  interleaved ranges when the count is a multiple of 8.\n\nEvery output element is written once by one program; nothing is atomic.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _byte_offset(pointer, offset):\n    # Keep full-row tile offsets in 32-bit byte arithmetic.\n    return (pointer.to(gl.pointer_type(gl.uint8)) + offset).to(\n        gl.pointer_type(gl.bfloat16)\n    )\n\n\n@gluon.jit\ndef _store_chunks(\n    values, weights, inverse_rms, output_ptr, offsets,\n    STEP: gl.constexpr, SHIFT_BASE: gl.constexpr, CACHE: gl.constexpr,\n    ORDER: gl.constexpr = (0, 1, 2),\n):\n    \"\"\"Keep the FP32 x * inverse_rms * weight epilogue in that order.\"\"\"\n    for index in gl.static_range(3):\n        result = (\n            values[ORDER[index]].to(gl.float32) * inverse_rms * weights[ORDER[index]]\n        ).to(gl.bfloat16)\n        if SHIFT_BASE:\n            buffer_store(result, output_ptr + ORDER[index] * STEP, offsets, cache=CACHE)\n        else:\n            buffer_store(result, output_ptr, offsets + ORDER[index] * STEP, cache=CACHE)\n\n\n@gluon.jit\ndef _packed_square_sum(\n    x0, x1, x2, TILE_ROWS: gl.constexpr, VECTOR: gl.constexpr, K: gl.constexpr,\n):\n    # Independent 1 x K BF16 dots accumulate in FP32, never across rows.\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [VECTOR // K, 1, 1], [64, 1, 1], [4, 1, 1], [0, 2, 1]\n    )\n    batch: gl.constexpr = TILE_ROWS * 2048 // K\n    accumulator = gl.full([batch, 1, 1], 0, gl.float32, dot_layout)\n    chunks = (x0, x1, x2)\n    for chunk in gl.static_range(3):\n        pairs = gl.reshape(chunks[chunk], [batch, 1, K])\n        lhs = gl.convert_layout(pairs, gl.DotOperandLayout(0, dot_layout, 0))\n        rhs = gl.convert_layout(\n            gl.permute(pairs, [0, 2, 1]), gl.DotOperandLayout(1, dot_layout, 0)\n        )\n        accumulator = gl.dot_fma(lhs, rhs, accumulator)\n    if TILE_ROWS == 1:\n        return gl.sum(gl.reshape(accumulator, [2048 // K]), 0)\n    else:\n        return gl.sum(gl.reshape(accumulator, [TILE_ROWS, 2048 // K]), 1)\n\n\n@gluon.jit\ndef _rmsnorm_packed_rows(\n    x_ptr, weight_ptr, output_ptr, eps,\n    ROWS: gl.constexpr, VECTOR: gl.constexpr, K: gl.constexpr,\n):\n    \"\"\"One complete row per CTA for the latency-sensitive 1024-row workload.\"\"\"\n    block = gl.program_id(0).to(gl.uint32)\n    row = (block % 8) * (ROWS // 8) + block // 8\n    byte_offset = row * 12288\n    input_base = _byte_offset(x_ptr, byte_offset)\n    output_base = _byte_offset(output_ptr, byte_offset)\n    columns = gl.arange(0, 2048, layout=gl.BlockedLayout([VECTOR], [64], [4], [0]))\n    x0 = buffer_load(input_base, columns)\n    x1 = buffer_load(input_base + 2048, columns)\n    x2 = buffer_load(input_base + 4096, columns)\n    w2 = buffer_load(weight_ptr + 4096, columns).to(gl.float32)\n    w1 = buffer_load(weight_ptr + 2048, columns).to(gl.float32)\n    w0 = buffer_load(weight_ptr, columns).to(gl.float32)\n    square_sum = _packed_square_sum(x0, x1, x2, 1, VECTOR, K)\n    inverse_rms = gl.rsqrt(square_sum / 6144 + eps)\n    _store_chunks(\n        (x0, x1, x2), (w0, w1, w2), inverse_rms,\n        output_base, columns, 2048, True, \".cs\", (2, 1, 0),\n    )\n\n\n@gluon.jit\ndef _rmsnorm_cooperative(\n    x_ptr, weight_ptr, output_ptr, eps,\n    ROWS: gl.constexpr,\n):\n    \"\"\"Reuse weights over four strided rows, storing each row immediately.\"\"\"\n    block = gl.program_id(0).to(gl.uint32)\n    count: gl.constexpr = ROWS // 4\n    row = (block % 8) * (count // 8) + block // 8\n    columns = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0]))\n    input_base = _byte_offset(x_ptr, row * 12288)\n    output_base = _byte_offset(output_ptr, row * 12288)\n    w0 = buffer_load(weight_ptr, columns).to(gl.float32)\n    w1 = buffer_load(weight_ptr + 2048, columns).to(gl.float32)\n    w2 = buffer_load(weight_ptr + 4096, columns).to(gl.float32)\n    for row_index in gl.static_range(4):\n        input_row = input_base + row_index * (count * 6144)\n        output_row = output_base + row_index * (count * 6144)\n        x0 = buffer_load(input_row, columns)\n        x1 = buffer_load(input_row + 2048, columns)\n        x2 = buffer_load(input_row + 4096, columns)\n        # Four-element packed dots retain weight reuse with fewer registers.\n        square_sum = _packed_square_sum(x0, x1, x2, 1, 8, 4)\n        inverse_rms = gl.rsqrt(square_sum / 6144 + eps)\n        _store_chunks(\n            (x0, x1, x2), (w0, w1, w2), inverse_rms,\n            output_row, columns, 2048, True, \".cs\", (2, 1, 0),\n        )\n\n\n@gluon.jit\ndef _load_tile_chunks(input_base, offsets, SHIFT_BASE: gl.constexpr, CACHE: gl.constexpr):\n    x0 = buffer_load(input_base, offsets, cache=CACHE)\n    if SHIFT_BASE:\n        x1 = buffer_load(input_base + 2048, offsets, cache=CACHE)\n        x2 = buffer_load(input_base + 4096, offsets, cache=CACHE)\n    else:\n        x1 = buffer_load(input_base, offsets + 2048, cache=CACHE)\n        x2 = buffer_load(input_base, offsets + 4096, cache=CACHE)\n    return x0, x1, x2\n\n\n@gluon.jit\ndef _rmsnorm_mixed_tiles(\n    x_ptr, weight_ptr, output_ptr, eps,\n    VECTOR: gl.constexpr, K: gl.constexpr, CACHED_TILES: gl.constexpr,\n    SHIFT_CHUNKS: gl.constexpr, ROWS: gl.constexpr,\n    GROUPS: gl.constexpr, CACHED_START: gl.constexpr,\n):\n    \"\"\"Four rows per CTA, with a launch-order band of cache-retaining loads.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([1, VECTOR], [1, 64], [1, 4], [1, 0])\n    block = gl.program_id(0).to(gl.uint32)\n    tile = (block % GROUPS) * (ROWS // 4 // GROUPS) + block // GROUPS\n    rows = gl.arange(0, 4, layout=gl.SliceLayout(1, layout))\n    columns = gl.arange(0, 2048, layout=gl.SliceLayout(0, layout))\n    offsets = rows[:, None] * 6144 + columns[None, :]\n    input_base = _byte_offset(x_ptr, tile * (4 * 12288))\n    output_base = _byte_offset(output_ptr, tile * (4 * 12288))\n    # Partition by launch ID, before the row permutation, to limit cache traffic.\n    if block >= CACHED_START and block < CACHED_START + CACHED_TILES:\n        x0, x1, x2 = _load_tile_chunks(input_base, offsets, SHIFT_CHUNKS, \".cs\")\n    else:\n        x0, x1, x2 = _load_tile_chunks(input_base, offsets, SHIFT_CHUNKS, \".cv\")\n    square_sum = _packed_square_sum(x0, x1, x2, 4, VECTOR, K)\n    inverse_rms = gl.rsqrt(square_sum / 6144 + eps)\n    inverse_rms = gl.convert_layout(inverse_rms, gl.SliceLayout(1, layout))\n    w0 = buffer_load(weight_ptr, columns).to(gl.float32)\n    if SHIFT_CHUNKS:\n        w1 = buffer_load(weight_ptr + 2048, columns).to(gl.float32)\n        w2 = buffer_load(weight_ptr + 4096, columns).to(gl.float32)\n    else:\n        w1 = buffer_load(weight_ptr, columns + 2048).to(gl.float32)\n        w2 = buffer_load(weight_ptr, columns + 4096).to(gl.float32)\n    _store_chunks(\n        (x0, x1, x2), (w0[None, :], w1[None, :], w2[None, :]), inverse_rms[:, None],\n        output_base, offsets, 2048, SHIFT_CHUNKS, \".wt\",\n    )\n\n\n@gluon.jit\ndef _rmsnorm_tuned_tiles(\n    x_ptr, weight_ptr, output_ptr, eps,\n    ROWS: gl.constexpr, TILE_ROWS: gl.constexpr,\n    VECTOR: gl.constexpr, SHIFT_CHUNKS: gl.constexpr,\n):\n    \"\"\"Packed tiles with two-way traversal and a cache split in launch order.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([1, VECTOR], [1, 64], [1, 4], [1, 0])\n    block = gl.program_id(0).to(gl.uint32)\n    tile = (block % 2) * (ROWS // TILE_ROWS // 2) + block // 2\n    rows = gl.arange(0, TILE_ROWS, layout=gl.SliceLayout(1, layout))\n    columns = gl.arange(0, 2048, layout=gl.SliceLayout(0, layout))\n    offsets = rows[:, None] * 6144 + columns[None, :]\n    input_base = _byte_offset(x_ptr, tile * (TILE_ROWS * 12288))\n    output_base = _byte_offset(output_ptr, tile * (TILE_ROWS * 12288))\n    if block < 512:\n        x0, x1, x2 = _load_tile_chunks(input_base, offsets, SHIFT_CHUNKS, \".cs\")\n    else:\n        x0, x1, x2 = _load_tile_chunks(input_base, offsets, SHIFT_CHUNKS, \".cv\")\n    square_sum = _packed_square_sum(x0, x1, x2, TILE_ROWS, VECTOR, VECTOR)\n    inverse_rms = gl.rsqrt(square_sum / 6144 + eps)\n    inverse_rms = gl.convert_layout(inverse_rms, gl.SliceLayout(1, layout))\n    if SHIFT_CHUNKS:\n        # Match weight requests and stores in 2, 0, 1 order for this tile.\n        w2 = buffer_load(weight_ptr + 4096, columns).to(gl.float32)\n        w0 = buffer_load(weight_ptr, columns).to(gl.float32)\n        w1 = buffer_load(weight_ptr + 2048, columns).to(gl.float32)\n        _store_chunks(\n            (x0, x1, x2), (w0[None, :], w1[None, :], w2[None, :]),\n            inverse_rms[:, None], output_base, offsets, 2048, True, \".wt\", (2, 0, 1),\n        )\n    else:\n        # Request and store the last chunk first on the eight-row path.\n        w2 = buffer_load(weight_ptr, columns + 4096).to(gl.float32)\n        w1 = buffer_load(weight_ptr, columns + 2048).to(gl.float32)\n        w0 = buffer_load(weight_ptr, columns).to(gl.float32)\n        _store_chunks(\n            (x0, x1, x2), (w0[None, :], w1[None, :], w2[None, :]),\n            inverse_rms[:, None], output_base, offsets, 2048, False, \".wt\", (2, 1, 0),\n        )\n\n\n@gluon.jit\ndef _rmsnorm_striped_rows(\n    x_ptr, weight_ptr, output_ptr, eps,\n    ROWS: gl.constexpr, ROW_GROUPS: gl.constexpr,\n    SEGMENT: gl.constexpr, STORE_CACHE: gl.constexpr,\n):\n    \"\"\"Exact-width FP32 reduction, also covering irregular row counts.\"\"\"\n    block = gl.program_id(0).to(gl.uint32)\n    row = (block % ROW_GROUPS) * (ROWS // ROW_GROUPS) + block // ROW_GROUPS\n    row_offset = row.to(gl.int64) * 6144\n    indices = gl.arange(0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0]))\n    columns = (indices // SEGMENT) * (3 * SEGMENT) + indices % SEGMENT\n    if ROWS >= 5120:\n        x0 = gl.load(x_ptr + row_offset + columns).to(gl.float32)\n        x1 = gl.load(x_ptr + row_offset + columns + SEGMENT).to(gl.float32)\n        x2 = gl.load(x_ptr + row_offset + columns + 2 * SEGMENT).to(gl.float32)\n    else:\n        x0 = buffer_load(x_ptr + row_offset, columns).to(gl.float32)\n        x1 = buffer_load(x_ptr + row_offset, columns + SEGMENT).to(gl.float32)\n        x2 = buffer_load(x_ptr + row_offset, columns + 2 * SEGMENT).to(gl.float32)\n    w0 = buffer_load(weight_ptr, columns).to(gl.float32)\n    w1 = buffer_load(weight_ptr, columns + SEGMENT).to(gl.float32)\n    w2 = buffer_load(weight_ptr, columns + 2 * SEGMENT).to(gl.float32)\n    inverse_rms = gl.rsqrt(gl.sum(x0 * x0 + x1 * x1 + x2 * x2, 0) / 6144 + eps)\n    _store_chunks(\n        (x0, x1, x2), (w0, w1, w2), inverse_rms,\n        output_ptr + row_offset, columns, SEGMENT, False, STORE_CACHE,\n    )\n\n\ndef rmsnorm_gluon(x: torch.Tensor, weight: torch.Tensor, *, eps: float, output: torch.Tensor) -> None:\n    \"\"\"6144-column BF16 RMSNorm with FP32 normalization and runtime epsilon.\"\"\"\n    assert x.ndim == 2 and x.shape[1] == 6144 and weight.shape == (6144,)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous() and eps > 0\n    rows = x.shape[0]\n    if rows == 1024:\n        _rmsnorm_packed_rows[(rows,)](\n            x, weight, output, eps, rows, 2, 2, num_warps=4, waves_per_eu=6\n        )\n    elif rows == 2048:\n        _rmsnorm_cooperative[(rows // 4,)](\n            x, weight, output, eps, rows, num_warps=4, waves_per_eu=3,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"iterative-occupancy\"]],\n        )\n    elif rows in (3072, 5120):\n        _rmsnorm_mixed_tiles[(rows // 4,)](\n            x, weight, output, eps,\n            2 if rows == 5120 else 8,\n            2 if rows == 5120 else 4,\n            248 if rows == 3072 else 768,\n            rows == 3072, rows,\n            2 if rows == 3072 else 1,\n            96 if rows == 3072 else 0,\n            num_warps=4,\n        )\n    elif rows == 4096:\n        _rmsnorm_tuned_tiles[(rows // 4,)](\n            x, weight, output, eps, rows, 4, 8, True,\n            num_warps=4, waves_per_eu=4,\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"iterative-ilp\"]],\n        )\n    elif rows == 6144:\n        _rmsnorm_tuned_tiles[(rows // 8,)](\n            x, weight, output, eps, rows, 8, 2, False, num_warps=4,\n        )\n    else:\n        _rmsnorm_striped_rows[(rows,)](\n            x, weight, output, eps, rows,\n            8 if rows % 8 == 0 else 1,\n            32 if rows >= 4096 else 2048,\n            \".wt\" if rows >= 4096 else \".cs\",\n            num_warps=4,\n            waves_per_eu=3 if rows == 8192 else 0,\n        )\n\n\ndef run(*, input, weight, epsilon, normalized):\n    rmsnorm_gluon(input, weight, eps=epsilon, output=normalized)\n"
+      }
+    ]
+  }
+}

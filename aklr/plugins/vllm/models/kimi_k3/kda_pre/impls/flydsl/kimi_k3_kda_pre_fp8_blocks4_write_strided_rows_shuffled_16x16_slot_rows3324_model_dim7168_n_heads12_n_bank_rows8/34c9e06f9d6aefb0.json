@@ -288,8 +288,8 @@
         "lower_bound": -5.0
       },
       "accuracy": "passed",
-      "speedup": 1.476,
-      "microseconds": 27.9
+      "speedup": 1.438,
+      "microseconds": 28.5
     },
     {
       "axes": {
@@ -302,7 +302,7 @@
         "lower_bound": -5.0
       },
       "accuracy": "passed",
-      "speedup": 1.26,
+      "speedup": 1.274,
       "microseconds": 35.4
     }
   ],

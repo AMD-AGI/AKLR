@@ -1,0 +1,108 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n16_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 16,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 4
+      },
+      "accuracy": "passed",
+      "speedup": 1.256,
+      "microseconds": 2.32
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=16, K=2048 on gfx950, scheduled for M=4: b is (n, k),\nproducts accumulate in FP32 and round to BF16 once.\n\nBF16 projections for AMD CDNA4.\n\nRegister-folded tiles cover decode and M1024. Folded async staging provides\nmore independent tiles at M2048; larger prefills use shape-tuned split-K\npipelines. A masked, 64-bit-addressed kernel handles other shapes and strides.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _copy_prefill_panel(\n    X, W, a_smem, b_smem, a_offsets, b_offsets,\n    step: gl.constexpr, rotation,\n    STEPS: gl.constexpr, ADVANCE: gl.constexpr, XOR_K: gl.constexpr,\n    X_CACHE: gl.constexpr = \"\",\n):\n    # One committed group always contains both operands of the same K panel.\n    panel = (step ^ rotation) if XOR_K else ((step + rotation) % STEPS)\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        a_smem, X, a_offsets + panel * ADVANCE, cache_modifier=X_CACHE,\n    )\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        b_smem, W, b_offsets + panel * ADVANCE,\n    )\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _async_mfma(\n    X, W, a_offsets, b_offsets, rotation,\n    MMA: gl.constexpr, A_SHARED: gl.constexpr, B_SHARED: gl.constexpr,\n    STEPS: gl.constexpr, DEPTH: gl.constexpr, ADVANCE: gl.constexpr,\n    UNIQUE: gl.constexpr = False, XOR_K: gl.constexpr = False,\n    X_CACHE: gl.constexpr = \"\",\n):\n    \"\"\"Stream paired operands through immutable LDS slots or a bounded ring.\n\n    Offsets describe either a folded 2-D tile or a split-K 3-D tile. Layouts\n    stay explicit at the call site; only the common staging protocol lives here.\n    \"\"\"\n    gl.static_assert(DEPTH > 0 and DEPTH <= STEPS)\n    gl.static_assert(not XOR_K or (STEPS & (STEPS - 1)) == 0)\n    SLOTS: gl.constexpr = STEPS if UNIQUE else DEPTH\n    A_SHAPE: gl.constexpr = a_offsets.type.shape\n    B_SHAPE: gl.constexpr = b_offsets.type.shape\n    ad: gl.constexpr = gl.DotOperandLayout(0, MMA, 8)\n    bd: gl.constexpr = gl.DotOperandLayout(1, MMA, 8)\n    a_smem = ()\n    b_smem = ()\n    for slot in gl.static_range(SLOTS):\n        a_smem += (gl.allocate_shared_memory(gl.bfloat16, A_SHAPE, A_SHARED),)\n        b_smem += (gl.allocate_shared_memory(gl.bfloat16, B_SHAPE, B_SHARED),)\n    for stage in gl.static_range(DEPTH):\n        _copy_prefill_panel(\n            X, W, a_smem[stage], b_smem[stage], a_offsets, b_offsets,\n            stage, rotation, STEPS, ADVANCE, XOR_K, X_CACHE,\n        )\n    acc = gl.zeros(A_SHAPE[:-1] + B_SHAPE[-1:], gl.float32, MMA)\n    for step in gl.static_range(STEPS):\n        # Drain the final groups before their relaxed shared-memory reads.\n        gl.amd.cdna4.async_copy.wait_group(min(DEPTH - 1, STEPS - step - 1))\n        a = gl.amd.cdna4.async_copy.load_shared_relaxed(a_smem[step % SLOTS], ad)\n        b = gl.amd.cdna4.async_copy.load_shared_relaxed(b_smem[step % SLOTS], bd)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n        if step + DEPTH < STEPS:\n            if not UNIQUE:\n                # Every wave must finish consuming the slot before reuse.\n                gl.barrier()\n            _copy_prefill_panel(\n                X, W, a_smem[(step + DEPTH) % SLOTS],\n                b_smem[(step + DEPTH) % SLOTS], a_offsets, b_offsets,\n                step + DEPTH, rotation, STEPS, ADVANCE, XOR_K, X_CACHE,\n            )\n    return acc\n\n\n@gluon.jit\ndef _store_folded(\n    Y, acc, pid, M: gl.constexpr,\n    ROWS: gl.constexpr, COLS: gl.constexpr, FOLD: gl.constexpr,\n    MASK_ROWS: gl.constexpr,\n):\n    \"\"\"Sum matching K partitions and store each real output exactly once.\"\"\"\n    value = gl.reshape(acc, (ROWS, FOLD, COLS, FOLD))\n    vl: gl.constexpr = value.type.layout\n    fi = gl.arange(\n        0, FOLD,\n        gl.SliceLayout(0, gl.SliceLayout(2, gl.SliceLayout(3, vl))),\n    )\n    fj = gl.arange(\n        0, FOLD,\n        gl.SliceLayout(0, gl.SliceLayout(1, gl.SliceLayout(2, vl))),\n    )\n    # Select after reshape to preserve codegen. Unlike multiplying by zero,\n    # where discards NaNs from unused cross-partition products.\n    value = gl.where(\n        fi[None, :, None, None] == fj[None, None, None, :], value, 0.0\n    )\n    total = gl.sum(gl.sum(value, 3), 1)\n    ol: gl.constexpr = total.type.layout\n    ri = gl.arange(0, ROWS, gl.SliceLayout(1, ol))\n    ci = gl.arange(0, COLS, gl.SliceLayout(0, ol))\n    NC: gl.constexpr = 16 // COLS\n    om = pid // NC * ROWS + ri[:, None]\n    on = pid % NC * COLS + ci[None, :]\n    mask = None\n    if MASK_ROWS:\n        mask = om < M\n    gl.amd.cdna4.buffer_store(\n        total.to(gl.bfloat16), Y, om * 16 + on, mask, cache=\".wt\"\n    )\n\n\n@gluon.jit\ndef _prefill_projection(\n    X, W, Y, M: gl.constexpr,\n    BM: gl.constexpr, BK: gl.constexpr, SPLIT: gl.constexpr, DEPTH: gl.constexpr,\n    ADJACENT: gl.constexpr = False, UNIQUE: gl.constexpr = False,\n    GRID_STRIDE: gl.constexpr = 1, WRITE_THROUGH: gl.constexpr = False,\n    K_ROTATE: gl.constexpr = 0, TRANSPOSE: gl.constexpr = 1,\n    XOR_K: gl.constexpr = False, X_CACHE: gl.constexpr = \"\",\n):\n    # Each wave owns a K partition of a BM x 16 tile. Short grids use\n    # immutable LDS slots; larger grids recycle a synchronized ring.\n    BN: gl.constexpr = 16\n    gl.static_assert(M % BM == 0)\n    gl.static_assert((M // BM) % TRANSPOSE == 0)\n    a_copy: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 512 // BK, BK // 8], [SPLIT, 1, 1], [2, 1, 0]\n    )\n    b_copy: gl.constexpr = gl.BlockedLayout(\n        [1, 8, 1], [1, BK // 8, 512 // BK], [SPLIT, 1, 1], [1, 2, 0]\n    )\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[SPLIT, 1, 1],\n    )\n    ash: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0])\n    bsh: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 2, 0])\n    STEPS: gl.constexpr = 2048 // (BK * SPLIT)\n    gl.static_assert(2048 % (BK * SPLIT) == 0)\n\n    pid_m = gl.program_id(0).to(gl.uint32)\n    if GRID_STRIDE != 1:\n        pid_m = pid_m * GRID_STRIDE % gl.cdiv(M, BM)\n    if TRANSPOSE != 1:\n        pid_m = pid_m % TRANSPOSE * (gl.cdiv(M, BM) // TRANSPOSE) + pid_m // TRANSPOSE\n    # Both the cyclic and power-of-two XOR permutations visit every K panel\n    # exactly once. X and W use the same permutation in each partition.\n    rotation = pid_m * K_ROTATE % STEPS\n    X += pid_m * BM * 2048\n    sa = gl.arange(0, SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, a_copy)))\n    ma = gl.arange(0, BM, gl.SliceLayout(0, gl.SliceLayout(2, a_copy)))\n    ka = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(1, a_copy)))\n    sb = gl.arange(0, SPLIT, gl.SliceLayout(1, gl.SliceLayout(2, b_copy)))\n    kb = gl.arange(0, BK, gl.SliceLayout(0, gl.SliceLayout(2, b_copy)))\n    nb = gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, b_copy)))\n    PARTITION_STRIDE: gl.constexpr = BK if ADJACENT else STEPS * BK\n    ADVANCE: gl.constexpr = SPLIT * BK if ADJACENT else BK\n    a_k = sa[:, None, None] * PARTITION_STRIDE + ka[None, None, :]\n    b_k = sb[:, None, None] * PARTITION_STRIDE + kb[None, :, None]\n    a_offsets = ma[None, :, None] * 2048 + a_k\n    b_offsets = nb[None, None, :] * 2048 + b_k\n    acc = _async_mfma(\n        X, W, a_offsets, b_offsets, rotation, mma, ash, bsh,\n        STEPS, DEPTH, ADVANCE, UNIQUE, XOR_K, X_CACHE,\n    )\n\n    total = gl.sum(acc, 0)\n    out_layout: gl.constexpr = total.type.layout\n    om = pid_m * BM + gl.arange(0, BM, gl.SliceLayout(1, out_layout))\n    on = gl.arange(0, BN, gl.SliceLayout(0, out_layout))\n    if WRITE_THROUGH:\n        gl.amd.cdna4.buffer_store(\n            total.to(gl.bfloat16), Y,\n            om[:, None] * BN + on[None, :], cache=\".wt\",\n        )\n    else:\n        gl.store(Y + om[:, None] * BN + on[None, :], total)\n\n\n@gluon.jit\ndef _direct_projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr,\n    WN: gl.constexpr, WK: gl.constexpr,\n):\n    # Masked register loads handle row/K/N tails and arbitrary positive strides.\n    BM: gl.constexpr = 16\n    BN: gl.constexpr = 16\n    BK: gl.constexpr = 32\n    al: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [1, 0])\n    bl: gl.constexpr = gl.BlockedLayout([8, 1], [4, 16], [1, 1], [0, 1])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[1, 1],\n    )\n    ad: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    bd: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    pm = gl.program_id(0).to(gl.uint32)\n    pn = gl.program_id(1)\n    if N <= BN:\n        pn = 0\n    X += pm.to(gl.int64) * BM * XM\n    W += pn.to(gl.int64) * BN * WN\n    mi = gl.arange(0, BM, gl.SliceLayout(1, al))\n    ka = gl.arange(0, BK, gl.SliceLayout(0, al))\n    kb = gl.arange(0, BK, gl.SliceLayout(1, bl))\n    ni = gl.arange(0, BN, gl.SliceLayout(0, bl))\n    ao = mi[:, None].to(gl.int64) * XM + ka[None, :].to(gl.int64) * XK\n    bo = ni[None, :].to(gl.int64) * WN + kb[:, None].to(gl.int64) * WK\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    for group in range(gl.cdiv(K, BK * 2)):\n        for inner in gl.static_range(2):\n            step = group * 2 + inner\n            amask = (pm * BM + mi[:, None] < M) & (step * BK + ka[None, :] < K)\n            bmask = (pn * BN + ni[None, :] < N) & (step * BK + kb[:, None] < K)\n            a = gl.load(X + ao + step.to(gl.int64) * BK * XK, amask, other=0)\n            b = gl.load(W + bo + step.to(gl.int64) * BK * WK, bmask, other=0)\n            acc = gl.amd.cdna4.mfma(\n                gl.convert_layout(a, ad), gl.convert_layout(b, bd), acc\n            )\n    om = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    on = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, mma))\n    gl.store(\n        Y + om[:, None].to(gl.int64) * N + on[None, :], acc,\n        (om[:, None] < M) & (on[None, :] < N),\n    )\n\n\n@gluon.jit\ndef _folded_load_panel(\n    X, W, rows, cols, ka, kw, offset, M: gl.constexpr, ROWS: gl.constexpr,\n):\n    mask, other = None, None\n    if M <= 2:\n        # Unstored virtual rows reuse a valid input row. This exposes row\n        # reuse without predicating the tiny wave's native MFMA operands.\n        rows = gl.minimum(rows, M - 1)\n    elif M > 16 or M % ROWS != 0:\n        mask, other = rows < M, 0\n    a = gl.amd.cdna4.buffer_load(X, rows * 2048 + ka + offset, mask, other)\n    b = gl.amd.cdna4.buffer_load(W, cols * 2048 + kw + offset)\n    return a, b\n\n\n@gluon.jit\ndef _folded_projection(\n    X, W, Y, M: gl.constexpr, COLS: gl.constexpr, BK: gl.constexpr,\n    ROWS: gl.constexpr = 4, FOLD: gl.constexpr = 4,\n    DEPTH: gl.constexpr = 0, K_ROTATE: gl.constexpr = 0,\n):\n    # Embed disjoint K stripes in both virtual matrix axes. DEPTH=0 feeds\n    # native dot layouts from registers; DEPTH>0 streams through an LDS ring.\n    VM: gl.constexpr = ROWS * FOLD\n    VN: gl.constexpr = COLS * FOLD\n    NC: gl.constexpr = 16 // COLS\n    STEPS: gl.constexpr = 2048 // (FOLD * BK)\n    gl.static_assert(16 % COLS == 0 and 2048 % (FOLD * BK) == 0)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[1, 1],\n    )\n    if DEPTH:\n        gl.static_assert(M % ROWS == 0)\n        al: gl.constexpr = gl.BlockedLayout(\n            [1, 8], [512 // BK, BK // 8], [1, 1], [1, 0]\n        )\n        bl: gl.constexpr = gl.BlockedLayout(\n            [8, 1], [BK // 8, 512 // BK], [1, 1], [0, 1]\n        )\n    else:\n        al: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n        bl: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    ar = gl.arange(0, VM, gl.SliceLayout(1, al))\n    ak = gl.arange(0, BK, gl.SliceLayout(0, al))\n    bk = gl.arange(0, BK, gl.SliceLayout(1, bl))\n    bc = gl.arange(0, VN, gl.SliceLayout(0, bl))\n    # The redundant modulo exposes the exact launch bounds to address analysis.\n    pid = gl.program_id(0).to(gl.uint32)\n    if M > 16:\n        pid = pid % (gl.cdiv(M, ROWS) * NC)\n    rows = pid // NC * ROWS + ar[:, None] // FOLD\n    cols = pid % NC * COLS + bc[None, :] // FOLD\n    ka = ak[None, :] // 8 * (8 * FOLD) + ar[:, None] % FOLD * 8 + ak[None, :] % 8\n    kw = bk[:, None] // 8 * (8 * FOLD) + bc[None, :] % FOLD * 8 + bk[:, None] % 8\n    if DEPTH:\n        ash: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n        bsh: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0, 1])\n        rotation = pid * K_ROTATE % STEPS\n        acc = _async_mfma(\n            X, W, rows * 2048 + ka, cols * 2048 + kw, rotation,\n            mma, ash, bsh, STEPS, DEPTH, FOLD * BK,\n        )\n    else:\n        acc = gl.zeros((VM, VN), gl.float32, mma)\n        a, b = _folded_load_panel(X, W, rows, cols, ka, kw, 0, M, ROWS)\n        # Prefetch the next panel before issuing the current panel's MFMAs.\n        for step in gl.static_range(1, STEPS):\n            next_a, next_b = _folded_load_panel(\n                X, W, rows, cols, ka, kw, step * FOLD * BK, M, ROWS,\n            )\n            acc = gl.amd.cdna4.mfma(a, b, acc)\n            a = next_a\n            b = next_b\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n    _store_folded(\n        Y, acc, pid, M, ROWS, COLS, FOLD,\n        DEPTH == 0 and (M > 16 or M % ROWS != 0),\n    )\n\n\ndef _prefill_config(m: int) -> dict[str, int | bool | str]:\n    \"\"\"Shape-only overrides of the generic split-two prefill schedule.\n\n    UNIQUE uses one LDS slot per K step; otherwise DEPTH slots form a ring.\n    Row traversals are bijections: transpose factors divide their tile counts,\n    and stride eleven is coprime to the 768 row tiles at M12288.\n    \"\"\"\n    if m < 2048:\n        return dict(\n            BM=16, BK=32, SPLIT=4, DEPTH=4, ADJACENT=True, UNIQUE=True,\n            K_ROTATE=1,\n        )\n    if m == 4096:\n        return dict(\n            BM=16, BK=32, SPLIT=4, DEPTH=5, UNIQUE=True,\n            WRITE_THROUGH=True, TRANSPOSE=16,\n        )\n    if m in (8192, 12288):\n        return dict(\n            BM=16, BK=64, SPLIT=1, DEPTH=6, ADJACENT=True,\n            WRITE_THROUGH=True, K_ROTATE=1,\n            GRID_STRIDE=11 if m == 12288 else 1, XOR_K=True,\n        )\n    if m == 16384:\n        # With a 64 MiB activation matrix, BK64 plus activation L1 bypass\n        # sustains higher bandwidth; weight loads retain their default cache.\n        return dict(\n            BM=32, BK=64, SPLIT=1, DEPTH=6, ADJACENT=True,\n            WRITE_THROUGH=True, K_ROTATE=3, X_CACHE=\".cg\",\n        )\n    return dict(BM=16, BK=64, SPLIT=2, DEPTH=4)\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    for block in (block_m, block_n, block_k):\n        assert block > 0 and (block & (block - 1)) == 0\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    dense_projection = (\n        (n, k) == (16, 2048)\n        and x.stride() == (2048, 1)\n        and weight.stride() == (2048, 1)\n        and m * k < (1 << 30)\n    )\n    if dense_projection and m <= 1536:\n        columns_per_tile = 8 if m > 64 else 4\n        panel_k = 256 if m <= 64 else 128\n        _folded_projection[(triton.cdiv(m, 4) * (16 // columns_per_tile),)](\n            x, weight, out, m, columns_per_tile, panel_k, num_warps=1,\n        )\n    elif dense_projection and m == 2048:\n        # Fold two K stripes into an 8x8 tile; three LDS slots use 12 KiB.\n        _folded_projection[(m // 8 * 2,)](\n            x, weight, out, m, 8, 64, ROWS=8, FOLD=2, DEPTH=3,\n            K_ROTATE=7, num_warps=1,\n        )\n    elif not dense_projection or m % 16 != 0:\n        # Keep row-tail and general-stride handling outside the async ring.\n        _direct_projection[(triton.cdiv(m, 16), triton.cdiv(n, 16))](\n            x, weight, out, m, n, k,\n            x.stride(0), x.stride(1), weight.stride(0), weight.stride(1),\n            num_warps=1,\n        )\n    else:\n        config = _prefill_config(m)\n        _prefill_projection[(triton.cdiv(m, config[\"BM\"]),)](\n            x, weight, out, m, **config, num_warps=config[\"SPLIT\"],\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

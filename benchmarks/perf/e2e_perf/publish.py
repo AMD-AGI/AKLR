@@ -86,7 +86,9 @@ def write_summary(section: Path, latest: dict, last_run: dict | None) -> None:
     rows = list(latest["groups"].values())
     counts: dict[str, int] = {}
     for row in rows:
-        counts[row["status"]] = counts.get(row["status"], 0) + 1
+        # a row kept over an incomplete attempt counts as that attempt
+        status = (row.get("last_attempt") or row)["status"]
+        counts[status] = counts.get(status, 0) + 1
     write_json(
         section / "section.json",
         {

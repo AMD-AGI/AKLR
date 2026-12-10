@@ -19,7 +19,7 @@ from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
 from aklr.plugins.sglang.layers.dsa_indexer.baseline import replicated_linear
 from aklr.plugins.sglang.models.kimi_k3.baseline import KimiK3LatentMoeBaseline
 
-__all__ = ["Kimik3KdaFrontBaseline", "Kimik3PostAttnBaseline"]
+__all__ = ["Kimik3KdaFrontBaseline", "Kimik3MlaFrontBaseline", "Kimik3PostAttnBaseline"]
 
 
 def _held(tensor, name, make):
@@ -271,3 +271,108 @@ class Kimik3KdaFrontBaseline(OpBaseline):
             out, gate.unflatten(-1, (-1, width)), onorm_weight, None, activation="sigmoid", eps=eps
         )
         return {"core": normed.squeeze(0).flatten(-2)}
+
+
+def _fused_qk_rmsnorm(q, q_weight, k, k_weight, eps):
+    """forward_mla_rocm's fused_qk_rmsnorm_bf16 on aiter: the q_a and kv_a norms in one launch."""
+    try:
+        from aiter.ops.enum import QuantType
+        from aiter.ops.fused_qk_rmsnorm_group_quant import fused_qk_rmsnorm
+    except ImportError:
+        from aiter.ops.fused_qk_norm_rope_cache_quant import fused_qk_rmsnorm
+
+        return fused_qk_rmsnorm(q, q_weight, eps, k, k_weight, eps)
+    q_out, k_out = torch.empty_like(q), torch.empty_like(k)
+    fused_qk_rmsnorm(
+        q_out_quantized=q_out,
+        k_out=k_out,
+        q=q,
+        q_weight=q_weight,
+        q_epsilon=eps,
+        k=k,
+        k_weight=k_weight,
+        k_epsilon=eps,
+        quant_type=QuantType.No,
+    )
+    return q_out, k_out
+
+
+def _replicated(tensor, name, tp_size):
+    """The group's ``tensor`` stacked in rank order, as sglang holds the replicated query's weights (q_b_proj_qrep,
+    w_kc_qrep) from their loading on: gathered once per tensor."""
+
+    def gather():
+        parts = [torch.empty_like(tensor) for _ in range(tp_size)]
+        dist.all_gather(parts, tensor.contiguous())
+        return torch.cat(parts)
+
+    return _held(tensor, name, gather) if tp_size > 1 else tensor
+
+
+class Kimik3MlaFrontBaseline(DistOpBaseline):
+    def baseline(
+        self,
+        *,
+        prefix,
+        bank,
+        res_proj_weight,
+        res_norm_weight,
+        in_norm_weight,
+        qkv_a_weight,
+        q_a_norm_weight,
+        kv_a_norm_weight,
+        q_b_weight,
+        kc_weight,
+        g_weight,
+        n_blocks=8,
+        write_bank=False,
+        tp_size=1,
+        eps=1e-5,
+        q_packed=None,
+        k_nope8=None,
+        k_pe8=None,
+        gate=None,
+    ):
+        """sglang 0.5.23's calls for a Kimi-K3 MLA layer's front in a DSpark verify step under decode context
+        parallelism with the query replicated, as its decode CUDA graph holds them on gfx950: the attention
+        boundary's read (attn_res_hip), fused_qkv_a and g_proj (the unquantized linear's apply), forward_absorb_
+        rocm_prepare's fused q_a / kv_a norm, q_b over every head (q_b_proj_qrep_weight) and the absorb's bmm
+        (w_kc_qrep), then the verify's query: the absorbed query and rope concatenated, cast to float8_e4m3fn and its
+        heads repeated to the kernel's (_forward_verify_asm_cprr); and the KV write's casts of its rows."""
+        from sglang.kernels.ops.attention.attn_res_hip import attn_res_hip
+
+        rows = prefix.shape[0]
+        heads, kv_lora, nope = kc_weight.shape
+        q_lora = q_a_norm_weight.shape[0]
+        fp8 = torch.float8_e4m3fn
+        score_weight = _held(
+            res_proj_weight, "_aklr_score_weight", lambda: res_norm_weight.float() * res_proj_weight.float()
+        )
+        q_b_qrep = _replicated(q_b_weight, "_aklr_q_b_qrep", tp_size)
+        # w_kc_qrep: [every head, nope, kv_lora]
+        kc_qrep = _held(
+            kc_weight,
+            "_aklr_w_kc_qrep",
+            lambda: _replicated(kc_weight, "_aklr_kc_group", tp_size).transpose(1, 2),
+        )
+        x = torch.empty_like(prefix)
+        attn_res_hip(
+            prefix, bank, score_weight, in_norm_weight, x, n_blocks, eps, eps, write_prefix=write_bank
+        )
+        latent = replicated_linear(x, qkv_a_weight)
+        gate_out = replicated_linear(x, g_weight)
+        q_lat, k_nope = _fused_qk_rmsnorm(
+            latent[:, :q_lora], q_a_norm_weight, latent[:, q_lora : q_lora + kv_lora], kv_a_norm_weight, eps
+        )
+        q = torch.nn.functional.linear(q_lat, q_b_qrep).view(rows, heads * tp_size, -1)
+        q_nope, q_pe = q[..., :nope], q[..., nope:]
+        absorbed = torch.bmm(q_nope.transpose(0, 1), kc_qrep).transpose(0, 1)
+        packed = torch.cat([absorbed, q_pe], dim=-1).view(rows, -1).to(fp8).view(rows, heads * tp_size, -1)
+        kernel_heads = q_packed.shape[1]
+        reps = -(-kernel_heads // packed.shape[1])
+        return {
+            "q_packed": packed.repeat(1, reps, 1)[:, :kernel_heads, :].contiguous(),
+            "k_nope8": k_nope.to(fp8),
+            "k_pe8": latent[:, q_lora + kv_lora :].to(fp8),
+            "gate": gate_out,
+        }

@@ -1,0 +1,240 @@
+{
+  "schema_version": 5,
+  "name": "sparse_mla_verify_triton_n_heads64_kv_dim576_topk2048",
+  "contract_id": "sparse_mla_verify@1.0",
+  "description": "sglang's DSA sparse MLA on one rank, kv_b_proj absorbed, as its speculative decoding's target_verify, draft_extend and draft decode steps run it through tilelang_sparse_fwd or triton_sparse_mla_fwd: each head of each token attends the KV pool rows its top-k slots name (-1: none) with scores q . row * sm_scale, q and the rows the fp8 values sglang holds, unscaled; the output is the softmax-weighted sum of the rows' latent parts, 0 for a token that reads no row.",
+  "op_type": "sparse_mla",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call, one query each."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 64,
+      "description": "Query heads on this rank."
+    },
+    "kv_dim": {
+      "type": "const",
+      "value": 576,
+      "description": "A query head and a KV row: the latent, then 64 RoPE values."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Top-k entries per token."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Rows of the KV pool."
+    },
+    "kv_lora_rank": {
+      "type": "const",
+      "value": 512,
+      "description": "The latent's width: a row's first part, and the output's."
+    }
+  },
+  "attrs": {
+    "native": "triton"
+  },
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "kv_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's query per head: q_nope times W_UK (the latent's basis), then the RoPE'd q_pe."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_slots",
+        "kv_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's KV pool: a row per slot, the latent then the RoPE part."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "The slots each token attends; -1: none."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "kv_lora_rank"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each head's output in the latent's basis: the rows' latent parts weighed by the softmax of their scores."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 0.038,
+      "microseconds": 314.0
+    },
+    {
+      "axes": {
+        "n_tokens": 8,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 0.049,
+      "microseconds": 387.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 0.037,
+      "microseconds": 733.0
+    },
+    {
+      "axes": {
+        "n_tokens": 32,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 1.217,
+      "microseconds": 36.0
+    },
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 1.338,
+      "microseconds": 64.9
+    },
+    {
+      "axes": {
+        "n_tokens": 96,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 1.821,
+      "microseconds": 94.3
+    },
+    {
+      "axes": {
+        "n_tokens": 160,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 1.685,
+      "microseconds": 102.0
+    },
+    {
+      "axes": {
+        "n_tokens": 192,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 1.642,
+      "microseconds": 106.0
+    },
+    {
+      "axes": {
+        "n_tokens": 224,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      },
+      "accuracy": "passed",
+      "speedup": 1.548,
+      "microseconds": 113.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "_math.py",
+        "content": "# Created by OpenAI\n\"\"\"Integer helpers usable in host code and compile-time expressions.\"\"\"\n\nimport triton\nfrom triton.runtime.jit import ConstexprFunction\n\nnext_power_of_2 = triton.next_power_of_2\nif not isinstance(next_power_of_2, ConstexprFunction):\n    next_power_of_2 = triton.constexpr_function(next_power_of_2)\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Sparse paged MLA for GLM-5.2 on gfx950: attention DP8 (TP1), 64 heads per rank, scheduled for\n1 to 127 and 129 to 255 tokens.\n\nEach head attends the fp8 KV rows (512 latent values, then 64 RoPE values) its token's 2048\ntop-k slots name (-1: none), with scores q . row * softmax_scale; the output is the\nsoftmax-weighted sum of the rows' latent values, in bf16, row-major [tokens, heads, 512].\nThe query: sglang's fp8 q as is.\n\n16 tokens or fewer: a program per token and head walks the slots 32 at a time in fp32. 17 to\n127 tokens: a program per token, block of 32 heads and quarter of the top-k walks its 512 slots\nin tiles of 128 keys, q . k as fp8 MFMAs, the softmax weights split into a high and a low bf16\npart against the bf16 latent values, and writes an fp32 partial numerator with its maximum and\ndenominator; a second launch merges the four quarters per head. 128 to 255 tokens: one\nprogram per token and block of 32 heads walks all the slots in tiles of 256 keys, q . k as fp8\nMFMAs (32x32x64), the fp16 weights against the two 256-channel halves of the fp16 latent values,\nand stores the normalized output itself.\n\"\"\"\n\nfrom ._math import next_power_of_2 as _ceil_power_of_two\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as loop_range\n\n\n@gluon.jit\ndef _small_attention(\n    Query,\n    Cache,\n    Slots,\n    Output,\n    scale,\n    HEADS: gl.constexpr,\n    WIDTH: gl.constexpr,\n    VALUE: gl.constexpr,\n    TOPK: gl.constexpr,\n    QUANTIZE_QUERY: gl.constexpr,\n):\n    row = gl.program_id(0)\n    head = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n    channels = gl.arange(0, 1024, gl.SliceLayout(0, layout))\n    keys = gl.arange(0, 32, gl.SliceLayout(1, layout))\n    query = gl.load(Query + (row * HEADS + head) * WIDTH + channels, channels < WIDTH, 0.0)\n    if QUANTIZE_QUERY:\n        query = query.to(Cache.dtype.element_ty)\n    query = query.to(gl.float32)\n    scalar_layout: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(1, layout))\n    maximum = gl.full((), -float(\"inf\"), gl.float32, scalar_layout)\n    denominator = gl.full((), 0.0, gl.float32, scalar_layout)\n    numerator = gl.full((1024,), 0.0, gl.float32, gl.SliceLayout(0, layout))\n    for tile in range(gl.cdiv(TOPK, 32)):\n        indices = tile * 32 + keys\n        slots = gl.load(Slots + row * TOPK + indices, indices < TOPK, -1)\n        valid = (indices < TOPK) & (slots >= 0)\n        offsets = gl.maximum(slots, 0).to(gl.int64) * WIDTH\n        cache = gl.load(\n            Cache + offsets[:, None] + channels[None, :], valid[:, None] & (channels[None, :] < WIDTH), 0.0\n        ).to(gl.float32)\n        scores = gl.sum(cache * query[None, :], 1) * scale\n        scores = gl.where(valid, scores, -float(\"inf\"))\n        next_max = gl.maximum(maximum, gl.max(scores, 0))\n        safe_max = gl.where(next_max == -float(\"inf\"), 0, next_max)\n        correction = gl.exp(maximum - safe_max)\n        probabilities = gl.where(valid, gl.exp(scores - safe_max), 0)\n        numerator = numerator * correction + gl.sum(probabilities[:, None] * cache, 0)\n        denominator = denominator * correction + gl.sum(probabilities, 0)\n        maximum = next_max\n    result = numerator / gl.where(denominator > 0, denominator, 1)\n    gl.store(Output + (row * HEADS + head) * VALUE + channels, result, channels < VALUE)\n\n\n@gluon.jit\ndef _softmax_exp(x, NATIVE: gl.constexpr):\n    if NATIVE:\n        return gl.exp2(x * 1.4426950408889634)\n    return gl.exp(x)\n\n\n@gluon.jit\ndef _split_attention(\n    Query,\n    Cache,\n    Slots,\n    Partial,\n    Stats,\n    scale,\n    HEADS: gl.constexpr,\n    WIDTH: gl.constexpr,\n    VALUE: gl.constexpr,\n    TOPK: gl.constexpr,\n    SPLITS: gl.constexpr,\n    BH: gl.constexpr,\n    BK: gl.constexpr,\n    USE_BUFFER: gl.constexpr,\n    NW: gl.constexpr,\n    FP16_PV: gl.constexpr,\n    WIDE_PREFILL: gl.constexpr,\n):\n    row = gl.program_id(0)\n    head_block = gl.program_id(1)\n    split = gl.program_id(2)\n    COMPACT_PREFILL: gl.constexpr = FP16_PV and (not WIDE_PREFILL)\n    wave_shape: gl.constexpr = [1, NW] if COMPACT_PREFILL else [NW // 4, 4]\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 16], [4, 16], [NW, 1], [1, 0])\n    matrix_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=wave_shape\n    )\n    VALUE_M: gl.constexpr = 32 if FP16_PV else 16\n    value_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[VALUE_M, VALUE_M, 512 // VALUE_M], transposed=True, warps_per_cta=wave_shape\n    )\n    value_lhs: gl.constexpr = gl.DotOperandLayout(0, value_layout, 8)\n    value_rhs: gl.constexpr = gl.DotOperandLayout(1, value_layout, 8)\n    lhs_layout: gl.constexpr = gl.DotOperandLayout(0, matrix_layout, 8)\n    rhs_layout: gl.constexpr = gl.DotOperandLayout(1, matrix_layout, 8)\n    query_type: gl.constexpr = gl.float8e4nv\n    SCORE_M: gl.constexpr = 32 if FP16_PV else 16\n    score_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[SCORE_M, SCORE_M, 2048 // SCORE_M], transposed=True, warps_per_cta=wave_shape\n    )\n    score_lhs: gl.constexpr = gl.DotOperandLayout(0, score_layout, 512 // SCORE_M)\n    score_rhs: gl.constexpr = gl.DotOperandLayout(1, score_layout, 512 // SCORE_M)\n    SOFTMAX_VEC: gl.constexpr = (8 if WIDE_PREFILL else 16) if FP16_PV else 4\n    softmax_layout: gl.constexpr = gl.BlockedLayout([1, SOFTMAX_VEC], [4, 16], [NW, 1], [1, 0])\n    heads = head_block * BH + gl.arange(0, BH, gl.SliceLayout(1, load_layout))\n    channels = gl.arange(0, VALUE, gl.SliceLayout(0, load_layout))\n    rope_channels = gl.arange(0, 64, gl.SliceLayout(0, load_layout))\n    query_offsets = (row * HEADS + heads[:, None]) * WIDTH + channels[None, :]\n    rope_offsets = (row * HEADS + heads[:, None]) * WIDTH + VALUE + rope_channels[None, :]\n    query_mask = heads[:, None] < HEADS if WIDE_PREFILL or HEADS % BH else True\n    rope_query_mask = query_mask & (rope_channels[None, :] < WIDTH - VALUE)\n    if USE_BUFFER:\n        query = gl.amd.cdna4.buffer_load(Query, query_offsets, query_mask, 0.0)\n        query_rope = gl.amd.cdna4.buffer_load(Query, rope_offsets, rope_query_mask, 0.0)\n    else:\n        query = gl.load(Query + query_offsets, query_mask, 0.0)\n        query_rope = gl.load(Query + rope_offsets, rope_query_mask, 0.0)\n    if WIDE_PREFILL or COMPACT_PREFILL:\n        query_shared = gl.allocate_shared_memory(\n            query_type, [BH, VALUE], gl.SwizzledSharedLayout(16, 1, 16, [1, 0]), query.to(query_type)\n        )\n        if WIDE_PREFILL:\n            query_rope_layout: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[64, 16]], [BH, 64], [1, 0])\n            query_rope_shared = gl.allocate_shared_memory(\n                query_type, [BH, 64], query_rope_layout, query_rope.to(query_type)\n            )\n        else:\n            query_rope = gl.convert_layout(query_rope.to(query_type), score_lhs)\n    else:\n        query = gl.convert_layout(query.to(query_type), score_lhs)\n        query_rope = gl.convert_layout(query_rope.to(query_type), lhs_layout)\n    cache_shared = gl.allocate_shared_memory(\n        Cache.dtype.element_ty, [BK, VALUE], gl.SwizzledSharedLayout(16, 1, 16 if FP16_PV else 8, [1, 0])\n    )\n    if WIDE_PREFILL:\n        rope_shared_layout: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[64, 16]], [BK, 64], [1, 0])\n    else:\n        rope_shared_layout: gl.constexpr = gl.SwizzledSharedLayout(16, 1, 4, [1, 0])\n    if not COMPACT_PREFILL:\n        rope_shared = gl.allocate_shared_memory(Cache.dtype.element_ty, [BK, 64], rope_shared_layout)\n    softmax_heads = head_block * BH + gl.arange(0, BH, gl.SliceLayout(1, softmax_layout))\n    key_offsets = gl.arange(0, BK, gl.SliceLayout(1, load_layout))\n    rope_load_layout: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [NW, 1], [1, 0])\n    rope_keys = gl.arange(0, BK, gl.SliceLayout(1, rope_load_layout))\n    cache_rope_channels = gl.arange(0, 64, gl.SliceLayout(0, rope_load_layout))\n    maximum = gl.full((BH,), -float(\"inf\"), gl.float32, gl.SliceLayout(1, softmax_layout))\n    denominator = gl.full((BH,), 0, gl.float32, gl.SliceLayout(1, softmax_layout))\n    VP: gl.constexpr = VALUE // 2 if FP16_PV else VALUE\n    numerator = gl.zeros((BH, VP), gl.float32, value_layout)\n    if FP16_PV:\n        numerator_tail = gl.zeros((BH, VP), gl.float32, value_layout)\n    TILES: gl.constexpr = triton.cdiv(TOPK, SPLITS * BK)\n    FULL_TILES: gl.constexpr = TOPK % (SPLITS * BK) == 0\n    if FP16_PV:\n        first_indices = split * TILES * BK + key_offsets\n        first_mask = True if FULL_TILES else first_indices < TOPK\n        if USE_BUFFER and WIDE_PREFILL:\n            next_slots = gl.amd.cdna4.buffer_load(Slots + row * TOPK, first_indices, first_mask, -1)\n        else:\n            next_slots = gl.load(Slots + row * TOPK + first_indices, first_mask, -1)\n    for tile in loop_range(TILES, loop_unroll_factor=2 if COMPACT_PREFILL else 1):\n        indices = (split * TILES + tile) * BK + key_offsets\n        index_mask = True if FULL_TILES else indices < TOPK\n        if FP16_PV:\n            slot = next_slots\n        else:\n            slot = gl.load(Slots + row * TOPK + indices, index_mask, -1)\n        valid = index_mask & (slot >= 0)\n        if USE_BUFFER:\n            base = gl.maximum(slot, 0) * WIDTH\n            latent = gl.amd.cdna4.buffer_load(Cache, base[:, None] + channels[None, :], valid[:, None], 0.0)\n        else:\n            base = gl.maximum(slot, 0).to(gl.int64) * WIDTH\n            latent = gl.load(Cache + base[:, None] + channels[None, :], valid[:, None], 0.0)\n        if WIDE_PREFILL:\n            rope_indices = (split * TILES + tile) * BK + rope_keys\n            rope_index_mask = True if FULL_TILES else rope_indices < TOPK\n            if USE_BUFFER:\n                rope_slots = gl.amd.cdna4.buffer_load(Slots + row * TOPK, rope_indices, rope_index_mask, -1)\n            else:\n                rope_slots = gl.load(Slots + row * TOPK + rope_indices, rope_index_mask, -1)\n            rope_valid = rope_index_mask & (rope_slots >= 0)\n            rope_load_mask = rope_valid[:, None] & (cache_rope_channels[None, :] < WIDTH - VALUE)\n            if USE_BUFFER:\n                rope_base = gl.maximum(rope_slots, 0) * WIDTH\n                rope = gl.amd.cdna4.buffer_load(\n                    Cache, rope_base[:, None] + VALUE + cache_rope_channels[None, :], rope_load_mask, 0.0\n                )\n            else:\n                rope_base = gl.maximum(rope_slots, 0).to(gl.int64) * WIDTH\n                rope = gl.load(Cache + rope_base[:, None] + VALUE + cache_rope_channels[None, :], rope_load_mask, 0.0)\n        elif not FP16_PV and USE_BUFFER:\n            rope_mask = valid[:, None] & (rope_channels[None, :] < WIDTH - VALUE)\n            rope = gl.amd.cdna4.buffer_load(Cache, base[:, None] + VALUE + rope_channels[None, :], rope_mask, 0.0)\n        elif not FP16_PV:\n            rope_mask = valid[:, None] & (rope_channels[None, :] < WIDTH - VALUE)\n            rope = gl.load(Cache + base[:, None] + VALUE + rope_channels[None, :], rope_mask, 0.0)\n        cache_shared.store(latent)\n        if not COMPACT_PREFILL:\n            rope_shared.store(rope)\n        if FP16_PV:\n            next_indices = indices + BK\n            next_mask = (tile + 1 < TILES) & (True if FULL_TILES else next_indices < TOPK)\n            if USE_BUFFER and WIDE_PREFILL:\n                next_slots = gl.amd.cdna4.buffer_load(Slots + row * TOPK, next_indices, next_mask, -1)\n            else:\n                next_slots = gl.load(Slots + row * TOPK + next_indices, next_mask, -1)\n        scores = gl.zeros((BH, BK), gl.float32, score_layout)\n        key = cache_shared.permute((1, 0)).load(score_rhs)\n        key = key.to(gl.float8e4nv, bitcast=True).to(query_type)\n        if WIDE_PREFILL or COMPACT_PREFILL:\n            query_tile = query_shared.load(score_lhs)\n        else:\n            query_tile = query\n        scores = gl.amd.cdna4.mfma_scaled(query_tile, None, \"e4m3\", key, None, \"e4m3\", scores)\n        if FP16_PV:\n            if COMPACT_PREFILL:\n                native_rope_keys = gl.arange(0, BK, gl.SliceLayout(0, score_rhs))\n                native_rope_channels = gl.arange(0, 64, gl.SliceLayout(1, score_rhs))\n                native_rope_indices = (split * TILES + tile) * BK + native_rope_keys\n                native_index_mask = True if FULL_TILES else native_rope_indices < TOPK\n                native_slots = gl.load(Slots + row * TOPK + native_rope_indices, native_index_mask, -1)\n                native_valid = native_index_mask & (native_slots >= 0)\n                native_mask = native_valid[None, :] & (native_rope_channels[:, None] < WIDTH - VALUE)\n                if USE_BUFFER:\n                    native_base = gl.maximum(native_slots, 0) * WIDTH\n                    native_rope = gl.amd.cdna4.buffer_load(\n                        Cache, native_base[None, :] + VALUE + native_rope_channels[:, None], native_mask, 0\n                    )\n                else:\n                    native_base = gl.maximum(native_slots, 0).to(gl.int64) * WIDTH\n                    native_rope = gl.load(\n                        Cache + native_base[None, :] + VALUE + native_rope_channels[:, None], native_mask, 0\n                    )\n                key_rope = native_rope.to(gl.float8e4nv, bitcast=True)\n            else:\n                key_rope = rope_shared.permute((1, 0)).load(score_rhs)\n                key_rope = key_rope.to(gl.float8e4nv, bitcast=True)\n            if WIDE_PREFILL:\n                query_rope_tile = query_rope_shared.load(score_lhs)\n            else:\n                query_rope_tile = query_rope\n            scores = gl.amd.cdna4.mfma_scaled(query_rope_tile, None, \"e4m3\", key_rope, None, \"e4m3\", scores)\n        else:\n            scores = gl.convert_layout(scores, matrix_layout)\n            key_rope = rope_shared.permute((1, 0)).load(rhs_layout)\n            key_rope = key_rope.to(gl.float8e4nv, bitcast=True).to(query_type)\n            scores = gl.amd.cdna4.mfma(query_rope, key_rope, scores)\n        scores = gl.convert_layout(scores, softmax_layout) * scale\n        if WIDE_PREFILL:\n            score_indices = (split * TILES + tile) * BK + gl.arange(0, BK, gl.SliceLayout(0, softmax_layout))\n            score_index_mask = True if FULL_TILES else score_indices < TOPK\n            if USE_BUFFER:\n                score_slots = gl.amd.cdna4.buffer_load(Slots + row * TOPK, score_indices, score_index_mask, -1)\n            else:\n                score_slots = gl.load(Slots + row * TOPK + score_indices, score_index_mask, -1)\n            valid_scores = score_index_mask & (score_slots >= 0)\n        else:\n            valid_scores = gl.convert_layout(valid, gl.SliceLayout(0, softmax_layout))\n        scores = gl.where(valid_scores[None, :], scores, -float(\"inf\"))\n        next_max = gl.maximum(maximum, gl.max(scores, 1))\n        safe_max = gl.where(next_max == -float(\"inf\"), 0, next_max)\n        correction = _softmax_exp(maximum - safe_max, FP16_PV)\n        probability = gl.where(valid_scores[None, :], _softmax_exp(scores - safe_max[:, None], FP16_PV), 0)\n        denominator = denominator * correction + gl.sum(probability, 1)\n        maximum = next_max\n        if WIDE_PREFILL:\n            correction_shared = gl.allocate_shared_memory(\n                gl.float32, [BH], gl.SwizzledSharedLayout(1, 1, 1, [0]), correction\n            )\n        else:\n            correction_values = gl.convert_layout(correction, gl.SliceLayout(1, value_layout))\n        if not FP16_PV:\n            p_hi = probability.to(gl.bfloat16)\n            p_lo = (probability - p_hi.to(gl.float32)).to(gl.bfloat16)\n            p_lo = gl.convert_layout(p_lo, value_lhs)\n            p_hi = gl.convert_layout(p_hi, value_lhs)\n            values = cache_shared.load(value_rhs)\n            values = values.to(gl.float8e4nv, bitcast=True).to(gl.bfloat16)\n            numerator = numerator * correction_values[:, None]\n            numerator = gl.amd.cdna4.mfma(p_lo, values, numerator)\n            numerator = gl.amd.cdna4.mfma(p_hi, values, numerator)\n        else:\n            probabilities = gl.convert_layout(probability.to(gl.float16), value_lhs)\n            values = cache_shared.slice(0, VP, dim=1).load(value_rhs)\n            values = values.to(gl.float8e4nv, bitcast=True).to(gl.float16)\n            if WIDE_PREFILL:\n                correction_values = correction_shared.load(gl.SliceLayout(1, value_layout))\n            numerator = numerator * correction_values[:, None]\n            numerator = gl.amd.cdna4.mfma(probabilities, values, numerator)\n            values_tail = cache_shared.slice(VP, VP, dim=1).load(value_rhs)\n            values_tail = values_tail.to(gl.float8e4nv, bitcast=True).to(gl.float16)\n            numerator_tail = numerator_tail * correction_values[:, None]\n            numerator_tail = gl.amd.cdna4.mfma(probabilities, values_tail, numerator_tail)\n    output_heads = head_block * BH + gl.arange(0, BH, gl.SliceLayout(1, value_layout))\n    output_channels = gl.arange(0, VP, gl.SliceLayout(0, value_layout))\n    output_mask = output_heads[:, None] < HEADS if HEADS % BH else True\n    if SPLITS == 1:\n        denominator_values = gl.convert_layout(denominator, gl.SliceLayout(1, value_layout))\n        safe_denominator = gl.where(denominator_values > 0, denominator_values, 1)\n        inverse_denominator = 1.0 / safe_denominator\n        result = numerator * inverse_denominator[:, None]\n        output_offsets = (row * HEADS + output_heads[:, None]) * VALUE + output_channels[None, :]\n        gl.store(Partial + output_offsets, result, output_mask)\n        if FP16_PV:\n            result_tail = numerator_tail * inverse_denominator[:, None]\n            gl.store(Partial + output_offsets + VP, result_tail, output_mask)\n    else:\n        partial_offsets = ((row * HEADS + output_heads[:, None]) * SPLITS + split) * VALUE + output_channels[None, :]\n        gl.store(Partial + partial_offsets, numerator, output_mask)\n        stats_offsets = ((row * HEADS + softmax_heads) * SPLITS + split) * 2\n        stats_mask = softmax_heads < HEADS if HEADS % BH else True\n        gl.store(Stats + stats_offsets, maximum, stats_mask)\n        gl.store(Stats + stats_offsets + 1, denominator, stats_mask)\n\n\n@gluon.jit\ndef _merge_attention(\n    Partial, Stats, Output, HEADS: gl.constexpr, VALUE: gl.constexpr, SPLITS: gl.constexpr, BS: gl.constexpr\n):\n    row = gl.program_id(0)\n    head = gl.program_id(1)\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [1, 4], [1, 0])\n    splits = gl.arange(0, BS, gl.SliceLayout(1, layout))\n    channels = gl.arange(0, VALUE, gl.SliceLayout(0, layout))\n    index = (row * HEADS + head) * SPLITS + splits\n    maximums = gl.load(Stats + index * 2, splits < SPLITS, -float(\"inf\"))\n    denominators = gl.load(Stats + index * 2 + 1, splits < SPLITS, 0.0)\n    maximum = gl.max(maximums, 0)\n    safe_max = gl.where(maximum == -float(\"inf\"), 0, maximum)\n    correction = gl.exp(maximums - safe_max)\n    denominator = gl.sum(denominators * correction, 0)\n    partials = gl.load(Partial + index[:, None] * VALUE + channels[None, :], splits[:, None] < SPLITS, 0.0)\n    numerator = gl.sum(partials * correction[:, None], 0)\n    result = numerator / gl.where(denominator > 0, denominator, 1)\n    gl.store(Output + (row * HEADS + head) * VALUE + channels, result)\n\n\ndef sparse_paged_mla(\n    query: torch.Tensor,\n    cache: torch.Tensor,\n    slots: torch.Tensor,\n    *,\n    softmax_scale: float = 0.0625,\n    value_dim: int = 512,\n    quantize_query: bool = True,\n    output: torch.Tensor,\n):\n    rows, heads, width = query.shape\n    topk = slots.shape[1]\n    splits = 4 if rows < 128 else 1\n    wide_prefill = rows >= 256\n    block_heads = 64 if wide_prefill else 32\n    num_warps = 8\n    prefill = rows >= 128\n    block_keys = 128 if wide_prefill else 256 if prefill else 128\n    if rows <= 16 or not quantize_query:\n        _small_attention[rows, heads](\n            query, cache, slots, output, softmax_scale, heads, width, value_dim, topk, quantize_query, num_warps=4\n        )\n        return output\n    if splits == 1:\n        partial = output\n        stats = output\n    else:\n        partial = torch.empty((rows, heads, splits, value_dim), dtype=torch.float32, device=query.device)\n        stats = torch.empty((rows, heads, splits, 2), dtype=torch.float32, device=query.device)\n    use_buffer = (\n        cache.numel() * cache.element_size() < 2**31\n        and query.numel() * query.element_size() < 2**31\n        and (slots.numel() * slots.element_size() < 2**31)\n    )\n    _split_attention[rows, triton.cdiv(heads, block_heads), splits](\n        query,\n        cache.view(torch.uint8),\n        slots,\n        partial,\n        stats,\n        softmax_scale,\n        heads,\n        width,\n        value_dim,\n        topk,\n        splits,\n        block_heads,\n        block_keys,\n        use_buffer,\n        num_warps,\n        prefill,\n        wide_prefill,\n        num_warps=num_warps,\n        waves_per_eu=2 if prefill and (not wide_prefill) else 0,\n    )\n    if splits > 1:\n        _merge_attention[rows, heads](\n            partial, stats, output, heads, value_dim, splits, _ceil_power_of_two(splits), num_warps=4\n        )\n    return output\n\n\ndef run(*, q, kv_cache, topk_indices, native, sm_scale, output):\n    \"\"\"Writes ``output``, row-major [tokens, heads, 512], from sglang's fp8 ``q``; ``native`` (the\n    sglang kernel replaced) does not change the computation.\"\"\"\n    sparse_paged_mla(q, kv_cache, topk_indices, softmax_scale=sm_scale, output=output)\n"
+      }
+    ]
+  }
+}

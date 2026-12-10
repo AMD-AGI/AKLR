@@ -1,0 +1,180 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      },
+      "accuracy": "passed",
+      "speedup": 1.592,
+      "microseconds": 5.13
+    },
+    {
+      "axes": {
+        "m": 5000
+      },
+      "accuracy": "passed",
+      "speedup": 1.224,
+      "microseconds": 11.9
+    },
+    {
+      "axes": {
+        "m": 5120
+      },
+      "accuracy": "passed",
+      "speedup": 1.29,
+      "microseconds": 12.2
+    },
+    {
+      "axes": {
+        "m": 6144
+      },
+      "accuracy": "passed",
+      "speedup": 1.37,
+      "microseconds": 12.6
+    },
+    {
+      "axes": {
+        "m": 7168
+      },
+      "accuracy": "passed",
+      "speedup": 1.389,
+      "microseconds": 13.6
+    },
+    {
+      "axes": {
+        "m": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 1.433,
+      "microseconds": 14.4
+    },
+    {
+      "axes": {
+        "m": 10240
+      },
+      "accuracy": "passed",
+      "speedup": 0.981,
+      "microseconds": 18.5
+    },
+    {
+      "axes": {
+        "m": 11264
+      },
+      "accuracy": "passed",
+      "speedup": 0.979,
+      "microseconds": 19.4
+    },
+    {
+      "axes": {
+        "m": 14336
+      },
+      "accuracy": "passed",
+      "speedup": 1.223,
+      "microseconds": 20.2
+    },
+    {
+      "axes": {
+        "m": 15360
+      },
+      "accuracy": "passed",
+      "speedup": 1.181,
+      "microseconds": 21.9
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nSingle-launch BF16 projection for contiguous N32/K4096 panels on CDNA4.\n\nSmall panels use CTA-local split K; large panels use dense row tiles. Bounded\nmixed grids balance weight reuse and CU coverage near occupancy transitions.\nAsync LDS rings retain a spare slot and collective waits. Accumulation and\nlocal reductions stay in FP32, with one final BF16 conversion and one writer\nper output. Every call reads current inputs; other layouts use a masked fallback.\n\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\nclass _Pipeline(NamedTuple):\n    \"\"\"Live copy groups; the ring allocates stages + 1 slots.\"\"\"\n\n    stages: int\n    copy_first: bool = False\n    xor: bool = False\n    fixed_base: bool = False\n    cache_split: int = 0\n    stream_store: bool = False\n    phase_mix: int = 0\n    separate: bool = False\n    weight_first: bool = False\n\n\nclass _SplitSchedule(NamedTuple):\n    rows: int\n    cols: int\n    swizzle: int\n    pipeline: _Pipeline\n    pack: int = 2\n    rotation: int = 0\n    enlarge: bool = False\n    pad_b: bool = False\n    column_group: int = 0\n\n\nclass _DenseSchedule(NamedTuple):\n    rows: int\n    k_tile: int\n    pipeline: _Pipeline\n    compact: bool = False\n    alternate: bool = False\n    phase: int = 0\n    narrow_store: bool = False\n\n\ndef _split_schedule(m: int) -> _SplitSchedule:\n    if m == 1024:\n        return _SplitSchedule(8, 16, 32, _Pipeline(4, copy_first=True), pack=1)\n    if m < 1032:\n        return _SplitSchedule(8, 16, 8, _Pipeline(3, copy_first=True, separate=True),\n                              pack=1, enlarge=True, pad_b=True, column_group=8)\n    if 2032 < m <= 2048:\n        return _SplitSchedule(16, 16, 64, _Pipeline(3, copy_first=True, separate=True), pack=1)\n    if m <= 2048:\n        return _SplitSchedule(16, 16, 16, _Pipeline(4 if m % 16 else 3), pack=1)\n    return _SplitSchedule(16, 32, 16 if m > 3328 else 32,\n                          _Pipeline(2, xor=True, fixed_base=True), rotation=8)\n\n\n_DENSE_SCHEDULES = (\n    (4096, _DenseSchedule(16, 128, _Pipeline(5, xor=True), phase=1, narrow_store=True)),\n    (4104, _DenseSchedule(16, 128, _Pipeline(5, xor=True), compact=True)),\n    (4111, _DenseSchedule(16, 128, _Pipeline(4), compact=True)),\n    (4608, _DenseSchedule(32, 128, _Pipeline(4, xor=True))),\n    (5632, _DenseSchedule(32, 128, _Pipeline(4), alternate=True)),\n    (5983, _DenseSchedule(32, 128, _Pipeline(4, xor=True))),\n    (6400, _DenseSchedule(32, 128, _Pipeline(3, xor=True), alternate=True)),\n    (8160, _DenseSchedule(32, 128, _Pipeline(3, xor=True))),\n    (8192, _DenseSchedule(32, 64, _Pipeline(5, xor=True))),\n    (8208, _DenseSchedule(32, 64, _Pipeline(4, copy_first=True, xor=True), compact=True)),\n)\n\n\ndef _dense_schedule(m: int) -> _DenseSchedule:\n    if m <= 4096 and m % 16:\n        return _DenseSchedule(16, 128, _Pipeline(5, xor=True, separate=True),\n                              phase=1, narrow_store=True)\n    if m == 8192:\n        return _DenseSchedule(32, 128, _Pipeline(3, xor=True))\n    for upper, schedule in _DENSE_SCHEDULES:\n        if m <= upper:\n            return schedule\n    if 14336 < m <= 16320 and m % 64 == 0:\n        return _DenseSchedule(64, 64, _Pipeline(4, copy_first=True, xor=True, stream_store=True))\n    if m > 16320:\n        return _DenseSchedule(64, 64, _Pipeline(\n            5, xor=True, cache_split=28, phase_mix=64, separate=True), alternate=True)\n    return _DenseSchedule(64, 64, _Pipeline(4, xor=True))\n\n\n@gluon.constexpr_function\ndef _padded_producer(shared, shape, waves):\n    bases = shared.offset_bases\n    warp_bits = waves.bit_length() - 1\n    return gl.DistributedLinearLayout(\n        bases[:3] + bases[9 + warp_bits:], bases[3:9],\n        bases[9:9 + warp_bits], [], shape)\n\n\n@gluon.jit\ndef _strided_projection(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n                         XM: gl.constexpr, XK: gl.constexpr,\n                         WN: gl.constexpr, WK: gl.constexpr):\n    la: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0])\n    lb: gl.constexpr = gl.BlockedLayout([8, 1], [8, 8], [1, 4], [0, 1])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [2, 2])\n    rows = gl.program_id(0) * 32 + gl.arange(0, 32, gl.SliceLayout(1, la))\n    cols = gl.program_id(1) * 32 + gl.arange(0, 32, gl.SliceLayout(0, lb))\n    ka = gl.arange(0, 64, gl.SliceLayout(0, la))\n    kb = gl.arange(0, 64, gl.SliceLayout(1, lb))\n    acc = gl.zeros((32, 32), gl.float32, mma)\n    for t in range(gl.cdiv(K, 64)):\n        ak, bk = t * 64 + ka, t * 64 + kb\n        a = gl.load(X + rows[:, None] * XM + ak[None, :] * XK,\n                    (rows[:, None] < M) & (ak[None, :] < K), other=0)\n        b = gl.load(W + cols[None, :] * WN + bk[:, None] * WK,\n                    (cols[None, :] < N) & (bk[:, None] < K), other=0)\n        acc = gl.amd.cdna4.mfma(\n            gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8)),\n            gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8)), acc)\n    rm = gl.program_id(0) * 32 + gl.arange(0, 32, gl.SliceLayout(1, mma))\n    rn = gl.program_id(1) * 32 + gl.arange(0, 32, gl.SliceLayout(0, mma))\n    gl.store(Y + rm[:, None] * N + rn[None, :], acc,\n             (rm[:, None] < M) & (rn[None, :] < N))\n\n\n@gluon.jit\ndef _allocate_ring(A_SHAPE: gl.constexpr, B_SHAPE: gl.constexpr,\n                   SA: gl.constexpr, SB: gl.constexpr, P: gl.constexpr):\n    slots: gl.constexpr = P.stages + 1\n    # Allocation form is intentional: independent padded slots affect codegen.\n    if P.separate:\n        aa, bb = (), ()\n        for i in gl.static_range(slots):\n            aa += (gl.allocate_shared_memory(gl.bfloat16, A_SHAPE, SA),)\n            bb += (gl.allocate_shared_memory(gl.bfloat16, B_SHAPE, SB),)\n    else:\n        aa = gl.allocate_shared_memory(gl.bfloat16, [slots, A_SHAPE[0], A_SHAPE[1]], SA)\n        bb = gl.allocate_shared_memory(gl.bfloat16, [slots, B_SHAPE[0], B_SHAPE[1]], SB)\n    return aa, bb\n\n\n@gluon.jit\ndef _ring_issue(X, W, ao, bo, aa, bb, slot: gl.constexpr, tile, shift,\n                BK: gl.constexpr, STEPS: gl.constexpr, P: gl.constexpr):\n    offset = ((tile ^ shift) if P.xor else ((tile + shift) & (STEPS - 1))) * BK\n    temporal: gl.constexpr = tile < 4 or (tile >= P.cache_split and tile < P.cache_split + 4)\n    cache: gl.constexpr = \".cg\" if P.cache_split and not temporal else \"\"\n    a_slot = aa[slot] if P.separate else aa.index(slot)\n    b_slot = bb[slot] if P.separate else bb.index(slot)\n    if P.fixed_base:\n        if P.weight_first:\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(b_slot, W, bo + offset)\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(a_slot, X, ao + offset, cache_modifier=cache)\n        if not P.weight_first:\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(b_slot, W, bo + offset)\n    else:\n        if P.weight_first:\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(b_slot, W + offset, bo)\n        gl.amd.cdna4.async_copy.buffer_load_to_shared(a_slot, X + offset, ao, cache_modifier=cache)\n        if not P.weight_first:\n            gl.amd.cdna4.async_copy.buffer_load_to_shared(b_slot, W + offset, bo)\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _run_ring(X, W, ao, bo, aa, bb, acc, shift,\n              BK: gl.constexpr, STEPS: gl.constexpr, P: gl.constexpr):\n    gl.static_assert(STEPS & (STEPS - 1) == 0)\n    gl.static_assert(P.stages > 0 and P.stages <= STEPS)\n    for t in gl.static_range(P.stages):\n        _ring_issue(X, W, ao, bo, aa, bb, t, t, shift, BK, STEPS, P)\n    gl.amd.cdna4.async_copy.wait_group(P.stages - 1)\n    for t in gl.static_range(STEPS):\n        acc = _ring_step(X, W, ao, bo, aa, bb, acc, shift, t, BK, STEPS, P)\n    return acc\n\n\n@gluon.jit\ndef _ring_step(X, W, ao, bo, aa, bb, acc, shift, t: gl.constexpr,\n               BK: gl.constexpr, STEPS: gl.constexpr, P: gl.constexpr):\n    stages: gl.constexpr = P.stages\n    slots: gl.constexpr = stages + 1\n    da: gl.constexpr = gl.DotOperandLayout(0, acc.type.layout, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, acc.type.layout, 8)\n    before: gl.constexpr = t < STEPS - stages and P.copy_first\n    slot: gl.constexpr = t % slots\n    dest: gl.constexpr = (t + stages) % slots\n    if before:\n        _ring_issue(X, W, ao, bo, aa, bb, dest, t + stages,\n                    shift, BK, STEPS, P)\n    a_view = aa[slot] if P.separate else aa.index(slot)\n    b_view = bb[slot] if P.separate else bb.index(slot)\n    if len(acc.shape) == 3:\n        a_view = a_view.reshape([acc.shape[0], acc.shape[1], BK])\n        b_view = b_view.reshape([acc.shape[0], acc.shape[2], BK]).permute([0, 2, 1])\n    a = gl.amd.cdna4.async_copy.load_shared_relaxed(a_view, da)\n    b = gl.amd.cdna4.async_copy.load_shared_relaxed(b_view, db)\n    if t < STEPS - stages and not before:\n        _ring_issue(X, W, ao, bo, aa, bb, dest, t + stages,\n                    shift, BK, STEPS, P)\n    acc = gl.amd.cdna4.mfma(a, b, acc)\n    # The collective wait also retires readers before their slot is reused.\n    if t + 1 < STEPS:\n        gl.amd.cdna4.async_copy.wait_group(\n            stages - 1 if t < STEPS - stages else STEPS - 2 - t)\n    return acc\n\n\n@gluon.constexpr_function\ndef _weight_padded(mma, rows):\n    padded = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n        gl.DotOperandLayout(1, mma, 8), [64, rows], gl.bfloat16)\n    return gl.PaddedSharedLayout(padded.interval_padding_pairs,\n        [[b[1], b[0]] for b in padded.offset_bases], [], [rows, 64])\n\n\n@gluon.jit\ndef _flat_partition_tile(X, W, Y, M: gl.constexpr, owner,\n                         BM: gl.constexpr, BN: gl.constexpr, LOCAL: gl.constexpr,\n                         P: gl.constexpr, SHIFT,\n                         PACK: gl.constexpr = 2, INWARD: gl.constexpr = False,\n                         PAD_B: gl.constexpr = False):\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [LOCAL, 1, 1])\n    if LOCAL == 4:\n        copy_mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [LOCAL, 1])\n        sa: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n            gl.DotOperandLayout(0, copy_mma, 8), [LOCAL * BM, 64], gl.bfloat16)\n        if PAD_B:\n            weight_mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], True, [1, LOCAL])\n            sb: gl.constexpr = _weight_padded(weight_mma, LOCAL * BN)\n        else:\n            sb: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n                gl.DotOperandLayout(0, copy_mma, 8), [LOCAL * BN, 64], gl.bfloat16)\n        la: gl.constexpr = _padded_producer(sa, [LOCAL * BM, 64], LOCAL)\n        lb: gl.constexpr = _padded_producer(sb, [LOCAL * BN, 64], LOCAL)\n    else:\n        sa: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 8, [1, 0])\n        sb: gl.constexpr = sa\n        la: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [LOCAL, 1], [1, 0])\n        lb: gl.constexpr = la\n    aa, bb = _allocate_ring([LOCAL * BM, 64], [LOCAL * BN, 64], sa, sb, P)\n    r = gl.arange(0, LOCAL * BM, gl.SliceLayout(1, la))\n    n = gl.arange(0, LOCAL * BN, gl.SliceLayout(1, lb))\n    ka = gl.arange(0, 64, gl.SliceLayout(0, la))\n    kb = gl.arange(0, 64, gl.SliceLayout(0, lb))\n    start = gl.minimum(owner, M - BM) if INWARD and M % BM else owner\n    X += start * 4096\n    row = r % BM\n    if M % BM and not INWARD:\n        row = gl.minimum(row, M - owner - 1)\n    ao = (row[:, None] * 4096 + (r // BM)[:, None] * (4096 // LOCAL)\n          + ka[None, :])\n    bo = (n % BN)[:, None] * 4096 + (n // BN)[:, None] * (4096 // LOCAL) + kb[None, :]\n    steps: gl.constexpr = 4096 // LOCAL // 64\n    acc = gl.zeros((LOCAL, BM, BN), gl.float32, mma)\n    acc = _run_ring(X, W, ao, bo, aa, bb, acc, SHIFT, 64, steps, P)\n    red: gl.constexpr = gl.BlockedLayout([1, 1, PACK], [1, 4, 16], [1, LOCAL, 1], [2, 1, 0])\n    exchange = gl.allocate_shared_memory(gl.float32, [LOCAL, BM, BN],\n                                        gl.SwizzledSharedLayout(4, 1, 8, [2, 1, 0]))\n    exchange.store(acc)\n    total = gl.sum(exchange.load(red), 0)\n    out: gl.constexpr = gl.SliceLayout(0, red)\n    rows = gl.arange(0, BM, gl.SliceLayout(1, out))\n    cols = gl.arange(0, BN, gl.SliceLayout(0, out))\n    # Inward reads may overlap, but the lower store bound preserves ownership.\n    mask = rows[:, None] >= owner - start if INWARD else rows[:, None] < M - owner\n    gl.amd.cdna4.buffer_store(total.to(gl.bfloat16), Y + start * 32,\n                             rows[:, None] * 32 + cols[None, :], mask)\n\n\n@gluon.jit\ndef _flat_split_projection(X, W, Y, M: gl.constexpr, BM: gl.constexpr,\n                           BN: gl.constexpr, SWIZZLE: gl.constexpr,\n                           P: gl.constexpr,\n                           PACK: gl.constexpr, ROTATE: gl.constexpr,\n                           ENLARGE: gl.constexpr = False,\n                           PAD_B: gl.constexpr = False, COLUMN: gl.constexpr = 0,\n                           OWNER_P: gl.constexpr = _Pipeline(4, copy_first=True)):\n    pid = gl.program_id(0).to(gl.uint32)\n    tiles: gl.constexpr = M // BM if ENLARGE else gl.cdiv(M, BM)\n    if BN == 16 and COLUMN > 0 and tiles % COLUMN == 0:\n        pn = (pid // COLUMN) % 2\n        pm = (pid // (2 * COLUMN)) * COLUMN + pid % COLUMN\n    else:\n        pn = pid // tiles if BN == 16 else 0\n        pm = pid % tiles if BN == 16 else pid\n    mapped = (pm & (SWIZZLE - 1)) * (tiles // SWIZZLE) + pm // SWIZZLE\n    pm = gl.where(pm < tiles // SWIZZLE * SWIZZLE, mapped, pm)\n    if ENLARGE:\n        pm = gl.where(pm == 0, tiles - 1, pm - 1)\n    shift = (pm // ROTATE) & 15 if ROTATE else 0\n    W += pn * BN * 4096\n    Y += pn * BN\n    if ENLARGE and pm == tiles - 1:\n        _flat_partition_tile(X, W, Y, M, pm * BM, 2 * BM, BN, 4,\n                             OWNER_P, shift, 1, False, PAD_B)\n    else:\n        bulk_m: gl.constexpr = M // BM * BM if ENLARGE else M\n        _flat_partition_tile(X, W, Y, bulk_m, pm * BM, BM, BN, 4,\n                             P, shift, PACK, BM == 16, PAD_B)\n\n\n@gluon.jit\ndef _dense_tile(X, W, Y, pm, M: gl.constexpr, BM: gl.constexpr, BK: gl.constexpr,\n                P: gl.constexpr, COMPACT: gl.constexpr = False,\n                ALT: gl.constexpr = False, PHASE: gl.constexpr = 0,\n                NARROW: gl.constexpr = False):\n    height: gl.constexpr = 2 * BM if COMPACT else BM\n    wide: gl.constexpr = BM == 64 and (M % 64 == 0 or ALT)\n    wm: gl.constexpr = 2 if wide else BM // 16\n    waves: gl.constexpr = 2 if BM == 16 else 4\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(4, [16, 16, 32], not (wide or ALT), [wm, waves // wm])\n    if BM >= 32:\n        sa: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n            gl.DotOperandLayout(0, mma, 8), [height, BK], gl.bfloat16)\n        sb: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n            gl.DotOperandLayout(1, mma, 8), [BK, 32], gl.bfloat16)\n        la: gl.constexpr = _padded_producer(sa, [height, BK], waves)\n        lb: gl.constexpr = _padded_producer(sb, [BK, 32], waves)\n    else:\n        la: gl.constexpr = gl.BlockedLayout([1, 8], [512 // BK, BK // 8], [waves, 1], [1, 0])\n        lb: gl.constexpr = gl.BlockedLayout([8, 1], [BK // 8, 512 // BK], [1, waves], [0, 1])\n        phase: gl.constexpr = PHASE if PHASE else BK // 64\n        sa: gl.constexpr = gl.SwizzledSharedLayout(8, phase, 8, [1, 0])\n        sb: gl.constexpr = gl.SwizzledSharedLayout(8, phase, 8, [0, 1])\n    aa, bb = _allocate_ring([height, BK], [BK, 32], sa, sb, P)\n    clamp_tail: gl.constexpr = BM == 64 and M % BM > 0 and M % BM <= 16 and not COMPACT\n    if COMPACT:\n        start = M // BM * BM - BM\n    else:\n        start = pm * BM\n        if M % BM and not clamp_tail:\n            start = gl.minimum(start, M - BM)\n    rm = gl.arange(0, height, gl.SliceLayout(1, la))\n    if COMPACT or clamp_tail:\n        rm = gl.minimum(rm, M - start - 1)\n    rn = gl.arange(0, 32, gl.SliceLayout(0, lb))\n    ka = gl.arange(0, BK, gl.SliceLayout(0, la))\n    kb = gl.arange(0, BK, gl.SliceLayout(1, lb))\n    ao = rm[:, None] * 4096 + ka[None, :]\n    bo = rn[None, :] * 4096 + kb[:, None]\n    steps: gl.constexpr = 4096 // BK\n    if BM == 64 and M % 64 and M <= 15360:\n        shift = (pm ^ (pm // 64)) & (steps - 1)\n    else:\n        shift = (pm // (2 if BM == 64 else 1)) & (steps - 1)\n    if P.phase_mix:\n        shift = ((pm // 2) ^ (pm // P.phase_mix)) & (steps - 1)\n    acc = gl.zeros((height, 32), gl.float32, mma)\n    acc = _run_ring(X + start * 4096, W, ao, bo, aa, bb, acc, shift, BK, steps, P)\n    rr = gl.arange(0, height, gl.SliceLayout(1, mma))\n    cols = gl.arange(0, 32, gl.SliceLayout(0, mma))\n    rows = start + rr\n    if COMPACT:\n        gl.store(Y + rows[:, None] * 32 + cols[None, :], acc, rows[:, None] < M)\n    elif NARROW or BM == 64 or (M % BM == 0 and BM == 32 and BK == 128):\n        mask = rr[:, None] < M - start if clamp_tail else rr[:, None] >= pm * BM - start\n        gl.amd.cdna4.buffer_store(acc.to(gl.bfloat16), Y + start * 32,\n                                 rr[:, None] * 32 + cols[None, :], mask,\n                                 cache=\".cs\" if P.stream_store else \"\")\n    else:\n        gl.store(Y + rows[:, None] * 32 + cols[None, :], acc,\n                 (rows[:, None] < M) & (rows[:, None] >= pm * BM))\n\n\n@gluon.jit\ndef _dense_projection(X, W, Y, M: gl.constexpr, BM: gl.constexpr, BK: gl.constexpr,\n                      P: gl.constexpr, COMPACT: gl.constexpr,\n                      ALT: gl.constexpr = False, PHASE: gl.constexpr = 0,\n                      NARROW: gl.constexpr = False,\n                      OWNER_P: gl.constexpr = _Pipeline(4, copy_first=True, separate=True)):\n    pm = gl.program_id(0)\n    if M > 16320 or (M > 15360 and M % 64):\n        pm = pm.to(gl.uint32)\n    if COMPACT:\n        position: gl.constexpr = (4 if M <= 4104 else 16) if BM == 16 else 0\n        pm = gl.where(pm == position, M // BM - 1,\n                      gl.where(pm > position, pm - 1, pm))\n    if COMPACT and pm == M // BM - 1:\n        if BM == 16:\n            _flat_partition_tile(X, W, Y, M, pm * BM, 32, 32, 2, OWNER_P, 0)\n        else:\n            _dense_tile(X, W, Y, pm, M, BM, BK, P, True, ALT, PHASE, NARROW)\n    else:\n        bulk_m: gl.constexpr = M // BM * BM if COMPACT else M\n        _dense_tile(X, W, Y, pm, bulk_m, BM, BK, P,\n                    ALT=ALT, PHASE=PHASE, NARROW=NARROW)\n\n\n@gluon.jit\ndef _balanced_projection(X, W, Y, M: gl.constexpr,\n                          DENSE_P: gl.constexpr, SPLIT_P: gl.constexpr):\n    large_count: gl.constexpr = gl.cdiv(M, 16) - 256\n    large_rows: gl.constexpr = large_count * 32\n    pid = gl.program_id(0).to(gl.uint32)\n    owner = (pid % 4) * 64 + pid // 4\n    if owner < large_count:\n        _dense_tile(X, W, Y, owner, large_rows, 32, 128, DENSE_P)\n    else:\n        small = owner - large_count\n        _flat_partition_tile(X + large_rows * 4096, W, Y + large_rows * 32,\n                             M - large_rows, small * 16, 16, 32, 4,\n                             SPLIT_P, small & 15, 2, True)\n\n\n@gluon.jit\ndef _mixed_projection(X, W, Y, M: gl.constexpr, DENSE_TILES: gl.constexpr,\n                      DENSE: gl.constexpr, SPLIT: gl.constexpr,\n                      INTERLEAVE: gl.constexpr = 4, ROTATION: gl.constexpr = 8,\n                      PAD_B: gl.constexpr = True):\n    \"\"\"Disjoint dense prefix and local split-K suffix in one bounded launch.\"\"\"\n    prefix: gl.constexpr = DENSE_TILES * DENSE.rows\n    owners: gl.constexpr = DENSE_TILES + gl.cdiv(M - prefix, 16)\n    gl.static_assert(prefix < M and owners <= 256)\n    pid = gl.program_id(0).to(gl.uint32)\n    if INTERLEAVE > 1:\n        groups: gl.constexpr = owners // INTERLEAVE\n        mapped = (pid % INTERLEAVE) * groups + pid // INTERLEAVE\n        pid = gl.where(pid < groups * INTERLEAVE, mapped, pid)\n    if pid < DENSE_TILES:\n        _dense_tile(X, W, Y, pid, prefix, DENSE.rows, DENSE.k_tile,\n                    DENSE.pipeline, ALT=DENSE.alternate)\n    else:\n        small = pid - DENSE_TILES\n        shift = (small // ROTATION) & 15 if ROTATION else 0\n        _flat_partition_tile(X + prefix * 4096, W, Y + prefix * 32,\n                             M - prefix, small * 16, 16, 32, 4,\n                             SPLIT, shift, 2, True, PAD_B)\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> None:\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    dense = (n == 32 and k == 4096 and x.stride() == (k, 1)\n             and weight.stride() == (k, 1)\n             and x.storage_offset() % 8 == 0 and weight.storage_offset() % 8 == 0)\n    if dense and 1024 <= m <= 3584:\n        schedule = _split_schedule(m)\n        tiles = m // schedule.rows if schedule.enlarge else triton.cdiv(m, schedule.rows)\n        _flat_split_projection[(tiles * (32 // schedule.cols),)](\n            x, weight, out, m, *schedule, num_warps=4)\n    elif dense and (4864 <= m <= 5376 or 6016 <= m <= 6272):\n        # Dense prefix plus 16-row split suffix; stay within one CU wave.\n        if m <= 5376:\n            owners = 176\n            ds = _DenseSchedule(32, 128, _Pipeline(4), alternate=True)\n        else:\n            owners = 224\n            if m <= 6144 and m % 16 == 0:\n                ds = _DenseSchedule(32, 128, _Pipeline(4), alternate=True)\n            else:\n                ds = _DenseSchedule(32, 64, _Pipeline(5, xor=True))\n        dense_tiles = triton.cdiv(m, 16) - owners\n        _mixed_projection[(owners,)](\n            x, weight, out, m, dense_tiles, ds,\n            _Pipeline(2, xor=True, weight_first=True), 2, num_warps=4)\n    elif dense and 8960 <= m <= 12544:\n        # Wider K tiles amortize copy overhead without crossing 256 owners.\n        converted = 12 if m < 10752 else 16\n        dense_tiles = m // 64 - converted\n        ds = _DenseSchedule(64, 128, _Pipeline(3, copy_first=converted == 16, xor=True))\n        owners = dense_tiles + triton.cdiv(m - dense_tiles * 64, 16)\n        _mixed_projection[(owners,)](\n            x, weight, out, m, dense_tiles, ds, _Pipeline(2, xor=True), num_warps=4)\n    elif dense and 7153 <= m <= 7184:\n        _balanced_projection[(256,)](\n            x, weight, out, m, _Pipeline(3, xor=True),\n            _Pipeline(2, xor=True, fixed_base=True, separate=True), num_warps=4)\n    elif dense and 3584 < m <= 16384:\n        schedule = _dense_schedule(m)\n        tiles = m // schedule.rows if schedule.compact else triton.cdiv(m, schedule.rows)\n        _dense_projection[(tiles,)](\n            x, weight, out, m, *schedule, num_warps=2 if schedule.rows == 16 else 4)\n    else:\n        _strided_projection[(triton.cdiv(m, 32), triton.cdiv(n, 32))](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(), num_warps=4)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}
