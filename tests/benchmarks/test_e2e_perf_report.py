@@ -298,3 +298,18 @@ def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tm
     assert rerendered["status_counts"] == {"ok": 1} and rerendered["last_run"] == summary["last_run"]
     index = (section / "index.html").read_text()
     assert "8k1k (ISL 4096 / OSL 512)" in index and "ISL 8192" not in index
+
+
+def test_publish_keeps_the_previous_state_in_history_without_the_run_archive(tmp_path):
+    site_from(tmp_path, {GROUP: results(run_id="1")}, run_id="1", name="a")
+    publish_run(tmp_path, tmp_path / "a", "1")
+    site_from(tmp_path, {GROUP: results(run_id="2")}, run_id="2", name="b")
+    publish_run(tmp_path, tmp_path / "b", "2")
+    past = tmp_path / "section/history/1"
+    assert read_json(past / "section.json")["last_run"]["run_id"] == "1"
+    assert read_json(past / "latest.json")["groups"][GROUP_KEY]["source"]["run_id"] == "1"
+    assert (past / GROUP / "index.html").is_file() and not (past / "runs").exists()
+    assert 'href="../../../index.html?lang=en"' in (past / "index.html").read_text()
+    (past / "index.html").write_text("stale")
+    assert publish.rerender_main([str(tmp_path / "section")]) == 0
+    assert 'href="../../../index.html?lang=en"' in (past / "index.html").read_text()
