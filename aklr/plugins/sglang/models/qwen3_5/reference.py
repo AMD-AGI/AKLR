@@ -23,6 +23,7 @@ __all__ = [
     "GdnDecodeReference",
     "GdnPrefillGroupFp8QuantReference",
     "GdnPrefillReference",
+    "GdnPrefillSigmoidGateReference",
     "GdnReplayVerifyTokenFp8QuantReference",
     "GdnVerifyGroupFp8QuantReference",
     "GdnVerifyReference",
@@ -51,6 +52,7 @@ def _prefill(
     *,
     scale,
     eps=1e-6,
+    gate_activation=F.silu,
     **_,
 ):
     slots, heads, value_dim, key_dim = delta_state.shape
@@ -108,9 +110,9 @@ def _prefill(
             core = ((state * q[:, None, :]).sum(dim=-1) * scale).to(torch.bfloat16).float()
             gate = projected_qkvz[token, channels:].reshape(heads, value_dim).float()
             normalized = core * torch.rsqrt(core.square().mean(-1, keepdim=True) + eps)
-            output[token] = (normalized * norm_weight.float() * F.silu(gate)).to(torch.bfloat16)
+            output[token] = (normalized * norm_weight.float() * gate_activation(gate)).to(torch.bfloat16)
         conv_result[slot] = history
-        state_result[slot] = state.float()
+        state_result[slot] = state.to(state_result.dtype)
     scales = output.float().abs().amax(dim=-1).clamp_min(1e-10) / 448.0
     values = (output.float() / scales[..., None]).clamp(-448.0, 448.0).to(torch.float8_e4m3fn)
     return output, conv_result, state_result, values.reshape(rows, -1), scales
@@ -204,6 +206,15 @@ class GdnPrefillReference(OpReference):
     def reference(self, **call):
         """The recurrence (_prefill); the BF16 output, then both final state pools."""
         normalized, conv_state, delta_state, _, _ = _prefill(**call)
+        return {"normalized": normalized, "conv_state": conv_state, "delta_state": delta_state}
+
+
+class GdnPrefillSigmoidGateReference(OpReference):
+    def reference(self, **call):
+        """The recurrence (_prefill) from a BF16 state pool, carried in FP32 over a sequence and
+        rounded to BF16 where it is written back, with the sigmoid of Z as the output gate; the
+        BF16 output, then both final state pools."""
+        normalized, conv_state, delta_state, _, _ = _prefill(**call, gate_activation=torch.sigmoid)
         return {"normalized": normalized, "conv_state": conv_state, "delta_state": delta_state}
 
 

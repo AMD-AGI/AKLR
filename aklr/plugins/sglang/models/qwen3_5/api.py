@@ -14,6 +14,7 @@ from aklr.plugins.sglang.models.qwen3_5.contract import (
     GDN_DECODE_GROUP_FP8_QUANT,
     GDN_PREFILL,
     GDN_PREFILL_GROUP_FP8_QUANT,
+    GDN_PREFILL_SIGMOID_GATE,
     GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT,
     GDN_VERIFY,
     GDN_VERIFY_GROUP_FP8_QUANT,
@@ -33,6 +34,7 @@ __all__ = [
     "gdn_decode_group_fp8_quant",
     "gdn_prefill",
     "gdn_prefill_group_fp8_quant",
+    "gdn_prefill_sigmoid_gate",
     "gdn_replay_verify_token_fp8_quant",
     "gdn_verify",
     "gdn_verify_group_fp8_quant",
@@ -271,6 +273,26 @@ def gated_attention_prefill(
 ): ...
 
 
+@api(GDN_PREFILL_SIGMOID_GATE)
+def gdn_prefill_sigmoid_gate(
+    projected_qkvz,
+    projected_ba,
+    conv_state,
+    delta_state,
+    cache_indices,
+    cu_seqlens,
+    has_initial_state,
+    conv_weight,
+    conv_bias,
+    a_log,
+    dt_bias,
+    norm_weight,
+    scale=128**-0.5,
+    eps=1e-6,
+    max_seq_len=2048,
+): ...
+
+
 @sglang_route("sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward", versions=("1.0.0",))
 def _gdn_forward(self, hidden_states, forward_batch):
     # sglang relabels a decode under DP attention a one-token extend, the decode kept as
@@ -292,6 +314,12 @@ def _gdn_forward(self, hidden_states, forward_batch):
         # sglang's ReplaySSM spec ring: the replay verify op (Qwen3.8's sigmoid output gate)
         hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
         return _replay_verify(
+            self, hidden_states, hidden, forward_batch, get_attn_backend().linear_attn_backend
+        )
+    if run is _prefill and self.norm.activation == "sigmoid":
+        # Qwen3.8's sigmoid output gate: its own prefill op
+        hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
+        return _prefill_sigmoid_gate(
             self, hidden_states, hidden, forward_batch, get_attn_backend().linear_attn_backend
         )
     if _layer_falls_back(self):
@@ -349,20 +377,46 @@ def _takes_fp8_groups(linear) -> bool:
     )
 
 
+def _snapshots_final_states(metadata) -> bool:
+    """Whether every prefix-cache snapshot of this prefill is a sequence's final state (the
+    tracked length ends on sglang's chunk grid): sglang then copies it from the state pool after
+    the recurrence, needing no state from inside a sequence."""
+    recompute = getattr(metadata, "track_ssm_recompute_dst", None)
+    return metadata.track_ssm_h_src.numel() == 0 and (recompute is None or recompute.numel() == 0)
+
+
 def _prefill_unquantized(layer, hidden_states, hidden, forward_batch, backend):
     """_prefill on the BF16 op, for a layer whose projections sglang runs unquantized."""
     return _prefill(layer, hidden_states, hidden, forward_batch, backend, fp8_groups=False)
 
 
-def _prefill(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=True):
+def _prefill_sigmoid_gate(layer, hidden_states, hidden, forward_batch, backend):
+    """_prefill on the sigmoid-gate op, for a layer on a BF16 checkpoint whose gate follows its
+    norm: out_proj's own forward takes the op's BF16 rows, whatever it then does with them."""
+    from sglang.srt.runtime_context import get_lora
+
+    cache = backend.state_layer_cache(layer.attn.layer_id)
+    if (
+        get_lora().enable_lora
+        or layer.attn.activation != "silu"
+        or not layer.norm.norm_before_gate
+        or layer.norm.group_size not in (None, layer.head_v_dim)
+        or cache.temporal.dtype != torch.bfloat16
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    return _prefill(layer, hidden_states, hidden, forward_batch, backend, fp8_groups=False, sigmoid_gate=True)
+
+
+def _prefill(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups=True, sigmoid_gate=False):
     """sglang's input projections, then the FP8 op, its values and per-head scales into out_proj
-    (without ``fp8_groups``: the BF16 op, its normalized rows into out_proj)."""
+    (without ``fp8_groups``: the BF16 op, its normalized rows into out_proj; with ``sigmoid_gate``
+    the sigmoid-gate op in its place)."""
     metadata, lengths = backend.forward_metadata, forward_batch.extend_seq_lens_cpu
     if (
         # a capture would replay this call's lengths
         torch.cuda.is_current_stream_capturing()
         # sglang would also write the states' prefix-cache snapshots, or score multi-item prompts
-        or metadata.has_mamba_track_mask
+        or (metadata.has_mamba_track_mask and not (sigmoid_gate and _snapshots_final_states(metadata)))
         or backend.mis_metadata is not None
         # rows past the sequences (DP attention's padding), or lengths of another batch
         or lengths is None
@@ -379,7 +433,10 @@ def _prefill(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups
         "conv_bias": _no_bias(weight.shape[0], weight.dtype, weight.device),
         "max_seq_len": max(lengths),
     }
-    op = gdn_prefill_group_fp8_quant if fp8_groups else gdn_prefill
+    if sigmoid_gate:
+        op = gdn_prefill_sigmoid_gate
+    else:
+        op = gdn_prefill_group_fp8_quant if fp8_groups else gdn_prefill
     reason = op.fallback_reason(**_projection_stand_ins(arguments, hidden), **arguments)
     if reason is not None:
         return reason
@@ -387,9 +444,19 @@ def _prefill(layer, hidden_states, hidden, forward_batch, backend, *, fp8_groups
     if not fp8_groups:
         # up to 64 rows, sglang hands column slices of one BF16 GEMM's output (see _decode)
         qkvz, ba = qkvz.contiguous(), ba.contiguous()
+    if metadata.has_mamba_track_mask:
+        # sglang's snapshot of the conv history (GDNAttnBackend.forward_extend): the tracked
+        # sequences' last Q/K/V rows, before the convolution
+        channels = arguments["conv_state"].shape[1]
+        arguments["conv_state"][metadata.conv_states_mask_indices] = qkvz[
+            metadata.track_conv_indices, :channels
+        ].transpose(1, 2)
     result = op(projected_qkvz=qkvz, projected_ba=ba, **arguments)
     if isinstance(result, FallbackReason):
         return result
+    if metadata.has_mamba_track_mask:
+        # and of the final states, which the op has written to the pool
+        backend._track_mamba_state_extend(forward_batch, None, arguments["delta_state"], metadata)
     if not fp8_groups:
         return layer.out_proj(result.reshape(hidden.shape[0], -1))[0]
     _, values, scales = result

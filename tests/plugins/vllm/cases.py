@@ -347,6 +347,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1, "topk": 2},
         layout_variant_name="shuffled_16x16",
     ),
+    # Muse Spark's attention tail shrunk, a one-rank group (the generic tests draw one rank's inputs); the gate's rows
+    # lie apart, as vLLM's
+    PointSpec(
+        contract_id="muse_spark_attn_tail@1.0",
+        axes={"n_tokens": 4, "n_heads": 2, "head_dim": 16, "hidden_size": 256},
+        dtypes={
+            "attn": "bfloat16",
+            "gate": "bfloat16",
+            "o_weight": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "norm_weight": "bfloat16",
+            "ffn_in": "bfloat16",
+            "new_stream": "float32",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="strided_rows",
+    ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
     PointSpec(

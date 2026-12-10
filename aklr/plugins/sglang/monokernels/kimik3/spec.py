@@ -5,8 +5,11 @@
 its attention up to o_proj's input, then one launch, ``kimik3_post_attn``: o_proj and the group's sum, the MLP
 side's read of the attention-residual bank, the latent MoE and the group's sums. A KDA layer's attention is one
 launch too, ``kimik3_kda_front`` (the attention side's read of the bank, the in-projections, the convolution, the
-delta rule and the gated norm), where the stream entering it is written and AKLR serves the op; a full-attention
-layer's, and a KDA layer's otherwise, is SGLang's own. The embedding, the dense layer 0, the final read and the
+delta rule and the gated norm), where the stream entering it is written and AKLR serves the op. An MLA layer's
+front under decode context parallelism is one launch, ``kimik3_mla_front`` (the attention side's read of the bank,
+fused_qkv_a, the norms, the heads' q_b and absorb, every rank's heads packed for the fp8 verify kernel, the KV write's
+float8 rows and the output gate), whose query and gate SGLang's DCP target verify and o_proj take as they are
+(``hand_mla_front``); the rest of its attention is SGLang's. A layer's attention otherwise is SGLang's own. The embedding, the dense layer 0, the final read and the
 head stay SGLang's, as does every other step.
 
 SGLang's forward stays in place: each covered layer's ``forward`` is wrapped, and takes the launches only inside a
@@ -255,6 +258,76 @@ def front_stand_in(rows: int, steps: int, n_blocks: int, write_bank: bool, heads
     }
 
 
+# the fp8 verify kernel's heads at Kimi-K3's 96 heads and 8-token chains: the asm cp round-robin kernel's next count
+MLA_KERNEL_HEADS = 128
+
+
+def mla_call_args(layer, tp_size: int) -> dict | None:
+    """Layer's tensors by kimik3_mla_front's names, or None for a layer the op does not take: a KDA one, an MLA one
+    whose decode context parallelism does not span the ``tp_size`` ranks (the launch packs every rank's heads for the
+    verify, which reads its DCP group's), or one that is not as the op reads it (fused_qkv_a, q_b and the output gate
+    in bf16, w_kc, no rotary embedding applied). kc_weight is w_kc with its last two dimensions swapped, made once; the
+    rest are SGLang's own."""
+    attn = layer.self_attn
+    qkv_a, q_b = getattr(attn, "fused_qkv_a_proj_with_mqa", None), getattr(attn, "q_b_proj", None)
+    g_proj, w_kc = getattr(attn, "g_proj", None), getattr(attn, "w_kc", None)
+    if (
+        getattr(attn, "dcp_size", 1) != tp_size
+        or qkv_a is None
+        or q_b is None
+        or g_proj is None
+        or w_kc is None
+        or getattr(attn, "rotary_emb", None) is not None
+    ):
+        return None
+    weights = (qkv_a.weight, q_b.weight, g_proj.weight, w_kc)
+    if any(not isinstance(w, torch.Tensor) or w.dtype != torch.bfloat16 for w in weights):
+        return None
+    return {
+        "res_proj_weight": layer.self_attention_res_proj.weight.view(-1),
+        "res_norm_weight": layer.self_attention_res_norm.weight,
+        "in_norm_weight": layer.input_layernorm.weight,
+        "qkv_a_weight": qkv_a.weight,
+        "q_a_norm_weight": attn.q_a_layernorm.weight,
+        "kv_a_norm_weight": attn.kv_a_layernorm.weight,
+        "q_b_weight": q_b.weight,
+        "kc_weight": w_kc.transpose(1, 2).contiguous(),
+        "g_weight": g_proj.weight,
+        "eps": layer.input_layernorm.variance_epsilon,
+    }
+
+
+def mla_step_reason(attn, forward_batch) -> str | None:
+    """Why kimik3_mla_front does not take this step: not the DCP decode phase with the query replicated on SGLang's
+    ROCm MLA path, or a step whose target verify would not read the handed query (``mla_front_verify_reason``)."""
+    from sglang.srt.models.deepseek_v2 import AttnForwardMethod
+
+    from aklr.plugins.sglang.models.kimi_k3.api import mla_front_verify_reason
+
+    if not attn.is_dcp_q_replicate_phase(forward_batch) or not attn.is_dcp_mla_decode_phase(forward_batch):
+        return "not the DCP decode phase with the query replicated"
+    # SGLang's dispatch, which also stamps the attention backend the core reads
+    if attn.dispatch_attn_forward_method(forward_batch) != AttnForwardMethod.MLA_ROCM:
+        return "not SGLang's ROCm MLA path"
+    return mla_front_verify_reason(attn, forward_batch)
+
+
+def mla_outputs(rows: int, kernel_heads: int, tp_size: int, device) -> dict:
+    """A kimik3_mla_front call's outputs at ``rows``, empty."""
+    fp8, latent, rope = torch.float8_e4m3fn, HF_CONFIG["kv_lora_rank"], HF_CONFIG["qk_rope_head_dim"]
+
+    def empty(*shape, dtype=fp8):
+        return torch.empty(*shape, dtype=dtype, device=device)
+
+    gate = HF_CONFIG["num_attention_heads"] * HF_CONFIG["v_head_dim"] // tp_size
+    return {
+        "q_packed": empty(rows, kernel_heads, latent + rope),
+        "k_nope8": empty(rows, latent),
+        "k_pe8": empty(rows, rope),
+        "gate": empty(rows, gate, dtype=torch.bfloat16),
+    }
+
+
 def variant(layer) -> tuple[int, bool]:
     """(the bank rows layer's MLP side reads, whether the layer started a block): what its launch is built for."""
     new_block = layer.is_block_write_layer
@@ -286,6 +359,12 @@ def _front_op():
     from aklr.plugins.sglang.monokernels.kimik3.api import kimik3_kda_front
 
     return kimik3_kda_front
+
+
+def _mla_op():
+    from aklr.plugins.sglang.monokernels.kimik3.api import kimik3_mla_front
+
+    return kimik3_mla_front
 
 
 def _unserved(covered: dict, widths, tp_size: int) -> dict:
@@ -389,8 +468,17 @@ class _Layer:
     (``kimik3_kda_front`` where it takes the step, else SGLang's), then ``kimik3_post_attn``; else the layer's
     own."""
 
-    def __init__(self, built: _Built, layer, args: dict, hand: _HandOver, front: dict | None):
-        self.built, self.layer, self.args, self.hand, self.front = built, layer, args, hand, front
+    def __init__(
+        self, built: _Built, layer, args: dict, hand: _HandOver, front: dict | None, mla: dict | None
+    ):
+        self.built, self.layer, self.args, self.hand, self.front, self.mla = (
+            built,
+            layer,
+            args,
+            hand,
+            front,
+            mla,
+        )
         self.own = type(layer).forward.__get__(layer)
         self.n_blocks, self.new_block = variant(layer)
         # whether kimik3_kda_front took the layer's last routed step: said once a change
@@ -412,6 +500,8 @@ class _Layer:
 
         layer = self.layer
         core = self._front(hidden_states, forward_batch, rows, capture_gathered)
+        if core is None:
+            core = self._mla(positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows)
         if core is None:
             core = self._attention(
                 positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows
@@ -468,11 +558,82 @@ class _Layer:
             )
         return core
 
-    def _front_left(self, reason: str) -> None:
+    def _front_left(self, reason: str, op: str = "kimik3_kda_front") -> None:
         """The layer's attention left to SGLang this step, said once a change."""
         if self.fronted is not False:
             self.fronted = False
-            self.built.say_front(self.layer.layer_idx, reason)
+            self.built.say_front(self.layer.layer_idx, reason, op)
+
+    def _mla(self, positions, hidden_states, forward_batch, zero_allocator, capture_gathered, rows):
+        """o_proj's input by kimik3_mla_front and SGLang's DCP target verify on its query and gate, or None where
+        it does not take the step: a layer it has no tensors for, a stream that still owes a sum, a step that is not
+        the DCP decode phase as the op and the verify read it, or a call AKLR does not serve. Every rank decides
+        alike: by the layer, the stream's and the step's state and the call's shapes."""
+        from sglang.srt.layers.layer_boundary.residual import batch as residual_batch
+        from sglang.srt.models.deepseek_common.attention_forward_methods.forward_mha import (
+            resolve_attn_backend,
+        )
+
+        from aklr.core.runtime.dispatch import FallbackReason
+        from aklr.plugins.sglang.models.kimi_k3.api import hand_mla_front
+
+        layer, attn, stream = self.layer, self.layer.self_attn, residual_batch.stream_of(forward_batch)
+        if (
+            self.mla is None
+            or capture_gathered is not None
+            or not isinstance(hidden_states, torch.Tensor)
+            or stream.pending is not None
+            or stream.residual is not hidden_states
+            or hidden_states.shape[0] != rows
+        ):
+            return None
+        bank = self.built.bank.require()
+        if bank.num_valid_blocks != layer.prev_valid_blocks:
+            return None
+        reason = mla_step_reason(attn, forward_batch)
+        if reason is not None:
+            return self._front_left(reason, "kimik3_mla_front")
+        kernel_heads = resolve_attn_backend(forward_batch).forward_metadata.cprr_kernel_heads
+        call = {
+            "prefix": hidden_states,
+            "bank": bank.block_residual,
+            "n_blocks": layer.prev_valid_blocks,
+            "write_bank": layer.is_block_write_layer,
+            "tp_size": self.built.tp_size,
+            **mla_outputs(rows, kernel_heads, self.built.tp_size, hidden_states.device),
+            **self.mla,
+        }
+        reason = _mla_op().fallback_reason(**call)
+        if reason is not None:
+            return self._front_left(reason.value, "kimik3_mla_front")
+        if self.fronted is not True:
+            self.fronted = True
+            self.built.say_front(layer.layer_idx, None, "kimik3_mla_front")
+        out = _mla_op()(**call)
+        if isinstance(out, FallbackReason):
+            raise RuntimeError(
+                f"Kimi-K3 monokernel: layer {layer.layer_idx}'s kimik3_mla_front fell back: {out.value}"
+            )
+        q_packed, k_nope8, k_pe8, gate = out
+        # what the attention boundary's read leaves: the stream written, none where the layer banked it
+        if layer.is_block_write_layer:
+            bank._count_write(None)
+            residual_batch.set_written(None, forward_batch)
+        # SGLang's core after its prepare: the KV write's rows, the query (handed, packed) and the gate (handed)
+        hand_mla_front(attn, q_packed, gate)
+        hand = self.hand
+        hand.armed = True
+        try:
+            attn.forward_absorb_rocm_core(
+                None, k_pe8.unsqueeze(1), None, k_nope8.unsqueeze(1), forward_batch, zero_allocator, positions,
+                None, None, None,
+            )  # fmt: skip
+        finally:
+            hand.armed = False
+        core, hand.core = hand.core, None
+        if core is None:
+            raise RuntimeError(f"Kimi-K3 monokernel: layer {layer.layer_idx}'s MLA core did not reach o_proj")
+        return core
 
     def _front(self, hidden_states, forward_batch, rows, capture_gathered):
         """o_proj's input by kimik3_kda_front, or None where it does not take the step: a layer it has no tensors
@@ -542,16 +703,18 @@ class _Built:
         # the routed step's rows while it runs, which the wrapped layers read
         self.rows = None
 
-    def say_front(self, layer: int, reason: str | None) -> None:
-        """Which layers' attention kimik3_kda_front takes, once a (taken or not, why not)."""
-        key = reason or "taken"
+    def say_front(self, layer: int, reason: str | None, op: str = "kimik3_kda_front") -> None:
+        """Which layers' attention ``op`` takes, once a (taken or not, why not)."""
+        kind = "KDA" if op == "kimik3_kda_front" else "MLA"
+        key = (op, reason or "taken")
         if key not in self._front_said:
             self._front_said.add(key)
             _LOGGER.warning(
-                "Kimi-K3 monokernel: kimik3_kda_front %s (first at layer %d)",
-                "takes KDA layers' attention"
+                "Kimi-K3 monokernel: %s %s (first at layer %d)",
+                op,
+                f"takes {kind} layers' attention"
                 if reason is None
-                else f"leaves a KDA layer to SGLang: {reason}",
+                else f"leaves an {kind} layer to SGLang: {reason}",
                 layer,
             )
 
@@ -596,6 +759,27 @@ def _build(model, hf_config, ctx) -> _Built:
                 call = front_stand_in(rows, rows, n_blocks, write_bank, heads, device) | front_args
                 if _front_op().fallback_reason(**call) is None:
                     _front_op()(**call)
+    # kimik3_mla_front likewise, on stand-in rows (collective: every rank's launch takes the others' heads)
+    mlas = {i: mla_call_args(layer, tp_size) for i, layer in covered.items()}
+    first_mla = next((i for i in sorted(mlas) if mlas[i] is not None), None)
+    if first_mla is not None:
+        variants = sorted(
+            {(layer.prev_valid_blocks, layer.is_block_write_layer) for i, layer in covered.items() if mlas[i]}
+        )
+        hidden = HF_CONFIG["hidden_size"]
+        for rows in sorted(served):
+            for n_blocks, write_bank in variants:
+                call = {
+                    "prefix": torch.zeros(rows, hidden, dtype=torch.bfloat16, device=device),
+                    "bank": torch.zeros(rows, MAX_BLOCKS, hidden, dtype=torch.bfloat16, device=device),
+                    "n_blocks": n_blocks,
+                    "write_bank": write_bank,
+                    "tp_size": tp_size,
+                    **mla_outputs(rows, MLA_KERNEL_HEADS, tp_size, device),
+                    **mlas[first_mla],
+                }
+                if _mla_op().fallback_reason(**call) is None:
+                    _mla_op()(**call)
     built = _Built(model, served, tp_size)
     # o_proj's stand-in output, and the unread prefix of a layer that started a block: one a width
     stand_in = {
@@ -605,7 +789,9 @@ def _build(model, hf_config, ctx) -> _Built:
     for layer in covered.values():
         hand = _HandOver(layer.self_attn.o_proj.quant_method, stand_in)
         layer.self_attn.o_proj.quant_method = hand
-        layer.forward = _Layer(built, layer, layer_call_args(layer), hand, fronts[layer.layer_idx])
+        layer.forward = _Layer(
+            built, layer, layer_call_args(layer), hand, fronts[layer.layer_idx], mlas[layer.layer_idx]
+        )
     torch.cuda.synchronize()
     return built
 
