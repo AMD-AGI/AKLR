@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "f234bdd96f211f96ed81349d98b02e161135c6dd",
- "generated_at": "2026-12-10T04:22:52Z",
+ "commit": "ade98337d1003bcc11ba773748868146ca7635c2",
+ "generated_at": "2026-12-10T08:36:05Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -135934,6 +135934,173 @@
    ]
   },
   {
+   "contract_id": "kimi_k3_all_gather@1.0",
+   "op_type": "collectives",
+   "op_package": "aklr.plugins.sglang.models.kimi_k3.collectives",
+   "baseline": "Every rank's rows in rank order",
+   "min_speedup": 1.05,
+   "kernels": 3,
+   "fixed": {
+    "n_tokens": "*",
+    "n_local": "*",
+    "hidden_size": "7168",
+    "inp.dtype": "bfloat16",
+    "out.dtype": "bfloat16",
+    "tp_size": "8"
+   },
+   "measured": null,
+   "group": "sglang.models.kimi_k3.collectives",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "codec": "bf16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "codec": "int4"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "codec": "int8"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "kimi_k3_all_reduce@1.0",
+   "op_type": "all_reduce",
+   "op_package": "aklr.plugins.vllm.models.kimi_k3.all_reduce",
+   "baseline": "vLLM's out [n_tokens, hidden_size], the same on every rank",
+   "min_speedup": 1.05,
+   "kernels": 6,
+   "fixed": {
+    "n_tokens": "*",
+    "inp.dtype": "bfloat16",
+    "out.dtype": "bfloat16",
+    "tp_size": "8"
+   },
+   "measured": null,
+   "group": "vllm.models.kimi_k3.all_reduce",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "hidden_size": "3584",
+      "codec": "bf16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "hidden_size": "7168",
+      "codec": "bf16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "hidden_size": "3584",
+      "codec": "int4"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "hidden_size": "7168",
+      "codec": "int4"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "hidden_size": "3584",
+      "codec": "int8"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "hidden_size": "7168",
+      "codec": "int8"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
    "contract_id": "kimi_k3_attn_res@1.0",
    "op_type": "attn_res",
    "op_package": "aklr.plugins.vllm.models.kimi_k3.attn_res",
@@ -222331,6 +222498,71 @@
    ]
   },
   {
+   "contract_id": "kimi_k3_reduce_scatter@1.0",
+   "op_type": "collectives",
+   "op_package": "aklr.plugins.sglang.models.kimi_k3.collectives",
+   "baseline": "Each partial's reduce-scatter into this rank's rows",
+   "min_speedup": 1.05,
+   "kernels": 3,
+   "fixed": {
+    "n_tokens": "*",
+    "n_local": "*",
+    "latent_size": "3584",
+    "hidden_size": "7168",
+    "latent.dtype": "bfloat16",
+    "shared.dtype": "bfloat16",
+    "latent_out.dtype": "bfloat16",
+    "shared_out.dtype": "bfloat16",
+    "tp_size": "8"
+   },
+   "measured": null,
+   "group": "sglang.models.kimi_k3.collectives",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "codec": "int4"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "codec": "int8"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "codec": "bf16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
    "contract_id": "kimi_k3_sgl_kda_prefill@1.0",
    "op_type": "kda_triton",
    "op_package": "aklr.plugins.sglang.layers.kda_triton",
@@ -239992,6 +240224,46 @@
    ]
   },
   {
+   "contract_id": "muse_spark_moe_finalize@1.0",
+   "op_type": "moe_finalize",
+   "op_package": "aklr.plugins.vllm.models.muse_spark.moe_finalize",
+   "baseline": "vLLM's out [n_tokens, model_dim]",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "topk": "8",
+    "model_dim": "4096",
+    "global_experts": "257",
+    "routed.dtype": "bfloat16",
+    "topk_weights.dtype": "float32",
+    "topk_ids.dtype": "int32",
+    "expert_mask.dtype": "int32",
+    "norm_weight.dtype": "bfloat16",
+    "out.dtype": "bfloat16",
+    "ep_size": "8"
+   },
+   "measured": null,
+   "group": "vllm.models.muse_spark.moe_finalize",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "*"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    }
+   ]
+  },
+  {
    "contract_id": "muse_spark_moe_front@1.0",
    "op_type": "moe_front",
    "op_package": "aklr.plugins.vllm.models.muse_spark.moe_front",
@@ -240256,6 +240528,52 @@
      "requires": {
       "flydsl": ">=0.4.2"
      },
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "muse_spark_moe_owned@1.0",
+   "op_type": "moe_owned",
+   "op_package": "aklr.plugins.vllm.models.muse_spark.moe_owned",
+   "baseline": "vLLM's experts on the call, timed as vLLM runs them",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "model_dim": "4096",
+    "topk": "8",
+    "n_experts": "32",
+    "inter_dim": "4096",
+    "global_experts": "257",
+    "hidden_states.dtype": "bfloat16",
+    "norm_weight.dtype": "bfloat16",
+    "topk_ids.dtype": "int32",
+    "expert_mask.dtype": "int32",
+    "w1.dtype": "float4_e2m1",
+    "w1_scale.dtype": "float8_e8m0",
+    "w2.dtype": "float4_e2m1",
+    "w2_scale.dtype": "float8_e8m0",
+    "routed.dtype": "bfloat16",
+    "route_slots.dtype": "int32",
+    "layout": "shuffled_16x16"
+   },
+   "measured": null,
+   "group": "vllm.models.muse_spark.moe_owned",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_tokens": "8192"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     }
    ]
