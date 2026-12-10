@@ -152,6 +152,22 @@ def test_minimax_m3_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path, mode
     assert spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == repo
 
 
+def test_a_minimax_m3_fp8_index_cache_on_gfx950_has_the_aiter_sparse_attend():
+    """vLLM 0.34.0 serves an fp8 MiniMax-M3 index cache on gfx950 only through the MSA indexer, which
+    needs AITER and the shuffled KV layout; without them the server stops before it is ready."""
+    for group in groups(load_config(), frameworks="vllm"):
+        if group["family"] != "MiniMax" or group["hardware"]["gpu_arch"] != "gfx950":
+            continue
+        launch = load_recipe(group)["launch"]
+        command, env = launch["command"], launch.get("env", {})
+        configs = [
+            json.loads(command[i + 1]) for i, arg in enumerate(command[:-1]) if arg == "--attention-config"
+        ]
+        if any(c.get("indexer_kv_dtype") in ("fp8", "fp8_e4m3") for c in configs):
+            assert env.get("VLLM_ROCM_USE_AITER") == "1", group["model"]["id"]
+            assert env.get("VLLM_ROCM_SHUFFLE_KV_CACHE_LAYOUT") == "1", group["model"]["id"]
+
+
 def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
     group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik3-fp4")
     recipe = read_json(recipe_path(group))
