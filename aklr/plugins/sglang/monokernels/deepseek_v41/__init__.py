@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
-"""DeepSeek-V4.1-Flash monokernels (RFC #43949): the spec and its SGLang glue in
-``spec``, and the gfx950 kernels and host runner in ``gfx950``.
+"""DeepSeek-V4.1-Flash (MXFP4 experts) on gfx950: the spec in ``spec.py`` and the draft's in ``draft.py``,
+the layer ops (K1, K2 and the index sources' K2i) in this package, and the SGLang glue around them
+(``glue``, ``fused``, ``engram_rows``, ``draft_sampler``).
 
-Adapted from vLLM's DeepSeek-V4.1 mono decode, whose shared stages come from
-ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C)
-2026, Advanced Micro Devices, Inc.); each file names its origin.
+The launches are sgl-amd-mono's DeepSeek-V4.1 mono decode (Apache-2.0), adapted from vLLM's, whose shared
+stages come from ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C) 2026,
+Advanced Micro Devices, Inc.); each source names its origin.
 """
 
 # DeepSeek-V4.1-Flash's shapes, routing and activation, which the kernels build in

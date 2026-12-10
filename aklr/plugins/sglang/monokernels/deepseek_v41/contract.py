@@ -1,0 +1,1240 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""DeepSeek-V4.1-Flash's launches on one rank of the TP group, a decoder layer in two (K1, then K2), one contract per
+kind:
+
+- ``deepseek_v41_attn_front``: K1 of a layer that does not index (a window-only one, or one reading an index
+  source's top-k): the previous layer's owed mHC post, the attention seam, the attention front, the window's KV
+  record of each row and the key table K2 reads.
+- ``deepseek_v41_index_attn_front``: K1 of an index source, which writes its normed input and qr for SGLang's
+  compressor and indexer instead of a key table; ``deepseek_v41_index_query_attn_front`` also its index query,
+  and ``deepseek_v41_compress_attn_front`` that and its ratio-2 compressor (a KV source's).
+- ``deepseek_v41_attn_ffn``: K2 on K1's key table: the sparse attention, wo_a, wo_b and the group's sum, the FFN
+  seam, the MoE and the group's last sum; ``deepseek_v41_index_attn_ffn`` builds the key table itself from the
+  top-k the indexer selected after K1.
+- ``deepseek_v41_index_logits`` and ``deepseek_v41_index_reindex_logits``: an index source's FP4 index scores of
+  every column a row sees (by the step's walk plan, ``deepseek_v41_index_walk_plan``) or of its candidate blocks'
+  columns (``deepseek_v41_index_reindex_table``), whose top-512 SGLang's top-k selects
+  (``deepseek_v41_index_map_compact`` maps a candidate column back to its slot).
+
+The K1 and K2 contracts have ``ranks="tp_size"``: every rank of the group calls them once a layer, on its own
+inputs, and their sums run over the group in rank order. A token-parallel call (12 rows or more, a multiple of the
+TP size) takes and writes the stream's rows this rank owns alone (``n_rows``: rows ``rank * n_rows`` on); the rest
+of a call's tensors hold every row.
+"""
+
+from __future__ import annotations
+
+from aklr.core.contract.op import OpContract
+from aklr.core.contract.semantics import (
+    Deepseekv4Fp8KvCacheDistribution,
+    Deepseekv4KvPages,
+    Deepseekv41WalkPlanDistribution,
+    DType,
+    FiniteDistribution,
+    GateUpInterleavedScales,
+    GateUpInterleavedWeight,
+    IntRangeDistribution,
+    LecunNormalDistribution,
+    LogUniformDistribution,
+    Preshuffle,
+    SqnrBound,
+    ToleranceBound,
+    tolerance,
+)
+from aklr.core.contract.spec import (
+    CompareSpec,
+    DeterminismLevel,
+    DTypeSpec,
+    LayoutFact,
+    LayoutVariant,
+    LayoutVariantsSpec,
+    ScalarSpec,
+    TensorSpec,
+    attr,
+    axis,
+    derived_axis,
+)
+from aklr.plugins.sglang.monokernels.deepseek_v41.baseline import (
+    AttnFfnBaseline,
+    AttnFrontBaseline,
+    CompressAttnFrontBaseline,
+    IndexAttnFfnBaseline,
+    IndexAttnFrontBaseline,
+    IndexLogitsBaseline,
+    IndexMapCompactBaseline,
+    IndexQueryAttnFrontBaseline,
+    IndexReindexLogitsBaseline,
+    IndexReindexTableBaseline,
+    IndexWalkPlanBaseline,
+)
+from aklr.plugins.sglang.monokernels.deepseek_v41.reference import (
+    BLOCK_ROWS,
+    CANDIDATE_BLOCKS,
+    HC,
+    HIDDEN,
+    INDEX_DIM,
+    INDEX_HEADS,
+    KEYS,
+    MOE_INTER,
+    PLAN_CTAS,
+    Q_RANK,
+    RECORD,
+    TOPK,
+    AttnFfnReference,
+    AttnFrontReference,
+    CompressAttnFrontReference,
+    IndexAttnFfnReference,
+    IndexAttnFrontReference,
+    IndexLogitsReference,
+    IndexMapCompactReference,
+    IndexQueryAttnFrontReference,
+    IndexReindexLogitsReference,
+    IndexReindexTableReference,
+    IndexWalkPlanReference,
+)
+
+__all__ = [
+    "CONTRACTS",
+    "DEEPSEEK_V41_ATTN_FFN",
+    "DEEPSEEK_V41_ATTN_FRONT",
+    "DEEPSEEK_V41_COMPRESS_ATTN_FRONT",
+    "DEEPSEEK_V41_INDEX_ATTN_FFN",
+    "DEEPSEEK_V41_INDEX_ATTN_FRONT",
+    "DEEPSEEK_V41_INDEX_LOGITS",
+    "DEEPSEEK_V41_INDEX_MAP_COMPACT",
+    "DEEPSEEK_V41_INDEX_QUERY_ATTN_FRONT",
+    "DEEPSEEK_V41_INDEX_REINDEX_LOGITS",
+    "DEEPSEEK_V41_INDEX_REINDEX_TABLE",
+    "DEEPSEEK_V41_INDEX_WALK_PLAN",
+]
+
+_BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
+_FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
+_FP4 = DTypeSpec(any_of=(DType.FLOAT4_E2M1,))
+_FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
+_U8 = DTypeSpec(any_of=(DType.UINT8,))
+_I8 = DTypeSpec(any_of=(DType.INT8,))
+_I32 = DTypeSpec(any_of=(DType.INT32,))
+_I64 = DTypeSpec(any_of=(DType.INT64,))
+# SGLang's SWA slots and raw KV slots (raw_out_loc), int32 from its V4 decode metadata, or int64
+_SWA_SLOT = DTypeSpec(any_of=(DType.INT32, DType.INT64))
+_RAW_SLOT = DTypeSpec(any_of=(DType.INT32, DType.INT64))
+_FINITE = FiniteDistribution()
+# an E8M0 code of a 32 x 32 block scale, around 2^0 as the checkpoint's are
+_E8M0 = IntRangeDistribution(lo=120, hi=127)
+# the rows of a call at most: 8 DSpark requests of 6 tokens
+MAX_ROWS = 48
+# the widest rotary table, and the most slots a pool or an index plane holds, in a call's contract
+_MAX_POSITIONS = 2**21
+_MAX_PAGES = 2**24
+_EXACT = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
+
+
+def _tensor(description, shape, dtype, distribution=_FINITE, *, weight=False, **kwargs):
+    return TensorSpec(
+        description=description,
+        shape=shape,
+        dtype=dtype,
+        distribution=distribution,
+        lifetime="weight" if weight else "per_call",
+        **kwargs,
+    )
+
+
+def _weight(description, shape, dtype, distribution=_FINITE, *, shared=False):
+    """A weight; ``shared``: replicated over the TP group, every rank's the same."""
+    return _tensor(description, shape, dtype, distribution, weight=True, shared=shared)
+
+
+def _mxfp8_linear(name, what, rows, cols, row_blocks, col_blocks, *, shared=False):
+    """An MXFP8 linear's e4m3 weight [rows, cols] and the E8M0 codes of its 32 x 32 block scales."""
+    return {
+        name: _weight(
+            f"{what}'s weight.", (rows, cols), _FP8, LecunNormalDistribution(fan_in=cols), shared=shared
+        ),
+        f"{name}_scale": _weight(
+            f"{what}'s E8M0 scale code per 32 x 32 block.",
+            (row_blocks, col_blocks),
+            _U8,
+            _E8M0,
+            shared=shared,
+        ),
+    }
+
+
+def _layout_facts(value):
+    return (LayoutFact(location="arg", name="layout", expected_value=value),)
+
+
+# aiter's MoE layouts, which SGLang's MXFP4 MoE keeps its routed experts in whatever the rest's
+_MOE_LAYOUTS = {
+    "w13": GateUpInterleavedWeight(gate_up=True),
+    "w13_scale": GateUpInterleavedScales(gate_up=True),
+    "w2": GateUpInterleavedWeight(gate_up=False),
+    "w2_scale": GateUpInterleavedScales(gate_up=False),
+}
+
+
+def _layout_variants(shuffled, pools, moe=False):
+    """row_major; padded_pages: SGLang's V4 pools, each page sliced out of a row padded to 576 bytes; and
+    shuffled_16x16: those, and SGLang's MXFP8 linears in aiter's (16, 16) preshuffle
+    (SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE). With ``moe``, both of the latter keep the routed experts in aiter's
+    gate-up interleaved shuffle."""
+    pages = {**dict.fromkeys(pools, Deepseekv4KvPages()), **(_MOE_LAYOUTS if moe else {})}
+    return LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_layout_facts("row_major")),
+            "padded_pages": LayoutVariant(layouts=pages, detect_facts=_layout_facts("padded_pages")),
+            "shuffled_16x16": LayoutVariant(
+                layouts={**dict.fromkeys(shuffled, Preshuffle(tile=(16, 16))), **pages},
+                detect_facts=_layout_facts("shuffled_16x16"),
+            ),
+        }
+    )
+
+
+_TP_SIZE = attr("Ranks of the TP group.", 2, 4, default=2, param_name="tp_size")
+_TOKEN_PARALLEL = attr(
+    "Whether the call is token parallel: each rank's seam, norms and qkv on the rows it owns, the stream's rows "
+    "past them neither read nor written.",
+    False,
+    True,
+    default=False,
+    param_name="token_parallel",
+)
+_FOLD = attr(
+    "Whether a post is owed: the previous layer's MoE output x folded into the residual by post and comb; "
+    "without one (the first layer, after an Engram write) the residual arrives settled and x, post and comb "
+    "are unread.",
+    True,
+    False,
+    default=True,
+    param_name="fold",
+)
+
+# ---------------------------------------------------------------- the stream, the window, the attention front
+_ROW_AXES = {
+    "n_tokens": axis("Rows in this call: the step's tokens.", 1, MAX_ROWS, is_var=True),
+    "n_rows": axis(
+        "The stream's rows this rank takes and writes: n_tokens, or its own share of them.",
+        1,
+        MAX_ROWS,
+        is_var=True,
+    ),
+}
+_ROW_CONSTRAINTS = (
+    "n_rows == (n_tokens // tp_size if token_parallel else n_tokens)",
+    "(not token_parallel) or (n_tokens >= 12 and n_tokens % tp_size == 0)",
+)
+_POOL_AXES = {
+    "n_swa_pages": axis("Pages of the SWA cache.", 1, _MAX_PAGES, is_var=True, any_size=True),
+    "swa_page": axis("Records a SWA page.", 1, 2**12, is_var=True, any_size=True),
+}
+_POOL_CONSTRAINTS = ()
+_FRONT_AXES = {
+    **_ROW_AXES,
+    "n_heads": axis("Attention heads on this rank.", 16, 32, multiple_of=16),
+    "q_rows": derived_axis("wq_b's rows: each head's 512 values.", "n_heads * 512"),
+    "q_blocks": derived_axis("32-blocks of wq_b's rows.", "n_heads * 16"),
+    "n_positions": axis("Rows of the rotary table.", 1, _MAX_POSITIONS, is_var=True, any_size=True),
+    **_POOL_AXES,
+}
+_FRONT_CONSTRAINTS = (*_ROW_CONSTRAINTS, *_POOL_CONSTRAINTS, "n_heads * tp_size == 64")
+_STREAM = {
+    "x": _tensor(
+        "The previous layer's MoE output, the owed post's sublayer output (read when fold).",
+        ("n_rows", HIDDEN),
+        _BF16,
+    ),
+    "residual": _tensor(
+        "The residual's four streams, the owed post not yet folded in.", ("n_rows", HC, HIDDEN), _BF16
+    ),
+    "post": _tensor(
+        "The owed post's mix of x into each stream (read when fold).",
+        ("n_rows", HC),
+        _FP32,
+        LogUniformDistribution(log2_lo="-2", log2_hi="1"),
+    ),
+    "comb": _tensor(
+        "The owed post's mix of stream j into stream k at [j, k] (read when fold).",
+        ("n_rows", HC, HC),
+        _FP32,
+        LogUniformDistribution(log2_lo="-4", log2_hi="0"),
+    ),
+    "pre": _tensor(
+        "The previous sublayer's pre: each settled stream's weight in the layer input.",
+        ("n_rows", HC),
+        _FP32,
+        LogUniformDistribution(log2_lo="-3", log2_hi="0"),
+    ),
+}
+_STEP = {
+    "positions": _tensor(
+        "Each row's position.",
+        ("n_tokens",),
+        _I64,
+        IntRangeDistribution(lo=0, hi="n_positions - 1"),
+        shared=True,
+    ),
+    "slots": _tensor(
+        "Each row's SWA cache slot; -1: a pad row, which writes nothing.",
+        ("n_tokens",),
+        _SWA_SLOT,
+        IntRangeDistribution(lo=0, hi="n_swa_pages * swa_page - 1", distinct=True),
+        shared=True,
+    ),
+    "swa_cache": _tensor(
+        f"This layer's SWA cache: pages of swa_page V4 records, a page's bytes its records' data ({RECORD - 8} B: 448 "
+        "E4M3 nope values and 64 bf16 rope values) then each record's 8 B (7 E8M0 codes, a code a 64-value block of "
+        "the nope values, and a pad byte).",
+        ("n_swa_pages", "swa_page", 1, RECORD),
+        _U8,
+        Deepseekv4Fp8KvCacheDistribution(),
+        mutable=True,
+        # the reference's check decodes the records the rows wrote and compares their values
+        error_bounds=_EXACT,
+    ),
+}
+_SEAM_WEIGHTS = {
+    "hc_fn": _weight(
+        "The attention seam's mix projection: pre 4 | post 4 | comb 16 rows over the four streams' columns.",
+        (HC * (HC + 2), HC * HIDDEN),
+        _FP32,
+        LecunNormalDistribution(fan_in=HC * HIDDEN),
+        shared=True,
+    ),
+    "hc_scale": _weight(
+        "The mixes' scales: pre, post, comb.",
+        (3,),
+        _FP32,
+        LogUniformDistribution(log2_lo="-1", log2_hi="1"),
+        shared=True,
+    ),
+    "hc_base": _weight("Each mix's bias.", (HC * (HC + 2),), _FP32, shared=True),
+    "norm_weight": _weight("input_layernorm's weight.", (HIDDEN,), _BF16, shared=True),
+}
+_ATTN_FRONT_WEIGHTS = {
+    **_mxfp8_linear(
+        "wqkv",
+        "wqkv_a (wq_a, then wkv_a)",
+        Q_RANK + 512,
+        HIDDEN,
+        (Q_RANK + 512) // 32,
+        HIDDEN // 32,
+        shared=True,
+    ),
+    "q_norm_weight": _weight("q_norm's weight.", (Q_RANK,), _BF16, shared=True),
+    "kv_norm_weight": _weight("kv_norm's weight.", (512,), _BF16, shared=True),
+    **_mxfp8_linear("wqb", "wq_b", "q_rows", Q_RANK, "q_blocks", Q_RANK // 32),
+    "cos_sin": _weight(
+        "Per position, the 32 rotary cosines then the sines.", ("n_positions", 64), _FP32, shared=True
+    ),
+}
+_STREAM_OUT = {
+    "residual_out": TensorSpec(
+        description="The four streams with the owed post folded in (the residual itself without one).",
+        shape=("n_rows", HC, HIDDEN),
+        dtype=_BF16,
+        error_bounds=tolerance(DType.BFLOAT16),
+    ),
+    "post_out": TensorSpec(
+        description="This sublayer's post: 2 sigmoid(mix), its output's weight in each stream.",
+        shape=("n_rows", HC),
+        dtype=_FP32,
+        error_bounds=ToleranceBound(absolute_tolerance=1e-5, relative_tolerance=1e-4),
+    ),
+    "comb_out": TensorSpec(
+        description="This sublayer's comb: the Sinkhorn-normalized stream mix.",
+        shape=("n_rows", HC, HC),
+        dtype=_FP32,
+        error_bounds=ToleranceBound(absolute_tolerance=1e-5, relative_tolerance=1e-4),
+    ),
+    "pre_out": TensorSpec(
+        description="This sublayer's pre: sigmoid(mix) + 1e-6, each stream's weight in the sublayer's input.",
+        shape=("n_rows", HC),
+        dtype=_FP32,
+        error_bounds=ToleranceBound(absolute_tolerance=1e-5, relative_tolerance=1e-4),
+    ),
+}
+_Q_OUT = TensorSpec(
+    description="Each head's query: wq_b(q_norm(q_a)), the rope dims 448.. turned GPT-J style at the row's position.",
+    shape=("n_tokens", "n_heads", 512),
+    dtype=_BF16,
+    # wq_b and wqkv_a summed in other orders: a value an MXFP8 or bf16 step off
+    error_bounds=SqnrBound(min_sqnr_db=35.0),
+)
+_FRONT_DESCRIPTION = (
+    "With a post owed (fold), each stream k of the residual first takes ((post_k x + comb_0k r_0) + comb_1k r_1) + "
+    "comb_2k r_2 + comb_3k r_3 in f32, rounded to bf16 (residual_out). The seam: the mixes are hc_fn times the four "
+    "streams' columns over their RMS (sum of squares / (4 hidden) + 1e-20); pre = sigmoid(mix hc_scale[0] + "
+    "hc_base) + 1e-6, post = 2 sigmoid(mix hc_scale[1] + hc_base), comb = 20 Sinkhorn rounds (eps 1e-6) of "
+    "softmax(mix hc_scale[2] + hc_base); the layer input is the streams weighted by the previous pre (the call's "
+    "pre), each product rounded, then RMSNorm(eps 1e-20) by norm_weight to bf16. The front: the normed input in "
+    "MXFP8 (a 32-group's E8M0 scale ceil(log2(amax / 448))), wqkv_a's q_a and latent rounded to bf16, "
+    "q = q_norm(q_a) to bf16 in MXFP8 through wq_b to bf16, its rope dims turned; kv = kv_norm(latent), its rope "
+    "dims 448.. turned, written at the row's slot as a V4 record: the nope dims E4M3 at a 64-block's scale "
+    "2^ceil(log2(max(amax, 1e-4) / 448)), the rope dims bf16."
+)
+
+_WINDOW = {
+    "window_slots": _tensor(
+        "Each row's window: the SWA slots it attends; -1: none.",
+        ("n_tokens", "swa_width"),
+        _I32,
+        IntRangeDistribution(lo=-1, hi="n_swa_pages * swa_page - 1"),
+        shared=True,
+    ),
+    "window_lens": _tensor(
+        "The window slots each row attends.",
+        ("n_tokens",),
+        _I32,
+        IntRangeDistribution(lo=0, hi="swa_width"),
+        shared=True,
+    ),
+    "topk_slots": _tensor(
+        f"Each row's top-{TOPK} compressed rows (the compressed cache's slots); -1: none.",
+        ("n_tokens", TOPK),
+        _I32,
+        IntRangeDistribution(lo=-1, hi=2**30),
+        shared=True,
+    ),
+    "topk_lens": _tensor(
+        "The top-k rows each row attends.",
+        ("n_tokens",),
+        _I32,
+        IntRangeDistribution(lo=0, hi=TOPK),
+        shared=True,
+    ),
+}
+_KEY_TABLE_OUT = {
+    "key_table": TensorSpec(
+        description=(
+            f"Each row's {KEYS} keys for K2: its top-k compressed rows (slot | 1 << 31) first, then its window "
+            "slots, -1 past them or for a slot under 0."
+        ),
+        shape=("n_tokens", KEYS),
+        dtype=_I32,
+        error_bounds=_EXACT,
+    ),
+    "key_lens": TensorSpec(
+        description="Each row's keys (0 for a pad row), then each row's top-k rows: [2, n_tokens].",
+        shape=(2, "n_tokens"),
+        dtype=_I32,
+        error_bounds=_EXACT,
+    ),
+}
+
+DEEPSEEK_V41_ATTN_FRONT = OpContract(
+    contract_id="deepseek_v41_attn_front@1.0",
+    description=(
+        "K1 of a DeepSeek-V4.1-Flash decoder layer that does not index, on one rank of the TP group. "
+        + _FRONT_DESCRIPTION
+        + " Each row's key table lists its top-k rows then its window (key_table, key_lens). With capture >= 0, the "
+        "four streams' mean over a row (the residual DSpark captures) is written at captures' column block capture."
+    ),
+    op_type="deepseek_v41",
+    axes={
+        **_FRONT_AXES,
+        "swa_width": axis(
+            "Window slots a row: the window, plus the block's keys for the DSpark draft.", 128, 256
+        ),
+        "capture_cols": axis(
+            "Columns of the packed captures: a block of the hidden size a captured layer.",
+            HIDDEN,
+            8 * HIDDEN,
+            multiple_of=HIDDEN,
+            is_var=True,
+            any_size=True,
+        ),
+    },
+    attrs={
+        "fold": _FOLD,
+        "token_parallel": _TOKEN_PARALLEL,
+        "tp_size": _TP_SIZE,
+    },
+    constraints=_FRONT_CONSTRAINTS,
+    inputs={
+        **_STREAM,
+        **_STEP,
+        **_WINDOW,
+        "captures": _tensor(
+            "The packed captures of the step's captured layers, a column block each (written at block capture).",
+            ("n_rows", "capture_cols"),
+            _BF16,
+            mutable=True,
+            error_bounds=tolerance(DType.BFLOAT16),
+        ),
+        **_SEAM_WEIGHTS,
+        **_ATTN_FRONT_WEIGHTS,
+        "capture": ScalarSpec(
+            description="The column block of captures this layer's capture takes (below capture_cols / hidden); -1: none.",
+            dtype=DType.INT32,
+            values=(-1, 0, 1, 2, 3, 4, 5, 6, 7),
+            default=-1,
+        ),
+    },
+    outputs={"q": _Q_OUT, **_STREAM_OUT, **_KEY_TABLE_OUT},
+    layout_variants=_layout_variants(("wqkv", "wqb"), ("swa_cache",)),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    ranks="tp_size",
+    reference=AttnFrontReference(),
+    baseline=AttnFrontBaseline(),
+)
+
+_INDEX_FRONT_OUT = {
+    "normed": TensorSpec(
+        description="The layer input after input_layernorm, bf16: SGLang's compressor's and indexer's input.",
+        shape=("n_tokens", HIDDEN),
+        dtype=_BF16,
+        error_bounds=tolerance(DType.BFLOAT16),
+    ),
+    "qr": TensorSpec(
+        description="q_norm(q_a), bf16: the indexer's query input.",
+        shape=("n_tokens", Q_RANK),
+        dtype=_BF16,
+        error_bounds=SqnrBound(min_sqnr_db=35.0),
+    ),
+}
+
+DEEPSEEK_V41_INDEX_ATTN_FRONT = OpContract(
+    contract_id="deepseek_v41_index_attn_front@1.0",
+    description=(
+        "K1 of a DeepSeek-V4.1-Flash index source (compress ratio 1 or 2, an indexer or a compressor), on one rank "
+        "of the TP group: deepseek_v41_attn_front without a key table (the layer's top-k is selected after K1), its "
+        "normed input and qr written instead. " + _FRONT_DESCRIPTION
+    ),
+    op_type="deepseek_v41",
+    axes=_FRONT_AXES,
+    attrs={"fold": _FOLD, "token_parallel": _TOKEN_PARALLEL, "tp_size": _TP_SIZE},
+    constraints=_FRONT_CONSTRAINTS,
+    inputs={**_STREAM, **_STEP, **_SEAM_WEIGHTS, **_ATTN_FRONT_WEIGHTS},
+    outputs={"q": _Q_OUT, **_STREAM_OUT, **_INDEX_FRONT_OUT},
+    layout_variants=_layout_variants(("wqkv", "wqb"), ("swa_cache",)),
+    compare=DEEPSEEK_V41_ATTN_FRONT.compare,
+    ranks="tp_size",
+    reference=IndexAttnFrontReference(),
+    baseline=IndexAttnFrontBaseline(),
+)
+
+_INDEX_QUERY_WEIGHTS = {
+    **_mxfp8_linear(
+        "index_wq_b",
+        "the indexer's wq_b",
+        INDEX_HEADS * INDEX_DIM,
+        Q_RANK,
+        INDEX_HEADS * INDEX_DIM // 32,
+        Q_RANK // 32,
+        shared=True,
+    ),
+    "index_weights_proj": _weight(
+        "The indexer's weights_proj: a row per index head.",
+        (INDEX_HEADS, HIDDEN),
+        _BF16,
+        LecunNormalDistribution(fan_in=HIDDEN),
+        shared=True,
+    ),
+    "index_weight_scale": ScalarSpec(
+        description="Multiplies every index head weight: n_heads^-0.5 times the index scale.",
+        dtype=DType.FLOAT32,
+        interval=(2.0**-20, 1.0),
+        default=0.0625,
+    ),
+}
+# the index query's inputs and outputs, as SGLang's index_q_rope_pack_weights_flydsl lays them out
+_INDEX_QUERY_OUT = {
+    "index_q": TensorSpec(
+        description=(
+            f"Each row's index query: the {INDEX_HEADS} heads of the indexer's wq_b(qr), the rope dims turned, in "
+            "FP4 (E2M1 pairs) at a 32-group's E8M0 scale."
+        ),
+        shape=("n_tokens", INDEX_HEADS, INDEX_DIM // 2),
+        dtype=_I8,
+        # the reference's check compares the decoded query
+        error_bounds=_EXACT,
+    ),
+    "index_q_scale": TensorSpec(
+        description="The index query's E8M0 scale codes, as SGLang's FP4 indexer packs them.",
+        shape=("n_tokens", 1, 4, 16, 4),
+        dtype=_U8,
+        error_bounds=_EXACT,
+    ),
+    "index_weights": TensorSpec(
+        description="Each row's index head weights: weights_proj(normed) times index_weight_scale, bf16.",
+        shape=("n_tokens", INDEX_HEADS),
+        dtype=_BF16,
+        error_bounds=tolerance(DType.BFLOAT16),
+    ),
+}
+
+DEEPSEEK_V41_INDEX_QUERY_ATTN_FRONT = OpContract(
+    contract_id="deepseek_v41_index_query_attn_front@1.0",
+    description=(
+        "deepseek_v41_index_attn_front with the layer's index query too, as SGLang's FP4 indexer computes it at "
+        "decode rows: the indexer's wq_b of qr (MXFP8 at a 32-group's E8M0 scale, the sums in aiter's group-32 GEMM's "
+        "chain order) to bf16, its rope dims turned by cos_sin at the row's position, each head's 32-groups in FP4 "
+        "at their E8M0 scale; and weights_proj(normed) times index_weight_scale, bf16. From 5 rows."
+    ),
+    op_type="deepseek_v41",
+    axes=_FRONT_AXES,
+    attrs=DEEPSEEK_V41_INDEX_ATTN_FRONT.attrs,
+    constraints=(*_FRONT_CONSTRAINTS, "n_tokens >= 5"),
+    inputs={**_STREAM, **_STEP, **_SEAM_WEIGHTS, **_ATTN_FRONT_WEIGHTS, **_INDEX_QUERY_WEIGHTS},
+    outputs={"q": _Q_OUT, **_STREAM_OUT, **_INDEX_FRONT_OUT, **_INDEX_QUERY_OUT},
+    layout_variants=_layout_variants(("wqkv", "wqb", "index_wq_b"), ("swa_cache",)),
+    compare=DEEPSEEK_V41_ATTN_FRONT.compare,
+    ranks="tp_size",
+    reference=IndexQueryAttnFrontReference(),
+    baseline=IndexQueryAttnFrontBaseline(),
+)
+
+_COMP_AXES = {
+    "n_comp_positions": axis(
+        "Rows of the compressor's rotary table.", 1, _MAX_POSITIONS, is_var=True, any_size=True
+    ),
+    "n_ring_rows": axis(
+        "Rows of the compressor's kv ring: a request's ring_size rows each.",
+        1,
+        2**20,
+        is_var=True,
+        any_size=True,
+    ),
+    "n_comp_pages": axis("Pages of the compressed cache.", 1, _MAX_PAGES, is_var=True, any_size=True),
+    "comp_page": axis("Records a compressed page.", 1, 2**12, is_var=True, any_size=True),
+    "n_plane_pages": axis(
+        "Pages of the FP4 index plane: 64 keys each.", 1, _MAX_PAGES, is_var=True, any_size=True
+    ),
+}
+
+DEEPSEEK_V41_COMPRESS_ATTN_FRONT = OpContract(
+    contract_id="deepseek_v41_compress_attn_front@1.0",
+    description=(
+        "deepseek_v41_index_query_attn_front of a ratio-2 KV source with its compressor in the launch, as SGLang's "
+        "_low_ratio_compress_fused runs it on a decode step (rows_per_request 1) or a static verify step (the block's "
+        "rows a request): each row's kv and score (normed times comp_weight, f32) either park in its request's kv "
+        "ring (an even position) or, with the ring's or the previous row's other half, pool by the two-way softmax "
+        "of their scores into a compressed row: RMSNorm by comp_norm_weight (comp_eps) to bf16, its rope dims turned "
+        "by comp_freqs at position - 1 to bf16, each 16 values on the E2M1 grid at the E4M3 scale of their amax / 6 "
+        "(fake_quant_compressed_kv), written as a V4 record at comp_slots >> 1; and, where index_slots > 0, the "
+        "row's index key (wk of the normed latent to bf16, RMSNorm by k_norm_weight (k_norm_eps) to bf16, its rope "
+        "dims 64.. turned at position & ~1 to bf16, fake-quantized and packed in FP4 as the index query) at "
+        "index_slots in the index plane. Not token parallel."
+    ),
+    op_type="deepseek_v41",
+    axes={**_FRONT_AXES, **_COMP_AXES},
+    attrs={
+        "fold": _FOLD,
+        "rows_per_request": attr(
+            "A request's rows in the step.", 1, 2, 3, 4, 5, 6, 7, 8, default=1, param_name="rows_per_request"
+        ),
+        "ring_size": attr("A request's rows in the kv ring.", 2, 1, 4, 8, default=2, param_name="ring_size"),
+        "tp_size": _TP_SIZE,
+    },
+    constraints=(
+        *(c for c in _FRONT_CONSTRAINTS if "token_parallel" not in c),
+        "n_rows == n_tokens",
+        "n_tokens >= 5",
+        "n_tokens % rows_per_request == 0",
+    ),
+    inputs={
+        **_STREAM,
+        **_STEP,
+        **_SEAM_WEIGHTS,
+        **_ATTN_FRONT_WEIGHTS,
+        **_INDEX_QUERY_WEIGHTS,
+        "comp_weight": _weight(
+            "The compressor's wkv_gate: kv rows 0 .. 511, then score rows.",
+            (1024, HIDDEN),
+            _BF16,
+            LecunNormalDistribution(fan_in=HIDDEN),
+            shared=True,
+        ),
+        "comp_norm_weight": _weight("The compressor's RMSNorm weight.", (512,), _BF16, shared=True),
+        "comp_freqs": _weight(
+            "The compressor's rotary table: per position, 32 (cos, sin) pairs interleaved.",
+            ("n_comp_positions", 64),
+            _FP32,
+            shared=True,
+        ),
+        "comp_eps": ScalarSpec(
+            description="The compressor's RMSNorm epsilon.",
+            dtype=DType.FLOAT32,
+            interval=(0.0, 1.0),
+            default=1e-6,
+        ),
+        "req_indices": _tensor(
+            "Each row's request: its kv ring rows from req_indices * ring_size.",
+            ("n_tokens",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="n_ring_rows // ring_size - 1", distinct=True),
+            shared=True,
+        ),
+        "comp_slots": _tensor(
+            "Each row's raw KV slot (SGLang's raw_out_loc): a row at an odd position completes a pair, its "
+            "compressed record at comp_slots >> 1; 0: a pad row, which writes nothing.",
+            ("n_tokens",),
+            _RAW_SLOT,
+            IntRangeDistribution(lo=1, hi="2 * n_comp_pages * comp_page - 1", distinct=True),
+            shared=True,
+        ),
+        "index_slots": _tensor(
+            "Each row's index-plane slot (SGLang's c2_out_loc) where it completes a pair, else 0.",
+            ("n_tokens",),
+            _I64,
+            IntRangeDistribution(lo=0, hi="64 * n_plane_pages - 1", distinct=True),
+            shared=True,
+        ),
+        "kv_ring": _tensor(
+            "The compressor's kv ring: a parked row's kv, then its score, f32.",
+            ("n_ring_rows", 1024),
+            _FP32,
+            mutable=True,
+            # the projection of a normed input a bf16 step off here and there, summed in another order
+            error_bounds=ToleranceBound(absolute_tolerance=2.0**-8, relative_tolerance=2.0**-8),
+        ),
+        "comp_cache": _tensor(
+            "This layer's compressed cache: pages of comp_page V4 records, as swa_cache's.",
+            ("n_comp_pages", "comp_page", 1, RECORD),
+            _U8,
+            Deepseekv4Fp8KvCacheDistribution(),
+            mutable=True,
+            error_bounds=_EXACT,
+        ),
+        "wk": _weight(
+            "The indexer's wk on the compressed latent.",
+            (INDEX_DIM, 512),
+            _BF16,
+            LecunNormalDistribution(fan_in=512),
+            shared=True,
+        ),
+        "k_norm_weight": _weight("The indexer's k_norm weight.", (INDEX_DIM,), _BF16, shared=True),
+        "k_norm_eps": ScalarSpec(
+            description="k_norm's epsilon.", dtype=DType.FLOAT32, interval=(0.0, 1.0), default=1e-6
+        ),
+        "index_k": _tensor(
+            "The FP4 index plane's keys: pages of 64 keys, 128 FP4 values a key in 4 groups of 16 bytes.",
+            ("n_plane_pages", 1, 4, 64, 16),
+            _U8,
+            mutable=True,
+            error_bounds=_EXACT,
+        ),
+        "index_k_scale": _tensor(
+            "The FP4 index plane's E8M0 scale codes: a key's 4 groups.",
+            ("n_plane_pages", 1, 4, 64),
+            _U8,
+            mutable=True,
+            error_bounds=_EXACT,
+        ),
+    },
+    outputs={"q": _Q_OUT, **_STREAM_OUT, **_INDEX_FRONT_OUT, **_INDEX_QUERY_OUT},
+    layout_variants=_layout_variants(("wqkv", "wqb", "index_wq_b"), ("swa_cache", "comp_cache")),
+    compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
+    ranks="tp_size",
+    reference=CompressAttnFrontReference(),
+    baseline=CompressAttnFrontBaseline(),
+)
+
+# ---------------------------------------------------------------- K2
+_FFN_AXES = {
+    **_ROW_AXES,
+    "n_heads": _FRONT_AXES["n_heads"],
+    "q_rows": _FRONT_AXES["q_rows"],
+    "q_blocks": _FRONT_AXES["q_blocks"],
+    "o_groups": derived_axis("wo_a's groups on this rank: 8 heads each.", "n_heads // 8"),
+    "o_rows": derived_axis("wo_a's rows on this rank: 1024 a group.", "o_groups * 1024"),
+    "o_blocks": derived_axis("32-blocks of wo_a's rows.", "o_groups * 32"),
+    "n_positions": _FRONT_AXES["n_positions"],
+    **_POOL_AXES,
+    "n_comp_pages": _COMP_AXES["n_comp_pages"],
+    "comp_page": _COMP_AXES["comp_page"],
+    "n_routed": axis("Routed experts: the router's rows.", 64, 384, multiple_of=64),
+    "inter_dim": axis(
+        f"A routed expert's intermediate width on this rank, {MOE_INTER} / tp_size padded to 128: the rows of w13's "
+        "halves and the columns of w2 past that real width are the loader's zero padding, unread.",
+        128,
+        2048,
+        multiple_of=128,
+    ),
+    "inter_blocks": derived_axis("32-groups of a routed expert's intermediate.", "inter_dim // 32"),
+    "gate_up_rows": derived_axis("w13's rows an expert: gate, then up.", "2 * inter_dim"),
+    "shared_dim": axis("The shared expert's intermediate width on this rank.", 32, 2304, multiple_of=32),
+    "shared_rows": derived_axis("The shared gate_up's rows: gate, then up.", "2 * shared_dim"),
+    "shared_blocks": derived_axis("32-blocks of the shared gate_up's rows.", "shared_dim // 16"),
+    "shared_dim_blocks": derived_axis("32-blocks of the shared intermediate.", "shared_dim // 32"),
+}
+_FFN_CONSTRAINTS = (
+    *_FRONT_CONSTRAINTS,
+    "topk <= n_routed",
+    f"inter_dim == ceil_div({MOE_INTER} // tp_size, 128) * 128",
+    f"shared_dim * tp_size == {MOE_INTER}",
+)
+_FFN_INPUTS = {
+    "q": _tensor("Each row's query heads (K1's q).", ("n_tokens", "n_heads", 512), _BF16),
+    "swa_cache": _STEP["swa_cache"].model_copy(update={"mutable": False, "error_bounds": ()}),
+    "comp_cache": _tensor(
+        "This layer's compressed cache, as swa_cache's (compressed: a layer whose keys include top-k compressed rows).",
+        ("n_comp_pages", "comp_page", 1, RECORD),
+        _U8,
+        Deepseekv4Fp8KvCacheDistribution(),
+        present_when="compressed",
+    ),
+    "positions": _STEP["positions"],
+    "sink": _weight("Each head's attention sink on this rank, f32.", ("n_heads",), _FP32),
+    "cos_sin": _ATTN_FRONT_WEIGHTS["cos_sin"],
+    **_mxfp8_linear(
+        "woa", "wo_a (a group's eight heads' outputs to its 1024 rows)", "o_rows", 4096, "o_blocks", 128
+    ),
+    **_mxfp8_linear("wob", "wo_b", HIDDEN, "o_rows", HIDDEN // 32, "o_blocks"),
+    "residual": _tensor("K1's residual_out.", ("n_rows", HC, HIDDEN), _BF16),
+    "post": _STREAM["post"].model_copy(
+        update={"description": "K1's post_out: the attention output's weight in each stream."}
+    ),
+    "comb": _STREAM["comb"].model_copy(update={"description": "K1's comb_out."}),
+    "pre": _STREAM["pre"].model_copy(update={"description": "K1's pre_out."}),
+    "hc_fn": _SEAM_WEIGHTS["hc_fn"].model_copy(
+        update={"description": "The FFN seam's mix projection, as K1's."}
+    ),
+    "hc_scale": _SEAM_WEIGHTS["hc_scale"],
+    "hc_base": _SEAM_WEIGHTS["hc_base"],
+    "norm_weight": _weight("post_attention_layernorm's weight.", (HIDDEN,), _BF16, shared=True),
+    "router_weight": _weight(
+        "The router's projection.",
+        ("n_routed", HIDDEN),
+        _BF16,
+        LecunNormalDistribution(fan_in=HIDDEN),
+        shared=True,
+    ),
+    "correction_bias": _weight(
+        "Added to the scores to pick experts; never weighs them.", ("n_routed",), _FP32, shared=True
+    ),
+    "w13": _weight(
+        "Each routed expert's gate rows, then its up rows, MXFP4.", ("n_routed", "gate_up_rows", HIDDEN), _FP4
+    ),
+    "w13_scale": _weight(
+        "w13's E8M0 code per 32-group.", ("n_routed", "gate_up_rows", HIDDEN // 32), _U8, _E8M0
+    ),
+    "w2": _weight("Each routed expert's down projection, MXFP4.", ("n_routed", HIDDEN, "inter_dim"), _FP4),
+    "w2_scale": _weight("w2's E8M0 code per 32-group.", ("n_routed", HIDDEN, "inter_blocks"), _U8, _E8M0),
+    **_mxfp8_linear(
+        "shared_gate_up",
+        "the shared expert's gate_up (gate rows, then up rows)",
+        "shared_rows",
+        HIDDEN,
+        "shared_blocks",
+        HIDDEN // 32,
+    ),  # fmt: skip
+    **_mxfp8_linear(
+        "shared_down", "the shared expert's down", HIDDEN, "shared_dim", HIDDEN // 32, "shared_dim_blocks"
+    ),
+}
+_FFN_OUT = {
+    "out": TensorSpec(
+        description="The MoE's output, summed over the group: the next layer's owed post's sublayer output.",
+        shape=("n_rows", HIDDEN),
+        dtype=_BF16,
+        # the routed experts in MXFP4 summed in the kernel's order; a near-tie route moves an expert
+        error_bounds=SqnrBound(min_sqnr_db=25.0),
+    ),
+    "residual_out": _STREAM_OUT["residual_out"].model_copy(
+        update={
+            "description": "The four streams with the attention's output folded in by K1's post and comb.",
+            # the attention's output (its p in bf16, its sums in other orders) folded in: a value that
+            # cancels takes its error relative to the attention's, not to its own
+            "error_bounds": ((None, SqnrBound(min_sqnr_db=35.0)),),
+        }
+    ),
+    # the mixes of streams with the attention's output folded in: one a bf16 step off moves them by about as much
+    "post_out": _STREAM_OUT["post_out"].model_copy(
+        update={
+            "description": "The FFN sublayer's post.",
+            "error_bounds": ((None, tolerance(DType.BFLOAT16)),),
+        }
+    ),
+    "comb_out": _STREAM_OUT["comb_out"].model_copy(
+        update={
+            "description": "The FFN sublayer's comb.",
+            "error_bounds": ((None, tolerance(DType.BFLOAT16)),),
+        }
+    ),
+    "pre_out": _STREAM_OUT["pre_out"].model_copy(
+        update={
+            "description": "The FFN sublayer's pre.",
+            "error_bounds": ((None, tolerance(DType.BFLOAT16)),),
+        }
+    ),
+}
+_FFN_DESCRIPTION = (
+    "Each head attends the keys its row reads (scores q . k / sqrt(512), the head's sink in the softmax's "
+    "denominator), the V4 records decoded (E4M3 times the block's E8M0 scale, rope bf16), and the rope dims of its "
+    "output turned back; each group's eight heads' outputs (bf16) through wo_a (MXFP8 weight, bf16 activations) in "
+    "MXFP8 through wo_b, summed over the group in rank order: the attention's output. The FFN seam folds it into "
+    "the streams by K1's post and comb (as K1's fold) and mixes them by hc_fn (as K1's seam), the layer input "
+    "weighted by K1's pre, then RMSNorm by norm_weight. The MoE on it: router logits (bf16 GEMV), sqrt(softplus) "
+    "scores, the topk experts by score plus correction_bias, weights the renormalized scores times 1.5; each expert "
+    "down(silu(min(gate, 10)) * clamp(up, -10, 10)) on its MXFP4 weights and MXFP8 activations, the shared expert "
+    "the same on its MXFP8 weights at weight 1, the routed and shared outputs summed over the group in rank order "
+    "(out)."
+)
+
+DEEPSEEK_V41_ATTN_FFN = OpContract(
+    contract_id="deepseek_v41_attn_ffn@1.0",
+    description=(
+        "K2 of a DeepSeek-V4.1-Flash decoder layer on K1's key table, on one rank of the TP group: each row reads its "
+        "key_lens[0] keys from key_table, a top-k row (bit 31 set) in comp_cache and a window slot in swa_cache. "
+        + _FFN_DESCRIPTION
+    ),
+    op_type="deepseek_v41",
+    axes=_FFN_AXES,
+    attrs={
+        "compressed": attr(
+            "Whether comp_cache is passed: the layer reads top-k compressed rows (compress ratio 1 or 2), not the "
+            "window alone.",
+            False,
+            True,
+            default=False,
+        ),  # fmt: skip
+        "token_parallel": _TOKEN_PARALLEL,
+        "topk": attr("Routed experts a token.", 6, 3, default=6, param_name="topk"),
+        "tp_size": _TP_SIZE,
+    },
+    constraints=_FFN_CONSTRAINTS,
+    inputs={
+        **{k: v for k, v in _FFN_INPUTS.items() if k not in ("positions",)},
+        "key_table": _tensor(
+            "K1's key table.",
+            ("n_tokens", KEYS),
+            _I32,
+            IntRangeDistribution(lo=-1, hi="n_swa_pages * swa_page - 1"),
+            shared=True,
+        ),
+        "key_lens": _tensor(
+            "K1's key_lens.", (2, "n_tokens"), _I32, IntRangeDistribution(lo=0, hi=TOPK), shared=True
+        ),
+        "positions": _STEP["positions"],
+    },
+    outputs=_FFN_OUT,
+    layout_variants=_layout_variants(("wob",), ("swa_cache", "comp_cache"), moe=True),
+    compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
+    ranks="tp_size",
+    reference=AttnFfnReference(),
+    baseline=AttnFfnBaseline(),
+)
+
+DEEPSEEK_V41_INDEX_ATTN_FFN = OpContract(
+    contract_id="deepseek_v41_index_attn_ffn@1.0",
+    description=(
+        "K2 of a DeepSeek-V4.1-Flash index source, on one rank of the TP group: deepseek_v41_attn_ffn on the key "
+        "table it builds first from the rows' slots, windows and top-k compressed rows (as deepseek_v41_attn_front "
+        "builds it). " + _FFN_DESCRIPTION
+    ),
+    op_type="deepseek_v41",
+    axes={**_FFN_AXES, "swa_width": DEEPSEEK_V41_ATTN_FRONT.axes["swa_width"]},
+    attrs={
+        "token_parallel": _TOKEN_PARALLEL,
+        "topk": DEEPSEEK_V41_ATTN_FFN.attrs["topk"],
+        "tp_size": _TP_SIZE,
+    },
+    constraints=tuple(c.replace("(not compressed) or ", "") for c in _FFN_CONSTRAINTS),
+    inputs={
+        **{k: v for k, v in _FFN_INPUTS.items() if k != "comp_cache"},
+        "comp_cache": _FFN_INPUTS["comp_cache"].model_copy(update={"present_when": None}),
+        "slots": _STEP["slots"],
+        **_WINDOW,
+        "topk_slots": _tensor(
+            f"Each row's top-{TOPK} compressed rows (the compressed cache's slots); -1: none.",
+            ("n_tokens", TOPK),
+            _I32,
+            IntRangeDistribution(lo=-1, hi="n_comp_pages * comp_page - 1"),
+            shared=True,
+        ),
+    },
+    outputs=_FFN_OUT,
+    layout_variants=_layout_variants(("wob",), ("swa_cache", "comp_cache"), moe=True),
+    compare=DEEPSEEK_V41_ATTN_FFN.compare,
+    ranks="tp_size",
+    reference=IndexAttnFfnReference(),
+    baseline=IndexAttnFfnBaseline(),
+)
+
+# ---------------------------------------------------------------- K2i
+_INDEX_QUERY_IN = {
+    "index_q": _tensor(
+        "Each row's index query, as deepseek_v41_index_query_attn_front writes it.",
+        ("n_tokens", INDEX_HEADS, INDEX_DIM // 2),
+        _I8,
+    ),
+    "index_q_scale": _tensor("Its E8M0 scale codes.", ("n_tokens", 1, 4, 16, 4), _U8, _E8M0),
+    "index_weights": _tensor("Each row's index head weights.", ("n_tokens", INDEX_HEADS), _BF16),
+    "index_k": _tensor(
+        "The FP4 index plane's keys, as deepseek_v41_compress_attn_front writes them.",
+        ("n_plane_pages", 1, 4, 64, 16),
+        _U8,
+    ),
+    "index_k_scale": _tensor("The index plane's E8M0 scale codes.", ("n_plane_pages", 1, 4, 64), _U8, _E8M0),
+}
+_INDEX_ATTRS = {
+    "rows_per_request": attr(
+        "A request's rows, which share its page table: a request's rows score off one key load.",
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        default=1,
+        param_name="rows_per_request",
+    ),  # fmt: skip
+    "page8": attr(
+        "Whether the plane is in aiter's row-group 8-slot pages (SGLANG_HIP_DSV41_INDEX_K_PAGE8), not 64-row pages.",
+        False,
+        True,
+        default=False,
+        param_name="page8",
+    ),  # fmt: skip
+}
+_INDEX_LOGITS_DESCRIPTION = (
+    "Each row's score of a key: the sum over the 32 heads of its index weight times relu(the FP4 query head . the "
+    "FP4 key, each at its E8M0 scales), in f32."
+)
+
+DEEPSEEK_V41_INDEX_LOGITS = OpContract(
+    contract_id="deepseek_v41_index_logits@1.0",
+    description=(
+        "A DeepSeek-V4.1-Flash index source's FP4 index scores of every column each row sees, by its request's page "
+        "table, the first row's of its rows_per_request (column p: key p % 64 of page_table[that row, p // 64]): "
+        "logits[row, p] for p < seq_lens[row], where a row sees "
+        f"more than {TOPK} columns (SGLang's top-k takes every column of one that does not, and reads no logits). "
+        + _INDEX_LOGITS_DESCRIPTION
+        + " The step's walk plan (deepseek_v41_index_walk_plan of seq_lens) assigns the work."
+    ),
+    op_type="deepseek_v41",
+    axes={
+        "n_tokens": _ROW_AXES["n_tokens"],
+        "n_plane_pages": _COMP_AXES["n_plane_pages"],
+        "max_pages": axis("The page table's width.", 1, 2**15, is_var=True, any_size=True),
+        "n_cols": axis(
+            "Columns of the logits: the page table's, or fewer (no row sees past them).",
+            64,
+            2**21,
+            is_var=True,
+            any_size=True,
+        ),
+    },
+    attrs=_INDEX_ATTRS,
+    constraints=("n_tokens % rows_per_request == 0", "n_cols <= 64 * max_pages"),
+    inputs={
+        **_INDEX_QUERY_IN,
+        "page_table": _tensor(
+            "Each row's index pages.",
+            ("n_tokens", "max_pages"),
+            _I32,
+            IntRangeDistribution(lo=0, hi="n_plane_pages - 1"),
+        ),
+        "seq_lens": _tensor(
+            "The columns each row sees.", ("n_tokens",), _I32, IntRangeDistribution(lo=1, hi="n_cols")
+        ),
+        "walk_plan": _tensor(
+            "The step's walk plan of seq_lens (deepseek_v41_index_walk_plan's), or one of longer lengths: the scorer "
+            "stops each row at its seq_lens.",
+            (PLAN_CTAS, 4),
+            _I32,
+            Deepseekv41WalkPlanDistribution(
+                rows="n_tokens", cols="n_cols", rows_per_request="rows_per_request"
+            ),
+        ),
+    },
+    outputs={
+        "logits": TensorSpec(
+            description="Each row's scores, valid below its seq_lens and where it sees more than 512 columns.",
+            shape=("n_tokens", "n_cols"),
+            dtype=_FP32,
+            # the reference's check compares the valid columns: the FMA order differs from aiter's
+            error_bounds=ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=1e-5),
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=IndexLogitsReference(),
+    baseline=IndexLogitsBaseline(),
+)
+
+DEEPSEEK_V41_INDEX_REINDEX_LOGITS = OpContract(
+    contract_id="deepseek_v41_index_reindex_logits@1.0",
+    description=(
+        "A DeepSeek-V4.1-Flash index source's FP4 index scores of its candidate blocks' columns (a layer after the "
+        f"candidate source on a step past the candidate span): column j * {BLOCK_ROWS} + i is key i of block "
+        f"block_table[row, j], valid below block_lens[row] where it is more than {TOPK}. "
+        + _INDEX_LOGITS_DESCRIPTION
+    ),
+    op_type="deepseek_v41",
+    axes={"n_tokens": _ROW_AXES["n_tokens"], "n_plane_pages": _COMP_AXES["n_plane_pages"]},
+    attrs=_INDEX_ATTRS,
+    constraints=("n_tokens % rows_per_request == 0",),
+    inputs={
+        **_INDEX_QUERY_IN,
+        "block_table": _tensor(
+            "Each row's candidate blocks' index tiles (8 keys each), newest last.",
+            ("n_tokens", CANDIDATE_BLOCKS),
+            _I32,
+            IntRangeDistribution(lo=0, hi="8 * n_plane_pages - 1"),
+        ),
+        "block_lens": _tensor(
+            "The candidate columns each row sees.",
+            ("n_tokens",),
+            _I32,
+            IntRangeDistribution(lo=1, hi=CANDIDATE_BLOCKS * BLOCK_ROWS),
+        ),
+    },
+    outputs={
+        "logits": TensorSpec(
+            description=f"Each row's scores of its candidate columns, valid below block_lens where it is more than {TOPK}.",
+            shape=("n_tokens", CANDIDATE_BLOCKS * BLOCK_ROWS),
+            dtype=_FP32,
+            error_bounds=DEEPSEEK_V41_INDEX_LOGITS.outputs["logits"].error_bounds,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=IndexReindexLogitsReference(),
+    baseline=IndexReindexLogitsBaseline(),
+)
+
+DEEPSEEK_V41_INDEX_WALK_PLAN = OpContract(
+    contract_id="deepseek_v41_index_walk_plan@1.0",
+    description=(
+        "The FULL index layers' walk plan of a step: a row (lead, span, ch0, ch1) a workgroup, chunks [ch0, ch1) of "
+        "128 columns of a piece -- at most 6 adjacent rows of one request from lead, scored off each key load -- "
+        f"split evenly at the smallest width that fits {PLAN_CTAS} workgroups; zeros past the last task. A row seeing "
+        f"{TOPK} columns or fewer is not scored."
+    ),
+    op_type="deepseek_v41",
+    axes={"n_tokens": _ROW_AXES["n_tokens"]},
+    attrs={"rows_per_request": _INDEX_ATTRS["rows_per_request"]},
+    constraints=("n_tokens % rows_per_request == 0",),
+    inputs={
+        "seq_lens": _tensor(
+            "The columns each row sees.", ("n_tokens",), _I32, IntRangeDistribution(lo=1, hi=2**20)
+        ),
+    },
+    outputs={
+        "walk_plan": TensorSpec(
+            description="The walk plan.", shape=(PLAN_CTAS, 4), dtype=_I32, error_bounds=_EXACT
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=IndexWalkPlanReference(),
+    baseline=IndexWalkPlanBaseline(),
+)
+
+DEEPSEEK_V41_INDEX_REINDEX_TABLE = OpContract(
+    contract_id="deepseek_v41_index_reindex_table@1.0",
+    description=(
+        "A step's REINDEX layers' table of the candidate source's blocks: each row's blocks (its kept ones first, "
+        "unordered, -1 past them) with the newest, (seq_lens - 1) // 8, moved to the last kept place where it is kept "
+        "(block_ids_out); each kept place's index tile in the page table of the request's first row (block b: "
+        "page_table[owner, b // 8] * 8 + b % 8; 0 for a place kept none) as block_table; and the candidate columns "
+        "the row sees: 8 a kept block, the last's only below seq_lens (block_lens)."
+    ),
+    op_type="deepseek_v41",
+    axes={
+        "n_tokens": _ROW_AXES["n_tokens"],
+        "max_pages": DEEPSEEK_V41_INDEX_LOGITS.axes["max_pages"],
+    },
+    attrs={"rows_per_request": _INDEX_ATTRS["rows_per_request"]},
+    constraints=("n_tokens % rows_per_request == 0",),
+    inputs={
+        "block_ids": _tensor(
+            "The candidate source's blocks of each row (SGLang's CandidateBlocks.ids): kept ones, then -1.",
+            ("n_tokens", CANDIDATE_BLOCKS),
+            _I32,
+            IntRangeDistribution(lo=0, hi="8 * max_pages - 1"),
+        ),
+        "page_table": _tensor(
+            "Each row's index pages.", ("n_tokens", "max_pages"), _I32, IntRangeDistribution(lo=0, hi=2**20)
+        ),
+        "seq_lens": _tensor(
+            "The columns each row sees.", ("n_tokens",), _I32, IntRangeDistribution(lo=1, hi="64 * max_pages")
+        ),
+    },
+    outputs={
+        "block_ids_out": TensorSpec(
+            description="The blocks, newest last.",
+            shape=("n_tokens", CANDIDATE_BLOCKS),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "block_table": TensorSpec(
+            description="The blocks' index tiles.",
+            shape=("n_tokens", CANDIDATE_BLOCKS),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "block_lens": TensorSpec(
+            description="The candidate columns each row sees.",
+            shape=("n_tokens",),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=IndexReindexTableReference(),
+    baseline=IndexReindexTableBaseline(),
+)
+
+DEEPSEEK_V41_INDEX_MAP_COMPACT = OpContract(
+    contract_id="deepseek_v41_index_map_compact@1.0",
+    description=(
+        f"A REINDEX layer's top-{TOPK} of its candidate columns mapped back to the page table: column c is key c % 8 "
+        "of block block_ids[row, c // 8], position p = block * 8 + c % 8; raw_out is p, page_out page_table[row, "
+        "p // 64] * 64 + p % 64; -1 stays -1."
+    ),
+    op_type="deepseek_v41",
+    axes={"n_tokens": _ROW_AXES["n_tokens"], "max_pages": DEEPSEEK_V41_INDEX_LOGITS.axes["max_pages"]},
+    inputs={
+        "compact_cols": _tensor(
+            "Each row's selected candidate columns; -1: none.",
+            ("n_tokens", TOPK),
+            _I32,
+            IntRangeDistribution(lo=-1, hi=CANDIDATE_BLOCKS * BLOCK_ROWS - 1),
+        ),
+        "block_ids": _tensor(
+            "Each row's candidate blocks, newest last (deepseek_v41_index_reindex_table's block_ids_out).",
+            ("n_tokens", CANDIDATE_BLOCKS),
+            _I32,
+            IntRangeDistribution(lo=0, hi="8 * max_pages - 1"),
+        ),
+        "page_table": DEEPSEEK_V41_INDEX_REINDEX_TABLE.inputs["page_table"],
+    },
+    outputs={
+        "raw_out": TensorSpec(
+            description="The positions (SGLang's sparse_raw_indices).",
+            shape=("n_tokens", TOPK),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+        "page_out": TensorSpec(
+            description="The slots (SGLang's sparse_page_indices).",
+            shape=("n_tokens", TOPK),
+            dtype=_I32,
+            error_bounds=_EXACT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=IndexMapCompactReference(),
+    baseline=IndexMapCompactBaseline(),
+)
+
+CONTRACTS = (
+    DEEPSEEK_V41_ATTN_FRONT,
+    DEEPSEEK_V41_INDEX_ATTN_FRONT,
+    DEEPSEEK_V41_INDEX_QUERY_ATTN_FRONT,
+    DEEPSEEK_V41_COMPRESS_ATTN_FRONT,
+    DEEPSEEK_V41_ATTN_FFN,
+    DEEPSEEK_V41_INDEX_ATTN_FFN,
+    DEEPSEEK_V41_INDEX_LOGITS,
+    DEEPSEEK_V41_INDEX_REINDEX_LOGITS,
+    DEEPSEEK_V41_INDEX_WALK_PLAN,
+    DEEPSEEK_V41_INDEX_REINDEX_TABLE,
+    DEEPSEEK_V41_INDEX_MAP_COMPACT,
+)

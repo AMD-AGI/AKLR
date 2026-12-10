@@ -524,6 +524,53 @@ class TopkStaticPlanDistribution(Distribution):
         return bool(tensor.equal(plan.to(tensor.device)))
 
 
+class Deepseekv41WalkPlanDistribution(Distribution):
+    """sglang's DeepSeek-V4.1 FP4 indexer walk plan (``fill_walk_plan``) of ``rows`` rows each
+    seeing ``cols`` columns, ``rows_per_request`` rows a request: [workgroups, 4] rows (lead,
+    span, ch0, ch1), chunks [ch0, ch1) of 128 columns of a piece -- at most 6 adjacent rows of
+    one request from lead -- split evenly at the smallest width that fits the workgroups; zeros
+    past the last task. It covers every row's columns for any lengths up to ``cols``."""
+
+    kind: Literal["deepseekv41_walk_plan"] = "deepseekv41_walk_plan"
+    rows: str | int
+    cols: str | int
+    rows_per_request: str | int
+    expr_fields = ("rows", "cols", "rows_per_request")
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.INT32
+
+    def _plan(self, ctas):
+        # a row seeing at most 512 columns is not scored; 6 rows a piece, 128 columns a chunk
+        need = -(-self.cols // 128) if self.cols > 512 else 0
+        pieces = []
+        for t in range(self.rows):
+            if t % self.rows_per_request == 0:
+                first = t
+            if (t - first) % 6 == 0:
+                pieces.append([t, 0])
+            pieces[-1][1] += 1
+        live = need * len(pieces)
+        lo = max(-(-live // ctas), 1)
+        hi = max(-(-live // max(ctas - (len(pieces) if need else 0), 1)), lo)
+        width = next((w for w in range(lo, hi + 1) if len(pieces) * -(-need // w) <= ctas), lo)
+        tasks = -(-need // width)
+        plan = [[0] * 4 for _ in range(ctas)]
+        for j, (i, (lead, span)) in enumerate((i, p) for p in pieces for i in range(tasks)):
+            if j < ctas:
+                plan[j] = [lead, span, i * need // tasks, (i + 1) * need // tasks]
+        return plan
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        return torch.tensor(self._plan(shape[0]), dtype=torch_dtypes(dtype)[0]).reshape(shape)
+
+    def contains(self, tensor, dtype):
+        plan = self.sample(tensor.shape, dtype, None)
+        return bool(tensor.equal(plan.to(tensor.device)))
+
+
 # A DeepSeek-V4 fp8 kv cache token, in bytes: payload, codes, scale slot, exponents
 _PAYLOAD_BYTES, _CODES, _SCALE_BYTES, _EXPONENTS = 576, 448, 8, 7
 
@@ -686,6 +733,7 @@ DistributionUnion = Annotated[
     | LecunNormalDistribution
     | PermutationDistribution
     | TopkStaticPlanDistribution
+    | Deepseekv41WalkPlanDistribution
     | Deepseekv4Fp8KvCacheDistribution
     | Mxfp8NopeRowsDistribution
     | DsaIndexKCacheDistribution,
