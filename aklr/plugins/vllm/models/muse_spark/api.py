@@ -18,24 +18,33 @@ from aklr.plugins.vllm.models.muse_spark._tp_shard import (
     sharded,
 )
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
+from aklr.plugins.vllm.models.muse_spark.moe_owned import api as moe_owned
+from aklr.plugins.vllm.models.muse_spark.moe_owned import muse_spark_moe_owned
+from aklr.plugins.vllm.models.muse_spark.moe_tail import api as moe_tail
 
-__all__ = ["LAST_ROWS", "ROW_STREAM_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
+__all__ = ["LAST_ROWS", "ROW_STREAM_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe", "owned_routes"]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
 # set on the pooled rows whose pre-expert norm the experts apply: (weight, eps, gain_center)
 _DEFERRED_NORM = "_aklr_muse_deferred_norm"
-# _defer_norm defers only where the op serves: materializing the norm in _experts_apply when
-# it falls back costs the eager steps host time vLLM's own path does not.
-# A layer (the id of its norm weight) to the experts' tensors the op takes, None if it never
-# serves the layer; absent until _experts_apply first runs for it.
+# _defer_norm defers only where one of the experts' ops (muse_spark_moe, muse_spark_moe_owned) serves:
+# materializing the norm in _experts_apply when both fall back costs the eager steps host time vLLM's own
+# path does not.
+# A layer (the id of its norm weight) to the experts' tensors the ops take and whether its MoE is one
+# muse_spark_moe_owned may serve, None if neither op ever serves the layer; absent until _experts_apply
+# first runs for it.
 _EXPERTS: dict[int, tuple | None] = {}
-# (layer, n_tokens) to whether the op serves it
+# (layer, n_tokens) to whether one of the ops serves it
 _SERVES: dict[tuple[int, int], bool] = {}
 # zeros as topk_ids, sliced to n_tokens rows for fallback_reason
 _TOPK_IDS: dict[tuple, object] = {}
 # the layers whose norm _defer_norm left and _experts_apply has not applied yet
 _PENDING: set[int] = set()
+# set on a parked route output muse_spark_moe_owned wrote: the other ranks' routes in it are unwritten
+_OWNED_ROUTES = "_aklr_muse_owned_routes"
+# set on the experts object: (its expert mask, the mask's version then, the finalize's expert map from it)
+_FINALIZE_MAP = "_aklr_muse_finalize_map"
 
 
 @api(MUSE_SPARK_MOE)
@@ -191,15 +200,23 @@ def _defer_norm(x, weight, eps, gain_center, input_scale, repeats):
     return x
 
 
+def _owned_asked(owned: bool, n_tokens: int) -> bool:
+    """Whether the experts' route asks muse_spark_moe_owned at a step of ``n_tokens`` rows, ``owned`` saying the
+    MoE is one it may serve (no tensor parallelism): at the row counts its committed schemas serve, the MoE tail's
+    apart. The tail's ranks agree on a step together and decline a finalize that carries an expert map, which the
+    owned routes of a single rank would bring: at a row count of the tail's every rank keeps muse_spark_moe."""
+    return owned and n_tokens in moe_owned.committed_rows() and n_tokens not in moe_tail.committed_rows()
+
+
 def _would_serve(x, weight, eps, gain_center, layer) -> bool | None:
-    """Whether the op serves the layer's experts on ``x``, remembered unless it depends on
-    the moment (a graph capture before the first eager call)."""
+    """Whether one of the experts' ops serves the layer's experts on ``x``, remembered unless it depends on
+    the moment (a graph capture before the first eager call) or is muse_spark_moe_owned's to say."""
     import torch
 
     experts = _EXPERTS[layer]
     if experts is None:
         return False
-    topk, ids_dtype, expert_map, w1, w1_scale, w2, w2_scale = experts
+    topk, ids_dtype, expert_map, w1, w1_scale, w2, w2_scale, owned = experts
     n_tokens = x.shape[0]
     spec = (x.device, ids_dtype, topk)
     ids = _TOPK_IDS.get(spec)
@@ -218,6 +235,11 @@ def _would_serve(x, weight, eps, gain_center, layer) -> bool | None:
         gain_center=float(gain_center),
     )
     if reason is FallbackReason.NOT_WARMED:
+        return None
+    if reason is not None and _owned_asked(owned, n_tokens):
+        # muse_spark_moe_owned may serve the step where muse_spark_moe does not (disabled, or without this
+        # Point). Its verdict needs vLLM's route buffer, which only _experts_apply has: the norm is left to it,
+        # and _experts_apply remembers what the op answers
         return None
     _SERVES[(layer, n_tokens)] = reason is None
     return reason is None
@@ -247,8 +269,9 @@ def _experts_apply(
     expert_tokens_meta,
     apply_router_weight_on_input,
 ):
-    """The norm _defer_norm left and the experts as one op call; without one it is vLLM's
-    apply, and where the op falls back, vLLM's norm, then its apply."""
+    """The norm _defer_norm left and the experts as one op call: muse_spark_moe_owned where it is asked
+    (_owned_asked) and serves, else muse_spark_moe. Without a norm left it is vLLM's apply, and where both ops
+    fall back, vLLM's norm, then its apply."""
     deferred = getattr(hidden_states, _DEFERRED_NORM, None)
     if deferred is None:
         if _PENDING:
@@ -262,6 +285,8 @@ def _experts_apply(
     _PENDING.discard(layer)
     moe, quant = self.moe_config, self.quant_config
     route_output = FallbackReason.OUT_OF_CONTRACT
+    owned_reason = None
+    n_tokens, topk = topk_ids.shape
     _EXPERTS[layer] = None
     # what vLLM's apply does other than the op: no expert parallelism, rows another rank
     # sent, router weights on the input, another activation or padded experts
@@ -279,15 +304,34 @@ def _experts_apply(
         or moe.intermediate_pad not in (None, 0)
         or not output.is_contiguous()
     ):
-        _EXPERTS[layer] = (
-            topk_ids.shape[1],
-            topk_ids.dtype,
-            expert_map,
-            w1,
-            quant.w1_scale,
-            w2,
-            quant.w2_scale,
-        )
+        parallel = getattr(moe, "moe_parallel_config", None)
+        # A finalize leaves the routes muse_spark_moe_owned does not write unread only where it takes the routes
+        # as the experts left them: a tensor-parallel MoE all-reduces them before the norm
+        owned = parallel is not None and parallel.tp_size == 1
+        _EXPERTS[layer] = (topk, topk_ids.dtype, expert_map, w1, quant.w1_scale, w2, quant.w2_scale, owned)
+        if _owned_asked(owned, n_tokens):
+            routed = output.view(n_tokens, topk, -1)
+            slots = muse_spark_moe_owned(
+                hidden_states,
+                weight,
+                topk_ids,
+                expert_map,
+                w1,
+                quant.w1_scale,
+                w2,
+                quant.w2_scale,
+                routed,
+                eps=float(eps),
+                gain_center=float(gain_center),
+            )
+            if not isinstance(slots, FallbackReason):
+                # the op's own verdict, which _would_serve cannot ask for
+                _SERVES[(layer, n_tokens)] = True
+                parked = routed.view_as(output)
+                setattr(parked, _OWNED_ROUTES, True)
+                self._park_route_output(parked, expert_map)
+                return None
+            owned_reason = slots
         route_output = muse_spark_moe(
             hidden_states,
             weight,
@@ -302,11 +346,11 @@ def _experts_apply(
             out=output,
         )
     if isinstance(route_output, FallbackReason):
-        if route_output is not FallbackReason.NOT_WARMED:
-            _SERVES[(layer, hidden_states.shape[0])] = False
+        if FallbackReason.NOT_WARMED not in (route_output, owned_reason):
+            _SERVES[(layer, n_tokens)] = False
         # Saved before the batch was installed: a later wrapper or an imported alias
         # must not redirect fallback back into _defer_norm/_experts_apply.
-        normalized = original(_defer_norm)(hidden_states, weight, eps, gain_center, False, topk_ids.shape[1])
+        normalized = original(_defer_norm)(hidden_states, weight, eps, gain_center, False, topk)
         return original(_experts_apply)(
             self,
             output,
@@ -325,5 +369,47 @@ def _experts_apply(
             expert_tokens_meta,
             apply_router_weight_on_input,
         )
-    self._park_route_output(route_output.view_as(output))
+    # the experts' mask beside the routes: muse_spark_moe_finalize's route reads the rank's routes alone
+    self._park_route_output(route_output.view_as(output), expert_map)
     return None
+
+
+def owned_routes(routed) -> bool:
+    """Whether muse_spark_moe_owned wrote these parked routes: the rank's own, the other ranks' left unwritten."""
+    return bool(getattr(routed, _OWNED_ROUTES, False))
+
+
+def _finalize_map(experts, expert_mask):
+    """vLLM's expert map for its finalize, from aiter's expert mask: each global expert's slot on this rank, -1 off
+    it. Kept on the experts object, one map an object, and made again for another mask or one written since. A mask
+    that is an inference tensor has no version counter to tell a write by: its map is made at every call."""
+    import torch
+
+    version = None if expert_mask.is_inference() else expert_mask._version
+    cached = getattr(experts, _FINALIZE_MAP, None)
+    if cached is None or version is None or cached[0] is not expert_mask or cached[1] != version:
+        owned = expert_mask != 0
+        expert_map = torch.where(owned, owned.int().cumsum(0) - 1, -1).to(torch.int32)
+        cached = (expert_mask, version, expert_map)
+        setattr(experts, _FINALIZE_MAP, cached)
+    return cached[2]
+
+
+@vllm_route(
+    "vllm.model_executor.layers.fused_moe.modular_kernel.FusedMoEKernelModularImpl._finalize",
+    "vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkAiterExperts.finalize_weight_and_reduce_impl",
+    versions=_VERSIONS,
+    group=_NORM_EXPERTS_GROUP,
+)
+def _finalize_impl(self):
+    """vLLM's reducer of the experts' routes. For routes muse_spark_moe_owned wrote it carries the expert map made
+    from the mask parked with them: muse_spark_moe_finalize's route, which reads the rank's routes alone, serves
+    them without asking for it, and where that op declines, vLLM's finalize takes the map and masks the routes the
+    experts left, as for vLLM's Triton experts."""
+    parked = getattr(self, "_route_output", None)
+    if not owned_routes(parked) or getattr(self, "_route_expert_map", None) is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    impl = original(_finalize_impl)(self)
+    take = self._take_route_expert_map
+    impl.take_route_expert_map = lambda: _finalize_map(self, take())
+    return impl
