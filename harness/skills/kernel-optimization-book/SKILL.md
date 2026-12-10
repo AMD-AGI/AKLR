@@ -142,7 +142,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 - **Judge each size against the baseline**, never the mean over sizes.
 - **A wait on another workgroup has a way out.** Not all workgroups are resident (a CU-limited stream, another
   kernel): bound the wait; on timeout the last to arrive takes the share (`attention/split_kv.md` §2); if none
-  can, outwait the server's step timeout and fail.
+  can, fail-stop by the server's step timeout.
 - **Scratch holds nothing until this call writes it.** `torch.empty` is undefined bytes: zero or stamp a workspace
   in the call before any read; a counter kept across calls needs calls that never overlap and a launch tag: an
   aborted launch leaves it non-zero (`gemm/wait_free_fold.md` § Cost and risk).
