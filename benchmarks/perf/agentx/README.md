@@ -67,6 +67,8 @@ Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable s
 
 Every result on the site comes from `main`. Each CI writes only its own directory of the `site-data` branch. [site.yaml](../../../.github/workflows/site.yaml) is the only workflow in the repository with `pages: write`, and it deploys this branch to GitHub Pages. **site.yaml** runs after each `AKLR-agentx-ci` run on `main` completes, or manually. It deploys the newest `site-data`: every directory with a `section.json`, plus a home page built from those files.
 
+Before a run is merged, `publish` copies `agentx/` as it stands into `agentx/history/<run-id>/`, under the run ID its `section.json` names, and re-renders the copy. `rerender` re-renders these past states with the latest one; a past state this code can no longer read keeps its pages. Only the newest 30 are kept. Each section page and the home page have a history menu that switches between the latest state and these past ones.
+
 ## 2. CLI Commands
 
 ### 2.1 Environment and Entry Point

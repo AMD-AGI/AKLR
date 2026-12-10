@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build the Pages site from a site-data checkout: each section as is, plus a home page."""
+"""Build the Pages site from a site-data checkout: each section as is, plus a home page.
+
+A section may keep past states of itself under history/<key>/, each a section.json and the pages it
+names, which the section's publisher re-renders with main's code. Each section gets a history.json that
+lists its latest and past states, and every page of the site a history menu (history.js) to switch
+between them.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -14,6 +21,8 @@ from pathlib import Path
 
 SECTION_SCHEMA = 1
 SECTION_ID = re.compile(r"[a-z][a-z0-9-]*")
+HISTORY = "history"
+HISTORY_KEY = re.compile(r"[A-Za-z0-9_-]+")
 TITLE = {"en": "AKLR Dashboard", "zh": "AKLR 看板"}
 # Status keys a section's status_counts may hold, in display order; any other key is shown as is.
 STATUS_LABELS = {
@@ -64,6 +73,198 @@ tbody tr:hover td{background:#ffffff05}
 .st b{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--fg);font-weight:600}
 footer{color:var(--muted);font-size:12px;padding:0 0 40px}
 @media (max-width:760px){h1{font-size:30px}.live{display:none}th,td{padding-left:14px;padding-right:14px}}
+"""
+
+# The history menu, history.js at the site root. Each section page loads it with data-history-section
+# (its section's root), data-history-key (the past state it belongs to; empty for the latest) and
+# data-history-page (its path within that state): the menu goes beside the page's language switch and
+# opens the same page in another state, or that state's index when it lacks the page; a past state's
+# pages also get a banner back to the latest. On the home page it fills each [data-history-section].
+HISTORY_SCRIPT = r"""
+(function () {
+  var config = (document.currentScript || {}).dataset || {};
+  var root = document.documentElement, loaded = {}, open = null;
+  var STYLE = [
+    ".hx-bar{display:flex;flex:none;align-items:center;gap:8px}",
+    ".hx{display:inline-flex;flex:none}",
+    ".hx-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge,#2b3d5c);border-radius:999px;background:none;color:var(--muted,#8a97ad);font:inherit;font-size:12px;line-height:1.4;padding:4px 12px;cursor:pointer;white-space:nowrap}",
+    ".hx-btn:hover,.hx-btn[aria-expanded=true]{color:var(--fg,#e6edf7);border-color:var(--cyan,#22d3ee)}",
+    ".hx-btn.past{color:var(--warn,#fbbf24);border-color:var(--warn,#fbbf24)}",
+    ".hx-btn svg{width:13px;height:13px;flex:none}",
+    ".hx-menu{position:fixed;z-index:1000;min-width:290px;max-width:calc(100vw - 16px);max-height:min(420px,70vh);overflow:auto;margin:0;padding:6px;list-style:none;background:var(--panel,#0e1525);border:1px solid var(--edge,#2b3d5c);border-radius:12px;box-shadow:0 14px 36px #000a;text-align:left}",
+    ".hx-item{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:7px 10px;border-radius:8px;color:var(--fg,#e6edf7);font-size:12px;white-space:nowrap}",
+    ".hx-item:hover,.hx-item:focus{background:#ffffff0f;text-decoration:none;outline:none}",
+    ".hx-item[aria-current=page]{background:#22d3ee1a;color:var(--cyan,#22d3ee)}",
+    ".hx-item small{color:var(--muted,#8a97ad);font:11px \"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,monospace}",
+    ".hx-tag{margin-left:6px;padding:0 6px;border-radius:999px;background:#34d39922;color:var(--ok,#34d399);font-size:10px;font-weight:700}",
+    ".hx-banner{position:sticky;top:0;z-index:900;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;padding:8px 16px;background:#3b2b06;border-bottom:1px solid #fbbf2455;color:#fde68a;font-size:13px}",
+    ".hx-banner a{color:#fff;font-weight:600}",
+    "html[data-lang=zh] [data-hx-lang=en],html:not([data-lang=zh]) [data-hx-lang=zh]{display:none}"
+  ].join("");
+
+  function lang() { return root.dataset.lang === "zh" ? "zh" : "en"; }
+  function text(value) {
+    return String(value == null ? "" : value).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function both(en, zh) {
+    return '<span data-hx-lang="en">' + en + '</span><span data-hx-lang="zh">' + zh + "</span>";
+  }
+  function when(value) {
+    var match = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(value || "");
+    return match ? match[1] + " " + match[2] + " UTC" : String(value || "");
+  }
+  function withLang(url) { return url + (url.indexOf("?") < 0 ? "?" : "&") + "lang=" + lang(); }
+  function history(base) {
+    if (!loaded[base]) {
+      loaded[base] = fetch(base + "history.json")
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .catch(function () { return null; });
+    }
+    return loaded[base];
+  }
+  function label(entry) {
+    return entry.key ? text(when(entry.updated_at)) : both("Latest", "最新");
+  }
+  // Opens page in entry's state, or that state's index when it has no such page.
+  function go(base, entry, page) {
+    var index = base + entry.root + entry.page, target = page ? base + entry.root + page : index;
+    if (target === index) { location.href = withLang(index); return; }
+    fetch(target, { method: "HEAD" })
+      .then(function (response) { location.href = withLang(response.ok ? target : index); })
+      .catch(function () { location.href = withLang(index); });
+  }
+  function close() {
+    if (!open) return;
+    open.menu.remove();
+    open.button.setAttribute("aria-expanded", "false");
+    open = null;
+  }
+  function show(button, menu) {
+    document.body.appendChild(menu);
+    var box = button.getBoundingClientRect(), width = menu.offsetWidth, height = menu.offsetHeight;
+    var left = Math.min(Math.max(8, box.right - width), innerWidth - width - 8);
+    var top = box.bottom + 6 + height > innerHeight && box.top - 6 - height > 0 ? box.top - 6 - height : box.bottom + 6;
+    menu.style.left = Math.max(8, left) + "px";
+    menu.style.top = top + "px";
+    button.setAttribute("aria-expanded", "true");
+    open = { button: button, menu: menu };
+    var current = menu.querySelector("[aria-current]") || menu.querySelector("a");
+    if (current) current.focus();
+  }
+  function menuOf(base, data, key, page) {
+    var menu = document.createElement("div");
+    menu.className = "hx-menu";
+    menu.setAttribute("role", "menu");
+    data.entries.forEach(function (entry) {
+      var item = document.createElement("a");
+      var run = entry.run_id ? "run " + text(entry.run_id) : "";
+      var commit = entry.commit ? text(String(entry.commit).slice(0, 8)) : "";
+      item.className = "hx-item";
+      item.setAttribute("role", "menuitem");
+      item.href = base + entry.root + (page || entry.page);
+      if (entry.key === key) item.setAttribute("aria-current", "page");
+      item.innerHTML = "<span>" + label(entry) + (entry.key ? "" : '<span class="hx-tag">' + text(when(entry.updated_at)) + "</span>") +
+        "</span><small>" + [run, commit].filter(Boolean).join(" · ") + "</small>";
+      item.addEventListener("click", function (event) {
+        event.preventDefault();
+        close();
+        if (entry.key !== key || !page) go(base, entry, page);
+      });
+      menu.appendChild(item);
+    });
+    menu.addEventListener("keydown", function (event) {
+      var items = Array.prototype.slice.call(menu.querySelectorAll("a"));
+      var at = items.indexOf(document.activeElement);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+      }
+    });
+    return menu;
+  }
+  // A menu button for the section at base, shown on a page of state key (empty: latest) at page.
+  function widget(base, key, page) {
+    var wrap = document.createElement("span"), button = document.createElement("button");
+    wrap.className = "hx";
+    button.type = "button";
+    button.className = "hx-btn" + (key ? " past" : "");
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.title = "History / 历史";
+    button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v2.6h2.6M8 5v3.2l2.1 1.3"/></svg>' +
+      both("History", "历史") + '<span class="hx-now"></span><span aria-hidden="true">▾</span>';
+    wrap.appendChild(button);
+    history(base).then(function (data) {
+      if (!data || !data.entries || !data.entries.length) { wrap.remove(); return; }
+      var current = data.entries.filter(function (entry) { return entry.key === key; })[0];
+      if (key) button.querySelector(".hx-now").innerHTML = "· " + (current ? label(current) : text(key));
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        var mine = open && open.button === button;
+        close();
+        if (!mine) show(button, menuOf(base, data, key, page));
+      });
+    });
+    return wrap;
+  }
+  function banner(base, key, page) {
+    history(base).then(function (data) {
+      var entries = (data && data.entries) || [];
+      var latest = entries.filter(function (entry) { return !entry.key; })[0];
+      var current = entries.filter(function (entry) { return entry.key === key; })[0];
+      if (!latest) return;
+      var bar = document.createElement("div"), link = document.createElement("a");
+      var at = current ? text(when(current.updated_at)) : text(key);
+      var run = current && current.run_id ? " · run " + text(current.run_id) : "";
+      bar.className = "hx-banner";
+      bar.setAttribute("role", "status");
+      bar.innerHTML = "<span>" + both("You are viewing a past state, " + at + run + ", not the latest results.",
+        "你正在查看 " + at + run + " 的历史状态，不是最新结果。") + "</span>";
+      link.href = base + latest.root + (page || latest.page);
+      link.innerHTML = both("Back to latest →", "回到最新 →");
+      link.addEventListener("click", function (event) { event.preventDefault(); go(base, latest, page); });
+      bar.appendChild(link);
+      document.body.insertBefore(bar, document.body.firstChild);
+    });
+  }
+  function start() {
+    var style = document.createElement("style");
+    style.textContent = STYLE;
+    document.head.appendChild(style);
+    if (config.historySection != null) {
+      var base = config.historySection, key = config.historyKey || "", page = config.historyPage || "";
+      var switches = document.querySelectorAll(".lang-switch, .lang");
+      if (!switches.length) {
+        var corner = widget(base, key, page);
+        corner.style.cssText = "position:fixed;top:12px;right:12px;z-index:950";
+        document.body.appendChild(corner);
+      }
+      Array.prototype.forEach.call(switches, function (languages) {
+        var bar = document.createElement("div");
+        bar.className = "hx-bar";
+        languages.parentNode.insertBefore(bar, languages);
+        bar.appendChild(widget(base, key, page));
+        bar.appendChild(languages);
+      });
+      if (key) banner(base, key, page);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-history-section]"), function (slot) {
+      if (slot.tagName !== "SCRIPT") slot.appendChild(widget(slot.dataset.historySection, null, ""));
+    });
+  }
+  document.addEventListener("click", function (event) {
+    if (open && !open.menu.contains(event.target)) close();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && open) { var button = open.button; close(); button.focus(); }
+  });
+  addEventListener("resize", close);
+  addEventListener("scroll", function (event) { if (open && !open.menu.contains(event.target)) close(); }, true);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
 """
 
 
@@ -137,6 +338,81 @@ def read_sections(data: Path) -> list[dict]:
     return sections
 
 
+def state_entry(key: str, section: dict) -> dict:
+    run = section.get("last_run") or {}
+    url = str(run.get("run_url") or "")
+    return {
+        "key": key,
+        "root": f"{HISTORY}/{key}/" if key else "",
+        "page": str(section.get("path") or "index.html"),
+        "updated_at": section.get("updated_at"),
+        "run_id": run.get("run_id"),
+        "run_url": url if url.startswith("https://") else None,
+        "commit": run.get("commit"),
+        "status_counts": section.get("status_counts")
+        if isinstance(section.get("status_counts"), dict)
+        else {},
+    }
+
+
+def history_of(directory: Path, section: dict) -> dict:
+    """The section's latest state and its past states under history/, newest first, for history.json.
+
+    A past state that is not a section.json of this section naming one of its pages is left out.
+    """
+    past = []
+    root = directory / HISTORY
+    for path in sorted(root.iterdir()) if root.is_dir() else ():
+        summary = path / "section.json"
+        if not HISTORY_KEY.fullmatch(path.name) or not summary.is_file():
+            continue
+        try:
+            state = json.loads(summary.read_text())
+        except ValueError:
+            continue
+        if not isinstance(state, dict):
+            continue
+        page = Path(str(state.get("path") or "index.html"))
+        if (
+            state.get("id") != section["id"]
+            or page.is_absolute()
+            or ".." in page.parts
+            or not (path / page).is_file()
+        ):
+            continue
+        past.append(state_entry(path.name, state))
+    past.sort(key=lambda entry: str(entry["updated_at"] or ""), reverse=True)
+    return {"schema": 1, "section": section["id"], "entries": [state_entry("", section), *past]}
+
+
+def relative(target: Path, start: Path) -> str:
+    """target as a URL prefix relative to start: "", or a path ending in "/"."""
+    path = Path(os.path.relpath(target, start)).as_posix()
+    return "" if path == "." else path + "/"
+
+
+def add_history_menu(site: Path, directory: Path) -> int:
+    """Load history.js on every page of a section, naming the state and path the page belongs to."""
+    pages = 0
+    for page in sorted(directory.rglob("*.html")):
+        parts = page.relative_to(directory).parts
+        if parts[0] == HISTORY and len(parts) > 2:
+            key, state = parts[1], directory / HISTORY / parts[1]
+        else:
+            key, state = "", directory
+        tag = (
+            f'<script src="{escape(relative(site, page.parent))}history.js" defer'
+            f' data-history-section="{escape(relative(directory, page.parent))}"'
+            f' data-history-key="{escape(key)}"'
+            f' data-history-page="{escape(page.relative_to(state).as_posix())}"></script>'
+        )
+        html = page.read_text()
+        at = html.rfind("</body>")
+        page.write_text(html[:at] + tag + html[at:] if at >= 0 else html + tag)
+        pages += 1
+    return pages
+
+
 def status_counts(counts: object) -> str:
     if not isinstance(counts, dict) or not counts:
         return "—"
@@ -167,7 +443,8 @@ def section_row(section: dict) -> str:
     updated = escape(when(section["updated_at"])) if section.get("updated_at") else "—"
     return (
         f'<tr><td class="section"><a data-href="{href}" href="{href}">{both(en, zh)}</a></td>'
-        f'<td class="mono">{updated}</td><td>{latest}</td><td>{status_counts(section.get("status_counts"))}</td></tr>'
+        f'<td class="mono">{updated}</td><td>{latest}</td><td>{status_counts(section.get("status_counts"))}</td>'
+        f'<td class="history" data-history-section="{escape(section["id"])}/"></td></tr>'
     )
 
 
@@ -179,6 +456,7 @@ def render_home(sections: list[dict], commit: str) -> str:
             ("Updated", "更新时间"),
             ("Latest run", "最近运行"),
             ("Status", "状态"),
+            ("History", "历史"),
         )
     )
     table = (
@@ -198,6 +476,7 @@ def render_home(sections: list[dict], commit: str) -> str:
 <title>{TITLE["en"]}</title>
 <style>{STYLE}</style>
 <script>{SCRIPT % titles}</script>
+<script src="history.js" defer></script>
 </head><body><div class="wrap">
 <header><div class="brand"><div class="mark mono">A</div><div><b>AKLR</b><small>{both("CI results on main", "main 分支 CI 结果")}</small></div></div>
 <div class="right">{live}<div class="lang" role="group" aria-label="Language / 语言"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div></header>
@@ -228,8 +507,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     args.out.mkdir(parents=True)
+    (args.out / "history.js").write_text(HISTORY_SCRIPT)
     for section in sections:
         shutil.copytree(args.data / section["id"], args.out / section["id"])
+        directory = args.out / section["id"]
+        states = history_of(directory, section)
+        (directory / "history.json").write_text(json.dumps(states, ensure_ascii=False, indent=1) + "\n")
+        pages = add_history_menu(args.out, directory)
+        print(f"{section['id']}: {len(states['entries']) - 1} past state(s), history menu on {pages} page(s)")
     (args.out / "index.html").write_text(render_home(sections, args.commit))
     print(f"Built {len(sections)} section(s) from site-data {args.commit[:12]}")
     return 0

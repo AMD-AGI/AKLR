@@ -68,7 +68,8 @@ flowchart TD
 - 保留已由更新的 `main` commit 发布的组；
 - 只有完整的一次运行（每个点都匹配）才会替换某组的结果。未完成的运行保留已有匹配点的组的数据，并记录在该行的 `last_attempt` 中：首页显示这次运行的状态和错误，把保留的数据置灰并注明其来源（"运行 N（日期）；数据仍来自某日的运行 M"），`section.json` 按这次运行的状态计数。保留的行沿用旧的 run key，下一次定时运行会重新测量该组；之后完整的一次运行会替换该行；
 - 删除 `e2e.yaml` 中已不存在的组，并把每组的 `results.json` 归档到 `e2e/runs/<run-id>/`；
-- 重写 `e2e/latest.json`、`e2e/index.html` 和 `e2e/section.json`。
+- 重写 `e2e/latest.json`、`e2e/index.html` 和 `e2e/section.json`；
+- 把栏目此前的状态（不含 `runs/`）存入 `e2e/history/<run-id>/`（`run-id` 取自原 `section.json`）并重新渲染，只保留最近 30 份。`rerender` 会连同最新状态一起重新渲染这些历史状态；已无法被当前代码读取的历史状态保留原有页面。栏目各页和首页都有历史菜单，可在它们之间切换。
 
 [site.yaml](../../../.github/workflows/site.yaml) 在 `main` 上的每次定时或手动 `AKLR-e2e-perf-ci` 运行结束后触发，把最新的 `site-data` 部署到 GitHub Pages。
 
@@ -92,7 +93,7 @@ python3 -m e2e_perf pipeline --help
 | `sweep` | 在固定版本的 Docker 镜像中测量一组：用 `scripts/install_aklr.sh` 安装当前 checkout，把权重快照读进页缓存（32 个文件并行，并保持映射到第一种模式的服务就绪，服务不必冷读），然后依次测 AKLR off 和 on。每种模式启动服务前，等到 `amd-smi` 显示所有 GPU 的显存利用率都为 0%；超过 300 秒则中止 |
 | `report` | 配对 AKLR off/on 测点，生成总览、每个已测组的页面和 `manifest.json` |
 | `publish` | 把 `report` 生成的站点合并进 `site-data` checkout 的 `e2e/`（见 1.4 节） |
-| `rerender` | 用本 checkout 的代码，根据 `site-data` checkout 中 `e2e/` 已有的结果重新生成页面 |
+| `rerender` | 用本 checkout 的代码，根据 `site-data` checkout 中 `e2e/` 及其 `e2e/history/` 历史状态已有的结果重新生成页面 |
 
 ### 2.2 使用 pipeline 一键测试
 
