@@ -1,0 +1,223 @@
+{
+  "schema_version": 5,
+  "name": "qwen2_moe_fp8_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim128",
+  "contract_id": "qwen2_moe_fp8_router_experts@1.0",
+  "description": "sglang's Qwen2MoeSparseMoeBlock._forward_router_experts on one rank of its TP group, the shared expert fused into the experts after the routed ones: the logits hidden_states router_weight^T, rounded to bf16, pick each token's topk experts by descending logit, a tie going to the lower expert id, weighed by the softmax of their logits (the softmax over every expert, renormalized over the chosen ones), and the shared expert by sigmoid(hidden_states shared_gate_weight^T); each expert is down(silu(gate(x)) * up(x)) of fp8 weights at a scale per 128 x 128 block, each of its two linears taking its input as the checkpoint's FP8 scheme quantizes it: in bf16, then each 1 x 128 group in fp8 at a scale of its amax / 448; out is this rank's share of the block's output, which the TP group sums after the call.",
+  "op_type": "qwen2_moe",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 4096,
+      "description": "Hidden size."
+    },
+    "n_routed": {
+      "type": "const",
+      "value": 512,
+      "description": "Routed experts: the router's rows."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 513,
+      "description": "Expert slots: the routed experts, then the shared one."
+    },
+    "inter_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Expert intermediate size on this rank."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 256,
+      "description": "w1 rows: gate and up concatenated."
+    },
+    "model_blocks": {
+      "type": "const",
+      "value": 32,
+      "description": "128-blocks of the hidden size."
+    },
+    "gate_up_blocks": {
+      "type": "const",
+      "value": 2,
+      "description": "128-blocks of w1's rows."
+    },
+    "inter_blocks": {
+      "type": "const",
+      "value": 1,
+      "description": "128-blocks of the intermediate size."
+    }
+  },
+  "attrs": {
+    "topk": 10
+  },
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The tokens' hidden states, the MoE block's input."
+    },
+    "router_weight": {
+      "shape": [
+        "n_routed",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "The router (the block's gate) projection."
+    },
+    "shared_gate_weight": {
+      "shape": [
+        1,
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "shared_expert_gate's weight: the shared expert weighs sigmoid(hidden_states shared_gate_weight^T)."
+    },
+    "w1": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 4096
+      },
+      "description": "Gate-up projection per expert slot on this rank: gate rows, then up rows."
+    },
+    "w1_scale": {
+      "shape": [
+        "n_experts",
+        "gate_up_blocks",
+        "model_blocks"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "w1's dequant scale per 128 x 128 block."
+    },
+    "w2": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 128
+      },
+      "description": "Down projection per expert slot on this rank."
+    },
+    "w2_scale": {
+      "shape": [
+        "n_experts",
+        "model_blocks",
+        "inter_blocks"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "w2's dequant scale per 128 x 128 block."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "This rank's share of the MoE block's output."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 2
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w1": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w2": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w1.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w2.is_shuffled",
+            "expected_value": true
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "decode_route_indicator.py",
+        "content": "# Created by OpenAI\n\"\"\"Shared router and expert kernels for Qwen3.5 FP8 TP8 decode at route indicator.\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _indicator(n_dims: tl.constexpr, axis: tl.constexpr):\n    pair = tl.arange(0, 2)\n    return tl.reshape(pair, [1] * (n_dims - axis - 1) + [2] + [1] * axis)\n"
+      },
+      {
+        "path": "decode_split_logits_and_experts.py",
+        "content": "# Created by OpenAI\n\"\"\"Shared router and expert kernels for Qwen3.5 FP8 TP8 decode at split logits and experts.\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nimport triton\nimport triton.language as tl\nfrom .decode_route_indicator import (\n    _indicator as _topk_indicator,\n)\n\n\n@triton.jit\ndef _topk_compare_swap(\n    values,\n    flip,\n    axis: tl.constexpr,\n    n_dims: tl.constexpr,\n    use_minmax: tl.constexpr,\n):\n    \"\"\"Compare one xor-partner pair in the packed unsigned-key network.\"\"\"\n    signed = values.to(tl.int32, bitcast=True)\n    partner = (signed ^ tl.xor_sum(signed, n_dims - 1 - axis, True)).to(tl.uint32, bitcast=True)\n    want_high = flip ^ _topk_indicator(n_dims, axis)\n    if use_minmax:\n        low = tl.minimum(values, partner)\n        high = tl.maximum(values, partner)\n        return tl.where(want_high != 0, high, low)\n    else:\n        complement = want_high.to(tl.uint32) - 1\n        return tl.maximum(values ^ complement, partner ^ complement) ^ complement\n\n\n@triton.jit\ndef _topk_merge(\n    values,\n    stage: tl.constexpr,\n    order: tl.constexpr,\n    n_dims: tl.constexpr,\n    use_minmax: tl.constexpr,\n):\n    if order == 2:\n        flip = _topk_indicator(n_dims, stage)\n    else:\n        flip = order\n    for index in tl.static_range(0, stage):\n        values = _topk_compare_swap(values, flip, stage - 1 - index, n_dims, use_minmax)\n    return values\n\n\n@triton.jit\ndef _top16_unique_u32(keys, use_minmax: tl.constexpr):\n    \"\"\"Select sorted top-16 from 512 unique u32 routing keys.\"\"\"\n    values = tl.reshape(keys, (2, 2, 2, 2, 2, 2, 2, 2, 2))\n    values = _topk_merge(values, 1, 2, 9, use_minmax)\n    values = _topk_merge(values, 2, 2, 9, use_minmax)\n    values = _topk_merge(values, 3, 2, 9, use_minmax)\n    values = _topk_merge(values, 4, 2, 9, use_minmax)\n    values = tl.max(values, axis=4)\n    values = _topk_merge(values, 4, 2, 8, use_minmax)\n    values = tl.max(values, axis=3)\n    values = _topk_merge(values, 4, 2, 7, use_minmax)\n    values = tl.max(values, axis=2)\n    values = _topk_merge(values, 4, 2, 6, use_minmax)\n    values = tl.max(values, axis=1)\n    values = _topk_merge(values, 4, 2, 5, use_minmax)\n    values = tl.max(values, axis=0)\n    values = _topk_merge(values, 4, 1, 4, use_minmax)\n    return tl.reshape(values, (16,))\n\n\n@triton.jit\ndef _store_topk(\n    logits,\n    weights_ptr,\n    ids_ptr,\n    row,\n    n_experts: tl.constexpr,\n    topk: tl.constexpr,\n    routes: tl.constexpr,\n    block_topk: tl.constexpr,\n    use_minmax: tl.constexpr,\n) -> None:\n    experts = tl.arange(0, n_experts)\n    raw_bits = logits.to(tl.bfloat16).to(tl.uint16, bitcast=True)\n    # Positive zero is already canonical; only negative zero needs rewriting.\n    key_bits = tl.where(raw_bits == 32768, 0, raw_bits).to(tl.uint16)\n    ordered = key_bits ^ tl.where(\n        key_bits & 32768 != 0,\n        65535,\n        32768,\n    ).to(tl.uint16)\n    last_expert: tl.constexpr = n_experts - 1\n    keys = (ordered.to(tl.uint32) << 9) | (last_expert - experts).to(tl.uint32)\n    slots = tl.arange(0, block_topk)\n    winners = _top16_unique_u32(keys, use_minmax)\n    selected_ids = (last_expert - (winners & last_expert)).to(tl.int32)\n    encoded_values = winners >> 9\n    selected_bits = (\n        encoded_values\n        ^ tl.where(\n            encoded_values & 32768 != 0,\n            32768,\n            65535,\n        ).to(tl.uint32)\n    ).to(tl.uint16)\n    slot_mask = slots < topk\n    selected_values = tl.where(\n        slot_mask,\n        selected_bits.to(tl.bfloat16, bitcast=True).to(tl.float32),\n        -float(\"inf\"),\n    )\n    # The selection network returns descending values, so slot zero is the\n    # softmax maximum.  Broadcasting it avoids another 16-way reduction.\n    maximum = tl.gather(selected_values, slots * 0, axis=0)\n    probabilities = tl.exp(selected_values - maximum)\n    probabilities /= tl.sum(probabilities)\n    tl.store(weights_ptr + row * routes + slots, probabilities, mask=slot_mask)\n    tl.store(ids_ptr + row * routes + slots, selected_ids, mask=slot_mask)\n    tl.store(ids_ptr + row * routes + topk, n_experts)\n\n\n@triton.jit\ndef _topk_split_logits_kernel(\n    partials_ptr,\n    weights_ptr,\n    ids_ptr,\n    rows: tl.constexpr,\n    n_experts: tl.constexpr,\n    topk: tl.constexpr,\n    routes: tl.constexpr,\n    split_k: tl.constexpr,\n    block_topk: tl.constexpr,\n    use_minmax: tl.constexpr,\n) -> None:\n    row = tl.program_id(0)\n    experts = tl.arange(0, n_experts)\n    logits = tl.zeros((n_experts,), dtype=tl.float32)\n    for split in tl.static_range(0, split_k):\n        logits += tl.load(partials_ptr + (split * rows + row) * n_experts + experts)\n    _store_topk(\n        logits,\n        weights_ptr,\n        ids_ptr,\n        row,\n        n_experts,\n        topk,\n        routes,\n        block_topk,\n        use_minmax,\n    )\n\n\nclass _ReductionPlan(NamedTuple):\n    block: int\n    warps: int\n    waves_per_eu: int\n\n\n@triton.jit\ndef _prepare_route_activation(\n    partials_ptr,\n    route,\n    intermediate_dim: tl.constexpr,\n    split_k: tl.constexpr,\n    direct_scale: tl.constexpr,\n):\n    k = tl.arange(0, intermediate_dim)\n    gate = tl.zeros((intermediate_dim,), dtype=tl.float32)\n    up = tl.zeros((intermediate_dim,), dtype=tl.float32)\n    for split in tl.static_range(0, split_k):\n        base = (route * split_k + split) * (2 * intermediate_dim)\n        gate += tl.load(partials_ptr + base + k)\n        up += tl.load(partials_ptr + base + intermediate_dim + k)\n    activated = ((gate * tl.sigmoid(gate)) * up).to(tl.bfloat16).to(tl.float32)\n    maximum = tl.maximum(tl.max(tl.abs(activated), axis=0), 1.0e-6)\n    inverse = tl.div_rn(1.0, maximum) * 448.0\n    if direct_scale:\n        scale = maximum * (1.0 / 448.0)\n    else:\n        scale = tl.div_rn(1.0, inverse)\n    return activated * inverse, scale\n\n\nclass _W13Plan(NamedTuple):\n    split_k: int\n    traversal: int\n    task_chunk: int\n    bf16_partials: bool\n    loop_stages: int\n    loop_unroll: int\n    waves_per_eu: int\n    scheduler: str\n\n\n@triton.jit\ndef _unpack_weight_tile(raw, block_n: tl.constexpr) -> tl.tensor:\n    # CK storage: [N/16, 4, 2, 16, 16] -> logical [K=128, N].\n    return tl.reshape(\n        tl.permute(\n            tl.reshape(raw, (block_n // 16, 4, 2, 16, 16)),\n            (1, 2, 4, 0, 3),\n        ),\n        (128, block_n),\n    )\n\n\n@triton.jit\ndef _reduce_route_contributions(\n    contributions,\n    output,\n    hidden_dim: tl.constexpr,\n    batch_rows: tl.constexpr,\n    routes: tl.constexpr,\n    block: tl.constexpr,\n) -> None:\n    col = tl.program_id(0) * block + tl.arange(0, block)\n    row = tl.program_id(1)\n    value = tl.load(contributions + row * hidden_dim + col).to(tl.float32)\n    for slot in tl.static_range(1, routes):\n        contribution = tl.load(contributions + (slot * batch_rows + row) * hidden_dim + col).to(tl.float32)\n        value += contribution\n    tl.store(output + row * hidden_dim + col, value.to(tl.bfloat16))\n\n\n@triton.jit\ndef _router_projection_dot_split(\n    hidden_ptr,\n    weight_ptr,\n    shared_gate_weight_ptr,\n    partials_ptr,\n    weights_ptr,\n    hidden_q_ptr,\n    hidden_scales_ptr,\n    rows: tl.constexpr,\n    width: tl.constexpr,\n    topk: tl.constexpr,\n    routes: tl.constexpr,\n    split_k: tl.constexpr,\n    block_m: tl.constexpr,\n    compact_gate: tl.constexpr,\n    wide_k: tl.constexpr,\n) -> None:\n    task = tl.program_id(0)\n    split = tl.program_id(1)\n    if task < 32:\n        row = tl.arange(0, block_m)\n        expert = task * 16 + tl.arange(0, 16)\n        router_accumulator = tl.zeros((block_m, 16), dtype=tl.float32)\n        groups_per_split: tl.constexpr = (width // 128) // split_k\n        if wide_k:\n            split_width: tl.constexpr = width // split_k\n            k = split * split_width + tl.arange(0, split_width)\n            hidden = tl.load(\n                hidden_ptr + row[:, None] * width + k[None, :],\n                mask=row[:, None] < rows,\n                other=0.0,\n            )\n            router = tl.load(weight_ptr + k[:, None] + expert[None, :] * width)\n            router_accumulator = tl.dot(hidden, router, out_dtype=tl.float32)\n        else:\n            for local_group in tl.static_range(0, groups_per_split):\n                group = split * groups_per_split + local_group\n                k = group * 128 + tl.arange(0, 128)\n                hidden = tl.load(\n                    hidden_ptr + row[:, None] * width + k[None, :],\n                    mask=row[:, None] < rows,\n                    other=0.0,\n                )\n                router = tl.load(weight_ptr + k[:, None] + expert[None, :] * width)\n                router_accumulator += tl.dot(hidden, router, out_dtype=tl.float32)\n        tl.store(\n            partials_ptr + (split * rows + row[:, None]) * 512 + expert[None, :],\n            router_accumulator,\n            mask=row[:, None] < rows,\n        )\n\n        if split < rows:\n            quant_row = split\n            quant_k = task * 128 + tl.arange(0, 128)\n            values = tl.load(hidden_ptr + quant_row * width + quant_k).to(tl.float32)\n            absmax = tl.maximum(tl.max(tl.abs(values), axis=0), 1.0e-10)\n            scale = absmax * (1.0 / 448.0)\n            quantized = tl.div_rn(values, scale).to(hidden_q_ptr.dtype.element_ty)\n            tl.store(hidden_q_ptr + quant_row * width + quant_k, quantized)\n            tl.store(hidden_scales_ptr + quant_row * (width // 128) + task, scale)\n\n    elif (compact_gate and task == 32 and split < rows) or (\n        (not compact_gate) and task >= 32 and split == 0\n    ):\n        shared_row = split if compact_gate else task - 32\n        gate_accumulator = 0.0\n        for start in tl.static_range(0, width, 256):\n            offsets = start + tl.arange(0, 256)\n            shared_hidden = tl.load(hidden_ptr + shared_row * width + offsets)\n            gate_weight = tl.load(shared_gate_weight_ptr + offsets)\n            gate_accumulator += tl.sum(shared_hidden.to(tl.float32) * gate_weight.to(tl.float32), axis=0)\n        gate_logit = gate_accumulator.to(tl.bfloat16).to(tl.float32)\n        shared_weight = tl.sigmoid(gate_logit).to(tl.bfloat16).to(tl.float32)\n        tl.store(weights_ptr + shared_row * routes + topk, shared_weight)\n\n\nclass _RouterPlan(NamedTuple):\n    split_k: int\n    block_m: int\n    compact_shared_gate: bool\n    wide_k: bool\n    topk_warps: int\n    topk_use_minmax: bool\n    topk_scheduler: str\n\n\n_HIDDEN_DIM = 4096\n_ROUTED_EXPERTS = 512\n_ROUTED_ROUTES = 10\n_ROUTES = 11\n_MAX_ILP = \"amdgpu-sched-strategy=max-ilp\"\n\n\ndef _launch_router_and_quantize(\n    hidden: torch.Tensor,\n    router_weight: torch.Tensor,\n    shared_gate_weight: torch.Tensor,\n    plan: _RouterPlan,\n) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:\n    rows, width = hidden.shape\n    topk = _ROUTED_ROUTES\n    routes = _ROUTES\n    assert width == _HIDDEN_DIM\n    assert router_weight.shape == (_ROUTED_EXPERTS, width)\n    assert hidden.dtype is router_weight.dtype is torch.bfloat16\n    assert hidden.is_contiguous() and router_weight.is_contiguous()\n    assert shared_gate_weight.shape == (1, width)\n    assert shared_gate_weight.dtype is torch.bfloat16 and shared_gate_weight.is_contiguous()\n    hidden_q = torch.empty_like(hidden, dtype=torch.float8_e4m3fn)\n    hidden_scales = torch.empty((rows, width // 128), dtype=torch.float32, device=hidden.device)\n    assert rows in (1, 2, 3, 4, 8)\n    assert (width // 128) % plan.split_k == 0\n    assert plan.split_k >= rows and plan.block_m >= rows\n    weights = torch.empty((rows, routes), dtype=torch.float32, device=hidden.device)\n    ids = torch.empty((rows, routes), dtype=torch.int32, device=hidden.device)\n    router_partials = torch.empty((plan.split_k, rows, 512), dtype=torch.float32, device=hidden.device)\n    router_tasks = 33 if plan.compact_shared_gate else 32 + rows\n    _router_projection_dot_split[router_tasks, plan.split_k](\n        hidden,\n        router_weight,\n        shared_gate_weight,\n        router_partials,\n        weights,\n        hidden_q,\n        hidden_scales,\n        rows=rows,\n        width=width,\n        topk=topk,\n        routes=routes,\n        split_k=plan.split_k,\n        block_m=plan.block_m,\n        compact_gate=plan.compact_shared_gate,\n        wide_k=plan.wide_k,\n        num_warps=1,\n        waves_per_eu=1,\n        matrix_instr_nonkdim=16,\n        llvm_fn_attrs=_MAX_ILP,\n    )\n    _topk_split_logits_kernel[rows,](\n        router_partials,\n        weights,\n        ids,\n        rows=rows,\n        n_experts=_ROUTED_EXPERTS,\n        topk=topk,\n        routes=_ROUTES,\n        split_k=plan.split_k,\n        block_topk=16,\n        use_minmax=plan.topk_use_minmax,\n        num_warps=plan.topk_warps,\n        llvm_fn_attrs=plan.topk_scheduler,\n    )\n    return weights, ids, hidden_q, hidden_scales\n"
+      },
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Router and experts of a Qwen3.5 FP8 MoE block for two decode rows, in five Triton launches.\n\nOne TP8 rank of Qwen3.5-397B-A17B FP8: hidden 4096, 512 routed experts and the shared expert\nin slot 512 (w13 [513, 256, 4096] and w2 [513, 4096, 128] fp8 e4m3fn in 16 x 16 preshuffled\ntiles, float32 scales per 128 x 128 block), top-10.\n\n1. The router logits as float32 K-split partials over the 512 experts; the same launch\n   quantizes each row to fp8 per 1 x 128 group at its amax / 448 and computes the shared\n   gate, its float32 dot rounded to bf16, then its sigmoid rounded to bf16.\n2. Per row: the summed logits, rounded to bf16, rank the experts (a tie going to the lower\n   id); the top 10 are weighed by their softmax, the shared expert appended as an eleventh\n   route.\n3. Per route: the gate and up projections as split-K fp8 dot products over the routed\n   expert's tiles, each scaled by both block scales.\n4. Per route and column tile: the summed partials give silu(gate) * up, rounded to bf16 and\n   quantized to fp8 per 1 x 128 at amax / 448; the fp8 down projection, weighed by the\n   route's weight, is stored as bf16 per route.\n5. The eleven route outputs of each row summed in float32 and rounded to bf16 into ``out``.\n\"\"\"\n\nfrom typing import NamedTuple\nimport torch\nimport triton\nimport triton.language as tl\nfrom .decode_split_logits_and_experts import (\n    _launch_router_and_quantize,\n    _ReductionPlan,\n    _RouterPlan,\n    _W13Plan,\n    _prepare_route_activation,\n    _reduce_route_contributions,\n    _unpack_weight_tile,\n)\n\n\nclass _W2Plan(NamedTuple):\n    block_n: int\n    n_tile_partitions: int\n    packed_load: bool\n    non_temporal: bool\n    direct_scale: bool\n    waves_per_eu: int\n    scheduler: str\n\n\nclass _DecodePlan(NamedTuple):\n    router: _RouterPlan\n    w13: _W13Plan\n    w2: _W2Plan\n    reduction: _ReductionPlan\n\n\n_MAX_ILP = \"amdgpu-sched-strategy=max-ilp\"\n\n_W13_PAIRED = 0\n\n_W13_SPLIT_PART_SLOT_MAJOR = 1\n\n_MAX_MEMORY = \"amdgpu-sched-strategy=max-memory-clause\"\n\n_W13_SPLIT_TILE_SHARED_LAST = 2\n\n_DECODE_PLANS = {\n    2: _DecodePlan(\n        router=_RouterPlan(\n            split_k=8,\n            block_m=2,\n            compact_shared_gate=True,\n            wide_k=True,\n            topk_warps=4,\n            topk_use_minmax=True,\n            topk_scheduler=_MAX_ILP,\n        ),\n        w13=_W13Plan(\n            split_k=4,\n            traversal=_W13_PAIRED,\n            task_chunk=0,\n            bf16_partials=False,\n            loop_stages=3,\n            loop_unroll=2,\n            waves_per_eu=2,\n            scheduler=\"\",\n        ),\n        w2=_W2Plan(\n            block_n=64,\n            n_tile_partitions=1,\n            packed_load=True,\n            non_temporal=True,\n            direct_scale=False,\n            waves_per_eu=4,\n            scheduler=_MAX_ILP,\n        ),\n        reduction=_ReductionPlan(block=1024, warps=4, waves_per_eu=0),\n    ),\n}\n\n\n_ROUTES = 11\n\n_HIDDEN_DIM = 4096\n\n\n_INTERMEDIATE_DIM = 128\n\n_EXPERTS = 513\n\n\n@triton.jit\ndef _load_w13_tile(\n    w13_ptr,\n    base,\n    group,\n    non_temporal: tl.constexpr,\n) -> tl.tensor:\n    offsets = group * 2048 + tl.arange(0, 2048)\n    if non_temporal:\n        raw = tl.load(w13_ptr + base + offsets, cache_modifier=\".cg\")\n    else:\n        raw = tl.load(w13_ptr + base + offsets)\n    return _unpack_weight_tile(raw, 16)\n\n\n@triton.jit\ndef _w13_splitk_projection(\n    hidden_q_ptr,\n    hidden_scales_ptr,\n    w13_ptr,\n    route_ids_ptr,\n    w13_scales_ptr,\n    output_ptr,\n    hidden_dim: tl.constexpr,\n    intermediate_dim: tl.constexpr,\n    routes: tl.constexpr,\n    batch_rows: tl.constexpr,\n    split_k: tl.constexpr,\n    pipe_stages: tl.constexpr,\n    loop_unroll: tl.constexpr,\n    traversal: tl.constexpr,\n    task_chunk: tl.constexpr,\n) -> None:\n    n_tiles: tl.constexpr = intermediate_dim // 16\n    if traversal != 0:\n        local_task = tl.program_id(2) * task_chunk + tl.program_id(0)\n        route_group = tl.program_id(1)\n        split = local_task % split_k\n        if traversal == 1:  # Split part/slot-major traversal (M4).\n            n_tile = (local_task // split_k) % n_tiles\n            part = (local_task // (n_tiles * split_k)) % 2\n            row = route_group % batch_rows\n            route_slot = route_group // batch_rows\n            route = row * routes + route_slot\n        else:  # Split tile/shared-last traversal (M8).\n            part = (local_task // split_k) % 2\n            n_tile = (local_task // (2 * split_k)) % n_tiles\n            # Keep each route's logical scratch index, but launch the repeated\n            # shared expert for every row at the grid tail.\n            routed_tasks: tl.constexpr = batch_rows * (routes - 1)\n            if route_group < routed_tasks:\n                row = route_group // (routes - 1)\n                route_slot = route_group % (routes - 1)\n            else:\n                row = route_group - routed_tasks\n                route_slot = routes - 1\n            route = row * routes + route_slot\n    else:\n        task = tl.program_id(0)\n        split = task % split_k\n        n_tile = task // split_k\n        if batch_rows == 2:\n            row = tl.program_id(1)\n            route = row * routes + tl.program_id(2)\n        else:\n            row = tl.program_id(2)\n            route = row * routes + tl.program_id(1)\n\n    m = tl.arange(0, 16)\n    expert = tl.load(route_ids_ptr + route)\n    tl.assume(expert >= 0)\n    tl.assume(expert < 513)\n\n    k = tl.arange(0, 128)\n    row_blocks: tl.constexpr = (2 * intermediate_dim) // 16\n    block_stride: tl.constexpr = (hidden_dim // 32) * 512\n    groups_per_split: tl.constexpr = (hidden_dim // 128) // split_k\n    if traversal != 0:\n        accumulator = tl.zeros((16, 16), dtype=tl.float32)\n        weight_base = (expert * row_blocks + n_tile + part * (intermediate_dim // 16)) * block_stride\n    else:\n        gate_accumulator = tl.zeros((16, 16), dtype=tl.float32)\n        up_accumulator = tl.zeros((16, 16), dtype=tl.float32)\n        gate_base = (expert * row_blocks + n_tile) * block_stride\n        up_base = (expert * row_blocks + n_tile + intermediate_dim // 16) * block_stride\n\n    for group_index in tl.range(\n        0,\n        groups_per_split,\n        loop_unroll_factor=loop_unroll,\n        num_stages=pipe_stages,\n        disable_licm=True,\n    ):\n        group = split * groups_per_split + group_index\n        hidden_q_vector = tl.load(hidden_q_ptr + row * hidden_dim + group * 128 + k)\n        hidden_scale = tl.load(hidden_scales_ptr + row * (hidden_dim // 128) + group)\n        hidden_q = tl.broadcast_to(hidden_q_vector[None, :], (16, 128))\n\n        if traversal != 0:\n            weight = _load_w13_tile(\n                w13_ptr,\n                weight_base,\n                group,\n                True,\n            )\n            weight_scale = tl.load(w13_scales_ptr + expert * 64 + part * 32 + group)\n            projection = tl.dot(hidden_q, weight, out_dtype=tl.float32)\n            projection *= hidden_scale * weight_scale\n            accumulator += projection\n        else:\n            gate = _load_w13_tile(\n                w13_ptr,\n                gate_base,\n                group,\n                False,\n            )\n            up = _load_w13_tile(\n                w13_ptr,\n                up_base,\n                group,\n                False,\n            )\n            gate_scale = tl.load(w13_scales_ptr + expert * 64 + group)\n            up_scale = tl.load(w13_scales_ptr + expert * 64 + 32 + group)\n            gate_accumulator += tl.dot(hidden_q, gate, out_dtype=tl.float32) * (hidden_scale * gate_scale)\n            up_accumulator += tl.dot(hidden_q, up, out_dtype=tl.float32) * (hidden_scale * up_scale)\n\n    n = n_tile * 16 + tl.arange(0, 16)\n    first_row = m[:, None] == 0\n    if traversal != 0:\n        output_offsets = (\n            (route * split_k + split) * (2 * intermediate_dim)\n            + part * intermediate_dim\n            + m[:, None] * 0\n            + n[None, :]\n        )\n        tl.store(output_ptr + output_offsets, accumulator, mask=first_row)\n    else:\n        output_offsets = (route * split_k + split) * (2 * intermediate_dim) + m[:, None] * 0 + n[None, :]\n        tl.store(output_ptr + output_offsets, gate_accumulator, mask=first_row)\n        tl.store(\n            output_ptr + intermediate_dim + output_offsets,\n            up_accumulator,\n            mask=first_row,\n        )\n\n\n@triton.jit\ndef _load_w2_tile(\n    w2_ptr,\n    expert,\n    n_tile,\n    hidden_dim: tl.constexpr,\n    intermediate_dim: tl.constexpr,\n    block_n: tl.constexpr,\n    packed_load: tl.constexpr,\n    non_temporal: tl.constexpr,\n) -> tl.tensor:\n    base = (expert * hidden_dim + n_tile * block_n) * intermediate_dim\n    if packed_load:\n        offsets = tl.arange(0, (128 * block_n) // 4)\n        packed_ptr = (w2_ptr + base).to(tl.pointer_type(tl.uint32))\n        if non_temporal:\n            packed = tl.load(packed_ptr + offsets, cache_modifier=\".cg\")\n        else:\n            packed = tl.load(packed_ptr + offsets)\n        byte0 = (packed & 255).to(tl.uint8).to(w2_ptr.dtype.element_ty, bitcast=True)\n        byte1 = ((packed >> 8) & 255).to(tl.uint8).to(w2_ptr.dtype.element_ty, bitcast=True)\n        byte2 = ((packed >> 16) & 255).to(tl.uint8).to(w2_ptr.dtype.element_ty, bitcast=True)\n        byte3 = (packed >> 24).to(tl.uint8).to(w2_ptr.dtype.element_ty, bitcast=True)\n        pairs01 = tl.join(byte0, byte1)\n        pairs23 = tl.join(byte2, byte3)\n        raw = tl.reshape(\n            tl.permute(tl.join(pairs01, pairs23), (0, 2, 1)),\n            (128 * block_n,),\n        )\n    else:\n        offsets = tl.arange(0, 128 * block_n)\n        if non_temporal:\n            raw = tl.load(w2_ptr + base + offsets, cache_modifier=\".cg\")\n        else:\n            raw = tl.load(w2_ptr + base + offsets)\n    return _unpack_weight_tile(raw, block_n)\n\n\n@triton.jit\ndef _w2_route_contributions(\n    partials_ptr,\n    w2_ptr,\n    route_ids_ptr,\n    route_weights_ptr,\n    w2_scales_ptr,\n    contributions_ptr,\n    hidden_dim: tl.constexpr,\n    intermediate_dim: tl.constexpr,\n    batch_rows: tl.constexpr,\n    routes: tl.constexpr,\n    tiles_per_partition: tl.constexpr,\n    block_n: tl.constexpr,\n    split_k: tl.constexpr,\n    packed_load: tl.constexpr,\n    non_temporal: tl.constexpr,\n    direct_scale: tl.constexpr,\n) -> None:\n    # M2 interleaves rows with route slots on axis 1.  Other shapes keep\n    # route slots on axis 1 and fold row/partition into axis 2.\n    if batch_rows == 2:\n        route_group = tl.program_id(1)\n        output_row = route_group & 1\n        route_slot = route_group >> 1\n        partition = tl.program_id(2)\n    else:\n        route_slot = tl.program_id(1)\n        if tiles_per_partition == hidden_dim // block_n:\n            partition: tl.constexpr = 0\n            output_row = tl.program_id(2)\n        else:\n            row_partition = tl.program_id(2)\n            output_row = row_partition % batch_rows\n            partition = row_partition // batch_rows\n    n_tile = partition * tiles_per_partition + tl.program_id(0)\n    route = output_row * routes + route_slot\n    expert = tl.load(route_ids_ptr + route)\n    tl.assume(expert >= 0)\n    tl.assume(expert < 513)\n    route_weight = tl.load(route_weights_ptr + route).to(tl.float32)\n\n    activated_q, activated_scale_value = _prepare_route_activation(\n        partials_ptr, route, intermediate_dim, split_k, direct_scale\n    )\n    activated_q = activated_q.to(w2_ptr.dtype.element_ty)\n\n    m = tl.arange(0, 16)\n    activation = tl.where(m[:, None] == 0, activated_q[None, :], 0.0).to(w2_ptr.dtype.element_ty)\n    weight = _load_w2_tile(\n        w2_ptr,\n        expert,\n        n_tile,\n        hidden_dim,\n        intermediate_dim,\n        block_n,\n        packed_load,\n        non_temporal,\n    )\n    weight_scale = tl.load(w2_scales_ptr + expert * (hidden_dim // 128) + (n_tile * block_n) // 128)\n    result = tl.dot(activation, weight, out_dtype=tl.float32) * (activated_scale_value * weight_scale)\n    n = n_tile * block_n + tl.arange(0, block_n)\n    output_offsets = (route_slot * batch_rows + output_row) * hidden_dim + m[:, None] * 0 + n[None, :]\n    tl.store(\n        contributions_ptr + output_offsets,\n        (result * route_weight).to(tl.bfloat16),\n        mask=m[:, None] == 0,\n    )\n\n\ndef _launch_expert_mlp(\n    w13: torch.Tensor,\n    w2: torch.Tensor,\n    route_weights: torch.Tensor,\n    route_ids: torch.Tensor,\n    w13_scales: torch.Tensor,\n    w2_scales: torch.Tensor,\n    hidden_q: torch.Tensor,\n    hidden_scales: torch.Tensor,\n    plan: _DecodePlan,\n) -> torch.Tensor:\n    rows, hidden_dim = hidden_q.shape\n    experts, packed_intermediate, w13_hidden = w13.shape\n    w2_experts, w2_hidden, intermediate_dim = w2.shape\n    routes = route_ids.shape[1]\n    assert rows <= 8 and hidden_dim == _HIDDEN_DIM\n    assert intermediate_dim == _INTERMEDIATE_DIM\n    assert experts == w2_experts == _EXPERTS and routes == _ROUTES\n    assert packed_intermediate == 2 * intermediate_dim\n    assert w13_hidden == w2_hidden == hidden_dim\n    assert route_ids.shape == route_weights.shape == (rows, routes)\n    assert hidden_scales.shape == (rows, hidden_dim // 128)\n    assert w13_scales.shape == (experts, 2, hidden_dim // 128)\n    assert w2_scales.shape == (experts, hidden_dim // 128, 1)\n    assert hidden_q.dtype is w13.dtype is w2.dtype is torch.float8_e4m3fn\n    assert route_weights.dtype is torch.float32 and route_ids.dtype is torch.int32\n    assert w13_scales.dtype is torch.float32 and w2_scales.dtype is torch.float32\n    assert hidden_q.is_contiguous()\n    assert w13.is_contiguous() and w2.is_contiguous()\n    assert route_weights.is_contiguous() and route_ids.is_contiguous()\n    assert w13_scales.is_contiguous() and w2_scales.is_contiguous()\n\n    w13_plan = plan.w13\n    assert (hidden_dim // 128) % w13_plan.split_k == 0\n    # W13 scratch is [flat route, K split, gate|up].  W2 consumes it without\n    # materializing the activated/quantized intermediate vector.\n    partials = torch.empty(\n        (rows * routes, w13_plan.split_k, 2 * intermediate_dim),\n        dtype=torch.bfloat16 if w13_plan.bf16_partials else torch.float16,\n        device=hidden_q.device,\n    )\n    if w13_plan.traversal != _W13_PAIRED:\n        tasks_per_route = (intermediate_dim // 16) * 2 * w13_plan.split_k\n        task_chunk = w13_plan.task_chunk\n        assert tasks_per_route % task_chunk == 0\n        w13_grid = (\n            task_chunk,\n            rows * routes,\n            tasks_per_route // task_chunk,\n        )\n    else:\n        task_chunk = 0\n        if rows == 2:\n            w13_grid = (\n                (intermediate_dim // 16) * w13_plan.split_k,\n                rows,\n                routes,\n            )\n        else:\n            w13_grid = (\n                (intermediate_dim // 16) * w13_plan.split_k,\n                routes,\n                rows,\n            )\n    _w13_splitk_projection[w13_grid](\n        hidden_q,\n        hidden_scales,\n        w13,\n        route_ids,\n        w13_scales,\n        partials,\n        hidden_dim=hidden_dim,\n        intermediate_dim=intermediate_dim,\n        routes=routes,\n        batch_rows=rows,\n        split_k=w13_plan.split_k,\n        pipe_stages=w13_plan.loop_stages,\n        loop_unroll=w13_plan.loop_unroll,\n        traversal=w13_plan.traversal,\n        task_chunk=task_chunk,\n        num_warps=1,\n        waves_per_eu=w13_plan.waves_per_eu,\n        llvm_fn_attrs=w13_plan.scheduler,\n    )\n\n    # Slot-major storage lets every W2 route run independently; the final\n    # reduction overwrites slot zero, whose [rows, hidden] view is returned.\n    contributions = torch.empty(\n        (routes, rows, hidden_dim),\n        dtype=torch.bfloat16,\n        device=hidden_q.device,\n    )\n    w2_plan = plan.w2\n    w2_tiles = hidden_dim // w2_plan.block_n\n    assert w2_tiles % w2_plan.n_tile_partitions == 0\n    tiles_per_partition = w2_tiles // w2_plan.n_tile_partitions\n    if rows == 2:\n        w2_grid = (\n            tiles_per_partition,\n            rows * routes,\n            w2_plan.n_tile_partitions,\n        )\n    else:\n        w2_grid = (\n            tiles_per_partition,\n            routes,\n            rows * w2_plan.n_tile_partitions,\n        )\n    _w2_route_contributions[w2_grid](\n        partials,\n        w2,\n        route_ids,\n        route_weights,\n        w2_scales,\n        contributions,\n        hidden_dim=hidden_dim,\n        intermediate_dim=intermediate_dim,\n        batch_rows=rows,\n        routes=routes,\n        tiles_per_partition=tiles_per_partition,\n        block_n=w2_plan.block_n,\n        split_k=w13_plan.split_k,\n        packed_load=w2_plan.packed_load,\n        non_temporal=w2_plan.non_temporal,\n        direct_scale=w2_plan.direct_scale,\n        num_warps=1,\n        waves_per_eu=w2_plan.waves_per_eu,\n        llvm_fn_attrs=w2_plan.scheduler,\n    )\n    return contributions\n\n\ndef qwen_router_complete_moe_production(\n    hidden_states: torch.Tensor,\n    router_weight: torch.Tensor,\n    w13: torch.Tensor,\n    w2: torch.Tensor,\n    w13_scales: torch.Tensor,\n    w2_scales: torch.Tensor,\n    shared_gate_weight: torch.Tensor,\n    *,\n    group_n: int = 128,\n    group_k: int = 128,\n    bf16_activation: bool = False,\n    out: torch.Tensor,\n) -> torch.Tensor:\n    assert w13.dtype is torch.float8_e4m3fn\n    assert group_n == group_k == 128 and bf16_activation\n    rows, hidden_dim = hidden_states.shape\n    assert rows in (1, 2, 3, 4, 8)\n    plan = _DECODE_PLANS[rows]\n    weights, ids, hidden_q, hidden_scales = _launch_router_and_quantize(\n        hidden_states, router_weight, shared_gate_weight, plan.router\n    )\n    contributions = _launch_expert_mlp(\n        w13,\n        w2,\n        weights,\n        ids,\n        w13_scales,\n        w2_scales,\n        hidden_q,\n        hidden_scales,\n        plan,\n    )\n    reduction = plan.reduction\n    assert hidden_dim % reduction.block == 0\n    _reduce_route_contributions[hidden_dim // reduction.block, rows](\n        contributions,\n        out,\n        hidden_dim=hidden_dim,\n        batch_rows=rows,\n        routes=_ROUTES,\n        block=reduction.block,\n        num_warps=reduction.warps,\n        waves_per_eu=reduction.waves_per_eu,\n    )\n    return out\n\n\ndef run(\n    *,\n    hidden_states,\n    router_weight,\n    shared_gate_weight,\n    w1,\n    w1_scale,\n    w2,\n    w2_scale,\n    topk,\n    out_dtype,\n    out,\n):\n    \"\"\"The router, the routed experts and the gated shared expert of ``hidden_states``\n    into ``out``.\"\"\"\n    qwen_router_complete_moe_production(\n        hidden_states,\n        router_weight,\n        w1,\n        w2,\n        w1_scale,\n        w2_scale,\n        shared_gate_weight,\n        bf16_activation=True,\n        out=out,\n    )\n"
+      }
+    ]
+  }
+}
