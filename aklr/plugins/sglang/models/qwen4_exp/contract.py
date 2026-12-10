@@ -39,9 +39,10 @@ __all__ = ["CONTRACTS", "QSA_PROLOGUE", "QSA_PROLOGUE_KV_STORE"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FINITE = FiniteDistribution()
-# A Q/K element the kernel normalizes one BF16 ulp away from the reference (2**-6 at RoPE's |x| of 2-4) moves a
-# rotated element by up to that ulp times |cos| + |sin|; a pool's FP8 step is 2**-3 relative.
-_ROTATED_BOUND = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=2**-6)
+# A Q/K element the kernel normalizes one BF16 ulp away from the reference (2**-4 at the |x| of 8-16 that a norm
+# weight of 1 + w draws) moves a rotated element by up to that ulp times |cos| + |sin| <= sqrt(2), under 2**-3; the
+# A gate saw 1.13 times a 2**-5 bound on one element in 12.6 million. A pool's FP8 step is 2**-3 relative.
+_ROTATED_BOUND = ToleranceBound(absolute_tolerance=2**-3, relative_tolerance=2**-6)
 _CACHE_BOUND = ToleranceBound(absolute_tolerance=2**-5, relative_tolerance=0.125 + 2**-3)
 
 _TEXT = (
