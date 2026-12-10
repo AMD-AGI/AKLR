@@ -1238,6 +1238,14 @@ class KdaAttention:
     def in_projection_weight(self):
         return self._qkvgbfa_layer.weight
 
+    @property
+    def in_projection_layer(self):
+        return self._qkvgbfa_layer
+
+    def use_in_projection_weight(self, weight):
+        """Another merged in-projection weight (its stand-in layer anew)."""
+        self._qkvgbfa_layer = SimpleNamespace(weight=weight)
+
 
 class MlaAttention:
     """sglang 1.0.0's MLA layer as attach reads it: its o_proj."""
@@ -1496,3 +1504,58 @@ def test_a_server_whose_front_op_alone_has_a_schema_still_holds_the_copy(k3_mode
         if isinstance(layer.self_attn, KdaAttention):
             assert fp8_api.in_projection(layer.self_attn, x) is None
     assert len(fp8_op.front.calls) == len(k3_model.model.layers) and not fp8_op.calls
+
+
+class MxOp:
+    """kimi_k3_mxfp8_linear as the plain linear route sees it: the call recorded, zeros of out's shape returned (into
+    ``out`` where given); or ``reason``. ``serving`` serves every call."""
+
+    def __init__(self):
+        self.reason, self.calls = None, []
+
+    def __call__(self, x, weight, weight_scale, out_dtype=None, out=None):
+        self.calls.append((x, weight, weight_scale, out_dtype))
+        if self.reason is not None:
+            return self.reason
+        y = torch.zeros(x.shape[0], weight.shape[0], dtype=out_dtype)
+        return y if out is None else out.copy_(y)
+
+    def serving(self, x, weight, weight_scale, out_dtype=None):
+        return SimpleNamespace(misc={})
+
+
+@pytest.mark.parametrize("rows", [8, fp8_api.MX_MAX_ROWS, fp8_api.MX_MAX_ROWS + 1])
+def test_an_in_projection_holding_an_mxfp8_copy_runs_its_linear_from_it(k3_model, fp8_op, monkeypatch, rows):
+    """A merged in-projection whose weight tiles (16-row tiles of 128-wide chunks) gets an MXFP8 copy; its plain
+    linear is kimi_k3_mxfp8_linear's on that copy up to MX_MAX_ROWS rows, sglang's past them."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    attn = k3_model.model.layers[0].self_attn
+    weight = randn(torch.Generator().manual_seed(6), 32, MODEL)
+    attn.use_in_projection_weight(weight)
+    fp8_api.attach(k3_model)
+    x = randn(torch.Generator().manual_seed(7), rows, MODEL)
+    out = APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x)
+    if rows > fp8_api.MX_MAX_ROWS:
+        assert out is FallbackReason.OUT_OF_CONTRACT and not mx.calls
+        return
+    ((call_x, codes, scales, out_dtype),) = mx.calls
+    want_codes, want_scales = fp8_api.quantize_mx(weight)
+    assert call_x is x and out_dtype == torch.bfloat16 and out.shape == (rows, 32)
+    assert codes.dtype == torch.float8_e4m3fn and torch.equal(
+        codes.view(torch.uint8), want_codes.view(torch.uint8)
+    )
+    assert torch.equal(scales.view(torch.uint8), want_scales.view(torch.uint8))
+
+
+def test_an_mxfp8_copy_that_declines_hands_its_rows_back(k3_model, fp8_op, monkeypatch):
+    """Where kimi_k3_mxfp8_linear declines, the plain linear goes on as without the copy (no fp8 copy here: sglang's)."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    attn = k3_model.model.layers[0].self_attn
+    attn.use_in_projection_weight(randn(torch.Generator().manual_seed(6), 32, MODEL))
+    fp8_api.attach(k3_model)
+    mx.reason = FallbackReason.NOT_QUALIFIED
+    x = randn(torch.Generator().manual_seed(7), 8, MODEL)
+    assert APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x) is FallbackReason.OUT_OF_CONTRACT
+    assert len(mx.calls) == 1 and not fp8_op.calls
