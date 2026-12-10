@@ -512,6 +512,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # the same in MXFP8 (W8A8): x quantized every call, the weight's codes and e8m0 scales in the MFMA's tiled order
+    PointSpec(
+        contract_id="kimi_k3_mxfp8_linear@1.0",
+        axes={"n_tokens": 4, "model_dim": 512, "out_dim": 32},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's merged MoE front shrunk: 32 rows of each block, the router's bf16
     PointSpec(
         contract_id="kimi_k3_fp8_moe_front@1.0",

@@ -27,13 +27,15 @@ from aklr.core.contract.spec import (
 from aklr.plugins.sglang.layers.k3_fp8_linear.baseline import (
     KimiK3Fp8LinearBaseline,
     KimiK3Fp8MoeFrontBaseline,
+    KimiK3Mxfp8LinearBaseline,
 )
 from aklr.plugins.sglang.layers.k3_fp8_linear.reference import (
     KimiK3Fp8LinearReference,
     KimiK3Fp8MoeFrontReference,
+    KimiK3Mxfp8LinearReference,
 )
 
-__all__ = ["CONTRACTS", "KIMI_K3_FP8_LINEAR", "KIMI_K3_FP8_MOE_FRONT"]
+__all__ = ["CONTRACTS", "KIMI_K3_FP8_LINEAR", "KIMI_K3_FP8_MOE_FRONT", "KIMI_K3_MXFP8_LINEAR"]
 
 
 def _shuffled(is_shuffled: bool) -> LayoutFact:
@@ -179,4 +181,51 @@ KIMI_K3_FP8_MOE_FRONT = OpContract(
     baseline=KimiK3Fp8MoeFrontBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT)
+# W8A8 for the rows where the projection is MFMA-bound (a c48 verify step's 384): x quantized to MXFP8 every call
+# (SGLang's ROCm rounding, as vLLM's W8A8 kernels round), the weight held in MXFP8, both on the scaled MFMA
+KIMI_K3_MXFP8_LINEAR = OpContract(
+    contract_id="kimi_k3_mxfp8_linear@1.0",
+    description=(
+        "out = q(x) @ deq(weight)^T in MXFP8: every 32 values of a row along K one block, its e8m0 scale the smallest "
+        "power of two at least amax / 448 in float32 (byte ((bits(max(amax, 1e-10) * fp32(1 / 448)) + 0x7FFFFF) >> 23), "
+        "clamped to 1..254), its float8_e4m3fn codes the values over the scale rounded to nearest even; x quantized so "
+        "on every call, the weight held so in the scaled MFMA's tiled order; the products summed in float32, then "
+        "rounded to out's dtype."
+    ),
+    op_type="k3_fp8_linear",
+    axes={
+        "n_tokens": KIMI_K3_FP8_LINEAR.axes["n_tokens"],
+        "model_dim": KIMI_K3_FP8_LINEAR.axes["model_dim"],
+        "out_dim": KIMI_K3_FP8_LINEAR.axes["out_dim"],
+        "model_blocks": derived_axis("model_dim's 32-wide MXFP8 blocks.", "model_dim // 32"),
+    },
+    inputs={
+        "x": KIMI_K3_FP8_LINEAR.inputs["x"],
+        "weight": TensorSpec(
+            description="The weight's MXFP8 codes in the scaled MFMA's operand order, viewed [out_dim, model_dim]: "
+            "[out_dim / 16][model_dim / 128][64][32], a 16-row tile's 128-K chunk 64 lanes of 32 codes, lane 16 g + r "
+            "holding row r's K 16 g .. + 15 then 64 + 16 g .. + 15.",
+            shape=("out_dim", "model_dim"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,)),
+            distribution=FiniteDistribution(),
+            lifetime="weight",
+        ),
+        "weight_scale": TensorSpec(
+            description="The weight's e8m0 block scales, viewed [out_dim, model_blocks]: [out_dim / 16][64][model_dim / "
+            "128], lane 16 b + r of a 16-row tile holding row r's scale of K block b of every chunk, chunk by chunk.",
+            shape=("out_dim", "model_blocks"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT8_E8M0,)),
+            # codes about N(0, 1) times these: weights about LeCun normal at model_dim 7168
+            distribution=LogUniformDistribution(log2_lo=-8, log2_hi=-6),
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        "out": KIMI_K3_FP8_LINEAR.outputs["out"],
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=KimiK3Mxfp8LinearReference(),
+    baseline=KimiK3Mxfp8LinearBaseline(),
+)
+
+CONTRACTS = (KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT, KIMI_K3_MXFP8_LINEAR)

@@ -9,7 +9,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["KimiK3Fp8LinearBaseline", "KimiK3Fp8MoeFrontBaseline"]
+__all__ = ["KimiK3Fp8LinearBaseline", "KimiK3Fp8MoeFrontBaseline", "KimiK3Mxfp8LinearBaseline"]
 
 # the bf16 weight of each fp8 weight and scale, made once: sglang holds it from load
 _DEQUANTIZED: dict = {}
@@ -54,3 +54,24 @@ class KimiK3Fp8MoeFrontBaseline(OpBaseline):
                 ]
             )
         return {"out": _k3_bf16_gemm(x, _DEQUANTIZED[key], out=out, out_dtype=torch.float32)}
+
+
+class KimiK3Mxfp8LinearBaseline(OpBaseline):
+    def baseline(self, *, x, weight, weight_scale, out_dtype, out=None):
+        """What sglang 1.0.0 runs for the projection: its plain linear method (UnquantizedLinearMethod.apply, which
+        takes AITER's tuned GEMM or hipBLASLt on ROCm) on the bf16 weight, here the MXFP8 weight dequantized once."""
+        from types import SimpleNamespace
+
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+        from aklr.plugins.sglang.layers.k3_fp8_linear.reference import dequantize_mxfp8, mxfp8_rows
+
+        key = ("mxfp8", weight.data_ptr(), weight_scale.data_ptr(), tuple(weight.shape), weight.device)
+        if key not in _DEQUANTIZED:
+            _DEQUANTIZED[key] = SimpleNamespace(
+                weight=dequantize_mxfp8(*mxfp8_rows(weight, weight_scale)).bfloat16()
+            )
+        y = UnquantizedLinearMethod().apply(_DEQUANTIZED[key], x)
+        if out is None:
+            return {"out": y if y.dtype == out_dtype else y.to(out_dtype)}
+        return {"out": out.copy_(y)}
