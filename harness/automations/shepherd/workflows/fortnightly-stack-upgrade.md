@@ -83,10 +83,22 @@ steps:
         fi
       fi
       chmod -R a+rX "$STATE_DIR"
+  - name: Install what code-lint checks with
+    env:
+      LINT_ENV: /tmp/gh-aw/agent/lint-env
+      PRE_COMMIT_HOME: /tmp/gh-aw/agent/lint-env/pre-commit
+    run: |
+      python3 -m venv --clear "$LINT_ENV"
+      "$LINT_ENV/bin/python" -m pip install -r requirements.txt
+      "$LINT_ENV/bin/python" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      "$LINT_ENV/bin/python" -m pip install pytest pyyaml
+      "$LINT_ENV/bin/pre-commit" install-hooks
+      chmod -R a+rwX "$LINT_ENV"
 
 tools:
   cli-proxy: true
   github: false
+  timeout: 600
 
 safe-outputs:
   create-pull-request:
@@ -237,9 +249,17 @@ Its branch is the `branch` of `phase.json`: the one to open in `open`, the pull 
 
 The pull request opens as a draft: the workflow decides that, and a draft asks nobody to review. Its
 `AKLR-CI` is what tests the new stack, the plugins' tests included, on GPU nodes this runner does not have.
-Each time it finishes, a run starts from the pull request. Run what the runner can
-(`python3 -m pip install pytest pyyaml` when they are missing) and say what you could not run. Read the
-upstream source of the old and the new versions in a clone of each release's tag under `/tmp/gh-aw/agent`.
+Each time it finishes, a run starts from the pull request. Read the upstream source of the old and the new
+versions in a clone of each release's tag under `/tmp/gh-aw/agent`.
+
+`AKLR-CI` starts with `code-lint`, which needs no GPU, and runs no GPU job when it fails. Before the pull
+request opens and before every push, run what it runs (the skill's Checks Before a Push), and open or push
+only when all of it passes. `/tmp/gh-aw/agent/lint-env/bin` holds the `python`, `pre-commit`, `ruff` and
+`pytest` for that, with what `code-lint` installs, so `aklr` imports under that `python`; the runner's own
+`python3` has none of it, and no `pip`. Put that folder first on `PATH` and set
+`PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`, where the hooks are installed. Run the tests the
+runner can with it too, and say what you could not run. A command has ten minutes; start a longer one in
+the background.
 
 ## Who instructs you
 

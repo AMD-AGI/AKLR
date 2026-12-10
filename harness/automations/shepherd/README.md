@@ -124,6 +124,11 @@ before it had opened its pull request. Its jobs' time limits are what bound it.
 - The CI run the upgrade's agent reads is the one of this repository's `upgrade-stack/...` branch on the pull
   request's head. Of the head's runs the newest that was not cancelled counts: opening a labeled pull request
   starts several at once and cancels all but one.
+- The upgrade's agent runs what `code-lint` runs before it opens the pull request or pushes to it: a
+  `code-lint` that fails runs no GPU job and costs a round. The runner's own `python3` has no `pip` and none
+  of AKLR's requirements, so a step before the agent builds `/tmp/gh-aw/agent/lint-env`, a Python with what
+  `code-lint` installs and the pre-commit hooks, and the agent's commands have ten minutes each
+  (`tools.timeout: 600`; gh-aw's default is 60 seconds, less than `python -m aklr export check` can take).
 - A run of `fortnightly-release` or `fortnightly-stack-upgrade` that fails starts the doctor, as a failed
   shepherd run does.
 

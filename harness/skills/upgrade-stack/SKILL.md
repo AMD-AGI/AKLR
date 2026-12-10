@@ -91,7 +91,7 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
    in place of the installed one. All three are empty before the PR opens. The one exception is a
    route that cannot be adapted without `aklr/core/runtime/`: it is named in the body, for a code
    owner (Boundary).
-5. **Open the PR**:
+5. **Open the PR**, once the checks pass (Checks Before a Push):
    - head `branch`, base `main`;
    - title as `open-pr` asks, for example #253's `chore(stack): sglang 0.5.23, vLLM 0.34.0, aiter
      v0.1.29`;
@@ -195,6 +195,23 @@ a GPU can: a test that fails in the image, a kernel the new baseline outruns.
       measured it, its best measured speedup over the new baseline, the threshold it missed;
     - what did not run, and the risk.
 
+## Checks Before a Push
+
+`AKLR-CI` starts with `code-lint`, which needs no GPU, and runs no GPU job when it fails. What it
+runs is run first here, from the repository's root, on the commits about to be opened or pushed.
+The PR opens, or takes a push, only when all three pass:
+
+1. `pre-commit run --from-ref origin/main --to-ref HEAD`: the hooks, on what the branch changes.
+2. `python -m aklr export check`: every schema file is at its path and holds its schema's own
+   text. That text is `schema_text()` of the schema the file holds (`OpContract`,
+   `aklr/core/contract/op.py`): a schema file is written with it, never by hand, and so is one
+   the check names.
+3. `python -m aklr validate --base origin/main --validators audit --out <a folder outside the
+   checkout>`: the audit of the schemas the branch changes, as `code-lint` runs it.
+
+They need what `code-lint` installs: `requirements.txt` and a CPU torch. A workflow run is given
+a Python that has them; its prompt says where.
+
 ## Repair
 
 When `phase` is `update` and the head's run completed without `green`. The PR is all a run starts
@@ -212,9 +229,9 @@ from: never an earlier run's memory, and never the PR's check list.
    say so in the body, under its own heading, and leave the rerun to a person. A job that fails
    on a workflow's own check or time limit is not repaired here either: the change goes to
    `main` (Procedure, step 8).
-4. **Push** the changes to the same PR as new commits, in one push: every push starts a full GPU
-   run. When the push is refused because the branch moved, stop, and let the next run start from
-   the new head.
+4. **Push** the changes to the same PR as new commits, in one push, once the checks pass (Checks
+   Before a Push): every push starts a full GPU run. When the push is refused because the branch
+   moved, stop, and let the next run start from the new head.
 5. **Merge `main` into the branch** only when `conflict` is true, or when a fix this PR needs has
    landed on `main` (`behind` is not 0 and those commits hold it). Merge, never rebase, amend or
    force-push, and resolve what conflicts.

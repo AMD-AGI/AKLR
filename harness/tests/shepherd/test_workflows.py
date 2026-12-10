@@ -480,7 +480,6 @@ def assert_fortnightly_frame(name, script, branches, timeouts=(120, 140)):
     assert (front["timeout-minutes"], agent["timeout-minutes"]) == timeouts
     assert agent["permissions"] == {job_name: "read" for job_name in sorted(front["permissions"])}
     (handover_step,) = [step for step in agent["steps"] if step.get("name") == front["steps"][0]["name"]]
-    assert len(front["steps"]) == 1
     assert handover_step["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
     assert handover_step["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert handover_step["env"]["GH_REPO"] == "${{ github.repository }}"
@@ -513,6 +512,7 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     label, prefix = script.UPGRADE_LABEL, script.UPGRADE_BRANCH_PREFIX
     assert prefix == label + "/" and SKILLS[UPGRADE] == label
     front, on, jobs, handover_step = assert_fortnightly_frame(UPGRADE, script, [prefix + "**"])
+    assert len(front["steps"]) == 2
     assert [entry["cron"] for entry in on["schedule"]] == ["0 1 * * 1"]
     assert on["workflow_dispatch"] is None
     assert front["max-turns"] == 100000
@@ -579,6 +579,7 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
 def test_the_release_validates_main_on_the_eve_of_a_release_day_or_when_asked():
     script = release_script()
     front, on, jobs, handover_step = assert_fortnightly_frame(RELEASE, script, ["main"])
+    assert len(front["steps"]) == 1
     eve = (script.load_release_anchor(SHEPHERD / "RESOURCES.md").isoweekday() - 1) % 7
     assert [entry["cron"] for entry in on["schedule"]] == [f"0 2 * * {eve}"]
     assert set(on["workflow_dispatch"]["inputs"]) == {"now", "trial"}
@@ -796,6 +797,43 @@ def test_the_upgrades_agent_is_handed_its_pull_request_and_the_red_run_of_its_he
     skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
     for given in ("`failed-steps.log`", "`artifacts/`"):
         assert given in skill, given
+
+
+def test_the_upgrades_agent_can_run_what_code_lint_runs_before_it_opens_or_pushes():
+    front, prompt = load_resolved_workflow(UPGRADE)
+    prompt = " ".join(prompt.split())
+    agent = load_compiled_lock(UPGRADE)["jobs"]["agent"]
+    lint_env = "/tmp/gh-aw/agent/lint-env"
+    (install_step,) = [step for step in agent["steps"] if step.get("name") == front["steps"][1]["name"]]
+    assert install_step["env"] == {"LINT_ENV": lint_env, "PRE_COMMIT_HOME": f"{lint_env}/pre-commit"}
+    code_lint = yaml.safe_load((LOCKS / release_script().CI_WORKFLOW).read_text())["jobs"]["code-lint"]
+    lint_steps = {step["name"]: step for step in code_lint["steps"]}
+    installs = lint_steps["Install pydantic, CPU torch and ruff"]["run"].splitlines()
+    assert len(installs) == 2
+    for install in installs:
+        assert install.replace("python -m pip", '"$LINT_ENV/bin/python" -m pip') in install_step["run"]
+    assert '"$LINT_ENV/bin/pre-commit" install-hooks' in install_step["run"]
+    assert lint_steps["Run pre-commit"]["uses"].startswith("pre-commit/action@")
+    assert lint_steps["Check exported files"]["run"] == "python -m aklr export check"
+    assert "python -m aklr validate" in lint_steps["Audit gate"]["run"]
+    assert "--validators audit" in lint_steps["Audit gate"]["run"]
+    checks = (
+        "pre-commit run --from-ref origin/main --to-ref HEAD",
+        "python -m aklr export check",
+        "python -m aklr validate --base origin/main --validators audit",
+    )
+    skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
+    assert "\n## Checks Before a Push\n" in skill
+    section = " ".join(skill.split("\n## Checks Before a Push\n")[1].split("\n## ")[0].split())
+    for check in checks:
+        assert f"`{check}" in section, check
+    assert " ".join(skill.split()).count("(Checks Before a Push)") == 2
+    assert f"`{lint_env}/bin`" in prompt and f"`PRE_COMMIT_HOME={lint_env}/pre-commit`" in prompt
+    assert "the skill's Checks Before a Push" in prompt
+    assert front["tools"]["timeout"] == 600
+    (engine_step,) = [step for step in agent["steps"] if "BASH_MAX_TIMEOUT_MS" in step.get("env", {})]
+    assert engine_step["env"]["BASH_MAX_TIMEOUT_MS"] == 600000
+    assert engine_step["env"]["BASH_DEFAULT_TIMEOUT_MS"] == 600000
 
 
 def test_the_releases_agent_is_handed_the_phase_and_the_green_runs_validation_reports():
