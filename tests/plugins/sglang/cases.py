@@ -1367,6 +1367,20 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="row_major",
     ),
     PointSpec(
+        contract_id="hc_combine_norm_logits_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "inject_logits": "float32",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
         contract_id="hc_combine_norm_prefill@1.0",
         axes={"n_tokens": 300, "streams_width": 1024},
         dtypes={
@@ -1385,6 +1399,20 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         contract_id="hc_mix@1.0",
         axes={"n_tokens": 4, "streams_width": 1024, "lowrank": 32},
         dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix_inject_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024, "lowrank": 32},
+        dtypes={
+            "x": "bfloat16",
+            "w_down": "bfloat16",
+            "w_inject": "bfloat16",
+            "w_up": "bfloat16",
+            "out": "bfloat16",
+            "inject_logits": "float32",
+        },
         attrs={"hc_count": 4},
         layout_variant_name="row_major",
     ),
