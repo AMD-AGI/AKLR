@@ -10,6 +10,7 @@ import importlib
 from aklr.core.contract.locate import op_packages
 from aklr.core.platform import env
 from aklr.core.runtime.dispatch import register_sglang_plugin
+from aklr.plugins import compat
 from aklr.plugins.sglang import hook, monokernels
 
 __all__ = ["register"]
@@ -25,8 +26,10 @@ def register() -> None:
 
 
 def _register() -> None:
-    register_sglang_plugin()
     aiter_plugin, all_disabled = env.AKLR_AITER_PLUGIN, env.all_disabled()
+    # fixes of the code sglang serves on, with AKLR on or off: AKLR_COMPAT_PATCHES=none runs it as installed
+    compat.apply("sglang")
+    register_sglang_plugin()
     capture_only = aiter_plugin == "capture" and not all_disabled
     if capture_only:
         from aklr.plugins.aiter.provider import disable
@@ -39,12 +42,15 @@ def _register() -> None:
         enable("AKLR sglang plugin, AKLR_AITER_PLUGIN=1")
     layer_routes = env.AKLR_SGLANG_PLUGIN and not all_disabled
     if layer_routes:
-        # inert unless a server runs with --enable-amd-monokernel, or a spec is on without it (monokernels/flag.py)
+        # inert unless a server runs with --enable-amd-monokernel
         monokernels.register_specs()
         # imports this package's api modules, which declare its routes, and its other routes
         for package in op_packages():
             if package.startswith(f"{__name__}."):
                 importlib.import_module(f"{package}.api")
+        # sglang's own call site of aiter's per-token fp8 GEMM, which an aiter without a plugin interface cannot
+        # hand to AKLR
+        importlib.import_module(f"{__name__}.aiter_gemm")
         # declares its steps around SGLang's speculative decoding, which capture-only mode leaves to SGLang
         from aklr.plugins.sglang.speculative import (  # noqa: F401
             dspark_step_logits,

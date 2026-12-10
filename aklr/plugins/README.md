@@ -81,25 +81,21 @@ A monokernel runs a model's whole decode step as a few launches per decoder laye
 
 Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`):
 
-- Start: on for a server started without `--enable-amd-monokernel` (Rules, below) where AKLR serves `kimik3_post_attn` for every layer variant at a routed width; the launching process asks AKLR's dispatcher before the flag is resolved on, and a schema file that is not measured yet, or `AKLR_DISABLE=kimik3_post_attn@1.0`, keeps the monokernel off and the routes on. The image ships sgl-amd-mono, which has no Kimi-K3 spec on SGLang 0.5.23, so AKLR's is registered beside it and no `SGLANG_PLUGINS` is needed. With `--enable-amd-monokernel` passed by hand both plugins stop start-up and ask for one: `SGLANG_PLUGINS=aklr`.
+- Start: on only with `--enable-amd-monokernel` passed, as for every spec (Rules, below); the daily 8K/1K e2e recipe does not pass it. The image ships sgl-amd-mono, so the server needs `SGLANG_PLUGINS=aklr`: with both plugins loaded, start-up stops and asks for one. Where AKLR does not serve `kimik3_post_attn` for every layer variant at a routed width (a schema file not measured yet, `AKLR_DISABLE=kimik3_post_attn@1.0`), start-up stops after the load and says so.
 - Runs: DSpark's verify steps of one request (8 rows: `--speculative-dspark-block-size 7`), TP8 (decode context parallelism accepted: the recipe's `--dcp-size 8`), the aiter backend, `SGLANG_AITER_K3_OPT=1`, SiTU experts of MXFP4 weights on MXFP8 activations (`AITER_SITUV2_A8W4=1`). Each layer with the latent MoE is one launch a rank from o_proj on (`kimik3_post_attn`); a KDA layer's attention up to o_proj is one launch (`kimik3_kda_front`) where the step is a chain verify in ReplaySSM ring mode (`--enable-linear-replayssm-spec`) and the stream entering the layer is written. The full-attention layers' attention, layer 0, the embedding, the final read, the head, the draft model, prefill and every other step (two requests and more) run SGLang's code, with AKLR's routes on it.
 - Needs `kimik3_post_attn` served for every layer variant (the bank rows a layer reads, and whether it started a block: 15 schema files an op), else start-up stops and says so. A layer whose `kimik3_kda_front` is not served, or a step that is not a chain verify as that op runs one, keeps SGLang's attention inside the step; each rank logs which once (`Kimi-K3 monokernel: kimik3_kda_front ...`).
-- The kernels have no measurement yet, so AKLR serves them only with `AKLR_MIN_SPEEDUP=0`, or with `AKLR_MEASURED_DIR` on the files a `validate` run measured; until then a server started without the flag keeps it off and says so (`aklr: --enable-amd-monokernel stays off for KimiK3ForConditionalGeneration: ... no AKLR kernel serves it (not_measured)`).
+- The kernels have no measurement yet, so AKLR serves them only with `AKLR_MIN_SPEEDUP=0`, or with `AKLR_MEASURED_DIR` on the files a `validate` run measured.
 - The kernels are sgl-amd-mono's Kimi-K3 launches at `219f40be9` (Apache-2.0) ported as AKLR ops, not vendored: their sources are in the schema files, each naming its origin and its changes (the routed experts' inputs in MXFP8, SGLang 0.5.23's two in-projection weights and state pools, the epoch moved on by the launch). On FlyDSL 0.5 (the stack's AITER) their launches go through the launch cache of AKLR's builder (`aklr/core/jit/flydsl_cache.py`), which traces a launch at its first call only.
 
 Rules:
 
 - On only when all hold:
-  - `--enable-amd-monokernel` is passed, or the spec is one that is on without it (below);
+  - `--enable-amd-monokernel` is passed;
   - `AKLR_SGLANG_PLUGIN=1` (the routes' switch too), and not `AKLR_DISABLE=1`;
   - the SGLang release is one the spec lists in `SPECS` (`monokernels/__init__.py`);
-  - SGLang does not load sgl-amd-mono too (a spec that is on without the flag: where SGLang's registry holds both, below);
+  - SGLang does not load sgl-amd-mono too;
   - AKLR serves the layer's op: a validated kernel measured faster than SGLang (a vendored package: the spec's own start-up checks accept the setup).
-- sgl-amd-mono: SGLang runs one monokernel plugin. With both loaded, `--enable-amd-monokernel` on a model AKLR covers stops start-up and asks for one: `SGLANG_PLUGINS=aklr` or `SGLANG_PLUGINS=sgl_amd_mono`. SGLang's ROCm images ship sgl-amd-mono, so AKLR's monokernels behind the flag need `SGLANG_PLUGINS=aklr` there.
-- On without the flag (`monokernels/flag.py`): a spec whose package declares `ON_WITHOUT_FLAG` in its `__init__`, with the model type SGLang keys the spec by and a function that gives, before the load, what the spec would refuse a server for after it. Every other spec stays behind the flag.
-  - A server of such a spec started without the flag has it resolved on in SGLang's argument resolution, before SGLang's own step for the flag runs, so that step and everything that reads the flag afterwards see it as passed. A server that starts without the monokernel must still start: the flag is resolved on only where SGLang's start-up check of the spec has no reason, the spec's function gives none, and what SGLang checks after the load holds as far as it can be told before (a width that is whole requests of the server's tokens a request, the GPUs' compute units). Otherwise the flag stays off and the server runs as it was started. The log says which, once: `aklr: --enable-amd-monokernel is on for <architecture> though it was not passed: aklr's spec <name> takes this server` or `aklr: --enable-amd-monokernel stays off for <architecture>: <why>`. With the flag passed the same reasons stop start-up.
-  - Beside sgl-amd-mono the spec is registered where SGLang's registry holds both. From 0.5.24 that is under its model type, which SGLang looks up before a spec of the architecture alone, as sgl-amd-mono's is; on 0.5.23, whose registry takes one spec an architecture, only where sgl-amd-mono has none for the architecture. No `SGLANG_PLUGINS` is needed then; the flag passed by hand with both loaded still stops start-up and asks for one plugin.
-  - No variable switches this alone. It is off where AKLR's sglang plugin is (`AKLR_SGLANG_PLUGIN` unset or 0, `AKLR_DISABLE=1`: the specs are not registered), and where the spec's function gives a reason. For a spec built on AKLR's ops `AKLR_DISABLE=<the op's contract id>` is such a reason, and the routes stay on; a vendored spec has no contract, so a server with AKLR's routes on and its monokernel off cannot be started.
+- sgl-amd-mono: SGLang runs one monokernel plugin. With both loaded, `--enable-amd-monokernel` on a model AKLR covers stops start-up and asks for one: `SGLANG_PLUGINS=aklr` or `SGLANG_PLUGINS=sgl_amd_mono`. SGLang's ROCm images ship sgl-amd-mono, so AKLR's monokernels need `SGLANG_PLUGINS=aklr` there.
 - Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with a draft, `draft.py`.
 - A vendored package (`deepseek_v41/`, with `common/`, its device runtime) keeps `spec.py` and `draft.py` and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
 - No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build (and on SGLang's own forward through `speculative/dsv41_glue.py`): each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
@@ -141,6 +137,163 @@ and by running the model. Each has a switch.
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
 
+## vLLM's AITER flash-attention metadata, a route with no op behind it
+
+`vllm/layers/aiter_fa_metadata.py` (vLLM 0.34.0, any model whose attention runs on vLLM's ROCm AITER
+flash-attention backend, `AiterFlashAttentionMetadataBuilder`). For a batch with prompt rows vLLM's `build` copies
+the batch's sequence lengths from the device (`seq_lens.cpu()`), which waits for everything the device has queued:
+under async scheduling, for the step before. It reads the copy on the prompt rows alone, where the lengths are on
+the host already (`seq_lens_cpu_upper_bound`, which vLLM documents as precise for prefill rows). The route runs
+vLLM's `build` with that bound in the place of the device lengths and hands the device lengths on to the metadata:
+it changes when the host waits, not what is computed, so it has no contract and no `aklr validate`.
+
+- Taken: an eager batch in vLLM's order whose rows past the decodes are all longer than the builder's
+  `reorder_batch_threshold` and reported by the runner as prefilling (`is_prefilling`), with decodes of more than
+  one row or none. Left to vLLM: a batch with no prompt row (vLLM makes no copy there), decodes of one row beside
+  prompt rows (their sliding-window table reads the device lengths), a graph capture, the batches vLLM makes up for
+  warm-up and profiling, and a speculator's builder (it reports no row as prefilling).
+- Each builder's first batch the route can take is compared with vLLM's copy, once; a difference turns the route
+  off for that builder. Later batches rest on vLLM's statement about the bound.
+- Where it pays: steps that mix decode rows with a chunk of a prompt under async scheduling and speculative
+  decoding (Muse Spark at 48 requests, MI355X x8, TP8). A server that has no such step sees no change.
+- `AKLR_DISABLE=vllm_aiter_fa_host_seq_lens@1.0` turns it off (the id names the route for that alone). Tests:
+  `tests/plugins/vllm/test_aiter_fa_metadata.py`.
+
+## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
+
+`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
+vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
+projection. From 72 to 512 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view)
+with vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
+changes which GEMMs and which of vLLM's collectives run, not what they compute, so it has no contract and no
+`aklr validate`: it is checked against vLLM's own projection in its tests
+(`tests/plugins/vllm/test_muse_spark_shard.py`), at each layer's first call (below) and by running the model.
+
+- Measured on MI355X x8 across the eight ranks, in captured graphs of 62 distinct weights, the slowest rank, us
+  per call, the whole projection as AKLR serves it today against the sharded one: 72 rows 19.5 against 16.4,
+  128 rows 21.5 against 18.2, 384 rows 41.1 against 27.1. The all-gather alone
+  is 5.4 us at 8 rows and 11.9 us at 384. Below 72 rows the collective costs more than the smaller multiply saves:
+  at 64 rows AKLR's whole kernel takes 16.9 us against 17.8 sharded, at 8 rows 12.2 against 14.7. Those steps
+  are unchanged, but for 16 to 32 rows (below).
+- Above 512 rows (eager steps, which carry a chunk of a prompt) the pooler stays whole, which keeps the prompt's
+  rounding vLLM's. With one request at a time (300 requests, every other route the same) the pooler's shard at
+  the prompt's steps was the one route that changed which texts are generated: 2.801 tokens a step with it against
+  2.707 without it, the same as with every route off, request block by request block; on two earlier builds the
+  same shard moved it by -1.5% and -4.1%.
+- At 16 to 32 rows (the decode steps of two to four requests) the pooler is sharded too, its shard through vLLM's
+  own skinny GEMM (`wvSplitKrc`, where vLLM's dispatch would take the shard): 14.2 us whole against 12.1 sharded
+  at 16 rows, 15.4 against 12.2 at 24, 15.7 against 12.4 at 32. AKLR's route on that dispatch hands a skinny GEMM
+  to aiter, whose tuned kernel for the shard is its split-K one (8.9 us against 6.5 at 16 rows), so the shard
+  calls the function that route replaced.
+- The unpooler (8192 x 4096) is sharded the same way from 192 to 416 rows: under expert parallelism its input is
+  the all-reduced output of the experts, the same on every rank. Rank r multiplies rows `1024 r` to `1024 r + 1023`
+  of the weight with vLLM's own projection (aiter's tuned GEMM for that shard is its split-K kernel at most row
+  counts) and the ranks gather: 25.5 us whole against 23.2 at 192 rows, 29.3 against 25.9 at 256, 37.7 against
+  32.7 at 384, 39.2 against 36.7 at 416; at 128 and 160 rows and from 432 rows the gain is under 5% and the
+  unpooler stays whole.
+- A shard is not handed to aiter's tuned GEMM. Its table has kernels of its own for the pooler's 512 x 8192 shard
+  at some row counts (FlyDSL ones from 2049 rows, 74 us against 87 for vLLM's projection at 8192 rows); with them
+  at the prefill steps one long-prompt text in 64 was not the text served without the route, in a build that
+  carried other changes too and on two machines, and with vLLM's projection for the shard it was. Why is not
+  known; the times above are with vLLM's projection.
+- The shards go through aiter's own all-gather where vLLM's TP communicator has it (it reads a captured graph's
+  shard in place; vLLM's `tp.all_gather` stages it through a copy), and through vLLM's otherwise.
+- Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's
+  shape, vLLM's release and parallel configuration, whether a graph is being captured) and from a verdict they
+  agree on over the TP group: a weight's first call of a row bucket (the rows' bit length) runs the whole
+  projection (`F.linear`) beside the sharded one and compares them in float64, within 2^-7 of each value plus 2^-5
+  of its row's rms, both finite everywhere (and again on rows of the check's own where the call's are all zero, as
+  in a capture's warm-up on empty buffers). Where any rank's differs the bucket stays on the whole projection on
+  every rank; so does a call first reached inside a graph capture. The verdicts are kept on the weight, so a model
+  loaded again is checked again.
+- Where vLLM runs the MoE sequence-parallel (`use_sequence_parallel_moe`: expert parallelism with data
+  parallelism), each rank's pooler and unpooler get that rank's own rows, and the route leaves them whole without
+  a check: it takes the MoE's projections only in a forward that carries no `dp_metadata`, which also leaves data
+  parallelism alone (not run). The draft's fc reads the target's hidden states, the same on every rank.
+- Run on vLLM 0.34.0; on another release (the pooler's GEMM route is hooked on 0.33 too) every rank multiplies the
+  whole weight.
+- The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
+  outputs differ by one step).
+- `AKLR_DISABLE=muse_spark_tp_shard@1.0` turns it off (the id names the route for that alone; it has no contract).
+
+The DSpark draft's fc is sharded the same way, by the same code. On ROCm vLLM builds it as a replicated linear
+(8192 x 40960, 640 MiB of weight; its column-parallel form belongs to the specialized decode, which ROCm does not
+run), and every rank multiplies it whole once a step on the target's concatenated hidden states. The route on
+`DFlashQwen3ForCausalLM.combine_hidden_states`, as Muse Spark's drafter calls it (`_combine_hidden_states`), has
+rank r multiply rows `1024 r` to `1024 r + 1023` of the weight with vLLM's own unquantized GEMM and gathers. A fc that
+is not vLLM's plain replicated linear with its unquantized method (a LoRA-wrapped one, a quantized one, one with a
+bias) is vLLM's.
+
+- Measured the same way (four distinct weights a graph): 8 rows 106 us whole against 25 sharded, 64 rows 123
+  against 30, 384 rows 231 against 67, 8192 rows (eager) 3551 against 780. Sharded from 8 rows, the smallest step.
+- Tests: `tests/plugins/vllm/test_muse_spark_draft_fc.py`. The same switch turns it off.
+
+## Muse Spark's residual stream kept by rows on vLLM, a route with no op behind it
+
+`vllm/models/muse_spark/_row_stream.py`, a route on `LlamaForCausalLM.forward -> MuseSparkModel.forward` (vLLM
+0.34.0, TP8 with expert parallelism). A step that carries a chunk of a prompt (8192 rows with
+`--max-num-batched-tokens 8192`) is eager and bound by the device, and under TP8 every rank holds the whole
+residual stream: after each of a layer's two all-reduces every rank repeats the same work on all the rows (the
+boundary norm, the router and the pooler after the attention's; the unpooler and the next boundary norm after the
+MoE's), 31% of the forward. From 1024 rows the route keeps one eighth of the rows of the stream on each rank:
+
+    vLLM                                          the route
+    all-reduce [n, 8192] (attention)              reduce-scatter [n, 8192]         all-gather [n, 4096] (pooled rows)
+    all-reduce [n, 4096] (MoE)                    reduce-scatter [n, 4096]         all-gather [n, 8192] (next input)
+
+A reduce-scatter and an all-gather are the two halves of an all-reduce, so the same bytes cross the links; the
+norms, the router, the pooler and the unpooler run on a rank's own rows, with vLLM's own kernels and projection.
+The attention, QKV, O, the experts and their finalize run on all the rows as in vLLM's layer, so AKLR's ops and
+aiter's provider serve them as before. It changes which rows each rank computes and which collectives carry them,
+not what is computed, so it has no contract and no `aklr validate`.
+
+- Measured on MI355X x8 in the server, the forward of an 8192-row step, vLLM's forward (this route and the
+  section above's sharding off) and the route in rotation in one server (medians of 18 or more steps a side):
+  222.5 against 182.5 ms with 47 requests decoding beside the prompt, 217.9 against 180.1 ms with 7. Per layer,
+  eight ranks in step: the attention's reduce, O projection and boundary 889 us against 582;
+  router and pooler 528 against 298 (with the all-gathers of the pooled rows and the logits); the MoE's reduce and
+  unpooler 705 against 278; the next boundary 155 against 334 (it now carries the all-gather of the attention's
+  input).
+- The collectives are vLLM's TP communicator's. A partial is reduce-scattered by aiter (the float32 sum of the
+  ranks' partials, rounded once, bitwise aiter's all-reduce), over the fewest equal blocks of its columns (1, 2, 4,
+  ... 64, each a multiple of eight columns) that bring a block within aiter's 64 MiB cap: two for the attention's
+  partial of an 8192-row step, which vLLM all-reduces through RCCL, four up to 16384 rows. RCCL's reduce-scatter
+  is faster at 8192 rows (349 against 435 us) and is never called: RCCL rounds the sum to bf16 at every hop, and
+  its reduce-scatter is 4.9e-3 (relative L2; up to 6% of a row's rms) from its own all-reduce. A row bucket with a
+  partial aiter takes in no such split (its reduce-scatter turned off, or a cap under a 64th of the partial) stays
+  on vLLM's forward: the ranks exchange that before the bucket's first collective of the check. The rows are
+  gathered by aiter's all-gather, bit for bit: a rank's rows of an 8192-row step's stream are 16 MiB, past
+  aiter's default all-gather cap (8 MiB), where vLLM's `tp.all_gather` runs RCCL; the route calls aiter's copy-in
+  all-gather for them, which takes what its registered pool holds.
+- Rows that do not divide by the ranks are zero-padded on the last rank; any row count from 1024 up to vLLM's
+  `max_num_batched_tokens` is served, in the row buckets the start-up check passed.
+- Checked at start-up, in vLLM's memory profile run (the forward vLLM runs without attention before the KV cache
+  takes the memory), never in a serving step: for every row bucket (the rows' bit length), at a row count that
+  divides and one that does not, each layer's stretches are computed as vLLM computes them on all the rows and by
+  rows, on rows of the check's own, and compared within 2^-7 of each value plus 2^-5 of its row's rms; the gathers
+  against all the rows. Where vLLM's all-reduce of a partial is RCCL's the comparison is with the float32 sum
+  (all-reduced in float32). The ranks exchange their verdicts over the TP group and a bucket is served only where
+  every rank's agreed; a bucket without a verdict, a graph capture, `--monokernel`, pipeline or sequence
+  parallelism are vLLM's forward. Every decision reads only what the ranks have alike, or what they exchanged:
+  before a bucket's first collective each rank says whether it can run the check at all (eight ranks, aiter's
+  collectives, a split of the partials), and where one cannot, none enters a collective.
+- A model with a LoRA adapter on QKV, `o_proj`, the pooler or the unpooler (`--enable-lora` with the module among
+  the targets: vLLM wraps the layer, and the wrapper's forward adds the adapter) is vLLM's forward: the row-kept
+  layer calls those projections' GEMMs on the base weight. Each must be vLLM's own class (`RowParallelLinear`,
+  `MuseSparkQKVOGateParallelLinear`, `ReplicatedLinear`).
+- The MoE runner's final all-reduce is left out through a route on `MoERunner._maybe_reduce_final_output`
+  (`_reduce_final_output`), while a row-kept layer's experts run on that runner.
+- Tests: `tests/plugins/vllm/test_muse_spark_row_stream.py`: a small model written as vLLM's on eight ranks at
+  once, the route's forward against the model's own on every rank, bit for bit.
+- `AKLR_DISABLE=muse_spark_row_stream@1.0` turns it off (the id names the route for that alone; it has no
+  contract).
+- How far a served step is from vLLM's forward of it, measured on 8192-row steps in the server: the same forward
+  twice is bit for bit the same, and any two forwards that differ by a bf16 rounding in a layer end 1e-1 apart
+  (relative L2 of the output; 0.07 to 0.22 on the hidden states for the drafter): vLLM's forward against the
+  route, and against the route with vLLM's own all-reduce inside. On a step's own partials
+  the MoE's reduce-scatter is bit for bit vLLM's all-reduce, and the attention's is 3.8e-3 from vLLM's, which
+  goes through RCCL there.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:
@@ -159,7 +312,7 @@ Unit tests:
 
 ## Enabling the plugin and upgrading SGLang
 
-With AKLR installed, SGLang loads the plugin at start-up; `AKLR_SGLANG_PLUGIN=1` hooks the routes and registers the monokernel specs, which also need `--enable-amd-monokernel`: AKLR passes it for no model, and resolves it on itself for a spec that is on without it (the monokernel rules above). `AKLR_DISABLE=<contract id,...>` disables the listed ops; `AKLR_DISABLE=1` disables AKLR entirely.
+With AKLR installed, SGLang loads the plugin at start-up; `AKLR_SGLANG_PLUGIN=1` hooks the routes and registers the monokernel specs, which also need `--enable-amd-monokernel`: AKLR passes it for no model. `AKLR_DISABLE=<contract id,...>` disables the listed ops; `AKLR_DISABLE=1` disables AKLR entirely.
 
 To see which routes and ops a run actually reaches, set `AKLR_TRACE=plugin` (the vLLM and sglang routes), `AKLR_TRACE=op` (every op dispatch, including the ops aiter calls) or `AKLR_TRACE=all` (both). Each process logs each distinct call once, served or fallen back:
 

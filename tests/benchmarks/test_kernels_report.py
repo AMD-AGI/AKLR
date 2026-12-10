@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from kernels_report import report_render
 from kernels_report.data_collect import (
     Context,
     Measurement,
@@ -190,3 +191,34 @@ def test_section_pages_show_a_dash_for_points_not_served(tmp_path, gemm_schemas)
     assert "contracts/gemm-1.0.html" in index and "1/2" in index
     contracts = json.loads((out / "data.json").read_text())["contracts"]
     assert contracts[0]["points"][0]["requires"] == dict(a.kernel.requires)
+
+
+def test_the_last_state_of_each_earlier_day_stays_in_history(tmp_path, gemm_schemas, monkeypatch):
+    contract, ((path_a, a), _) = gemm_schemas
+    schemas = [(path_a, measured(a, point(1, "passed", 1.3, 2.0), point(2, "passed", 1.021, 2.0)))]
+    report = summarize(contract, schemas, min_speedup=1.05, baseline="aiter's gemm", measured=MEASUREMENT)
+    out = tmp_path / "kernels"
+
+    def publish(at, run_id):
+        run_url = f"https://github.com/o/r/actions/runs/{run_id}"
+        context = Context(COMMIT, at, run_id, run_url, "https://github.com/o/r", "refs/heads/main", "push")
+        write_section(out, [report], context)
+
+    publish("2026-11-20T08:00:00Z", "40")
+    publish("2026-11-21T08:00:00Z", "41")
+    publish("2026-11-21T09:00:00Z", "42")
+    last_of_day = (out / "data.json").read_text()
+    publish("2026-11-22T08:00:00Z", "43")
+
+    assert sorted(path.name for path in (out / "history").iterdir()) == ["2026-11-20", "2026-11-21"]
+    past = out / "history/2026-11-21"
+    assert json.loads((past / "section.json").read_text())["last_run"]["run_id"] == "42"
+    assert (past / "data.json").read_text() == last_of_day
+    index = (past / "index.html").read_text()
+    assert 'href="../../../index.html?lang=en"' in index and "contracts/gemm-1.0.html" in index
+    assert "1.300" in (past / "contracts/gemm-1.0.html").read_text()
+    assert json.loads((out / "section.json").read_text())["last_run"]["run_id"] == "43"
+
+    monkeypatch.setattr(report_render, "KEEP_DAYS", 1)
+    publish("2026-11-23T08:00:00Z", "44")
+    assert sorted(path.name for path in (out / "history").iterdir()) == ["2026-11-22"]

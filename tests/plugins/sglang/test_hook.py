@@ -18,6 +18,7 @@ from packaging.version import Version
 import aklr.plugins.sglang as plugin
 from aklr.core.contract.locate import op_packages
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.aiter import provider
 from aklr.plugins.sglang import hook
 
 # at collection, as the plugin does at start-up: importing an api module, or a speculative step's, declares its routes
@@ -285,6 +286,7 @@ def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks)
 def register_calls(monkeypatch):
     """What register() did, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: calls.append(f"compat {framework}"))
     monkeypatch.setattr(plugin, "register_sglang_plugin", lambda: calls.append("aklr starts"))
     monkeypatch.setattr(plugin.monokernels, "register_specs", lambda: calls.append("monokernel specs"))
     monkeypatch.setattr(
@@ -305,13 +307,38 @@ def register_calls(monkeypatch):
     ],
 )
 def test_only_1_turns_on_the_routes_and_the_monokernel_specs(monkeypatch, register_calls, env, on):
-    """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes and the
-    monokernel specs alike, and AKLR_DISABLE=1 turns both off."""
+    """AKLR_SGLANG_PLUGIN=1 turns on all the plugin does in sglang, the layer routes (the op packages' and
+    the one at sglang's own call of aiter's fp8 GEMM) and the monokernel specs alike, and AKLR_DISABLE=1
+    turns both off; the compat patches apply first either way."""
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
-    expected = ["monokernel specs", "aklr.plugins.sglang.x.y.api", "install"] if on else []
-    assert register_calls == ["aklr starts", *expected]
+    routes = ["aklr.plugins.sglang.x.y.api", "aklr.plugins.sglang.aiter_gemm"]
+    expected = ["monokernel specs", *routes, "install"] if on else []
+    assert register_calls == ["compat sglang", "aklr starts", *expected]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"AKLR_DISABLE": "1"},
+        {"AKLR_SGLANG_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_SGLANG_PLUGIN": "1"},
+        {"AKLR_AITER_PLUGIN": "1"},
+        {"AKLR_AITER_PLUGIN": "capture"},
+    ],
+)
+def test_the_compat_patches_apply_with_aklr_on_or_off(monkeypatch, register_calls, env):
+    """The patches apply whatever the AKLR switches say; AKLR_COMPAT_PATCHES=none is the stock baseline."""
+    monkeypatch.setattr(provider, "enable", lambda source: None)
+    monkeypatch.setattr(provider, "disable", lambda source: None)
+    monkeypatch.setattr(plugin.importlib, "import_module", lambda name: SimpleNamespace(SOURCE=name))
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert register_calls[0] == "compat sglang"
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, register_calls):

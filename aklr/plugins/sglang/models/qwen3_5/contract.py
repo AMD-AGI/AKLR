@@ -35,6 +35,7 @@ from aklr.plugins.sglang.models.qwen3_5.baseline import (
     GdnDecodeGroupFp8QuantBaseline,
     GdnPrefillBaseline,
     GdnPrefillGroupFp8QuantBaseline,
+    GdnPrefillSigmoidGateBaseline,
     GdnReplayVerifyTokenFp8QuantBaseline,
     GdnVerifyBaseline,
     GdnVerifyGroupFp8QuantBaseline,
@@ -48,6 +49,7 @@ from aklr.plugins.sglang.models.qwen3_5.reference import (
     GdnDecodeReference,
     GdnPrefillGroupFp8QuantReference,
     GdnPrefillReference,
+    GdnPrefillSigmoidGateReference,
     GdnReplayVerifyTokenFp8QuantReference,
     GdnVerifyGroupFp8QuantReference,
     GdnVerifyReference,
@@ -64,6 +66,7 @@ __all__ = [
     "GDN_DECODE_GROUP_FP8_QUANT",
     "GDN_PREFILL",
     "GDN_PREFILL_GROUP_FP8_QUANT",
+    "GDN_PREFILL_SIGMOID_GATE",
     "GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT",
     "GDN_VERIFY",
     "GDN_VERIFY_GROUP_FP8_QUANT",
@@ -256,6 +259,60 @@ GDN_PREFILL = OpContract(
     compare=CompareSpec(determinism="bitwise"),
     reference=GdnPrefillReference(),
     baseline=GdnPrefillBaseline(),
+)
+
+# Qwen3.8's prefill: up to 48 value heads, three a key head, on a BF16 checkpoint, the output gate
+# a sigmoid; out_proj (Quark per-token FP8) quantizes the BF16 rows itself.
+# SGLang's own prefill computes its chunks' products from BF16 operands: over thousands of tokens
+# single elements end far from the FP32 recurrence (0.1 to 0.2 in an output of unit size) while the
+# tensors stay close, so both bounds are on the whole tensor. At N(0, 1) inputs sglang's output is
+# at 47 dB and the states it writes at 46 dB, from 2048 to 16384 tokens; slots a call leaves alone
+# only raise the pool's figure.
+_SIGMOID_GATE_SNR = SqnrBound(min_sqnr_db=45.0)
+GDN_PREFILL_SIGMOID_GATE = OpContract(
+    contract_id="gdn_prefill_sigmoid_gate@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Qwen3.8 GDN prefill from contiguous Q/K/V/Z and B/A projections. Each sequence "
+        "uses its distinct cache_indices slot; fresh sequences ignore the slot's old values. "
+        "Causal width-four SiLU convolution updates conv_state, Q and K are L2-normalized "
+        "and rounded to BF16, and the gated delta recurrence updates BF16 delta_state "
+        "in [value,key] order, carried in FP32 over a sequence. BF16 attention output is "
+        "RMS-normalized, gated by the sigmoid of Z and rounded to BF16. Only the indexed state "
+        "slots change. cu_seqlens partitions all tokens into positive sequences with actual "
+        "maximum max_seq_len. Unindexed state slots and all other inputs are preserved."
+    ),
+    axes={
+        **GDN_PREFILL_GROUP_FP8_QUANT.axes,
+        "n_v_heads": axis("Value heads on this rank.", 1, 48),
+        "conv_dim": axis("Convolution channels.", 160, 10240),
+    },
+    attrs=GDN_PREFILL_GROUP_FP8_QUANT.attrs,
+    constraints=tuple(
+        "n_k_heads <= 16" if c == "n_k_heads <= 4" else c for c in GDN_PREFILL_GROUP_FP8_QUANT.constraints
+    ),
+    inputs={
+        **GDN_PREFILL_GROUP_FP8_QUANT.inputs,
+        "delta_state": _tensor(
+            "Live recurrent matrices, value dimension first.",
+            ("n_slots", "n_v_heads", "value_dim", "key_dim"),
+            _BF16,
+            mutable=True,
+            bound=_SIGMOID_GATE_SNR,
+        ),
+    },
+    outputs={
+        "normalized": TensorSpec(
+            description="Gated normalized BF16 values.",
+            shape=("n_tokens", "n_v_heads", "value_dim"),
+            dtype=_BF16,
+            error_bounds=_SIGMOID_GATE_SNR,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnPrefillSigmoidGateReference(),
+    baseline=GdnPrefillSigmoidGateBaseline(),
 )
 
 # Decode reads the same projections, weights and state pools as prefill, one token a row.
@@ -1025,6 +1082,7 @@ GATED_ATTENTION_PREFILL = OpContract(
 CONTRACTS = (
     GDN_PREFILL_GROUP_FP8_QUANT,
     GDN_PREFILL,
+    GDN_PREFILL_SIGMOID_GATE,
     GDN_DECODE_GROUP_FP8_QUANT,
     GDN_DECODE,
     GDN_VERIFY_GROUP_FP8_QUANT,

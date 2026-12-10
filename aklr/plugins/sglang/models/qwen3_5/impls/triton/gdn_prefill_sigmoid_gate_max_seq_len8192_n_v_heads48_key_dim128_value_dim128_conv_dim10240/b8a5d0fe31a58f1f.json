@@ -1,0 +1,302 @@
+{
+  "schema_version": 5,
+  "name": "gdn_prefill_sigmoid_gate_max_seq_len8192_n_v_heads48_key_dim128_value_dim128_conv_dim10240",
+  "contract_id": "gdn_prefill_sigmoid_gate@1.0",
+  "description": "Qwen3.8 GDN prefill from contiguous Q/K/V/Z and B/A projections. Each sequence uses its distinct cache_indices slot; fresh sequences ignore the slot's old values. Causal width-four SiLU convolution updates conv_state, Q and K are L2-normalized and rounded to BF16, and the gated delta recurrence updates BF16 delta_state in [value,key] order, carried in FP32 over a sequence. BF16 attention output is RMS-normalized, gated by the sigmoid of Z and rounded to BF16. Only the indexed state slots change. cu_seqlens partitions all tokens into positive sequences with actual maximum max_seq_len. Unindexed state slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this prefill."
+    },
+    "n_sequences": {
+      "type": "var",
+      "description": "Active state slots/sequences."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 48,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "FP8 group and value-head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 10240,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 6144,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 16384,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 96,
+      "description": "B/A projection width."
+    },
+    "n_starts": {
+      "type": "var",
+      "description": "Sequence boundaries."
+    }
+  },
+  "attrs": {
+    "max_seq_len": 8192
+  },
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live recurrent matrices, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Distinct state slots for the sequences."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_starts"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "bounded_cu_seqlens",
+        "total": "n_tokens",
+        "max_seqlen": 8192
+      },
+      "description": "Cumulative sequence boundaries."
+    },
+    "has_initial_state": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "bool",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Use each slot's initial state, or start from zero."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "conv_bias": {
+      "shape": [
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Convolution bias."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Gated normalized BF16 values."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_sequences": 1,
+        "n_slots": 1417,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.928,
+      "microseconds": 659.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_sequences": 2,
+        "n_slots": 1417,
+        "n_starts": 3
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.37,
+      "microseconds": 970.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_sequences": 3,
+        "n_slots": 1417,
+        "n_starts": 4
+      },
+      "scalars": {
+        "scale": 0.0883883461356163,
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 2.114,
+      "microseconds": 1080.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Anthropic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MI355X GDN prefill of a sigmoid-gate layer on a BF16 state pool (Qwen3.8: 128-wide heads,\nseveral value heads a key head).\n\nFour launches. The convolution writes Q and K (L2-normalized, BF16) in head-major planes, in the\nelement order the MFMA operands take, with a key-major copy of K per 16-token chunk, and V in the\noutput allocation. Per key head and chunk, the coefficients of the 16-token triangular system are\nsolved in registers once and applied to every value head of the key head. The recurrence runs\none workgroup per value head, group of state rows and sequence (32 rows on two waves for a single\nsequence, 16 rows on one wave for more, so that the workgroups fill the device): it loads each\nchunk's BF16 operands straight into operand registers, two chunks at a time, takes the state\nproducts on BF16 MFMA and the corrections on FP32 MFMA, and carries the state in FP32 registers\nfrom the BF16 pool to the BF16 pool. A four-row, one-wave epilogue applies the RMSNorm and the\nsigmoid gate.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.extra import libdevice\n\n\n@triton.constexpr_function\ndef _compat_next_power_of_2(value):\n    assert value > 0\n    return 1 << (value - 1).bit_length()\n\n\n@gluon.jit\ndef _qkv_source_channel(group, col, HEADS: gl.constexpr):\n    return group * 128 + col\n\n\n@gluon.jit\ndef _convolve_and_normalize(h0, h1, h2, value, weight, bias, channel, group, KH: gl.constexpr):\n    w0 = gl.load(weight + channel * 4).to(gl.float32)\n    w1 = gl.load(weight + channel * 4 + 1).to(gl.float32)\n    w2 = gl.load(weight + channel * 4 + 2).to(gl.float32)\n    w3 = gl.load(weight + channel * 4 + 3).to(gl.float32)\n    b = gl.load(bias + channel).to(gl.float32)\n    conv = gl.fma(h0, w0[None, :], b[None, :])\n    conv = gl.fma(h1, w1[None, :], conv)\n    conv = gl.fma(h2, w2[None, :], conv)\n    conv = gl.fma(value, w3[None, :], conv)\n    activated = (\n        gl.div_rn(conv, 1.0 + libdevice.exp(-conv)).to(gl.bfloat16).to(gl.float32)\n    )\n    if group < 2 * KH:\n        inv = gl.rsqrt(gl.sum(activated * activated, 1) + 1e-06)\n        activated = (activated * inv[:, None]).to(gl.bfloat16).to(gl.float32)\n    return activated\n\n\n@gluon.jit\ndef _prepare_conv(\n    packed,\n    weight,\n    bias,\n    prepared,\n    keyt,\n    core,\n    M: gl.constexpr,\n    HEADS: gl.constexpr,\n    QK_STRIDE: gl.constexpr,\n    KH: gl.constexpr,\n    BT: gl.constexpr = 4,\n):\n    \"\"\"Produce adjacent token pairs from five shared input rows.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [1, 1], [1, 0])\n    part = gl.program_id(0)\n    kh = gl.program_id(1)\n    ratio: gl.constexpr = HEADS // KH\n    group = gl.where(part < 2, part * KH + kh, 2 * KH + kh * ratio + part - 2)\n    tokens = gl.program_id(2) * (2 * BT) + 2 * gl.arange(\n        0, BT, gl.SliceLayout(1, layout)\n    )\n    col = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    packed_width: gl.constexpr = (2 * KH + 2 * HEADS) * 128\n    source = group * 128 + col\n    channel = group * 128 + col\n    valid = tokens < M\n    h0 = gl.load(\n        packed + (tokens[:, None] - 3) * packed_width + source[None, :],\n        valid[:, None] & (tokens[:, None] >= 3),\n        0,\n    ).to(gl.float32)\n    h1 = gl.load(\n        packed + (tokens[:, None] - 2) * packed_width + source[None, :],\n        valid[:, None] & (tokens[:, None] >= 2),\n        0,\n    ).to(gl.float32)\n    h2 = gl.load(\n        packed + (tokens[:, None] - 1) * packed_width + source[None, :],\n        valid[:, None] & (tokens[:, None] >= 1),\n        0,\n    ).to(gl.float32)\n    value0 = gl.load(\n        packed + tokens[:, None] * packed_width + source[None, :], valid[:, None], 0\n    ).to(gl.float32)\n    value1 = gl.load(\n        packed + (tokens[:, None] + 1) * packed_width + source[None, :],\n        tokens[:, None] + 1 < M,\n        0,\n    ).to(gl.float32)\n    activated0 = _convolve_and_normalize(\n        h0, h1, h2, value0, weight, bias, channel, group, KH\n    )\n    activated1 = _convolve_and_normalize(\n        h1, h2, value0, value1, weight, bias, channel, group, KH\n    )\n    if group < 2 * KH:\n        pcol = col // 32 * 32 + (col // 4 % 4) * 8 + (col // 16 % 2) * 4 + col % 4\n        offsets = (group * QK_STRIDE + tokens[:, None]) * 128 + pcol[None, :]\n        activated0 = gl.where(valid[:, None], activated0, 0.0)\n        activated1 = gl.where(tokens[:, None] + 1 < M, activated1, 0.0)\n        gl.store(prepared + offsets, activated0)\n        gl.store(prepared + offsets + 128, activated1)\n        if group >= KH:\n            chunk_base = ((group - KH) * (QK_STRIDE // 16) + tokens[:, None] // 16) * 128 + col[None, :]\n            gl.store(keyt + chunk_base * 16 + tokens[:, None] % 16, activated0)\n            gl.store(keyt + chunk_base * 16 + tokens[:, None] % 16 + 1, activated1)\n    else:\n        offsets = (tokens[:, None] * HEADS + group - 2 * KH) * 128 + col[None, :]\n        gl.store(core + offsets, activated0, valid[:, None])\n        gl.store(core + offsets + HEADS * 128, activated1, tokens[:, None] + 1 < M)\n\n\n@gluon.jit\ndef _write_conv_state(\n    packed, state, begin, end, slot, cached, group, HEADS: gl.constexpr, KH: gl.constexpr\n):\n    col = gl.arange(0, 128, gl.BlockedLayout([1], [64], [1], [0]))\n    channels: gl.constexpr = (2 * KH + HEADS) * 128\n    packed_width: gl.constexpr = (2 * KH + 2 * HEADS) * 128\n    source = _qkv_source_channel(group, col, HEADS)\n    state_ptr = state + (slot * channels + group * 128 + col) * 3\n    length = end - begin\n    v0 = gl.load(packed + (end - 3) * packed_width + source, length >= 3, 0)\n    v1 = gl.load(packed + (end - 2) * packed_width + source, length >= 2, 0)\n    v2 = gl.load(packed + (end - 1) * packed_width + source, length >= 1, 0)\n    h0 = gl.load(state_ptr + length, (length < 3) & cached, 0)\n    h1 = gl.load(state_ptr + length + 1, (length < 2) & cached, 0)\n    h2 = gl.load(state_ptr + length + 2, (length < 1) & cached, 0)\n    gl.store(state_ptr, gl.where(length >= 3, v0, h0))\n    gl.store(state_ptr + 1, gl.where(length >= 2, v1, h1))\n    gl.store(state_ptr + 2, gl.where(length >= 1, v2, h2))\n\n\n@gluon.jit\ndef _prepare_boundaries(\n    packed,\n    state,\n    indices,\n    starts,\n    initial,\n    weight,\n    bias,\n    prepared,\n    keyt,\n    core,\n    M: gl.constexpr,\n    HEADS: gl.constexpr,\n    QK_STRIDE: gl.constexpr,\n    STATE_I32: gl.constexpr,\n    KH: gl.constexpr,\n    BT: gl.constexpr = 4,\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [1, 1], [1, 0])\n    seq = gl.program_id(0)\n    row = gl.arange(0, BT, gl.SliceLayout(1, layout))\n    first = gl.load(starts + seq)\n    end = gl.load(starts + seq + 1)\n    tokens = first + row\n    group = gl.program_id(1)\n    col = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    channels: gl.constexpr = (2 * KH + HEADS) * 128\n    packed_width: gl.constexpr = (2 * KH + 2 * HEADS) * 128\n    offset_type: gl.constexpr = gl.int32 if STATE_I32 else gl.int64\n    slot = gl.load(indices + seq).to(offset_type)\n    cached = gl.load(initial + seq)\n    source = _qkv_source_channel(group, col, HEADS)\n    channel = group * 128 + col\n    history_ptr = state + (slot * channels + channel[None, :]) * 3\n    valid = (row < 3) & (tokens < end)\n    t0 = tokens - 3\n    h0 = gl.load(\n        packed + t0[:, None] * packed_width + source[None, :],\n        valid[:, None] & (t0[:, None] >= first),\n        0,\n    ).to(gl.float32)\n    h0 += gl.load(\n        history_ptr + row[:, None], valid[:, None] & cached & (t0[:, None] < first), 0\n    ).to(gl.float32)\n    t1 = tokens - 2\n    h1 = gl.load(\n        packed + t1[:, None] * packed_width + source[None, :],\n        valid[:, None] & (t1[:, None] >= first),\n        0,\n    ).to(gl.float32)\n    h1 += gl.load(\n        history_ptr + row[:, None] + 1,\n        valid[:, None] & cached & (t1[:, None] < first),\n        0,\n    ).to(gl.float32)\n    t2 = tokens - 1\n    h2 = gl.load(\n        packed + t2[:, None] * packed_width + source[None, :],\n        valid[:, None] & (t2[:, None] >= first),\n        0,\n    ).to(gl.float32)\n    h2 += gl.load(\n        history_ptr + row[:, None] + 2,\n        valid[:, None] & cached & (t2[:, None] < first),\n        0,\n    ).to(gl.float32)\n    value = gl.load(\n        packed + tokens[:, None] * packed_width + source[None, :], valid[:, None], 0\n    ).to(gl.float32)\n    activated = _convolve_and_normalize(h0, h1, h2, value, weight, bias, channel, group, KH)\n    if group < 2 * KH:\n        pcol = col // 32 * 32 + (col // 4 % 4) * 8 + (col // 16 % 2) * 4 + col % 4\n        gl.store(\n            prepared + (group * QK_STRIDE + tokens[:, None]) * 128 + pcol[None, :],\n            activated,\n            valid[:, None],\n        )\n        if group >= KH:\n            chunk_base = ((group - KH) * (QK_STRIDE // 16) + tokens[:, None] // 16) * 128 + col[None, :]\n            gl.store(keyt + chunk_base * 16 + tokens[:, None] % 16, activated, valid[:, None])\n    else:\n        gl.store(\n            core + (tokens[:, None] * HEADS + group - 2 * KH) * 128 + col[None, :],\n            activated,\n            valid[:, None],\n        )\n    gl.barrier()\n    _write_conv_state(packed, state, first, end, slot, cached, group, HEADS, KH)\n\n\n@gluon.jit\ndef _multiply(a, b):\n    return a * b\n\n\n@gluon.jit\ndef _permute_columns_for_a(x):\n    rows: gl.constexpr = x.shape[0]\n    columns: gl.constexpr = x.shape[1]\n    return gl.reshape(\n        gl.permute(gl.reshape(x, (rows, columns // 16, 4, 4)), (0, 1, 3, 2)),\n        (rows, columns),\n    )\n\n\n@gluon.jit\ndef _permute_rows_for_b(x):\n    rows: gl.constexpr = x.shape[0]\n    columns: gl.constexpr = x.shape[1]\n    return gl.reshape(\n        gl.permute(gl.reshape(x, (rows // 16, 4, 4, columns)), (0, 2, 1, 3)),\n        (rows, columns),\n    )\n\n\n@gluon.jit\ndef _mm32(a, b, acc):\n    layout: gl.constexpr = acc.type.layout\n    return gl.amd.cdna3.mfma(\n        gl.convert_layout(a, gl.DotOperandLayout(0, layout, 1)),\n        gl.convert_layout(b, gl.DotOperandLayout(1, layout, 1)),\n        acc,\n    )\n\n\n@gluon.jit\ndef _permuted_mm(a, b, acc):\n    return _mm32(_permute_columns_for_a(a), _permute_rows_for_b(b), acc)\n\n\n@gluon.jit\ndef _inverse_unit_lower_16(n, identity, mma: gl.constexpr):\n    \"\"\"Invert diagonal 4x4 blocks locally, then solve four block rows.\"\"\"\n    layout: gl.constexpr = n.type.layout\n    i = gl.arange(0, 16, gl.SliceLayout(1, layout))\n    j = gl.arange(0, 16, gl.SliceLayout(0, layout))\n    same_block = i[:, None] // 4 == j[None, :] // 4\n    solved = identity + gl.where(same_block, 0.0, n)\n    for column in gl.static_range(3, 0, -1):\n        pivot = (j // 4 * 4 + column)[None, :] + gl.full((16, 16), 0, gl.int32, layout)\n        value = gl.gather(solved, pivot, 1)\n        diagonal = gl.gather(n, pivot, 0)\n        diagonal = gl.where(j[None, :] % 4 < column, diagonal, 0.0)\n        solved = gl.fma(value, diagonal, solved)\n    diagonal_inverse = gl.convert_layout(gl.where(same_block, solved, 0.0), mma)\n    lower = gl.convert_layout(gl.where(same_block, 0.0, solved), mma)\n    zero = gl.full((16, 16), 0, gl.float32, mma)\n    square = _permuted_mm(lower, lower, zero)\n    first = _permuted_mm(diagonal_inverse, lower, diagonal_inverse)\n    inverse = _permuted_mm(first, square, first)\n    return gl.convert_layout(inverse, n.type.layout)\n\n\n@gluon.jit\ndef _load_coefficient(coefficients, offset, NW: gl.constexpr):\n    linear = gl.arange(0, 256, gl.BlockedLayout([4], [64], [NW], [0]))\n    packed = gl.amd.cdna3.buffer_load(coefficients, offset + linear)\n    return gl.reshape(gl.permute(gl.reshape(packed, (4, 16, 4)), (2, 0, 1)), (16, 16))\n\n\n@gluon.jit\ndef _chunk_coefficients(\n    prepared,\n    ba,\n    a_log,\n    dt_bias,\n    starts,\n    coefficients,\n    products,\n    M: gl.constexpr,\n    HEADS: gl.constexpr,\n    NT: gl.constexpr,\n    BATCH: gl.constexpr,\n    QK_STRIDE: gl.constexpr,\n    KH: gl.constexpr,\n):\n    BT: gl.constexpr = 16\n    block = gl.program_id(0)\n    kh = gl.program_id(1)\n    qk_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [16, 4], [gl.num_warps(), 1], [1, 0]\n    )\n    matrix_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 4], [16, 4], [gl.num_warps(), 1], [0, 1]\n    )\n    bf_mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4,\n        instr_shape=[16, 16, 32],\n        transposed=True,\n        warps_per_cta=[gl.num_warps(), 1],\n    )\n    fp_mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4,\n        instr_shape=[16, 16, 4],\n        transposed=True,\n        warps_per_cta=[gl.num_warps(), 1],\n    )\n    qt = block * BT + gl.arange(0, BT, gl.SliceLayout(1, qk_layout))\n    k = gl.arange(0, 128, gl.SliceLayout(0, qk_layout))\n    q = gl.amd.cdna3.buffer_load(\n        prepared,\n        (kh * QK_STRIDE + qt[:, None]) * 128 + k[None, :],\n        (qt[:, None] < M) | (M % BT == 0),\n        0,\n    )\n    key = gl.amd.cdna3.buffer_load(\n        prepared,\n        ((KH + kh) * QK_STRIDE + qt[:, None]) * 128 + k[None, :],\n        (qt[:, None] < M) | (M % BT == 0),\n        0,\n    )\n    zero_bf = gl.full((BT, BT), 0, gl.float32, bf_mma)\n    key_b = gl.convert_layout(key.T, gl.DotOperandLayout(1, bf_mma, 8))\n    kk = gl.amd.cdna3.mfma(\n        gl.convert_layout(key, gl.DotOperandLayout(0, bf_mma, 8)), key_b, zero_bf\n    )\n    qk = gl.amd.cdna3.mfma(\n        gl.convert_layout(q, gl.DotOperandLayout(0, bf_mma, 8)), key_b, zero_bf\n    )\n    kk = gl.convert_layout(kk, matrix_layout)\n    qk = gl.convert_layout(qk, matrix_layout)\n    i = gl.arange(0, BT, gl.SliceLayout(1, matrix_layout))\n    j = gl.arange(0, BT, gl.SliceLayout(0, matrix_layout))\n    token = block * BT + i\n    boundary = gl.arange(\n        0,\n        _compat_next_power_of_2(BATCH + (M % BT != 0)),\n        gl.SliceLayout(0, matrix_layout),\n    )\n    offsets = gl.load(starts + boundary, boundary <= BATCH, M)\n    begin = gl.max(gl.where(offsets[None, :] <= token[:, None], offsets[None, :], 0), 1)\n    next_begin = gl.gather(begin, (i + 1) % BT, 0)\n    col_begin = gl.convert_layout(begin, gl.SliceLayout(0, matrix_layout))\n    ratio: gl.constexpr = HEADS // KH\n    gate_valid = (token < M) | (M % BT == 0)\n    for r in gl.static_range(ratio):\n        head = kh * ratio + r\n        av = gl.load(ba + token * (2 * HEADS) + HEADS + head, gate_valid, 0).to(gl.float32)\n        bv = gl.load(ba + token * (2 * HEADS) + head, gate_valid, 0).to(gl.float32)\n        av += gl.load(dt_bias + head).to(gl.float32)\n        decay_weight = gl.exp(gl.load(a_log + head).to(gl.float32))\n        softplus = gl.where(av <= 20.0, gl.log(1.0 + gl.exp(av)), av)\n        d = gl.where(gate_valid, gl.exp(-decay_weight * softplus), 1.0)\n        beta = (1.0 / (1.0 + gl.exp(-bv))).to(gl.bfloat16).to(gl.float32)\n        beta = gl.where(gate_valid, beta, 0.0)\n        col_d = gl.convert_layout(d, gl.SliceLayout(0, matrix_layout))\n        decay = gl.associative_scan(\n            gl.where(i[:, None] > j[None, :], d[:, None], 1.0), 0, _multiply\n        )\n        decay = gl.where(\n            (i[:, None] >= j[None, :]) & (begin[:, None] == col_begin[None, :]),\n            decay,\n            0.0,\n        )\n        prefix = gl.sum(\n            gl.where(\n                block * BT + j[None, :] == gl.maximum(begin[:, None], block * BT),\n                decay * col_d[None, :],\n                0.0,\n            ),\n            1,\n        )\n        last = (i == BT - 1) | (begin != next_begin)\n        suffix = gl.sum(gl.where(last[:, None], decay, 0.0), 0)\n        n = gl.where(i[:, None] > j[None, :], -beta[:, None] * kk * decay, 0.0)\n        identity = gl.where(i[:, None] == j[None, :], 1.0, 0.0)\n        inverse = _inverse_unit_lower_16(n, identity, fp_mma)\n        col_beta = gl.convert_layout(beta, gl.SliceLayout(0, matrix_layout))\n        transform = inverse * col_beta[None, :]\n        projection = qk * decay\n        off = (\n            (head * NT + block) * (2 * BT * BT)\n            + j[None, :] // 4 * 64\n            + i[:, None] * 4\n            + j[None, :] % 4\n        )\n        gl.amd.cdna3.buffer_store(transform, coefficients, off)\n        gl.amd.cdna3.buffer_store(projection, coefficients, off + BT * BT)\n        gl.amd.cdna3.buffer_store(prefix, products, (head * NT + block) * (2 * BT) + i)\n        gl.amd.cdna3.buffer_store(\n            suffix, products, (head * NT + block) * (2 * BT) + BT + j\n        )\n\n\n@gluon.jit\ndef _chunk_loads(prepared, keyt, core, coefficients, products, kp, tb, tk, ck, vr, cj, kh, head, blk, begin, end,\n                 HEADS: gl.constexpr, NT: gl.constexpr, QK_STRIDE: gl.constexpr, KH: gl.constexpr, NW: gl.constexpr):\n    BT: gl.constexpr = 16\n    token = blk * BT + tb\n    kb = gl.amd.cdna3.buffer_load(prepared, ((KH + kh) * QK_STRIDE + token[None, :]) * 128 + kp[:, None])\n    qb = gl.amd.cdna3.buffer_load(prepared, (kh * QK_STRIDE + token[None, :]) * 128 + kp[:, None])\n    ktb = gl.amd.cdna3.buffer_load(keyt, ((kh * (QK_STRIDE // 16) + blk) * 128 + ck[None, :]) * 16 + tk[:, None])\n    value_token = blk * BT + cj\n    value = gl.amd.cdna3.buffer_load(\n        core, (value_token[None, :] * HEADS + head) * 128 + vr[:, None],\n        ((value_token >= begin) & (value_token < end))[None, :], cache=\".cg\")\n    cb = gl.minimum(blk, NT - 1)\n    off = (head * NT + cb) * (2 * BT * BT)\n    transform = _load_coefficient(coefficients, off, NW)\n    projection = _load_coefficient(coefficients, off + BT * BT, NW)\n    product_off = (head * NT + cb) * (2 * BT) + cj\n    prefix = gl.amd.cdna3.buffer_load(products, product_off)\n    suffix = gl.amd.cdna3.buffer_load(products, product_off + BT)\n    last_token = gl.maximum(gl.minimum(end - cb * BT, BT), 1) - 1\n    decay_end = gl.load(products + (head * NT + cb) * (2 * BT) + last_token)\n    return kb, qb, ktb, value, transform, projection, prefix, suffix, decay_end\n\n\n@gluon.jit\ndef _delta_chunks(\n    prepared, keyt, coefficients, products, states, indices, starts, core, scale,\n    M: gl.constexpr, HEADS: gl.constexpr, NT: gl.constexpr, QK_STRIDE: gl.constexpr, STATE_I32: gl.constexpr,\n    KH: gl.constexpr, NW: gl.constexpr, K16: gl.constexpr, SPLIT: gl.constexpr,\n):\n    BT: gl.constexpr = 16\n    BV: gl.constexpr = 16 * NW\n    head = gl.program_id(0)\n    value_block = gl.program_id(1)\n    seq = gl.program_id(2)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 4], transposed=True, warps_per_cta=[NW, 1])\n    bf32: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1])\n    bfu: gl.constexpr = gl.amd.AMDMFMALayout(version=K16, instr_shape=[16, 16, 16], transposed=True, warps_per_cta=[NW, 1])\n    b32: gl.constexpr = gl.DotOperandLayout(1, bf32, 8)\n    bu: gl.constexpr = gl.DotOperandLayout(1, bfu, 4)\n    begin = gl.load(starts + seq)\n    end = gl.load(starts + seq + 1)\n    offset_type: gl.constexpr = gl.int32 if STATE_I32 else gl.int64\n    slot = gl.load(indices + seq).to(offset_type)\n    state_base = states + (slot * HEADS + head) * 16384\n    state_layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [NW, 1], [1, 0])\n    state_v = value_block * BV + gl.arange(0, BV, gl.SliceLayout(1, state_layout))\n    state_k = gl.arange(0, 128, gl.SliceLayout(0, state_layout))\n    state_offsets = state_v[:, None] * 128 + state_k[None, :]\n    h = gl.convert_layout(gl.amd.cdna3.buffer_load(state_base, state_offsets).to(gl.float32), mma)\n    vr = value_block * BV + gl.arange(0, BV, gl.SliceLayout(1, mma))\n    cj = gl.arange(0, BT, gl.SliceLayout(0, mma))\n    kp = gl.arange(0, 128, gl.SliceLayout(1, b32))\n    tb = gl.arange(0, BT, gl.SliceLayout(0, b32))\n    tk = gl.arange(0, BT, gl.SliceLayout(1, bu))\n    ck = gl.arange(0, 128, gl.SliceLayout(0, bu))\n    kh = head // (HEADS // KH)\n    zero = gl.full((BV, BT), 0, gl.float32, mma)\n    first_block = begin // BT\n    last_block = gl.where(end > begin, gl.cdiv(end, BT), first_block)\n    live = scale == scale\n    kb0, qb0, ktb0, value0, tr0, pr0, pre0, suf0, dec0 = _chunk_loads(prepared, keyt, core, coefficients, products, kp, tb, tk, ck, vr, cj, kh, head, first_block, begin, end, HEADS, NT, QK_STRIDE, KH, NW)\n    kb1, qb1, ktb1, value1, tr1, pr1, pre1, suf1, dec1 = _chunk_loads(prepared, keyt, core, coefficients, products, kp, tb, tk, ck, vr, cj, kh, head, first_block, begin, end, HEADS, NT, QK_STRIDE, KH, NW)\n    for group in range(0, gl.cdiv(last_block - first_block, 2)):\n        block0 = first_block + group * 2\n        if live:\n            kb0, qb0, ktb0, value0, tr0, pr0, pre0, suf0, dec0 = _chunk_loads(prepared, keyt, core, coefficients, products, kp, tb, tk, ck, vr, cj, kh, head, block0 + 0, begin, end, HEADS, NT, QK_STRIDE, KH, NW)\n            kb1, qb1, ktb1, value1, tr1, pr1, pre1, suf1, dec1 = _chunk_loads(prepared, keyt, core, coefficients, products, kp, tb, tk, ck, vr, cj, kh, head, block0 + 1, begin, end, HEADS, NT, QK_STRIDE, KH, NW)\n        block = block0 + 0\n        token = block * BT + cj\n        inside = (token >= begin) & (token < end)\n        value_t = gl.where(inside[None, :], value0.to(gl.float32), 0.0)\n        prefix = gl.where(inside, pre0, 0.0)\n        decay_end = gl.where(block < last_block, dec0, 1.0)\n        h_op = gl.reshape(gl.permute(gl.reshape(h, (BV, 4, 2, 4, 4)), (0, 1, 3, 2, 4)), (BV, 128)).to(gl.bfloat16)\n        h_op = gl.convert_layout(h_op, gl.DotOperandLayout(0, bf32, 8))\n        zero_bf = gl.full((BV, BT), 0, gl.float32, bf32)\n        hk = gl.convert_layout(gl.amd.cdna3.mfma(h_op, kb0, zero_bf), mma)\n        hq = gl.convert_layout(gl.amd.cdna3.mfma(h_op, qb0, zero_bf), mma)\n        rhs = value_t - hk * prefix[None, :]\n        updates = _mm32(_permute_columns_for_a(rhs), tr0, zero)\n        y = _mm32(_permute_columns_for_a(updates), pr0, hq * prefix[None, :]) * scale\n        gl.amd.cdna3.buffer_store(\n            y.to(gl.bfloat16), core, (token[None, :] * HEADS + head) * 128 + vr[:, None], inside[None, :])\n        u_op = gl.convert_layout((updates * suf0[None, :]).to(gl.bfloat16), gl.DotOperandLayout(0, bfu, 4))\n        h = gl.convert_layout(gl.amd.cdna3.mfma(u_op, ktb0, gl.convert_layout(h * decay_end, bfu)), mma)\n        block = block0 + 1\n        token = block * BT + cj\n        inside = (token >= begin) & (token < end)\n        value_t = gl.where(inside[None, :], value1.to(gl.float32), 0.0)\n        prefix = gl.where(inside, pre1, 0.0)\n        decay_end = gl.where(block < last_block, dec1, 1.0)\n        h_op = gl.reshape(gl.permute(gl.reshape(h, (BV, 4, 2, 4, 4)), (0, 1, 3, 2, 4)), (BV, 128)).to(gl.bfloat16)\n        h_op = gl.convert_layout(h_op, gl.DotOperandLayout(0, bf32, 8))\n        zero_bf = gl.full((BV, BT), 0, gl.float32, bf32)\n        hk = gl.convert_layout(gl.amd.cdna3.mfma(h_op, kb1, zero_bf), mma)\n        hq = gl.convert_layout(gl.amd.cdna3.mfma(h_op, qb1, zero_bf), mma)\n        rhs = value_t - hk * prefix[None, :]\n        updates = _mm32(_permute_columns_for_a(rhs), tr1, zero)\n        y = _mm32(_permute_columns_for_a(updates), pr1, hq * prefix[None, :]) * scale\n        gl.amd.cdna3.buffer_store(\n            y.to(gl.bfloat16), core, (token[None, :] * HEADS + head) * 128 + vr[:, None], inside[None, :])\n        u_op = gl.convert_layout((updates * suf1[None, :]).to(gl.bfloat16), gl.DotOperandLayout(0, bfu, 4))\n        h = gl.convert_layout(gl.amd.cdna3.mfma(u_op, ktb1, gl.convert_layout(h * decay_end, bfu)), mma)\n    gl.amd.cdna3.buffer_store(\n        gl.convert_layout(h, state_layout).to(states.dtype.element_ty), state_base, state_offsets)\n\n\n@gluon.jit\ndef _norm(core, qkvz, weight, normalized, eps, M: gl.constexpr, HEADS: gl.constexpr, KH: gl.constexpr, ROWS: gl.constexpr = 4):\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [1, 1], [1, 0])\n    width: gl.constexpr = (2 * KH + 2 * HEADS) * 128\n    narrow: gl.constexpr = M * width < 2**31\n    index_type: gl.constexpr = gl.uint32 if narrow else gl.int64\n    row = gl.program_id(0).to(index_type) * ROWS + gl.arange(0, ROWS, gl.SliceLayout(1, layout))\n    col = gl.arange(0, 128, gl.SliceLayout(0, layout))\n    token = row // HEADS\n    head = row % HEADS\n    gate_offsets = token * width + (2 * KH + HEADS + head) * 128\n    offsets = row[:, None] * 128 + col[None, :]\n    valid = (token < M) | (M * HEADS % ROWS == 0)\n    if narrow:\n        x = gl.amd.cdna3.buffer_load(core, offsets, valid[:, None], 0).to(gl.float32)\n        z = gl.amd.cdna3.buffer_load(qkvz, gate_offsets[:, None] + col[None, :], valid[:, None], 0).to(gl.float32)\n    else:\n        x = gl.load(core + offsets, valid[:, None], 0).to(gl.float32)\n        z = gl.load(qkvz + gate_offsets[:, None] + col[None, :], valid[:, None], 0).to(gl.float32)\n    w = gl.amd.cdna3.buffer_load(weight, col).to(gl.float32)\n    inv_rms = gl.rsqrt(gl.sum(x * x, 1) / 128.0 + eps)\n    norm = (x * inv_rms[:, None] * w[None, :] * (1.0 / (1.0 + gl.exp(-z)))).to(gl.bfloat16)\n    if narrow:\n        gl.amd.cdna3.buffer_store(norm, normalized, offsets, valid[:, None])\n    else:\n        gl.store(normalized + offsets, norm, valid[:, None])\n\n\n\n\n@gluon.jit\ndef _initialize_fresh(STATE, INDICES, INITIAL, WIDTH: gl.constexpr, BLOCK: gl.constexpr):\n    seq = gl.program_id(0)\n    if not gl.load(INITIAL + seq):\n        slot = gl.load(INDICES + seq)\n        offset = gl.program_id(1) * BLOCK + gl.arange(0, BLOCK, gl.BlockedLayout([1], [64], [4], [0]))\n        gl.store(STATE + slot * WIDTH + offset, 0.0, offset < WIDTH)\n\n\ndef run(*, projected_qkvz, projected_ba, conv_state, delta_state, cache_indices, cu_seqlens, has_initial_state,\n        conv_weight, conv_bias, a_log, dt_bias, norm_weight, scale, eps, max_seq_len, normalized):\n    m = projected_qkvz.shape[0]\n    batch = cache_indices.numel()\n    heads = delta_state.shape[1]\n    kh = (conv_state.shape[1] - heads * 128) // 256\n    assert heads % kh == 0 and projected_qkvz.shape[1] == (2 * kh + 2 * heads) * 128\n    device = projected_qkvz.device\n    state_width = heads * 128 * 128\n    _initialize_fresh[(batch, triton.cdiv(state_width, 1024))](delta_state, cache_indices, has_initial_state, state_width, 1024)\n    chunks = triton.cdiv(m, 16)\n    stride = (chunks + 2) * 16  # zero chunks of padding: the chain fetches whole groups of 2 chunks\n    prepared = torch.empty((2 * kh, stride, 128), dtype=torch.bfloat16, device=device)\n    keyt = torch.empty((kh, chunks + 2, 128, 16), dtype=torch.bfloat16, device=device)\n    coefficients = torch.empty((heads * chunks * 2 * 16 * 16 * 4,), dtype=torch.uint8, device=device).view(torch.float32)\n    products = torch.empty((heads, chunks, 2, 16), dtype=torch.float32, device=device)\n    core = torch.empty((m, heads, 128), dtype=torch.bfloat16, device=device)\n    conv_state_i32 = conv_state.numel() + m + 2 <= 2**31\n    delta_state_i32 = delta_state.numel() <= 2**31\n    _prepare_conv[2 + heads // kh, kh, stride // 8](\n        projected_qkvz, conv_weight, conv_bias, prepared, keyt, core, m, heads, stride, kh,\n        num_warps=1, waves_per_eu=5, enable_fp_fusion=False)\n    _prepare_boundaries[batch, 2 * kh + heads](\n        projected_qkvz, conv_state, cache_indices, cu_seqlens, has_initial_state, conv_weight, conv_bias,\n        prepared, keyt, core, m, heads, stride, conv_state_i32, kh, num_warps=1, enable_fp_fusion=False)\n    _chunk_coefficients[chunks, kh](\n        prepared, projected_ba, a_log, dt_bias, cu_seqlens, coefficients, products, m, heads, chunks, batch, stride, kh,\n        num_warps=1, enable_fp_fusion=True)\n    waves = 2 if batch == 1 else 1\n    _delta_chunks[heads, 128 // (16 * waves), batch](\n        prepared, keyt, coefficients, products, delta_state, cache_indices, cu_seqlens, core, scale, m, heads, chunks,\n        stride, delta_state_i32, kh, waves, 4, True, num_warps=waves, waves_per_eu=2, enable_fp_fusion=True)\n    _norm[triton.cdiv(m * heads, 4),](core, projected_qkvz, norm_weight, normalized, eps, m, heads, kh, num_warps=1)\n"
+      }
+    ]
+  }
+}

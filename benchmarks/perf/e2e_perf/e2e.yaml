@@ -11,6 +11,9 @@ workloads: # Each mode's server runs every workload in order, each at every conc
     num_prompts_per_conc: 10 # 10 × conc prompts per point, as InferenceX fixed-seq runs
     min_num_prompts: 100 # but at least this many, so low-concurrency points are not too noisy
     warmups_per_conc: 2
+    # Before each point, on the same server and unscored: this × conc prompts of their own seed, so the point is not
+    # the first to compile its batches' kernels (the client's warm-ups are a wave or two in lockstep); 0 is none
+    dry_run_prompts_per_conc: 10
     seed: 0
 models:
   glm52-fp4:
@@ -48,22 +51,6 @@ models:
       repo: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
       revision: 17159bf7d2e7d6c79961efe1530ff40aea608ae2
     concurrency: [1, 2, 8, 16, 48]
-    targets:
-      mi355x:
-        hardware:
-          gpu_name_pattern: '\bMI355X\b'
-          gpu_arch: gfx950
-          gpu_count: 8
-        frameworks: [vllm]
-  # SGLang serves this model at TP4 and vLLM at TP2, and e2e.yaml carries concurrency per
-  # model rather than per framework, so the two frameworks need an entry each
-  dsv41flash-fp4:
-    display_name: DeepSeek-V4.1-Flash MXFP4
-    family: DeepSeek
-    weights:
-      repo: deepseek-ai/DeepSeek-V4.1-Flash
-      revision: dba1be0a40aa45a94ad051997016db3960a90277
-    concurrency: [1, 32]
     targets:
       mi355x:
         hardware:
