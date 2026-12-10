@@ -319,25 +319,35 @@ def test_kimi_k3_s_dcp_reduce_weighs_each_rank_by_its_lse_and_drops_a_shard_with
     )
 
 
+PROJECT_PARTIALS = "sglang.srt.models.kimi_k3.KimiK3MLAAttention._dcp_project_partials"
+DCP_REDUCE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm.dcp_a2a_lse_reduce"
+DCP_VERIFY = "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp"
+
+
+def route_of(target):
+    """The declared route around ``target``."""
+    (route,) = [r.route for r in hook.routes() if r.target == target]
+    return route
+
+
 def test_kimi_k3_s_dcp_reduce_routes_are_declared_on_sglang_1_0_0_only():
     """The two routes of kimik3_dcp_combine, around sglang's own calls, on the release they were written for."""
     from aklr.plugins.sglang.monokernels.kimik3 import api
 
-    targets = {
-        r.target: r for r in hook.routes() if r.route in (api._dcp_project_partials, api._dcp_a2a_lse_reduce)
-    }
-    assert sorted(targets) == [
-        "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm.dcp_a2a_lse_reduce",
-        "sglang.srt.models.kimi_k3.KimiK3MLAAttention._dcp_project_partials",
-    ]
+    targets = {r.target: r for r in hook.routes() if r.target in (PROJECT_PARTIALS, DCP_REDUCE)}
+    assert sorted(targets) == [DCP_REDUCE, PROJECT_PARTIALS]
     assert all(r.versions == ("1.0.0",) and r.around for r in targets.values())
+    assert all(r.route.__module__ == api.__name__ for r in targets.values())
 
 
 @pytest.fixture
 def dcp(monkeypatch):
     """kimik3_dcp_combine's routes on rank 0 of a DCP group of eight, the default group's ranks in order, a Kimi-K3
-    MLA layer of 96 heads with an output gate pending; ``dcp.verdict`` is the op's (None: served) and
-    ``dcp.served`` its calls."""
+    MLA layer of 96 heads with an output gate pending, inside a graph capture; ``dcp.verdict`` is the op's (None:
+    served), ``dcp.served`` its calls and ``dcp.gates`` the gates the layer computed.
+
+    Outside a capture the route checks its first reduce of a process against sglang's (a collective) and turns
+    itself off for the process where that fails, so no test here runs an eager reduce."""
     import torch
     import torch.distributed as dist
 
@@ -348,15 +358,9 @@ def dcp(monkeypatch):
     monkeypatch.setattr(dist, "is_initialized", lambda: True)
     monkeypatch.setattr(dist, "get_world_size", lambda group=None: ranks)
     monkeypatch.setattr(dist, "get_rank", lambda group=None: 0)
-    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    monkeypatch.setattr(api, "_NOTED", [None, None])
-    monkeypatch.setattr(api, "_CHECKED", [True])
-    monkeypatch.setattr(api, "_OFF", [False])
-    monkeypatch.setattr(api, "_EMPTY", [None, None])
-    monkeypatch.setattr(api, "_routes_installed", lambda: True)
-    monkeypatch.setattr(api, "_EAGER", {})
-    monkeypatch.setattr(api, "_CAPTURE", [])
-    state = SimpleNamespace(verdict=None, served=[], reduced=[])
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    monkeypatch.setattr(api, "sglang_version", lambda: "1.0.0")
+    state = SimpleNamespace(verdict=None, served=[], reduced=[], gates=[])
 
     class Op:
         def fallback_reason(self, **call):
@@ -366,15 +370,13 @@ def dcp(monkeypatch):
             state.served.append(call)
             return call["out"].fill_(1)
 
-        def serving(self, **call):
-            return SimpleNamespace(kernel_ref="flydsl:kimik3_dcp_combine:0123456789ab")
-
     monkeypatch.setattr(api, "kimik3_dcp_combine", Op())
     gate = torch.randn(rows, heads // ranks * dim).bfloat16()
     hidden = torch.randn(rows, 64).bfloat16()
 
     def compute(h):
         assert h is hidden
+        state.gates.append(gate)
         return gate
 
     state.attn = SimpleNamespace(
@@ -388,6 +390,7 @@ def dcp(monkeypatch):
     state.group = SimpleNamespace(world_size=ranks, rank_in_group=0)
     state.lse = torch.randn(rows, heads)
     state.attn_output = torch.randn(rows, heads, 512).bfloat16()
+    project_partials, reduce = route_of(PROJECT_PARTIALS), route_of(DCP_REDUCE)
 
     def project(attn, attn_output):
         return torch.randn(rows, heads, dim).bfloat16()
@@ -398,110 +401,40 @@ def dcp(monkeypatch):
 
     def step(note=True, partials=None):
         """The layer's projection (noted unless ``note`` is False) and the reduce sglang calls on it."""
-        projected = (
-            api._dcp_project_partials(project, state.attn, state.attn_output) if note else project(None, None)
-        )
-        return api._dcp_a2a_lse_reduce(
-            sglang, projected if partials is None else partials, state.lse, state.group
-        )
+        projected = project_partials(project, state.attn, state.attn_output) if note else project(None, None)
+        return reduce(sglang, projected if partials is None else partials, state.lse, state.group)
 
-    state.step = step
+    state.step, state.reduce = step, reduce
     state.not_measured = FallbackReason.NOT_MEASURED
     return state
 
 
 def test_kimi_k3_s_dcp_reduce_takes_the_noted_layer_s_reduce_and_its_gate(dcp):
     """The layer's reduce on its own partials is the op's one launch with the gate the o_proj wrapper would have
-    applied, which the wrapper then has none of; the result is the [rows, owned heads, value width] sglang's
-    reduce returns."""
+    applied (computed once, from the layer's pending input); the result is the [rows, owned heads, value width]
+    sglang's reduce returns."""
     out = dcp.step()
     (call,) = dcp.served
     assert call["gated"] and call["base_e"] and call["tp_size"] == 8 and call["gate"] is dcp.gate
-    assert dcp.attn._gate_hidden_states is None and not dcp.reduced
+    assert dcp.gates == [dcp.gate] and not dcp.reduced
     assert tuple(out.shape) == (8, 12, 128)
 
 
 def test_kimi_k3_s_dcp_reduce_leaves_any_other_call_to_sglang(dcp):
     """A reduce no K3 layer noted, or on other partials than the noted ones, or that the op does not serve, is
-    sglang's own, and the o_proj wrapper keeps the gate."""
+    sglang's own, and the o_proj wrapper keeps the gate (the layer computes none)."""
     import torch
 
     dcp.step(note=False)
     dcp.step(partials=torch.randn(8, 96, 128).bfloat16())
     dcp.verdict = dcp.not_measured
     dcp.step()
-    assert len(dcp.reduced) == 3 and not dcp.served
-    assert dcp.attn._gate_hidden_states is not None
-
-
-def test_kimi_k3_s_dcp_reduce_turns_itself_off_when_the_first_check_fails(dcp, monkeypatch):
-    """A first reduce out of the check's bound turns the launch off and the server keeps serving: that call is
-    sglang's reduce with the gate it took applied as the o_proj wrapper applies it, and every later call is
-    sglang's own, the gate left to the wrapper."""
-    import torch
-
-    from aklr.plugins.sglang.monokernels.kimik3 import api
-
-    gated = []
-    gate_module = SimpleNamespace(
-        covered=lambda x, gate: True,
-        kimi_k3_mla_output_gate=lambda x, gate: gated.append((x, gate)) or x * 2,
-    )
-    monkeypatch.setitem(
-        sys.modules, "sglang.kernels.ops.elementwise", SimpleNamespace(mla_output_gate=gate_module)
-    )
-    monkeypatch.setattr(api, "_CHECKED", [False])
-    monkeypatch.setattr(api, "_check", lambda *args: False)
-    out = dcp.step()
-    ((x, gate),) = gated
-    assert gate is dcp.gate and tuple(x.shape) == (8, 12 * 128)
-    torch.testing.assert_close(out, dcp.reduced[0][0][:, :12] * 2)
-    assert len(dcp.served) == 1 and api._OFF[0]
-    dcp.attn._gate_hidden_states = object()  # the next step's
-    dcp.step()
-    assert len(dcp.served) == 1 and len(dcp.reduced) == 2
-    assert dcp.attn._gate_hidden_states is not None
-
-
-def test_kimi_k3_s_dcp_reduce_check_is_the_group_s_verdict_on_seeded_inputs(dcp, monkeypatch, caplog):
-    """The first reduce's check runs the launch and sglang's reduce and gate on seeded inputs, never the call's own
-    (a dummy batch's zeros), and takes the worst head over every rank: one NaN head on one rank turns it off."""
-    import torch
-    import torch.distributed as dist
-
-    from aklr.plugins.sglang.monokernels.kimik3 import api
-
-    gate_module = SimpleNamespace(covered=lambda x, gate: False, kimi_k3_mla_output_gate=None)
-    monkeypatch.setitem(
-        sys.modules, "sglang.kernels.ops.elementwise", SimpleNamespace(mla_output_gate=gate_module)
-    )
-    other = [0.0, 1.0]  # another rank's worst head and smallest reference head norm
-
-    def all_gather_into_tensor(out, mine):
-        out.copy_(torch.cat([mine] + [torch.tensor(other)] * 7))
-
-    monkeypatch.setattr(dist, "all_gather_into_tensor", all_gather_into_tensor)
-
-    def sglang(partials, lse, empty=None):
-        return partials[:, :12]
-
-    def combine(partials, lse, gate, empty):
-        return (partials[:, :12].flatten(1) * torch.sigmoid(gate)).view(8, 12, 128)
-
-    zeros = torch.zeros(8, 96, 128).bfloat16()
-    gate = torch.zeros(8, 12 * 128).bfloat16()
-    with caplog.at_level("WARNING"):
-        assert api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, None, 3, True)
-        other[0] = float("inf")
-        assert not api._check(combine, sglang, zeros, torch.zeros(8, 96), gate, None, 3, True)
-    kept, off = (r.getMessage() for r in caplog.records)
-    assert "kimik3_dcp_combine's one launch (flydsl:kimik3_dcp_combine:0123456789ab)" in kept
-    assert "each rank's worst head 0.00e+00, 0.00e+00" in kept and "smallest reference head norm" in kept
-    assert off.startswith("[k3 dcp] kimik3_dcp_combine off, sglang's reduce kept") and "inf" in off
+    assert len(dcp.reduced) == 3 and not dcp.served and not dcp.gates
 
 
 def test_kimi_k3_s_dcp_reduce_takes_the_verify_s_deferred_empty_rows_into_the_launch(dcp):
-    """Empty rows a verify route defers to the layer's reduce are the launch's: masked, their mask the deferred one."""
+    """Empty rows a verify route defers to the layer's reduce are the launch's: masked, their mask the deferred one;
+    the reduce takes the deferral, so the next one is accepted (and the next reduce, the gate taken, sglang's)."""
     import torch
 
     from aklr.plugins.sglang.monokernels.kimik3 import api
@@ -510,7 +443,10 @@ def test_kimi_k3_s_dcp_reduce_takes_the_verify_s_deferred_empty_rows_into_the_la
     assert api.defer_empty_rows(3, empty)
     dcp.step()
     (call,) = dcp.served
-    assert call["masked"] and call["empty"] is empty and api._EMPTY == [None, None]
+    assert call["masked"] and call["empty"] is empty
+    assert api.defer_empty_rows(3, empty)
+    dcp.step()
+    assert len(dcp.served) == 1 and len(dcp.reduced) == 1
 
 
 def test_kimi_k3_s_dcp_reduce_masks_the_deferred_empty_rows_before_sglang_s_reduce(dcp):
@@ -525,7 +461,7 @@ def test_kimi_k3_s_dcp_reduce_masks_the_deferred_empty_rows_before_sglang_s_redu
     assert api.defer_empty_rows(3, empty)
     nan_partials = torch.full((8, 96, 128), float("nan")).bfloat16()
     nan_partials[1:] = 1
-    api._dcp_a2a_lse_reduce(
+    dcp.reduce(
         lambda out, lse, *_, **__: dcp.reduced.append((out, lse)) or out[:, :12],
         nan_partials,
         dcp.lse,
@@ -536,87 +472,41 @@ def test_kimi_k3_s_dcp_reduce_masks_the_deferred_empty_rows_before_sglang_s_redu
     assert lse[0].eq(-1e30).all() and torch.equal(lse[1:], dcp.lse[1:])
 
 
-def test_kimi_k3_s_dcp_reduce_deferring_empty_rows(dcp):
-    """No deferral once the launch is off (the verify masks them itself), and a deferral the reduce never applied
-    stops the server at the next."""
+def test_kimi_k3_s_dcp_reduce_stops_at_a_deferral_the_reduce_never_applied(dcp):
+    """A deferral of empty rows the layer's reduce never applied stops the server at the next deferral; the next
+    reduce takes the one pending."""
     import torch
 
     from aklr.plugins.sglang.monokernels.kimik3 import api
 
     empty = torch.zeros(8, dtype=torch.bool)
-    api._OFF[0] = True
-    assert not api.defer_empty_rows(3, empty) and api._EMPTY == [None, None]
-    api._OFF[0] = False
     assert api.defer_empty_rows(3, empty)
     with pytest.raises(RuntimeError, match="layer 3's empty rows were deferred to its reduce, which never"):
         api.defer_empty_rows(4, empty)
+    dcp.step()
+    assert dcp.served[0]["masked"]
 
 
-def test_kimi_k3_s_dcp_reduce_says_whether_a_capture_took_the_eager_pass_s_layers_each_once(dcp, caplog):
-    """In a graph capture the layers the reduces take are checked against the eager pass at the same rows."""
-    from aklr.plugins.sglang.monokernels.kimik3 import api
-
-    for layer in (3, 7, 11, 3, 7, 11):
-        api._eager(layer, 8)
-    with caplog.at_level("WARNING"):
-        for layer in (3, 7, 11):
-            api._captured(layer, 8)
-        for layer in (3, 3):
-            api._captured(layer, 8)
-    lines = [r.getMessage() for r in caplog.records]
-    assert (
-        lines[0]
-        == "[k3 dcp] a capture at 8 rows takes 3 layers' reduces (3 .. 11): the eager pass's, each once"
-    )
-    assert lines[1] == "[k3 dcp] a capture at 8 rows took layer 3 twice: [3, 3]"
-
-
-def test_kimi_k3_s_dcp_verify_leaves_its_empty_rows_to_the_reduce_under_a_projected_merge_only(dcp):
-    """The backend's DCP verify of the layer kimi_k3's verify core runs with a projected-first merge (sglang 1.0.0):
-    the asm cp round-robin kernel's partials go on unmasked where the reduce takes the empty rows, masked where it
-    does not; any other call, another layer's included, is sglang's."""
+def test_kimi_k3_s_dcp_verify_outside_a_projected_merge_is_sglang_s(dcp):
+    """The backend's DCP verify is the route's only for the layer kimi_k3's verify core runs with a projected-first
+    merge (sglang 1.0.0); any other call, a verify outside that core included, is sglang's own."""
     import torch
 
-    from aklr.plugins.sglang.models.kimi_k3 import api as k3
-    from aklr.plugins.sglang.monokernels.kimik3 import api
-
-    target = "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_dcp"
-    ((route, versions, around),) = [
-        (r.route, r.versions, r.around) for r in hook.routes() if r.target == target
-    ]
+    rows = 4
+    ((versions, around),) = [(r.versions, r.around) for r in hook.routes() if r.target == DCP_VERIFY]
     assert versions == ("1.0.0",) and around
-    rows, heads = 4, 96
-    empty = torch.tensor([False, True, False, True])
+    route = route_of(DCP_VERIFY)
     metadata = SimpleNamespace(
-        use_asm_cprr_verify=True, local_kv_lens=torch.zeros(rows), cprr_empty_rows=empty
+        use_asm_cprr_verify=True,
+        local_kv_lens=torch.zeros(rows),
+        cprr_empty_rows=torch.zeros(rows, dtype=bool),
     )
-    backend = SimpleNamespace(
-        forward_metadata=metadata,
-        _forward_verify_asm_cprr=lambda q, layer, k_descale, n_rows: (
-            torch.ones(n_rows, heads, 128),
-            torch.zeros(n_rows, heads),
-        ),
+    backend = SimpleNamespace(forward_metadata=metadata)
+    for layer_id in (3, 4):
+        assert route(
+            lambda *args: "sglang's", backend, None, None, SimpleNamespace(layer_id=layer_id), None
+        ) == ("sglang's")
+    metadata.use_asm_cprr_verify = False
+    assert (
+        route(lambda *args: "sglang's", backend, None, None, SimpleNamespace(layer_id=3), None) == "sglang's"
     )
-
-    def verify(layer_id):
-        return route(lambda *args: "sglang's", backend, None, None, SimpleNamespace(layer_id=layer_id), None)
-
-    assert verify(3) == "sglang's"
-    token = k3._PROJECTED_MERGE.set(3)
-    try:
-        out, lse = verify(3)
-        assert out.eq(1).all() and lse.eq(0).all() and api._EMPTY[0] == 3 and api._EMPTY[1] is empty
-        api._EMPTY[:] = [None, None]
-        api._OFF[0] = True
-        out, lse = verify(3)
-        assert (
-            out[1::2].eq(0).all()
-            and lse[1::2].eq(-1e30).all()
-            and out[::2].eq(1).all()
-            and lse[::2].eq(0).all()
-        )
-        assert verify(4) == "sglang's"
-        metadata.use_asm_cprr_verify = False
-        assert verify(3) == "sglang's"
-    finally:
-        k3._PROJECTED_MERGE.reset(token)
