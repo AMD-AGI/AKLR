@@ -101,6 +101,8 @@ site-data/accuracy/
 | `reference` | 关 | 3（`reference.repeats`） | `reference` 模式；或 `auto` 模式下 site-data 中没有该组参考 key 的完整参考运行时 |
 | `daily` | 开 | 1 | 每个被评测的组，若有参考阶段则在其之后 |
 
+两个阶段都打兼容补丁（`AKLR_COMPAT_PATCHES`，默认 `all`），区别只在于是否启用 AKLR。
+
 参考运行完整，指运行结束且每个指标（GSM8K 和每个可运行的 NIAH 长度）在每次重复中都有分数。对每个指标：
 
 ```text

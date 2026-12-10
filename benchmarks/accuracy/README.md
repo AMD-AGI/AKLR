@@ -102,6 +102,8 @@ site-data/accuracy/
 | `reference` | off | 3 (`reference.repeats`) | Mode `reference`, or mode `auto` when site-data holds no complete reference for the group's reference key |
 | `daily` | on | 1 | Every evaluated group, after the reference phase if any |
 
+Both phases apply the compatibility patches (`AKLR_COMPAT_PATCHES`, default `all`), so they differ only in AKLR.
+
 A reference is complete when the run completed and every metric (GSM8K and each NIAH length that fits) scored in every repeat. For each metric:
 
 ```text
