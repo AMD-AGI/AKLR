@@ -23,6 +23,7 @@ from packaging.version import Version
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.contract.locate import committed_schema_paths, op_dir
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
@@ -2372,12 +2373,13 @@ def test_the_bf16_codec_is_the_tp_groups_own_all_reduce(tp_all_reduce, monkeypat
 @pytest.fixture
 def int8_op(tp_all_reduce, monkeypatch, request):
     """AKLR's kimi_k3_all_reduce as the entry calls it, its kernel in a package of this test's own: ``serving``
-    answers ``verdict`` on this rank (the other ranks' answers are ``others``), each call (``calls``) writes 8 times
-    its input, or answers ``late`` once the verdict is agreed; the kernel's runtime sets its group up (``setups``)
-    or not (``group`` None). vLLM's step timeout is 600 s, one pipeline stage."""
+    answers ``verdict`` on this rank (the other ranks' answers are ``others``) and keeps the rows it was asked about
+    (``asked``), each call (``calls``) writes 8 times its input, or answers ``late`` once the verdict is agreed; the
+    kernel's runtime sets its group up (``setups``) or not (``group`` None), its fail-stop watch (``watched``) by
+    contract id. vLLM's step timeout is 600 s, one pipeline stage."""
     package = f"tests_int8_kernel_{request.node.name}"
     state = SimpleNamespace(
-        verdict=None, others=None, late=None, calls=[], setups=[], watched=[],
+        verdict=None, others=None, late=None, calls=[], asked=[], setups=[], watched=[],
         group=SimpleNamespace(wait_seconds=10.0),
     )  # fmt: skip
 
@@ -2386,6 +2388,7 @@ def int8_op(tp_all_reduce, monkeypatch, request):
         return state.late if state.late is not None else inp * 8
 
     def serving(inp, tp_size=8, codec="bf16", out=None):
+        state.asked.append(inp.shape[0])
         if state.verdict is not None:
             return state.verdict
         return SimpleNamespace(misc={"module_name": f"{package}.kernel"})
@@ -2403,7 +2406,9 @@ def int8_op(tp_all_reduce, monkeypatch, request):
     for name, module in ((all_reduce.__name__, all_reduce), (runtime.__name__, runtime), ("vllm.envs", envs)):
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setattr(sys.modules["vllm"], "envs", envs, raising=False)
-    monkeypatch.setattr(prefill_ar.failstop, "watch", state.watched.append)
+    monkeypatch.setattr(
+        prefill_ar.ranks, "watch", lambda group, what, contract_id: state.watched.append(contract_id)
+    )
     tp_all_reduce.cpu_group = object()
 
     def gather(reasons, reason, group):
@@ -2423,7 +2428,7 @@ def test_the_int8_codec_runs_kimi_k3_all_reduce_on_a_group_set_up_once(tp_all_re
     for x, site in ((latent, "latent"), (moe_out, "moe out"), (latent, "latent")):
         assert torch.equal(prefill_ar.all_reduce(x, site), x * 8)
     assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int8")] * 3
-    assert int8_op.setups == [(0, 8, latent.device)] and int8_op.watched == [int8_op.group]
+    assert int8_op.setups == [(0, 8, latent.device)] and int8_op.watched == ["kimi_k3_all_reduce@1.0"]
     assert int8_op.group.wait_seconds == 600 and tp_all_reduce.own == []
 
 
@@ -2464,6 +2469,51 @@ def test_the_int8_codec_leaves_a_width_any_rank_cannot_run_to_the_tp_groups_own(
         assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
     assert int8_op.calls == [] and len(tp_all_reduce.own) == 2
     assert int8_op.setups == ([] if verdict or others else [(0, 8, x.device)]) and int8_op.watched == []
+
+
+def test_the_int8_codec_leaves_a_pipeline_parallel_model_to_the_tp_groups_own(
+    tp_all_reduce, int8_op, monkeypatch
+):
+    """Only the last pipeline stage's output passes the fail-stop check: with two stages no kernel is set up."""
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"], "get_pp_group", lambda: SimpleNamespace(world_size=2)
+    )
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.calls == [] and tp_all_reduce.own == [x]
+    assert int8_op.setups == [] and int8_op.watched == []
+
+
+def test_while_exporting_the_dispatcher_sees_every_call_of_a_declined_width_as_it_is(
+    tp_all_reduce, int8_op, monkeypatch
+):
+    """The export counts the model's all-reduces: the width's probe is its first call's rows, each later call is
+    asked too."""
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    int8_op.verdict = FallbackReason.NO_SCHEMA
+    for rows in (4, 4, 6):
+        x = torch.ones(rows, 64, dtype=torch.bfloat16)
+        assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.asked == [4, 4, 6] and int8_op.calls == []
+
+
+def test_a_declined_width_is_asked_once_when_not_exporting(tp_all_reduce, int8_op):
+    int8_op.verdict = FallbackReason.NO_SCHEMA
+    for _ in range(3):
+        prefill_ar.all_reduce(torch.ones(4, 64, dtype=torch.bfloat16), "latent")
+    assert int8_op.asked == [1]
+
+
+@pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
+def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(rows, taken):
+    assert prefill_ar.takes(rows, 7168, torch.bfloat16) is taken
+
+
+def test_disabling_kimi_k3_all_reduce_leaves_every_prefill_all_reduce_to_vllm(monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "kimi_k3_all_reduce@1.0")
+    env.reset_cache("AKLR_DISABLE")
+    assert not prefill_ar.takes(8192, 7168, torch.bfloat16)
 
 
 def test_the_int8_codec_raises_where_this_rank_declines_a_call_every_rank_agreed_to_serve(

@@ -39,7 +39,12 @@ KIMI_K3_ALL_REDUCE = OpContract(
         "clamp(round(x / s), -127, 127) (none where s is 0); rank r sums its share of every row (each rank holding "
         "an equal share) over the ranks, its own share as it is and every other rank's decoded, encodes the float32 "
         "sum, and every rank's out, rank r's own included, is that sum decoded and rounded to bf16. codec 'int4': as "
-        "'int8' with s = bf16(amax / 7) and the codes clamp(round(x / s), -7, 7), two to a byte."
+        "'int8' with s = bf16(amax / 7) and the codes clamp(round(x / s), -7, 7), two to a byte. A codec's out is "
+        "that arithmetic, not the exact sum: whatever the inputs, an element of out is within half a code of each "
+        "rank's block that crossed encoded (s / 2 for each of the tp_size - 1 ranks other than its share's holder, s "
+        "that rank's scale of the element's 32 values), plus half a code of the sum's own block (s' / 2), of the "
+        "float32 sum, before bf16's rounding. The SQNR bounds below hold on the declared inputs; rows whose sum "
+        "cancels (one rank's values the negative of another's) keep that absolute error against a sum of zero."
     ),
     op_type="all_reduce",
     axes={
