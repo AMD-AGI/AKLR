@@ -304,6 +304,126 @@ class GdnPrefillSigmoidGateBaseline(OpBaseline):
         return {"normalized": normed.reshape(rows, heads, value_dim)}
 
 
+class GdnPrefillCoreBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        cu_seqlens,
+        has_initial_state,
+        track_chunk_idx,
+        track_state,
+        conv_weight,
+        a_log,
+        dt_bias,
+        scale=128**-0.5,
+        core=None,
+    ):
+        """sglang 0.5.23's Qwen3.8 prefill between the input projections and the gated norm on ROCm:
+        Qwen3_5GatedDeltaNet.forward's split for 3 value heads a key head (B and A made contiguous,
+        Q/K/V concatenated), then GDNAttnBackend.forward_extend: the Triton convolution, the Q/K/V
+        split (the fused split up to 8192 channels, views beyond, as here), the gates and FLA's
+        chunked rule on the slots in place, and with prefix-cache tracking the per-chunk state h at
+        each tracked chunk. Without host lengths the convolution's launch
+        takes the token count as every sequence's maximum (exact for one sequence); fresh slots are
+        zeroed here, as sglang's allocator hands them."""
+        from sglang.kernels.ops.attention.fla.chunk import chunk_gated_delta_rule
+        from sglang.kernels.ops.attention.linear.fused_gdn_gating import fused_gdn_gating
+        from sglang.kernels.ops.attention.triton_gdn_fused_proj import fused_qkv_split_gdn_prefill
+        from sglang.kernels.ops.mamba.causal_conv1d_triton import causal_conv1d_fn
+
+        _, heads, value_dim, key_dim = delta_state.shape
+        key_heads = (conv_state.shape[1] - heads * value_dim) // (2 * key_dim)
+        rows, sequences = projected_qkvz.shape[0], cache_indices.numel()
+        width = key_heads * key_dim
+        query, key, value, _ = projected_qkvz.split(
+            [width, width, heads * value_dim, heads * value_dim], dim=-1
+        )
+        b, a = projected_ba.split([heads, heads], dim=-1)
+        b, a = b.contiguous(), a.contiguous()
+        mixed = torch.cat((query, key, value), dim=-1)
+        mixed = causal_conv1d_fn(
+            mixed.transpose(0, 1),
+            conv_weight,
+            None,
+            conv_states=conv_state,
+            query_start_loc=cu_seqlens,
+            seq_lens_cpu=[rows] * sequences,
+            cache_indices=cache_indices,
+            has_initial_state=has_initial_state,
+            activation="silu",
+        ).transpose(0, 1)[:rows]
+        if mixed.shape[1] <= 8192:  # gdn_backend.MAX_FUSED_QKV_SPLIT_DIM
+            q, k, v = fused_qkv_split_gdn_prefill(
+                mixed, key_heads, key_heads, heads, key_dim, key_dim, value_dim
+            )
+        else:  # GDNAttnBackend.forward_extend's views past the fused split's width
+            q, k, v = mixed.split([width, width, heads * value_dim], dim=-1)
+            q = q.view(1, rows, key_heads, key_dim)
+            k = k.view(1, rows, key_heads, key_dim)
+            v = v.view(1, rows, heads, value_dim)
+        g, beta = fused_gdn_gating(a_log, a, b, dt_bias)
+        delta_state[cache_indices] = torch.where(
+            has_initial_state[:, None, None, None], delta_state[cache_indices], 0
+        )
+        out, _, h = chunk_gated_delta_rule(
+            q=q,
+            k=k,
+            v=v,
+            g=g,
+            beta=beta,
+            scale=scale,
+            initial_state=delta_state,
+            initial_state_indices=cache_indices,
+            cu_seqlens=cu_seqlens,
+            head_first=False,
+            use_qk_l2norm_in_kernel=True,
+            inplace_update=True,
+        )
+        # HybridLinearAttnBackend._track_mamba_state_extend: h[chunk offset of the sequence + its chunk]
+        h = h.reshape(-1, heads, value_dim, key_dim)
+        chunks = (cu_seqlens[1:] - cu_seqlens[:-1] + 63) // 64
+        source = (chunks.cumsum(0) - chunks + track_chunk_idx).clamp(0, h.shape[0] - 1)
+        tracked = (track_chunk_idx >= 0) & (track_chunk_idx < chunks)
+        track_state.copy_(torch.where(tracked[:, None, None, None], h[source].float(), track_state))
+        return {
+            "core": out.reshape(rows, heads, value_dim),
+            "conv_state": conv_state,
+            "delta_state": delta_state,
+            "track_state": track_state,
+        }
+
+
+class GdnSigmoidNormTokenFp8QuantBaseline(OpBaseline):
+    def baseline(
+        self, *, core, gate, norm_weight, eps=1e-6, gate_storage="row_major", values=None, scales=None
+    ):
+        """Qwen3_5GatedDeltaNet.forward after the core at prefill: the Z rows reshaped per head (a
+        copy of the packed projection's columns), RMSNormGated's sigmoid-gated norm, then out_proj's
+        own per-token quantization of its BF16 input (QuarkW8A8Fp8 through apply_fp8_linear on ROCm)."""
+        from sglang.kernels.ops.attention.fla.layernorm_gated import _layer_norm_fwd
+        from sglang.kernels.ops.quantization.fp8_kernel import per_token_group_quant_fp8
+
+        rows, heads, value_dim = core.shape
+        normalized, _, _ = _layer_norm_fwd(
+            core.reshape(-1, value_dim),
+            norm_weight,
+            None,
+            eps,
+            z=gate.reshape(-1, value_dim),
+            is_rms_norm=True,
+            activation="sigmoid",
+        )
+        quantized, factors = per_token_group_quant_fp8(
+            normalized.reshape(rows, -1), group_size=heads * value_dim
+        )
+        return {"values": quantized, "scales": factors}
+
+
 def _decode_normalized(
     projected_qkvz,
     projected_ba,

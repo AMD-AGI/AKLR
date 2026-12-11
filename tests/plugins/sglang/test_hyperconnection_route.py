@@ -3,7 +3,8 @@
 
 """The gated hyper-connection routes across a sublayer boundary, on stand-ins of sglang 0.5.23's GatedResidual: a
 write-back whose next norm belongs to a mixer seen before takes that mixer's down projection, and the mixer's mix
-then runs only its up projection; anything else keeps the write-back and the mix apart."""
+then runs only its up projection; anything else keeps the write-back and the mix apart. A prefill chunk's mix takes
+the injection logits of its own mixer's write-back, which then does not read the normalized streams."""
 
 import pytest
 import torch
@@ -83,6 +84,10 @@ def ops(monkeypatch):
         "hc_combine_norm": Op(lambda: (streams(), streams())),
         "hc_combine_norm_prefill": Op(None, FallbackReason.NO_WORKLOAD),
         "hc_combine_norm_down": Op(lambda: (streams(), streams(), torch.zeros(N, LOWRANK))),
+        "hc_mix_inject_prefill": Op(
+            lambda: (torch.zeros(N, HS), torch.zeros(N, 4)), FallbackReason.NO_WORKLOAD
+        ),
+        "hc_combine_norm_logits_prefill": Op(lambda: (streams(), streams())),
     }
     for name, op in found.items():
         monkeypatch.setattr(api, name, op)
@@ -245,3 +250,94 @@ def test_a_mix_no_op_takes_runs_no_norm(ops):
     ops["hc_mix"].ask = FallbackReason.NO_WORKLOAD
     assert MIX(reader, streams()) is FallbackReason.NO_WORKLOAD
     assert reader.hc_norm.calls == 0 and not ops["hc_mix"].calls and not ops["hc_mix_prefill"].calls
+
+
+def prefill_chunk(ops):
+    """The decode ops refuse the chunk's token count, the prefill ops with the logits take it."""
+    for name in ("hc_mix", "hc_combine_norm", "hc_combine_norm_down", "hc_mix_up"):
+        ops[name].ask = FallbackReason.NO_WORKLOAD
+    ops["hc_combine_norm_prefill"].ask = None
+    ops["hc_combine_norm_prefill"].result = lambda: (streams(), streams())
+    ops["hc_mix_inject_prefill"].ask = None
+
+
+def test_a_prefill_mix_hands_its_logits_to_its_own_write_back(ops):
+    mixer, reader = Mixer(), Mixer()
+    prefill_chunk(ops)
+    logits = torch.randn(N, 4)
+    ops["hc_mix_inject_prefill"].result = (torch.zeros(N, HS), logits)
+    hyper = streams()
+    mixed, residuals = MIX(mixer, hyper)
+    ((args, _),) = ops["hc_mix_inject_prefill"].calls
+    assert args[2] is mixer.block_inject_weight.weight and args[1] is mixer.input_mix_weight_down.weight
+    assert residuals[0] is hyper and residuals[1] is args[0] and residuals[2] is None
+    assert not ops["hc_mix"].calls and not ops["hc_mix_prefill"].calls
+    COMBINE_AND_NORMALIZE(mixer, torch.randn(N, HS), residuals, reader.hc_norm)
+    ((args, kwargs),) = ops["hc_combine_norm_logits_prefill"].calls
+    assert args[0] is hyper and args[2] is logits and args[3] is reader.hc_norm.weight
+    assert not ops["hc_combine_norm_prefill"].calls and not ops["hc_combine_norm"].calls
+
+
+def test_the_prefill_mix_reads_the_given_norm(ops):
+    mixer = Mixer()
+    prefill_chunk(ops)
+    normed = streams()
+    MIX(mixer, streams(), normalized_input=normed)
+    ((args, _),) = ops["hc_mix_inject_prefill"].calls
+    assert args[0] is normed and mixer.hc_norm.calls == 0
+
+
+def test_another_mixers_write_back_ignores_the_logits(ops):
+    mixer, other, reader = Mixer(), Mixer(), Mixer()
+    prefill_chunk(ops)
+    _, residuals = MIX(mixer, streams())
+    COMBINE_AND_NORMALIZE(other, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert not ops["hc_combine_norm_logits_prefill"].calls and len(ops["hc_combine_norm_prefill"].calls) == 1
+
+
+def test_logits_of_other_rows_are_not_taken(ops):
+    mixer, reader = Mixer(), Mixer()
+    prefill_chunk(ops)
+    ops["hc_mix_inject_prefill"].result = (torch.zeros(N, HS), torch.zeros(N + 1, 4))
+    _, residuals = MIX(mixer, streams())
+    COMBINE_AND_NORMALIZE(mixer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert not ops["hc_combine_norm_logits_prefill"].calls and len(ops["hc_combine_norm_prefill"].calls) == 1
+
+
+def test_a_write_back_refused_with_the_logits_reads_the_streams(ops):
+    mixer, reader = Mixer(), Mixer()
+    prefill_chunk(ops)
+    ops["hc_combine_norm_logits_prefill"].result = FallbackReason.NO_WORKLOAD
+    _, residuals = MIX(mixer, streams())
+    COMBINE_AND_NORMALIZE(mixer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert len(ops["hc_combine_norm_logits_prefill"].calls) == 1
+    ((args, _),) = ops["hc_combine_norm_prefill"].calls
+    assert args[2] is residuals[1] and args[3] is mixer.block_inject_weight.weight
+
+
+def test_a_mix_the_inject_op_does_not_take_makes_no_logits(ops):
+    mixer, reader = Mixer(), Mixer()
+    _, residuals = MIX(mixer, streams())  # decode-sized: hc_mix takes it
+    assert len(ops["hc_mix"].calls) == 1 and not ops["hc_mix_inject_prefill"].calls
+    COMBINE_AND_NORMALIZE(mixer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert not ops["hc_combine_norm_logits_prefill"].calls and len(ops["hc_combine_norm"].calls) == 1
+
+
+def test_a_mixer_without_a_write_back_asks_no_inject_op(ops):
+    mixer = Mixer()
+    del mixer.block_inject_weight
+    prefill_chunk(ops)
+    ops["hc_mix_prefill"].ask = None
+    ops["hc_mix_prefill"].result = torch.zeros(N, HS)
+    MIX(mixer, streams())
+    assert not ops["hc_mix_inject_prefill"].asks and len(ops["hc_mix_prefill"].calls) == 1
+
+
+def test_the_decode_write_back_goes_first(ops):
+    """A count both take (a verify batch past 256 rows): the write-back takes the next mix's down projection."""
+    writer, reader = Mixer(), Mixer()
+    ops["hc_mix_inject_prefill"].ask = None
+    MIX(reader, streams())  # the reader's norm is now known
+    _, residuals = MIX(writer, streams())
+    COMBINE_AND_NORMALIZE(writer, torch.randn(N, HS), residuals, reader.hc_norm)
+    assert len(ops["hc_combine_norm_down"].calls) == 1 and not ops["hc_combine_norm_logits_prefill"].calls

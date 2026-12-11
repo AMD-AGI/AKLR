@@ -1,0 +1,195 @@
+{
+  "schema_version": 5,
+  "name": "gdn_sigmoid_norm_token_fp8_quant_strided_rows_n_v_heads48_value_dim128",
+  "contract_id": "gdn_sigmoid_norm_token_fp8_quant@1.0",
+  "description": "Qwen3.8 GDN output gate and out_proj's per-token FP8 input: each value head of a core row is RMS-normalized in FP32 (mean square plus eps), multiplied by norm_weight and by sigmoid of the row's gate (the Z columns of the packed projection, read in place) and rounded to BF16; the row is quantized to E4M3FN over all its value heads, with scale=max(amax,1e-10)/448 and the values divided by it.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 48,
+      "description": "Value heads on this rank."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Value head width."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 6144,
+      "description": "Total value width."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "core": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "BF16 attention output rows."
+    },
+    "gate": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The output gate's Z rows."
+    },
+    "norm_weight": {
+      "shape": [
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gated RMSNorm weights."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Gated RMSNorm epsilon."
+    }
+  },
+  "outputs": {
+    "values": {
+      "shape": [
+        "n_tokens",
+        "value_width"
+      ],
+      "dtype": "float8_e4m3fn",
+      "description": "Per-row E4M3FN values."
+    },
+    "scales": {
+      "shape": [
+        "n_tokens",
+        1
+      ],
+      "dtype": "float32",
+      "description": "One FP32 scale per row."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 64
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1024
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "gate": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "gate_storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "AKLR-Qwen4",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Sigmoid-gated RMSNorm of GDN core output rows, then per-token E4M3FN quantization (Triton).\n\nOne program per token. A token's row is its value heads' outputs [heads, value_dim]: each head is RMS-normalized\nin FP32 (mean square over value_dim, plus eps), scaled by the shared norm weight and by sigmoid of the gate row,\nread in place at its row stride (the Z columns of the packed [tokens, Q|K|V|Z] projection, no copy), and rounded to\nBF16. The token's scale is max(amax, 1e-10) / 448 over the whole row, and its values are the BF16 rows times\n1 / scale, clamped to +-448 and cast to E4M3FN. The row stays in registers as three [heads / 3, value_dim] tiles\n(the scenario's 48 heads: three groups of 16), so the row is read once; sigmoid and 1 / scale use fast reciprocals.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _gated(core, gate, w, r64, live, gate_stride, eps, g, off, HEADS: tl.constexpr, HG: tl.constexpr, DIM: tl.constexpr,\n):\n    x = tl.load(core + r64[:, None, None] * (HEADS * DIM) + g * HG * DIM + off, mask=live[:, None, None], other=0.0).to(tl.float32)\n    z = tl.load(gate + r64[:, None, None] * gate_stride + g * HG * DIM + off, mask=live[:, None, None], other=0.0).to(tl.float32)\n    rstd = 1.0 / tl.sqrt(tl.sum(x * x, axis=2) / DIM + eps)\n    sig = tl.fdiv(1.0, 1.0 + tl.exp2(z * -1.4426950408889634), ieee_rounding=False)\n    return (x * rstd[:, :, None] * w[None, None, :] * sig).to(tl.bfloat16).to(tl.float32)\n\n\n@triton.jit(do_not_specialize=[\"rows\", \"eps\", \"gate_stride\"])\ndef _norm3(core, gate, weight, values, scales, rows, eps, gate_stride,\n           HEADS: tl.constexpr, HG: tl.constexpr, DIM: tl.constexpr, R: tl.constexpr):\n    \"\"\"Three groups of HG heads, all kept in registers: one pass over the row.\"\"\"\n    row = tl.program_id(0) * R + tl.arange(0, R)\n    live = row < rows\n    r64 = row.to(tl.int64)\n    off = tl.arange(0, HG)[None, :, None] * DIM + tl.arange(0, DIM)[None, None, :]\n    w = tl.load(weight + tl.arange(0, DIM)).to(tl.float32)\n    y0 = _gated(core, gate, w, r64, live, gate_stride, eps, 0, off, HEADS, HG, DIM)\n    y1 = _gated(core, gate, w, r64, live, gate_stride, eps, 1, off, HEADS, HG, DIM)\n    y2 = _gated(core, gate, w, r64, live, gate_stride, eps, 2, off, HEADS, HG, DIM)\n    amax = tl.maximum(tl.maximum(tl.max(tl.max(tl.abs(y0), axis=2), axis=1), tl.max(tl.max(tl.abs(y1), axis=2), axis=1)),\n                      tl.max(tl.max(tl.abs(y2), axis=2), axis=1))\n    scale = tl.maximum(amax, 1e-10) / 448.0\n    tl.store(scales + row, scale, mask=live)\n    inv = (1.0 / scale)[:, None, None]\n    q0, q1, q2 = y0 * inv, y1 * inv, y2 * inv\n    base = values + r64[:, None, None] * (HEADS * DIM) + off\n    tl.store(base, tl.clamp(q0, -448.0, 448.0).to(values.dtype.element_ty), mask=live[:, None, None])\n    tl.store(base + HG * DIM, tl.clamp(q1, -448.0, 448.0).to(values.dtype.element_ty), mask=live[:, None, None])\n    tl.store(base + 2 * HG * DIM, tl.clamp(q2, -448.0, 448.0).to(values.dtype.element_ty), mask=live[:, None, None])\n\n\n\ndef run(*, core, gate, norm_weight, eps, gate_storage, values, scales):\n    rows, heads, dim = core.shape\n    _norm3[(rows,)](core, gate, norm_weight, values, scales, rows, eps, gate.stride(0),\n                    HEADS=heads, HG=heads // 3, DIM=dim, R=1, num_warps=4)\n"
+      }
+    ]
+  }
+}
