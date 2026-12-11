@@ -1883,6 +1883,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # an MXFP8 dense linear as sglang runs it on gfx950: bf16 rows, the fp8 weight and its e8m0 bytes
+    PointSpec(
+        contract_id="mxfp8_linear@1.0",
+        axes={"m": 4, "n": 32, "k": 128},
+        dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA chain verify on sglang 0.5.23's Triton backend shrunk: two heads (12 at TP8), chains of 3
     # tokens (8), a ring of 4 rows (16), the convolution input and beta column slices of sglang's projections;
     # then the softplus gate on one head, a window line more than requests. No padding request is drawn, as

@@ -1,0 +1,114 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_linear_n6144_k1024",
+  "contract_id": "mxfp8_linear@1.0",
+  "description": "out = x_q @ w.T, rounded to bf16: x's bf16 rows quantized per 32 columns to fp8 e4m3 at a power-of-two scale, the smallest >= the 32 values' amax / 448 (amax floored at 1e-30, the e8m0 exponent clamped to [0, 254]; codes x / scale clamped to +-448), as sglang quantizes them; w the fp8 e4m3 weight times its e8m0 scale per 32 columns; the products summed in float32.",
+  "op_type": "mxfp8_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows: the tokens of this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns: the weight's rows on this rank."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    },
+    "k_groups": {
+      "type": "const",
+      "value": 32,
+      "description": "Weight scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activations, bf16 rows, quantized inside the op."
+    },
+    "weight": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp8 e4m3 weight, (n, k) row-major as sglang holds it (layer.weight)."
+    },
+    "weight_scale": {
+      "shape": [
+        "n",
+        "k_groups"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's e8m0 scale per 1 x 32, (n, k / 32) row-major: sglang's weight_scale_inv bytes."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x_q @ w.T in float32, rounded to bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 4
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MXFP8 dense linear (mxfp8_linear@1.0) for one TP8 rank of MiniMax-M3: (n, k) = (6144, 1024), o_proj of all\n60 layers, at 4 rows.\n\nout = x_q @ w.T, rounded to bf16. The bf16 rows x are quantized per 32 columns to fp8 e4m3 inside the call:\neach group's scale is the smallest power of two at or above its amax / 448, kept as an e8m0 byte, and its codes\nare x over that scale, clamped to +-448. The weight is fp8 e4m3 [n, k] with an e8m0 byte per 32 columns\n([n, k / 32]), as sglang holds it. CDNA4's scaled MFMA multiplies the codes under both scales and accumulates in\nfloat32 (split-K partials too, summed in a fixed order); the result is rounded once to bf16 into ``out``.\n\nFused Gluon MXFP8 decode projection and a general dense fallback.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\n\n\n@gluon.jit\ndef _decode_mxfp8(\n    x_ptr, weight_ptr, weight_scale_ptr, output_ptr,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n):\n    BN: gl.constexpr = 32\n    PACK: gl.constexpr = 8 if M == 1 else (16 if M == 2 else 32)\n    ROW_LANES: gl.constexpr = 4 if M == 4 else 1\n    ROW_WAVES: gl.constexpr = 2 if M == 2 else 1\n    SCALE_PACK: gl.constexpr = 16 if M == 1 else 32\n    quant_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, PACK],\n        [ROW_LANES, 2 * PACK // ROW_LANES, 32 // PACK],\n        [ROW_WAVES, 2 // ROW_WAVES, 1],\n        [1, 2, 0] if M == 4 else [2, 1, 0],\n    )\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 128], transposed=True,\n        warps_per_cta=[1, 2], element_bitwidth=32,\n    )\n    a_dot: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 16)\n    b_dot: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 16)\n    a_scale_layout: gl.constexpr = gl.amd.cdna4.get_mfma_scale_layout(\n        a_dot, [M, K // 32]\n    )\n    b_scale_layout: gl.constexpr = gl.amd.cdna4.get_mfma_scale_layout(\n        b_dot, [BN, K // 32]\n    )\n    # Load contiguous scale bytes in wide vectors, then redistribute them to\n    # the MFMA scale layout. Weights are already in the packed dot layout.\n    scale_load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, SCALE_PACK], [16, 4], [2, 1], [0, 1]\n    )\n    start_n = gl.program_id(0) * BN\n    wn = start_n + gl.arange(0, BN, layout=gl.SliceLayout(0, b_dot))\n    wk = gl.arange(0, K, layout=gl.SliceLayout(1, b_dot))\n    weights = gl.amd.cdna4.buffer_load(\n        weight_ptr, wn[None, :] * K + wk[:, None]\n    )\n    sn = start_n + gl.arange(\n        0, BN, layout=gl.SliceLayout(1, scale_load_layout)\n    )\n    sk = gl.arange(\n        0, K // 32, layout=gl.SliceLayout(0, scale_load_layout)\n    )\n    weight_scales = gl.amd.cdna4.buffer_load(\n        weight_scale_ptr, sn[:, None] * (K // 32) + sk[None, :]\n    )\n\n    rows = gl.arange(\n        0, M, layout=gl.SliceLayout(1, gl.SliceLayout(2, quant_layout))\n    )\n    groups = gl.arange(\n        0, K // 32, layout=gl.SliceLayout(0, gl.SliceLayout(2, quant_layout))\n    )\n    elements = gl.arange(\n        0, 32, layout=gl.SliceLayout(0, gl.SliceLayout(1, quant_layout))\n    )\n    value = gl.amd.cdna4.buffer_load(\n        x_ptr,\n        rows[:, None, None] * K\n        + groups[None, :, None] * 32\n        + elements[None, None, :],\n    ).to(gl.float32)\n    maximum = gl.maximum(gl.max(gl.abs(value), 2), 1e-30)\n    exponent = gl.minimum(\n        gl.maximum(gl.ceil(gl.log2(maximum / 448.0)) + 127.0, 0.0), 254.0\n    )\n    if M == 1:\n        scaled_value = value / gl.exp2(exponent - 127.0)[:, :, None]\n    else:\n        # The scale is an exact power of two; form its reciprocal directly.\n        inverse_scale = gl.exp2(127.0 - exponent)\n        # Native exp2 flushes its subnormal result at the saturated exponent.\n        inverse_scale = gl.where(exponent == 254.0, 2.0**-127, inverse_scale)\n        scaled_value = value * inverse_scale[:, :, None]\n    quantized = gl.minimum(\n        gl.maximum(scaled_value, -448.0), 448.0\n    ).to(gl.float8e4nv)\n    activations = gl.convert_layout(gl.reshape(quantized, (M, K)), a_dot)\n    activation_scales = gl.convert_layout(exponent.to(gl.uint8), a_scale_layout)\n    weight_scales = gl.convert_layout(weight_scales, b_scale_layout)\n\n    acc = gl.zeros((M, BN), gl.float32, mma_layout)\n    acc = gl.amd.cdna4.mfma_scaled(\n        activations, activation_scales, \"e4m3\",\n        weights, weight_scales, \"e4m3\", acc,\n    )\n    out_rows = gl.arange(0, M, layout=gl.SliceLayout(1, mma_layout))\n    out_cols = start_n + gl.arange(0, BN, layout=gl.SliceLayout(0, mma_layout))\n    gl.store(\n        output_ptr + out_rows[:, None] * N + out_cols[None, :],\n        acc.to(gl.bfloat16),\n    )\n\n\n@gluon.jit\ndef _quantize_general(\n    x_ptr, quantized_ptr, scale_ptr, rows,\n    width: gl.constexpr, block_rows: gl.constexpr,\n):\n    layout: gl.constexpr = gl.BlockedLayout([1, 1], [2, 32], [4, 1], [1, 0])\n    row = gl.program_id(0) * block_rows + gl.arange(\n        0, block_rows, layout=gl.SliceLayout(1, layout)\n    )\n    col = gl.program_id(1) * 32 + gl.arange(\n        0, 32, layout=gl.SliceLayout(0, layout)\n    )\n    value = gl.load(\n        x_ptr + row[:, None] * width + col[None, :],\n        row[:, None] < rows, other=0,\n    ).to(gl.float32)\n    maximum = gl.maximum(gl.max(gl.abs(value), 1), 1e-30)\n    exponent = gl.minimum(\n        gl.maximum(gl.ceil(gl.log2(maximum / 448.0)) + 127.0, 0.0), 254.0\n    )\n    scale = gl.exp2(exponent - 127.0)\n    quantized = gl.minimum(\n        gl.maximum(value / scale[:, None], -448.0), 448.0\n    ).to(quantized_ptr.dtype.element_ty)\n    gl.store(\n        quantized_ptr + row[:, None] * width + col[None, :],\n        quantized, row[:, None] < rows,\n    )\n    gl.store(\n        scale_ptr + row * (width // 32) + gl.program_id(1),\n        exponent.to(gl.uint8), row < rows,\n    )\n\n\n@gluon.jit\ndef _dense_general(\n    activation_ptr, activation_scale_ptr, weight_ptr, weight_scale_ptr,\n    output_ptr, m, n, k: gl.constexpr,\n    block_m: gl.constexpr, block_n: gl.constexpr, block_k: gl.constexpr,\n):\n    a_layout: gl.constexpr = gl.BlockedLayout([1, 4], [4, 16], [4, 1], [1, 0])\n    b_layout: gl.constexpr = gl.BlockedLayout([4, 1], [16, 4], [1, 4], [0, 1])\n    scale_layout: gl.constexpr = gl.BlockedLayout([1, 1], [16, 4], [4, 1], [1, 0])\n    mma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[32, 32, 64], transposed=True,\n        warps_per_cta=[2, 2], element_bitwidth=32,\n    )\n    a_dot: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 16)\n    b_dot: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 16)\n    a_scale: gl.constexpr = gl.amd.cdna4.get_mfma_scale_layout(\n        a_dot, [block_m, block_k // 32]\n    )\n    b_scale: gl.constexpr = gl.amd.cdna4.get_mfma_scale_layout(\n        b_dot, [block_n, block_k // 32]\n    )\n    start_m = gl.program_id(0) * block_m\n    start_n = gl.program_id(1) * block_n\n    rows = start_m + gl.arange(\n        0, block_m, layout=gl.SliceLayout(1, a_layout)\n    )\n    columns = start_n + gl.arange(\n        0, block_n, layout=gl.SliceLayout(0, b_layout)\n    )\n    a_k = gl.arange(0, block_k, layout=gl.SliceLayout(0, a_layout))\n    b_k = gl.arange(0, block_k, layout=gl.SliceLayout(1, b_layout))\n    scale_rows = start_m + gl.arange(\n        0, block_m, layout=gl.SliceLayout(1, scale_layout)\n    )\n    scale_columns = start_n + gl.arange(\n        0, block_n, layout=gl.SliceLayout(1, scale_layout)\n    )\n    scale_k = gl.arange(\n        0, block_k // 32, layout=gl.SliceLayout(0, scale_layout)\n    )\n    acc = gl.zeros((block_m, block_n), gl.float32, mma_layout)\n    for group in range(k // block_k):\n        av = gl.load(\n            activation_ptr + rows[:, None] * k\n            + group * block_k + a_k[None, :],\n            rows[:, None] < m, other=0.0,\n        )\n        bv = gl.load(\n            weight_ptr + columns[None, :] * k\n            + group * block_k + b_k[:, None],\n            columns[None, :] < n, other=0.0,\n        )\n        asc = gl.load(\n            activation_scale_ptr + scale_rows[:, None] * (k // 32)\n            + group * (block_k // 32) + scale_k[None, :],\n            scale_rows[:, None] < m, other=0,\n        )\n        bsc = gl.load(\n            weight_scale_ptr + scale_columns[:, None] * (k // 32)\n            + group * (block_k // 32) + scale_k[None, :],\n            scale_columns[:, None] < n, other=0,\n        )\n        acc = gl.amd.cdna4.mfma_scaled(\n            gl.convert_layout(av, a_dot), gl.convert_layout(asc, a_scale), \"e4m3\",\n            gl.convert_layout(bv, b_dot), gl.convert_layout(bsc, b_scale), \"e4m3\", acc,\n        )\n    out_rows = start_m + gl.arange(\n        0, block_m, layout=gl.SliceLayout(1, mma_layout)\n    )\n    out_columns = start_n + gl.arange(\n        0, block_n, layout=gl.SliceLayout(0, mma_layout)\n    )\n    gl.store(\n        output_ptr + out_rows[:, None] * n + out_columns[None, :],\n        acc.to(gl.bfloat16),\n        (out_rows[:, None] < m) & (out_columns[None, :] < n),\n    )\n\n\ndef mxfp8_dense_linear_gluon(\n    x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, *, out\n) -> torch.Tensor:\n    \"\"\"Return BF16[M,N] from BF16 activations and canonical MXFP8 weights.\"\"\"\n    assert x.ndim == weight.ndim == weight_scale.ndim == 2\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.float8_e4m3fn\n    assert weight_scale.dtype == torch.uint8\n    assert x.is_contiguous() and weight.is_contiguous() and weight_scale.is_contiguous()\n    assert x.device == weight.device == weight_scale.device\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k and k % 128 == 0\n    assert weight_scale.shape == (n, k // 32)\n    output = out\n    if m in (1, 2, 4) and n == 6144 and k == 1024:\n        _decode_mxfp8[(n // 32,)](\n            x, weight, weight_scale, output, m, n, k, num_warps=2\n        )\n    else:\n        quantized = torch.empty((m, k), dtype=torch.float8_e4m3fn, device=x.device)\n        scales = torch.empty((m, k // 32), dtype=torch.uint8, device=x.device)\n        _quantize_general[(triton.cdiv(m, 64), k // 32)](\n            x, quantized, scales, m, k, block_rows=64, num_warps=4\n        )\n        _dense_general[(triton.cdiv(m, 64), triton.cdiv(n, 64))](\n            quantized, scales, weight, weight_scale, output, m, n, k,\n            block_m=64, block_n=64, block_k=128, num_warps=4,\n        )\n    return output\n\n\ndef run(*, x, weight, weight_scale, out):\n    \"\"\"mxfp8_linear's call: sglang's e8m0 weight scales as bytes, a view of the caller's tensor; the entry writes\n    the product into the caller's out.\"\"\"\n    mxfp8_dense_linear_gluon(x, weight, weight_scale.view(torch.uint8), out=out)\n"
+      }
+    ]
+  }
+}

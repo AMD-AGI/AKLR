@@ -1,0 +1,124 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_linear_n6144_k1536",
+  "contract_id": "mxfp8_linear@1.0",
+  "description": "out = x_q @ w.T, rounded to bf16: x's bf16 rows quantized per 32 columns to fp8 e4m3 at a power-of-two scale, the smallest >= the 32 values' amax / 448 (amax floored at 1e-30, the e8m0 exponent clamped to [0, 254]; codes x / scale clamped to +-448), as sglang quantizes them; w the fp8 e4m3 weight times its e8m0 scale per 32 columns; the products summed in float32.",
+  "op_type": "mxfp8_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows: the tokens of this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns: the weight's rows on this rank."
+    },
+    "k": {
+      "type": "const",
+      "value": 1536,
+      "description": "Reduction length."
+    },
+    "k_groups": {
+      "type": "const",
+      "value": 48,
+      "description": "Weight scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activations, bf16 rows, quantized inside the op."
+    },
+    "weight": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp8 e4m3 weight, (n, k) row-major as sglang holds it (layer.weight)."
+    },
+    "weight_scale": {
+      "shape": [
+        "n",
+        "k_groups"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's e8m0 scale per 1 x 32, (n, k / 32) row-major: sglang's weight_scale_inv bytes."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x_q @ w.T in float32, rounded to bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1025
+      }
+    },
+    {
+      "axes": {
+        "m": 2048
+      }
+    },
+    {
+      "axes": {
+        "m": 4096
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MXFP8 dense linear (mxfp8_linear@1.0) for one TP8 rank of MiniMax-M3: (n, k) = (6144, 1536), the down\nprojection of the three dense MLPs, at 1025, 2048, 4096 rows.\n\nout = x_q @ w.T, rounded to bf16. The bf16 rows x are quantized per 32 columns to fp8 e4m3 inside the call:\neach group's scale is the smallest power of two at or above its amax / 448, kept as an e8m0 byte, and its codes\nare x over that scale, clamped to +-448. The weight is fp8 e4m3 [n, k] with an e8m0 byte per 32 columns\n([n, k / 32]), as sglang holds it. CDNA4's scaled MFMA multiplies the codes under both scales and accumulates in\nfloat32 (split-K partials too, summed in a fixed order); the result is rounded once to bf16 into ``out``.\n\nBF16 -> MXFP8 -> BF16 projection for CDNA4 (N=6144, K=1536).\n\nThe quantizer writes private row-major operands once. Dense tiles use one\npadded LDS operand buffer and prefetch the next K tile while MFMA consumes\nregister-held data. Scale publication shares the operand-copy wait, so each\nK iteration needs two barriers. The small masked path initializes private\nactivation padding during quantization, avoiding repeated LDS zero filling.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    async_copy,\n    buffer_load,\n    compute_efficient_padded_shared_layout,\n    get_mfma_scale_layout,\n    mfma_scaled,\n)\n\n\n@triton.constexpr_function\ndef _scale_shared_layout(layout):\n    bases = layout.reg_bases + layout.lane_bases + layout.warp_bases\n    return gl.SharedLinearLayout([basis for basis in bases if any(basis)])\n\n\n@gluon.jit\ndef _quantize(x_ptr, q_ptr, s_ptr, groups, BLOCK: gl.constexpr, QV: gl.constexpr,\n              OUTPUT_GROUPS: gl.constexpr = 0):\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, QV], [2 * QV, 32 // QV], [4, 1], [1, 0]\n    )\n    group = gl.program_id(0) * BLOCK + gl.arange(\n        0, BLOCK, layout=gl.SliceLayout(1, layout)\n    )\n    col = gl.arange(0, 32, layout=gl.SliceLayout(0, layout))\n    offsets = group[:, None] * 32 + col[None, :]\n    value = gl.load(x_ptr + offsets, group[:, None] < groups, other=0).to(gl.float32)\n    maximum = gl.maximum(gl.max(gl.abs(value), 1), 1e-30)\n    exponent = gl.minimum(\n        gl.maximum(gl.ceil(gl.log2(maximum / 448.0)) + 127.0, 0.0), 254.0\n    )\n    reciprocal = gl.exp2(127.0 - gl.minimum(exponent, 253.0))\n    normalized = value * reciprocal[:, None]\n    normalized = gl.where(exponent[:, None] == 254.0, normalized * 0.5, normalized)\n    quantized = gl.minimum(\n        gl.maximum(normalized, -448.0), 448.0\n    ).to(q_ptr.dtype.element_ty)\n    # Masked input groups are zero. If requested, publish those zeros and\n    # their defined floor scales to the private, row-padded consumer buffer.\n    if OUTPUT_GROUPS:\n        gl.store(q_ptr + offsets, quantized, group[:, None] < OUTPUT_GROUPS)\n        gl.store(s_ptr + group, exponent.to(gl.uint8), group < OUTPUT_GROUPS)\n    else:\n        gl.store(q_ptr + offsets, quantized, group[:, None] < groups)\n        gl.store(s_ptr + group, exponent.to(gl.uint8), group < groups)\n\n\n@triton.constexpr_function\ndef _copy_layout(shared_layout, shape):\n    # Four low address bits per thread, six per wave, and two CTA wave bits.\n    # Padded LDS rows stay coalesced at the 128-bit async-copy granularity.\n    bases = shared_layout.offset_bases\n    return gl.DistributedLinearLayout(\n        bases[:4] + bases[12:], bases[4:10], bases[10:12], [], shape\n    )\n\n\n@gluon.jit\ndef _load_scales(as_ptr, ws_ptr, as_offsets, ws_offsets, scale_rows, group_k,\n                 M: gl.constexpr, BM: gl.constexpr, BK: gl.constexpr,\n                 PADDED_A: gl.constexpr):\n    if M % BM and not PADDED_A:\n        asc = buffer_load(\n            as_ptr, as_offsets + group_k * (BK // 32), scale_rows[:, None] < M, 0\n        )\n    else:\n        asc = buffer_load(as_ptr, as_offsets + group_k * (BK // 32))\n    bsc = buffer_load(ws_ptr, ws_offsets + group_k * (BK // 32))\n    return asc, bsc\n\n\n@gluon.jit\ndef _prefetch_operands(a_smem, b_smem, a_ptr, w_ptr, a_offsets, b_offsets,\n                       rows, group_k, M: gl.constexpr, BM: gl.constexpr,\n                       BK: gl.constexpr, PADDED_A: gl.constexpr):\n    if M % BM and not PADDED_A:\n        async_copy.buffer_load_to_shared(\n            a_smem, a_ptr, a_offsets + group_k * BK, rows[:, None] < M, 0.0\n        )\n    else:\n        async_copy.buffer_load_to_shared(a_smem, a_ptr, a_offsets + group_k * BK)\n    async_copy.buffer_load_to_shared(b_smem, w_ptr, b_offsets + group_k * BK)\n    async_copy.commit_group()\n\n\n@gluon.jit\ndef _dense(\n    a_ptr, as_ptr, w_ptr, ws_ptr, out_ptr,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SMALL: gl.constexpr, COLUMN_MAJOR: gl.constexpr,\n    PADDED_A: gl.constexpr = False,\n):\n    BM: gl.constexpr = 128\n    BN: gl.constexpr = 128\n    BK: gl.constexpr = 256 if SMALL else 128\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[32, 32, 64], transposed=True,\n        warps_per_cta=[2, 2], element_bitwidth=32,\n    )\n    a_dot: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 16)\n    b_dot: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 16)\n    a_scale_layout: gl.constexpr = get_mfma_scale_layout(a_dot, [BM, BK // 32])\n    b_scale_layout: gl.constexpr = get_mfma_scale_layout(b_dot, [BN, BK // 32])\n    a_shared: gl.constexpr = compute_efficient_padded_shared_layout(\n        a_dot, [BM, BK], gl.float8e4nv\n    )\n    b_shared: gl.constexpr = compute_efficient_padded_shared_layout(\n        b_dot, [BK, BN], gl.float8e4nv\n    )\n    a_layout: gl.constexpr = _copy_layout(a_shared, [BM, BK])\n    b_layout: gl.constexpr = _copy_layout(b_shared, [BK, BN])\n    scale_layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [4, 1], [1, 0])\n    as_shared: gl.constexpr = _scale_shared_layout(a_scale_layout)\n    bs_shared: gl.constexpr = _scale_shared_layout(b_scale_layout)\n\n    pid = gl.program_id(0)\n    tiles_n: gl.constexpr = triton.cdiv(N, BN)\n    if not COLUMN_MAJOR:\n        tile_m = pid // tiles_n\n        tile_n = pid % tiles_n\n    elif M >= 2048 and M % (2 * BM) == 0:\n        tile_m = (pid // (2 * tiles_n)) * 2 + pid % 2\n        tile_n = (pid // 2) % tiles_n\n    else:\n        tiles_m: gl.constexpr = triton.cdiv(M, BM)\n        tile_m = pid % tiles_m\n        tile_n = pid // tiles_m\n    start_m, start_n = tile_m * BM, tile_n * BN\n    rows = start_m + gl.arange(0, BM, layout=gl.SliceLayout(1, a_layout))\n    columns = start_n + gl.arange(0, BN, layout=gl.SliceLayout(0, b_layout))\n    a_k = gl.arange(0, BK, layout=gl.SliceLayout(0, a_layout))\n    b_k = gl.arange(0, BK, layout=gl.SliceLayout(1, b_layout))\n    a_offsets = rows[:, None] * K + a_k[None, :]\n    b_offsets = columns[None, :] * K + b_k[:, None]\n    scale_rows = start_m + gl.arange(0, BM, layout=gl.SliceLayout(1, scale_layout))\n    scale_columns = start_n + gl.arange(0, BN, layout=gl.SliceLayout(1, scale_layout))\n    scale_k = gl.arange(0, BK // 32, layout=gl.SliceLayout(0, scale_layout))\n    as_offsets = scale_rows[:, None] * (K // 32) + scale_k[None, :]\n    ws_offsets = scale_columns[:, None] * (K // 32) + scale_k[None, :]\n\n    a_smem = gl.allocate_shared_memory(a_ptr.dtype.element_ty, [BM, BK], a_shared)\n    b_smem = gl.allocate_shared_memory(w_ptr.dtype.element_ty, [BK, BN], b_shared)\n    as_smem = gl.allocate_shared_memory(gl.uint8, [BM, BK // 32], as_shared)\n    bs_smem = gl.allocate_shared_memory(gl.uint8, [BN, BK // 32], bs_shared)\n    acc = gl.zeros((BM, BN), gl.float32, layout=mma_layout)\n    asc, bsc = _load_scales(\n        as_ptr, ws_ptr, as_offsets, ws_offsets, scale_rows, 0, M, BM, BK, PADDED_A\n    )\n    _prefetch_operands(\n        a_smem, b_smem, a_ptr, w_ptr, a_offsets, b_offsets, rows, 0, M, BM, BK, PADDED_A\n    )\n    for group_k in range(K // BK):\n        as_smem.store(asc)\n        bs_smem.store(bsc)\n        # This wait lowers to waitcnt(vmcnt=0, lgkmcnt=0) plus a CTA barrier:\n        # it publishes both async operands and the preceding LDS scale writes.\n        async_copy.wait_group(0)\n        av = async_copy.load_shared_relaxed(a_smem, a_dot)\n        bv = async_copy.load_shared_relaxed(b_smem, b_dot)\n        asv = async_copy.load_shared_relaxed(as_smem, a_scale_layout)\n        bsv = async_copy.load_shared_relaxed(bs_smem, b_scale_layout)\n        # Finish all LDS reads before replacing the single operand buffer.\n        gl.barrier()\n        if group_k + 1 < K // BK:\n            asc, bsc = _load_scales(\n                as_ptr, ws_ptr, as_offsets, ws_offsets, scale_rows,\n                group_k + 1, M, BM, BK, PADDED_A,\n            )\n            _prefetch_operands(\n                a_smem, b_smem, a_ptr, w_ptr, a_offsets, b_offsets,\n                rows, group_k + 1, M, BM, BK, PADDED_A,\n            )\n        acc = mfma_scaled(av, asv, \"e4m3\", bv, bsv, \"e4m3\", acc)\n    _store_output(acc, out_ptr, start_m, start_n, M, N)\n\n\n@gluon.jit\ndef _store_output(acc, out_ptr, start_m, start_n, M: gl.constexpr, N: gl.constexpr):\n    BM: gl.constexpr = acc.shape[0]\n    BN: gl.constexpr = acc.shape[1]\n    out_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    result = gl.convert_layout(acc.to(gl.bfloat16), out_layout)\n    out_rows = start_m + gl.arange(0, BM, layout=gl.SliceLayout(1, out_layout))\n    out_columns = start_n + gl.arange(0, BN, layout=gl.SliceLayout(0, out_layout))\n    gl.store(\n        out_ptr + out_rows[:, None] * N + out_columns[None, :], result,\n        (out_rows[:, None] < M) & (out_columns[None, :] < N), cache_modifier=\".cs\",\n    )\n\n\ndef mxfp8_dense_linear_gluon(\n    x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, *, out\n) -> torch.Tensor:\n    m, k = x.shape\n    n = weight.shape[0]\n    small = m <= 1536\n    padded_a = small and m % 128 != 0\n    storage_m = triton.cdiv(m, 128) * 128 if padded_a else m\n    quantized = torch.empty((storage_m, k), dtype=torch.float8_e4m3fn, device=x.device)\n    scales = torch.empty((storage_m, k // 32), dtype=torch.uint8, device=x.device)\n    output = out\n    groups = m * (k // 32)\n    qv, quant_block = (8, 64) if small else (16, 128)\n    output_groups = storage_m * (k // 32)\n    _quantize[(triton.cdiv(output_groups, quant_block),)](\n        x, quantized, scales, groups, BLOCK=quant_block, QV=qv,\n        OUTPUT_GROUPS=output_groups if padded_a else 0, num_warps=4\n    )\n    column_major = not small and m % 128 == 0\n    _dense[(triton.cdiv(m, 128) * triton.cdiv(n, 128),)](\n        quantized, scales, weight, weight_scale, output, m, n, k,\n        SMALL=small, COLUMN_MAJOR=column_major, PADDED_A=padded_a, num_warps=4,\n    )\n    return output\n\n\ndef run(*, x, weight, weight_scale, out):\n    \"\"\"mxfp8_linear's call: sglang's e8m0 weight scales as bytes, a view of the caller's tensor; the entry writes\n    the product into the caller's out.\"\"\"\n    mxfp8_dense_linear_gluon(x, weight, weight_scale.view(torch.uint8), out=out)\n"
+      }
+    ]
+  }
+}
