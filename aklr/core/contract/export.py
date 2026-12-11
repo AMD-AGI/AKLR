@@ -132,8 +132,15 @@ class _PendingSchema(NamedTuple):
     targets: set[DeviceTarget]  # of the calls
 
 
-# (op_package, schema name, frozenset(axes.items())): a Point, whatever the axis order
+# (op_package, schema name, _matched_axes(...)): the Points a schema serves, whatever the axis order
 _PointKey = tuple[str, str, frozenset[tuple[str, int]]]
+
+
+def _matched_axes(contract: op.OpContract, axes: Mapping[str, int]) -> frozenset[tuple[str, int]]:
+    """``axes`` as a schema's workloads are matched: without the any_size axes, every value of
+    which a schema serves."""
+    any_size = {name for name, a in contract.axes.items() if a.any_size}
+    return frozenset(item for item in axes.items() if item[0] not in any_size)
 
 
 def _sorted_calls(n_calls_by_axes: Mapping[str, int]) -> tuple[tuple[str, int], ...]:
@@ -171,7 +178,7 @@ def export_schemas(
                 s.kernel.targets,
             )
             for w in s.workloads:
-                serving.setdefault((pkg, s.name, frozenset(w.axes.items())), serving_schema)
+                serving.setdefault((pkg, s.name, _matched_axes(s, w.axes)), serving_schema)
     pending: dict[tuple[str, str], _PendingSchema] = {}
     served: dict[PurePosixPath, _ServedCalls] = {}
     for record in records:
@@ -192,7 +199,7 @@ def export_schemas(
             errors.append(f"{calls_dir}: {point.key()}: {e}")
             continue
         pkg, name = contract.op_package, contract.name_at(point)
-        serving_schema = serving.get((pkg, name, frozenset(workload.axes.items())))
+        serving_schema = serving.get((pkg, name, _matched_axes(contract, workload.axes)))
         if serving_schema is not None:
             calls = served.setdefault(serving_schema.relative_path, _ServedCalls(Counter(), set()))
             calls.n_calls_by_axes[axes_text(workload.axes)] += record.n_calls

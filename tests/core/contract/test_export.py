@@ -9,6 +9,7 @@ import pytest
 from aklr.core.contract import export
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.registry import ContractRegistry
+from aklr.core.contract.spec import axes_text
 from tests.op_case import KERNEL_TARGET, OpCase
 
 
@@ -71,6 +72,35 @@ class TestExport:
         # parsing then writing restores a schema byte for byte
         text = committed_path.read_bytes()
         assert registry.parse_schema(text, "copy").schema_text().encode() == text
+
+    def test_a_call_at_an_unlisted_any_size_value_is_served(self, tmp_path: Path) -> None:
+        """A committed schema serves every value of an any_size axis its contract admits, so a call at a
+        value none of its workloads lists (a state pool of another size) is that schema's call and adds
+        none."""
+        registry = ContractRegistry.default()
+        case = OpCase.of("gdn_decode@1.0")
+        committed = next(
+            schema
+            for path in committed_schema_paths(op_dir(case.contract.op_package))
+            if (schema := registry.parse_schema(path.read_bytes(), str(path))).contract_id == case.contract_id
+        )
+        listed = committed.point(committed.workloads[0].axes)
+        n_slots = max(w.axes["n_slots"] for w in committed.workloads) + 1
+        point = listed.model_copy(update={"axes": {**listed.axes, "n_slots": n_slots}})
+        assert case.contract.domain.contains(point)
+        record = export.CallRecord(
+            contract_id=case.contract_id,
+            point=point,
+            scalars={},
+            fallback_reason=None,
+            target=KERNEL_TARGET,
+            n_calls=2,
+        )
+        export_dir = tmp_path / "export"
+        (served,) = export.export_schemas(None, [record], export_dir, language="flydsl")
+        assert not served.is_added and served.relative_path.parent.name == committed.name
+        assert served.calls == ((axes_text({**committed.workloads[0].axes, "n_slots": n_slots}), 2),)
+        assert not list(export_dir.rglob("*.json"))
 
     def test_a_point_outside_the_domain_is_skipped(self, tmp_path: Path) -> None:
         """An idle rank's call of no rows: no kernel can serve it, so it adds no schema."""

@@ -105,19 +105,28 @@ def test_a_dp_relabeled_decode_stays_on_sglang(api):
     assert GDN[api](SimpleNamespace(), torch.zeros(4, 8), batch) is FallbackReason.OUT_OF_CONTRACT
 
 
-@pytest.mark.parametrize(
-    ("loaded", "pad"), [({}, 0), ({"intermediate_pad": None}, 0), ({"intermediate_pad": 128}, 128)]
-)
-def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch, loaded, pad):
-    """sglang 0.5.23's Quark MXFP4 loader pads the experts' intermediate size to aiter's alignment
-    and keeps the pad on the experts, for aiter to skip; experts loaded without one have none."""
+def plain_linear(kind, **changed):
+    """A bf16 linear as sglang builds a Qwen2-MoE block's router: a ``kind`` on the unquantized method, no bias."""
+    layer = type(kind, (), {})()
+    layer.weight, layer.bias, layer.quant_method = (
+        torch.zeros(1),
+        None,
+        type("UnquantizedLinearMethod", (), {})(),
+    )
+    vars(layer).update(changed)
+    return layer
+
+
+def mxfp4_block(monkeypatch, **loaded):
+    """A Qwen2-MoE block of MXFP4 experts as sglang 0.5.23 builds it at TP1 (the router a ReplicatedLinear, the
+    shared expert's gate a torch.nn.Linear, neither with a bias), outside a forward that masks padded rows; the
+    checks of its top-k and experts pass."""
     module = ModuleType("sglang.srt.runtime_context")
     module.get_parallel = lambda: SimpleNamespace(moe_ep_size=1)
     monkeypatch.setitem(sys.modules, module.__name__, module)
+    forward_context(monkeypatch, padding_bound(None))
     for check in ("runtime_falls_back", "topk_falls_back", "experts_fall_back"):
         monkeypatch.setattr(qwen2_moe.moe_blocks, check, lambda *args, **kwargs: False)
-    calls = []
-    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts", lambda **call: calls.append(call))
     weight = torch.zeros(1)
     experts = SimpleNamespace(
         scheme=type("QuarkW4A4MXFp4MoE", (), {})(),
@@ -127,13 +136,24 @@ def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch,
         w2_weight_scale=weight,
         **loaded,
     )
-    block = SimpleNamespace(
+    return SimpleNamespace(
         experts=experts,
         topk=SimpleNamespace(topk_config=SimpleNamespace(top_k=10)),
-        gate=SimpleNamespace(weight=weight),
-        shared_expert_gate=SimpleNamespace(weight=weight),
+        gate=plain_linear("ReplicatedLinear"),
+        shared_expert_gate=torch.nn.Linear(8, 1, bias=False),
         num_fused_shared_experts=1,
     )
+
+
+@pytest.mark.parametrize(
+    ("loaded", "pad"), [({}, 0), ({"intermediate_pad": None}, 0), ({"intermediate_pad": 128}, 128)]
+)
+def test_mxfp4_router_experts_take_the_padding_sglangs_loader_added(monkeypatch, loaded, pad):
+    """sglang 0.5.23's Quark MXFP4 loader pads the experts' intermediate size to aiter's alignment
+    and keeps the pad on the experts, for aiter to skip; experts loaded without one have none."""
+    block = mxfp4_block(monkeypatch, **loaded)
+    calls = []
+    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts", lambda **call: calls.append(call))
     QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
     (call,) = calls
     assert call["intermediate_pad"] == pad and call["topk"] == 10
@@ -394,3 +414,91 @@ def test_kimi_k3_s_moe_tail_where_this_rank_declines_is_sglang_s(k3_tail):
     k3_tail.rs.package = FallbackReason.DISABLED
     KIMI_K3_MOE(k3_moe(k3_tail), torch.zeros(16, HIDDEN, dtype=torch.bfloat16), prefix_sum=None)
     assert k3_tail.all_reduced == [16 * (LATENT + HIDDEN)] and k3_tail.set_up == []
+
+
+@pytest.mark.parametrize(
+    ("verify", "prefill", "served"),
+    [
+        ("out", None, "verify"),
+        (FallbackReason.NO_WORKLOAD, "out", "prefill"),
+        (FallbackReason.NO_WORKLOAD, FallbackReason.OUT_OF_CONTRACT, FallbackReason.NO_WORKLOAD),
+    ],
+    ids=["verify_serves", "prefill_serves", "neither"],
+)
+def test_mxfp4_router_experts_take_a_prefill_chunk_the_verify_op_does_not(
+    monkeypatch, verify, prefill, served
+):
+    """A token count no verify schema lists (a prefill chunk) goes to the prefill op with the same arguments; when
+    neither op serves, the route returns the verify op's reason and sglang runs the block."""
+    block = mxfp4_block(monkeypatch, intermediate_pad=128)
+    calls = []
+
+    def op(name, result):
+        def call(**kwargs):
+            calls.append((name, kwargs))
+            return result
+
+        return call
+
+    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts", op("verify", verify))
+    monkeypatch.setattr(qwen2_moe, "qwen2_moe_mxfp4_router_experts_prefill", op("prefill", prefill))
+    out = QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
+    assert out == (
+        served if isinstance(served, FallbackReason) else {"verify": verify, "prefill": prefill}[served]
+    )
+    assert [name for name, _ in calls] == (["verify"] if served == "verify" else ["verify", "prefill"])
+    assert all(kwargs == calls[0][1] for _, kwargs in calls)
+
+
+@pytest.mark.parametrize(
+    ("context", "masked"),
+    [
+        (padding_bound(None), False),
+        (padding_bound(torch.tensor([3])), True),
+        # 0.5.22's ForwardContext holds only the attention backend, and its top-k masks no rows
+        (SimpleNamespace(attn_backend=None), False),
+    ],
+    ids=["no_padding", "padded_rows", "sglang_0_5_22"],
+)
+def test_a_qwen2_moe_chunk_whose_padded_rows_sglang_masks_stays_on_sglang(monkeypatch, context, masked):
+    """Where sglang 0.5.23's forward context gives the top-k a bound, it masks the chunk's rows past it, and the
+    ops route every row: neither the verify op nor the prefill op is asked for such a chunk."""
+    block = mxfp4_block(monkeypatch, intermediate_pad=128)
+    forward_context(monkeypatch, context)
+    asked = []
+    monkeypatch.setattr(
+        qwen2_moe,
+        "qwen2_moe_mxfp4_router_experts",
+        lambda **_: asked.append("verify") or FallbackReason.NO_WORKLOAD,
+    )
+    monkeypatch.setattr(
+        qwen2_moe, "qwen2_moe_mxfp4_router_experts_prefill", lambda **_: asked.append("prefill") or "out"
+    )
+    out = QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8))
+    assert (out, asked) == (
+        (FallbackReason.OUT_OF_CONTRACT, []) if masked else ("out", ["verify", "prefill"])
+    )
+
+
+@pytest.mark.parametrize(
+    "gates",
+    [
+        # sglang's LoRA layer wraps the base layer in another class and keeps its weight attribute
+        {"gate": plain_linear("ReplicatedLinearWithLoRA")},
+        {"gate": plain_linear("ReplicatedLinear", bias=torch.zeros(1))},
+        {"gate": plain_linear("ReplicatedLinear", quant_method=SimpleNamespace())},
+        # the shared gate sglang builds on a CPU with AMX, which its forward runs through the layer
+        {"shared_expert_gate": plain_linear("ReplicatedLinear")},
+        {"shared_expert_gate": torch.nn.Linear(8, 1, bias=True)},
+    ],
+    ids=["router_lora", "router_bias", "router_quantized", "shared_gate_other_class", "shared_gate_bias"],
+)
+def test_a_qwen2_moe_block_whose_gates_are_not_plain_linears_stays_on_sglang(monkeypatch, gates):
+    """The ops multiply by the router's and the shared gate's weights as stored. A LoRA layer around the router
+    adds its adapter, a bias adds its term and another class may do more in sglang's own path, so such a block
+    is sglang's: no op is asked."""
+    block = mxfp4_block(monkeypatch, intermediate_pad=128)
+    vars(block).update(gates)
+    for op in ("qwen2_moe_mxfp4_router_experts", "qwen2_moe_mxfp4_router_experts_prefill"):
+        monkeypatch.setattr(qwen2_moe, op, lambda **_: pytest.fail("an op was asked"))
+    assert QWEN2_ROUTER_EXPERTS(block, torch.zeros(4, 8)) is FallbackReason.OUT_OF_CONTRACT

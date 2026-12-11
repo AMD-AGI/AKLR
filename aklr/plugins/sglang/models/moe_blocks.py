@@ -9,6 +9,7 @@ __all__ = [
     "experts_fall_back",
     "experts_format",
     "fused_shared_experts",
+    "masks_padded_rows",
     "runtime_falls_back",
     "topk_falls_back",
 ]
@@ -44,6 +45,18 @@ def runtime_falls_back() -> bool:
         or envs.SGLANG_SIMULATE_UNIFORM_EXPERTS.get()
         or envs.SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS.get()
     )
+
+
+def masks_padded_rows() -> bool:
+    """Whether sglang's top-k masks padded rows here, which the ops route like any other: since
+    0.5.23 it takes the bound from the forward context (resolve_routing_inputs). 0.5.22's context
+    has no such field, and its top-k masks no rows there."""
+    from sglang.srt.model_executor.forward_context import get_forward_context, has_forward_context
+
+    if not has_forward_context():
+        return False
+    get_bound = getattr(get_forward_context(), "moe_num_token_non_padded", None)
+    return get_bound is not None and get_bound() is not None
 
 
 def topk_falls_back(topk, *, scoring_func: str, biased: bool) -> bool:

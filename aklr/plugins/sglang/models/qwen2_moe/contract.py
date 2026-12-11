@@ -59,6 +59,7 @@ __all__ = [
     "QWEN2_MOE_FP8_ROUTER_EXPERTS",
     "QWEN2_MOE_MXFP4_MOE",
     "QWEN2_MOE_MXFP4_ROUTER_EXPERTS",
+    "QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL",
     "QWEN2_MOE_ROUTER",
 ]
 
@@ -516,10 +517,33 @@ QWEN2_MOE_MXFP4_ROUTER_EXPERTS = OpContract(
     baseline=Qwen2MoeMxfp4RouterExpertsBaseline(),
 )
 
+# Prefill chunks come in any token count, so one measured schema serves them all: the same op with n_tokens any_size.
+# An any_size axis has no speedup floor per count: a schema serves every count of the range, so the range is the
+# chunks the op is for. Up to 16384, sglang's prefill budget of a forward (--max-prefill-tokens' default, which the
+# model's recipe keeps); from 2048, under which sglang's own path is as fast as the kernels measured so far.
+# Validated anew, not copied: a copy would keep what the verify op derived from its own axes (var_axes).
+QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL = OpContract(
+    **{
+        **{name: getattr(QWEN2_MOE_MXFP4_ROUTER_EXPERTS, name) for name in OpContract.model_fields},
+        "contract_id": "qwen2_moe_mxfp4_router_experts_prefill@1.0",
+        "axes": {
+            **QWEN2_MOE_MXFP4_ROUTER_EXPERTS.axes,
+            "n_tokens": axis(
+                "Tokens of a prefill chunk; one schema serves every count.",
+                2048,
+                16384,
+                is_var=True,
+                any_size=True,
+            ),
+        },
+    }
+)
+
 CONTRACTS = (
     QWEN2_MOE_ROUTER,
     QWEN2_MOE_FP8_EXPERTS,
     QWEN2_MOE_FP8_ROUTER_EXPERTS,
     QWEN2_MOE_MXFP4_MOE,
     QWEN2_MOE_MXFP4_ROUTER_EXPERTS,
+    QWEN2_MOE_MXFP4_ROUTER_EXPERTS_PREFILL,
 )
