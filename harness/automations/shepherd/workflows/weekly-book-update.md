@@ -425,7 +425,8 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    leave the number. A refresh takes its section whole: check every number in it and every conclusion drawn from
    them (a count, an "all" or "none", a bound, a bandwidth worked out from a time), rewrite those that moved by 4%
    or more and each conclusion they change, and the front matter's `title`, `regimes` and `measured` with them; a
-   conclusion that still holds stays. A number of one run, or of a kernel that is not in `main` any more, goes under
+   conclusion that still holds stays. As `CONTRIBUTING.md` says, a number of one run of a kernel the page gives
+   stays where it is with `N=1`, and a record of a kernel or tool that is not here goes under
    `## Unverified records`, the same way for every such kernel. Take the pages with the most drifted numbers
    first. What a refresh removes counts toward the week's cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
