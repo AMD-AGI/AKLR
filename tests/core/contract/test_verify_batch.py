@@ -6,7 +6,15 @@ import torch
 
 from aklr.core.contract.semantics import DType, VerifyBatchDistribution
 
-PARAMS = {"requests": 2, "steps": 4, "context": 4096, "kv_slots": 3 * 4096, "cache_slots": 9, "ring": 4}
+PARAMS = {
+    "requests": 2,
+    "steps": 4,
+    "context": 4096,
+    "kv_slots": 3 * 4096,
+    "slots": 6,
+    "cache_slots": 9,
+    "ring": 4,
+}
 
 
 def draw(field, shape, dtype=DType.INT64, **params):
@@ -14,8 +22,9 @@ def draw(field, shape, dtype=DType.INT64, **params):
     return distribution.sample(shape, dtype, torch.Generator().manual_seed(7))
 
 
-def batch(req_slots=6, **params):
+def batch(**params):
     p = PARAMS | params
+    req_slots = p["slots"]
     rows = p["requests"] * p["steps"]
     return {
         "req_pool_indices": draw("req_pool_indices", (p["requests"],), **params),
@@ -80,3 +89,47 @@ def test_verify_batch_contains_what_it_draws_and_not_past_the_pool(field):
     distribution = VerifyBatchDistribution(field=field, **PARAMS)
     assert distribution.contains(draw(field, shape), DType.INT64)
     assert not distribution.contains(torch.full(shape, -1), DType.INT64)
+
+
+def test_verify_batch_request_and_state_slots_are_distinct_and_in_their_pools():
+    """Two requests in a pool of 2 request slots and 2 state slots: both slots of each pool, once."""
+    b = batch(slots=2, cache_slots=2)
+    req = b["req_pool_indices"].tolist()
+    assert sorted(req) == [0, 1]
+    assert sorted(int(b["cache_slots"][r]) for r in req) == [0, 1]
+    ring = b["rope_positions"]
+    assert ring.shape[0] == 2 * 4
+
+
+def test_verify_batch_does_not_take_more_requests_than_slots():
+    with pytest.raises(ValueError):
+        draw("req_pool_indices", (2,), slots=1)
+    with pytest.raises(ValueError):
+        draw("cache_slots", (6,), cache_slots=1)
+
+
+def test_verify_batch_contexts_fit_a_pool_smaller_than_their_requests_contexts():
+    """Two requests of an 8192-token context in a pool of 64 pages: each gets 32 pages, its context ends inside
+    them, and no two requests share a page."""
+    b = batch(context=8192, kv_slots=64 * 64)
+    rtt = b["req_to_token"].long()
+    pages = []
+    for req, seq in zip(b["req_pool_indices"].tolist(), b["seq_lens"].tolist()):
+        assert seq + 4 <= 32 * 64
+        pages.append(set((rtt[req, : seq + 4] // 64).tolist()))
+    assert not pages[0] & pages[1] and max(max(p) for p in pages) < 64
+
+
+def test_verify_batch_group_phases_move_with_the_contexts_pages():
+    """Contexts of 1, 2 and 3 pages past a multiple of 4 put a request's first row at every 4-token group phase."""
+    phases = set()
+    for pages in (33, 130, 1027):
+        seq = draw("seq_lens", (2,), context=pages * 64, kv_slots=2 * pages * 64).tolist()
+        phases |= {s % 4 for s in seq}
+    assert phases == {0, 1, 2, 3}
+
+
+def test_verify_batch_contains_rejects_repeated_or_out_of_pool_request_slots():
+    distribution = VerifyBatchDistribution(field="req_pool_indices", **PARAMS)
+    assert not distribution.contains(torch.tensor([3, 3]), DType.INT64)
+    assert not distribution.contains(torch.tensor([1, 6]), DType.INT64)

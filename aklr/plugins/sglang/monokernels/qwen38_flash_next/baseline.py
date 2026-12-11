@@ -260,7 +260,9 @@ class _LaunchBaseline(OpBaseline):
         mixed = torch.cat((query, key, value), dim=-1)
         # the verify: the conv update writing the deduplicated window through its overlapping view
         conv_state = call[p + "conv_state"]
+        # the update rolls its state in place: a copy kept a tensor, refreshed from the call's every call
         rolled = self.hold(conv_state, "conv_state", conv_state.clone)
+        rolled.copy_(conv_state)
         inter_conv = call[p + "inter_conv"]
         window_rows, channels, width = inter_conv.shape
         window = inter_conv.as_strided(

@@ -434,3 +434,79 @@ def test_the_mtp_draft_views_are_checked():
     assert weights.mtp_reasons(lm) == []
     lm.fc_hidden = None
     assert len(weights.mtp_reasons(lm)) == 1
+
+
+@pytest.fixture
+def no_capture():
+    """No CUDA graph capture going on (the CPU has no device to ask)."""
+    with mock.patch.object(torch.cuda, "is_current_stream_capturing", return_value=False):
+        yield
+
+
+class _VerifyModel:
+    """A model whose own forward stands for SGLang's: it records the steps it runs."""
+
+    is_mrope_enabled = True
+
+    def __init__(self, model):
+        self.model, self.steps = model, []
+
+    def forward(self, input_ids, positions, forward_batch, *args):
+        self.steps.append(forward_batch)
+        return "sglang"
+
+
+def _verify(built, batch_size=1):
+    plan = SimpleNamespace(
+        key=SimpleNamespace(forward_mode="target_verify", tokens_per_request=4, batch_size=batch_size)
+    )
+    fb = SimpleNamespace(mrope_positions=torch.zeros(3, 4 * batch_size, dtype=torch.int64))
+    return built.forward(plan, torch.zeros(4 * batch_size, dtype=torch.int64), None, fb)
+
+
+def _built(unserved, step_unserved=None):
+    """SPEC.build on the test model, AKLR's answers given: ``unserved`` at start-up, ``step_unserved`` on a step's
+    real pools; the launches' runner a stub that fails if launched."""
+    lm = _VerifyModel(_model().model)
+    asked = []
+
+    class Runner:
+        def __init__(self, **kw):
+            self.kinds, self.plans = kw["kinds"], launch_plans(kw["kinds"])
+
+        def unserved(self, fb, pos):
+            asked.append(pos.shape)
+            return step_unserved
+
+        def launch(self, fb, pos):
+            raise AssertionError("launched")
+
+    ctx = SimpleNamespace(copies={}, widths=q38.WIDTHS)
+    with (
+        mock.patch.object(runner, "verify_unserved", return_value=unserved),
+        mock.patch.object(runner, "VerifyRunner", Runner),
+        mock.patch.object(weights, "layer_views", return_value={}),
+        mock.patch.object(weights, "mixer_views", return_value={}),
+        mock.patch.object(weights, "ngram_views", return_value={}),
+        mock.patch.object(weights, "param_ptrs", return_value=set()),
+    ):
+        built = q38.SPEC.build(lm, VL, ctx)
+    return lm, built, asked
+
+
+def test_no_width_aklr_serves_packs_no_layer_and_runs_sglang_s_forward(no_capture):
+    with mock.patch.object(weights, "layer_views", side_effect=AssertionError("packed")):
+        lm = _VerifyModel(_model().model)
+        unserved = {w: ("qwen38_verify_entry", "disabled") for w in q38.WIDTHS}
+        with mock.patch.object(runner, "verify_unserved", return_value=unserved):
+            built = q38.SPEC.build(lm, VL, SimpleNamespace(copies={}, widths=q38.WIDTHS))
+    assert _verify(built) == "sglang" and len(lm.steps) == 1
+
+
+def test_a_width_whose_first_step_aklr_does_not_serve_runs_sglang_s_forward_from_then_on(no_capture, caplog):
+    """Start-up's stand-in pools served the width, the step's real ones (its ring, its slot map) are not: the
+    step, and every later one of the width, runs SGLang's forward, and AKLR is asked once."""
+    lm, built, asked = _built({}, step_unserved="qwen38_verify_layers (launch 2): no_workload")
+    assert _verify(built) == "sglang" and _verify(built) == "sglang"
+    assert len(lm.steps) == 2 and asked == [(3, 4)]
+    assert "no_workload" in caplog.text

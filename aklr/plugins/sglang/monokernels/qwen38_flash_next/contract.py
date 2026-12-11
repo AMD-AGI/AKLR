@@ -392,6 +392,7 @@ def _batch(field: str, steps: str = "n_steps", qsa: bool = True, gdn: bool = Tru
         steps=steps,
         context="max_context" if qsa else 8192,
         kv_slots="n_kv_slots" if qsa else 1 << 20,
+        slots="n_req_slots",
         cache_slots="n_slots" if gdn else 1,
         ring="ring" if qsa else 4,
     )
@@ -552,7 +553,7 @@ _ROW_CONSTRAINTS = (
     "n_requests <= n_req_slots",
     # every KV slot's 4-token group has its compressed key, every request slot drawn its ring
     "4 * n_comp >= n_kv_slots",
-    "n_ring_rows % ring == 0 and n_ring_rows >= n_requests * ring",
+    "n_ring_rows % ring == 0 and n_ring_rows >= n_req_slots * ring",
 )
 _CONSTRAINTS = (
     *_ROW_CONSTRAINTS,

@@ -985,23 +985,38 @@ def _layers(call, h, h_ssq, kinds, L, last=False, first_branch=None):
     return h, h_ssq, out
 
 
+def _logical_positions(call):
+    """Each row's position in its request's sequence: a verify's from seq_lens (its MRoPE coordinates need not be
+    it), a draft's its positions."""
+    R = call["req_pool_indices"].shape[0]
+    if call.get("seq_lens") is not None:
+        L = (
+            call["out_cache_loc"].shape[0] // R
+            if "out_cache_loc" in call
+            else call["positions"].shape[-1] // R
+        )
+        steps = torch.arange(L, device=call["seq_lens"].device)
+        return (call["seq_lens"].long()[:, None] + steps).flatten()
+    pos = call["positions"]
+    return (pos[0] if pos.dim() == 2 else pos).long()
+
+
 def _rows_written(name, call):
     """The rows (first dim) of state ``name`` the call writes by construction, or None: the verify scratch's rows
-    0..R-1, the KV slots of out_cache_loc, the rings' rows of the step's positions, the compressed slots of the
-    rows' KV slots // 4."""
+    0..R-1, the KV slots of out_cache_loc, the rings' rows of the step's positions, and the compressed slot of each
+    4-token group a row completes (its KV slot // 4)."""
     R = call["req_pool_indices"].shape[0]
     if name.endswith(("inter_ssm", "inter_conv")) or name in ("ple_inter_state", "ngram_inter_context"):
         return torch.arange(R, device=call["req_pool_indices"].device)
     if name.endswith(("k_cache", "v_cache")):
         return call["out_cache_loc"].long()
     if name.endswith("index_comp"):
-        return call["out_cache_loc"].long() // 4
+        pos = _logical_positions(call)
+        return call["out_cache_loc"].long()[pos % 4 == 3] // 4
     if name.endswith("index_ring"):
-        pos = call["positions"]
-        pos = pos[0] if pos.dim() == 2 else pos
-        L = pos.shape[0] // R
-        req = call["req_pool_indices"].long().repeat_interleave(L)
-        return req * call["ring"] + pos.long() % call["ring"]
+        pos = _logical_positions(call)
+        req = call["req_pool_indices"].long().repeat_interleave(pos.shape[0] // R)
+        return req * call["ring"] + pos % call["ring"]
     return None
 
 
@@ -1038,6 +1053,9 @@ def _with_written(expected, call):
 SENSITIVITY_TRIALS = 2
 SENSITIVITY_FACTOR = 2.0
 SENSITIVITY_FRACTION = 0.01
+# however chaotic the draw, the kernel's output stays this close: an all-zero output, or one as far as an unrelated
+# tensor of the same norm (0 and -3 dB), fails; the kernels' least at the bench's inputs is 4.2 dB
+SENSITIVITY_MIN_SQNR_DB = 2.0
 
 
 def _nudge(seed):
@@ -1084,7 +1102,8 @@ class _LayersReference(OpReference):
         return expected
 
     def check(self, outputs, expected, schema):
-        """Each tensor under its bound, or within SENSITIVITY_FACTOR of its sensitivity; a state's over the
+        """Each tensor under its bound, or within SENSITIVITY_FACTOR of its sensitivity, at least
+        SENSITIVITY_MIN_SQNR_DB and finite where the reference is; a state's over the
         entries the reference writes, and every other entry word for word as it was: over the whole pool the
         untouched entries would dilute the bound."""
         failures = {}
@@ -1107,12 +1126,17 @@ class _LayersReference(OpReference):
             is_passed, why = spec.error_bounds[0][1].compare(actual, wanted)
             sensitivity = expected.get("sensitivity_" + name)
             if not is_passed and sensitivity is not None and actual.is_floating_point():
-                noise = _noise(actual, wanted)
-                if noise <= SENSITIVITY_FACTOR * float(sensitivity):
+                noise, signal = _noise(actual, wanted), float(wanted.float().norm())
+                allowance = min(
+                    SENSITIVITY_FACTOR * float(sensitivity), signal * 10 ** (-SENSITIVITY_MIN_SQNR_DB / 20)
+                )
+                # a value non-finite where the reference's is finite (or the reverse) fails outright
+                same_finite = bool((actual.isfinite() == wanted.isfinite()).all())
+                if same_finite and math.isfinite(float(sensitivity)) and noise <= allowance:
                     continue
                 why = (
                     f"{why}; error norm {noise:.4g} over {SENSITIVITY_FACTOR:g} x the sensitivity "
-                    f"{float(sensitivity):.4g}"
+                    f"{float(sensitivity):.4g} (at most {SENSITIVITY_MIN_SQNR_DB:g} dB below the signal)"
                 )
             if not is_passed:
                 failures[name] = why

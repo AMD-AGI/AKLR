@@ -169,6 +169,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -186,6 +187,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -203,6 +205,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -221,6 +224,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -250,6 +254,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -267,6 +272,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -284,6 +290,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -1557,11 +1564,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 8256,
-        "n_kv_slots": 33024,
-        "n_comp": 8256,
+        "max_context": 8320,
+        "n_kv_slots": 33280,
+        "n_comp": 8320,
         "n_ring_rows": 32,
-        "max_positions": 8256
+        "max_positions": 8320
       }
     },
     {
@@ -1571,11 +1578,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 65600,
-        "n_kv_slots": 262400,
-        "n_comp": 65600,
+        "max_context": 65728,
+        "n_kv_slots": 262912,
+        "n_comp": 65728,
         "n_ring_rows": 32,
-        "max_positions": 65600
+        "max_positions": 65728
       }
     },
     {
@@ -1599,11 +1606,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 8256,
-        "n_kv_slots": 33024,
-        "n_comp": 8256,
+        "max_context": 8320,
+        "n_kv_slots": 33280,
+        "n_comp": 8320,
         "n_ring_rows": 32,
-        "max_positions": 8256
+        "max_positions": 8320
       }
     },
     {
@@ -1613,11 +1620,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 65600,
-        "n_kv_slots": 262400,
-        "n_comp": 65600,
+        "max_context": 65728,
+        "n_kv_slots": 262912,
+        "n_comp": 65728,
         "n_ring_rows": 32,
-        "max_positions": 65600
+        "max_positions": 65728
       }
     }
   ],

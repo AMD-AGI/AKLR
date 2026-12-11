@@ -221,6 +221,7 @@
         "steps": 4,
         "context": 8192,
         "kv_slots": 1048576,
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -238,6 +239,7 @@
         "steps": 4,
         "context": 8192,
         "kv_slots": 1048576,
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -255,6 +257,7 @@
         "steps": 4,
         "context": 8192,
         "kv_slots": 1048576,
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -272,6 +275,7 @@
         "steps": 4,
         "context": 8192,
         "kv_slots": 1048576,
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },

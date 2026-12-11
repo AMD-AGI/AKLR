@@ -375,8 +375,32 @@ class _Built:
     """The monokernels: the runner and the forward."""
 
     def __init__(self, lm, runner, served=frozenset(WIDTHS)):
-        self.lm, self.runner, self.served = lm, runner, served
+        self.lm, self.runner, self.served = lm, runner, set(served)
+        self.asked: set = set()  # the widths whose real calls AKLR was asked about (``_serves``)
         self.check = os.environ.get("SGLANG_AMD_MONO_CHECK", "0") == "1"
+
+    def _serves(self, rows, positions, forward_batch) -> bool:
+        """Whether the launches take a verify step of ``rows`` rows: start-up found AKLR serving the width on
+        stand-in pools, and its first step (eager, before SGLang captures it) on the real pools and positions
+        (the ring's width, the slot map's dtype, the positions' axes); a width AKLR does not serve runs SGLang's
+        forward from then on."""
+        if rows not in self.served:
+            return False
+        if rows not in self.asked:
+            from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import no_capture
+
+            no_capture("asking AKLR about a verify width's first step")
+            why = self.runner.unserved(forward_batch, positions)
+            self.asked.add(rows)
+            if why is not None:
+                self.served.discard(rows)
+                logger.warning(
+                    "Qwen3.8-Flash-Next monokernel: verify steps of %d requests run SGLang's forward: %s",
+                    rows // TOKENS,
+                    why,
+                )
+                return False
+        return True
 
     def forward(
         self,
@@ -391,10 +415,14 @@ class _Built:
     ):
         """``Qwen4ExpForConditionalGeneration.forward`` for a routed verify step."""
         lm, key = self.lm, plan.key
+        # the RoPE positions SGLang's forward applies: MRoPE positions [3, rows]
+        # where enabled (they differ from the sequence positions with images or
+        # video)
+        pos = forward_batch.mrope_positions if lm.is_mrope_enabled else positions
         if (
             key.forward_mode != "target_verify"
             or key.tokens_per_request != TOKENS
-            or key.batch_size * TOKENS not in self.served
+            or not self._serves(key.batch_size * TOKENS, pos, forward_batch)
         ):
             # a step the launches do not take (an eager one, or a width AKLR serves no kernel): SGLang's forward
             return type(lm).forward(lm, input_ids, positions, forward_batch, get_embedding, pp_proxy_tensors)
@@ -404,10 +432,6 @@ class _Built:
             from aklr.plugins.sglang.monokernels.qwen38_flash_next import check
 
             ref = check.reference(lm, input_ids, positions, forward_batch, self.runner.kinds)
-        # the RoPE positions SGLang's forward applies: MRoPE positions [3, rows]
-        # where enabled (they differ from the sequence positions with images or
-        # video)
-        pos = forward_batch.mrope_positions if lm.is_mrope_enabled else positions
         x, hidden = self.runner.launch(forward_batch, pos)
         # the VL model's forward hands the streams on, as SGLang's does
         lm.model.last_hc_hidden_states = hidden
@@ -428,6 +452,13 @@ def _build(model, hf_config, ctx) -> _Built:
         raise RuntimeError("Qwen3.8-Flash-Next monokernel: build inside a capture")
     t, m = _text(hf_config), model.model
     kinds = _kinds(t)
+    served = served_widths(model, hf_config, kinds)
+    if not served:
+        # no width launches: nothing packed, every verify step SGLang's forward
+        logger.warning(
+            "Qwen3.8-Flash-Next monokernel: no verify width launches; every step runs SGLang's forward"
+        )
+        return _Built(model, None, served)
     params = weights.param_ptrs(model)
     layers = {
         i: weights.layer_views(m.layers[i], i, kind, ctx.copies, params) for i, kind in enumerate(kinds)
@@ -448,7 +479,7 @@ def _build(model, hf_config, ctx) -> _Built:
         eos_token_id=int(t.eos_token_id),
         device=m.embed_tokens.weight.device,
     )
-    built = _Built(model, runner, served_widths(model, hf_config, kinds))
+    built = _Built(model, runner, served)
     if built.check:
         from aklr.plugins.sglang.monokernels.qwen38_flash_next import check
 

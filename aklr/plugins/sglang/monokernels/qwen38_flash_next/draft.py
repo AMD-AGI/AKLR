@@ -322,7 +322,8 @@ class _Draft:
     """The draft's launch and its forward."""
 
     def __init__(self, lm, runner, unserved=frozenset()):
-        self.lm, self.runner, self.unserved = lm, runner, unserved
+        self.lm, self.runner, self.unserved = lm, runner, set(unserved)
+        self.asked: set = set()  # the draft steps whose real call AKLR was asked about
         self.seen: set = set()
         self.backend_checked: set = set()
         on = os.environ.get(DRAFT_HEAD_FP8_ENV, "1") == "1"
@@ -342,9 +343,27 @@ class _Draft:
 
         r, fb = self.runner, forward_batch
         hidden = None if fb.spec_info is None else fb.spec_info.hidden_states
-        served = (int(fb.batch_size), int(fb.input_ids.numel())) not in self.unserved
+        step = (int(fb.batch_size), int(fb.input_ids.numel()))
+        served = step not in self.unserved
         if input_embeds is None and served and draft_eligible(fb, hidden, r.L_ext, r.max_reqs):
-            return True
+            if step in self.asked:
+                return True
+            # a step's first call (eager, before SGLang captures it): AKLR asked on the real pools
+            from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import no_capture
+
+            no_capture("asking AKLR about a draft step's first call")
+            self.asked.add(step)
+            why = r.unserved(fb, hidden)
+            if why is None:
+                return True
+            self.unserved.add(step)
+            logger.warning(
+                "monokernel qwen38_flash_next MTP draft: steps of %d requests x %d rows run SGLang's draft "
+                "forward: %s",
+                step[0],
+                step[1] // step[0],
+                why,
+            )
         mode, R = fb.forward_mode, int(fb.batch_size)
         if (R, int(fb.input_ids.numel())) in self.unserved:
             return False
@@ -493,7 +512,13 @@ def _build(model, hf_config, ctx) -> _Draft:
     from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights
     from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import DraftRunner
 
-    _turn_off_mtp_index_share(hf_config)
+    unserved = _unserved_steps(model)
+    every = {(R, R * rows) for R in range(1, target.MAX_R + 1) for rows in (1, target.TOKENS)}
+    if every <= unserved:
+        # no draft step launches: SGLang's draft runs as it would without the monokernel, its index sharing on
+        logger.info("monokernel qwen38_flash_next MTP draft: every draft step runs SGLang's draft forward")
+    else:
+        _turn_off_mtp_index_share(hf_config)
     params = weights.param_ptrs(model)
     views = weights.mtp_views(model, ctx.copies, params)
     layer = model.model.layers[0]
@@ -508,7 +533,7 @@ def _build(model, hf_config, ctx) -> _Draft:
         max_reqs=target.MAX_R,
         device=model.model.embed_tokens.weight.device,
     )
-    draft = _Draft(model, runner, _unserved_steps(model))
+    draft = _Draft(model, runner, unserved)
     _route_draft_steps(model, draft)
     _keep_draft_out_of_capture_check()
     _refresh_head_on_share(model, draft)

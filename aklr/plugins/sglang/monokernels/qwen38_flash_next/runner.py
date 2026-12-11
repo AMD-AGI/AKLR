@@ -302,15 +302,29 @@ def _ops():
     return api
 
 
-def _launched(op, what: str, **call):
+def _launch(op, what: str, **call):
     """``op(**call)``, raising where AKLR does not serve it: a step SGLang routed to the launches cannot fall
-    back (a captured graph replays whatever ran at capture)."""
+    back (a captured graph replays whatever ran at capture). The spec asks ``unserved`` first."""
     from aklr.core.runtime.dispatch import FallbackReason
 
     out = op(**call)
     if isinstance(out, FallbackReason):
         raise RuntimeError(f"Qwen3.8-Flash-Next monokernel: {what} fell back ({out.value})")
     return out
+
+
+class _Unserved(Exception):
+    """A call AKLR serves no kernel (``_asked``)."""
+
+
+def _asked(op, what: str, **call):
+    """Raise ``_Unserved`` where AKLR would not run ``op(**call)``; launch nothing."""
+    reason = op.fallback_reason(**call)
+    if reason is not None:
+        why = reason.value
+        if why == "out_of_contract":
+            why += ": " + _mismatches(op, call)
+        raise _Unserved(f"{op.__name__} ({what}): {why}")
 
 
 def _prefixed(prefix: str, tensors: dict) -> dict:
@@ -420,10 +434,21 @@ class VerifyRunner:
         weights = {k: v for k, v in self.layers[layer_id].items() if not k.startswith("ple_")}
         return _prefixed(prefix, {**weights, **state})
 
-    def launch(self, fb, pos) -> tuple[torch.Tensor, torch.Tensor]:
+    def unserved(self, fb, pos) -> Optional[str]:
+        """Why AKLR serves this verify step's calls no kernel (the first launch it would not run, the step's real
+        pools and positions), or None: nothing launched, no device work."""
+        try:
+            self.launch(fb, pos, dry=True)
+        except _Unserved as e:
+            return str(e)
+        return None
+
+    def launch(self, fb, pos, dry: bool = False) -> tuple[torch.Tensor, torch.Tensor]:
         """A verify step with RoPE positions ``pos`` (SGLang's MRoPE positions where the model enables them)
-        -> (the final mixer's output x [S, HIDDEN], the residual streams after the last layer [S, HC_DIM])."""
+        -> (the final mixer's output x [S, HIDDEN], the residual streams after the last layer [S, HC_DIM]).
+        ``dry``: only ask AKLR whether it serves each call (``unserved``)."""
         api = _ops()
+        _launched = _asked if dry else _launch
         R = int(fb.batch_size)
         S = R * self.L
         rtp, kvp, step = self.step_tensors(fb, pos)
@@ -508,28 +533,39 @@ class DraftRunner:
         self._checked: set = set()
         self._held: dict = {}
 
-    def launch(self, fb, hidden_states: torch.Tensor):
+    def unserved(self, fb, hidden_states: torch.Tensor) -> Optional[str]:
+        """Why AKLR serves this draft step's call no kernel (its real pools), or None; nothing launched."""
+        try:
+            self.launch(fb, hidden_states, dry=True)
+        except _Unserved as e:
+            return str(e)
+        return None
+
+    def launch(self, fb, hidden_states: torch.Tensor, dry: bool = False):
         """A draft step -> (the draft mixer's output x [S, HIDDEN], the hyper-connection hidden states
-        [S, HC_DIM])."""
+        [S, HC_DIM]). ``dry``: only ask AKLR whether it serves the call (``unserved``)."""
         from sglang.srt.model_executor.forward_context import get_req_to_token_pool, get_token_to_kv_pool
 
         rtp, kvp = get_req_to_token_pool(), get_token_to_kv_pool()
         R, S = int(fb.batch_size), int(fb.input_ids.numel())
-        if not any(_overlaps(b, hidden_states) for b in self.hc_bufs):
+        if dry:
+            hidden_states = self.hin_buf[:S]
+        elif not any(_overlaps(b, hidden_states) for b in self.hc_bufs):
             self.hin_buf[:S].copy_(hidden_states)
             hidden_states = self.hin_buf[:S]
         hc = self.hc_bufs[1 if _overlaps(self.hc_bufs[0], hidden_states) else 0]
-        self.ids_buf[:S].copy_(fb.input_ids.view(-1))
+        if not dry:
+            self.ids_buf[:S].copy_(fb.input_ids.view(-1))
         cos = self.cos_sin()
         key = (R, S, fb.positions.data_ptr(), cos.data_ptr(), rtp.req_to_token.data_ptr())
-        if key not in self._checked:
+        if key not in self._checked and not dry:
             no_capture("checking a new draft batch's tensors")
             reasons = _step_reasons(fb, fb.positions, R, S // R) + qsa_cache_reasons(kvp, self.layer_id)
             if reasons:
                 raise ValueError("Qwen3.8-Flash-Next monokernel: " + "; ".join(reasons))
             self._checked.add(key)
             self._held[cos.data_ptr()] = cos
-        _launched(
+        (_asked if dry else _launch)(
             _ops().qwen38_mtp_draft,
             "the MTP draft launch",
             input_ids=self.ids_buf[:S],

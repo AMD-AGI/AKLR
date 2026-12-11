@@ -1,8 +1,8 @@
 {
   "schema_version": 5,
-  "name": "qwen38_verify_layers_aiter_tiles_n_steps4_model_dim2560_hc_lowrank320_n_experts513_inter_dim768_gdn_v_heads48_gdn_conv_dim10240_gdn_ba_rows128_attn_cols6144",
-  "contract_id": "qwen38_verify_layers@1.0",
-  "description": "Three Qwen3.8-Flash-Next decoder layers of Gated DeltaNet, then one of QSA, in a target verify: SGLang's Qwen4-Exp layers 4k .. 4k + 3 (k = 1 .. 10) in a NEXTN verify step.",
+  "name": "qwen38_verify_ple_layers_aiter_tiles_n_steps4_model_dim2560_hc_lowrank320_n_experts513_inter_dim768_gdn_v_heads48_gdn_conv_dim10240_gdn_ba_rows128_attn_cols6144",
+  "contract_id": "qwen38_verify_ple_layers@1.0",
+  "description": "A Qwen3.8-Flash-Next target verify's second launch: decoder layer 1's per-layer embedding (the PLE: key and value projections of ple_embedding, their norms and the dilated short convolution over the state slot's window and the request's earlier rows, folded into the residual streams; each token's window to row r of ple_inter_state), then decoder layers 1 and 2 (Gated DeltaNet) and 3 (QSA), as SGLang's Qwen4-Exp runs them in a NEXTN verify step.",
   "op_type": "qwen38_flash_next",
   "axes": {
     "n_requests": {
@@ -139,6 +139,11 @@
     "max_positions": {
       "type": "var",
       "description": "Rows of the RoPE table."
+    },
+    "ple_rows": {
+      "type": "const",
+      "value": 12800,
+      "description": "The PLE weight's rows: key_proj's, then value_proj's."
     }
   },
   "attrs": {
@@ -156,6 +161,98 @@
       },
       "description": "The residual streams entering the launch's first layer: 4 a row."
     },
+    "ple_embedding": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's PLE n-gram embedding (the launch before wrote it)."
+    },
+    "ple_weight": {
+      "shape": [
+        "ple_rows",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 2560
+      },
+      "description": "The PLE's key_proj [10240, 2560], then value_proj [2560, 2560], in the kernels' 16 x 64 tiles."
+    },
+    "ple_norm_key": {
+      "shape": [
+        "hc_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 100
+      },
+      "description": "The PLE's norm_key weight."
+    },
+    "ple_norm_query": {
+      "shape": [
+        "hc_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 100
+      },
+      "description": "The PLE's norm_query weight."
+    },
+    "ple_norm_conv": {
+      "shape": [
+        "hc_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 100
+      },
+      "description": "The PLE's norm_conv weight."
+    },
+    "ple_conv_weight": {
+      "shape": [
+        "hc_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The PLE's dilated short convolution: each channel's 4 taps."
+    },
+    "ple_state": {
+      "shape": [
+        "n_slots",
+        "hc_dim",
+        9
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each state slot's PLE short-convolution window (SGLang's short-conv state)."
+    },
+    "ple_inter_state": {
+      "shape": [
+        "n_scratch",
+        "n_steps",
+        "hc_dim",
+        9
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The verify scratch's PLE windows: request r's after each of its tokens, row r."
+    },
     "positions": {
       "shape": [
         3,
@@ -169,6 +266,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -186,6 +284,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -203,6 +302,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -221,6 +321,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -250,6 +351,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -267,6 +369,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -284,6 +387,7 @@
         "steps": 4,
         "context": "max_context",
         "kv_slots": "n_kv_slots",
+        "slots": "n_req_slots",
         "cache_slots": "n_slots",
         "ring": 4
       },
@@ -891,307 +995,6 @@
       },
       "description": "Per 1 x 32 block of w2, aiter's shuffle."
     },
-    "gdn2_attn_hc_norm": {
-      "shape": [
-        "hc_dim"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "lecun_normal",
-        "fan_in": 100
-      },
-      "description": "The attn side's hyper-connection RMSNorm weight (1 + w)."
-    },
-    "gdn2_attn_hc_down": {
-      "shape": [
-        "hc_down_rows",
-        "hc_dim"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "leading_finite",
-        "filled": 324,
-        "dim": 0
-      },
-      "description": "The attn side's mix-down weight [hc_lowrank, hc_dim], then its 4 block-inject rows, then 12 zero rows, in the kernels' 16 x 64 tiles."
-    },
-    "gdn2_attn_hc_up": {
-      "shape": [
-        "hc_dim",
-        "hc_lowrank"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "lecun_normal",
-        "fan_in": 320
-      },
-      "description": "The attn side's mix-up weight, in the kernels' 16 x 64 tiles."
-    },
-    "gdn2_in_proj": {
-      "shape": [
-        "gdn_in_rows",
-        "model_dim"
-      ],
-      "dtype": "float8_e4m3fn",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "in_proj_qkvz: q, k (key heads x 128), v, z (value heads x 128): FP8 E4M3 [gdn_in_rows, model_dim], aiter's (16, 16) shuffle."
-    },
-    "gdn2_in_proj_scale": {
-      "shape": [
-        "gdn_in_rows"
-      ],
-      "dtype": "float32",
-      "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -7,
-        "log2_hi": -5
-      },
-      "description": "in_proj_qkvz: q, k (key heads x 128), v, z (value heads x 128): each output row's float32 scale."
-    },
-    "gdn2_ba_proj": {
-      "shape": [
-        "gdn_ba_rows",
-        "model_dim"
-      ],
-      "dtype": "float8_e4m3fn",
-      "distribution": {
-        "kind": "leading_finite",
-        "filled": 96,
-        "dim": 0
-      },
-      "description": "in_proj_ba: b then a (a row a value head), zero rows after them: FP8 E4M3 [gdn_ba_rows, model_dim], aiter's (16, 16) shuffle."
-    },
-    "gdn2_ba_proj_scale": {
-      "shape": [
-        "gdn_ba_rows"
-      ],
-      "dtype": "float32",
-      "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -7,
-        "log2_hi": -5
-      },
-      "description": "in_proj_ba: b then a (a row a value head), zero rows after them: each output row's float32 scale."
-    },
-    "gdn2_conv_weight": {
-      "shape": [
-        "gdn_conv_dim",
-        4
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Each convolution channel's 4 causal taps, the oldest input's first."
-    },
-    "gdn2_a_log": {
-      "shape": [
-        "gdn_v_heads"
-      ],
-      "dtype": "float32",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Each value head's log decay scale A_log."
-    },
-    "gdn2_dt_bias": {
-      "shape": [
-        "gdn_v_heads"
-      ],
-      "dtype": "float32",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Each value head's dt bias."
-    },
-    "gdn2_norm_weight": {
-      "shape": [128],
-      "dtype": "float32",
-      "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -1,
-        "log2_hi": "0.58"
-      },
-      "description": "The gated RMSNorm's weight (over a head's 128, applied as is)."
-    },
-    "gdn2_out_proj": {
-      "shape": [
-        "model_dim",
-        "gdn_v_dim"
-      ],
-      "dtype": "float8_e4m3fn",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "out_proj: FP8 E4M3 [model_dim, gdn_v_dim], aiter's (16, 16) shuffle."
-    },
-    "gdn2_out_proj_scale": {
-      "shape": [
-        "model_dim"
-      ],
-      "dtype": "float32",
-      "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -7,
-        "log2_hi": -5
-      },
-      "description": "out_proj: each output row's float32 scale."
-    },
-    "gdn2_conv_state": {
-      "shape": [
-        "n_slots",
-        "gdn_conv_dim",
-        3
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Each state slot's last three convolution inputs, oldest first: SGLang's conv state."
-    },
-    "gdn2_ssm_state": {
-      "shape": [
-        "n_slots",
-        "gdn_v_heads",
-        128,
-        128
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "lecun_normal",
-        "fan_in": 128
-      },
-      "description": "Each state slot's recurrent state [head, value, key] at its last committed token."
-    },
-    "gdn2_inter_ssm": {
-      "shape": [
-        "n_scratch",
-        "n_steps",
-        "gdn_v_heads",
-        128,
-        128
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "The verify scratch: request r's recurrent state after each of its tokens, row r."
-    },
-    "gdn2_inter_conv": {
-      "shape": [
-        "n_scratch",
-        "gdn_conv_dim",
-        "window_cols"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "The verify scratch's convolution windows, as SGLang dedups them: row r's columns j .. j + 2 hold request r's last three convolution inputs after its token j (columns 0, 1: the state's last two)."
-    },
-    "gdn2_mlp_hc_norm": {
-      "shape": [
-        "hc_dim"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "lecun_normal",
-        "fan_in": 100
-      },
-      "description": "The mlp side's hyper-connection RMSNorm weight (1 + w)."
-    },
-    "gdn2_mlp_hc_down": {
-      "shape": [
-        "hc_down_rows",
-        "hc_dim"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "leading_finite",
-        "filled": 324,
-        "dim": 0
-      },
-      "description": "The mlp side's mix-down weight [hc_lowrank, hc_dim], then its 4 block-inject rows, then 12 zero rows, in the kernels' 16 x 64 tiles."
-    },
-    "gdn2_mlp_hc_up": {
-      "shape": [
-        "hc_dim",
-        "hc_lowrank"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "lecun_normal",
-        "fan_in": 320
-      },
-      "description": "The mlp side's mix-up weight, in the kernels' 16 x 64 tiles."
-    },
-    "gdn2_router": {
-      "shape": [
-        "router_rows",
-        "model_dim"
-      ],
-      "dtype": "bfloat16",
-      "distribution": {
-        "kind": "leading_finite",
-        "filled": 513,
-        "dim": 0
-      },
-      "description": "The router's rows (one a routed expert), the shared expert's gate row, then 15 zero rows, in the kernels' 16 x 64 tiles."
-    },
-    "gdn2_w13": {
-      "shape": [
-        "n_experts",
-        "gate_up_rows",
-        "model_dim"
-      ],
-      "dtype": "float4_e2m1",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Each expert's gate rows, then its up rows, each half's last inter_pad rows zero padding, MXFP4, the shared expert the last; aiter's (16, 16) shuffle."
-    },
-    "gdn2_w13_scale": {
-      "shape": [
-        "n_experts",
-        "gate_up_rows",
-        "model_blocks"
-      ],
-      "dtype": "float8_e8m0",
-      "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -11,
-        "log2_hi": -5
-      },
-      "description": "Per 1 x 32 block of w13, aiter's shuffle."
-    },
-    "gdn2_w2": {
-      "shape": [
-        "n_experts",
-        "model_dim",
-        "inter_dim"
-      ],
-      "dtype": "float4_e2m1",
-      "distribution": {
-        "kind": "finite"
-      },
-      "description": "Each expert's down projection, its last inter_pad columns zero padding, MXFP4; aiter's (16, 16) shuffle."
-    },
-    "gdn2_w2_scale": {
-      "shape": [
-        "n_experts",
-        "model_dim",
-        "inter_blocks"
-      ],
-      "dtype": "float8_e8m0",
-      "distribution": {
-        "kind": "log_uniform",
-        "log2_lo": -10,
-        "log2_hi": -4
-      },
-      "description": "Per 1 x 32 block of w2, aiter's shuffle."
-    },
     "qsa_attn_hc_norm": {
       "shape": [
         "hc_dim"
@@ -1513,11 +1316,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 8256,
-        "n_kv_slots": 33024,
-        "n_comp": 8256,
+        "max_context": 8320,
+        "n_kv_slots": 33280,
+        "n_comp": 8320,
         "n_ring_rows": 32,
-        "max_positions": 8256
+        "max_positions": 8320
       }
     },
     {
@@ -1527,11 +1330,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 65600,
-        "n_kv_slots": 262400,
-        "n_comp": 65600,
+        "max_context": 65728,
+        "n_kv_slots": 262912,
+        "n_comp": 65728,
         "n_ring_rows": 32,
-        "max_positions": 65600
+        "max_positions": 65728
       }
     },
     {
@@ -1555,11 +1358,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 8256,
-        "n_kv_slots": 33024,
-        "n_comp": 8256,
+        "max_context": 8320,
+        "n_kv_slots": 33280,
+        "n_comp": 8320,
         "n_ring_rows": 32,
-        "max_positions": 8256
+        "max_positions": 8320
       }
     },
     {
@@ -1569,11 +1372,11 @@
         "n_slots": 8,
         "n_scratch": 3,
         "n_req_slots": 8,
-        "max_context": 65600,
-        "n_kv_slots": 262400,
-        "n_comp": 65600,
+        "max_context": 65728,
+        "n_kv_slots": 262912,
+        "n_comp": 65728,
         "n_ring_rows": 32,
-        "max_positions": 65600
+        "max_positions": 65728
       }
     }
   ],
@@ -1581,6 +1384,10 @@
     "by_name": {
       "aiter_tiles": {
         "layouts": {
+          "ple_weight": {
+            "kind": "preshuffle",
+            "tile": [16, 32]
+          },
           "positions": {
             "kind": "strided_rows"
           },
@@ -1688,58 +1495,6 @@
             "pad_to": [256, 8],
             "shuffled": true
           },
-          "gdn2_attn_hc_down": {
-            "kind": "preshuffle",
-            "tile": [16, 32]
-          },
-          "gdn2_attn_hc_up": {
-            "kind": "preshuffle",
-            "tile": [16, 32]
-          },
-          "gdn2_in_proj": {
-            "kind": "preshuffle",
-            "tile": [16, 16]
-          },
-          "gdn2_ba_proj": {
-            "kind": "preshuffle",
-            "tile": [16, 16]
-          },
-          "gdn2_out_proj": {
-            "kind": "preshuffle",
-            "tile": [16, 16]
-          },
-          "gdn2_mlp_hc_down": {
-            "kind": "preshuffle",
-            "tile": [16, 32]
-          },
-          "gdn2_mlp_hc_up": {
-            "kind": "preshuffle",
-            "tile": [16, 32]
-          },
-          "gdn2_router": {
-            "kind": "preshuffle",
-            "tile": [16, 32]
-          },
-          "gdn2_w13": {
-            "kind": "preshuffle",
-            "tile": [16, 16]
-          },
-          "gdn2_w13_scale": {
-            "kind": "e8m0_scales",
-            "block_size": 32,
-            "pad_to": [256, 8],
-            "shuffled": true
-          },
-          "gdn2_w2": {
-            "kind": "preshuffle",
-            "tile": [16, 16]
-          },
-          "gdn2_w2_scale": {
-            "kind": "e8m0_scales",
-            "block_size": 32,
-            "pad_to": [256, 8],
-            "shuffled": true
-          },
           "qsa_attn_hc_down": {
             "kind": "preshuffle",
             "tile": [16, 32]
@@ -1818,7 +1573,7 @@
       "flydsl": ">=0.4.0",
       "aiter": ">=0.1.0"
     },
-    "entry_point": "kernel.py::run_verify_layers",
+    "entry_point": "kernel.py::run_verify_ple_layers",
     "sources": [
       {
         "path": "config.py",

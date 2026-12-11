@@ -684,17 +684,20 @@ class VerifyBatchDistribution(Distribution):
     """One field of a speculative verify (or draft) step over paged requests: ``requests``
     requests of ``steps`` rows each, row t request t // steps's token t % steps.
 
-    ``req_pool_indices`` each request's distinct request slot, ``seq_lens`` its context's
-    length (its first row's position), ``positions`` each row's position (one axis, or three
-    equal MRoPE axes), ``out_cache_loc`` each row's KV slot, ``req_to_token`` each request
+    ``req_pool_indices`` each request's distinct request slot of ``slots``, ``seq_lens`` its
+    context's length (its first row's position), ``positions`` each row's position (one axis, or
+    three equal MRoPE axes), ``out_cache_loc`` each row's KV slot, ``req_to_token`` each request
     slot's KV slot per position (pages of 64 consecutive slots of a ``kv_slots`` pool),
-    ``cache_slots`` each request slot's distinct state slot of ``cache_slots``, and
-    ``rope_positions`` each request slot's ring of ``ring`` rows: row p % ring the last
-    position p before its context's end, its three axes equal. Any values in range: request
-    and state slots, lengths, positions and KV slots of the pools' sizes. Drawn the same for
-    every field of a shape, without the generator, so the tensors of a call agree: requests
-    whose contexts end ``context`` - ``steps`` - 1 - 3 r tokens in (different 4-token group
-    phases), each in pages of its own spread over the pool."""
+    ``cache_slots`` each request slot's state slot, distinct among the requests' and of
+    ``cache_slots``, and ``rope_positions`` each request slot's ring of ``ring`` rows: row
+    p % ring the last position p before its context's end, its three axes equal. Any values in
+    range: request and state slots, lengths, positions and KV slots of the pools' sizes.
+    Drawn the same for every field of a shape, without the generator, so the tensors of a call
+    agree: requests whose contexts end at most ``context`` - ``steps`` - 1 tokens in, as many as
+    the pool's pages hold, at different 4-token group phases (the phase of a request moves with
+    the context's pages: workloads of contexts of 1, 2 and 3 pages past a multiple of 4 cover all
+    four), each in pages of its own spread over the pool; request and state slots a fixed
+    permutation of the pools'."""
 
     kind: Literal["verify_batch"] = "verify_batch"
     field: Literal[
@@ -710,30 +713,49 @@ class VerifyBatchDistribution(Distribution):
     steps: str | int
     context: str | int
     kv_slots: str | int
+    slots: str | int = 8
     cache_slots: str | int = 1
     ring: str | int = 4
-    expr_fields = ("requests", "steps", "context", "kv_slots", "cache_slots", "ring")
+    expr_fields = ("requests", "steps", "context", "kv_slots", "slots", "cache_slots", "ring")
 
     def accepts_dtype(self, dtype):
         return dtype in (DType.INT32, DType.INT64)
 
+    def _span(self) -> int:
+        """Positions a request's pages cover: its context, or the pool's share of it."""
+        return min(self.context, self.kv_slots // _PAGE // max(self.requests, 1) * _PAGE)
+
     def _seq_lens(self) -> list[int]:
-        lens = [self.context - self.steps - 1 - 3 * r for r in range(self.requests)]
+        phase = (self.context // _PAGE) % 4
+        lens = [self._span() - self.steps - 1 - 3 * r - phase for r in range(self.requests)]
         if not lens or lens[-1] < 0:
             raise ValueError(
-                f"{self.requests} requests of {self.steps} rows in a {self.context}-token context"
+                f"{self.requests} requests of {self.steps} rows in a {self.context}-token context "
+                f"of a {self.kv_slots}-slot pool"
             )
         return lens
+
+    @staticmethod
+    def _choose(n: int, k: int, what: str) -> list[int]:
+        """``k`` distinct values of ``range(n)``, the first ``k`` of a fixed permutation, 0 last (SGLang's padding
+        request takes request slot 0)."""
+        import torch
+
+        if n < k:
+            raise ValueError(f"{k} requests of {n} {what}")
+        order = torch.randperm(n, generator=torch.Generator().manual_seed(n)).tolist()
+        return sorted(order, key=lambda v: v == 0)[:k]
+
+    def _req_slots(self) -> list[int]:
+        return self._choose(self.slots, self.requests, "request slots")
 
     def _pages(self, device):
         """Each request's pages, in position order: a fixed permutation of the pool's pages (drawn on ``device``,
         the one the call's generator draws on)."""
         import torch
 
-        per = -(-self.context // _PAGE)
+        per = -(-self._span() // _PAGE)
         n = self.kv_slots // _PAGE
-        if n < self.requests * per:
-            raise ValueError(f"{self.requests} requests of {per} pages in a pool of {n}")
         order = torch.randperm(n, generator=torch.Generator(device=device).manual_seed(n), device=device)
         return order[: self.requests * per].reshape(self.requests, per).cpu()
 
@@ -743,8 +765,7 @@ class VerifyBatchDistribution(Distribution):
         storage_dtype = torch_dtypes(dtype)[0]
         lens, steps = self._seq_lens(), self.steps
         requests = range(self.requests)
-        # request r's slot: odd slots from 1, so slot 0 (SGLang's padding request's) is unused
-        req = [2 * r + 1 for r in requests]
+        req = self._req_slots()
         if self.field == "req_pool_indices":
             out = torch.tensor(req, device="cpu")
         elif self.field == "seq_lens":
@@ -754,7 +775,7 @@ class VerifyBatchDistribution(Distribution):
             out = rows.expand(shape).clone() if len(shape) == 2 else rows
         elif self.field in ("out_cache_loc", "req_to_token"):
             pages = self._pages("cpu" if generator is None else generator.device)
-            positions = torch.arange(self.context, device="cpu")
+            positions = torch.arange(self.context, device="cpu").clamp_max(pages.shape[1] * _PAGE - 1)
             slots = pages[:, positions // _PAGE] * _PAGE + positions % _PAGE
             if self.field == "out_cache_loc":
                 out = torch.stack([slots[r, lens[r] : lens[r] + steps] for r in requests]).flatten()
@@ -763,7 +784,9 @@ class VerifyBatchDistribution(Distribution):
                 out[req] = slots
         elif self.field == "cache_slots":
             out = torch.zeros(shape, dtype=torch.int64, device="cpu")
-            out[req] = torch.tensor([self.cache_slots - 1 - 2 * r for r in requests], device="cpu")
+            out[req] = torch.tensor(
+                self._choose(self.cache_slots, self.requests, "state slots"), device="cpu"
+            )
         else:  # rope_positions
             ring = self.ring
             out = torch.zeros(shape, dtype=torch.int64, device="cpu")
@@ -777,8 +800,9 @@ class VerifyBatchDistribution(Distribution):
         return out.to(storage_dtype).to("cpu" if generator is None else generator.device)
 
     def contains(self, tensor, dtype):
+        """Values in the pools' ranges; the requests' slots also distinct."""
         hi = {
-            "req_pool_indices": None,
+            "req_pool_indices": self.slots - 1,
             "seq_lens": self.context,
             "positions": self.context,
             "out_cache_loc": self.kv_slots - 1,
@@ -786,10 +810,10 @@ class VerifyBatchDistribution(Distribution):
             "cache_slots": self.cache_slots - 1,
             "rope_positions": self.context,
         }[self.field]
-        ok = tensor >= 0
-        if hi is not None:
-            ok &= tensor <= hi
-        return bool(ok.all())
+        ok = bool(((tensor >= 0) & (tensor <= hi)).all())
+        if self.field == "req_pool_indices":
+            ok &= tensor.unique().numel() == tensor.numel()
+        return ok
 
 
 # A DeepSeek-V4 fp8 kv cache token, in bytes: payload, codes, scale slot, exponents
