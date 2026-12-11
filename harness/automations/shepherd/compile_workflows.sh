@@ -9,16 +9,9 @@ seen=harness/automations/.github
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp" "$seen"; rm -f "$src"/*.lock.yml' EXIT
 
-started=() starters=()
-for source in "$src"/*.md; do
-  if grep -q '^  dispatch-workflow:' "$source"; then starters+=("$source"); else started+=("$source"); fi
-done
-gh aw compile --approve --no-check-update "${started[@]}"
-if [[ ${#starters[@]} -gt 0 ]]; then
-  mkdir -p "$seen/workflows"
-  cp "$src"/*.lock.yml "$seen/workflows/"
-  gh aw compile --approve --no-check-update "${starters[@]}"
-fi
+mkdir -p "$seen/workflows"
+cp "$src"/*.md "$dst"/shepherd-*.yml "$seen/workflows/"
+gh aw compile --approve --no-check-update "$src"/*.md
 mv "$src"/*.lock.yml "$tmp/"
 
 if [[ ${1:-} == --check ]]; then

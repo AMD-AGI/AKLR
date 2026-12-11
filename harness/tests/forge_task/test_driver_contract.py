@@ -6,8 +6,10 @@ loses its case silently."""
 
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -181,6 +183,23 @@ def test_correctness_is_reported_as_allclose(run):
     stdout = _run_driver(run)
     assert "allclose: True" in stdout
     assert "SNR:" not in stdout
+
+
+def test_a_driver_waits_for_the_lock_of_a_gpu_that_tasks_share(run, tmp_path: Path):
+    """Tasks that share one GPU give SHEPHERD_GPU_LOCK: a driver measures only while it holds the lock, and
+    publishing, which does not measure, does not wait."""
+    lock = tmp_path / "gpu.lock"
+    env = {**os.environ, "SHEPHERD_GPU_LOCK": str(lock)}
+    command = [sys.executable, str(run.driver)]
+    with lock.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        published = subprocess.run([*command, "--publish"], cwd=run.workspace, env=env, capture_output=True)
+        assert published.returncode == 0, published.stderr
+        waiting = subprocess.Popen(command, cwd=run.workspace, env=env, stdout=subprocess.PIPE, text=True)
+        with pytest.raises(subprocess.TimeoutExpired):
+            waiting.wait(timeout=3)
+    stdout, _ = waiting.communicate(timeout=120)
+    assert waiting.returncode == 0 and "allclose: True" in stdout
 
 
 def test_a_workload_aklr_finds_wrong_fails_the_candidate(run):
