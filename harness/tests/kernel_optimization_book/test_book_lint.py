@@ -888,7 +888,7 @@ def test_a_case_page_maps_its_kernels_in_a_file_of_its_own(tmp_path):
     record = {
         "contracts": ["bmm"],
         "kernels": ["bmm_n128_*"],
-        "sources": {"kernel_1.py": {"definition": "x.json"}},
+        "sources": {"kernel_1.py": {"kernel": {"dir": f"{NAME}/plugins/x/impls/hip/x"}}},
     }
     (tmp_path / "analysis/cases/a.json").write_text(json.dumps(record))
     (tmp_path / "analysis/cases/b.json").write_text(json.dumps({"contracts": ["gemm"], "kernels": []}))
@@ -900,10 +900,15 @@ def test_a_case_page_maps_its_kernels_in_a_file_of_its_own(tmp_path):
 def test_a_stored_pair_a_case_page_cites_is_looked_for_in_the_kernels_it_covers(tmp_path):
     (tmp_path / "analysis/cases").mkdir(parents=True)
     (tmp_path / "cases").mkdir()
+    root = tmp_path / "checkout"
+    x, v = f"{NAME}/plugins/x/impls/hip/other_k/x.json", f"{NAME}/plugins/x/impls/flydsl/other_v/v.json"
+    for rel, text in ((x, "x = 1"), (v, "v = 1")):
+        (root / rel).parent.mkdir(parents=True)
+        (root / rel).write_text(json.dumps({"kernel": {"sources": [{"path": "kernel.py", "content": text}]}}))
     record = {
         "contracts": ["bmm"],
         "kernels": ["bmm_n128_*"],
-        "sources": {"kernel_1.py": {"definition": "x.json"}},
+        "sources": {"kernel_1.py": {"kernel": {"dir": str(Path(x).parent)}}},
     }
     (tmp_path / "analysis/cases/a.json").write_text(json.dumps(record))
     evidence = (
@@ -915,7 +920,7 @@ def test_a_stored_pair_a_case_page_cites_is_looked_for_in_the_kernels_it_covers(
     (tmp_path / "cases/g.md").write_text("---\nkind: case\nops: [gemm]\n---\n" + evidence)
     measured = [
         (
-            "x.json",
+            x,
             "other",
             "other_k",
             "bmm",
@@ -941,7 +946,7 @@ def test_a_stored_pair_a_case_page_cites_is_looked_for_in_the_kernels_it_covers(
         ),  # a GEMM definition: a GEMM page's
     ]
     table = book_case_kernels.case_table(tmp_path)
-    assert book_case_kernels.drifted(tmp_path, table, measured) == [
+    assert book_case_kernels.drifted(tmp_path, table, measured, root) == [
         "cases/a.md E1: 1 of its 3 speedup (µs) pairs are not stored with the kernels the page covers: 1.31 (61.0)",
         "cases/g.md E1: 2 of its 3 speedup (µs) pairs are not stored with the kernels the page covers: "
         "1.074 (48.0), 1.2 (50.1)",
@@ -954,24 +959,26 @@ def test_a_stored_pair_a_case_page_cites_is_looked_for_in_the_kernels_it_covers(
     stored = "\n## Evidence\n\n- E1 [2026-12, gfx950, N=1, stored with the kernels] 8: 1.074 (48.0)\n"
     (tmp_path / "cases/t.md").write_text("---\nkind: case\nops: [bmm]\n---\n\n" + tables + stored)
     (tmp_path / "analysis/cases/t.json").write_text(
-        json.dumps({"sources": {"kernel_1.py": {"definition": "v.json"}}})
+        json.dumps({"sources": {"kernel_1.py": {"kernel": {"dir": str(Path(v).parent)}}}})
     )
-    both = [*measured, ("v.json", "other", "other_v", "bmm", {(1.074, 48.0), (1.31, 61.0)}, "flydsl")]
-    assert [line for line in book_case_kernels.drifted(tmp_path, table, both) if "/t.md" in line] == [
+    both = [*measured, (v, "other", "other_v", "bmm", {(1.074, 48.0), (1.31, 61.0)}, "flydsl")]
+    assert [line for line in book_case_kernels.drifted(tmp_path, table, both, root) if "/t.md" in line] == [
         "cases/t.md the text: 1 of its 3 speedup (µs) pairs are not stored with the kernels the page covers: 1.5 (50.0)"
     ]
     (tmp_path / "cases/t.md").unlink()
     (tmp_path / "analysis/cases/t.json").unlink()
     # the page gives a version for the language of each whole kernel it carries
-    assert book_case_kernels.unpinned(tmp_path, measured) == ["cases/a.md: no `hip` in its front matter"]
+    assert book_case_kernels.unpinned(tmp_path, measured, root=root) == [
+        "cases/a.md: no `hip` in its front matter"
+    ]
     pinned = (
         (tmp_path / "cases/a.md").read_text().replace("kind: case", "kind: case\nhip: 7.15\nflydsl: 0.3.2")
     )
     (tmp_path / "cases/a.md").write_text(pinned)
-    assert book_case_kernels.unpinned(tmp_path, measured) == []
+    assert book_case_kernels.unpinned(tmp_path, measured, root=root) == []
     # a page is not checked against a FlyDSL one of its whole kernels does not run on
-    assert book_case_kernels.unpinned(tmp_path, measured, {"x.json": "0.3.2"}) == []
-    assert book_case_kernels.unpinned(tmp_path, measured, {"x.json": "0.4.2", "y.json": "0.5.0"}) == [
+    assert book_case_kernels.unpinned(tmp_path, measured, {x: "0.3.2"}, root) == []
+    assert book_case_kernels.unpinned(tmp_path, measured, {x: "0.4.2", "y.json": "0.5.0"}, root) == [
         "cases/a.md: pins FlyDSL 0.3.2, and a whole kernel of it requires 0.4.2"
     ]
 
@@ -999,7 +1006,11 @@ def test_the_check_of_the_case_mappings_reports_what_the_kernels_moved_away_from
         "rebuilt": (gone, {"contracts": ["moe"], "kernels": ["moe_a"]}),
         "built": (
             "",
-            {"contracts": ["moe"], "kernels": ["moe_b"], "sources": {"kernel_1.py": {"definition": hsaco}}},
+            {
+                "contracts": ["moe"],
+                "kernels": ["moe_b"],
+                "sources": {"kernel_1.py": {"kernel": {"dir": str(Path(hsaco).parent)}}},
+            },
         ),
     }
     (book / "cases").mkdir(parents=True)
@@ -1073,18 +1084,20 @@ def test_the_weak_sizes_on_texts_no_page_carries_are_counted_by_kernel_name(tmp_
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(json.dumps(raw))
 
-    strip = f"{NAME}/plugins/x/impls/flydsl/gemm_n64/1.json"
-    tiles = f"{NAME}/plugins/x/impls/flydsl/gemm_n64/2.json"
-    book = _checkout(tmp_path, monkeypatch, {"a": {"kernel_1.py": {"definition": strip}}}, {})
+    folder = f"{NAME}/plugins/x/impls/flydsl/gemm_n64"
+    strip, tiles = f"{folder}/1.json", f"{folder}/2.json"
+
+    def text(*anchor):
+        return {"kernel": {"dir": folder, "anchor": list(anchor)}}
+
+    book = _checkout(tmp_path, monkeypatch, {"a": {"kernel_1.py": text("strip")}}, {})
     definition(strip, "gemm_n64", "strip", [(1, 1.2), (8, 0.9), (64, 1.0)])
     # another text of the shape: the best at m 8, over the bar; the best at m 64 and m 512, under it at both
     definition(tiles, "gemm_n64", "tiles", [(8, 1.3), (64, 1.02), (512, 0.7)])
     assert book_case_kernels.uncarried(book, tmp_path) == [
         ("gemm_n64", 2)
     ]  # m 64 and m 512, on the text not carried
-    (book / "analysis/cases/a.json").write_text(
-        json.dumps({"sources": {"kernel_1.py": {"definition": tiles}}})
-    )
+    (book / "analysis/cases/a.json").write_text(json.dumps({"sources": {"kernel_1.py": text("tiles")}}))
     assert book_case_kernels.uncarried(book, tmp_path) == []  # the weak sizes are on the carried text now
     # the pairs an evidence line of stored values holds, per carried kernel
     assert book_case_kernels.stored_lines(book, tmp_path, "a") == [
@@ -1102,7 +1115,7 @@ def test_the_weak_sizes_on_texts_no_page_carries_are_counted_by_kernel_name(tmp_
     raw["kernel"]["sources"][1]["content"] = "run(addend)"
     raw["workloads"] = []
     (tmp_path / both).write_text(json.dumps(raw))
-    mapped = {"sources": {"kernel_1.py": {"definition": both}}}
+    mapped = {"sources": {"kernel_1.py": text("run(addend)")}}
     (book / "analysis/cases/a.json").write_text(json.dumps(mapped))
     assert book_case_kernels.uncarried(book, tmp_path) == [
         ("gemm_n64", 2)
@@ -1115,7 +1128,7 @@ def test_the_weak_sizes_on_texts_no_page_carries_are_counted_by_kernel_name(tmp_
     definition(strip, "gemm_n64", "\n".join([*body, "TABLE = {64: (128, 4)}"]), [(1, 1.2)])
     definition(tiles, "gemm_n64", "\n".join([*body, "TABLE = {64: (256, 8)}"]), [(64, 1.02)])
     (book / "analysis/cases/a.json").write_text(
-        json.dumps({"sources": {"kernel_1.py": {"definition": strip}}})
+        json.dumps({"sources": {"kernel_1.py": text("TABLE = {64: (128, 4)}")}})
     )
     assert book_case_kernels.uncarried(book, tmp_path) == []
     other = [*body[:54], *(f"other_{i} = fold(b, index + {i})" for i in range(6))]
@@ -1132,13 +1145,17 @@ def test_whole_kernels_are_written_from_the_definitions_a_mapping_names(tmp_path
         several: {"kernel.py": "import core\n", "lib/core.py": f"_{NAME}_tag = 1\n"},
         plain: {"kernel.py": "# ported from the triton kernel\nimport flydsl\n"},
     }
+
+    def folder(rel):
+        return {"dir": str(Path(rel).parent)}
+
     mapping = {
         "a": {
-            "kernel_1.py": {"definition": one, "replace": [["gemm_n64_k512", "this_gemm"]]},
-            "kernel_2": {"definition": several},
-            "kernel_3.py": {"definition": several, "source": "lib/core.py"},
+            "kernel_1.py": {"kernel": folder(one), "replace": [["gemm_n64_k512", "this_gemm"]]},
+            "kernel_2": {"kernel": folder(several)},
+            "kernel_3.py": {"kernel": folder(several), "source": "lib/core.py"},
         },
-        "b": {"kernel_1.py": {"definition": plain}},
+        "b": {"kernel_1.py": {"kernel": folder(plain)}},
     }
     book = _checkout(tmp_path, monkeypatch, mapping, definitions)
     folder = book / "cases/sources/a"
@@ -1254,62 +1271,59 @@ def test_a_written_kernel_names_the_host_in_no_comment_and_keeps_its_code(line, 
     assert book_sources.neutral(f"x = 1\r\n{line}\n") == f"x = 1\r\n{expected}\n"
 
 
-def test_the_check_of_the_mapping_names_an_entry_whose_definition_is_missing(tmp_path, monkeypatch, capsys):
-    empty = f"{NAME}/plugins/x/impls/flydsl/k/1.json"
-    rebuilt = f"{NAME}/plugins/x/impls/flydsl/k/2.json"
-    named = f"{NAME}/plugins/x/impls/flydsl/k/3.json"
-    other = f"{NAME}/plugins/x/impls/hip/two/5.json"
+def test_the_check_of_the_mapping_names_an_entry_no_text_of_its_folder_resolves(
+    tmp_path, monkeypatch, capsys
+):
+    flydsl, hip = f"{NAME}/plugins/x/impls/flydsl/k", f"{NAME}/plugins/x/impls/hip"
+    rebuilt, named, other = f"{flydsl}/2.json", f"{flydsl}/3.json", f"{hip}/two/5.json"
+
+    def kernel(folder, *anchor, **extra):
+        return {"kernel": {"dir": folder, **({"anchor": list(anchor)} if anchor else {})}, **extra}
+
     mapping = {
         "a": {
-            "kernel_1.py": {"definition": f"{NAME}/plugins/x/impls/flydsl/k/0.json"},
-            "kernel_2": {"definition": empty},
-            "kernel_3.py": {"definition": rebuilt, "replace": [["x = 1", "x = 2"], ["y = 1", "y = 2"]]},
-            "kernel_4.py": {"definition": named},
+            "kernel_1.py": kernel(
+                flydsl, "q = 1"
+            ),  # a line no text of the folder holds: the kernel was rebuilt
+            "kernel_2": kernel(flydsl),  # no anchor, and the folder holds two texts
+            "kernel_3.py": kernel(flydsl, "r = 0", replace=[["x = 1", "x = 2"], ["y = 1", "y = 2"]]),
+            "kernel_4.py": kernel(flydsl, f"from {NAME}.core import y"),
             "kernel_5.py": {},
         },
         "b": {
-            "kernel_1.py": {"definition": f"{NAME}/plugins/x/impls/hip/k/0.json"},
-            "kernel_2.py": {"definition": f"{NAME}/plugins/x/impls/hip/gone/0.json"},
-            "kernel_3.py": {"definition": f"{NAME}/plugins/x/impls/hip/two/4.json"},
-            "kernel_4.py": {"definition": other},
+            "kernel_1.py": kernel(f"{hip}/k", "z = 1"),  # delivered anew under another file name: still found
+            "kernel_2.py": kernel(f"{hip}/gone"),
+            "kernel_3.py": kernel(f"{hip}/two", "u = 1"),  # withdrawn: the folder holds another kernel
+            "kernel_4.py": kernel(f"{hip}/two"),
         },
         # two entries of one folder, both withdrawn; what it holds now is a kernel the book never mapped
-        "c": {
-            "kernel_1.py": {"definition": f"{NAME}/plugins/x/impls/hip/three/1.json"},
-            "kernel_2.py": {"definition": f"{NAME}/plugins/x/impls/hip/three/2.json"},
-        },
+        "c": {"kernel_1.py": kernel(f"{hip}/three", "s = 1"), "kernel_2.py": kernel(f"{hip}/three", "t = 1")},
     }
     definitions = {
-        f"{NAME}/plugins/x/impls/hip/three/9.json": {"kernel.py": "v = 1\n"},
-        empty: {},
-        rebuilt: {"kernel.py": "x = 1\n"},
+        f"{hip}/three/9.json": {"kernel.py": "v = 1\n"},
+        f"{flydsl}/1.json": {},  # a definition that holds no source is no text of its folder
+        rebuilt: {"kernel.py": "x = 1\nr = 0\n"},
         named: {"kernel.py": f"x = 1\nfrom {NAME}.core import y\n"},
-        f"{NAME}/plugins/x/impls/hip/k/7.json": {
-            "kernel.py": "z = 1\n"
-        },  # delivered anew: 0.json became 7.json
-        other: {"kernel.py": "w = 1\n"},  # the other kernel of a folder of two: 4.json was withdrawn
+        f"{hip}/k/7.json": {"kernel.py": "z = 1\n"},
+        other: {"kernel.py": "w = 1\n"},
     }
     book = _checkout(tmp_path, monkeypatch, mapping, definitions)
     assert book_sources.main(["--check"]) == 1
     out = capsys.readouterr().out
-    assert "a/kernel_1.py" in out and "k/0.json is missing" in out
-    assert "a/kernel_2" in out and "k/1.json holds no source" in out
+    assert f"a/kernel_1.py: no definition in {flydsl} holds its anchor: the kernel was rebuilt" in out
+    assert f"a/kernel_2: 2 texts in {flydsl} hold a source: add a line to `anchor` or a size to `at`" in out
     # a hand change whose text the kernel no longer holds is not dropped in silence
-    assert "a/kernel_3.py" in out and "k/2.json holds what a `replace` pair changes: 'y = 1'" in out
+    assert "a/kernel_3.py" in out and "2.json holds what a `replace` pair changes: 'y = 1'" in out
     # a copy that would still name the checkout is refused: the rules missed it, or it imports the checkout
     assert f"a/kernel_4.py: kernel_4.py:2 still names the checkout ({NAME})" in out
-    assert "a/kernel_5.py: its mapping names no `definition`" in out
-    # a definition delivered anew under another file name: the check asks for the mapping to follow it
-    assert (
-        "b/kernel_1.py" in out
-        and "hip/k/0.json is missing; its folder now holds 7.json: map the entry to it" in out
-    )
-    assert "b/kernel_2.py" in out and "hip/gone/0.json is missing" in out
-    # the one definition a folder still holds is another entry's kernel, not the withdrawn one delivered anew
-    assert "b/kernel_3.py" in out and "hip/two/4.json is missing\n" in out
-    # nor is it when the folder held other mapped kernels: the one left may be none of them
-    assert "c/kernel_1.py" in out and "hip/three/1.json is missing\n" in out
-    assert "c/kernel_2.py" in out and "hip/three/2.json is missing\n" in out
+    assert "a/kernel_5.py: its mapping names no `kernel` folder (`dir`)" in out
+    # a definition delivered anew under another file name is found by its folder and its lines
+    assert "b/kernel_1.py" not in out
+    assert f"b/kernel_2.py: {hip}/gone is not a folder of the checkout" in out
+    # the text a folder still holds is another entry's kernel, not the withdrawn one
+    assert f"b/kernel_3.py: no definition in {hip}/two holds its anchor" in out
+    assert f"c/kernel_1.py: no definition in {hip}/three holds its anchor" in out
+    assert f"c/kernel_2.py: no definition in {hip}/three holds its anchor" in out
     # writing is lenient: what resolves is written, as it is, and the rest is named
     with pytest.raises(
         book_sources.Unresolved, match="a/kernel_1.py.*a/kernel_2.*a/kernel_3.py.*a/kernel_5.py"
@@ -1318,7 +1332,6 @@ def test_the_check_of_the_mapping_names_an_entry_whose_definition_is_missing(tmp
     assert sorted(path.name for path in (book / "cases/sources/a").iterdir()) == ["kernel_4.py"]
     with pytest.raises(book_sources.Unresolved, match="b/kernel_2.py.*b/kernel_3.py"):
         book_sources.write("b")
-    assert "b/kernel_1.py: written from 7.json, which took the place of" in capsys.readouterr().err
     assert (book / "cases/sources/b/kernel_1.py").read_text() == "z = 1\n"
     assert sorted(path.name for path in (book / "cases/sources/b").iterdir()) == [
         "kernel_1.py",
@@ -1326,7 +1339,7 @@ def test_the_check_of_the_mapping_names_an_entry_whose_definition_is_missing(tmp
     ]
     # a name of a kernel definition left in a copy is refused as the checkout's name is
     (book / "analysis/cases/a.json").write_text(
-        json.dumps({"sources": {"kernel_4.py": {"definition": other}}})
+        json.dumps({"sources": {"kernel_4.py": kernel(f"{hip}/two")}})
     )
     (tmp_path / other).write_text(
         json.dumps({"kernel": {"sources": [{"path": "k.py", "content": "gemm_n64_k512()\n"}]}})
@@ -1339,11 +1352,43 @@ def test_the_check_of_the_mapping_names_an_entry_whose_definition_is_missing(tmp
     assert "UNRESOLVED analysis/cases/a.json is not a JSON object" in capsys.readouterr().out
 
 
+def test_a_kernel_is_the_one_text_of_its_folder_that_holds_its_anchor_and_stores_its_size(tmp_path):
+    folder = f"{NAME}/plugins/x/impls/flydsl/k"
+    (tmp_path / folder).mkdir(parents=True)
+
+    def definition(name, lines, sizes):
+        sources = [{"path": "kernel.py", "content": "\n".join(lines) + "\n"}]
+        raw = {"kernel": {"sources": sources}, "workloads": [{"axes": {"m": m}} for m in sizes]}
+        (tmp_path / folder / name).write_text(json.dumps(raw))
+
+    common = ["def run(a):", "    return fold(a)"]
+    definition("c.json", common, [1, 2])  # every line of it is a line of the next text as well
+    definition("b.json", [*common, "TABLE = {8: 2}"], [8])
+    definition("a.json", [*common, "TABLE = {8: 2}"], [8, 16])  # the same text again, with more sizes
+    resolve = book_sources.resolve
+    # an anchor compares lines with their leading space dropped and inner runs of space as one
+    assert resolve(tmp_path, {"kernel": {"dir": folder, "anchor": ["TABLE  =  {8: 2}"]}}).name == "a.json"
+    with pytest.raises(book_sources.Unresolved, match="2 texts in .* hold its anchor"):
+        resolve(tmp_path, {"kernel": {"dir": folder, "anchor": ["return fold(a)"]}})
+    # a text another one holds line for line is told apart by a size it stores
+    assert (
+        resolve(tmp_path, {"kernel": {"dir": folder, "anchor": ["def run(a):"], "at": {"m": 2}}}).name
+        == "c.json"
+    )
+    assert book_sources.definition_path(tmp_path, {"kernel": {"dir": folder, "at": {"m": 4}}}) == ""
+    # a file renamed, the text kept: the entry still resolves, to the new name
+    (tmp_path / folder / "c.json").rename(tmp_path / folder / "d.json")
+    assert (
+        resolve(tmp_path, {"kernel": {"dir": folder, "anchor": ["def run(a):"], "at": {"m": 2}}}).name
+        == "d.json"
+    )
+
+
 def test_a_mapped_page_is_checked_and_counted_with_no_folder_on_disk(tmp_path, monkeypatch):
     head = "\n| File under `sources/a/` | Kernel |\n|---|---|\n"
     rows = "| `kernel_1.py` | FlyDSL, m 1–16 |\n| `kernel_2/` | Gluon, m 32 |\n"
     mapping = json.dumps(
-        {"sources": {"kernel_1.py": {"definition": "x.json"}, "kernel_2": {"definition": "y.json"}}}
+        {"sources": {"kernel_1.py": {"kernel": {"dir": "x"}}, "kernel_2": {"kernel": {"dir": "y"}}}}
     )
     pages = {
         "cases/a.md": _case(ONE_ENTRY + head + rows),
@@ -1366,6 +1411,34 @@ def test_a_mapped_page_is_checked_and_counted_with_no_folder_on_disk(tmp_path, m
         (tmp_path / f"cases/sources/{page}").mkdir(parents=True)
         (tmp_path / f"cases/sources/{page}/kernel_1.py").write_text(f"# delivered in {NAME}\n")
     assert [issue.path for issue in book_lint.lint_other_files()] == ["cases/sources/c/kernel_1.py"]
+    # the tools' data name no kernel definition by its file name or a hash of it, which change when it is delivered
+    # anew: a mapping by `definition`, a definition's file name or hash, a delivered kernel's content hash
+    (tmp_path / "analysis/cases/b.json").write_text(
+        json.dumps(
+            {
+                "sources": {
+                    "kernel_1.py": {"definition": f"{NAME}/plugins/x/impls/flydsl/k/0123456789abcdef.json"}
+                }
+            }
+        )
+    )
+    (tmp_path / "analysis/points.jsonl").write_text(
+        '{"place": {"kernel": "flydsl 89abcdef01234567"}}\n{"place": {"kernel": "flydsl:gemm_n64:0123456789ab"}}\n'
+        '{"ratio": 1.4426950408889634}\n'
+    )
+    found = [
+        (issue.path, issue.line, issue.message.split("`")[2].split(",")[0])
+        for issue in book_lint.lint_other_files()
+    ]
+    assert found == [
+        ("cases/sources/c/kernel_1.py", 1, " names the repository this book is kept in; state the op"),
+        ("analysis/cases/b.json", 1, " names a kernel definition file"),
+        ("analysis/points.jsonl", 1, " is the hash of a kernel definition file"),
+        ("analysis/points.jsonl", 2, " is the content hash of a delivered kernel"),
+        ("analysis/cases/b.json", 1, ' is not {"kernel": {"dir"'),
+    ]
+    (tmp_path / "analysis/points.jsonl").unlink()
+    (tmp_path / "analysis/cases/b.json").write_text(mapping)
     # a mapping file that is no JSON object is named, whatever page is linted
     (tmp_path / "analysis/cases/b.json").write_text('{"sources": ')
     with pytest.raises(SystemExit, match="analysis/cases/b.json is not a JSON object"):
