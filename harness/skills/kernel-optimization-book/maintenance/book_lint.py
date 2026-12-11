@@ -13,8 +13,6 @@ and pages without front matter) only get warnings until they are converted.
 from __future__ import annotations
 
 import argparse
-import functools
-import json
 import re
 import sys
 from collections.abc import Iterable
@@ -146,35 +144,6 @@ EVIDENCE_E_RE = re.compile(r"^-\s+(E\d+)\s+\[(\d{4}-\d{2}),([^\]]*)\](.*)$")
 EVIDENCE_S_RE = re.compile(r"^-\s+(S\d+)\s+\S")
 N_RE = re.compile(r"\bN=(\d+|\?)")
 TOOLCHAIN_RE = re.compile(r"\bFlyDSL\s+(\d[\w.+-]*|\?)")
-CHECK_RE = re.compile(r"\bcheck:\s+(checks/[\w./+-]+\.py)\b")
-# An evidence line a statement cites must name a test case with a frozen result (--require-checks: an error;
-# otherwise a warning, counted). Statements under this heading are records nobody could test here.
-REQUIRE_CHECKS = False
-
-
-def frozen_checks() -> frozenset[str]:
-    """The test cases with a frozen result, by the name evidence lines cite them under. The test cases are kept
-    outside the book; this list is what the book knows of them: name, the day frozen, the places frozen."""
-    return _frozen_checks(SKILL_ROOT / "maintenance" / "frozen_checks.txt")
-
-
-@functools.cache
-def _frozen_checks(listing: Path) -> frozenset[str]:
-    if not listing.is_file():
-        return frozenset()
-    return frozenset(line.split("\t")[0] for line in listing.read_text().splitlines() if line.strip())
-
-
-# The tools that compute an op's floor and nearest measurements from its schema run on the host repository's
-# contracts: they import it and name its kernels. So does the tool that writes the whole kernels of the case pages
-# from its kernel definitions. Pages do not.
-RUNS_ON_HOST_REPOSITORY = (
-    "analysis/roofline.py",
-    "analysis/advise.py",
-    "maintenance/book_case_kernels.py",
-    "maintenance/book_sources.py",
-)
-UNVERIFIED_HEADING = "unverified records"
 # This is a public repository: a page names no file of one machine, wherever it appears.
 LOCAL_TRACE_RE = re.compile(r"\blocal:(?=[/~])|(?<![\w$}/.-])/workspace/code/|/shared_nfs\b")
 # The book cites nothing of the repository it is kept in: not its name, its files, the names and hashes of its
@@ -221,6 +190,85 @@ HOST_REPOSITORY = (
 )
 # In files that are not pages (ISA snapshots, review notes) hexadecimal words and `#<n>` are the source's own.
 HOST_REPOSITORY_ALWAYS = (0, 3, 5, 6)
+# Nor does a page carry what holds only in that repository or on one machine: a script kept outside the book, a
+# copy of a kernel written from the repository, the values and the bar of its kernel definitions, what it delivered
+# and withdrew, its tools and their history, a personal fork. A reader without the repository could not check any
+# of it. Each entry: the rule's name, what the match is, and the pattern; code blocks are read for the first three.
+BOOK_ONLY = (
+    (
+        "check",
+        "is a test case kept outside the book: state the conditions and the numbers measured",
+        re.compile(
+            r"check:\s*checks/|`checks/|\bfrozen_checks\b|--require-checks|\bno test case\b|\btest cases?\b"
+            r"|\b(?:ends|ending) with a check\b|\bnames a check\b|\bwith(?:out)? a check\b"
+        ),
+    ),
+    (
+        "sources",
+        "is a copy of a kernel written from the repository the book is kept in: describe the kernel and quote its "
+        "code under `## Code`",
+        re.compile(
+            r"\bkernel_\d+(?:\.py\b|/)|\bcases/sources\b|(?<![\w/.-])sources/[a-z0-9_]+/|\banalysis/cases\b"
+            r"|\badvise\.py\b|\broofline\.py\b|\bbook_sources\b|\bbook_case_kernels\b|\bpoints\.jsonl\b"
+            r"|<schema\.json>|\[checkout\]"
+        ),
+    ),
+    (
+        "fork",
+        "is a personal fork or a tuning run's branch: cite the upstream repository at a commit",
+        re.compile(r"\brun's branch\b|\benvironment commit\b|\bcampaign-\d{8}\b"),
+    ),
+    (
+        "bar",
+        "is the serving bar of the repository the book is kept in: say how much faster than the baseline",
+        re.compile(
+            r"(?:\b(?:under|below|above|from|reach\w*|at or above|none under|none below)\s+|[≥≤<>]\s*)1\.0[35]\b"
+            r"(?!\s*(?:µs|ms|TB|GB|%|×))|\bwon from\b|\bcounts? (?:a size )?as won\b|\b(?:the|a) bar\b"
+            r"|1\.05 (?:\w+ ){0,4}(?:needs|asks)|[Ff]or 1\.05\b|/ 1\.05\b"
+        ),
+    ),
+    (
+        "stored",
+        "is a value stored with the kernel definitions of the repository the book is kept in: give the run it "
+        "comes from",
+        re.compile(
+            r"\bstored with (?:the|each|its|every|all|\d+)\b|\bstored (?:speed-?ups?|values?|times?|sizes?|kernel "
+            r"times?|m\b|best|per)|\bas stored\b|\(stored[),;]|\bstores? (?:under|below|above)\b"
+            r"|\baccuracy check stored\b|\bas of this month\b|\bnot stored with\b|\bbest stored\b|\bstored at\b"
+            r"|\bstores [01]\.\d"
+        ),
+    ),
+    (
+        "delivery",
+        "is what the repository the book is kept in delivered or withdrew: say what the kernel is built for",
+        re.compile(
+            r"\bwithdr[ae]w\w*|\bas delivered\b|\bdelivered for\b|\bno longer delivered\b"
+            r"|\b(?:second|first|its) delivery\b|\bdelivered nowhere\b|\bnot served\b|\bthe served build\b"
+            r"|\b(?:delivered|carried) texts?\b|which (?:delivered )?text holds|\bthe m [\d–-]+ text\b"
+        ),
+    ),
+    (
+        "tool",
+        "is a tool, a run or a concept of the repository the book is kept in",
+        re.compile(
+            r"\bkernel definitions?\b|\bdefinitions? held\b|\bforge\b|\bthis repository\b|\bthe repository's\b"
+            r"|schema's bounded|\breference runs?\b|earlier tracer|since it signals only the timed"
+            r"|signall?ing only the timed|ruler's earlier|earlier timers|\b[Aa] task (?:runs|is timed|is judged)\b"
+            r"|timer the task is judged by|the task's (?:schema|own kernel|stored)"
+            r"|\b20\d\d-\d\d(?:-\d\d)? re-?measure|since the re-?measure|re-?measurement of each of the \d+"
+            r"|\bmain(?: at)? `[0-9a-f]{7,40}`"
+        ),
+    ),
+)
+BOOK_ONLY_IN_CODE = ("check", "sources", "fork")
+# The owners a page cites public source of, as `owner/repo@commit`: upstream organisations, not personal accounts.
+# `owner` is the placeholder of CONTRIBUTING.md.
+UPSTREAM_OWNERS = frozenset(
+    {"ROCm", "triton-lang", "AMD-AGI", "sgl-project", "vllm-project", "pytorch", "llvm", "owner"}
+)
+OWNER_RE = re.compile(r"(?<![\w./@-])([\w.-]+)/[\w.-]+@[\w.-]+")
+# A page that is about another project's tests says "test case" of them.
+BOOK_ONLY_EXEMPT = {"flydsl/flydsl_repo_tests.md": ("check",)}
 # `sources` names what a page rests on. Public source of another repository at a fixed revision (a commit or a
 # tag, not a branch), or a URL; a note in parentheses may follow either. And the book's own case pages, as paths
 # from its root: a kernel with no public copy is no source, it is written up as a case page.
@@ -295,7 +343,6 @@ class Evidence:
     line: int
     n: str | None  # "3", "?" or None for an S line
     flydsl: str | None  # the FlyDSL version the line names
-    check: str | None = None  # the test case that measures the line: `check: checks/<order>/check_1.py`
 
 
 def _flat_front(text: str) -> dict:
@@ -738,118 +785,6 @@ def check_code_entries(page: Page) -> Iterable[Issue]:
             yield Issue("error", page.rel, line, f"entry {number} of `## Code` shows no fenced code")
 
 
-WHOLE_KERNEL_RE = re.compile(r"`(kernel_\w+(?:\.py|/))`")
-TABLE_ROW_RE = re.compile(r"^\|([^|\n]*)\|([^|\n]*)\|", re.MULTILINE)
-
-
-def whole_kernel_rows(text: str) -> dict[str, str]:
-    """The whole kernels a case page's tables name in their first column (`kernel_1.py`, or `kernel_2/` for a kernel
-    of several files), each with the second column of its first row: what the file is."""
-    rows: dict[str, str] = {}
-    for first, second in TABLE_ROW_RE.findall(text):
-        for name in WHOLE_KERNEL_RE.findall(first):
-            rows.setdefault(name.rstrip("/"), second.strip())
-    return rows
-
-
-@functools.cache
-def _mapped_kernels(book: Path, stamp: tuple) -> dict[str, tuple[str, ...]]:
-    """The mapped pages and their entries; `stamp` makes an edited mapping be read again."""
-    found: dict[str, tuple[str, ...]] = {}
-    for path in sorted((book / "analysis" / "cases").glob("*.json")):
-        try:
-            record = json.loads(path.read_text("utf-8"))
-            entries = record.get("sources")
-        except (ValueError, AttributeError) as error:
-            raise SystemExit(f"analysis/cases/{path.name} is not a JSON object: {error}") from None
-        if entries is not None:
-            found[path.stem] = tuple(sorted(entries))
-    return found
-
-
-def mapped_kernels(book: Path) -> dict[str, tuple[str, ...]]:
-    """Per case page, the entries of `cases/sources/<page>/` that `maintenance/book_sources.py` writes from the
-    kernel definitions they come from: the `sources` of `analysis/cases/<page>.json`. Those folders are generated:
-    git ignores them, and they may not be on disk."""
-    files = sorted((book / "analysis" / "cases").glob("*.json"))
-    stamp = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files)
-    return _mapped_kernels(book, stamp) if stamp else {}
-
-
-def committed_folders(book: Path) -> frozenset[str]:
-    """The folders of `cases/sources/` that are committed, by page: the ones its `.gitignore` excepts (`!/<page>/`).
-    Any other folder there was written by `maintenance/book_sources.py` and is no part of the book."""
-    ignore = book / CASES_FOLDER / "sources" / ".gitignore"
-    lines = ignore.read_text("utf-8").splitlines() if ignore.is_file() else []
-    return frozenset(line[2:].strip("/") for line in lines if line.startswith("!/"))
-
-
-def carried_kernels(page: Path) -> list[str]:
-    """The whole kernels a case page carries under `sources/<page>/`, by name (`kernel_1.py`, or `kernel_2` for a
-    folder): the entries the page's `analysis/cases/<page>.json` maps under `sources`, and the entries of its
-    folder when that folder is a committed one (a page may have both: kernels delivered nowhere, committed, beside
-    delivered ones, mapped). A folder left on disk by an earlier mapping counts for nothing."""
-    book = page.parent.parent
-    mapped = list(mapped_kernels(book).get(page.stem) or ())
-    folder = page.parent / "sources" / page.stem
-    if not folder.is_dir() or page.stem not in committed_folders(book):
-        return mapped
-    committed = sorted(p.name for p in folder.iterdir() if not p.name.startswith((".", "__")))
-    return mapped + [name for name in committed if name not in mapped]
-
-
-def check_whole_kernels(page: Page) -> Iterable[Issue]:
-    """A case page says of every whole kernel it carries under `cases/sources/<page>/` what it is, in a table: the
-    query tool prints those rows for a task of the op, and a run starts from one of the files. What a page carries
-    is what `carried_kernels` says: the check needs no generated file on disk."""
-    carried = carried_kernels(page.path)
-    mapped = page.path.stem in mapped_kernels(page.path.parent.parent)
-    where = (
-        "mapped for this page in `analysis/cases/<page>.json`"
-        if mapped
-        else f"under `sources/{page.path.stem}/`"
-    )
-    rows = whole_kernel_rows(page.body)
-    book = page.path.parent.parent
-    if mapped and page.path.stem in committed_folders(book):
-        ignore = (book / CASES_FOLDER / "sources" / ".gitignore").read_text("utf-8").splitlines()
-        for name in mapped_kernels(book)[page.path.stem]:
-            if not any(line.strip("/") == f"{page.path.stem}/{name}" for line in ignore):
-                yield Issue(
-                    "error",
-                    page.rel,
-                    page.body_line,
-                    f"`sources/{page.path.stem}/{name}` is written on demand into a committed folder: name it in "
-                    f"`cases/sources/.gitignore` (`/{page.path.stem}/{name}`) so that the written copy is not committed",
-                )
-    for name in carried:
-        if name not in rows:
-            yield Issue(
-                "error",
-                page.rel,
-                page.body_line,
-                f"`sources/{page.path.stem}/{name}` has no row in a table of this page: name it in the first "
-                "column and say in the second what it is (CONTRIBUTING.md § Code)",
-            )
-    for name, what in rows.items():
-        if name in carried and not re.search(r"[A-Za-z]{3}", what):
-            yield Issue(
-                "error",
-                page.rel,
-                page.body_line,
-                f"the row of `{name}` says `{what}` in its second column: say there what the file is "
-                "(CONTRIBUTING.md § Code)",
-            )
-    for name in rows:
-        if name not in carried:
-            yield Issue(
-                "error",
-                page.rel,
-                page.body_line,
-                f"a table names `{name}`, which is not {where} (CONTRIBUTING.md § Code)",
-            )
-
-
 def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
     """The page's evidence lines by id, and the lines that are not evidence lines."""
     prose = _prose(page.body)
@@ -882,24 +817,7 @@ def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
         toolchain = TOOLCHAIN_RE.search(conditions)
         if not n:
             issues.append(Issue("error", page.rel, line_no, f"{ident} gives no N=<k> or N=?"))
-        check = CHECK_RE.search(measured.group(4))
-        found[ident] = Evidence(
-            ident,
-            line_no,
-            n.group(1) if n else None,
-            toolchain.group(1) if toolchain else None,
-            check.group(1) if check else None,
-        )
-        if check and check.group(1) not in frozen_checks():
-            issues.append(
-                Issue(
-                    "error",
-                    page.rel,
-                    line_no,
-                    f"{ident}: `{check.group(1)}` is not a test case with a frozen result "
-                    "(`maintenance/frozen_checks.txt`): it was not run again on a second GPU, or the two disagreed",
-                )
-            )
+        found[ident] = Evidence(ident, line_no, n.group(1) if n else None, toolchain.group(1) if toolchain else None)
     return found, issues
 
 
@@ -944,18 +862,6 @@ def check_body(page: Page, level: str) -> Iterable[Issue]:
         for ident in idents:
             if ident not in evidence:
                 yield Issue("error", page.rel, line, f"{ident} is not in ## Evidence")
-        # a statement stands on a test case: at least one evidence line it cites names one
-        start, _ = sections.get(UNVERIFIED_HEADING, (None, ""))
-        unverified_from = _line_of(page, start) if start is not None else None
-        in_unverified = unverified_from is not None and line >= unverified_from
-        if not in_unverified and not any(evidence[i].check for i in idents if i in evidence):
-            yield Issue(
-                "error" if REQUIRE_CHECKS else "warn",
-                page.rel,
-                line,
-                f"{', '.join(idents)}: no test case behind this statement (an evidence line ends `check: "
-                "checks/<order>/check_<k>.py`), and it is not under `## Unverified records`",
-            )
     weak = {e.ident for e in evidence.values() if e.n in ("1", "?")}
     single = str((page.front or {}).get("basis")) == "single-observation"
     for start, block in _blocks(unquoted):
@@ -1157,6 +1063,33 @@ def check_host_repository(page: Page) -> Iterable[Issue]:
     return host_repository_issues(page.rel, page.text) if CHECK_HOST_REPOSITORY else ()
 
 
+def check_book_only(page: Page) -> Iterable[Issue]:
+    """Every line, front matter included, that carries what holds only in the repository the book is kept in
+    (`BOOK_ONLY`), or cites a personal account's copy of public source."""
+    if not CHECK_HOST_REPOSITORY:
+        return
+    exempt = BOOK_ONLY_EXEMPT.get(page.rel, ())
+    fenced = False
+    for line_no, line in enumerate(page.text.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        for name, what, pattern in BOOK_ONLY:
+            if name in exempt or (fenced and name not in BOOK_ONLY_IN_CODE):
+                continue
+            match = pattern.search(line)
+            if match:
+                yield Issue("error", page.rel, line_no, f"`{match.group(0)}` {what} (CONTRIBUTING.md § What not to write)")
+        for match in OWNER_RE.finditer(line):
+            if match.group(1) not in UPSTREAM_OWNERS:
+                yield Issue(
+                    "error",
+                    page.rel,
+                    line_no,
+                    f"`{match.group(0)}` is not an upstream repository: cite the upstream one at a commit "
+                    f"(owners cited: {', '.join(sorted(UPSTREAM_OWNERS - {'owner'}))})",
+                )
+
+
 def lint_page(page: Page) -> list[Issue]:
     kind = page.kind
     issues: list[Issue] = (
@@ -1164,6 +1097,7 @@ def lint_page(page: Page) -> list[Issue]:
         + list(check_phase(page))
         + list(check_local_traces(page))
         + list(check_host_repository(page))
+        + list(check_book_only(page))
     )
     if page.front_error:
         level = "error" if kind in NEW_KINDS else "warn"
@@ -1206,7 +1140,6 @@ def lint_page(page: Page) -> list[Issue]:
         issues += check_cases(page)
         if kind == "case":
             issues += check_code_entries(page)
-            issues += check_whole_kernels(page)
     elif kind in LEGACY_KINDS or kind in ("upstream", "untyped"):
         if kind == "untyped":
             issues.append(
@@ -1255,26 +1188,13 @@ def lint_page(page: Page) -> list[Issue]:
     return issues
 
 
-def generated_folders() -> tuple[str, ...]:
-    """The folders of whole kernels that `maintenance/book_sources.py` writes or wrote, as paths from the skill's
-    root: those of the mapped pages, and any folder on disk that is not a committed one. No part of the committed
-    book, so the lint reads none of their files."""
-    sources = SKILL_ROOT / CASES_FOLDER / "sources"
-    on_disk = {path.name for path in sources.iterdir() if path.is_dir()} if sources.is_dir() else set()
-    written = (set(mapped_kernels(SKILL_ROOT)) | on_disk) - committed_folders(SKILL_ROOT)
-    return tuple(f"{CASES_FOLDER}/sources/{page}/" for page in sorted(written))
-
-
 def is_page(path: Path) -> bool:
-    """A knowledge page of this skill: a Markdown file outside the scripts, snapshots, review notes and generated
-    folders."""
+    """A knowledge page of this skill: a Markdown file outside the scripts, snapshots and review notes."""
     path = path.resolve()
     if path.suffix != ".md":
         return False
     rel = path.relative_to(SKILL_ROOT).as_posix() if path.is_relative_to(SKILL_ROOT) else path.as_posix()
-    skipped = any(part in rel for part in SKIP_PARTS) or rel.endswith(".review.md")
-    skipped = skipped or rel.startswith(generated_folders())
-    return not skipped and not rel.startswith("checks/")  # the test cases' notes are not pages of the book
+    return not any(part in rel for part in SKIP_PARTS) and not rel.endswith(".review.md")
 
 
 def knowledge_pages() -> list[Path]:
@@ -1285,14 +1205,7 @@ TOOL = "maintenance/book_lint.py"  # holds the patterns themselves
 
 
 def other_files() -> list[Path]:
-    """The skill's text files that are not pages: scripts, evidence sidecars, ISA snapshots, review notes, and the
-    whole kernels that are committed. Not the files of a generated folder."""
-    generated = generated_folders() + tuple(
-        f"{CASES_FOLDER}/sources/{page}/{name}"
-        for page, names in sorted(mapped_kernels(SKILL_ROOT).items())
-        if page in committed_folders(SKILL_ROOT)
-        for name in names
-    )  # and what is written on demand into a committed folder
+    """The skill's text files that are not pages: scripts, ISA snapshots and review notes."""
     return [
         path
         for path in sorted(SKILL_ROOT.rglob("*"))
@@ -1300,14 +1213,11 @@ def other_files() -> list[Path]:
         and path.suffix in (".md", ".py", ".tsv")
         and not is_page(path)
         and path.relative_to(SKILL_ROOT).as_posix() != TOOL
-        and not path.relative_to(SKILL_ROOT).as_posix().startswith(generated)
     ]
 
 
-# The data the tools read beside the pages (analysis/**/*.json, *.jsonl) name a kernel the way the pages may not, but
-# never by its definition's file name or a hash of it: that name changes whenever the kernel is measured or delivered
-# anew, and a mapping that holds it breaks the next time. A case page's kernels are named by their folder and a line
-# of their source (`kernel`: `dir`, `anchor`, `at`; maintenance/book_sources.py).
+# The data the book's tools read beside the pages (analysis/**/*.json, *.jsonl) never name a kernel by its
+# definition's file name or a hash of it: that name changes whenever the kernel is measured or delivered anew.
 KERNEL_FILE_NAMES = (
     ("names a kernel definition file", re.compile(r"[0-9a-f]{16}\.json\b")),
     (
@@ -1320,13 +1230,10 @@ KERNEL_FILE_NAMES = (
     ),
     ("maps a kernel by its definition's file name", re.compile(r'"definition"\s*:')),
 )
-SOURCE_KEYS = {"kernel", "source", "replace"}
-KERNEL_KEYS = {"dir", "anchor", "at"}
 
 
 def kernel_name_issues() -> list[Issue]:
-    """The tools' data files that name a kernel definition by its file name or a hash, and the entries of
-    analysis/cases/<page>.json `sources` that do not name their kernel by folder, anchor and size."""
+    """The book's data files that name a kernel definition by its file name or a hash."""
     issues: list[Issue] = []
     analysis = SKILL_ROOT / "analysis"
     for path in sorted([*analysis.rglob("*.json"), *analysis.rglob("*.jsonl")]):
@@ -1341,39 +1248,10 @@ def kernel_name_issues() -> list[Issue]:
                             rel,
                             line_no,
                             f"`{found.group(0)}` {what}, a name that changes when the kernel is measured or delivered "
-                            "anew: name the kernel by its folder and a line of its source (maintenance/book_sources.py)",
+                            "anew: name the kernel by what it is",
                         )
                     )
                     break
-    for path in sorted((analysis / "cases").glob("*.json")):
-        rel = path.relative_to(SKILL_ROOT).as_posix()
-        try:
-            sources = json.loads(path.read_text(encoding="utf-8")).get("sources") or {}
-        except (ValueError, AttributeError):
-            continue  # book_sources.py --check names a file it cannot read
-        for entry, record in sources.items() if isinstance(sources, dict) else ():
-            kernel = record.get("kernel") if isinstance(record, dict) else None
-            wrong = (
-                not isinstance(record, dict)
-                or set(record) - SOURCE_KEYS
-                or not isinstance(kernel, dict)
-                or set(kernel) - KERNEL_KEYS
-                or not isinstance(kernel.get("dir"), str)
-                or kernel["dir"].endswith(".json")
-                or not isinstance(kernel.get("anchor", []), list)
-                or not all(isinstance(line, str) and line for line in kernel.get("anchor", []))
-                or not isinstance(kernel.get("at", {}), dict)
-            )
-            if wrong:
-                issues.append(
-                    Issue(
-                        "error",
-                        rel,
-                        1,
-                        f'`sources.{entry}` is not {{"kernel": {{"dir", "anchor", "at"}}, "source", '
-                        '"replace"}}: name the kernel by its folder and a line of its source (maintenance/book_sources.py)',
-                    )
-                )
     return issues
 
 
@@ -1384,8 +1262,6 @@ def lint_other_files() -> list[Issue]:
     issues: list[Issue] = []
     for path in other_files():
         rel = path.relative_to(SKILL_ROOT).as_posix()
-        if rel.startswith(RUNS_ON_HOST_REPOSITORY):
-            continue  # a test case or a tool that runs on the host repository's contracts names them
         snapshot = path.suffix == ".md" and not rel.endswith(".review.md")
         text = path.read_text(encoding="utf-8", errors="replace")
         issues += host_repository_issues(rel, text, HOST_REPOSITORY_ALWAYS if snapshot else None)
@@ -1416,7 +1292,7 @@ def stale(paths: Iterable[Path], version: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    global CHECK_HOST_REPOSITORY, HOME_ROOT, REPO_ROOT, REQUIRE_CHECKS, SKILL_ROOT
+    global CHECK_HOST_REPOSITORY, HOME_ROOT, REPO_ROOT, SKILL_ROOT
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -1427,11 +1303,6 @@ def main(argv: list[str] | None = None) -> int:
         help="list what is not checked against VERSION, then exit",
     )
     parser.add_argument("--errors-only", action="store_true", help="do not print warnings")
-    parser.add_argument(
-        "--require-checks",
-        action="store_true",
-        help="a measured statement without a test case behind it is an error, not a warning",
-    )
     parser.add_argument(
         "--skill-root",
         type=Path,
@@ -1449,7 +1320,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     CHECK_HOST_REPOSITORY = not args.cites_host_repository
-    REQUIRE_CHECKS = args.require_checks
     if args.skill_root:
         SKILL_ROOT = args.skill_root.resolve()
         REPO_ROOT = _repository_of(SKILL_ROOT)

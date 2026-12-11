@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The floor of each workload of an AKLR schema, and how close a kernel's time comes to it.
 
-    python analysis/roofline.py <schema.json>                      # the floor per workload
-    python analysis/roofline.py <schema.json> --times times.json   # with attainment; times.json maps a workload's
+    python harness/scripts/kernel_book/roofline.py <schema.json>                      # the floor per workload
+    python harness/scripts/kernel_book/roofline.py <schema.json> --times times.json   # with attainment; times.json maps a workload's
                                                                    # axes text ("m=64") to milliseconds, or is a
                                                                    # KernelForge run_state.json
-    python analysis/roofline.py <schema.json> --json               # the same as JSON lines
+    python harness/scripts/kernel_book/roofline.py <schema.json> --json               # the same as JSON lines
 
 Judge a kernel by `floor / time` per workload (attainment), never by its speedup over the baseline: a baseline at
 90% of the floor leaves 1.1x, one at 20% leaves 5x.
@@ -41,12 +41,12 @@ import math
 import sys
 from pathlib import Path
 
-# Peaks for the formula, MI355X (gfx950). MFMA on register operands: 1690-1760 TF/s bf16 (the test case probe__gemm_large_m,
-# 2026-11-26; a whole GEMM reaches 1476-1512), fp8 3150-3320 TF/s at 12288^3-16384^3 (2026-09-04). HBM read: 6.5-6.9
+# Peaks for the formula, MI355X (gfx950). MFMA on register operands: 1690-1760 TF/s bf16 (a large-m GEMM
+# probe, 2026-11-26; a whole GEMM reaches 1476-1512), fp8 3150-3320 TF/s at 12288^3-16384^3 (2026-09-04). HBM read: 6.5-6.9
 # TB/s (read-only kernels and the MoE and logits read probes, 2026-11-26).
 BF16_FLOPS, FP8_FLOPS, HBM_READ = 1749e12, 3200e12, 6.59e12
-# AKLR's timer: an empty kernel, and each further launch in the call (the test case probe__gemm_large_m reads 4.00-4.03 and
-# 7.75-7.77 us for one and two kernels; the small-m probes these were first read on have no test case in this tree)
+# AKLR's timer: an empty kernel, and each further launch in the call (a large-m GEMM probe reads 4.00-4.03 and
+# 7.75-7.77 us for one and two kernels; first read on small-m probes)
 KERNEL_US, EXTRA_LAUNCH_US = 3.95, 3.72
 NODE_US = KERNEL_US
 
@@ -60,8 +60,8 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
     Near the timer's cost of one kernel (m up to a few hundred) this is an estimate, not a bound: an empty kernel
     reads 3.40-4.12 us between processes, a real kernel read under it on one GPU of two, and a probe that reads and
     multiplies (2.47 us + 0.152 us/MB, the law this replaced) was beaten by 13% at 26 MB."""
-    read = 1.20 + megabytes * 1e12 / HBM_READ  # a read probe's fixed cost; no test case in this tree
-    large = 1.76 + gigaflops / 1.749  # the test case probe__gemm_large_m
+    read = 1.20 + megabytes * 1e12 / HBM_READ  # a read probe's fixed cost
+    large = 1.76 + gigaflops / 1.749  # a large-m GEMM probe
     floor = max(KERNEL_US, read, large)
     return floor, "the timer's cost of one kernel (an estimate)" if floor == KERNEL_US else (
         ("the bytes, read once (an estimate below ~30 MB)" if megabytes < 30 else "the bytes, read once")
@@ -73,7 +73,7 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
 def moe_floor(megabytes: float) -> tuple[float, str]:
     """fused MoE with fp4 experts: the routed experts' weight bytes at a constant rate; the MFMAs (6% of the read)
     hide under it. Fitted on 8-320 tokens, 513 experts, 284-1717 MB; residuals within 2.7 us."""
-    # fitted on the probes of the test case probe__fused_moe_inter512 (that test case has no frozen result yet)
+    # fitted on fused MoE probes at inter dim 512
     return max(KERNEL_US, 9.5 + 0.1457 * megabytes), "the routed experts' bytes"
 
 
@@ -84,7 +84,7 @@ def logits_floor(megabytes_distinct: float, kilo_references: float) -> tuple[flo
     return (
         max(KERNEL_US, 2.68 + 0.1613 * megabytes_distinct + 0.1172 * kilo_references),
         "distinct pages read once, plus the work per page reference",
-    )  # the test case probe__logits_32_heads
+    )  # fitted on paged MQA logits probes, 32 heads
 
 
 def _itemsize(dtype: str) -> int:
