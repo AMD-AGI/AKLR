@@ -65,7 +65,10 @@ def test_a_window_gh_may_have_listed_in_part_is_refused(github, tmp_path, capsys
 def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github):
     body = "## Tradeoffs\n\nThe fold waits on other workgroups.\n"
     github["pulls"] += [
-        merged(7, "perf: measurements on MI355X (run 1) [skip ci]", "app/aklr-perf", body),
+        {
+            **merged(7, "perf: measurements on MI355X (run 1) [skip ci]", "app/aklr-perf", body),
+            "mergeCommit": {"oid": "0123456789abcdef"},
+        },
         merged(8, "feat(gemm): a kernel from a shepherd campaign", "app/aklr-shepherd", body),
     ]
     github["comments"][8] = [
@@ -88,6 +91,8 @@ def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github)
     rows, read = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
     kinds = {(row["pr"], row["kind"]) for row in rows}
     assert kinds == {(7, "measurement"), (8, "description"), (8, "review-thread")}
+    measured = next(row for row in rows if row["kind"] == "measurement")
+    assert measured["files"] == ["aklr/x.py"] and measured["commit"] == "0123456789"
     assert [entry["pr"] for entry in read] == [7, 8]
     assert json.dumps(rows)
 
