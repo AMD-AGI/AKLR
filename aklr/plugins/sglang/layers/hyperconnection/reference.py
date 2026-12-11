@@ -10,7 +10,9 @@ from aklr.core.contract.reference import OpReference
 
 __all__ = [
     "HcCombineNormDownReference",
+    "HcCombineNormLogitsReference",
     "HcCombineNormReference",
+    "HcMixInjectReference",
     "HcMixReference",
     "HcMixUpReference",
 ]
@@ -32,26 +34,63 @@ class HcMixReference(OpReference):
         return {"out": out.to(x.dtype)}
 
 
+def _combine_norm(residual, block_output, norm_weight, eps, hc_count, gate_of):
+    """residual_out, then normed_out from residual_out rounded to the residual's dtype; gate_of(rows) is the float32
+    gate [rows, hc_count] of a slice of rows."""
+    n, width = residual.shape
+    hs = width // hc_count
+    weight = 1.0 + norm_weight.float().view(hc_count, hs)
+    residual_out = torch.empty_like(residual)
+    normed_out = torch.empty_like(residual)
+    for start in range(0, n, _CHUNK_TOKENS):
+        rows = slice(start, start + _CHUNK_TOKENS)
+        streams = (
+            residual[rows].float().view(-1, hc_count, hs)
+            + block_output[rows].float()[:, None] * gate_of(rows)[..., None]
+        )
+        streams = streams.to(residual.dtype).float()
+        residual_out[rows] = streams.view(-1, width).to(residual.dtype)
+        rms = torch.rsqrt(streams.square().mean(dim=-1, keepdim=True) + eps)
+        normed_out[rows] = (streams * rms * weight).view(-1, width).to(residual.dtype)
+    return {"residual_out": residual_out, "normed_out": normed_out}
+
+
 class HcCombineNormReference(OpReference):
     def reference(self, *, residual, block_output, x_normed, w_inject, norm_weight, eps, hc_count, **_):
         """residual_out, then normed_out from residual_out rounded to the residual's dtype."""
-        n, width = residual.shape
-        hs = width // hc_count
-        inject, weight = w_inject.float(), 1.0 + norm_weight.float().view(hc_count, hs)
-        residual_out = torch.empty_like(residual)
-        normed_out = torch.empty_like(residual)
-        for start in range(0, n, _CHUNK_TOKENS):
+        inject = w_inject.float()
+        return _combine_norm(
+            residual,
+            block_output,
+            norm_weight,
+            eps,
+            hc_count,
+            lambda rows: 2.0 * torch.sigmoid((x_normed[rows].float() @ inject.T) / hc_count),
+        )
+
+
+class HcCombineNormLogitsReference(OpReference):
+    def reference(self, *, residual, block_output, inject_logits, norm_weight, eps, hc_count, **_):
+        """hc_combine_norm with its gate's logits given."""
+        return _combine_norm(
+            residual,
+            block_output,
+            norm_weight,
+            eps,
+            hc_count,
+            lambda rows: 2.0 * torch.sigmoid(inject_logits[rows]),
+        )
+
+
+class HcMixInjectReference(OpReference):
+    def reference(self, *, x, w_inject, hc_count, **kwargs):
+        """hc_mix's out, and the injection logits of the same streams, chunked over tokens."""
+        inject = w_inject.float()
+        logits = torch.empty((x.shape[0], inject.shape[0]), dtype=torch.float32, device=x.device)
+        for start in range(0, x.shape[0], _CHUNK_TOKENS):
             rows = slice(start, start + _CHUNK_TOKENS)
-            gate = 2.0 * torch.sigmoid((x_normed[rows].float() @ inject.T) / hc_count)
-            streams = (
-                residual[rows].float().view(-1, hc_count, hs)
-                + block_output[rows].float()[:, None] * gate[..., None]
-            )
-            streams = streams.to(residual.dtype).float()
-            residual_out[rows] = streams.view(-1, width).to(residual.dtype)
-            rms = torch.rsqrt(streams.square().mean(dim=-1, keepdim=True) + eps)
-            normed_out[rows] = (streams * rms * weight).view(-1, width).to(residual.dtype)
-        return {"residual_out": residual_out, "normed_out": normed_out}
+            logits[rows] = (x[rows].float() @ inject.T) / hc_count
+        return {**HcMixReference().reference(x=x, hc_count=hc_count, **kwargs), "inject_logits": logits}
 
 
 class HcCombineNormDownReference(OpReference):

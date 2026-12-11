@@ -12,8 +12,10 @@ from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.hyperconnection.contract import (
     HC_COMBINE_NORM,
     HC_COMBINE_NORM_DOWN,
+    HC_COMBINE_NORM_LOGITS_PREFILL,
     HC_COMBINE_NORM_PREFILL,
     HC_MIX,
+    HC_MIX_INJECT_PREFILL,
     HC_MIX_PREFILL,
     HC_MIX_UP,
 )
@@ -21,8 +23,10 @@ from aklr.plugins.sglang.layers.hyperconnection.contract import (
 __all__ = [
     "hc_combine_norm",
     "hc_combine_norm_down",
+    "hc_combine_norm_logits_prefill",
     "hc_combine_norm_prefill",
     "hc_mix",
+    "hc_mix_inject_prefill",
     "hc_mix_prefill",
     "hc_mix_up",
 ]
@@ -33,6 +37,9 @@ _GATED_RESIDUAL = "sglang.srt.layers.hyperconnection.GatedResidual"
 _MIXER_OF_NORM: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 # The attribute of a normed tensor carrying its next mix's down projection: (weakref to the mixer, t).
 _PENDING_T = "_aklr_hc_t"
+# The attribute of the normalized streams a prefill chunk's mix read, carrying the injection logits of that mixer's
+# write-back, which the mix took on the same read: (weakref to the mixer, logits).
+_PENDING_LOGITS = "_aklr_hc_inject_logits"
 
 
 @api(HC_MIX)
@@ -59,6 +66,23 @@ def hc_combine_norm(
 
 @api(HC_MIX_UP)
 def hc_mix_up(x, t, w_up, hc_count=4, out=None): ...
+
+
+@api(HC_MIX_INJECT_PREFILL)
+def hc_mix_inject_prefill(x, w_down, w_inject, w_up, hc_count=4, out=None, inject_logits=None): ...
+
+
+@api(HC_COMBINE_NORM_LOGITS_PREFILL)
+def hc_combine_norm_logits_prefill(
+    residual,
+    block_output,
+    inject_logits,
+    norm_weight,
+    eps=1e-6,
+    hc_count=4,
+    residual_out=None,
+    normed_out=None,
+): ...
 
 
 @api(HC_COMBINE_NORM_DOWN)
@@ -123,6 +147,22 @@ def _mix(self, hyper_input, normalized_input=None):
         mixed = hc_mix_up(normalized_input, pending[1], up, hc_count=self.hc_count)
         if not isinstance(mixed, FallbackReason):
             return mixed, (hyper_input, normalized_input, None)
+    # a prefill chunk: the mix also takes the injection logits of this mixer's write-back
+    inject = getattr(self, "block_inject_weight", None)
+    if (
+        inject is not None
+        and hc_mix_inject_prefill.fallback_reason(
+            hyper_input, down, inject.weight, up, hc_count=self.hc_count
+        )
+        is None
+    ):
+        if normalized_input is None:
+            normalized_input = self.hc_norm(hyper_input)
+        result = hc_mix_inject_prefill(normalized_input, down, inject.weight, up, hc_count=self.hc_count)
+        if not isinstance(result, FallbackReason):
+            mixed, logits = result
+            setattr(normalized_input, _PENDING_LOGITS, (weakref.ref(self), logits))
+            return mixed, (hyper_input, normalized_input, None)
     # confirm an op takes the call before the norm's launch
     op = _first_served((hc_mix, hc_mix_prefill), hyper_input, down, up, hc_count=self.hc_count)
     if isinstance(op, FallbackReason):
@@ -157,6 +197,19 @@ def _combine_and_normalize(self, block_output, residuals, next_norm):
     across = _combine_norm_down(self, next_norm, args)
     if across is not None:
         return across
+    # the logits this mixer's mix took for a prefill chunk: the write-back does not read the normalized streams
+    pending = getattr(normed, _PENDING_LOGITS, None)
+    if pending is not None and pending[0]() is self and pending[1].shape[0] == hyper_input.shape[0]:
+        result = hc_combine_norm_logits_prefill(
+            hyper_input,
+            block_output,
+            pending[1],
+            next_norm.weight,
+            next_norm.variance_epsilon,
+            hc_count=self.hc_count,
+        )
+        if not isinstance(result, FallbackReason):
+            return result
     op = _first_served((hc_combine_norm, hc_combine_norm_prefill), *args, hc_count=self.hc_count)
     if isinstance(op, FallbackReason):
         return op
