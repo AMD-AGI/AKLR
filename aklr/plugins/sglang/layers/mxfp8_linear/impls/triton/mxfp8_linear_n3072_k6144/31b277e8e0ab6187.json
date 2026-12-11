@@ -1,0 +1,124 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_linear_n3072_k6144",
+  "contract_id": "mxfp8_linear@1.0",
+  "description": "out = x_q @ w.T, rounded to bf16: x's bf16 rows quantized per 32 columns to fp8 e4m3 at a power-of-two scale, the smallest >= the 32 values' amax / 448 (amax floored at 1e-30, the e8m0 exponent clamped to [0, 254]; codes x / scale clamped to +-448), as sglang quantizes them; w the fp8 e4m3 weight times its e8m0 scale per 32 columns; the products summed in float32.",
+  "op_type": "mxfp8_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows: the tokens of this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 3072,
+      "description": "Output columns: the weight's rows on this rank."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    },
+    "k_groups": {
+      "type": "const",
+      "value": 192,
+      "description": "Weight scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activations, bf16 rows, quantized inside the op."
+    },
+    "weight": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp8 e4m3 weight, (n, k) row-major as sglang holds it (layer.weight)."
+    },
+    "weight_scale": {
+      "shape": [
+        "n",
+        "k_groups"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's e8m0 scale per 1 x 32, (n, k / 32) row-major: sglang's weight_scale_inv bytes."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x_q @ w.T in float32, rounded to bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 257
+      }
+    },
+    {
+      "axes": {
+        "m": 512
+      }
+    },
+    {
+      "axes": {
+        "m": 1024
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MXFP8 dense linear (mxfp8_linear@1.0) for one TP8 rank of MiniMax-M3: (n, k) = (3072, 6144), the gate_up\nprojection of the three dense MLPs, at 257, 512, 1024 rows.\n\nout = x_q @ w.T, rounded to bf16. The bf16 rows x are quantized per 32 columns to fp8 e4m3 inside the call:\neach group's scale is the smallest power of two at or above its amax / 448, kept as an e8m0 byte, and its codes\nare x over that scale, clamped to +-448. The weight is fp8 e4m3 [n, k] with an e8m0 byte per 32 columns\n([n, k / 32]), as sglang holds it. CDNA4's scaled MFMA multiplies the codes under both scales and accumulates in\nfloat32 (split-K partials too, summed in a fixed order); the result is rounded once to bf16 into ``out``.\n\nShape-tuned MXFP8 projection with an in-kernel narrow-M tail.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\n\n\n@gluon.jit\ndef _quantize_contiguous(\n    x_ptr, q_ptr, s_ptr, num_groups,\n    block_groups: gl.constexpr, vector: gl.constexpr, lanes: gl.constexpr,\n):\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, vector], [64 // lanes, lanes], [4, 1], [1, 0]\n    )\n    group = gl.program_id(0) * block_groups + gl.arange(\n        0, block_groups, layout=gl.SliceLayout(1, layout)\n    )\n    col = gl.arange(0, 32, layout=gl.SliceLayout(0, layout))\n    offsets = group[:, None] * 32 + col[None, :]\n    value = gl.load(x_ptr + offsets, group[:, None] < num_groups, other=0).to(gl.float32)\n    maximum = gl.maximum(gl.max(gl.abs(value), 1), 1e-30)\n    exponent = gl.minimum(\n        gl.maximum(gl.ceil(gl.log2(maximum / 448.0)) + 127.0, 0.0), 254.0\n    )\n    scale = gl.exp2(exponent - 127.0)\n    quantized = gl.minimum(\n        gl.maximum(value / scale[:, None], -448.0), 448.0\n    ).to(q_ptr.dtype.element_ty)\n    gl.store(q_ptr + offsets, quantized, group[:, None] < num_groups)\n    gl.store(s_ptr + group, exponent.to(gl.uint8), group < num_groups)\n\n\n@triton.constexpr_function\ndef _async_layout(shared, num_warps):\n    # Contiguous 16-byte transactions; padding boundaries stay between waves.\n    bases = shared.offset_bases\n    warp_bits = num_warps.bit_length() - 1\n    return gl.DistributedLinearLayout(\n        reg_bases=bases[:4] + bases[10 + warp_bits:],\n        lane_bases=bases[4:10],\n        warp_bases=bases[10:10 + warp_bits],\n        block_bases=[],\n        shape=shared.shape,\n    )\n\n\n@gluon.jit\ndef _issue_tiles(\n    a_ptr, as_ptr, w_ptr, ws_ptr,\n    a_smem, b_smem, as_smem, bs_smem,\n    rows, columns, a_k, b_k,\n    sf_rows, sf_columns, sf_k, group, m, n,\n    k: gl.constexpr, block_k: gl.constexpr,\n    even_m: gl.constexpr, even_n: gl.constexpr,\n):\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        a_smem, a_ptr, rows[:, None] * k + group * block_k + a_k[None, :],\n        mask=None if even_m else rows[:, None] < m,\n        other=None if even_m else 0.0,\n    )\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        b_smem, w_ptr, columns[None, :] * k + group * block_k + b_k[:, None],\n        mask=None if even_n else columns[None, :] < n,\n        other=None if even_n else 0.0,\n    )\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        as_smem, as_ptr,\n        sf_rows[:, None] * (k // 32) + group * (block_k // 32) + sf_k[None, :],\n        mask=None if even_m else sf_rows[:, None] < m,\n    )\n    gl.amd.cdna4.async_copy.buffer_load_to_shared(\n        bs_smem, ws_ptr,\n        sf_columns[:, None] * (k // 32) + group * (block_k // 32) + sf_k[None, :],\n        mask=None if even_n else sf_columns[:, None] < n,\n    )\n    gl.amd.cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _consume_shared(\n    a_smem, b_smem, as_smem, bs_smem, acc,\n    a_dot: gl.constexpr, b_dot: gl.constexpr,\n    a_sf: gl.constexpr, b_sf: gl.constexpr,\n):\n    av = gl.amd.cdna4.async_copy.load_shared_relaxed(a_smem, a_dot)\n    bv = gl.amd.cdna4.async_copy.load_shared_relaxed(b_smem, b_dot)\n    asc = gl.amd.cdna4.async_copy.load_shared_relaxed(as_smem, a_sf)\n    bsc = gl.amd.cdna4.async_copy.load_shared_relaxed(bs_smem, b_sf)\n    return gl.amd.cdna4.mfma_scaled(av, asc, \"e4m3\", bv, bsc, \"e4m3\", acc)\n\n\n@gluon.jit\ndef _dense_async(\n    a_ptr, as_ptr, w_ptr, ws_ptr, out_ptr, m, n,\n    k: gl.constexpr, block_m: gl.constexpr, block_k: gl.constexpr,\n    total_warps: gl.constexpr,\n    block_n: gl.constexpr = 64, pipelined: gl.constexpr = False,\n    even_m: gl.constexpr = False, even_n: gl.constexpr = False,\n    pipeline_stages: gl.constexpr = 2,\n    instr_m: gl.constexpr = 32,\n    row_stride: gl.constexpr = 0,\n):\n    mfma_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[instr_m, instr_m, 2048 // instr_m], transposed=True,\n        warps_per_cta=[total_warps // 2, 2], element_bitwidth=32,\n    )\n    a_dot: gl.constexpr = gl.DotOperandLayout(0, mfma_layout, 16)\n    b_dot: gl.constexpr = gl.DotOperandLayout(1, mfma_layout, 16)\n    a_sf: gl.constexpr = gl.amd.cdna4.get_mfma_scale_layout(\n        a_dot, [block_m, block_k // 32]\n    )\n    b_sf: gl.constexpr = gl.amd.cdna4.get_mfma_scale_layout(\n        b_dot, [block_n, block_k // 32]\n    )\n    a_shared_layout: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n        a_dot, [block_m, block_k], gl.float8e4nv, True\n    )\n    b_shared_layout: gl.constexpr = gl.amd.cdna4.compute_efficient_padded_shared_layout(\n        b_dot, [block_k, block_n], gl.float8e4nv, True\n    )\n    sf_shared_layout: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    a_layout: gl.constexpr = _async_layout(a_shared_layout, total_warps)\n    b_layout: gl.constexpr = _async_layout(b_shared_layout, total_warps)\n    sf_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 4], [64 // (block_k // 128), block_k // 128], [total_warps, 1], [1, 0]\n    )\n    start_m = gl.program_id(1) * (row_stride if row_stride else block_m)\n    start_n = gl.program_id(0) * block_n\n    rows = start_m + gl.arange(0, block_m, layout=gl.SliceLayout(1, a_layout))\n    columns = start_n + gl.arange(0, block_n, layout=gl.SliceLayout(0, b_layout))\n    a_k = gl.arange(0, block_k, layout=gl.SliceLayout(0, a_layout))\n    b_k = gl.arange(0, block_k, layout=gl.SliceLayout(1, b_layout))\n    sf_rows = start_m + gl.arange(0, block_m, layout=gl.SliceLayout(1, sf_layout))\n    sf_columns = start_n + gl.arange(0, block_n, layout=gl.SliceLayout(1, sf_layout))\n    sf_k = gl.arange(0, block_k // 32, layout=gl.SliceLayout(0, sf_layout))\n    acc = gl.zeros((block_m, block_n), gl.float32, layout=mfma_layout)\n    a_smem = gl.allocate_shared_memory(gl.float8e4nv, [block_m, block_k], a_shared_layout)\n    b_smem = gl.allocate_shared_memory(gl.float8e4nv, [block_k, block_n], b_shared_layout)\n    as_smem = gl.allocate_shared_memory(gl.uint8, [block_m, block_k // 32], sf_shared_layout)\n    bs_smem = gl.allocate_shared_memory(gl.uint8, [block_n, block_k // 32], sf_shared_layout)\n    iterations: gl.constexpr = k // block_k\n    if pipelined:\n        # Prefetch stages-1 panels, then consume and safely recycle LDS slots.\n        gl.static_assert(iterations % pipeline_stages == 0)\n        a1 = gl.allocate_shared_memory(gl.float8e4nv, [block_m, block_k], a_shared_layout)\n        b1 = gl.allocate_shared_memory(gl.float8e4nv, [block_k, block_n], b_shared_layout)\n        as1 = gl.allocate_shared_memory(gl.uint8, [block_m, block_k // 32], sf_shared_layout)\n        bs1 = gl.allocate_shared_memory(gl.uint8, [block_n, block_k // 32], sf_shared_layout)\n        a_slots = (a_smem, a1)\n        b_slots = (b_smem, b1)\n        as_slots = (as_smem, as1)\n        bs_slots = (bs_smem, bs1)\n        if pipeline_stages >= 3:\n            a2 = gl.allocate_shared_memory(gl.float8e4nv, [block_m, block_k], a_shared_layout)\n            b2 = gl.allocate_shared_memory(gl.float8e4nv, [block_k, block_n], b_shared_layout)\n            as2 = gl.allocate_shared_memory(gl.uint8, [block_m, block_k // 32], sf_shared_layout)\n            bs2 = gl.allocate_shared_memory(gl.uint8, [block_n, block_k // 32], sf_shared_layout)\n            a_slots = (a_smem, a1, a2)\n            b_slots = (b_smem, b1, b2)\n            as_slots = (as_smem, as1, as2)\n            bs_slots = (bs_smem, bs1, bs2)\n        if pipeline_stages == 4:\n            a3 = gl.allocate_shared_memory(gl.float8e4nv, [block_m, block_k], a_shared_layout)\n            b3 = gl.allocate_shared_memory(gl.float8e4nv, [block_k, block_n], b_shared_layout)\n            as3 = gl.allocate_shared_memory(gl.uint8, [block_m, block_k // 32], sf_shared_layout)\n            bs3 = gl.allocate_shared_memory(gl.uint8, [block_n, block_k // 32], sf_shared_layout)\n            a_slots = (a_smem, a1, a2, a3)\n            b_slots = (b_smem, b1, b2, b3)\n            as_slots = (as_smem, as1, as2, as3)\n            bs_slots = (bs_smem, bs1, bs2, bs3)\n        for stage in gl.static_range(pipeline_stages - 1):\n            group = stage\n            _issue_tiles(\n                a_ptr, as_ptr, w_ptr, ws_ptr,\n                a_slots[stage], b_slots[stage], as_slots[stage], bs_slots[stage],\n                rows, columns, a_k, b_k, sf_rows, sf_columns, sf_k, group,\n                m, n, k, block_k, even_m, even_n,\n            )\n        gl.amd.cdna4.async_copy.wait_group(pipeline_stages - 2)\n        for batch in range(iterations // pipeline_stages - 1):\n            for stage in gl.static_range(pipeline_stages):\n                group = batch * pipeline_stages + stage + pipeline_stages - 1\n                _issue_tiles(\n                    a_ptr, as_ptr, w_ptr, ws_ptr,\n                    a_slots[(stage + pipeline_stages - 1) % pipeline_stages],\n                    b_slots[(stage + pipeline_stages - 1) % pipeline_stages],\n                    as_slots[(stage + pipeline_stages - 1) % pipeline_stages],\n                    bs_slots[(stage + pipeline_stages - 1) % pipeline_stages],\n                    rows, columns, a_k, b_k, sf_rows, sf_columns, sf_k, group,\n                    m, n, k, block_k, even_m, even_n,\n                )\n                acc = _consume_shared(\n                    a_slots[stage], b_slots[stage], as_slots[stage], bs_slots[stage],\n                    acc, a_dot, b_dot, a_sf, b_sf,\n                )\n                gl.amd.cdna4.async_copy.wait_group(pipeline_stages - 2)\n        for stage in gl.static_range(pipeline_stages):\n            if stage == 0:\n                group = iterations - 1\n                _issue_tiles(\n                    a_ptr, as_ptr, w_ptr, ws_ptr,\n                    a_slots[pipeline_stages - 1], b_slots[pipeline_stages - 1],\n                    as_slots[pipeline_stages - 1], bs_slots[pipeline_stages - 1],\n                    rows, columns, a_k, b_k, sf_rows, sf_columns, sf_k, group,\n                    m, n, k, block_k, even_m, even_n,\n                )\n            acc = _consume_shared(\n                a_slots[stage], b_slots[stage], as_slots[stage], bs_slots[stage],\n                acc, a_dot, b_dot, a_sf, b_sf,\n            )\n            gl.amd.cdna4.async_copy.wait_group(max(0, pipeline_stages - 2 - stage))\n    else:\n        for iteration in range(iterations):\n            group = iteration\n            gl.barrier()\n            _issue_tiles(\n                a_ptr, as_ptr, w_ptr, ws_ptr,\n                a_smem, b_smem, as_smem, bs_smem,\n                rows, columns, a_k, b_k, sf_rows, sf_columns, sf_k, group,\n                m, n, k, block_k, even_m, even_n,\n            )\n            gl.amd.cdna4.async_copy.wait_group(0)\n            acc = _consume_shared(\n                a_smem, b_smem, as_smem, bs_smem,\n                acc, a_dot, b_dot, a_sf, b_sf,\n            )\n    out_rows = start_m + gl.arange(0, block_m, layout=gl.SliceLayout(1, mfma_layout))\n    out_columns = start_n + gl.arange(0, block_n, layout=gl.SliceLayout(0, mfma_layout))\n    gl.store(\n        out_ptr + out_rows[:, None] * n + out_columns[None, :],\n        acc.to(out_ptr.dtype.element_ty),\n        (out_rows[:, None] < m) & (out_columns[None, :] < n),\n    )\n\n\n@gluon.jit\ndef _dense_tail_dispatch(\n    a_ptr, as_ptr, w_ptr, ws_ptr, out_ptr, m, n,\n    k: gl.constexpr,\n):\n    if gl.program_id(1) < m // 64:\n        _dense_async(\n            a_ptr, as_ptr, w_ptr, ws_ptr, out_ptr, m, n, k,\n            block_m=64, block_n=64, block_k=256, total_warps=4,\n            pipelined=True, pipeline_stages=4, even_m=True, even_n=True,\n            instr_m=32, row_stride=64,\n        )\n    else:\n        _dense_async(\n            a_ptr, as_ptr, w_ptr, ws_ptr, out_ptr, m, n, k,\n            block_m=32, block_n=64, block_k=256, total_warps=4,\n            pipelined=True, pipeline_stages=4,\n            even_m=False, even_n=True, instr_m=16, row_stride=64,\n        )\n\n\ndef mxfp8_dense_linear_gluon(\n    x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, *, out\n) -> torch.Tensor:\n    assert x.ndim == weight.ndim == weight_scale.ndim == 2\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.float8_e4m3fn\n    assert weight_scale.dtype == torch.uint8\n    assert x.is_contiguous() and weight.is_contiguous() and weight_scale.is_contiguous()\n    assert x.device == weight.device == weight_scale.device\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k and k % 128 == 0\n    assert weight_scale.shape == (n, k // 32)\n    quantized = torch.empty((m, k), dtype=torch.float8_e4m3fn, device=x.device)\n    scales = torch.empty((m, k // 32), dtype=torch.uint8, device=x.device)\n    groups = m * (k // 32)\n    quant_groups = 64 if m < 512 else 128\n    quant_vector = 8 if m < 512 else 16\n    quant_lanes = 4 if m < 512 else 2\n    _quantize_contiguous[(triton.cdiv(groups, quant_groups),)](\n        x, quantized, scales, groups, quant_groups, quant_vector, quant_lanes, num_warps=4,\n    )\n    output = out\n    # Complete tiles can avoid all M predicates. A 32-row tail uses the\n    # 16x16 MFMA variant in the same launch, with no auxiliary tail kernel.\n    if m < 512 and 0 < m % 64 <= 32 and k % 1024 == 0 and n % 64 == 0:\n        _dense_tail_dispatch[(triton.cdiv(n, 64), triton.cdiv(m, 64))](\n            quantized, scales, weight, weight_scale, output, m, n, k,\n            num_warps=4,\n        )\n    else:\n        if m < 512:\n            block_m, block_n, block_k, stages = 64, 64, 256 if k % 256 == 0 else 128, 4\n        elif m < 768:\n            # Output parallelism replaces the middle-range split-K buffer\n            # and reduction, while retaining a three-stage LDS pipeline.\n            block_m, block_n, block_k, stages = 64, 128, 256 if k % 256 == 0 else 128, 3\n        else:\n            block_m, block_n, block_k, stages = 128, 128, 128, 3\n        iterations = k // block_k\n        if iterations % stages:\n            stages = 2 if iterations % 2 == 0 else 1\n        _dense_async[(triton.cdiv(n, block_n), triton.cdiv(m, block_m))](\n            quantized, scales, weight, weight_scale, output, m, n, k,\n            block_m=block_m, block_k=block_k, total_warps=4, block_n=block_n,\n            pipelined=stages > 1, even_m=m % block_m == 0,\n            even_n=n % block_n == 0, pipeline_stages=stages, num_warps=4,\n        )\n    return output\n\n\ndef run(*, x, weight, weight_scale, out):\n    \"\"\"mxfp8_linear's call: sglang's e8m0 weight scales as bytes, a view of the caller's tensor; the entry writes\n    the product into the caller's out.\"\"\"\n    mxfp8_dense_linear_gluon(x, weight, weight_scale.view(torch.uint8), out=out)\n"
+      }
+    ]
+  }
+}
