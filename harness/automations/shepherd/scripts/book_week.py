@@ -5,6 +5,8 @@ when the run starts: a pull request merged later on the run's own day is in the 
 carries its window in its branch, `book-weekly/<since>_<until>`. The next window starts the day after the newest
 merged one ends. Until one is merged it starts where the earliest unmerged one did (or seven days back, when there
 is none), so a window whose pull request was closed unmerged is read again whole, a window given by hand too.
+A window is at most `MAX_WINDOW_DAYS` long: one that would be longer, after weeks of closed pull requests, ends
+that many days after it starts, and the next run goes on from there.
 While a book pull request is open the timer does nothing: its GPU check and its review come first.
 
 A run that book-gpu-verify started is an update of the open book pull request: it reads the results of that GPU
@@ -30,6 +32,8 @@ LABEL, BRANCH_PREFIX = "book-weekly", "book-weekly/"
 DAY = r"\d{4}-\d{2}-\d{2}"
 BRANCH_PATTERN = re.compile(rf"{re.escape(BRANCH_PREFIX)}({DAY})_({DAY})")
 FIRST_WINDOW_DAYS = 7
+# three weeks at December 2026's pace: about 330 merged pull requests and 1,500 candidates, as much as one run reads
+MAX_WINDOW_DAYS = 21
 MAX_ROUNDS = 2
 
 
@@ -93,6 +97,9 @@ def phase(today=None, since=None):
             **off,
             "reason": f"the window would start {since} ({source}), after {until}, the last day over",
         }
+    if (until - since).days >= MAX_WINDOW_DAYS:
+        until = since + timedelta(days=MAX_WINDOW_DAYS - 1)
+        source += f"; it ends {MAX_WINDOW_DAYS} days on, and the next run goes on from there"
     return {
         **off,
         "phase": "open",

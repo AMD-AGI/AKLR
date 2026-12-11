@@ -89,7 +89,7 @@ each on two GPUs, and judges them by rule (`scripts/book_verify.py`). `weekly-bo
 request: it keeps what both GPUs confirmed, with their values, takes back or rewrites the rest, and makes the pull
 request ready for review; a script refuses a pull request that still holds a claim that did not pass. At most two
 GPU checks a week. A person reviews and merges it; a window whose pull request is closed unmerged is read again,
-whole.
+whole, and a window is at most 21 days: a longer one is read three weeks at a time.
 
 - **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
 - **Stop**: disable `weekly-book-update` (and `book-gpu-verify`) on GitHub.

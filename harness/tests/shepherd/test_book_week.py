@@ -77,6 +77,17 @@ def test_a_rejected_first_window_is_read_again_whole_before_any_is_merged(book_w
     assert "where the earliest unmerged window started" in decided["reason"]
 
 
+def test_a_window_after_weeks_of_closed_pull_requests_is_read_three_weeks_at_a_time(book_week):
+    book_week.pulls += [
+        pull(3, "MERGED", "2026-11-24", "2026-11-30", "2026-12-02T02:00:00Z"),
+        pull(5, "CLOSED", "2026-12-01", "2026-12-21"),
+    ]
+    decided = book_week.phase(SUNDAY)
+    assert (decided["since"], decided["until"]) == ("2026-12-01", "2026-12-21")
+    assert decided["branch"] == "book-weekly/2026-12-01_2026-12-21"
+    assert "ends 21 days on" in decided["reason"]
+
+
 def test_a_rejected_window_given_by_hand_keeps_its_start(book_week):
     book_week.pulls.append(pull(5, "CLOSED", "2026-12-01", "2027-01-09"))
     assert book_week.phase(SUNDAY)["since"] == "2026-12-01"
