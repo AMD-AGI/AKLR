@@ -34,7 +34,7 @@ from aklr.plugins.sglang.monokernels.common.plan import (
     WAVES,
     pair_layout,
 )
-from aklr.plugins.sglang.monokernels.common.sync import preg
+from aklr.plugins.sglang.monokernels.common.sync import MASK_OOB, preg
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.gemv import (
     ld_bf,
     ld_f32,
@@ -142,6 +142,12 @@ def slice_loads(c, c0, e):
     t, o, col = slice_at(c0, e)
     if const_expr(not c.get("fold", True)):
         return (ld_bf(a["res_in"], (t * HC + o) * HIDDEN + col),)
+    if const_expr(c.get("spre") is not None):
+        # ``slice_early``'s copies in LDS
+        p, cl = c["spre"], e % COLS
+        r = [fx.ptr_load(p["res"] + ((t * HC + h) * COLS + cl)) for h in range(HC)]
+        cm = [fx.ptr_load(p["comb"] + ((t * HC + h) * HC + o)) for h in range(HC)]
+        return r, cm, fx.ptr_load(p["post"] + (t * HC + o))
     r = [ld_bf(a["res_in"], (t * HC + h) * HIDDEN + col) for h in range(HC)]
     cm = [ld_f32(a["comb_in"], (t * HC + h) * HC + o) for h in range(HC)]
     return r, cm, ld_f32(a["post_in"], t * HC + o)
@@ -190,6 +196,64 @@ def slice_prefetch(c, task):
     return first, slice_fn_loads(c, task)
 
 
+EARLY_ROW = COLS // 8  # 16-byte vectors of a slice row (a token's stream, bf16)
+FN4 = MIX * KT // 4  # 16-byte vectors of a slice task's mix weights
+
+
+def early_fits(s):
+    """Whether ``slice_early`` covers a width: one row vector per thread."""
+    return s * HC * EARLY_ROW <= THREADS
+
+
+def slice_early(c, task, live):
+    """Issue slice ``task``'s inputs (rows, comb, post, mix weights) at a kernel's start
+    as deduplicated 16-byte loads, unconverted so nothing waits on them before
+    ``slice_early_store``; a CTA with no task (``live`` false) loads nothing."""
+    tid, a, s = c["tid"], c["args"], c["S"]
+    c0 = task * COLS
+    oob = fx.Int32(MASK_OOB // 4)
+
+    def ld(ptr, off, dt, on=live):
+        return fx.Vector(
+            bo.buffer_load(
+                rsrc(ptr, MASK_OOB), on.select(off, oob), vec_width=4, dtype=dt
+            )
+        )
+
+    r = fx.min(tid, s * HC * EARLY_ROW - 1)
+    res = ld(
+        a["res_in"], ((r // EARLY_ROW) * HIDDEN + c0) // 2 + (r % EARLY_ROW) * 4, T.i32
+    )
+    comb = ld(a["comb_in"], fx.min(tid, s * HC * HC // 4 - 1) * 4, T.f32)
+    post = ld(a["post_in"], fx.min(tid, s * HC // 4 - 1) * 4, T.f32)
+    fn = []
+    for i in range_constexpr(-(-FN4 // THREADS)):
+        v = tid + THREADS * i
+        e = 4 * fx.min(v, FN4 - 1)
+        off = (e // KT) * K_MIX + ((e % KT) // COLS) * HIDDEN + c0 + e % COLS
+        fn.append(ld(a["hc_fn"], off, T.f32, live & (v < FN4)))
+    return res, comb, post, fn
+
+
+@flyc.jit
+def slice_early_store(c, early):
+    """Write ``slice_early``'s rows (as f32), comb and post to ``c["spre"]``'s LDS."""
+    tid, s = c["tid"], c["S"]
+    pres, pcomb, ppost = c["spre"]["res"], c["spre"]["comb"], c["spre"]["post"]
+    res, comb, post, _ = early
+    if tid < s * HC * EARLY_ROW:
+        for k in range_constexpr(4):
+            w = res[k]
+            fx.ptr_store(
+                fx.Vector.from_elements([bf_lo(w), bf_hi(w)], fx.Float32),
+                pres + (8 * tid + 2 * k),
+            )
+    if tid < s * HC * HC // 4:
+        fx.ptr_store(comb, pcomb + 4 * tid)
+    if tid < s * HC // 4:
+        fx.ptr_store(post, ppost + 4 * tid)
+
+
 @flyc.jit
 def stage_slice(c, task, pre=None):
     """Compute R_new, the layer input and the partial projections of columns 32 task ..
@@ -197,7 +261,12 @@ def stage_slice(c, task, pre=None):
     s, tid, lane, wave = c["S"], c["tid"], c["lane"], c["wave"]
     rl, fl = c["rl"], c["fl"]
     c0 = task * COLS
-    first, fn = (None, slice_fn_loads(c, task)) if pre is None else pre
+    early = c.get("spre") is not None
+    if const_expr(early):
+        # ``pre``: ``slice_early``'s mix weights, 16-byte vectors
+        first, fn = None, pre
+    else:
+        first, fn = (None, slice_fn_loads(c, task)) if pre is None else pre
     batched_rounds(
         tid,
         s * KT,
@@ -205,10 +274,16 @@ def stage_slice(c, task, pre=None):
         lambda e, got: slice_row(c, c0, e, got),
         first=first,
     )
-    for i in range_constexpr(len(fn)):
-        e = tid + THREADS * i
-        if e < MIX * KT:
-            fx.ptr_store(fn[i], fl + e)
+    if const_expr(early):
+        for i in range_constexpr(len(fn)):
+            v = tid + THREADS * i
+            if v < FN4:
+                fx.ptr_store(fn[i], fl + 4 * v)
+    else:
+        for i in range_constexpr(len(fn)):
+            e = tid + THREADS * i
+            if e < MIX * KT:
+                fx.ptr_store(fn[i], fl + e)
     gpu.barrier()
     # layer input: bf16 R_new times pre, products rounded, summed in order (as the Triton collapse)
     for pas in range_constexpr(0, s * COLS // 2, THREADS):
@@ -374,19 +449,23 @@ def stage_norm(c, t, store):
     at = [fx.min(cols[ch], HIDDEN - 8) for ch in range(3)]
     # the norm weights first: they do not wait on the LIN rows
     wts = [[ld_bf(a["norm_w"], at[ch] + j) for j in range(8)] for ch in range(3)]
-    sq = c["poll"](lssq_specs(c["lssq"], t, lane))
-    words = c["poll"](
-        [
-            (c["lin"], (t * HIDDEN + at[ch]) // 2 + k, 1)
+    # the LSSQ partials and the LIN rows (two 16-byte pairs a chunk) in one poll batch:
+    # the same slices put both, so a second batch only added a round trip
+    got = c["poll"](
+        lssq_specs(c["lssq"], t, lane)
+        + [
+            (c["lin"], (t * HIDDEN + at[ch]) // 2 + 2 * k, 2)
             for ch in range(3)
-            for k in range(4)
+            for k in range(2)
         ]
     )
+    sq, words = got[:LSSQ_PER_LANE], got[LSSQ_PER_LANE:]
     r = lin_rstd(lane, sq)
     for ch in range_constexpr(3):
         xs = []
-        for k in range_constexpr(4):
-            xs += [bf_lo(words[4 * ch + k][0]), bf_hi(words[4 * ch + k][0])]
+        for k in range_constexpr(2):
+            for w in words[2 * ch + k]:
+                xs += [bf_lo(w), bf_hi(w)]
         ys = [bf16_round((xs[j] * r) * wts[ch][j]) for j in range(8)]
         store(t, at[ch], ys, mine & (cols[ch] < HIDDEN))
     gpu.barrier()

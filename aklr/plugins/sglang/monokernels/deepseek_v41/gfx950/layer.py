@@ -1015,9 +1015,41 @@ def _seam_lds(s):
     return SeamLds
 
 
+def _spre_view(alloc, s):
+    """LDS (apart from the stages' union) for ``seam.slice_early``'s rows, comb, post."""
+
+    @fx.struct
+    class SlicePre:
+        res: fx.Array[fx.Float32, s * seam.HC * seam.COLS, 16]
+        comb: fx.Array[fx.Float32, s * seam.HC * seam.HC, 16]
+        post: fx.Array[fx.Float32, s * seam.HC, 16]
+
+    @fx.struct
+    class SlicePreLds:
+        pre: SlicePre
+
+    v = alloc.allocate(SlicePreLds).pre.peek()
+    return {"res": v.res.ptr, "comb": v.comb.ptr, "post": v.post.ptr}
+
+
 @flyc.jit
-def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
-    """Run the FFN seam, the MoE, its all-reduce into ``a["out"]``, and the epoch update."""
+def run_ffn(
+    key: MonoBuild,
+    lds,
+    a: dict,
+    amb,
+    bases,
+    own,
+    rank,
+    ep,
+    part=None,
+    early=None,
+    copies=None,
+):
+    """Run the FFN seam, the MoE, its all-reduce into ``a["out"]``, and the epoch update.
+    ``early``: the slice inputs ``seam.slice_early`` loaded (LDS pointers, mix weights);
+    ``copies``: the launch's ``dual_copies``, read at its start (a read here waits on
+    every store still in flight, the attention's pushes to the peers among them)."""
     s, tp = key.tokens, key.tp
     layout, pages = scratch_plan(s, tp, key.timeline, **route_of(key))
     mkey = _moe_key(key)
@@ -1067,6 +1099,9 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         # SGLang's Triton boundary + rmsnorm arithmetic (seam.slice_row, stage_norm)
         "sgl": True,
     }
+    if const_expr(early is not None):
+        assert not key.tok_par and BLOCKS >= SLICES
+        ca["spre"] = early[0]
     if const_expr(key.timeline):
         ca["tl"] = timeline_row(scratch, layout["timeline"][0], bid)
     stamp(ca, 16)
@@ -1076,7 +1111,8 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         ca = own_view(ca, t0, own_n)
         xg = peer_offsets(s, tp)["xg"]
     normed = scratch + fx.Int64(layout["normed"][0])
-    copies = dual_copies(scratch, layout, pages)
+    if const_expr(copies is None):
+        copies = dual_copies(scratch, layout, pages)
     bind_regions(ca, scratch, layout, copies, ("lin", "pmix", "lssq"), addr=True)
     mlayout = {n: layout[n] for n in moe.scratch_layout(mkey) if n not in COUNTERS}
     mlayout["xrdy"] = layout["xrdy_moe"]
@@ -1116,7 +1152,10 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         cb["own_view"] = {**cb, "S": own_n, "args": {**margs, "out": out_own}}
     for task in range(first_task(bid, 0), SLICES, BLOCKS):
         # the slice's own loads go out ahead of the wait on the ranks' partials
-        pre = seam.slice_prefetch(ca, task)
+        if const_expr(early is not None):
+            pre = early[1]
+        else:
+            pre = seam.slice_prefetch(ca, task)
         if const_expr(part is not None):
             seam.stage_push(ca, task, part)
         seam.stage_reduce(ca, task)
@@ -1430,7 +1469,8 @@ def build_mono_k2(key: MonoBuild):
             )
         ):
             bid = fx.block_idx.x
-            lds = fx.SharedAllocator().allocate(K2Lds)
+            alloc = fx.SharedAllocator()
+            lds = alloc.allocate(K2Lds)
             ep = _epoch(epoch)
             tag = (ep << 1) + 2
             par = fx.Int64(ep & 1) * fx.Int64(half)
@@ -1470,6 +1510,21 @@ def build_mono_k2(key: MonoBuild):
             c["wob_out"] = lambda t, col, v0, v1: push_attn_pair(
                 cp, bases, s // tp if key.tok_par else None, s, t, col, [v0, v1]
             )
+            # the FFN seam's slice inputs wait on nothing: loaded under the attention
+            ce, early = None, None
+            if const_expr(not key.tok_par and seam.early_fits(s)):
+                ce = {
+                    "tid": fx.thread_idx.x,
+                    "S": s,
+                    "args": {
+                        "res_in": res_in,
+                        "comb_in": comb_in,
+                        "post_in": post_in,
+                        "hc_fn": hc_fn,
+                    },
+                    "spre": _spre_view(alloc, s),
+                }
+                early = seam.slice_early(ce, fx.min(bid, SLICES - 1), bid < SLICES)
             epoch_begin({"bid": bid, "tid": fx.thread_idx.x}, epoch, ep)
             if const_expr(key.index):
                 # the indexer's top-k came after K1; each split task waits on its token's krdy
@@ -1493,6 +1548,8 @@ def build_mono_k2(key: MonoBuild):
                     mb_front.stage_kt(ckt, t)
                     mb_back.publish(c, c["krdy"], t)
             mb_back.run_back(c, bkey, bid)
+            if const_expr(early is not None):
+                seam.slice_early_store(ce, early)
             gpu.barrier()
             a = dict(
                 res_in=res_in,
@@ -1521,7 +1578,11 @@ def build_mono_k2(key: MonoBuild):
                 scratch=scratch,
                 epoch=epoch,
             )
-            run_ffn(key, lds, a, amb, bases, own, rank, ep)
+            if const_expr(early is not None):
+                early = (ce["spre"], early[3])
+            run_ffn(
+                key, lds, a, amb, bases, own, rank, ep, early=early, copies=copies
+            )
 
     @flyc.jit
     def launch(
