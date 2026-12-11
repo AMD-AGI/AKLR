@@ -68,69 +68,8 @@ jobs:
               defaultProfileId: process.env.DEFAULT_PROFILE_ID,
               requestedProfileId: process.env.REQUESTED_PROFILE_ID});
 
-  build:
-    needs: resolve
-    # Isolated disposable build runner. It must not be the submission runner.
-    runs-on: [self-hosted, aklr-crystal-build]
-    environment: crystal-build
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          path: control
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-          path: candidate
-          persist-credentials: false
-      - name: Require pre-created private image package
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          visibility=$(gh api /orgs/AMD-AGI/packages/container/aklr-sglang --jq .visibility 2>/dev/null) || exit 1
-          [[ "$visibility" == private ]] || { echo 'Private qualification package is required.'; exit 1; }
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - uses: docker/setup-buildx-action@v3
-      - name: Build and push exact candidate
-        id: build
-        env:
-          CANDIDATE_SHA: ${{ needs.resolve.outputs.sha }}
-        run: |
-          set -euo pipefail
-          umask 077
-          python3 control/.github/scripts/resolve_crystal_stack.py \
-            --trusted control/stack.json --candidate candidate/stack.json \
-            > "$RUNNER_TEMP/crystal-stack.json"
-          BASE_IMAGE=$(jq -er .image "$RUNNER_TEMP/crystal-stack.json")
-          SGLANG_VERSION=$(jq -er .version "$RUNNER_TEMP/crystal-stack.json")
-          [[ $(git -C candidate rev-parse HEAD) == "$CANDIDATE_SHA" ]]
-          # Build output stays on the isolated runner; never upload it to public Actions artifacts.
-          if ! docker buildx build --push --platform linux/amd64 --provenance=false --sbom=false \
-            --file control/docker/Dockerfile.sglang \
-            --build-arg "BASE_IMAGE=$BASE_IMAGE" --build-arg "AKLR_COMMIT=$CANDIDATE_SHA" \
-            --build-arg "SGLANG_VERSION=$SGLANG_VERSION" \
-            --tag "ghcr.io/amd-agi/aklr-sglang:candidate-${CANDIDATE_SHA}-${GITHUB_RUN_ID}" \
-            --metadata-file "$RUNNER_TEMP/crystal-image.json" candidate \
-            >"$RUNNER_TEMP/crystal-build.log" 2>&1; then
-            echo 'Candidate image build failed; contact the runner operator.'; exit 1
-          fi
-          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/crystal-image.json")
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-
   submit:
-    needs: [resolve, build]
+    needs: resolve
     runs-on: [self-hosted, aklr-crystal-submit]
     environment: crystal-submit
     timeout-minutes: 5
@@ -152,7 +91,7 @@ jobs:
           script: |
             const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: Number(process.env.PR_NUMBER)});
             if (pr.state !== 'open' || pr.head.sha !== process.env.EXPECTED_SHA) {
-              throw new Error('PR changed during build; start a new qualification.');
+              throw new Error('PR changed before submission; start a new qualification.');
             }
       - name: Submit asynchronous qualification
         env:
@@ -160,7 +99,6 @@ jobs:
           CRYSTAL_AKLR_SUBMISSION_SECRET: ${{ secrets.CRYSTAL_AKLR_SUBMISSION_SECRET }}
           PR_NUMBER: ${{ needs.resolve.outputs.pull_request }}
           CANDIDATE_SHA: ${{ needs.resolve.outputs.sha }}
-          IMAGE_DIGEST: ${{ needs.build.outputs.digest }}
           PROFILE_ID: ${{ needs.resolve.outputs.profile_id }}
         run: |
           args=()
@@ -168,7 +106,6 @@ jobs:
           python3 .github/scripts/submit_crystal_qualification.py \
             --crystal-url "$CRYSTAL_URL" --request-id "aklr-${GITHUB_RUN_ID}" \
             "${args[@]}" --commit-sha "$CANDIDATE_SHA" \
-            --image "ghcr.io/amd-agi/aklr-sglang@${IMAGE_DIGEST}" \
             --profile-id "$PROFILE_ID" \
             --workflow-run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           {

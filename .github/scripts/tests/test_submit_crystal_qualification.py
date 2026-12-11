@@ -23,7 +23,6 @@ def arguments(**changes):
         "repository": "AMD-AGI/AKLR",
         "pull_request": 42,
         "commit_sha": "b" * 40,
-        "image": "ghcr.io/amd-agi/aklr-sglang@sha256:" + "a" * 64,
         "profile_id": "aklr-sglang-v1",
         "workflow_run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/12345",
     }
@@ -47,14 +46,20 @@ class Response:
 class SubmitCrystalQualificationTests(unittest.TestCase):
     def test_builds_deterministic_body(self):
         body = json.loads(MODULE.request_body(arguments()))
-        self.assertEqual(body["schema_version"], 2)
+        self.assertEqual(body["schema_version"], 3)
         self.assertEqual(body["pull_request"], 42)
         self.assertEqual(body["commit_sha"], "b" * 40)
-        self.assertTrue(body["image"].endswith("@sha256:" + "a" * 64))
+        self.assertEqual(
+            set(body),
+            {
+                "schema_version", "repository", "pull_request", "commit_sha",
+                "profile_id", "workflow_run_url",
+            },
+        )
 
     def test_main_commit_has_no_invented_pull_request(self):
         body = json.loads(MODULE.request_body(arguments(pull_request=None)))
-        self.assertEqual(body["schema_version"], 2)
+        self.assertEqual(body["schema_version"], 3)
         self.assertIsNone(body["pull_request"])
         self.assertEqual(body["commit_sha"], "b" * 40)
 
@@ -88,15 +93,14 @@ class SubmitCrystalQualificationTests(unittest.TestCase):
         self.assertEqual(result["run_id"], "run-1")
         urlopen.assert_called_once()
 
-    def test_rejects_mutable_image_and_invalid_origin(self):
-        with self.assertRaisesRegex(ValueError, "immutable"):
-            MODULE.request_body(arguments(image="ghcr.io/amd-agi/aklr-sglang:latest"))
+    def test_rejects_invalid_origin(self):
         with self.assertRaisesRegex(ValueError, "origin"):
             MODULE.crystal_endpoint("http://user:password@crystal.example.test:8080")
 
     def test_rejects_other_repositories_profiles_and_workflow_urls(self):
         for change in [
             {"repository": "AMD-AGI/SIKL"},
+            {"commit_sha": "main"},
             {"profile_id": "../../arbitrary-profile"},
             {"profile_id": ""},
             {"profile_id": "a" * 65},

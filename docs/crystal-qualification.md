@@ -1,57 +1,45 @@
 # Crystal correctness qualification
 
-The integration submits a pinned main/release commit or exact PR image for
-candidate model accuracy checks. It supplements
-the native audit/unit/bench gates. It does not replace kernel-reference tests or
-establish that a changed kernel was selected instead of a fallback.
+The qualification workflow verifies native GPU CI and sends a pinned AKLR commit
+to Crystal for model accuracy checks. Crystal checks out that SHA and installs
+AKLR in the pinned official SGLang runtime, following native `sglang-test`.
 
 ## Operator setup
 
-- Deploy the [companion Crystal API and Check publisher](https://github.com/AMD-AI-CHIEF-OF-STAFF/Crystal/pull/41),
-  then merge the reviewed workflow onto the AKLR default branch. The sender uses
-  schema version 2, with a null pull request number for main and release commits.
-- Provide separate self-hosted labels `aklr-crystal-build` (disposable isolated
-  builder) and `aklr-crystal-submit` (trusted control runner with service access).
-  Never assign both labels to the same machine. PR code runs only in the builder.
-- Protect environments `crystal-build` and `crystal-submit` with maintainer
-  approval and restrict them to the default branch. Only the submit environment
-  has `CRYSTAL_URL` and `CRYSTAL_AKLR_SUBMISSION_SECRET` secrets. The App key is
-  stored only by the qualification service, never on either runner.
+- Deploy the [companion Crystal API and Check publisher](https://github.com/AMD-AI-CHIEF-OF-STAFF/Crystal/pull/41)
+  with support for source-based requests before enabling this workflow on
+  AKLR's default branch. The sender uses schema version 3 and sets the pull
+  request number to null for main and release commits.
+- Provide the self-hosted runner label `aklr-crystal-submit` on a trusted
+  control runner with Crystal service access. Protect the `crystal-submit`
+  environment with maintainer approval and restrict it to the default branch.
+  Set `CRYSTAL_URL` and `CRYSTAL_AKLR_SUBMISSION_SECRET` in that environment.
 - Leave repository variable `CRYSTAL_SCHEDULE_ENABLED` unset or `false` during
-  setup. Only the exact value `true` enables scheduled qualification jobs.
-  Do not enable it until the evaluation owners agree on the models, task/sample
-  settings, workload coverage, cadence, GPU capacity and operational approvals.
-  Existing environment approvals still apply to scheduled jobs; a schedule does
-  not bypass them. Agree on any unattended-run policy with the environment owners.
+  setup. Enable scheduling after the evaluation owners agree on the models,
+  task settings, workload coverage, cadence, GPU capacity and approvals.
+  Scheduled runs still require the configured environment approvals.
 - Set `CRYSTAL_MANUAL_ACTORS` to a comma-separated list of approved GitHub logins.
-  Both the original actor and rerun actor must appear in it. An empty list disables
-  manual submissions before any build starts. GitHub repository permissions still apply.
+  Both the original actor and rerun actor must appear in it. An empty list
+  disables manual submissions. GitHub repository permissions still apply.
 - Set `CRYSTAL_QUALIFICATION_PROFILE` to the deployed, allowlisted profile to use
   for scheduled runs and manual runs with an empty `profile_id`. Crystal's service
   owner deploys the profile and adds its ID to `CRYSTAL_AKLR_ALLOWED_PROFILE_IDS`.
   Declare the intended task list explicitly in the profile's `accuracy.tasks`.
-- The trusted default-branch `stack.json` supplies the digest-pinned SGLang image.
-  Candidate and trusted SGLang images must match; a PR changing the stack requires
-  review before it can be qualified. The image preserves the bundled AITER,
-  torch and Triton and installs AKLR, matching native `sglang-test`.
-  `CRYSTAL_SGLANG_BASE_IMAGE` is no longer used. V1 targets Linux x86-64/gfx950;
-  additional framework or hardware images need their own reviewed support.
-- Pre-create `ghcr.io/amd-agi/aklr-sglang` as a **private** package and grant this
-  repository's Actions write access. The workflow refuses to create a package
-  implicitly or push when its visibility is not private. Provision private pull
-  credentials on the service's GPU workers independently.
+- Give Crystal's GPU workers read access to the AKLR repository and the official
+  SGLang runtime pinned in AKLR's `stack.json`. Crystal owns the install and
+  evaluation on its isolated workers.
 
 ## Scheduled runs: merged changes only
 
 The proposed schedule is Saturday at **10:17 UTC**, once each week. GitHub captures the latest `main` commit when it starts
-the scheduled run. That exact SHA is used throughout the build, submission and
+the scheduled run. That exact SHA is used throughout submission, evaluation and
 Check publication, even if more PRs merge while it runs. Scheduled runs never
 select an open PR or require a PR number. They cover the changes already merged
 into that commit.
 
 Scheduled jobs are **disabled by default** behind `CRYSTAL_SCHEDULE_ENABLED`.
 The timer may appear as a skipped workflow while disabled; no qualification
-runner, build or submission starts. The workflow must be merged onto the default
+runner or submission starts. The workflow must be merged onto the default
 branch for GitHub's timer to take effect. No branch protections or required
 checks are changed; periodic qualification is not a per-PR merge requirement.
 
@@ -79,9 +67,9 @@ empty to use the repository default. Crystal owns the model, tasks, samples,
 scoring settings and publication policy for that ID. Verify that the profile's
 model and serving settings work with AKLR's pinned SGLang image.
 
-After validation the workflow builds the candidate using the trusted
-default-branch Dockerfile. It sends the exact SHA, immutable image digest and
-profile ID to Crystal via a signed `POST /api/v1/qualification-runs`.
+After validation the workflow sends the exact SHA and profile ID to Crystal via
+a signed `POST /api/v1/qualification-runs`. The PR number, when present, and the
+Actions run URL identify the source of the request.
 Crystal acknowledges the queued run with HTTP 202. The Actions summary links to
 the tested commit. Resubmitting the same payload with the same Actions run ID
 reuses the Crystal run. Start a new workflow for a new evaluation.
@@ -95,8 +83,8 @@ are available in Crystal. The App uses Checks write and Metadata read permission
 ## Pilot rollout
 
 1. Run `aklr-sglang-smoke-v1` from AKLR on an eligible commit. Confirm Crystal
-   receives the request, pulls the submitted image digest, records both GSM8K
-   and HellaSwag results and AKLR dispatch evidence, and publishes a final
+   receives the request, checks out and installs the submitted commit, records
+   GSM8K and HellaSwag results and AKLR dispatch evidence, and publishes a final
    `neutral` check on the same commit.
 2. After the text tests and serving settings are stable, deploy and allowlist an
    informational Crystal profile covering GSM8K, MMLU, HellaSwag, HumanEval,
@@ -150,10 +138,9 @@ validation and public output. `node --test .github/scripts/tests/*.test.cjs`
 tests native-CI eligibility and profile selection. Validate the YAML with actionlint before deployment.
 The separate `Crystal integration contract tests` workflow runs the Python and
 Node tests on relevant PRs without credentials, service access, or GPU runners.
-No real image build, GPU execution or Check publication occurs in these tests.
 
-The image enables `AKLR_SGLANG_PLUGIN=1`, retains AITER as a separate dependency,
-and preserves normal dispatch admission rules. New unmeasured PR kernels can
+Crystal enables `AKLR_SGLANG_PLUGIN=1` and retains normal dispatch admission in
+the official SGLang runtime. New unmeasured PR kernels can
 fall back. Crystal collects run-level `AKLR_TRACE=all` evidence and rejects fallback-only
 qualification. This does not prove coverage of every changed kernel. Informational
 pilots return a neutral Check; a release gate also needs comparable benchmark

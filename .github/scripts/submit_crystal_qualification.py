@@ -14,7 +14,6 @@ import urllib.parse
 import urllib.request
 
 COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
-IMAGE_DIGEST = re.compile(r"ghcr\.io/amd-agi/aklr-sglang@sha256:[0-9a-f]{64}")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -46,8 +45,6 @@ def request_body(args: argparse.Namespace) -> bytes:
         raise ValueError("pull request must be a positive integer or omitted for a main commit")
     if COMMIT_SHA.fullmatch(args.commit_sha) is None:
         raise ValueError("commit SHA must contain 40 lowercase hexadecimal characters")
-    if IMAGE_DIGEST.fullmatch(args.image) is None:
-        raise ValueError("image must use an immutable sha256 digest")
     # Crystal owns the allowlist and profile contents. The sender supplies only the ID.
     if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", args.profile_id) is None:
         raise ValueError("invalid qualification profile")
@@ -59,11 +56,10 @@ def request_body(args: argparse.Namespace) -> bytes:
     ):
         raise ValueError("invalid workflow URL")
     payload = {
-        "schema_version": 2,
+        "schema_version": 3,
         "repository": args.repository,
         "pull_request": args.pull_request,
         "commit_sha": args.commit_sha,
-        "image": args.image,
         "profile_id": args.profile_id,
         "workflow_run_url": args.workflow_run_url,
     }
@@ -110,7 +106,6 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--repository", default="AMD-AGI/AKLR")
     result.add_argument("--pull-request", type=int, help="Omit for a pinned main/release commit")
     result.add_argument("--commit-sha", required=True)
-    result.add_argument("--image", required=True)
     result.add_argument("--profile-id", required=True)
     result.add_argument("--workflow-run-url", required=True)
     return result
