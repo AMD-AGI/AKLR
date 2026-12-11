@@ -102,7 +102,10 @@
         "n_seqs": 1,
         "n_starts": 2,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.337,
+      "microseconds": 25.5
     },
     {
       "axes": {
@@ -111,7 +114,10 @@
         "n_seqs": 6,
         "n_starts": 7,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.41,
+      "microseconds": 25.6
     },
     {
       "axes": {
@@ -120,7 +126,10 @@
         "n_seqs": 12,
         "n_starts": 13,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.363,
+      "microseconds": 27.5
     },
     {
       "axes": {
@@ -129,7 +138,10 @@
         "n_seqs": 18,
         "n_starts": 19,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.328,
+      "microseconds": 27.2
     },
     {
       "axes": {
@@ -138,7 +150,10 @@
         "n_seqs": 24,
         "n_starts": 25,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.366,
+      "microseconds": 28.2
     },
     {
       "axes": {
@@ -147,7 +162,10 @@
         "n_seqs": 30,
         "n_starts": 31,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.472,
+      "microseconds": 29.4
     },
     {
       "axes": {
@@ -156,7 +174,10 @@
         "n_seqs": 36,
         "n_starts": 37,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.542,
+      "microseconds": 30.2
     },
     {
       "axes": {
@@ -165,7 +186,10 @@
         "n_seqs": 42,
         "n_starts": 43,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.525,
+      "microseconds": 63.6
     },
     {
       "axes": {
@@ -174,7 +198,10 @@
         "n_seqs": 48,
         "n_starts": 49,
         "n_slots": 310075
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.634,
+      "microseconds": 64.2
     }
   ],
   "layout_variants": {
