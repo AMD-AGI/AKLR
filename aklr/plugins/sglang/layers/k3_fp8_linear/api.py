@@ -17,9 +17,11 @@ them (``attach``):
   own front GEMM (a concurrency-48 verify step's), through kimi_k3_mxfp8_moe_front in one launch.
 
 The fp8 copies serve up to ``MAX_ROWS`` rows, the MXFP8 ones up to ``MX_MAX_ROWS``, sglang's bf16 GEMMs past them. A
-copy is made only where the dispatcher serves its op at some of those rows (a measured schema of its shape): without
-the schemas the server runs as it would without the routes, holding no copy. One line is logged at load either way.
-``AKLR_DISABLE=<op>@1.0`` hands every call of that op back."""
+copy is made only of a weight its layout tiles, and only where the dispatcher serves its op at some of those rows (a
+measured schema of its shape), asked before anything is quantized: without the schemas the server runs as it would
+without the routes, holding no copy. While ``AKLR_EXPORT`` records the calls the copies are made unasked, so that the
+calls recorded are the model's own. One line is logged at load either way. ``AKLR_DISABLE=<op>@1.0`` hands every call
+of that op back."""
 
 from __future__ import annotations
 
@@ -28,6 +30,7 @@ import math
 
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.k3_fp8_linear.contract import (
@@ -211,15 +214,38 @@ _FRONTS: dict[int, tuple] = {}
 
 class _Copy:
     """A kind of copy: its precision's name, the op that reads it, the rows it serves, how a bf16 weight [N, K] is
-    quantized to it (codes, scales) and the scales' shape and dtype; whether a weight of [N, K] tiles as it holds it."""
+    quantized to it (codes, scales), the scales' shape and dtype, whether its codes are marked shuffled (aiter's
+    preshuffle); whether a weight of [N, K] tiles as it holds it."""
 
-    def __init__(self, name, op, max_rows, quantize_fn, scale_shape, scale_dtype, tiles=lambda n, k: True):
+    def __init__(self, name, op, max_rows, quantize_fn, scale_shape, scale_dtype, shuffled, tiles):
         self.name, self.op, self.max_rows, self.quantize = name, op, max_rows, quantize_fn
-        self.scale_shape, self.scale_dtype, self.tiles = scale_shape, scale_dtype, tiles
+        self.scale_shape, self.scale_dtype, self.shuffled, self.tiles = (
+            scale_shape,
+            scale_dtype,
+            shuffled,
+            tiles,
+        )
+
+    def placeholder(self, n, k, device) -> tuple[torch.Tensor, torch.Tensor]:
+        """Codes and scales of a [N, K] weight as this copy holds them, unset: what the dispatcher reads of them (their
+        shapes, dtypes and layout mark) without quantizing anything."""
+        codes = torch.empty(n, k, dtype=torch.float8_e4m3fn, device=device)
+        codes.is_shuffled = self.shuffled
+        return codes, torch.empty(self.scale_shape(n, k), dtype=self.scale_dtype, device=device)
 
 
 def _fp8_copy() -> _Copy:
-    return _Copy("fp8", kimi_k3_fp8_linear, MAX_ROWS, quantize, lambda n, k: (n,), torch.float32)
+    """An fp8 copy, read by kimi_k3_fp8_linear: aiter's 16 x 16 preshuffle of 16-row by 32-byte tiles."""
+    return _Copy(
+        "fp8",
+        kimi_k3_fp8_linear,
+        MAX_ROWS,
+        quantize,
+        lambda n, k: (n,),
+        torch.float32,
+        shuffled=True,
+        tiles=lambda n, k: n % 16 == 0 and k % 32 == 0,
+    )
 
 
 def _mx_copy(op=None) -> _Copy:
@@ -231,6 +257,7 @@ def _mx_copy(op=None) -> _Copy:
         quantize_mx,
         lambda n, k: (n, k // 32),
         torch.float8_e8m0fnu,
+        shuffled=False,
         tiles=lambda n, k: n % 16 == 0 and k % 128 == 0,
     )
 
@@ -242,8 +269,8 @@ def _attach(kind, modules, weight_of, shape_of, attr, copy, weights_of=None) -> 
     shapes = [shape_of(module) for module in modules]
     if not modules or not all(copy.tiles(*shape) for shape in shapes):
         return
-    if getattr(modules[0], attr, None) is None:
-        first = copy.quantize(weight_of(modules[0]))
+    if getattr(modules[0], attr, None) is None and not env.AKLR_EXPORT:
+        first = copy.placeholder(*shapes[0], weight_of(modules[0]).device)
         weights = weights_of(modules[0], *first) if weights_of else first
         reason = _served(copy.op, range(1, copy.max_rows + 1), *weights, out_dtype=torch.bfloat16)
         if reason is not None:
@@ -310,6 +337,8 @@ def attach(model) -> None:
         _mx_copy(kimi_k3_mxfp8_moe_front),
         weights_of=_front_parts,
     )
+    # sglang builds every front anew at each post-load: the registry holds this load's alone
+    _FRONTS.clear()
     for moe in fronts:
         held = getattr(moe, "_aklr_mxfp8_front", None)
         if held is not None:
@@ -335,6 +364,14 @@ def in_projection(attn, hidden_states) -> torch.Tensor | None:
     return None
 
 
+def _row_count_invariant_inference() -> bool:
+    """Whether the server runs batch-invariant or deterministic inference."""
+    from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
+    from sglang.srt.runtime_context import get_exec
+
+    return is_batch_invariant_mode_enabled() or get_exec().deterministic.enable_deterministic_inference
+
+
 @sglang_route(f"{_MODULE}.KimiK3LinearForCausalLM.post_load_weights", versions=_VERSIONS, around=True)
 def _post_load_weights(orig, self):
     """sglang's post-load (its merged weights built), then the copies of three of them."""
@@ -348,10 +385,12 @@ def _post_load_weights(orig, self):
 def _k3_bf16_gemm(x, weight, out=None, out_dtype=None):
     """sglang's Kimi-K3 bf16 GEMM, for a MoE layer's merged front (KimiK3MoE._forward_fused's at the rows
     kimi_k3_latent_moe leaves to sglang) from the layer's MXFP8 copy where kimi_k3_mxfp8_moe_front serves the rows:
-    one launch, the router's bf16 rows in it, out in sglang's dtype (bf16 on ROCm). Any other GEMM is sglang's."""
+    one launch, the router's bf16 rows in it, out in sglang's dtype (bf16 on ROCm). Any other GEMM is sglang's, and
+    every one under batch-invariant or deterministic inference, which a precision chosen by the row count would break."""
     held = _FRONTS.get(weight.data_ptr())
     if (
         held is None
+        or _row_count_invariant_inference()
         or held[0] is not weight
         or out is not None
         or x.dim() != 2

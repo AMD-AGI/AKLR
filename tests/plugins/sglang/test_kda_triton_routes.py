@@ -18,6 +18,7 @@ import pytest
 import torch
 
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.k3_fp8_linear import api as fp8_api
@@ -33,8 +34,9 @@ TARGET = "sglang.srt.layers.attention.linear.kernels.kda_triton.TritonKDAKernel.
 (EXTEND,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
 
 HEADS, DIM, SLOTS = 2, 128, 5
-# a row of sglang's [f_a | b] projection at this head count (f_a, b, the pad to 8): beta is a column slice of it
-BFA = DIM + HEADS + 6
+# a row of sglang's [f_a | b] projection at this head count (f_a, b, the pad): beta is a column slice of it. The pad
+# keeps a multiple of 8 rows, as sglang's does, and makes the in-projection merged over it whole 16-row tiles, as at TP8
+BFA = DIM + HEADS + 14
 
 # sglang 0.5.22's and 0.5.23's TritonKDAKernel.extend (srt/layers/attention/linear/kernels/kda_triton.py)
 P, K, V = (
@@ -1015,7 +1017,7 @@ class Fp8Op:
 
     def __init__(self):
         self.reason = self.verdict = None
-        self.calls, self.outputs = [], []
+        self.calls, self.outputs, self.asked = [], [], 0
 
     def __call__(self, x, weight, weight_scale, out_dtype=None, out=None):
         self.calls.append((x, weight, weight_scale, out_dtype))
@@ -1026,6 +1028,7 @@ class Fp8Op:
         return self.outputs[-1]
 
     def serving(self, x, *weights, out_dtype=None):
+        self.asked += 1
         return self.verdict if self.verdict is not None else SimpleNamespace(misc={})
 
 
@@ -1073,14 +1076,14 @@ class KdaModule(KimiK3DeltaAttention):
     """sglang 0.5.23's KDA layer as attach reads it: [q, k, v, g] and the [f_a | b | pad] merged at load; ``weights``
     the three (f_b's last)."""
 
-    def __init__(self, gen, **settings):
+    def __init__(self, gen, b=COPY_B, bfa_rows=COPY_BFA, **settings):
         self.weights = (
             randn(gen, COPY_QKVG, MODEL),
-            randn(gen, COPY_BFA, MODEL),
+            randn(gen, bfa_rows, MODEL),
             randn(gen, 4 * DIM, COPY_FA),
         )
         super().__init__(self.weights, **settings)
-        self.split_sizes, self._bfa_b_size = [3 * COPY_QKVG // 4, COPY_QKVG // 4], COPY_B
+        self.split_sizes, self._bfa_b_size = [3 * COPY_QKVG // 4, COPY_QKVG // 4], b
 
     def merged(self):
         """The in-projection's two weights merged as its copies hold them: [q, k, v, g] over [f_a | b | pad]."""
@@ -1095,6 +1098,10 @@ class MoeModule:
         self.front = self._front_w = randn(gen, GATE_UP + EXPERTS + LATENT, MODEL)
         self._front_sizes = [GATE_UP, EXPERTS, LATENT]
         self._eligible_for_fused_front = fused_front
+
+    def rebuild_front(self):
+        """sglang's post-load building the merged front anew (new values, a new tensor)."""
+        self.front = self._front_w = -self._front_w
 
     def mx_rows(self):
         """The front's rows its MXFP8 copy holds: [shared gate_up | latent down_proj], the router's left out."""
@@ -1162,6 +1169,28 @@ def rows(n, seed=3):
     return randn(torch.Generator().manual_seed(seed), n, MODEL)
 
 
+@pytest.fixture
+def quantizers(monkeypatch):
+    """The two quantizers attach calls, each recording the weights it quantized; the fp8 one refusing a weight aiter's
+    16 x 16 preshuffle cannot tile, as aiter's shuffle_weight does."""
+    seen = SimpleNamespace(fp8=[], mx=[])
+    fp8, mx = fp8_api.quantize, fp8_api.quantize_mx
+
+    def quantize(weight):
+        if weight.shape[0] % 16:
+            raise RuntimeError(f"shuffle_weight: {weight.shape[0]} rows are not whole 16-row tiles")
+        seen.fp8.append(weight)
+        return fp8(weight)
+
+    def quantize_mx(weight):
+        seen.mx.append(weight)
+        return mx(weight)
+
+    monkeypatch.setattr(fp8_api, "quantize", quantize)
+    monkeypatch.setattr(fp8_api, "quantize_mx", quantize_mx)
+    return seen
+
+
 @pytest.mark.parametrize("copy", ["fp8", "mxfp8"])
 @pytest.mark.parametrize("defer_f_b", [False, True])
 def test_an_in_projection_runs_from_the_merged_copy_that_serves_its_rows(
@@ -1193,11 +1222,17 @@ def test_an_in_projection_runs_from_the_merged_copy_that_serves_its_rows(
     assert torch.equal(forget_gate, f_a if defer_f_b else tiny_gemm(f_a, attn.weights[2]))
 
 
-# what keeps an in-projection off its copy, each named for the setup: a layer whose merge the MXFP8 copy does not
-# tile, so that attach makes it the fp8 copy alone
+def past_the_copies_rows(ops, monkeypatch):
+    monkeypatch.setattr(fp8_api, "MAX_ROWS", IN_ROWS - 1)
+    monkeypatch.setattr(fp8_api, "MX_MAX_ROWS", IN_ROWS - 1)
+
+
+# what keeps an in-projection off its copies, each named for the setup
 IN_PROJ_OFF_THE_COPY = {
-    "copy_declines": lambda ops, monkeypatch: setattr(ops.fp8, "reason", FallbackReason.NOT_WARMED),
-    "past_the_copys_rows": lambda ops, monkeypatch: monkeypatch.setattr(fp8_api, "MAX_ROWS", IN_ROWS - 1),
+    "copies_decline": lambda ops, monkeypatch: [
+        setattr(op, "reason", FallbackReason.NOT_WARMED) for op in (ops.fp8, ops.mx)
+    ],
+    "past_the_copies_rows": past_the_copies_rows,
 }
 
 
@@ -1206,14 +1241,15 @@ def test_an_in_projection_its_copy_does_not_serve_runs_the_op_over_the_bf16_weig
     in_proj, fp8_ops, k3_modules, monkeypatch, change
 ):
     change(fp8_ops, monkeypatch)
-    attn = attached(KimiK3DeltaAttention(in_proj.weights))
+    attn = attached(KdaModule(torch.Generator().manual_seed(2)))
     qkv, _, forget_gate, _ = IN_PROJ(attn, in_proj.hidden_states, False)
-    assert len(in_proj.op.calls) == 1 and forget_gate is in_proj.op.outputs[2] and not fp8_ops.mx.calls
+    assert len(in_proj.op.calls) == 1 and forget_gate is in_proj.op.outputs[2]
+    assert not fp8_ops.fp8.outputs and not fp8_ops.mx.outputs
 
 
 def test_batch_invariant_inference_keeps_the_in_projection_off_its_copy(in_proj, fp8_ops, k3_modules):
     in_proj.sglang.batch_invariant = True
-    attn = attached(KimiK3DeltaAttention(in_proj.weights))
+    attn = attached(KdaModule(torch.Generator().manual_seed(2)))
     assert IN_PROJ(attn, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT
     assert not fp8_ops.fp8.calls and not in_proj.op.calls
 
@@ -1272,11 +1308,12 @@ def test_after_the_weights_load_each_projection_gets_its_copies(k3_model, fp8_op
         assert same(front_copy(fp8_ops.front.calls[-1]), fp8_api.quantize_mx(moe.mx_rows()), shuffled=False)
 
 
-def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_ops):
-    """Where the dispatcher serves an op at none of its rows, no layer holds that op's copies: their routes stay with
-    sglang."""
+def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_ops, quantizers):
+    """Where the dispatcher serves an op at none of its rows, no layer holds that op's copies, nothing is quantized
+    (the dispatcher is asked first) and their routes stay with sglang."""
     fp8_ops.fp8.verdict = fp8_ops.mx.verdict = fp8_ops.front.verdict = FallbackReason.NO_SCHEMA
     fp8_api.attach(k3_model)
+    assert not quantizers.fp8 and not quantizers.mx
     for layer in k3_model.model.layers:
         assert fp8_api.in_projection(layer.self_attn, rows(8)) is None
         assert fp8_api.in_projection(layer.self_attn, rows(fp8_api.MAX_ROWS + 1)) is None
@@ -1285,15 +1322,18 @@ def test_without_a_served_schema_no_layer_holds_a_copy(k3_model, fp8_ops):
 
 
 def test_a_second_post_load_refreshes_the_copies_in_place(k3_model, fp8_ops):
-    """Captured graphs hold the copies' storage: a second post-load writes the new weights' copies into it."""
+    """Captured graphs hold the copies' storage: a second post-load writes the new weights' copies into it. The front
+    sglang built anew is the one served; the one it replaced goes back to sglang (no longer held)."""
     fp8_api.attach(k3_model)
     attn, moe = k3_model.model.layers[0].self_attn, k3_model.model.layers[0].mlp
     fp8_api.in_projection(attn, rows(8))
     FRONT_GEMM(rows(8), moe.front)
     held = (fp8_ops.fp8.calls[-1][1].data_ptr(), fp8_ops.front.calls[-1][1].data_ptr())
     attn.weights[0].mul_(2)
-    moe.front.mul_(-1)
+    old_front = moe.front
+    moe.rebuild_front()
     fp8_api.attach(k3_model)
+    assert FRONT_GEMM(rows(8), old_front) is FallbackReason.OUT_OF_CONTRACT
     fp8_api.in_projection(attn, rows(8))
     FRONT_GEMM(rows(8), moe.front)
     assert (fp8_ops.fp8.calls[-1][1].data_ptr(), fp8_ops.front.calls[-1][1].data_ptr()) == held
@@ -1320,11 +1360,23 @@ NO_COPY = {
 
 
 @pytest.mark.parametrize("module, make", NO_COPY.values(), ids=list(NO_COPY))
-def test_other_layers_hold_no_copy(k3_model, fp8_ops, module, make):
+def test_other_layers_hold_no_copy(k3_model, fp8_ops, quantizers, module, make):
     setattr(k3_model.model.layers[0], module, make(torch.Generator().manual_seed(2)))
     fp8_api.attach(k3_model)
     assert not serves_from_a_copy(getattr(k3_model.model.layers[0], module))
     assert serves_from_a_copy(getattr(k3_model.model.layers[2], module))
+
+
+def test_an_in_projection_its_copies_cannot_tile_gets_none(k3_model, fp8_ops, quantizers):
+    """TP4's in-projection: [f_a | b] 152 rows (b 24, no pad), merged 1176 rows, not whole 16-row tiles. Neither copy
+    holds it, so nothing is quantized (aiter's 16 x 16 preshuffle would refuse it) and it stays on sglang's path."""
+    gen = torch.Generator().manual_seed(2)
+    for layer in k3_model.model.layers[::2]:
+        layer.self_attn = KdaModule(gen, b=24, bfa_rows=152)
+    fp8_api.attach(k3_model)
+    # the MoE fronts' MXFP8 copies alone
+    assert not quantizers.fp8 and all(w.shape == (GATE_UP + LATENT, MODEL) for w in quantizers.mx)
+    assert not any(serves_from_a_copy(layer.self_attn) for layer in k3_model.model.layers[::2])
 
 
 def test_the_moe_front_gemm_runs_from_its_copy_in_one_launch(k3_model, fp8_ops):
@@ -1364,3 +1416,23 @@ def test_a_declined_front_goes_back_to_sglang(k3_model, fp8_ops):
     fp8_api.attach(k3_model)
     fp8_ops.front.reason = FallbackReason.NO_WORKLOAD
     assert FRONT_GEMM(rows(8), k3_model.model.layers[1].mlp.front) is FallbackReason.NO_WORKLOAD
+
+
+def test_batch_invariant_inference_keeps_the_front_gemm_with_sglang(in_proj, k3_model, fp8_ops):
+    """A precision chosen by the row count would make a row's front depend on its batch."""
+    fp8_api.attach(k3_model)
+    in_proj.sglang.batch_invariant = True
+    moe = k3_model.model.layers[1].mlp
+    assert FRONT_GEMM(rows(8), moe.front) is FallbackReason.OUT_OF_CONTRACT and not fp8_ops.front.calls
+
+
+def test_while_exporting_the_copies_are_made_without_asking(k3_model, fp8_ops, monkeypatch):
+    """AKLR_EXPORT records the calls the dispatcher is asked: attach asks nothing, so that the calls recorded are the
+    model's own, and makes every copy, so that the model's calls reach the ops."""
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    fp8_ops.fp8.verdict = fp8_ops.mx.verdict = fp8_ops.front.verdict = FallbackReason.NO_SCHEMA
+    fp8_api.attach(k3_model)
+    assert not fp8_ops.fp8.asked and not fp8_ops.mx.asked and not fp8_ops.front.asked
+    attn, moe = k3_model.model.layers[0].self_attn, k3_model.model.layers[0].mlp
+    assert serves_from_a_copy(attn) and serves_from_a_copy(moe)

@@ -22,11 +22,17 @@ _DEQUANTIZED: dict = {}
 
 
 def _dequantized(weight, weight_scale):
-    """The bf16 weight of aiter's shuffled fp8 weight ([N / 16][K / 32][2][16][16] back to [N, K]) and its scales."""
-    key = (weight.data_ptr(), weight_scale.data_ptr(), tuple(weight.shape), weight.device)
+    """The bf16 weight of an fp8 weight and its scales: aiter's shuffled one ([N / 16][K / 32][2][16][16]) back in
+    [N, K] order first, a row-major one as it is."""
+    shuffled = getattr(weight, "is_shuffled", False)
+    key = (weight.data_ptr(), weight_scale.data_ptr(), tuple(weight.shape), weight.device, shuffled)
     if key not in _DEQUANTIZED:
         n, k = weight.shape
-        codes = weight.view(n // 16, k // 32, 2, 16, 16).permute(0, 3, 1, 2, 4).reshape(n, k)
+        codes = (
+            weight.view(n // 16, k // 32, 2, 16, 16).permute(0, 3, 1, 2, 4).reshape(n, k)
+            if shuffled
+            else weight
+        )
         _DEQUANTIZED[key] = (codes.float() * weight_scale.float()[:, None]).bfloat16()
     return _DEQUANTIZED[key]
 
