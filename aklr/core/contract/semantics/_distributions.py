@@ -677,6 +677,121 @@ class PackedRequestRowsDistribution(Distribution):
         return bool(((tensor >= 0) & (tensor <= self._hi())).all())
 
 
+_PAGE = 64  # KV slots a page (SGLang's --page-size)
+
+
+class VerifyBatchDistribution(Distribution):
+    """One field of a speculative verify (or draft) step over paged requests: ``requests``
+    requests of ``steps`` rows each, row t request t // steps's token t % steps.
+
+    ``req_pool_indices`` each request's distinct request slot, ``seq_lens`` its context's
+    length (its first row's position), ``positions`` each row's position (one axis, or three
+    equal MRoPE axes), ``out_cache_loc`` each row's KV slot, ``req_to_token`` each request
+    slot's KV slot per position (pages of 64 consecutive slots of a ``kv_slots`` pool),
+    ``cache_slots`` each request slot's distinct state slot of ``cache_slots``, and
+    ``rope_positions`` each request slot's ring of ``ring`` rows: row p % ring the last
+    position p before its context's end, its three axes equal. Any values in range: request
+    and state slots, lengths, positions and KV slots of the pools' sizes. Drawn the same for
+    every field of a shape, without the generator, so the tensors of a call agree: requests
+    whose contexts end ``context`` - ``steps`` - 1 - 3 r tokens in (different 4-token group
+    phases), each in pages of its own spread over the pool."""
+
+    kind: Literal["verify_batch"] = "verify_batch"
+    field: Literal[
+        "req_pool_indices",
+        "seq_lens",
+        "positions",
+        "out_cache_loc",
+        "req_to_token",
+        "cache_slots",
+        "rope_positions",
+    ]
+    requests: str | int
+    steps: str | int
+    context: str | int
+    kv_slots: str | int
+    cache_slots: str | int = 1
+    ring: str | int = 4
+    expr_fields = ("requests", "steps", "context", "kv_slots", "cache_slots", "ring")
+
+    def accepts_dtype(self, dtype):
+        return dtype in (DType.INT32, DType.INT64)
+
+    def _seq_lens(self) -> list[int]:
+        lens = [self.context - self.steps - 1 - 3 * r for r in range(self.requests)]
+        if not lens or lens[-1] < 0:
+            raise ValueError(
+                f"{self.requests} requests of {self.steps} rows in a {self.context}-token context"
+            )
+        return lens
+
+    def _pages(self, device):
+        """Each request's pages, in position order: a fixed permutation of the pool's pages (drawn on ``device``,
+        the one the call's generator draws on)."""
+        import torch
+
+        per = -(-self.context // _PAGE)
+        n = self.kv_slots // _PAGE
+        if n < self.requests * per:
+            raise ValueError(f"{self.requests} requests of {per} pages in a pool of {n}")
+        order = torch.randperm(n, generator=torch.Generator(device=device).manual_seed(n), device=device)
+        return order[: self.requests * per].reshape(self.requests, per).cpu()
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        storage_dtype = torch_dtypes(dtype)[0]
+        lens, steps = self._seq_lens(), self.steps
+        requests = range(self.requests)
+        # request r's slot: odd slots from 1, so slot 0 (SGLang's padding request's) is unused
+        req = [2 * r + 1 for r in requests]
+        if self.field == "req_pool_indices":
+            out = torch.tensor(req, device="cpu")
+        elif self.field == "seq_lens":
+            out = torch.tensor(lens, device="cpu")
+        elif self.field == "positions":
+            rows = torch.tensor([lens[r] + j for r in requests for j in range(steps)], device="cpu")
+            out = rows.expand(shape).clone() if len(shape) == 2 else rows
+        elif self.field in ("out_cache_loc", "req_to_token"):
+            pages = self._pages("cpu" if generator is None else generator.device)
+            positions = torch.arange(self.context, device="cpu")
+            slots = pages[:, positions // _PAGE] * _PAGE + positions % _PAGE
+            if self.field == "out_cache_loc":
+                out = torch.stack([slots[r, lens[r] : lens[r] + steps] for r in requests]).flatten()
+            else:
+                out = torch.zeros(shape, dtype=torch.int64, device="cpu")
+                out[req] = slots
+        elif self.field == "cache_slots":
+            out = torch.zeros(shape, dtype=torch.int64, device="cpu")
+            out[req] = torch.tensor([self.cache_slots - 1 - 2 * r for r in requests], device="cpu")
+        else:  # rope_positions
+            ring = self.ring
+            out = torch.zeros(shape, dtype=torch.int64, device="cpu")
+            for r in requests:
+                last = lens[r] - 1
+                held = torch.tensor([max(last - (last - q) % ring, 0) for q in range(ring)], device="cpu")
+                out[req[r] * ring : req[r] * ring + ring] = held[:, None]
+        if tuple(out.shape) != tuple(shape):
+            raise ValueError(f"{self.field} of shape {tuple(out.shape)}, not {tuple(shape)}")
+        # built on the host, returned where the generator draws (the call's device)
+        return out.to(storage_dtype).to("cpu" if generator is None else generator.device)
+
+    def contains(self, tensor, dtype):
+        hi = {
+            "req_pool_indices": None,
+            "seq_lens": self.context,
+            "positions": self.context,
+            "out_cache_loc": self.kv_slots - 1,
+            "req_to_token": self.kv_slots - 1,
+            "cache_slots": self.cache_slots - 1,
+            "rope_positions": self.context,
+        }[self.field]
+        ok = tensor >= 0
+        if hi is not None:
+            ok &= tensor <= hi
+        return bool(ok.all())
+
+
 # A DeepSeek-V4 fp8 kv cache token, in bytes: payload, codes, scale slot, exponents
 _PAYLOAD_BYTES, _CODES, _SCALE_BYTES, _EXPONENTS = 576, 448, 8, 7
 
@@ -845,7 +960,8 @@ DistributionUnion = Annotated[
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
-    | PackedRequestRowsDistribution,
+    | PackedRequestRowsDistribution
+    | VerifyBatchDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)

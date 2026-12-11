@@ -54,54 +54,6 @@ The files are kept as upstream formats them (ruff skips both directories, `pypro
 | `deepseek_v41/fused.py` `post_combine_norm`, `prewarm_tail`; `draft.py` `_build` | the fused draft tail's verdict compares its streams and combine with SGLang's `hc_post` and `mhc_combine`, as `post_combine`'s does (upstream compares them with `_post_combine`, the kernel `post_combine` checks), and is made on seeded random rows when the draft is built, as `fused.prewarm` makes the target's (upstream makes it at the first eager call, a capture's warm-up) |
 | `deepseek_v41/gfx950/attention/compressor.py` `finish_loads` | the RoPE loads a row issues before it knows whether it completes take position max(pos - 1, 0): at position 0 upstream's index is negative, an unsigned buffer offset some 4 GiB past the table |
 
-## Qwen3.8-Flash-Next (`qwen38_flash_next/`)
-
-`qwen38_flash_next/` (the target verify in 13 launches and the MTP draft in one, gfx950, TP 1) is sgl-amd-mono's at
-`968a59aa` (its main of 2026-12-09; the package last changed at `bd35b66`), on the `common/` above, whose modules it
-reads are those of `48b650ef`. Its README and tests are not copied; its CPU tests are ported to
-`tests/plugins/sglang/monokernels/qwen38_flash_next/` (with AKLR's own in `test_aklr.py`). As every AKLR spec, it
-runs with `--enable-amd-monokernel` and `SGLANG_PLUGINS=aklr`. On top of that commit
-it carries these sgl-amd-mono PRs that were open at the time (the `[2/9]`..`[9/9]` series in its order, each
-a commit of its own here; `gfx950/kernel.py`, `layout.py`, `device.py` and `draft_head.py` are the series' files
-but for the import paths, the #297 barrier and the down group size below):
-
-| PR | change |
-|---|---|
-| sgl-amd-mono#297 (`a7e23f3`) | `stage_qsa_prep` ends with a barrier: `stage_qsa_scores` reuses the LDS `PREP_KEYS` the ring stores load from, and a request whose rows do not end a 4-token group had no barrier after its last ring store (about 1 in 1,100 launches wrote a wrong ring slot) |
-| sgl-amd-mono#163 (`4c9f20e`, code only) | with SGLang's 4-slot index-key ring, only the step's last QSA layer stores the RoPE positions (`P_RP_STORE`), so every QSA layer compresses a group that straddles the verify rows at its start position (11 of the 12 QSA layers rotated it 4 positions too far) |
-| sgl-amd-mono#204 (`a36c1b2`) | the draft's build keeps the draft runners' graph captures out of SGLang's `_CaptureCheck`: SGLang 0.5.23's draft graph runners run the model runner's capture hooks, and the check, built for the target's verify keys, refused the draft's decode capture |
-| sgl-amd-mono#298 (`a0641ed`) | the launches are dispatched through aiter's `_run_compiled`, as `deepseek_v41/` does, not FlyDSL's JIT call (an eager launch, as in check mode, retraced on FlyDSL 0.5) |
-| sgl-amd-mono#164 (`efc6f57`) | the hand-off waits go through `common.sync._spin`, and the launch scratch (the mailboxes) is uncached memory (a zeroed one-rank `common.peer.PeerBuffer`) |
-| sgl-amd-mono#165 (`020e579`) | nontemporal loads for the MXFP4 expert and FP8 projection weight streams |
-| sgl-amd-mono#166 (`3c39c3e`) | each stage's tasks start on the CTAs the previous stage leaves idle |
-| sgl-amd-mono#167 (`bdcb650`) | a shorter QSA chain: merged poll rounds, early loads, the attention tail as its own stage after the selection |
-| sgl-amd-mono#168 (`8ccfde2`) | the GDN gated RMSNorm is applied in out_proj (not bitwise: the norm's sum order changes) |
-| sgl-amd-mono#169 (`6cec9a2`) | the QSA index chain first: index tiles in qsa_proj round 0, the index prep inside the scores. It rewrites `stage_qsa_prep`, so #297's barrier is added again at the end of the new one |
-| sgl-amd-mono#170 (`8486eff`) | the HC mixer's K split is aligned to the branches, its norm applied after the GEMV |
-| sgl-amd-mono#171 (`844b706`) | the MTP draft's lm_head is an FP8 copy (`gfx950/draft_head.py`, one scale a vocab row; `SGLANG_AMD_MONO_QWEN38_DRAFT_HEAD_FP8=0` keeps the bf16 one); the target verifies with the bf16 lm_head |
-| sgl-amd-mono#272 (`e603709`) | the QSA radix top-k takes fewer passes and barriers |
-
-sgl-amd-mono#273 (wave-major MoE task order) is not carried: a 4-row verify step measured 0.5% slower with it and
-an 8-row one no faster.
-
-AKLR's changes, each marked `aklr:` (`diff -r <sgl-amd-mono>/sgl_amd_mono/qwen38_flash_next qwen38_flash_next`
-shows them and the PRs above):
-
-| file | change |
-|---|---|
-| every file | the package path in the imports (`sgl_amd_mono.` -> `aklr.plugins.sglang.monokernels.`) |
-| `spec.py`, `draft.py` | the specs' names (`qwen38_flash_next_aklr`, `qwen38_flash_next_mtp_aklr`) |
-| `spec.py` `MAX_R`; `gfx950/config.py` `MAX_R`, `MAX_T` | 2 requests, 8 rows (upstream 8, 32): the launches serve concurrency 1 and 2 (verify and draft extend steps of 4 or 8 rows, draft decode steps of 1 or 2); a larger step runs SGLang's forward. A cold FlyDSL cache compiles two widths, and the scratch is sized for 8 rows |
-| `gfx950/runner.py` `gdn_cache`, `ple_states`, `_hybrid_pool`, `SGLANG_READS` | SGLang 0.5.23's KV pool has no `layer_router` (SGLang 1.0's): the GDN and PLE states come from its request pool (`HybridReqToTokenPool.mamba2_layer_cache`, `short_conv_layer_cache`, `short_conv_layer_intermediate_cache`), as SGLang's own GDN backend and Qwen4-Exp's PLE read them; a KV pool with a layer router is still read through it |
-| `__init__.py` `HF_CONFIG`; `spec.py` `MROPE_SECTION`, `_config_disable_reasons`, `SPEC.requires` | refused as well: `norm_topk_prob` other than true (the launches renormalize the top-10 weights), MRoPE sections other than interleaved [11, 11, 10] (built into the QSA layers' RoPE), `--qsa-indexer-dtype fp8_e4m3` (0.5.23 can keep the compressed index keys in fp8; the launches move bf16 keys) and `--speculative-adaptive` (draft steps of other widths) |
-| `gfx950/runner.py` `qsa_cache_reasons` | the index-key ring and compressed keys must be bf16 |
-| `spec.py` `shape_reasons`; `draft.py` `_model_disable_reasons` | the draft, which may be loaded from its own config, is held to the same shapes, numerics and indexer settings as the target; the MRoPE check reads `rope_parameters` before `rope_scaling`, as SGLang 0.5.23's `get_rope_config` does |
-| `gfx950/weights.py` `proj_reasons` | a W8A8 projection with a static input scale is refused: the launches quantize activations per token |
-| `gfx950/runner.py` `DraftRunner.prepare_step` | the QSA-only launch's dummy mamba-slot map covers every request slot (upstream: 4096 entries) |
-| `draft.py` `_build`; `gfx950/runner.py` `DraftRunner.prepare_step` | the draft's token embedding is read when the tables are built, not at build: SGLang 0.5.23 replaces it with the target's afterwards (`init_lm_head`), and the old table is no longer kept |
-| `check.py` `_committed_state` | check mode also restores every QSA layer's index-key ring and the RoPE-position ring after SGLang's reference forward, so the launches compress pending groups from the state an unchecked step sees |
-| `gfx950/layout.py` `dn_sg` | the MoE down of 8 rows (a verify of 2 requests, a draft extend of 2) runs groups of 7 expert slots, not 4: its up to 81 slots make 12 groups of 21 CTAs, one of the 160 row-group tasks a wave (groups of 4: 21 groups of 12 CTAs, a second round on 64 waves); 4-row steps keep 4 |
-
 ## DeepSeek-V4-Pro (`deepseek_v4_pro/`)
 
 The glue's kernels are in `deepseek_v4_pro/gfx950/`: HIP files built by SGLang's `load_jit` (their definitions in

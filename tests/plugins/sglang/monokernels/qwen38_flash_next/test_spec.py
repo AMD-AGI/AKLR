@@ -3,7 +3,7 @@
 test/unit/test_qwen38_flash_next_spec.py (``VENDORED.md``) to its public seams: the
 configurations it refuses before load, the layer views it refuses after load (meta
 tensors of the real shapes), the verify widths it serves on the NEXTN recipe (aklr:
-1 or 2 requests), its build keys and its launch plan and scratch layout. SGLang checks
+1 or 2 requests), its launch plan, and the start-up refusal of a width AKLR serves no kernel. SGLang checks
 the declared requirements, the same way for every spec."""
 
 from pathlib import Path
@@ -15,9 +15,6 @@ import torch
 
 # the spec reads SGLang's monokernel interface: without SGLang there is nothing to test
 sglang = pytest.importorskip("sglang")
-# the runner imports the HIP device runtime (FlyDSL, aiter)
-pytest.importorskip("flydsl")
-pytest.importorskip("aiter")
 
 try:
     from sglang.kernels.plugin_kernels.amd import spec as registry
@@ -28,21 +25,17 @@ try:
 except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
     from sglang.srt.monokernels.guards import covered_capture_sizes
 
-from aklr.plugins.sglang.monokernels.common.plan import key_tuple
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import (
     HF_CONFIG,
     INDEXER_CONFIG,
     LAYER_PATTERN,
     MAX_CTX,
+    runner,
+    weights,
 )
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import draft as mtp
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import spec as q38
-from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import layout as LY
-from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights
-from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950.config import ConvStrides, MonoBuild
-from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950.runner import (
-    launch_plans,
-)
+from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import launch_plans
 
 TARGET, DRAFT = "Qwen4ExpForConditionalGeneration", "Qwen4ExpForCausalLMMTP"
 # amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8 config.json, text_config
@@ -97,34 +90,6 @@ def test_every_draft_call_site_calls_the_model_forward_attribute():
     }
     for path, call in calls.items():
         assert call in (root / path).read_text(), (path, call)
-
-
-def test_the_draft_reads_new_hidden_states_from_a_fixed_address(monkeypatch):
-    """A chain step's hidden states under rejection sampling are a new tensor each
-    step (a capture allocates them elsewhere than its warmup): the launch reads a
-    copy at a fixed address; a previous step's output is read in place."""
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import runner as R
-
-    S, D = 4, R.HC_DIM
-    r = object.__new__(R.DraftRunner)
-    r.hc_bufs = [torch.zeros(S, D, dtype=torch.bfloat16) for _ in range(2)]
-    r.hin_buf = torch.zeros(S, D, dtype=torch.bfloat16)
-    r.ids_buf = torch.zeros(S, dtype=torch.int64)
-    r.x_buf = torch.zeros(S, 8, dtype=torch.bfloat16)
-    r.scratch = r.epoch = torch.zeros(4, dtype=torch.int32)
-    read = []
-    r.prepare_step = lambda fb, hs: (read.append(hs.data_ptr()), (r.scratch, None))[1]
-    r.kernel = lambda build: lambda *a, **kw: None
-    monkeypatch.setattr(torch.cuda, "current_stream", lambda: None)
-    fb = SimpleNamespace(input_ids=torch.arange(2))
-    for _ in range(2):  # a new tensor each step: one table address
-        new = torch.ones(2, D, dtype=torch.bfloat16)
-        _, hc = r.launch(fb, new)
-        assert read[-1] == r.hin_buf.data_ptr()
-        assert torch.equal(r.hin_buf[:2], new)
-        assert hc.data_ptr() == r.hc_bufs[0].data_ptr()
-    _, hc2 = r.launch(fb, hc)  # the previous step's output: in place
-    assert read[-1] == hc.data_ptr() and hc2.data_ptr() == r.hc_bufs[1].data_ptr()
 
 
 def test_the_recipe_is_accepted():
@@ -243,35 +208,6 @@ def test_the_requirements_are_declared_sglang_reads():
     assert args["enable_linear_replayssm_spec"] == {False}
 
 
-# ---------------------------------------------------------------- build keys
-def test_a_build_key_reaches_the_jit_cache_key():
-    key = MonoBuild(plan="gdn,gdn,gdn,qsa", nreq=2, ntok=4, rtt_stride=262208)
-    pairs = dict(key_tuple(key, "digest"))
-    assert pairs["plan"] == "gdn,gdn,gdn,qsa" and pairs["nreq"] == 2
-    assert pairs["iconv.step"] == ConvStrides().step and pairs["sources"] == "digest"
-    assert key.layers == ("gdn", "gdn", "gdn", "qsa")
-    # a frozen Struct: the runner caches its launchers by key
-    assert {key: 1}[MonoBuild(plan="gdn,gdn,gdn,qsa", nreq=2, ntok=4, rtt_stride=262208)]  # fmt: skip
-
-
-@pytest.mark.parametrize(
-    "kw",
-    [
-        dict(plan="gdn,mla", nreq=1, ntok=4),
-        dict(plan="", nreq=1, ntok=4),
-        dict(plan="qsa", nreq=9, ntok=1),
-        # aklr: MAX_R 2
-        dict(plan="qsa", nreq=3, ntok=1),
-        dict(plan="qsa", nreq=1, ntok=5),
-        dict(plan="qsa", nreq=2, ntok=4, first_src="hidden"),
-    ],
-    ids=["kind", "empty", "requests", "three requests", "tokens", "first source"],
-)
-def test_a_build_key_out_of_the_kernels_range_is_refused(kw):
-    with pytest.raises(ValueError):
-        MonoBuild(**kw)
-
-
 def test_a_verify_is_thirteen_launches_of_the_48_layers():
     kinds = ["qsa" if t == "full_attention" else "gdn" for t in TEXT.layer_types]
     plans = launch_plans(kinds)
@@ -281,18 +217,7 @@ def test_a_verify_is_thirteen_launches_of_the_48_layers():
     assert [i for _, ids in plans for i in ids] == list(range(48))
 
 
-# ---------------------------------------------------------------- layout
-@pytest.mark.parametrize("R", range(1, q38.MAX_R + 1))
-def test_the_scratch_regions_do_not_overlap(R):
-    regions, total = LY.scratch_layout(6, 4 * R, R)
-    offs = sorted(regions.values())
-    assert offs == sorted(set(offs)) and offs[0] == 0 and total > offs[-1]
-    assert all(off % 256 == 0 for off in offs)
-
-
-def test_the_layout_matches_the_spec():
-    assert LY.MAX_CTX == MAX_CTX
-    assert LY.QP_RG_QKV * 16 + 640 == LY.QP_ROWS
+def test_the_layer_pattern_matches_the_config():
     assert len(LAYER_PATTERN) == HF_CONFIG["full_attention_interval"]
 
 
@@ -457,7 +382,7 @@ def _model(**changes):
     return lm
 
 
-def _model_reasons(lm, tp=1, context_len=262144):
+def _model_reasons(lm, tp=1, context_len=262144, unserved=None):
     parallel = SimpleNamespace(tp_size=tp, pp_size=1, attn_cp_size=1, moe_ep_size=1)
     with (
         mock.patch("sglang.srt.runtime_context.get_parallel", return_value=parallel),
@@ -465,6 +390,8 @@ def _model_reasons(lm, tp=1, context_len=262144):
             "sglang.srt.runtime_context.process_model_config",
             return_value=SimpleNamespace(context_len=context_len),
         ),
+        # the served check asks AKLR's dispatch on the model's weights (a GPU's): every width served here
+        mock.patch.object(runner, "verify_unserved", return_value=unserved or {}),
     ):
         return q38.SPEC.model_disable_reasons(lm, VL, {})
 
@@ -483,6 +410,17 @@ def test_each_unsupported_model_is_one_reason():
     lm = _model()
     lm.model.end_layer = 24  # pipeline stage
     assert len(_model_reasons(lm)) == 1
+
+
+def test_a_width_aklr_serves_no_kernel_runs_sglang_s_forward_and_says_why(caplog):
+    """A schema not measured yet (or AKLR_DISABLE=qwen38_verify_layers@1.0) serves no 8-row verify: start-up goes on,
+    the verify steps of 2 requests run SGLang's forward (a captured graph then holds SGLang's step), and the start
+    logs the op, the width and why."""
+    kinds = ["qsa" if t == "full_attention" else "gdn" for t in TEXT.layer_types]
+    assert _model_reasons(_model(), unserved={8: ("qwen38_verify_layers", "disabled")}) == []
+    with mock.patch.object(runner, "verify_unserved", return_value={8: ("qwen38_verify_layers", "disabled")}):
+        assert q38.served_widths(_model(), VL, kinds) == {4}
+    assert "qwen38_verify_layers at 8 rows" in caplog.text and "disabled" in caplog.text
 
 
 def test_the_mtp_draft_views_are_checked():

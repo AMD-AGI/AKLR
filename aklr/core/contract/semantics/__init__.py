@@ -23,6 +23,7 @@ from ._distributions import (
     SharedPageRowsDistribution,
     SparseTopkDistribution,
     TopkStaticPlanDistribution,
+    VerifyBatchDistribution,
     VisibleLengthDistribution,
     contains,
 )
@@ -104,6 +105,7 @@ __all__ = [
     "StridedRows",
     "ToleranceBound",
     "TopkStaticPlanDistribution",
+    "VerifyBatchDistribution",
     "VisibleLengthDistribution",
     "contains",
     "default_scalar",

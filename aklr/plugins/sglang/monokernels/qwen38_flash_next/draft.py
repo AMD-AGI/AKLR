@@ -23,10 +23,9 @@ stored, which a launched extend never writes, so a batch growing past 8 requests
 would decode with a stale selection. SGLang's capture check checks the target's
 steps, not a draft's (``_keep_draft_out_of_capture_check``), so this module logs each
 draft key the first time it launches. Check mode
-(``SGLANG_AMD_MONO_CHECK``) does not cover the draft yet, and fault injection arms
-the target's launches only.
+(``SGLANG_AMD_MONO_CHECK``) does not cover the draft yet.
 
-A draft step is one launch (``gfx950/runner.DraftRunner``): the MTP input fusion
+A draft step is one launch (``runner.DraftRunner``, the AKLR op ``qwen38_mtp_draft``): the MTP input fusion
 (the token embedding and the target's hyper-connection hidden states, each
 normalized and projected), the QSA decoder layer and the draft's mixer;
 ``_Draft.forward`` returns what ``Qwen4ExpForCausalLMMTP.forward`` does. The
@@ -61,7 +60,6 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         Requirements,
     )
 
-from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
 from aklr.plugins.sglang.monokernels.qwen38_flash_next import spec as target
 
 logger = logging.getLogger(__name__)
@@ -147,7 +145,7 @@ def _tokens_per_request(model) -> int:
 def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     from sglang.srt.runtime_context import get_parallel
 
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights
 
     reasons = []
     if get_parallel().tp_size != 1:
@@ -155,11 +153,26 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     # aklr: a draft loaded from its own config is held to the shapes, numerics and
     # indexer settings the launch builds in, as the target is; SGLang gives the MTP
     # draft's config one layer of its own (num_hidden_layers, full_attention_interval 1)
-    reasons += [
-        f"draft {why}"
-        for why in target.shape_reasons(hf_config, skip=DRAFT_LAYER_KEYS)
-    ]
+    reasons += [f"draft {why}" for why in target.shape_reasons(hf_config, skip=DRAFT_LAYER_KEYS)]
     return reasons + weights.mtp_reasons(model)
+
+
+def _unserved_steps(model) -> frozenset:
+    """The draft steps (requests, rows) at which AKLR serves qwen38_mtp_draft no kernel (``runner.draft_unserved``):
+    they run SGLang's draft forward, logged once here with why (a schema not measured yet, AKLR_DISABLE)."""
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import runner
+
+    widths = [(R, R * rows) for R in range(1, target.MAX_R + 1) for rows in (1, target.TOKENS)]
+    unserved = runner.draft_unserved(model, widths)
+    for (R, S), reason in sorted(unserved.items()):
+        logger.warning(
+            "monokernel qwen38_flash_next MTP draft: steps of %d requests x %d rows run SGLang's draft forward: AKLR "
+            "serves qwen38_mtp_draft there no kernel (%s; AKLR_MIN_SPEEDUP=0 serves unmeasured kernels)",
+            R,
+            S // R,
+            reason,
+        )
+    return frozenset(unserved)
 
 
 def _step_backend() -> Optional[str]:
@@ -231,7 +244,7 @@ class _DraftHead:
         matrix, or if the copy does not fit: the draft then runs the bf16 lm_head)."""
         import torch
 
-        from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import draft_head
+        from aklr.plugins.sglang.monokernels.qwen38_flash_next.packing import quantize_rows
 
         self.weight = self.scale = None
         w = getattr(self.lm.lm_head, "weight", None)
@@ -240,7 +253,7 @@ class _DraftHead:
         size_gb = (w.numel() + 4 * w.shape[0]) / 1e9
         try:
             with torch.no_grad():
-                self.weight, self.scale = draft_head.quantize_rows(w.detach())
+                self.weight, self.scale = quantize_rows(w.detach())
         except torch.OutOfMemoryError:
             self.weight = self.scale = None
             torch.cuda.empty_cache()
@@ -248,6 +261,15 @@ class _DraftHead:
                 "monokernel qwen38_flash_next MTP draft: no GPU memory for the FP8 "
                 "lm_head copy (%.2f GB); the draft keeps the bf16 lm_head",
                 size_gb,
+            )
+            return
+        reason = _head_unserved(self.weight, self.scale)
+        if reason is not None:
+            self.weight = self.scale = None
+            logger.warning(
+                "monokernel qwen38_flash_next MTP draft: AKLR serves qwen38_draft_head no kernel (%s; "
+                "AKLR_MIN_SPEEDUP=0 serves unmeasured kernels): the draft keeps the bf16 lm_head",
+                reason,
             )
             return
         logger.info(
@@ -263,7 +285,8 @@ class _DraftHead:
         # the head's output as the logits
         import torch
 
-        from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import draft_head
+        from aklr.core.runtime.dispatch import FallbackReason
+        from aklr.plugins.sglang.monokernels.qwen38_flash_next.api import qwen38_draft_head
 
         out, self.out = self.out, None
         n = self.weight.shape[0]
@@ -273,15 +296,33 @@ class _DraftHead:
             or tuple(out.shape) != (x.shape[0], n)
             or not out.is_contiguous()
         ):
-            out = None
-        return draft_head.gemv(x.to(torch.bfloat16), self.weight, self.scale, out=out)
+            out = torch.empty(x.shape[0], n, dtype=torch.float32, device=x.device)
+        got = qwen38_draft_head(hidden=x.to(torch.bfloat16), weight=self.weight, scale=self.scale, logits=out)
+        if isinstance(got, FallbackReason):
+            raise RuntimeError(f"Qwen3.8-Flash-Next MTP draft head fell back ({got.value})")
+        return out
+
+
+def _head_unserved(weight, scale):
+    """Why AKLR serves qwen38_draft_head no kernel at some draft step's rows (1, 2, 4, 8), else None."""
+    import torch
+
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.api import qwen38_draft_head
+
+    for rows in sorted({R * n for R in range(1, target.MAX_R + 1) for n in (1, target.TOKENS)}):
+        hidden = torch.zeros(rows, weight.shape[1], dtype=torch.bfloat16, device=weight.device)
+        logits = torch.empty(rows, weight.shape[0], dtype=torch.float32, device=weight.device)
+        reason = qwen38_draft_head.fallback_reason(hidden=hidden, weight=weight, scale=scale, logits=logits)
+        if reason is not None:
+            return f"{reason.value} at {rows} rows"
+    return None
 
 
 class _Draft:
     """The draft's launch and its forward."""
 
-    def __init__(self, lm, runner):
-        self.lm, self.runner = lm, runner
+    def __init__(self, lm, runner, unserved=frozenset()):
+        self.lm, self.runner, self.unserved = lm, runner, unserved
         self.seen: set = set()
         self.backend_checked: set = set()
         on = os.environ.get(DRAFT_HEAD_FP8_ENV, "1") == "1"
@@ -294,16 +335,19 @@ class _Draft:
         A draft extend or draft decode of 1 to ``max_reqs`` requests the launch
         cannot read raises, eager or in capture: SGLang's forward must not run a
         draft step the launch serves (see the module docstring)."""
-        from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950.runner import (
+        from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import (
             HC_DIM,
             draft_eligible,
         )
 
         r, fb = self.runner, forward_batch
         hidden = None if fb.spec_info is None else fb.spec_info.hidden_states
-        if input_embeds is None and draft_eligible(fb, hidden, r.L_ext, r.max_reqs):
+        served = (int(fb.batch_size), int(fb.input_ids.numel())) not in self.unserved
+        if input_embeds is None and served and draft_eligible(fb, hidden, r.L_ext, r.max_reqs):
             return True
         mode, R = fb.forward_mode, int(fb.batch_size)
+        if (R, int(fb.input_ids.numel())) in self.unserved:
+            return False
         is_extend = mode.is_draft_extend_v2()
         if not (is_extend or mode.is_decode()) or not 1 <= R <= r.max_reqs:
             return False
@@ -364,17 +408,13 @@ class _Draft:
         lm._set_hc_logits_hidden_states(out, hc, fb)
         return out
 
-    def forward(
-        self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **kw
-    ):
+    def forward(self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **kw):
         """A step the runtime routes: the launch, or SGLang's forward. The draft's
         own steps reach the launch through ``_route_draft_steps``."""
         if self.takes(forward_batch, input_embeds):
             return self.step(input_ids, forward_batch)
         lm = self.lm
-        return type(lm).forward(
-            lm, input_ids, positions, forward_batch, input_embeds, **kw
-        )
+        return type(lm).forward(lm, input_ids, positions, forward_batch, input_embeds, **kw)
 
 
 def _route_draft_steps(model, draft: _Draft) -> None:
@@ -450,8 +490,8 @@ def _refresh_head_on_share(model, draft: _Draft) -> None:
 def _build(model, hf_config, ctx) -> _Draft:
     import torch
 
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950 import weights
-    from aklr.plugins.sglang.monokernels.qwen38_flash_next.gfx950.runner import DraftRunner
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next import weights
+    from aklr.plugins.sglang.monokernels.qwen38_flash_next.runner import DraftRunner
 
     _turn_off_mtp_index_share(hf_config)
     params = weights.param_ptrs(model)
@@ -466,14 +506,9 @@ def _build(model, hf_config, ctx) -> _Draft:
         layer_id=layer.attn.layer_id,
         ntok_extend=target.TOKENS,
         max_reqs=target.MAX_R,
-        eos_token_id=int(target._text(hf_config).eos_token_id),
         device=model.model.embed_tokens.weight.device,
-        # SGLANG_AMD_MONO_FAULT_INJECT stalls the target's launches only, so the
-        # fault-injection test knows which launch stopped
-        fault=None,
     )
-    runner.set_deadline(ctx.deadline_s)
-    draft = _Draft(model, runner)
+    draft = _Draft(model, runner, _unserved_steps(model))
     _route_draft_steps(model, draft)
     _keep_draft_out_of_capture_check()
     _refresh_head_on_share(model, draft)
@@ -495,7 +530,7 @@ SPEC = MonoSpec(
         "gfx950": DeviceLimits(
             widths=tuple(range(1, target.MAX_R * target.TOKENS + 1)),
             tp_sizes=(target.TP,),
-            resident_blocks=BLOCKS,
+            resident_blocks=target.BLOCKS,
         )
     },
     features=frozenset({Feature.SPECULATIVE_DECODING}),
