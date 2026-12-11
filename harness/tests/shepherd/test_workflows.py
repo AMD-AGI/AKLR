@@ -562,7 +562,7 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert prefix == label + "/" and SKILLS[UPGRADE] == label
     front, on, jobs, handover_step = assert_fortnightly_frame(UPGRADE, script, [prefix + "**"])
     assert len(front["steps"]) == 2
-    assert [entry["cron"] for entry in on["schedule"]] == ["0 1 * * 1"]
+    assert [entry["cron"] for entry in on["schedule"]] == ["0 16 * * 6"]
     assert on["workflow_dispatch"] is None
     assert front["max-turns"] == 100000
     assert front["checkout"] == {"fetch-depth": 0, "fetch": [prefix + "*"]}
@@ -629,7 +629,14 @@ def test_the_release_validates_main_on_its_weekly_timer_or_when_asked():
         RELEASE, script, ["main"], doctor_if=ANY_FAILURE + " && needs.approve.result != 'failure'"
     )
     assert len(front["steps"]) == 1
-    assert [entry["cron"] for entry in on["schedule"]] == ["0 2 * * 4"]
+    assert [entry["cron"] for entry in on["schedule"]] == ["0 16 * * 4"]
+    for path in (
+        SHEPHERD / "README.md",
+        SHEPHERD / f"workflows/{RELEASE}.md",
+        SHEPHERD / f"workflows/{UPGRADE}.md",
+    ):
+        text = path.read_text()
+        assert str(script.ANCHOR_FRIDAY) not in text, path
     assert set(on["workflow_dispatch"]["inputs"]) == {"now", "trial"}
     assert front["permissions"] == {"contents": "read", "actions": "read"}
     assert front["checkout"] == {"fetch-depth": 0, "fetch": ["main", "site-data"]}
@@ -1146,7 +1153,7 @@ def test_the_notes_show_the_performance_measured_for_the_release_and_who_is_new(
     assert [line for line in template.splitlines() if line.startswith("### ")] == headings
     assert template.index("### New Contributors") < template.index("**Full Changelog**")
     assert "@<login> made their first contribution in #<PR>" in template
-    table = "| Model | Engine | Throughput | Interactivity | Throughput per GPU, off → on | Measured by |"
+    table = "| Model | Engine | Throughput | Interactivity | Total throughput (tok/s/GPU), off → on | Measured by |"
     assert table in template
     assert "| added |" in template and "| withdrawn |" in template
     flat = " ".join(notes.split())

@@ -18,7 +18,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[3]
 BEIJING_TZ = timezone(timedelta(hours=8))
-TIMER_REST_DAYS = 7
+ANCHOR_FRIDAY = date(2026, 12, 11)
 AITER_FLOOR = "a6c759b1fc700cbe856ebc57770c549ac010ea3b"
 UPGRADE_LABEL, UPGRADE_BRANCH_PREFIX = "upgrade-stack", "upgrade-stack/"
 UPGRADE_BRANCH_PATTERN = re.compile(rf"{re.escape(UPGRADE_BRANCH_PREFIX)}.+")
@@ -235,10 +235,8 @@ def beijing_today(now=None):
     return (now or datetime.now(BEIJING_TZ)).astimezone(BEIJING_TZ).date()
 
 
-def published_date(release):
-    return (
-        datetime.fromisoformat(release["published_at"].replace("Z", "+00:00")).astimezone(BEIJING_TZ).date()
-    )
+def is_fortnightly_week(day):
+    return ((day - ANCHOR_FRIDAY).days // 7) % 2 == 0
 
 
 def version_numbers(version):
@@ -515,10 +513,8 @@ class ReleaseManager:
                     "reason": f"AKLR-CI run {run_id} is not a validation of {branch} this workflow started",
                 }
             return self._after_validation(off, run, day)
-        if not release_now:
-            resting = self.timer_rest_reason(day)
-            if resting:
-                return {**off, "reason": f"{resting}; the timer validates again after that"}
+        if not release_now and not is_fortnightly_week(day):
+            return {**off, "reason": f"{day} is in an off week of the fortnightly schedule"}
         head = github_api(f"repos/{self.repository}/commits/{branch}")["sha"]
         runs = paginate_api(
             f"repos/{self.repository}/actions/workflows/{CI_WORKFLOW}/runs"
@@ -598,9 +594,9 @@ class ReleaseManager:
             }
             return {**update_phase, "reason": f"AKLR-CI finished on {branch}, the branch of #{pr_number}"}
         if event == "schedule":
-            resting = self.timer_rest_reason(day or beijing_today())
-            if resting:
-                return {**off, "reason": f"{resting}; the timer looks upstream again after that"}
+            today = day or beijing_today()
+            if not is_fortnightly_week(today):
+                return {**off, "reason": f"{today} is in an off week of the fortnightly schedule"}
         candidate = self.stack()
         versions = candidate["versions"]
         open_phase = {
@@ -633,21 +629,6 @@ class ReleaseManager:
     def fetch_pr_stack(self, pull):
         content = github_api(f"repos/{self.repository}/contents/stack.json?ref={pull['headRefOid']}")
         return json.loads(base64.b64decode(content["content"]))
-
-    def timer_rest_reason(self, day):
-        recent = [
-            (published_date(release), release["tag_name"])
-            for release in paginate_api(f"repos/{self.repository}/releases")
-            if VERSION_TAG_PATTERN.fullmatch(release["tag_name"]) and release["published_at"]
-        ]
-        recent = [(published, version) for published, version in recent if published <= day]
-        if not recent:
-            return None
-        published, version = max(recent)
-        rest_ends = published + timedelta(days=TIMER_REST_DAYS)
-        if day > rest_ends:
-            return None
-        return f"{version} was released on {published}, and the timers rest until {rest_ends}"
 
     def status(self, pr_number):
         pull = github_api(f"repos/{self.repository}/pulls/{pr_number}")

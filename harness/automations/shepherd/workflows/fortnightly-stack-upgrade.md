@@ -2,8 +2,8 @@
 name: fortnightly-stack-upgrade
 description: >-
   The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull
-  request's CI, not through the foreman. Each Monday that no version was released in the seven days before
-  (every second Monday, while each release is published within days), a script checks for newer SGLang and
+  request's CI, not through the foreman. Every second Sunday at 00:00 Beijing time (two days after Friday's
+  release), a script checks for newer SGLang and
   vLLM release images and their aiter; when one is newer its agent adapts AKLR to them in full (stack.json
   and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull
   request as a draft and ends: the pull request's AKLR-CI is what tests the new stack. Each time that CI
@@ -14,7 +14,7 @@ description: >-
 
 on:
   schedule:
-    - cron: "0 1 * * 1"
+    - cron: "0 16 * * 6"
   workflow_run:
     workflows: [AKLR-CI]
     types: [completed]

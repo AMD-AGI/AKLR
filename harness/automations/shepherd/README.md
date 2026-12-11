@@ -35,20 +35,20 @@ state: `queued`, `running`, `idle` (paused until re-labeled), `needs-doctor` (un
    shepherd itself, reports external causes in a comment (or a `[shepherd-doctor]` issue), and either retries
    the request or hands it to you (`needs-owner`).
 
-## Fortnightly stack upgrade and release
+## Fortnightly release and stack upgrade
 
-`fortnightly-stack-upgrade` has a timer every Monday and `fortnightly-release` every Thursday. A timer does
-nothing when a version was released in the seven days before it, so with a release approved on Friday each
-acts every second week; a week that releases nothing is tried again the next week. Release versions are
-`v<yy>.<m>.<n>`: year, month, and zero-based count of releases that month (for example, `v26.12.0`).
+`fortnightly-release` runs every second Friday at 00:00 Beijing time, and `fortnightly-stack-upgrade` runs two
+days later on that Sunday at 00:00 Beijing time. Manual runs and `AKLR-CI` completion runs act on any day.
+Release versions are `v<yy>.<m>.<n>`: year, month, and zero-based count of releases that month (for example,
+`v26.12.0`).
 
 | When (Beijing time) | Who | What |
 |---|---|---|
-| Monday 09:00, every second week | `fortnightly-stack-upgrade` | If a newer SGLang, vLLM, or aiter exists, adapts AKLR and opens a draft PR (`upgrade-stack`, `ci:gpu`). |
-| Each `AKLR-CI` run on the upgrade PR | `fortnightly-stack-upgrade` | Fixes failures or demotes kernels that no longer qualify. Once green, adds CI evidence, marks the PR ready, and pings reviewers. |
-| Thursday 10:00 of the same week | `fortnightly-release` | Starts a full `AKLR-CI` run on `main`, or drafts immediately if one is already green on `main`'s head. |
+| Friday 00:00, every second week | `fortnightly-release` | Starts a full `AKLR-CI` run on `main`, or drafts immediately if one is already green on `main`'s head. |
 | When that `AKLR-CI` run finishes | `fortnightly-release` | If green, builds and checks the wheel, drafts GitHub Release `v<yy>.<m>.<n>` with the wheel, the source distribution and `SHA256SUMS`, and writes notes with the model and kernel performance CI measured for that commit. If red, opens an issue labeled `release`. |
 | When a reviewer approves | Reviewer (`approve` job), then `publish` | Reads the draft on the Releases page and may edit its notes (not its title, tag or target), then approves `approve` in `release-approval`; `publish` then publishes and tags. |
+| Sunday 00:00, two days after Friday's release | `fortnightly-stack-upgrade` | If a newer SGLang, vLLM, or aiter exists, adapts AKLR and opens a draft PR (`upgrade-stack`, `ci:gpu`). |
+| Each `AKLR-CI` run on the upgrade PR | `fortnightly-stack-upgrade` | Fixes failures or demotes kernels that no longer qualify. Once green, adds CI evidence, marks the PR ready, and pings reviewers. |
 
 Releases commit nothing to the repository and do not publish to PyPI yet. Rejecting the approval publishes nothing
 and starts no doctor (delete the draft, or let the next release replace it); retry a failed `publish` with

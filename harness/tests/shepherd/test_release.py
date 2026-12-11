@@ -348,71 +348,61 @@ def test_a_version_is_the_year_the_month_and_the_next_free_number_of_the_day_it_
 def test_the_day_is_beijings(release):
     assert release.beijing_today(datetime(2027, 1, 14, 16, 30, tzinfo=timezone.utc)) == FRIDAY
     assert release.beijing_today(datetime(2027, 1, 14, 15, 30, tzinfo=timezone.utc)) == THURSDAY
+    assert release.beijing_today(datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)) == date(2026, 12, 11)
+    assert release.beijing_today(datetime(2026, 12, 12, 16, 0, tzinfo=timezone.utc)) == date(2026, 12, 13)
 
 
-def test_the_timer_validates_main_unless_a_version_was_released_in_the_seven_days_before(release):
+def test_the_release_timer_acts_on_active_weeks_and_skips_off_weeks(release):
     hub = release.hub
-    for day in (MONDAY, THURSDAY, FRIDAY):
+    active_days = (date(2026, 12, 11), date(2026, 12, 13), date(2026, 12, 17), date(2026, 12, 25))
+    off_days = (date(2026, 12, 10), date(2026, 12, 18), date(2026, 12, 20), FRIDAY)
+    hub.add_release(draft=False, published_at="2026-12-11T03:00:00Z")
+    for day in active_days:
         result = phase(release, day)
         assert result == {**OFF, "phase": "validate", "commit": MAIN_SHA, "reason": result["reason"]}, day
         assert result["reason"]
-    hub.add_release(draft=False, published_at="2027-01-15T03:00:00Z")
-    for days in (0, 3, 6, 7):
-        day = FRIDAY + timedelta(days=days)
+        assert phase(release, day, "workflow_dispatch")["phase"] == "validate", day
+        assert phase(release, day, "workflow_dispatch", now=True)["phase"] == "validate", day
+    for day in off_days:
         result = phase(release, day)
         assert result == {**OFF, "reason": result["reason"]}, day
-        assert VERSION in result["reason"] and "2027-01-15" in result["reason"]
+        assert str(day) in result["reason"]
         assert phase(release, day, "workflow_dispatch")["phase"] == "off", day
         assert phase(release, day, "workflow_dispatch", now=True)["phase"] == "validate", day
-    for days in (-1, 8, 13, 20):
-        day = FRIDAY + timedelta(days=days)
-        assert phase(release, day)["phase"] == "validate", day
     assert not hub.write_calls()
 
 
-def test_only_a_published_version_holds_the_timer_back_and_its_day_is_beijings(release):
-    hub = release.hub
-    hub.add_release("v27.1.1")
-    hub.add_release("nightly", draft=False, published_at="2027-01-14T03:00:00Z")
-    assert phase(release, THURSDAY)["phase"] == "validate"
-    hub.add_release("v26.12.0", draft=False, published_at="2027-01-06T15:30:00Z")
-    assert phase(release, THURSDAY)["phase"] == "validate"
-    hub.add_release(draft=False, published_at="2027-01-06T16:30:00Z")
-    result = phase(release, THURSDAY)
-    assert result["phase"] == "off" and VERSION in result["reason"] and "2027-01-07" in result["reason"]
-
-
-@pytest.mark.parametrize("days_to_publish", range(4))
-def test_weekly_timers_act_once_a_fortnight_while_each_release_is_published_by_sunday(
-    release, tmp_path, days_to_publish
+def test_weekly_timers_alternate_every_fortnight_across_53_week_year_with_sunday_two_days_after_friday(
+    release, tmp_path
 ):
     hub = release.hub
     upstreams(hub)
     (tmp_path / "stack.json").write_text("{}")
-    monday, acted = date(2026, 12, 14), []
-    for week in range(6):
-        thursday = monday + timedelta(days=3)
-        acted.append((upgrade(release, tmp_path, today=monday)["phase"], phase(release, thursday)["phase"]))
-        if acted[-1][1] == "validate":
-            published = thursday + timedelta(days=days_to_publish)
-            hub.add_release(f"v0.0.{week}", draft=False, published_at=f"{published}T03:00:00Z")
-        monday += timedelta(days=7)
-    assert acted == [("open", "validate"), ("off", "off")] * 3
-
-
-def test_a_week_that_released_nothing_is_tried_again_the_next_week(release, tmp_path):
-    hub = release.hub
-    upstreams(hub)
-    (tmp_path / "stack.json").write_text("{}")
-    assert phase(release, THURSDAY)["phase"] == "validate"
-    week = timedelta(days=7)
-    assert upgrade(release, tmp_path, today=MONDAY + week)["phase"] == "open"
-    assert phase(release, THURSDAY + week)["phase"] == "validate"
-    hub.add_release(draft=False, published_at=f"{FRIDAY + week}T03:00:00Z")
-    assert upgrade(release, tmp_path, today=MONDAY + 2 * week)["phase"] == "off"
-    assert phase(release, THURSDAY + 2 * week)["phase"] == "off"
-    assert upgrade(release, tmp_path, today=MONDAY + 3 * week)["phase"] == "open"
-    assert phase(release, THURSDAY + 3 * week)["phase"] == "validate"
+    assert release.ANCHOR_FRIDAY == date(2026, 12, 11) and release.ANCHOR_FRIDAY.weekday() == 4
+    friday = date(2026, 11, 27)
+    acted = []
+    for _ in range(9):
+        sunday = friday + timedelta(days=2)
+        acted.append(
+            (friday, phase(release, friday)["phase"], upgrade(release, tmp_path, today=sunday)["phase"])
+        )
+        friday += timedelta(days=7)
+    assert acted == [
+        (date(2026, 11, 27), "validate", "open"),
+        (date(2026, 12, 4), "off", "off"),
+        (date(2026, 12, 11), "validate", "open"),
+        (date(2026, 12, 18), "off", "off"),
+        (date(2026, 12, 25), "validate", "open"),
+        (date(2027, 1, 1), "off", "off"),
+        (date(2027, 1, 8), "validate", "open"),
+        (date(2027, 1, 15), "off", "off"),
+        (date(2027, 1, 22), "validate", "open"),
+    ]
+    assert date(2027, 1, 1).isocalendar()[:2] == (2026, 53)
+    assert date(2027, 1, 8).isocalendar()[:2] == (2027, 1)
+    for start in (date(2026, 12, 11), date(2026, 12, 18), date(2027, 1, 1), date(2027, 1, 8)):
+        week_flags = {release.is_fortnightly_week(start + timedelta(days=offset)) for offset in range(7)}
+        assert len(week_flags) == 1, start
 
 
 def test_the_head_of_main_is_validated_unless_a_full_run_of_it_is_green_or_still_running(release):
@@ -427,7 +417,7 @@ def test_the_head_of_main_is_validated_unless_a_full_run_of_it_is_green_or_still
     hub.add_validation(conclusion="failure", jobs=ONE_RED)
     assert phase(release, MONDAY, "workflow_dispatch", now=True)["phase"] == "validate"
     hub.add_validation(number=2, actor="ann")
-    for day, given in ((MONDAY, {"now": True}), (THURSDAY, {})):
+    for day, given in ((MONDAY, {"now": True}), (date(2027, 1, 8), {})):
         result = phase(release, day, "workflow_dispatch", **given)
         assert result == {
             "phase": "draft",
@@ -824,7 +814,7 @@ CANDIDATE = {
 UPGRADE_BRANCH = "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0"
 
 
-def upgrade(release, root, event="schedule", branch=None, today=MONDAY):
+def upgrade(release, root, event="schedule", branch=None, today=date(2027, 1, 10)):
     return make_manager(release, root).upgrade_phase(event, branch, today)
 
 
@@ -849,22 +839,28 @@ def test_a_newer_upstream_stack_opens_an_upgrade_pull_request(release, tmp_path)
     assert not release.hub.write_calls()
 
 
-def test_the_timer_does_not_look_upstream_in_the_seven_days_after_a_release(release, tmp_path):
+def test_the_upgrade_timer_skips_off_weeks_without_looking_upstream(release, tmp_path):
     hub = release.hub
     upstreams(hub)
     (tmp_path / "stack.json").write_text("{}")
     add_upgrade_pr(hub, 20, "e" * 40, {})
-    hub.add_release(draft=False, published_at="2027-01-15T03:00:00Z")
-    idle = (FRIDAY, date(2027, 1, 18), date(2027, 1, 22))
+    idle = (date(2026, 12, 18), date(2026, 12, 20), date(2026, 12, 24), date(2027, 1, 3), date(2027, 1, 17))
     for day in idle:
         result = upgrade(release, tmp_path, today=day)
         assert result == {
             "phase": "off", "pr": None, "superseded": [], "announce_green": False, "branch": None, "candidate": None,
             "reason": result["reason"],
         }, day  # fmt: skip
-        assert VERSION in result["reason"] and "2027-01-15" in result["reason"]
+        assert str(day) in result["reason"]
     assert not [call for call in hub.calls if call[0] == "fetch"]
-    for day in (MONDAY, THURSDAY, date(2027, 1, 23), date(2027, 1, 25)):
+    active = (
+        date(2026, 12, 11),
+        date(2026, 12, 13),
+        date(2026, 12, 27),
+        date(2027, 1, 10),
+        date(2027, 1, 24),
+    )
+    for day in active:
         result = upgrade(release, tmp_path, today=day)
         assert (result["phase"], result["superseded"]) == ("open", [20]), day
     for day in idle:
@@ -1655,15 +1651,15 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafti
     result = run("release-phase", "--today", "2027-01-11", "--run", str(green))
     assert (result["phase"], result["version"]) == ("draft", VERSION)
     assert run("release-phase", "--today", "2027-01-11", "--run", str(red))["phase"] == "report"
-    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "off"
-    result = run("release-phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--now")
+    assert run("release-phase", "--today", "2027-01-15", "--event", "schedule")["phase"] == "off"
+    result = run("release-phase", "--today", "2027-01-15", "--event", "workflow_dispatch", "--now")
     assert (result["phase"], result["commit"]) == ("validate", MAIN_SHA)
-    monkeypatch.setattr(drafting, "beijing_today", lambda now=None: THURSDAY)
+    monkeypatch.setattr(drafting, "beijing_today", lambda now=None: date(2027, 1, 8))
     assert run("release-phase", "--event", "schedule")["phase"] == "validate"
     assert run("upgrade-phase", "--branch", "upgrade-stack/other")["phase"] == "off"
     assert run("upgrade-phase", "--branch", UPGRADE_BRANCH)["pr"] == 7
-    result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-11")
-    assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-06" in result["reason"]
+    result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-17")
+    assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-17" in result["reason"]
     result = run("status", "--pr", "7")
     assert (result["pr"], result["behind"]) == (7, 0)
     built = run("build", "--commit", GREEN_SHA, "--version", VERSION)

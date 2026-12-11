@@ -73,37 +73,49 @@ reports alone.
 In this order, with no heading above them: the release's title is its version. Leave out a
 section with nothing to say; do not write "None".
 
-1. **Opening paragraph**, no heading: two or three plain sentences on what this release changes
-   for someone serving a model with AKLR.
+1. **Opening paragraph**, no heading: two or three plain sentences giving the release's scale
+   (merged PR and contributor counts), the target hardware (such as AMD Instinct MI355X (`gfx950`)),
+   and the headline user-facing gains. Keep caveats, parity setups and limitations in
+   `### Known issues`, not at the end of the opening paragraph.
 2. **`### Highlights`**: three to five bullets, readable in 30 seconds. Each is a change a user
    notices, with its number where it has one.
 3. **`### Breaking changes and upgrading`**: the stack before and after (SGLang, vLLM and aiter:
    version, image tag, aiter commit), filled from `stack.json` at `previous` and at `commit`, and
    present only when a stack upgrade PR was merged in between; the engine versions no longer
    declared, anything a user must change (an environment variable, a flag, an import), and what
-   now falls back to the engine's own code.
-4. **`### Model performance`**: one table row for each entry of `models`: throughput and
-   interactivity with AKLR on over AKLR off, the geomean throughput per GPU with AKLR off and on,
-   and the link to the run. Under the table, one line naming the commits the runs measured, where
-   they are ancestors of `commit` and not `commit` itself.
+   now falls back to the engine's own code. When a release has no previous tag or documents
+   installation, give a short copy-pasteable wheel install and plugin enable snippet, the
+   supported hardware and validated stack (`stack.json`), and the model families covered. Never
+   leave a table's first column header empty.
+4. **`### Model performance`**: state the units explicitly — throughput is total `tok/s/GPU`
+   (input + output) and interactivity is `P90 tok/s/user`. Give one table row for each entry of
+   `models`: throughput and interactivity ratios with AKLR on over AKLR off, the geomean total
+   throughput (`tok/s/GPU`) with AKLR off and on, and the link to the run. Under the table, one
+   line naming the commits the runs measured, where they are ancestors of `commit` and not
+   `commit` itself.
 5. **`### Kernels`**: first this release's coverage, in a sentence or two, from `totals`: the
    points a kernel serves out of the points measured, the kernels serving them, and the
    contracts. Then one table row for each entry of `areas`: its contracts, the points served out
    of the points measured, its kernels, and the geomean, lowest and highest speedup over the
-   baseline, with the run that measured them. Then the kernels this release adds and withdraws,
-   one table row each; the first release has no such table. Added: the op, the shape or model, the
-   measured speedup range over the baseline, the link to the CI run or PR that measured it.
+   baseline. Cite the green `AKLR-CI` validation run (`run`) for this release's commit, and never
+   link a failed, cancelled or stopped `site-data` run as evidence. Describe validation results in
+   user-facing terms (workloads clearing the accuracy and speedup bar are served by AKLR; shapes
+   below the threshold automatically fall back to the engine's or aiter's baseline path at
+   runtime) rather than internal validation jargon such as "demoted as regressed". Then list the
+   kernels this release adds and withdraws, one table row each; the first release has no such
+   table. Added: the op, the shape or model, the measured speedup range over the baseline, the
+   link to the CI run or PR that measured it.
    Withdrawn: the same, with the measurement that withdrew it and its threshold, and whether its
    workloads stay as a kernel-less schema. When many were added, group them by op or model and
    give the range of each group.
 6. **`### Fixes`**: wrong results, crashes and regressions fixed, each by its symptom.
 7. **`### Known issues`**: what a user can run into in this version, and the way around it.
 8. **`### Pull requests and thanks`**: the PR numbers behind the notes, and the people who
-   reported or contributed.
+   reported or contributed. Write GitHub handles as plain `@<login>`, never wrapped in backticks.
 9. **`### New Contributors`**: one line for each person GitHub's generated notes list under
    `## New Contributors`, as `@<login> made their first contribution in #<PR>`. Take the names
-   from there and from nowhere else, without the bots (a login ending in `[bot]`); leave the
-   section out when there are none.
+   from there and from nowhere else, without backticks around `@<login>` and without the bots (a
+   login ending in `[bot]`); leave the section out when there are none.
 10. **The last line**, always, with the repository's own owner and name:
    `**Full Changelog**: https://github.com/<owner>/<repo>/compare/<previous>...<version>`. For the
    first release, which has no previous tag: `https://github.com/<owner>/<repo>/commits/<version>`.
@@ -122,7 +134,7 @@ release it patches, and `### Kernels` only when a kernel was added or withdrawn 
 
 ### Breaking changes and upgrading
 
-| | Before | After |
+| Component | Before | After |
 |---|---|---|
 | SGLang | | |
 | vLLM | | |
@@ -132,9 +144,9 @@ release it patches, and `### Kernels` only when a kernel was added or withdrawn 
 
 ### Model performance
 
-Throughput and interactivity with AKLR on, over AKLR off, on <GPU>.
+Throughput (total tok/s/GPU, input + output) and interactivity (P90 tok/s/user) with AKLR on, over AKLR off, on <GPU>.
 
-| Model | Engine | Throughput | Interactivity | Throughput per GPU, off → on | Measured by |
+| Model | Engine | Throughput | Interactivity | Total throughput (tok/s/GPU), off → on | Measured by |
 |---|---|---|---|---|---|
 | <model> | <engine> | <ratio>x | <ratio>x | <off> → <on> | <CI run link> |
 
@@ -185,11 +197,15 @@ Throughput and interactivity with AKLR on, over AKLR off, on <GPU>.
   the workloads, as measured.
 - **This release's numbers, each with its run.** The notes show the release as CI measured it: a
   model's ratios with the run that measured them, the kernels' coverage and speedups with the run
-  that published them. Where a run measured an ancestor of `commit`, name the commit it measured.
+  that validated them. Link only green CI runs — never cite a failed, cancelled or stopped run.
+  Where a run measured an ancestor of `commit`, name the commit it measured.
 - **Say what it was measured against**: the baseline (aiter at the stack's commit, or the engine's
   own code) and the GPU.
 - **Write for a user of AKLR**, not for a reviewer of the diff: no file-by-file account, no
-  internal renames, no test or CI changes unless a user is affected.
+  internal renames, no internal validation jargon (such as "demoted as regressed"), and no test
+  or CI changes unless a user is affected.
+- **Keep GitHub handles clickable.** Write `@<login>` in plain text, never inside backticks, so
+  GitHub links contributor profiles.
 - **Installing is the GitHub Release's wheel.** Where the notes say how to install, they say to
   download the wheel attached to this release and install that file. They never write
   `pip install aklr`, which installs from an index AKLR is not on.

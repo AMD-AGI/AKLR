@@ -2,9 +2,9 @@
 name: fortnightly-release
 description: >-
   The fortnightly release (harness/automations/shepherd). It runs on a timer and on the AKLR-CI run it starts,
-  not through the foreman. Each Thursday that no version was released in the seven days before (every second
-  Thursday, while each release is published within days), or on any day a person asks for a release, a script
-  starts a full AKLR-CI run on main and the run ends. When that run finishes green, a job with no model
+  not through the foreman. Every second Friday at 00:00 Beijing time (followed two days later by the stack
+  upgrade on Sunday at 00:00), or on any day a person asks for a release, a script starts a full AKLR-CI run
+  on main and the run ends. When that run finishes green, a job with no model
   builds the wheel and the source distribution of the commit it validated, checks the wheel, attests where
   both were built and drafts the GitHub Release, the agent writes the notes into the draft, and the approve
   job waits in the environment release-approval until a required reviewer approves it: the publish job then
@@ -13,7 +13,7 @@ description: >-
 
 on:
   schedule:
-    - cron: "0 2 * * 4"
+    - cron: "0 16 * * 4"
   workflow_run:
     workflows: [AKLR-CI]
     types: [completed]
