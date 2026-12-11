@@ -1376,6 +1376,16 @@ def test_a_kernel_is_the_one_text_of_its_folder_that_holds_its_anchor_and_stores
         == "c.json"
     )
     assert book_sources.definition_path(tmp_path, {"kernel": {"dir": folder, "at": {"m": 4}}}) == ""
+    # an anchor that is no list of lines, or a size that is no mapping, is refused, not iterated
+    for kernel in (
+        {"anchor": None},
+        {"anchor": 1},
+        {"anchor": "TABLE = {8: 2}"},
+        {"anchor": [""]},
+        {"at": 2},
+    ):
+        with pytest.raises(book_sources.Unresolved, match="is not"):
+            resolve(tmp_path, {"kernel": {"dir": folder, **kernel}})
     # a file renamed, the text kept: the entry still resolves, to the new name
     (tmp_path / folder / "c.json").rename(tmp_path / folder / "d.json")
     assert (
@@ -1438,6 +1448,15 @@ def test_a_mapped_page_is_checked_and_counted_with_no_folder_on_disk(tmp_path, m
         ("analysis/cases/b.json", 1, ' is not {"kernel": {"dir"'),
     ]
     (tmp_path / "analysis/points.jsonl").unlink()
+    # an anchor that is no list of nonempty lines is a malformed entry, named, not a crash of the lint
+    for anchor in (None, 1, "x = 1"):
+        (tmp_path / "analysis/cases/b.json").write_text(
+            json.dumps({"sources": {"kernel_1.py": {"kernel": {"dir": "x", "anchor": anchor}}}})
+        )
+        assert [issue.path for issue in book_lint.lint_other_files()] == [
+            "cases/sources/c/kernel_1.py",
+            "analysis/cases/b.json",
+        ]
     (tmp_path / "analysis/cases/b.json").write_text(mapping)
     # a mapping file that is no JSON object is named, whatever page is linted
     (tmp_path / "analysis/cases/b.json").write_text('{"sources": ')

@@ -1360,6 +1360,7 @@ def kernel_name_issues() -> list[Issue]:
                 or set(kernel) - KERNEL_KEYS
                 or not isinstance(kernel.get("dir"), str)
                 or kernel["dir"].endswith(".json")
+                or not isinstance(kernel.get("anchor", []), list)
                 or not all(isinstance(line, str) and line for line in kernel.get("anchor", []))
                 or not isinstance(kernel.get("at", {}), dict)
             )

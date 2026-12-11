@@ -23,10 +23,12 @@ definition's file name (a hash of its content, which changes whenever the kernel
   entry's `replace` pairs, exact strings applied in order to every file of the entry: the lines a copy changed by
   hand. `source` and `replace` are optional.
 
-A kernel rebuilt with other lines no longer holds its anchor: the entry stops resolving, and its page is read again
-against the new text before the anchor moves. Writing puts into a page's folder the entries that resolve and
-removes what else is there (an earlier copy, a cache); an entry that cannot be written is named, and the page's
-other entries are still written.
+A kernel rebuilt without one of its anchor lines stops resolving: its page is read again against the new text
+before the anchor moves. Resolving checks the anchor and the size only: an edit to other lines of the kernel, or
+another single text in the folder of an entry with no anchor, still resolves (`book_case_kernels.py` reports, as
+STALE, a page whose `## Code` excerpts its kernels no longer hold). Writing puts into a page's folder the entries
+that resolve and removes what else is there (an earlier copy, a cache); an entry that cannot be written is named,
+and the page's other entries are still written.
 
 `--check` exits 1 and names the page and entry when a mapping file cannot be read, no text or more than one in the
 entry's folder holds its anchor (and stores its size), the definition holds no source, the text one of the entry's
@@ -177,7 +179,11 @@ def resolve(root: Path, record: dict) -> Path:
     folder = kernel.get("dir") if isinstance(kernel, dict) else None
     if not isinstance(folder, str) or not folder:
         raise Unresolved("its mapping names no `kernel` folder (`dir`)")
-    anchor, at = kernel.get("anchor") or [], kernel.get("at") or {}
+    anchor, at = kernel.get("anchor", []), kernel.get("at", {})
+    if not isinstance(anchor, list) or not all(isinstance(line, str) and line for line in anchor):
+        raise Unresolved("its `anchor` is not a list of source lines")
+    if not isinstance(at, dict):
+        raise Unresolved("its `at` is not a size, axis by axis")
     if not (root / folder).is_dir():
         raise Unresolved(f"{folder} is not a folder of the checkout")
     texts: dict[str, tuple[int, Path]] = {}
