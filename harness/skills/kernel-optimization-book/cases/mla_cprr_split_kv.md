@@ -26,7 +26,7 @@ row of a request this rank holds; "estimated" marks a number worked out from the
 |---|---|---|---|
 | `kernel_1/` (1,519 lines) | 12 waves, a row of 128 heads; table or planner | 5 | batch 3–47 but 6, 8, 12, 16, 24, 32 (7,500). Batch 1, 2, 6, 8, 12, 16, 24, 32, 48 (7,500) run the same source without its clamp of negative table entries |
 | `kernel_5/` | `kernel_1/` with `QLEN = 8`, the planner at every batch | 8 | batch 3–8, 10–30 in steps of 2, 40, 44, 48 (12,500) |
-| `kernel_2/` (1,490 lines) | 8 waves, a row of 64 pairs | 8 | batch 1, 2 (12,500) |
+| `kernel_2/` (1,493 lines) | 8 waves, a row of 64 pairs | 8 | batch 1, 2 (12,500) |
 | `kernel_3/` (1,204 lines) | 8 waves, two workgroups a chunk | 6 | batch 1, 2 (12,500) |
 | `kernel_4/` (1,421 lines) | `kernel_1/` with a 4-tile ring (`DMAD` 2), `TAU` 8 and `MERGEKS` 5; a merging chunk publishes its whole partial from every thread and reads all k partials from memory; no key reads carried across the step barrier; no clamp of negative table entries | 5 | batch 6, 10, 16, 24 (12,500); batch 48, 96 (7,500) |
 
@@ -70,8 +70,8 @@ row of a request this rank holds; "estimated" marks a number worked out from the
   device, cp_rank, cp_world_size, split; `kernel_2/` the exact table length), possibly inside a CUDA-graph capture
   (`../gemm/autotune.md` §5, §6): call every key once before capture.
 - **Per call: scratch, a launcher, a silent merge hazard.** `torch.empty` partials (§ Code 8), `@flyc.jit` host time
-  (`../flydsl/attention.md` § measurement §6); uncleared arrival words: a leftover word equal to the tag, or colliding
-  queue tags, merge early; device-scope stores and loads (aux 16) needed (`../attention/split_kv.md` §2, §3, E64).
+  (`../flydsl/attention.md` § measurement §6); uncleared arrival words (not `kernel_3/`'s fold): words equal to the tag, or colliding
+  tags, merge early; device-scope stores and loads (aux 16) needed (`../attention/split_kv.md` §2, §3, E64).
 - **Table entries that name no row.** A request with no row on this rank reads row 0, masked. Only `kernel_1/` and
   `kernel_5/` clamp a negative entry (vLLM fills −1 under full CUDA graphs); the others address 576 bytes before the
   pool for −1.

@@ -8,13 +8,19 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/mhc/impls/flydsl/mhc_fused_post_pre_has_norm_weight_hidden_size4096/fc71f9d721054df9.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mhc/impls/flydsl/mhc_fused_post_pre_has_norm_weight_hidden_size4096"
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/mhc/impls/flydsl/mhc_fused_post_pre_has_norm_weight_hidden_size7168/a2a5a2db565a78df.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mhc/impls/flydsl/mhc_fused_post_pre_has_norm_weight_hidden_size7168"
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/aiter/provider/mhc/impls/hip/mhc_fused_post_pre_has_norm_weight_hidden_size7168/d89d285ad73a24cc.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mhc/impls/hip/mhc_fused_post_pre_has_norm_weight_hidden_size7168"
+      }
     }
   }
 }

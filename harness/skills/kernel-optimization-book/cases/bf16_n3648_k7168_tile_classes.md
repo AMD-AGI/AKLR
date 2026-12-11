@@ -77,8 +77,7 @@ E1)*; of 254 at N 3584, 37 and 86 *(field, E2)*. By design:
     11.0–14.5 µs at m 16–64 against 11.3–14.8 (0.977–1.043).
   - m 7–98: `kernel_4.py` of [k3_bf16_splitk_narrow_n](k3_bf16_splitk_narrow_n.md), the lowest stored time at seven
     of the eight sizes it shares (m 14: 11.2 µs against 11.1): 10.0 µs at m 7, 11.1–13.5 at m 14–56 (`kernel_6/` 11.1, 11.1–14.5); 1.05–1.203 at m 7,
-    21, 28, 70, 98, 1.013–1.046 at m 14, 35–56, 84. Its folds poll with a bound and store NaN past it; an unlisted
-    m builds on the next listed row, untimed.
+    21, 28, 70, 98, 1.013–1.046 at m 14, 35–56, 84. Its folds poll with a bound and store NaN past it, so its m 21–98 are withdrawn.
   - No delivered text stores 1.05 at m 1–3, 5, 6, 9–20, 22–27, 29–64, 84–96, 100, 4000–4100, 8000–8300 (others within 1.1 µs
     of `kernel_6/`, the per-shape entry 1.8 µs under at m 100; `kernel_7/` 0 and 1 µs under at m 4100, 8192).
 - **N 3584, `kernel_7/`: under 1.05 at 13 of 18 (m 1–8192, 7 under 1) and 13 of 136 (m 85–480, 7 under 1)**

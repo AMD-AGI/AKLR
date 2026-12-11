@@ -30,7 +30,7 @@ time the baseline at your shape). The first sections cover four DeepSeek-V4 kern
 | `kernel_4.py` | N 2048 × K 2048, m 1–128 (also delivered for m 6, 12, 18, 24, 30): K over 4 waves, whole K quarter in LDS at m ≤ 8, private ring per wave from m 9 | 470 |
 | `kernel_5.py` | N 1024 × K 4096, m 1–4096; weak at ten sizes (§ Counter-signals). m 1, 2: one column per wave, no MFMA. m 8–256: K over 8 or 4 waves, 4-slot rings. m 4, 512–2048: a pack launch rewrites `b` every call, then the K split. m 4096: no K split | 1,820 |
 
-Not carried: N 256 × K 4096, the N 512 × K 4096 kernel for m 1–4096, N 128 × K 6144, N 256 × K 6144, N 64 × K 7168.
+Not carried: N 128 × K 6144, N 256 × K 6144, N 64 × K 7168; withdrawn: N 256 × K 4096, N 512 × K 4096 for m 1–4096.
 
 ## Applies when
 

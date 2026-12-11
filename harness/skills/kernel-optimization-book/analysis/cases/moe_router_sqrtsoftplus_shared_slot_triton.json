@@ -8,7 +8,9 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/layers/moe_topk/impls/triton/deepseek_v4_router_n_experts384_n_slots7/5b7f80e7d08c30e8.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/moe_topk/impls/triton/deepseek_v4_router_n_experts384_n_slots7"
+      }
     }
   }
 }

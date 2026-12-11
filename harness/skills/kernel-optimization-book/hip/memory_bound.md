@@ -15,7 +15,7 @@ System scope bypasses L2 (CDNA4 Table 50; `../hardware/gfx950/memory_and_sync.md
 inferred, not measured. Load cache bits were not ablated.
 
 Check it per kernel: with caches flushed, `sc0 sc1` on full-line 16-byte stores cut 2 – 10 % for add + RMSNorm at
-hidden 2048 and 8192 and a bf16 add, but cost 43 – 71 % more on an MXFP8 quantization whose stores cover half lines
+hidden 2048 and 8192 and a bf16 add ≤ 32 MiB, but cost 43 – 71 % more on an MXFP8 quantization whose stores cover half lines
 and single bytes; without the flush (16384 tokens) it took 10 – 11 % longer than AITER's bits *(field, E1)*.
 
 ## 2. Ablate schedule changes before crediting them

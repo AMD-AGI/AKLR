@@ -9,19 +9,41 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/0cd5b6340e5254b0.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+        "anchor": [
+          "def _m16_front_value(F, offset, mask, PARTS: gl.constexpr, PART: gl.constexpr, X=None, W=None,"
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/6f10822c7f9bc583.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+        "anchor": [
+          "front = empty((m, front_n))"
+        ]
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/b787f9cfbabead30.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+        "anchor": [
+          "def latent_moe_m64(x, front_weight, router_bias, w13, w13_scale, w2, w2_scale, shared_down, *, top_k=16, latent_output=None, shared_output=None):"
+        ]
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768/93a41ee25004793c.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/kimi_k3/impls/triton/kimi_k3_latent_moe_gate_up_interleaved_model_dim7168_latent_dim3584_n_routed896_inter_dim384_shared_inter_dim768",
+        "anchor": [
+          "def _m256_front_gemm(X, W, FP, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, SX: gl.constexpr, BN: gl.constexpr, KS: gl.constexpr, STAGES: gl.constexpr):"
+        ]
+      }
     },
     "kernel_5": {
-      "definition": "aklr/plugins/vllm/models/kimi_k3/latent_moe/impls/flydsl/kimi_k3_latent_moe_tail_hidden_size7168_latent_size3584/dae278bd89b45a63.json"
+      "kernel": {
+        "dir": "aklr/plugins/vllm/models/kimi_k3/latent_moe/impls/flydsl/kimi_k3_latent_moe_tail_hidden_size7168_latent_size3584"
+      }
     }
   }
 }
