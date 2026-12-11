@@ -89,7 +89,7 @@ loop in `mainloop.md` §11, the store in `epilogue.md` §5.
 - **Time a replayed CUDA graph.** An eager aiter call cost 16.7 µs of host time against kernels of 4.6–8 µs
   *(field, E4)*; one graph node cost 1.75–1.95 µs even for a 1-element op *(field, E5, E6)*, 33–52% of the call for
   the fastest stock GEMM on 2–16 MiB weights *(field, E140)*. On the per-kernel CUDA-graph timer an empty kernel read
-  ~4 µs and a second launch added ~4 µs before it signalled only the timed kernels (`measurement.md` §1, §6): a separate split-K fold took M=8 from ~8 to ~11 µs *(field, E7, E8, E9)*.
+  ~4 µs and a second launch added ~4 µs (tracer signalling every packet) (`measurement.md` §1, §6): a separate split-K fold took M=8 from ~8 to ~11 µs *(field, E7, E8, E9)*.
   Since then it reads a one-workgroup empty kernel at about 2.2 µs, more for a larger grid
   (`../pitfalls/profiled_timer_floor.md` E9, E10), so a second launch adds about that (estimated).
   Keep the fold in the GEMM launch, and price a per-call counter zeroing (one more kernel, `wait_free_fold.md` E32)

@@ -238,7 +238,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
 - **Price sorting and quantization kernels by launching them again** (`grouped_measurement.md` §6) on the flushed
   per-kernel graph timer: one more sort kernel cost 4.1–4.2 µs at 8–128 tokens on its earlier version and
   6.0–6.9 µs at 1024–4096 where it does work; 19.5% of the call at 8 tokens, 2.3–4.0% from 128
-  up *(field, E61)*. Removing a kernel saves at least its node; since the timer signals only the
+  up *(field, E61)*. Removing a kernel saves at least its node; as the timer signals only the
   timed kernels it reads a one-workgroup empty kernel at about 2.2 µs, more with the grid
   (`../pitfalls/profiled_timer_floor.md` E9–E10). Trimming work inside one near the floor saves at most its time above it
   (`few_tokens.md` §1–§2, `../gemm/small_m.md` §1). FlyDSL v0.3.2's mid-size sort runs two kernels

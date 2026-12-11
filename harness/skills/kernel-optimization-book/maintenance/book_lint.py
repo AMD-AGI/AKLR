@@ -252,8 +252,9 @@ BOOK_ONLY = (
         "is a tool, a run or a concept of the repository the book is kept in",
         re.compile(
             r"\bkernel definitions?\b|\bdefinitions? held\b|\bforge\b|\bthis repository\b|\bthe repository's\b"
-            r"|schema's bounded|\breference runs?\b|earlier tracer|since it signals only the timed"
-            r"|signall?ing only the timed|ruler's earlier|earlier timers|\b[Aa] task (?:runs|is timed|is judged)\b"
+            r"|schema's bounded|\breference runs?\b|earlier tracer|ruler's earlier|earlier timers"
+            r"|\b(?:since|before|until|after) (?:it|the tracer|the timer) (?:signals?|signall?ed)\b"
+            r"|\b[Aa] task (?:runs|is timed|is judged)\b"
             r"|timer the task is judged by|the task's (?:schema|own kernel|stored)"
             r"|\b20\d\d-\d\d(?:-\d\d)? re-?measure|since the re-?measure|re-?measurement of each of the \d+"
             r"|\bmain(?: at)? `[0-9a-f]{7,40}`"

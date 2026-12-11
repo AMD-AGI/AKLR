@@ -85,6 +85,8 @@ def test_other_repositories_and_plain_text_pass(line):
         "on kernels not in this repository",
         "a reference run of the ruler",
         "the earlier tracer read 4 µs",
+        "the ruler's timer since it signals only the timed kernels",
+        "before the tracer signalled every packet",
         "A task runs aiter 0.1.30",
         "plus the environment commit 4ba4205c6 on the tuning run's branch",
         "`primus_turbo/flydsl/` at main `7615a5a2`",
@@ -105,6 +107,8 @@ def test_what_holds_only_in_the_host_repository_is_an_error(line, tmp_path, monk
         "measured 1.021 at m 1030 (one run)",
         "a gap of 1.05 µs between the two arms",
         "the barrier after the store",
+        "on a tracer signalling only the timed kernels, about 2.2 µs",
+        "a tracer that signals every packet reads 4 µs",
         "- S5 ROCm/aiter@a6c759b1f:aiter/ops/x.py:12 the dispatch",
     ],
 )
