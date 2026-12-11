@@ -41,6 +41,8 @@ def test_the_first_window_is_the_seven_days_before_today(book_week):
         "until": "2027-01-16",
         "branch": "book-weekly/2027-01-10_2027-01-16",
         "pr": None,
+        "round": 1,
+        "final": False,
         "reason": "pull requests merged 2027-01-10 to 2027-01-16 (UTC); the window starts seven days back",
     }
 
@@ -119,3 +121,32 @@ def test_the_command_prints_the_phase_and_fails_when_gh_does(book_week, monkeypa
     monkeypatch.setattr(book_week, "run_gh", refused)
     assert book_week.main(["phase"]) == 1
     assert capsys.readouterr().err == "book_week.py phase: HTTP 403\n"
+
+
+def test_a_gpu_check_starts_the_update_of_its_open_pull_request(book_week):
+    book_week.pulls.append(pull(5, "OPEN", "2027-01-10", "2027-01-16"))
+    results = {"pr": 5, "round": 1, "claims": {"c1": {"status": "PASS"}, "c2": {"status": "FAIL"}}}
+    decided = book_week.update_phase(results)
+    assert (decided["phase"], decided["pr"], decided["round"], decided["final"]) == ("update", 5, 2, False)
+    assert (decided["since"], decided["until"]) == ("2027-01-10", "2027-01-16")
+    assert decided["branch"] == "book-weekly/2027-01-10_2027-01-16"
+    assert decided["reason"] == "round 1 of #5 checked: 1 PASS, 1 FAIL"
+
+
+def test_the_update_after_the_last_gpu_check_is_final(book_week):
+    book_week.pulls.append(pull(5, "OPEN", "2027-01-10", "2027-01-16"))
+    decided = book_week.update_phase({"pr": 5, "round": book_week.MAX_ROUNDS, "claims": {}})
+    assert decided["final"] is True and decided["reason"].endswith("no claim")
+
+
+def test_a_gpu_check_of_a_pull_request_no_longer_open_does_nothing(book_week):
+    book_week.pulls.append(pull(5, "CLOSED", "2027-01-10", "2027-01-16"))
+    assert book_week.update_phase({"pr": 5, "round": 1, "claims": {}})["phase"] == "off"
+
+
+def test_the_command_reads_the_results_file(book_week, tmp_path, capsys):
+    book_week.pulls.append(pull(5, "OPEN", "2027-01-10", "2027-01-16"))
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps({"pr": 5, "round": 1, "claims": {}}))
+    assert book_week.main(["phase", "--results", str(path)]) == 0
+    assert json.loads(capsys.readouterr().out)["phase"] == "update"

@@ -1,0 +1,199 @@
+name: book-gpu-verify
+# The GPU check of the weekly book change (harness/automations/shepherd, weekly-book-update): no model. When a run of
+# weekly-book-update ends, the claims its agent wrote (book-verify: a manifest and its tests) run on a SaFE GPU node,
+# each on two GPUs, judged by harness/automations/shepherd/scripts/book_verify.py; the results go back to the next
+# run of weekly-book-update as the artifact book-verify-results, and a summary to the book pull request. A run that
+# verified nothing, after a run whose agent wrote no claim, uploads no results: weekly-book-update does not start again.
+
+on:
+  workflow_run:
+    workflows: [weekly-book-update]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: book-gpu-verify
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  VERIFY: harness/automations/shepherd/scripts/book_verify.py
+  MAX_ROUNDS: '2'
+
+jobs:
+  plan:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      claims: ${{ steps.plan.outputs.claims }}
+      pr: ${{ steps.plan.outputs.pr }}
+      head: ${{ steps.plan.outputs.head }}
+      round: ${{ steps.plan.outputs.round }}
+      image: ${{ steps.plan.outputs.image }}
+      aiter: ${{ steps.plan.outputs.aiter }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Take the claims of the run that ended
+        id: bundle
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: book-verify
+          path: ${{ runner.temp }}/book-verify
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Decide what to run
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUNDLE: ${{ runner.temp }}/book-verify
+        run: |
+          set -euo pipefail
+          out() { echo "$1" >> "$GITHUB_OUTPUT"; }
+          if [[ ! -f $BUNDLE/phase.json ]]; then
+            echo "The run that ended wrote no claims (no agent ran, or it wrote nothing to verify)."
+            out claims=none; exit 0
+          fi
+          pr=$(gh pr list --label book-weekly --state open --json number,headRefOid --jq '.[0].number // empty')
+          head=$(gh pr list --label book-weekly --state open --json number,headRefOid --jq '.[0].headRefOid // empty')
+          [[ -n $pr ]] || { echo "::warning::No open book-weekly pull request: nothing to verify."; out claims=none; exit 0; }
+          round=$(jq -r '.round // 1' "$BUNDLE/phase.json")
+          claims=$(jq '.claims | length' "$BUNDLE/manifest.json" 2>/dev/null || echo 0)
+          phase=$(jq -r .phase "$BUNDLE/phase.json")
+          if [[ $claims == 0 && $phase != open ]]; then
+            echo "An update run wrote no new claims: nothing to verify, and no next run."
+            out claims=none; exit 0
+          fi
+          if (( round > MAX_ROUNDS )); then
+            echo "::warning::Round $round of #$pr is past $MAX_ROUNDS: not run."
+            out claims=none; exit 0
+          fi
+          image='select(test("^[A-Za-z0-9._/:@-]+$"))'
+          out "claims=$claims"; out "pr=$pr"; out "head=$head"; out "round=$round"
+          out "image=$(jq -er ".aiter_image | $image" stack.json)"
+          out "aiter=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)"
+          echo "#$pr at ${head:0:12}, round $round: $claims claims" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Hand on that nothing ran
+        if: steps.plan.outputs.claims == '0'
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          cp "$RUNNER_TEMP/book-verify/manifest.json" "$RUNNER_TEMP/results/" 2>/dev/null || echo '{"claims": []}' > "$RUNNER_TEMP/results/manifest.json"
+          jq -n --argjson round "${{ steps.plan.outputs.round }}" --argjson pr "${{ steps.plan.outputs.pr }}" \
+            '{pr: $pr, round: $round, claims: {}}' > "$RUNNER_TEMP/results/results.json"
+      - name: Upload the results
+        if: steps.plan.outputs.claims == '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: book-verify-results
+          path: ${{ runner.temp }}/results/
+
+  gpu:
+    needs: plan
+    if: needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != '0'
+    runs-on: aklr-safe
+    # TIMEOUT_MINUTES limits the run on the GPU node; timeout-minutes also covers the wait for one.
+    timeout-minutes: 480
+    env:
+      TIMEOUT_MINUTES: 150
+      SAFE_TIMEOUT_MINUTES: 165
+      AKLR_GPU_PRIORITY: medium
+      IMAGE: ${{ needs.plan.outputs.image }}
+      AKLR_BASELINE_AITER: ${{ needs.plan.outputs.aiter }}
+    steps:
+      - name: Checkout the book pull request's head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.head }}
+          persist-credentials: false
+      - name: Take the claims
+        uses: actions/download-artifact@v4
+        with:
+          name: book-verify
+          path: .book-verify
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Run the claims on a GPU node, each on two GPUs
+        shell: bash .github/scripts/gpu_job.sh {0}
+        env:
+          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY
+        run: |
+          set -euo pipefail
+          state=$(mktemp -d)
+          cache=$state/cache
+          mkdir -p "$cache" "$REPORTS/book-verify"
+          export PYTHONDONTWRITEBYTECODE=1 TMPDIR=$state AITER_JIT_DIR=$cache/aiter-jit
+          export FLYDSL_RUNTIME_CACHE_DIR=$cache/flydsl-runtime TRITON_CACHE_DIR=$cache/triton XDG_CACHE_HOME=$cache/xdg
+          git config --global --add safe.directory '*'
+          echo '::group::Install the baseline AITER and AKLR'
+          AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AKLR_BASELINE_AITER"
+          python3 -m pip install -e .
+          echo '::endgroup::'
+          cp .book-verify/manifest.json "$REPORTS/book-verify/"
+          python3 "$VERIFY" check --manifest .book-verify/manifest.json || { echo "::error::The manifest is not runnable"; exit 1; }
+          python3 "$VERIFY" run --manifest .book-verify/manifest.json --out "$REPORTS/book-verify" --minutes 120 --run-minutes 30
+      - name: Delete the GPU workload or local container
+        if: always()
+        run: bash .github/scripts/gpu_job.sh delete
+      - name: Mark the results with the pull request and round
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          results=$RUNNER_TEMP/gpu-reports/book-verify
+          mkdir -p "$results"
+          [[ -f $results/manifest.json ]] || cp .book-verify/manifest.json "$results/"
+          # A run that ended before the claims ran (no node, a timeout) leaves every claim NOT_RUN.
+          [[ -f $results/results.json ]] || jq '{claims: (.claims | map({key: .id, value: {status: "NOT_RUN", reason: "the GPU job did not finish", runs: []}}) | from_entries)}' \
+            .book-verify/manifest.json > "$results/results.json"
+          jq --argjson round "${{ needs.plan.outputs.round }}" --argjson pr "${{ needs.plan.outputs.pr }}" \
+            '. + {pr: $pr, round: $round}' "$results/results.json" > "$results/results.tmp" && mv "$results/results.tmp" "$results/results.json"
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: book-verify-results
+          path: ${{ runner.temp }}/gpu-reports/book-verify/
+          retention-days: 90
+
+  report:
+    needs: [plan, gpu]
+    if: always() && needs.plan.outputs.claims != 'none' && needs.plan.outputs.claims != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: book-verify-results
+          path: results
+      - name: Summarize on the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.plan.outputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Book GPU check, round $(jq -r .round results/results.json): $(jq -r '[.claims[].status] | group_by(.) | map("\(length) \(.[0])") | join(", ") | if . == "" then "nothing to verify" else . end' results/results.json)"
+            echo
+            echo "$RUN_URL"
+            echo
+            jq -r '.claims | to_entries[] | "- `\(.key)` \(.value.status): \(.value.reason)"' results/results.json
+          } > comment.md
+          gh pr comment "$PR" --body-file comment.md

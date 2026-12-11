@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"5d07a3994d648bd80868ddf66a2e75e0b1cf43332b703d708ef254fbfa6c5fdd","body_hash":"b5110cd4d173e2bf4381aef9cab4722177b1dc28b8ecbd3c9355e4e9f125f615","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"Claude-Opus-5.5","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
-# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"}],"mcp_servers":[{"name":"safeoutputs","tools":["create_pull_request","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"2c87367706eff40e11ba246e34db8565d235f3cdd11f72553f0ede36dac99ec2","body_hash":"c20a7e10d8ee6ae27105e787af417cb8a460c37554c3b2ca232a300e49097f97","compiler_version":"v1.2.2","strict":true,"agent_id":"claude","agent_model":"Claude-Opus-5.5","engine_versions":{"claude":"2.1.317"},"agent_image_runner":"aklr-shepherd"}
+# gh-aw-manifest: {"version":1,"secrets":["COPILOT_GITHUB_TOKEN","GH_AW_CI_TRIGGER_TOKEN","GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN","SHEPHERD_APP_PRIVATE_KEY","SHEPHERD_LLM_API_KEY"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/create-github-app-token","sha":"64ab729a6294000f5aa4a4bc0b73d1f32bc45510","version":"v3.3.0"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"949feb2413d6458794dcd2491c4babbbce0c15c1","version":"v7.1.0"},{"repo":"actions/setup-python","sha":"6d4fd22b20465ccc0f7354476588e8df7c9ca0e0","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw-actions/setup","sha":"53d0749e19424a918acd82b4d140264ce48f2f14","version":"v1.2.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11","digest":"sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.11@sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11","digest":"sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.11@sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11","digest":"sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.11@sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.6","digest":"sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.6@sha256:342cd624e1f179d91be2de7a146fc4f387092e62e6c8a47506d7932e113d2311"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc","pinned_image":"ghcr.io/github/gh-aw-node@sha256:8735428c2d4e602f90781ba0c571c400e8ff93c7ee1508a75d71f87e34e415cc"}],"mcp_servers":[{"name":"safeoutputs","tools":["create_pull_request","mark_pull_request_as_ready_for_review","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool","update_pull_request"]}],"threat_detection":{"mode":"enabled"},"admission":false,"agent_metadata":{}}
 # This file was automatically generated by gh-aw (v1.2.2). DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -23,7 +23,7 @@
 #
 # For more information: https://github.github.com/gh-aw/introduction/overview/
 #
-# The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads the pull requests merged into main from the day after the newest merged book pull request's window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by those candidates alone, leaves it smaller than it found it, and opens one draft pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. A person reviews and merges it.
+# The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the GPU check it starts, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads the pull requests merged into main from the day after the newest merged book pull request's window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by those candidates alone and leaves it smaller than it found it; for each change only a GPU can confirm it writes a claim and a throwaway test, and it opens one draft pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. book-gpu-verify runs the claims on a CI GPU node; when it ends, this workflow starts again on the pull request: it keeps what the GPUs confirmed, with their numbers, takes back or rewrites the rest, and makes the pull request ready for review. A person reviews and merges it.
 #
 # Resolved workflow manifest:
 #   Imports:
@@ -48,6 +48,7 @@
 #   - actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
 #   - actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
 #   - actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+#   - actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
 #   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 #   - github/gh-aw-actions/setup@53d0749e19424a918acd82b4d140264ce48f2f14 # v1.2.2
 #
@@ -76,6 +77,18 @@ on:
         default: ""
         description: "The first day of the window (YYYY-MM-DD, UTC); it ends the day before the run. Empty: the day after the newest merged book pull request's window, or where the earliest unmerged one started, or seven days back."
         type: string
+  workflow_run:
+    # zizmor: ignore[dangerous-triggers] - workflow_run trigger is secured with role and fork validation
+    branches:
+      - main
+    # conclusion: # Conclusion filtering compiled into if condition
+    # - success # Conclusion filtering compiled into if condition
+    # - failure # Conclusion filtering compiled into if condition
+    # - timed_out # Conclusion filtering compiled into if condition
+    types:
+      - completed
+    workflows:
+      - book-gpu-verify
 
 # Jobs receive only their explicitly declared permissions.
 permissions: {}
@@ -103,7 +116,12 @@ jobs:
     needs:
       - gate
       - pre_activation
-    if: needs.pre_activation.outputs.activated == 'true'
+    # zizmor: ignore[dangerous-triggers] - workflow_run trigger is secured with role and fork validation
+    if: >
+      (needs.pre_activation.outputs.activated == 'true' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' ||
+      github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out'))) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run != null && github.event.workflow_run.repository != null &&
+      github.event.workflow_run.repository.id == github.repository_id && (!(github.event.workflow_run.repository.fork)))
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -169,7 +187,8 @@ jobs:
           GH_AW_INFO_AWMG_VERSION: ""
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
-          GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]}}'
+          GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"frontmatter"}'
+          GH_AW_INFO_MAX_AI_CREDITS: "3000"
           GH_AW_COMPILED_STRICT: "true"
           GH_AW_INFO_MODEL_COSTS: '{"providers":{"anthropic":{"models":{"claude-opus-5.5":{"cost":{"cache_read":"2e-07","cache_write":"5e-06","input":"4e-06","output":"2e-05"}}}}}}'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -209,7 +228,7 @@ jobs:
           GH_AW_HAS_SLASH_COMMAND: "false"
           GH_AW_HAS_LABEL_COMMAND: "false"
           GH_AW_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_MAX_AI_CREDITS: "-1"
+          GH_AW_MAX_AI_CREDITS: "3000"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -284,7 +303,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","GH_AW_NEEDS_GATE_OUTPUTS_SINCE","GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","GH_AW_NEEDS_GATE_OUTPUTS_FINAL","GH_AW_NEEDS_GATE_OUTPUTS_PHASE","GH_AW_NEEDS_GATE_OUTPUTS_PR","GH_AW_NEEDS_GATE_OUTPUTS_ROUND","GH_AW_NEEDS_GATE_OUTPUTS_SINCE","GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","GH_AW_PROMPT","GH_AW_PROMPT_CONFIG","GH_AW_PROMPT_CONTENT_0000","GH_AW_PROMPT_CONTENT_0001","GH_AW_PROMPT_CONTENT_0002","GH_AW_PROMPT_CONTENT_0003","GH_AW_PROMPT_CONTENT_0004","GH_AW_PROMPT_CONTENT_0005","GH_AW_SAFE_OUTPUTS","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -297,6 +316,10 @@ jobs:
           GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
           GH_AW_NEEDS_GATE_OUTPUTS_BRANCH: ${{ needs.gate.outputs.branch }}
+          GH_AW_NEEDS_GATE_OUTPUTS_FINAL: ${{ needs.gate.outputs.final }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PHASE: ${{ needs.gate.outputs.phase }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
+          GH_AW_NEEDS_GATE_OUTPUTS_ROUND: ${{ needs.gate.outputs.round }}
           GH_AW_NEEDS_GATE_OUTPUTS_SINCE: ${{ needs.gate.outputs.since }}
           GH_AW_NEEDS_GATE_OUTPUTS_UNTIL: ${{ needs.gate.outputs.until }}
           GH_AW_OTLP_ENDPOINTS: ""
@@ -304,12 +327,12 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_cli_only_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"file\":\"safe_outputs_create_pull_request.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"file\":\"mcp_cli_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"}],\"system_item_count\":11}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_cli_only_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"file\":\"safe_outputs_create_pull_request.md\"},{\"file\":\"safe_outputs_push_to_pr_branch.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"file\":\"mcp_cli_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"}],\"system_item_count\":12}"
           GH_AW_PROMPT_CONTENT_0000: |
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
             <safe-output-tools>
-            Tools: create_pull_request, report_missing_tool, report_missing_data, noop(max:2)
+            Tools: create_pull_request, update_pull_request, mark_pull_request_as_ready_for_review, push_to_pull_request_branch, report_missing_tool, report_missing_data, noop(max:2)
           GH_AW_PROMPT_CONTENT_0002: |
             </safe-output-tools>
           GH_AW_PROMPT_CONTENT_0003: |
@@ -321,10 +344,14 @@ jobs:
 
             This run changes the kernel optimization book, `harness/skills/kernel-optimization-book/`, by what the pull
             requests merged into `main` of __GH_AW_GITHUB_REPOSITORY__ in one window taught, in workflow run __GH_AW_GITHUB_RUN_ID__.
-            A script decided the window before you started:
+            A script decided what the run is for before you started:
 
+            - Phase: `__GH_AW_NEEDS_GATE_OUTPUTS_PHASE__`: `open` changes the book and opens the pull request; `update` takes the
+              results of its GPU check into it (The update, below)
             - Window: `__GH_AW_NEEDS_GATE_OUTPUTS_SINCE__` to `__GH_AW_NEEDS_GATE_OUTPUTS_UNTIL__`, both days included, in UTC
             - Branch: `__GH_AW_NEEDS_GATE_OUTPUTS_BRANCH__`
+            - The pull request: `__GH_AW_NEEDS_GATE_OUTPUTS_PR__` (empty when `open`); round `__GH_AW_NEEDS_GATE_OUTPUTS_ROUND__`,
+              final `__GH_AW_NEEDS_GATE_OUTPUTS_FINAL__`
 
             How a page is written, what a page may say and how evidence is kept are in the book's `CONTRIBUTING.md`; what
             each tool under `maintenance/` does is in its docstring. Read `CONTRIBUTING.md` before you change anything. This
@@ -342,14 +369,17 @@ jobs:
 
             | File | Holds |
             |---|---|
-            | `phase.json` | What this run is for: `since`, `until`, `branch` and `reason` |
-            | `prs.jsonl` | The window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state` |
-            | `digest.md` | The same candidates by kind, from `book_weekly.py digest` |
+            | `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final` and `reason` |
+            | `prs.jsonl` | `open`: the window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state` |
+            | `digest.md` | `open`: the same candidates by kind, from `book_weekly.py digest` |
             | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
+            | `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, and each run's GPU and values; `results/*.log` the runs' output |
+            | `body.md` | `update`: the pull request's body as it is now |
+            | `verify/` | Empty: where you write this run's claims and tests (Claims a GPU must confirm) |
 
             Work from those candidates only: do not search other pull requests or records. The checkout is `main` with all
-            history. You have a shell. `gh` has no token here and `git push` has no credentials: the one write is a safe
-            output, below. No GPU is here.
+            history and the `book-weekly/*` branches. You have a shell. `gh` has no token here and `git push` has no
+            credentials: every write is a safe output, below. No GPU is here: a claim runs on one after this run ends.
 
             `git status` can show files under `harness/` whose mode alone changed: the runner restored that folder without
             its executable bits. They are not yours. Stage what you changed by path, never everything.
@@ -399,8 +429,52 @@ jobs:
             - **This repository's own rules** (admission bars, contracts, routes, the end-to-end protocol): for a separate
               change.
             - **Defects of kernels serving today:** do not verify them.
-            - **A claim that needs a GPU to check** (a measured number, a silent wrong result): a GPU check for a person to
-              queue. It goes into a page only once its check has run, in a later change; this run writes it in the body alone.
+            - **A claim a GPU must confirm that you cannot write a test for** with the entries below: listed in the body for
+              a person, and kept out of the pages.
+
+            ## Claims a GPU must confirm
+
+            A change that states a measured number, a speed order, a correct or wrong result, or a hang is confirmed on a GPU
+            before the pull request is ready. For each such change write a claim, and when it needs one a test, into
+            `/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs them on a CI GPU node, each on two GPUs, once this run
+            has ended. The tests are thrown away after: they are never committed, and no page names them.
+
+            `verify/manifest.json` is `{"claims": [...]}`, at most 40, each:
+
+            | Field | What it is |
+            |---|---|
+            | `id` | `c1`, `c2`, ...: lower case, digits and `-` |
+            | `page` | The page, from the book's folder (`gemm/small_m.md`) |
+            | `old`, `new` | The text before and after your change, each a run of the page's text as it is in `main` and in your commit (`old` empty when you added it) |
+            | `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
+            | `expect` | What the values must show: `[{"value": "speedup", "op": ">=", "bound": 1.05}]`, `op` one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
+
+            A script:
+            - measures through AKLR's own entry points: a contract's task and baseline, `aklr validate`, or a forge task's
+              `driver.py --stress` with `ROCPROFILER_REGISTER_ENABLED=0` on that command; it writes no timer of its own;
+            - times a speed order against a control: the same kernel twice, whose ratio is the noise; a difference within the
+              noise is a tie;
+            - prints, last, one line `BOOK_VERIFY {"values": {...}}`;
+            - writes nothing outside a temporary folder, and runs in well under 30 minutes.
+
+            Before the run ends, `python3 -I harness/automations/shepherd/scripts/book_verify.py check --manifest
+            /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main` must print nothing; run each script's parts
+            that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write.
+
+            ## The update
+
+            The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim:
+
+            | Status | Do |
+            |---|---|
+            | `PASS` | Keep the change. Its evidence line gives the conditions and the two GPUs' values: the date, the GPU, the versions, N=2 GPUs, how it was measured (the ruler: `aklr validate` bench, or the script's control), then the numbers. Mark it "GPU-checked" in the body, with the values |
+            | `FAIL` | Take your change back to `old`, or rewrite it to what the GPUs measured, with those values in its evidence line |
+            | `NOT_RUN` | Take your change back to `old` |
+
+            A rewrite that states something the GPUs did not measure is a new claim: write it as above while `final` is false;
+            when `final` is true take it back instead. When this run writes no new claim, the pull request is made ready
+            (How you write). A script after this run checks the result: a pull request still holding the `new` text of a
+            claim that did not pass is not made ready, and the run fails.
 
             ## Before the pull request
 
@@ -418,15 +492,22 @@ jobs:
 
             ## How you write
 
-            `git checkout -q -b __GH_AW_NEEDS_GATE_OUTPUTS_BRANCH__`, commit what you changed, then one call:
-            `safeoutputs create_pull_request . < /tmp/gh-aw/agent/book-weekly/pull.json`, with `branch` (the one above),
-            `title` and `body` in that file: as an argument of the command a body is cut at its first apostrophe. The
-            workflow opens it as a draft and labels it `book-weekly`.
+            Each is one call. Write a call's JSON object to a file and give it on stdin, such as
+            `safeoutputs create_pull_request . < /tmp/gh-aw/agent/book-weekly/pull.json`: as an argument of the command a body
+            is cut at its first apostrophe.
+
+            | Phase | Safe output | Give it |
+            |---|---|---|
+            | `open` | `create_pull_request` | `branch`, `title`, `body`, after `git checkout -q -b __GH_AW_NEEDS_GATE_OUTPUTS_BRANCH__` and your commit. The workflow opens it as a draft and labels it `book-weekly` |
+            | `update` | `push_to_pull_request_branch` | `branch` (the pull request's head) and `message`, after `git checkout -q -f __GH_AW_NEEDS_GATE_OUTPUTS_BRANCH__` and your commit. It appends; it cannot force-push |
+            | `update` | `update_pull_request` | `body`, all of it |
+            | `update`, no new claim | `mark_pull_request_as_ready_for_review` | `pull_request_number` and `reason`: one line, what the GPUs confirmed and what was taken back |
 
             - **Title:** `docs(harness): kernel optimization book: the window <since> to <until>`.
             - **Body:** what was changed and why, by kind, each with its source; the pages and the prose words removed and
-              added (`book_budget.py`'s numbers); then, each under its own heading, the GPU checks to queue, the repository
-              rules and the serving kernels' defects, and the candidates left undecided with the reason.
+              added (`book_budget.py`'s numbers); the claims and, after the update, each one's status, values and the GPU
+              check's run; then, each under its own heading, the claims you could not test, the repository rules and the
+              serving kernels' defects, and the candidates left undecided with the reason.
 
             No commit trailer and no line in the body credits a model or a tool. A run that changes nothing ends with
             `noop` and one line that says why.
@@ -442,7 +523,8 @@ jobs:
               most of it, and the rest is yours to keep out. Sources go in the pull request's body.
             - Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere.
             - Open a second pull request, an issue or a comment.
-            - Merge, approve or make the pull request ready for review.
+            - Merge or approve; make the pull request ready for review except as The update says.
+            - Commit a test, or name one in a page.
             - Read, print or ask for a key or a secret's value.
 
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
@@ -456,14 +538,14 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ENGINE_ID","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","GH_AW_NEEDS_GATE_OUTPUTS_SINCE","GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_ENGINE_ID","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","GH_AW_NEEDS_GATE_OUTPUTS_FINAL","GH_AW_NEEDS_GATE_OUTPUTS_PHASE","GH_AW_NEEDS_GATE_OUTPUTS_PR","GH_AW_NEEDS_GATE_OUTPUTS_ROUND","GH_AW_NEEDS_GATE_OUTPUTS_SINCE","GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GH_AW_SKILL_DIR","GH_AW_SKILL_EXT","GH_AW_SUB_AGENT_DIR","GH_AW_SUB_AGENT_EXT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
             global.core = core;
             global.context = context;
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","needs.gate.outputs.branch":"GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","needs.gate.outputs.since":"GH_AW_NEEDS_GATE_OUTPUTS_SINCE","needs.gate.outputs.until":"GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED"} });
+            await main({ authorExpressions: {"github.repository":"GH_AW_GITHUB_REPOSITORY","github.run_id":"GH_AW_GITHUB_RUN_ID","needs.gate.outputs.branch":"GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","needs.gate.outputs.final":"GH_AW_NEEDS_GATE_OUTPUTS_FINAL","needs.gate.outputs.phase":"GH_AW_NEEDS_GATE_OUTPUTS_PHASE","needs.gate.outputs.pr":"GH_AW_NEEDS_GATE_OUTPUTS_PR","needs.gate.outputs.round":"GH_AW_NEEDS_GATE_OUTPUTS_ROUND","needs.gate.outputs.since":"GH_AW_NEEDS_GATE_OUTPUTS_SINCE","needs.gate.outputs.until":"GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED"} });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ENGINE_ID: claude
@@ -471,6 +553,10 @@ jobs:
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
           GH_AW_MCP_CLI_SERVERS_LIST: "- `safeoutputs` — run `safeoutputs --help` to see available tools"
           GH_AW_NEEDS_GATE_OUTPUTS_BRANCH: ${{ needs.gate.outputs.branch }}
+          GH_AW_NEEDS_GATE_OUTPUTS_FINAL: ${{ needs.gate.outputs.final }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PHASE: ${{ needs.gate.outputs.phase }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
+          GH_AW_NEEDS_GATE_OUTPUTS_ROUND: ${{ needs.gate.outputs.round }}
           GH_AW_NEEDS_GATE_OUTPUTS_SINCE: ${{ needs.gate.outputs.since }}
           GH_AW_NEEDS_GATE_OUTPUTS_UNTIL: ${{ needs.gate.outputs.until }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
@@ -493,7 +579,7 @@ jobs:
         with:
           github-token: no-authentication
           script: |
-            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","GH_AW_NEEDS_GATE_OUTPUTS_SINCE","GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
+            const promptEnvironment = new Set(["GH_AW_ACTIONS_DIR","GH_AW_GITHUB_REPOSITORY","GH_AW_GITHUB_RUN_ID","GH_AW_MCP_CLI_SERVERS_LIST","GH_AW_NEEDS_GATE_OUTPUTS_BRANCH","GH_AW_NEEDS_GATE_OUTPUTS_FINAL","GH_AW_NEEDS_GATE_OUTPUTS_PHASE","GH_AW_NEEDS_GATE_OUTPUTS_PR","GH_AW_NEEDS_GATE_OUTPUTS_ROUND","GH_AW_NEEDS_GATE_OUTPUTS_SINCE","GH_AW_NEEDS_GATE_OUTPUTS_UNTIL","GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED","GH_AW_PROMPT","GITHUB_ACTION","GITHUB_ACTOR","GITHUB_API_URL","GITHUB_EVENT_NAME","GITHUB_EVENT_PATH","GITHUB_GRAPHQL_URL","GITHUB_JOB","GITHUB_OUTPUT","GITHUB_REF","GITHUB_REPOSITORY","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_RUN_NUMBER","GITHUB_SERVER_URL","GITHUB_SHA","GITHUB_STEP_SUMMARY","GITHUB_WORKFLOW","GITHUB_WORKSPACE","PATH","RUNNER_ARCH","RUNNER_OS","RUNNER_TEMP"]);
             for (const name of Object.keys(process.env)) {
               if (!promptEnvironment.has(name)) delete process.env[name];
             }
@@ -510,6 +596,10 @@ jobs:
                 GH_AW_GITHUB_RUN_ID: process.env.GH_AW_GITHUB_RUN_ID,
                 GH_AW_MCP_CLI_SERVERS_LIST: process.env.GH_AW_MCP_CLI_SERVERS_LIST,
                 GH_AW_NEEDS_GATE_OUTPUTS_BRANCH: process.env.GH_AW_NEEDS_GATE_OUTPUTS_BRANCH,
+                GH_AW_NEEDS_GATE_OUTPUTS_FINAL: process.env.GH_AW_NEEDS_GATE_OUTPUTS_FINAL,
+                GH_AW_NEEDS_GATE_OUTPUTS_PHASE: process.env.GH_AW_NEEDS_GATE_OUTPUTS_PHASE,
+                GH_AW_NEEDS_GATE_OUTPUTS_PR: process.env.GH_AW_NEEDS_GATE_OUTPUTS_PR,
+                GH_AW_NEEDS_GATE_OUTPUTS_ROUND: process.env.GH_AW_NEEDS_GATE_OUTPUTS_ROUND,
                 GH_AW_NEEDS_GATE_OUTPUTS_SINCE: process.env.GH_AW_NEEDS_GATE_OUTPUTS_SINCE,
                 GH_AW_NEEDS_GATE_OUTPUTS_UNTIL: process.env.GH_AW_NEEDS_GATE_OUTPUTS_UNTIL,
                 GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
@@ -521,6 +611,10 @@ jobs:
           GH_AW_GITHUB_RUN_ID: ${{ github.run_id }}
           GH_AW_MCP_CLI_SERVERS_LIST: "- `safeoutputs` — run `safeoutputs --help` to see available tools"
           GH_AW_NEEDS_GATE_OUTPUTS_BRANCH: ${{ needs.gate.outputs.branch }}
+          GH_AW_NEEDS_GATE_OUTPUTS_FINAL: ${{ needs.gate.outputs.final }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PHASE: ${{ needs.gate.outputs.phase }}
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
+          GH_AW_NEEDS_GATE_OUTPUTS_ROUND: ${{ needs.gate.outputs.round }}
           GH_AW_NEEDS_GATE_OUTPUTS_SINCE: ${{ needs.gate.outputs.since }}
           GH_AW_NEEDS_GATE_OUTPUTS_UNTIL: ${{ needs.gate.outputs.until }}
           GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: ${{ needs.pre_activation.outputs.activated }}
@@ -630,10 +724,13 @@ jobs:
     needs:
       - activation
       - gate
-    if: (needs.activation.outputs.daily_ai_credits_exceeded != 'true') && (needs.gate.outputs.phase == 'open')
+    if: >
+      (needs.activation.outputs.daily_ai_credits_exceeded != 'true') && (needs.gate.outputs.phase == 'open' ||
+      needs.gate.outputs.phase == 'update')
     runs-on: aklr-shepherd
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
       contents: read
       pull-requests: read # Read pull requests and review comments for workflow context.
     cache-mode: read
@@ -726,6 +823,32 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Fetch additional refs
+        env:
+          GH_AW_FETCH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          header=$(printf "x-access-token:%s" "${GH_AW_FETCH_TOKEN}" | base64 -w 0)
+          refspecs=('+refs/heads/book-weekly/*:refs/remotes/origin/book-weekly/*')
+          for refspec in "${refspecs[@]}"; do
+            source_ref=${refspec%%:*}
+            source_ref=${source_ref#+}
+            if matched=$(git -c "http.extraheader=Authorization: Basic ${header}" ls-remote --exit-code origin "$source_ref" | {
+              found=0
+              while read -r _ remote_ref; do
+                # Match the configured ref glob, not a literal string.
+                # shellcheck disable=SC2254
+                case "$remote_ref" in ($source_ref) found=1 ;; esac
+              done
+              printf '%s' "$found"
+            }); then
+              if [ "$matched" -eq 0 ]; then continue; fi
+              git -c "http.extraheader=Authorization: Basic ${header}" fetch origin "$refspec"
+            else
+              status=$?
+              if [ "$status" -ne 2 ]; then exit "$status"; fi
+            fi
+          done
       - name: Initialize agent execution evidence
         run: |
           mkdir -p "/tmp/gh-aw"
@@ -737,6 +860,10 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -768,8 +895,9 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
           STATE_DIR: /tmp/gh-aw/agent/book-weekly
           TOOLS: harness/skills/kernel-optimization-book/maintenance
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
         name: Hand the week over
-        run: "mkdir -p \"$STATE_DIR\"\nprintf '%s\\n' \"$PHASE_JSON\" > \"$STATE_DIR/phase.json\"\nsince=$(jq -r .since \"$STATE_DIR/phase.json\")\nuntil=$(jq -r .until \"$STATE_DIR/phase.json\")\npython3 \"$TOOLS/book_weekly.py\" prs --since \"$since\" --until \"$until\" --repo \"$GH_REPO\" --repo-dir . \\\n  --out \"$STATE_DIR\"\npython3 \"$TOOLS/book_weekly.py\" digest \"$STATE_DIR\"\npython3 \"$TOOLS/book_budget.py\" > \"$STATE_DIR/budget.txt\"\nchmod -R a+rX \"$STATE_DIR\"\n"
+        run: "mkdir -p \"$STATE_DIR/verify\"\nprintf '%s\\n' \"$PHASE_JSON\" > \"$STATE_DIR/phase.json\"\nphase=$(jq -r .phase \"$STATE_DIR/phase.json\")\nif [[ $phase == update ]]; then\n  gh run download \"$VERIFY_RUN\" -n book-verify-results -D \"$STATE_DIR/results\"\n  gh pr view \"$(jq -r .pr \"$STATE_DIR/phase.json\")\" --json body --jq .body > \"$STATE_DIR/body.md\"\nelse\n  since=$(jq -r .since \"$STATE_DIR/phase.json\")\n  until=$(jq -r .until \"$STATE_DIR/phase.json\")\n  python3 \"$TOOLS/book_weekly.py\" prs --since \"$since\" --until \"$until\" --repo \"$GH_REPO\" --repo-dir . \\\n    --out \"$STATE_DIR\"\n  python3 \"$TOOLS/book_weekly.py\" digest \"$STATE_DIR\"\nfi\npython3 \"$TOOLS/book_budget.py\" > \"$STATE_DIR/budget.txt\"\nchmod -R a+rwX \"$STATE_DIR\"\n"
       - env:
           LINT_ENV: /tmp/gh-aw/agent/lint-env
           PRE_COMMIT_HOME: /tmp/gh-aw/agent/lint-env/pre-commit
@@ -857,7 +985,7 @@ jobs:
         env:
           GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
-          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"create_pull_request\":{\"allowed_files\":[\"harness/skills/kernel-optimization-book/SKILL.md\",\"harness/skills/kernel-optimization-book/profile.md\",\"harness/skills/kernel-optimization-book/attention/**\",\"harness/skills/kernel-optimization-book/cases/**\",\"harness/skills/kernel-optimization-book/communication/**\",\"harness/skills/kernel-optimization-book/flydsl/**\",\"harness/skills/kernel-optimization-book/gemm/**\",\"harness/skills/kernel-optimization-book/hardware/**\",\"harness/skills/kernel-optimization-book/hip/**\",\"harness/skills/kernel-optimization-book/moe/**\",\"harness/skills/kernel-optimization-book/patterns/**\",\"harness/skills/kernel-optimization-book/pitfalls/**\",\"harness/skills/kernel-optimization-book/triton/**\",\"harness/skills/kernel-optimization-book/analysis/cases/*.json\",\"harness/skills/kernel-optimization-book/analysis/points.jsonl\"],\"base_branch\":\"main\",\"branch_prefix\":\"book-weekly/\",\"draft\":true,\"fallback_as_issue\":false,\"labels\":[\"book-weekly\"],\"max\":1,\"max_patch_files\":1000,\"max_patch_size\":10240,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"blocked\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_CONFIG: "{\"create_pull_request\":{\"allowed_files\":[\"harness/skills/kernel-optimization-book/SKILL.md\",\"harness/skills/kernel-optimization-book/profile.md\",\"harness/skills/kernel-optimization-book/attention/**\",\"harness/skills/kernel-optimization-book/cases/**\",\"harness/skills/kernel-optimization-book/communication/**\",\"harness/skills/kernel-optimization-book/flydsl/**\",\"harness/skills/kernel-optimization-book/gemm/**\",\"harness/skills/kernel-optimization-book/hardware/**\",\"harness/skills/kernel-optimization-book/hip/**\",\"harness/skills/kernel-optimization-book/moe/**\",\"harness/skills/kernel-optimization-book/patterns/**\",\"harness/skills/kernel-optimization-book/pitfalls/**\",\"harness/skills/kernel-optimization-book/triton/**\",\"harness/skills/kernel-optimization-book/analysis/cases/*.json\",\"harness/skills/kernel-optimization-book/analysis/points.jsonl\"],\"base_branch\":\"main\",\"branch_prefix\":\"book-weekly/\",\"draft\":true,\"fallback_as_issue\":false,\"labels\":[\"book-weekly\"],\"max\":1,\"max_patch_files\":1000,\"max_patch_size\":10240,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"blocked\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"mark_pull_request_as_ready_for_review\":{\"required_labels\":[\"book-weekly\"],\"target\":\"${{ needs.gate.outputs.pr }}\"},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allowed_files\":[\"harness/skills/kernel-optimization-book/SKILL.md\",\"harness/skills/kernel-optimization-book/profile.md\",\"harness/skills/kernel-optimization-book/attention/**\",\"harness/skills/kernel-optimization-book/cases/**\",\"harness/skills/kernel-optimization-book/communication/**\",\"harness/skills/kernel-optimization-book/flydsl/**\",\"harness/skills/kernel-optimization-book/gemm/**\",\"harness/skills/kernel-optimization-book/hardware/**\",\"harness/skills/kernel-optimization-book/hip/**\",\"harness/skills/kernel-optimization-book/moe/**\",\"harness/skills/kernel-optimization-book/patterns/**\",\"harness/skills/kernel-optimization-book/pitfalls/**\",\"harness/skills/kernel-optimization-book/triton/**\",\"harness/skills/kernel-optimization-book/analysis/cases/*.json\",\"harness/skills/kernel-optimization-book/analysis/points.jsonl\"],\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max_patch_size\":10240,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"blocked\",\"required_labels\":[\"book-weekly\"],\"signed_commits\":false,\"target\":\"${{ needs.gate.outputs.pr }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_pull_request\":{\"allow_body\":true,\"allow_title\":false,\"max\":1,\"target\":\"${{ needs.gate.outputs.pr }}\",\"update_branch\":false,\"update_branch_stacks\":true}}"
         with:
           script: |
             const path = require('path');
@@ -871,7 +999,8 @@ jobs:
           GH_AW_TOOLS_META_JSON: |
             {
               "description_suffixes": {
-                "create_pull_request": " CONSTRAINTS: Maximum 1 pull request(s) can be created. Branch name will be prefixed with \"book-weekly/\". Labels [\"book-weekly\"] will be automatically added. PRs will be created as drafts."
+                "create_pull_request": " CONSTRAINTS: Maximum 1 pull request(s) can be created. Branch name will be prefixed with \"book-weekly/\". Labels [\"book-weekly\"] will be automatically added. PRs will be created as drafts.",
+                "update_pull_request": " CONSTRAINTS: Maximum 1 pull request(s) can be updated. Target: ${GH_AW_NEEDS_GATE_OUTPUTS_PR}."
               },
               "repo_params": {},
               "dynamic_tools": []
@@ -937,6 +1066,24 @@ jobs:
                   }
                 }
               },
+              "mark_pull_request_as_ready_for_review": {
+                "defaultMax": 1,
+                "fields": {
+                  "pull_request_number": {
+                    "issueOrPRNumber": true
+                  },
+                  "reason": {
+                    "required": true,
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 65000
+                  },
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                }
+              },
               "noop": {
                 "defaultMax": 2,
                 "fields": {
@@ -945,6 +1092,29 @@ jobs:
                     "type": "string",
                     "sanitize": true,
                     "maxLength": 65000
+                  }
+                }
+              },
+              "push_to_pull_request_branch": {
+                "defaultMax": 1,
+                "fields": {
+                  "branch": {
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 256
+                  },
+                  "message": {
+                    "required": true,
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 65000
+                  },
+                  "pull_request_number": {
+                    "issueOrPRNumber": true
+                  },
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 256
                   }
                 }
               },
@@ -1009,8 +1179,53 @@ jobs:
                     "maxLength": 128
                   }
                 }
+              },
+              "update_pull_request": {
+                "defaultMax": 1,
+                "fields": {
+                  "body": {
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 65000
+                  },
+                  "draft": {
+                    "type": "boolean"
+                  },
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "replace",
+                      "append",
+                      "prepend",
+                      "replace-island"
+                    ]
+                  },
+                  "pr": {
+                    "issueOrPRNumber": true
+                  },
+                  "pr_number": {
+                    "issueOrPRNumber": true
+                  },
+                  "pull_request_number": {
+                    "issueOrPRNumber": true
+                  },
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "title": {
+                    "type": "string",
+                    "sanitize": true,
+                    "maxLength": 256
+                  },
+                  "update_branch": {
+                    "type": "boolean"
+                  }
+                },
+                "customValidation": "requiresOneOf:title,body,update_branch"
               }
             }
+          GH_AW_NEEDS_GATE_OUTPUTS_PR: ${{ needs.gate.outputs.pr }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1178,9 +1393,9 @@ jobs:
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt
           mkdir -p /tmp/gh-aw && (umask 177 && touch /tmp/gh-aw/claude-debug.log) && touch /tmp/gh-aw/agent-step-summary.md
           (umask 177 && touch /tmp/gh-aw/agent-stdio.log)
-          GH_AW_MAX_AI_CREDITS="-1"
+          GH_AW_MAX_AI_CREDITS="3000"
           if [[ ! "$GH_AW_MAX_AI_CREDITS" =~ ^[0-9]+$ ]]; then
-            GH_AW_MAX_AI_CREDITS="-1"
+            GH_AW_MAX_AI_CREDITS="3000"
           fi
           if [[ "${GH_AW_ADMISSION_RESULT:-}" == "admitted" && -z "${GH_AW_ADMISSION_MAX_AI_CREDITS:-}" ]]; then
             echo "ERR_ADMISSION: Missing required runtime admission allowance." >&2
@@ -1198,7 +1413,7 @@ jobs:
             echo "No component admission allowance; retaining existing budget policy (value withheld)."
           fi
           unset GH_AW_ADMISSION_RESULT GH_AW_ADMISSION_MAX_AI_CREDITS
-          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.11/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"*.githubusercontent.com\",\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"codeload.github.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"docs.github.com\",\"github-cloud.githubusercontent.com\",\"github-cloud.s3.amazonaws.com\",\"github.blog\",\"github.com\",\"github.githubassets.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"lfs.github.com\",\"llm-api.amd.com\",\"objects.githubusercontent.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"patch-diff.githubusercontent.com\",\"patchdiff.githubusercontent.com\",\"raw.githubusercontent.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"hostedWeb\":{\"claude\":{\"enabled\":false}},\"maxRuns\":100000,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"maxCacheMisses\":5,\"modelFallback\":{\"enabled\":false},\"targets\":{\"anthropic\":{\"host\":\"llm-api.amd.com\",\"authHeader\":\"Ocp-Apim-Subscription-Key\"}},\"providers\":{\"anthropic\":{\"models\":{\"claude-opus-5.5\":{\"cost\":{\"cache_read\":\"2e-07\",\"cache_write\":\"5e-06\",\"input\":\"4e-06\",\"output\":\"2e-05\"}}}}},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.11,squid=sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847,agent=sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e,agent-act=sha256:ab786b54e96f95204366fdf195f80758e14891ebb17afe9e2ddc8d98555ebb46,api-proxy=sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c,cli-proxy=sha256:97782bc0d8ff7f80f19ae2fdc5e1668517aa732a6fa077e64b8d3919238496d2\",\"agentTimeout\":120},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.11/awf-config.schema.json\",\"network\":{\"allowDomains\":[\"*.githubusercontent.com\",\"archive.ubuntu.com\",\"azure.archive.ubuntu.com\",\"codeload.github.com\",\"crl.geotrust.com\",\"crl.globalsign.com\",\"crl.identrust.com\",\"crl.sectigo.com\",\"crl.thawte.com\",\"crl.usertrust.com\",\"crl.verisign.com\",\"crl3.digicert.com\",\"crl4.digicert.com\",\"crls.ssl.com\",\"docs.github.com\",\"github-cloud.githubusercontent.com\",\"github-cloud.s3.amazonaws.com\",\"github.blog\",\"github.com\",\"github.githubassets.com\",\"json-schema.org\",\"json.schemastore.org\",\"keyserver.ubuntu.com\",\"lfs.github.com\",\"llm-api.amd.com\",\"objects.githubusercontent.com\",\"ocsp.digicert.com\",\"ocsp.geotrust.com\",\"ocsp.globalsign.com\",\"ocsp.identrust.com\",\"ocsp.sectigo.com\",\"ocsp.ssl.com\",\"ocsp.thawte.com\",\"ocsp.usertrust.com\",\"ocsp.verisign.com\",\"patch-diff.githubusercontent.com\",\"patchdiff.githubusercontent.com\",\"raw.githubusercontent.com\",\"s.symcb.com\",\"s.symcd.com\",\"security.ubuntu.com\",\"ts-crl.ws.symantec.com\",\"ts-ocsp.ws.symantec.com\"],\"isolation\":true,\"topologyAttach\":[\"awmg-mcpg\"]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"hostedWeb\":{\"claude\":{\"enabled\":false}},\"maxRuns\":400,\"maxCacheMisses\":5,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"modelFallback\":{\"enabled\":false},\"targets\":{\"anthropic\":{\"host\":\"llm-api.amd.com\",\"authHeader\":\"Ocp-Apim-Subscription-Key\"}},\"providers\":{\"anthropic\":{\"models\":{\"claude-opus-5.5\":{\"cost\":{\"cache_read\":\"2e-07\",\"cache_write\":\"5e-06\",\"input\":\"4e-06\",\"output\":\"2e-05\"}}}}},\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.11,squid=sha256:861739ecf924dd2db5e5fb652db2ad82aaafd1615623297ddabc8f41a36b2847,agent=sha256:8774a73c351395b41d2ad0af4ddb4689007c67de3cd08bd9f43bb8a0e300690e,agent-act=sha256:ab786b54e96f95204366fdf195f80758e14891ebb17afe9e2ddc8d98555ebb46,api-proxy=sha256:88d2d0e315a504d93fd4fb8847fd0f6b7f4469f41a6fc6047b3dc9654c56ab2c,cli-proxy=sha256:97782bc0d8ff7f80f19ae2fdc5e1668517aa732a6fa077e64b8d3919238496d2\",\"agentTimeout\":120},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
           cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json
           export GH_AW_MODELS_JSON_PATH="/tmp/gh-aw/models.json"
           GH_AW_DOCKER_HOST=""
@@ -1228,7 +1443,7 @@ jobs:
           GH_AW_AWF_ATTEMPT_LOG_NAME=claude \
           bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" -- \
             awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --tty --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env ANTHROPIC_API_KEY --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env MCP_GATEWAY_AGENT_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --mount /tmp/gh-aw:/tmp/gh-aw:rw --log-level info --skip-pull --anthropic-api-base-path /Anthropic \
-            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" ${RUNNER_TEMP}/gh-aw/actions/claude_harness.cjs claude --print --no-chrome --strict-mcp-config --max-turns 100000 --allowed-tools '\''Bash,BashOutput,Edit,Edit(//tmp/**),ExitPlanMode,Glob,Grep,KillBash,LS,MultiEdit,NotebookEdit,NotebookRead,Read,Read(//tmp/**),Skill,Task,TodoWrite,Write,mcp__safeoutputs'\'' --disallowed-tools AskUserQuestion,WebFetch,WebSearch --debug-file /tmp/gh-aw/claude-debug.log --verbose --permission-mode dontAsk --output-format stream-json --mcp-config "${RUNNER_TEMP}/gh-aw/mcp-config/mcp-servers.json" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
+            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" ${RUNNER_TEMP}/gh-aw/actions/claude_harness.cjs claude --print --no-chrome --strict-mcp-config --max-turns 400 --allowed-tools '\''Bash,BashOutput,Edit,Edit(//tmp/**),ExitPlanMode,Glob,Grep,KillBash,LS,MultiEdit,NotebookEdit,NotebookRead,Read,Read(//tmp/**),Skill,Task,TodoWrite,Write,mcp__safeoutputs'\'' --disallowed-tools AskUserQuestion,WebFetch,WebSearch --debug-file /tmp/gh-aw/claude-debug.log --verbose --permission-mode dontAsk --output-format stream-json --mcp-config "${RUNNER_TEMP}/gh-aw/mcp-config/mcp-servers.json" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           ANTHROPIC_BASE_URL: https://llm-api.amd.com/Anthropic
@@ -1241,7 +1456,7 @@ jobs:
           DISABLE_ERROR_REPORTING: 1
           DISABLE_TELEMETRY: 1
           GH_AW_LLM_PROVIDER: anthropic
-          GH_AW_MAX_TURNS: 100000
+          GH_AW_MAX_TURNS: 400
           GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/mcp-servers.json
           GH_AW_PHASE: agent
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
@@ -1425,6 +1640,19 @@ jobs:
           if [ ! -f /tmp/gh-aw/agent_output.json ]; then
             echo '{"items":[]}' > /tmp/gh-aw/agent_output.json
           fi
+      - env:
+          STATE_DIR: /tmp/gh-aw/agent/book-weekly
+        id: claims
+        name: Hand the claims to the GPU check
+        run: "verify=$STATE_DIR/verify\nphase=$(jq -r .phase \"$STATE_DIR/phase.json\")\n# An opening run hands on its phase even with no claim: the check that follows makes its pull request ready.\n[[ $phase != open || -f $verify/manifest.json ]] || echo '{\"claims\": []}' > \"$verify/manifest.json\"\nif [[ -f $verify/manifest.json && $(jq -r .final \"$STATE_DIR/phase.json\") != true ]]; then\n  jq '{phase, round, pr}' \"$STATE_DIR/phase.json\" > \"$verify/phase.json\"\n  echo \"upload=true\" >> \"$GITHUB_OUTPUT\"\nfi\n"
+      - if: steps.claims.outputs.upload == 'true'
+        name: Upload the claims
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: book-verify
+          path: /tmp/gh-aw/agent/book-weekly/verify/
+          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '90' }}
+
       - name: Validate recovery envelopes before upload
         id: validate_final_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1514,6 +1742,7 @@ jobs:
       - doctor
       - gate
       - incomplete
+      - residue
       - safe_outputs
     if: >
       always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
@@ -1532,9 +1761,9 @@ jobs:
       cancel-in-progress: false
       queue: max
     env:
-      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"doctor\":\"doctor\",\"gate\":\"gate\",\"incomplete\":\"incomplete\",\"pre_activation\":\"pre_activation\",\"safe_outputs\":\"safe_outputs\"}"
-      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"doctor\":{\"result\":\"${{ needs.doctor.result }}\"},\"gate\":{\"result\":\"${{ needs.gate.result }}\"},\"incomplete\":{\"result\":\"${{ needs.incomplete.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
-      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"conclusion\":true,\"detection\":true,\"doctor\":true,\"gate\":true,\"incomplete\":true,\"pre_activation\":true,\"safe_outputs\":true}"
+      GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"doctor\":\"doctor\",\"gate\":\"gate\",\"incomplete\":\"incomplete\",\"pre_activation\":\"pre_activation\",\"residue\":\"residue\",\"safe_outputs\":\"safe_outputs\"}"
+      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"doctor\":{\"result\":\"${{ needs.doctor.result }}\"},\"gate\":{\"result\":\"${{ needs.gate.result }}\"},\"incomplete\":{\"result\":\"${{ needs.incomplete.result }}\"},\"residue\":{\"result\":\"${{ needs.residue.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
+      GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"conclusion\":true,\"detection\":true,\"doctor\":true,\"gate\":true,\"incomplete\":true,\"pre_activation\":true,\"residue\":true,\"safe_outputs\":true}"
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     outputs:
       incomplete_count: ${{ steps.report_incomplete.outputs.incomplete_count }}
@@ -1716,7 +1945,7 @@ jobs:
           GH_AW_AIC: ${{ needs.agent.outputs.aic }}
           GH_AW_THREAT_DETECTION_AIC: ${{ needs.detection.outputs.aic }}
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
-          GH_AW_MAX_AI_CREDITS: "-1"
+          GH_AW_MAX_AI_CREDITS: "3000"
           GH_AW_DEFAULT_CHECKOUT_USES_TRIGGER_REF: "true"
           GH_AW_INFERENCE_ACCESS_ERROR: ${{ needs.agent.outputs.inference_access_error }}
           GH_AW_MCP_POLICY_ERROR: ${{ needs.agent.outputs.mcp_policy_error }}
@@ -1994,7 +2223,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           WORKFLOW_NAME: "weekly-book-update"
-          WORKFLOW_DESCRIPTION: "The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads the pull requests merged into main from the day after the newest merged book pull request's window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by those candidates alone, leaves it smaller than it found it, and opens one draft pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. A person reviews and merges it."
+          WORKFLOW_DESCRIPTION: "The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the GPU check it starts, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads the pull requests merged into main from the day after the newest merged book pull request's window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by those candidates alone and leaves it smaller than it found it; for each change only a GPU can confirm it writes a claim and a throwaway test, and it opens one draft pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. book-gpu-verify runs the claims on a CI GPU node; when it ends, this workflow starts again on the pull request: it keeps what the GPUs confirmed, with their numbers, takes back or rewrites the rest, and makes the pull request ready for review. A person reviews and merges it."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
           GH_AW_DETECTION_SKIP_PROMPT_SUMMARY: "true"
@@ -2065,7 +2294,7 @@ jobs:
           RUNNER_TEMP: ${{ runner.temp }}
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
           WORKFLOW_NAME: "weekly-book-update"
-          WORKFLOW_DESCRIPTION: "The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads the pull requests merged into main from the day after the newest merged book pull request's window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by those candidates alone, leaves it smaller than it found it, and opens one draft pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. A person reviews and merges it."
+          WORKFLOW_DESCRIPTION: "The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the GPU check it starts, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads the pull requests merged into main from the day after the newest merged book pull request's window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by those candidates alone and leaves it smaller than it found it; for each change only a GPU can confirm it writes a claim and a throwaway test, and it opens one draft pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. book-gpu-verify runs the claims on a CI GPU node; when it ends, this workflow starts again on the pull request: it keeps what the GPUs confirmed, with their numbers, takes back or rewrites the rest, and makes the pull request ready for review. A person reviews and merges it."
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
         run: |
@@ -2232,6 +2461,7 @@ jobs:
       - detection
       - gate
       - incomplete
+      - residue
       - safe_outputs
     if: always() && contains(needs.*.result, 'failure')
     runs-on: aklr-shepherd
@@ -2276,6 +2506,7 @@ jobs:
     runs-on: aklr-shepherd
     # Permissions for the gate job (workflow permissions default to none).
     permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
       contents: read
       pull-requests: read # Read pull requests and review comments for workflow context.
     timeout-minutes: 10
@@ -2285,7 +2516,10 @@ jobs:
     outputs:
       branch: "${{ steps.phase.outputs.branch }}"
       decided: "${{ steps.phase.outputs.decided }}"
+      final: "${{ steps.phase.outputs.final }}"
       phase: "${{ steps.phase.outputs.phase }}"
+      pr: "${{ steps.phase.outputs.pr }}"
+      round: "${{ steps.phase.outputs.round }}"
       since: "${{ steps.phase.outputs.since }}"
       until: "${{ steps.phase.outputs.until }}"
     steps:
@@ -2306,19 +2540,28 @@ jobs:
       - name: Decide what this run is for
         id: phase
         run: |
-          given=()
-          [[ -z "$SINCE" ]] || given+=(--since "$SINCE")
-          decided=$(python3 -I "$BOOK_WEEK" phase "${given[@]}")
+          if [[ $GITHUB_EVENT_NAME == workflow_run ]]; then
+            if gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"; then
+              decided=$(python3 -I "$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")
+            else
+              decided='{"phase": "off", "reason": "the GPU check uploaded no results: nothing to update"}'
+            fi
+          else
+            given=()
+            [[ -z "$SINCE" ]] || given+=(--since "$SINCE")
+            decided=$(python3 -I "$BOOK_WEEK" phase "${given[@]}")
+          fi
           echo "$decided"
           {
             echo "decided=$decided"
-            jq -r '"phase=\(.phase)", "since=\(.since // "")", "until=\(.until // "")", "branch=\(.branch // "")"' \
-              <<< "$decided"
+            jq -r '"phase=\(.phase)", "since=\(.since // "")", "until=\(.until // "")", "branch=\(.branch // "")",
+              "pr=\(.pr // "")", "round=\(.round // "")", "final=\(.final // false)"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           SINCE: ${{ inputs.since }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
 
   incomplete:
     name: incomplete
@@ -2347,6 +2590,9 @@ jobs:
 
   pre_activation:
     name: pre_activation
+    if: >
+      github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'timed_out')
     runs-on: ubuntu-slim
     env:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
@@ -2386,6 +2632,58 @@ jobs:
             const { main } = require(path.join(actionsDir, 'check_membership.cjs'));
             await main();
 
+  residue:
+    name: residue
+    needs:
+      - agent
+      - detection
+      - gate
+    if: "${{ needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' }}"
+    runs-on: ubuntu-latest
+    # Permissions for the residue job (workflow permissions default to none).
+    permissions:
+      actions: read # Read workflow runs and artifacts for workflow context.
+      contents: read
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: 1
+      VERIFY: harness/automations/shepherd/scripts/book_verify.py
+    steps:
+      - name: Configure GH_HOST for enterprise compatibility
+        id: ghes-host-config
+        shell: bash
+        run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
+          # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
+          # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
+          GH_HOST="${GITHUB_SERVER_URL#https://}"
+          GH_HOST="${GH_HOST#http://}"
+          echo "GH_HOST=${GH_HOST}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.gate.outputs.branch }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent
+          path: /tmp/gh-aw/
+      - name: Take nothing unconfirmed into the pull request
+        run: |
+          if [[ $PHASE != update ]]; then
+            echo "An opening run: nothing is checked yet."
+            exit 0
+          fi
+          git -c user.name=check -c user.email=check@localhost am --3way /tmp/gh-aw/aw-*.patch \
+            || git apply /tmp/gh-aw/aw-*.patch || true
+          gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
+          python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
+            --results "$RUNNER_TEMP/results/results.json" --base origin/main
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ needs.gate.outputs.phase }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
+
   safe_outputs:
     name: safe_outputs
     needs:
@@ -2393,6 +2691,7 @@ jobs:
       - agent
       - detection
       - gate
+      - residue
     if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
     runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.
     # Permissions for the safe_outputs job (workflow permissions default to none).
@@ -2411,6 +2710,7 @@ jobs:
       GH_AW_DETECTION_THREAT_KINDS: ${{ needs.detection.outputs.detection_threat_kinds }}
       GH_AW_ENGINE_ID: "claude"
       GH_AW_ENGINE_MODEL: "Claude-Opus-5.5"
+      GH_AW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       GH_AW_OBJECT_PACK_FETCH_DEPTHS: ${{ vars.GH_AW_OBJECT_PACK_FETCH_DEPTHS }}
       GH_AW_OBJECT_PACK_MAX_BYTES: ${{ vars.GH_AW_OBJECT_PACK_MAX_BYTES }}
       GH_AW_OBJECT_PACK_MAX_OBJECTS: ${{ vars.GH_AW_OBJECT_PACK_MAX_OBJECTS }}
@@ -2438,6 +2738,8 @@ jobs:
       process_safe_outputs_items_warnings: ${{ steps.process_safe_outputs.outputs.items_warnings }}
       process_safe_outputs_processed_count: ${{ steps.process_safe_outputs.outputs.processed_count }}
       process_safe_outputs_status: ${{ steps.process_safe_outputs.outputs.status }}
+      push_commit_sha: ${{ steps.process_safe_outputs.outputs.push_commit_sha }}
+      push_commit_url: ${{ steps.process_safe_outputs.outputs.push_commit_url }}
     steps:
       - name: Setup Scripts
         id: setup
@@ -2493,14 +2795,41 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
       - name: Checkout repository (gh-aw default)
-        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request')
+        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request') || (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
           fetch-depth: 0
           token: ${{ steps.safe-outputs-app-token.outputs.token }}
+      - name: Fetch additional refs
+        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request') || (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch')
+        env:
+          GH_AW_FETCH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          header=$(printf "x-access-token:%s" "${GH_AW_FETCH_TOKEN}" | base64 -w 0)
+          refspecs=('+refs/heads/book-weekly/*:refs/remotes/origin/book-weekly/*')
+          for refspec in "${refspecs[@]}"; do
+            source_ref=${refspec%%:*}
+            source_ref=${source_ref#+}
+            if matched=$(git -c "http.extraheader=Authorization: Basic ${header}" ls-remote --exit-code origin "$source_ref" | {
+              found=0
+              while read -r _ remote_ref; do
+                # Match the configured ref glob, not a literal string.
+                # shellcheck disable=SC2254
+                case "$remote_ref" in ($source_ref) found=1 ;; esac
+              done
+              printf '%s' "$found"
+            }); then
+              if [ "$matched" -eq 0 ]; then continue; fi
+              git -c "http.extraheader=Authorization: Basic ${header}" fetch origin "$refspec"
+            else
+              status=$?
+              if [ "$status" -ne 2 ]; then exit "$status"; fi
+            fi
+          done
       - name: Configure Git credentials
-        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request')
+        if: (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'create_pull_request') || (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch')
         env:
           GH_AW_GIT_REPOSITORY: ${{ github.repository }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
@@ -2526,7 +2855,7 @@ jobs:
           GH_AW_ALLOWED_DOMAINS: "*.githubusercontent.com,archive.ubuntu.com,azure.archive.ubuntu.com,codeload.github.com,crl.geotrust.com,crl.globalsign.com,crl.identrust.com,crl.sectigo.com,crl.thawte.com,crl.usertrust.com,crl.verisign.com,crl3.digicert.com,crl4.digicert.com,crls.ssl.com,docs.github.com,github-cloud.githubusercontent.com,github-cloud.s3.amazonaws.com,github.blog,github.com,github.githubassets.com,json-schema.org,json.schemastore.org,keyserver.ubuntu.com,lfs.github.com,llm-api.amd.com,objects.githubusercontent.com,ocsp.digicert.com,ocsp.geotrust.com,ocsp.globalsign.com,ocsp.identrust.com,ocsp.sectigo.com,ocsp.ssl.com,ocsp.thawte.com,ocsp.usertrust.com,ocsp.verisign.com,patch-diff.githubusercontent.com,patchdiff.githubusercontent.com,raw.githubusercontent.com,s.symcb.com,s.symcd.com,security.ubuntu.com,ts-crl.ws.symantec.com,ts-ocsp.ws.symantec.com"
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}
-          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"create_pull_request\":{\"allowed_files\":[\"harness/skills/kernel-optimization-book/SKILL.md\",\"harness/skills/kernel-optimization-book/profile.md\",\"harness/skills/kernel-optimization-book/attention/**\",\"harness/skills/kernel-optimization-book/cases/**\",\"harness/skills/kernel-optimization-book/communication/**\",\"harness/skills/kernel-optimization-book/flydsl/**\",\"harness/skills/kernel-optimization-book/gemm/**\",\"harness/skills/kernel-optimization-book/hardware/**\",\"harness/skills/kernel-optimization-book/hip/**\",\"harness/skills/kernel-optimization-book/moe/**\",\"harness/skills/kernel-optimization-book/patterns/**\",\"harness/skills/kernel-optimization-book/pitfalls/**\",\"harness/skills/kernel-optimization-book/triton/**\",\"harness/skills/kernel-optimization-book/analysis/cases/*.json\",\"harness/skills/kernel-optimization-book/analysis/points.jsonl\"],\"base_branch\":\"main\",\"branch_prefix\":\"book-weekly/\",\"draft\":true,\"fallback_as_issue\":false,\"labels\":[\"book-weekly\"],\"max\":1,\"max_patch_files\":1000,\"max_patch_size\":10240,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"blocked\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{}}"
+          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "{\"create_pull_request\":{\"allowed_files\":[\"harness/skills/kernel-optimization-book/SKILL.md\",\"harness/skills/kernel-optimization-book/profile.md\",\"harness/skills/kernel-optimization-book/attention/**\",\"harness/skills/kernel-optimization-book/cases/**\",\"harness/skills/kernel-optimization-book/communication/**\",\"harness/skills/kernel-optimization-book/flydsl/**\",\"harness/skills/kernel-optimization-book/gemm/**\",\"harness/skills/kernel-optimization-book/hardware/**\",\"harness/skills/kernel-optimization-book/hip/**\",\"harness/skills/kernel-optimization-book/moe/**\",\"harness/skills/kernel-optimization-book/patterns/**\",\"harness/skills/kernel-optimization-book/pitfalls/**\",\"harness/skills/kernel-optimization-book/triton/**\",\"harness/skills/kernel-optimization-book/analysis/cases/*.json\",\"harness/skills/kernel-optimization-book/analysis/points.jsonl\"],\"base_branch\":\"main\",\"branch_prefix\":\"book-weekly/\",\"draft\":true,\"fallback_as_issue\":false,\"labels\":[\"book-weekly\"],\"max\":1,\"max_patch_files\":1000,\"max_patch_size\":10240,\"preserve_branch_name\":true,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"blocked\",\"recreate_ref\":true,\"signed_commits\":false},\"create_report_incomplete_issue\":{},\"mark_pull_request_as_ready_for_review\":{\"required_labels\":[\"book-weekly\"],\"target\":\"${{ needs.gate.outputs.pr }}\"},\"noop\":{\"max\":2,\"report-as-issue\":\"false\"},\"push_to_pull_request_branch\":{\"allowed_files\":[\"harness/skills/kernel-optimization-book/SKILL.md\",\"harness/skills/kernel-optimization-book/profile.md\",\"harness/skills/kernel-optimization-book/attention/**\",\"harness/skills/kernel-optimization-book/cases/**\",\"harness/skills/kernel-optimization-book/communication/**\",\"harness/skills/kernel-optimization-book/flydsl/**\",\"harness/skills/kernel-optimization-book/gemm/**\",\"harness/skills/kernel-optimization-book/hardware/**\",\"harness/skills/kernel-optimization-book/hip/**\",\"harness/skills/kernel-optimization-book/moe/**\",\"harness/skills/kernel-optimization-book/patterns/**\",\"harness/skills/kernel-optimization-book/pitfalls/**\",\"harness/skills/kernel-optimization-book/triton/**\",\"harness/skills/kernel-optimization-book/analysis/cases/*.json\",\"harness/skills/kernel-optimization-book/analysis/points.jsonl\"],\"fallback_as_pull_request\":false,\"if_no_changes\":\"warn\",\"max_patch_size\":10240,\"protect_top_level_dot_folders\":true,\"protected_files\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CLAUDE.md\",\"AGENTS.md\"],\"protected_files_policy\":\"blocked\",\"required_labels\":[\"book-weekly\"],\"signed_commits\":false,\"target\":\"${{ needs.gate.outputs.pr }}\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_pull_request\":{\"allow_body\":true,\"allow_title\":false,\"max\":1,\"target\":\"${{ needs.gate.outputs.pr }}\",\"update_branch\":false,\"update_branch_stacks\":true}}"
           GH_AW_CI_TRIGGER_TOKEN: ${{ secrets.GH_AW_CI_TRIGGER_TOKEN }}
           GITHUB_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}
           GH_AW_GITHUB_TOKEN_SOURCE: "app"

@@ -82,10 +82,16 @@ descriptions gave up or did not run, their review threads, their fix and revert 
 their files. Its agent changes the book by those alone, smaller than it found it (`maintenance/book_budget.py --check
 --weekly`), and opens one draft pull request labeled `book-weekly`. A pull request that changes anything but the
 book's pages and its analysis data (`maintenance/`, `CONTRIBUTING.md` and the analysis scripts included) is refused.
-A person reviews and merges it; a window whose pull request is closed unmerged is read again, whole.
+A change only a GPU can confirm goes with a claim and a throwaway test: when the run ends,
+`book-gpu-verify` runs them on a CI GPU node (`aklr-safe`, `gpu_job.sh`, at most 150 minutes, medium priority),
+each on two GPUs, and judges them by rule (`scripts/book_verify.py`). `weekly-book-update` then starts on the pull
+request: it keeps what both GPUs confirmed, with their values, takes back or rewrites the rest, and makes the pull
+request ready for review; a script refuses a pull request that still holds a claim that did not pass. At most two
+GPU checks a week. A person reviews and merges it; a window whose pull request is closed unmerged is read again,
+whole.
 
 - **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
-- **Stop**: disable `weekly-book-update` on GitHub.
+- **Stop**: disable `weekly-book-update` (and `book-gpu-verify`) on GitHub.
 
 ## Enable it
 

@@ -1,18 +1,26 @@
 ---
 name: weekly-book-update
 description: >-
-  The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer, not
-  through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads
-  the pull requests merged into main from the day after the newest merged book pull request's window to the day
-  before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's
-  answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget.
-  Its agent changes the book by those candidates alone, leaves it smaller than it found it, and opens one draft
-  pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. A
-  person reviews and merges it.
+  The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer and on the
+  GPU check it starts, not through the foreman. Each Sunday, unless a book pull request of an earlier week is still
+  open, a script reads the pull requests merged into main from the day after the newest merged book pull request's
+  window to the day before the run, in whole UTC days (the seven days before the run when none is merged): what
+  their descriptions gave up or did not run, their review threads with the author's answers, their fix and revert
+  commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by
+  those candidates alone and leaves it smaller than it found it; for each change only a GPU can confirm it writes a
+  claim and a throwaway test, and it opens one draft pull request, labeled book-weekly, that changes the book's pages
+  and its analysis data and nothing else. book-gpu-verify runs the claims on a CI GPU node; when it ends, this
+  workflow starts again on the pull request: it keeps what the GPUs confirmed, with their numbers, takes back or
+  rewrites the rest, and makes the pull request ready for review. A person reviews and merges it.
 
 on:
   schedule:
     - cron: "13 13 * * 0"
+  workflow_run:
+    workflows: [book-gpu-verify]
+    types: [completed]
+    branches: [main]
+    conclusion: [success, failure, timed_out]
   workflow_dispatch:
     inputs:
       since:
@@ -29,8 +37,8 @@ inlined-imports: true
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
-max-turns: 100000
-max-ai-credits: -1
+max-turns: 400
+max-ai-credits: 3000
 model: Claude-Opus-5.5
 
 concurrency:
@@ -46,9 +54,11 @@ sandbox:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 checkout:
   fetch-depth: 0
+  fetch: ["book-weekly/*"]
 
 steps:
   - name: Hand the week over
@@ -58,17 +68,24 @@ steps:
       PYTHONDONTWRITEBYTECODE: '1'
       TOOLS: harness/skills/kernel-optimization-book/maintenance
       PHASE_JSON: ${{ needs.gate.outputs.decided }}
+      VERIFY_RUN: ${{ github.event.workflow_run.id }}
       STATE_DIR: /tmp/gh-aw/agent/book-weekly
     run: |
-      mkdir -p "$STATE_DIR"
+      mkdir -p "$STATE_DIR/verify"
       printf '%s\n' "$PHASE_JSON" > "$STATE_DIR/phase.json"
-      since=$(jq -r .since "$STATE_DIR/phase.json")
-      until=$(jq -r .until "$STATE_DIR/phase.json")
-      python3 "$TOOLS/book_weekly.py" prs --since "$since" --until "$until" --repo "$GH_REPO" --repo-dir . \
-        --out "$STATE_DIR"
-      python3 "$TOOLS/book_weekly.py" digest "$STATE_DIR"
+      phase=$(jq -r .phase "$STATE_DIR/phase.json")
+      if [[ $phase == update ]]; then
+        gh run download "$VERIFY_RUN" -n book-verify-results -D "$STATE_DIR/results"
+        gh pr view "$(jq -r .pr "$STATE_DIR/phase.json")" --json body --jq .body > "$STATE_DIR/body.md"
+      else
+        since=$(jq -r .since "$STATE_DIR/phase.json")
+        until=$(jq -r .until "$STATE_DIR/phase.json")
+        python3 "$TOOLS/book_weekly.py" prs --since "$since" --until "$until" --repo "$GH_REPO" --repo-dir . \
+          --out "$STATE_DIR"
+        python3 "$TOOLS/book_weekly.py" digest "$STATE_DIR"
+      fi
       python3 "$TOOLS/book_budget.py" > "$STATE_DIR/budget.txt"
-      chmod -R a+rX "$STATE_DIR"
+      chmod -R a+rwX "$STATE_DIR"
   - name: Install what the book's checks run with
     env:
       LINT_ENV: /tmp/gh-aw/agent/lint-env
@@ -78,6 +95,28 @@ steps:
       "$LINT_ENV/bin/python" -m pip install "$(grep '^pre-commit==' requirements.txt)" pyyaml
       "$LINT_ENV/bin/pre-commit" install-hooks
       chmod -R a+rwX "$LINT_ENV"
+
+post-steps:
+  - name: Hand the claims to the GPU check
+    id: claims
+    env:
+      STATE_DIR: /tmp/gh-aw/agent/book-weekly
+    run: |
+      verify=$STATE_DIR/verify
+      phase=$(jq -r .phase "$STATE_DIR/phase.json")
+      # An opening run hands on its phase even with no claim: the check that follows makes its pull request ready.
+      [[ $phase != open || -f $verify/manifest.json ]] || echo '{"claims": []}' > "$verify/manifest.json"
+      if [[ -f $verify/manifest.json && $(jq -r .final "$STATE_DIR/phase.json") != true ]]; then
+        jq '{phase, round, pr}' "$STATE_DIR/phase.json" > "$verify/phase.json"
+        echo "upload=true" >> "$GITHUB_OUTPUT"
+      fi
+  - name: Upload the claims
+    if: steps.claims.outputs.upload == 'true'
+    uses: actions/upload-artifact@v7.0.2
+    with:
+      name: book-verify
+      path: /tmp/gh-aw/agent/book-weekly/verify/
+      retention-days: 90
 
 tools:
   cli-proxy: true
@@ -115,14 +154,81 @@ safe-outputs:
       - harness/skills/kernel-optimization-book/analysis/points.jsonl
     protected-files:
       policy: blocked
+  push-to-pull-request-branch:
+    target: ${{ needs.gate.outputs.pr }}
+    required-labels: [book-weekly]
+    fallback-as-pull-request: false
+    signed-commits: false
+    max-patch-size: 10240
+    allowed-files:
+      - harness/skills/kernel-optimization-book/SKILL.md
+      - harness/skills/kernel-optimization-book/profile.md
+      - harness/skills/kernel-optimization-book/attention/**
+      - harness/skills/kernel-optimization-book/cases/**
+      - harness/skills/kernel-optimization-book/communication/**
+      - harness/skills/kernel-optimization-book/flydsl/**
+      - harness/skills/kernel-optimization-book/gemm/**
+      - harness/skills/kernel-optimization-book/hardware/**
+      - harness/skills/kernel-optimization-book/hip/**
+      - harness/skills/kernel-optimization-book/moe/**
+      - harness/skills/kernel-optimization-book/patterns/**
+      - harness/skills/kernel-optimization-book/pitfalls/**
+      - harness/skills/kernel-optimization-book/triton/**
+      - harness/skills/kernel-optimization-book/analysis/cases/*.json
+      - harness/skills/kernel-optimization-book/analysis/points.jsonl
+    protected-files:
+      policy: blocked
+  update-pull-request:
+    target: ${{ needs.gate.outputs.pr }}
+    title: false
+    body: true
+  mark-pull-request-as-ready-for-review:
+    target: ${{ needs.gate.outputs.pr }}
+    required-labels: [book-weekly]
 
 jobs:
   agent:
     needs: [gate]
-    if: needs.gate.outputs.phase == 'open'
+    if: needs.gate.outputs.phase == 'open' || needs.gate.outputs.phase == 'update'
     timeout-minutes: 140
   safe_outputs:
-    needs: [gate]
+    needs: [gate, residue]
+  residue:
+    needs: [gate, agent, detection]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      VERIFY: harness/automations/shepherd/scripts/book_verify.py
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.gate.outputs.branch }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: agent
+          path: /tmp/gh-aw/
+      - name: Take nothing unconfirmed into the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PHASE: ${{ needs.gate.outputs.phase }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          if [[ $PHASE != update ]]; then
+            echo "An opening run: nothing is checked yet."
+            exit 0
+          fi
+          git -c user.name=check -c user.email=check@localhost am --3way /tmp/gh-aw/aw-*.patch \
+            || git apply /tmp/gh-aw/aw-*.patch || true
+          gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
+          python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
+            --results "$RUNNER_TEMP/results/results.json" --base origin/main
   incomplete:
     needs: [agent, detection]
     if: contains(needs.agent.outputs.output_types, 'report_incomplete')
@@ -140,12 +246,16 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       decided: ${{ steps.phase.outputs.decided }}
       phase: ${{ steps.phase.outputs.phase }}
       since: ${{ steps.phase.outputs.since }}
       until: ${{ steps.phase.outputs.until }}
       branch: ${{ steps.phase.outputs.branch }}
+      pr: ${{ steps.phase.outputs.pr }}
+      round: ${{ steps.phase.outputs.round }}
+      final: ${{ steps.phase.outputs.final }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       BOOK_WEEK: harness/automations/shepherd/scripts/book_week.py
@@ -161,18 +271,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SINCE: ${{ inputs.since }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
         run: |
-          given=()
-          [[ -z "$SINCE" ]] || given+=(--since "$SINCE")
-          decided=$(python3 -I "$BOOK_WEEK" phase "${given[@]}")
+          if [[ $GITHUB_EVENT_NAME == workflow_run ]]; then
+            if gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"; then
+              decided=$(python3 -I "$BOOK_WEEK" phase --results "$RUNNER_TEMP/results/results.json")
+            else
+              decided='{"phase": "off", "reason": "the GPU check uploaded no results: nothing to update"}'
+            fi
+          else
+            given=()
+            [[ -z "$SINCE" ]] || given+=(--since "$SINCE")
+            decided=$(python3 -I "$BOOK_WEEK" phase "${given[@]}")
+          fi
           echo "$decided"
           {
             echo "decided=$decided"
-            jq -r '"phase=\(.phase)", "since=\(.since // "")", "until=\(.until // "")", "branch=\(.branch // "")"' \
-              <<< "$decided"
+            jq -r '"phase=\(.phase)", "since=\(.since // "")", "until=\(.until // "")", "branch=\(.branch // "")",
+              "pr=\(.pr // "")", "round=\(.round // "")", "final=\(.final // false)"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
   doctor:
-    needs: [activation, gate, agent, detection, safe_outputs, incomplete]
+    needs: [activation, gate, agent, detection, residue, safe_outputs, incomplete]
     detection-gate: status-only
     if: always() && contains(needs.*.result, 'failure')
     runs-on: aklr-shepherd
@@ -207,10 +326,14 @@ jobs:
 
 This run changes the kernel optimization book, `harness/skills/kernel-optimization-book/`, by what the pull
 requests merged into `main` of ${{ github.repository }} in one window taught, in workflow run ${{ github.run_id }}.
-A script decided the window before you started:
+A script decided what the run is for before you started:
 
+- Phase: `${{ needs.gate.outputs.phase }}`: `open` changes the book and opens the pull request; `update` takes the
+  results of its GPU check into it (The update, below)
 - Window: `${{ needs.gate.outputs.since }}` to `${{ needs.gate.outputs.until }}`, both days included, in UTC
 - Branch: `${{ needs.gate.outputs.branch }}`
+- The pull request: `${{ needs.gate.outputs.pr }}` (empty when `open`); round `${{ needs.gate.outputs.round }}`,
+  final `${{ needs.gate.outputs.final }}`
 
 How a page is written, what a page may say and how evidence is kept are in the book's `CONTRIBUTING.md`; what
 each tool under `maintenance/` does is in its docstring. Read `CONTRIBUTING.md` before you change anything. This
@@ -228,14 +351,17 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 
 | File | Holds |
 |---|---|
-| `phase.json` | What this run is for: `since`, `until`, `branch` and `reason` |
-| `prs.jsonl` | The window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state` |
-| `digest.md` | The same candidates by kind, from `book_weekly.py digest` |
+| `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final` and `reason` |
+| `prs.jsonl` | `open`: the window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state` |
+| `digest.md` | `open`: the same candidates by kind, from `book_weekly.py digest` |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
+| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, and each run's GPU and values; `results/*.log` the runs' output |
+| `body.md` | `update`: the pull request's body as it is now |
+| `verify/` | Empty: where you write this run's claims and tests (Claims a GPU must confirm) |
 
 Work from those candidates only: do not search other pull requests or records. The checkout is `main` with all
-history. You have a shell. `gh` has no token here and `git push` has no credentials: the one write is a safe
-output, below. No GPU is here.
+history and the `book-weekly/*` branches. You have a shell. `gh` has no token here and `git push` has no
+credentials: every write is a safe output, below. No GPU is here: a claim runs on one after this run ends.
 
 `git status` can show files under `harness/` whose mode alone changed: the runner restored that folder without
 its executable bits. They are not yours. Stage what you changed by path, never everything.
@@ -285,8 +411,52 @@ List each of these in the pull request's body, under its own heading, and write 
 - **This repository's own rules** (admission bars, contracts, routes, the end-to-end protocol): for a separate
   change.
 - **Defects of kernels serving today:** do not verify them.
-- **A claim that needs a GPU to check** (a measured number, a silent wrong result): a GPU check for a person to
-  queue. It goes into a page only once its check has run, in a later change; this run writes it in the body alone.
+- **A claim a GPU must confirm that you cannot write a test for** with the entries below: listed in the body for
+  a person, and kept out of the pages.
+
+## Claims a GPU must confirm
+
+A change that states a measured number, a speed order, a correct or wrong result, or a hang is confirmed on a GPU
+before the pull request is ready. For each such change write a claim, and when it needs one a test, into
+`/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs them on a CI GPU node, each on two GPUs, once this run
+has ended. The tests are thrown away after: they are never committed, and no page names them.
+
+`verify/manifest.json` is `{"claims": [...]}`, at most 40, each:
+
+| Field | What it is |
+|---|---|
+| `id` | `c1`, `c2`, ...: lower case, digits and `-` |
+| `page` | The page, from the book's folder (`gemm/small_m.md`) |
+| `old`, `new` | The text before and after your change, each a run of the page's text as it is in `main` and in your commit (`old` empty when you added it) |
+| `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
+| `expect` | What the values must show: `[{"value": "speedup", "op": ">=", "bound": 1.05}]`, `op` one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
+
+A script:
+- measures through AKLR's own entry points: a contract's task and baseline, `aklr validate`, or a forge task's
+  `driver.py --stress` with `ROCPROFILER_REGISTER_ENABLED=0` on that command; it writes no timer of its own;
+- times a speed order against a control: the same kernel twice, whose ratio is the noise; a difference within the
+  noise is a tie;
+- prints, last, one line `BOOK_VERIFY {"values": {...}}`;
+- writes nothing outside a temporary folder, and runs in well under 30 minutes.
+
+Before the run ends, `python3 -I harness/automations/shepherd/scripts/book_verify.py check --manifest
+/tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main` must print nothing; run each script's parts
+that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write.
+
+## The update
+
+The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim:
+
+| Status | Do |
+|---|---|
+| `PASS` | Keep the change. Its evidence line gives the conditions and the two GPUs' values: the date, the GPU, the versions, N=2 GPUs, how it was measured (the ruler: `aklr validate` bench, or the script's control), then the numbers. Mark it "GPU-checked" in the body, with the values |
+| `FAIL` | Take your change back to `old`, or rewrite it to what the GPUs measured, with those values in its evidence line |
+| `NOT_RUN` | Take your change back to `old` |
+
+A rewrite that states something the GPUs did not measure is a new claim: write it as above while `final` is false;
+when `final` is true take it back instead. When this run writes no new claim, the pull request is made ready
+(How you write). A script after this run checks the result: a pull request still holding the `new` text of a
+claim that did not pass is not made ready, and the run fails.
 
 ## Before the pull request
 
@@ -304,15 +474,22 @@ A command has ten minutes; start a longer one in the background.
 
 ## How you write
 
-`git checkout -q -b ${{ needs.gate.outputs.branch }}`, commit what you changed, then one call:
-`safeoutputs create_pull_request . < /tmp/gh-aw/agent/book-weekly/pull.json`, with `branch` (the one above),
-`title` and `body` in that file: as an argument of the command a body is cut at its first apostrophe. The
-workflow opens it as a draft and labels it `book-weekly`.
+Each is one call. Write a call's JSON object to a file and give it on stdin, such as
+`safeoutputs create_pull_request . < /tmp/gh-aw/agent/book-weekly/pull.json`: as an argument of the command a body
+is cut at its first apostrophe.
+
+| Phase | Safe output | Give it |
+|---|---|---|
+| `open` | `create_pull_request` | `branch`, `title`, `body`, after `git checkout -q -b ${{ needs.gate.outputs.branch }}` and your commit. The workflow opens it as a draft and labels it `book-weekly` |
+| `update` | `push_to_pull_request_branch` | `branch` (the pull request's head) and `message`, after `git checkout -q -f ${{ needs.gate.outputs.branch }}` and your commit. It appends; it cannot force-push |
+| `update` | `update_pull_request` | `body`, all of it |
+| `update`, no new claim | `mark_pull_request_as_ready_for_review` | `pull_request_number` and `reason`: one line, what the GPUs confirmed and what was taken back |
 
 - **Title:** `docs(harness): kernel optimization book: the window <since> to <until>`.
 - **Body:** what was changed and why, by kind, each with its source; the pages and the prose words removed and
-  added (`book_budget.py`'s numbers); then, each under its own heading, the GPU checks to queue, the repository
-  rules and the serving kernels' defects, and the candidates left undecided with the reason.
+  added (`book_budget.py`'s numbers); the claims and, after the update, each one's status, values and the GPU
+  check's run; then, each under its own heading, the claims you could not test, the repository rules and the
+  serving kernels' defects, and the candidates left undecided with the reason.
 
 No commit trailer and no line in the body credits a model or a tool. A run that changes nothing ends with
 `noop` and one line that says why.
@@ -328,5 +505,6 @@ other change in it: `maintenance/`, `CONTRIBUTING.md` and the analysis scripts a
   most of it, and the rest is yours to keep out. Sources go in the pull request's body.
 - Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere.
 - Open a second pull request, an issue or a comment.
-- Merge, approve or make the pull request ready for review.
+- Merge or approve; make the pull request ready for review except as The update says.
+- Commit a test, or name one in a page.
 - Read, print or ask for a key or a secret's value.

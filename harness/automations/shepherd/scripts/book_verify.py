@@ -1,0 +1,408 @@
+"""The GPU check of a weekly book change: the claims its agent wrote down, run on two GPUs each and judged by rule.
+
+For each statement of its change that only a GPU can confirm, the agent of weekly-book-update writes a claim into
+`manifest.json` beside its tests: where the change is (the page, its text before and after), how it is measured
+and what the measurement must show. No model reads what is measured: this script runs what the manifest names,
+on two GPUs, and decides by the claim's own conditions.
+
+    book_verify.py check   --manifest M [--book DIR] [--base REF]   the manifest is well formed, its texts where it says
+    book_verify.py run     --manifest M --out DIR [--gpus 0-7] [--minutes 140] [--run-minutes 30]
+    book_verify.py residue --manifest M --results R [--book DIR] [--base REF]   no unconfirmed claim's new text is left
+
+A claim:
+
+    {"id": "c1", "page": "gemm/small_m.md", "old": "<the text before, or empty>", "new": "<the text after>",
+     "test": {"kind": "validate", "under": "aklr/plugins/...", "where": {"m": [8, 16]}},
+     "expect": [{"value": "speedup", "op": ">=", "bound": 1.05}]}
+
+`kind` is `validate`: `python -m aklr validate --validators audit,bench --under <under>`, the ruler AKLR's CI times
+with, whose values are lists over the matching workloads (`speedup`, `candidate_ms`, `opponent_ms`); or `script`:
+`python3 <file>` from the manifest's folder, which prints one line `BOOK_VERIFY {"values": {...}}`. An `expect`
+holds for a list when it holds for every element; `op` is one of >=, <=, >, <, ==, within (`bound` [low, high]).
+
+A claim is PASS when both of its runs, each on a GPU of its own, completed and met every `expect`; FAIL when both
+completed and missed one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or disagreed with
+the other, or a claim the time limit left unstarted.
+"""
+
+import argparse
+import json
+import math
+import os
+import queue
+import re
+import statistics
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+BOOK = Path("harness/skills/kernel-optimization-book")
+MAX_CLAIMS = 40
+ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+OPS = (">=", "<=", ">", "<", "==", "within")
+KINDS = ("validate", "script")
+VALIDATE_VALUES = ("speedup", "candidate_ms", "opponent_ms")
+SCRIPT_LINE = "BOOK_VERIFY "
+STATUSES = ("PASS", "FAIL", "NOT_RUN")
+
+
+class ManifestError(Exception):
+    pass
+
+
+def git_show(base, path):
+    result = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "show", f"{base}:{path}"], capture_output=True, text=True
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def load_manifest(path):
+    try:
+        manifest = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as error:
+        raise ManifestError(f"{path}: {error}") from error
+    claims = manifest.get("claims") if isinstance(manifest, dict) else None
+    if not isinstance(claims, list):
+        raise ManifestError(f"{path}: no list `claims`")
+    return claims
+
+
+def check(manifest_path, book=None, base=None):
+    """The problems of a manifest: one line each; empty when it may be run."""
+    book = Path(book or REPO_ROOT / BOOK)
+    folder = Path(manifest_path).parent
+    problems = []
+    try:
+        claims = load_manifest(manifest_path)
+    except ManifestError as error:
+        return [str(error)]
+    if len(claims) > MAX_CLAIMS:
+        problems.append(f"{len(claims)} claims: at most {MAX_CLAIMS} a week")
+    seen = set()
+    for index, claim in enumerate(claims):
+        where = f"claim {index}"
+        if not isinstance(claim, dict):
+            problems.append(f"{where}: not an object")
+            continue
+        cid = claim.get("id")
+        if not isinstance(cid, str) or not ID_PATTERN.fullmatch(cid):
+            problems.append(f"{where}: id {cid!r} is not [a-z0-9-], 1 to 32 characters")
+        elif cid in seen:
+            problems.append(f"{where}: id {cid} twice")
+        else:
+            where = f"claim {cid}"
+            seen.add(cid)
+        page, old, new = claim.get("page"), claim.get("old", ""), claim.get("new")
+        if (
+            not isinstance(page, str)
+            or not page.endswith(".md")
+            or ".." in Path(page).parts
+            or page.startswith("/")
+        ):
+            problems.append(f"{where}: page {page!r} is not a page of the book")
+            page = None
+        if not isinstance(new, str) or not new.strip():
+            problems.append(f"{where}: no new text")
+        if not isinstance(old, str):
+            problems.append(f"{where}: old is not text")
+        if page and isinstance(new, str) and new.strip():
+            text = (book / page).read_text() if (book / page).is_file() else None
+            if text is None:
+                problems.append(f"{where}: {page} is not in the book")
+            elif new not in text:
+                problems.append(f"{where}: its new text is not in {page}")
+        if page and base and isinstance(old, str) and old:
+            before = git_show(base, f"{BOOK.as_posix()}/{page}")
+            if before is None or old not in before:
+                problems.append(f"{where}: its old text is not in {page} at {base}")
+        problems += [f"{where}: {problem}" for problem in check_test(claim.get("test"), folder)]
+        problems += [f"{where}: {problem}" for problem in check_expect(claim.get("expect"))]
+    return problems
+
+
+def check_test(test, folder):
+    if not isinstance(test, dict) or test.get("kind") not in KINDS:
+        return [f"test.kind is not one of {', '.join(KINDS)}"]
+    if test["kind"] == "validate":
+        under = test.get("under")
+        if not isinstance(under, str) or not under.startswith("aklr/plugins/") or ".." in Path(under).parts:
+            return [f"test.under {under!r} is not a folder under aklr/plugins/"]
+        if not (REPO_ROOT / under).is_dir():
+            return [f"test.under {under} is not a folder of this checkout"]
+        where = test.get("where", {})
+        if not isinstance(where, dict) or not all(
+            isinstance(v, int) or (isinstance(v, list) and v and all(isinstance(x, int) for x in v))
+            for v in where.values()
+        ):
+            return ["test.where maps axis names to an integer or a list of integers"]
+        return []
+    name = test.get("file")
+    if not isinstance(name, str) or "/" in name or not name.endswith(".py"):
+        return [f"test.file {name!r} is not a .py file beside the manifest"]
+    if not (folder / name).is_file():
+        return [f"test.file {name} is not beside the manifest"]
+    try:
+        compile((folder / name).read_text(), name, "exec")
+    except SyntaxError as error:
+        return [f"test.file {name} does not compile: line {error.lineno}: {error.msg}"]
+    return []
+
+
+def check_expect(expect):
+    if not isinstance(expect, list) or not expect:
+        return ["no expect"]
+    problems = []
+    for entry in expect:
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("value"), str)
+            or entry.get("op") not in OPS
+        ):
+            problems.append(f"expect {entry!r}: needs value and op ({', '.join(OPS)})")
+            continue
+        bound = entry.get("bound")
+        if entry["op"] == "within":
+            if not (
+                isinstance(bound, list)
+                and len(bound) == 2
+                and all(isinstance(b, (int, float)) for b in bound)
+            ):
+                problems.append(f"expect {entry['value']}: within takes [low, high]")
+        elif not isinstance(bound, (int, float)) or isinstance(bound, bool):
+            problems.append(f"expect {entry['value']}: bound is not a number")
+    return problems
+
+
+def holds(value, op, bound):
+    values = value if isinstance(value, list) else [value]
+    if not values or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+        return False
+    tests = {
+        ">=": lambda v: v >= bound,
+        "<=": lambda v: v <= bound,
+        ">": lambda v: v > bound,
+        "<": lambda v: v < bound,
+        "==": lambda v: v == bound,
+        "within": lambda v: bound[0] <= v <= bound[1],
+    }
+    return all(tests[op](v) for v in values)
+
+
+def meets(values, expect):
+    """Whether one run's values meet every expect; a value the run did not give misses."""
+    return all(
+        entry["value"] in values and holds(values[entry["value"]], entry["op"], entry["bound"])
+        for entry in expect
+    )
+
+
+def judge(claim, runs):
+    """PASS, FAIL or NOT_RUN for a claim's two runs, and why."""
+    if len(runs) < 2:
+        return "NOT_RUN", "left unstarted by the time limit" if not runs else "one run only"
+    failed = [run for run in runs if run.get("error")]
+    if failed:
+        return "NOT_RUN", f"GPU {failed[0]['gpu']}: {failed[0]['error']}"
+    verdicts = [meets(run["values"], claim["expect"]) for run in runs]
+    if all(verdicts):
+        return "PASS", "both GPUs meet every expect"
+    if not any(verdicts):
+        return "FAIL", "both GPUs miss an expect"
+    return "NOT_RUN", "the two GPUs disagree"
+
+
+def validate_values(report, under, where):
+    """The bench records of a validate report under `under` whose workload matches `where`, as lists."""
+    benches = [v for v in report.get("validators", []) if v.get("name") == "bench"]
+    records = [r for bench in benches for r in bench.get("records", [])]
+    values = {name: [] for name in VALIDATE_VALUES}
+    for record in records:
+        if not str(record.get("schema_path", "")).startswith(under.rstrip("/") + "/"):
+            continue
+        axes = (record.get("workload") or {}).get("axes", {})
+        if any(
+            axes.get(axis) not in (want if isinstance(want, list) else [want]) for axis, want in where.items()
+        ):
+            continue
+        comparison = record.get("comparison")
+        if not comparison:
+            continue
+        values["speedup"].append(comparison["speedup"])
+        values["candidate_ms"].append(statistics.median(comparison["candidate_ms"]))
+        values["opponent_ms"].append(statistics.median(comparison["opponent_ms"]))
+    return values
+
+
+def script_values(stdout):
+    lines = [line for line in stdout.splitlines() if line.startswith(SCRIPT_LINE)]
+    if not lines:
+        raise ValueError(f"printed no {SCRIPT_LINE.strip()} line")
+    values = json.loads(lines[-1][len(SCRIPT_LINE) :]).get("values")
+    if not isinstance(values, dict):
+        raise ValueError("its last BOOK_VERIFY line holds no values object")
+    return values
+
+
+def run_one(claim, gpu, folder, out, seconds):
+    """One run of a claim on one GPU: its values, or the error that stopped it."""
+    test = claim["test"]
+    log = out / f"{claim['id']}.gpu{gpu}.log"
+    env = {**os.environ, "HIP_VISIBLE_DEVICES": str(gpu), "PYTHONDONTWRITEBYTECODE": "1"}
+    started = time.monotonic()
+    report_dir = out / f"{claim['id']}.gpu{gpu}.validation"
+    if test["kind"] == "validate":
+        command = [
+            sys.executable,
+            "-m",
+            "aklr",
+            "validate",
+            "--validators",
+            "audit,bench",
+            "--under",
+            test["under"],
+        ]
+        command += ["--out", str(report_dir)]
+        cwd = REPO_ROOT
+    else:
+        command, cwd = [sys.executable, str(folder / test["file"])], folder
+    try:
+        done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return {
+            "gpu": gpu,
+            "seconds": round(time.monotonic() - started),
+            "error": f"no result in {seconds} s",
+        }
+    log.write_text(done.stdout + "\n--- stderr\n" + done.stderr)
+    run = {"gpu": gpu, "seconds": round(time.monotonic() - started)}
+    try:
+        if test["kind"] == "validate":
+            report = json.loads((report_dir / "report.json").read_text())
+            values = validate_values(report, test["under"], test.get("where", {}))
+            if not values["speedup"]:
+                raise ValueError("no bench record matched under and where")
+        else:
+            if done.returncode != 0:
+                raise ValueError(f"exited {done.returncode}")
+            values = script_values(done.stdout)
+    except (OSError, ValueError) as error:
+        return {**run, "error": str(error)}
+    return {**run, "values": values}
+
+
+def parse_gpus(text):
+    if "-" in text:
+        low, high = (int(part) for part in text.split("-"))
+        return list(range(low, high + 1))
+    return [int(part) for part in text.split(",")]
+
+
+def run(manifest_path, out, gpus, minutes, run_minutes, runner=run_one, clock=time.monotonic):
+    """Every claim on a pair of GPUs, two runs at once, until the time limit; returns and writes results.json."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    claims = load_manifest(manifest_path)
+    folder = Path(manifest_path).parent
+    pairs = [gpus[i : i + 2] for i in range(0, len(gpus) - 1, 2)]
+    if not pairs:
+        raise ManifestError("two GPUs at least")
+    deadline = clock() + minutes * 60
+    work = queue.Queue()
+    for claim in claims:
+        work.put(claim)
+    runs = {claim["id"]: [] for claim in claims}
+    lock = threading.Lock()
+
+    def one_run(claim, gpu, seconds):
+        result = runner(claim, gpu, folder, out, seconds)
+        with lock:
+            runs[claim["id"]].append(result)
+
+    def worker(pair):
+        while True:
+            try:
+                claim = work.get_nowait()
+            except queue.Empty:
+                return
+            left = deadline - clock()
+            if left < 60:
+                continue
+            seconds = int(min(run_minutes * 60, left))
+            threads = [threading.Thread(target=one_run, args=(claim, gpu, seconds)) for gpu in pair]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+    workers = [threading.Thread(target=worker, args=(pair,)) for pair in pairs]
+    for thread in workers:
+        thread.start()
+    for thread in workers:
+        thread.join()
+    results = {"gpus": gpus, "minutes": minutes, "claims": {}}
+    for claim in claims:
+        status, reason = judge(claim, runs[claim["id"]])
+        results["claims"][claim["id"]] = {"status": status, "reason": reason, "runs": runs[claim["id"]]}
+    (out / "results.json").write_text(json.dumps(results, indent=2))
+    return results
+
+
+def residue(manifest_path, results_path, book=None, base=None):
+    """The claims not PASS whose new text the book still holds where the base did not: one line each."""
+    book = Path(book or REPO_ROOT / BOOK)
+    claims = load_manifest(manifest_path)
+    statuses = json.loads(Path(results_path).read_text()).get("claims", {})
+    left = []
+    for claim in claims:
+        status = statuses.get(claim["id"], {}).get("status", "NOT_RUN")
+        if status == "PASS":
+            continue
+        page = book / claim["page"]
+        text = page.read_text() if page.is_file() else ""
+        before = git_show(base, f"{BOOK.as_posix()}/{claim['page']}") if base else None
+        if claim["new"] in text and not (before and claim["new"] in before):
+            left.append(f"{claim['id']} ({status}): its new text is still in {claim['page']}")
+    return left
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("check", "run", "residue"):
+        command = sub.add_parser(name)
+        command.add_argument("--manifest", required=True, type=Path)
+        if name in ("check", "residue"):
+            command.add_argument("--book", type=Path)
+            command.add_argument("--base")
+    sub.choices["run"].add_argument("--out", required=True, type=Path)
+    sub.choices["run"].add_argument("--gpus", default="0-7")
+    sub.choices["run"].add_argument("--minutes", type=float, default=140)
+    sub.choices["run"].add_argument("--run-minutes", type=float, default=30)
+    sub.choices["residue"].add_argument("--results", required=True, type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "check":
+        problems = check(args.manifest, args.book, args.base)
+    elif args.command == "residue":
+        problems = residue(args.manifest, args.results, args.book, args.base)
+    else:
+        try:
+            results = run(args.manifest, args.out, parse_gpus(args.gpus), args.minutes, args.run_minutes)
+        except ManifestError as error:
+            print(f"book_verify.py run: {error}", file=sys.stderr)
+            return 1
+        counts = {status: 0 for status in STATUSES}
+        for entry in results["claims"].values():
+            counts[entry["status"]] += 1
+        print(json.dumps(counts))
+        return 0
+    for problem in problems:
+        print(problem)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

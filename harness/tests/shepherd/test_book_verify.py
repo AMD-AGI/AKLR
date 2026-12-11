@@ -1,0 +1,209 @@
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/book_verify.py"
+PAGE = "gemm/small_m.md"
+OLD, NEW = "The split recovers little.", "The split recovers 12% at m 8 *(field, E9)*."
+
+
+@pytest.fixture
+def bv():
+    spec = importlib.util.spec_from_file_location("book_verify", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def book(tmp_path):
+    root = tmp_path / "book"
+    (root / "gemm").mkdir(parents=True)
+    (root / PAGE).write_text(f"# Small m\n\n{NEW}\n")
+    return root
+
+
+def claim(cid="c1", **more):
+    return {
+        "id": cid,
+        "page": PAGE,
+        "old": OLD,
+        "new": NEW,
+        "test": {"kind": "script", "file": f"{cid}.py"},
+        "expect": [{"value": "ratio", "op": ">=", "bound": 1.05}],
+        **more,
+    }
+
+
+def write_manifest(folder, claims, scripts=("c1",)):
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in scripts:
+        (folder / f"{name}.py").write_text('print("BOOK_VERIFY " + \'{"values": {"ratio": 1.1}}\')\n')
+    path = folder / "manifest.json"
+    path.write_text(json.dumps({"claims": claims}))
+    return path
+
+
+def test_a_well_formed_manifest_has_no_problem(bv, book, tmp_path):
+    assert bv.check(write_manifest(tmp_path / "v", [claim()]), book) == []
+
+
+def test_check_names_each_malformed_part(bv, book, tmp_path):
+    bad = [
+        claim("C 1"),
+        claim("c2", page="../etc/passwd.md"),
+        claim("c3", new="not on the page"),
+        claim("c4", test={"kind": "shell", "file": "x.sh"}),
+        claim("c5", expect=[{"value": "ratio", "op": "~", "bound": 1}]),
+        claim("c6", test={"kind": "validate", "under": "/etc"}),
+        claim("c7", expect=[{"value": "ratio", "op": "within", "bound": 1.0}]),
+        claim("c1"),
+        claim("c1"),
+    ]
+    problems = bv.check(write_manifest(tmp_path / "v", bad), book)
+    text = "\n".join(problems)
+    assert "id 'C 1' is not [a-z0-9-]" in text
+    assert "claim c2: page '../etc/passwd.md' is not a page of the book" in text
+    assert "claim c3: its new text is not in gemm/small_m.md" in text
+    assert "claim c4: test.kind is not one of validate, script" in text
+    assert "claim c5: expect" in text and "needs value and op" in text
+    assert "claim c6: test.under '/etc' is not a folder under aklr/plugins/" in text
+    assert "claim c7: expect ratio: within takes [low, high]" in text
+    assert "id c1 twice" in text
+
+
+def test_a_test_that_does_not_compile_is_refused_before_a_gpu(bv, book, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim()], scripts=())
+    (path.parent / "c1.py").write_text("def broken(:\n")
+    (problem,) = bv.check(path, book)
+    assert problem.startswith("claim c1: test.file c1.py does not compile")
+
+
+def test_more_claims_than_a_week_holds_are_refused(bv, book, tmp_path):
+    claims = [claim(f"c{i}") for i in range(bv.MAX_CLAIMS + 1)]
+    problems = bv.check(
+        write_manifest(tmp_path / "v", claims, [f"c{i}" for i in range(bv.MAX_CLAIMS + 1)]), book
+    )
+    assert problems[0] == f"{bv.MAX_CLAIMS + 1} claims: at most {bv.MAX_CLAIMS} a week"
+
+
+@pytest.mark.parametrize(
+    ("value", "op", "bound", "expected"),
+    [
+        (1.06, ">=", 1.05, True),
+        ([1.06, 1.04], ">=", 1.05, False),
+        ([1.06, 1.07], ">=", 1.05, True),
+        ([], ">=", 1.05, False),
+        (float("nan"), "<=", 1.0, False),
+        (0.99, "within", [0.98, 1.02], True),
+        (1.03, "within", [0.98, 1.02], False),
+        (0, "==", 0, True),
+    ],
+)
+def test_an_expect_holds_for_every_value_of_a_list(bv, value, op, bound, expected):
+    assert bv.holds(value, op, bound) is expected
+
+
+def test_a_claim_passes_only_when_both_gpus_meet_every_expect(bv):
+    c = claim()
+    good, bad = {"gpu": 0, "values": {"ratio": 1.1}}, {"gpu": 1, "values": {"ratio": 1.0}}
+    assert bv.judge(c, [good, {**good, "gpu": 1}])[0] == "PASS"
+    assert bv.judge(c, [{**bad, "gpu": 0}, bad])[0] == "FAIL"
+    assert bv.judge(c, [good, bad]) == ("NOT_RUN", "the two GPUs disagree")
+    assert bv.judge(c, [good, {"gpu": 1, "error": "no result in 60 s"}]) == (
+        "NOT_RUN",
+        "GPU 1: no result in 60 s",
+    )
+    assert bv.judge(c, []) == ("NOT_RUN", "left unstarted by the time limit")
+    assert bv.judge(c, [{"gpu": 0, "values": {}}, {"gpu": 1, "values": {}}])[0] == "FAIL"
+
+
+def test_a_validate_run_gives_the_matching_workloads_values(bv):
+    record = {
+        "schema_path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6016_k7168/x.json",
+        "workload": {"axes": {"m": 8}},
+        "comparison": {"candidate_ms": [1.0, 1.2, 1.1], "opponent_ms": [2.0, 2.2, 2.1], "speedup": 1.9},
+    }
+    report = {
+        "validators": [
+            {"name": "audit", "records": []},
+            {
+                "name": "bench",
+                "records": [
+                    record,
+                    {**record, "workload": {"axes": {"m": 64}}},
+                    {**record, "schema_path": "aklr/plugins/aiter/provider/gemm/impls/flydsl/other/y.json"},
+                ],
+            },
+        ]
+    }
+    under = "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6016_k7168"
+    assert bv.validate_values(report, under, {"m": [8, 16]}) == {
+        "speedup": [1.9],
+        "candidate_ms": [1.1],
+        "opponent_ms": [2.1],
+    }
+    assert len(bv.validate_values(report, under, {})["speedup"]) == 2
+
+
+def test_a_script_gives_its_last_book_verify_line(bv):
+    out = 'warming up\nBOOK_VERIFY {"values": {"ratio": 1.0}}\nBOOK_VERIFY {"values": {"ratio": 1.2}}\n'
+    assert bv.script_values(out) == {"ratio": 1.2}
+    with pytest.raises(ValueError, match="printed no BOOK_VERIFY line"):
+        bv.script_values("nothing\n")
+
+
+def test_a_script_runs_on_its_gpu_and_its_values_are_read(bv, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim()])
+    (path.parent / "c1.py").write_text(
+        'import json, os\nprint("BOOK_VERIFY " + json.dumps({"values": {"gpu": int(os.environ["HIP_VISIBLE_DEVICES"])}}))\n'
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    result = bv.run_one(claim(), 3, path.parent, out, 60)
+    assert result["gpu"] == 3 and result["values"] == {"gpu": 3}
+    assert (out / "c1.gpu3.log").read_text().startswith("BOOK_VERIFY")
+
+
+def test_every_claim_runs_on_a_pair_until_the_time_limit(bv, tmp_path):
+    claims = [claim(f"c{i}") for i in range(3)]
+    path = write_manifest(tmp_path / "v", claims, [f"c{i}" for i in range(3)])
+    now = [0.0]
+
+    def runner(c, gpu, folder, out, seconds):
+        now[0] += 3000  # each run takes 50 minutes of the clock
+        return {"gpu": gpu, "values": {"ratio": 1.1 if c["id"] != "c1" else 1.0}}
+
+    results = bv.run(
+        path, tmp_path / "out", [0, 1], minutes=120, run_minutes=30, runner=runner, clock=lambda: now[0]
+    )
+    statuses = {cid: entry["status"] for cid, entry in results["claims"].items()}
+    assert statuses == {"c0": "PASS", "c1": "FAIL", "c2": "NOT_RUN"}
+    assert results["claims"]["c2"]["reason"] == "left unstarted by the time limit"
+    assert json.loads((tmp_path / "out/results.json").read_text())["claims"]["c0"]["status"] == "PASS"
+
+
+def test_a_claim_not_confirmed_may_not_be_left_in_the_book(bv, book, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim("c1"), claim("c2", new="Kept.")], ["c1", "c2"])
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps({"claims": {"c1": {"status": "FAIL"}, "c2": {"status": "PASS"}}}))
+    assert bv.residue(path, results, book) == ["c1 (FAIL): its new text is still in gemm/small_m.md"]
+    (book / PAGE).write_text(f"# Small m\n\n{OLD}\n")
+    assert bv.residue(path, results, book) == []
+
+
+def test_a_claim_with_no_result_counts_as_not_run(bv, book, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim()])
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps({"claims": {}}))
+    assert bv.residue(path, results, book) == ["c1 (NOT_RUN): its new text is still in gemm/small_m.md"]
+
+
+def test_the_command_exits_one_on_problems(bv, book, tmp_path, capsys):
+    path = write_manifest(tmp_path / "v", [claim(new="absent")])
+    assert bv.main(["check", "--manifest", str(path), "--book", str(book)]) == 1
+    assert "its new text is not in" in capsys.readouterr().out
+    assert subprocess.run(["python3", str(SCRIPT), "--help"], capture_output=True).returncode == 0

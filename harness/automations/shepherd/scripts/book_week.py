@@ -5,12 +5,17 @@ when the run starts: a pull request merged later on the run's own day is in the 
 carries its window in its branch, `book-weekly/<since>_<until>`. The next window starts the day after the newest
 merged one ends. Until one is merged it starts where the earliest unmerged one did (or seven days back, when there
 is none), so a window whose pull request was closed unmerged is read again whole, a window given by hand too.
-While a book pull request is open the run does nothing: its review comes first.
+While a book pull request is open the timer does nothing: its GPU check and its review come first.
+
+A run that book-gpu-verify started is an update of the open book pull request: it reads the results of that GPU
+check (`--results`, the artifact book-verify-results) and its round. The round after the last one GPU check may run
+(`MAX_ROUNDS`) is final: its agent writes no new claim.
 
     python3 book_week.py phase [--today YYYY-MM-DD] [--since YYYY-MM-DD]
+    python3 book_week.py phase --results <results.json>
 
-prints one JSON object: `phase` (`open` or `off`), `since`, `until`, `branch`, `pr` (the open book pull request,
-or null) and `reason`.
+prints one JSON object: `phase` (`open`, `update` or `off`), `since`, `until`, `branch`, `pr` (the open book pull
+request, or null), `round` (the round of claims this run writes), `final` and `reason`.
 """
 
 import argparse
@@ -24,6 +29,7 @@ LABEL, BRANCH_PREFIX = "book-weekly", "book-weekly/"
 DAY = r"\d{4}-\d{2}-\d{2}"
 BRANCH_PATTERN = re.compile(rf"{re.escape(BRANCH_PREFIX)}({DAY})_({DAY})")
 FIRST_WINDOW_DAYS = 7
+MAX_ROUNDS = 2
 
 
 def run_gh(*command):
@@ -51,7 +57,15 @@ def phase(today=None, since=None):
     until = (today or utc_today()) - timedelta(days=1)
     pulls = book_pulls()
     opened = sorted((pull for pull in pulls if pull["state"] == "OPEN"), key=lambda pull: pull["number"])
-    off = {"phase": "off", "since": None, "until": None, "branch": None, "pr": None}
+    off = {
+        "phase": "off",
+        "since": None,
+        "until": None,
+        "branch": None,
+        "pr": None,
+        "round": None,
+        "final": False,
+    }
     if opened:
         pr = opened[-1]
         return {
@@ -84,7 +98,43 @@ def phase(today=None, since=None):
         "since": since.isoformat(),
         "until": until.isoformat(),
         "branch": f"{BRANCH_PREFIX}{since.isoformat()}_{until.isoformat()}",
+        "round": 1,
         "reason": f"pull requests merged {since} to {until} (UTC); the window starts {source}",
+    }
+
+
+def update_phase(results):
+    """The update of the open book pull request that the GPU check whose results these are was run for."""
+    off = {
+        "phase": "off",
+        "since": None,
+        "until": None,
+        "branch": None,
+        "pr": None,
+        "round": None,
+        "final": False,
+    }
+    opened = [pull for pull in book_pulls() if pull["state"] == "OPEN"]
+    pr, checked = results.get("pr"), results.get("round")
+    match = [pull for pull in opened if pull["number"] == pr]
+    if not match or not isinstance(checked, int):
+        return {**off, "reason": f"the GPU check names #{pr}, which is no open book pull request"}
+    since, until = window(match[0])
+    statuses = [entry.get("status") for entry in results.get("claims", {}).values()]
+    return {
+        **off,
+        "phase": "update",
+        "since": since.isoformat(),
+        "until": until.isoformat(),
+        "branch": match[0]["headRefName"],
+        "pr": pr,
+        "round": checked + 1,
+        "final": checked >= MAX_ROUNDS,
+        "reason": f"round {checked} of #{pr} checked: "
+        + (
+            ", ".join(f"{statuses.count(s)} {s}" for s in ("PASS", "FAIL", "NOT_RUN") if s in statuses)
+            or "no claim"
+        ),
     }
 
 
@@ -98,9 +148,15 @@ def main(argv=None):
         help="take this day for today (UTC); the window ends the day before",
     )
     phase_parser.add_argument("--since", type=date.fromisoformat, help="start the window on this day")
+    phase_parser.add_argument(
+        "--results", help="the GPU check's results.json: an update of the open pull request"
+    )
     args = parser.parse_args(argv)
     try:
-        result = phase(args.today, args.since)
+        if args.results:
+            result = update_phase(json.loads(open(args.results).read()))
+        else:
+            result = phase(args.today, args.since)
     except subprocess.CalledProcessError as error:
         print(f"book_week.py {args.command}: {(error.stderr or str(error)).strip()}", file=sys.stderr)
         return 1
