@@ -2,7 +2,7 @@
 
 shepherd optimizes AKLR kernels on request, with nobody watching: a team member asks in a GitHub issue, a GPU
 node does the work, and the results come back as draft pull requests for a person to review and merge. It also
-upgrades AKLR's stack and releases AKLR every two weeks. It runs on
+upgrades AKLR's stack and releases AKLR every two weeks, and changes the kernel optimization book every week. It runs on
 [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw).
 
 ## Requesting work
@@ -72,9 +72,24 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 - **Stop**: disable `fortnightly-release` or `fortnightly-stack-upgrade` on GitHub; `mode: observe` in
   `RESOURCES.md` pauses new kernel batches only.
 
+## Weekly book change
+
+`weekly-book-update` has a timer every Sunday at 21:13 Beijing time. It does nothing while a pull request labeled
+`book-weekly` is open. Otherwise a script reads the pull requests merged into `main` since the newest merged book
+pull request's window ended (seven days back when none was merged; the window's last day is in the branch name,
+`book-weekly/<until>`): what their descriptions gave up or did not run, their review threads, their fix and revert
+commits, and `main`'s later fixes of their files. Its agent changes `harness/skills/kernel-optimization-book/` by
+those alone, smaller than it found it (`maintenance/book_budget.py --check --weekly`), and opens one draft pull
+request labeled `book-weekly`. A pull request that changes any file outside the book is refused. A person reviews
+and merges it; a window whose pull request is closed unmerged is read again the next week.
+
+- **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
+- **Stop**: disable `weekly-book-update` on GitHub.
+
 ## Enable it
 
-- **Labels**: `shepherd` (`shepherd:<status>` labels are auto-created), `release`, and `upgrade-stack`.
+- **Labels**: `shepherd` (`shepherd:<status>` labels are auto-created), `release`, `upgrade-stack`, and
+  `book-weekly`.
 - **GitHub App**: login `aklr-shepherd[bot]` with write access to issues, pull requests, contents, actions, and
   workflows (the stack upgrade needs workflows write because a merge of `main` into its pull request's branch
   can carry CI's files).

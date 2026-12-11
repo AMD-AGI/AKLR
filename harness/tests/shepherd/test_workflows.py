@@ -15,6 +15,7 @@ SOURCES = sorted((SHEPHERD / "workflows").glob("*.md"))
 LOCKS = REPOSITORY / ".github/workflows"
 FOREMAN, PLAYBOOK, DOCTOR = "foreman", "optimize-and-deliver-kernels", "diagnose-stops"
 RELEASE, UPGRADE = "fortnightly-release", "fortnightly-stack-upgrade"
+BOOK = "weekly-book-update"
 SKILLS = {RELEASE: "release", UPGRADE: "upgrade-stack"}
 MODEL = "Claude-Opus-5.5"
 APP = "aklr-shepherd[bot]"
@@ -120,7 +121,7 @@ def test_a_workflow_and_its_imports_set_nothing_twice_but_the_network_allow_list
 
 
 def test_every_source_has_its_lock_and_nothing_else_is_beside_either():
-    assert [path.stem for path in SOURCES] == sorted([FOREMAN, PLAYBOOK, DOCTOR, RELEASE, UPGRADE])
+    assert [path.stem for path in SOURCES] == sorted([FOREMAN, PLAYBOOK, DOCTOR, RELEASE, UPGRADE, BOOK])
     assert not list(LOCKS.glob("*.md")) and not list((SHEPHERD / "workflows").glob("*.lock.yml"))
     assert sorted(path.name for path in LOCKS.glob("*.lock.yml")) == [
         f"{path.stem}.lock.yml" for path in SOURCES
@@ -269,7 +270,7 @@ def test_the_foreman_starts_the_workflows_it_lists_and_does_an_ordinary_task_its
     assert "`answer_request`" in prompt and "An ordinary task" in prompt
     started = outputs["dispatch-workflow"]["workflows"]
     assert sorted(started) == sorted(
-        path.stem for path in SOURCES if path.stem not in (FOREMAN, RELEASE, UPGRADE)
+        path.stem for path in SOURCES if path.stem not in (FOREMAN, RELEASE, UPGRADE, BOOK)
     )
     lock = (LOCKS / f"{FOREMAN}.lock.yml").read_text()
     for name in started:
@@ -1189,7 +1190,7 @@ def test_the_locks_are_what_the_sources_compile_to():
 def test_a_job_names_only_steps_and_jobs_it_has():
     for path in (
         LOCKS / NODE_FILE,
-        *(LOCKS / f"{name}.lock.yml" for name in (FOREMAN, PLAYBOOK, DOCTOR, RELEASE, UPGRADE)),
+        *(LOCKS / f"{name}.lock.yml" for name in (FOREMAN, PLAYBOOK, DOCTOR, RELEASE, UPGRADE, BOOK)),
     ):
         for name, job in yaml.safe_load(path.read_text())["jobs"].items():
             text = json.dumps(job)
@@ -1199,3 +1200,96 @@ def test_a_job_names_only_steps_and_jobs_it_has():
             where = f"{path.name}: {name}"
             assert set(re.findall(r"steps\.([A-Za-z0-9_-]+)\.", text)) <= steps, where
             assert set(re.findall(r"needs\.([A-Za-z0-9_-]+)\.", text)) <= needs, where
+
+
+def book_week_script():
+    spec = importlib.util.spec_from_file_location("book_week", SHEPHERD / "scripts/book_week.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+BOOK_DIR = "harness/skills/kernel-optimization-book"
+
+
+def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone():
+    script = book_week_script()
+    front, prompt = load_resolved_workflow(BOOK)
+    mine, _ = read_workflow_source(BOOK)
+    assert mine["imports"] == ["shared/shepherd.md"] and front["model"] == MODEL
+    on = front[True]
+    assert set(on) == {"schedule", "workflow_dispatch", "bots", "stale-check"}
+    assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * 0"]
+    assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
+    assert set(front["permissions"].values()) == {"read"}
+    assert front["tools"]["github"] is False
+
+    outputs = front["safe-outputs"]
+    assert set(outputs) - BUILT_IN_OUTPUTS == {"create-pull-request"}
+    pull = outputs["create-pull-request"]
+    assert pull["labels"] == [script.LABEL] and pull["branch-prefix"] == script.BRANCH_PREFIX
+    assert (pull["max"], pull["base-branch"], pull["draft"]) == (1, "main", True)
+    assert pull["allowed-files"] == [f"{BOOK_DIR}/**"]
+    assert pull["protected-files"] == {"policy": "blocked"} and "allow-workflows" not in pull
+    assert not {"reviewers", "assignees"} & set(pull)
+    assert pull["fallback-as-issue"] is False
+
+    jobs = load_compiled_lock(BOOK)["jobs"]
+    assert set(jobs) == {
+        "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "incomplete", "doctor",
+        "conclusion",
+    }  # fmt: skip
+    (config,) = {
+        step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
+        for step in jobs["safe_outputs"]["steps"]
+        if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
+    }
+    handlers = json.loads(config)
+    assert set(handlers) - {"noop", "report_incomplete", "report_missing_data", "report_missing_tool"} == {
+        "create_pull_request",
+        "create_report_incomplete_issue",
+    }
+    assert handlers["create_pull_request"]["allowed_files"] == [f"{BOOK_DIR}/**"]
+    assert handlers["create_pull_request"]["protected_files_policy"] == "blocked"
+    for job_name, job in jobs.items():
+        if job_name not in ("safe_outputs", "conclusion"):
+            assert set((job.get("permissions") or {}).values()) <= {"read"}, job_name
+
+    gate, agent, doctor = (jobs[job_name] for job_name in ("gate", "agent", "doctor"))
+    assert "needs" not in gate and gate["runs-on"] == "aklr-shepherd"
+    assert set(gate["outputs"]) == {"decided", "phase", "since", "until", "branch"}
+    decide_step = next(step for step in gate["steps"] if step.get("id") == "phase")
+    assert "${{" not in decide_step["run"]
+    assert '"$BOOK_WEEK" phase "${given[@]}")' in decide_step["run"]
+    assert "needs.gate.outputs.phase == 'open'" in agent["if"] and "gate" in jobs["safe_outputs"]["needs"]
+    assert set(doctor["needs"]) == set(jobs) - {"doctor", "conclusion", "pre_activation"}
+    assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(agent)
+
+    (handover,) = [step for step in agent["steps"] if step.get("name") == "Hand the week over"]
+    assert handover["env"]["PHASE_JSON"] == "${{ needs.gate.outputs.decided }}"
+    assert handover["env"]["STATE_DIR"] == "/tmp/gh-aw/agent/book-weekly"
+    assert '"$TOOLS/book_weekly.py" prs --since "$since" --until "$until"' in handover["run"]
+    assert '"$TOOLS/book_budget.py" > "$STATE_DIR/budget.txt"' in handover["run"]
+    assert "|| true" not in handover["run"]
+    for name in ("book_weekly.py", "book_budget.py", "book_redirect.py", "book_lint.py", "book_index.py"):
+        assert (REPOSITORY / BOOK_DIR / "maintenance" / name).exists(), name
+
+    prompt = " ".join(prompt.split())
+    assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
+    assert "book_budget.py --check origin/main --weekly" in prompt
+    assert "Subtract first: the week's cut." in prompt
+    assert f"changes a file outside `{BOOK_DIR}/` is refused whole" in prompt
+    assert "- Merge, approve or make the pull request ready for review." in prompt
+    assert (
+        "- Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere."
+        in prompt
+    )
+    assert 'a withdrawn kernel is "withdrawn, not carried", with no line numbers into it' in prompt
+    assert "search the book for every page, index row, title and front matter field that says it" in prompt
+
+
+def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():
+    jobs = load_compiled_lock(BOOK)["jobs"]
+    written = read_workflow_source(BOOK)[0]["jobs"]["incomplete"]
+    assert written == read_workflow_source(UPGRADE)[0]["jobs"]["incomplete"]
+    assert written["if"] in jobs["incomplete"]["if"] and "incomplete" in jobs["doctor"]["needs"]
