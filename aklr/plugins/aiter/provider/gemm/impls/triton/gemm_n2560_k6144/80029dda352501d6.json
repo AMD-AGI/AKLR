@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2560_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2560,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2048
+      }
+    },
+    {
+      "axes": {
+        "m": 3073
+      }
+    },
+    {
+      "axes": {
+        "m": 4096
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 2560, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's fused qkv_proj in its 57 sparse attention layers on one of four shards (16 query heads, one KV\nhead and the indexer's q and k heads, all of 128).\n\nBF16 projection for the MI355 N=2560, K=6144 workload.\n\nDense tiles independently retire and refill their operand panels. Large grids\nreuse activations across 128+32 output columns, with a compact-first epilogue\nthat releases operand LDS before output-layout conversion. Dispatch uses only\ninput metadata; all arithmetic is implemented in Gluon.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 2048, 3073, 4096).\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    async_copy, buffer_store, compute_efficient_padded_shared_layout, mfma,\n)\n\n\n@triton.constexpr_function\ndef _copy_layout(shared_layout):\n    \"\"\"Map contiguous 16-byte LDS segments onto four copy waves.\"\"\"\n    bases = shared_layout.offset_bases\n    if len(bases) == 10:\n        return gl.DistributedLinearLayout(\n            reg_bases=bases[:3], lane_bases=bases[3:9],\n            warp_bases=bases[9:10] + [[0, 0]], block_bases=[], shape=shared_layout.shape,\n        )\n    return gl.DistributedLinearLayout(\n        reg_bases=bases[:3] + bases[11:], lane_bases=bases[3:9],\n        warp_bases=bases[9:11], block_bases=[], shape=shared_layout.shape,\n    )\n\n\n@triton.constexpr_function\ndef _shrink_shared(layout):\n    \"\"\"Preserve the 32-row panel's padding while removing its high row bit.\"\"\"\n    return gl.PaddedSharedLayout(\n        interval_padding_pairs=layout.interval_padding_pairs,\n        offset_bases=[b for b in layout.offset_bases if b[0] < 16],\n        cga_layout=[], shape=[16, 64],\n    )\n\n\n@gluon.jit\ndef _priority(LEVEL: gl.constexpr):\n    asm: gl.constexpr = (\n        \"s_setprio 0; s_mov_b32 $0, 0\",\n        \"s_setprio 1; s_mov_b32 $0, 0\",\n        \"s_setprio 2; s_mov_b32 $0, 0\",\n    )[LEVEL]\n    gl.inline_asm_elementwise(asm, \"=s\", [], dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _mma(a, b, acc):\n    _priority(2)\n    acc = mfma(a, b, acc)\n    _priority(0)\n    return acc\n\n\n@gluon.jit\ndef _copy(tile, source, offsets, step, STRIDE_K: gl.constexpr,\n          SCALAR_BASE: gl.constexpr = False):\n    if SCALAR_BASE:\n        async_copy.buffer_load_to_shared(tile, source + step * 64 * STRIDE_K, offsets)\n    else:\n        async_copy.buffer_load_to_shared(tile, source, offsets + step * 64 * STRIDE_K)\n\n\n@gluon.jit\ndef _store(acc, Y, row_start, tile_n,\n           M: gl.constexpr, N: gl.constexpr, BM: gl.constexpr,\n           EPILOG: gl.constexpr, TRANSPOSE: gl.constexpr):\n    if TRANSPOSE:\n        layout: gl.constexpr = gl.BlockedLayout([EPILOG, 1], [16, 4], [1, 4], [0, 1])\n    else:\n        layout: gl.constexpr = gl.BlockedLayout([1, EPILOG], [4, 16], [4, 1], [1, 0])\n    result = gl.convert_layout(acc.to(gl.bfloat16), layout)\n    rows = row_start + gl.arange(0, BM, layout=gl.SliceLayout(1, layout))\n    cols = tile_n * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, layout))\n    if TRANSPOSE:\n        offsets = rows[:, None] + cols[None, :] * M\n    else:\n        offsets = rows[:, None] * N + cols[None, :]\n    buffer_store(result, Y, offsets,\n                 (rows[:, None] < M) & (cols[None, :] < N), cache=\".cs\")\n\n\n@gluon.jit\ndef _tile(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr, SWN: gl.constexpr, SWK: gl.constexpr,\n    tile_m, tile_n, BM: gl.constexpr,\n):\n    mma: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False,\n        warps_per_cta=[1, 4] if BM == 16 else [2, 2],\n    )\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    if BM == 16:\n        basis_mma: gl.constexpr = AMDMFMALayout(\n            version=4, instr_shape=[16, 16, 32], transposed=False,\n            warps_per_cta=[2, 2],\n        )\n        basis_dot: gl.constexpr = gl.DotOperandLayout(0, basis_mma, 8)\n        shared_a: gl.constexpr = _shrink_shared(\n            compute_efficient_padded_shared_layout(basis_dot, [32, 64], gl.bfloat16)\n        )\n    else:\n        shared_a: gl.constexpr = compute_efficient_padded_shared_layout(dot_a, [BM, 64], gl.bfloat16)\n    shared_b: gl.constexpr = compute_efficient_padded_shared_layout(dot_b, [64, 128], gl.bfloat16)\n    load_a: gl.constexpr = _copy_layout(shared_a)\n    load_b: gl.constexpr = _copy_layout(shared_b)\n    rows = tile_m * 128 + gl.arange(0, BM, layout=gl.SliceLayout(1, load_a))\n    cols = tile_n * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, load_b))\n    ka = gl.arange(0, 64, layout=gl.SliceLayout(0, load_a))[None, :]\n    kb = gl.arange(0, 64, layout=gl.SliceLayout(1, load_b))[:, None]\n    if M > 2560 and BM == 128 and M % 128 <= 16:\n        offsets_a = rows[:, None] * SXM + ka * SXK\n    else:\n        offsets_a = gl.minimum(rows, M - 1)[:, None] * SXM + ka * SXK\n    if M > 2560:\n        offsets_b = cols[None, :] * SWN + kb * SWK\n    else:\n        offsets_b = gl.minimum(cols, N - 1)[None, :] * SWN + kb * SWK\n    tile_a = gl.allocate_shared_memory(gl.bfloat16, [BM, 64], shared_a)\n    tile_b = gl.allocate_shared_memory(gl.bfloat16, [64, 128], shared_b)\n    acc = gl.zeros((BM, 128), gl.float32, mma)\n    _copy(tile_b, W, offsets_b, 0, SWK, True)\n    async_copy.commit_group()\n    _copy(tile_a, X, offsets_a, 0, SXK, True)\n    async_copy.commit_group()\n    for step in range(K // 64 - 1):\n        async_copy.wait_group(1)\n        b = async_copy.load_shared_relaxed(tile_b, dot_b)\n        # Release every wave's old-panel readers before refilling this slot.\n        gl.barrier()\n        _copy(tile_b, W, offsets_b, step + 1, SWK, True)\n        async_copy.commit_group()\n        async_copy.wait_group(1)\n        _priority(1 if M > 2560 or triton.cdiv(M, 128) % 8 == 0 else 2)\n        a = async_copy.load_shared_relaxed(tile_a, dot_a)\n        gl.barrier()\n        _copy(tile_a, X, offsets_a, step + 1, SXK, True)\n        async_copy.commit_group()\n        acc = mfma(a, b, acc)\n        _priority(0)\n    async_copy.wait_group(0)\n    a = async_copy.load_shared_relaxed(tile_a, dot_a)\n    b = async_copy.load_shared_relaxed(tile_b, dot_b)\n    acc = _mma(a, b, acc)\n    gl.barrier()\n    pack: gl.constexpr = 8 if M <= 2560 and triton.cdiv(M, 128) % 8 != 0 else 4\n    _store(acc, Y, tile_m * 128, tile_n, M, N, BM, pack, False)\n\n\n@gluon.jit\ndef _projection_kernel(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr, SWN: gl.constexpr, SWK: gl.constexpr,\n    TAIL: gl.constexpr,\n):\n    tiles_m: gl.constexpr = triton.cdiv(M, 128)\n    tiles_n: gl.constexpr = triton.cdiv(N, 128)\n    pid = gl.program_id(0)\n    if M <= 2560:\n        first_m = pid // (8 * tiles_n) * 8\n        if tiles_m % 8 == 0:\n            group_size = 8\n        else:\n            group_size = gl.minimum(tiles_m - first_m, 8)\n        if group_size == 8:\n            tile_m = first_m + (((pid >> 1) & 1) | ((pid >> 2) & 2)\n                                | ((pid >> 2) & 4))\n            tile_n = (pid % (8 * tiles_n) // 32) * 4 + ((pid & 1) | ((pid >> 1) & 2))\n        else:\n            tile_m = first_m + pid % group_size\n            tile_n = pid % (8 * tiles_n) // group_size\n    else:\n        first_m = pid // (4 * tiles_n) * 4\n        group_size = gl.minimum(tiles_m - first_m, 4)\n        if group_size == 4:\n            tile_m = first_m + ((pid >> 1) & 1) + ((pid >> 1) & 2)\n            tile_n = pid % (4 * tiles_n) // 8 * 2 + (pid & 1)\n        else:\n            tile_m = first_m + pid % group_size\n            tile_n = pid % (4 * tiles_n) // group_size\n        tile_n = (tile_n + 8 * tile_m) % tiles_n\n    if TAIL < 128 and M % 128 > 0 and M % 128 <= TAIL:\n        if tile_m == tiles_m - 1:\n            _tile(X, W, Y, M, N, K, SXM, SXK, SWN, SWK,\n                  tile_m, tile_n, TAIL)\n        else:\n            _tile(X, W, Y, M, N, K, SXM, SXK, SWN, SWK,\n                  tile_m, tile_n, 128)\n    else:\n        _tile(X, W, Y, M, N, K, SXM, SXK, SWN, SWK,\n              tile_m, tile_n, 128)\n\n\n@gluon.jit\ndef _reuse_tile(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr, SWN: gl.constexpr, SWK: gl.constexpr,\n    tile_m, tile_n,\n):\n    mma: gl.constexpr = AMDMFMALayout(version=4, instr_shape=[16, 16, 32],\n                                     transposed=False, warps_per_cta=[2, 2])\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    shared_a: gl.constexpr = compute_efficient_padded_shared_layout(dot_a, [128, 64], gl.bfloat16)\n    shared_e: gl.constexpr = compute_efficient_padded_shared_layout(dot_a, [32, 64], gl.bfloat16)\n    shared_b: gl.constexpr = compute_efficient_padded_shared_layout(dot_b, [64, 128], gl.bfloat16)\n    load_a: gl.constexpr = _copy_layout(shared_a)\n    load_e: gl.constexpr = _copy_layout(shared_e)\n    load_b: gl.constexpr = _copy_layout(shared_b)\n    rows_a = tile_m * 160 + gl.arange(0, 128, layout=gl.SliceLayout(1, load_a))\n    rows_e = tile_m * 160 + 128 + gl.arange(0, 32, layout=gl.SliceLayout(1, load_e))\n    cols = tile_n * 128 + gl.arange(0, 128, layout=gl.SliceLayout(0, load_b))\n    ka = gl.arange(0, 64, layout=gl.SliceLayout(0, load_a))[None, :]\n    ke = gl.arange(0, 64, layout=gl.SliceLayout(0, load_e))[None, :]\n    kb = gl.arange(0, 64, layout=gl.SliceLayout(1, load_b))[:, None]\n    offsets_a = gl.minimum(rows_a, M - 1)[:, None] * SXM + ka * SXK\n    offsets_e = gl.minimum(rows_e, M - 1)[:, None] * SXM + ke * SXK\n    offsets_b = gl.minimum(cols, N - 1)[None, :] * SWN + kb * SWK\n    tile_a = gl.allocate_shared_memory(gl.bfloat16, [128, 64], shared_a)\n    tile_e = gl.allocate_shared_memory(gl.bfloat16, [32, 64], shared_e)\n    tile_b = gl.allocate_shared_memory(gl.bfloat16, [64, 128], shared_b)\n    acc = gl.zeros((128, 128), gl.float32, mma)\n    extra = gl.zeros((32, 128), gl.float32, mma)\n    _copy(tile_b, W, offsets_b, 0, SWK)\n    async_copy.commit_group()\n    _copy(tile_e, X, offsets_e, 0, SXK)\n    async_copy.commit_group()\n    _copy(tile_a, X, offsets_a, 0, SXK)\n    async_copy.commit_group()\n    for step in range(K // 64 - 1):\n        async_copy.wait_group(2)\n        b = async_copy.load_shared_relaxed(tile_b, dot_b)\n        # Release every wave's old-panel readers before refilling this slot.\n        gl.barrier()\n        _copy(tile_b, W, offsets_b, step + 1, SWK)\n        async_copy.commit_group()\n        _priority(1)\n        async_copy.wait_group(1)\n        e = async_copy.load_shared_relaxed(tile_e, dot_a)\n        a = async_copy.load_shared_relaxed(tile_a, dot_a)\n        # The two weight panels share a reader-release barrier.\n        gl.barrier()\n        _copy(tile_e, X, offsets_e, step + 1, SXK)\n        async_copy.commit_group()\n        _copy(tile_a, X, offsets_a, step + 1, SXK)\n        async_copy.commit_group()\n        acc = mfma(a, b, acc)\n        extra = mfma(e, b, extra)\n        _priority(0)\n    async_copy.wait_group(0)\n    a = async_copy.load_shared_relaxed(tile_a, dot_a)\n    b = async_copy.load_shared_relaxed(tile_b, dot_b)\n    e = async_copy.load_shared_relaxed(tile_e, dot_a)\n    # All operand reads must finish before either output conversion reuses LDS.\n    gl.barrier()\n    extra = mfma(e, b, extra)\n    _store(extra, Y, tile_m * 160 + 128, tile_n, M, N, 32, 2, True)\n    acc = mfma(a, b, acc)\n    _store(acc, Y, tile_m * 160, tile_n, M, N, 128, 8, True)\n\n\n@gluon.jit\ndef _reuse_kernel(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr, SWN: gl.constexpr, SWK: gl.constexpr,\n):\n    pid = gl.program_id(0)\n    tiles_n: gl.constexpr = triton.cdiv(N, 128)\n    if tiles_n == 32:\n        tile_n = ((pid & 1) | ((pid >> 1) & 2) | ((pid >> 2) & 4)\n                  | ((pid >> 3) & 8) | ((pid >> 4) & 16))\n        tile_m = (((pid >> 1) & 1) | ((pid >> 2) & 2)\n                  | ((pid >> 3) & 4) | ((pid >> 4) & 8))\n    else:\n        first_m = pid // (8 * tiles_n) * 8\n        tile_m = first_m + ((pid >> 1) & 7)\n        tile_n = (pid % (8 * tiles_n) // 16) * 2 + (pid & 1)\n        if tiles_n % 2:\n            if tile_n >= tiles_n - 1:\n                tile_m = first_m + pid % 8\n                tile_n = tiles_n - 1\n    _reuse_tile(X, W, Y, M, N, K, SXM, SXK, SWN, SWK, tile_m, tile_n)\n\n\ndef bf16_gemm_gluon(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n                    block_m: int = 64, block_n: int = 128,\n                    block_k: int = 32) -> None:\n    \"\"\"Compute x @ weight.T with BF16 operands and FP32 accumulation.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    if triton.cdiv(n, 160) == 16 and 26 <= triton.cdiv(m, 128) <= 32:\n        _reuse_kernel[(triton.cdiv(n, 160) * triton.cdiv(m, 128),)](\n            weight, x, out, n, m, k, *weight.stride(), *x.stride(), num_warps=4,\n        )\n    else:\n        remainder = m % 128\n        if 0 < remainder <= 16:\n            tail = 16\n        elif 16 < remainder <= 64 and (m // 128) % 8 == 0:\n            tail = 64\n        else:\n            tail = 128\n        _projection_kernel[(triton.cdiv(m, 128) * triton.cdiv(n, 128),)](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(),\n            tail, num_warps=4,\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}
