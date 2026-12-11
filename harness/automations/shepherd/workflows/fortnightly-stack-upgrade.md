@@ -111,6 +111,8 @@ safe-outputs:
     branch-prefix: upgrade-stack/
     fallback-as-issue: false
     signed-commits: false
+    max-patch-files: 100000
+    max-patch-size: 10240
     protected-files:
       policy: blocked
       exclude: [README.md, pyproject.toml, requirements.txt]
@@ -121,6 +123,7 @@ safe-outputs:
     required-labels: [upgrade-stack]
     fallback-as-pull-request: false
     signed-commits: false
+    max-patch-size: 10240
     protected-files:
       policy: blocked
       exclude: [README.md, pyproject.toml, requirements.txt]

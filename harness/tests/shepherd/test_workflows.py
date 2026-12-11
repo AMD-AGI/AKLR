@@ -936,6 +936,18 @@ def test_a_stack_upgrade_whose_agent_left_its_task_incomplete_fails_and_starts_t
     assert "incomplete" in jobs["doctor"]["needs"]
 
 
+def test_a_stack_upgrade_of_any_size_fits_its_pull_request():
+    (config,) = {
+        step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
+        for step in load_compiled_lock(UPGRADE)["jobs"]["safe_outputs"]["steps"]
+        if "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG" in step.get("env", {})
+    }
+    handlers = json.loads(config)
+    opened, pushed = handlers["create_pull_request"], handlers["push_to_pull_request_branch"]
+    assert opened["max_patch_files"] == 100000
+    assert opened["max_patch_size"] == pushed["max_patch_size"] == 10240
+
+
 def test_a_stack_upgrade_changes_none_of_cis_files_and_hands_what_ci_needs_to_main():
     skill = (REPOSITORY / "harness/skills/upgrade-stack/SKILL.md").read_text()
     boundary = skill.split("\n## Boundary\n")[1].split("\n## ")[0]
