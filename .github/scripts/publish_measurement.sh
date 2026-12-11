@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # publish_measurement.sh REPORT_DIR...: rebuild the bot branch aklr-perf/main on main from the
 # test jobs' validation reports. Carries the bot branch's still-current measurements, then this
-# run's; the newest measurement of a file wins. The commit body lists "<sha> <path>" per
-# published file (the next run's carry) and one Measured-SHA trailer per sha (lint's check).
+# run's; the newest measurement of a file wins. A run that measured nothing still rebuilds a bot
+# branch left unmerged, so its PR is checked against today's main and merged. The commit body lists
+# "<sha> <path>" per published file (the next run's carry) and one Measured-SHA trailer per sha
+# (lint's check).
 # %q escapes newlines, so an artifact name cannot inject workflow commands.
 # Reads BOT_LOGIN, GH_TOKEN, AITER_IMAGE, SGLANG_IMAGE, VLLM_IMAGE and AKLR_MEASUREMENT_CURRENT; writes
 # committed and prev to $GITHUB_OUTPUT.
@@ -12,11 +14,6 @@ reports=()
 for report in "$@"; do
   [[ ! -d $report/schemas ]] || reports+=("$report")
 done
-if [[ ${#reports[@]} == 0 ]]; then
-  echo 'No measured schema.' >> "$GITHUB_STEP_SUMMARY"
-  echo 'committed=false' >> "$GITHUB_OUTPUT"
-  exit 0
-fi
 schema_path='^aklr/plugins(/[^/]+)+/[^/]+/impls/[^/]+/[^/]+/[0-9a-f]{16}\.json$'
 authored='del(.workloads[] | .speedup, .accuracy, .microseconds)'
 # Every workload measured; speedup absent only on a failed one, microseconds wherever no baseline was timed.
@@ -57,7 +54,9 @@ if git fetch --no-tags origin aklr-perf/main; then
     accept "$RUNNER_TEMP/carried.json" "$path" "$sha"
   done < <(git log -1 --format=%b "$prev")
 fi
-if current "$GITHUB_SHA"; then
+if [[ ${#reports[@]} == 0 ]]; then
+  echo 'No schema measured in this run.' >> "$GITHUB_STEP_SUMMARY"
+elif current "$GITHUB_SHA"; then
   for report in "${reports[@]}"; do
     while IFS= read -r -d '' new; do
       accept "$new" "${new#"$report/schemas/"}" "$GITHUB_SHA"
@@ -77,15 +76,23 @@ python -m aklr export check
 # The last measurement per changed path; a carried value already on main drops out.
 published=$(awk 'NR == FNR {changed[$0]; next} $2 in changed {sha[$2] = $1} END {for (p in sha) print sha[p], p}' \
   <(git diff --name-only) "$manifest" | sort -k2)
+if [[ ${#reports[@]} == 0 ]]; then
+  # Only carried values: they keep the subject of the run that measured them, in the shape written below.
+  subject=$(git log -1 --format=%s "$prev")
+  [[ $subject =~ ^perf:\ measurements\ on\ [A-Za-z0-9_.\ -]+\ \(run\ [0-9]+\)$ ]] ||
+    { printf '::error::Unexpected subject on aklr-perf/main: %q\n' "$subject"; exit 1; }
+else
+  # jq -e fails the step on a missing or unsafe hardware name
+  hardware=$(jq -er '.platform.hardware | select(test("^[A-Za-z0-9_. -]+$"))' "${reports[0]}/report.json")
+  subject="perf: measurements on $hardware (run $GITHUB_RUN_ID)"
+fi
 echo "$(wc -l <<< "$published") measured schemas published" >> "$GITHUB_STEP_SUMMARY"
-# jq -e fails the step on a missing or unsafe hardware name
-hardware=$(jq -er '.platform.hardware | select(test("^[A-Za-z0-9_. -]+$"))' "${reports[0]}/report.json")
 bot_id=$(gh api "users/$BOT_LOGIN" --jq .id)
 git config user.name "$BOT_LOGIN"
 git config user.email "$bot_id+$BOT_LOGIN@users.noreply.github.com"
 {
   # The subject is the bot PR's title, at most 256 characters: the images, pinned by digest, go in the body.
-  echo "perf: measurements on $hardware (run $GITHUB_RUN_ID)"
+  echo "$subject"
   echo
   echo "aklr/plugins/aiter: $AITER_IMAGE"
   echo "aklr/plugins/sglang: $SGLANG_IMAGE"
