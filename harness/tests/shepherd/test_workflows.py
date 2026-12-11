@@ -1381,7 +1381,9 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "Other people's failures in the body.",
     ):
         assert lesson in prompt
-    assert "a move under 4% is within the GPUs' spread: leave the number" in prompt
+    assert "A move under 4%, or within the spread of the window's own runs of that kernel, is noise" in prompt
+    assert "what `main` keeps for the kernel now, since the GPUs time `main` as it is" in prompt
+    assert "An evidence line is kept with its values or removed whole" in prompt
     assert "is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold" in prompt
     assert "search the book for every page, index row, title and front matter field that says it" in prompt
 

@@ -420,10 +420,12 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
 4. **Refresh drifted numbers, a few pages a week.** Where a measurement candidate shows that a page's speedups
    or times moved by 4% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before
-   it stays; a move under 4% is within the GPUs' spread: leave the number. A refresh takes its section whole:
-   every number in it and every conclusion drawn from them (a count, an "all" or "none", a bound, a bandwidth
-   worked out from a time), and the front matter's `title`, `regimes` and `measured` with them; a conclusion that
-   still holds stays. A number of one run, or of a kernel that is not in `main` any more, goes under
+   it stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is, not a
+   run inside the window. A move under 4%, or within the spread of the window's own runs of that kernel, is noise:
+   leave the number. A refresh takes its section whole: check every number in it and every conclusion drawn from
+   them (a count, an "all" or "none", a bound, a bandwidth worked out from a time), rewrite those that moved by 4%
+   or more and each conclusion they change, and the front matter's `title`, `regimes` and `measured` with them; a
+   conclusion that still holds stays. A number of one run, or of a kernel that is not in `main` any more, goes under
    `## Unverified records`, the same way for every such kernel. Take the pages with the most drifted numbers
    first. What a refresh removes counts toward the week's cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
@@ -458,6 +460,8 @@ Each of these reached a pull request once; do not repeat them.
 - **Other people's failures in the body.** A list in the body named what went wrong in other pull requests. A
   pull request is cited as the source of a change; what it teaches is written as a condition, never as its
   failure or its author's.
+- **Values squeezed to make the cut.** The per-size values of evidence lines were merged into ranges to save
+  words. An evidence line is kept with its values or removed whole, with the statements that rest on it.
 
 ## Not in the book
 
@@ -488,7 +492,7 @@ has ended. The tests are thrown away after: they are never committed, and no pag
 | `page` | The page, from the book's folder (`gemm/small_m.md`) |
 | `old`, `new` | The text before and after your change, each a run of the page's text as it is in `main` and in your commit (`old` empty when you added it) |
 | `copies` | Every other place your change states the same thing, each `{"page", "old", "new"}`: the statement on another page, an index row, a title, the evidence line it rests on. The claim stands or falls with all of them |
-| `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
+| `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/, from the repository's root>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
 | `expect` | What the values must show: `[{"value": "speedup", "op": "range", "bound": [1.13, 1.35]}]`. `range` is for a stated number or range: the values must span it, each end within 4% (`tolerance`, at most 0.1). Otherwise `op` is one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
 | `old_expect` | When your change replaces a number, what the `old` numbers would show, in the same form. A claim that meets its `old_expect` too is not confirmed: the check could not tell the old text from the new |
 
@@ -537,7 +541,7 @@ Run each of these from the repository's root, and open the pull request only whe
 - `python3 -I harness/automations/shepherd/scripts/book_verify.py uncovered --base origin/main`: no kernel
   delivered today that a case page covered is left with none (a removed page's kernels go to the pages that stay,
   in their mappings and their text). A script after this run refuses a pull request that leaves one.
-- `pre-commit run --files <the files you changed>`. `/tmp/gh-aw/agent/lint-env/bin` holds the `python` and
+- `pre-commit run --files <the files you changed that are still there>`. `/tmp/gh-aw/agent/lint-env/bin` holds the `python` and
   `pre-commit` for it: put that folder first on `PATH` and set
   `PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`, where the hooks are installed.
 
