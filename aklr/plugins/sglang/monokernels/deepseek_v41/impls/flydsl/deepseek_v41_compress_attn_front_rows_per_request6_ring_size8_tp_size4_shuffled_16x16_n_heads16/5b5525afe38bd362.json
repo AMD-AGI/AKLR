@@ -1,8 +1,8 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v41_index_query_attn_front_token_parallel_shuffled_16x16_n_heads32",
-  "contract_id": "deepseek_v41_index_query_attn_front@1.0",
-  "description": "deepseek_v41_index_attn_front with the layer's index query too, as SGLang's FP4 indexer computes it at decode rows: the indexer's wq_b of qr (MXFP8 at a 32-group's E8M0 scale, the sums in aiter's group-32 GEMM's chain order) to bf16, its rope dims turned by cos_sin at the row's position, each head's 32-groups in FP4 at their E8M0 scale; and weights_proj(normed) times index_weight_scale, bf16. From 5 rows.",
+  "name": "deepseek_v41_compress_attn_front_rows_per_request6_ring_size8_tp_size4_shuffled_16x16_n_heads16",
+  "contract_id": "deepseek_v41_compress_attn_front@1.0",
+  "description": "deepseek_v41_index_query_attn_front of a ratio-2 KV source with its compressor in the launch, as SGLang's _low_ratio_compress_fused runs it on a decode step (rows_per_request 1) or a static verify step (the block's rows a request): each row's kv and score (normed times comp_weight, f32) either park in its request's kv ring (an even position) or, with the ring's or the previous row's other half, pool by the two-way softmax of their scores into a compressed row: RMSNorm by comp_norm_weight (comp_eps) to bf16, its rope dims turned by comp_freqs at position - 1 to bf16, each 16 values on the E2M1 grid at the E4M3 scale of their amax / 6 (fake_quant_compressed_kv), written as a V4 record at comp_slots >> 1; and, where index_slots > 0, the row's index key (wk of the normed latent to bf16, RMSNorm by k_norm_weight (k_norm_eps) to bf16, its rope dims 64.. turned at position & ~1 to bf16, fake-quantized and packed in FP4 as the index query) at index_slots in the index plane. Not token parallel.",
   "op_type": "deepseek_v41",
   "axes": {
     "n_tokens": {
@@ -15,17 +15,17 @@
     },
     "n_heads": {
       "type": "const",
-      "value": 32,
+      "value": 16,
       "description": "Attention heads on this rank."
     },
     "q_rows": {
       "type": "const",
-      "value": 16384,
+      "value": 8192,
       "description": "wq_b's rows: each head's 512 values."
     },
     "q_blocks": {
       "type": "const",
-      "value": 512,
+      "value": 256,
       "description": "32-blocks of wq_b's rows."
     },
     "n_positions": {
@@ -39,12 +39,33 @@
     "swa_page": {
       "type": "var",
       "description": "Records a SWA page."
+    },
+    "n_comp_positions": {
+      "type": "var",
+      "description": "Rows of the compressor's rotary table."
+    },
+    "n_ring_rows": {
+      "type": "var",
+      "description": "Rows of the compressor's kv ring: a request's ring_size rows each."
+    },
+    "n_comp_pages": {
+      "type": "var",
+      "description": "Pages of the compressed cache."
+    },
+    "comp_page": {
+      "type": "var",
+      "description": "Records a compressed page."
+    },
+    "n_plane_pages": {
+      "type": "var",
+      "description": "Pages of the FP4 index plane: 64 keys each."
     }
   },
   "attrs": {
     "fold": true,
-    "token_parallel": true,
-    "tp_size": 2
+    "rows_per_request": 6,
+    "ring_size": 8,
+    "tp_size": 4
   },
   "inputs": {
     "x": {
@@ -116,12 +137,12 @@
       ],
       "dtype": "int64",
       "distribution": {
-        "kind": "int_range",
+        "kind": "request_block_positions",
         "lo": 0,
         "hi": "n_positions - 1",
-        "distinct": false
+        "group": 6
       },
-      "description": "Each row's position."
+      "description": "Each row's position: a verify's rows of a request at consecutive positions, its ring's pairs."
     },
     "slots": {
       "shape": [
@@ -290,6 +311,151 @@
       "shape": null,
       "dtype": "float32",
       "description": "Multiplies every index head weight: n_heads^-0.5 times the index scale."
+    },
+    "comp_weight": {
+      "shape": [1024, 5120],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 5120
+      },
+      "description": "The compressor's wkv_gate: kv rows 0 .. 511, then score rows."
+    },
+    "comp_norm_weight": {
+      "shape": [512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The compressor's RMSNorm weight."
+    },
+    "comp_freqs": {
+      "shape": [
+        "n_comp_positions",
+        64
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The compressor's rotary table: per position, 32 (cos, sin) pairs interleaved."
+    },
+    "comp_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The compressor's RMSNorm epsilon."
+    },
+    "req_indices": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "request_block_indices",
+        "lo": 0,
+        "hi": "n_ring_rows // ring_size - 1",
+        "group": 6
+      },
+      "description": "Each row's request: its kv ring rows from req_indices * ring_size."
+    },
+    "comp_slots": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": "2 * n_comp_pages * comp_page - 1",
+        "distinct": true
+      },
+      "description": "Each row's raw KV slot (SGLang's raw_out_loc): a row at an odd position completes a pair, its compressed record at comp_slots >> 1; 0: a pad row, which writes nothing."
+    },
+    "index_slots": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "64 * n_plane_pages - 1",
+        "distinct": true
+      },
+      "description": "Each row's index-plane slot (SGLang's c2_out_loc) where it completes a pair, else 0."
+    },
+    "kv_ring": {
+      "shape": [
+        "n_ring_rows",
+        1024
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The compressor's kv ring: a parked row's kv, then its score, f32."
+    },
+    "comp_cache": {
+      "shape": [
+        "n_comp_pages",
+        "comp_page",
+        1,
+        584
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "deepseekv4_fp8_kv_cache"
+      },
+      "description": "This layer's compressed cache: pages of comp_page V4 records, as swa_cache's."
+    },
+    "wk": {
+      "shape": [128, 512],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 512
+      },
+      "description": "The indexer's wk on the compressed latent."
+    },
+    "k_norm_weight": {
+      "shape": [128],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The indexer's k_norm weight."
+    },
+    "k_norm_eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "k_norm's epsilon."
+    },
+    "index_k": {
+      "shape": [
+        "n_plane_pages",
+        1,
+        4,
+        64,
+        16
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The FP4 index plane's keys: pages of 64 keys, 128 FP4 values a key in 4 groups of 16 bytes."
+    },
+    "index_k_scale": {
+      "shape": [
+        "n_plane_pages",
+        1,
+        4,
+        64
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The FP4 index plane's E8M0 scale codes: a key's 4 groups."
     }
   },
   "outputs": {
@@ -384,86 +550,40 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 12,
+        "n_tokens": 6,
         "n_rows": 6,
         "n_positions": 8192,
         "n_swa_pages": 16,
-        "swa_page": 256
+        "swa_page": 256,
+        "n_comp_positions": 8192,
+        "n_ring_rows": 512,
+        "n_comp_pages": 32,
+        "comp_page": 128,
+        "n_plane_pages": 64
       },
       "scalars": {
-        "index_weight_scale": 0.0625
+        "index_weight_scale": 0.0625,
+        "comp_eps": 9.999999974752427e-07,
+        "k_norm_eps": 9.999999974752427e-07
       }
     },
     {
       "axes": {
         "n_tokens": 18,
-        "n_rows": 9,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 24,
-        "n_rows": 12,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 30,
-        "n_rows": 15,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 36,
         "n_rows": 18,
         "n_positions": 8192,
         "n_swa_pages": 16,
-        "swa_page": 256
+        "swa_page": 256,
+        "n_comp_positions": 8192,
+        "n_ring_rows": 512,
+        "n_comp_pages": 32,
+        "comp_page": 128,
+        "n_plane_pages": 64
       },
       "scalars": {
-        "index_weight_scale": 0.0625
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 42,
-        "n_rows": 21,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 48,
-        "n_rows": 24,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625
+        "index_weight_scale": 0.0625,
+        "comp_eps": 9.999999974752427e-07,
+        "k_norm_eps": 9.999999974752427e-07
       }
     }
   ],
@@ -485,6 +605,9 @@
           },
           "swa_cache": {
             "kind": "deepseekv4_kv_pages"
+          },
+          "comp_cache": {
+            "kind": "deepseekv4_kv_pages"
           }
         },
         "detect_facts": [
@@ -498,7 +621,7 @@
     }
   },
   "compare": {
-    "determinism": "bitwise"
+    "determinism": "bounded"
   },
   "kernel": {
     "language": "flydsl",
@@ -513,7 +636,7 @@
       "aiter": ">=0.1.21"
     },
     "author": "LI MOU",
-    "entry_point": "kernel.py::run_index_query_front",
+    "entry_point": "kernel.py::run_compress_front",
     "sources": [
       {
         "path": "attn_gemv.py",

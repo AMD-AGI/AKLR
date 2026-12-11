@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v41_index_query_attn_front_no_fold_shuffled_16x16_n_heads32",
+  "name": "deepseek_v41_index_query_attn_front_shuffled_16x16_n_heads32",
   "contract_id": "deepseek_v41_index_query_attn_front@1.0",
   "description": "deepseek_v41_index_attn_front with the layer's index query too, as SGLang's FP4 indexer computes it at decode rows: the indexer's wq_b of qr (MXFP8 at a 32-group's E8M0 scale, the sums in aiter's group-32 GEMM's chain order) to bf16, its rope dims turned by cos_sin at the row's position, each head's 32-groups in FP4 at their E8M0 scale; and weights_proj(normed) times index_weight_scale, bf16. From 5 rows.",
   "op_type": "deepseek_v41",
@@ -42,7 +42,7 @@
     }
   },
   "attrs": {
-    "fold": false,
+    "fold": true,
     "token_parallel": false,
     "tp_size": 2
   },
@@ -458,18 +458,6 @@
       "axes": {
         "n_tokens": 42,
         "n_rows": 42,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 48,
-        "n_rows": 48,
         "n_positions": 8192,
         "n_swa_pages": 16,
         "swa_page": 256

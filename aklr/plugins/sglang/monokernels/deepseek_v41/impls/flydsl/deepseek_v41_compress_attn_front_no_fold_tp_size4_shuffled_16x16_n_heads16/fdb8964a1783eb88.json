@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v41_compress_attn_front_tp_size4_shuffled_16x16_n_heads16",
+  "name": "deepseek_v41_compress_attn_front_no_fold_tp_size4_shuffled_16x16_n_heads16",
   "contract_id": "deepseek_v41_compress_attn_front@1.0",
   "description": "deepseek_v41_index_query_attn_front of a ratio-2 KV source with its compressor in the launch, as SGLang's _low_ratio_compress_fused runs it on a decode step (rows_per_request 1) or a static verify step (the block's rows a request): each row's kv and score (normed times comp_weight, f32) either park in its request's kv ring (an even position) or, with the ring's or the previous row's other half, pool by the two-way softmax of their scores into a compressed row: RMSNorm by comp_norm_weight (comp_eps) to bf16, its rope dims turned by comp_freqs at position - 1 to bf16, each 16 values on the E2M1 grid at the E4M3 scale of their amax / 6 (fake_quant_compressed_kv), written as a V4 record at comp_slots >> 1; and, where index_slots > 0, the row's index key (wk of the normed latent to bf16, RMSNorm by k_norm_weight (k_norm_eps) to bf16, its rope dims 64.. turned at position & ~1 to bf16, fake-quantized and packed in FP4 as the index query) at index_slots in the index plane. Not token parallel.",
   "op_type": "deepseek_v41",
@@ -62,7 +62,7 @@
     }
   },
   "attrs": {
-    "fold": true,
+    "fold": false,
     "rows_per_request": 1,
     "ring_size": 2,
     "tp_size": 4
@@ -571,25 +571,6 @@
       "axes": {
         "n_tokens": 18,
         "n_rows": 18,
-        "n_positions": 8192,
-        "n_swa_pages": 16,
-        "swa_page": 256,
-        "n_comp_positions": 8192,
-        "n_ring_rows": 128,
-        "n_comp_pages": 32,
-        "comp_page": 128,
-        "n_plane_pages": 64
-      },
-      "scalars": {
-        "index_weight_scale": 0.0625,
-        "comp_eps": 9.999999974752427e-07,
-        "k_norm_eps": 9.999999974752427e-07
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 30,
-        "n_rows": 30,
         "n_positions": 8192,
         "n_swa_pages": 16,
         "swa_page": 256,
