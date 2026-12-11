@@ -22,8 +22,8 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
 - a page goes over no cap it was under (`CASE_WORDS` for a case page, `CARD_WORDS` for any other page;
   `TITLE_WORDS` for a title; `EVIDENCE_SHARE` of a page's prose under `## Evidence`); a page over a cap does not
   grow in what that cap measures, and one the change edits (git's diff names it, but for the case pages of its
-  `sources`, which book_index.py writes, and the links book_redirect.py moves, their text and `§n` with them)
-  shrinks by `SHRINK_ON_EDIT`; a page
+  `sources`, which book_index.py writes, the links book_redirect.py moves, their text and `§n` with them, and a
+  title made shorter) shrinks by `SHRINK_ON_EDIT`; a page
   the change adds is under every cap. The entry pages and the indexes have no word cap.
 """
 
@@ -186,15 +186,15 @@ MOVED_REFERENCE_RE = re.compile(r"\[[^\]\n]*\]\([^)\s]*\)|`[\w./-]+\.md`|§\s?\d
 
 def edited(rev: str) -> set[str]:
     """The counted pages the working tree changes against `rev`, by git's diff, but those whose change is the case
-    pages of their `sources`, which maintenance/book_index.py writes, and the references
-    maintenance/book_redirect.py moves."""
+    pages of their `sources`, which maintenance/book_index.py writes, the references maintenance/book_redirect.py
+    moves, and a shorter title: none of these is a reason to cut the page."""
     prefix = _book_prefix()
     names = _git("diff", "--name-only", rev, "--", prefix).splitlines()
     pages = {rel for rel in (name[len(prefix) + 1 :] for name in names) if counted(rel)}
-    return {rel for rel in pages if not _generated_alone(rev, f"{prefix}/{rel}")}
+    return {rel for rel in pages if not _not_an_edit(rev, f"{prefix}/{rel}")}
 
 
-def _generated_alone(rev: str, name: str) -> bool:
+def _not_an_edit(rev: str, name: str) -> bool:
     diff = _git("diff", "-U0", "--no-color", rev, "--", name)
     changed = {"+": [], "-": []}
     for line in diff.splitlines():
@@ -204,6 +204,12 @@ def _generated_alone(rev: str, name: str) -> bool:
             and not GENERATED_SOURCE_RE.match(line[1:])
         ):
             changed[line[0]].append(line[1:])
+    titles = {sign: [line for line in changed[sign] if TITLE_RE.fullmatch(line)] for sign in "+-"}
+    if len(titles["+"]) == len(titles["-"]) == 1:
+        new, old = (words(TITLE_RE.fullmatch(titles[sign][0]).group(1).strip("'\"")) for sign in "+-")
+        if new < old:  # a shorter title is a cut of its own
+            for sign in "+-":
+                changed[sign].remove(titles[sign][0])
     # book_redirect.py may join a reference split over two lines, so the text is compared, not its lines
     added, removed = (" ".join(MOVED_REFERENCE_RE.sub("@", " ".join(changed[sign])).split()) for sign in "+-")
     return bool(diff.strip()) and added == removed

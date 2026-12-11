@@ -72,3 +72,17 @@ def test_a_page_whose_change_is_the_references_book_redirect_moves_was_not_edite
     monkeypatch.setattr(book_budget, "_git", fake_git(diffs))
     monkeypatch.setattr(book_budget, "counted", lambda rel: True)
     assert book_budget.edited("main") == {"gemm/w.md"}
+
+
+def test_a_page_whose_title_alone_is_made_shorter_was_not_edited(monkeypatch):
+    shorter = """@@ -2 +2 @@
+-title: "bf16 GEMM at wide N: one wave per output column, a weight repack per call loses above m 2"
++title: "bf16 GEMM at wide N: one wave per output column"
+"""
+    longer = shorter.replace("-title", "+tmp").replace("+title", "-title").replace("+tmp", "+title")
+    both = shorter + "@@ -40 +39 @@\n-The split recovers little.\n+The split recovers 12%.\n"
+    diffs = {"cases/a.md": shorter, "cases/b.md": longer, "cases/c.md": both}
+    monkeypatch.setattr(book_budget, "_book_prefix", lambda: "b")
+    monkeypatch.setattr(book_budget, "_git", fake_git(diffs))
+    monkeypatch.setattr(book_budget, "counted", lambda rel: True)
+    assert book_budget.edited("main") == {"cases/b.md", "cases/c.md"}
