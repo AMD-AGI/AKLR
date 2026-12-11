@@ -783,7 +783,8 @@ def stage_ug(c, task):
         count = c["rs"].slot_first(tab, u + 1) - first
         pick = c["rs"].pick_at(tab, first + fx.min(lane % 16, count - 1))
         ug_pass(c, e, task % ug_parts * rs.ug_groups, first, count, pick // rs.topk)
-        publish(c["put"], c["ugf"], task, 1, tid == 0)
+        if const_expr(not down_y(rs)):
+            publish(c["put"], c["ugf"], task, 1, tid == 0)
     gpu.barrier()
 
 
@@ -943,10 +944,19 @@ def ug_epilogue(c, part0, idx, first, count):
         # 4 threads' bytes -> one word
         word = fp8_pack4(q8, *nb)
         row = first + t
-        if (i % 4 == 0) & (t < count):
-            st_dev(word, c["mid"], row * d.mid_words + part * 8 + i // 4)
-        if (i == 0) & (t < count):
-            st_dev(code, c["mids"], mid_code_index(d, row, part))
+        at = row * d.mid_words + part * 8 + i // 4
+        if const_expr(down_y(rs)):
+            # tagged pairs: a down unit polls its slot's rows themselves (``load_mid_rows``),
+            # no flag and no store drain before one
+            if (i % 4 == 0) & (t < count):
+                c["put_words"](c["mid"], at, [word])
+            if (i == 0) & (t < count):
+                c["put"](c["mids"], mid_code_index(d, row, part), code)
+        else:
+            if (i % 4 == 0) & (t < count):
+                st_dev(word, c["mid"], at)
+            if (i == 0) & (t < count):
+                st_dev(code, c["mids"], mid_code_index(d, row, part))
 
 
 # ---------------------------------------------------------------- down
@@ -1323,22 +1333,24 @@ def down_y_unit(c, unit, sl):
     e = rs.union_expert(tab, s, u)
     nst = d.inter // 128
     sw = down_scale_words(d)
-    flags = [(c["ugf"], f, 1) for f in down_ug_flags(c, [u])]
-    pend = c["poll_issue"](flags)
-    svs = [
-        scale_block_loads(
-            c, a["w2_s"], e * HIDDEN + (task0 + 2 * b) * 16, d.down_scale_cols
-        )
-        for b in range(n_tasks // 2)
-    ]
-    avs = [
-        fp4_tile_weights(
-            c, a["w2"], e, HIDDEN, d.inter, task0 + j, 0, nst, d.inter_real
-        )
-        for j in range(n_tasks)
-    ]
-    c["poll_wait"](flags, pend)
-    mid = mid_operands(c, first, count)
+
+    def issue():
+        svs = [
+            scale_block_loads(
+                c, a["w2_s"], e * HIDDEN + (task0 + 2 * b) * 16, d.down_scale_cols
+            )
+            for b in range(n_tasks // 2)
+        ]
+        avs = [
+            fp4_tile_weights(
+                c, a["w2"], e, HIDDEN, d.inter, task0 + j, 0, nst, d.inter_real
+            )
+            for j in range(n_tasks)
+        ]
+        return svs, avs
+
+    svs, avs = load_mid_rows(c, first, count, issue)
+    mid = mid_lds_operands(c, count)
     for b in range_constexpr(len(svs)):
         scale_block_store(c, svs[b], sl + b * sw)
     # every task's chains before any DY store: a store ahead of a load's wait holds it
@@ -1349,6 +1361,82 @@ def down_y_unit(c, unit, sl):
     for j in range_constexpr(n_tasks):
         down_store_y(c, accs[j], task0 + j, first, count)
     gpu.barrier()
+
+
+def load_mid_rows(c, first, count, between):
+    """The MID rows of a slot's picks first .. first + count into LDS rows 0 .. of
+    ``dml`` / ``dmsl`` at the ``lds_row`` stride: what ug puts, polled (tagged pairs) --
+    a row's words of the real width (two a spec) and its real groups' codes -- and the
+    padding to ``inter`` (ug writes none) zeroed: a zero weight does not mask a NaN byte.
+    ``between``: loads issued after the poll's first pass and before its check, their
+    values returned."""
+    d, tid = c["d"], c["tid"]
+    words, real_words = d.mid_words, d.inter_real // 4
+    groups, steps = d.inter // 32, d.inter // 128
+    real_groups = d.inter_real // 32
+    assert real_words % 2 == 0
+    specs, stores = [], []
+    units = TILE * real_words // 2
+    for i in range(-(-units // THREADS)):
+        unit = fx.min(tid + THREADS * i, units - 1)
+        r, w = unit // (real_words // 2), unit % (real_words // 2) * 2
+        row = first + fx.min(r, count - 1)
+        specs.append((c["mid"], row * words + w, 2))
+        live = (tid + THREADS * i < units) & (r < count)
+        stores.append((c["dml"] + (r * lds_row(words) + w), live, None))
+    for i in range(-(-TILE * groups // THREADS)):
+        e = fx.min(tid + THREADS * i, TILE * groups - 1)
+        r, p = e // groups, e % groups
+        real = p % steps * 4 + p // steps < real_groups
+        row = first + fx.min(r, count - 1)
+        # a padding group's position polls the row's first code instead
+        specs.append((c["mids"], row * groups + real.select(p, fx.Int32(0)), 1))
+        live = (tid + THREADS * i < TILE * groups) & (r < count)
+        stores.append((c["dmsl"] + (r * lds_row(groups) + p), live, real))
+    pend = c["poll_issue"](specs)
+    extra = between()
+    got = c["poll_wait"](specs, pend)
+    for (at, live, real), v in zip(stores, got):
+        if real is None:
+            put_lds_live(at, fx.Vector.from_elements(v, fx.Int32), live)
+        else:
+            put_lds_live(at, real.select(v[0], fx.Int32(UNIT_SCALE)), live)
+    pad = words - real_words
+    if const_expr(pad > 0):
+        for i in range(-(-TILE * pad // THREADS)):
+            e = fx.min(tid + THREADS * i, TILE * pad - 1)
+            at = c["dml"] + (e // pad * lds_row(words) + real_words + e % pad)
+            put_lds_live(at, fx.Int32(0), tid + THREADS * i < TILE * pad)
+    gpu.barrier()
+    return extra
+
+
+@flyc.jit
+def put_lds_live(ptr, v, live):
+    if live:
+        fx.ptr_store(v, ptr)
+
+
+def mid_lds_operands(c, count):
+    """``mid_operands``' B operands from the LDS rows ``load_mid_rows`` left."""
+    lane, d = c["lane"], c["d"]
+    j = lane // 16
+    row = fx.min(lane % 16, count - 1)
+    steps = d.inter // 128
+    words = fresh(row * lds_row(d.mid_words) + j * 4)
+    vec4 = fx.Vector.make_type(4, fx.Int32)
+    bvs = [
+        fp8_operand(
+            [
+                fx.ptr_load(c["dml"] + (words + (st * 32 + 16 * h)), result_type=vec4)
+                for h in range(2)
+            ]
+        )
+        for st in range(steps)
+    ]
+    codes = row * lds_row(d.inter // 32) + j * steps
+    sbs = [fx.Int32(fx.ptr_load(c["dmsl"] + (codes + st))) for st in range(steps)]
+    return bvs, sbs
 
 
 def down_y_chains(c, row0, sl, mid, av):
@@ -1542,6 +1630,12 @@ def stage_lds(s, rs):
         "ug": wsl + x8 + groups,
         "down": wsl + shared_xl + shared_xsl + contrib + 2 * s * ROWS,
     }
+    if down_y(rs):
+        # a down unit's MID rows and codes (``load_mid_rows``), past the shared tile
+        dml = TILE * lds_row(d.mid_words)
+        offsets["dml"] = wsl + shared_xl + shared_xsl
+        offsets["dmsl"] = offsets["dml"] + dml
+        words["down_y"] = offsets["dmsl"] + TILE * lds_row(d.inter // 32)
     return {"offsets": offsets, "words": {"all": max(words.values())}}
 
 
