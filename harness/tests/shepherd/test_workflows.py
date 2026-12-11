@@ -1310,6 +1310,22 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json"' in residue_run
     assert '"$VERIFY" forbidden --base origin/main' in residue_run and "|| true" not in residue_run
     assert '"$VERIFY" outside --base "$before"' in residue_run
+    (phase_step,) = [
+        step for step in residue["steps"] if step.get("name") == "Write only what this phase writes"
+    ]
+    assert phase_step["env"]["TYPES"] == "${{ needs.agent.outputs.output_types }}"
+    for phase, types, refused in (
+        ("update", "push_to_pull_request_branch,create_pull_request", True),
+        ("update", "push_to_pull_request_branch,update_pull_request", False),
+        ("open", "create_pull_request", False),
+        ("open", "create_pull_request,mark_pull_request_as_ready_for_review", True),
+    ):
+        done = subprocess.run(
+            ["bash", "-c", phase_step["run"]],
+            env={**os.environ, "PHASE": phase, "TYPES": types},
+            capture_output=True,
+        )
+        assert (done.returncode != 0) is refused, (phase, types)
     refused = jobs["push_refused"]
     assert set(refused["needs"]) == {"agent", "detection", "safe_outputs"} and refused["permissions"] == {}
     assert "needs.safe_outputs.outputs.push_commit_sha == ''" in refused["if"]

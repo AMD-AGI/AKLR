@@ -214,6 +214,23 @@ jobs:
         with:
           name: agent
           path: /tmp/gh-aw/
+      - name: Write only what this phase writes
+        env:
+          PHASE: ${{ needs.gate.outputs.phase }}
+          TYPES: ${{ needs.agent.outputs.output_types }}
+        run: |
+          # an update that opens a pull request opens a second one; a push or a ready needs one that is open
+          if [[ $PHASE == update ]]; then
+            wrong=(create_pull_request)
+          else
+            wrong=(push_to_pull_request_branch update_pull_request mark_pull_request_as_ready_for_review)
+          fi
+          for type in "${wrong[@]}"; do
+            if grep -qw -- "$type" <<< "$TYPES"; then
+              echo "::error::The $PHASE phase called $type, which is not one of its outputs."
+              exit 1
+            fi
+          done
       - name: Take nothing unconfirmed and no test into the pull request
         env:
           GH_TOKEN: ${{ github.token }}
