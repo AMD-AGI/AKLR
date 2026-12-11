@@ -9,25 +9,60 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048/c567af6e15f37569.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048",
+        "anchor": [
+          "def _panel_value_products("
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048/a3f6cb48bd07e057.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048",
+        "anchor": [
+          "def _prefetch_panel_value_products("
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048/36e56ae20fe12970.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048",
+        "anchor": [
+          "def _panel_products_refill("
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048/cc1feb1e9ecf29e4.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads64_kv_dim576_topk2048",
+        "anchor": [
+          "def _value_products_prefetch("
+        ]
+      }
     },
     "kernel_5": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads8_kv_dim576_topk2048/d19131aab6f8c7d4.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads8_kv_dim576_topk2048",
+        "anchor": [
+          "def _split_attention(Q, KV, Slots, Partial, Stats, Counts, ROWS: gl.constexpr, TOPK: gl.constexpr, SCALE: gl.constexpr, SPLITS: gl.constexpr, BUFFER: gl.constexpr, P: gl.constexpr):"
+        ]
+      }
     },
     "kernel_7": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048/7f6f844ef463a65a.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048",
+        "anchor": [
+          "class _Scratch(NamedTuple):"
+        ]
+      }
     },
     "kernel_8.py": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048/11d70cddade0bb25.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/triton/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048",
+        "anchor": [
+          "def _single_tile_softmax(scores, valid):"
+        ]
+      }
     }
   }
 }

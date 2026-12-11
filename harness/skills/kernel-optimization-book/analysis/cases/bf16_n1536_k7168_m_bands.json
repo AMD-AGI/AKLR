@@ -7,13 +7,28 @@
   ],
   "sources": {
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/c4722b8949a0511f.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168",
+        "anchor": [
+          "if const_expr(NFRAG % W == 0):"
+        ]
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/748c8196724951da.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168",
+        "anchor": [
+          "def _build(m, n, k, BM, BN, WM, WN, STAGES, SPLIT, BPOL, BK=64, ORDER=\"tile\"):"
+        ]
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/e3af876603bcc8f6.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168",
+        "anchor": [
+          "_RT_LO, _RT_HI = 1024, 8191"
+        ]
+      }
     }
   }
 }

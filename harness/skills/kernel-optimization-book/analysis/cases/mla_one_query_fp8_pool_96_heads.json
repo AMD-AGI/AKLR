@@ -9,16 +9,30 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/10a36b3ddccd7285.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1"
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/b08408f7911f7a58.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1"
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/5acfffd9e01abf4a.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96",
+        "anchor": [
+          "def _gep(base, byte_off):"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/fec0a2b561fcab55.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96",
+        "anchor": [
+          "_ROUNDS = ((64, 1), (80, 3))"
+        ]
+      }
     }
   }
 }

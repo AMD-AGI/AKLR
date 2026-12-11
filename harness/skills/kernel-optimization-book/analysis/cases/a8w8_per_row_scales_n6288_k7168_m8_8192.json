@@ -7,10 +7,23 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
+        "anchor": [
+          "def _make_rsrc(ptr_i64):"
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/fbc2227b2a3a43bc.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168",
+        "anchor": [
+          "def wait_barrier(count):"
+        ],
+        "at": {
+          "m": 517
+        }
+      }
     }
   }
 }

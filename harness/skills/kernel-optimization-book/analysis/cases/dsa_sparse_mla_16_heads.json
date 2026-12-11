@@ -8,10 +8,14 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/flydsl/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048/a9503a99ff228495.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/flydsl/dsa_sparse_mla_decode_n_heads16_kv_dim576_topk2048"
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/layers/dsa_backend/impls/flydsl/dsa_sparse_mla_decode_tilelang_n_heads16_kv_dim576_topk2048/965fae31253b4fcf.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/dsa_backend/impls/flydsl/dsa_sparse_mla_decode_tilelang_n_heads16_kv_dim576_topk2048"
+      }
     }
   }
 }

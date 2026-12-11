@@ -9,19 +9,41 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/760afd9a0bbebc3b.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128",
+        "anchor": [
+          "row = (row < fx.Int32(0)).select(fx.Int32(0), row)"
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/cb3d8d83296d1401.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128",
+        "anchor": [
+          "HQ = 128 # heads a query"
+        ]
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length6_n_heads128/fb8b432cf333128d.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length6_n_heads128"
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/85558b9910ac41d6.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128",
+        "anchor": [
+          "SPLIT = {6: 8, 10: 5, 16: 3, 24: 2, 48: 1, 96: 1}"
+        ]
+      }
     },
     "kernel_5": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/6121e591609b148b.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128",
+        "anchor": [
+          "every batch runs its planned split (chunks merged inside the launch up to decode_large's MERGEKS a row).\"\"\""
+        ]
+      }
     }
   }
 }
