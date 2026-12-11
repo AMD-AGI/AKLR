@@ -216,7 +216,7 @@ def test_a_change_may_add_no_line_naming_a_test_a_run_or_a_definition_file(bv, m
         "+- E9 [2026-12, gfx950 (MI355X), N=2 GPUs, aklr validate bench] 1.12, 1.13\n"
         "+- E10 [2026-12, gfx950] 1.0; check: checks/gemm__small_m__02/check_1.py\n"
         "+see https://github.com/o/r/actions/runs/123456\n"
-        "+impls/flydsl/gemm_n6016_k7168/e9a0bad67ca29740.json\n"
+        "+impls/flydsl/some_schema/0123456789abcdef.json\n"
         "+measured by /tmp/gh-aw/agent/book-weekly/verify/c1.py\n"
         "-check: checks/old/check_1.py\n"
     )
