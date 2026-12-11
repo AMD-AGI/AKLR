@@ -389,7 +389,7 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | `prs.jsonl` | `open`: the window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state`, `pr`; a follow-up's `follows`, a measurement's `files` and `commit` |
 | `digest.md` | `open`: the same candidates by kind, from `book_weekly.py digest` |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
-| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, and each run's GPU and values; `results/*.log` the runs' output |
+| `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
 | `body.md` | `update`: the pull request's body as it is now |
 | `verify/` | Empty: where you write this run's claims and tests (Claims a GPU must confirm) |
 
@@ -513,7 +513,7 @@ and each run's values, and `platform` what the runs ran on; `phase.json`'s `chec
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (described, never as a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
+| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (described, never as a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, with those values in the evidence line |
 | `NOT_RUN` | Take the change and its copies back to `old` |
 

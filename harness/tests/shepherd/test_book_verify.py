@@ -148,8 +148,27 @@ def test_a_validate_run_gives_the_matching_workloads_values(bv):
         "speedup": [1.9],
         "candidate_ms": [1.1],
         "opponent_ms": [2.1],
+        "workload": [{"m": 8}],
     }
     assert len(bv.validate_values(report, under, {})["speedup"]) == 2
+
+
+def test_a_size_the_two_gpus_put_on_both_sides_of_a_bound_is_a_tie(bv):
+    runs = [
+        {
+            "gpu": 0,
+            "values": {"speedup": [0.993, 1.20, 1.04], "workload": [{"m": 176}, {"m": 192}, {"m": 255}]},
+        },
+        {
+            "gpu": 1,
+            "values": {"speedup": [1.016, 1.22, 1.06], "workload": [{"m": 176}, {"m": 192}, {"m": 255}]},
+        },
+    ]
+    assert bv.ties(runs) == [
+        {"size": 0, "workload": {"m": 176}, "speedup": [0.993, 1.016], "bound": 1.0},
+        {"size": 2, "workload": {"m": 255}, "speedup": [1.04, 1.06], "bound": 1.05},
+    ]
+    assert bv.ties(runs[:1]) == [] and bv.ties([runs[0], {"gpu": 1, "error": "timed out"}]) == []
 
 
 def test_a_script_gives_its_last_book_verify_line(bv):

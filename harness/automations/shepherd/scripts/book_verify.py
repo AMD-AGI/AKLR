@@ -65,6 +65,8 @@ TOLERANCE, MAX_TOLERANCE = 0.04, 0.10
 NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
 KINDS = ("validate", "script")
 VALIDATE_VALUES = ("speedup", "candidate_ms", "opponent_ms")
+# a size whose speedups on the two GPUs fall on both sides of one of these is a tie, not a faster or a slower size
+TIE_BOUNDS = (1.0, 1.05)
 SCRIPT_LINE = "BOOK_VERIFY "
 STATUSES = ("PASS", "FAIL", "NOT_RUN")
 # What no line a weekly change adds to the book may hold: its tests are thrown away and its runs are this
@@ -296,6 +298,7 @@ def validate_values(report, under, where):
     benches = [v for v in report.get("validators", []) if v.get("name") == "bench"]
     records = [r for bench in benches for r in bench.get("records", [])]
     values = {name: [] for name in VALIDATE_VALUES}
+    workloads = []
     for record in records:
         if not str(record.get("schema_path", "")).startswith(under.rstrip("/") + "/"):
             continue
@@ -310,7 +313,25 @@ def validate_values(report, under, where):
         values["speedup"].append(comparison["speedup"])
         values["candidate_ms"].append(statistics.median(comparison["candidate_ms"]))
         values["opponent_ms"].append(statistics.median(comparison["opponent_ms"]))
-    return values
+        workloads.append(axes)
+    return {**values, "workload": workloads}
+
+
+def ties(runs):
+    """The sizes whose `speedup` on the two GPUs falls on both sides of a TIE_BOUNDS bound, by position (and
+    workload, when the runs give one)."""
+    if len(runs) < 2 or any(run.get("error") for run in runs):
+        return []
+    first, second = (run["values"].get("speedup") for run in runs[:2])
+    if not isinstance(first, list) or not isinstance(second, list) or len(first) != len(second):
+        return []
+    workloads = runs[0]["values"].get("workload") or [None] * len(first)
+    return [
+        {"size": index, "workload": workloads[index], "speedup": [a, b], "bound": bound}
+        for index, (a, b) in enumerate(zip(first, second))
+        for bound in TIE_BOUNDS
+        if (a - bound) * (b - bound) < 0
+    ]
 
 
 def script_values(stdout):
@@ -481,7 +502,12 @@ def run(
         results = {"gpus": gpus, "minutes": minutes, "platform": probed, "claims": {}, "complete": final}
         for claim in claims:
             status, reason = judge(claim, runs[claim["id"]])
-            results["claims"][claim["id"]] = {"status": status, "reason": reason, "runs": runs[claim["id"]]}
+            results["claims"][claim["id"]] = {
+                "status": status,
+                "reason": reason,
+                "runs": runs[claim["id"]],
+                "ties": ties(runs[claim["id"]]),
+            }
         (out / "results.json").write_text(json.dumps(results, indent=2))
         return results
 
