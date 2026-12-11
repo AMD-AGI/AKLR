@@ -2,7 +2,7 @@
 name: fortnightly-release
 description: >-
   The fortnightly release (harness/automations/shepherd). It runs on a timer and on the AKLR-CI run it starts,
-  not through the foreman. Each Thursday that no version was released in the seven days before (every second
+  not on a request. Each Thursday that no version was released in the seven days before (every second
   Thursday, while each release is published within days), or on any day a person asks for a release, a script
   starts a full AKLR-CI run on main and the run ends. When that run finishes green, a job with no model
   builds the wheel and the source distribution of the commit it validated, checks the wheel, attests where
@@ -36,8 +36,12 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-imports: [shared/shepherd.md]
+imports: [shared/agent-base.md]
 inlined-imports: true
+
+environment:
+  name: shepherd
+  deployment: false
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
@@ -86,6 +90,8 @@ steps:
       chmod -R a+rX "$STATE_DIR"
 
 tools:
+  bash: [":*"]
+  edit:
   cli-proxy: true
   github: false
 
@@ -166,6 +172,9 @@ jobs:
     needs: [gate]
     if: needs.gate.outputs.phase == 'validate' && inputs.trial != true
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read
@@ -310,36 +319,6 @@ jobs:
           python3 -I harness/automations/shepherd/scripts/release.py publish
           --release "$RELEASE" --commit "$COMMIT" --version "$VERSION"
           | tee -a "$GITHUB_STEP_SUMMARY"
-  doctor:
-    needs: [activation, gate, validate, report, draft, agent, detection, safe_outputs, approve, publish]
-    detection-gate: status-only
-    if: always() && contains(needs.*.result, 'failure') && needs.approve.result != 'failure'
-    runs-on: aklr-shepherd
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
-      SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
-      POLICY: harness/automations/shepherd/RESOURCES.md
-    steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - id: app
-        uses: actions/create-github-app-token@v3.3.0
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-actions: write
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Start the doctor for this run
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: python3 -I "$SHEPHERD" start --config "$POLICY" --doctor-run "$GITHUB_RUN_ID"
 ---
 
 # Release

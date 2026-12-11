@@ -580,6 +580,19 @@ def _run_stress(device: str = "cuda") -> int:
     return 1 if failed else 0
 
 
+def _gpu_lock():
+    """The lock of a GPU that several tasks share, held until the driver exits: ``SHEPHERD_GPU_LOCK`` names its file.
+    One driver measures at a time, so no task's times hold another's work. Without the variable there is no lock."""
+    path = os.environ.get("SHEPHERD_GPU_LOCK")
+    if not path:
+        return None
+    import fcntl
+
+    held = open(path, "a")  # noqa: SIM115 - closed, and the lock released, when the process ends
+    fcntl.flock(held, fcntl.LOCK_EX)
+    return held
+
+
 def main() -> int:
     # KernelForge sends SIGUSR1 to a driver that outruns its timeout before killing it: every thread's stack is the
     # only record of where it hung.
@@ -613,6 +626,7 @@ def main() -> int:
     if args.publish:
         print(_publish())
         return 0
+    held = _gpu_lock()  # noqa: F841 - every mode below runs on the GPU
     if args.profile_run:
         return _run_profile()
     if args.stress:

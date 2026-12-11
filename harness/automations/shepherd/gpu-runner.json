@@ -1,0 +1,14 @@
+{
+  "url": "https://global.primus-safe.amd.com",
+  "workspaces": [
+    "crusoe-hyperloom-dev",
+    "crusoe-primus-turbo-dev"
+  ],
+  "kind": "PyTorchJob",
+  "max_concurrent": 32,
+  "cpu": "12",
+  "memory": "64Gi",
+  "sharedMemory": "16Gi",
+  "ephemeralStorage": "36Gi",
+  "timeout_minutes": 540
+}

@@ -2,7 +2,7 @@
 name: fortnightly-stack-upgrade
 description: >-
   The fortnightly stack upgrade (harness/automations/shepherd). It runs on a timer and on the upgrade pull
-  request's CI, not through the foreman. Each Monday that no version was released in the seven days before
+  request's CI, not on a request. Each Monday that no version was released in the seven days before
   (every second Monday, while each release is published within days), a script checks for newer SGLang and
   vLLM release images and their aiter; when one is newer its agent adapts AKLR to them in full (stack.json
   and all it forces: every route and monokernel spec, the aiter provider, the baselines), opens the upgrade pull
@@ -24,8 +24,12 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
 
-imports: [shared/shepherd.md]
+imports: [shared/agent-base.md]
 inlined-imports: true
+
+environment:
+  name: shepherd
+  deployment: false
 
 runs-on: aklr-shepherd
 timeout-minutes: 120
@@ -96,6 +100,8 @@ steps:
       chmod -R a+rwX "$LINT_ENV"
 
 tools:
+  bash: [":*"]
+  edit:
   cli-proxy: true
   github: false
   timeout: 600
@@ -216,36 +222,6 @@ jobs:
             echo "decided=$decided"
             jq -r '"phase=\(.phase)", "pr=\(.pr // "")"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
-  doctor:
-    needs: [activation, gate, agent, detection, safe_outputs, push_refused, incomplete]
-    detection-gate: status-only
-    if: always() && contains(needs.*.result, 'failure')
-    runs-on: aklr-shepherd
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      PYTHONDONTWRITEBYTECODE: '1'
-      SHEPHERD: harness/automations/shepherd/scripts/shepherd.py
-      POLICY: harness/automations/shepherd/RESOURCES.md
-    steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-      - id: app
-        uses: actions/create-github-app-token@v3.3.0
-        with:
-          client-id: ${{ vars.SHEPHERD_APP_ID }}
-          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-actions: write
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Start the doctor for this run
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: python3 -I "$SHEPHERD" start --config "$POLICY" --doctor-run "$GITHUB_RUN_ID"
 ---
 
 # Stack upgrade

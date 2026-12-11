@@ -1,0 +1,296 @@
+name: shepherd-campaign
+
+# A run of several campaigns is titled with the first one's schema and their number, which the limit counts.
+run-name: >-
+  campaign #${{ inputs.issue }}
+  ${{ inputs.targets && format('{0} x{1}', fromJSON(inputs.targets)[0].schema,
+  fromJSON(inputs.targets)[3] && 4 || fromJSON(inputs.targets)[2] && 3 || fromJSON(inputs.targets)[1] && 2 || 1)
+  || inputs.schema }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The request's issue number.
+        required: true
+        type: string
+      schema:
+        description: The target's schema file on main, aklr/**/impls/**/<name>.json.
+        required: false
+        type: string
+      points:
+        description: A JSON list of the target's Points' axes; empty for every Point of the schema.
+        required: false
+        type: string
+      mode:
+        description: new for a schema without a kernel, reoptimize for one that has a kernel.
+        required: false
+        type: choice
+        options: [new, reoptimize]
+      backend:
+        description: The kernel's language, flydsl for example.
+        required: false
+        type: string
+      loop_hours:
+        description: The most hours the loop runs; empty for the default.
+        required: false
+        type: string
+      model:
+        description: The model of the campaign's agents.
+        required: true
+        type: string
+      start_from:
+        description: The target's branch shepherd/<issue>-<slug> to go on from; empty to start from main.
+        required: false
+        type: string
+      targets:
+        description: >-
+          For campaigns that share one GPU, in place of the six inputs above: a JSON list of up to four
+          campaigns of the issue, each an object with schema, points, mode, backend, loop_hours and
+          start_from; points is a list or null, loop_hours a number or null. Empty for one campaign.
+        required: false
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CAMPAIGN: harness/automations/shepherd/optimize-and-deliver-kernels
+
+jobs:
+  # The shepherd writes its comment before the campaigns it starts have a run: where the comment's Track
+  # has the placeholder of a campaign of this run, this puts the run, once.
+  track:
+    runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 10
+    permissions: {}
+    concurrency:
+      group: shepherd-track
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v3.3.0
+        with:
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+      - name: Put the run where the request's comment has its campaigns' placeholders
+        uses: actions/github-script@v9.0.0
+        env:
+          ISSUE: ${{ inputs.issue }}
+          SCHEMA: ${{ inputs.schema }}
+          TARGETS: ${{ inputs.targets }}
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            const { ISSUE, SCHEMA, TARGETS } = process.env;
+            let schemas = [SCHEMA];
+            if (TARGETS) {
+              try {
+                schemas = JSON.parse(TARGETS).map(target => target.schema);
+              } catch {
+                schemas = [];
+              }
+            }
+            const named = schemas.length && schemas.every(schema => typeof schema === 'string' && /^\S+$/.test(schema));
+            if (!/^[1-9][0-9]*$/.test(ISSUE) || !named) {
+              core.info('the inputs name no request: the campaign refuses them');
+              return;
+            }
+            const issue = { ...context.repo, issue_number: Number(ISSUE) };
+            const repository = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`;
+            // One placeholder per campaign of the run, and the same run for each.
+            let left = schemas.map(schema => `](${repository}/actions/workflows/shepherd-campaign.yml#${schema})`);
+            const shepherd = `/${context.repo.repo}/shepherd `;
+            const link = `[${context.runId}](${repository}/actions/runs/${context.runId})`;
+            // The comment may come a little after the run: the shepherd starts its campaigns and
+            // comments in one job.
+            for (let attempt = 0; attempt < 12; attempt++) {
+              const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+              const found = comments.reverse().find(comment =>
+                comment.user.type === 'Bot' && comment.body.includes(shepherd) &&
+                left.some(from => comment.body.includes(from)));
+              if (found) {
+                let body = found.body;
+                left = left.filter(from => {
+                  const end = body.indexOf(from);
+                  if (end < 0) return true;
+                  body = body.slice(0, body.lastIndexOf('[', end)) + link + body.slice(end + from.length);
+                  return false;
+                });
+                await github.rest.issues.updateComment({ ...context.repo, comment_id: found.id, body });
+                if (!left.length) return;
+              }
+              await new Promise(resolve => setTimeout(resolve, 15000));
+            }
+            core.warning(`no comment on #${ISSUE} has the placeholder of ${schemas.join(', ')}`);
+  campaign:
+    runs-on: shepherd-campaign
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 500
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      # A step's name is what GitHub tells of a job while it runs: the shepherd reads the pod from it.
+      - id: pod
+        name: Find the runner's pod
+        run: echo "workload=$(hostname | sed -n 's/-master-0$//p')" >> "$GITHUB_OUTPUT"
+      - name: Pod ${{ steps.pod.outputs.workload }}
+        run: 'true'
+      - name: Check the campaign
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          GH_TOKEN: ${{ github.token }}
+          SHEPHERD_INPUTS: ${{ toJSON(inputs) }}
+        run: >-
+          python3 -I "$CAMPAIGN/campaign.py" check
+          --playbook harness/automations/shepherd/playbooks/optimize-and-deliver-kernels.md
+          --runner harness/automations/shepherd/gpu-runner.json --out "$RUNNER_TEMP/campaign"
+          | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run it without privileges
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
+          ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
+          NAME: shepherd-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          dir=$RUNNER_TEMP/campaign
+          left=$dir/left
+          mkdir -p "$dir/out" "$left"
+          lefts=("$left") keeps=("$dir/out")
+          code=0
+          if command -v docker > /dev/null; then
+            [[ -f $dir/spec.json ]] || { echo "::error::a runner with Docker runs one campaign"; exit 1; }
+            image=$(sed -n 's/^SHEPHERD_IMAGE=//p' "$dir/container.env")
+            gids=()
+            for gid in $(stat -c %g /dev/kfd /dev/dri/renderD* /dev/dri/card* | sort -u); do
+              gids+=(--group-add "$gid")
+            done
+            docker create --name "$NAME" --label shepherd=campaign \
+              --security-opt no-new-privileges --cap-drop ALL \
+              --device /dev/kfd --device /dev/dri "${gids[@]}" --shm-size 16g \
+              --env-file "$dir/container.env" -e HIP_VISIBLE_DEVICES="${SHEPHERD_CARD:?}" \
+              -e ANTHROPIC_API_KEY -e ANTHROPIC_BASE_URL \
+              "$image" bash /campaign/entrypoint.sh > /dev/null
+            docker cp -q "$CAMPAIGN/campaign/." "$NAME:/campaign"
+            docker cp -q "$dir/spec.json" "$NAME:/campaign/spec.json"
+            docker start -a "$NAME" || code=$?
+            docker cp -q "$NAME:/out/." "$left" || echo "::warning::the container left no result"
+          else
+            # The runner's own pod is that container: one GPU, in the campaign's image. A campaign runs
+            # in it as a user without privileges, in a directory of its own: the runner's files and this
+            # job's token are root's and stay out of its reach.
+            gpus=$(find /dev/dri -name 'renderD*' | wc -l)
+            (( gpus == 1 )) || { echo "::error::the pod has $gpus GPUs, not one"; exit 1; }
+            work=$(mktemp -d /tmp/shepherd-campaign.XXXXXX)
+            specs=("$dir/spec.json") owns=("$work") keeps=("$dir/out")
+            if [[ ! -f $dir/spec.json ]]; then
+              # Several campaigns share the pod, each in a directory of its own, side by side. They share
+              # one runtime, which the first of them installs, and take turns on the GPU.
+              specs=("$dir"/[0-9]/spec.json) owns=() keeps=()
+              for place in "${!specs[@]}"; do
+                owns+=("$work/$place") keeps+=("$dir/out/$place")
+              done
+              export RUNTIME=$work/runtime SHEPHERD_GPU_LOCK=$work/gpu.lock
+              touch "$SHEPHERD_GPU_LOCK"
+            fi
+            lefts=("${owns[@]/%//out}")
+            for place in "${!specs[@]}"; do
+              mkdir -p "${owns[place]}/campaign" "${lefts[place]}"
+              cp -r "$CAMPAIGN/campaign/." "${owns[place]}/campaign/"
+              cp "${specs[place]}" "${owns[place]}/campaign/spec.json"
+            done
+            chown -R 65534:65534 "$work"
+            while IFS= read -r line; do
+              if [[ $line == *=* ]]; then export "$line"; fi
+            done < "$dir/container.env"
+            groups=65534$(find /dev/kfd /dev/dri -type c -printf '%G\n' | sort -u | awk '$1 != 0 { printf ",%s", $1 }')
+            export HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0}
+            # A line of one of several campaigns starts with its place.
+            mine() { if (( ${#specs[@]} > 1 )); then sed -u "s/^/$1 | /"; else cat; fi; }
+            pids=()
+            for place in "${!specs[@]}"; do
+              own=${owns[place]}
+              (
+                HOME=$own INPUT=$own/campaign OUTPUT=$own/out B=$own/b setpriv --reuid 65534 --regid 65534 \
+                  --groups "$groups" --bounding-set -all --inh-caps -all --no-new-privs \
+                  bash "$own/campaign/entrypoint.sh" 2>&1 | mine "$place"
+              ) &
+              pids+=($!)
+            done
+            for pid in "${pids[@]}"; do
+              wait "$pid" || code=$?
+            done
+          fi
+          for place in "${!lefts[@]}"; do
+            mkdir -p "${keeps[place]}"
+            for name in result.json changes.patch log_tail.txt; do
+              file=${lefts[place]}/$name
+              if [[ -f $file && ! -L $file ]] && (( $(stat -c %s "$file") <= 16 << 20 )); then
+                mv "$file" "${keeps[place]}/$name"
+              fi
+            done
+          done
+          rm -rf "${lefts[@]}"
+          exit "$code"
+      - name: Remove the container
+        if: always()
+        env:
+          NAME: shepherd-${{ github.run_id }}-${{ github.run_attempt }}
+        run: docker rm -f "$NAME" > /dev/null 2>&1 || true
+      - name: Keep what the campaign returned
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: campaign
+          path: ${{ runner.temp }}/campaign/out/
+          if-no-files-found: ignore
+          retention-days: 30
+  wake:
+    needs: [campaign]
+    if: always()
+    runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v3.3.0
+        with:
+          client-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-actions: write
+      - name: Start a pass of the shepherd, unless one already waits
+        uses: actions/github-script@v9.0.0
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            const workflow = { ...context.repo, workflow_id: 'shepherd.lock.yml' };
+            const runs = await github.rest.actions.listWorkflowRuns({ ...workflow, per_page: 30 });
+            const waits = ['queued', 'pending', 'requested', 'waiting'];
+            const every = run => (run.display_title || '').trim() === 'shepherd';
+            if (runs.data.workflow_runs.some(run => waits.includes(run.status) && every(run))) {
+              core.info('a pass over every request already waits; it reads this campaign too');
+              return;
+            }
+            await github.rest.actions.createWorkflowDispatch({ ...workflow, ref: 'main' });

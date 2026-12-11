@@ -1,0 +1,15 @@
+[Unit]
+Description=Shepherd runner autoscaler: one-time GitHub Actions runners in Primus-SaFE pods for the campaigns
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=%h/.shepherd/runner-autoscaler.env
+ExecStart=%h/.shepherd/runner-autoscaler -url ${SHEPHERD_URL} -runner-group ${SHEPHERD_RUNNER_GROUP} -config %h/.shepherd/gpu-runner.json -stack %h/.shepherd/stack.json
+StandardOutput=append:%h/.shepherd/logs/runner-autoscaler.log
+StandardError=inherit
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
