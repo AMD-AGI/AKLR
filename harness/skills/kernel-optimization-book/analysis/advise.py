@@ -450,7 +450,7 @@ def mapped_texts(root: Path) -> dict[str, tuple[str, str]]:
         for page, entries in sorted(table.items()):
             for entry, record in sorted(entries.items()):
                 try:
-                    raw = json.loads((root / record.get("definition", "")).read_text())
+                    raw = json.loads(book_sources.located(root, record).read_text())
                 except (OSError, ValueError):
                     continue
                 folder = "" if "." in entry else "/"
@@ -987,6 +987,10 @@ def case_sources(page: dict) -> list[tuple[str, str, str, str]]:
         mapped = book_sources.mapping().get(page["stem"], {})
     except book_sources.Unresolved:
         mapped = {}
+    try:
+        root = repository_root()
+    except SystemExit:
+        root = None
     what: dict[str, str] = {}
     for first, second in re.findall(r"^\|([^|\n]*)\|([^|\n]*)\|", page["text"], re.MULTILINE):
         for name in re.findall(r"`(kernel_\w+(?:\.py|/))`", first):
@@ -1006,7 +1010,8 @@ def case_sources(page: dict) -> list[tuple[str, str, str, str]]:
         lines = sum(len(path.read_text(errors="replace").splitlines()) for path in files)
         size = f"{lines} lines" + (f" in {len(files)} files" if len(files) > 1 else "")
         path = entry.relative_to(BOOK).as_posix() + ("/" if entry.is_dir() else "")
-        definition = (mapped.get(entry.name) or {}).get("definition", "")
+        record = mapped.get(entry.name)
+        definition = book_sources.definition_path(root, record) if record and root else ""
         found.append((path, f"{language}, {size}", what.get(entry.name, ""), definition))
     return found
 
@@ -1238,7 +1243,7 @@ def page_variants(stem: str) -> frozenset[str]:
             entries = book_sources.mapping().get(stem, {})
             root = repository_root()
             for record in entries.values():
-                found.add(variant(json.loads((root / record.get("definition", "")).read_text())))
+                found.add(variant(json.loads(book_sources.located(root, record).read_text())))
         except (book_sources.Unresolved, OSError, ValueError, SystemExit):
             found = set()
         _PAGE_VARIANTS[stem] = frozenset(found)
@@ -1275,13 +1280,9 @@ def page_ops(page: dict) -> frozenset[str]:
         except book_sources.Unresolved:
             mapped = {}
         for entry in mapped.values():
-            definition = (entry or {}).get("definition", "")
             try:
-                contract = (
-                    json.loads((BOOK.parents[2] / definition).read_text()).get("contract_id", "")
-                    if definition
-                    else ""
-                )
+                path = book_sources.located(BOOK.parents[2], entry or {})
+                contract = json.loads(path.read_text()).get("contract_id", "")
             except (OSError, ValueError):
                 contract = ""
             if contract:

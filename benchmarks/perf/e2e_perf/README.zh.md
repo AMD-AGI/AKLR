@@ -66,6 +66,7 @@ flowchart TD
 
 - 替换本次运行的组，保留本次跳过或未选中的组；
 - 保留已由更新的 `main` commit 发布的组；
+- 只有完整的一次运行（每个点都匹配）才会替换某组的结果。未完成的运行保留已有匹配点的组的数据，并记录在该行的 `last_attempt` 中：首页显示这次运行的状态和错误，把保留的数据置灰并注明其来源（"运行 N（日期）；数据仍来自某日的运行 M"），`section.json` 按这次运行的状态计数。保留的行沿用旧的 run key，下一次定时运行会重新测量该组；之后完整的一次运行会替换该行；
 - 删除 `e2e.yaml` 中已不存在的组，并把每组的 `results.json` 归档到 `e2e/runs/<run-id>/`；
 - 重写 `e2e/latest.json`、`e2e/index.html` 和 `e2e/section.json`。
 
@@ -220,7 +221,7 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
-  # glm52-fp8、musespark-fp4、dsv41flash-fp4、kimik3-fp4 结构相同
+  # glm52-fp8、musespark-fp4、dsv41flash-fp4-tp4、kimik3-fp4 结构相同
 ```
 
 | 字段 | 说明 |

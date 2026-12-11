@@ -7,10 +7,14 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads32/5612fbd61568bbce.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads32"
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32"
+      }
     }
   }
 }

@@ -34,9 +34,11 @@ from aklr.plugins.sglang.models.qwen3_5.baseline import (
     GdnDecodeBaseline,
     GdnDecodeGroupFp8QuantBaseline,
     GdnPrefillBaseline,
+    GdnPrefillCoreBaseline,
     GdnPrefillGroupFp8QuantBaseline,
     GdnPrefillSigmoidGateBaseline,
     GdnReplayVerifyTokenFp8QuantBaseline,
+    GdnSigmoidNormTokenFp8QuantBaseline,
     GdnVerifyBaseline,
     GdnVerifyGroupFp8QuantBaseline,
     GdnVerifyTokenFp8QuantBaseline,
@@ -47,10 +49,12 @@ from aklr.plugins.sglang.models.qwen3_5.reference import (
     GatedAttentionReference,
     GdnDecodeGroupFp8QuantReference,
     GdnDecodeReference,
+    GdnPrefillCoreReference,
     GdnPrefillGroupFp8QuantReference,
     GdnPrefillReference,
     GdnPrefillSigmoidGateReference,
     GdnReplayVerifyTokenFp8QuantReference,
+    GdnSigmoidNormTokenFp8QuantReference,
     GdnVerifyGroupFp8QuantReference,
     GdnVerifyReference,
     GdnVerifyTokenFp8QuantReference,
@@ -65,9 +69,11 @@ __all__ = [
     "GDN_DECODE",
     "GDN_DECODE_GROUP_FP8_QUANT",
     "GDN_PREFILL",
+    "GDN_PREFILL_CORE",
     "GDN_PREFILL_GROUP_FP8_QUANT",
     "GDN_PREFILL_SIGMOID_GATE",
     "GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT",
+    "GDN_SIGMOID_NORM_TOKEN_FP8_QUANT",
     "GDN_VERIFY",
     "GDN_VERIFY_GROUP_FP8_QUANT",
     "GDN_VERIFY_TOKEN_FP8_QUANT",
@@ -740,6 +746,152 @@ GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT = OpContract(
     reference=GdnReplayVerifyTokenFp8QuantReference(),
     baseline=GdnReplayVerifyTokenFp8QuantBaseline(),
 )
+# Qwen3.8's (qwen4_exp) GDN prefill in two ops, as a breakable prefill CUDA graph splits the layer:
+# the core between the input projections and the gated norm, which reads the batch's live sequences
+# and slots and so runs in the graph's eager break, and the sigmoid-gated norm with out_proj's
+# per-token FP8 quantization, whose shapes are the graph bucket's alone, inside a captured segment.
+_CORE_AXES = {
+    "n_tokens": axis("Tokens in this prefill.", 1, 16384, is_var=True, any_size=True),
+    "n_sequences": axis("Sequences, each with its own state slot.", 1, 2047, is_var=True, any_size=True),
+    "n_slots": axis("Allocated state slots.", 1, 4096, is_var=True, any_size=True),
+    "n_v_heads": axis("Value heads on this rank.", 1, 64),
+    "key_dim": axis("Key head width.", 128, 128),
+    "value_dim": axis("Value head width.", 128, 128),
+    "conv_dim": axis("Convolution channels.", 384, 12288),
+    "value_width": derived_axis("Total value width.", "n_v_heads * value_dim"),
+    "n_k_heads": derived_axis("Key heads on this rank.", "(conv_dim - value_width) // (2 * key_dim)"),
+    "projection_dim": derived_axis("Q/K/V/Z projection width.", "conv_dim + value_width"),
+    "gate_dim": derived_axis("B/A projection width.", "2 * n_v_heads"),
+    "n_starts": axis("Sequence boundaries.", 2, 2048, is_var=True, any_size=True),
+}
+_CORE_CONSTRAINTS = (
+    "n_starts == n_sequences + 1",
+    "conv_dim > value_width",
+    "(conv_dim - value_width) % (2 * key_dim) == 0",
+    "n_k_heads >= 1",
+    "n_v_heads % n_k_heads == 0",
+    "n_sequences <= n_tokens",
+    "n_sequences <= n_slots",
+)
+# a BF16 state rounds every chunk's states and the store; the FP32 snapshot is the walk's own state
+_STATE_BOUND = ToleranceBound(absolute_tolerance=2e-2, relative_tolerance=1e-2)
+_CORE_INPUTS = {
+    "projected_qkvz": _tensor(
+        "Contiguous Q, K, V, Z columns; Z is not read.", ("n_tokens", "projection_dim"), _BF16
+    ),
+    "projected_ba": _tensor("Contiguous B then A columns.", ("n_tokens", "gate_dim"), _BF16),
+    "conv_state": _PREFILL.inputs["conv_state"],
+    "delta_state": _tensor(
+        "Live recurrent matrices, value dimension first.",
+        ("n_slots", "n_v_heads", "value_dim", "key_dim"),
+        _STATE,
+        mutable=True,
+        bound=_STATE_BOUND,
+    ),
+    "cache_indices": _PREFILL.inputs["cache_indices"],
+    "cu_seqlens": _tensor(
+        "Cumulative sequence boundaries.",
+        ("n_starts",),
+        _INT32,
+        distribution=CuSeqlensDistribution(min_seqlen=1, total="n_tokens"),
+    ),
+    "has_initial_state": _PREFILL.inputs["has_initial_state"],
+    "track_chunk_idx": _tensor(
+        "Per sequence, the chunk before which its state is snapshotted, or -1.",
+        ("n_sequences",),
+        _INT32,
+        distribution=IntRangeDistribution(lo=-1, hi="n_tokens // 64"),
+    ),
+    "track_state": _tensor(
+        "Per-sequence FP32 state snapshots, value dimension first.",
+        ("n_sequences", "n_v_heads", "value_dim", "key_dim"),
+        _FP32,
+        mutable=True,
+        bound=_STATE_BOUND,
+    ),
+    "conv_weight": _PREFILL.inputs["conv_weight"],
+    "a_log": _PREFILL.inputs["a_log"],
+    "dt_bias": _PREFILL.inputs["dt_bias"],
+    "scale": _PREFILL.inputs["scale"],
+}
+
+GDN_PREFILL_CORE = OpContract(
+    contract_id="gdn_prefill_core@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Qwen3.8 GDN prefill core, from the contiguous Q/K/V/Z and B/A projections to the BF16 "
+        "attention output before the gated norm. cu_seqlens partitions all tokens into positive "
+        "sequences; each uses its distinct cache_indices slot, read only where has_initial_state "
+        "(a fresh sequence starts from a zero convolution history and a zero state). The causal "
+        "width-four SiLU convolution of the Q/K/V columns (history first, FP32 sums) is rounded to "
+        "BF16; Q and K are L2-normalized (1/sqrt(sum+1e-6)) and rounded to BF16. Each token applies "
+        "the gated delta rule with beta=sigmoid(b) rounded to BF16 and g = -exp(a_log) "
+        "softplus(a + dt_bias) to the FP32 [value,key] state; the output scale (q S^T) is rounded "
+        "to BF16. The slot's conv_state becomes the sequence's last three convolution inputs "
+        "(older history for a shorter sequence) and its delta_state the final state in its dtype. "
+        "Where 0 <= track_chunk_idx < the sequence's 64-token chunk count, track_state's row becomes "
+        "the FP32 state before that chunk; other rows are left alone. Unindexed slots and all other "
+        "inputs are preserved."
+    ),
+    axes=_CORE_AXES,
+    constraints=_CORE_CONSTRAINTS,
+    inputs=_CORE_INPUTS,
+    outputs={
+        "core": TensorSpec(
+            description="BF16 attention output, before the gated norm.",
+            shape=("n_tokens", "n_v_heads", "value_dim"),
+            dtype=_BF16,
+            # sglang's chain is ~43-48 dB from the FP32 recurrence at N(0, 1) projections
+            error_bounds=SqnrBound(min_sqnr_db=35.0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnPrefillCoreReference(),
+    baseline=GdnPrefillCoreBaseline(),
+)
+
+GDN_SIGMOID_NORM_TOKEN_FP8_QUANT = OpContract(
+    contract_id="gdn_sigmoid_norm_token_fp8_quant@1.0",
+    op_type="qwen3_5",
+    description=(
+        "Qwen3.8 GDN output gate and out_proj's per-token FP8 input: each value head of a core row "
+        "is RMS-normalized in FP32 (mean square plus eps), multiplied by norm_weight and by "
+        "sigmoid of the row's gate (the Z columns of the packed projection, read in place) and "
+        "rounded to BF16; the row is quantized to E4M3FN over all its value heads, with "
+        "scale=max(amax,1e-10)/448 and the values divided by it."
+    ),
+    axes={
+        "n_tokens": axis("Rows.", 1, 16384, is_var=True, any_size=True),
+        "n_v_heads": axis("Value heads on this rank.", 1, 64),
+        "value_dim": axis("Value head width.", 128, 128),
+        "value_width": derived_axis("Total value width.", "n_v_heads * value_dim"),
+    },
+    inputs={
+        "core": _tensor("BF16 attention output rows.", ("n_tokens", "n_v_heads", "value_dim"), _BF16),
+        "gate": _tensor("The output gate's Z rows.", ("n_tokens", "n_v_heads", "value_dim"), _BF16),
+        "norm_weight": _PREFILL.inputs["norm_weight"],
+        "eps": _PREFILL.inputs["eps"],
+    },
+    outputs=GDN_VERIFY_TOKEN_FP8_QUANT.outputs,
+    # sglang's gate is the Z columns of the packed Q/K/V/Z projection: rows a projection row apart
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(
+                detect_facts=(LayoutFact(location="arg", name="gate_storage", expected_value="row_major"),)
+            ),
+            "strided_rows": LayoutVariant(
+                layouts={"gate": StridedRows()},
+                detect_facts=(
+                    LayoutFact(location="arg", name="gate_storage", expected_value="strided_rows"),
+                ),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=GdnSigmoidNormTokenFp8QuantReference(),
+    baseline=GdnSigmoidNormTokenFp8QuantBaseline(),
+)
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
 # The FP8 pools' bytes that the kernels' 32-bit offsets address: larger pools stay on sglang.
 _POOL_BYTES = 2**31
@@ -1089,6 +1241,8 @@ CONTRACTS = (
     GDN_VERIFY_TOKEN_FP8_QUANT,
     GDN_VERIFY,
     GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT,
+    GDN_PREFILL_CORE,
+    GDN_SIGMOID_NORM_TOKEN_FP8_QUANT,
     GATED_ATTENTION_DECODE_GROUP_FP8_QUANT,
     GATED_ATTENTION_DECODE,
     GATED_ATTENTION_PREFILL_GROUP_FP8_QUANT,

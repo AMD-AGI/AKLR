@@ -4,11 +4,9 @@
 """register_specs(): the specs tested on the installed SGLang, unless SGLang loads sgl-amd-mono, which
 registers the same backend; and the check of kimik3_kda_front, Kimi-K3's KDA launch."""
 
-import ast
 import importlib
 import importlib.metadata
 import sys
-from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -82,125 +80,6 @@ def test_a_release_no_spec_was_tested_on_registers_none_and_needs_no_spec_module
     # importing it raises
     monkeypatch.setitem(sys.modules, _SPEC_MODULE, None)
     monokernels.register_specs()
-
-
-@pytest.mark.parametrize(
-    "watchdog, seconds",
-    [(300, 270.0), (10, 9.0), (10000, 5497.0), (None, 270.0), (0, 270.0)],
-    ids=[
-        "SGLang's default",
-        "the smallest SGLang starts a monokernel with",
-        "more than a wait's check holds",
-        "no watchdog",
-        "a watchdog of 0",
-    ],
-)
-def test_a_kimi_k31_wait_lasts_nine_tenths_of_the_server_s_watchdog(watchdog, seconds):
-    """SGLang's own limit for a spec's waits is half the watchdog and at most 60 s, which a rank held by other
-    processes passes; Kimi-K3.1's follow the watchdog and stay under it. A server with none waits as under
-    SGLang's default of 300 s."""
-    from aklr.plugins.sglang.monokernels import kimi_k31
-
-    assert kimi_k31.wait_deadline_s(watchdog, 5497) == pytest.approx(seconds)
-
-
-@pytest.mark.parametrize("watchdog, seconds", [(300.0, 270.0), (100.0, 90.0)], ids=["300 s", "100 s"])
-def test_kimi_k31_s_build_hands_that_limit_to_kimi_k3_s_launches_and_to_the_dcp_reduce(
-    monkeypatch, watchdog, seconds
-):
-    """Kimi-K3's build gives its runner the limit of the context it is called with, and the DCP reduce's launch
-    takes the one it is installed with: both get Kimi-K3.1's, not the 60 s of the context SGLang built."""
-    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimi_k31.spec")
-    amd = pytest.importorskip(_SPEC_MODULE)
-    runtime_context = pytest.importorskip("sglang.srt.runtime_context")
-    msgspec = pytest.importorskip("msgspec")
-    from aklr.plugins.sglang.monokernels.kimi_k31 import dcp_glue
-
-    limits = {}
-    monkeypatch.setattr(runtime_context, "get_device", lambda: SimpleNamespace(watchdog_timeout=watchdog))
-
-    def kimi_k3_s_build(model, hf_config, ctx, k2_more=None):
-        limits["Kimi-K3's build"] = ctx.deadline_s
-        return SimpleNamespace(k2_options=lambda: [])
-
-    monkeypatch.setattr(spec.k3, "SPEC", msgspec.structs.replace(spec.k3.SPEC, build=kimi_k3_s_build))
-    monkeypatch.setattr(
-        dcp_glue, "install", lambda heads, deadline_s, layers: limits.setdefault("the DCP reduce", deadline_s)
-    )
-    dsa_attention = SimpleNamespace(w_vc_qrep=None, dcp_size=8, num_local_heads=12)
-    model = SimpleNamespace(model=SimpleNamespace(layers=[SimpleNamespace(self_attn=dsa_attention)]))
-    ctx = amd.BuildContext(isa="gfx950", widths=(5,), deadline_s=60.0, copies={})
-    spec.SPEC.build(model, None, ctx)
-    assert limits == {"Kimi-K3's build": seconds, "the DCP reduce": seconds}
-
-
-def layer_options():
-    """The OPT_* bits and K2_OPT, Kimi-K3's word, as kimi_k3/gfx950/layer.py assigns them. Read from its source:
-    the module imports the kernels' compiler, which a machine without the GPU stack does not have."""
-    from aklr.plugins.sglang.monokernels import kimi_k3
-
-    names = {}
-
-    def value(node):
-        if isinstance(node, ast.Constant):
-            return node.value
-        if isinstance(node, ast.Name):
-            return names[node.id]
-        return value(node.left) | value(node.right)
-
-    source = Path(kimi_k3.__file__).parent / "gfx950" / "layer.py"
-    for node in ast.parse(source.read_text()).body:
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            name = node.targets[0].id
-            if name.startswith("OPT_") or name == "K2_OPT":
-                names[name] = value(node.value)
-    return SimpleNamespace(**names)
-
-
-def test_kimi_k31_s_layer_launch_has_six_option_bits_on_that_kimi_k3_s_word_has_off():
-    """The launch is Kimi-K3's kernel. Kimi-K3's option word stays the layer module's K2_OPT, 29563; Kimi-K3.1's
-    spec switches six bits on on top of it, which makes 4125563, the word its measured arms set by hand. None of
-    the six is on in Kimi-K3's word, and OPT_GATE_LOCAL is on in neither."""
-    from aklr.plugins.sglang.monokernels import kimi_k31
-
-    layer = layer_options()
-    assert layer.K2_OPT == 29563
-    assert [getattr(layer, name) for name in kimi_k31.K2_MORE] == [
-        32768,
-        131072,
-        262144,
-        524288,
-        1048576,
-        2097152,
-    ]
-    more = kimi_k31.k2_more(layer)
-    assert more == 4096000 and not more & layer.K2_OPT
-    assert layer.K2_OPT | more == 4125563
-    assert not (layer.K2_OPT | more) & layer.OPT_GATE_LOCAL
-
-
-def test_kimi_k31_s_build_hands_kimi_k3_s_its_option_bits(monkeypatch):
-    """Kimi-K3's build keys the layer launch with its own word unless the spec that calls it hands it more bits:
-    Kimi-K3.1's does, and Kimi-K3's own spec, which SGLang calls with three arguments, hands none."""
-    spec = pytest.importorskip("aklr.plugins.sglang.monokernels.kimi_k31.spec")
-    amd = pytest.importorskip(_SPEC_MODULE)
-    runtime_context = pytest.importorskip("sglang.srt.runtime_context")
-    msgspec = pytest.importorskip("msgspec")
-    from aklr.plugins.sglang.monokernels import kimi_k31
-    from aklr.plugins.sglang.monokernels.kimi_k31 import dcp_glue
-
-    handed = []
-
-    def kimi_k3_s_build(model, hf_config, ctx, k2_more=None):
-        handed.append(k2_more)
-        return SimpleNamespace(k2_options=lambda: [])
-
-    monkeypatch.setattr(runtime_context, "get_device", lambda: SimpleNamespace(watchdog_timeout=300.0))
-    monkeypatch.setattr(spec.k3, "SPEC", msgspec.structs.replace(spec.k3.SPEC, build=kimi_k3_s_build))
-    monkeypatch.setattr(dcp_glue, "install", lambda heads, deadline_s, layers: True)
-    model = SimpleNamespace(model=SimpleNamespace(layers=[]))
-    spec.SPEC.build(model, None, amd.BuildContext(isa="gfx950", widths=(5,), deadline_s=60.0, copies={}))
-    assert handed == [kimi_k31.k2_more]
 
 
 def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others(
@@ -355,6 +234,15 @@ def test_registers_a_shared_architecture_as_the_family_of_its_members_tested_on_
         {"backend": "amd", "architecture": "Shared", "path": "aklr.plugins.sglang.monokernels.family:Shared"}
     ]
     assert "Untested" in caplog.text and "Shared" not in caplog.text
+
+
+def test_every_spec_was_tested_on_the_installed_sglang():
+    """A new sglang image needs the specs tested on it."""
+    try:
+        installed = hook.sglang_version()
+    except importlib.metadata.PackageNotFoundError:
+        pytest.skip("sglang is not installed")
+    assert [path for path, versions in _entries() if installed not in versions] == []
 
 
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():

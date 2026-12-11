@@ -135,7 +135,10 @@
       },
       "scalars": {
         "max_row_keys": 4096
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.374,
+      "microseconds": 45.0
     },
     {
       "axes": {
@@ -144,7 +147,10 @@
       },
       "scalars": {
         "max_row_keys": 8192
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.578,
+      "microseconds": 206.0
     },
     {
       "axes": {
@@ -153,7 +159,10 @@
       },
       "scalars": {
         "max_row_keys": 16384
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.382,
+      "microseconds": 733.0
     }
   ],
   "layout_variants": {

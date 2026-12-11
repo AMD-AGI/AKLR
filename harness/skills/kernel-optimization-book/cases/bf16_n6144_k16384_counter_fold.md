@@ -16,8 +16,8 @@ measured:
 
 # bf16 GEMM at N 6144 × K 16384: K split across workgroups, folded by the last split to count in
 
-Two FlyDSL kernels for `out = a @ b.T` on a 192 MiB weight ("m" is M): one for m 1, 2, 4, …, 128, the other for m 256
-to 4096, of which 256 and 512 run FlyDSL code. At m ≤ 16 each workgroup streams a strip of B over the whole K; from
+Two FlyDSL kernels for `out = a @ b.T` on a 192 MiB weight ("m" is M): one for m 1, 2, 4, …, 128, the other, withdrawn, for m 256
+to 4096, FlyDSL code at 256 and 512. At m ≤ 16 each workgroup streams a strip of B over the whole K; from
 m 32, K is split 4 or 8 ways and folded inside the launch: each split publishes its packed partial and counts in on
 an atomic counter, and the split that finds all others counted adds the planes in split order; no workgroup waits.
 [gemm/wait_free_fold](../gemm/wait_free_fold.md) explains the fold step by step on this code; `../gemm/small_m.md` §4
@@ -31,7 +31,7 @@ has the split-K rules, §6 the K-start stagger.
 
 - `a` (m, k) and `b` (n, k) bf16, row-major, not preshuffled, no bias, bf16 `out`; N = 6144, K = 16384.
 - The first kernel's tables cover every m up to 128 (an m between sizes takes the next size's row) and send a larger
-  m to `torch.matmul`. The second has a FlyDSL kernel at m 256 and 512 only; m 1024 and 2048 run a fixed hipBLASLt
+  m to `torch.matmul`. The second (withdrawn) has a FlyDSL kernel at m 256 and 512 only; m 1024 and 2048 run a fixed hipBLASLt
   solution where installed (else `torch.matmul`), m 4096 `torch.matmul`. Its code is not shown here.
 - `bitwise`: every sum of partials adds in a fixed order (wave order in a strip, split order in the fold); atomics act
   on counters only (`../gemm/correctness.md` §8).

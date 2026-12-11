@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""The kernels section's pages, section.json and data.json."""
+"""The kernels section's pages, section.json and data.json, and its past days under history/<day>/."""
 
 from __future__ import annotations
 
@@ -7,13 +7,25 @@ import json
 import math
 import re
 import shutil
-from dataclasses import asdict
+import sys
+from dataclasses import asdict, fields
 from html import escape
 from pathlib import Path
 
-from kernels_report.data_collect import SERVED, STATUSES, Context, ContractReport, PointReport
+from kernels_report.data_collect import (
+    SERVED,
+    STATUSES,
+    Context,
+    ContractReport,
+    Measurement,
+    PointReport,
+)
 
 LANGS = ("en", "zh")
+HISTORY = "history"
+# Earlier days whose last state the section keeps, newest first.
+KEEP_DAYS = 7
+DAY = re.compile(r"\d{4}-\d\d-\d\d")
 TITLE = {"en": "Kernels", "zh": "Kernel"}
 STATUS_LABELS = {
     "ok": ("All served", "全部生效"),
@@ -223,7 +235,9 @@ def dims_text(dims: dict[str, str]) -> str:
     return ", ".join(f"{name}={value}" for name, value in dims.items()) or "—"
 
 
-def index_page(reports: list[ContractReport], context: Context, lang: str) -> str:
+def index_page(
+    reports: list[ContractReport], context: Context, lang: str, home: str = "../index.html"
+) -> str:
     rows = []
     for report in sorted(reports, key=lambda r: (r.group, r.contract_id)):
         href = f"contracts/{page_name(report.contract_id)}?lang={lang}"
@@ -264,7 +278,7 @@ def index_page(reports: list[ContractReport], context: Context, lang: str) -> st
         else ""
     )
     meta = (
-        f'<a href="../index.html?lang={lang}">← {tr(lang, "AKLR Dashboard", "AKLR 看板")}</a> · '
+        f'<a href="{escape(home)}?lang={lang}">← {tr(lang, "AKLR Dashboard", "AKLR 看板")}</a> · '
         f"main {commit_link(context, context.commit)}{latest} · "
         f"{tr(lang, 'generated', '生成于')} {escape(when(context.generated_at))}<br>"
         + tr(
@@ -464,12 +478,31 @@ def write_json(path: Path, value: dict) -> None:
 
 
 def write_section(out: Path, reports: list[ContractReport], context: Context) -> dict:
-    """Replace ``out`` (site-data's kernels/) with the pages of ``reports``; returns section.json."""
+    """Replace ``out`` (site-data's kernels/) with the pages of ``reports``; returns section.json.
+
+    The last state of each earlier day stays under history/<day>/, the KEEP_DAYS newest, re-rendered
+    from its data.json with this code.
+    """
+    archive(out, context.generated_at[:10])
+    summary = write_pages(out, reports, context)
+    rerender_history(out, context.repo_url)
+    return summary
+
+
+def write_pages(
+    out: Path, reports: list[ContractReport], context: Context, home: str = "../index.html"
+) -> dict:
+    """Replace everything in ``out`` but its history with the pages of ``reports``; returns section.json.
+
+    ``home`` is the dashboard home seen from ``out``'s index.
+    """
     if out.exists():
         for child in out.iterdir():
+            if child.name == HISTORY:
+                continue
             shutil.rmtree(child) if child.is_dir() else child.unlink()
     (out / "contracts").mkdir(parents=True, exist_ok=True)
-    pages = "\n".join(index_page(reports, context, lang) for lang in LANGS)
+    pages = "\n".join(index_page(reports, context, lang, home) for lang in LANGS)
     (out / "index.html").write_text(document(TITLE, pages))
     for report in reports:
         titles = {lang: f"{report.contract_id} · {TITLE[lang]}" for lang in LANGS}
@@ -479,3 +512,65 @@ def write_section(out: Path, reports: list[ContractReport], context: Context) ->
     summary = section_summary(reports, context)
     write_json(out / "section.json", summary)
     return summary
+
+
+def archive(out: Path, day: str) -> None:
+    """Keep the section's current state as the last of its day, unless that day is ``day``."""
+    if not (out / "data.json").is_file() or not (out / "section.json").is_file():
+        return
+    previous = str(json.loads((out / "data.json").read_text()).get("generated_at") or "")[:10]
+    if not DAY.fullmatch(previous) or previous == day:
+        return
+    target = out / HISTORY / previous
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    for name in ("data.json", "section.json"):
+        shutil.copyfile(out / name, target / name)
+
+
+def read_state(path: Path, repo_url: str) -> tuple[list[ContractReport], Context]:
+    """The reports and context a state's data.json and section.json were written from."""
+    data = json.loads((path / "data.json").read_text())
+    run = json.loads((path / "section.json").read_text()).get("last_run") or {}
+    names = {field.name for field in fields(ContractReport)}
+    reports = [
+        ContractReport(
+            **{
+                **{key: value for key, value in item.items() if key in names},
+                "points": tuple(PointReport(**point) for point in item["points"]),
+                "measured": Measurement(**item["measured"]) if item.get("measured") else None,
+            }
+        )
+        for item in data["contracts"]
+    ]
+    context = Context(
+        commit=data["commit"],
+        generated_at=data["generated_at"],
+        run_id=str(run.get("run_id") or ""),
+        run_url=str(run.get("run_url") or ""),
+        repo_url=repo_url,
+        ref=str(run.get("ref") or ""),
+        event=str(run.get("event") or ""),
+    )
+    return reports, context
+
+
+def rerender_history(out: Path, repo_url: str) -> None:
+    """Drop all but the KEEP_DAYS newest past days and re-render those; one this code can no longer
+    read keeps its pages."""
+    root = out / HISTORY
+    days = sorted(
+        (path for path in root.iterdir() if path.is_dir() and DAY.fullmatch(path.name))
+        if root.is_dir()
+        else (),
+        reverse=True,
+    )
+    for stale in days[KEEP_DAYS:]:
+        shutil.rmtree(stale)
+    for path in days[:KEEP_DAYS]:
+        try:
+            reports, context = read_state(path, repo_url)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f"warning: kept the pages of history/{path.name}: {error}", file=sys.stderr)
+            continue
+        write_pages(path, reports, context, home="../../../index.html")

@@ -401,8 +401,8 @@ Check, in order, against the ruler ([tuning.md](tuning.md) §1):
    1.04–1.12× *(field, E17)*. Unhinted, a read-flushed stream ran 9–19% below a hot one at 64–192 MB and within 1.4% at
    512 MB–1 GiB *(field, E18)*.
 3. **Graph replay against eager.** An eager loop of a short kernel times Triton's host path (§8).
-4. **The floor.** Under Kineto every kernel read about 4.1 µs or more (§8); under a rocprofiler-sdk collector it is
-   not measured.
+4. **The floor.** Under Kineto every kernel read about 4.1 µs or more (§8); under a rocprofiler-sdk collector see
+   [profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9–E10.
 5. **The statistic.** The ruler's speedup is a one-sided lower bound of the mean per-round log ratio, not a ratio of
    two times: compare both medians (§10, [speedup_from_another_ruler.md](../pitfalls/speedup_from_another_ruler.md)).
 6. **The inputs.** The ruler's timed calls reuse one weight buffer (one `data_ptr` over all 1556 calls), so a cache

@@ -124,7 +124,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.672,
-      "microseconds": 5.29
+      "microseconds": 5.27
     },
     {
       "axes": {
@@ -135,8 +135,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.659,
-      "microseconds": 5.36
+      "speedup": 1.66,
+      "microseconds": 5.32
     },
     {
       "axes": {
@@ -147,8 +147,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.634,
-      "microseconds": 5.4
+      "speedup": 1.635,
+      "microseconds": 5.42
     },
     {
       "axes": {
@@ -159,8 +159,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.608,
-      "microseconds": 5.52
+      "speedup": 1.618,
+      "microseconds": 5.46
     },
     {
       "axes": {
@@ -171,8 +171,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.605,
-      "microseconds": 5.56
+      "speedup": 1.611,
+      "microseconds": 5.54
     },
     {
       "axes": {
@@ -183,8 +183,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.579,
-      "microseconds": 5.73
+      "speedup": 1.566,
+      "microseconds": 5.76
     },
     {
       "axes": {
@@ -195,8 +195,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.551,
-      "microseconds": 5.85
+      "speedup": 1.552,
+      "microseconds": 5.84
     },
     {
       "axes": {
@@ -207,8 +207,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.516,
-      "microseconds": 6.07
+      "speedup": 1.514,
+      "microseconds": 6.06
     },
     {
       "axes": {
@@ -219,8 +219,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.504,
-      "microseconds": 6.18
+      "speedup": 1.483,
+      "microseconds": 6.23
     },
     {
       "axes": {
@@ -231,8 +231,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.489,
-      "microseconds": 6.32
+      "speedup": 1.499,
+      "microseconds": 6.26
     },
     {
       "axes": {
@@ -243,8 +243,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.463,
-      "microseconds": 6.48
+      "speedup": 1.47,
+      "microseconds": 6.44
     },
     {
       "axes": {
@@ -255,8 +255,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.444,
-      "microseconds": 6.65
+      "speedup": 1.428,
+      "microseconds": 6.72
     },
     {
       "axes": {
@@ -267,8 +267,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.443,
-      "microseconds": 6.73
+      "speedup": 1.418,
+      "microseconds": 6.82
     },
     {
       "axes": {
@@ -279,8 +279,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.943,
-      "microseconds": 10.4
+      "speedup": 0.928,
+      "microseconds": 10.5
     },
     {
       "axes": {
@@ -291,7 +291,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.926,
+      "speedup": 0.932,
       "microseconds": 10.6
     },
     {
@@ -303,7 +303,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.945,
+      "speedup": 0.94,
       "microseconds": 10.5
     },
     {
@@ -316,7 +316,7 @@
       },
       "accuracy": "passed",
       "speedup": 0.938,
-      "microseconds": 10.6
+      "microseconds": 10.7
     },
     {
       "axes": {
@@ -339,7 +339,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.95,
+      "speedup": 0.955,
       "microseconds": 10.7
     },
     {
@@ -351,7 +351,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.96,
+      "speedup": 0.966,
       "microseconds": 10.7
     },
     {
@@ -363,7 +363,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.966,
+      "speedup": 0.971,
       "microseconds": 10.8
     },
     {
@@ -375,7 +375,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.988,
+      "speedup": 0.985,
       "microseconds": 10.8
     },
     {
@@ -387,8 +387,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.979,
-      "microseconds": 11.0
+      "speedup": 0.986,
+      "microseconds": 10.9
     },
     {
       "axes": {
@@ -399,8 +399,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.002,
-      "microseconds": 10.9
+      "speedup": 1.009,
+      "microseconds": 10.8
     },
     {
       "axes": {
@@ -411,8 +411,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.994,
-      "microseconds": 11.0
+      "speedup": 0.988,
+      "microseconds": 11.1
     },
     {
       "axes": {
@@ -435,8 +435,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.004,
-      "microseconds": 11.3
+      "speedup": 1.001,
+      "microseconds": 11.2
     },
     {
       "axes": {
@@ -447,8 +447,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.011,
-      "microseconds": 11.2
+      "speedup": 1.015,
+      "microseconds": 11.3
     },
     {
       "axes": {
@@ -459,8 +459,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.018,
-      "microseconds": 11.4
+      "speedup": 1.023,
+      "microseconds": 11.3
     },
     {
       "axes": {
@@ -471,7 +471,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.019,
+      "speedup": 1.025,
       "microseconds": 11.4
     },
     {
@@ -483,8 +483,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.997,
-      "microseconds": 11.8
+      "speedup": 1.013,
+      "microseconds": 11.6
     },
     {
       "axes": {
@@ -495,8 +495,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.002,
-      "microseconds": 11.8
+      "speedup": 1.024,
+      "microseconds": 11.6
     },
     {
       "axes": {
@@ -507,8 +507,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.007,
-      "microseconds": 11.8
+      "speedup": 1.019,
+      "microseconds": 11.7
     },
     {
       "axes": {
@@ -519,8 +519,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.997,
-      "microseconds": 12.0
+      "speedup": 1.021,
+      "microseconds": 11.9
     },
     {
       "axes": {
@@ -531,7 +531,7 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.999,
+      "speedup": 1.009,
       "microseconds": 12.1
     },
     {
@@ -543,8 +543,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 0.999,
-      "microseconds": 12.2
+      "speedup": 1.009,
+      "microseconds": 12.1
     }
   ],
   "layout_variants": {

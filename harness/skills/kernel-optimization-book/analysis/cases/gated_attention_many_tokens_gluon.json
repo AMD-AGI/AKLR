@@ -9,10 +9,14 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_prefill_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256/64394d1d03abcea9.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_prefill_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256"
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_prefill_max_seq_len5120_qkv_dim4608_n_kv_heads1_head_dim256/2c1b6ccb13666664.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_prefill_max_seq_len5120_qkv_dim4608_n_kv_heads1_head_dim256"
+      }
     }
   }
 }

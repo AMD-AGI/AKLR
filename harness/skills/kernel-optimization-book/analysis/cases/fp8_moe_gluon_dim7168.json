@@ -7,13 +7,28 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_shuffled_16x16_model_dim7168_n_routed256_inter_dim256/864a45c77d2c7134.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_shuffled_16x16_model_dim7168_n_routed256_inter_dim256",
+        "anchor": [
+          "def _route_and_quantize("
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_shuffled_16x16_model_dim7168_n_routed256_inter_dim256/b9bb4e7ed1e6cd81.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_shuffled_16x16_model_dim7168_n_routed256_inter_dim256",
+        "anchor": [
+          "def _quantize_hip_rows(values):"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_shuffled_16x16_model_dim7168_n_routed256_inter_dim256/ed111b33b82fa2cb.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_shuffled_16x16_model_dim7168_n_routed256_inter_dim256",
+        "anchor": [
+          "def _silu_mul(gate, up):"
+        ]
+      }
     }
   }
 }

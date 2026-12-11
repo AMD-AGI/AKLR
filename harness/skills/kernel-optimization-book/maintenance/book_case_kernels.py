@@ -44,6 +44,8 @@ import re
 import sys
 from pathlib import Path
 
+import book_sources
+
 BOOK = Path(__file__).resolve().parent.parent
 
 
@@ -136,16 +138,18 @@ def read_record(path: Path) -> dict:
     return record
 
 
-def whole_definitions(book: Path, page: str) -> set[str]:
-    """The definitions a page's whole kernels come from: the `definition` of each entry under `sources` in its
-    mapping file."""
+def whole_definitions(book: Path, page: str, root: Path | None = None) -> set[str]:
+    """The definitions a page's whole kernels come from, as paths from the checkout's root (`root`, else the one
+    above the book): what each entry under `sources` in its mapping file resolves to (`book_sources.resolve`)."""
     record = book / "analysis" / "cases" / f"{page}.json"
     sources = read_record(record).get("sources") or {} if record.is_file() else {}
-    return {
-        source["definition"]
-        for source in sources.values()
-        if isinstance(source, dict) and "definition" in source
+    root = root or next((folder for folder in book.parents if (folder / "aklr" / "plugins").is_dir()), None)
+    if root is None:
+        return set()
+    found = {
+        book_sources.definition_path(root, source) for source in sources.values() if isinstance(source, dict)
     }
+    return found - {""}
 
 
 def case_table(book: Path) -> dict[str, dict]:
@@ -165,16 +169,18 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", text))
 
 
-def unpinned(book: Path, measured: list[tuple], needs: dict[str, str] | None = None) -> list[str]:
+def unpinned(
+    book: Path, measured: list[tuple], needs: dict[str, str] | None = None, root: Path | None = None
+) -> list[str]:
     """The case pages whose front matter gives no version for a language one of their whole kernels is written in,
     or pins a FlyDSL older than one of them requires (`needs`: per definition, the least FlyDSL its kernel
     requires): the page was not checked against a version its kernel does not run on. `measured` is as for
-    `drifted`."""
+    `drifted`; `root` the checkout the definitions are in."""
     languages = {definition: language for definition, _, _, _, _, language in measured}
     lines = []
     for record in sorted((book / "analysis" / "cases").glob("*.json")):
         page = book / "cases" / f"{record.stem}.md"
-        whole = whole_definitions(book, record.stem)
+        whole = whole_definitions(book, record.stem, root)
         if not whole or not page.is_file():
             continue
         front = page.read_text().split("\n---", 1)[0]
@@ -191,7 +197,7 @@ def unpinned(book: Path, measured: list[tuple], needs: dict[str, str] | None = N
     return lines
 
 
-def drifted(book: Path, table: dict[str, dict], measured: list[tuple]) -> list[str]:
+def drifted(book: Path, table: dict[str, dict], measured: list[tuple], root: Path | None = None) -> list[str]:
     """The Evidence lines of the case pages whose "speedup (kernel µs)" pairs are not all stored with the kernels
     the page covers, each with the pairs that are not. `measured` is, per kernel definition, its path from the
     checkout's root, contract, name, op type, the (speedup, µs) of its stored sizes, and the language its version
@@ -202,7 +208,7 @@ def drifted(book: Path, table: dict[str, dict], measured: list[tuple]) -> list[s
         if not cited:
             continue
         entry = table.get(path.stem, {})
-        whole = whole_definitions(book, path.stem)
+        whole = whole_definitions(book, path.stem, root)
         gemm = "\nops: [gemm]" in path.read_text().split("\n---", 1)[0]
         stored = set()
         for definition, contract, name, op, sizes, _ in measured:
@@ -234,7 +240,7 @@ def stored_lines(book: Path, root: Path, page: str) -> list[str]:
     for entry, mapped in (read_record(record).get("sources", {}) if record.is_file() else {}).items():
         name = f"`{entry}`" if "." in entry else f"`{entry}/`"
         try:
-            raw = json.loads((root / mapped.get("definition", "")).read_text())
+            raw = json.loads(book_sources.located(root, mapped).read_text())
         except (OSError, ValueError):
             lines.append(f"{name}: its definition cannot be read")
             continue
@@ -281,7 +287,7 @@ def uncarried(book: Path, root: Path) -> list[tuple[str, int]]:
     for record in sorted((book / "analysis" / "cases").glob("*.json")):
         for entry in read_record(record).get("sources", {}).values():
             try:
-                raw = json.loads((root / entry.get("definition", "")).read_text())
+                raw = json.loads(book_sources.located(root, entry).read_text())
             except (OSError, ValueError):
                 continue
             carried.add(json.dumps(raw.get("kernel", {}).get("sources"), sort_keys=True))
@@ -424,14 +430,14 @@ def main() -> int:
                 f"cases/{page}.md: {len(wanted & source)} of its {len(wanted)} excerpt lines are in the kernels delivered "
                 "for its op: the kernels were rebuilt after the page was written"
             )
-    drift = drifted(BOOK, table, measured)
+    drift = drifted(BOOK, table, measured, root)
     for line in wrong:
         print(f"WRONG {line}")
     for line in stale:
         print(f"STALE {line}")
     for line in drift:
         print(f"DRIFT {line}")
-    pins = unpinned(BOOK, measured, needs)
+    pins = unpinned(BOOK, measured, needs, root)
     for line in pins:
         print(f"PIN {line}")
     for page in unlisted:

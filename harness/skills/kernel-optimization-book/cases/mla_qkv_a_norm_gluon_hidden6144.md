@@ -39,7 +39,7 @@ and the launch that adds them in fixed order rounds, normalizes and stores. Rela
   the same way (e4m3 tokens × 2048, fp32 scales 16 × tokens, group-major).
 - **Baseline.** The compressed-query branch of SGLang's `forward_absorb_rocm_prepare` (0.5.22, 0.5.23) on aiter. bf16:
   the projection through SGLang's unquantized linear (aiter's tuned GEMM), latent stored in bf16, then aiter's
-  `fused_qk_rmsnorm_bf16`; the RoPE key is a view. fp8: `aiter_w8a8_block_fp8_linear` (per-1 × 128 quant, preshuffled
+  `fused_qk_rmsnorm`; the RoPE key is a view. fp8: `aiter_w8a8_block_fp8_linear` (per-1 × 128 quant, preshuffled
   GEMM), the same norm, then the 1 × 128 quant of q. Two calls for bf16, four for fp8.
 - **Sizes.** bf16: 1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64, 128, 256 tokens, two kernels at each of 2, 4, 8, 16, 32,
   64, 128, 256. fp8: 1–16, 18, then every fourth count to 80.

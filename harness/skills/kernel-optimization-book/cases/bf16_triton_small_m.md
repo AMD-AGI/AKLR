@@ -32,7 +32,7 @@ The N 2624 × K 6144 kernel is not carried: § Code 1, 2, 4 hold its code.
   2048 (25 MB) or N 2624 × K 6144 (32 MB), GLM-5.2's output and QKV projections (FlyDSL kernels for both:
   [cases/bf16_glm52_wide_n](bf16_glm52_wide_n.md)). Baseline: aiter's tuned `gemm_a16w16`.
 - M 2, 4, 8, 16, 32, 64 at N 6144 × K 2048; 2, 4, 8, 64 at N 2624 × K 6144. M = 1, N 2624 × K 6144 at M 16 and
-  32, and M ≥ 128 have no Triton kernel.
+  32, and M ≥ 128 are outside these kernels.
 - `bitwise`: same bytes run to run, SQNR ≥ 45 dB ([triton/numerics](../triton/numerics.md) §1), so K is split only
   where a second kernel adds the partials in a fixed order ([triton/gemm](../triton/gemm.md) §1, §9). No atomics;
   one output over 50 runs at each size, including the split size *(field, E1)*. A new tile, split or K rotation

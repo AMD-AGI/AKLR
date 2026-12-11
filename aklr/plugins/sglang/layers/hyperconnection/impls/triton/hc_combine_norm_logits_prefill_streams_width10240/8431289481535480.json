@@ -1,0 +1,286 @@
+{
+  "schema_version": 5,
+  "name": "hc_combine_norm_logits_prefill_streams_width10240",
+  "contract_id": "hc_combine_norm_logits_prefill@1.0",
+  "description": "hc_combine_norm given its gate's logits: g[s] = 2 * sigmoid(inject_logits[:, s]); residual_out[:, s] = residual[:, s] + block_output * g[s], rounded to the residual's dtype; normed_out[:, s] = residual_out[:, s] * rsqrt(mean(residual_out[:, s] ** 2) + eps) * (1 + norm_weight[s]), each stream s its own group of hidden_size columns.",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of a prefill chunk; one schema serves every count."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The streams before this sublayer's write-back."
+    },
+    "block_output": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The sublayer's output."
+    },
+    "inject_logits": {
+      "shape": [
+        "n_tokens",
+        "inject_rows"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's logits per token and stream, (x_normed @ w_inject.T) / hc_count."
+    },
+    "norm_weight": {
+      "shape": [
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The next sublayer's grouped Gemma RMSNorm weight (scales by 1 + weight)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each stream's mean square."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams after the write-back."
+    },
+    "normed_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "residual_out normalized for the next sublayer's read."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 257
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 4.762,
+      "microseconds": 4.82
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 4.758,
+      "microseconds": 5.04
+    },
+    {
+      "axes": {
+        "n_tokens": 300
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 4.719,
+      "microseconds": 5.23
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 4.612,
+      "microseconds": 5.96
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 4.334,
+      "microseconds": 7.55
+    },
+    {
+      "axes": {
+        "n_tokens": 1000
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.519,
+      "microseconds": 12.5
+    },
+    {
+      "axes": {
+        "n_tokens": 1536
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.399,
+      "microseconds": 17.0
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.311,
+      "microseconds": 21.6
+    },
+    {
+      "axes": {
+        "n_tokens": 3000
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.231,
+      "microseconds": 29.9
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.19,
+      "microseconds": 39.5
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.217,
+      "microseconds": 58.2
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.22,
+      "microseconds": 76.2
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.247,
+      "microseconds": 114.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 3.119,
+      "microseconds": 158.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual write-back fused with the next sublayer's grouped Gemma RMSNorm, given the injection logits,\nBF16 gfx950, one launch.\n\nFor each token row (HC = 4 streams of HS = 2560, K = HC * HS):\n  g[s]          = 2 * sigmoid(inject_logits[s])\n  residual_out  = bf16(residual[s] + block_output * g[s])\n  normed_out[s] = bf16(residual_out[s] * rsqrt(mean(residual_out[s]^2) + eps) * (1 + norm_weight[s]))\n\nPer row the kernel reads the residual, the block output and four floats, and writes the two outputs; the norm reads\nthe rounded residual_out. One program of four warps owns one stream s: it loads (1 + norm_weight[s]) once and walks\nits rows in a loop that issues the next row's loads before the current row's reduction. A stream of HS = 2560 is two\nexact parts, 2048 elements (16 B per lane) and HS - 2048 = 512 (4 B per lane), so no lane is masked. The residual is\nread once (loaded with .cg) and both outputs are written once (stored with .wt); block_output and the weight are\nloaded with no hint, since the HC programs of a row read the same block_output row.\n\nWorkgroups are dealt to the XCDs round-robin by id and each XCD has its own L2, so the HC programs that walk the rows\nx, x + NXCD, ... (x = id % NXCD) are ids p, p + NXCD, p + 2 * NXCD, p + 3 * NXCD: they run on one XCD and\nblock_output[row] crosses the fabric once. With nk = M // NXCD whole groups of NXCD rows, three maps of the row\ngroups to programs are used, chosen by M on the host:\n  - _combine_norm: G = cdiv(nk, R) programs per (x, s); program j walks k = j, j + G, ... < nk.\n  - _combine_norm_guided: the lowest ids (dispatched first) walk the first K1 = 4 * G1 groups, four each; the G2\n    programs after them walk the remaining groups (a fixed number of the last ones and any remainder), one each, so\n    the long programs that load the weight once for four rows start first and short ones end the kernel.\n  - _combine_norm_pair (M a multiple of 2 * NXCD): one program holds two rows of one stream in the same lanes, a\n    [2, HS] tile; the weight registers serve both rows and both rows' loads are in flight together.\nIn the first two maps each of the M % NXCD rows after the whole groups takes HC consecutive ids and one trip. Every\nmap is a bijection for every M it is used at, and each (row, stream) is reduced by one program in a fixed order, so\nthe bytes written do not depend on where programs run.\n\"\"\"\n\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\n\n_HC = 4\n_NXCD = 8  # gfx950: ids equal mod 8 share an XCD within a launch; any value keeps the map a bijection\n_WARPS = 4\n_GUIDED_LO, _GUIDED_HI = 2048, 8192  # guided two-region map for _GUIDED_LO < m <= _GUIDED_HI\n_GUIDED_R1 = 4  # row groups each region-1 program walks\n_GUIDED_END = 128  # the last row groups, walked one per program by region 2\n_PAIR_LO = 8192  # row-pair kernel for m > _PAIR_LO with m % (2 * _NXCD) == 0\n\n\n@triton.jit\ndef _part(R, Y, RO, base, ybase, offs, g):\n    residual = tl.load(R + base + offs, cache_modifier=\".cg\").to(tl.float32)\n    block = tl.load(Y + ybase + offs).to(tl.float32)\n    combined = (residual + block * g).to(tl.bfloat16)\n    tl.store(RO + base + offs, combined, cache_modifier=\".wt\")\n    return combined.to(tl.float32)\n\n\n@triton.jit(do_not_specialize=(\"eps\", \"M\", \"G\"))\ndef _combine_norm(\n    R, Y, LG, NW, RO, NO, eps, M, G,\n    HS: tl.constexpr, HC: tl.constexpr, HEAD: tl.constexpr, NXCD: tl.constexpr,\n):  # fmt: skip\n    pid = tl.program_id(0)\n    nk = M // NXCD  # whole groups of NXCD rows\n    n_full = NXCD * HC * G  # programs that walk them\n    in_full = pid < n_full\n    t = tl.maximum(\n        pid - n_full, 0\n    )  # tail: rows NXCD * nk .. M - 1, HC consecutive ids per row, one trip each\n    x = tl.where(in_full, pid % NXCD, t // HC)\n    s = tl.where(in_full, (pid // NXCD) % HC, t % HC)\n    k0 = tl.where(in_full, pid // (NXCD * HC), nk)\n    k1 = tl.where(in_full, nk, nk + 1)\n    step = tl.where(in_full, tl.maximum(G, 1), 1)\n    oa = tl.arange(0, HEAD)\n    ob = HEAD + tl.arange(0, HS - HEAD)\n    w1a = 1.0 + tl.load(NW + s * HS + oa).to(tl.float32)\n    w1b = 1.0 + tl.load(NW + s * HS + ob).to(tl.float32)\n    for k in tl.range(k0, k1, step, num_stages=2):\n        row = k * NXCD + x\n        base = row.to(tl.int64) * (HC * HS) + s * HS\n        ybase = row.to(tl.int64) * HS\n        logit = tl.load(LG + row * HC + s)\n        g = 2.0 / (1.0 + tl.exp(-logit))\n        ca = _part(R, Y, RO, base, ybase, oa, g)\n        cb = _part(R, Y, RO, base, ybase, ob, g)\n        rms = tl.rsqrt((tl.sum(ca * ca, axis=0) + tl.sum(cb * cb, axis=0)) / HS + eps)\n        tl.store(NO + base + oa, (ca * rms * w1a).to(tl.bfloat16), cache_modifier=\".wt\")\n        tl.store(NO + base + ob, (cb * rms * w1b).to(tl.bfloat16), cache_modifier=\".wt\")\n\n\n@triton.jit(do_not_specialize=(\"eps\", \"M\", \"K1\", \"G1\", \"G2\"))\ndef _combine_norm_guided(\n    R, Y, LG, NW, RO, NO, eps, M, K1, G1, G2,\n    HS: tl.constexpr, HC: tl.constexpr, HEAD: tl.constexpr, NXCD: tl.constexpr,\n):  # fmt: skip\n    \"\"\"_combine_norm's body on a two-region map. Region 1, the lowest ids: NXCD * HC * G1 programs walk the row\n    groups k < K1 with stride G1. Region 2: NXCD * HC * G2 programs walk K1 <= k < M // NXCD with stride G2. Then the\n    one-trip tail.\"\"\"\n    pid = tl.program_id(0)\n    nk = M // NXCD\n    n1 = NXCD * HC * G1\n    n2 = NXCD * HC * G2\n    in1 = pid < n1\n    in2 = (pid >= n1) & (pid < n1 + n2)\n    full = in1 | in2\n    q = tl.where(in1, pid, pid - n1)\n    t = tl.maximum(pid - n1 - n2, 0)\n    x = tl.where(full, q % NXCD, t // HC)\n    s = tl.where(full, (q // NXCD) % HC, t % HC)\n    j = q // (NXCD * HC)\n    k0 = tl.where(in1, j, tl.where(in2, K1 + j, nk))\n    k1 = tl.where(in1, K1, tl.where(in2, nk, nk + 1))\n    step = tl.where(in1, tl.maximum(G1, 1), tl.where(in2, tl.maximum(G2, 1), 1))\n    oa = tl.arange(0, HEAD)\n    ob = HEAD + tl.arange(0, HS - HEAD)\n    w1a = 1.0 + tl.load(NW + s * HS + oa).to(tl.float32)\n    w1b = 1.0 + tl.load(NW + s * HS + ob).to(tl.float32)\n    for k in tl.range(k0, k1, step, num_stages=2):\n        row = k * NXCD + x\n        base = row.to(tl.int64) * (HC * HS) + s * HS\n        ybase = row.to(tl.int64) * HS\n        logit = tl.load(LG + row * HC + s)\n        g = 2.0 / (1.0 + tl.exp(-logit))\n        ca = _part(R, Y, RO, base, ybase, oa, g)\n        cb = _part(R, Y, RO, base, ybase, ob, g)\n        rms = tl.rsqrt((tl.sum(ca * ca, axis=0) + tl.sum(cb * cb, axis=0)) / HS + eps)\n        tl.store(NO + base + oa, (ca * rms * w1a).to(tl.bfloat16), cache_modifier=\".wt\")\n        tl.store(NO + base + ob, (cb * rms * w1b).to(tl.bfloat16), cache_modifier=\".wt\")\n\n\n@triton.jit(do_not_specialize=(\"eps\", \"M\", \"G\"))\ndef _combine_norm_pair(\n    R, Y, LG, NW, RO, NO, eps, M, G,\n    HS: tl.constexpr, HC: tl.constexpr, HEAD: tl.constexpr, NXCD: tl.constexpr, P: tl.constexpr, NS: tl.constexpr,\n):  # fmt: skip\n    \"\"\"P rows of one stream held by the same lanes ([P, HEAD] + [P, HS - HEAD] tiles). Program (x, s, j) walks the\n    row-group blocks kk = j, j + G, ... < (M // NXCD) // P and owns rows (kk * P + i) * NXCD + x, i < P, so the HC\n    programs of a row share an XCD. Needs M % (NXCD * P) == 0.\"\"\"\n    pid = tl.program_id(0)\n    x = pid % NXCD\n    s = (pid // NXCD) % HC\n    j = pid // (NXCD * HC)\n    nkp = (M // NXCD) // P\n    pi = tl.arange(0, P)\n    oa = tl.arange(0, HEAD)\n    ob = HEAD + tl.arange(0, HS - HEAD)\n    w1a = 1.0 + tl.load(NW + s * HS + oa).to(tl.float32)\n    w1b = 1.0 + tl.load(NW + s * HS + ob).to(tl.float32)\n    for kk in tl.range(j, nkp, G, num_stages=NS):\n        rows = (kk * P + pi) * NXCD + x\n        base = rows.to(tl.int64) * (HC * HS) + s * HS\n        ybase = rows.to(tl.int64) * HS\n        lg = tl.load(LG + rows * HC + s)\n        g = 2.0 / (1.0 + tl.exp(-lg))\n        ra = tl.load(R + base[:, None] + oa[None, :], cache_modifier=\".cg\").to(tl.float32)\n        rb = tl.load(R + base[:, None] + ob[None, :], cache_modifier=\".cg\").to(tl.float32)\n        ya = tl.load(Y + ybase[:, None] + oa[None, :]).to(tl.float32)\n        yb = tl.load(Y + ybase[:, None] + ob[None, :]).to(tl.float32)\n        ca = (ra + ya * g[:, None]).to(tl.bfloat16)\n        cb = (rb + yb * g[:, None]).to(tl.bfloat16)\n        tl.store(RO + base[:, None] + oa[None, :], ca, cache_modifier=\".wt\")\n        tl.store(RO + base[:, None] + ob[None, :], cb, cache_modifier=\".wt\")\n        fa = ca.to(tl.float32)\n        fb = cb.to(tl.float32)\n        rms = tl.rsqrt((tl.sum(fa * fa, axis=1) + tl.sum(fb * fb, axis=1)) / HS + eps)\n        tl.store(NO + base[:, None] + oa[None, :], (fa * rms[:, None] * w1a[None, :]).to(tl.bfloat16),\n                 cache_modifier=\".wt\")  # fmt: skip\n        tl.store(NO + base[:, None] + ob[None, :], (fb * rms[:, None] * w1b[None, :]).to(tl.bfloat16),\n                 cache_modifier=\".wt\")  # fmt: skip\n\n\ndef _head(hs):\n    \"\"\"The larger exact part: the largest power of two below hs; hs minus it must be a power of two too.\"\"\"\n    head = 1 << ((hs - 1).bit_length() - 1)\n    rest = hs - head\n    if rest <= 0 or rest & (rest - 1):\n        raise ValueError(f\"hidden size {hs} is not the sum of two powers of two\")\n    return head\n\n\ndef _rows_per_program(m):\n    \"\"\"Rows each full-region program walks: 4 up to one round of 2048 programs, 2 above it.\"\"\"\n    return 2 if m > 2048 else max(1, min(4, m // 512))\n\n\n@functools.cache\ndef _compiled(hs, dev):\n    \"\"\"Compiles every variant on the first call; later calls only launch them (M, G, K1, G1, G2 are runtime).\"\"\"\n    head = _head(hs)\n    bf = dict(dtype=torch.bfloat16, device=dev)\n    r, y, nw = torch.empty((1, _HC * hs), **bf), torch.empty((1, hs), **bf), torch.empty((_HC * hs,), **bf)\n    lg = torch.empty((1, _HC), dtype=torch.float32, device=dev)\n    meta = dict(HS=hs, HC=_HC, HEAD=head, NXCD=_NXCD, num_warps=_WARPS, grid=(1,))\n    _combine_norm.warmup(r, y, lg, nw, r, r, 1e-6, 1, 0, **meta)\n    _combine_norm_guided.warmup(r, y, lg, nw, r, r, 1e-6, 1, 0, 0, 0, **meta)\n    _combine_norm_pair.warmup(r, y, lg, nw, r, r, 1e-6, 1, 0, P=2, NS=1, **meta)\n    return head\n\n\ndef _run(residual, block_output, inject_logits, norm_weight, eps, residual_out, normed_out):\n    m, k = residual.shape\n    if m == 0:\n        return\n    hs = k // _HC\n    head = _compiled(hs, residual.device)\n    nk, tail = m // _NXCD, m % _NXCD\n    args = (residual, block_output, inject_logits, norm_weight, residual_out, normed_out, float(eps), m)\n    meta = dict(HS=hs, HC=_HC, HEAD=head, NXCD=_NXCD, num_warps=_WARPS)\n    if _GUIDED_LO < m <= _GUIDED_HI:\n        g1 = max(nk - _GUIDED_END, 0) // _GUIDED_R1  # region 1: _GUIDED_R1 row groups per program\n        k1 = _GUIDED_R1 * g1\n        g2 = nk - k1  # region 2: one row group per program (at least _GUIDED_END of them), dispatched last\n        _combine_norm_guided[(_NXCD * _HC * (g1 + g2) + _HC * tail,)](*args, k1, g1, g2, **meta)\n    elif m > _PAIR_LO and m % (2 * _NXCD) == 0:\n        nkp = nk // 2  # one row pair per program\n        _combine_norm_pair[(_NXCD * _HC * nkp,)](*args, nkp, P=2, NS=1, **meta)\n    else:\n        g = triton.cdiv(nk, _rows_per_program(m))  # 0 when m < NXCD: every row is in the tail\n        _combine_norm[(_NXCD * _HC * g + _HC * tail,)](*args, g, **meta)\n\n\ndef run(*, residual, block_output, inject_logits, norm_weight, hc_count, eps, residual_out, normed_out):\n    \"\"\"residual_out and normed_out for residual [M, 4*HS], block_output [M, HS], inject_logits [M, 4] float32.\"\"\"\n    _run(residual, block_output, inject_logits, norm_weight, eps, residual_out, normed_out)\n"
+      }
+    ]
+  }
+}

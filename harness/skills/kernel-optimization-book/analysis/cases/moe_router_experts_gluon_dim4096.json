@@ -12,19 +12,44 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_router_model_dim4096_n_routed512_topk10/c3889614985b700a.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_router_model_dim4096_n_routed512_topk10",
+        "anchor": [
+          "def _shape_config(rows):"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_router_model_dim4096_n_routed512_topk10/4c2bed7e3e8c1e94.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_router_model_dim4096_n_routed512_topk10",
+        "anchor": [
+          "def _copy_layout(shared, num_warps):"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_fp8_experts_shuffled_16x16_model_dim4096_n_experts513_inter_dim256_topk10/d42593bd3c9a815e.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_fp8_experts_shuffled_16x16_model_dim4096_n_experts513_inter_dim256_topk10",
+        "anchor": [
+          "def _add_counts(left, right):"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_fp8_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256/3e9244d2990f7bee.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_fp8_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256",
+        "anchor": [
+          "def _encode_rank_order(order):"
+        ]
+      }
     },
     "kernel_5.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_fp8_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256/8f79a6df3aa60583.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_fp8_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256",
+        "anchor": [
+          "def _finish(C, O, n_valid, M: gl.constexpr, H: gl.constexpr, B: gl.constexpr):"
+        ]
+      }
     }
   }
 }

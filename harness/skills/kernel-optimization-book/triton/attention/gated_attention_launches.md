@@ -16,7 +16,7 @@ Three parts of the Qwen3.5 gated-attention kernels of [../attention.md](../atten
 MI355X, one per row count from 1 to 256 (one query token per sequence, 8 query heads on one fp8 KV head), each a
 prologue, a split-KV partials launch and a finish. A kernel named by its row count here is one of those nine, measured
 in 2026-11 and since rebuilt; the delivered ones are on `../../cases/gated_attention_gluon.md` (§ Mechanism), which
-keeps the nine's speedups and whose §8, §9 and §11 point here. The nine belong to the library
+keeps the nine's speedups and whose §5, §6 and §7 point here. The nine belong to the library
 ([../kernels/kernel_library.md](../kernels/kernel_library.md) §1, §12); A/B call times come from the ruler
 ([../tuning.md](../tuning.md) §1).
 

@@ -77,7 +77,6 @@ A monokernel runs a model's whole decode step as a few launches per decoder laye
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
 - `kimik3/`: Kimi-K3 MXFP4 at TP8 on SGLang 0.5.23, two AKLR layer ops: a KDA layer's attention up to o_proj, and every MoE layer from o_proj on;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
-- `kimi_k31/` (with `kimi_k3/`, the launches a step of one request runs): Kimi-K3.1 on gfx950 at TP8 on SGLang 0.5.24.dev809, a DFLASH or DSpark verify step of one request at 5, 6 or 8 draft tokens (steps of 2 to 48 requests too with `SGLANG_AMD_MONO_K31_WIDE=1`), and in every step the DSA layers' DCP reduce as one launch; on with `--enable-amd-monokernel` and `SGLANG_PLUGINS=aklr` (the image ships sgl-amd-mono too, and with both loaded the flag stops start-up and asks for one plugin); layer 0, the rest of the DSA layers' attention, prefill and the draft model run SGLang's code, with AKLR's routes on it. Its launches are sgl-amd-mono's, vendored (below), the DCP reduce AKLR's.
 - `deepseek_v4_pro/`: DeepSeek-V4-Pro on gfx950, TP8, a DSpark verify step of up to 84 rows: SGLang's own forward with the small kernels around its GEMMs and attention fused (`glue/`, below). V4-Pro shares V4.1-Flash's HF architecture: SGLang routes the steps of the member whose `model_type` matches (`family.py`).
 
 Kimi-K3 (`kimik3/`), on SGLang 0.5.23 (`lmsysorg/sglang:v0.5.23-rocm10-mi35x`):
@@ -98,7 +97,7 @@ Rules:
   - AKLR serves the layer's op: a validated kernel measured faster than SGLang (a vendored package: the spec's own start-up checks accept the setup).
 - sgl-amd-mono: SGLang runs one monokernel plugin. With both loaded, `--enable-amd-monokernel` on a model AKLR covers stops start-up and asks for one: `SGLANG_PLUGINS=aklr` or `SGLANG_PLUGINS=sgl_amd_mono`. SGLang's ROCm images ship sgl-amd-mono, so AKLR's monokernels need `SGLANG_PLUGINS=aklr` there.
 - Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with a draft, `draft.py`.
-- A vendored package (`deepseek_v41/`, `kimi_k31/` with `kimi_k3/`; `common/` is their device runtime) keeps `spec.py` (and `draft.py`, for a model with a draft spec) and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
+- A vendored package (`deepseek_v41/`, with `common/`, its device runtime) keeps `spec.py` and `draft.py` and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
 - No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build (and on SGLang's own forward through `speculative/dsv41_glue.py`): each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
 - `deepseek_v4_pro/` has no layer launches: its spec runs SGLang's forward with the glue (`deepseek_v4_pro/glue/`) routed into it. Each piece routes SGLang functions at build and acts only inside a step the spec serves (the metadata pieces: a step whose `shape_key` SGLang routes to it). As the V4.1-Flash glue does (sgl-amd-mono#95), each piece checks itself once at start-up: its first eager call runs SGLang's code on the same input too, and the piece stays on only if the two agree on every rank (bitwise for the integer and same-code pieces, within 1 bf16 ulp for those that sum in another order); else, or where its kernel does not build, SGLang's code runs (`V4-Pro glue <piece>: ...` in the log). Its kernels (`deepseek_v4_pro/gfx950/`) are HIP built by SGLang's `load_jit`, and one FlyDSL GEMM; those derived from SGLang's, aiter's or AKLR's are listed in `monokernels/VENDORED.md`.
 - Fallback: a setup the spec cannot run stops start-up with the reason; prefill, and a layer at a batch size no kernel serves, run SGLang's code. Within a step, a layer launch that falls back raises (a captured CUDA graph cannot fall back); the head, the embedding and the draft entry fall back to SGLang's code.
@@ -284,6 +283,63 @@ not what is computed, so it has no contract and no `aklr validate`.
   `MuseSparkQKVOGateParallelLinear`, `ReplicatedLinear`).
 - The MoE runner's final all-reduce is left out through a route on `MoERunner._maybe_reduce_final_output`
   (`_reduce_final_output`), while a row-kept layer's experts run on that runner.
+- With every rank's QKV and `o_proj` weights on each rank the attention's two collectives carry what a rank
+  needs instead of [n, 8192] rows, in steps of 4096 rows or more (`ROW_WEIGHTS_ROWS`). The all-gather of the
+  attention's input and the reduce-scatter of its partial exist only because a rank's QKV and `o_proj` weights
+  are its own heads'. The start-up check all-gathers the other ranks' (416 MiB a layer, 25.2 GiB a rank over the
+  62 layers; the KV cache gets that much less: 206 to 181 GiB a rank at the recipe's settings, 7.37M to 6.34M
+  tokens); a rank then projects its own rows for every rank's heads, the ranks exchange each rank's 2304 QKV columns (33 MB into
+  a rank instead of 117), the attention runs as in vLLM's layer, the ranks exchange each rank's rows of the
+  1024-wide gated output (15 MB instead of 117) and the rank multiplies them by the whole `o_proj`, so the sum
+  over the ranks is inside one GEMM. Both exchanges are vLLM's TP communicator's grouped send and receive. The
+  forward of an 8192-row step, in rotation in one server: 183.0 ms kept by rows, 148.1 with the weights (47
+  requests decoding beside the prompt; 180.0 and 146.6 with 7): the two exchanges take 173 and 88 us a layer where the all-gather and the reduce-scatter took 300 and 435, and the
+  two GEMMs what they took (350 us a layer for both).
+  By the rows of a step (one prompt alone in a server, the same rotation; ms kept by rows / with the weights):
+  2048 rows 80.4 / 82.6, 2560 rows 74.9 / 84.5, 3072 rows 80.1 / 83.5, 3584 rows 88.2 / 83.8, 4096 rows 95.9 /
+  86.5, 6008 rows 156.2 / 135.0. The exchanges and the wider GEMMs take less of the device and 8 to 10 ms more of
+  the host, and up to 4096 rows a step with the weights is as long as its host work (80 to 83 ms). With the
+  MoE and attention ops served beside the stream the steps without the weights are shorter, and the weights do
+  not shorten a step below 4096 rows: 3600 rows 129.8 / 131.7, a 3969-row second chunk 130.5 / 141.1 (in the same
+  rotation with the same code on both sides, steps of these sizes differ by up to 7%), 4096 rows 94.2 / 94.0,
+  4608 rows 109.2 / 99.8, 6144 rows 133.6 / 114.7, 8192 rows 172.6 / 139.0; below 4096 rows the attention keeps
+  its all-gather and reduce-scatter.
+  The copies are taken only where they are at most a third of what vLLM's memory budget leaves for the KV cache
+  on every rank as the profile run starts (`--gpu-memory-utilization` of the device's memory less what is in
+  use on it; the free memory less `--kv-cache-memory-bytes` where that fixes the KV cache), and the check
+  compares both stretches with vLLM's on every rank and row bucket; otherwise the attention keeps its all-gather
+  and reduce-scatter. `AKLR_DISABLE=muse_spark_row_weights@1.0` turns the copies off (an id for that alone).
+- The copies are of the weights at start-up, and are dropped, for good, when vLLM replaces the model's weights;
+  the attention then keeps its all-gather and reduce-scatter on the model's own weights. vLLM 0.34.0 writes new
+  weights into the parameters' memory in place (`reload_weights` copies through `param.data` or in inference
+  mode, and so do the weight-transfer engines), which changes neither the tensor, its memory nor its version
+  counter, so the copies are dropped where vLLM tells every worker, not by looking at the weights: a route on
+  `GPUModelRunner.reload_weights` (the worker's reload, before its first write, in either weight format), one on
+  the worker's `_start_weight_update` (a transfer writes chunk by chunk from there; one into the draft model is
+  left alone), one on `GPUModelRunner.reset_lora_state` (vLLM's own hook for "the target's weights were
+  replaced": a finished reload and the worker's `finish_weight_update` call it) and one on `zero_weights` in the
+  worker's `reset_weights`. Each runs on every worker between the same two
+  steps, so the ranks drop alike. Behind them a second guard: a step uses the copies only while every QKV and
+  `o_proj` weight is still the tensor, the memory and the version it was gathered from. The copies are not
+  taken again in a running server (the KV cache holds the memory by then), and sleep mode does not release
+  them.
+- With the weights a row bucket is checked at its first row count, at one that does not divide, and at the
+  quarters of the bucket up to its last row count. The two wide GEMMs (a rank's rows by all the ranks' QKV or
+  `o_proj` weight) are shapes vLLM does not call, and aiter's tuned table picks their kernel by the rows a rank
+  multiplies: for the 8192 x 8192 `o_proj` its table (aiter a6c759b1) has rows at the powers of two, and one
+  FlyDSL kernel served 448 to 512 rows a rank and another 576 to 1024 where that was logged; the 18432 x 8192
+  QKV has no tuned row. A kernel aiter would pick only between the checked row counts is not seen by the check.
+  The projections must be vLLM's own classes with its unquantized linear method, a bf16 weight and no bias: a
+  LoRA wrapper (whose `weight` is the base layer's) or a quantized method is the attention's all-gather and
+  reduce-scatter (a LoRA adapter on one of them is vLLM's forward altogether).
+- What was measured of the wide `o_proj` GEMM's rounding (aiter a6c759b1, four of the checkpoint's `o_proj`
+  weights, on one GPU): aiter's FlyDSL kernel and `F.linear` are both as close to the float64 product as its bf16
+  rounding (relative L2 1.66e-3); the two differ on 2.6 to 4.2 in 10,000 elements at 448 to 768 rows a rank and
+  on none at 896 and 1024 rows a rank. Nothing pins that kernel: it is aiter's choice, and the start-up check's
+  tolerance is what stands between a retuned table and the route. The wide QKV GEMM was not measured that way.
+  With the weights a step's text is not the text without them (the sum over the ranks is rounded once, in one
+  GEMM): of 64 greedy long-prompt requests none gave the same text as without the weights, all 64 gave the
+  right answer both ways, and a server with the weights gave the same 64 texts twice.
 - Tests: `tests/plugins/vllm/test_muse_spark_row_stream.py`: a small model written as vLLM's on eight ranks at
   once, the route's forward against the model's own on every rank, bit for bit.
 - `AKLR_DISABLE=muse_spark_row_stream@1.0` turns it off (the id names the route for that alone; it has no
