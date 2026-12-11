@@ -1,0 +1,259 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_index_score_n_heads1_head_dim128_page_size128",
+  "contract_id": "minimax_m3_index_score@1.0",
+  "description": "MiniMax-M3's indexer block scores over a step's prefill tokens, every sequence's back to back: sequence s owns query rows cu_seqlens[s]:cu_seqlens[s + 1], holds seq_lens[s] tokens of which those rows are the last, and reads the index keys of block b of its tokens (positions page_size * b .. page_size * b + page_size - 1) from page block_table[s, b] of index_cache. Row i of the sequence sits at position p = seq_lens[s] - (cu_seqlens[s + 1] - cu_seqlens[s]) + i and sees the keys at positions up to p. score[h, row, b] is the max of q[row, h] . k over the keys of block b the row sees, in float32; -inf where it sees none, for every b below score_blocks. max_query_len is at least every sequence's query rows.",
+  "op_type": "index_score",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Query rows, every sequence's back to back."
+    },
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Sequence offsets: sequences + 1."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the index-K cache."
+    },
+    "max_blocks": {
+      "type": "var",
+      "description": "Blocks a sequence's row of the block table holds."
+    },
+    "score_blocks": {
+      "type": "var",
+      "description": "Blocks a row of the score holds: at least the longest sequence's."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "Index heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Dims of an index query and key."
+    },
+    "page_size": {
+      "type": "const",
+      "value": 128,
+      "description": "Tokens of a block, and positions of a page."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's index query, per index head."
+    },
+    "index_cache": {
+      "shape": [
+        "n_pages",
+        "page_size",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's paged index-K cache: per page, each position's key, shared by the heads."
+    },
+    "block_table": {
+      "shape": [
+        "n_seqs",
+        "max_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_pages - 1",
+        "distinct": false
+      },
+      "description": "Each sequence's page per block."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Where each sequence's query rows start, then where the last ends."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "n_tokens",
+        "hi": "score_blocks * page_size",
+        "distinct": false
+      },
+      "description": "Each sequence's tokens: its prefix (computed in earlier steps) and its query rows. Drawn at least n_tokens, so that every sequence holds its query rows."
+    },
+    "max_query_len": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "At least every sequence's query rows (vLLM's max_query_len)."
+    }
+  },
+  "outputs": {
+    "score": {
+      "shape": [
+        "n_heads",
+        "n_tokens",
+        "score_blocks"
+      ],
+      "dtype": "float32",
+      "description": "Each index head's block scores per row."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1024,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 16
+      },
+      "scalars": {
+        "max_query_len": 1024
+      },
+      "accuracy": "passed",
+      "speedup": 4.835,
+      "microseconds": 3.87
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 16
+      },
+      "scalars": {
+        "max_query_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 4.824,
+      "microseconds": 4.84
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 32
+      },
+      "scalars": {
+        "max_query_len": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 4.721,
+      "microseconds": 8.39
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 64
+      },
+      "scalars": {
+        "max_query_len": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 4.35,
+      "microseconds": 16.7
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_seqs": 2,
+        "n_offsets": 3,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 128
+      },
+      "scalars": {
+        "max_query_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 3.185,
+      "microseconds": 43.3
+    },
+    {
+      "axes": {
+        "n_tokens": 32760,
+        "n_seqs": 4,
+        "n_offsets": 5,
+        "n_pages": 48000,
+        "max_blocks": 8192,
+        "score_blocks": 256
+      },
+      "scalars": {
+        "max_query_len": 32760
+      },
+      "accuracy": "passed",
+      "speedup": 2.392,
+      "microseconds": 186.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "author": "RuibinCheung",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3 indexer block scores for prefill: FlyDSL kernels for few tokens (`run_blk`) and for many tokens or score\nblocks (`run_bal`), Triton between. A block no row of a tile sees, and a row that sees none of a block, scores -inf.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nimport triton\nimport triton.language as tl\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as _arith\nfrom flydsl._mlir.dialects import llvm as _llvm\nfrom flydsl._mlir.dialects import rocdl as _rocdl\nfrom flydsl.compiler import from_c_void_p\nfrom flydsl.compiler.kernel_function import CompilationContext\nfrom flydsl.expr import const_expr, range_constexpr, rocdl\nfrom flydsl.expr.typing import BFloat16, Float32, T\nfrom flydsl.expr.typing import Vector as Vec\n\n_BQ = 128\n_BK = 128\n_D = 128\n_WAVES = 4\n_THREADS = 64 * _WAVES\n_ROW_BYTES = _D * 2\n_PAGE_BYTES = _BK * _ROW_BYTES\n_LOADS = _PAGE_BYTES // 16 // _THREADS  # 16-byte K loads per lane per page\n_NEG_INF = float(\"-inf\")\n_NUM_WARPS = 4\n_XCDS = 8\n_WG_PER_CU = 2  # the two LDS page buffers already hold a CU to two workgroups\n_SEG_PAGES = 2 * 64  # page ids a segment holds, two per lane\n# up to this many query rows the FlyDSL one-block kernel serves; above it the Triton one is faster\n_BLK_MAX_TOKENS = 2048\n\n\ndef _rsrc(ptr, nbytes):\n    return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(ptr, nbytes))\n\n\ndef _uniform(v):\n    return fx.Int32(rocdl.readfirstlane(T.i32, fx.Int32(v).ir_value()))\n\n\ndef _half_max(m):\n    \"\"\"max of m and the value of the lane 32 apart.\"\"\"\n    pair = ir.Type.parse(\"!llvm.struct<(i32, i32)>\")\n    word = _arith.bitcast(T.i32, fx.arith.unwrap(m))\n    both = _rocdl.permlane32_swap(pair, word, word, False, False)\n    a, b = (fx.Float32(_arith.bitcast(T.f32, _llvm.extractvalue(T.i32, both, [i]))) for i in (0, 1))\n    return a.maximumf(b)\n\n\ndef _lds_byte_ptr(ptr, byte_offset):\n    return fx.to_llvm_ptr(fx.add_offset(fx.recast_iter(fx.Uint8, ptr), fx.make_int_tuple(byte_offset)))\n\n\ndef _dma16(rsrc, lds, lds_byte, src_byte):\n    \"\"\"Async 16-byte buffer-to-LDS load: left to the explicit vmcnt wait, not waited for before every LDS read.\"\"\"\n    ptrs = (\n        x if isinstance(x, ir.Value) else fx.arith.unwrap(x) for x in (rsrc, _lds_byte_ptr(lds, lds_byte))\n    )\n    _rocdl.raw_ptr_buffer_load_async_lds(\n        *ptrs,\n        fx.Int32(16).ir_value(),\n        fx.Int32(src_byte).ir_value(),\n        fx.Int32(0).ir_value(),\n        fx.Int32(0).ir_value(),\n        aux=ir.IntegerAttr.get(ir.IntegerType.get_signless(32), 0),\n    )\n\n\n@functools.cache\ndef build_bal(ns: int, rg: int, steps: int, late: bool):\n    \"\"\"Persistent kernel: all visible (tile, block) units, tile-major, in equal ranges walked a tile segment at a time.\n    `late` issues the next page's DMA after the first subtile's MFMAs, so that subtile's LDS reads go out first.\"\"\"\n    bq = 32 * _WAVES * rg\n    m = bq // _BK\n\n    @fx.struct\n    class Shared:\n        k: fx.Array[BFloat16, 2 * _BK * _D, 16]\n\n    @flyc.kernel(known_block_size=[_THREADS, 1, 1])\n    def bal_kernel(\n        Q: fx.Pointer,\n        KV: fx.Pointer,\n        S: fx.Pointer,\n        BT: fx.Pointer,\n        CU: fx.Pointer,\n        SL: fx.Pointer,\n        n_tokens: fx.Int32,\n        sb: fx.Int32,\n        max_blocks: fx.Int32,\n        n_prog: fx.Int32,\n    ):\n        tid = fx.thread_idx.x\n        bx, _, _ = fx.block_idx\n        pid = fx.Int32(bx)\n        lane = tid % 64\n        wave = _uniform(tid // 64)\n        l32 = lane % 32\n        h = lane // 32\n\n        q_r = _rsrc(Q, n_tokens * _ROW_BYTES)\n        s_bytes = n_tokens * sb * 4\n        s_r = _rsrc(S, s_bytes)\n        cu_r = _rsrc(CU, (ns + 1) * 4)\n        sl_r = _rsrc(SL, ns * 4)\n        bt_r = _rsrc(BT, ns * max_blocks * 4)\n        cus = [_uniform(rocdl.raw_ptr_buffer_load(T.i32, cu_r, fx.Int32(4 * s), 0)) for s in range(ns + 1)]\n        sls = [_uniform(rocdl.raw_ptr_buffer_load(T.i32, sl_r, fx.Int32(4 * s), 0)) for s in range(ns)]\n\n        # per sequence: start, rows, prefix, tiles, e (a full tile t sees min(sb, e + m t) blocks); tile and unit bases\n        P = []\n        tbs = []\n        ubs = []\n        tb = fx.Int32(0)\n        ub = fx.Int32(0)\n        for s in range_constexpr(ns):\n            st = cus[s]\n            ql = cus[s + 1] - st\n            pre = sls[s] - ql\n            nt = (ql + (bq - 1)) // bq\n            e = (pre + (_BK - 1)) // _BK + m\n            P.append((st, ql, pre, nt, e, fx.Int32(s)))\n            tbs.append(tb)\n            ubs.append(ub)\n            last = nt - 1\n            k = fx.min(last, (fx.max(sb - e, fx.Int32(0)) + (m - 1)) // m)\n            c_last = k * e + (m * k * (k - 1)) // 2 + (last - k) * sb\n            f_last = fx.min(sb, (pre + ql - 1) // _BK + 1)\n            tb = tb + nt\n            ub = ub + c_last + f_last\n        total = ub\n\n        def par_by(idx, bases):\n            out = list(P[0])\n            bs = bases[0]\n            for i in range_constexpr(1, ns):\n                hit = idx >= bases[i]\n                out = [hit.select(P[i][j], out[j]) for j in range(len(out))]\n                bs = hit.select(bases[i], bs)\n            return out, bs\n\n        def ctile(p, tt):\n            e = p[4]\n            k = fx.min(tt, (fx.max(sb - e, fx.Int32(0)) + (m - 1)) // m)\n            return k * e + (m * k * (k - 1)) // 2 + (tt - k) * sb\n\n        def gtile(u):  # global tile holding unit u\n            p, bs = par_by(u, ubs)\n            lr = u - bs\n            lo = fx.Int32(0)\n            hi = p[3] - 1\n            for _ in range_constexpr(steps):\n                md = (lo + hi + 1) // 2\n                ok = ctile(p, md) <= lr\n                lo = ok.select(md, lo)\n                hi = ok.select(hi, md - 1)\n            tbase = tbs[0]\n            for i in range_constexpr(1, ns):\n                tbase = (p[5] == i).select(tbs[i], tbase)\n            return tbase + lo\n\n        # the XCDs take workgroups round-robin: each XCD's workgroups own one contiguous share of the units\n        vid = (pid % _XCDS) * (n_prog // _XCDS) + pid // _XCDS\n        lo_u = _uniform((vid * total) // n_prog)\n        hi_u = _uniform(((vid + 1) * total) // n_prog)\n        if lo_u < hi_u:\n            g0 = _uniform(gtile(lo_u))\n            g1 = _uniform(gtile(hi_u - 1))\n            lds = fx.SharedAllocator().allocate(Shared).peek()\n            kp = lds.k.ptr\n            # LDS slot p = (wave * LOADS + j) * 64 + lane holds key p // 16, chunk (p % 16) ^ (key & 15)\n            d_off = []\n            for j in range_constexpr(_LOADS):\n                p_ = (wave * _LOADS + j) * 64 + lane\n                row = p_ // 16\n                c = (p_ % 16) ^ (row & 15)\n                d_off.append(row * _ROW_BYTES + c * 16)\n            rd = [l32 * _D + 8 * ((8 * h + s) ^ (l32 & 15)) for s in range(8)]\n\n            def segment(g):\n                p, tbase = par_by(g, tbs)\n                start, q_len, prefix, seq = p[0], p[1], p[2], p[5]\n                t = _uniform(g - tbase)\n                ubase = ubs[0]\n                for i in range_constexpr(1, ns):\n                    ubase = (seq == i).select(ubs[i], ubase)\n                cbase = ubase + ctile(p, t)\n                row_hi = fx.min(q_len, (t + 1) * bq)\n                last_end = fx.min(sb, (prefix + row_hi - 1) // _BK + 1)\n                b0 = _uniform(fx.max(lo_u - cbase, fx.Int32(0)))\n                vis_end = _uniform(fx.min(hi_u - cbase, last_end))\n\n                # page ids of the segment, lane j holding blocks b0 + j and b0 + 64 + j (clamped to the last)\n                jb = b0 + lane\n                jb = (jb < vis_end).select(jb, vis_end - 1)\n                pids = fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, bt_r, (seq * max_blocks + jb) * 4, 0))\n                jb2 = b0 + 64 + lane\n                jb2 = (jb2 < vis_end).select(jb2, vis_end - 1)\n                pids2 = fx.Int32(rocdl.raw_ptr_buffer_load(T.i32, bt_r, (seq * max_blocks + jb2) * 4, 0))\n\n                def kissue(blk, buf):\n                    jj = blk - b0\n                    pa = _uniform(rocdl.readlane(T.i32, pids.ir_value(), (jj & 63).ir_value()))\n                    pb = _uniform(rocdl.readlane(T.i32, pids2.ir_value(), (jj & 63).ir_value()))\n                    pg = (jj < 64).select(pa, pb)\n                    k_rs = rocdl.get_buffer_rsrc(\n                        rocdl.make_buffer_ptr(KV + fx.Int64(pg) * _PAGE_BYTES, num_records_bytes=_PAGE_BYTES)\n                    )\n                    for j in range_constexpr(_LOADS):\n                        _dma16(k_rs, kp, buf * _PAGE_BYTES + (wave * _LOADS + j) * (64 * 16), d_off[j])\n\n                kissue(b0, fx.Int32(0))\n                # group g, lane l holds row 32 * (rg * wave + g) + l % 32, dims 64h + 8s .. + 7 for k-step s\n                qrows = [t * bq + (wave * rg + gg) * 32 + l32 for gg in range(rg)]\n                qf = []\n                for gg in range_constexpr(rg):\n                    qbase = (start + qrows[gg]) * _ROW_BYTES + h * (_ROW_BYTES // 2)\n                    qf.append([rocdl.raw_ptr_buffer_load(T.bf16x8, q_r, qbase + 16 * s, 0) for s in range(8)])\n                out_offs = [(start + qrows[gg]) * sb for gg in range(rg)]\n                row_oks = [qrows[gg] < q_len for gg in range(rg)]\n                full_end = (prefix + t * bq + 1) // _BK  # blocks below it are seen whole by every row\n                mid = fx.min(fx.max(full_end, b0), vis_end)\n\n                rocdl.s_waitcnt(vmcnt=0)\n                fx.barrier()\n\n                def block(bb, masked):\n                    cur = (bb - b0) & 1\n                    nxt = bb + 1\n                    kcur = fx.add_offset(kp, cur * (_BK * _D))\n                    thr = [prefix + qrows[gg] - bb * _BK - 4 * h for gg in range(rg)]\n                    mb = [None] * rg\n\n                    def prefetch():\n                        if nxt < vis_end:\n                            kissue(nxt, fx.Int32(1) - cur)\n\n                    def reads(ts):\n                        return [\n                            fx.ptr_load(fx.add_offset(kcur, ts * 32 * _D + rd[s]), T.bf16x8) for s in range(8)\n                        ]\n\n                    def fold(accs, ts):\n                        for gg in range_constexpr(rg):\n                            for r in range_constexpr(16):\n                                v = fx.Float32(accs[gg][r])\n                                if const_expr(masked):\n                                    v = (fx.Int32(8 * (r // 4) + r % 4) > thr[gg] - ts * 32).select(\n                                        fx.Float32(_NEG_INF), v\n                                    )\n                                mb[gg] = v if mb[gg] is None else mb[gg].maximumf(v)\n\n                    # fences keep each subtile's LDS reads and MFMAs in order, so the reads of one overlap the\n                    # previous one's MFMAs; its own registers let a subtile's max fold run under the next's MFMAs\n                    afr = reads(0)\n                    if const_expr(not late):\n                        prefetch()\n                    rocdl.sched_barrier(0)\n                    prev = None\n                    for ts in range_constexpr(_BK // 32):\n                        if const_expr(ts + 1 < _BK // 32):\n                            nfr = reads(ts + 1)\n                        accs = [Vec.filled(16, 0.0, Float32) for _ in range(rg)]\n                        for s in range_constexpr(8):\n                            for gg in range_constexpr(rg):\n                                accs[gg] = Vec(\n                                    rocdl.mfma_f32_32x32x16_bf16(\n                                        T.vec(16, T.f32), [afr[s], qf[gg][s], accs[gg]]\n                                    )\n                                )\n                        if const_expr(prev is not None):\n                            fold(prev, ts - 1)\n                        prev = accs\n                        rocdl.sched_barrier(0)\n                        if const_expr(late and ts == 0):\n                            prefetch()\n                            rocdl.sched_barrier(0)\n                        if const_expr(ts + 1 < _BK // 32):\n                            afr = nfr\n                    fold(prev, _BK // 32 - 1)\n                    rocdl.sched_barrier(0)\n                    mine = (bb & 1) == h  # lane half h stores the blocks of parity h\n                    mjs = [_half_max(mb[gg]) for gg in range(rg)]\n                    rocdl.s_waitcnt(vmcnt=0)\n                    fx.barrier()\n                    for gg in range_constexpr(rg):\n                        ok = row_oks[gg] & mine\n                        off = ok.select((out_offs[gg] + bb) * 4, s_bytes)\n                        rocdl.raw_ptr_buffer_store(\n                            mjs[gg].ir_value(), s_r, off.ir_value(), fx.Int32(0).ir_value()\n                        )\n\n                for b in range(b0, mid):\n                    block(fx.Int32(b), False)\n                for b in range(mid, vis_end):\n                    block(fx.Int32(b), True)\n                # the segment ending the tile's visible blocks writes the columns no row of the tile sees\n                inf_end = (vis_end == last_end).select(sb, vis_end)\n                ninf = fx.Float32(_NEG_INF).ir_value()\n                for b in range(vis_end + tid % 16, inf_end, 16):\n                    for r0 in range_constexpr(bq // 16):\n                        irow = t * bq + r0 * 16 + tid // 16\n                        off = (irow < q_len).select(((start + irow) * sb + b) * 4, s_bytes)\n                        rocdl.raw_ptr_buffer_store(ninf, s_r, off.ir_value(), fx.Int32(0).ir_value())\n\n            for g in range(g0, g1 + 1):\n                segment(g)\n\n    @flyc.jit\n    def launch(\n        Q: fx.Pointer, KV: fx.Pointer, S: fx.Pointer, BT: fx.Pointer, CU: fx.Pointer, SL: fx.Pointer,\n        n_tokens: fx.Int32, sb: fx.Int32, max_blocks: fx.Int32, n_prog: fx.Int32,\n        stream: fx.Stream,\n    ):  # fmt: skip\n        bal_kernel(Q, KV, S, BT, CU, SL, n_tokens, sb, max_blocks, n_prog).launch(\n            grid=(n_prog, 1, 1), block=(_THREADS, 1, 1), stream=stream\n        )\n\n    return launch\n\n\n@functools.cache\ndef _n_cu(dev: int) -> int:\n    return torch.cuda.get_device_properties(dev).multi_processor_count\n\n\ndef _ptr(x, dt):\n    return from_c_void_p(dt, x.data_ptr(), assumed_align=16)\n\n\ndef run_bal(q, index_cache, block_table, cu_seqlens, seq_lens, score, rg, late, npd):\n    n_tokens = q.shape[0]\n    n_seqs = cu_seqlens.shape[0] - 1\n    sb = score.shape[2]\n    bq = 32 * _WAVES * rg\n    t_max = -(-n_tokens // bq) + n_seqs - 1\n    launch = build_bal(n_seqs, rg, max(1, t_max.bit_length()), late)\n    # enough ranges that every segment's blocks fit the page ids it holds\n    n_prog = max(_WG_PER_CU * _n_cu(q.device.index or 0) - npd, -(-(t_max * sb) // (_SEG_PAGES - 1)))\n    n_prog = -(-n_prog // _XCDS) * _XCDS\n    with CompilationContext.compile_hints({\"waves_per_eu\": _WG_PER_CU}):\n        launch(\n            _ptr(q, fx.BFloat16), _ptr(index_cache, fx.Int8), _ptr(score, fx.Float32), _ptr(block_table, fx.Int32),\n            _ptr(cu_seqlens, fx.Int32), _ptr(seq_lens, fx.Int32),\n            n_tokens, sb, block_table.shape[1], n_prog,\n            fx.Stream(torch.cuda.current_stream(q.device)),\n        )  # fmt: skip\n\n\n@functools.cache\ndef build_blk(rg: int):\n    \"\"\"One workgroup per (tile, block, sequence): the page and the tile's Q rows reach swizzled LDS by asynchronous\n    whole-line loads; each wave scores its quarter of the keys against every row and the wave maxima meet in LDS.\"\"\"\n    bq = 32 * rg\n\n    @fx.struct\n    class Shared:\n        k: fx.Array[BFloat16, _BK * _D, 16]\n        q: fx.Array[BFloat16, bq * _D, 16]\n        part: fx.Array[Float32, _WAVES * bq, 16]\n\n    @flyc.kernel(known_block_size=[_THREADS, 1, 1])\n    def blk_kernel(\n        Q: fx.Pointer,\n        KV: fx.Pointer,\n        S: fx.Pointer,\n        BT: fx.Pointer,\n        CU: fx.Pointer,\n        SL: fx.Pointer,\n        n_tokens: fx.Int32,\n        sb: fx.Int32,\n        max_blocks: fx.Int32,\n        n_seqs: fx.Int32,\n    ):\n        tid = fx.thread_idx.x\n        bx, by, bz = fx.block_idx\n        tq = fx.Int32(bx)\n        blk = fx.Int32(by)\n        seq = fx.Int32(bz)\n        lane = tid % 64\n        wave = _uniform(tid // 64)\n        l32 = lane % 32\n        h = lane // 32\n\n        s_bytes = n_tokens * sb * 4\n        s_r = _rsrc(S, s_bytes)\n        cu_r = _rsrc(CU, (n_seqs + 1) * 4)\n        sl_r = _rsrc(SL, n_seqs * 4)\n        bt_r = _rsrc(BT, n_seqs * max_blocks * 4)\n        start = _uniform(rocdl.raw_ptr_buffer_load(T.i32, cu_r, seq * 4, 0))\n        end = _uniform(rocdl.raw_ptr_buffer_load(T.i32, cu_r, seq * 4 + 4, 0))\n        seq_len = _uniform(rocdl.raw_ptr_buffer_load(T.i32, sl_r, seq * 4, 0))\n        pg = _uniform(rocdl.raw_ptr_buffer_load(T.i32, bt_r, (seq * max_blocks + blk) * 4, 0))\n        q_len = end - start\n        if tq * bq < q_len:\n            prefix = seq_len - q_len\n            row_hi = fx.min(q_len, (tq + 1) * bq)\n            srow = tq * bq + tid % bq\n            if blk * _BK > prefix + row_hi - 1:\n                ok = (srow < q_len) & (tid < bq)\n                off = ok.select(((start + srow) * sb + blk) * 4, s_bytes)\n                rocdl.raw_ptr_buffer_store(\n                    fx.Float32(_NEG_INF).ir_value(), s_r, off.ir_value(), fx.Int32(0).ir_value()\n                )\n            else:\n                q_r = _rsrc(Q, n_tokens * _ROW_BYTES)\n                k_rs = rocdl.get_buffer_rsrc(\n                    rocdl.make_buffer_ptr(KV + fx.Int64(pg) * _PAGE_BYTES, num_records_bytes=_PAGE_BYTES)\n                )\n                qrows = [tq * bq + 32 * g + l32 for g in range(rg)]\n                lds = fx.SharedAllocator().allocate(Shared).peek()\n                pp = lds.part.ptr\n                kp = lds.k.ptr\n                qp = lds.q.ptr\n\n                def dma(rs, base, lp, nloads):\n                    for jl in range_constexpr(nloads):\n                        p = (wave * nloads + jl) * 64 + lane\n                        row = p // 16\n                        src = base + row * _ROW_BYTES + ((p % 16) ^ (row & 15)) * 16\n                        _dma16(rs, lp, (wave * nloads + jl) * (64 * 16), src)\n\n                dma(k_rs, fx.Int32(0), kp, _LOADS)\n                dma(q_r, (start + tq * bq) * _ROW_BYTES, qp, bq * _ROW_BYTES // 16 // _THREADS)\n                rocdl.s_waitcnt(vmcnt=0)\n                fx.barrier()\n                rd = [l32 * _D + 8 * ((8 * h + s) ^ (l32 & 15)) for s in range(8)]\n                kf = [fx.ptr_load(fx.add_offset(kp, wave * 32 * _D + rd[s]), T.bf16x8) for s in range(8)]\n                qf = [[fx.ptr_load(fx.add_offset(qp, 32 * g * _D + rd[s]), T.bf16x8) for s in range(8)]\n                      for g in range(rg)]  # fmt: skip\n                masked = prefix + tq * bq < blk * _BK + _BK\n                thr0 = prefix - blk * _BK - wave * 32 - 4 * h\n                for g in range_constexpr(rg):\n                    acc = Vec.filled(16, 0.0, Float32)\n                    for s in range_constexpr(8):\n                        acc = Vec(rocdl.mfma_f32_32x32x16_bf16(T.vec(16, T.f32), [kf[s], qf[g][s], acc]))\n                    thr = masked.select(thr0 + qrows[g], fx.Int32(_BK))\n                    m = None\n                    for r in range_constexpr(16):\n                        v = fx.Float32(acc[r])\n                        v = (fx.Int32(8 * (r // 4) + r % 4) > thr).select(fx.Float32(_NEG_INF), v)\n                        m = v if m is None else m.maximumf(v)\n                    m = _half_max(m)\n                    fx.ptr_store(m, fx.add_offset(pp, wave * bq + 32 * g + l32))\n                fx.barrier()\n                if tid < bq:\n                    mx = fx.Float32(fx.ptr_load(fx.add_offset(pp, tid), T.f32))\n                    for w in range_constexpr(1, _WAVES):\n                        mx = mx.maximumf(fx.Float32(fx.ptr_load(fx.add_offset(pp, w * bq + tid), T.f32)))\n                    off = (srow < q_len).select(((start + srow) * sb + blk) * 4, s_bytes)\n                    rocdl.raw_ptr_buffer_store(mx.ir_value(), s_r, off.ir_value(), fx.Int32(0).ir_value())\n\n    @flyc.jit\n    def launch(\n        Q: fx.Pointer, KV: fx.Pointer, S: fx.Pointer, BT: fx.Pointer, CU: fx.Pointer, SL: fx.Pointer,\n        n_tokens: fx.Int32, sb: fx.Int32, max_blocks: fx.Int32, n_seqs: fx.Int32, n_tq: fx.Int32,\n        stream: fx.Stream,\n    ):  # fmt: skip\n        blk_kernel(Q, KV, S, BT, CU, SL, n_tokens, sb, max_blocks, n_seqs).launch(\n            grid=(n_tq, sb, n_seqs), block=(_THREADS, 1, 1), stream=stream\n        )\n\n    return launch\n\n\ndef run_blk(q, index_cache, block_table, cu_seqlens, seq_lens, max_query_len, score, rg):\n    n_seqs = cu_seqlens.shape[0] - 1\n    sb = score.shape[2]\n    launch = build_blk(rg)\n    launch(\n        _ptr(q, fx.BFloat16), _ptr(index_cache, fx.Int8), _ptr(score, fx.Float32), _ptr(block_table, fx.Int32),\n        _ptr(cu_seqlens, fx.Int32), _ptr(seq_lens, fx.Int32),\n        q.shape[0], sb, block_table.shape[1], n_seqs, -(-int(max_query_len) // (32 * rg)),\n        fx.Stream(torch.cuda.current_stream(q.device)),\n    )  # fmt: skip\n\n\n@triton.jit\ndef _block_kernel(\n    q_ptr, ik_ptr, score_ptr, bt_ptr, cu_ptr, seq_lens_ptr,\n    stride_qn, stride_ikb, stride_ikp, stride_sn, stride_btb,\n    HEAD_DIM: tl.constexpr, BQ: tl.constexpr, BK: tl.constexpr,\n):  # fmt: skip\n    pid_q = tl.program_id(0)\n    blk = tl.program_id(1)\n    b = tl.program_id(2)\n    start = tl.load(cu_ptr + b)\n    q_len = tl.load(cu_ptr + b + 1) - start\n    if pid_q * BQ >= q_len:\n        return\n    prefix = tl.load(seq_lens_ptr + b) - q_len\n    rows = pid_q * BQ + tl.arange(0, BQ)\n    row_mask = rows < q_len\n    s_ptrs = score_ptr + (start + rows) * stride_sn + blk\n    i = blk * BK\n    if i > prefix + tl.minimum(q_len, (pid_q + 1) * BQ) - 1:\n        tl.store(s_ptrs, tl.full((BQ,), float(\"-inf\"), tl.float32), mask=row_mask)\n        return\n    d = tl.arange(0, HEAD_DIM)\n    q = tl.load(q_ptr + (start + rows)[:, None] * stride_qn + d[None, :], mask=row_mask[:, None], other=0.0)\n    off_k = tl.arange(0, BK)\n    page = tl.load(bt_ptr + b * stride_btb + blk).to(tl.int64)\n    k = tl.load(ik_ptr + page * stride_ikb + off_k[None, :] * stride_ikp + d[:, None])\n    qk = tl.dot(q, k)\n    if prefix + pid_q * BQ < i + BK:\n        qk = tl.where((rows + prefix)[:, None] >= (i + off_k)[None, :], qk, float(\"-inf\"))\n    tl.store(s_ptrs, tl.max(qk, axis=1), mask=row_mask)\n\n\ndef _bal_cfg(n_tokens: int, score_blocks: int):\n    \"\"\"(row groups per wave, late next-page DMA, workgroups short of the full count) by size class; rg 0: other path.\"\"\"\n    if score_blocks > 128:\n        return 2, False, 8\n    if score_blocks > 64:\n        return 2, True, 16\n    if n_tokens > 4096:\n        return 1, True, 0\n    return 0, False, 0\n\n\ndef run(*, q, index_cache, block_table, cu_seqlens, seq_lens, max_query_len, score):\n    n_tokens, head_dim = q.shape[0], q.shape[2]\n    sb = score.shape[2]\n    if n_tokens <= _BLK_MAX_TOKENS:\n        run_blk(q, index_cache, block_table, cu_seqlens, seq_lens, max_query_len, score, 2)\n        return\n    rg, late, npd = _bal_cfg(n_tokens, sb)\n    if rg:\n        run_bal(q, index_cache, block_table, cu_seqlens, seq_lens, score, rg, late, npd)\n        return\n    grid = (triton.cdiv(int(max_query_len), _BQ), sb, cu_seqlens.shape[0] - 1)\n    _block_kernel[grid](\n        q, index_cache, score, block_table, cu_seqlens, seq_lens,\n        q.stride(0), index_cache.stride(0), index_cache.stride(1), score.stride(1), block_table.stride(0),\n        HEAD_DIM=head_dim, BQ=_BQ, BK=index_cache.shape[1], num_warps=_NUM_WARPS,\n    )  # fmt: skip\n"
+      }
+    ]
+  }
+}
