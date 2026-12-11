@@ -526,7 +526,7 @@ jobs:
        contains(fromJSON('["success", "failure"]'), needs.sglang-test.result) ||
        contains(fromJSON('["success", "failure"]'), needs.vllm-test.result))
     runs-on: ubuntu-latest
-    environment: bot
+    environment: kernel-perf-bot
     timeout-minutes: 20
     # Writes use the App token, not GITHUB_TOKEN.
     permissions:
@@ -624,7 +624,7 @@ jobs:
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AKLR_BOT_LOGIN != ''
     runs-on: ubuntu-latest
-    environment: bot
+    environment: kernel-perf-bot
     timeout-minutes: 15
     # Writes use the App token, not GITHUB_TOKEN.
     permissions:
