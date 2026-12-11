@@ -375,7 +375,9 @@ def test_where_the_layer_reduces_the_experts_output_vllms_path_reduces_it_before
     unpooler.weight = weight
     layer.unpooler = unpooler
     api.block(layer, rows())
-    assert len(reduced) == 1 and len(unpooled) == 1 and torch.equal(unpooled[0], reduced[0] + 1)
+    # the check's run of vLLM's path, then the one returned: each reduces before its unpooler
+    assert len(reduced) == len(unpooled) == 2
+    assert all(torch.equal(x, r + 1) for x, r in zip(unpooled, reduced, strict=True))
 
 
 def _vllm_out(layer, out):

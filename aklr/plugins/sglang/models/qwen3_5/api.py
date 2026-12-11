@@ -410,6 +410,10 @@ def _sigmoid_prefill(layer, hidden_states, hidden, forward_batch, backend):
     if torch.cuda.is_available() and torch.cuda.is_current_stream_capturing() and not breakable:
         # another prefill graph would replay this call's sequences
         return FallbackReason.OUT_OF_CONTRACT
+    if breakable and backend.prefill_graph_metadata is not None:
+        # sglang runs the linear extend inside this graph, on static tables that hold the batch's
+        # prefix-cache tracking (forward_metadata does not): the layer has no break to run the op in
+        return FallbackReason.OUT_OF_CONTRACT
     heads, value_dim = layer.attn.num_v_heads, layer.head_v_dim
     width = heads * value_dim
     stand_ins = _projection_stand_ins(_layer_inputs(layer, _layer_cache(backend, layer)), hidden)
@@ -445,7 +449,7 @@ def _sigmoid_prefill(layer, hidden_states, hidden, forward_batch, backend):
 
 
 def _layer_cache(backend, layer):
-    return backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+    return backend.state_layer_cache(layer.attn.layer_id)
 
 
 def _core_plan(layer, forward_batch, backend, rows, projections):
@@ -560,17 +564,12 @@ def _prefill_core(layer, qkvz, ba, core, forward_batch):
     )
 
 
-def _zero_core(layer, qkvz, ba, core, forward_batch):
-    """The break's stand-in while the graph is captured: its output is never read."""
-    core.zero_()
-
-
 def _core_break():
     """_prefill_core as an eager break of a breakable prefill CUDA graph (run directly outside one):
-    each replay runs it on the replayed batch."""
+    the capture records it without running it, and each replay runs it on the replayed batch."""
     from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import eager_on_graph
 
-    return eager_on_graph(capture_stub=_zero_core)(_prefill_core)
+    return eager_on_graph(_prefill_core)
 
 
 def _layer_falls_back(layer) -> bool:

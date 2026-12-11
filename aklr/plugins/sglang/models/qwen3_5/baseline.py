@@ -339,7 +339,7 @@ class GdnPrefillCoreBaseline(OpBaseline):
         scale=128**-0.5,
         core=None,
     ):
-        """sglang 0.5.23's Qwen3.8 prefill between the input projections and the gated norm on ROCm:
+        """sglang 1.0.0's Qwen3.8 prefill between the input projections and the gated norm on ROCm:
         Qwen3_5GatedDeltaNet.forward's split for 3 value heads a key head (B and A made contiguous,
         Q/K/V concatenated), then GDNAttnBackend.forward_extend: the Triton convolution, the Q/K/V
         split (the fused split up to 8192 channels, views beyond, as here), the gates and FLA's

@@ -43,9 +43,7 @@ def qsa_prologue_kv_store(
 ): ...
 
 
-@sglang_route(
-    "sglang.srt.models.qwen4_exp.Qwen4ExpAttentionDecoderLayer.self_attention", versions=("0.5.23",)
-)
+@sglang_route("sglang.srt.models.qwen4_exp.Qwen4ExpAttentionDecoderLayer.self_attention", versions=("1.0.0",))
 def _qsa_self_attention(self, positions, hidden_states, forward_batch):
     """A QSA layer's self_attention with its prologue as one op call: sglang's qkv_proj, the prologue op (with the
     K/V pool write on the decode graphs' paths, where the attention then skips its own write), sglang's indexer,
@@ -192,8 +190,9 @@ def _falls_back(layer, forward_batch) -> bool:
 
 def _pool_write(layer, forward_batch, rows):
     """The KV-store op's pool arguments where sglang's QSA backend writes the layer's K/V before a paged attention
-    (decode, target verify, the MTP draft's extend) outside a prefill graph, into an MHA pool behind the hybrid
-    one (QSA's subclass of it among them), neither overriding the write, at unit KV scales; else None: the attention writes them itself."""
+    (decode, target verify, the MTP draft's extend) outside a prefill graph, through its pool's layer router into
+    the MHA pool behind the hybrid one (QSA's subclass of it among them) at the request's write ids, that pool not
+    overriding the write, at unit KV scales; else None: the attention writes them itself."""
     from sglang.srt.layers.attention.qsa.glue import resolve_qsa_sparse_backend
     from sglang.srt.mem_cache.memory_pool import HybridLinearKVPool, MHATokenToKVPool, unwrap_write_loc
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -212,7 +211,6 @@ def _pool_write(layer, forward_batch, rows):
     # the hybrid pool (QSA's own subclass included) and its MHA pool as they write: no override of the write
     if (
         not isinstance(pool, HybridLinearKVPool)
-        or type(pool).set_kv_buffer is not HybridLinearKVPool.set_kv_buffer
         or pool.use_mla
         or not isinstance(full, MHATokenToKVPool)
         or type(full).set_kv_buffer is not MHATokenToKVPool.set_kv_buffer
@@ -222,16 +220,19 @@ def _pool_write(layer, forward_batch, rows):
         or full.kv_cache_layout == "vectorized_5d"
     ):
         return None
+    layer_id = layer.attn.layer_id
+    # the backend's own write (kv_layers.layer(id).store): the MHA pool's set_kv_buffer at the layer's index in it,
+    # at the request's ids (the full ids, else the batch's)
+    entry = backend.kv_layers.layer(layer_id)
+    if entry.view is not full or entry.plain or not entry.owner:
+        return None
     loc, _, full_loc = unwrap_write_loc(forward_batch.out_cache_loc)
     loc = full_loc if full_loc is not None else loc
     if loc is None:
         return None
-    layer_id = layer.attn.layer_id
-    return {
-        "cache_locations": loc,
-        "key_cache": pool.get_key_buffer(layer_id),
-        "value_cache": pool.get_value_buffer(layer_id),
-    }
+    # the layer's buffers as the attention then reads them, once a layer-wise host load-back brought them in
+    stored = backend.kv_layers.read(layer_id)
+    return {"cache_locations": loc, "key_cache": stored.key(), "value_cache": stored.value()}
 
 
 def _takes_fp8_pair(linear) -> bool:

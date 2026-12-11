@@ -34,9 +34,9 @@ SPECS = {
     ),
     "Qwen4ExpForConditionalGeneration": (
         "aklr.plugins.sglang.monokernels.qwen38_flash_next.spec:SPEC",
-        ("0.5.23",),
+        ("1.0.0",),
     ),
-    "Qwen4ExpForCausalLMMTP": ("aklr.plugins.sglang.monokernels.qwen38_flash_next.draft:SPEC", ("0.5.23",)),
+    "Qwen4ExpForCausalLMMTP": ("aklr.plugins.sglang.monokernels.qwen38_flash_next.draft:SPEC", ("1.0.0",)),
     "DeepseekV4ForCausalLM": {
         "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23", "1.0.0")),
         "deepseek_v4": ("aklr.plugins.sglang.monokernels.deepseek_v4_pro.spec:SPEC", ("0.5.23", "1.0.0")),
