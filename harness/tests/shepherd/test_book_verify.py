@@ -207,3 +207,30 @@ def test_the_command_exits_one_on_problems(bv, book, tmp_path, capsys):
     assert bv.main(["check", "--manifest", str(path), "--book", str(book)]) == 1
     assert "its new text is not in" in capsys.readouterr().out
     assert subprocess.run(["python3", str(SCRIPT), "--help"], capture_output=True).returncode == 0
+
+
+def test_a_change_may_add_no_line_naming_a_test_a_run_or_a_definition_file(bv, monkeypatch):
+    diff = (
+        "diff --git a/x b/x\n+++ b/harness/skills/kernel-optimization-book/gemm/small_m.md\n"
+        "@@ -1 +1,6 @@\n"
+        "+- E9 [2026-12, gfx950 (MI355X), N=2 GPUs, aklr validate bench] 1.12, 1.13\n"
+        "+- E10 [2026-12, gfx950] 1.0; check: checks/gemm__small_m__02/check_1.py\n"
+        "+see https://github.com/o/r/actions/runs/123456\n"
+        "+impls/flydsl/gemm_n6016_k7168/e9a0bad67ca29740.json\n"
+        "+measured by /tmp/gh-aw/agent/book-weekly/verify/c1.py\n"
+        "-check: checks/old/check_1.py\n"
+    )
+
+    class Done:
+        stdout = diff
+
+    monkeypatch.setattr(bv.subprocess, "run", lambda *a, **k: Done())
+    found = bv.forbidden("origin/main")
+    assert [line.split(": ")[1] for line in found] == [
+        "cites a test case",
+        "names a test case's folder",
+        "names a CI run",
+        "names a kernel definition file",
+        "names the run's scratch or its tests",
+    ]
+    assert all(line.startswith("harness/skills/kernel-optimization-book/gemm/small_m.md: ") for line in found)

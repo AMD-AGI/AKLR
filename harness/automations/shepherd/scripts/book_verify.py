@@ -8,6 +8,7 @@ on two GPUs, and decides by the claim's own conditions.
     book_verify.py check   --manifest M [--book DIR] [--base REF]   the manifest is well formed, its texts where it says
     book_verify.py run     --manifest M --out DIR [--gpus 0-7] [--minutes 140] [--run-minutes 30]
     book_verify.py residue --manifest M --results R [--book DIR] [--base REF]   no unconfirmed claim's new text is left
+    book_verify.py forbidden --base REF                                    no line the change adds names a test or a run
 
 A claim:
 
@@ -47,6 +48,15 @@ KINDS = ("validate", "script")
 VALIDATE_VALUES = ("speedup", "candidate_ms", "opponent_ms")
 SCRIPT_LINE = "BOOK_VERIFY "
 STATUSES = ("PASS", "FAIL", "NOT_RUN")
+# What no line a weekly change adds to the book may hold: its tests are thrown away and its runs are this
+# repository's, so an evidence line gives the conditions and the numbers alone.
+FORBIDDEN = (
+    ("cites a test case", re.compile(r"\bcheck:\s*\S")),
+    ("names a test case's folder", re.compile(r"(?<![\w/.-])checks/")),
+    ("names a CI run", re.compile(r"/actions/runs/\d+")),
+    ("names a kernel definition file", re.compile(r"[0-9a-f]{16}\.json")),
+    ("names the run's scratch or its tests", re.compile(r"/tmp/gh-aw/|book-verify")),
+)
 
 
 class ManifestError(Exception):
@@ -369,6 +379,27 @@ def residue(manifest_path, results_path, book=None, base=None):
     return left
 
 
+def forbidden(base, book=BOOK):
+    """The lines the working tree adds to the book against `base` that name a test, a run or a scratch file."""
+    diff = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "diff", "-U0", "--no-color", base, "--", book.as_posix()],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    found, path = [], ""
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else ""
+            continue
+        if not line.startswith("+") or not path:
+            continue
+        for what, pattern in FORBIDDEN:
+            if pattern.search(line):
+                found.append(f"{path}: {what}: {line[1:].strip()[:160]}")
+    return found
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -378,6 +409,7 @@ def main(argv=None):
         if name in ("check", "residue"):
             command.add_argument("--book", type=Path)
             command.add_argument("--base")
+    sub.add_parser("forbidden").add_argument("--base", required=True)
     sub.choices["run"].add_argument("--out", required=True, type=Path)
     sub.choices["run"].add_argument("--gpus", default="0-7")
     sub.choices["run"].add_argument("--minutes", type=float, default=140)
@@ -386,6 +418,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "check":
         problems = check(args.manifest, args.book, args.base)
+    elif args.command == "forbidden":
+        problems = forbidden(args.base)
     elif args.command == "residue":
         problems = residue(args.manifest, args.results, args.book, args.base)
     else:

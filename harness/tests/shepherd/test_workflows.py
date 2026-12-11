@@ -1301,6 +1301,12 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "SHEPHERD_APP_PRIVATE_KEY" not in json.dumps(agent)
     residue_run = "\n".join(step.get("run", "") for step in residue["steps"])
     assert '"$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json"' in residue_run
+    assert '"$VERIFY" forbidden --base origin/main' in residue_run and "|| true" not in residue_run
+    (checkout,) = [step for step in residue["steps"] if "actions/checkout" in step.get("uses", "")]
+    assert (
+        checkout["with"]["ref"]
+        == "${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || 'main' }}"
+    )
     assert residue["runs-on"] == "ubuntu-latest" and set(residue["needs"]) == {"gate", "agent", "detection"}
 
     (handover,) = [step for step in agent["steps"] if step.get("name") == "Hand the week over"]
@@ -1328,6 +1334,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "| `NOT_RUN` | Take your change back to `old` |" in prompt
     assert "- Merge or approve; make the pull request ready for review except as The update says." in prompt
     assert "- Commit a test, or name one in a page." in prompt
+    assert "- Name a defect of a kernel serving today, in a page or in the body." in prompt
+    assert "Defects of kernels serving today" not in prompt and "serving kernels' defects" not in prompt
+    assert "book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv" in prompt
+    assert "Write `check:`, a test case's or a script's path, or a run into an evidence line" in prompt
     assert (
         "- Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere."
         in prompt

@@ -207,28 +207,28 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ needs.gate.outputs.branch }}
+          ref: ${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || 'main' }}
           persist-credentials: false
       - uses: actions/download-artifact@v8.0.2
         with:
           name: agent
           path: /tmp/gh-aw/
-      - name: Take nothing unconfirmed into the pull request
+      - name: Take nothing unconfirmed and no test into the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PHASE: ${{ needs.gate.outputs.phase }}
           VERIFY_RUN: ${{ github.event.workflow_run.id }}
         run: |
-          if [[ $PHASE != update ]]; then
-            echo "An opening run: nothing is checked yet."
-            exit 0
+          if compgen -G "/tmp/gh-aw/aw-*.patch" > /dev/null; then
+            git -c user.name=check -c user.email=check@localhost am --3way /tmp/gh-aw/aw-*.patch
           fi
-          git -c user.name=check -c user.email=check@localhost am --3way /tmp/gh-aw/aw-*.patch \
-            || git apply /tmp/gh-aw/aw-*.patch || true
-          gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
-          python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
-            --results "$RUNNER_TEMP/results/results.json" --base origin/main
+          python3 -I "$VERIFY" forbidden --base origin/main
+          if [[ $PHASE == update ]]; then
+            gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
+            python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
+              --results "$RUNNER_TEMP/results/results.json" --base origin/main
+          fi
   incomplete:
     needs: [agent, detection]
     if: contains(needs.agent.outputs.output_types, 'report_incomplete')
@@ -370,17 +370,18 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 
 1. **Subtract first: the week's cut.** Until the book is at its target size, one page and 2% of the prose words a
    week: `book_budget.py --check origin/main --weekly` holds the change to it. Merge, compress or remove the pages
-   `budget.txt` lists over a cap. Move the references of
-   a merged or removed page with `maintenance/book_redirect.py`. The ISA transcriptions under
-   `hardware/<arch>/cdna*/` are outside the budget: leave them as they are. A window with no candidate still
-   makes its cut.
+   `budget.txt` lists over a cap. Move the references of a merged or removed page with
+   `maintenance/book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv`, the table written there, not
+   under `maintenance/`. A page over a cap that you edit is cut by 10% with it; one whose `sources` alone
+   `book_index.py` rewrites is not edited. The ISA transcriptions under `hardware/<arch>/cdna*/` are outside the
+   budget: leave them as they are. A window with no candidate still makes its cut.
 2. **Correct what a candidate shows wrong.** A match can say the opposite of the candidate: read the paragraph
    before deciding.
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
 4. **Refresh drifted numbers, a few pages a week.** Where a candidate shows that a page's stored speedups or
    times drifted from what `main` stores now, rewrite the statement and its evidence line from `main`'s current
    stored values. A statement that no longer holds moves under `## Unverified records`. Take the pages with the
-   most drifted lines first, and stay within the week's cut.
+   most drifted lines first. What a refresh removes counts toward the week's cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 
@@ -408,11 +409,13 @@ Each of these reached a pull request once; do not repeat them.
 
 List each of these in the pull request's body, under its own heading, and write it nowhere else:
 
-- **This repository's own rules** (admission bars, contracts, routes, the end-to-end protocol): for a separate
-  change.
-- **Defects of kernels serving today:** do not verify them.
+- **This repository's own rules** (admission bars, contracts, routes, the end-to-end protocol) that bear on how a
+  kernel is written or measured, at most 15: for a separate change.
 - **A claim a GPU must confirm that you cannot write a test for** with the entries below: listed in the body for
   a person, and kept out of the pages.
+
+A candidate about a defect of a kernel serving today is left out: not verified, not written into a page, not
+listed in the body. Neither of the lists above names a defect of a kernel, or whose kernel it is.
 
 ## Claims a GPU must confirm
 
@@ -449,7 +452,7 @@ The GPU check ran this pull request's claims on two GPUs each; `results/results.
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change. Its evidence line gives the conditions and the two GPUs' values: the date, the GPU, the versions, N=2 GPUs, how it was measured (the ruler: `aklr validate` bench, or the script's control), then the numbers. Mark it "GPU-checked" in the body, with the values |
+| `PASS` | Keep the change. Its evidence line gives the conditions and the two GPUs' values: the date, the GPU, the versions, N=2 GPUs, how it was measured (the ruler: `aklr validate` bench, or the script's control), then the numbers; no `check:`, no script and no run. Mark it "GPU-checked" in the body, with the values and the GPU check's run |
 | `FAIL` | Take your change back to `old`, or rewrite it to what the GPUs measured, with those values in its evidence line |
 | `NOT_RUN` | Take your change back to `old` |
 
@@ -488,8 +491,8 @@ is cut at its first apostrophe.
 - **Title:** `docs(harness): kernel optimization book: the window <since> to <until>`.
 - **Body:** what was changed and why, by kind, each with its source; the pages and the prose words removed and
   added (`book_budget.py`'s numbers); the claims and, after the update, each one's status, values and the GPU
-  check's run; then, each under its own heading, the claims you could not test, the repository rules and the
-  serving kernels' defects, and the candidates left undecided with the reason.
+  check's run; then, each under its own heading, the claims you could not test, the repository rules, and the
+  candidates left undecided with the reason.
 
 No commit trailer and no line in the body credits a model or a tool. A run that changes nothing ends with
 `noop` and one line that says why.
@@ -504,6 +507,10 @@ other change in it: `maintenance/`, `CONTRIBUTING.md` and the analysis scripts a
 - Name this repository, a file of it, a pull request, a commit or a run of it in a page: the book's lint rejects
   most of it, and the rest is yours to keep out. Sources go in the pull request's body.
 - Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere.
+- Write `check:`, a test case's or a script's path, or a run into an evidence line, or keep one in a line you
+  edit: an evidence line gives the conditions and the numbers. A script after this run refuses a pull request that
+  adds one.
+- Name a defect of a kernel serving today, in a page or in the body.
 - Open a second pull request, an issue or a comment.
 - Merge or approve; make the pull request ready for review except as The update says.
 - Commit a test, or name one in a page.

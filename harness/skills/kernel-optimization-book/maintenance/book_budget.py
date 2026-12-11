@@ -21,7 +21,8 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
   `PAGES_PER_NEW_PAGE` pages it removes;
 - a page goes over no cap it was under (`CASE_WORDS` for a case page, `CARD_WORDS` for any other page;
   `TITLE_WORDS` for a title; `EVIDENCE_SHARE` of a page's prose under `## Evidence`); a page over a cap does not
-  grow in what that cap measures, and one the change edits (git's diff names it) shrinks by `SHRINK_ON_EDIT`; a page
+  grow in what that cap measures, and one the change edits (git's diff names it, but
+  for the case pages of its `sources` alone, which book_index.py writes) shrinks by `SHRINK_ON_EDIT`; a page
   the change adds is under every cap. The entry pages and the indexes have no word cap.
 """
 
@@ -173,11 +174,26 @@ def untracked() -> list[str]:
     return [rel for rel in (name[len(prefix) + 1 :] for name in names) if counted(rel)]
 
 
+# A case page among a page's `sources`, one a line: maintenance/book_index.py writes these, so a page whose diff
+# is these lines alone was not edited (a page removed or renamed elsewhere changes them).
+GENERATED_SOURCE_RE = re.compile(r"^[ \t]+-[ \t]+[\"']?cases/[\w.-]+\.md[\"']?[ \t]*$")
+
+
 def edited(rev: str) -> set[str]:
-    """The counted pages the working tree changes against `rev`, by git's diff."""
+    """The counted pages the working tree changes against `rev`, by git's diff, but those whose change is the case
+    pages of their `sources` alone, which maintenance/book_index.py writes."""
     prefix = _book_prefix()
     names = _git("diff", "--name-only", rev, "--", prefix).splitlines()
-    return {rel for rel in (name[len(prefix) + 1 :] for name in names) if counted(rel)}
+    pages = {rel for rel in (name[len(prefix) + 1 :] for name in names) if counted(rel)}
+    return {rel for rel in pages if not _sources_alone(rev, f"{prefix}/{rel}")}
+
+
+def _sources_alone(rev: str, name: str) -> bool:
+    diff = _git("diff", "-U0", "--no-color", rev, "--", name)
+    lines = [
+        line[1:] for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))
+    ]
+    return bool(lines) and all(GENERATED_SOURCE_RE.match(line) for line in lines)
 
 
 def words_in_and_out(rev: str) -> tuple[int, int]:
