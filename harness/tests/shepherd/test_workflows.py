@@ -1331,7 +1331,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "book_verify.py check --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main"
         in prompt
     )
-    assert "| `NOT_RUN` | Take your change back to `old` |" in prompt
+    assert "| `NOT_RUN` | Take the change and its copies back to `old` |" in prompt
+    assert "a check both texts pass confirms nothing" in prompt
+    assert "(described, never as a command or a tool's name)" in prompt
+    assert "with none, write no manifest and run no check" in prompt
     assert "- Merge or approve; make the pull request ready for review except as The update says." in prompt
     assert "- Commit a test, or name one in a page." in prompt
     assert "- Name a defect of a kernel serving today, in a page or in the body." in prompt

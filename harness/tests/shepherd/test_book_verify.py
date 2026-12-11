@@ -178,7 +178,14 @@ def test_every_claim_runs_on_a_pair_until_the_time_limit(bv, tmp_path):
         return {"gpu": gpu, "values": {"ratio": 1.1 if c["id"] != "c1" else 1.0}}
 
     results = bv.run(
-        path, tmp_path / "out", [0, 1], minutes=120, run_minutes=30, runner=runner, clock=lambda: now[0]
+        path,
+        tmp_path / "out",
+        [0, 1],
+        120,
+        30,
+        runner=runner,
+        clock=lambda: now[0],
+        platform=lambda: {"gpu": "x"},
     )
     statuses = {cid: entry["status"] for cid, entry in results["claims"].items()}
     assert statuses == {"c0": "PASS", "c1": "FAIL", "c2": "NOT_RUN"}
@@ -241,5 +248,32 @@ def test_a_manifest_named_from_the_checkout_runs_its_scripts_from_their_folder(b
     write_manifest(folder, [claim()])
     (folder / "c1.py").write_text('print("BOOK_VERIFY " + \'{"values": {"ratio": 1.1}}\')\n')
     monkeypatch.chdir(tmp_path / "checkout")
-    results = bv.run(Path(".book-verify/manifest.json"), Path("out"), [0, 1], minutes=10, run_minutes=1)
+    results = bv.run(Path(".book-verify/manifest.json"), Path("out"), [0, 1], 10, 1, platform=lambda: {})
     assert results["claims"]["c1"]["status"] == "PASS", results["claims"]["c1"]
+
+
+def test_a_claims_copies_are_checked_and_stand_or_fall_with_it(bv, book, tmp_path):
+    (book / "patterns").mkdir()
+    (book / "patterns/x.md").write_text("| row | 1.2 |\n")
+    copy = {"page": "patterns/x.md", "old": "| row | 1.1 |", "new": "| row | 1.2 |"}
+    path = write_manifest(tmp_path / "v", [claim(copies=[copy, {"page": "patterns/x.md", "new": "absent"}])])
+    assert bv.check(path, book) == ["claim c1 copy 2: its new text is not in patterns/x.md"]
+    path = write_manifest(tmp_path / "w", [claim(copies=[copy])])
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps({"claims": {"c1": {"status": "FAIL"}}}))
+    (book / PAGE).write_text(f"# Small m\n\n{OLD}\n")
+    assert bv.residue(path, results, book) == ["c1 (FAIL): its new text is still in patterns/x.md"]
+
+
+def test_the_results_hold_the_platform_the_runs_saw(bv, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim()])
+    results = bv.run(
+        path,
+        tmp_path / "out",
+        [0, 1],
+        10,
+        1,
+        runner=lambda c, gpu, folder, out, seconds: {"gpu": gpu, "values": {"ratio": 1.1}},
+        platform=lambda: {"gpu": "AMD Instinct MI355X", "rocm": "7.1"},
+    )
+    assert results["platform"] == {"gpu": "AMD Instinct MI355X", "rocm": "7.1"}

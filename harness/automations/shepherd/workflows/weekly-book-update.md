@@ -431,8 +431,9 @@ has ended. The tests are thrown away after: they are never committed, and no pag
 | `id` | `c1`, `c2`, ...: lower case, digits and `-` |
 | `page` | The page, from the book's folder (`gemm/small_m.md`) |
 | `old`, `new` | The text before and after your change, each a run of the page's text as it is in `main` and in your commit (`old` empty when you added it) |
+| `copies` | Every other place your change states the same thing, each `{"page", "old", "new"}`: the statement on another page, an index row, a title, the evidence line it rests on. The claim stands or falls with all of them |
 | `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
-| `expect` | What the values must show: `[{"value": "speedup", "op": ">=", "bound": 1.05}]`, `op` one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
+| `expect` | What the values must show: `[{"value": "speedup", "op": ">=", "bound": 1.05}]`, `op` one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds. A change of a number has bounds the `old` number misses: a check both texts pass confirms nothing |
 
 A script:
 - measures through AKLR's own entry points: a contract's task and baseline, `aklr validate`, or a forge task's
@@ -444,17 +445,23 @@ A script:
 
 Before the run ends, `python3 -I harness/automations/shepherd/scripts/book_verify.py check --manifest
 /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main` must print nothing; run each script's parts
-that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write.
+that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write. Leave room under
+the week's cut on a page over a cap that you edit: the update writes the GPUs' values into its evidence lines, and
+a change taken back adds its old words again.
 
 ## The update
 
-The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim:
+The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim, its status
+and each run's values, and `platform` what the runs ran on; `phase.json`'s `check_run` is the GPU check's run.
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change. Its evidence line gives the conditions and the two GPUs' values: the date, the GPU, the versions, N=2 GPUs, how it was measured (the ruler: `aklr validate` bench, or the script's control), then the numbers; no `check:`, no script and no run. Mark it "GPU-checked" in the body, with the values and the GPU check's run |
-| `FAIL` | Take your change back to `old`, or rewrite it to what the GPUs measured, with those values in its evidence line |
-| `NOT_RUN` | Take your change back to `old` |
+| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (described, never as a command or a tool's name), then the numbers; no `check:`, no script and no run. A stored value the GPUs did not measure stays with its own evidence line. Mark the claim "GPU-checked" in the body, with the values and `check_run` |
+| `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, with those values in the evidence line |
+| `NOT_RUN` | Take the change and its copies back to `old` |
+
+A page that taking a change back leaves over its cut is cut elsewhere on the same page. In `update` write a
+manifest only for a new claim; with none, write no manifest and run no check.
 
 A rewrite that states something the GPUs did not measure is a new claim: write it as above while `final` is false;
 when `final` is true take it back instead. When this run writes no new claim, the pull request is made ready

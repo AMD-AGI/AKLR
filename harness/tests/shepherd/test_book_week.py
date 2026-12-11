@@ -125,8 +125,14 @@ def test_the_command_prints_the_phase_and_fails_when_gh_does(book_week, monkeypa
 
 def test_a_gpu_check_starts_the_update_of_its_open_pull_request(book_week):
     book_week.pulls.append(pull(5, "OPEN", "2027-01-10", "2027-01-16"))
-    results = {"pr": 5, "round": 1, "claims": {"c1": {"status": "PASS"}, "c2": {"status": "FAIL"}}}
+    results = {
+        "pr": 5,
+        "round": 1,
+        "run_url": "https://x/runs/9",
+        "claims": {"c1": {"status": "PASS"}, "c2": {"status": "FAIL"}},
+    }
     decided = book_week.update_phase(results)
+    assert decided["check_run"] == "https://x/runs/9"
     assert (decided["phase"], decided["pr"], decided["round"], decided["final"]) == ("update", 5, 2, False)
     assert (decided["since"], decided["until"]) == ("2027-01-10", "2027-01-16")
     assert decided["branch"] == "book-weekly/2027-01-10_2027-01-16"

@@ -13,8 +13,12 @@ on two GPUs, and decides by the claim's own conditions.
 A claim:
 
     {"id": "c1", "page": "gemm/small_m.md", "old": "<the text before, or empty>", "new": "<the text after>",
+     "copies": [{"page": "patterns/x.md", "old": "...", "new": "..."}],
      "test": {"kind": "validate", "under": "aklr/plugins/...", "where": {"m": [8, 16]}},
      "expect": [{"value": "speedup", "op": ">=", "bound": 1.05}]}
+
+`copies` (optional) are the other places the change states the same thing: another page, an index row, the evidence
+line it rests on. A claim stands or falls with all of them: `residue` checks each.
 
 `kind` is `validate`: `python -m aklr validate --validators audit,bench --under <under>`, the ruler AKLR's CI times
 with, whose values are lists over the matching workloads (`speedup`, `candidate_ms`, `opponent_ms`); or `script`:
@@ -23,7 +27,8 @@ holds for a list when it holds for every element; `op` is one of >=, <=, >, <, =
 
 A claim is PASS when both of its runs, each on a GPU of its own, completed and met every `expect`; FAIL when both
 completed and missed one; NOT_RUN otherwise: a run that failed, timed out, matched no workload or disagreed with
-the other, or a claim the time limit left unstarted.
+the other, or a claim the time limit left unstarted. `results.json` also holds the platform the runs saw (the GPU,
+ROCm, torch, aiter, FlyDSL) for the evidence lines.
 """
 
 import argparse
@@ -81,6 +86,45 @@ def load_manifest(path):
     return claims
 
 
+def pieces(claim):
+    """The (page, old, new) of a claim and of each of its copies."""
+    found = [(claim.get("page"), claim.get("old", ""), claim.get("new"))]
+    copies = claim.get("copies", [])
+    for copy in copies if isinstance(copies, list) else []:
+        found.append(
+            (copy.get("page"), copy.get("old", ""), copy.get("new"))
+            if isinstance(copy, dict)
+            else (None, "", None)
+        )
+    return found
+
+
+def check_piece(where, page, old, new, book, base):
+    if (
+        not isinstance(page, str)
+        or not page.endswith(".md")
+        or ".." in Path(page).parts
+        or page.startswith("/")
+    ):
+        return [f"{where}: page {page!r} is not a page of the book"]
+    problems = []
+    if not isinstance(new, str) or not new.strip():
+        problems.append(f"{where}: no new text")
+    if not isinstance(old, str):
+        problems.append(f"{where}: old is not text")
+    if isinstance(new, str) and new.strip():
+        text = (book / page).read_text() if (book / page).is_file() else None
+        if text is None:
+            problems.append(f"{where}: {page} is not in the book")
+        elif new not in text:
+            problems.append(f"{where}: its new text is not in {page}")
+    if base and isinstance(old, str) and old:
+        before = git_show(base, f"{BOOK.as_posix()}/{page}")
+        if before is None or old not in before:
+            problems.append(f"{where}: its old text is not in {page} at {base}")
+    return problems
+
+
 def check(manifest_path, book=None, base=None):
     """The problems of a manifest: one line each; empty when it may be run."""
     book = Path(book or REPO_ROOT / BOOK)
@@ -106,29 +150,11 @@ def check(manifest_path, book=None, base=None):
         else:
             where = f"claim {cid}"
             seen.add(cid)
-        page, old, new = claim.get("page"), claim.get("old", ""), claim.get("new")
-        if (
-            not isinstance(page, str)
-            or not page.endswith(".md")
-            or ".." in Path(page).parts
-            or page.startswith("/")
-        ):
-            problems.append(f"{where}: page {page!r} is not a page of the book")
-            page = None
-        if not isinstance(new, str) or not new.strip():
-            problems.append(f"{where}: no new text")
-        if not isinstance(old, str):
-            problems.append(f"{where}: old is not text")
-        if page and isinstance(new, str) and new.strip():
-            text = (book / page).read_text() if (book / page).is_file() else None
-            if text is None:
-                problems.append(f"{where}: {page} is not in the book")
-            elif new not in text:
-                problems.append(f"{where}: its new text is not in {page}")
-        if page and base and isinstance(old, str) and old:
-            before = git_show(base, f"{BOOK.as_posix()}/{page}")
-            if before is None or old not in before:
-                problems.append(f"{where}: its old text is not in {page} at {base}")
+        if "copies" in claim and not isinstance(claim["copies"], list):
+            problems.append(f"{where}: copies is not a list")
+        for number, (page, old, new) in enumerate(pieces(claim)):
+            label = where if number == 0 else f"{where} copy {number}"
+            problems += check_piece(label, page, old, new, book, base)
         problems += [f"{where}: {problem}" for problem in check_test(claim.get("test"), folder)]
         problems += [f"{where}: {problem}" for problem in check_expect(claim.get("expect"))]
     return problems
@@ -311,7 +337,42 @@ def parse_gpus(text):
     return [int(part) for part in text.split(",")]
 
 
-def run(manifest_path, out, gpus, minutes, run_minutes, runner=run_one, clock=time.monotonic):
+PLATFORM_SCRIPT = """
+import importlib.metadata as m, json, torch
+def version(name):
+    try:
+        return m.version(name)
+    except m.PackageNotFoundError:
+        return None
+gpu = torch.cuda.is_available()
+print(json.dumps({"gpu": torch.cuda.get_device_name(0) if gpu else None,
+                  "arch": torch.cuda.get_device_properties(0).gcnArchName if gpu else None,
+                  "rocm": torch.version.hip, "torch": torch.__version__, "aiter": version("amd-aiter"),
+                  "flydsl": version("flydsl"), "triton": version("triton")}))
+"""
+
+
+def probe_platform():
+    """What the runs ran on, for the evidence lines: the GPU, ROCm, torch, aiter, FlyDSL and Triton."""
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", PLATFORM_SCRIPT], capture_output=True, text=True, timeout=300
+        )
+        return json.loads(done.stdout.strip().splitlines()[-1])
+    except (subprocess.TimeoutExpired, ValueError, IndexError) as error:
+        return {"error": str(error)}
+
+
+def run(
+    manifest_path,
+    out,
+    gpus,
+    minutes,
+    run_minutes,
+    runner=run_one,
+    clock=time.monotonic,
+    platform=probe_platform,
+):
     """Every claim on a pair of GPUs, two runs at once, until the time limit; returns and writes results.json."""
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -355,7 +416,7 @@ def run(manifest_path, out, gpus, minutes, run_minutes, runner=run_one, clock=ti
         thread.start()
     for thread in workers:
         thread.join()
-    results = {"gpus": gpus, "minutes": minutes, "claims": {}}
+    results = {"gpus": gpus, "minutes": minutes, "platform": platform(), "claims": {}}
     for claim in claims:
         status, reason = judge(claim, runs[claim["id"]])
         results["claims"][claim["id"]] = {"status": status, "reason": reason, "runs": runs[claim["id"]]}
@@ -373,11 +434,12 @@ def residue(manifest_path, results_path, book=None, base=None):
         status = statuses.get(claim["id"], {}).get("status", "NOT_RUN")
         if status == "PASS":
             continue
-        page = book / claim["page"]
-        text = page.read_text() if page.is_file() else ""
-        before = git_show(base, f"{BOOK.as_posix()}/{claim['page']}") if base else None
-        if claim["new"] in text and not (before and claim["new"] in before):
-            left.append(f"{claim['id']} ({status}): its new text is still in {claim['page']}")
+        for page, _, new in pieces(claim):
+            path = book / page
+            text = path.read_text() if path.is_file() else ""
+            before = git_show(base, f"{BOOK.as_posix()}/{page}") if base else None
+            if new in text and not (before and new in before):
+                left.append(f"{claim['id']} ({status}): its new text is still in {page}")
     return left
 
 

@@ -15,7 +15,8 @@ check (`--results`, the artifact book-verify-results) and its round. The round a
     python3 book_week.py phase --results <results.json>
 
 prints one JSON object: `phase` (`open`, `update` or `off`), `since`, `until`, `branch`, `pr` (the open book pull
-request, or null), `round` (the round of claims this run writes), `final` and `reason`.
+request, or null), `round` (the round of claims this run writes), `final`, `check_run` (an update's GPU check run)
+and `reason`.
 """
 
 import argparse
@@ -130,6 +131,7 @@ def update_phase(results):
         "pr": pr,
         "round": checked + 1,
         "final": checked >= MAX_ROUNDS,
+        "check_run": results.get("run_url"),
         "reason": f"round {checked} of #{pr} checked: "
         + (
             ", ".join(f"{statuses.count(s)} {s}" for s in ("PASS", "FAIL", "NOT_RUN") if s in statuses)
