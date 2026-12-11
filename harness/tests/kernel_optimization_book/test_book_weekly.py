@@ -92,6 +92,16 @@ def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github)
     assert json.dumps(rows)
 
 
+def test_a_later_fix_of_several_pull_requests_files_is_one_candidate(github, monkeypatch):
+    github["pulls"] += [merged(n, f"feat: {n}", "ann") for n in (3, 4, 5)]
+    fix = ("1745bb91d1", "fix(gemm): the waits of three kernels are bounded")
+    monkeypatch.setattr(
+        book_weekly, "follow_ups", lambda repo_dir, at, files, number: [fix] if number > 3 else []
+    )
+    rows, _ = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    assert [(row["kind"], row["follows"]) for row in rows] == [("follow-up", [4, 5])]
+
+
 def test_a_gh_call_that_fails_now_and_then_is_asked_again(monkeypatch):
     answers = [
         subprocess.CompletedProcess([], 1, "", "HTTP 502"),

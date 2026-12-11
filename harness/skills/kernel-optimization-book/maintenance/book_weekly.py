@@ -295,7 +295,7 @@ def collect_prs(
     done = set()
     if ledger and ledger.is_file():
         done = {json.loads(line)["pr"] for line in ledger.read_text().splitlines() if line.strip()}
-    rows, read = [], []
+    rows, read, followed = [], [], {}
     for pr in sorted(prs, key=lambda p: p["number"]):
         number, author = pr["number"], (pr.get("author") or {}).get("login", "")
         if number in done:
@@ -332,12 +332,15 @@ def collect_prs(
                     candidate("pr", "fix-commit", f"{url}/commits/{commit['sha'][:10]}", message, pr=number)
                 )
         for sha, message in follow_ups(repo_dir, pr["mergedAt"], files, number):
+            if sha in followed:
+                # a commit that changes the files of several of the window's pull requests is one candidate
+                followed[sha]["follows"].append(number)
+                continue
             kind = "revert" if message.lower().startswith("revert") else "follow-up"
-            rows.append(
-                candidate(
-                    "pr", kind, f"https://github.com/{repo}/commit/{sha}", message, pr=number, follows=number
-                )
+            followed[sha] = candidate(
+                "pr", kind, f"https://github.com/{repo}/commit/{sha}", message, pr=number, follows=[number]
             )
+            rows.append(followed[sha])
     return rows, read
 
 
