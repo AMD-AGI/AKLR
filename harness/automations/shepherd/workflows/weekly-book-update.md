@@ -244,6 +244,7 @@ jobs:
           fi
           python3 -I "$VERIFY" outside --base "$before"
           python3 -I "$VERIFY" forbidden --base origin/main
+          python3 -I "$VERIFY" uncovered --base origin/main
           if [[ $PHASE == update ]]; then
             gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
             python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
@@ -533,6 +534,9 @@ Run each of these from the repository's root, and open the pull request only whe
   for each page added.
 - `book_lint.py --errors-only` and `book_index.py --check`, under the same folder, and
   `python3 harness/scripts/kernel_book/book_sources.py --check`.
+- `python3 -I harness/automations/shepherd/scripts/book_verify.py uncovered --base origin/main`: no kernel
+  delivered today that a case page covered is left with none (a removed page's kernels go to the pages that stay,
+  in their mappings and their text). A script after this run refuses a pull request that leaves one.
 - `pre-commit run --files <the files you changed>`. `/tmp/gh-aw/agent/lint-env/bin` holds the `python` and
   `pre-commit` for it: put that folder first on `PATH` and set
   `PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`, where the hooks are installed.

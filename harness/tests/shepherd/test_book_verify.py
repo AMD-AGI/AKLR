@@ -372,3 +372,29 @@ def test_the_results_are_written_after_every_run(bv, tmp_path):
 )
 def test_a_weekly_change_touches_the_books_pages_and_analysis_data_alone(bv, path, expected):
     assert bv.allowed(path) is expected
+
+
+def test_a_removed_page_may_not_leave_a_delivered_kernel_it_covered_without_a_page(bv, tmp_path, monkeypatch):
+    for name in ("gemm_n512_k7168", "gemm_n64_k7168", "gemm_n6144_k7168"):
+        folder = tmp_path / "aklr/plugins/aiter/provider/gemm/impls/flydsl" / name
+        folder.mkdir(parents=True)
+        (folder / "0123456789abcdef.json").write_text(json.dumps({"name": name}))
+    whole = {"sources": {"kernel_1": {"kernel": {"dir": "aklr/plugins/x/impls/flydsl/gemm_n512_k7168"}}}}
+    kept = {"contracts": ["gemm"], "kernels": ["gemm_n6144_*"]}
+    narrow = {"contracts": ["gemm"], "kernels": ["gemm_n64_k7168"]}
+    at_base = {"narrow_n.json": whole, "wide_n.json": kept, "short_k.json": narrow}
+    cases = tmp_path / bv.KERNEL_BOOK / "cases"
+    cases.mkdir(parents=True)
+    (cases / "wide_n.json").write_text(json.dumps({**kept, "kernels": ["gemm_n6144_*", "gemm_n64_*"]}))
+
+    def git(*args):
+        if args[0] == "merge-base":
+            return "fork\n"
+        if args[0] == "ls-tree":
+            return "".join(f"{bv.KERNEL_BOOK}/cases/{name}\n" for name in at_base)
+        return json.dumps(at_base[args[1].rsplit("/", 1)[1]])
+
+    monkeypatch.setattr(bv, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bv, "_git", git)
+    # short_k's kernel moved to wide_n; narrow_n's went with its page
+    assert bv.uncovered("origin/main") == ["gemm_n512_k7168: a delivered kernel no case page covers any more"]

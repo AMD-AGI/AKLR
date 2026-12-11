@@ -10,6 +10,7 @@ on two GPUs, and decides by the claim's own conditions.
     book_verify.py residue --manifest M --results R [--book DIR] [--base REF]   no unconfirmed claim's new text is left
     book_verify.py forbidden --base REF                                    no line the change adds names a test or a run
     book_verify.py outside --base REF                                      no file the change touches is outside ALLOWED
+    book_verify.py uncovered --base REF                 no delivered kernel the case pages covered is left without one
 
 A claim:
 
@@ -39,6 +40,7 @@ ROCm, torch, aiter, FlyDSL) for the evidence lines.
 
 import argparse
 import contextlib
+import fnmatch
 import json
 import math
 import os
@@ -551,6 +553,42 @@ def outside(base):
     return [f"{name}: outside the book's pages and its case mappings" for name in names if not allowed(name)]
 
 
+def _git(*args):
+    return subprocess.run(
+        ["git", "-C", str(REPO_ROOT), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def covered(mappings, names):
+    """The kernel definition names among `names` that the case pages' mappings cover: by the folder a whole kernel
+    is taken from, or by a pattern over the names a page is written for."""
+    folders, patterns = set(), set()
+    for record in mappings:
+        for entry in (record.get("sources") or {}).values():
+            folders.add(Path((entry.get("kernel") or {}).get("dir") or "").name)
+        patterns.update(record.get("kernels") or [])
+    return {name for name in names if name in folders or any(fnmatch.fnmatchcase(name, p) for p in patterns)}
+
+
+def uncovered(base):
+    """The kernels delivered in the checkout that a case page covered at the merge base with `base` and none covers
+    now: a page removed or merged with no other page taking its kernels."""
+    names = set()
+    for path in REPO_ROOT.glob("aklr/**/impls/**/*.json"):
+        with contextlib.suppress(OSError, ValueError):
+            names.add(json.loads(path.read_text()).get("name"))
+    names.discard(None)
+    fork = _git("merge-base", base, "HEAD").strip()
+    folder = f"{KERNEL_BOOK}/cases"
+    before = [
+        json.loads(_git("show", f"{fork}:{name}"))
+        for name in _git("ls-tree", "--name-only", fork, f"{folder}/").split()
+    ]
+    after = [json.loads(path.read_text()) for path in sorted((REPO_ROOT / folder).glob("*.json"))]
+    lost = covered(before, names) - covered(after, names)
+    return [f"{name}: a delivered kernel no case page covers any more" for name in sorted(lost)]
+
+
 def forbidden(base, book=BOOK):
     """The lines the working tree adds to the book against `base` that name a test, a run or a scratch file."""
     diff = subprocess.run(
@@ -583,6 +621,7 @@ def main(argv=None):
             command.add_argument("--base")
     sub.add_parser("forbidden").add_argument("--base", required=True)
     sub.add_parser("outside").add_argument("--base", required=True)
+    sub.add_parser("uncovered").add_argument("--base", required=True)
     sub.choices["run"].add_argument("--out", required=True, type=Path)
     sub.choices["run"].add_argument("--gpus", default="0-7")
     sub.choices["run"].add_argument("--minutes", type=float, default=140)
@@ -595,6 +634,8 @@ def main(argv=None):
         problems = forbidden(args.base)
     elif args.command == "outside":
         problems = outside(args.base)
+    elif args.command == "uncovered":
+        problems = uncovered(args.base)
     elif args.command == "residue":
         problems = residue(args.manifest, args.results, args.book, args.base)
     else:

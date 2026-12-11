@@ -1310,6 +1310,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert '"$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json"' in residue_run
     assert '"$VERIFY" forbidden --base origin/main' in residue_run and "|| true" not in residue_run
     assert '"$VERIFY" outside --base "$before"' in residue_run
+    assert '"$VERIFY" uncovered --base origin/main' in residue_run
     (phase_step,) = [
         step for step in residue["steps"] if step.get("name") == "Write only what this phase writes"
     ]
