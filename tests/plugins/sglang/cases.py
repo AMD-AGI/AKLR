@@ -1885,7 +1885,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
     ),
     # an MXFP8 dense linear as sglang runs it on gfx950: bf16 rows, the fp8 weight and its e8m0 bytes
     PointSpec(
-        contract_id="mxfp8_linear@1.0",
+        contract_id="mxfp8_bf16_linear@1.0",
         axes={"m": 4, "n": 32, "k": 128},
         dtypes={"x": "bfloat16", "weight": "float8_e4m3fn", "weight_scale": "float8_e8m0", "out": "bfloat16"},
         attrs={},

@@ -1,0 +1,114 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_bf16_linear_n6144_k1024",
+  "contract_id": "mxfp8_bf16_linear@1.0",
+  "description": "out = x_q @ w.T, rounded to bf16: x's bf16 rows quantized per 32 columns to fp8 e4m3 at a power-of-two scale, the smallest >= the 32 values' amax / 448 (amax floored at 1e-30, the e8m0 exponent clamped to [0, 254]; codes x / scale clamped to +-448), as sglang quantizes them; w the fp8 e4m3 weight times its e8m0 scale per 32 columns; the products summed in float32.",
+  "op_type": "mxfp8_bf16_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows: the tokens of this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns: the weight's rows on this rank."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    },
+    "k_groups": {
+      "type": "const",
+      "value": 32,
+      "description": "Weight scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activations, bf16 rows, quantized inside the op."
+    },
+    "weight": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp8 e4m3 weight, (n, k) row-major as sglang holds it (layer.weight)."
+    },
+    "weight_scale": {
+      "shape": [
+        "n",
+        "k_groups"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's e8m0 scale per 1 x 32, (n, k / 32) row-major: sglang's weight_scale_inv bytes."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x_q @ w.T in float32, rounded to bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MXFP8 dense linear (mxfp8_bf16_linear@1.0) for one TP8 rank of MiniMax-M3: (n, k) = (6144, 1024), o_proj\nof all 60 layers, at 2 rows.\n\nout = x_q @ w.T, rounded to bf16. The bf16 rows x are quantized per 32 columns to fp8 e4m3 inside the call:\neach group's scale is the smallest power of two at or above its amax / 448, kept as an e8m0 byte, and its codes\nare x over that scale, clamped to +-448. The weight is fp8 e4m3 [n, k] with an e8m0 byte per 32 columns\n([n, k / 32]), as sglang holds it. CDNA4's scaled MFMA multiplies the codes under both scales and accumulates in\nfloat32 (split-K partials too, summed in a fixed order); the result is rounded once to bf16 into ``out``.\n\nFused block quantization and scaled MFMA projection for MI355.\n\"\"\"\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\n\n\n@gluon.jit\ndef _max_pair(a, b):\n    return gl.inline_asm_elementwise(\"v_pk_max_u16 $0, $1, $2\", \"=v,v,v\",\n                                     [a, b], gl.uint32, True, 1)\n\n\n@gluon.jit\ndef _max_abs3_bits(a, b, c):\n    return gl.inline_asm_elementwise(\"v_max3_f32 $0, |$1|, |$2|, |$3|\", \"=v,v,v,v\",\n                                     [a, b, c], gl.uint32, True, 1)\n\n\n@gluon.jit\ndef _four_registers(words, groups: gl.constexpr):\n    even, odd = gl.split(gl.reshape(words, (groups, 2, 2, 2)))\n    x0, x2 = gl.split(even)\n    x1, x3 = gl.split(odd)\n    return x0, x1, x2, x3\n\n\n@gluon.jit\ndef _quant_words(bits, G: gl.constexpr, QW: gl.constexpr):\n    lo = bits.to(gl.uint32)\n    hi = (bits >> 32).to(gl.uint32)\n    if QW == 4:\n        # Position both low BF16s at the tops of their dwords with a single\n        # 64-bit shift. The bottom 16 bits of each FP32 comparison operand\n        # only break ties; they are discarded when extracting the scale.\n        shifted = gl.inline_asm_elementwise(\"v_lshlrev_b64 $0, 16, $1\", \"=v,v\",\n                                            [bits], gl.uint64, True, 1)\n        d0, d1, d2, d3 = _four_registers(lo, G)\n        d4, d5, d6, d7 = _four_registers(hi, G)\n        x0, x1, x2, x3 = _four_registers(shifted.to(gl.uint32), G)\n        x4, x5, x6, x7 = _four_registers((shifted >> 32).to(gl.uint32), G)\n        t0 = _max_abs3_bits(d0, d1, d2)\n        t1 = _max_abs3_bits(d3, d4, d5)\n        t2 = _max_abs3_bits(d6, d7, x7)\n        t3 = _max_abs3_bits(x0, x1, x2)\n        t4 = _max_abs3_bits(x3, x4, x5)\n        upper = _max_abs3_bits(t0, t1, t2)\n        lower = _max_abs3_bits(t3, t4, x6)\n        local = _max_abs3_bits(upper, lower, 3425 << 16)\n        peak = gl.convert_layout(gl.max(local, 1), gl.constexpr(gl.SliceLayout(1, bits.type.layout)))\n        exponent = (peak - (993 << 16)) >> 23\n    else:\n        # Two-word lanes reduce both BF16 halves in parallel.\n        pairs = _max_pair(lo & 0x7fff7fff, hi & 0x7fff7fff)\n        pair = gl.reduce(gl.reshape(pairs, (G, 8 // QW, QW)), 2, _max_pair)\n        if G == 64:\n            # For two decode rows, clamp the two packed maxima and the floor\n            # in the same comparison. Only the low half of its result matters.\n            local = gl.inline_asm_elementwise(\n                \"v_max3_u16 $0, $1, $1, $2 op_sel:[0,1,0]\",\n                \"=v,v,v\", [pair, 3425], gl.uint32, True, 1) & 0xffff\n            peak = gl.convert_layout(gl.max(local, 1), gl.constexpr(gl.SliceLayout(1, bits.type.layout)))\n        else:\n            local = gl.inline_asm_elementwise(\n                \"v_max_u16_sdwa $0, $1, $1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:WORD_0 src1_sel:WORD_1\",\n                \"=v,v\", [pair], gl.uint32, True, 1)\n            peak = gl.convert_layout(gl.max(local, 1), gl.constexpr(gl.SliceLayout(1, bits.type.layout)))\n            peak = gl.maximum(peak, 3425)\n        # Divide the BF16 maximum by 448 with power-of-two ceiling and\n        # express the resulting scale as a biased E8M0 exponent.\n        exponent = (peak - 993) >> 7\n    q = gl.inline_asm_elementwise(\n        \"\"\"v_cvt_scalef32_pk_fp8_bf16 $0, $1, $3\n           v_cvt_scalef32_pk_fp8_bf16 $0, $2, $3 op_sel:[0,0,1]\"\"\",\n        \"=&v,v,v,v\", [lo, hi, (exponent << 23)[:, None]], gl.uint32, True, 1)\n    return q, exponent\n\n\n@gluon.jit\ndef _unpack(q, H: gl.constexpr, K: gl.constexpr):\n    halves = gl.join(q.to(gl.uint16), (q >> 16).to(gl.uint16))\n    vals = gl.join(halves.to(gl.uint8), (halves >> 8).to(gl.uint8))\n    return gl.reshape(vals, (H, K)).to(gl.float8e4nv, bitcast=True)\n\n\n@gluon.jit\ndef _activation_fragment(bits, M: gl.constexpr, NW: gl.constexpr, QW: gl.constexpr,\n                         ad: gl.constexpr, ads: gl.constexpr):\n    q, exponent = _quant_words(bits, M * 32, QW)\n    shared: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    qbuf = gl.allocate_shared_memory(gl.uint32, [M * 256], shared, value=gl.reshape(q, (M * 256,)))\n    if M != 1:\n        # Put the second scale at the next byte, not sixteen groups away.\n        # Both MFMA steps then get their scales from one 16-bit LDS access.\n        pairs = gl.permute(gl.reshape(exponent.to(gl.uint8), (M, 2, 4, 4)), (2, 0, 3, 1))\n        bytebuf = gl.allocate_shared_memory(gl.uint8, [M * 32], shared, value=gl.reshape(pairs, (M * 32,)))\n        sbuf = bytebuf._reinterpret(gl.uint16, [M * 16], shared)\n\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [NW, 1], [0, 1])\n    row = gl.arange(0, 16, layout=gl.SliceLayout(1, layout))\n    word = gl.arange(0, 64, layout=gl.SliceLayout(0, layout))\n    shard_group = (word // 8 * 4)[None, :] + (row % 4)[:, None]\n    offsets = (row // 4 % M * 256)[:, None] + 8 * shard_group + (word % 8)[None, :]\n    words = gl.reshape(qbuf.gather(gl.reshape(offsets, (1024,)), 0), (16, 64))\n\n    if M == 1:\n        # All 32 activation exponents fit in the wave that consumes them.\n        sr = gl.arange(0, 16, layout=gl.SliceLayout(1, ads))[:, None]\n        sg = gl.arange(0, 8, layout=gl.SliceLayout(0, ads))[None, :]\n        routed = gl.gather(exponent, gl.reshape(sg * 4 + sr % 4, (128,)), 0)\n        asc = gl.convert_layout(gl.reshape(routed.to(gl.uint8), (16, 8)), ads)\n    else:\n        sl: gl.constexpr = gl.BlockedLayout([1, 1], [16, 4], [NW, 1], [0, 1])\n        sr = gl.arange(0, 16, layout=gl.SliceLayout(1, sl))[:, None]\n        sg = gl.arange(0, 4, layout=gl.SliceLayout(0, sl))[None, :]\n        poff = gl.reshape(sg * (M * 4) + sr % (M * 4), (64,))\n        packed = gl.reshape(sbuf.gather(poff, 0), (16, 4))\n        unpacked = gl.join(packed.to(gl.uint8), (packed >> 8).to(gl.uint8))\n        asc = gl.convert_layout(gl.reshape(gl.permute(unpacked, (0, 2, 1)), (16, 8)), ads)\n    return gl.convert_layout(_unpack(words, 16, 256), ad), asc\n\n\n@gluon.jit\ndef _diagonal(acc, C: gl.constexpr, NW: gl.constexpr):\n    # Each real channel has four virtual columns. Take its matching\n    # shard from each column and sum those partial dots in FP32.\n    layout: gl.constexpr = gl.BlockedLayout([4, 1], [4, 16], [1, NW], [1, 0])\n    regs = gl.permute(gl.reshape(gl.convert_layout(acc, layout), (4, 4, C)), (0, 2, 1))\n    even, odd = gl.split(gl.reshape(regs, (4, C, 2, 2)))\n    r0, r2 = gl.split(even)\n    r1, r3 = gl.split(odd)\n    col = gl.arange(0, C, layout=gl.SliceLayout(0, gl.constexpr(r0.type.layout)))[None, :]\n    lo = gl.where((col & 1) == 0, r0, r1)\n    hi = gl.where((col & 1) == 0, r2, r3)\n    return gl.sum(gl.reshape(gl.where((col & 2) == 0, lo, hi), (4, C // 4, 4)), 2)\n\n\n@gluon.jit\ndef _panel_base(thread, first):\n    # In units of 32-element groups: a wave spans 8 channels (256 groups).\n    # Lane bits [3:2] select a channel pair; bits [1:0] select a K shard.\n    wave_groups = (thread // 64) * 256\n    pair_groups = (thread & 12) * 16\n    return first * 32 + ((wave_groups + pair_groups) | (thread & 3))\n\n\n@gluon.jit\ndef _two_row_panels(W, WS, first, NW: gl.constexpr, bd: gl.constexpr, bds: gl.constexpr):\n    C: gl.constexpr = 16 * NW\n    sl: gl.constexpr = gl.BlockedLayout([1, 1], [1, 64], [1, NW], [1, 0])\n    thread = gl.arange(0, 64 * NW, layout=gl.SliceLayout(0, sl))[None, :]\n    plane = gl.arange(0, 4, layout=gl.SliceLayout(1, sl))[:, None]\n    scale_off = _panel_base(thread, first) + (thread % 64 // 16) * 4 + plane * 16\n    raw_scale = cdna4.buffer_load(WS, scale_off)\n    scale = gl.reshape(raw_scale, (2, 2, NW, 4, 16))\n    scale = gl.reshape(gl.permute(scale, (2, 4, 1, 3, 0)), (C, 8, 2))\n    s0, s1 = gl.split(scale)\n\n    # A wave issues eight 16-byte packets per lane: four K packets for\n    # each panel. Reshape the loaded dwords directly into MFMA operands.\n    wl: gl.constexpr = gl.BlockedLayout([1, 1, 4], [1, 64, 1], [1, NW, 1], [2, 1, 0])\n    plane_layout: gl.constexpr = gl.SliceLayout(1, gl.SliceLayout(2, wl))\n    thread_layout: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(2, wl))\n    word_layout: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(0, wl))\n    plane = gl.expand_dims(gl.expand_dims(gl.arange(0, 8, layout=plane_layout), 1), 2)\n    thread = gl.expand_dims(gl.expand_dims(gl.arange(0, NW * 64, layout=thread_layout), 0), 2)\n    word = gl.expand_dims(gl.expand_dims(gl.arange(0, 4, layout=word_layout), 0), 0)\n    addr = _panel_base(thread, first) * 32 + (thread & 32) * 4 + (thread & 16)\n    raw = cdna4.buffer_load(W.to(gl.pointer_type(gl.uint32)), (addr + plane * 256) // 4 + word)\n    halves = gl.join(raw.to(gl.uint16), (raw >> 16).to(gl.uint16))\n    bytes_ = gl.join(halves.to(gl.uint8), (halves >> 8).to(gl.uint8))\n    packets = gl.reshape(bytes_, (2, 4, NW, 4, 16, 16)).to(gl.float8e4nv, bitcast=True)\n    panels = gl.reshape(gl.permute(packets, (2, 4, 1, 3, 5, 0)), (C, 256, 2))\n    w0, w1 = gl.split(panels)\n    weights = (gl.convert_layout(gl.permute(w0, (1, 0)), bd),\n               gl.convert_layout(gl.permute(w1, (1, 0)), bd))\n    return weights, (gl.convert_layout(s0, bds), gl.convert_layout(s1, bds))\n\n\n@gluon.jit\ndef _decode(X, W, WS, Y, M: gl.constexpr, N: gl.constexpr,\n            NW: gl.constexpr, QW: gl.constexpr, REPS: gl.constexpr, SW: gl.constexpr):\n    C: gl.constexpr = 16 * NW\n    WIDTH: gl.constexpr = 4 * NW * REPS\n    pid = gl.program_id(0).to(gl.uint32)\n    first = (pid // SW + pid % SW * (N // (WIDTH * SW))) * WIDTH\n\n    xl: gl.constexpr = gl.BlockedLayout([1, QW], [8 * QW, 8 // QW], [NW, 1], [1, 0])\n    if M != 1:\n        # Keep wave/warp ID in a single flattened index so LLVM does not need\n        # to scalarize the warp's part of a group coordinate and recombine it.\n        xc: gl.constexpr = gl.BlockedLayout([QW], [64], [NW], [0])\n        xidx = gl.arange(0, M * 256, layout=xc)\n        if M == 4:\n            raw = gl.load(X.to(gl.pointer_type(gl.uint64)) + xidx.to(gl.uint32).to(gl.uint64))\n        else:\n            raw = cdna4.buffer_load(X.to(gl.pointer_type(gl.uint64)), xidx)\n        bits = gl.convert_layout(gl.reshape(raw, (M * 32, 8)), xl)\n    else:\n        group = gl.arange(0, M * 32, layout=gl.SliceLayout(1, xl))\n        word = gl.arange(0, 8, layout=gl.SliceLayout(0, xl))\n        bits = cdna4.buffer_load(X.to(gl.pointer_type(gl.uint64)), group[:, None] * 8 + word[None, :])\n\n    core: gl.constexpr = AMDMFMALayout(4, [16, 16, 128], False, [1, NW])\n    ad: gl.constexpr = gl.DotOperandLayout(0, core, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, core, 16)\n    ads: gl.constexpr = cdna4.get_mfma_scale_layout(ad, [16, 8])\n    bds: gl.constexpr = cdna4.get_mfma_scale_layout(bd, [C, 8])\n    if M == 2:\n        weights, scales = _two_row_panels(W, WS, first, NW, bd, bds)\n    else:\n        wl: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [NW, 1], [0, 1])\n        wc = gl.arange(0, C, layout=gl.SliceLayout(1, wl))[:, None]\n        wk = gl.arange(0, 256, layout=gl.SliceLayout(0, wl))[None, :]\n        sc = gl.arange(0, C, layout=gl.SliceLayout(1, bds))[:, None]\n        sk = gl.arange(0, 8, layout=gl.SliceLayout(0, bds))[None, :]\n        if M == 4:\n            # Expose the wave-uniform portion of the two panel addresses.\n            wr = first + (wc // 16 * 4 + wc % 16 // 4) * REPS\n            sr = first + (sc // 16 * 4 + sc % 16 // 4) * REPS\n        else:\n            wr = first + wc // 4 * REPS\n            sr = first + sc // 4 * REPS\n        soff = sr * 32 + sk * 4 + sc % 4\n        weights = ()\n        scales = ()\n        for ch in gl.static_range(REPS):\n            if M == 4:\n                # Use a scalar tile base, a 32-bit lane offset, and constant\n                # instruction offsets for the four K packets and two panels.\n                lane_off = ((wr - first) * 1024 + (wc % 4) * 32\n                            + (wk % 64 // 32) * 128 + wk % 32)\n                packet_off = (wk // 64) * 256 + ch * 1024\n                w = gl.load(W + first * 1024 + lane_off.to(gl.uint32).to(gl.uint64)\n                            + packet_off.to(gl.uint64))\n            else:\n                woff = wr * 1024 + (wk // 32 * 4 + wc % 4) * 32 + wk % 32\n                w = cdna4.buffer_load(W, woff + ch * 1024)\n            weights += (gl.convert_layout(gl.permute(w, (1, 0)), bd),)\n            scales += (cdna4.buffer_load(WS, soff + ch * 32),)\n    a, asc = _activation_fragment(bits, M, NW, QW, ad, ads)\n    if M == 1:\n        # M=1 replicates A across four MFMA row groups. Select a different\n        # panel in each replica before the wave reduction, sharing its epilogue.\n        rows = gl.arange(0, 16, layout=gl.SliceLayout(1, core))[:, None]\n        dots = gl.full((16, C), 0, gl.float32, core)\n        for ch in gl.static_range(REPS):\n            dot = cdna4.mfma_scaled(a, asc, \"e4m3\", weights[ch], scales[ch], \"e4m3\",\n                                    gl.full((16, C), 0, gl.float32, core))\n            if ch == 0:\n                dots = dot\n            else:\n                dots = gl.where(rows // 4 == ch, dot, dots)\n        y = _diagonal(dots, C, NW)\n        out: gl.constexpr = y.type.layout\n        ch = gl.arange(0, 4, layout=gl.SliceLayout(1, out))[:, None]\n        col = gl.arange(0, C // 4, layout=gl.SliceLayout(0, out))[None, :]\n        cdna4.buffer_store(y.to(gl.bfloat16), Y, first + col * REPS + ch, ch < REPS)\n    else:\n        init = gl.full((16, C), 0, gl.float32, core)\n        p0 = cdna4.mfma_scaled(a, asc, \"e4m3\", weights[0], scales[0], \"e4m3\", init)\n        p1 = cdna4.mfma_scaled(a, asc, \"e4m3\", weights[1], scales[1], \"e4m3\", init)\n        if M == 2:\n            # The second pair of MFMA row groups duplicates the first. Let\n            # each copy own a different panel before the diagonal reduction.\n            rows = gl.arange(0, 16, layout=gl.SliceLayout(1, core))[:, None]\n            y = _diagonal(gl.where(rows < 8, p0, p1), C, NW).to(gl.bfloat16)\n        else:\n            f0 = _diagonal(p0, C, NW)\n            f1 = _diagonal(p1, C, NW)\n            y = gl.inline_asm_elementwise(\"v_cvt_pk_bf16_f32 $0, $1, $2\", \"=v,v,v\",\n                                          [f0, f1], gl.uint32, True, 1)\n        out: gl.constexpr = y.type.layout\n        row = gl.arange(0, 4, layout=gl.SliceLayout(1, out))[:, None]\n        col = gl.arange(0, C // 4, layout=gl.SliceLayout(0, out))[None, :]\n        if M == 2:\n            cdna4.buffer_store(y, Y, (row % 2) * N + first + col * 2 + row // 2, cache=\".wt\")\n        else:\n            cdna4.buffer_store(y, Y.to(gl.pointer_type(gl.uint32)), row * (N // 2) + first // 2 + col, cache=\".wt\")\n\n\n@gluon.jit\ndef _general(X, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr):\n    # Handle arbitrary rectangular tiles, including partial rows and columns.\n    core: gl.constexpr = AMDMFMALayout(4, [16, 16, 128], True, [2, 2])\n    ad: gl.constexpr = gl.DotOperandLayout(0, core, 16)\n    bd: gl.constexpr = gl.DotOperandLayout(1, core, 16)\n    ads: gl.constexpr = cdna4.get_mfma_scale_layout(ad, [32, 4])\n    bds: gl.constexpr = cdna4.get_mfma_scale_layout(bd, [32, 4])\n    dl: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0])\n    m0 = gl.program_id(0) * 32\n    n0 = gl.program_id(1) * 32\n    idx = gl.arange(0, 32, layout=gl.SliceLayout(1, dl))\n    ki = gl.arange(0, 128, layout=gl.SliceLayout(0, dl))\n    ns = n0 + gl.arange(0, 32, layout=gl.SliceLayout(1, bds))\n    ks = gl.arange(0, 4, layout=gl.SliceLayout(0, bds))\n    acc = gl.full((32, 32), 0, gl.float32, core)\n    for tile in range(K // 128):\n        x = gl.load(X + (m0 + idx[:, None]) * K + tile * 128 + ki[None, :],\n                    m0 + idx[:, None] < M, other=0)\n        w = gl.load(W + (n0 + idx[:, None]) * K + tile * 128 + ki[None, :],\n                    n0 + idx[:, None] < N, other=0.0)\n        ws = gl.load(WS + ns[:, None] * (K // 32) + tile * 4 + ks[None, :],\n                     ns[:, None] < N, other=0)\n        blocks = gl.reshape(x, (128, 32))\n        peak = gl.max(blocks.to(gl.uint16, bitcast=True) & 0x7fff, 1).to(gl.int32)\n        exponent = gl.maximum(((peak + 31) >> 7) - 8, 19)\n        recip = ((254 - exponent) << 23).to(gl.float32, bitcast=True)\n        q = (blocks.to(gl.float32) * recip[:, None]).to(gl.float8e4nv)\n        a = gl.convert_layout(gl.reshape(q, (32, 128)), ad)\n        s = gl.convert_layout(gl.reshape(exponent.to(gl.uint8), (32, 4)), ads)\n        b = gl.convert_layout(gl.permute(w, (1, 0)), bd)\n        acc = cdna4.mfma_scaled(a, s, \"e4m3\", b, ws, \"e4m3\", acc)\n    rm = m0 + gl.arange(0, 32, layout=gl.SliceLayout(1, core))\n    rn = n0 + gl.arange(0, 32, layout=gl.SliceLayout(0, core))\n    gl.store(Y + rm[:, None] * N + rn[None, :], acc.to(gl.bfloat16),\n             (rm[:, None] < M) & (rn[None, :] < N))\n\n\ndef mxfp8_dense_linear_gluon(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, *, out) -> torch.Tensor:\n    assert x.ndim == weight.ndim == weight_scale.ndim == 2\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.float8_e4m3fn and weight_scale.dtype == torch.uint8\n    assert x.is_contiguous() and weight.is_contiguous() and weight_scale.is_contiguous()\n    assert x.device == weight.device == weight_scale.device\n    m, k = x.shape\n    n, wk = weight.shape\n    assert m > 0 and n > 0 and k > 0 and k % 128 == 0 and wk == k\n    assert weight_scale.shape == (n, k // 32)\n    output = out\n    nw, repeats = (1, 3) if m == 1 else (4, 2)\n    width = 4 * nw * repeats\n    if (m in (1, 2, 4) and k == 1024 and n % width == 0 and n * k < 2**31\n            and x.storage_offset() % 4 == 0 and weight.storage_offset() % 16 == 0):\n        swizzle = {1: 8, 2: 2, 4: 1}[m]\n        if n % (width * swizzle) != 0:\n            swizzle = 1\n        _decode[(n // width,)](x, weight, weight_scale, output, m, n,\n                               nw, 4 if m == 4 else 2, repeats, swizzle, num_warps=nw,\n                               llvm_fn_attrs=\"amdgpu-sched-strategy=iterative-ilp\")\n    else:\n        _general[(triton.cdiv(m, 32), triton.cdiv(n, 32))](\n            x, weight, weight_scale, output, m, n, k, num_warps=4)\n    return output\n\n\ndef run(*, x, weight, weight_scale, out):\n    \"\"\"mxfp8_bf16_linear's call: sglang's e8m0 weight scales as bytes, a view of the caller's tensor; the entry\n    writes the product into the caller's out.\"\"\"\n    mxfp8_dense_linear_gluon(x, weight, weight_scale.view(torch.uint8), out=out)\n"
+      }
+    ]
+  }
+}

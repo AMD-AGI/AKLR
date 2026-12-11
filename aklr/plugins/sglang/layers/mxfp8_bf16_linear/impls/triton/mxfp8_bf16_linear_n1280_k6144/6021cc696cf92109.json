@@ -1,0 +1,114 @@
+{
+  "schema_version": 5,
+  "name": "mxfp8_bf16_linear_n1280_k6144",
+  "contract_id": "mxfp8_bf16_linear@1.0",
+  "description": "out = x_q @ w.T, rounded to bf16: x's bf16 rows quantized per 32 columns to fp8 e4m3 at a power-of-two scale, the smallest >= the 32 values' amax / 448 (amax floored at 1e-30, the e8m0 exponent clamped to [0, 254]; codes x / scale clamped to +-448), as sglang quantizes them; w the fp8 e4m3 weight times its e8m0 scale per 32 columns; the products summed in float32.",
+  "op_type": "mxfp8_bf16_linear",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Rows: the tokens of this call."
+    },
+    "n": {
+      "type": "const",
+      "value": 1280,
+      "description": "Output columns: the weight's rows on this rank."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    },
+    "k_groups": {
+      "type": "const",
+      "value": 192,
+      "description": "Weight scales per row: one per 32 columns."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The activations, bf16 rows, quantized inside the op."
+    },
+    "weight": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp8 e4m3 weight, (n, k) row-major as sglang holds it (layer.weight)."
+    },
+    "weight_scale": {
+      "shape": [
+        "n",
+        "k_groups"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -8,
+        "log2_hi": 8
+      },
+      "description": "The weight's e8m0 scale per 1 x 32, (n, k / 32) row-major: sglang's weight_scale_inv bytes."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "x_q @ w.T in float32, rounded to bf16."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"MXFP8 dense linear (mxfp8_bf16_linear@1.0) for one TP8 rank of MiniMax-M3: (n, k) = (1280, 6144), the qkv\nprojection of the three dense-attention layers, at 32 rows.\n\nout = x_q @ w.T, rounded to bf16. The bf16 rows x are quantized per 32 columns to fp8 e4m3 inside the call:\neach group's scale is the smallest power of two at or above its amax / 448, kept as an e8m0 byte, and its codes\nare x over that scale, clamped to +-448. The weight is fp8 e4m3 [n, k] with an e8m0 byte per 32 columns\n([n, k / 32]), as sglang holds it. CDNA4's scaled MFMA multiplies the codes under both scales and accumulates in\nfloat32 (split-K partials too, summed in a fixed order); the result is rounded once to bf16 into ``out``.\n\nFused MXFP8 quantization/projection with deterministic split-K reduction.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    buffer_load,\n    buffer_store,\n    get_mfma_scale_layout,\n    mfma_scaled,\n)\n\n\n@gluon.jit\ndef _project(\n    X, W, WS, Partial,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    SPLIT: gl.constexpr, TILED_PARTIAL: gl.constexpr,\n):\n    mma: gl.constexpr = AMDMFMALayout(\n        version=4,\n        instr_shape=[16, 16, 128],\n        # M=16 benefits from the opposite accumulator orientation.\n        transposed=M != 16,\n        warps_per_cta=[1, 4],\n    )\n    a_dot: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    b_dot: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    a_scale_layout: gl.constexpr = get_mfma_scale_layout(a_dot, [BM, BK // 32])\n    b_scale_layout: gl.constexpr = get_mfma_scale_layout(b_dot, [BN, BK // 32])\n\n    if M == 8:\n        quant_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 16], [8, 4, 2], [1, 4, 1], [2, 1, 0],\n        )\n    elif BM == 32:\n        quant_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 32], [32, 2, 1], [1, 4, 1], [1, 0, 2],\n        )\n    elif M <= 8:\n        quant_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 32], [8, 8, 1], [2, 2, 1], [1, 0, 2],\n        )\n    else:\n        quant_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 16], [16, 2, 2], [1, 4, 1], [2, 1, 0],\n        )\n    scale_load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 4], [16, 4], [4, 1], [0, 1],\n    )\n    a_shared = gl.allocate_shared_memory(\n        gl.float8e4nv, [BM, BK], gl.SwizzledSharedLayout(16, 1, 8, [1, 0]),\n    )\n    scale_shared_layout: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    as_shared = gl.allocate_shared_memory(gl.uint8, [BM, BK // 32], scale_shared_layout)\n    bs_shared = gl.allocate_shared_memory(gl.uint8, [BN, BK // 32], scale_shared_layout)\n    pm = 0 if M <= 16 else gl.program_id(0)\n    pn = gl.program_id(1)\n    split = gl.program_id(2)\n    rows = pm * BM + gl.arange(\n        0, BM, layout=gl.SliceLayout(1, gl.SliceLayout(2, quant_layout)),\n    )\n    groups = gl.arange(\n        0, BK // 32, layout=gl.SliceLayout(0, gl.SliceLayout(2, quant_layout)),\n    )\n    values = gl.arange(\n        0, 32, layout=gl.SliceLayout(0, gl.SliceLayout(1, quant_layout)),\n    )\n    if M == 8:\n        source_rows = rows % M\n    else:\n        source_rows = rows\n    wk = gl.arange(0, BK, layout=gl.SliceLayout(1, b_dot))\n    wn = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, b_dot))\n    sn = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(1, scale_load_layout))\n    sk = gl.arange(0, BK // 32, layout=gl.SliceLayout(0, scale_load_layout))\n\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    for step in range(gl.cdiv(K, BK * SPLIT)):\n        start = (split * gl.cdiv(K, BK * SPLIT) + step) * BK\n        weight_mask = ((wn[None, :] < N) | (N % BN == 0)) & (\n            (start + wk[:, None] < K) | (K % (BK * SPLIT) == 0)\n        )\n        if BM != 32:\n            weight = buffer_load(\n                W, wn[None, :] * K + start + wk[:, None], weight_mask, other=0.0,\n            )\n        scale_mask = ((sn[:, None] < N) | (N % BN == 0)) & (\n            (start // 32 + sk[None, :] < K // 32) | (K % (BK * SPLIT) == 0)\n        )\n        weight_scale = buffer_load(\n            WS, sn[:, None] * (K // 32) + start // 32 + sk[None, :],\n            scale_mask, other=0,\n        )\n        group_k = start + groups * 32\n        x_offset = (\n            source_rows[:, None, None] * K\n            + group_k[None, :, None] + values[None, None, :]\n        )\n        x_mask = ((rows[:, None, None] < M) | (M % BM == 0) | (M == 8)) & (\n            (group_k[None, :, None] + values[None, None, :] < K)\n            | (K % (BK * SPLIT) == 0)\n        )\n        x = buffer_load(X, x_offset, x_mask, other=0.0).to(gl.float32)\n        maximum = gl.maximum(gl.max(gl.abs(x), 2), 1.0e-30)\n        # BF16 spacing preserves the scale threshold with this reciprocal.\n        exponent = gl.minimum(\n            gl.maximum(gl.ceil(gl.log2(maximum * (1.0 / 448.0))) + 127.0, 0.0), 254.0,\n        )\n        normalized = x * gl.exp2(127.0 - exponent[:, :, None])\n        quantized = normalized.to(gl.float8e4nv)\n\n        # Consolidate the three operand conversions into one LDS barrier.\n        a_shared.store(gl.reshape(quantized, (BM, BK)))\n        as_shared.store(exponent.to(gl.uint8))\n        bs_shared.store(weight_scale)\n        if BM == 32:\n            # Keep the full weight operand out of the quantizer's live set.\n            weight = buffer_load(\n                W, wn[None, :] * K + start + wk[:, None], weight_mask, other=0.0,\n            )\n        a = a_shared.load(a_dot)\n        a_scale = as_shared.load(a_scale_layout)\n        weight_scale = bs_shared.load(b_scale_layout)\n        acc = mfma_scaled(a, a_scale, \"e4m3\", weight, weight_scale, \"e4m3\", acc)\n\n    out_m = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, mma))\n    out_n = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, mma))\n    if TILED_PARTIAL:\n        # Keep all splits of an output tile together for the larger row tile.\n        partial_offset = (\n            ((pm * gl.cdiv(N, BN) + pn) * SPLIT + split) * BM * BN\n            + (out_m[:, None] % BM) * BN + out_n[None, :] % BN\n        )\n    else:\n        partial_offset = split * M * N + out_m[:, None] * N + out_n[None, :]\n    # The small-row grids exactly cover N; retain the M=32 scheduling path.\n    out_mask = ((out_m[:, None] < M) | (M <= 16 and M % BM == 0)) & (\n        (out_n[None, :] < N) | (M <= 16 and N % BN == 0)\n    )\n    buffer_store(acc.to(Partial.dtype.element_ty), Partial, partial_offset, out_mask)\n\n\n@gluon.jit\ndef _finish(\n    Partial, Output,\n    M: gl.constexpr, N: gl.constexpr, SPLIT: gl.constexpr, RS: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, TILED_PARTIAL: gl.constexpr,\n):\n    # Each lane reduces one output in registers. Buffer addressing avoids\n    # constructing a separate 64-bit global pointer for every split value.\n    layout: gl.constexpr = gl.BlockedLayout([1, 1], [1, 64], [1, 1], [1, 0])\n    part = gl.arange(0, RS, layout=gl.SliceLayout(1, layout))\n    col = gl.program_id(0) * 64 + gl.arange(0, 64, layout=gl.SliceLayout(0, layout))\n    if TILED_PARTIAL:\n        row = col // N\n        column = col % N\n        tile = (row // BM) * gl.cdiv(N, BN) + column // BN\n        offset = (\n            ((tile[None, :] * SPLIT + part[:, None]) * BM + row[None, :] % BM) * BN\n            + column[None, :] % BN\n        )\n    else:\n        offset = part[:, None] * (M * N) + col[None, :]\n    valid = (col < M * N) | (M <= 16 and M * N % 64 == 0)\n    value = buffer_load(\n        Partial, offset,\n        (part[:, None] < SPLIT) & valid[None, :], other=0.0,\n    )\n    result = gl.sum(value, 0)\n    gl.store(Output + col, result.to(gl.bfloat16), valid)\n\n\ndef mxfp8_dense_linear_gluon(\n    x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, *, out,\n) -> torch.Tensor:\n    \"\"\"Project contiguous BF16[M,K] using canonical FP8/E8M0 weights.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    bm, bn, bk = (32 if m > 16 else 16), 64, 512\n    split = 12 if k == 6144 else 1\n    tiled_partial = m == 32 and split > 1\n    output = out\n    if split == 1:\n        partial = output\n    elif tiled_partial:\n        partial = torch.empty(\n            (triton.cdiv(m, bm) * triton.cdiv(n, bn), split, bm, bn),\n            dtype=torch.float32, device=x.device,\n        )\n    else:\n        partial = torch.empty((split, m, n), dtype=torch.float32, device=x.device)\n    _project[(triton.cdiv(m, bm), triton.cdiv(n, bn), split)](\n        x, weight, weight_scale, partial, m, n, k, bm, bn, bk, split, tiled_partial,\n        num_warps=4, waves_per_eu=4 if m in (16, 32) else 0,\n    )\n    if split != 1:\n        _finish[(triton.cdiv(m * n, 64),)](\n            partial, output, m, n, split, triton.next_power_of_2(split),\n            bm, bn, tiled_partial, num_warps=1,\n        )\n    return output\n\n\ndef run(*, x, weight, weight_scale, out):\n    \"\"\"mxfp8_bf16_linear's call: sglang's e8m0 weight scales as bytes, a view of the caller's tensor; the entry\n    writes the product into the caller's out.\"\"\"\n    mxfp8_dense_linear_gluon(x, weight, weight_scale.view(torch.uint8), out=out)\n"
+      }
+    ]
+  }
+}
