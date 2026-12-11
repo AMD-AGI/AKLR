@@ -44,3 +44,31 @@ def test_a_hand_edit_of_a_public_source_is_an_edit(monkeypatch):
     monkeypatch.setattr(book_budget, "_git", fake_git({"gemm/x.md": public}))
     monkeypatch.setattr(book_budget, "counted", lambda rel: True)
     assert book_budget.edited("main") == {"gemm/x.md"}
+
+
+MOVED = """diff --git a/b/gemm/z.md b/b/gemm/z.md
+--- a/b/gemm/z.md
++++ b/b/gemm/z.md
+@@ -30 +30 @@
+-The fold is in [small_m_gemm](../triton/small_m_gemm.md) §4 and `cases/old.md` §2.
++The fold is in [cases/bf16_triton_small_m](../cases/bf16_triton_small_m.md) §6 and `cases/new.md` §3.
+"""
+
+
+JOINED = """diff --git a/b/gemm/v.md b/b/gemm/v.md
+--- a/b/gemm/v.md
++++ b/b/gemm/v.md
+@@ -168,2 +168 @@
+-  counts: split 6 beat 1 in one run *(field, E49)* ([gemm/small_m_gemm.md](gemm/small_m_gemm.md)
+-  §6).
++  counts: split 6 beat 1 in one run *(field, E49)* ([gemm/small_m_gemm.md](../cases/small_m.md) §4).
+"""
+
+
+def test_a_page_whose_change_is_the_references_book_redirect_moves_was_not_edited(monkeypatch):
+    reworded = MOVED.replace("+The fold is in", "+The fold sits in")
+    diffs = {"gemm/z.md": MOVED, "gemm/v.md": JOINED, "gemm/w.md": reworded}
+    monkeypatch.setattr(book_budget, "_book_prefix", lambda: "b")
+    monkeypatch.setattr(book_budget, "_git", fake_git(diffs))
+    monkeypatch.setattr(book_budget, "counted", lambda rel: True)
+    assert book_budget.edited("main") == {"gemm/w.md"}

@@ -390,8 +390,8 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    week: `book_budget.py --check origin/main --weekly` holds the change to it. Merge, compress or remove the pages
    `budget.txt` lists over a cap. Move the references of a merged or removed page with
    `maintenance/book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv`, the table written there, not
-   under `maintenance/`. A page over a cap that you edit is cut by 10% with it; one whose `sources` alone
-   `book_index.py` rewrites is not edited, so count the pages over a cap that link a page before you remove it.
+   under `maintenance/`. A page over a cap that you edit is cut by 10% with it; one whose change is the `sources`
+   `book_index.py` writes, or the links and `§n` `book_redirect.py` moves (a link's text too), is not edited.
    Before you remove or merge a page, list what only it carries (a design, a kernel, a shape or M range, a
    counter-signal, the one index row that routes to it) and move each to a page that stays, or keep the page;
    after it, every range of the op's `INDEX.md` that routed to it routes to a page that covers it. The ISA
