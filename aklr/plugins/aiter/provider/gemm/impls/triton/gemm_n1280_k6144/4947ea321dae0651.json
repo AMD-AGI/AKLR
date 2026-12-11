@@ -1,0 +1,120 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n1280_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 1280,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1025
+      }
+    },
+    {
+      "axes": {
+        "m": 2048
+      }
+    },
+    {
+      "axes": {
+        "m": 3088
+      }
+    },
+    {
+      "axes": {
+        "m": 4096
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 1280, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's qkv_proj in its dense attention layers on one of eight shards (8 query heads and one replicated\nKV head of 128).\n\nMI355 BF16 projection with shape-specific tiles and asynchronous LDS rings.\n\nAll paths use 128x64 A tiles, MFMA16, and FP32 accumulation. The B tile is\none power-of-two panel or an exact-width pair. Full-row medium and square\ntiles use A3/B5 rings; large tiles use A3/B4. Separate A/B commit groups\nallow B to prefetch farther ahead without delaying the current A read.\nSmall split-K and masked medium tiles retain the balanced pipeline.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 1025, 2048, 3088,\n4096).\n\"\"\"\n\nfrom typing import NamedTuple\n\nimport torch\nimport triton\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_store, mfma\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    async_copy,\n    compute_efficient_padded_shared_layout,\n)\nfrom triton.runtime.jit import constexpr_function\nfrom triton.language.core import range as loop_range\n\n\nclass _GemmConfig(NamedTuple):\n    \"\"\"Immutable, invocation-local geometry and scheduling choices.\"\"\"\n\n    main_n: int\n    tail_n: int = 0\n    stages: int = 4\n    num_warps: int = 8\n    group_m: int = 4\n    remap: int = 0\n    split_k: int = 1\n    transpose: bool = False\n    unroll_k: int = 1\n    compute_first: bool = False\n    buffer_store: bool = False\n    copy_order: int = 0\n    scalar_a_base: bool = False\n    exact_tail: bool = False\n    max_ilp: bool = False\n    a_stages: int = 0\n    b_stages: int = 0\n\n\ndef _select_config(m: int) -> _GemmConfig:\n    \"\"\"Keep the tuned CTA-wave boundaries separate from kernel mechanics.\"\"\"\n    if m <= 1152:\n        return _GemmConfig(\n            64, 32, group_m=16, remap=2, split_k=2, transpose=True,\n            compute_first=True, buffer_store=True,\n        )\n    if m <= 2048:\n        return _GemmConfig(\n            64, 16, num_warps=4, group_m=8, remap=4, buffer_store=True,\n            copy_order=1, scalar_a_base=True, max_ilp=True,\n            a_stages=3 if m % 128 == 0 else 0,\n            b_stages=5 if m % 128 == 0 else 0,\n        )\n    if m <= 2304:\n        return _GemmConfig(64, 32, group_m=1, remap=4, exact_tail=True)\n    if m <= 3200:\n        return _GemmConfig(128, compute_first=True, max_ilp=True,\n                           a_stages=3, b_stages=5)\n    return _GemmConfig(\n        128, 32, stages=3, compute_first=True,\n        copy_order=2, scalar_a_base=True, max_ilp=True,\n        a_stages=3, b_stages=4,\n    )\n\n\n@constexpr_function\ndef _copy_layout(shared_layout, num_warps):\n    \"\"\"Map coalesced 16-byte copies to padded LDS, including small panels.\"\"\"\n    bases = list(shared_layout.offset_bases)\n    warp_end = 9 + (num_warps.bit_length() - 1)\n    while len(bases) < warp_end:\n        bases.append([0, 0])\n    return gl.DistributedLinearLayout(\n        bases[:3] + bases[warp_end:], bases[3:9], bases[9:warp_end], [], shared_layout.shape\n    )\n\n\n@constexpr_function\ndef _b_shared_layout(dot_b, width):\n    # The 16-column panel needs a custom layout for coalesced async copies.\n    if width == 16:\n        return gl.PaddedSharedLayout(\n            [[512, 32]],\n            [[1, 0], [2, 0], [4, 0], [8, 0], [16, 0], [32, 0],\n             [0, 1], [0, 2], [0, 4], [0, 8]],\n            [], [64, 16],\n        )\n    return compute_efficient_padded_shared_layout(dot_b, [64, width], gl.bfloat16)\n\n\n@gluon.jit\ndef _make_b_panel(\n    column_start, partition_k, WIDTH: gl.constexpr,\n    K: gl.constexpr, STAGES: gl.constexpr, NUM_WARPS: gl.constexpr,\n    dot_b: gl.constexpr, mma_layout: gl.constexpr,\n):\n    shared_b: gl.constexpr = _b_shared_layout(dot_b, WIDTH)\n    load_b: gl.constexpr = _copy_layout(shared_b, NUM_WARPS)\n    buffer = gl.allocate_shared_memory(gl.bfloat16, [STAGES, 64, WIDTH], shared_b)\n    columns = column_start + gl.arange(0, WIDTH, gl.SliceLayout(0, load_b))\n    b_k = gl.arange(0, 64, gl.SliceLayout(1, load_b))\n    offsets = columns[None, :] * K + b_k[:, None] + partition_k\n    return buffer, offsets, columns, gl.zeros((128, WIDTH), gl.float32, mma_layout)\n\n\n@gluon.jit\ndef _tile_coordinates(pid, M: gl.constexpr, N: gl.constexpr,\n                      BN: gl.constexpr, GROUP_M: gl.constexpr, REMAP: gl.constexpr):\n    tiles_n: gl.constexpr = gl.cdiv(N, BN)\n    if REMAP:\n        programs: gl.constexpr = gl.cdiv(M, 128) * tiles_n\n        partition = pid % REMAP\n        pid = (partition * (programs // REMAP)\n               + gl.minimum(partition, programs % REMAP) + pid // REMAP)\n    if GROUP_M == 1:\n        return pid // tiles_n, pid % tiles_n\n    group = pid // (GROUP_M * tiles_n)\n    first_m = group * GROUP_M\n    group_m = gl.minimum(gl.cdiv(M, 128) - first_m, GROUP_M)\n    return first_m + pid % group_m, pid % (GROUP_M * tiles_n) // group_m\n\n\n@gluon.jit\ndef _prefetch_stage(X, W, a_buffer, b_buffers, a_offsets, b_offsets,\n                    row_mask, b_masks, stage: gl.constexpr, k_offset,\n                    COPY_ORDER: gl.constexpr, SCALAR_A_BASE: gl.constexpr):\n    # 0: A, main B, tail B. 1: tail B, A, main B. 2: main B, tail B, A.\n    if len(b_buffers) == 2:\n        order: gl.constexpr = ((-1, 0, 1), (1, -1, 0), (0, 1, -1))[COPY_ORDER]\n    else:\n        order: gl.constexpr = (-1, 0)\n    for slot in gl.static_range(len(order)):\n        if order[slot] == -1:\n            if SCALAR_A_BASE:\n                async_copy.buffer_load_to_shared(\n                    a_buffer.index(stage), X + k_offset, a_offsets, row_mask)\n            else:\n                async_copy.buffer_load_to_shared(\n                    a_buffer.index(stage), X, a_offsets + k_offset, row_mask)\n        else:\n            async_copy.buffer_load_to_shared(\n                b_buffers[order[slot]].index(stage), W,\n                b_offsets[order[slot]] + k_offset, b_masks[order[slot]])\n    async_copy.commit_group()\n\n\n@gluon.jit\ndef _read_stage(a_buffer, b_buffers, stage: gl.constexpr,\n                dot_a: gl.constexpr, dot_b: gl.constexpr):\n    a = async_copy.load_shared_relaxed(a_buffer.index(stage), dot_a)\n    b = ()\n    for panel in gl.static_range(len(b_buffers)):\n        b += (async_copy.load_shared_relaxed(b_buffers[panel].index(stage), dot_b),)\n    return a, b\n\n\n@gluon.jit\ndef _accumulate(a, b, accumulators):\n    result = ()\n    for panel in gl.static_range(len(accumulators)):\n        result += (mfma(a, b[panel], accumulators[panel]),)\n    return result\n\n\n@gluon.jit\ndef _prefetch_independent(\n    X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n    step_a, step_b, LOAD_A: gl.constexpr, LOAD_B: gl.constexpr,\n    SCALAR_A_BASE: gl.constexpr, SLOT_A: gl.constexpr, SLOT_B: gl.constexpr,\n):\n    # A and the B panels are separate FIFO groups. Waiting for A must not\n    # also wait for the newer B group, whose data will be consumed later.\n    if LOAD_A:\n        if SCALAR_A_BASE:\n            async_copy.buffer_load_to_shared(\n                a_buffer.index(SLOT_A), X + step_a * 64, a_offsets, row_mask)\n        else:\n            async_copy.buffer_load_to_shared(\n                a_buffer.index(SLOT_A), X, a_offsets + step_a * 64, row_mask)\n        async_copy.commit_group()\n    if LOAD_B:\n        for panel in gl.static_range(len(b_buffers)):\n            async_copy.buffer_load_to_shared(\n                b_buffers[panel].index(SLOT_B), W,\n                b_offsets[panel] + step_b * 64, b_masks[panel])\n        async_copy.commit_group()\n\n\n@constexpr_function\ndef _ring_period(a, b):\n    # Unroll one common period so every LDS slot address is compile-time fixed.\n    product = a * b\n    while b:\n        a, b = b, a % b\n    return product // a\n\n\n@constexpr_function\ndef _ring_wait(step, steps, a, b):\n    # Count groups newer than the last group needed for this step. This also\n    # handles the drain, when B copies finish before the last A copies.\n    issued = min(steps, step + a - 1) + min(steps, step + b - 1)\n    delta = b - a\n    a_group = delta + 2 * step - max(0, step - steps + delta)\n    b_group = step if step < delta else 2 * step - delta + 1\n    return issued - max(a_group, b_group) - 1\n\n\n@gluon.jit\ndef _independent_pipeline(\n    X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n    accumulators, STEPS: gl.constexpr, config: gl.constexpr,\n    dot_a: gl.constexpr, dot_b: gl.constexpr,\n):\n    A: gl.constexpr = config.a_stages\n    B: gl.constexpr = config.b_stages\n    PERIOD: gl.constexpr = _ring_period(A, B)\n    MAIN_END: gl.constexpr = (STEPS - B + 1) // PERIOD * PERIOD\n    gl.static_assert(B >= A and A >= 2)\n    # Preload B farther ahead than A, leaving one free slot in each ring.\n    # The wait before each read also protects reuse of the previous slots.\n    for j in gl.static_range(B - 1):\n        _prefetch_independent(\n            X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n            j - (B - A), j, j >= B - A, True,\n            config.scalar_a_base,\n            (j - (B - A)) % A, j % B)\n    for base in loop_range(0, MAIN_END, PERIOD, loop_unroll_factor=config.unroll_k):\n        for j in gl.static_range(PERIOD):\n            async_copy.wait_group(_ring_wait(0, STEPS, A, B))\n            a = async_copy.load_shared_relaxed(a_buffer.index(j % A), dot_a)\n            b = ()\n            for panel in gl.static_range(len(b_buffers)):\n                b += (async_copy.load_shared_relaxed(b_buffers[panel].index(j % B), dot_b),)\n            if config.compute_first:\n                accumulators = _accumulate(a, b, accumulators)\n            _prefetch_independent(\n                X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n                base + j + A - 1, base + j + B - 1, True, True,\n                config.scalar_a_base,\n                (j + A - 1) % A, (j + B - 1) % B)\n            if not config.compute_first:\n                accumulators = _accumulate(a, b, accumulators)\n    for step in gl.static_range(MAIN_END, STEPS):\n        async_copy.wait_group(_ring_wait(step, STEPS, A, B))\n        a = async_copy.load_shared_relaxed(a_buffer.index(step % A), dot_a)\n        b = ()\n        for panel in gl.static_range(len(b_buffers)):\n            b += (async_copy.load_shared_relaxed(b_buffers[panel].index(step % B), dot_b),)\n        accumulators = _accumulate(a, b, accumulators)\n        if step + A - 1 < STEPS:\n            _prefetch_independent(\n                X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n                step + A - 1, step + B - 1, True, step + B - 1 < STEPS,\n                config.scalar_a_base,\n                (step + A - 1) % A, (step + B - 1) % B)\n    return accumulators\n\n\n@gluon.jit\ndef _gemm_tile(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    tile_m, tile_n, split_id, config: gl.constexpr,\n):\n    BM: gl.constexpr = 128\n    BK: gl.constexpr = 64\n    BN: gl.constexpr = config.main_n + config.tail_n\n    WIDTHS: gl.constexpr = (config.main_n, config.tail_n) if config.tail_n else (config.main_n,)\n    steps: gl.constexpr = K // (BK * config.split_k)\n    gl.static_assert(K % (BK * config.split_k) == 0)\n    if not config.a_stages:\n        gl.static_assert(steps % config.stages == 0)\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=config.transpose,\n        warps_per_cta=[4, config.num_warps // 4],\n    )\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    shared_a: gl.constexpr = compute_efficient_padded_shared_layout(\n        dot_a, [BM, BK], gl.bfloat16\n    )\n    load_a: gl.constexpr = _copy_layout(shared_a, config.num_warps)\n    a_stages: gl.constexpr = config.a_stages if config.a_stages else config.stages\n    b_stages: gl.constexpr = config.b_stages if config.b_stages else config.stages\n    a_buffer = gl.allocate_shared_memory(gl.bfloat16, [a_stages, BM, BK], shared_a)\n    rows = tile_m * BM + gl.arange(0, BM, gl.SliceLayout(1, load_a))\n    a_k = gl.arange(0, BK, gl.SliceLayout(0, load_a))\n    partition_k = split_id * (K // config.split_k)\n    a_offsets = rows[:, None] * K + a_k[None, :] + partition_k\n    row_mask = (rows[:, None] < M) if M % BM else None\n\n    b_buffers, b_offsets, b_masks, accumulators = (), (), (), ()\n    for panel in gl.static_range(len(WIDTHS)):\n        buffer, offsets, columns, acc = _make_b_panel(\n            tile_n * BN + panel * config.main_n, partition_k, WIDTHS[panel],\n            K, b_stages, config.num_warps, dot_b, mma_layout,\n        )\n        mask = (columns[None, :] < N) if N % BN and not config.exact_tail else True\n        b_buffers += (buffer,)\n        b_offsets += (offsets,)\n        b_masks += (mask,)\n        accumulators += (acc,)\n\n    if config.a_stages:\n        accumulators = _independent_pipeline(\n            X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n            accumulators, steps, config, dot_a, dot_b)\n    else:\n        # Keep one slot free. The wait before each read also completes all waves'\n        # previous LDS reads before that old slot is reused by the next prefetch.\n        for j in gl.static_range(config.stages - 1):\n            _prefetch_stage(X, W, a_buffer, b_buffers, a_offsets, b_offsets,\n                            row_mask, b_masks, j, j * BK, config.copy_order, config.scalar_a_base)\n        for step in loop_range(\n            0, steps - config.stages, config.stages, loop_unroll_factor=config.unroll_k\n        ):\n            for j in gl.static_range(config.stages):\n                async_copy.wait_group(config.stages - 2)\n                a, b = _read_stage(a_buffer, b_buffers, j, dot_a, dot_b)\n                if config.compute_first:\n                    accumulators = _accumulate(a, b, accumulators)\n                _prefetch_stage(\n                    X, W, a_buffer, b_buffers, a_offsets, b_offsets, row_mask, b_masks,\n                    (j + config.stages - 1) % config.stages,\n                    (step + config.stages - 1 + j) * BK,\n                    config.copy_order, config.scalar_a_base,\n                )\n                if not config.compute_first:\n                    accumulators = _accumulate(a, b, accumulators)\n        for j in gl.static_range(config.stages):\n            async_copy.wait_group(config.stages - 2 if j == 0 else config.stages - j - 1)\n            a, b = _read_stage(a_buffer, b_buffers, j, dot_a, dot_b)\n            if j == 0:\n                _prefetch_stage(X, W, a_buffer, b_buffers, a_offsets, b_offsets,\n                                row_mask, b_masks, config.stages - 1, (steps - 1) * BK,\n                                config.copy_order, config.scalar_a_base)\n            accumulators = _accumulate(a, b, accumulators)\n\n    out_rows = tile_m * BM + gl.arange(0, BM, gl.SliceLayout(1, mma_layout))\n    for panel in gl.static_range(len(WIDTHS)):\n        out_columns = tile_n * BN + panel * config.main_n + gl.arange(\n            0, WIDTHS[panel], gl.SliceLayout(0, mma_layout)\n        )\n        mask = out_rows[:, None] < M\n        if N % BN and not config.exact_tail:\n            mask = mask & (out_columns[None, :] < N)\n        if config.buffer_store:\n            if config.transpose:\n                indices = out_columns[None, :] * M + out_rows[:, None]\n            else:\n                indices = out_rows[:, None] * N + out_columns[None, :]\n            buffer_store(accumulators[panel].to(Y.dtype.element_ty), Y,\n                         split_id * M * N + indices, mask)\n        elif config.transpose:\n            indices = out_columns[None, :] * M + out_rows[:, None]\n            pointers = Y + split_id * M * N + indices\n        elif config.tail_n == 0 and config.split_k == 1:\n            # Preserve the single-panel address form: it enables wider stores.\n            pointers = Y + out_rows[:, None] * N + out_columns[None, :]\n        else:\n            indices = out_rows[:, None] * N + out_columns[None, :]\n            pointers = Y + split_id * M * N + indices\n        if not config.buffer_store:\n            gl.store(pointers, accumulators[panel].to(Y.dtype.element_ty), mask)\n\n\n@gluon.jit\ndef _gemm(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n          config: gl.constexpr, tail_config: gl.constexpr):\n    split_id = gl.program_id(0) % config.split_k\n    tile_m, tile_n = _tile_coordinates(\n        gl.program_id(0) // config.split_k, M, N,\n        config.main_n + config.tail_n, config.group_m, config.remap,\n    )\n    if config.exact_tail:\n        # Thirteen 96-column tiles; the 32-column tail starts at 1248 = 39 * 32.\n        gl.static_assert(N == 1280 and config.main_n + config.tail_n == 96)\n        if tile_n == 13:\n            _gemm_tile(X, W, Y, M, N, K, tile_m, 39, 0, tail_config)\n        else:\n            _gemm_tile(X, W, Y, M, N, K, tile_m, tile_n, 0, config)\n    else:\n        _gemm_tile(X, W, Y, M, N, K, tile_m, tile_n, split_id, config)\n\n\n@gluon.jit\ndef _reduce_split_k(Partials, Y, ELEMENTS: gl.constexpr, BLOCK: gl.constexpr = 2048):\n    # Eight adjacent elements per lane give vectorized FP32 loads/BF16 stores.\n    layout: gl.constexpr = gl.BlockedLayout([8], [64], [4], [0])\n    offsets = gl.program_id(0) * BLOCK + gl.arange(0, BLOCK, layout=layout)\n    acc = gl.full((BLOCK,), 0, gl.float32, layout)\n    for split in gl.static_range(2):\n        acc += gl.load(Partials + split * ELEMENTS + offsets, offsets < ELEMENTS, other=0)\n    gl.store(Y + offsets, acc.to(gl.bfloat16), offsets < ELEMENTS)\n\n\ndef _validate_inputs(\n    x: torch.Tensor, weight: torch.Tensor,\n    block_m: int, block_n: int, block_k: int,\n) -> tuple[int, int, int]:\n    \"\"\"Validate the input contract and return logical GEMM dimensions.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    for block_size in (block_m, block_n, block_k):\n        assert block_size > 0 and (block_size & (block_size - 1)) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert n == 1280 and k == 6144 and 1025 <= m <= 4096\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    return m, n, k\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Return BF16 ``x @ weight.T`` for the contiguous MI355 projection.\"\"\"\n    m, n, k = _validate_inputs(x, weight, block_m, block_n, block_k)\n    config = _select_config(m)\n    tail_config = config._replace(main_n=32, tail_n=0) if config.exact_tail else None\n    target = out\n    if config.split_k > 1:\n        # FP32 partitions are overwritten on every invocation/replay; round once.\n        target = torch.empty((config.split_k, m, n), dtype=torch.float32, device=x.device)\n    left, right, rows, columns = (weight, x, n, m) if config.transpose else (x, weight, m, n)\n    programs = (\n        triton.cdiv(rows, 128)\n        * triton.cdiv(columns, config.main_n + config.tail_n) * config.split_k\n    )\n    _gemm[(programs,)](\n        left, right, target, rows, columns, k, config, tail_config,\n        num_warps=config.num_warps,\n        llvm_fn_attrs=[[\"amdgpu-sched-strategy\", \"max-ilp\"]] if config.max_ilp else [],\n    )\n    if config.split_k > 1:\n        _reduce_split_k[(triton.cdiv(m * n, 2048),)](target, out, m * n, num_warps=4)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

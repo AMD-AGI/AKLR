@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 64
+      }
+    },
+    {
+      "axes": {
+        "m": 128
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 6144, K = 2048 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's attention o_proj (and its EAGLE3 draft's) on one of four shards.\n\nBF16 projection GEMM with MFMA-matched asynchronous LDS staging on CDNA4.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 64, 128, 256).\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna3 import mfma, buffer_store\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy as cp\nfrom triton.experimental.gluon.language.amd.cdna4 import compute_efficient_padded_shared_layout\n\n\n@gluon.constexpr_function\ndef _physical_copy_layout(shared, shape, warps):\n    # Map each 128-bit lane copy to the padded layout's physical order.\n    bases = shared.offset_bases\n    warp_bits = warps.bit_length() - 1\n    return gl.DistributedLinearLayout(\n        reg_bases=bases[:3] + bases[9 + warp_bits:],\n        lane_bases=bases[3:9],\n        warp_bases=bases[9:9 + warp_bits],\n        block_bases=[],\n        shape=shape,\n    )\n\n\n@gluon.jit\ndef _copy_to_shared(dest, ptr, row_offset, k_offset, mask, BUFFER: gl.constexpr):\n    if BUFFER:\n        cp.buffer_load_to_shared(dest, ptr, row_offset + k_offset, mask, other=0)\n    else:\n        cp.global_load_to_shared(dest, ptr + row_offset + k_offset, mask, other=0)\n\n\n@gluon.jit\ndef _gemm(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    WM: gl.constexpr, INSTR: gl.constexpr,\n    STAGES: gl.constexpr, NW: gl.constexpr,\n    BUFFER_A: gl.constexpr, BUFFER_B: gl.constexpr, TRANS: gl.constexpr,\n    STORE_MODE: gl.constexpr, N_SPLIT: gl.constexpr, SCALAR_X: gl.constexpr,\n    SCALAR_W: gl.constexpr = False, BUFFER_STORE: gl.constexpr = False,\n    GRID_SPLIT: gl.constexpr = 1, STORE_CACHE: gl.constexpr = \"\",\n    WEIGHT_FIRST: gl.constexpr = False,\n    UNSIGNED_INDEX: gl.constexpr = False, SMALL_GRID: gl.constexpr = False,\n    FINAL_WAIT: gl.constexpr = True,\n    ABS_STORE: gl.constexpr = False,\n    INTERLEAVE: gl.constexpr = False,\n    COPY_FIRST: gl.constexpr = False, TILE_W: gl.constexpr = False,\n):\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4,\n        instr_shape=[INSTR, INSTR, 32 if INSTR == 16 else 16],\n        transposed=TRANS,\n        warps_per_cta=[WM, NW // WM],\n    )\n    a_dot_layout: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    b_dot_layout: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    a_shared_layout: gl.constexpr = compute_efficient_padded_shared_layout(\n        a_dot_layout, [BM, BK], gl.bfloat16)\n    b_shared_layout: gl.constexpr = compute_efficient_padded_shared_layout(\n        b_dot_layout, [BK, BN], gl.bfloat16)\n    a_load_layout: gl.constexpr = _physical_copy_layout(a_shared_layout, [BM, BK], NW)\n    b_load_layout: gl.constexpr = _physical_copy_layout(b_shared_layout, [BK, BN], NW)\n\n    pid = gl.program_id(0)\n    if UNSIGNED_INDEX:\n        pid = pid.to(gl.uint32)\n    if SMALL_GRID:\n        pm = pid // (GRID_SPLIT // gl.cdiv(M, BM))\n        pn = (pid % (GRID_SPLIT // gl.cdiv(M, BM))) * (gl.cdiv(M, BM) * gl.cdiv(N, BN) // GRID_SPLIT) + gl.program_id(1)\n    else:\n        pm = pid // gl.cdiv(N, BN)\n        pn = pid % gl.cdiv(N, BN)\n        if N_SPLIT > 1:\n            pn = (pn % N_SPLIT) * (gl.cdiv(N, BN) // N_SPLIT) + pn // N_SPLIT\n    rm = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, a_load_layout))\n    rn = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, b_load_layout))\n    ak = gl.arange(0, BK, layout=gl.SliceLayout(0, a_load_layout))\n    bk = gl.arange(0, BK, layout=gl.SliceLayout(1, b_load_layout))\n    if SCALAR_X:\n        X += pm * BM * SXM\n        a_rows = gl.arange(0, BM, layout=gl.SliceLayout(1, a_load_layout))\n    else:\n        a_rows = rm\n    # Small tiles rebase W once; medium tiles also rebase its K offset per copy.\n    if SCALAR_W or TILE_W:\n        W += pn * BN * SWN\n        b_cols = gl.arange(0, BN, layout=gl.SliceLayout(0, b_load_layout))\n    else:\n        b_cols = rn\n    acc = gl.zeros((BM, BN), gl.float32, mma_layout)\n    a_smem = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BM, BK], a_shared_layout)\n    b_smem = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BK, BN], b_shared_layout)\n    MAIN_STEPS: gl.constexpr = triton.cdiv(K, BK) - (STAGES - 1)\n\n    # Prefill the asynchronous ring, leaving one slot free for lookahead.\n    for i in gl.static_range(STAGES - 1):\n        ka = i * BK + ak\n        kb = i * BK + bk\n        for operand in gl.static_range(2):\n            if (operand == 0) != WEIGHT_FIRST:\n                _copy_to_shared(\n                    a_smem.index(i),\n                    X + (i * BK * SXK if SCALAR_X else 0),\n                    a_rows[:, None] * SXM, (ak if SCALAR_X else ka)[None, :] * SXK,\n                    ((M % BM == 0) | (rm[:, None] < M))\n                    & ((K % BK == 0) | (ka[None, :] < K)),\n                    BUFFER_A,\n                )\n            else:\n                _copy_to_shared(\n                    b_smem.index(i),\n                    W + (i * BK * SWK if SCALAR_W else 0),\n                    b_cols[None, :] * SWN, (bk if SCALAR_W else kb)[:, None] * SWK,\n                    ((N % BN == 0) | (rn[None, :] < N))\n                    & ((K % BK == 0) | (kb[:, None] < K)),\n                    BUFFER_B,\n                )\n        cp.commit_group()\n\n    # Large tiles interleave LDS reads with lookahead copies. Small full tiles\n    # issue both copies before reading the current slot to reduce live registers.\n    # The wait must precede every copy: its barrier protects ring-slot reuse.\n    # Constant K offsets and ring slots allow full unrolling.\n    for step in gl.static_range(MAIN_STEPS):\n        cp.wait_group(STAGES - 2)\n        if not INTERLEAVE and not COPY_FIRST:\n            a = cp.load_shared_relaxed(a_smem.index(step % STAGES), a_dot_layout)\n            b = cp.load_shared_relaxed(b_smem.index(step % STAGES), b_dot_layout)\n        future = step + STAGES - 1\n        ka = future * BK + ak\n        kb = future * BK + bk\n        for operand in gl.static_range(2):\n            if (operand == 0) != WEIGHT_FIRST:\n                if INTERLEAVE:\n                    a = cp.load_shared_relaxed(a_smem.index(step % STAGES), a_dot_layout)\n                _copy_to_shared(\n                    a_smem.index(future % STAGES),\n                    X + (future * BK * SXK if SCALAR_X else 0),\n                    a_rows[:, None] * SXM, (ak if SCALAR_X else ka)[None, :] * SXK,\n                    ((M % BM == 0) | (rm[:, None] < M))\n                    & ((K % BK == 0) | (ka[None, :] < K)),\n                    BUFFER_A,\n                )\n            else:\n                if INTERLEAVE:\n                    b = cp.load_shared_relaxed(b_smem.index(step % STAGES), b_dot_layout)\n                _copy_to_shared(\n                    b_smem.index(future % STAGES),\n                    W + (future * BK * SWK if SCALAR_W else 0),\n                    b_cols[None, :] * SWN, (bk if SCALAR_W else kb)[:, None] * SWK,\n                    ((N % BN == 0) | (rn[None, :] < N))\n                    & ((K % BK == 0) | (kb[:, None] < K)),\n                    BUFFER_B,\n                )\n        if COPY_FIRST:\n            a = cp.load_shared_relaxed(a_smem.index(step % STAGES), a_dot_layout)\n            b = cp.load_shared_relaxed(b_smem.index(step % STAGES), b_dot_layout)\n        if INTERLEAVE:\n            acc = mfma(a, b, acc)\n            cp.commit_group()\n        else:\n            cp.commit_group()\n            acc = mfma(a, b, acc)\n\n    # Drain in increasing K order without issuing unused copies.\n    for tail in gl.static_range(STAGES - 1):\n        cp.wait_group(STAGES - 2 - tail)\n        step = MAIN_STEPS + tail\n        if INTERLEAVE:\n            b = cp.load_shared_relaxed(b_smem.index(step % STAGES), b_dot_layout)\n            a = cp.load_shared_relaxed(a_smem.index(step % STAGES), a_dot_layout)\n        else:\n            a = cp.load_shared_relaxed(a_smem.index(step % STAGES), a_dot_layout)\n            b = cp.load_shared_relaxed(b_smem.index(step % STAGES), b_dot_layout)\n        acc = mfma(a, b, acc)\n    if FINAL_WAIT:\n        cp.wait_group(0)\n\n    if STORE_MODE == 1:\n        store_layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [NW, 1], [1, 0])\n        acc = gl.convert_layout(acc.to(gl.bfloat16), store_layout)\n    else:\n        store_layout: gl.constexpr = mma_layout\n    om = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, store_layout))\n    on = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, store_layout))\n    mask = ((M % BM == 0) | (om[:, None] < M)) & ((N % BN == 0) | (on[None, :] < N))\n    if BUFFER_STORE and ABS_STORE:\n        # Absolute offsets avoid per-tile descriptor rebasing for wide stores.\n        buffer_store(acc.to(gl.bfloat16), Y,\n                     om[:, None] * N + on[None, :], mask, cache=STORE_CACHE)\n    elif BUFFER_STORE:\n        local_m = gl.arange(0, BM, layout=gl.SliceLayout(1, store_layout))\n        local_n = gl.arange(0, BN, layout=gl.SliceLayout(0, store_layout))\n        buffer_store(acc.to(gl.bfloat16), Y + pm * BM * N + pn * BN,\n                     local_m[:, None] * N + local_n[None, :], mask, cache=STORE_CACHE)\n    else:\n        gl.store(Y + om[:, None] * N + on[None, :], acc, mask, cache_modifier=STORE_CACHE)\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T with FP32 accumulation and BF16 output.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype == weight.dtype == torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n\n    if m <= 64:\n        config = (32, 64, 64, 2, 16, 5, 4)\n    elif m <= 128:\n        config = (64, 64, 64, 2, 32, 4, 4)\n    else:\n        config = (64, 128, 64, 2, 16, 4, 4)\n    bm, bn, bk, wm, instr, stages, warps = config\n    stages = min(stages, triton.cdiv(k, bk) + 1)\n    full_tiles = m % bm == 0 and n % bn == 0 and k % bk == 0\n    medium_full = 64 < m <= 128 and full_tiles\n    large_full = m > 128 and full_tiles\n    n_tiles = triton.cdiv(n, bn)\n    grid_size = triton.cdiv(m, bm) * n_tiles\n    transposed = m <= 64 or (m <= 128 and not full_tiles) or large_full\n    scheduler = [[\"amdgpu-sched-strategy\", \"iterative-ilp\"]] if medium_full else []\n    n_split = 8 if m <= 128 and n_tiles % 8 == 0 else 1\n    if medium_full and n_tiles % 24 == 0:\n        n_split = 24\n    # Large tiles traverse N consecutively; only small tiles permute the grid.\n    grid_split = 1\n    small_full = m <= 64 and full_tiles\n    if small_full:\n        wm = 1\n        transposed = False\n        n_split = 1\n        grid_split = 16 if grid_size % 16 == 0 else 1\n    # BF16-first redistribution produces four 128-bit stores per large-tile lane.\n    store_layout = 1 if large_full or (m <= 64 and not small_full) else 0\n    store_cache = \".wt\" if large_full else (\".cs\" if medium_full else \"\")\n    small_grid = small_full and grid_split > 1\n    grid = (grid_split, grid_size // grid_split) if small_grid else (grid_size,)\n    _gemm[grid](\n        x, weight, out, m, n, k, *x.stride(), *weight.stride(),\n        bm, bn, bk, wm, instr, stages, warps,\n        True, m <= 128, transposed, store_layout, n_split,\n        m > 128 or medium_full, medium_full,\n        full_tiles, grid_split, store_cache, small_full,\n        UNSIGNED_INDEX=full_tiles,\n        SMALL_GRID=small_grid,\n        FINAL_WAIT=not (small_full or medium_full),\n        ABS_STORE=large_full,\n        INTERLEAVE=large_full,\n        COPY_FIRST=small_full,\n        TILE_W=small_full,\n        num_warps=warps,\n        llvm_fn_attrs=scheduler,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n1280_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 1280,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 8
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 1280, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's qkv_proj in its dense attention layers on one of eight shards (8 query heads and one replicated\nKV head of 128).\n\nCDNA4 BF16 projection with streaming loads and descriptor-free stores.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 8).\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import mfma\n\n\n@gluon.jit\ndef _load_fragment(ptr, phase, stage, mma: gl.constexpr, cache: gl.constexpr = \"\"):\n    \"\"\"Pack four K stripes into aligned, native eight-BF16 fragments.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 32, 2], [1, 1, 1], [1, 2, 0]\n    )\n    rows = gl.arange(0, 32, layout=gl.SliceLayout(0, gl.SliceLayout(2, layout)))\n    kk = gl.arange(0, 128, layout=gl.SliceLayout(0, gl.SliceLayout(1, layout)))\n    # Each 2048-element band contains all four phases, so XOR is a bijection.\n    band = (stage * 512) ^ ((phase % 4) * 512)\n    k = (kk[None, None, :] // 8 * 4 + rows[None, :, None] % 4) * 8\n    k += kk[None, None, :] % 8\n    offsets = rows[None, :, None] // 4 * 6144 + k + band\n    offsets = gl.max_contiguous(gl.multiple_of(offsets, (1, 1, 8)), (1, 1, 8))\n    values = gl.load(ptr + offsets, cache_modifier=cache)\n    return gl.convert_layout(values, gl.DotOperandLayout(0, mma, 8), assert_trivial=True)\n\n\n@gluon.jit\ndef _exchange_pair(values, axis: gl.constexpr):\n    \"\"\"Exchange two lanes exactly, without floating-point arithmetic.\"\"\"\n    bits = values.to(gl.uint32, bitcast=True)\n    pair_xor = gl.xor_sum(bits, axis)\n    pair_xor, _ = gl.broadcast(gl.expand_dims(pair_xor, axis), bits)\n    return (pair_xor ^ bits).to(gl.float32, bitcast=True)\n\n\n@gluon.jit\ndef _projection(x_ptr, weight_ptr, out_ptr):\n    \"\"\"Produce an 8x8 output tile without shared memory or barriers.\"\"\"\n    mma: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[32, 32, 16], transposed=False,\n        warps_per_cta=[1, 1, 1],\n    )\n    tile = gl.program_id(0).to(gl.uint32)\n    tile = tile % 40 * 4 + tile // 40\n    phase = tile // 32\n    weight_bytes = weight_ptr.to(gl.pointer_type(gl.int8))\n    weight_ptr = (weight_bytes + tile * (8 * 6144 * 2)).to(\n        gl.pointer_type(gl.bfloat16)\n    )\n    out_ptr += tile * 8\n    acc = gl.zeros((1, 32, 32), gl.float32, mma)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    # Stream each weight tile once; activation tiles remain cacheable.\n    for iteration in gl.static_range(12):\n        stage = iteration % 2 * 6 + iteration // 2\n        b = _load_fragment(weight_ptr, phase, stage, mma, \".cg\")\n        a = _load_fragment(x_ptr, phase, stage, mma)\n        b = gl.convert_layout(gl.permute(b, (0, 2, 1)), dot_b, assert_trivial=True)\n        acc = mfma(a, b, acc)\n\n    native: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 4], [1, 32, 2], [1, 1, 1], [1, 2, 0]\n    )\n    values = gl.convert_layout(gl.permute(acc, (0, 2, 1)), native, assert_trivial=True)\n    even, odd = gl.split(gl.reshape(values, (1, 32, 16, 2)))\n    rows = gl.arange(\n        0, 32, layout=gl.SliceLayout(0, gl.SliceLayout(2, even.type.layout))\n    )\n    values = gl.where(rows[None, :, None] % 2 == 0, even, odd)\n    # Select matching K stripes and route each result to its owning lane.\n    lo, hi = gl.split(gl.reshape(values, (1, 32, 2, 2, 2, 2)))\n    lo0, lo1 = gl.split(gl.permute(lo, (0, 1, 3, 4, 2)))\n    hi0, hi1 = gl.split(gl.permute(hi, (0, 1, 3, 4, 2)))\n    row_layout: gl.constexpr = gl.SliceLayout(\n        0, gl.SliceLayout(2, gl.SliceLayout(3, lo0.type.layout))\n    )\n    rows = gl.arange(0, 32, layout=row_layout)\n    local = gl.where(rows[None, :, None, None] % 4 < 2, lo0, hi1)\n    remote = gl.where(rows[None, :, None, None] % 4 < 2, lo1, hi0)\n    remote = _exchange_pair(gl.reshape(remote, (1, 8, 2, 2, 2, 2)), 2)\n    remote = gl.reshape(remote, (1, 32, 2, 2))\n    remote = gl.convert_layout(remote, local.type.layout, assert_trivial=True)\n    combined = local + remote\n    # Finish the four-stripe reduction with three total FP32 additions.\n    lo, hi = gl.split(gl.permute(combined, (0, 1, 3, 2)))\n    rows = gl.arange(\n        0, 32, layout=gl.SliceLayout(0, gl.SliceLayout(2, lo.type.layout))\n    )\n    local = gl.where(rows[None, :, None] % 2 == 0, lo, hi)\n    remote = gl.where(rows[None, :, None] % 2 == 0, hi, lo)\n    remote = _exchange_pair(gl.reshape(remote, (1, 8, 2, 2, 2)), 3)\n    remote = gl.reshape(remote, (1, 32, 2))\n    remote = gl.convert_layout(remote, local.type.layout, assert_trivial=True)\n    result = gl.reshape(local + remote, (8, 8))\n    out_columns = gl.arange(0, 8, layout=gl.SliceLayout(1, result.type.layout))\n    out_rows = gl.arange(0, 8, layout=gl.SliceLayout(0, result.type.layout))\n    # A scalar-base global store avoids constructing a buffer descriptor.\n    offsets = out_rows[None, :] * 1280 + out_columns[:, None]\n    gl.store(out_ptr + offsets, result.to(gl.bfloat16))\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Compute contiguous BF16 x[8,6144] @ weight[1280,6144].T.\"\"\"\n    assert x.shape == (8, 6144) and weight.shape == (1280, 6144)\n    assert x.stride() == (6144, 1) and weight.stride() == (6144, 1)\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n    _projection[(160,)](\n        x, weight, out, num_warps=1, waves_per_eu=1,\n        llvm_fn_attrs=[\n            [\"amdgpu-sched-strategy\", \"iterative-ilp\"],\n            [\"target-features\", \"-packed-fp32-ops\"],\n        ],\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

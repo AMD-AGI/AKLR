@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2304_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2304,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 2304, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's qkv_proj in its three dense attention layers on one of four shards (16 query heads and one KV\nhead of 128).\n\nMI355 BF16 projection with row-adaptive tiles and FP32 split reduction.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 64).\n\"\"\"\n\nimport torch\nfrom triton.runtime.jit import constexpr_function\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    async_copy, buffer_load, buffer_store,\n    compute_efficient_padded_shared_layout, mfma,\n)\n\n\n@constexpr_function\ndef _async_copy_layout(shared, shape):\n    \"\"\"Distribute 128-bit copies in the padded LDS physical order.\"\"\"\n    bases = shared.offset_bases\n    return gl.DistributedLinearLayout(\n        reg_bases=bases[:3] + bases[11:], lane_bases=bases[3:9],\n        warp_bases=bases[9:11], block_bases=[], shape=shape,\n    )\n\n\n@gluon.jit\ndef _gemm_partial(X, W, Partial, M: gl.constexpr, K: gl.constexpr):\n    BM: gl.constexpr = 32 if M <= 32 else 64\n    BN: gl.constexpr = 32\n    BK: gl.constexpr = 128\n    SPLIT: gl.constexpr = 6\n    DEPTH: gl.constexpr = 3\n    CHUNK: gl.constexpr = 2\n    STEPS: gl.constexpr = K // (BK * SPLIT)\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[2, 2], tiles_per_warp=[1, 2],\n    )\n    dot_w: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    dot_x: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    shared_w: gl.constexpr = compute_efficient_padded_shared_layout(\n        dot_w, [2 * BN, BK], gl.bfloat16,\n    )\n    shared_x: gl.constexpr = compute_efficient_padded_shared_layout(\n        dot_x, [BK, BM], gl.bfloat16,\n    )\n    copy_w: gl.constexpr = _async_copy_layout(shared_w, [2 * BN, BK])\n    copy_x: gl.constexpr = _async_copy_layout(shared_x, [BK, BM])\n    # Keep operand rings contiguous; a third slot permits delayed refill.\n    input_slots = ()\n    weight_slots = ()\n    for stage in gl.static_range(DEPTH):\n        input_slots += (gl.allocate_shared_memory(gl.bfloat16, [BK, BM], shared_x),)\n    for stage in gl.static_range(DEPTH):\n        weight_slots += (gl.allocate_shared_memory(gl.bfloat16, [2 * BN, BK], shared_w),)\n    part = gl.program_id(1).to(gl.uint32)\n    pair = (gl.program_id(0) + 4 * gl.program_id(2)).to(gl.uint32)\n    gl.assume(part < SPLIT)\n    wn = gl.arange(0, 2 * BN, layout=gl.SliceLayout(1, copy_w))\n    wk = gl.arange(0, BK, layout=gl.SliceLayout(0, copy_w))\n    xk = gl.arange(0, BK, layout=gl.SliceLayout(1, copy_x))\n    xm = gl.arange(0, BM, layout=gl.SliceLayout(0, copy_x))\n    # Padding rows are never exposed by the reducer.\n    xm = gl.minimum(xm, M - 1)\n    w_offsets = wn[:, None] * K + wk[None, :]\n    x_offsets = xm[None, :] * K + xk[:, None]\n    acc_left = gl.zeros((BN, BM), gl.float32, mma_layout)\n    acc_right = gl.zeros((BN, BM), gl.float32, mma_layout)\n    # Disjoint cyclic K chunks, with neighboring pairs sharing a phase.\n    phase = (pair // 2) & (STEPS // CHUNK - 1)\n    for stage in gl.static_range(DEPTH - 1):\n        k_tile = ((stage // CHUNK) ^ phase) * CHUNK * SPLIT + stage % CHUNK\n        if stage % 2 == 0:\n            async_copy.buffer_load_to_shared(\n                input_slots[stage], X + ((part * CHUNK + k_tile) * BK).to(gl.uint32), x_offsets,\n            )\n            async_copy.buffer_load_to_shared(\n                weight_slots[stage],\n                W + (pair * (2 * BN) * K + (part * CHUNK + k_tile) * BK).to(gl.uint32), w_offsets,\n            )\n        else:\n            async_copy.buffer_load_to_shared(\n                weight_slots[stage],\n                W + (pair * (2 * BN) * K + (part * CHUNK + k_tile) * BK).to(gl.uint32), w_offsets,\n            )\n            async_copy.buffer_load_to_shared(\n                input_slots[stage], X + ((part * CHUNK + k_tile) * BK).to(gl.uint32), x_offsets,\n            )\n        async_copy.commit_group()\n    for step in gl.static_range(STEPS):\n        next_step = step + DEPTH - 1\n        next_tile = ((next_step // CHUNK) ^ phase) * CHUNK * SPLIT + next_step % CHUNK\n        async_copy.wait_group(min(DEPTH - 2, STEPS - step - 1))\n        # Publish the current stage and finish reads before ring-slot reuse.\n        gl.barrier()\n        weights = weight_slots[step % DEPTH]\n        inputs = input_slots[step % DEPTH]\n        x_values = async_copy.load_shared_relaxed(inputs, dot_x)\n        left_values = async_copy.load_shared_relaxed(weights.slice(0, BN), dot_w)\n        acc_left = mfma(left_values, x_values, acc_left)\n        if step + DEPTH - 1 < STEPS:\n            if step % 2 == 0:\n                async_copy.buffer_load_to_shared(\n                    input_slots[(step + DEPTH - 1) % DEPTH],\n                    X + ((part * CHUNK + next_tile) * BK).to(gl.uint32), x_offsets,\n                )\n                async_copy.buffer_load_to_shared(\n                    weight_slots[(step + DEPTH - 1) % DEPTH],\n                    W + (pair * (2 * BN) * K + (part * CHUNK + next_tile) * BK).to(gl.uint32), w_offsets,\n                )\n            else:\n                async_copy.buffer_load_to_shared(\n                    weight_slots[(step + DEPTH - 1) % DEPTH],\n                    W + (pair * (2 * BN) * K + (part * CHUNK + next_tile) * BK).to(gl.uint32), w_offsets,\n                )\n                async_copy.buffer_load_to_shared(\n                    input_slots[(step + DEPTH - 1) % DEPTH],\n                    X + ((part * CHUNK + next_tile) * BK).to(gl.uint32), x_offsets,\n                )\n            async_copy.commit_group()\n        right_values = async_copy.load_shared_relaxed(weights.slice(BN, BN), dot_w)\n        acc_right = mfma(right_values, x_values, acc_right)\n    out_n = gl.arange(0, BN, layout=gl.SliceLayout(1, mma_layout))\n    out_m = gl.arange(0, BM, layout=gl.SliceLayout(0, mma_layout))\n    # Four adjacent M values remain together for 128-bit partial stores.\n    within_tile = (\n        (out_m[None, :] // 4) * (2 * BN * 4)\n        + out_n[:, None] * 4\n        + out_m[None, :] % 4\n    )\n    partial_base = Partial + (pair * 32768 + part * 5120).to(gl.uint32)\n    buffer_store(acc_left, partial_base, within_tile, cache=\".wt\")\n    buffer_store(acc_right, partial_base, within_tile + BN * 4, cache=\".wt\")\n\n\n@gluon.jit\ndef _reduce_partial(Partial, Out, M: gl.constexpr, N: gl.constexpr):\n    \"\"\"Reduce one four-row strip, with uniform offsets in the buffer bases.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([4], [64], [1], [0])\n    pair = gl.program_id(0).to(gl.uint32)\n    block = gl.program_id(1).to(gl.uint32)\n    local = gl.arange(0, 256, layout=layout).to(gl.uint32)\n\n    # These bounds follow from the launch grid. For complete four-row strips,\n    # they also let the compiler remove the redundant output execution mask.\n    gl.assume(block < (M + 3) // 4)\n    gl.assume(pair < N // 64)\n\n    # Every lane shares the pair and row-strip displacement. Keep it in the\n    # scalar resource descriptor, leaving just native four-float lane offsets.\n    base = Partial + (pair * 32768 + block * 256)\n    p0 = buffer_load(base, local, cache=\".cg\")\n    p1 = buffer_load(base, local + 5120, cache=\".cg\")\n    p2 = buffer_load(base, local + 10240, cache=\".cg\")\n    p3 = buffer_load(base, local + 15360, cache=\".cg\")\n    p4 = buffer_load(base, local + 20480, cache=\".cg\")\n    p5 = buffer_load(base, local + 25600, cache=\".cg\")\n    total = ((p0 + p1) + (p2 + p3)) + (p4 + p5)\n\n    out_base = Out + (block * (4 * N) + pair * 64)\n    within_strip = (local % 4) * N + local // 4\n    rows = block * 4 + local % 4\n    buffer_store(\n        total.to(gl.bfloat16), out_base, within_strip, rows < M, cache=\".wt\",\n    )\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Compute a BF16 projection with deterministic FP32 split-K reduction.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    assert 0 < m <= 64 and n > 0 and n % 256 == 0\n    assert k >= 1536 and k % 1536 == 0 and weight.shape[1] == k\n    chunks = k // 1536\n    assert chunks & (chunks - 1) == 0\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    pairs = n // 64\n    partial = torch.empty((pairs, 32768), device=x.device, dtype=torch.float32)\n    _gemm_partial[(4, 6, pairs // 4)](\n        x, weight, partial, m, k, num_warps=4, num_stages=1, waves_per_eu=2,\n    )\n    _reduce_partial[(pairs, (m + 3) // 4)](partial, out, m, n, num_warps=1)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k1024",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      }
+    },
+    {
+      "axes": {
+        "m": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 6144, K = 1024 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's attention o_proj on one of eight shards.\n\nMI355 BF16 attention-output projection: [32 or 64, 1024] @ [6144, 1024].T.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 32, 64).\n\"\"\"\n\nimport torch\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_store, mfma\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy\n\n\n@gluon.jit\ndef _prefetch_operand(src, slot, offsets, panel, BLOCK_K: gl.constexpr):\n    \"\"\"Commit each operand separately so the pipeline can wait by group count.\"\"\"\n    async_copy.buffer_load_to_shared(slot, src, offsets + panel * BLOCK_K)\n    async_copy.commit_group()\n\n\n@gluon.jit\ndef _projection_m64(x_ptr, weight_ptr, out_ptr):\n    BLOCK_M: gl.constexpr = 64\n    BLOCK_K: gl.constexpr = 64\n    B_AHEAD: gl.constexpr = 3\n    PANELS: gl.constexpr = 1024 // BLOCK_K\n    copy_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [512 // BLOCK_K, BLOCK_K // 8], [4, 1], [1, 0],\n    )\n    linear_shared: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    # Two-row XOR phases match the copy permutation to the MFMA LDS view.\n    operand_shared: gl.constexpr = gl.SwizzledSharedLayout(8, 2, BLOCK_K // 8, [1, 0])\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False,\n        warps_per_cta=[BLOCK_M // 16, 64 // BLOCK_M],\n    )\n    a_layout: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    b_layout: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    # The CTA index is nonnegative; unsigned division avoids sign correction.\n    pid = gl.program_id(0).to(gl.uint32)\n    tile_n = ((pid % 96) * 2 + pid // 96) * 32\n    rows = gl.arange(0, BLOCK_M, layout=gl.SliceLayout(1, copy_layout))\n    cols = gl.arange(0, 32, layout=gl.SliceLayout(1, copy_layout))\n    kk = gl.arange(0, BLOCK_K, layout=gl.SliceLayout(0, copy_layout))\n    a_offsets = rows[:, None] * 1024 + (kk[None, :] ^ (((rows[:, None] // 2) % (BLOCK_K // 8)) * 8))\n    b_offsets = (tile_n + cols[:, None]) * 1024 + (\n        kk[None, :] ^ (((cols[:, None] // 2) % (BLOCK_K // 8)) * 8)\n    )\n    a_offsets = gl.max_contiguous(gl.multiple_of(a_offsets, [1, 8]), [1, 8])\n    b_offsets = gl.max_contiguous(gl.multiple_of(b_offsets, [1, 8]), [1, 8])\n\n    # Output addressing can overlap the final operand loads and MFMAs.\n    store_layout: gl.constexpr = gl.DistributedLinearLayout(\n        [[1, 0], [2, 0], [4, 0]],\n        [[0, 1], [0, 2], [0, 4], [0, 8], [0, 16], [8, 0]],\n        [[16, 0], [32, 0]], [], [64, 32])\n    fragment_layout: gl.constexpr = gl.DistributedLinearLayout(\n        [[1, 0]],\n        [[0, 1], [0, 2], [0, 4], [0, 8], [0, 16], [2, 0]],\n        [[4, 0], [8, 0]], [], [16, 32])\n    out_r = gl.arange(0, 16, layout=gl.SliceLayout(1, fragment_layout)) * 4\n    out_c = tile_n + gl.arange(0, 32, layout=gl.SliceLayout(0, fragment_layout))\n    offsets = out_r[:, None] * 6144 + out_c[None, :]\n    # A spare ring slot keeps refills disjoint from current reads.\n    a_slots = ()\n    b_slots = ()\n    for slot in gl.static_range(4):\n        a_slots += (gl.allocate_shared_memory(gl.bfloat16, [BLOCK_M, BLOCK_K], linear_shared),)\n    for slot in gl.static_range(B_AHEAD + 1):\n        b_slots += (gl.allocate_shared_memory(gl.bfloat16, [32, BLOCK_K], linear_shared),)\n    for panel in gl.static_range(B_AHEAD):\n        # Start the middle weight panel before its activation panel. Both\n        # operands still precede the same publication wait: AB | BA | AB.\n        if panel == 1:\n            _prefetch_operand(weight_ptr, b_slots[panel], b_offsets, panel, BLOCK_K)\n            _prefetch_operand(x_ptr, a_slots[panel], a_offsets, panel, BLOCK_K)\n        else:\n            _prefetch_operand(x_ptr, a_slots[panel], a_offsets, panel, BLOCK_K)\n            _prefetch_operand(weight_ptr, b_slots[panel], b_offsets, panel, BLOCK_K)\n\n    acc = gl.zeros((BLOCK_M, 32), gl.float32, mma_layout)\n    for panel in gl.static_range(PANELS):\n        async_copy.wait_group(min(1 + B_AHEAD, 2 * (PANELS - 1 - panel)))\n        a_view = a_slots[panel % 4]._reinterpret(layout=operand_shared)\n        b_view = b_slots[panel % (B_AHEAD + 1)]._reinterpret(layout=operand_shared).permute([1, 0])\n        a = async_copy.load_shared_relaxed(a_view, a_layout)\n        b = async_copy.load_shared_relaxed(b_view, b_layout)\n        if panel + B_AHEAD < PANELS:\n            _prefetch_operand(weight_ptr, b_slots[(panel + B_AHEAD) % (B_AHEAD + 1)],\n                              b_offsets, panel + B_AHEAD, BLOCK_K)\n        if panel + 3 < PANELS:\n            _prefetch_operand(x_ptr, a_slots[(panel + 3) % 4],\n                              a_offsets, panel + 3, BLOCK_K)\n        acc = mfma(a, b, acc)\n    value = gl.convert_layout(acc.to(gl.bfloat16), store_layout)\n    # Split only after the wave-local BF16 conversion. Four interleaved row\n    # fragments share two vector offsets and use scalar pointer displacements.\n    packed = value.reshape([16, 4, 1, 32]).permute([0, 2, 3, 1]).reshape([16, 32, 4])\n    even, odd = gl.split(packed.reshape([16, 32, 2, 2]))\n    row0, row2 = gl.split(even)\n    row1, row3 = gl.split(odd)\n    fragments = (row0, row1, row2, row3)\n    for row in gl.static_range(4):\n        fragment = gl.convert_layout(fragments[row], fragment_layout)\n        # This wave-local epilogue benefits from write-through stores.\n        buffer_store(fragment, out_ptr + row * 6144, offsets, cache=\".wt\")\n\n\n@gluon.jit\ndef _projection_m32(x_ptr, weight_ptr, out_ptr):\n    \"\"\"Publish paired K64 panels, with four A and five B panels in flight.\"\"\"\n    copy_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [8, 8], [4, 1], [1, 0])\n    linear_shared: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    # Two-row XOR phases match the copy permutation to the MFMA LDS view.\n    operand_shared: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [1, 0])\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False,\n        warps_per_cta=[2, 2])\n    a_layout: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    b_layout: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    tile_n = gl.program_id(0) * 32\n    rows = gl.arange(0, 32, layout=gl.SliceLayout(1, copy_layout))\n    cols = gl.arange(0, 32, layout=gl.SliceLayout(1, copy_layout))\n    kk = gl.arange(0, 64, layout=gl.SliceLayout(0, copy_layout))\n    a_offsets = rows[:, None] * 1024 + (kk[None, :] ^ (((rows[:, None] // 2) % 8) * 8))\n    b_offsets = (tile_n + cols[:, None]) * 1024 + (kk[None, :] ^ (((cols[:, None] // 2) % 8) * 8))\n    a_offsets = gl.max_contiguous(gl.multiple_of(a_offsets, [1, 8]), [1, 8])\n    b_offsets = gl.max_contiguous(gl.multiple_of(b_offsets, [1, 8]), [1, 8])\n\n    # Each ring has two spare slots: refills never overwrite either panel of\n    # the currently published pair. Put the seven-panel weight ring first.\n    a_slots = ()\n    b_slots = ()\n    for slot in gl.static_range(7):\n        b_slots += (gl.allocate_shared_memory(gl.bfloat16, [32, 64], linear_shared),)\n    for slot in gl.static_range(6):\n        a_slots += (gl.allocate_shared_memory(gl.bfloat16, [32, 64], linear_shared),)\n    for panel in gl.static_range(4):\n        _prefetch_operand(x_ptr, a_slots[panel], a_offsets, panel, 64)\n        _prefetch_operand(weight_ptr, b_slots[panel], b_offsets, panel, 64)\n    # Give the larger, less-reused operand one extra panel of request lead.\n    _prefetch_operand(weight_ptr, b_slots[4], b_offsets, 4, 64)\n\n    acc = gl.zeros((32, 32), gl.float32, mma_layout)\n    for panel in gl.static_range(16):\n        # Delay output-address construction until the final two panel pairs.\n        # This tunes scalar scheduling without changing the load/MFMA pipeline.\n        if panel == 12:\n            out_r = gl.arange(0, 32, layout=gl.SliceLayout(1, mma_layout))\n            out_c = tile_n + gl.arange(0, 32, layout=gl.SliceLayout(0, mma_layout))\n            offsets = out_r[:, None] * 6144 + out_c[None, :]\n        if panel % 2 == 0:\n            # Publish both operands of this panel and the next. After the\n            # startup pairs, commits alternate Bp/Ap; drain the final tail.\n            async_copy.wait_group(min(5, 2 * (14 - panel)))\n        a_view = a_slots[panel % 6]._reinterpret(layout=operand_shared)\n        b_view = b_slots[panel % 7]._reinterpret(layout=operand_shared).permute([1, 0])\n        a = async_copy.load_shared_relaxed(a_view, a_layout)\n        b = async_copy.load_shared_relaxed(b_view, b_layout)\n        if panel + 4 < 16:\n            _prefetch_operand(x_ptr, a_slots[(panel + 4) % 6],\n                              a_offsets, panel + 4, 64)\n        acc = mfma(a, b, acc)\n        if panel + 5 < 16:\n            _prefetch_operand(weight_ptr, b_slots[(panel + 5) % 7],\n                              b_offsets, panel + 5, 64)\n\n    # Retain the native M32 store layout, with a streaming cache hint.\n    gl.store(out_ptr + offsets, acc.to(gl.bfloat16), cache_modifier=\".cs\")\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Compute the supported projection in FP32, rounding the output to BF16.\"\"\"\n    m, k = x.shape\n    assert m in (32, 64) and k == 1024 and weight.shape == (6144, 1024)\n    assert x.stride() == weight.stride() == (1024, 1)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    if m == 32:\n        _projection_m32[(192,)](x, weight, out, num_warps=4, waves_per_eu=2)\n    else:\n        _projection_m64[(192,)](x, weight, out, num_warps=4)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

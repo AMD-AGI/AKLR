@@ -1,0 +1,110 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2560_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2560,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 32
+      }
+    },
+    {
+      "axes": {
+        "m": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 2560, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's fused qkv_proj in its 57 sparse attention layers on one of four shards (16 query heads, one KV\nhead and the indexer's q and k heads, all of 128).\n\nSix-way split-K BF16 projections for AMD CDNA4.\n\nSupported projections are contiguous N2560/K6144 matrices with 24-64 rows\nin multiples of eight. All partials use FP32 and a fixed reduction tree.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 32, 64).\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    async_copy,\n    buffer_store,\n    compute_efficient_padded_shared_layout,\n    mfma,\n)\n\n\n@triton.constexpr_function\ndef _copy_layout(shared_layout):\n    \"\"\"Map four waves' 128-bit copies onto the padded LDS layout.\"\"\"\n    bases = shared_layout.offset_bases\n    return gl.DistributedLinearLayout(\n        reg_bases=bases[:3] + bases[11:],\n        lane_bases=bases[3:9],\n        warp_bases=bases[9:11],\n        block_bases=[],\n        shape=shared_layout.shape,\n    )\n\n\n@gluon.jit\ndef _enqueue(a_buffer, b_buffer, X, W, a_offsets, b_offsets, a_mask, b_mask,\n             WEIGHT_FIRST: gl.constexpr):\n    if WEIGHT_FIRST:\n        async_copy.buffer_load_to_shared(b_buffer, W, b_offsets, b_mask, other=0)\n        async_copy.buffer_load_to_shared(a_buffer, X, a_offsets, a_mask, other=0)\n    else:\n        async_copy.buffer_load_to_shared(a_buffer, X, a_offsets, a_mask, other=0)\n        async_copy.buffer_load_to_shared(b_buffer, W, b_offsets, b_mask, other=0)\n    async_copy.commit_group()\n\n\n@gluon.jit\ndef _gemm_contiguous(\n    X, W, P, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    BK: gl.constexpr, BN: gl.constexpr, STAGES: gl.constexpr,\n    ACTUAL_M: gl.constexpr,\n):\n    \"\"\"Accumulate independent K1024 partitions with four MFMA16 waves.\"\"\"\n    mma: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False,\n        warps_per_cta=[1, 4],\n    )\n    a_dot: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    b_dot: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    a_shared: gl.constexpr = compute_efficient_padded_shared_layout(a_dot, [M, BK], gl.bfloat16)\n    b_shared: gl.constexpr = compute_efficient_padded_shared_layout(b_dot, [BK, BN], gl.bfloat16)\n    a_layout: gl.constexpr = _copy_layout(a_shared)\n    b_layout: gl.constexpr = _copy_layout(b_shared)\n    a_buffers = ()\n    b_buffers = ()\n    for stage in gl.static_range(STAGES):\n        a_buffers += (gl.allocate_shared_memory(gl.bfloat16, [M, BK], a_shared),)\n        b_buffers += (gl.allocate_shared_memory(gl.bfloat16, [BK, BN], b_shared),)\n\n    # Disperse adjacent CTAs across N while sharing an activation partition.\n    tile = gl.program_id(0) * (N // BN // 4) + gl.program_id(2)\n    physical_tile = gl.program_id(2) * 4 + gl.program_id(0)\n    physical_part = gl.program_id(1)\n    # Padded-M64 visits even partitions first; the reducer restores their order.\n    part = (physical_part % 3) * 2 + physical_part // 3 if M == 64 else physical_part\n    X += part * 1024\n    W += tile * BN * K + part * 1024\n    rows = gl.arange(0, M, gl.SliceLayout(1, a_layout))\n    a_k = gl.arange(0, BK, gl.SliceLayout(0, a_layout))\n    cols = gl.arange(0, BN, gl.SliceLayout(0, b_layout))\n    b_k = gl.arange(0, BK, gl.SliceLayout(1, b_layout))\n    if ACTUAL_M == M:\n        a_offsets = rows[:, None] * K + a_k[None, :]\n        a_mask = a_offsets >= 0\n    else:\n        # Unused MFMA rows may duplicate a valid row: row-wise dot products\n        # are independent, and their padded outputs are never stored. This\n        # initializes all LDS elements without masked-copy zero-fill work.\n        a_offsets = gl.minimum(rows[:, None], ACTUAL_M - 1) * K + a_k[None, :]\n        a_mask = rows[:, None] >= 0\n    b_offsets = cols[None, :] * K + b_k[:, None]\n    for stage in gl.static_range(STAGES - 1):\n        _enqueue(a_buffers[stage], b_buffers[stage], X, W,\n                 a_offsets + stage * BK, b_offsets + stage * BK,\n                 a_mask, b_offsets >= 0, ACTUAL_M == 32)\n\n    acc = gl.zeros((M, BN), gl.float32, mma)\n    for step in gl.static_range(1024 // BK):\n        # Wait for the current panel and drain every real group at the tail.\n        async_copy.wait_group(min(STAGES - 2, 1024 // BK - step - 1))\n        # All waves must finish old LDS reads before a cyclic slot is reused.\n        if step > 0 and step + STAGES - 1 < 1024 // BK:\n            gl.barrier()\n        a = async_copy.load_shared_relaxed(a_buffers[step % STAGES], a_dot)\n        b = async_copy.load_shared_relaxed(b_buffers[step % STAGES], b_dot)\n        acc = mfma(a, b, acc)\n        if step + STAGES - 1 < 1024 // BK:\n            _enqueue(a_buffers[(step + STAGES - 1) % STAGES],\n                     b_buffers[(step + STAGES - 1) % STAGES], X, W,\n                     a_offsets + (step + STAGES - 1) * BK,\n                     b_offsets + (step + STAGES - 1) * BK,\n                     a_mask, b_offsets >= 0, ACTUAL_M == 32)\n\n    out_rows = gl.arange(0, M, gl.SliceLayout(1, mma))\n    out_cols = gl.arange(0, BN, gl.SliceLayout(0, mma))\n    if ACTUAL_M == 32:\n        # Adjacent producer CTAs write adjacent tiles in the partial buffer.\n        P += ((gl.program_id(2) * 6 + physical_part) * 4 + gl.program_id(0)) * (M * BN)\n    else:\n        P += (physical_tile * 6 + physical_part) * (ACTUAL_M * BN)\n    offsets = out_rows[:, None] * BN + out_cols[None, :]\n    if ACTUAL_M == M:\n        buffer_store(acc, P, offsets, cache=\".cs\")\n    else:\n        buffer_store(acc, P, offsets, out_rows[:, None] < ACTUAL_M, cache=\".cs\")\n\n\n@gluon.jit\ndef _reduce_tiles(P, O, M: gl.constexpr, N: gl.constexpr,\n                  ACTUAL_M: gl.constexpr):\n    \"\"\"Restore logical partition order and preserve the FP32 addition tree.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([4], [64], [1], [0])\n    tile = gl.program_id(0) * 10 + gl.program_id(1)\n    physical_tile = gl.program_id(1) * 4 + gl.program_id(0)\n    row_block = gl.program_id(2)\n    if ACTUAL_M == 32:\n        P += (gl.program_id(1) * 24 + gl.program_id(0)) * (M * 64) + row_block * 256\n    else:\n        P += physical_tile * (6 * ACTUAL_M * 64) + row_block * 256\n    O += row_block * 4 * N + tile * 64\n    i = gl.arange(0, 256, layout)\n    stride: gl.constexpr = ACTUAL_M * 64 * (4 if ACTUAL_M == 32 else 1)\n    p0 = gl.load(P + i, cache_modifier=\".cg\")\n    p1 = gl.load(P + i + (3 if M == 64 else 1) * stride, cache_modifier=\".cg\")\n    p2 = gl.load(P + i + (1 if M == 64 else 2) * stride, cache_modifier=\".cg\")\n    p3 = gl.load(P + i + (4 if M == 64 else 3) * stride, cache_modifier=\".cg\")\n    p4 = gl.load(P + i + (2 if M == 64 else 4) * stride, cache_modifier=\".cg\")\n    p5 = gl.load(P + i + 5 * stride, cache_modifier=\".cg\")\n    total = ((p0 + p4) + p2) + ((p1 + p5) + p3)\n    out = i // 64 * N + i % 64\n    # Every supported height is divisible by four; the grid has no tail rows.\n    gl.store(O + out, total.to(gl.bfloat16), cache_modifier=\".wt\")\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Return BF16 x @ weight.T for contiguous N2560/K6144 projections.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    padded_m = triton.next_power_of_2(m)\n    # Invocation-local scratch: every consumed partial is overwritten each replay.\n    partial = torch.empty((6, m, n), dtype=torch.float32, device=x.device)\n    _gemm_contiguous[(4, 6, 10)](\n        x, weight, partial, padded_m, n, k, 64, 64,\n        4 if m in (56, 64) else 5, m, num_warps=4,\n    )\n    _reduce_tiles[(4, 10, m // 4)](\n        partial, out, padded_m, n, m, num_warps=1,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}
