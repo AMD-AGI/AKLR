@@ -864,10 +864,11 @@ GDN_REPLAY_COMMIT = OpContract(
             distribution=IntRangeDistribution(lo="n_slots // 2", hi="n_slots - 1", distinct=True),
         ),
         "track_steps": _tensor(
-            "The accepted step to snapshot, or -1.",
+            "The step of the draft window to snapshot, or -1.",
             ("n_sequences",),
             DTypeSpec(any_of=(DType.INT32, DType.INT64)),
-            distribution=IntRangeDistribution(lo=-1, hi=1),
+            # sglang's position in the draft window (spec_utils): up to the draft tokens - 1
+            distribution=IntRangeDistribution(lo=-1, hi="ring_len // 4 - 1"),
         ),
     },
     outputs={

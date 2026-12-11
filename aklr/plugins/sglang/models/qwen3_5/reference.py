@@ -283,9 +283,12 @@ class GdnReplayCommitReference(OpReference):
                     break
                 p = (base + j) % ring_len
                 decay = torch.exp(ring_g[:, row, :, p].double())
-                update = ring_d[:, row, :, p].double() + ring_d_lo[:, row, :, p].double()
-                key = (ring_k[:, row, :, p].double() + ring_k_lo[:, row, :, p].double()).repeat_interleave(
-                    group, 1
+                # the high and low BF16 parts summed in FP32, as the contract states
+                update = (ring_d[:, row, :, p].float() + ring_d_lo[:, row, :, p].float()).double()
+                key = (
+                    (ring_k[:, row, :, p].float() + ring_k_lo[:, row, :, p].float())
+                    .double()
+                    .repeat_interleave(group, 1)
                 )
                 state = state * decay[..., None, None] + update[..., :, None] * key[..., None, :]
         return {"folded": folded, "checkpoint": out}

@@ -1244,8 +1244,9 @@ def _attention_stand_ins(layer, hidden, positions):
 
 
 @sglang_route(
+    # sglang 0.5.22 has no gdn_replayssm_spec_decode module
     "sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular",
-    versions=("0.5.22", "0.5.23"),
+    versions=("0.5.23",),
 )
 def _commit_gdn_replayssm_circular(
     *,
