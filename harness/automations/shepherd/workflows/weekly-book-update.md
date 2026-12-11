@@ -368,16 +368,18 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | File | Holds |
 |---|---|
 | `phase.json` | What this run is for: `phase`, `since`, `until`, `branch`, `pr`, `round`, `final` and `reason` |
-| `prs.jsonl` | `open`: the window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state` |
+| `prs.jsonl` | `open`: the window's candidates from `maintenance/book_weekly.py prs`, one JSON object a line: `source`, `kind`, `where`, `text`, `signals`, `state`, `pr`; a follow-up's `follows`, a measurement's `files` and `commit` |
 | `digest.md` | `open`: the same candidates by kind, from `book_weekly.py digest` |
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
 | `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, and each run's GPU and values; `results/*.log` the runs' output |
 | `body.md` | `update`: the pull request's body as it is now |
 | `verify/` | Empty: where you write this run's claims and tests (Claims a GPU must confirm) |
 
-Work from those candidates only: do not search other pull requests or records. The checkout is `main` with all
-history and the `book-weekly/*` branches. You have a shell. `gh` has no token here and `git push` has no
-credentials: every write is a safe output, below. No GPU is here: a claim runs on one after this run ends.
+Work from those candidates only: do not search other pull requests or records. A measurement candidate's
+`files` are the kernel definitions it measured again, and `git show <commit>` on `main` their new values. The
+checkout is `main` with all history and the `book-weekly/*` branches. You have a shell. `gh` has no token here
+and `git push` has no credentials: every write is a safe output, below. No GPU is here: a claim runs on one after
+this run ends.
 
 `git status` can show files under `harness/` whose mode alone changed: the runner restored that folder without
 its executable bits. They are not yours. Stage what you changed by path, never everything.
@@ -389,15 +391,23 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    `budget.txt` lists over a cap. Move the references of a merged or removed page with
    `maintenance/book_redirect.py --table /tmp/gh-aw/agent/book-weekly/redirects.tsv`, the table written there, not
    under `maintenance/`. A page over a cap that you edit is cut by 10% with it; one whose `sources` alone
-   `book_index.py` rewrites is not edited. The ISA transcriptions under `hardware/<arch>/cdna*/` are outside the
-   budget: leave them as they are. A window with no candidate still makes its cut.
+   `book_index.py` rewrites is not edited, so count the pages over a cap that link a page before you remove it.
+   Before you remove or merge a page, list what only it carries (a design, a kernel, a shape or M range, a
+   counter-signal, the one index row that routes to it) and move each to a page that stays, or keep the page;
+   after it, every range of the op's `INDEX.md` that routed to it routes to a page that covers it. The ISA
+   transcriptions under `hardware/<arch>/cdna*/` are outside the budget: leave them as they are. A window with no
+   candidate still makes its cut.
 2. **Correct what a candidate shows wrong.** A match can say the opposite of the candidate: read the paragraph
    before deciding.
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
-4. **Refresh drifted numbers, a few pages a week.** Where a candidate shows that a page's stored speedups or
-   times drifted from what `main` stores now, rewrite the statement and its evidence line from `main`'s current
-   stored values. A statement that no longer holds moves under `## Unverified records`. Take the pages with the
-   most drifted lines first. What a refresh removes counts toward the week's cut, what it adds against it.
+4. **Refresh drifted numbers, a few pages a week.** Where a measurement candidate shows that a page's speedups
+   or times moved by 4% or more, the new number is a claim (Claims a GPU must confirm), measured on two GPUs before
+   it stays; a move under 4% is within the GPUs' spread: leave the number. A refresh takes its section whole:
+   every number in it and every conclusion drawn from them (a count, an "all" or "none", a bound, a bandwidth
+   worked out from a time), and the front matter's `title`, `regimes` and `measured` with them; a conclusion that
+   still holds stays. A number of one run, or of a kernel that is not in `main` any more, goes under
+   `## Unverified records`, the same way for every such kernel. Take the pages with the most drifted numbers
+   first. What a refresh removes counts toward the week's cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 
@@ -409,9 +419,9 @@ Each of these reached a pull request once; do not repeat them.
 
 - **A kernel by a file name that changes.** A kernel definition's file name is a hash of its content and changes
   whenever the kernel is measured or delivered again. Never write it, its hash or a delivered kernel's content
-  hash anywhere: not in a page, not in a case page's mapping, not in the pull request's body. A case page names its kernels
-  by folder and source line, as `CONTRIBUTING.md` says; a withdrawn kernel is "withdrawn, not carried", with no
-  line numbers into it.
+  hash anywhere: not in a page, not in a case page's mapping, not in the pull request's body. A page names a
+  kernel by what it computes, as `CONTRIBUTING.md` says: no file, folder or line of this repository, and nothing
+  of what it delivered or withdrew.
 - **This repository's commits in a page**, in any form (`main <sha>`, a pinned revision): the lint misses some.
   A page cites another repository at a commit; this one never.
 - **One place corrected, its copies left.** Before you correct a statement, search the book for every page, index
@@ -420,6 +430,16 @@ Each of these reached a pull request once; do not repeat them.
   and the kernel the page describes before it changes the page (a vLLM fix is no source for an SGLang page).
 - **A rule narrowed by its correction.** A correction adds the condition it found; it does not replace the rule
   it qualifies.
+- **A page removed with what only it carried.** Removals took kernels, shapes and M ranges no other page held,
+  and left ranges of an op's index routed to no page (Order of the work, 1).
+- **A reason nobody counted.** A body said nearly all of a page's numbers had drifted when most had not, and
+  that pages were over a cap they were under. A count, share or cap in the body is one a tool printed or you
+  counted.
+- **Half a section refreshed.** Two numbers changed and the conclusions drawn from the old ones stayed beside
+  them (Order of the work, 4).
+- **Other people's failures in the body.** A list in the body named what went wrong in other pull requests. A
+  pull request is cited as the source of a change; what it teaches is written as a condition, never as its
+  failure or its author's.
 
 ## Not in the book
 
@@ -436,11 +456,13 @@ listed in the body. Neither of the lists above names a defect of a kernel, or wh
 ## Claims a GPU must confirm
 
 A change that states a measured number, a speed order, a correct or wrong result, or a hang is confirmed on a GPU
-before the pull request is ready. For each such change write a claim, and when it needs one a test, into
+before the pull request is ready. A statement that source or the ISA settles (`basis: source-semantics`) cites
+the line and needs no GPU; a number moved to another page, or a sentence shortened, with its numbers unchanged
+is no new claim. For each such change write a claim, and when it needs one a test, into
 `/tmp/gh-aw/agent/book-weekly/verify/`; book-gpu-verify runs them on a CI GPU node, each on two GPUs, once this run
 has ended. The tests are thrown away after: they are never committed, and no page names them.
 
-`verify/manifest.json` is `{"claims": [...]}`, at most 40, each:
+`verify/manifest.json` is `{"claims": [...]}`, at most 40 (`{"claims": []}` when there is none), each:
 
 | Field | What it is |
 |---|---|
@@ -473,7 +495,7 @@ and each run's values, and `platform` what the runs ran on; `phase.json`'s `chec
 
 | Status | Do |
 |---|---|
-| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (described, never as a command or a tool's name), then the numbers; no `check:`, no script and no run. A stored value the GPUs did not measure stays with its own evidence line. Mark the claim "GPU-checked" in the body, with the values and `check_run` |
+| `PASS` | Keep the change and its copies. The statement gives what the two GPUs measured, where it differs from what you wrote. Its evidence line gives the conditions in words and the two GPUs' values: the date, the GPU and the versions from `platform`, N=2 GPUs, how it was timed (described, never as a command or a tool's name), then the numbers; no `check:`, no script and no run. A size whose values on the two GPUs fall on both sides of a bound the statement uses (1.0, 1.05, "faster") is a tie. Write what the results hold and nothing more: no accuracy, correctness or number of runs they do not show. A number the GPUs did not measure keeps its own evidence line. Mark the claim "GPU-checked" in the body, with each run's values, an earlier round's included, and `check_run` |
 | `FAIL` | Take the change and its copies back to `old`, or rewrite them to what the GPUs measured, with those values in the evidence line |
 | `NOT_RUN` | Take the change and its copies back to `old` |
 

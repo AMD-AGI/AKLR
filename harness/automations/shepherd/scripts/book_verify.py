@@ -68,7 +68,8 @@ STATUSES = ("PASS", "FAIL", "NOT_RUN")
 # What no line a weekly change adds to the book may hold: its tests are thrown away and its runs are this
 # repository's, so an evidence line gives the conditions and the numbers alone.
 FORBIDDEN = (
-    ("cites a test case", re.compile(r"\bcheck:\s*\S")),
+    # in an evidence line alone: prose says "the bounds check: ..." and means no test
+    ("cites a test case", re.compile(r"^\+\s*-\s*[ES]\d+\b.*\bcheck:\s*\S")),
     ("names a test case's folder", re.compile(r"(?<![\w/.-])checks/")),
     ("names a CI run", re.compile(r"/actions/runs/\d+")),
     ("names a kernel definition file", re.compile(r"[0-9a-f]{16}\.json")),

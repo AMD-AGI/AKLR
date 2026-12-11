@@ -1356,7 +1356,16 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "- Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere."
         in prompt
     )
-    assert 'a withdrawn kernel is "withdrawn, not carried", with no line numbers into it' in prompt
+    assert "A page names a kernel by what it computes" in prompt and "withdrawn, not carried" not in prompt
+    for lesson in (
+        "A page removed with what only it carried.",
+        "A reason nobody counted.",
+        "Half a section refreshed.",
+        "Other people's failures in the body.",
+    ):
+        assert lesson in prompt
+    assert "a move under 4% is within the GPUs' spread: leave the number" in prompt
+    assert "is a tie. Write what the results hold and nothing more" in prompt
     assert "search the book for every page, index row, title and front matter field that says it" in prompt
 
 

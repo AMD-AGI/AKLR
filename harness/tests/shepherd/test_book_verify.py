@@ -222,9 +222,10 @@ def test_the_command_exits_one_on_problems(bv, book, tmp_path, capsys):
 def test_a_change_may_add_no_line_naming_a_test_a_run_or_a_definition_file(bv, monkeypatch):
     diff = (
         "diff --git a/x b/x\n+++ b/harness/skills/kernel-optimization-book/gemm/small_m.md\n"
-        "@@ -1 +1,6 @@\n"
+        "@@ -1 +1,7 @@\n"
         "+- E9 [2026-12, gfx950 (MI355X), N=2 GPUs, aklr validate bench] 1.12, 1.13\n"
         "+- E10 [2026-12, gfx950] 1.0; check: checks/gemm__small_m__02/check_1.py\n"
+        "+The tensor-bounds check: a mask on each load.\n"
         "+see https://github.com/o/r/actions/runs/123456\n"
         "+impls/flydsl/some_schema/0123456789abcdef.json\n"
         "+measured by /tmp/gh-aw/agent/book-weekly/verify/c1.py\n"
