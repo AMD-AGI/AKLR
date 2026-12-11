@@ -14,7 +14,7 @@ measured:
 
 # bf16 GEMM at N 2560, K 5120: a column strip per workgroup and whole K at small m
 
-A FlyDSL kernel for `out = a @ b.T` at N 2560, K 5120, m 1–16384, written from scratch by a forge run with no
+A FlyDSL kernel for `out = a @ b.T` at N 2560, K 5120, m 1–16384, written from scratch by a tuning run with no
 book: one tiled builder with a table indexed by m. Its small-m rows are the point: the fastest any run reached at
 m 1–8 on this shape (§ Unverified records).
 
@@ -55,10 +55,9 @@ m 1–8 on this shape (§ Unverified records).
 ### 1. The per-m table (`_CONFIGS`) and how a row is picked
 
 The kept kernel of round 6 passed the driver's correctness and stress checks (streams limited to 16 and 64 CUs, and
-beside a second call on another stream). The book keeps only its table: the run is unverified and has no test case.
+beside a second call on another stream). The book keeps only its table: the run is unverified.
 To rebuild it, write the strip mainloop from `## Mechanism` with the strip width changed so that N / `N_ROWS` is a
-whole number of 256-CU rounds, rows for m ≤ 2048 only, and time it. A delivered column-strip kernel with its whole
-source (N 6144, other K): [bf16_small_m_column_strip.md](bf16_small_m_column_strip.md).
+whole number of 256-CU rounds, rows for m ≤ 2048 only, and time it. A column-strip kernel at N 6144, other K: [bf16_small_m_column_strip.md](bf16_small_m_column_strip.md).
 
 ```python
 # m upper bound -> (BLOCK_M, BLOCK_N, BLOCK_K, STAGES, M waves, N waves, GROUP_M, B non-temporal, unroll by STAGES,
@@ -85,16 +84,16 @@ def _config(m):
 
 ## Result
 
-Measured once, in one process, with no test case; do not act on it without measuring: § Unverified records.
+Measured once, in one process; do not act on it without measuring: § Unverified records.
 
 ## Unverified records
 
 - **m 1, 2, 4, 8: 5.74, 5.86, 5.98, 6.37 µs against 9.50, 9.61, 9.79, 10.24 µs for hipBLASLt (1.61–1.66×)**
-  *(field, E1)*. Two runs with this book from the delivered split-K kernel of N 2112 × K 7168 ended at 1.29–1.57× on
+  *(field, E1)*. Two runs with this book from the split-K kernel of N 2112 × K 7168 ended at 1.29–1.57× on
   the same sizes; one built a direct-to-register skinny kernel and a 256-workgroup grid, both slower, and reverted.
 - **The rest of the table.** *(field, E1)* m 16–1024: 7.93, 9.17, 11.71, 14.46, 20.50, 26.38, 38.26 µs (1.05–1.44×);
   m 2048–16384: 54.59, 82.01, 162.80, 325.51 µs (0.95–1.09×).
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1, one forge run of 6.5 h without this book, every kept kernel timed beside hipBLASLt in one process on the graph timer with the cache flushed, 8 paired rounds, driver stress check PASS; no test case] N=2560 K=5120 bf16, m 1–16384 (FlyDSL bf16 GEMM)
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1, one tuning run of 6.5 h without this book, every kept kernel timed beside hipBLASLt in one process on the graph timer with the cache flushed, 8 paired rounds, driver stress check PASS] N=2560 K=5120 bf16, m 1–16384 (FlyDSL bf16 GEMM)

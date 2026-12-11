@@ -26,7 +26,7 @@ which one a measurement ran on before trusting a version difference
 
 | Task | Read |
 |---|---|
-| A kernel to start from: the case page nearest to your op and shape, with its whole kernels | § Case pages with FlyDSL kernels |
+| A kernel to start from: the case page nearest to your op and shape, with its kernels | § Case pages with FlyDSL kernels |
 | Your first FlyDSL GEMM (FlyDSL's walkthrough), before `../gemm/INDEX.md` | `guides.md` § gemm-optimization |
 | The language: layouts, `@flyc.kernel` / `@flyc.jit`, copy atoms, MFMA, loops | `guides.md` § flydsl-kernel-authoring |
 | Author and optimize any other kernel, structure first | `kernels/flydsl_authoring_method.md` |
@@ -46,7 +46,7 @@ which one a measurement ran on before trusting a version difference
 The kernels a run starts from (`../SKILL.md` § The book over a run). An op's index names its case pages with the
 language of each, what its kernels do and the sizes it covers, under § Kernels to start from: `../gemm/INDEX.md`,
 `../moe/INDEX.md`, `../attention/INDEX.md` (there also § Other layers and small ops). `../cases/INDEX.md` lists
-every case with the toolchain it pins and how many whole kernels it carries.
+every case with the toolchain it pins.
 
 ## Rules that hold everywhere
 

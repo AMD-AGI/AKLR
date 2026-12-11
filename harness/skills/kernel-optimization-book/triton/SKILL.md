@@ -10,7 +10,7 @@ allowed-tools: Read Edit Bash Grep Glob Agent
 
 Triton/Gluon on gfx950 (MI355X), Triton 3.8.0, written from "the library": 154 kernels (150 Gluon, 4 plain `tl.*`;
 280 after its growth, the same 4 plain) *(field, E1)* ([library](kernels/kernel_library.md) §1). A "size" is one
-value of each variable dimension of a kernel's op. "The ruler", its timer, a speedup and "the bar" are
+value of each variable dimension of a kernel's op. "The ruler", its timer and a speedup are
 [tuning](tuning.md) §1's; MoE labels (DS256, MM64-FP4, …) [MoE](moe.md) §1's. [Evidence](#evidence) gives each
 number's conditions.
 

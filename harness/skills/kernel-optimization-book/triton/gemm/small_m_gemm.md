@@ -68,7 +68,7 @@ caches flushed, but 5–16% less at N 6144 × K 2048, M ≤ 16 with the weight r
 **A remap must be a permutation for every grid size launched**, including one not divisible by 8 (164 tiles); the
 N 2624 × K 6144 kernel's (`per` tiles to the first `tall` XCDs, `per - 1` to the rest) is, for 1–4096 tiles.
 Timing does not flag a broken one: `xcd * (GRID // 8) + local` on 164 tiles left columns 2560–2623 NaN and computed
-four tiles twice, yet timed 0.999× *(field, E5)*. The `CHUNK` remap is not a permutation at 164 tiles either. Check
+four tiles twice, yet timed 0.999× *(field, E5)*. Runs of 8 tiles are not a permutation at 164 tiles either. Check
 bijectivity per grid size.
 
 ## 4. Start each workgroup's K walk at its own phase
@@ -102,7 +102,7 @@ graph with its per-call scratch *(field, E8)*. The second kernel is one more gra
 
 | N 2624 × K 6144 | launch | time per call |
 |---|---|---|
-| M = 64 | 64 × 64 tiles, split 6 (246 workgroups), fixed-order reduce | 12.49 – 12.62 µs *(field, E1)*; 4.2 µs over its GEMM kernel alone under the ruler's timer then (Kineto), that timer's cost per kernel *(field, E9)* (its timer since it signals only the timed kernels reads an empty kernel at about 2.2 µs, `../../pitfalls/profiled_timer_floor.md` E9); 1.87 µs more under the device-graph timer *(field, E11)* |
+| M = 64 | 64 × 64 tiles, split 6 (246 workgroups), fixed-order reduce | 12.49 – 12.62 µs *(field, E1)*; 4.2 µs over its GEMM kernel alone under a Kineto timer, that timer's cost per kernel *(field, E9)* (a timer that signals only the timed kernels reads an empty kernel at about 2.2 µs, `../../pitfalls/profiled_timer_floor.md` E9); 1.87 µs more under the device-graph timer *(field, E11)* |
 | M = 32 | none: not tuned or measured | — |
 | M ≤ 16 | 16 × 16 tiles, no split (164 workgroups) | 8.01 – 8.39 µs at M = 2 – 8 *(field, E1)* |
 

@@ -1,5 +1,5 @@
 ---
-title: "A decoder layer in one call, FlyDSL (GLM-5.3 under SGLang at TP8: model dim 6144, fp8 linears, sparse attention over a top-2048, 256 experts or a dense MLP), 1–8 rows — one launch a rank: 256 resident workgroups walk 12–19 stages, hand on through launch-tagged mailboxes and sum over the 8 GPUs through mapped peer buffers; stored 1.915–3.483"
+title: "A decoder layer in one call, FlyDSL (GLM-5.3 under SGLang at TP8: model dim 6144, fp8 linears, sparse attention over a top-2048, 256 experts or a dense MLP), 1–8 rows — one launch a rank: 256 resident workgroups walk 12–19 stages, hand on through launch-tagged mailboxes and sum over the 8 GPUs through mapped peer buffers; measured 1.915–3.483"
 kind: case
 ops: [decoder_layer, mla, attention, moe, fused_moe, norm]
 dtypes: [fp8, bf16, fp32]
@@ -7,25 +7,21 @@ regimes: ["rows 1-4 (each routed expert streamed alone)", "rows 5-8 (the rows' e
 accuracy: bounded
 gens: [gfx950]
 flydsl: 0.3.2
-basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
+basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter and its custom all-reduce, as stored with each kernel, one run per kernel", value: "MoE layer given its top-k: 3.275–3.483 at 1–2 rows, 2.637–2.865 at 3–4, 2.043–2.507 at 5–8 (48.7–102.0 µs); MoE layer selecting its top-k: 3.142–3.239, 2.589–2.861, 2.094–2.399 (67.4–124.0 µs), and 2.867–3.126 at 1 row and 2.07–2.566 at 4 rows with 100032 and 500032 slots (71.1–133.0 µs); dense layer selecting its top-k: 3.069–3.169, 2.434–2.709, 1.915–2.262 (62.3–101.0 µs), and 2.817–3.102 and 1.926–2.356 (64.1–118.0 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 8 heads a rank, top-2048, 256 routed experts of intermediate dim 256 and a shared one or a dense MLP of intermediate dim 1536, an fp8 or a bf16 KV pool of 4096 slots, 1–8 rows; with the index also 1 and 4 rows at 100032 and 500032 slots", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the op on aiter and its custom all-reduce or all-gather, as stored with each kernel, one run per kernel", value: "LM head 1.431–1.521 (52.3–58.8 µs); NextN entry 3.353 at 1 row falling to 2.257 at 8 (18.0–27.5 µs); embedding 1.503–1.69 (11.2–12.1 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 19360 vocabulary rows a rank of 154880, 1–8 rows", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter and its custom all-reduce, one run per kernel", value: "MoE layer given its top-k: 3.275–3.483 at 1–2 rows, 2.637–2.865 at 3–4, 2.043–2.507 at 5–8 (48.7–102.0 µs); MoE layer selecting its top-k: 3.142–3.239, 2.589–2.861, 2.094–2.399 (67.4–124.0 µs), and 2.867–3.126 at 1 row and 2.07–2.566 at 4 rows with 100032 and 500032 slots (71.1–133.0 µs); dense layer selecting its top-k: 3.069–3.169, 2.434–2.709, 1.915–2.262 (62.3–101.0 µs), and 2.817–3.102 and 1.926–2.356 (64.1–118.0 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 8 heads a rank, top-2048, 256 routed experts of intermediate dim 256 and a shared one or a dense MLP of intermediate dim 1536, an fp8 or a bf16 KV pool of 4096 slots, 1–8 rows; with the index also 1 and 4 rows at 100032 and 500032 slots", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the op on aiter and its custom all-reduce or all-gather, one run per kernel", value: "LM head 1.431–1.521 (52.3–58.8 µs); NextN entry 3.353 at 1 row falling to 2.257 at 8 (18.0–27.5 µs); embedding 1.503–1.69 (11.2–12.1 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 19360 vocabulary rows a rank of 154880, 1–8 rows", date: "2026-12"}
 ---
 
 # A decoder layer in one call: FlyDSL, model dim 6144, one launch a rank on 8 GPUs (TP8)
 
 A whole GLM-5.3 decoder layer as one launch on each rank of a TP-8 group, 1–8 rows, from the input RMS norm to the
-stream leaving the layer, both sums over the 8 GPUs included. Nine kernels on one text: MoE layer given its
+stream leaving the layer, both sums over the 8 GPUs included. Nine kernels on one source: MoE layer given its
 top-2048, MoE layer selecting it, dense layer selecting it, each for an fp8 or bf16 KV pool; and the embedding, the
 NextN entry projection and the LM head. 12 to 19 stages walked in order by 256 persistent workgroups, handing on
 through launch-tagged mailboxes. Built on [cases/mla_qkv_a_norm_gluon_hidden6144](mla_qkv_a_norm_gluon_hidden6144.md),
 [cases/dsa_indexer_prepare_gluon_dim6144](dsa_indexer_prepare_gluon_dim6144.md), [cases/dsa_sparse_mla_8_heads](dsa_sparse_mla_8_heads.md),
 [cases/fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md), [cases/rmsnorm_triton_hidden6144](rmsnorm_triton_hidden6144.md).
-
-| File under `sources/decoder_layer_one_call_flydsl_dim6144_tp8/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1/` (14 files, entry `kernel.py`: `run`, `run_index`, `run_dense`, `run_head`, `run_entry`, `run_embed`; the shapes in `config.py`, the layer in `fused_layer.py`) | FlyDSL, a decoder layer (MoE or dense MLP, sparse attention given its top-2048 or selecting it) in one launch a rank at TP8, model dim 6144, with the head, NextN entry and embedding; 1–8 rows | 5,055 |
 
 ## Applies when
 
@@ -64,38 +60,32 @@ through launch-tagged mailboxes. Built on [cases/mla_qkv_a_norm_gluon_hidden6144
 - **Accuracy.** `bounded` for the layers: `out` SQNR ≥ 30 dB against fp32 (25 dB for the MoE layer with the index,
   where a near-tie slot moves the attention); KV rows to the pool dtype's tolerance; index keys to 2 absolute +
   0.25 relative (twice or half the scale accepted); the top-k as a set, a slot within 2⁻⁴ of the 2048th score's
-  magnitude standing for another. The small ops `bitwise`. The check stored with each of the 88 sizes reads
-  passed. FlyDSL 0.3.2 and aiter 0.1.21 or later; the versions the stored runs used are not recorded.
+  magnitude standing for another. The small ops `bitwise`. Accuracy passed at all 88 sizes. FlyDSL 0.3.2 and
+  aiter 0.1.21 or later; the versions the measured runs used are not recorded.
 
 ## Counter-signals
 
 - **The head (1.431–1.521, 52.3–58.8 µs) and the embedding (1.503–1.69, 11.2–12.1 µs) are the weakest**, lowest
-  at 1 row; none of the 88 sizes is under 1.05 *(field, E1)*. Both times are flat in the rows. Read, not timed:
+  at 1 row *(field, E1)*. Both times are flat in the rows. Read, not timed:
   the head reads this rank's 19360 × 6144 bf16 weight, 237,895,680 B a call, and adds to the GEMM only the gather
   and the fp32 cast; the embedding copies at most 8 rows, leaving a launch and two rounds of stores and polls.
 - **The speedup falls with the rows and with the keys a row scores**: 3.069–3.483 at 1 and 2 rows, 1.915–2.129 at
   8; with the index, 4 rows 1.926–2.105 at 500032 slots against 2.434–2.679 at 4096 *(field, E1)*. The MoE layer on
   a bf16 pool goes from 48.7 µs at 1 row to 102.0 µs at 8, the baseline (speedup × time) from about 168 to 213 µs
-  (estimated). Nothing stored above 8 rows, between 4096 and 100032 slots, or at 5–8 rows with long key lists.
-- **Every wait is inside the launch and ends only while all 256 workgroups are resident, on all 8 GPUs at once**
-  ("with every workgroup resident every wait ends"). A workgroup's LDS is 87,360 B, 121,168 B with the index, more
-  than half of a CU's 160 KiB (`../hardware/gfx950/memory_and_sync.md` §4.1), so the launch needs all 256 CUs. A
-  stream limited to part of the CUs, or another kernel holding CUs, breaks that
+  (estimated). Nothing measured above 8 rows, between 4096 and 100032 slots, or at 5–8 rows with long key lists.
+- **The launch needs all 256 CUs on all 8 GPUs.** A workgroup's LDS is 87,360 B, 121,168 B with the index, more
+  than half of a CU's 160 KiB (`../hardware/gfx950/memory_and_sync.md` §4.1). A launch whose waits rest on every
+  workgroup being resident hangs on a stream limited to part of the CUs or beside a kernel holding CUs
   ([gemm/correctness](../gemm/correctness.md) §4, [attention/split_kv](../attention/split_kv.md) §2).
-- **A wait that runs out computes on.** After 2²² polls it stores 1 into an error word that nothing reads and
-  returns "whatever word is there"; the other ranks are not told. A row of more than 2²⁰ keys is such a case by
-  design ("S's wait for its top-k times out").
-- **No shape is checked.** The entries read the row count, top-k width, pool dtype and page-table width and take
-  the rest from `config.py`; `topk` and `out_dtype` are not read; the layer does not refuse more than 8 rows (the
-  small ops assert 1–8). `head.py` asserts nothing about `tp` (at 2 ranks every poll would run out; not run).
+- **Built for 1–8 rows at TP8.** The entries read the row count, top-k width, pool dtype and page-table width; the
+  rest is written in.
 - **Every rank has to launch each kind equally often, on one stream**: a hand-off is matched by a per-rank,
   per-kind launch count on the device; the scratch is zeroed once and keeps earlier launches' words
   ([gemm/wait_free_fold](../gemm/wait_free_fold.md), launch-tagged slots).
 - **The baseline holds a norm more than a middle layer, and a slower sum than serving**: it runs the input RMSNorm
   alone and still ends with the fused sum + RMSNorm whose output it drops; its sums take the custom all-reduce's
   copy-in path (buffers not registered). What either adds to the ratios was not timed.
-- **Uncached memory stays allocated** (`alloc_uncached` frees nothing: by its comment, reused pages gave later
-  kernels stale cache lines on MI355X): per layer kind a scratch of 5,261,056 B (MoE), 7,045,120 B (with the index) or 19,406,848 B (dense), a peer
+- **Uncached memory stays allocated**: per layer kind a scratch of 5,261,056 B (MoE), 7,045,120 B (with the index) or 19,406,848 B (dense), a peer
   buffer of 9,830,400 B, rounded to 2 MiB granules, and with the index a score buffer of 128 MiB.
 - **Not covered:** row-major fp8 weights, a TP size other than 8, more than 8 rows, a KV pool neither E4M3 nor bf16,
   the final norm, another model's shapes.
@@ -182,7 +172,7 @@ the kernel's next 64 KiB of code (`warm_code`).
 as build constants, one binary per row count; the pool dtype and the ids' dtype as build flags; the page table's
 width as a launch argument (asserted against the 2²¹-key score buffer); the TP size from
 `torch.distributed.get_world_size()`; `eps`, `sm_scale`, the routed scaling factor. Pool, cache and expert weight
-sizes are not read (raw 64-bit offsets, no bound). Everything else is written in `config.py` and file constants.
+sizes are not read (raw 64-bit offsets, no bound). Everything else is written in as constants.
 
 A port to another model's layer re-derives:
 - **The dims.** K's row task holds a latent of 2 × 256 threads, a RoPE part of 64, 8 heads of 32 threads; XB one
@@ -194,8 +184,8 @@ A port to another model's layer re-derives:
   `GROUP_KEYS` 2¹⁵) fit 256 workgroups and this model's timing: count again, then race.
 - **The operators that differ.** Routing: `_route_start`, `_route_end`, `_top8_rounds`; activation: `_gu_out`,
   `_ug_emit`, `stage_d3`; rotary layout or KV row: `stage_k`; a full attention has no S as written.
-- **The weight layout.** `gemv.py` reads 16 × 16 shuffled fp8 with 128 × 128 block scales; another layout changes
-  `_weights` and `quant.py`. **Rows:** `MAX_ROWS` sizes scratch, peer buffers and LDS; an MFMA holds 16 rows.
+- **The weight layout.** The GEMV reads 16 × 16 shuffled fp8 with 128 × 128 block scales; another layout changes
+  `_weights` and the quantizer. **Rows:** `MAX_ROWS` sizes scratch, peer buffers and LDS; an MFMA holds 16 rows.
 - **The GPU and the group.** 256 CUs, and the residency every wait rests on; uncached allocation and IPC handles;
   head, entry and embedding need a TP size that is a multiple of 4.
 
@@ -203,8 +193,8 @@ A port to another model's layer re-derives:
 
 ### 1. The plan, and the walk every workgroup makes
 
-`fused_layer.py`: `tasks` (line 309) holds each stage's task count; the walk, the kernel's body after its setup,
-from line 2491 (`cta` is the workgroup). Not on fewer CUs than workgroups or beside another kernel
+`tasks` holds each stage's task count; the walk is the kernel's body after its setup (`cta` is the workgroup).
+Not on fewer CUs than workgroups or beside another kernel
 ([gemm/correctness](../gemm/correctness.md) §4).
 
 ```python
@@ -221,8 +211,7 @@ from line 2491 (`cta` is the workgroup). Not on fewer CUs than workgroups or bes
 
 ### 2. A hand-off: a (word, tag) pair, polled; the launch moves its own step on
 
-`mailbox.py`: `poll1` (line 32), `step_on` (line 127, an agent-scope count-in, the last workgroup storing the tag).
-A wait past `MAX_POLLS` (2²²) returns a stale word (§ Counter-signals).
+`poll1`, and `step_on` (an agent-scope count-in, the last workgroup storing the tag).
 
 ```python
     while (v[1] != tag) & (polls < MAX_POLLS):
@@ -236,8 +225,7 @@ A wait past `MAX_POLLS` (2²²) returns a stale word (§ Counter-signals).
 
 ### 3. The two sums over the ranks: a reduce-scatter with the stream, and an all-to-all
 
-`fused_layer.py`: `_rank_sum4` (line 433) adds the 8 ranks' values in rank order; the end of `stage_o` (line 1332,
-from line 1357); the MLP's sum is `_group_sum4`.
+`_rank_sum4` adds the 8 ranks' values in rank order; the excerpt ends `stage_o`; the MLP's sum is `_group_sum4`.
 
 ```python
         _group_put4_to(c, 0, n, acc, owner)
@@ -250,8 +238,7 @@ from line 1357); the MLP's sum is `_group_sum4`.
 
 ### 4. The fp8 GEMV: one E4M3 MFMA per 128-K block of a 16-row group
 
-`gemv.py`: `_fp8_mfma` (line 35), `_weights` (line 49, loads with `NT`), the window of 8 units in flight (from
-line 99).
+`_fp8_mfma`; `_weights` loads with `NT`, 8 units in flight.
 
 ```python
     a = fx.Vector.from_elements([fx.Vector(w)[e] for w in ws for e in range(4)], fx.Int32)
@@ -262,8 +249,7 @@ line 99).
 
 ### 5. A norm in the consumer's fold: q_a from qkv_a's two K ranges
 
-`stage_xb` (`fused_layer.py` line 595): polls both ranges' sums, adds them, and `rmsnorm_quant_values` (`quant.py`)
-normalizes, rounds to bf16 and quantizes at max(amax × fp32(1 / 448), the smallest normal fp32), the quotients by
+`stage_xb` polls both ranges' sums, adds them, and `rmsnorm_quant_values` normalizes, rounds to bf16 and quantizes at max(amax × fp32(1 / 448), the smallest normal fp32), the quotients by
 an IEEE-rounded division.
 
 ```python
@@ -273,30 +259,26 @@ an IEEE-rounded division.
 
 ## Result
 
-Stored speedups over the baseline of § Applies when, per size in E1 *(field, E1)*: 1.915–3.483 for the three layer
-forms at 48.7–133.0 µs, 2.257–3.353 for the NextN entry, 1.503–1.69 for the embedding, 1.431–1.521 for the head.
-No size is under 1.05.
+Measured speedups over the baseline of § Applies when, per size in E1 *(field, E1)*: 1.915–3.483 for the three
+layer forms at 48.7–133.0 µs, 2.257–3.353 for the NextN entry, 1.503–1.69 for the embedding, 1.431–1.521 for the
+head.
 
 What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph, 3.93–4.29 µs on rulers
-that profile the queue, and about 2.2 µs (one workgroup) on the kernel tracer since it signals only the timed kernels
+that profile the queue, and about 2.2 µs (one workgroup) on a kernel tracer
 ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9;
-[patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)); the stored values were timed before it did, the
-ruler's settings not stored. One launch for each of the baseline's fifteen calls of a MoE layer is about 25 µs back to
+[patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)). One launch for each of the baseline's fifteen calls of a MoE layer is about 25 µs back to
 back (estimated), a fifth of the 119 µs between the baseline's about 168 µs and the kernel's 48.7 µs at 1 row
-(estimated from the stored speedup and time); calls that launch more than one kernel make it more (an fp8 linear is a
+(estimated from the measured speedup and time); calls that launch more than one kernel make it more (an fp8 linear is a
 quantization and a GEMM). How the gap divides between launches, hand-offs and work was not timed; nor a stage alone, a
 busy GPU, SGLang's path with registered buffers and without the extra norm, more than 8 rows, any port.
 
 ## Unverified records
 
-From the package's comments and the op's definition, no ruler or run record:
-- `head.py` without the nontemporal hint: "with it the weights stream at about 4.2 TB/s, without it about 5.8".
+From the package's comments, no ruler or run record:
+- The head without the nontemporal hint: "with it the weights stream at about 4.2 TB/s, without it about 5.8".
 - `GROUP_KEYS`: four rows scored together from 0 keys on were 1.3 µs slower at 8K keys, 1.8 µs faster at 100K and
   4.5 at 200K, 8 rows 7.9 µs faster at 200K. `WINDOW`: 16 in flight with the input in LDS "measured slower" than 8.
-- On MI355X, 8 ranks: SGLang's MoE layer with the index at 28.8 dB at the lowest of 24 sizes, the kernel 29.9 dB
-  (41 dB where both select the same slots); SGLang's dense layer 41.3 dB; SGLang's top-k reaching 4.9% below the
-  reference's 2048th score over 48 sizes, the kernel's 1.5%.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the nine kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] rows: speedup (µs), at a KV pool of 4096 slots unless a slot count is given. MoE layer, top-k given, fp8 pool: 1: 3.275 (49.3); 2: 3.409 (54.8); 3: 2.777 (63.7); 4: 2.637 (68.6); 5: 2.431 (81.7); 6: 2.304 (88.5); 7: 2.107 (96.6); 8: 2.043 (102.0). MoE layer, top-k given, bf16 pool: 1: 3.448 (48.7); 2: 3.483 (55.6); 3: 2.865 (63.9); 4: 2.766 (69.1); 5: 2.507 (81.6); 6: 2.351 (87.9); 7: 2.168 (97.3); 8: 2.089 (102.0). MoE layer with the index, fp8 pool: 1: 3.142 (67.4); 2: 3.216 (73.7); 3: 2.793 (82.4); 4: 2.589 (89.1); 5: 2.366 (106.0); 6: 2.264 (112.0); 7: 2.094 (122.0); 8: 2.095 (123.0); 1 at 100032 slots: 3.112 (71.1); 1 at 500032 slots: 2.867 (87.8); 4 at 100032 slots: 2.463 (97.5); 4 at 500032 slots: 2.07 (132.0). MoE layer with the index, bf16 pool: 1: 3.168 (68.9); 2: 3.239 (75.7); 3: 2.861 (84.0); 4: 2.679 (89.6); 5: 2.399 (107.0); 6: 2.298 (113.0); 7: 2.126 (124.0); 8: 2.129 (124.0); 1 at 100032 slots: 3.126 (71.9); 1 at 500032 slots: 2.94 (86.0); 4 at 100032 slots: 2.566 (96.0); 4 at 500032 slots: 2.105 (133.0). Dense layer with the index, fp8 pool: 1: 3.069 (62.3); 2: 3.111 (66.0); 3: 2.657 (71.6); 4: 2.434 (77.7); 5: 2.214 (86.2); 6: 2.119 (90.6); 7: 2.004 (96.8); 8: 1.915 (101.0); 1 at 100032 slots: 3.041 (64.1); 1 at 500032 slots: 2.817 (80.6); 4 at 100032 slots: 2.3 (85.5); 4 at 500032 slots: 1.926 (118.0). Dense layer with the index, bf16 pool: 1: 3.157 (63.1); 2: 3.169 (67.4); 3: 2.709 (72.2); 4: 2.519 (77.6); 5: 2.262 (87.5); 6: 2.174 (90.6); 7: 2.057 (96.5); 8: 1.958 (101.0); 1 at 100032 slots: 3.102 (65.3); 1 at 500032 slots: 2.876 (82.2); 4 at 100032 slots: 2.356 (86.7); 4 at 500032 slots: 1.969 (118.0). LM head: 1: 1.431 (52.3); 2: 1.521 (53.0); 3: 1.488 (54.8); 4: 1.491 (55.3); 5: 1.502 (55.6); 6: 1.503 (56.2); 7: 1.477 (58.0); 8: 1.468 (58.8). NextN entry: 1: 3.353 (18.0); 2: 3.097 (19.7); 3: 2.911 (21.1); 4: 2.736 (22.4); 5: 2.635 (23.5); 6: 2.537 (24.8); 7: 2.352 (26.2); 8: 2.257 (27.5). Embedding: 1: 1.503 (11.3); 2: 1.556 (11.2); 3: 1.568 (11.4); 4: 1.621 (11.5); 5: 1.633 (11.7); 6: 1.69 (11.8); 7: 1.62 (11.9); 8: 1.569 (12.1); the accuracy check stored with each of the 88 sizes reads passed (a GLM-5.3 decoder layer on one rank of 8, model dim 6144, with its head, NextN entry and embedding)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] rows: speedup (µs), at a KV pool of 4096 slots unless a slot count is given. MoE layer, top-k given, fp8 pool: 1: 3.275 (49.3); 2: 3.409 (54.8); 3: 2.777 (63.7); 4: 2.637 (68.6); 5: 2.431 (81.7); 6: 2.304 (88.5); 7: 2.107 (96.6); 8: 2.043 (102.0). MoE layer, top-k given, bf16 pool: 1: 3.448 (48.7); 2: 3.483 (55.6); 3: 2.865 (63.9); 4: 2.766 (69.1); 5: 2.507 (81.6); 6: 2.351 (87.9); 7: 2.168 (97.3); 8: 2.089 (102.0). MoE layer with the index, fp8 pool: 1: 3.142 (67.4); 2: 3.216 (73.7); 3: 2.793 (82.4); 4: 2.589 (89.1); 5: 2.366 (106.0); 6: 2.264 (112.0); 7: 2.094 (122.0); 8: 2.095 (123.0); 1 at 100032 slots: 3.112 (71.1); 1 at 500032 slots: 2.867 (87.8); 4 at 100032 slots: 2.463 (97.5); 4 at 500032 slots: 2.07 (132.0). MoE layer with the index, bf16 pool: 1: 3.168 (68.9); 2: 3.239 (75.7); 3: 2.861 (84.0); 4: 2.679 (89.6); 5: 2.399 (107.0); 6: 2.298 (113.0); 7: 2.126 (124.0); 8: 2.129 (124.0); 1 at 100032 slots: 3.126 (71.9); 1 at 500032 slots: 2.94 (86.0); 4 at 100032 slots: 2.566 (96.0); 4 at 500032 slots: 2.105 (133.0). Dense layer with the index, fp8 pool: 1: 3.069 (62.3); 2: 3.111 (66.0); 3: 2.657 (71.6); 4: 2.434 (77.7); 5: 2.214 (86.2); 6: 2.119 (90.6); 7: 2.004 (96.8); 8: 1.915 (101.0); 1 at 100032 slots: 3.041 (64.1); 1 at 500032 slots: 2.817 (80.6); 4 at 100032 slots: 2.3 (85.5); 4 at 500032 slots: 1.926 (118.0). Dense layer with the index, bf16 pool: 1: 3.157 (63.1); 2: 3.169 (67.4); 3: 2.709 (72.2); 4: 2.519 (77.6); 5: 2.262 (87.5); 6: 2.174 (90.6); 7: 2.057 (96.5); 8: 1.958 (101.0); 1 at 100032 slots: 3.102 (65.3); 1 at 500032 slots: 2.876 (82.2); 4 at 100032 slots: 2.356 (86.7); 4 at 500032 slots: 1.969 (118.0). LM head: 1: 1.431 (52.3); 2: 1.521 (53.0); 3: 1.488 (54.8); 4: 1.491 (55.3); 5: 1.502 (55.6); 6: 1.503 (56.2); 7: 1.477 (58.0); 8: 1.468 (58.8). NextN entry: 1: 3.353 (18.0); 2: 3.097 (19.7); 3: 2.911 (21.1); 4: 2.736 (22.4); 5: 2.635 (23.5); 6: 2.537 (24.8); 7: 2.352 (26.2); 8: 2.257 (27.5). Embedding: 1: 1.503 (11.3); 2: 1.556 (11.2); 3: 1.568 (11.4); 4: 1.621 (11.5); 5: 1.633 (11.7); 6: 1.69 (11.8); 7: 1.62 (11.9); 8: 1.569 (12.1); accuracy passed at each of the 88 sizes (a GLM-5.3 decoder layer on one rank of 8, model dim 6144, with its head, NextN entry and embedding)

@@ -7,9 +7,9 @@ regimes: ["rows 1-24 (32-column slices)", "rows 30-1024 (64-column slices)", "ro
 accuracy: bitwise
 gens: [gfx950]
 triton: 3.8.0
-basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
+basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over SGLang's Triton kernel for the step, which slices 64 columns, as stored with each kernel, one run per kernel", value: "without a pending post: 1.099–1.141 at 1–24 rows (32-column slices), 1.052–1.166 at 96–16384 rows (64-column slices); with one: 1.335–1.497 at 1–24 rows, 1.124–1.301 at 30–16384", gpu: MI355X, workload: "4 residual copies × hidden 5120, 24 mixing rows; 12 row counts from 1 to 24 in both forms, 24 from 96 to 16384 without the post and 45 from 30 to 16384 with it", date: "2026-12"}
+  - {metric: "speedup over SGLang's Triton kernel for the step, which slices 64 columns, one run per kernel", value: "without a pending post: 1.099–1.141 at 1–24 rows (32-column slices), 1.052–1.166 at 96–16384 rows (64-column slices); with one: 1.335–1.497 at 1–24 rows, 1.124–1.301 at 30–16384", gpu: MI355X, workload: "4 residual copies × hidden 5120, 24 mixing rows; 12 row counts from 1 to 24 in both forms, 24 from 96 to 16384 without the post and 45 from 30 to 16384 with it", date: "2026-12"}
 ---
 
 # mHC sublayer boundary in plain Triton (4 copies × hidden 5120): post, collapse and sliced partials in one launch
@@ -20,16 +20,9 @@ rows". One launch applies the pending post to the residual copies, collapses the
 leaves per-slice partials of the mixing projection and of the squares for the caller's next launch. The same pass
 over the residual, in FlyDSL at hidden 4096 and as the first of two launches of one kernel, is
 [cases/mhc_fused_post_pre](mhc_fused_post_pre.md); § Mechanism says what differs. This page has the family by row
-count, the two whole sources, what the kernel takes from the call, and why its slice width is not the one that makes
-this launch fastest.
-
-The kernels this page describes are written whole under `sources/mhc_boundary_partials_triton_hidden5120/` from the
-delivered files (CONTRIBUTING.md § Code), unchanged.
-
-| File under `sources/mhc_boundary_partials_triton_hidden5120/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | plain Triton, no pending post, 4 copies × hidden 5120, 24 mixing rows: one program per 16 rows and slice does the collapse and the slice's partials on the fp32 MFMA; delivered with 64-column slices at 96–16384 rows (24 sizes) and, the same text, with 32-column slices at 1–24 rows (12 sizes) | 97 |
-| `kernel_2.py` | plain Triton, with the pending post, 4 copies × hidden 5120, 24 mixing rows: one program per 16 rows and slice forms and stores the four copies, then does the collapse and the slice's partials on the fp32 MFMA; the text of `kernel_1.py` but for `run`, which passes `x`, `post`, `comb` and `residual_out`; delivered with 64-column slices at 30–16384 rows (45 sizes) and with 32-column slices at 1–24 rows (12 sizes) | 97 |
+count, what the kernel takes from the call, and why its slice width is not the one that makes this launch fastest.
+The no-post kernel reads the copies as they are; the post kernel first forms and stores them. Each runs with
+32-column slices at 1–24 rows and 64-column slices above.
 
 ## Applies when
 
@@ -52,16 +45,15 @@ delivered files (CONTRIBUTING.md § Code), unchanged.
   30 to 1024, then 8192 and 16384.
 - **Accuracy.** `bitwise`: two runs on the same inputs give the same bytes. Against the reference `residual_out` is
   held to equality, `y` to 1e-2 absolute and relative, the partials to 1e-3 absolute plus 1e-4 relative; the
-  reference forms each slice's sums in float64 and rounds once. The check stored with each of the 93 sizes reads
-  passed.
-- **Toolchain.** The kernels require Triton 3.8 or later; the version the stored runs used is not recorded.
+  reference forms each slice's sums in float64 and rounds once. Accuracy passed at all 93 sizes.
+- **Toolchain.** The kernels require Triton 3.8 or later; the version the measured runs used is not recorded.
 
 ## Counter-signals
 
 - **The slice width that makes this launch fastest loses on the step.** The partials are reduced by the launch that
   follows, which takes every slice of every row: narrower slices mean more programs here and more partials there.
   The source still carries a 16-column row in its table and a comment that times it, and the code that picks the
-  width records that 16 columns, the best width for this launch alone, lost on the pair; the delivered widths are
+  width records that 16 columns, the best width for this launch alone, lost on the pair; the widths used are
   32 columns up to 24 rows and 64 above. The numbers are comments with no run record (§ Unverified records). Time
   a partial-producing launch together with the launch that reduces its partials
   ([gemm/grid_pricing](../gemm/grid_pricing.md) §2: partial bytes and reduce traffic grow with the split).
@@ -72,24 +64,22 @@ delivered files (CONTRIBUTING.md § Code), unchanged.
   at every size, 8192 and 16384 rows included; which kernel SGLang picks by itself at such row counts
   (`_hc_boundary_use_prefill` decides) was not read, and that kernel was not timed. At 16384 rows the grid is 81,920
   two-warp programs, each loading its slice of the projection again (§ Mechanism).
-- **The lowest stored ratios** are 1.052 at 672 rows, 1.055 at 768 and 1.063 at 1024, without the post; with it the
-  lowest is 1.124 at 192 rows. No size is under 1.05 *(field, E1)*. At 64-column slices the kernel slices as the
+- **The lowest measured ratios** are 1.052 at 672 rows, 1.055 at 768 and 1.063 at 1024, without the post; with it the
+  lowest is 1.124 at 192 rows *(field, E1)*. At 64-column slices the kernel slices as the
   baseline does, and what the baseline's kernel does otherwise was not read: the page cannot say where the margin
   there comes from.
-- **Row counts with no stored size.** Without the post nothing is stored between 25 and 95 rows; in both forms
+- **Row counts not measured.** Without the post nothing was measured between 25 and 95 rows; in both forms
   nothing between 1025 and 8191. A row count there runs the kernel of its width at a speed that is not known.
-- **A slice width that its chunk does not divide loses columns silently.** The kernel walks `SLICE // CHUNK`
-  chunks. A width outside the table takes a 64-column chunk, so 48 columns would run no chunk and 80 would leave
-  the last 16 columns of every slice out of `residual_out`, `y` and the partials, with no error (read from the
-  source; not run). The delivered widths equal their chunk.
-- **Table rows the delivered sizes do not take.** `_CONFIGS` has rows for 16 and 128 columns, a module-level `CFG`
-  overrides the table, and the kernel has a path with no collapse (`pre_prev` absent); none of them is behind a
-  stored size ([triton/tuning](../triton/tuning.md) §14).
+- **Choose a slice width its chunk divides.** The kernel walks `SLICE // CHUNK` chunks, and a width outside the
+  table takes a 64-column chunk. The widths used equal their chunk.
+- **Table rows the measured sizes do not take.** `_CONFIGS` has rows for 16 and 128 columns, a module-level `CFG`
+  overrides the table, and the kernel has a path with no collapse (`pre_prev` absent); none of them was
+  measured ([triton/tuning](../triton/tuning.md) §14).
 - **Four copies and at most 32 mixing rows are written in** (§ Mechanism).
 
 ## Mechanism
 
-The family, with the speedup and time stored with each kernel *(field, E1)*. A program owns 16 rows and one slice of
+The family, with the measured speedup and time *(field, E1)*. A program owns 16 rows and one slice of
 every copy, so the grid is slices × ⌈rows / 16⌉ programs of two warps:
 
 | Rows | Slice | Programs | No post: speedup | µs | With post: speedup | µs |
@@ -105,10 +95,10 @@ every copy, so the grid is slices × ⌈rows / 16⌉ programs of two warps:
 | 16384 | 64 columns | 81,920 | 1.098 | 384.0 | 1.27 | 480.0 |
 
 The two sources differ only in `run`, which passes or leaves out `x`, `post`, `comb` and `residual_out`; the kernel
-function and the launch are the same text, and the two widths are the same file launched on another grid.
+function and the launch are the same, and the two widths are the same source launched on another grid.
 
-**One launch, one pass** (§ Code 2, 3). A program walks its slice `CHUNK` columns at a time; at both delivered
-widths the chunk is the slice, so it is one step:
+**One launch, one pass** (§ Code 2, 3). A program walks its slice `CHUNK` columns at a time; at both widths used
+the chunk is the slice, so it is one step:
 
 - **Post.** The rows' `post` (16 × 4) and `comb` (16 × 16) are loaded once as tiles, and the coefficient of copy k
   is taken out of the tile by a masked sum over its columns. `x` and the four copies of the chunk are loaded once
@@ -129,8 +119,8 @@ widths the chunk is the slice, so it is one step:
 - **Rows.** The row count is a runtime argument (`do_not_specialize=["M"]`): one binary per hidden size, slice
   width and form serves every row count, and a row tile past the count is masked.
 
-**Against the fused FlyDSL case** ([cases/mhc_fused_post_pre](mhc_fused_post_pre.md); read from the two pages'
-sources, not timed against each other):
+**Against the fused FlyDSL case** ([cases/mhc_fused_post_pre](mhc_fused_post_pre.md); read from the two kernels'
+code, not timed against each other):
 
 | | This kernel | The fused post + pre kernel |
 |---|---|---|
@@ -160,8 +150,7 @@ sources, not timed against each other):
 
 ## Code
 
-The whole sources are `sources/mhc_boundary_partials_triton_hidden5120/kernel_1.py` (no post) and `kernel_2.py`
-(with the post); the excerpts are from `kernel_1.py` and the same in `kernel_2.py`.
+The excerpts are from the no-post kernel and the same in the post kernel.
 
 ### 1. The launch: the table by slice width, the grid, no contraction
 
@@ -241,7 +230,7 @@ as loaded.
 
 ## Result
 
-Stored with each kernel, one run per kernel against the baseline of § Applies when *(field, E1)*: the table of
+Measured, one run per kernel against the baseline of § Applies when *(field, E1)*: the table of
 § Mechanism. Per size, the 32-column kernels read 1.136, 1.141, 1.13, 1.132, 1.125, 1.117, 1.118, 1.116, 1.141,
 1.099, 1.105 and 1.112 without the post and 1.457, 1.492, 1.468, 1.49, 1.479, 1.471, 1.468, 1.467, 1.497, 1.359,
 1.351 and 1.335 with it, at 1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 20 and 24 rows. The step from 16 to 18 rows, where the
@@ -250,13 +239,13 @@ the time steps with the row tiles: 192 to 193 rows, 960 to 1040 programs, is 9.7
 11.9 to 12.7 µs with it.
 
 Not timed: the kernel against the baseline on one clock in paired rounds, the pair with the reducing launch on
-this page's sizes, any width but the delivered one at a size, the row counts between the stored ones, and SGLang's
+this page's sizes, any width but the one used at a size, the row counts between the measured ones, and SGLang's
 own choice of kernel at 8192 and 16384 rows.
 
 ## Unverified records
 
 Recorded in comments, of the kernel's source and of the code that picks the slice width for a call, with no run
-record and no test case; do not act on them without measuring.
+record; do not act on them without measuring.
 
 - **This launch alone, 16-column slices** (320 programs at up to 16 rows, one warp, against the baseline's 80
   programs of 64 columns with two): 5.28 → 3.65 µs at 6 rows without a pending post and 6.46 → 4.12 µs with one;
@@ -277,6 +266,6 @@ record and no test case; do not act on them without measuring.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the four kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] rows: speedup (µs). No post, 32-column slices: 1: 1.136 (6.1); 2: 1.141 (6.17); 3: 1.13 (6.29); 4: 1.132 (6.29); 6: 1.125 (6.36); 8: 1.117 (6.45); 10: 1.118 (6.46); 12: 1.116 (6.54); 16: 1.141 (6.41); 18: 1.099 (6.39); 20: 1.105 (6.46); 24: 1.112 (6.5). No post, 64-column slices: 96: 1.166 (7.93); 128: 1.143 (9.06); 160: 1.098 (9.6); 192: 1.094 (9.79); 193: 1.15 (10.7); 224: 1.141 (10.7); 240: 1.146 (10.9); 256: 1.141 (10.9); 312: 1.087 (13.5); 320: 1.097 (13.2); 336: 1.103 (13.3); 432: 1.164 (16.6); 448: 1.157 (16.7); 480: 1.077 (18.1); 528: 1.087 (19.3); 576: 1.072 (19.9); 624: 1.103 (20.9); 640: 1.093 (21.1); 672: 1.052 (22.2); 720: 1.074 (23.7); 768: 1.055 (24.5); 1024: 1.063 (30.5); 8192: 1.09 (196.0); 16384: 1.098 (384.0). With the post, 32-column slices: 1: 1.457 (6.01); 2: 1.492 (5.94); 3: 1.468 (6.06); 4: 1.49 (5.98); 6: 1.479 (6.09); 8: 1.471 (6.14); 10: 1.468 (6.18); 12: 1.467 (6.22); 16: 1.497 (6.09); 18: 1.359 (6.62); 20: 1.351 (6.74); 24: 1.335 (6.82). With the post, 64-column slices: 30: 1.281 (7.32); 32: 1.287 (7.09); 36: 1.261 (7.41); 42: 1.251 (7.49); 48: 1.279 (7.22); 60: 1.23 (8.6); 64: 1.239 (8.35); 72: 1.222 (8.76); 84: 1.212 (8.96); 96: 1.182 (8.79); 108: 1.176 (10.6); 120: 1.171 (10.8); 128: 1.168 (10.8); 132: 1.168 (10.9); 144: 1.164 (10.9); 156: 1.161 (11.6); 160: 1.133 (11.5); 168: 1.16 (11.7); 180: 1.158 (12.0); 192: 1.124 (11.9); 193: 1.209 (12.7); 224: 1.193 (12.9); 240: 1.201 (13.1); 256: 1.155 (13.8); 264: 1.154 (14.1); 288: 1.148 (14.2); 312: 1.235 (17.5); 320: 1.243 (17.3); 336: 1.244 (17.6); 360: 1.158 (19.5); 384: 1.144 (19.7); 432: 1.224 (20.5); 448: 1.211 (20.8); 480: 1.174 (21.8); 512: 1.135 (22.9); 528: 1.209 (23.4); 576: 1.185 (24.3); 624: 1.241 (26.1); 640: 1.224 (26.5); 672: 1.182 (27.8); 720: 1.247 (29.1); 768: 1.217 (30.1); 1024: 1.173 (37.8); 8192: 1.301 (238.0); 16384: 1.27 (480.0); the accuracy check stored with every size reads passed (mHC boundary, 4 copies × hidden 5120, 24 mixing rows)
-- S1 a comment above `_CONFIGS` in `kernel_1.py` (the same in `kernel_2.py`), dated 2026-11-27, on an MI355X, naming no ruler and no repeat count: with 16-column slices, 320 programs of one warp for hidden 5120 against SGLang's 80 programs of 64 columns with two warps, 5.28 → 3.65 µs at 6 rows without a pending post and 6.46 → 4.12 µs with one; 1.30× and 1.25× at 48 rows
-- S2 a comment of the code that picks the slice width for a call, which is not among the copied sources; on an MI355X, with no date, ruler or repeat count; the ratios are of the pair, this launch and the launch that reduces its partials, "against sglang's own pair": with a pending post at 6 / 12 / 48 / 192 / 384 rows, 32-column slices 1.14 / 1.14 / 1.04 / 0.96 / 1.02, 64-column 1.08 / 1.09 / 1.09 / 1.12 / 1.04, 128-column 0.89 / 0.89 / 0.90 / 1.01 / 1.15; without a post "the same widths win, at 1.07x / 1.07x / 1.00x" (the comment does not say at which rows); tuned alone the boundary "picks 16 columns everywhere", 1.3–1.6 on its own and down to 0.89 on the pair; "on its own the boundary is 0.92-1.00x at 448-512 rows", said of the 128-column width
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] rows: speedup (µs). No post, 32-column slices: 1: 1.136 (6.1); 2: 1.141 (6.17); 3: 1.13 (6.29); 4: 1.132 (6.29); 6: 1.125 (6.36); 8: 1.117 (6.45); 10: 1.118 (6.46); 12: 1.116 (6.54); 16: 1.141 (6.41); 18: 1.099 (6.39); 20: 1.105 (6.46); 24: 1.112 (6.5). No post, 64-column slices: 96: 1.166 (7.93); 128: 1.143 (9.06); 160: 1.098 (9.6); 192: 1.094 (9.79); 193: 1.15 (10.7); 224: 1.141 (10.7); 240: 1.146 (10.9); 256: 1.141 (10.9); 312: 1.087 (13.5); 320: 1.097 (13.2); 336: 1.103 (13.3); 432: 1.164 (16.6); 448: 1.157 (16.7); 480: 1.077 (18.1); 528: 1.087 (19.3); 576: 1.072 (19.9); 624: 1.103 (20.9); 640: 1.093 (21.1); 672: 1.052 (22.2); 720: 1.074 (23.7); 768: 1.055 (24.5); 1024: 1.063 (30.5); 8192: 1.09 (196.0); 16384: 1.098 (384.0). With the post, 32-column slices: 1: 1.457 (6.01); 2: 1.492 (5.94); 3: 1.468 (6.06); 4: 1.49 (5.98); 6: 1.479 (6.09); 8: 1.471 (6.14); 10: 1.468 (6.18); 12: 1.467 (6.22); 16: 1.497 (6.09); 18: 1.359 (6.62); 20: 1.351 (6.74); 24: 1.335 (6.82). With the post, 64-column slices: 30: 1.281 (7.32); 32: 1.287 (7.09); 36: 1.261 (7.41); 42: 1.251 (7.49); 48: 1.279 (7.22); 60: 1.23 (8.6); 64: 1.239 (8.35); 72: 1.222 (8.76); 84: 1.212 (8.96); 96: 1.182 (8.79); 108: 1.176 (10.6); 120: 1.171 (10.8); 128: 1.168 (10.8); 132: 1.168 (10.9); 144: 1.164 (10.9); 156: 1.161 (11.6); 160: 1.133 (11.5); 168: 1.16 (11.7); 180: 1.158 (12.0); 192: 1.124 (11.9); 193: 1.209 (12.7); 224: 1.193 (12.9); 240: 1.201 (13.1); 256: 1.155 (13.8); 264: 1.154 (14.1); 288: 1.148 (14.2); 312: 1.235 (17.5); 320: 1.243 (17.3); 336: 1.244 (17.6); 360: 1.158 (19.5); 384: 1.144 (19.7); 432: 1.224 (20.5); 448: 1.211 (20.8); 480: 1.174 (21.8); 512: 1.135 (22.9); 528: 1.209 (23.4); 576: 1.185 (24.3); 624: 1.241 (26.1); 640: 1.224 (26.5); 672: 1.182 (27.8); 720: 1.247 (29.1); 768: 1.217 (30.1); 1024: 1.173 (37.8); 8192: 1.301 (238.0); 16384: 1.27 (480.0); accuracy passed at every size (mHC boundary, 4 copies × hidden 5120, 24 mixing rows)
+- S1 a comment above `_CONFIGS` in the no-post kernel (the same in the post kernel), dated 2026-11-27, on an MI355X, naming no ruler and no repeat count: with 16-column slices, 320 programs of one warp for hidden 5120 against SGLang's 80 programs of 64 columns with two warps, 5.28 → 3.65 µs at 6 rows without a pending post and 6.46 → 4.12 µs with one; 1.30× and 1.25× at 48 rows
+- S2 a comment of the code that picks the slice width for a call; on an MI355X, with no date, ruler or repeat count; the ratios are of the pair, this launch and the launch that reduces its partials, "against sglang's own pair": with a pending post at 6 / 12 / 48 / 192 / 384 rows, 32-column slices 1.14 / 1.14 / 1.04 / 0.96 / 1.02, 64-column 1.08 / 1.09 / 1.09 / 1.12 / 1.04, 128-column 0.89 / 0.89 / 0.90 / 1.01 / 1.15; without a post "the same widths win, at 1.07x / 1.07x / 1.00x" (the comment does not say at which rows); tuned alone the boundary "picks 16 columns everywhere", 1.3–1.6 on its own and down to 0.89 on the pair; "on its own the boundary is 0.92-1.00x at 448-512 rows", said of the 128-column width

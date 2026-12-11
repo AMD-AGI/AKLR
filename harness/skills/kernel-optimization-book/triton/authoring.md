@@ -7,7 +7,6 @@ triton: 3.8.0
 basis: source-semantics
 sources:
   - cases/bf16_triton_small_m.md
-  - cases/dsa_indexer_prepare_gluon_dim6144.md
   - cases/dsa_sparse_mla_gluon.md
   - cases/fp8_moe_gluon_dim3072.md
   - cases/gated_attention_gluon.md
@@ -170,7 +169,7 @@ pointers into a buffer you carve (§6); put such ints in `do_not_specialize`.
 | Where | One more launch costs |
 |---|---|
 | A replayed CUDA graph (as SGLang replays its decode steps) | 1.82–1.84 µs of replay time per chained trivial kernel, in a bare CUDA graph *(field, E13)* |
-| The ruler's timer ([tuning.md](tuning.md) §1) | a one-workgroup empty kernel reads about 2.2 µs, more with the grid, since the timer signals only the timed kernels ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9–E10); on the earlier timer (Kineto) no kernel read below about 4.2 µs *(field, E13)* |
+| The ruler's timer ([tuning.md](tuning.md) §1) | a one-workgroup empty kernel reads about 2.2 µs, more with the grid, where the timer signals only the timed kernels ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9–E10); read through Kineto no kernel read below about 4.2 µs *(field, E13)* |
 | An eager call | 6.25 µs + 1.00 µs per tensor + 0.12 µs per int argument of host time *(field, E13)* ([debugging.md](debugging.md) §8) |
 
 Host time lengthens an eager call only while the GPU finishes kernels faster than Python issues them *(field, E13)*;
@@ -192,7 +191,7 @@ fold's time including its zeroing node *(field, E15)*. Phases that are independe
 
 - independent phases can share a grid that splits roles by program id ([moe.md](moe.md) §3): two toy phases took
   0.762–0.854× the replay time of two launches in three of four runs and 1.085× in the fourth, 0.506–0.516× on the
-  ruler's earlier timer *(field, E8)*;
+  ruler's timer (Kineto) *(field, E8)*;
 - a small decision may be recomputed instead of published ([moe.md](moe.md) §4): in a toy MoE at 2 tokens, top-4 of
   32 recomputed in 40 consumer programs took 0.843–0.889× the replay time of a separate selection launch
   *(field, E2)*, while in two synthetic MoEs top-8 of 256 recomputed in every consumer was slower on both timers
@@ -230,8 +229,8 @@ returns at once when `tile * BM >= gl.load(Total)`, the row count the GPU comput
 ## 9. Fallbacks: when the call is not yours
 
 - **The kernel does not fall back**: an exception from `run` is raised to the caller. **The caller decides** when a
-  call is not the kernel's and takes its own path. To cover more or fewer sizes, change the list, not `run`. A size you add runs a branch nobody has measured (a GDN prefill kernel's `m > 4096` path
-  static-asserts a row stride its output cannot meet): build, check and time each added size on a GPU.
+  call is not the kernel's and takes its own path. To cover more or fewer sizes, change the list, not `run`. A size you add runs a branch nobody has measured: build, check and
+  time each added size on a GPU.
 - **Decide before the inputs cost work**: from the shapes, dtypes and alignment of stand-ins.
 
 ## 10. Starting a new kernel
@@ -399,7 +398,7 @@ Triton paths are `triton-lang/triton@c01b677` (tag v3.8.0), aiter's `ROCm/aiter@
 - E14 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=?, Kineto trace of the calls at each size] kernel launches per call over the 242 sizes of the library's 154 kernels: 1 in the fp8 GEMMs and the norms; 2 in the N 2624 × K 6144 bf16 GEMM at m = 64; 2–8 in the MoE layers; 2–3 in DSA; 3 in gated attention; 1–2 in GDN decode; 5–8 in GDN prefill
 - E15 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 (the self-resetting counter N=3), Gluon fold and merge kernels in CUDA graphs over 4–8 XCDs, replay time and the ruler's timer (Kineto)] 4, 16, 64 splits × 4096, 16384, 65536 fp32 outputs, 64 outputs per one-wave program: counters zeroed by an earlier node, 2000 of 2000 replays right with `acq_rel` and with `relaxed` at each size, the `relaxed` fold reading a scratch the reference had just filled with the same partials (E22); without a reset, 1999 of 1999 later replays wrong; the merge launch 0.03–0.65× the replay time of the `acq_rel` fold and 0.51–0.92× of the `relaxed` one, 0.12–0.82× on the ruler's timer at up to 16 splits and 16384 outputs, each fold's time including its zeroing node; a counter the last arrival reset itself: 1000 of 1000 replays right in each of 3 runs (Gluon fold probes)
 - E16 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, synthetic fp8 VALU MoEs and a decision sweep, CUDA-graph replay time and the ruler's timer (Kineto), arms rotated per round] two MoE layouts × 1, 2, 8, 16 tokens, 16 paired rounds per size: recomputing the top-8-of-256 decision in every consumer slower on both timers, the output bitwise equal to the baseline configuration's; 7 decisions × 2 or 16 tokens × 40, 256, 1024 or 4096 consumer programs = 56 configurations, 12 rounds each, the recomputing and publishing arms bitwise equal: top-8 of 256 with 4 or 16 split partials faster recomputed at 1024 programs and published at 4096; median extra-launch cost 3.2696 µs replayed and 4.4679 µs on the ruler's timer, which as a constant predicted the faster arm in 49 and 50 of the 56; identical-arm intervals excluded zero at 8 configurations replayed and 3 on the ruler's timer, not corrected for multiple comparisons (synthetic probe kernels)
-- E17 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler, stored speedup against the op's baseline] a plain-Triton RMSNorm at hidden 6144: 1.023–1.029 at its 7 sizes of 3–18 tokens and 1.040–1.214 at 64–4096 tokens
+- E17 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler, speedup against the op's baseline] a plain-Triton RMSNorm at hidden 6144: 1.023–1.029 at its 7 sizes of 3–18 tokens and 1.040–1.214 at 64–4096 tokens
 - E18 [2026-11, gfx950 (offline), Triton 3.7.0 and 3.8.0, N=1, `triton.compile` for gfx950 without a GPU, static instruction count of the whole kernel] a plain bf16 `tl.dot` K loop (64 × 64 × 64 tile, 4 warps, 2 stages, `schedule_hint="memory-bound-attention"`, a runtime trip count with `D`): 274 instructions, 16384 B of LDS and 12 `v_mfma_f32_32x32x16_bf16` on 3.7.0 against 405, 33968 B and 16 on 3.8.0; the hint changed 3.7.0's build (278 → 274 instructions, `iterative-ilp` added) and left 3.8.0's identical (probe kernel)
 - E19 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 runs in each of 3 sessions, the ruler on one idle GPU, each kernel alone: the kernel (A) alternated with a copy whose first line carries a comment (A'), 4 runs per arm, the spread taken over the first 3 runs of A; then three runs of the fp8 GEMM's A' timed in the same rounds as A; ratio = the exponential of the mean log ratio of baseline time to kernel time, time = median kernel time] ratio spread (max − min) / min over 3 runs of A: 2.385% (an fp8 GEMM at N 3072, m = 16), 0.911% (a Qwen2-MoE router, 256 tokens), 1.731% (a Qwen3.5 GDN decode kernel, 2 tokens), 0.942% (DS256, 2 tokens); the fp8 GEMM's A' in the rounds of A 2.77%; mean kernel time of A' over A 0.987, 1.002, 1.005, 0.997 in the order of the four; in two later sessions the ratio spread 2.51% and 2.32% (the fp8 GEMM), 0.98% and 2.50% (the router), 0.41% and 1.51% (GDN decode), 2.42% and 3.22% (the MoE), the fp8 GEMM's A' in the rounds of A 1.8% and 4.0%, A' over A 0.995–1.003 and 1.003–1.011
 - E20 [2026-11, gfx950 (offline), Triton 3.7.0 and 3.8.0, N=1, `triton.compile` for gfx950 without a GPU] the 11 N 3072 × K 1536 fp8 GEMM kernels from m = 16 up (m = 16, 32, 64, 128, 256, 1024, 2048, 4096, 6144, 8192, 8193) all compiled under 3.8.0 and all failed under 3.7.0: m = 16 and 64 because `shared_memory_descriptor._reinterpret()` requires `dtype`, m = 32 on an `AssertionError` in `core.py` `__getitem__`, m = 128 on its offsets layout, the other seven on the missing `compute_efficient_padded_shared_layout`

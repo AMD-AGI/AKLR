@@ -370,7 +370,7 @@ constant `.slice` per round (4 against 7 `s_barrier` *(field, E23)*); MM64-FP4's
 
 **Global memory inside a CTA.** Membar ignores it: waves overwriting what others read need their own `gl.barrier()`.
 *(field, E40)* In a delayed-reader probe, without it 1911–2000 of 2000 launches were wrong, with it 0. A `gl.store` of a wave-replicated layout is
-issued by one thread per element (S10). **Raw `vmcnt` waits** (DSA's inline `s_waitcnt vmcnt(N)` per panel) go stale
+issued by one thread per element (S10). **Raw `vmcnt` waits** (inline `s_waitcnt vmcnt(N)` per panel) go stale
 silently when the instructions after a copy change; `wait_group` recounts *(field, E23)*: prefer one commit group per
 panel ([wave_ops.md](wave_ops.md)).
 
@@ -426,7 +426,7 @@ flush, 8 programs reading one chunk finished 1.8–2.1× sooner congruent mod 8 
 removed cross-call reuse** of 16–128 MB buffers (0.997–1.009× against an unread buffer *(field, E37)*): exploit reuse within one call. A
 remap must be a bijection for every launched grid, like [../gemm/small_m_gemm.md](../gemm/small_m_gemm.md) §3's, which
 compiles in Gluon *(field, E25, E33)*. DS256's router above 4096 tokens walks `GROUP = 8` row tiles per column
-([cases/mxfp4_moe_gluon_dim6144](../../cases/mxfp4_moe_gluon_dim6144.md) §8); the n = 7168 GEMM's m = 64 permutation
+([cases/mxfp4_moe_gluon_dim6144](../../cases/mxfp4_moe_gluon_dim6144.md) §7); the n = 7168 GEMM's m = 64 permutation
 changes no reuse (inferred) nor, measured, the time *(field, E25)*.
 
 ## 15. Epilogue stores

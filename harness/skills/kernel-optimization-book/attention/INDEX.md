@@ -37,7 +37,7 @@ section it serves.
 ## Route by shape
 
 The same mechanisms apply wherever the shape occurs; pick the rows that describe your call. The case pages of each
-shape, with the whole kernels a run starts from, are in § Kernels to start from.
+shape are in § Kernels to start from.
 
 | Shape of the call | What usually decides its time | Read |
 |---|---|---|
@@ -77,7 +77,7 @@ both arms on the same tensors in one process before reading anything under 2%.
 
 | You are… | Read |
 |---|---|
-| looking for a kernel to start from at your shape, head count and token counts, or working on a layer or small op beside attention (attention residual, mHC, Kimi Delta Attention, GatedDeltaNet, RMSNorm, a whole decoder layer) | § Kernels to start from: the case page nearest to your call, and the whole kernels it carries |
+| looking for a kernel to start from at your shape, head count and token counts, or working on a layer or small op beside attention (attention residual, mHC, Kimi Delta Attention, GatedDeltaNet, RMSNorm, a whole decoder layer) | § Kernels to start from: the case page nearest to your call |
 | starting on an attention kernel, or deciding what to try next | `workflow.md` |
 | finding out where the time goes (counters, probes, clocks) | `attribution.md` (with `../gemm/attribution.md`) |
 | mapping the grid: XCD order, dispatch order, GQA head grouping | `grid_dispatch.md` |
@@ -94,21 +94,11 @@ both arms on the same tensors in one process before reading anything under 2%.
 
 ## Kernels to start from
 
-A run starts from a whole kernel a case page carries (`../SKILL.md` § The book over a run). The tables name every
+A run starts from the nearest case page (`../SKILL.md` § The book over a run). The tables name every
 case page of an attention kernel, of the ops around one and of the layers that stand beside it, by the shape of the
 call as § Route by shape has it. A row says what the page's title says: the op, the sizes the page covers, the
-language its kernels are written in and their structure. A page's own table lists the whole kernels it carries under `cases/sources/<page>/`
-(`python maintenance/book_sources.py <page>`, run from the book's folder with the page's file name without `.md`,
-writes them; where that script is not in the checkout, a file is the `kernel.sources` of the definition
-`analysis/cases/<page>.json` names for it; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
-file, of `kernel.py` in a folder (a package: import it with its parent folder on the path); its signature names the
-op's operands and it is called with them by keyword. Where a page's table says a file is one source of a kernel, it
-names the entry beside it. A HIP kernel is a folder with a `kernel.hip`, built as a torch extension whose op is
-`run` (`../hip/SKILL.md` § Build and timing). A range of sizes in a row is the span of the sizes the page's
-kernels stored or measured, not every size in it: the page's § Applies when lists them.
-
-For a task's own shapes, `python analysis/advise.py <schema.json>` lists the nearest of these pages
-(`../SKILL.md` § Start with the task's numbers).
+language its kernels are written in and their structure. A range of sizes in a row is the span of the sizes the
+page's kernels were measured at, not every size in it: the page's § Applies when lists them.
 
 **Many query rows per head.**
 
@@ -175,7 +165,7 @@ projection, a MoE's gather), and what decides the structure of an op that chains
 | mHC sublayer boundary, 4 residual copies × hidden 5120, with or without a pending post | 1–1024 and 8192–16384 rows | plain Triton | one launch: the post combine, the collapse by the caller's weights and per-slice partials of the 24-row mixing projection (fp32 MFMA) and of the squares; 32- or 64-column slices, chosen for the pair with the launch that reduces the partials | `../cases/mhc_boundary_partials_triton_hidden5120.md` |
 | Kimi Delta Attention's recurrence over many tokens (vLLM's and SGLang's forms): a delta rule gated per key channel, 12 heads of 128 × 128 fp32 state, bf16 in and out | 1000–16384 tokens in 1–4 sequences | FlyDSL | 32-token chunks prepared in parallel, segment maps, a scan, an output walk: four launches; a plan table raced per chunk count | `../cases/kda_chunked_flydsl.md` |
 | Kimi Delta Attention's chain verify (SGLang's ring mode): 2–8 draft tokens a request from a read-only 128 × 128 fp32 state, the width-4 convolution fused in, 12 heads | 5 tokens a request at 6–20 requests, 8 at 1–48 | HIP | one launch of four-wave workgroups, no serial recurrence: products with the incoming state, then a T × T solve per value column | `../cases/kda_chain_verify_hip.md` |
-| Kimi Delta Attention over a window of 5 or 8 tokens a sequence whose per-token states are written (vLLM's form of the speculative window): each token's 128 × 128 fp32 state to its own slot, q, k and v already convolved, 12 heads | 1–120 sequences | FlyDSL | one launch; a workgroup holds a band of 8 or 32 state rows of a (sequence, head) in registers through a serial walk of the window; what does not depend on the state is formed first, side by side | `../cases/kda_chain_verify_hip.md` (its last part; `kernel_3.py`) |
+| Kimi Delta Attention over a window of 5 or 8 tokens a sequence whose per-token states are written (vLLM's form of the speculative window): each token's 128 × 128 fp32 state to its own slot, q, k and v already convolved, 12 heads | 1–120 sequences | FlyDSL | one launch; a workgroup holds a band of 8 or 32 state rows of a (sequence, head) in registers through a serial walk of the window; what does not depend on the state is formed first, side by side | `../cases/kda_chain_verify_hip.md` (its last part) |
 | causal width-4 convolution with SiLU over packed q\|k\|v rows (Kimi Delta Attention's short convolution as vLLM calls it): 3 × 1536 bf16 channels, fp32 taps, a paged 3-row state | 512–8192 tokens in 1–4 sequences | FlyDSL | one launch of one-wave workgroups, 8 tokens × 512 channels each, the window in registers, a workgroup per sequence owning its slot | `../cases/kda_conv_bf16_proj1536_width4.md` |
 | GatedDeltaNet stepped one token per sequence: Qwen3.5 (16 value heads, conv dim 3072, fp8 group-quantized or bf16 output) and Qwen3-Next (8 value heads, conv dim 2048, fp8 group-quantized output) | 1–256 rows | Gluon | each head's 128 × 128 fp32 state split over CTAs at few rows and owned whole above; the conv history shifted in place by its one owner, behind a barrier, or in a second launch | `../cases/gdn_step_gluon.md` |
 | GatedDeltaNet over chunked sequences of many tokens, fp8 group-quantized output: Qwen3.5 (16 value heads, conv dim 3072) and Qwen3-Next (8 value heads, conv dim 2048) | 512–16384 tokens in 1–8 sequences (Qwen3.5), 1024–16384 in 1–16 (Qwen3-Next) | Gluon | parallel chunk phases, one sequential launch, a parallel epilogue; 5–8 launches a call | `../cases/gdn_chunked_gluon.md` |
@@ -207,4 +197,4 @@ In FlyDSL: `../flydsl/attention.md` § INDEX FlyDSL's own attention code (v0.3.2
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, Triton 3.8.0, N=3, kernel time over CUDA-graph replays with the cache flushed before each call, arms paired by round, run again on a second GPU] same-kernel floor: control (same kernel, same tensors) ratio 1.0001 / 1.0002 / 1.0000, inputs re-allocated after a 4 GiB filler 0.9935 / 0.9970 / 0.9990, all ties; kernel time 10.52 / 15.18 / 27.51 µs (paged split-KV GQA attention in Triton, batch 1 / 16 / 64, 8 query rows per sequence, 16 q heads / 2 KV heads, head dim 64, page size 16, 65,536 pages, up to 2048 pages per sequence, window 2047) check: checks/attention__INDEX__01_route_by_symptom/check_1.py
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, Triton 3.8.0, N=3, kernel time over CUDA-graph replays with the cache flushed before each call, arms paired by round, run again on a second GPU] same-kernel floor: control (same kernel, same tensors) ratio 1.0001 / 1.0002 / 1.0000, inputs re-allocated after a 4 GiB filler 0.9935 / 0.9970 / 0.9990, all ties; kernel time 10.52 / 15.18 / 27.51 µs (paged split-KV GQA attention in Triton, batch 1 / 16 / 64, 8 query rows per sequence, 16 q heads / 2 KV heads, head dim 64, page size 16, 65,536 pages, up to 2048 pages per sequence, window 2047)

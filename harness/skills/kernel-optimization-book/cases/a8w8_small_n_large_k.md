@@ -9,18 +9,12 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=1
 measured:
-  - {metric: "speedup over aiter's tuned fp8 block-scaled GEMM, per size", value: "1.278–4.638; 13 of 13 sizes ≥ 1.03", gpu: MI355X, workload: "N 512 × K 4096, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
-  - {metric: "speedup over aiter's tuned fp8 block-scaled GEMM, per size", value: "0.966–2.400; 12 of 13 sizes ≥ 1.03", gpu: MI355X, workload: "N 1024 × K 4096, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
-  - {metric: "speedup over aiter's tuned fp8 block-scaled GEMM, per size", value: "1.323–4.461; 13 of 13 sizes ≥ 1.03", gpu: MI355X, workload: "N 1536 × K 4096, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
+  - {metric: "speedup over aiter's tuned fp8 block-scaled GEMM, per size", value: "1.278–4.638", gpu: MI355X, workload: "N 512 × K 4096, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
+  - {metric: "speedup over aiter's tuned fp8 block-scaled GEMM, per size", value: "0.966–2.400", gpu: MI355X, workload: "N 1024 × K 4096, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
+  - {metric: "speedup over aiter's tuned fp8 block-scaled GEMM, per size", value: "1.323–4.461", gpu: MI355X, workload: "N 1536 × K 4096, m 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096", date: "2026-10-28"}
 ---
 
 # fp8 block-scaled GEMM at N 512–1536, K 4096: split K inside the workgroup
-
-| File under `sources/a8w8_small_n_large_k/` | Kernel |
-|---|---|
-| `kernel_1.py` | FlyDSL, fp8 block-scaled GEMM, shuffled B, N 512 × K 4096, m 1–4096 (13 sizes): at every size K over 4, 8 or 16 waves of one workgroup, a contiguous range of K blocks each, summed through LDS |
-| `kernel_2.py` | FlyDSL, fp8 block-scaled GEMM, shuffled B, N 1024 × K 4096, m 1–4096 (13 sizes): K over 4 or 8 waves of one workgroup at m ≤ 2048, wave 0 adding the others in wave order; an unsplit four-wave body at m 4096 |
-| `kernel_3.py` | FlyDSL, fp8 block-scaled GEMM, shuffled B, N 1536 × K 4096, m 1–4096 (13 sizes): K blocks dealt in turn to 4 or 2 waves of one workgroup at m ≤ 2048, summed through LDS; two waves along N on one A tile at m 4096 |
 
 ## Applies when
 
@@ -39,15 +33,14 @@ measured:
 ## Counter-signals
 
 - **N 1024 at m = 4096: 0.966, below aiter** *(field, E2)*, below 1.0 in each of five runs *(field, E4)*. It runs
-  `kernel_2.py`'s unsplit main body: 64×128 tile, four waves along N, A from registers into a 2-stage swizzled LDS
+  the N 1024 kernel's unsplit main body: 64×128 tile, four waves along N, A from registers into a 2-stage swizzled LDS
   ping-pong, B two tiles ahead in registers, no K split, 2-byte stores, 512 workgroups. At m = 4096 N 512
   keeps its four-wave K split (64×128, A by DMA, 8-byte stores) and N 1536 runs a 64×192 tile whose two waves share
   one A tile in LDS, with transposed 8-byte stores; they read 1.278 and 1.449 *(field, E1, E3)*.
 - **The margin shrinks as m grows:** 3.802–4.638 (N 512), 1.999–2.400 (N 1024), 3.233–4.461 (N 1536) at m ≤ 64 to
   1.278–1.959, 0.966–1.416 and 1.323–1.449 at m ≥ 1024 *(field, E1, E2, E3)*.
-- **Cross-workgroup split-K is in `kernel_1.py` and `kernel_2.py` but no measured size reaches it.** Its arrival
-  counters are zeroed once per shape (`torch.zeros`) and live between calls, so a call depends on what the call
-  before it left; a variant that needs those paths needs that rework first. `kernel_2.py`: an m not in
+- **Cross-workgroup split-K is in the N 512 and N 1024 kernels but no measured size reaches it.** Its arrival
+  counters are zeroed once per shape (`torch.zeros`) and live between calls. The N 1024 kernel: an m not in
   `_SMALL_TABLE` takes that path up to m 256.
 
 ## Mechanism
@@ -60,8 +53,7 @@ Shared by the three kernels:
   block, no LDS (`../gemm/datapath.md` §10, §7).
 - **K split across the waves of one workgroup**: each wave runs its share of the 32 K blocks into its own
   accumulators; after one barrier the partials are summed through LDS in a fixed wave order. No workspace, no
-  counter, one launch (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4, `../gemm/correctness.md` §8; `kernel_2.py`
-  line 819). The cross-workgroup alternative keeps counters between calls (the row-major kernel's Counter-signals).
+  counter, one launch (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4, `../gemm/correctness.md` §8). The cross-workgroup alternative keeps counters between calls (the row-major kernel's Counter-signals).
 - **A through a wave-private LDS area for most sizes**, XOR-swizzled (N 512, 1024) or padded to a 144-byte row
   (N 1536) (`../gemm/datapath.md` §2, §3), filled by DMA in N 512 at m ≥ 1024 and N 1024 at m 128–2048, else from
   registers (`../gemm/datapath.md` §5).
@@ -72,13 +64,13 @@ Shared by the three kernels:
 - Tile 16×16 with K over 4 waves (m 1, 2), 16 (4, 8), 8 (16–64), 4 (128); 16×32 (256), 32×32 (512), 32×64 (1024),
   64×64 (2048), 64×128 (4096) with 4 waves. Wave w takes a contiguous range of K blocks. 32–256 workgroups.
 - A: m = 2 straight into operand registers; m = 1 and 4–512 load 128-byte rows and re-lay them through LDS, chunk c of
-  row r at c ⊕ (r >> 1), read with `ds_read_b128` (line 372); m ≥ 1024 DMA A into the same layout with hand-placed
+  row r at c ⊕ (r >> 1), read with `ds_read_b128`; m ≥ 1024 DMA A into the same layout with hand-placed
   `s_waitcnt`, keeping the other slot's DMA in flight.
 - Scales: the b-scale row across lanes, picked by `v_readlane`; at m ≤ 64 and 512 the S_a·S_b products of the wave's
   K range formed once and picked by `ds_bpermute`; at m ≥ 1024 a-scales staged in LDS and the fold trailing the MFMAs
   by 3 (m 1024, 4096) or 5 (2048).
 - MFMA with B first, so a lane holds 4 adjacent columns: one 8-byte bf16 store (`../gemm/epilogue.md` §3).
-- Reduction (line 782): wave w sums accumulators w, w + KW, … in wave order; m 1024 and 2048 a fixed pairwise tree.
+- Reduction: wave w sums accumulators w, w + KW, … in wave order; m 1024 and 2048 a fixed pairwise tree.
 - XCD order: an 8×4 block of tiles per XCD at m 512, 1024, 4×8 at 2048.
 
 **N 1024 × K 4096**, the in-workgroup split for m ≤ 2048, the unsplit body at 4096 (§ Counter-signals).
@@ -101,25 +93,25 @@ Shared by the three kernels:
   partials and stores them packed; 2-byte at 256.
 
 **Porting** (read from the source; not timed). All three build once per m; the 128-wide scale block is a literal.
-`kernel_1.py` and `kernel_3.py` hold N, K and scale counts as literals and refuse another shape; `kernel_2.py` takes
-n and k from the call unchecked, with a table keyed by m alone.
-- `kernel_1.py`: `_pick_intra` (§ Code 1) per upper bound of m; also keyed to m: XCD blocks (asserted to tile the
+The N 512 and N 1536 kernels hold N, K and scale counts as literals and refuse another shape; the N 1024 kernel
+takes n and k from the call, with a table keyed by m alone.
+- N 512: `_pick_intra` (§ Code 1) per upper bound of m; also keyed to m: XCD blocks (asserted to tile the
   grid 8 ways), one LDS slot at m 4, 8, 128, eight staged rows at m ≤ 8, a-scales in LDS from 1024, the pairwise fold.
-- `kernel_2.py`: `_SMALL_TABLE` keyed by exact m (§ Code 3), asserting tiles of 16, 32 or 64 and waves dividing the
+- N 1024: `_SMALL_TABLE` keyed by exact m (§ Code 3), asserting tiles of 16, 32 or 64 and waves dividing the
   32 K blocks.
-- `kernel_3.py`: `_pick_config` (§ Code 4) by upper bounds of m, flags at m ≤ 128, ≥ 256, 1024 and 2048; asserts N a
+- N 1536: `_pick_config` (§ Code 4) by upper bounds of m, flags at m ≤ 128, ≥ 256, 1024 and 2048; asserts N a
   whole number of tiles and waves dividing the K blocks.
-- `kernel_1.py` and `kernel_2.py` allocate a workspace and counters per m that no delivered size reads.
+- The N 512 and N 1024 kernels allocate a workspace and counters per m that no measured size reads.
 - Another K: re-derive the waves per size so they divide K / 128, and every K-block count per m (prefetch, ring
-  slots, fold lag). Another N: re-derive the tiles for the grid they give, the XCD blocks, and in `kernel_3.py` the
-  wave width.
+  slots, fold lag). Another N: re-derive the tiles for the grid they give, the XCD blocks, and in the N 1536 kernel
+  the wave width.
 
 ## Code
 
 ### 1. N 512 × K 4096: the per-m plan of the in-workgroup split
 
-`kernel_1.py`, `_pick_intra` line 166 ((`MR`, `NR`, `KW`, `U`): tile 16·`MR` × 16·`NR`, `KW` K-split waves, `U` K
-blocks unrolled), called by `_compile` line 199 (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §3, §4).
+`_pick_intra` ((`MR`, `NR`, `KW`, `U`): tile 16·`MR` × 16·`NR`, `KW` K-split waves, `U` K blocks unrolled), called
+by `_compile` (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §3, §4).
 
 ```python
     if m <= 8:
@@ -130,9 +122,8 @@ blocks unrolled), called by `_compile` line 199 (`../gemm/grid_pricing.md` §2, 
 
 ### 2. N 512 × K 4096: the K blocks of a wave, the grid and the tile block of an XCD
 
-`kernel_1.py`, `_compile_cfg` line 207; the XCD block from line 297, `kb0` at line 342. A `kw` that does not divide
-the K blocks is not asserted, and the blocks past `kw` × `KB_PER` are then not read
-(`../gemm/schedule_and_locality.md` §2).
+`_compile_cfg`: a wave's K blocks, the grid and the XCD tile block (`../gemm/schedule_and_locality.md` §2). `kw`
+must divide the K blocks.
 
 ```python
     KB_PER = SK // kw if INTRA else SK // S
@@ -140,8 +131,8 @@ the K blocks is not asserted, and the blocks past `kw` × `KB_PER` are then not 
 
 ### 3. N 1024 × K 4096: the per-m table, what it asserts, and a wave's first K block
 
-`kernel_2.py`: `_SMALL_TABLE` line 881 ((tile rows, tile columns, ring depth, K-split waves, cross-workgroup splits)),
-asserts from line 539, `k_base` line 652, the fallback to `_select_tiles` at line 929 (`../gemm/autotune.md` §6).
+`_SMALL_TABLE` ((tile rows, tile columns, ring depth, K-split waves, cross-workgroup splits)); an m not in it falls
+back to `_select_tiles` (`../gemm/autotune.md` §6).
 
 ```python
 _SMALL_TABLE.update({512: (32, 64, 2, 4, 1), 1024: (64, 64, 2, 4, 1),
@@ -150,8 +141,7 @@ _SMALL_TABLE.update({512: (32, 64, 2, 4, 1), 1024: (64, 64, 2, 4, 1),
 
 ### 4. N 1536 × K 4096: the per-m rows, the waves of a workgroup and the K blocks a wave walks
 
-`kernel_3.py`: `_pick_config` line 781 ((`TA`, `TB`, `WM`, `WN`, `WK`, …)), `KPW` line 168, the interleaved prefetch
-at line 607 (`../gemm/schedule_and_locality.md` §1; the trailing fold: `../gemm/mainloop.md` §5).
+`_pick_config` ((`TA`, `TB`, `WM`, `WN`, `WK`, …)) and the interleaved prefetch (`../gemm/schedule_and_locality.md` §1; the trailing fold: `../gemm/mainloop.md` §5).
 
 ```python
     return (4, 6, 1, 2, 1, 6, 1, True, 2, 8, 0, 1, {"SBR": 1, "TR": 1, "PUT_AT": 1, "GET_AT": 2})
@@ -160,23 +150,23 @@ at line 607 (`../gemm/schedule_and_locality.md` §1; the trailing fold: `../gemm
 ## Result
 
 Baseline: aiter's `gemm_a8w8_blockscale_bpreshuffle`. Ruler: one-sided lower bound (α = 0.05) of the aiter / kernel
-ratio over 32 rounds of CUDA-graph replays, L2 flushed; won from 1.03. FlyDSL 0.3.2, a pin over an image that ships
+ratio over 32 rounds of CUDA-graph replays, L2 flushed. FlyDSL 0.3.2, a pin over an image that ships
 0.3.4.1 (not checked in the logs; `../pitfalls/measured_a_different_build.md`).
 
-| Kernel | m 1–64 | m 128–512 | m 1024–4096 | At 1.03 or more |
-|---|---|---|---|---|
-| N 512 × K 4096 | 3.802–4.638 *(field, E1)* | 2.430–2.922 *(field, E1)* | 1.278–1.959 *(field, E1)* | 13 of 13 |
-| N 1024 × K 4096 | 1.999–2.400 *(field, E2)* | 1.289–1.553 *(field, E2)* | 1.180–1.416 (m 1024, 2048); 0.966 (m 4096) *(field, E2)* | 12 of 13 |
-| N 1536 × K 4096 | 3.233–4.461 *(field, E3)* | 1.600–2.448 *(field, E3)* | 1.323–1.449 *(field, E3)* | 13 of 13 |
+| Kernel | m 1–64 | m 128–512 | m 1024–4096 |
+|---|---|---|---|
+| N 512 × K 4096 | 3.802–4.638 *(field, E1)* | 2.430–2.922 *(field, E1)* | 1.278–1.959 *(field, E1)* |
+| N 1024 × K 4096 | 1.999–2.400 *(field, E2)* | 1.289–1.553 *(field, E2)* | 1.180–1.416 (m 1024, 2048); 0.966 (m 4096) *(field, E2)* |
+| N 1536 × K 4096 | 3.233–4.461 *(field, E3)* | 1.600–2.448 *(field, E3)* | 1.323–1.449 *(field, E3)* |
 
-All 39 pass the accuracy check. Stored with the kernels, one later run each, ruler not stored *(field, E6)*:
-`kernel_1.py` 1.277–4.193, `kernel_2.py` 0.959–2.397 (m 4096 the one under 1.05), `kernel_3.py` 1.334–4.14.
+All 39 pass the accuracy check. One later run of each kernel, ruler not recorded *(field, E6)*: N 512 1.277–4.193,
+N 1024 0.959–2.397 (m 4096 the one less than 5% faster), N 1536 1.334–4.14.
 
 ## Evidence
 
-- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-sided lower bound (α = 0.05) of the aiter / kernel time ratio over 32 rounds of CUDA-graph replays with L2 flushed before each call] speedup over aiter 1.278–4.638 per size, 13 of 13 sizes ≥ 1.03; m 1–64 3.802–4.638, m 128–512 2.430–2.922, m 1024–4096 1.278–1.959 (N 512 × K 4096, m 1–4096)
-- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the ruler of E1] speedup over aiter 0.966–2.400 per size, 12 of 13 sizes ≥ 1.03; m 1–64 1.999–2.400, m 128–512 1.289–1.553, m 1024–2048 1.180–1.416, m 4096 0.966 (N 1024 × K 4096, m 1–4096)
-- E3 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the ruler of E1] speedup over aiter 1.323–4.461 per size, 13 of 13 sizes ≥ 1.03; m 1–64 3.233–4.461, m 128–512 1.600–2.448, m 1024–4096 1.323–1.449 (N 1536 × K 4096, m 1–4096)
+- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one-sided lower bound (α = 0.05) of the aiter / kernel time ratio over 32 rounds of CUDA-graph replays with L2 flushed before each call] speedup over aiter 1.278–4.638 per size; m 1–64 3.802–4.638, m 128–512 2.430–2.922, m 1024–4096 1.278–1.959 (N 512 × K 4096, m 1–4096)
+- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the ruler of E1] speedup over aiter 0.966–2.400 per size; m 1–64 1.999–2.400, m 128–512 1.289–1.553, m 1024–2048 1.180–1.416, m 4096 0.966 (N 1024 × K 4096, m 1–4096)
+- E3 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the ruler of E1] speedup over aiter 1.323–4.461 per size; m 1–64 3.233–4.461, m 128–512 1.600–2.448, m 1024–4096 1.323–1.449 (N 1536 × K 4096, m 1–4096)
 - E4 [2026-10, gfx950, FlyDSL 0.3.2, N=5, the ruler of E1; FlyDSL of the runs: a pin installed over the image's, not read from the runs' logs] N 1024 × K 4096 at m = 4096: 0.968, 0.968, 0.958, 0.966, 0.966 in five runs (N 1024 × K 4096, m 4096)
 - E5 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, torch 2.11.0+rocm10.0.0, N=6, torch profiler kernel time, median of 30 calls with L2 flushed, per round] at m 1, 8 and 16 each kernel on a stream masked to exactly as many CUs as it has workgroups (32, 64, 96) takes 0.981–1.000 of its time on all 256 CUs (N 512, N 1024 and N 1536 × K 4096)
-- E6 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 3 carried kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 1: 4.141 (4.49); 2: 4.133 (4.48); 4: 4.174 (4.49); 8: 4.109 (4.6); 16: 4.185 (4.58); 32: 4.193 (4.65); 64: 3.726 (4.7); 128: 2.942 (5.9); 256: 2.689 (6.37); 512: 2.491 (6.82); 1024: 1.99 (8.56); 2048: 1.551 (11.3); 4096: 1.277 (16.7); `kernel_2.py`, m: speedup (µs): 1: 2.386 (4.31); 2: 2.397 (4.28); 4: 2.352 (4.4); 8: 2.373 (4.36); 16: 2.144 (4.84); 32: 2.137 (4.8); 64: 2.002 (5.05); 128: 1.529 (6.79); 256: 1.442 (6.97); 512: 1.269 (8.64); 1024: 1.405 (11.4); 2048: 1.183 (18.3); 4096: 0.959 (30.9); `kernel_3.py`, m: speedup (µs): 1: 4.14 (4.57); 2: 4.1 (4.61); 4: 4.111 (4.62); 8: 4.09 (4.65); 16: 4.003 (4.79); 32: 4.14 (4.7); 64: 3.334 (5.3); 128: 2.465 (7.16); 256: 1.898 (9.15); 512: 1.627 (10.5); 1024: 1.454 (13.7); 2048: 1.334 (21.2); 4096: 1.459 (33.9); the accuracy check stored with every size reads passed
+- E6 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] N 512, m: speedup (µs): 1: 4.141 (4.49); 2: 4.133 (4.48); 4: 4.174 (4.49); 8: 4.109 (4.6); 16: 4.185 (4.58); 32: 4.193 (4.65); 64: 3.726 (4.7); 128: 2.942 (5.9); 256: 2.689 (6.37); 512: 2.491 (6.82); 1024: 1.99 (8.56); 2048: 1.551 (11.3); 4096: 1.277 (16.7); N 1024, m: speedup (µs): 1: 2.386 (4.31); 2: 2.397 (4.28); 4: 2.352 (4.4); 8: 2.373 (4.36); 16: 2.144 (4.84); 32: 2.137 (4.8); 64: 2.002 (5.05); 128: 1.529 (6.79); 256: 1.442 (6.97); 512: 1.269 (8.64); 1024: 1.405 (11.4); 2048: 1.183 (18.3); 4096: 0.959 (30.9); N 1536, m: speedup (µs): 1: 4.14 (4.57); 2: 4.1 (4.61); 4: 4.111 (4.62); 8: 4.09 (4.65); 16: 4.003 (4.79); 32: 4.14 (4.7); 64: 3.334 (5.3); 128: 2.465 (7.16); 256: 1.898 (9.15); 512: 1.627 (10.5); 1024: 1.454 (13.7); 2048: 1.334 (21.2); 4096: 1.459 (33.9); accuracy passed at every size

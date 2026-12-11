@@ -1,7 +1,7 @@
 ---
 title: "The code you timed is not the code you edited"
 kind: pitfall
-scope: [remote or synced bench harnesses, servers and benches that import another checkout, FlyDSL's compile cache, several venvs or FlyDSL versions, layers that run a stored copy of a kernel or fall back to another implementation]
+scope: [remote or synced bench harnesses, servers and benches that import another checkout, FlyDSL's compile cache, several venvs or FlyDSL versions, layers that run their own copy of a kernel or fall back to another implementation]
 gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=3 (graph timer, cache flushed, second GPU) for E1 and E2; the harness and server cases are single observations, the rest read from source"
@@ -51,7 +51,7 @@ differ where the change should make them.
    `dbd8bf5` (S10); an image carries its aiter commit's pin, 0.3.4.1 or 0.3.1 in two sglang images (S7, S8).
    `--no-deps` does not stop aiter's editable `setup.py` from installing its pin over another version (S12). Record
    the FlyDSL version with every number; the image name does not give it.
-5. **A layer runs something else**: a runtime's stored copy of the kernel source, or a silent fallback to another
+5. **A layer runs something else**: a runtime's own copy of the kernel source, or a silent fallback to another
    implementation.
 6. **A launch cache in the process returns the first binary.** A cache (the harness's own, not FlyDSL's) keyed on
    argument signatures that does not re-read the globals read at trace time kept running the full-K GEMV after an edit through a module global or a
@@ -80,7 +80,7 @@ differ where the change should make them.
 - Clear the compile cache before believing a result (`../flydsl/SKILL.md` § Rules that hold everywhere).
 - Pin one FlyDSL per venv and print it with every result.
 - After changing a value read at trace time, rebuild the launcher or start a new process *(field, E1)*.
-- Update a layer's stored copy before measuring, diff it against your file, and confirm from the trace's kernel
+- Update a layer's own copy before measuring, diff it against your file, and confirm from the trace's kernel
   names that your kernel ran.
 
 ## Scope
@@ -90,8 +90,8 @@ cited: 0.5.0 and 0.3.2). Measured on FlyDSL 0.5.0, MI355X: a bf16 GEMV (E1) and 
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] K steps edited from 14 to 7 (half of B read, cannot be correct) after the launcher's first call, through a module global or a closure dict mutated in place, under a launch cache keyed by argument signatures: edited over unedited 0.9996 / 0.9999 (n=896) and 1.0002 / 1.0005 (n=8192), SNR 47.4–47.6 dB (n=896) and 131.8 dB (n=8192) as before the edit; the same edit with the launcher rebuilt, a new closure dict or a new closure int: SNR 2.7 dB (n=896), 3.0 dB (n=8192), time 0.992 (n=896, 4.324 against 4.356 µs, no difference) and 0.541 (n=8192, 11.01 against 20.34 µs); full-K SNR 47.9 / 131.8 dB; control 1.0000 / 1.0005 (bf16 dot2 GEMV, m=1, k=7168, n=896 and 8192: 224 and 2048 workgroups) check: checks/pitfalls__measured_a_different_build__00_symptom/check_1.py
-- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, cache and dump files counted in child processes with their own folders, run again on a second GPU] with the build in the disk cache, a `FLYDSL_DUMP_IR=1` run wrote 1 final ISA and added 0 cache entries (m=64); three configs of one builder (m=4, 64, 128) gave 1 kernel name, aiter's FlyDSL hgemm 3; an in-place ×2 edit of the output with the earlier build cached read SNR −0.0003 dB (m=64); plain-built over dump-built: 1.0001 (m=1), 0.9993 (m=4), 1.0000 (m=64), 1.0004 (m=128), no difference; control 1.0004 (FlyDSL bf16 GEMM N=1024 K=7168: dot GEMV at m=1, split-K-over-waves MFMA tile at m=4–128) check: checks/pitfalls__measured_a_different_build__02_how_to_detect/check_1.py
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] K steps edited from 14 to 7 (half of B read, cannot be correct) after the launcher's first call, through a module global or a closure dict mutated in place, under a launch cache keyed by argument signatures: edited over unedited 0.9996 / 0.9999 (n=896) and 1.0002 / 1.0005 (n=8192), SNR 47.4–47.6 dB (n=896) and 131.8 dB (n=8192) as before the edit; the same edit with the launcher rebuilt, a new closure dict or a new closure int: SNR 2.7 dB (n=896), 3.0 dB (n=8192), time 0.992 (n=896, 4.324 against 4.356 µs, no difference) and 0.541 (n=8192, 11.01 against 20.34 µs); full-K SNR 47.9 / 131.8 dB; control 1.0000 / 1.0005 (bf16 dot2 GEMV, m=1, k=7168, n=896 and 8192: 224 and 2048 workgroups)
+- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, cache and dump files counted in child processes with their own folders, run again on a second GPU] with the build in the disk cache, a `FLYDSL_DUMP_IR=1` run wrote 1 final ISA and added 0 cache entries (m=64); three configs of one builder (m=4, 64, 128) gave 1 kernel name, aiter's FlyDSL hgemm 3; an in-place ×2 edit of the output with the earlier build cached read SNR −0.0003 dB (m=64); plain-built over dump-built: 1.0001 (m=1), 0.9993 (m=4), 1.0000 (m=64), 1.0004 (m=128), no difference; control 1.0004 (FlyDSL bf16 GEMM N=1024 K=7168: dot GEMV at m=1, split-K-over-waves MFMA tile at m=4–128)
 - S1 `sync()` rsyncs `REPO_LOCAL` over the remote tree and runs before every command; the exclude list keeps `*.py`
 - S2 `import aiter` imports whatever flydsl is first on `PYTHONPATH`; aiter's FlyDSL a8w8 kernel then failed under 0.2.4 and 0.4.0
 - S5 the server imports `sglang` from a separate checkout, not from the tree the edits are rsynced to (2026-09)

@@ -19,7 +19,7 @@ sources:
 
 # GEMM in Triton and Gluon (gfx950)
 The Triton side of [`../gemm/`](../gemm/INDEX.md): how the library's 24 Gluon fp8 block-scaled (a8w8 blockwise) GEMMs and two plain-Triton bf16 GEMMs for M ≤ 64 ([kernels/kernel_library.md](kernels/kernel_library.md) §1) are cut by M, how their K loops feed the matrix core, and what was measured on them. The fp8 shapes are named n3072 and n7168 after their N, the bf16 ones by N × K; m or M is the row count of `a`.
-A speedup here is the ruler's stored value for one size against aiter's GEMM for the same operands ([tuning.md](tuning.md) §1), one run per size; repeat runs on unchanged kernels moved most of them *(field, E1)*.
+A speedup here is the ruler's value for one size against aiter's GEMM for the same operands ([tuning.md](tuning.md) §1), one run per size; repeat runs on unchanged kernels moved most of them *(field, E1)*.
 ## Route here when
 - You write or tune a Triton or Gluon kernel for an fp8 block-scaled GEMM (fp8 e4m3 operands, fp32 block
   scales, bf16 out) or a bf16 GEMM and want the example kernel closest to your size (§3) or a K loop (§5).
@@ -37,7 +37,7 @@ rounding, `numerics.md`; writing and checking a kernel, `authoring.md`; loop des
 | n7168: N 7168 × K 2048 | same | m = 1, 2, 4, 8, 16, 32, 64, 128, 256; one kernel each | Gluon | 1.114–1.840 *(field, E1)* |
 | N 2624 × K 6144 | bf16 (bitwise) | m = 2, 4, 8, 64; one kernel | plain `tl.*` | 1.048–1.174 *(field, E1)* |
 | N 6144 × K 2048 | bf16 (bitwise) | m = 2, 4, 8, 16, 32, 64; one kernel | plain `tl.*` | 1.064–1.292 *(field, E1)* |
-- **The fp8 block-scaled operands (a8w8).** `a (m, k)` and `b (n, k)` in `float8_e4m3fn`, an fp32 scale per 1 × 128 block of `a` and per 128 × 128 block of `b`, bf16 `out = a @ b.T`, no bias. The 24 Triton kernels take `b` as stored with a row-major `a_scale (m, K/128)`, against aiter's `gemm_a8w8_blockscale`; 16 × 16-preshuffled `b` (column-major `a_scale`, `S_a[i, kb] = a_scale_flat[kb·m + i]`, or row-major) is the FlyDSL kernels', against `gemm_a8w8_blockscale_bpreshuffle`. The MiniMax-M2 kernels load preshuffled `b` into registers and convert it to the B operand layout (`gluon/memory.md` §13).
+- **The fp8 block-scaled operands (a8w8).** `a (m, k)` and `b (n, k)` in `float8_e4m3fn`, an fp32 scale per 1 × 128 block of `a` and per 128 × 128 block of `b`, bf16 `out = a @ b.T`, no bias. The 24 Triton kernels take plain `b` with a row-major `a_scale (m, K/128)`, against aiter's `gemm_a8w8_blockscale`; 16 × 16-preshuffled `b` (column-major `a_scale`, `S_a[i, kb] = a_scale_flat[kb·m + i]`, or row-major) is the FlyDSL kernels', against `gemm_a8w8_blockscale_bpreshuffle`. The MiniMax-M2 kernels load preshuffled `b` into registers and convert it to the B operand layout (`gluon/memory.md` §13).
 - **The accuracy requirement decides how K may be summed.** A bounded-error check (a8w8) allows reordering or splitting K while each output meets its bound; a bitwise requirement (the bf16 GEMMs) wants every run byte-identical to the first: use a fixed-order split-K fold (§9).
 - **Read a constant with its M.** Each fp8 kernel's host picks the kernel function and constexprs in `if m == …` branches, so a constant holds for the M it is quoted with (§10).
 - **These kernels need Triton ≥ 3.8.** From m = 16 up no n3072 kernel compiles with Triton 3.7.0 (S3).
@@ -198,7 +198,7 @@ Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MF
   accumulators, or pin it with an empty tied asm (`gluon/wave_ops.md`); removing m = 256's delay gave B/A 0.996–1.036
   and n7168 M = 2's 0.974–1.049, neither a gain nor equivalence *(field, E23)*.
 - **`waves_per_eu` at M ≤ 64** acts through register allocation, not occupancy (estimated from launch counts): those
-  grids launch at most 896 waves for 1024 SIMDs; unsetting it at m = 16 read 0.990–0.997 at the earlier timer's floor
+  grids launch at most 896 waves for 1024 SIMDs; unsetting it at m = 16 read 0.990–0.997 at the timer's floor
   *(field, E13, E17)* (`tuning.md` §8).
 ## 6. LDS layout: swizzle and padding
 - **m = 16–64 (n3072): plain buffers read through a linear view.** Each K group's 16 rows × 128 bytes land as two
@@ -212,7 +212,7 @@ Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MF
   view's basis `[4, 32]` undoes it, and both offsets pass through
   `gl.max_contiguous(gl.multiple_of(offsets, [1, 16]), [1, 16])`: without the hints the copy fails with the same
   error (n7168's XOR `((kk // 16) ^ (rows % 16)) * 16 + kk % 16` needed none; `gluon/memory.md` §5). At m = 16 it was
-  timed only at the earlier ruler's floor *(field, E12)*: no result. Swizzle against padding on an LDS-bound
+  timed only at the ruler's timer floor *(field, E12)*: no result. Swizzle against padding on an LDS-bound
   microbenchmark: `gluon/layouts.md` §5. Conflict counters failed on these workloads (`debugging.md` §7; pricing:
   `../gemm/datapath.md` §3).
 - **m ≥ 128 (n3072): padded layouts, one padding interval per wave instruction.** `PaddedSharedLayout`s by hand
@@ -267,16 +267,15 @@ The two plain-Triton kernels give a workgroup one N tile across all rows of `a`:
   issuing all MFMAs: extra warps add copy bandwidth, not MFMA parallelism.
 - **`schedule_hint` has no effect in Triton 3.8.0** (S22); 3.7.0 made it the `iterative-ilp` scheduler: ask for that
   with `llvm_fn_attrs=[["amdgpu-sched-strategy", "iterative-ilp"]]`.
-- **One M tile covers all rows, unchecked.** `offs_m = tl.arange(0, BLOCK_M)` with `BLOCK_M` ≤ 64 and no host upper
-  bound: at m = 96 and 128 both kernels ran but left rows above 63 uncomputed (the reduce read unwritten scratch).
-  Add M tiling before a size above 64.
+- **One M tile covers all rows.** `offs_m = tl.arange(0, BLOCK_M)` with `BLOCK_M` ≤ 64: one M tile with no host
+  upper bound leaves the rows past it uncomputed at a larger m, without an error. Add M tiling before a size above 64.
 - **m = 2, 4 and 8 run one binary**: M is a runtime argument.
 - **Split K only with a fixed-order fold.** At m = 64 each of six splits stores its fp32 partial to `[split][m][n]`
   scratch (`torch.empty`, every element written before it is read), and a reduce kernel adds planes 0 … 5 in order
   and rounds once (`../cases/bf16_triton_small_m.md` §4).
 - **XCD runs cross split boundaries**: the remap hands each XCD 30–31 consecutive split-major tiles, so five XCDs
   straddle two 41-tile splits. One split per XCD (`../gemm/schedule_and_locality.md` §2) needs aligned runs.
-- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the ruler then, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7); the ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9, E10). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
+- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7); a timer that signals only the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9, E10). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
 - **The a8w8 GEMMs do not split K.** In register-operand micro-kernels, wave split against cross-workgroup split +
   reduce flipped with shape: 0.863 at M = 32, N = 4096, K = 7168, but 1.149 / 1.380 at N = 2048, M = 32 / 64
   *(field, E8, E25)*. An extra reduction launch does not imply a slower call; placement is shape-specific.
@@ -321,9 +320,9 @@ Runs of the ruler ([tuning.md](tuning.md) §1; Kineto) on one idle MI355X, the u
 | n3072 m = 4096: M bands of 4 → 1 | mean time 1.01862 | measured size only (§8) | *(field, E28)* |
 | n3072 m = 8193: bulk compiled at M = 8193, not 8192 | speedup 0.91 | compile the bulk at 8192 (§7) | *(field, E5)* |
 | n7168 m = 64: tile permutation removed | mean time 0.99305 | equivalent within ±1.5%, not zero (§8) | *(field, E28)* |
-- **The m = 16 call read at the floor of the ruler's earlier timer (Kineto).** Its kernel read 4.2–4.3 µs *(field, E10, E13, E16)*,
+- **The m = 16 call read at the floor of a Kineto timer.** Its kernel read 4.2–4.3 µs *(field, E10, E13, E16)*,
   where a trivial kernel read about 4.17 µs *(field, E19)* ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md));
-  the ruler's timer since it signals only the timed kernels no longer holds such sizes at that floor (E9 there).
+  a timer that signals only the timed kernels does not hold such sizes at that floor (E9 there).
   Test a speed-up at a size above the floor (n7168 M = 64, m = 4096), where an identical copy alternated with A read
   the same kernel time to 0.08 % and 0.03 % *(field, E16)*, and compare the paired uncertainty (`tuning.md` §2).
 - **Budget the sizes above the floor** (`tuning.md` §13, `../gemm/mainloop.md` §9): m = 4096 ran at 30.51–31.20 % of MFMA

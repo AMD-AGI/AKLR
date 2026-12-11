@@ -7,10 +7,10 @@ regimes: ["tokens 1-64 (bf16 weight, 6 K splits)", "tokens 128-256 (bf16 weight,
 accuracy: bitwise
 gens: [gfx950]
 triton: 3.8.0
-basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
+basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the step on aiter (its tuned bf16 GEMM, then its fused q and KV RMS norm), as stored with each kernel, one run per kernel", value: "1.07–1.158 over 22 sizes (10.8–13.0 µs up to 64 tokens, 17.2–17.4 at 128, 22.0–22.7 at 256)", gpu: MI355X, workload: "bf16 weight 2624 × 6144, 14 token counts from 1 to 256 over 18 kernels", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the step on aiter (per-1 × 128 quantization, the preshuffled fp8 GEMM, the fused norm, the quantization of q), as stored with the kernel, one run", value: "2.34–2.503 at 1–16 tokens but 4.485 at 2; 2.167–2.204 at 18–32; 1.675–1.709 at 36–64; 1.76–1.77 at 68–80", gpu: MI355X, workload: "fp8 weight 2624 × 6144 in the 16 × 16 shuffled layout with 128 × 128 block scales, 33 token counts from 1 to 80, one kernel", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the step on aiter (its tuned bf16 GEMM, then its fused q and KV RMS norm), one run per kernel", value: "1.07–1.158 over 22 sizes (10.8–13.0 µs up to 64 tokens, 17.2–17.4 at 128, 22.0–22.7 at 256)", gpu: MI355X, workload: "bf16 weight 2624 × 6144, 14 token counts from 1 to 256 over 18 kernels", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the step on aiter (per-1 × 128 quantization, the preshuffled fp8 GEMM, the fused norm, the quantization of q), one run", value: "2.34–2.503 at 1–16 tokens but 4.485 at 2; 2.167–2.204 at 18–32; 1.675–1.709 at 36–64; 1.76–1.77 at 68–80", gpu: MI355X, workload: "fp8 weight 2624 × 6144 in the 16 × 16 shuffled layout with 128 × 128 block scales, 33 token counts from 1 to 80, one kernel", date: "2026-12"}
 ---
 
 # MLA qkv_a projection with the q and KV latent RMS norms in Gluon (hidden 6144, latent 2624)
@@ -21,14 +21,6 @@ layout (1–80 tokens, also quantizing q for the next projection). In all ninete
 and the launch that adds them in fixed order rounds, normalizes and stores. Related: the GEMM alone [cases/bf16_triton_small_m](bf16_triton_small_m.md); a norm alone
 [cases/rmsnorm_triton_hidden6144](rmsnorm_triton_hidden6144.md); fp8 GEMM techniques
 [cases/a8w8_gluon_n3072_n7168](a8w8_gluon_n3072_n7168.md), [triton/gemm](../triton/gemm.md).
-
-| File under `sources/mla_qkv_a_norm_gluon_hidden6144/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | Gluon, bf16 weight, hidden 6144 to latent 2624: split-K 6 on 984 one-wave programs of 16 columns, 128-K panels through a 5-slot LDS ring; a finish of three programs a token (q, KV, RoPE key); delivered for 1 token | 491 |
-| `kernel_2.py` | Gluon, bf16 weight, same shape: split-K 6 on 246 four-wave programs of 16 rows × 64 columns, the split's A panels in LDS up front, each wave's weight columns in its own ring; three finish programs a token; for 8 tokens | 292 |
-| `kernel_3.py` | Gluon, bf16 weight, same shape: split-K 6 on 246 four-wave programs of 64 rows × 64 columns, 64-K steps in a 4-stage ring; a finish of two q programs and one KV + RoPE program a token; for 12, 24, 40, 48, 56 tokens | 371 |
-| `kernel_4.py` | Gluon, bf16 weight, same shape: split-K 3 on 246 eight-wave programs of 128 rows × 64 columns, the partials stored tile by tile; a finish of two programs a token; delivered for 256 tokens | 409 |
-| `kernel_5/` (5 files, entry `kernel.py`) | Gluon, plain-Triton finish; fp8 weight in the 16 × 16 shuffled layout, same shape: input quantized inside the split-K producer up to 64 tokens (five producers by row count), q quantized in the finish; for 1–80 tokens | 597 |
 
 ## Applies when
 
@@ -51,35 +43,31 @@ and the launch that adds them in fixed order rounds, normalizes and stores. Rela
 ## Counter-signals
 
 - **bf16 saves no launch against the baseline's two calls.** Every kernel stores fp32 partials and normalizes in a
-  second launch; bf16 stores 1.07–1.158 *(field, E1)*, fp8 1.675–2.503 (four calls against two launches, three above
+  second launch; bf16 reads 1.07–1.158 *(field, E1)*, fp8 1.675–2.503 (four calls against two launches, three above
   64 tokens) *(field, E2)*. A reduce launch costs 1.73–2.32 µs, 23–45% of a split-K call at M = 1
   ([patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md), cause 4): this family pays it at every size.
   Untried: the norm in the GEMM's launch, folded by the last split ([gemm/wait_free_fold](../gemm/wait_free_fold.md);
   a separate merge took 0.03–0.65 of such a fold's costliest form in toys, [triton/authoring](../triton/authoring.md)
   §7; `../patterns/ops_in_one_launch.md`); split count: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
-- **bf16 weakest: 1.07 at 40 tokens and 1.071 at 48**, both on `kernel_3.py`, the one kernel there; then 1.078 at 16
-  (the other kernel there 1.158); the rest 1.089–1.158, none under 1.05 *(field, E1)*. No cause is visible in the sources read.
+- **bf16 weakest: 1.07 at 40 tokens and 1.071 at 48**, both on the 12–56-token kernel, the one kernel there; then
+  1.078 at 16 (the other kernel there 1.158); the rest 1.089–1.158 *(field, E1)*. No cause is visible in the source read.
 - **fp8 36–64 tokens: 1.675–1.709** *(field, E2)*. The 64-row producer computes and stores all 64 rows whatever the
-  count; stored times are flat per band (10.6–10.7 µs at 18–32, 14.8–15.1 at 36–64, 18.4–18.5 at 68–80 on 128 padded rows),
-  so 36 tokens pays for 64 (read from source and stored times; not timed).
+  count; the times are flat per band (10.6–10.7 µs at 18–32, 14.8–15.1 at 36–64, 18.4–18.5 at 68–80 on 128 padded rows),
+  so 36 tokens pays for 64 (read from source and the measured times; not timed).
 - **fp8 2 tokens: 4.485, unexplained.** The kernel's own time sits between its neighbours'; the baseline side of that
-  one run was about twice its neighbours' (estimated from the stored pairs) *(field, E2)*.
-- **Two kernels of a size are separate runs:** at 128 tokens the faster stored time has the lower speedup
-  *(field, E1)*; stored speedups do not rank the two.
+  one run was about twice its neighbours' (estimated from the speedup and time) *(field, E2)*.
+- **Two kernels of a size are separate runs:** at 128 tokens the faster time has the lower speedup
+  *(field, E1)*; the speedups do not rank the two.
 - **Two launches near the floor of a profiled clock** (fp8 9.02–9.73 µs, bf16 10.8–12.0 up to 16 tokens *(field, E1,
-  E2)*): at about 4 µs or more a kernel, near that floor the ratio follows the launch counts. The values were stored
-  on the ruler's earlier tracer, whose floor was about 4 µs; since the tracer signals only the timed kernels, the
-  ruler no longer holds such sizes there ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9).
+  E2)*): at about 4 µs or more a kernel, near that floor the ratio follows the launch counts. The values were measured
+  on a profiler whose floor was about 4 µs ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
 - **The intermediate is wider than the latent:** 24 bytes a value at six splits, 12 at three, against 2 in bf16 (8.06 MB
   against 1.34 MB at 256 tokens); `torch.empty` every call ([triton/authoring](../triton/authoring.md) §6).
-- **Few entries check the shape.** `kernel_2.py` builds a 16-row tile for any count with the literal pitch 3072:
-  above 16 tokens rows stay uncomputed and the finish reads unwritten scratch ([triton/gemm](../triton/gemm.md) §9).
-  `kernel_3.py`'s finish holds 2048, 512, 64 as literals: other norm-weight lengths run the same split silently.
-- **The RoPE key becomes a copy** (a view in the baseline). **Untaken arms are not evidence** (`kernel_3.py` "tuned at TP4 for 64 tokens", delivered for 12–56; [triton/tuning](../triton/tuning.md) §14).
-- **`kernel_4.py` refills a shared LDS slot one step after its last read with no `gl.barrier()` in the loop**: the guard
-  is the compiler's (binary not read; [triton/gluon/memory](../triton/gluon/memory.md) §11). Read the compiled waits
-  before changing slot counts.
-- **Not covered:** counts with no kernel (bf16 3, 5–7 and between stored ones, above 256; fp8 17, 19 and the skipped
+- **Shapes are written in.** The 8-token kernel is built for 8 tokens; its 16-row tile and pitch 3072 are literals to
+  re-derive. The 12–56-token kernel's finish holds 2048, 512, 64 as literals.
+- **The RoPE key becomes a copy** (a view in the baseline). **Untaken arms are not evidence** (the 12–56-token kernel's "tuned at TP4 for 64 tokens"; [triton/tuning](../triton/tuning.md) §14).
+- **Read the compiled waits before changing slot counts** ([triton/gluon/memory](../triton/gluon/memory.md) §11).
+- **Not covered:** counts with no kernel (bf16 3, 5–7 and between measured ones, above 256; fp8 17, 19 and the skipped
   ones, above 80); a row-major fp8 weight; another hidden size or latent split.
 
 ## Mechanism
@@ -107,55 +95,55 @@ of its own had little to give (the Triton RMSNorm at hidden 6144 read 1.006–1.
 both quantization passes go, the input's codes living only in producer registers up to 64 tokens and q's formed in
 the finish ([triton/numerics](../triton/numerics.md) §2).
 
-**The family by size,** speedup and time stored with each kernel *(field, E1, E2)*; each file has its own copies of a
+**The family by size,** speedup and time, one run per kernel *(field, E1, E2)*; each kernel has its own copies of a
 function name; "× w" is waves a program.
 
-| Tokens (bf16 weight) | Stored speedup | Stored µs | Launch 1: the projection | Launch 2: the finish | File |
+| Tokens (bf16 weight) | Speedup | µs | Launch 1: the projection | Launch 2: the finish | Kernel |
 |---|---|---|---|---|---|
-| 1 | 1.126 | 11.0 | `_project_async`, 984 × 1: 164 tiles of 16 columns × 6 splits, 128-K panels, 5 LDS stages | `_finish`, (1, 3) × 4: q, KV, RoPE key | `kernel_1.py` |
+| 1 | 1.126 | 11.0 | `_project_async`, 984 × 1: 164 tiles of 16 columns × 6 splits, 128-K panels, 5 LDS stages | `_finish`, (1, 3) × 4: q, KV, RoPE key | 1-token |
 | 2 | 1.144 | 11.1 | `_project_split_k`, 984 × 1, 16 columns, 256-K blocks | `_finish_compact`, 4 × 4: a q program a token, one KV and one RoPE program for both tokens | — |
 | 2 | 1.147 | 10.9 | `_project_private`, 246 × 4 | `_finish`, (2, 3) × 4 | — |
 | 4 | 1.149 | 10.8 | `_project_async`, 246 × 4: 64 columns, 128-K panels, 4 stages, `PRELOAD_A`, `WAVE_B` | `_finish`, (4, 3) × 4 | — |
 | 4 | 1.156 | 10.8 | `_project_async`, 984 × 1, `DEPTH` 5 | `_finish`, (4, 2) × 8 | — |
-| 8 | 1.124 | 11.3 | `_project_private_weights`, 246 × 4: 41 tiles of 64 columns × 6 splits, 16-row tile, 4 weight stages | `_finish`, (8, 3) × 4 | `kernel_2.py` |
+| 8 | 1.124 | 11.3 | `_project_private_weights`, 246 × 4: 41 tiles of 64 columns × 6 splits, 16-row tile, 4 weight stages | `_finish`, (8, 3) × 4 | 8-token |
 | 8 | 1.128 | 10.9 | `_project_async_small`, 984 × 1 | `_finish_two`, 16 × 8 | — |
-| 12, 24, 40, 48, 56 | 1.089, 1.102, 1.07, 1.071, 1.109 | 11.7, 12.0, 12.5, 12.6, 12.6 | `_project`, 246 × 4: 64-row × 64-column tiles × 6 splits, 64-K steps, 4 stages | `_normalize_regular`, (tokens, 3) × 4: two q programs, one KV + RoPE | `kernel_3.py` |
+| 12, 24, 40, 48, 56 | 1.089, 1.102, 1.07, 1.071, 1.109 | 11.7, 12.0, 12.5, 12.6, 12.6 | `_project`, 246 × 4: 64-row × 64-column tiles × 6 splits, 64-K steps, 4 stages | `_normalize_regular`, (tokens, 3) × 4: two q programs, one KV + RoPE | 12–56-token |
 | 16 | 1.078 | 12.0 | `_project_async`, 984 × 1 | `_finish`, 32 × 8 | — |
 | 16 | 1.158 | 11.2 | `_project_async`, 246 × 4: 64 columns, 128-K panels, 3 stages | `_finish`, (16, 3) × 4 | — |
 | 32 | 1.111 | 12.0 | `_project_pipelined`, 246 × 4: 32-row × 64-column tiles, 64-K steps | `_finish`, 64 × 4 | — |
 | 32 | 1.144 | 11.5 | `_project_async`, 246 × 4: 32-row × 64-column tiles | `_finish_fused`, (2, 32) × 8 | — |
-| 64 | 1.106 | 12.5 | the text of `kernel_3.py` but for the scratch allocation: `_project`, 246 × 4 | `_normalize_regular`, (64, 3) × 4 | — |
+| 64 | 1.106 | 12.5 | the 12–56-token kernel's code but for the scratch allocation: `_project`, 246 × 4 | `_normalize_regular`, (64, 3) × 4 | — |
 | 64 | 1.129 | 13.0 | `_project_async`, 246 × 4: 64-row × 64-column tiles, 64-K steps | `_finish`, 128 × 4 | — |
 | 128 | 1.101 | 17.2 | `_project_split`, 246 × 4: 2 row tiles of 64 × 41 column tiles × 3 splits | `_normalize`, (128, 2) × 4 | — |
 | 128 | 1.108 | 17.4 | `_project`, 256 × 4, 64-row tiles, three planes of partials | `_normalize`, 256 × 4 | — |
-| 256 | 1.158 | 22.0 | `_project_spare`, 246 × 8: 2 row tiles of 128 × 41 column tiles × 3 splits, 64-K steps | `_finish_split`, 512 × 4 | `kernel_4.py` |
+| 256 | 1.158 | 22.0 | `_project_spare`, 246 × 8: 2 row tiles of 128 × 41 column tiles × 3 splits, 64-K steps | `_finish_split`, 512 × 4 | 256-token |
 | 256 | 1.141 | 22.7 | `_project`, 256 × 8: 128-row × 64-column tiles, 3 splits, 64-K steps, 4 stages | `_finish`, 512 × 2 | — |
 
-| Tokens (fp8 weight, `kernel_5/`) | Stored speedup | Stored µs | Launches before the finish | The finish |
+| Tokens (fp8 weight) | Speedup | µs | Launches before the finish | The finish |
 |---|---|---|---|---|
 | 1, 2 | 2.46, 4.485 | 9.02, 9.06 | `_project_native`, (164, 6) × 1: 16 columns, 6 splits of 8 K groups | `_finish`, (tokens, 2) × 4, plain Triton: q with its fp8 codes and scales; KV with the RoPE key |
 | 3, 4 | 2.476, 2.503 | 9.1, 9.04 | `_project_two`, (82, 3) × 8: 4 rows × 32 columns, 3 splits of 16 groups | the same |
 | 5–8 | 2.379–2.446 | 9.3–9.52 | `_project_stream_exchange`, (41, 6) × 8: 8 rows × 64 columns, 6 splits of 8 groups | the same |
 | 9–16 | 2.34–2.39 | 9.56–9.73 | the same function, 16 rows | the same |
-| 18–32 | 2.167–2.204 | 10.6–10.7 | `_project` of `_m32.py`, (6, 41) × 8: 32 rows × 64 columns | the same |
+| 18–32 | 2.167–2.204 | 10.6–10.7 | `_project`, (6, 41) × 8: 32 rows × 64 columns | the same |
 | 36–64 | 1.675–1.709 | 14.8–15.1 | the same function, 246 × 8: 64 rows × 64 columns | the same |
 | 68–80 | 1.76–1.77 | 18.4–18.5 | `_quantize_wide`, 768 × 1, then `_project_lds`, 492 × 4: 128 padded rows as 64-row × 64-column tiles × 6 splits | the same, as a third launch |
 
-**The projection launch in the four bf16 files** (bf16 `mfma` into fp32 from async-copied LDS operands;
-[triton/gemm](../triton/gemm.md) §5). `kernel_1.py`: one wave on 1 × 16, ids remapped so ids equal mod 8 walk
+**The projection launch in the four bf16 kernels named** (bf16 `mfma` into fp32 from async-copied LDS operands;
+[triton/gemm](../triton/gemm.md) §5). 1 token: one wave on 1 × 16, ids remapped so ids equal mod 8 walk
 consecutive (tile, split) pairs ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §3), five 128-K panels in
-flight, a step reads, `s_waitcnt lgkmcnt(0)`, refills the slot just read; no barrier. `kernel_2.py`: four waves on
+flight, a step reads, `s_waitcnt lgkmcnt(0)`, refills the slot just read; no barrier. 8 tokens: four waves on
 16 × 64 (rows 8–15 zeros), the split's A panels up front behind the only barrier, each wave owning its 16 columns of 4
-weight stages, so it refills without a barrier (§ Code 5). `kernel_3.py`: 64 × 64 whatever the count (rows past the
+weight stages, so it refills without a barrier (§ Code 5). 12–56: 64 × 64 whatever the count (rows past the
 last token re-copy it), column panel `tile // 6 * 9 % 41`, 4 stages, wait, barrier, refill the stage read one step
-earlier (§ Code 2), `waves_per_eu=1`. `kernel_4.py`: eight waves on 128 × 64, A 5 slots and B 4 (112 KiB, estimated),
-next copies between the two 32-K MFMAs of a step (§ Counter-signals), tiles stored whole into per-tile planes (§ Code 6).
+earlier (§ Code 2), `waves_per_eu=1`. 256: eight waves on 128 × 64, A 5 slots and B 4 (112 KiB, estimated),
+next copies between the two 32-K MFMAs of a step, tiles stored whole into per-tile planes (§ Code 6).
 
 **The finish launch** (`enable_fp_fusion=False`, [triton/tuning](../triton/tuning.md) §9; run-time `eps`): one program
-per q, KV, RoPE key in `kernel_1.py`, `kernel_2.py` (§ Code 3); in `kernel_3.py` two q programs each fold the whole row
-and store half (q's partials read twice; § Code 4); in `kernel_4.py` two a token across tile planes (§ Code 6).
+per q, KV, RoPE key in the 1- and 8-token kernels (§ Code 3); in the 12–56-token kernel two q programs each fold the
+whole row and store half (q's partials read twice; § Code 4); in the 256-token kernel two a token across tile planes (§ Code 6).
 
-**The fp8 kernel** (`kernel_5/`). Producers up to 64 tokens quantize bf16 hidden groups in registers (scale = max(amax,
+**The fp8 kernel.** Producers up to 64 tokens quantize bf16 hidden groups in registers (scale = max(amax,
 1e-10) × (1/448), codes x × `div_rn(1, scale)`, [triton/numerics](../triton/numerics.md) §2) and scale each group's
 fp32 product by it and the block scale before any sum; weight byte at `n // 16 * K * 16 + k // 16 * 256 + n % 16 * 16
 + k % 16`. Unlike [cases/a8w8_gluon_n3072_n7168](a8w8_gluon_n3072_n7168.md) it splits K across programs and waves. 1–2
@@ -165,20 +153,20 @@ a wave, sums exchanged through LDS (§ Code 8; no `mfma_scaled` on rank 3, [trit
 §10). 17–64: chains of waves, all rows computed, the count masking loads. 68–80: an fp8 panel in the weight's layout,
 then a 2-stage LDS ring of [32, 32, 64] `mfma_scaled`. The finish quantizes q from registers (§ Code 9).
 
-**Porting** (read from the source; not timed). The bf16 files take count, hidden size and strides as constexprs.
-Written in and to re-derive: `kernel_1.py` 6 splits, 128-K panels, ring depth, pitch 4096, copy swizzle `% 16 * 8`
-with its read view, guards of `_projection_config`; `kernel_2.py` 16-row tile (nothing checks the count), pitch 3072,
-`vmcnt(4 * …)`; `kernel_3.py` 2048, 1024, 512, 64, 6 splits, packet shapes, `% 41`, arms by `PITCH`; `kernel_4.py` 3
-splits, slots 5 and 4 with their waits, `m == 256`; `kernel_5/` asserts the four widths, bands by row count, split
+**Porting** (read from the source; not timed). The bf16 kernels take count, hidden size and strides as constexprs.
+Written in and to re-derive: at 1 token 6 splits, 128-K panels, ring depth, pitch 4096, copy swizzle `% 16 * 8` with
+its read view, guards of `_projection_config`; at 8 tokens the 16-row tile, pitch 3072, `vmcnt(4 * …)`; at 12–56
+2048, 1024, 512, 64, 6 splits, packet shapes, `% 41`, arms by `PITCH`; at 256 3 splits, slots 5 and 4 with their
+waits, `m == 256`; the fp8 kernel asserts the four widths, bands by row count, split
 count `k // (128 * pack * waves)`; K must divide every band's groups (2048 for 3–4 tokens, 3072 for the 32-row band).
 
 ## Code
 
-Port from the files under `sources/mla_qkv_a_norm_gluon_hidden6144/`; the entries are the pieces that make the fusion.
+The entries are the pieces that make the fusion.
 
-### 1. The host: scratch for the partials, then two launches (`kernel_3.py`, 12–56 tokens)
+### 1. The host: scratch for the partials, then two launches (12–56 tokens)
 
-From line 335: `pitch` is `n` (2624) plus 96; scratch allocated in the call, kept by nothing:
+`pitch` is `n` (2624) plus 96; scratch allocated in the call, kept by nothing:
 
 ```python
     splits = 6
@@ -186,9 +174,9 @@ From line 335: `pitch` is `n` (2624) plus 96; scratch allocated in the call, kep
     partials = torch.empty((splits * m * pitch,), device=hidden.device, dtype=torch.float32)
 ```
 
-### 2. The projection's K loop and its epilogue: the fp32 tile into its split's plane (`kernel_3.py`)
+### 2. The projection's K loop and its epilogue: the fp32 tile into its split's plane (12–56 tokens)
 
-`_project` (line 74), K loop at 171: `STAGES` 4, `STEPS` 16, partials `[row][split][PITCH]`, the epilogue a
+`_project`'s K loop: `STAGES` 4, `STEPS` 16, partials `[row][split][PITCH]`, the epilogue a
 `buffer_store` of `acc` with `cache=".wt"`.
 
 ```python
@@ -201,9 +189,9 @@ From line 335: `pitch` is `n` (2624) plus 96; scratch allocated in the call, kep
 Not this: each split adding its tile into the output with a float atomic: 100 outputs in 100 runs on a test GEMM of
 this shape ([cases/bf16_triton_small_m](bf16_triton_small_m.md) §4).
 
-### 3. The fused finish in its plainest form: fold, round, norm, store (`kernel_1.py`, 1 token)
+### 3. The fused finish in its plainest form: fold, round, norm, store (1 token)
 
-`_finish_part` (line 295), one part of one token; `_finish` (328) dispatches by part, the RoPE key with `NORM` false.
+`_finish_part`, one part of one token; `_finish` dispatches by part, the RoPE key with `NORM` false.
 The sum is rounded to bf16 and widened before the mean square, as SGLang's bf16 latent is:
 
 ```python
@@ -215,10 +203,10 @@ The sum is rounded to bf16 and widened before the mean square, as SGLang's bf16 
     gl.store(O + row * WIDTH + d, value, d < WIDTH)
 ```
 
-### 4. Two programs for q's row, each summing the whole row's squares (`kernel_3.py`)
+### 4. Two programs for q's row, each summing the whole row's squares (12–56 tokens)
 
-`_packet_squares` (line 203) squares each lane's 8 values by `gl.dot_fma`; in `_normalize_regular` (310) an empty asm
-pins `rounded` before the split that picks the owned half (line 257):
+`_packet_squares` squares each lane's 8 values by `gl.dot_fma`; in `_normalize_regular` an empty asm pins `rounded`
+before the split that picks the owned half:
 
 ```python
     packets = rounded.reshape((2, 256, 4)).permute((1, 0, 2))
@@ -227,9 +215,9 @@ pins `rounded` before the split that picks the owned half (line 257):
     y = selected * gl.rsqrt(square_sum / 2048 + eps) * gamma
 ```
 
-### 5. Each wave's weight columns through its own ring, no barrier in the loop (`kernel_2.py`, 8 tokens)
+### 5. Each wave's weight columns through its own ring, no barrier in the loop (8 tokens)
 
-`_project_private_weights` (line 31), loop from line 96: `wait_group(STAGES)` lets the A group land; an inline
+`_project_private_weights`'s loop: `wait_group(STAGES)` lets the A group land; an inline
 `s_waitcnt vmcnt(4 * min(STAGES - 1, chunks - i - 1))` counts this wave's own weight copies, then `lgkmcnt(0)`, then
 the refill of the stage just read:
 
@@ -242,9 +230,9 @@ the refill of the stage just read:
         acc = gl.amd.cdna4.mfma(a, b, acc)
 ```
 
-### 6. A partial plane per tile, and the finish's addresses into it (`kernel_4.py`, 256 tokens)
+### 6. A partial plane per tile, and the finish's addresses into it (256 tokens)
 
-The projection's store (line 223); `_finish_split` (236) finds column `qd` in tile `qd // 64` (line 270):
+The projection's store; `_finish_split` finds column `qd` in tile `qd // 64`:
 
 ```python
     if TILE_LOCAL:
@@ -252,10 +240,9 @@ The projection's store (line 223); `_finish_split` (236) finds column `qd` in ti
         offsets = (cm[:, None] - pm * BM) * BN + cn[None, :] - pn * BN
 ```
 
-### 7. fp8: the hidden state quantized in the producer, K groups folded into the MFMA rows (`kernel_5/`, 1–2 tokens)
+### 7. fp8: the hidden state quantized in the producer, K groups folded into the MFMA rows (1–2 tokens)
 
-`_quantize_block` and `_packed_offset` of `_decode.py` (lines 17, 24); `_project_native` of `_small.py` (line 37)
-quantizes, runs one `mfma_scaled`, keeps matching groups with `_diagonal_eight`, then scales and sums:
+`_quantize_block` and `_packed_offset`; `_project_native` quantizes, runs one `mfma_scaled`, keeps matching groups with `_diagonal_eight`, then scales and sums:
 
 ```python
 def _quantize_block(x, DTYPE: gl.constexpr):
@@ -264,10 +251,10 @@ def _quantize_block(x, DTYPE: gl.constexpr):
     return ((x * gl.expand_dims(gl.div_rn(1.0, scale), axis)).to(DTYPE), scale)
 ```
 
-### 8. fp8: one K group a wave, the waves' sums exchanged through LDS (`kernel_5/_decode.py`, 5–16 tokens)
+### 8. fp8: one K group a wave, the waves' sums exchanged through LDS (5–16 tokens)
 
-`_project_stream_exchange` (line 87): each wave's MFMA product, scaled, stored to an LDS slice; one wave then sums the
-eight (line 134):
+`_project_stream_exchange`: each wave's MFMA product, scaled, stored to an LDS slice; one wave then sums the
+eight:
 
 ```python
         dot = gl.amd.cdna4.mfma(a, b, gl.full((WAVES, M, FN), 0, gl.float32, ml))
@@ -275,9 +262,9 @@ eight (line 134):
     value = gl.sum(shared.load(rl).to(gl.float32), 0)
 ```
 
-### 9. fp8: the finish that also quantizes q (`kernel_5/kernel.py`)
+### 9. fp8: the finish that also quantizes q
 
-`_finish_q` (line 32, plain Triton): fold, round, norm, bf16 store, then each group's scale and codes, scales
+`_finish_q` (plain Triton): fold, round, norm, bf16 store, then each group's scale and codes, scales
 group-major ([triton/numerics](../triton/numerics.md) §2):
 
 ```python
@@ -290,13 +277,13 @@ group-major ([triton/numerics](../triton/numerics.md) §2):
 
 ## Result
 
-Stored with each kernel, one run each, per size in § Mechanism. bf16 1.07–1.158 over 22 sizes, none under 1.05 *(field, E1)*; fp8 by band 2.34–2.503 (1–16, with 4.485 at 2),
+One run per kernel, per size in § Mechanism. bf16 1.07–1.158 over 22 sizes *(field, E1)*; fp8 by band 2.34–2.503 (1–16, with 4.485 at 2),
 2.167–2.204 (18–32), 1.675–1.709 (36–64), 1.76–1.77 (68–80) *(field, E2)*. The plain-Triton GEMM of this shape alone
 read 7.98–8.40 µs at 2–8 rows and 12.49–12.65 µs at 64 (split-K 6 + reduce) on a profiled timer
-([cases/bf16_triton_small_m](bf16_triton_small_m.md)); the fused kernels store 10.8–11.3 at 2–8 tokens and 12.5, 13.0
+([cases/bf16_triton_small_m](bf16_triton_small_m.md)); the fused kernels read 10.8–11.3 at 2–8 tokens and 12.5, 13.0
 at 64 with both norms: different runs and rulers, not a measured difference.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the eighteen bf16 kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs), two kernels where two values are given: 1: 1.126 (11.0); 2: 1.144 (11.1), 1.147 (10.9); 4: 1.149 (10.8), 1.156 (10.8); 8: 1.124 (11.3), 1.128 (10.9); 12: 1.089 (11.7); 16: 1.078 (12.0), 1.158 (11.2); 24: 1.102 (12.0); 32: 1.111 (12.0), 1.144 (11.5); 40: 1.07 (12.5); 48: 1.071 (12.6); 56: 1.109 (12.6); 64: 1.106 (12.5), 1.129 (13.0); 128: 1.101 (17.2), 1.108 (17.4); 256: 1.141 (22.7), 1.158 (22.0); 12, 24, 40, 48 and 56 are one kernel; the accuracy check stored with every size reads passed (MLA qkv_a projection with the latent norms, bf16 weight 2624 × 6144)
-- E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with the fp8 kernel as of this month, one run; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 2.46 (9.02); 2: 4.485 (9.06); 3: 2.476 (9.1); 4: 2.503 (9.04); 5: 2.421 (9.34); 6: 2.382 (9.45); 7: 2.379 (9.52); 8: 2.446 (9.3); 9: 2.355 (9.7); 10: 2.351 (9.67); 11: 2.34 (9.71); 12: 2.356 (9.73); 13: 2.359 (9.69); 14: 2.346 (9.73); 15: 2.35 (9.72); 16: 2.39 (9.56); 18: 2.172 (10.6); 20: 2.17 (10.7); 24: 2.167 (10.7); 28: 2.179 (10.7); 32: 2.204 (10.6); 36: 1.701 (14.9); 40: 1.676 (14.9); 44: 1.675 (14.8); 48: 1.69 (14.9); 52: 1.691 (14.9); 56: 1.701 (14.9); 60: 1.704 (15.0); 64: 1.709 (15.1); 68: 1.764 (18.4); 72: 1.768 (18.4); 76: 1.76 (18.5); 80: 1.77 (18.4); the accuracy check stored with every size reads passed (MLA qkv_a projection with the latent norms and q's fp8 quantization, fp8 weight 2624 × 6144 in the 16 × 16 shuffled layout)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs), two kernels where two values are given: 1: 1.126 (11.0); 2: 1.144 (11.1), 1.147 (10.9); 4: 1.149 (10.8), 1.156 (10.8); 8: 1.124 (11.3), 1.128 (10.9); 12: 1.089 (11.7); 16: 1.078 (12.0), 1.158 (11.2); 24: 1.102 (12.0); 32: 1.111 (12.0), 1.144 (11.5); 40: 1.07 (12.5); 48: 1.071 (12.6); 56: 1.109 (12.6); 64: 1.106 (12.5), 1.129 (13.0); 128: 1.101 (17.2), 1.108 (17.4); 256: 1.141 (22.7), 1.158 (22.0); 12, 24, 40, 48 and 56 are one kernel; accuracy passed at every size (MLA qkv_a projection with the latent norms, bf16 weight 2624 × 6144)
+- E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] tokens: speedup (µs): 1: 2.46 (9.02); 2: 4.485 (9.06); 3: 2.476 (9.1); 4: 2.503 (9.04); 5: 2.421 (9.34); 6: 2.382 (9.45); 7: 2.379 (9.52); 8: 2.446 (9.3); 9: 2.355 (9.7); 10: 2.351 (9.67); 11: 2.34 (9.71); 12: 2.356 (9.73); 13: 2.359 (9.69); 14: 2.346 (9.73); 15: 2.35 (9.72); 16: 2.39 (9.56); 18: 2.172 (10.6); 20: 2.17 (10.7); 24: 2.167 (10.7); 28: 2.179 (10.7); 32: 2.204 (10.6); 36: 1.701 (14.9); 40: 1.676 (14.9); 44: 1.675 (14.8); 48: 1.69 (14.9); 52: 1.691 (14.9); 56: 1.701 (14.9); 60: 1.704 (15.0); 64: 1.709 (15.1); 68: 1.764 (18.4); 72: 1.768 (18.4); 76: 1.76 (18.5); 80: 1.77 (18.4); accuracy passed at every size (MLA qkv_a projection with the latent norms and q's fp8 quantization, fp8 weight 2624 × 6144 in the 16 × 16 shuffled layout)

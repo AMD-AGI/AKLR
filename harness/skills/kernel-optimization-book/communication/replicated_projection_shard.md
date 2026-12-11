@@ -80,8 +80,8 @@ The dense GEMM itself is in `../gemm/INDEX.md`; EP's dispatch and combine in `ep
 
 ## Unverified records
 
-These were recorded once on a serving stack and kernels that are not in this repository and no test case covers
-them; do not act on them without measuring.
+These were recorded once on a serving stack and kernels this book does not carry; do not act on them without
+measuring.
 
 - § 1, the crossover: *(field, E1)* the local GEMM takes 10 to 17 us from 64 to 512 rows where the whole one takes
   19 to 46 us, and the all-gather 6 to 14 us on aiter's registered path. Sharded against the fastest whole kernel:

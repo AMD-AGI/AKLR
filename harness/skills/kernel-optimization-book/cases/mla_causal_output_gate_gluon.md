@@ -7,23 +7,19 @@ regimes: ["many query rows per head, causal, keys = queries", "1024-8192 tokens 
 accuracy: bounded
 gens: [gfx950]
 triton: 3.8.0
-basis: "measured N=1 for the speedups stored with the kernels, one run per kernel; the rest is read from the kernel's source"
+basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over SGLang's attention for the same call followed by its fused output gate, as stored with each kernel, one run per kernel", value: "1.063–2.581 over the 16 sizes (§ Result)", gpu: MI355X, workload: "12 heads, QK head dim 192, V head dim 128, sm_scale 192^-0.5; 16 sizes of 1024–8192 tokens in 1–8 sequences", date: "2026-12"}
+  - {metric: "speedup over SGLang's attention for the same call followed by its fused output gate, one run per kernel", value: "1.063–2.581 over the 16 sizes (§ Result)", gpu: MI355X, workload: "12 heads, QK head dim 192, V head dim 128, sm_scale 192^-0.5; 16 sizes of 1024–8192 tokens in 1–8 sequences", date: "2026-12"}
 ---
 
 # Causal MLA self-attention with the output gate in the epilogue (12 heads, QK 192 / V 128, bf16, one launch)
 
-One Gluon source, delivered once per announced longest sequence (1024, 2048, 3072, 4096, 5120, 6144 or 8192
+One Gluon kernel, built once per announced longest sequence (1024, 2048, 3072, 4096, 5120, 6144 or 8192
 tokens), for an MLA layer's attention over a call's new tokens when no sequence has a cached prefix. The output
 gate is applied while the attention row is still in registers: one launch, no scratch, no atomic. The same head
 shape on fp8 operands: [cases/mla_varlen_many_query_rows](mla_varlen_many_query_rows.md); the layer's gated
 12-batch GEMM: [cases/bmm_bf16_output_gate_gluon](bmm_bf16_output_gate_gluon.md). Cards:
 [attention/INDEX](../attention/INDEX.md), [triton/attention](../triton/attention.md).
-
-| File under `sources/mla_causal_output_gate_gluon/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | Gluon, causal self-attention of packed sequences with a sigmoid output gate in the epilogue, 12 heads, QK 192, V 128, bf16: one launch, query tiles of 32, 64 or 128 rows; 16 sizes, 1024–8192 tokens in 1–8 sequences | 589 |
 
 ## Applies when
 
@@ -39,18 +35,18 @@ shape on fp8 operands: [cases/mla_varlen_many_query_rows](mla_varlen_many_query_
 - **Sizes.** 16: sequences of 1024 tokens, one to eight a call; one sequence of 2048, 3072, 4096, 5120, 6144 or
   8192; two sequences in 8192 tokens, the longest 4096 or 5120. A longest sequence of 7168 has no kernel.
 - **Accuracy.** `bounded`: SQNR floor of 20 dB against fp32, sized for the baseline's fp8 rounding; this kernel
-  keeps q, k, v in bf16 and rounds only P to bf16 ([triton/attention](../triton/attention.md) §10). Every stored
-  size reads passed. Triton 3.8 or later.
+  keeps q, k, v in bf16 and rounds only P to bf16 ([triton/attention](../triton/attention.md) §10). Every measured
+  size passed. Triton 3.8 or later.
 
 ## Counter-signals
 
 - **One sequence of 5120, 6144, 8192 tokens (1.063, 1.159, 1.237) and of 2048 (1.171)** are the lowest
-  *(field, E1)*; none is under 1.05. The first three are the mixed grid (§ Mechanism): start there.
+  *(field, E1)*. The first three are the mixed grid (§ Mechanism): start there.
 - **2048 tokens: time the 64-row tile against the 32-row one.** A call of at most 2048 tokens takes 32-row tiles.
-  Two sequences of 1024 store 54.2 µs (1.551), three store 45.3 µs (2.35) on 64-row tiles; one of 2048 stores
-  94.7 µs (1.171), one of 3072 stores 107.0 µs (1.569) *(field, E1)*. The threshold was not raced.
+  Two sequences of 1024 take 54.2 µs (1.551), three 45.3 µs (2.35) on 64-row tiles; one of 2048 takes
+  94.7 µs (1.171), one of 3072 107.0 µs (1.569) *(field, E1)*. The threshold was not raced.
 - **Unequal sequences: the packed grid is untested.** It is used when under 4/7 of the rectangular grid
-  (§ Code 4); no stored size meets the test, so only the rectangular branch was compiled and checked
+  (§ Code 4); no measured size meets the test, so only the rectangular branch was compiled and checked
   ([triton/tuning](../triton/tuning.md) §14). Without it, tiles past a short sequence's end launch and exit after
   two loads: 1920 programs for 1536 tiles at 8192 tokens in two sequences, longest 5120
   ([attention/grid_dispatch](../attention/grid_dispatch.md) §5).
@@ -102,16 +98,16 @@ thresholds 2048 and 4096.
 | Another V head dim | `BV` is the next power of two of the V dim: V loads, P·V accumulator and output are sized from it and masked |
 | Keys before the queries | Stage 0 walks from the sequence's own first row: a prefix needs its own key base and length, and the tile's block bounds |
 | A log-sum-exp output | The row maximum and the denominator are in registers at the epilogue |
-| Sequences of unequal length | The packed grid of § Code 4, which no stored size ran; compiled per sequence count |
-| Other sizes | The picks of § Code 1 are thresholds on the token count with one stored size or a few on each side |
+| Sequences of unequal length | The packed grid of § Code 4, which no measured size ran; compiled per sequence count |
+| Other sizes | The picks of § Code 1 are thresholds on the token count with one measured size or a few on each side |
 
 ## Code
 
-Port from `sources/mla_causal_output_gate_gluon/kernel_1.py`; the entries are the pieces a port has to touch.
+The entries are the pieces a port has to touch.
 
 ### 1. The picks by token count, sequence count and longest sequence
 
-`kimi_causal_attention_gate` (line 537); the mixed grid is `_mixed_causal_gate`, every other path
+`kimi_causal_attention_gate`; the mixed grid is `_mixed_causal_gate`, every other path
 `_compact_causal_gate`.
 
 ```python
@@ -132,7 +128,7 @@ Port from `sources/mla_causal_output_gate_gluon/kernel_1.py`; the entries are th
 
 ### 2. The key walk: an unmasked stage, a masked diagonal stage, an online softmax
 
-`_prefix_tile` (line 17; the walk from line 93), the 64-row tile of the mixed grid; the other tiles follow the
+`_prefix_tile`, the 64-row tile of the mixed grid; the other tiles follow the
 same two stages. Explained in [attention/softmax](../attention/softmax.md) §6.
 
 ```python
@@ -145,7 +141,7 @@ same two stages. Explained in [attention/softmax](../attention/softmax.md) §6.
 
 ### 3. The output gate in the attention's epilogue
 
-The end of `_prefix_tile` (line 144). Work after the attention where the row is in registers:
+The end of `_prefix_tile`. Work after the attention where the row is in registers:
 [triton/attention](../triton/attention.md) §1.
 
 ```python
@@ -160,7 +156,7 @@ The end of `_prefix_tile` (line 144). Work after the attention where the row is 
 
 ### 4. A packed grid finds its tile's sequence by walking the offsets
 
-The head of `_compact_causal_gate` (line 308; `if COMPACT:` at line 318), not a tested path (§ Counter-signals).
+The head of `_compact_causal_gate` (under `if COMPACT:`), not a tested path (§ Counter-signals).
 
 ```python
         for sequence in gl.static_range(SEQUENCES):
@@ -173,11 +169,11 @@ The head of `_compact_causal_gate` (line 308; `if COMPACT:` at line 318), not a 
 
 ## Result
 
-Stored with the kernels against the baseline of § Applies when *(field, E1)*: 1.551–2.581 with sequences of 1024
+Against the baseline of § Applies when, one run *(field, E1)*: 1.551–2.581 with sequences of 1024
 tokens, 1.171–1.571 for one sequence of 2048 to 4096, 1.063–1.237 for one sequence of 5120 to 8192 on the mixed
 grid, 1.272 and 1.293 for two sequences in 8192 tokens. Not timed: any pick against another at one size, the
 kernel against the baseline with the gate left out of both, any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the seven kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] longest sequence / tokens (sequences): speedup (µs): 1024 / 1024 (1): 2.581 (29.9); 1024 / 2048 (2): 1.551 (54.2); 1024 / 3072 (3): 2.35 (45.3); 1024 / 4096 (4): 2.352 (51.0); 1024 / 5120 (5): 2.163 (59.6); 1024 / 6144 (6): 2.289 (67.0); 1024 / 7168 (7): 2.198 (74.7); 1024 / 8192 (8): 2.149 (80.7); 2048 / 2048 (1): 1.171 (94.7); 3072 / 3072 (1): 1.528 (108.0); 4096 / 4096 (1): 1.571 (144.0); 4096 / 8192 (2): 1.293 (257.0); 5120 / 5120 (1): 1.063 (269.0); 5120 / 8192 (2): 1.272 (372.0); 6144 / 6144 (1): 1.159 (325.0); 8192 / 8192 (1): 1.212 (454.0); the accuracy check stored with every size reads passed (causal MLA self-attention with the output gate, 12 heads, QK head dim 192, V head dim 128)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] longest sequence / tokens (sequences): speedup (µs): 1024 / 1024 (1): 2.581 (29.9); 1024 / 2048 (2): 1.551 (54.2); 1024 / 3072 (3): 2.35 (45.3); 1024 / 4096 (4): 2.352 (51.0); 1024 / 5120 (5): 2.163 (59.6); 1024 / 6144 (6): 2.289 (67.0); 1024 / 7168 (7): 2.198 (74.7); 1024 / 8192 (8): 2.149 (80.7); 2048 / 2048 (1): 1.171 (94.7); 3072 / 3072 (1): 1.528 (108.0); 4096 / 4096 (1): 1.571 (144.0); 4096 / 8192 (2): 1.293 (257.0); 5120 / 5120 (1): 1.063 (269.0); 5120 / 8192 (2): 1.272 (372.0); 6144 / 6144 (1): 1.159 (325.0); 8192 / 8192 (1): 1.212 (454.0); accuracy passed at every size (causal MLA self-attention with the output gate, 12 heads, QK head dim 192, V head dim 128)

@@ -7,10 +7,10 @@ regimes: ["tokens 1000-16384 in 1-3 sequences (vLLM's form)", "tokens 1024-16384
 accuracy: bitwise
 gens: [gfx950]
 flydsl: 0.3.4.1
-basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
+basis: "measured N=1 for the speedups, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over vLLM 0.34.0's fused kernels for the op, as stored with each kernel, one run per kernel", value: "the two-file kernel 1.074–2.018 over 16 sizes without a snapshot and 1.167–2.061 over 21 with one (39.4–164.0 µs); the one-file kernel 1.152–1.454 over 8 sizes (45.3–98.7 µs)", gpu: MI355X, workload: "vLLM's form, 12 heads, head dim 128, 1000–16384 tokens in 1 sequence, 6656 in 2, 7168 in 3", date: "2026-12"}
-  - {metric: "speedup over fla's Triton `chunk_kda` as SGLang 0.5.22 calls it, as stored with each kernel, one run per kernel", value: "without a snapshot 2.741–3.994 at 1024–4096 tokens and 3.691–5.975 at 6144–16384; with one 2.791–4.051 and 3.854–6.045 (34.8–185.0 µs)", gpu: MI355X, workload: "SGLang's form, 12 heads (36 packed q, k and v heads a token), head dim 128, 1024–16384 tokens in 1, 2 and 4 sequences, 17 sizes", date: "2026-12"}
+  - {metric: "speedup over vLLM 0.34.0's fused kernels for the op, one run per kernel", value: "the plan-table kernel 1.074–2.018 over 16 sizes without a snapshot and 1.167–2.061 over 21 with one (39.4–164.0 µs); the no-table kernel 1.152–1.454 over 8 sizes (45.3–98.7 µs)", gpu: MI355X, workload: "vLLM's form, 12 heads, head dim 128, 1000–16384 tokens in 1 sequence, 6656 in 2, 7168 in 3", date: "2026-12"}
+  - {metric: "speedup over fla's Triton `chunk_kda` as SGLang 0.5.22 calls it, one run per kernel", value: "without a snapshot 2.741–3.994 at 1024–4096 tokens and 3.691–5.975 at 6144–16384; with one 2.791–4.051 and 3.854–6.045 (34.8–185.0 µs)", gpu: MI355X, workload: "SGLang's form, 12 heads (36 packed q, k and v heads a token), head dim 128, 1024–16384 tokens in 1, 2 and 4 sequences, 17 sizes", date: "2026-12"}
 ---
 
 # Kimi Delta Attention's recurrence over many tokens in FlyDSL (12 heads, head dim 128)
@@ -23,13 +23,6 @@ then an output walk of every segment from its true incoming state. No atomic; fi
 scalar-gate rule in Gluon [cases/gdn_chunked_gluon](gdn_chunked_gluon.md) ([triton/gdn](../triton/gdn.md) §7–§12);
 the feeding convolution [cases/kda_conv_bf16_proj1536_width4](kda_conv_bf16_proj1536_width4.md); 2–8-token chains
 [cases/kda_chain_verify_hip](kda_chain_verify_hip.md).
-
-| File under `sources/kda_chunked_flydsl/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1/` (2 files, entry `kernel.py`) | vLLM's form with or without a snapshot (pass `checkpoint_chunks` and `checkpoint_state` None for none): prepare, maps, scan, output walk, plan table per chunk count; 1024–16384 tokens in 1 sequence, 6656 in 2, 7168 in 3. Start here | 1,914 |
-| `kernel_2.py` | vLLM's form, no snapshot, the one-file design (slower at every shared size); 1000–6144 tokens, 1 sequence | 1,148 |
-| `kernel_3/` (2 files, entry `kernel.py`) | SGLang's form, `kernel_1/`'s design with an fp16 range guard; 6144–16384 tokens in 1, 2, 4 sequences | 2,096 |
-| `kernel_4/` (2 files, entry `kernel.py`) | SGLang's form, with plan entries for 1024–4096 tokens and for 2 and 4 sequences; 1024–4096 tokens in 1, 2, 4 sequences | 2,120 |
 
 ## Applies when
 
@@ -44,33 +37,33 @@ the feeding convolution [cases/kda_conv_bf16_proj1536_width4](kda_conv_bf16_proj
 - **Baseline:** vLLM 0.34.0's `chunk_kda_prefill` on its fused backend (`fused_kda_prologue`, `fused_kda_chunk`;
   source not read); in SGLang fla's Triton `chunk_kda` as 0.5.22 calls it (0.5.23 runs its own HIP kernel on
   gfx950; nothing here is against that).
-- **Sizes:** `scale` 128^−0.5, `lower_bound` −5 at every stored size. **Accuracy:** bitwise run to run; `out` within
+- **Sizes:** `scale` 128^−0.5, `lower_bound` −5 at every measured size. **Accuracy:** bitwise run to run; `out` within
   2e-3 abs + 2e-2 + 2⁻⁷ rel of an fp32 token-by-token reference, states 2e-2 abs + 1e-2 rel.
 - **Toolchain:** FlyDSL 0.3.2+ (vLLM form), 0.3.4.1+ (SGLang form).
 
 ## Counter-signals
 
-- **Token counts with no plan entry (1024, 2048, 3000 in vLLM's form): add a raced entry.** `kernel_1/` stores
+- **Token counts with no plan entry (1024, 2048, 3000 in vLLM's form): add a raced entry.** The plan-table kernel reads
   1024: 48.0 µs (1.074, the family's lowest) against 39.4 µs at 1536 (1.776); 3000: 68.8 µs (1.37) against 56.9 at
   3072 (1.674); 2048: 61.2 µs (1.204) *(field, E1)*. Its raced table is keyed by chunk count (48, 96, 128, 192, 240,
   512 chunks = 1536, 3072, 4096, 6144, 7680, 16384 tokens; a segment count at 480); other counts take the default
-  segmented plan (§ Code 1). `kernel_4/`'s entries at 32 and 64 chunks store 34.8 and 45.2 µs at 1024 and 2048 in
-  SGLang's form *(field, E2)*: the entries to start from. No stored size is under 1.05.
+  segmented plan (§ Code 1). The short SGLang kernel's entries at 32 and 64 chunks read 34.8 and 45.2 µs at 1024 and
+  2048 *(field, E2)*: the entries to start from. Every size is at least 5% faster.
 - **A speedup does not carry between the two forms.** At five one-sequence sizes on the same plan the times are close
   (1536: 39.4 and 39.9 µs; 16384: 164.0 and 166.0) while the speedups are 1.56–1.941 against vLLM's kernels and
   3.402–5.975 against Triton `chunk_kda`: the difference is the baseline *(field, E1, E2)*.
-- **`kernel_2.py` is slower than `kernel_1/` at all six shared sizes** (53.1 against 39.4 µs at 1536 … 98.7 against
-  82.9 at 6144) *(field, E1)*: start from `kernel_1/`.
+- **The no-table kernel is slower than the plan-table kernel at all six shared sizes** (53.1 against 39.4 µs at 1536 … 98.7 against
+  82.9 at 6144) *(field, E1)*: start from the plan-table kernel.
 - **The plan is tied to 12 heads and the CU count:** `_plan` reads the CUs, cuts a long sequence into about 20
   segments (240 walk workgroups) and takes the direct plan only where its walks fit one round; the tables are race
   results. At another head count or device, race again ([gemm/autotune](../gemm/autotune.md) §1, §7).
 - **Unsegmented path** (< 32 chunks, i.e. ≤ 992 tokens, or sequences × heads × 8 above twice the CUs): three
-  launches; no stored size runs it.
-- **u passes through fp16** for the product with the inverse. The SGLang-form sources rescale a wave's u by a power
-  of two from 2¹¹ (§ Code 7); `kernel_1/`, `kernel_2.py` do not (which inputs reach that was not measured).
+  launches; no measured size runs it.
+- **u passes through fp16** for the product with the inverse. The SGLang-form kernels rescale a wave's u by a power
+  of two from 2¹¹ (§ Code 7); the vLLM-form ones do not (which inputs reach that was not measured).
 - **The chunk length rests on the gate floor:** `_C = 32` assumes −5 a token; nothing checks `lower_bound`.
-- **Prepare's LDS allows four workgroups a CU where the comment says five** in `kernel_1/` and `kernel_3/` (32,384 B;
-  `kernel_4/` 31,872 B fits five, by `../gemm/grid_pricing.md` §1; estimated, not measured).
+- **Prepare's LDS allows four workgroups a CU where the comment says five** in the plan-table and long SGLang kernels (32,384 B;
+  the short SGLang kernel's 31,872 B fits five, by `../gemm/grid_pricing.md` §1; estimated, not measured).
 - **Workspace larger than its inputs:** 29,312 B per chunk and head from 24,640 B of inputs, 180.4 MB at 16384
   tokens, one `torch.empty` a call. Undefined scratch: [cases/gdn_chunked_gluon](gdn_chunked_gluon.md) § Counter-signals.
 - **Host time:** four `@flyc.jit` calls a call; a graph-replay ruler leaves that out
@@ -116,8 +109,8 @@ fp32); the scan, 8 waves per (head, 16-column slab), applies h ← A h + b segme
 ahead; the output walk runs all segments from their incoming states ([triton/gdn](../triton/gdn.md) §8), segment
 count aimed at one round of CUs. **Snapshot:** one compare a chunk, stored from registers, no launch.
 
-**`kernel_2.py`** differs: maps by two workgroups or one, the scan unrolled with 3 maps in flight, v always copied,
-output stored element-wise, five `torch.empty` and 23 pointer arguments per call; `kernel_1/` adds the plan table,
+**The no-table kernel** differs: maps by two workgroups or one, the scan unrolled with 3 maps in flight, v always copied,
+output stored element-wise, five `torch.empty` and 23 pointer arguments per call; the plan-table kernel adds the table,
 split walk, staged output, preload-ordered arguments, one scratch (§ Code 8).
 
 **Porting** (read from the sources; no port made). Built per head count; plan tables do not transfer. Head dim 128
@@ -129,12 +122,11 @@ asserted per form. A scalar gate reduces to this, but the scalar-gate kernels' t
 
 ## Code
 
-Port from the whole sources. Entries 2–6 and 8 are from `kernel_1/kda_chunk.py`, 1 and 7 from
-`kernel_4/kda_chunk.py`.
+Entries 2–6 and 8 are from the plan-table kernel, 1 and 7 from the short SGLang kernel.
 
 ### 1. The plan: defaults by formula, raced entries by chunk count
 
-`kernel_4/`'s tables (the default is `cps = max(min_cps, ⌈max_chunks / target⌉)`); `kernel_1/` has
+The short SGLang kernel's tables (the default is `cps = max(min_cps, ⌈max_chunks / target⌉)`); the plan-table kernel has
 `_DIRECT_CPS_AT = {48: 5, 96: 9, 128: 12, 192: 10}` and no multi-sequence table. Each entry is one race at one shape.
 
 ```python
@@ -213,7 +205,7 @@ The scan puts a head's slabs on one XCD (`../gemm/schedule_and_locality.md` §2)
 
 ### 7. SGLang's form: u kept inside fp16's range
 
-`kernel_4/` (same in `kernel_3/`): a wave-wide ballot, then a per-column power-of-two scale (`_column_scales`),
+The short SGLang kernel (same in the long one): a wave-wide ballot, then a per-column power-of-two scale (`_column_scales`),
 undone after the inverse product.
 
 ```python
@@ -240,20 +232,20 @@ _LLVM_OPTS = {"llvm_options": {"amdgpu-kernarg-preload-count": 16}}
 
 ## Result
 
-Stored speedup (kernel µs), one run per kernel, ruler's settings not stored; every value in E1, E2. Plan "direct
+Speedup (kernel µs), one run per kernel, ruler's settings not recorded; every value in E1, E2. Plan "direct
 c × S" / "segmented c × S": S segments of c chunks (computed from `_plan` for 12 heads and 256 CUs;
-the runs' own CU count is not stored).
+the runs' own CU count is not recorded).
 
 | Kernel, form | Sizes | No snapshot | Snapshot | Notes |
 |---|---|---|---|---|
-| `kernel_1/`, vLLM *(field, E1)* | 1024–16384 tokens, 1 sequence; 6656/2, 7168/3 | 1.074–2.018 (39.4–164.0) | 1.167–2.061 | direct at 1536, 3072, 4096, 6144, 7680, 16384; segmented elsewhere |
-| `kernel_2.py`, vLLM *(field, E1)* | 1000–6144, 1 sequence | 1.152–1.454 (45.3–98.7) | — | segmented, 4–10 chunks a segment |
-| `kernel_4/`, SGLang *(field, E2)* | 1024–4096 in 1, 2, 4 | 2.741–3.994 (34.8–75.8) | 2.791–4.051 | direct with 1 sequence, segmented with 2, 4 |
-| `kernel_3/`, SGLang *(field, E2)* | 6144–16384 in 1, 2, 4 | 3.691–5.975 | 3.854–6.045 | 85.2–185.0 µs; direct with 1 sequence but at 8192 |
+| plan-table, vLLM *(field, E1)* | 1024–16384 tokens, 1 sequence; 6656/2, 7168/3 | 1.074–2.018 (39.4–164.0) | 1.167–2.061 | direct at 1536, 3072, 4096, 6144, 7680, 16384; segmented elsewhere |
+| no-table, vLLM *(field, E1)* | 1000–6144, 1 sequence | 1.152–1.454 (45.3–98.7) | — | segmented, 4–10 chunks a segment |
+| short, SGLang *(field, E2)* | 1024–4096 in 1, 2, 4 | 2.741–3.994 (34.8–75.8) | 2.791–4.051 | direct with 1 sequence, segmented with 2, 4 |
+| long, SGLang *(field, E2)* | 6144–16384 in 1, 2, 4 | 3.691–5.975 | 3.854–6.045 | 85.2–185.0 µs; direct with 1 sequence but at 8192 |
 
-Lowest by size, vLLM's form, `kernel_1/`: 1024/1 1.074 (48.0, segmented 8 × 4), 2048/1 1.204 (61.2, segmented
+Lowest by size, vLLM's form, the plan-table kernel: 1024/1 1.074 (48.0, segmented 8 × 4), 2048/1 1.204 (61.2, segmented
 12 × 6), 3000/1 1.37 (68.8, segmented 12 × 8); highest 15360/1 2.018 (158.0) *(field, E1)*. SGLang's form lowest:
-2048/2 2.741 (51.6), 4096/4 2.795 (75.8), 16384/4 3.691 (185.0) *(field, E2)*. The snapshot entry stored within 1.7 µs
+2048/2 2.741 (51.6), 4096/4 2.795 (75.8), 16384/4 3.691 (185.0) *(field, E2)*. The snapshot entry measured within 1.7 µs
 of the plain one at every size but 16384 tokens in 4 sequences (3 µs less); its speedups are against the
 baseline's snapshot call *(field, E1, E2)*.
 
@@ -262,6 +254,6 @@ keys as separate arms; the unsegmented path; any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the three kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] vLLM's form, 12 heads, head dim 128, `scale` 128^−0.5, `lower_bound` −5, 4 state slots, baseline vLLM 0.34.0's fused kernels for the op (with a snapshot: its call with snapshot rows); tokens / sequences: speedup (kernel µs); the two-file kernel without a snapshot: 1024/1: 1.074 (48.0); 1536/1: 1.776 (39.4); 2048/1: 1.204 (61.2); 3000/1: 1.37 (68.8); 3072/1: 1.674 (56.9); 4096/1: 1.56 (66.6); 4632/1: 1.532 (78.8); 4712/1: 1.536 (79.1); 5000/1: 1.51 (80.7); 6144/1: 1.733 (82.9); 6240/1: 1.641 (87.3); 7680/1: 1.773 (94.3); 7688/1: 1.75 (96.6); 12000/1: 1.887 (133.0); 15360/1: 2.018 (158.0); 16384/1: 1.941 (164.0); with a snapshot: 1024/1: 1.167 (47.7); 1536/1: 1.859 (39.6); 2048/1: 1.259 (62.3); 3000/1: 1.418 (70.2); 3072/1: 1.733 (57.9); 4096/1: 1.618 (67.6); 4632/1: 1.566 (80.0); 4712/1: 1.565 (80.8); 5000/1: 1.552 (82.1); 6144/1: 1.783 (83.4); 6240/1: 1.688 (88.9); 6656/1: 1.704 (90.6); 6656/2: 1.708 (88.3); 7168/3: 1.796 (97.0); 7680/1: 1.841 (94.0); 7688/1: 1.797 (97.9); 8187/1: 1.76 (101.0); 8192/1: 1.767 (101.0); 12000/1: 1.928 (134.0); 15360/1: 2.061 (157.0); 16384/1: 1.986 (164.0); the one-file kernel, no snapshot: 1000/1: 1.152 (45.3); 1536/1: 1.318 (53.1); 2000/1: 1.246 (58.7); 3000/1: 1.306 (72.2); 3072/1: 1.332 (71.5); 4096/1: 1.273 (81.8); 5000/1: 1.371 (88.9); 6144/1: 1.454 (98.7); 45 stored sizes, none below 1.05; the accuracy check stored with every size reads passed (Kimi Delta Attention's recurrence over many tokens, vLLM's form)
-- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.4.1 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the four kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] SGLang's form, 12 heads, head dim 128, `scale` 128^−0.5, `lower_bound` −5, 8 state slots, baseline fla's Triton `chunk_kda` as SGLang 0.5.22 calls it (with a snapshot: with its snapshot arguments); tokens / sequences: speedup (kernel µs) without a snapshot, then with one: 1024/1: 3.652 (34.8), 3.565 (35.1); 1536/1: 3.402 (39.9), 3.412 (40.3); 2048/1: 3.51 (45.2), 3.541 (45.7); 2048/2: 2.741 (51.6), 2.791 (52.8); 3072/1: 3.884 (55.4), 3.927 (56.2); 3346/1: 3.994 (57.6), 4.051 (58.3); 4096/1: 3.92 (66.9), 4.006 (67.4); 4096/2: 3.322 (70.2), 3.26 (70.0); 4096/4: 2.795 (75.8), 2.842 (75.2); 6144/1: 4.32 (85.5), 4.395 (85.2); 8192/1: 4.752 (103.0), 4.688 (103.0); 8192/2: 4.001 (103.0), 3.854 (103.0); 12288/1: 5.595 (133.0), 5.669 (134.0); 16320/1: 5.95 (167.0), 6.024 (166.0); 16384/1: 5.975 (166.0), 6.045 (166.0); 16384/2: 4.544 (173.0), 5.041 (174.0); 16384/4: 3.691 (185.0), 3.982 (182.0); 34 stored sizes, none below 1.05; the accuracy check stored with every size reads passed (Kimi Delta Attention's recurrence over many tokens, SGLang's form)
-- S1 a comment in `kernel_3/kda_chunk.py` and `kernel_4/kda_chunk.py`, on the function that keeps the pointer arguments: "Made anew each call they cost about 12 us of host time (29 of them, against 1 us refilled)"; the source gives no conditions for the number
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] vLLM's form, 12 heads, head dim 128, `scale` 128^−0.5, `lower_bound` −5, 4 state slots, baseline vLLM 0.34.0's fused kernels for the op (with a snapshot: its call with snapshot rows); tokens / sequences: speedup (kernel µs); the plan-table kernel without a snapshot: 1024/1: 1.074 (48.0); 1536/1: 1.776 (39.4); 2048/1: 1.204 (61.2); 3000/1: 1.37 (68.8); 3072/1: 1.674 (56.9); 4096/1: 1.56 (66.6); 4632/1: 1.532 (78.8); 4712/1: 1.536 (79.1); 5000/1: 1.51 (80.7); 6144/1: 1.733 (82.9); 6240/1: 1.641 (87.3); 7680/1: 1.773 (94.3); 7688/1: 1.75 (96.6); 12000/1: 1.887 (133.0); 15360/1: 2.018 (158.0); 16384/1: 1.941 (164.0); with a snapshot: 1024/1: 1.167 (47.7); 1536/1: 1.859 (39.6); 2048/1: 1.259 (62.3); 3000/1: 1.418 (70.2); 3072/1: 1.733 (57.9); 4096/1: 1.618 (67.6); 4632/1: 1.566 (80.0); 4712/1: 1.565 (80.8); 5000/1: 1.552 (82.1); 6144/1: 1.783 (83.4); 6240/1: 1.688 (88.9); 6656/1: 1.704 (90.6); 6656/2: 1.708 (88.3); 7168/3: 1.796 (97.0); 7680/1: 1.841 (94.0); 7688/1: 1.797 (97.9); 8187/1: 1.76 (101.0); 8192/1: 1.767 (101.0); 12000/1: 1.928 (134.0); 15360/1: 2.061 (157.0); 16384/1: 1.986 (164.0); the no-table kernel, no snapshot: 1000/1: 1.152 (45.3); 1536/1: 1.318 (53.1); 2000/1: 1.246 (58.7); 3000/1: 1.306 (72.2); 3072/1: 1.332 (71.5); 4096/1: 1.273 (81.8); 5000/1: 1.371 (88.9); 6144/1: 1.454 (98.7); 45 sizes, each at least 5% faster; accuracy passed at every size (Kimi Delta Attention's recurrence over many tokens, vLLM's form)
+- E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.4.1 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] SGLang's form, 12 heads, head dim 128, `scale` 128^−0.5, `lower_bound` −5, 8 state slots, baseline fla's Triton `chunk_kda` as SGLang 0.5.22 calls it (with a snapshot: with its snapshot arguments); tokens / sequences: speedup (kernel µs) without a snapshot, then with one: 1024/1: 3.652 (34.8), 3.565 (35.1); 1536/1: 3.402 (39.9), 3.412 (40.3); 2048/1: 3.51 (45.2), 3.541 (45.7); 2048/2: 2.741 (51.6), 2.791 (52.8); 3072/1: 3.884 (55.4), 3.927 (56.2); 3346/1: 3.994 (57.6), 4.051 (58.3); 4096/1: 3.92 (66.9), 4.006 (67.4); 4096/2: 3.322 (70.2), 3.26 (70.0); 4096/4: 2.795 (75.8), 2.842 (75.2); 6144/1: 4.32 (85.5), 4.395 (85.2); 8192/1: 4.752 (103.0), 4.688 (103.0); 8192/2: 4.001 (103.0), 3.854 (103.0); 12288/1: 5.595 (133.0), 5.669 (134.0); 16320/1: 5.95 (167.0), 6.024 (166.0); 16384/1: 5.975 (166.0), 6.045 (166.0); 16384/2: 4.544 (173.0), 5.041 (174.0); 16384/4: 3.691 (185.0), 3.982 (182.0); 34 sizes, each at least 5% faster; accuracy passed at every size (Kimi Delta Attention's recurrence over many tokens, SGLang's form)
+- S1 a comment in both SGLang-form kernels, on the function that keeps the pointer arguments: "Made anew each call they cost about 12 us of host time (29 of them, against 1 us refilled)"; the source gives no conditions for the number

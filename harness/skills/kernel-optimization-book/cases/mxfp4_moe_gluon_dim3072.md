@@ -9,7 +9,7 @@ gens: [gfx950]
 triton: 3.8.0
 basis: measured N=1
 measured:
-  - {metric: "speedup over SGLang's path on aiter for the layer, per size, one reference run of the ruler per kernel", value: "MM256-FP4 1.178 (256 tokens) to 3.444 (1); MM64-FP4 1.190 (128) to 3.633 (1)", gpu: MI355X, workload: "15 token counts per rank shape, 1 to 16384; MM64-FP4 at expert offset 192", date: "2026-11"}
+  - {metric: "speedup over SGLang's path on aiter for the layer, per size, one run of the ruler per kernel", value: "MM256-FP4 1.178 (256 tokens) to 3.444 (1); MM64-FP4 1.190 (128) to 3.633 (1)", gpu: MI355X, workload: "15 token counts per rank shape, 1 to 16384; MM64-FP4 at expert offset 192", date: "2026-11"}
 ---
 
 # MiniMax-M2 MXFP4 MoE layer in Gluon: a rank of all 256 experts or of 64 (model dim 3072, top-8 of 256)
@@ -20,13 +20,6 @@ Labels: MM256-FP4 (rank holds all 256 experts, intermediate dim 512, 12 kernels)
 intermediate dim 1536, 11 kernels), then the token count (`MM64-FP4/m128–m256` is one kernel for several counts).
 Baseline: the router as `tgemm.mm` on fp32 activations, then `moe_fused_gate` and `fused_moe` at `per_1x32`
 *(field, E1)*.
-
-| File under `sources/mxfp4_moe_gluon_dim3072/` | Kernel | Lines |
-|---|---|---|
-| `kernel_1.py` | MM256-FP4/m16384: ticket sort, six launches | 1,531 |
-| `kernel_2.py` | MM256-FP4/m32: job queue from tickets, five launches | 871 |
-| `kernel_3.py` | MM256-FP4/m1: VALU router, three launches | 1,411 |
-| `kernel_4.py` | MM64-FP4/m1024 (experts from `expert_offset`): wave-ballot sort | 1,075 |
 
 ## Applies when
 
@@ -52,8 +45,6 @@ Baseline: the router as `tgemm.mm` on fp32 activations, then `moe_fused_gate` an
   every timed workload, 0 in all accuracy sets but one) and job heights
   ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §3); the ticket with more than one count block.
   MM256-FP4/m2048–m4096's warp-aggregated scatter is taken at neither size ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6).
-- **MM64-FP4/m8–m16 at 8 tokens selects 9 experts on a tied 8th and 9th score** (counts only strictly higher scores);
-  16 tokens not run *(field, E5)*.
 - **Shape constants baked in:** MM256-FP4 ignores `expert_offset`; MM64-FP4 from 1024 tokens reads an expert from 6
   bits (`descriptor & 63`) and takes `expert_offset` as a constexpr ([triton/authoring](../triton/authoring.md) §5).
 - **Write every token's row at the 64-expert rank:** about 10% of tokens have no local route (estimated, uniform
@@ -84,23 +75,23 @@ job a run of up to BM routes of one expert (one gate-up tile's rows).
 - **Graph capture:** MM256-FP4 for 16384, 8192 and 2048–4096 replay with new inputs accurately *(field, E13)*.
   Resources *(field, E12)*: VGPR 9–244, LDS 0–35 KiB, no spills.
 
-| | `kernel_1.py` | `kernel_2.py` | `kernel_3.py` | `kernel_4.py` |
+| | MM256-FP4/m16384 | MM256-FP4/m32 | MM256-FP4/m1 | MM64-FP4/m1024 |
 |---|---|---|---|---|
 | Launches | router (zeroes counters, fills sentinels) → select + tickets → scatter + quantize → gate-up → down → combine | prepare → select → up-gate → down → combine | router + quantize → gate-up (selects) → down + combine | router → select + quantize → route masks → finish routes → expert GEMM ×2 → combine |
-| Asserted | model dim 3072, 256 experts, intermediate 512, top-8 | nothing of the shape | 1–16 tokens; as `kernel_1.py` | 64 held, 256 routed; dims multiples of 256; offset 0–192 |
+| Asserted | model dim 3072, 256 experts, intermediate 512, top-8 | nothing of the shape | 1–16 tokens; as MM256-FP4/m16384 | 64 held, 256 routed; dims multiples of 256; offset 0–192 |
 | Written in | 256 experts in the selection and the 8-bit record id; 64-row tiles | `B == 256`; 16-row jobs; uint16 ids; `BK == 128 and UNROLL == 4` | stride 256 in the selection; 8 values in the combine | `E == 256 and ROWS == 4`; 64 experts as a wave's lanes; `descriptor & 63`; 64-row tiles, K 256 |
 | Token-count picks | `_mxfp4_policy_2(m)` | `_launch_config(rows)` | `_launch_profile(rows)`, host arms | `_router_schedule(m, h)`, host arms |
 
-**Porting** (read; no port timed). Another intermediate or model dim: `kernel_4.py` and `kernel_2.py` hold neither as
-a number (`kernel_4.py` needs multiples of 256: on a 64-expert rank try it as is); `kernel_1.py`, `kernel_3.py` need
-their host assert lifted, then meet the GEMMs' divisibility `static_assert`s. Another expert count needs device code rewritten (every
-selection is shaped for 256; `kernel_4.py`'s sort for 64 held; `kernel_2.py` masks by `expert < E`: 129 to 256).
+**Porting** (read; no port timed). Another intermediate or model dim: MM64-FP4/m1024 and MM256-FP4/m32 hold neither as a number
+(MM64-FP4/m1024 needs multiples of 256: on a 64-expert rank try it as is); MM256-FP4/m16384 and MM256-FP4/m1 need their host assert
+lifted, then meet the GEMMs' divisibility `static_assert`s. Another expert count needs device code rewritten (every
+selection is shaped for 256; MM64-FP4/m1024's sort for 64 held; MM256-FP4/m32 masks by `expert < E`: 129 to 256).
 
 ## Code
 
 ### 1. The prefix of the padded counts, recomputed in every scatter program (MM256-FP4, 16384 tokens)
 
-`kernel_1.py`, `_scatter_bases_2`: each scatter program sums the count chunks, pads each expert to `BM`, scans and adds
+`_scatter_bases_2`: each scatter program sums the count chunks, pads each expert to `BM`, scans and adds
 the chunks before its own, so the ticket sort costs two launches; program 0 stores the total for the GEMMs (§6).
 
 ```python
@@ -113,7 +104,7 @@ Not this: `gl.associative_scan` on `gl.sum`'s `SliceLayout` fails to lower; conv
 
 ### 2. A relaxed atomic ticket per route and the scatter that turns it into a row (MM256-FP4, 16384 tokens)
 
-`kernel_1.py`, `_select_partitioned_2` (ticket, record `ticket << 8 | ids`, ticket below 2^23) and `_ticket_scatter_2`
+`_select_partitioned_2` (ticket, record `ticket << 8 | ids`, ticket below 2^23) and `_ticket_scatter_2`
 (row = ticket + the expert's padded prefix of §1). The 8 ids sit in a 64-lane layout whose redundant copies are
 predicated off, so they take 8 tickets *(field, E6)*. `relaxed` suffices since consumers run in a later launch; the
 default `acq_rel` adds cache invalidates and L2 write-backs (S1).
@@ -130,7 +121,7 @@ kept one bit pattern, a float `atomic_add` gave 20 *(field, E6)*. [triton/moe](.
 
 ### 3. A counting sort from seven wave ballots, no atomic (MM64-FP4, 1024 tokens)
 
-`kernel_4.py`, `_route_masks`: a wave holds 64 routes, lane j also stands for expert j; seven ballots leave in lane j
+`_route_masks`: a wave holds 64 routes, lane j also stands for expert j; seven ballots leave in lane j
 the mask of routes to expert j, popcounts give the counts, and the masks fix the row order. `ids` are less the offset,
 so foreign routes fall outside 0–63 ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6; *(field, E12)*).
 
@@ -143,7 +134,7 @@ so foreign routes fall outside 0–63 ([triton/gluon/wave_ops](../triton/gluon/w
 
 ### 4. SwiGLU and MXFP4 requantization in the gate-up epilogue (MM64-FP4, 4096 tokens)
 
-`_activate_and_quantize` of `kernel_4.py` holds the same lines: a gate-up program owns full K for its gate and up
+`_activate_and_quantize` of MM64-FP4/m1024 holds the same lines: a gate-up program owns full K for its gate and up
 columns, so SwiGLU and requantization (`_quantize_groups_3`, the form of §8) run in its epilogue
 ([triton/moe](../triton/moe.md) §8). The two bf16 roundings are the kernel's; the reference stays fp32.
 
@@ -156,7 +147,7 @@ columns, so SwiGLU and requantization (`_quantize_groups_3`, the form of §8) ru
 
 ### 5. Program 0 of the first launch writes what the next launch's atomics start from (MM256-FP4, 32 tokens)
 
-`kernel_2.py`, `_prepare_3`: scratch comes from `torch.empty`, so program 0 zeroes `Counts` and `Total` and sets the
+`_prepare_3`: scratch comes from `torch.empty`, so program 0 zeroes `Counts` and `Total` and sets the
 `Jobs` slots to −1 before the next launch's tickets (§10); then it goes on to its router tile.
 
 ```python
@@ -172,7 +163,7 @@ later replays at each of 9 sizes *(field, E17)*. [triton/authoring](../triton/au
 
 ### 6. A worst-case grid from shapes and an exit on the device's row count (MM256-FP4, 16384 tokens)
 
-`kernel_1.py`, `_route_and_quantize`: the GEMM grids are sized from shapes for the worst case, since a replay keeps
+`_route_and_quantize`: the GEMM grids are sized from shapes for the worst case, since a replay keeps
 the captured grid; on the device a gate-up program returns when its tile starts at or past `Total` (§1).
 
 ```python
@@ -186,7 +177,7 @@ Not this: `torch.nonzero` or `.item()` to size the grid: each failed a capture *
 
 ### 7. The gate-up fold and the constants it is coupled to (MM256-FP4, 1 token)
 
-`kernel_3.py`, the host's gate-up launch: several K chunks packed into the MFMA's 16 rows
+The host's gate-up launch: several K chunks packed into the MFMA's 16 rows
 ([triton/gluon/mfma](../triton/gluon/mfma.md) §8), set per token count with the unroll and the scheduler attribute.
 Change them together, from a combination that compiles elsewhere (here the 16-token branch).
 
@@ -202,7 +193,7 @@ alone segfaults in LLVM *(field, E21)*; fold 1 compiles with 1 warp, a 256-wide 
 
 ### 8. MXFP4 quantization of groups of 32 in registers (MM256-FP4, 64 tokens)
 
-The group quantizer of the 64-token kernel (not carried); `x` fp32 (groups, 32). Ceil e8m0 from max / 6, multiply by
+The group quantizer of the 64-token kernel; `x` fp32 (groups, 32). Ceil e8m0 from max / 6, multiply by
 the reciprocal, NaN and ±0 to +0, `v_cvt_scalef32_pk_fp4_f32` packs two values a byte (RNE). In probe kernels 0 wrong
 code or scale bytes on 100000 groups against a float64 model *(field, E22)*. `gl.split` needs each pair in one thread.
 
@@ -229,7 +220,7 @@ Triton raises nothing and the asm compiles to nothing; an unwritten output put e
 
 ### 9. A software e2m1 encoder: comparisons against the code midpoints (MM64-FP4, 128–256 tokens)
 
-MM64-FP4/m128–m256 (not carried) encodes e2m1 in software; the other 22 kernels use §8's convert. Seven comparisons
+MM64-FP4/m128–m256 encodes e2m1 in software; the other 22 kernels use §8's convert. Seven comparisons
 count midpoints passed, alternating `>` and `>=` so ties go even; a NaN becomes code 0. The kernel measured 1.190 and
 1.194 *(field, E4)*, the whole kernel's value.
 
@@ -246,7 +237,7 @@ def _fp4_code(x):
 
 ### 10. A ticket as the route's row in its expert's region, a job every 16th ticket (MM256-FP4, 32 tokens)
 
-`kernel_2.py`, `_publish_routes`: at 32–256 tokens each expert owns a fixed region of the sorted buffer, so the row is
+`_publish_routes`: at 32–256 tokens each expert owns a fixed region of the sorted buffer, so the row is
 `expert · CAPACITY + ticket` with no scan; a ticket that is a multiple of 16 opens a job via a second relaxed atomic on
 `Total` ([triton/numerics](../triton/numerics.md) §8).
 
@@ -279,7 +270,7 @@ tokens 103.6–105.4 µs, MM256-FP4/m8192 505.7–518.6 µs *(field, E5)*. With 
 - E1 [2026-11, CPU (target gfx950), Triton 3.8.0, N=1, each kernel's `run` replayed on the host with its launches recorded, no GPU] the baselines' calls: MiniMax-M2 routers `tgemm.mm` with the first operand cast to fp32, then `moe_fused_gate` and `fused_moe` at `per_1x32` (MXFP4)
 - E2 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, runs on one GPU] repeated calls on the same inputs: the 31 bounded kernels with atomics byte-identical at every size in 10 runs; a 4096-program ticket kernel in a graph: second replay offset by 4096 without a zeroing node, identical with one (3 runs)
 - E4 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler (graph replay, 1 GiB read flush, Kineto), speedup over the baseline of SGLang's path on aiter] MXFP4, 256 experts: 1 token 3.444, 2 3.309, 4, 8, 16 2.549, 1.977, 1.595 (MM256-FP4/m4–m16), 32 1.179, 64 1.230, 128 1.210, 256 1.178, 1024 1.352, 2048 1.272 and 4096 1.261 (MM256-FP4/m2048–m4096), 6144 1.415, 8192 1.423, 16384 1.389; MXFP4, 64 of 256 experts (expert_offset 192): 1 token 3.633 and 2 2.797 (MM64-FP4/m1–m2), 4 2.554, 8 2.113 and 16 1.555 (MM64-FP4/m8–m16), 32 1.231 and 64 1.275 (MM64-FP4/m32–m64), 128 1.190 and 256 1.194 (MM64-FP4/m128–m256), 1024 1.252, 2048 1.318, 4096 1.590, 6144 1.689, 8192 1.735, 16384 1.619; each implementation's value from one run; over repeat runs of the ruler on unchanged sources, the ratios at the same size differ by 2.03 % at the median, 6.2 % at p90 (1716 pairs at 170 sizes)
-- E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 (the implementations' call times N=4, the top-k probes N=3), one GPU: launch traces with torch.profiler, the ruler's timer (Kineto)] call times of the unchanged implementations, mean of 2 measurements, 4 runs: MM64-FP4/m128–m256 at 256 103.6–105.4 µs, MM256-FP4/m8192 at 8192 505.7–518.6 µs; MM64-FP4/m8–m16 at 2 tokens keeps 8 through its id tie rule, at 8 tokens selects 9 on a tied 8th and 9th (16 tokens not run)
+- E5 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1 (the implementations' call times N=4), one GPU: launch traces with torch.profiler, the ruler's timer (Kineto)] call times of the unchanged implementations, mean of 2 measurements, 4 runs: MM64-FP4/m128–m256 at 256 103.6–105.4 µs, MM256-FP4/m8192 at 8192 505.7–518.6 µs
 - E6 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, test kernels and copies of the implementations' code on one GPU] a MM256-FP4/m64-form copy at 256 tokens: over 20 runs the tickets differ in 19 while the slot-order combine keeps one bit pattern (a float `atomic_add` in arrival order gives 20); 1000 programs of 8 ids in a 64-lane layout leave every counter at 1000; an MM64-FP4/m1024 copy storing only the rows with a local route: 239616 non-finite mismatches in `out`; a MM256-FP4/m64 copy without its fill of `Sorted`: crashes, exit −6
 - E7 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2 sessions, 4 alternated rounds per arm, the ruler, one GPU] MM256-FP4/m8192 at 8192 tokens gate-up `waves_per_eu` 3 → 0: 1.442 → 1.443 (515.56 → 514.69 µs) in the first session, 1.441 → 1.440 (510.9 → 511.8 µs) in the second; MM256-FP4/m1 K fold 4 → 1 alone: every changed run crashed (exit −11)
 - E8 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler, 4 alternated rounds per arm, A/A controls; reuse classified from the schedule and the measured routing] `.cg` on the weight loads against none: faster in every pair at MM64-FP4/m128–m256 (read once) at 128 and 256 tokens; without `.cg` faster in every pair at MM256-FP4/m16384 (re-read), 17%; A/A offsets within 0.37%; every arm accurate
@@ -295,6 +286,6 @@ tokens 103.6–105.4 µs, MM256-FP4/m8192 505.7–518.6 µs *(field, E5)*. With 
 - E19 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, `torch.cuda.graph` captures of single torch calls with `capture_error_mode="global"`] `.item()`, `torch.nonzero` and six other synchronizing or data-dependent calls, each called alone on a CUDA tensor after one eager call, failed the capture (in no kernel's launch code)
 - E21 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler on one GPU, a copy with one change alternated with the unchanged kernel, 4 runs each; offline compiles for gfx950 of the crashing launch] MM256-FP4 at 1 token with its gate-up fold 4 → 1: the child process exited with code −11, in 4 of 4; the unchanged kernel passed 4 of 4; that FOLD = 1 launch compiled alone without a GPU segfaulted in `make_amdgcn` (2 of 2) and compiled without `llvm_fn_attrs` (2 of 2)
 - E22 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, probe kernels on one GPU, against a float64 model] the recipe of §8 on 100000 groups (randn · 2^k, k from −100 to 100, tie rows): 0 wrong code and scale bytes against ceil e8m0 + RNE e2m1; `v_cvt_scalef32_pk_fp4_f32` with S2 = 1.0: 0 mismatches over 73347 pairs against ties-to-even (probe kernels, not library kernels)
-- E23 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler, stored speedup against the op's baseline] MiniMax-M2 MXFP4 MoE, both in one run: lowest 1.178 at MM256-FP4 (intermediate dim 512), 256 tokens, highest 3.633 at MM64-FP4 (intermediate dim 1536), 1 token
+- E23 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one run of the ruler, speedup against the op's baseline] MiniMax-M2 MXFP4 MoE, both in one run: lowest 1.178 at MM256-FP4 (intermediate dim 512), 256 tokens, highest 3.633 at MM64-FP4 (intermediate dim 1536), 1 token
 - E24 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, the ruler twice per run; routing simulated from the workload's router distribution and bias] MiniMax MXFP4, 256 experts, at 64 tokens: experts touched per call 77.19% on average; call 99.09–101.7 µs against the baseline's 127.0–127.8 µs (speedup 1.249–1.285)
 - S1 triton-lang/triton@c01b677:third_party/amd/lib/TritonAMDGPUToLLVM/LoadStoreOpToLLVM.cpp:2278 the redundant-thread predicate of an atomic, ANDed into its mask at :2338; `acq_rel`, the default of `atomic_add` (python/triton/language/core.py:2731), makes the backend insert buffer invalidates and L2 write-backs (:2354)

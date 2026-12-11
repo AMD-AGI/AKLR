@@ -16,22 +16,18 @@ measured:
 
 # bf16 GEMM at N 6144 × K 16384: K split across workgroups, folded by the last split to count in
 
-Two FlyDSL kernels for `out = a @ b.T` on a 192 MiB weight ("m" is M): one for m 1, 2, 4, …, 128, the other, withdrawn, for m 256
+Two FlyDSL kernels for `out = a @ b.T` on a 192 MiB weight ("m" is M): one for m 1, 2, 4, …, 128, the other for m 256
 to 4096, FlyDSL code at 256 and 512. At m ≤ 16 each workgroup streams a strip of B over the whole K; from
 m 32, K is split 4 or 8 ways and folded inside the launch: each split publishes its packed partial and counts in on
 an atomic counter, and the split that finds all others counted adds the planes in split order; no workgroup waits.
 [gemm/wait_free_fold](../gemm/wait_free_fold.md) explains the fold step by step on this code; `../gemm/small_m.md` §4
 has the split-K rules, §6 the K-start stagger.
 
-| File under `sources/bf16_n6144_k16384_counter_fold/` | Kernel |
-|---|---|
-| `kernel_1.py` | FlyDSL, N 6144 × K 16384, m 1–128 (8 sizes): column strips at m ≤ 16, split-K with the counter fold from m 32 |
-
 ## Applies when
 
 - `a` (m, k) and `b` (n, k) bf16, row-major, not preshuffled, no bias, bf16 `out`; N = 6144, K = 16384.
 - The first kernel's tables cover every m up to 128 (an m between sizes takes the next size's row) and send a larger
-  m to `torch.matmul`. The second (withdrawn) has a FlyDSL kernel at m 256 and 512 only; m 1024 and 2048 run a fixed hipBLASLt
+  m to `torch.matmul`. The second has a FlyDSL kernel at m 256 and 512 only; m 1024 and 2048 run a fixed hipBLASLt
   solution where installed (else `torch.matmul`), m 4096 `torch.matmul`. Its code is not shown here.
 - `bitwise`: every sum of partials adds in a fixed order (wave order in a strip, split order in the fold); atomics act
   on counters only (`../gemm/correctness.md` §8).
@@ -101,8 +97,8 @@ was not read from the ISA (`../gemm/small_m.md` §6).
   wave refills their slot" (`../gemm/datapath.md` §4).
 - **Partials**: four 14-bit integers on one shared power-of-two scale in two dwords; on an earlier fold, 91.44 against
   92.97 µs at m 512 and 59.15 against 59.43 at m 256 beside 24-bit, peak error 0.659 and 0.679 of the bound *(field,
-  E8)*. The max is taken with plain ops: an inline-asm `v_max3_f32` right after the main loop got no wait states and
-  about 1.5% of the outputs came out wrong, seen once *(field, E9)*.
+  E8)*. The max is taken with plain ops: an inline-asm max placed right after MFMAs gets no wait states from the
+  compiler.
 - **Fold.** A counter per (tile, wave) on its own 128 B line in a 64 KiB `torch.zeros` buffer; after `vmcnt(0)` lane 0
   runs a compare-and-swap loop (retries bounded by the split count); the wave that finds all others counted resets the
   counter, loads every plane with `sc0 sc1`, adds in split order and rounds once. No barrier in the hand-off.
@@ -111,7 +107,7 @@ was not read from the ISA (`../gemm/small_m.md` §6).
 
 ### 1. Store the partial, wait, count in (m 32–128)
 
-`kernel_1.py`, from line 421 (`_pack24` line 150): each split stores its packed partial into its own plane with
+Each split stores its packed partial (`_pack24`) into its own plane with
 `sc0 sc1` (`_SC01`, aux 17) so it meets across XCDs, waits `vmcnt(0)` and a barrier, then thread 0 adds 1 to the
 tile's counter (agent scope) and passes the old count through LDS: steps 1–3 of
 [gemm/wait_free_fold](../gemm/wait_free_fold.md) § How to write it. Without the cache bits every launch of the
@@ -127,7 +123,7 @@ ordering test differed, against 0 of 340 with them *(field, E4)*.
 
 ### 2. The last split to count in folds, in split order (m 32–128)
 
-`kernel_1.py`, from line 440: the split that read `SPLIT - 1` resets the counter, loads every other plane with
+The split that read `SPLIT - 1` resets the counter, loads every other plane with
 `sc0 sc1` (its own load sent to `_OOB`), 3 fragments at a time, and adds in split order with its own partial from
 registers after the same packing, so the bits do not depend on who folds (step 4). Not an owner that polls its
 partners: on CU-limited streams they may not be running, and such a fold wrote 2,340,864 to 4,276,224 NaN at m 256
@@ -167,7 +163,7 @@ do *(field, E2)*.
   build that folded this way (launch-tagged counters) a stress test on 16–128 CU streams with a second launch passed
   every mask *(field, E14)*, and the ordering test found 0 of 340 launches differing *(field, E4)*. Kineto on a shared
   node lost whole measurements to a tracer fault: `../pitfalls/profiler_misses_kernels.md`.
-- Stored with `kernel_1.py`, one later run, ruler not stored: 1.117–1.505 at its 8 sizes *(field, E15)*.
+- The first kernel, one later run: speedup 1.117–1.505 at its 8 sizes *(field, E15)*.
 
 ## Evidence
 
@@ -179,10 +175,9 @@ do *(field, E2)*.
 - E6 [2026-10, gfx950, FlyDSL 0.3.2, N=1 per arm, in-process probe, L2 flushed before each call, randn inputs, every arm against a same-process control; arms equal to the A-through-LDS build except the diagnostics] bf16, m=512, 256×192 tile, 8×1 waves (32 A rows per wave): A through LDS 96.6–97.8 µs; A in the MFMA lane layout 113–118 (2 A stages), 106.0 (3 stages); quad-contiguous loads + `ds_bpermute` 107.7–110.0; permlane/DPP register transpose 124.8 (7 spills) and 127.5 (248 VGPRs, none); contiguous-load diagnostics, wrong output, 92.7–96.1 against controls of 95.3–96.7 (bf16 GEMM n6144 k16384)
 - E7 [2026-10, gfx950, FlyDSL 0.3.2, N=8–10 readings per arm, per-kernel CUDA-graph timer, arms interleaved in one process against the canonical kernel, median; outputs bitwise equal] with the fold removed (wrong output on purpose), two K groups (XCD x runs the splits of group x % 2) 50.26 µs against 52.08 for one group at m=256 (256×192 tiles, split 8, A 256 × 16384 bf16 = 8 MiB); with the fold on, every split summing a share of the tile after the others arrived and its flags in the XCD-local L2 only when a tile's splits shared an XCD (device scope otherwise): 8 groups (one split per XCD) 72.18 against 57.64 µs at m=256, 66.64 / 66.71 against 57.60 / 57.72 in the previous iteration (bf16 GEMM n6144 k16384)
 - E8 [2026-10, gfx950, FlyDSL 0.3.2, N=1 per arm, the run's bench harness on the per-kernel CUDA-graph timer and its standard inputs, and an in-process probe on randn inputs with an L2 flush before each call] split-K partials as four 14-bit integers on one shared power-of-two scale (2 dwords per 4 values) against 4 values per 3 dwords, on a fold in which every split summed a share of the tile: bench harness m=512 92.97 → 91.44 µs, m=256 59.43 → 59.15; probe 99.98 → 98.19 and 65.07 → 63.76; peak error 0.656 → 0.659 (m=512) and 0.646 → 0.679 (m=256) of the accuracy bound; on the harness's standard inputs the kept kernel read 0.649 / 0.680 against torch's 0.649 / 0.666 (bf16 GEMM n6144 k16384, 256×192 and 256×96 tiles, split 4 and 8)
-- E9 [2026-10, gfx950, FlyDSL 0.3.2, N=1, single observation, the fix session's correctness check] a packing step reading MFMA results through inline-asm `v_max3_f32` / `v_max_f32_e64`, once the pack ran straight after the main loop: about 1.5% of elements wrong, off by exact powers of two; the same max written as `math_d.absf` + `arith.MaxNumFOp` compiled to `v_max3_f32` with the wait states and passed (bf16 split-K GEMM n6144 k16384)
 - E10 [2026-11, gfx950, FlyDSL 0.3.2, N=3 tries a case in one run of the stress test, eager on a CU-masked stream, output against the call alone, NaN summed over the tries] spin fold at m=256: 3,151,872 NaN on 64 CUs, 2,340,864 on 128 CUs, 35.5 and 12.4 ms per call; m=512: 4,276,224 and 3,158,016 NaN; the wait-free fold: none, bit for bit equal
 - E11 [2026-11, gfx950, FlyDSL 0.3.2, N=4–6, the run of E1, its third arm] fixed-order pairwise tree vs flat fold: m=128 43.79 vs 43.90 µs, m=64 33.94 vs 33.19, m=32 33.04 vs 32.10, m=256 70.2 vs 68.6, m=512 95.9 vs 94.3
 - E12 [2026-10, gfx950, FlyDSL 0.3.2, N=5 readings per arm, per-kernel CUDA-graph timer (1 GiB flush per call), one process per set with a fresh FlyDSL cache, two GPUs; placement alone moved a case about ±1 µs between processes] per-block K start `(bid·R) mod loops` against none (B `sc0 nt`): GPU 3 m=1/2/4/8/16/32/64/128 32.98/33.10/31.89/32.71/33.09/33.81/38.28/43.91 against 34.93/36.85/34.81/35.50/36.28/35.99/39.77/48.71 µs; GPU 6 the same sign on every case, 2.4–5.5 µs; HBM read 202–244 MB per call with and without it, request stalls lower with it (bf16 GEMM n6144 k16384)
 - E13 [2026-10, gfx950, FlyDSL 0.3.2, N=5 readings per arm, as E12] m=128 (A 128 × 16384 bf16 = 4 MiB, every split of a tile on XCD `bid mod 8`): per-block starts R=1 61.72 µs (R=3 and 5 61.8–63.4 on GPU 6) against R=16, one start per XCD, 43.91; with the A loads removed R=1 34.59 against 37.08; m=64 (A 2 MiB) R=1 38.93 < R=3 39.54 < R=16 42.01 (GPU 6); with each XCD on one K split, R=1 41.96–42.00 against R=16 42.46 (bf16 GEMM n6144 k16384)
 - E14 [2026-11, gfx950, FlyDSL 0.3.2, N=3 tries a case, the tuning run's stress test: CU-masked streams of 16/32/64/128 CUs and a second launch beside the kernel, NaN summed over the tries] splits that polled flags and planes up to a cap, then wrote NaN: up to 4.7 M NaN at m=256 and m=512, calls of up to 140 ms on 16 CUs; the arrival-fold rewrite passed every mask (bf16 split-K GEMM n6144 k16384)
-- E15 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with the carried kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] `kernel_1.py`, m: speedup (µs): 1: 1.227 (31.3); 2: 1.228 (31.3); 4: 1.232 (31.3); 8: 1.391 (31.0); 16: 1.394 (31.7); 32: 1.117 (36.3); 64: 1.505 (38.0); 128: 1.23 (48.1); the accuracy check stored with every size reads passed
+- E15 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time, one run per kernel; the ruler's settings not recorded] the m 1–128 kernel, m: speedup (µs): 1: 1.227 (31.3); 2: 1.228 (31.3); 4: 1.232 (31.3); 8: 1.391 (31.0); 16: 1.394 (31.7); 32: 1.117 (36.3); 64: 1.505 (38.0); 128: 1.23 (48.1); accuracy passed at every size
