@@ -81,7 +81,8 @@ started, or seven days back (the window is in the branch name, `book-weekly/<sin
 descriptions gave up or did not run, their review threads, their fix and revert commits, and `main`'s later fixes of
 their files. Its agent changes the book by those alone, smaller than it found it (`maintenance/book_budget.py --check
 --weekly`), and opens one draft pull request labeled `book-weekly`. A pull request that changes anything but the
-book's pages and its analysis data (`maintenance/`, `CONTRIBUTING.md` and the analysis scripts included) is refused.
+book's pages, the case pages' mappings to kernels and the measured points under `harness/scripts/kernel_book/`
+(`maintenance/`, `CONTRIBUTING.md` and the scripts included) is refused.
 A change only a GPU can confirm goes with a claim and a throwaway test: when the run ends,
 `book-gpu-verify` runs them on a CI GPU node (`aklr-safe`, `gpu_job.sh`, at most 150 minutes, medium priority),
 each on two GPUs, and judges them by rule (`scripts/book_verify.py`). `weekly-book-update` then starts on the pull

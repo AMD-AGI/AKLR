@@ -1243,7 +1243,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert (pull["max"], pull["base-branch"], pull["draft"]) == (1, "main", True)
     allowed = pull["allowed-files"]
     assert allowed[:2] == [f"{BOOK_DIR}/SKILL.md", f"{BOOK_DIR}/profile.md"]
-    assert allowed[-2:] == [f"{BOOK_DIR}/analysis/cases/*.json", f"{BOOK_DIR}/analysis/points.jsonl"]
+    assert allowed[-2:] == [
+        "harness/scripts/kernel_book/cases/*.json",
+        "harness/scripts/kernel_book/points.jsonl",
+    ]
     topics = {path.name for path in (REPOSITORY / BOOK_DIR).iterdir() if path.is_dir()}
     assert {entry.split("/")[-2] for entry in allowed[2:-2]} == topics - {"maintenance", "analysis"}
     spec = importlib.util.spec_from_file_location("book_verify", SHEPHERD / "scripts/book_verify.py")
@@ -1333,7 +1336,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
     assert "book_budget.py --check origin/main --weekly" in prompt
     assert "Subtract first: the week's cut." in prompt
-    assert "`maintenance/`, `CONTRIBUTING.md` and the analysis scripts are not this run's to change" in prompt
+    assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
     assert "it belongs under `## Unverified records`" not in prompt
     assert (
         "book_verify.py check --manifest /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main"

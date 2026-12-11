@@ -9,9 +9,10 @@ description: >-
   commits, and main's later fixes of the files they changed; and the book's budget. Its agent changes the book by
   those candidates alone and leaves it smaller than it found it; for each change only a GPU can confirm it writes a
   claim and a throwaway test, and it opens one draft pull request, labeled book-weekly, that changes the book's pages
-  and its analysis data and nothing else. book-gpu-verify runs the claims on a CI GPU node; when it ends, this
-  workflow starts again on the pull request: it keeps what the GPUs confirmed, with their numbers, takes back or
-  rewrites the rest, and makes the pull request ready for review. A person reviews and merges it.
+  and the files that map its case pages to kernels and nothing else. book-gpu-verify runs the claims on a CI GPU
+  node; when it ends, this workflow starts again on the pull request: it keeps what the GPUs confirmed, with their
+  numbers, takes back or rewrites the rest, and makes the pull request ready for review. A person reviews and merges
+  it.
 
 on:
   schedule:
@@ -150,8 +151,8 @@ safe-outputs:
       - harness/skills/kernel-optimization-book/patterns/**
       - harness/skills/kernel-optimization-book/pitfalls/**
       - harness/skills/kernel-optimization-book/triton/**
-      - harness/skills/kernel-optimization-book/analysis/cases/*.json
-      - harness/skills/kernel-optimization-book/analysis/points.jsonl
+      - harness/scripts/kernel_book/cases/*.json
+      - harness/scripts/kernel_book/points.jsonl
     protected-files:
       policy: blocked
   push-to-pull-request-branch:
@@ -174,8 +175,8 @@ safe-outputs:
       - harness/skills/kernel-optimization-book/patterns/**
       - harness/skills/kernel-optimization-book/pitfalls/**
       - harness/skills/kernel-optimization-book/triton/**
-      - harness/skills/kernel-optimization-book/analysis/cases/*.json
-      - harness/skills/kernel-optimization-book/analysis/points.jsonl
+      - harness/scripts/kernel_book/cases/*.json
+      - harness/scripts/kernel_book/points.jsonl
     protected-files:
       policy: blocked
   update-pull-request:
@@ -408,7 +409,7 @@ Each of these reached a pull request once; do not repeat them.
 
 - **A kernel by a file name that changes.** A kernel definition's file name is a hash of its content and changes
   whenever the kernel is measured or delivered again. Never write it, its hash or a delivered kernel's content
-  hash anywhere: not in a page, not in `analysis/`, not in the pull request's body. A case page names its kernels
+  hash anywhere: not in a page, not in a case page's mapping, not in the pull request's body. A case page names its kernels
   by folder and source line, as `CONTRIBUTING.md` says; a withdrawn kernel is "withdrawn, not carried", with no
   line numbers into it.
 - **This repository's commits in a page**, in any form (`main <sha>`, a pinned revision): the lint misses some.
@@ -491,7 +492,8 @@ Run each of these from the repository's root, and open the pull request only whe
 - `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check origin/main --weekly`: no
   growth in pages, words or bytes; the week's cut; 1.5 prose words removed for each one added; two pages removed
   for each page added.
-- `book_lint.py --errors-only`, `book_index.py --check` and `book_sources.py --check`, under the same folder.
+- `book_lint.py --errors-only` and `book_index.py --check`, under the same folder, and
+  `python3 harness/scripts/kernel_book/book_sources.py --check`.
 - `pre-commit run --files <the files you changed>`. `/tmp/gh-aw/agent/lint-env/bin` holds the `python` and
   `pre-commit` for it: put that folder first on `PATH` and set
   `PRE_COMMIT_HOME=/tmp/gh-aw/agent/lint-env/pre-commit`, where the hooks are installed.
@@ -521,8 +523,9 @@ No commit trailer and no line in the body credits a model or a tool. A run that 
 `noop` and one line that says why.
 
 A pull request that changes a file other than the book's pages (`SKILL.md`, `profile.md` and the topic
-folders) and its analysis data (`analysis/cases/*.json`, `analysis/points.jsonl`) is refused whole, with every
-other change in it: `maintenance/`, `CONTRIBUTING.md` and the analysis scripts are not this run's to change.
+folders), the case pages' mappings to kernels (`harness/scripts/kernel_book/cases/*.json`) and the measured
+points (`harness/scripts/kernel_book/points.jsonl`) is refused whole, with every other change in it:
+`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change.
 
 ## Never
 

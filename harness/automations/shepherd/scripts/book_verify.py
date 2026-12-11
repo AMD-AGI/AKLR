@@ -509,9 +509,11 @@ def residue(manifest_path, results_path, book=None, base=None):
     return left
 
 
-# The files a weekly change may touch: the book's pages and its analysis data. weekly-book-update's safe outputs
-# hold the same list as `allowed-files` (a test keeps the two equal); this copy lets the residue step refuse a
-# change before a safe output does, so a refused push never meets a pull request already made ready.
+# The files a weekly change may touch: the book's pages and the files that map its case pages to kernels and hold
+# its measured points, beside the book. weekly-book-update's safe outputs hold the same list as `allowed-files` (a
+# test keeps the two equal); this copy lets the residue step refuse a change before a safe output does, so a
+# refused push never meets a pull request already made ready.
+KERNEL_BOOK = "harness/scripts/kernel_book"
 BOOK_TOPICS = (
     "attention", "cases", "communication", "flydsl", "gemm", "hardware", "hip", "moe", "patterns", "pitfalls", "triton",
 )  # fmt: skip
@@ -519,8 +521,8 @@ ALLOWED = (
     f"{BOOK.as_posix()}/SKILL.md",
     f"{BOOK.as_posix()}/profile.md",
     *(f"{BOOK.as_posix()}/{topic}/**" for topic in BOOK_TOPICS),
-    f"{BOOK.as_posix()}/analysis/cases/*.json",
-    f"{BOOK.as_posix()}/analysis/points.jsonl",
+    f"{KERNEL_BOOK}/cases/*.json",
+    f"{KERNEL_BOOK}/points.jsonl",
 )
 
 
@@ -545,7 +547,7 @@ def outside(base):
         text=True,
         check=True,
     ).stdout.split()
-    return [f"{name}: outside the book's pages and analysis data" for name in names if not allowed(name)]
+    return [f"{name}: outside the book's pages and its case mappings" for name in names if not allowed(name)]
 
 
 def forbidden(base, book=BOOK):
