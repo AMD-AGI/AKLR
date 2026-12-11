@@ -38,13 +38,8 @@ sandbox:
       anthropic:
         auth-header: Ocp-Apim-Subscription-Key
 
-ambient-folders: [harness]
-
 permissions:
   contents: read
-
-network:
-  allowed: [defaults, github, llm-api.amd.com]
 
 steps:
   - name: Hand the inbox over
@@ -154,11 +149,6 @@ safe-outputs:
           run: python3 -I "$SHEPHERD" record --config "$POLICY" --answers "$GH_AW_AGENT_OUTPUT"
 
 jobs:
-  detection:
-    timeout-minutes: 20
-    pre-steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   agent:
     needs: [gate]
     if: needs.gate.outputs.due == 'true'
