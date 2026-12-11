@@ -20,6 +20,11 @@ A claim:
 `copies` (optional) are the other places the change states the same thing: another page, an index row, the evidence
 line it rests on. A claim stands or falls with all of them: `residue` checks each.
 
+An `expect` of op `range`, `bound` [low, high], holds when the smallest value lies within `tolerance` (default 4%)
+of `low` and the largest within it of `high`: the values span the stated range. A claim whose new text changes a
+number gives `old_expect`, what the old text's numbers would have to show: a claim both GPUs find meeting its
+`old_expect` as well is NOT_RUN, a check that cannot tell the old text from the new.
+
 `kind` is `validate`: `python -m aklr validate --validators audit,bench --under <under>`, the ruler AKLR's CI times
 with, whose values are lists over the matching workloads (`speedup`, `candidate_ms`, `opponent_ms`); or `script`:
 `python3 <file>` from the manifest's folder, which prints one line `BOOK_VERIFY {"values": {...}}`. An `expect`
@@ -48,7 +53,11 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 BOOK = Path("harness/skills/kernel-optimization-book")
 MAX_CLAIMS = 40
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
-OPS = (">=", "<=", ">", "<", "==", "within")
+OPS = (">=", "<=", ">", "<", "==", "within", "range")
+# How far a measured end of a stated range may lie from it: two GPUs read the same kernel within 3%, a control
+# within 3.5% (12-11, MI355X), so 4% tells a right number from one a few percent off.
+TOLERANCE, MAX_TOLERANCE = 0.04, 0.10
+NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
 KINDS = ("validate", "script")
 VALIDATE_VALUES = ("speedup", "candidate_ms", "opponent_ms")
 SCRIPT_LINE = "BOOK_VERIFY "
@@ -157,6 +166,18 @@ def check(manifest_path, book=None, base=None):
             problems += check_piece(label, page, old, new, book, base)
         problems += [f"{where}: {problem}" for problem in check_test(claim.get("test"), folder)]
         problems += [f"{where}: {problem}" for problem in check_expect(claim.get("expect"))]
+        old, new = claim.get("old", ""), claim.get("new", "")
+        old_numbers = NUMBER.findall(old) if isinstance(old, str) else []
+        changes_numbers = bool(old_numbers) and isinstance(new, str) and old_numbers != NUMBER.findall(new)
+        if changes_numbers and not claim.get("old_expect"):
+            problems.append(
+                f"{where}: its new text changes a number: give old_expect, what the old numbers would show"
+            )
+        if claim.get("old_expect"):
+            problems += [f"{where}: old_expect: {problem}" for problem in check_expect(claim["old_expect"])]
+        tolerance = claim.get("tolerance", TOLERANCE)
+        if not isinstance(tolerance, (int, float)) or not 0 < tolerance <= MAX_TOLERANCE:
+            problems.append(f"{where}: tolerance {tolerance!r} is not above 0 and at most {MAX_TOLERANCE}")
     return problems
 
 
@@ -201,22 +222,27 @@ def check_expect(expect):
             problems.append(f"expect {entry!r}: needs value and op ({', '.join(OPS)})")
             continue
         bound = entry.get("bound")
-        if entry["op"] == "within":
+        if entry["op"] in ("within", "range"):
             if not (
                 isinstance(bound, list)
                 and len(bound) == 2
                 and all(isinstance(b, (int, float)) for b in bound)
             ):
-                problems.append(f"expect {entry['value']}: within takes [low, high]")
+                problems.append(f"expect {entry['value']}: {entry['op']} takes [low, high]")
         elif not isinstance(bound, (int, float)) or isinstance(bound, bool):
             problems.append(f"expect {entry['value']}: bound is not a number")
     return problems
 
 
-def holds(value, op, bound):
+def holds(value, op, bound, tolerance=TOLERANCE):
     values = value if isinstance(value, list) else [value]
     if not values or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
         return False
+    if op == "range":
+        low, high = bound
+        return abs(min(values) - low) <= tolerance * abs(low) and abs(max(values) - high) <= tolerance * abs(
+            high
+        )
     tests = {
         ">=": lambda v: v >= bound,
         "<=": lambda v: v <= bound,
@@ -228,10 +254,10 @@ def holds(value, op, bound):
     return all(tests[op](v) for v in values)
 
 
-def meets(values, expect):
+def meets(values, expect, tolerance=TOLERANCE):
     """Whether one run's values meet every expect; a value the run did not give misses."""
     return all(
-        entry["value"] in values and holds(values[entry["value"]], entry["op"], entry["bound"])
+        entry["value"] in values and holds(values[entry["value"]], entry["op"], entry["bound"], tolerance)
         for entry in expect
     )
 
@@ -243,8 +269,16 @@ def judge(claim, runs):
     failed = [run for run in runs if run.get("error")]
     if failed:
         return "NOT_RUN", f"GPU {failed[0]['gpu']}: {failed[0]['error']}"
-    verdicts = [meets(run["values"], claim["expect"]) for run in runs]
+    tolerance = claim.get("tolerance", TOLERANCE)
+    verdicts = [meets(run["values"], claim["expect"], tolerance) for run in runs]
     if all(verdicts):
+        if claim.get("old_expect") and all(
+            meets(run["values"], claim["old_expect"], tolerance) for run in runs
+        ):
+            return (
+                "NOT_RUN",
+                "both GPUs meet the old text's expect too: the check cannot tell the old from the new",
+            )
         return "PASS", "both GPUs meet every expect"
     if not any(verdicts):
         return "FAIL", "both GPUs miss an expect"

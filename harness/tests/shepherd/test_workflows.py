@@ -1332,7 +1332,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         in prompt
     )
     assert "| `NOT_RUN` | Take the change and its copies back to `old` |" in prompt
-    assert "a check both texts pass confirms nothing" in prompt
+    assert "the check could not tell the old text from the new" in prompt and "`old_expect`" in prompt
     assert "(described, never as a command or a tool's name)" in prompt
     assert "with none, write no manifest and run no check" in prompt
     assert "- Merge or approve; make the pull request ready for review except as The update says." in prompt

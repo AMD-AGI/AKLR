@@ -433,7 +433,8 @@ has ended. The tests are thrown away after: they are never committed, and no pag
 | `old`, `new` | The text before and after your change, each a run of the page's text as it is in `main` and in your commit (`old` empty when you added it) |
 | `copies` | Every other place your change states the same thing, each `{"page", "old", "new"}`: the statement on another page, an index row, a title, the evidence line it rests on. The claim stands or falls with all of them |
 | `test` | `{"kind": "validate", "under": "<a folder under aklr/plugins/>", "where": {"<axis>": <n or [n, ...]>}}`: the bench of `python -m aklr validate`, the ruler CI times with, gives `speedup`, `candidate_ms` and `opponent_ms` over the matching workloads; or `{"kind": "script", "file": "c1.py"}`: a script beside the manifest |
-| `expect` | What the values must show: `[{"value": "speedup", "op": ">=", "bound": 1.05}]`, `op` one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds. A change of a number has bounds the `old` number misses: a check both texts pass confirms nothing |
+| `expect` | What the values must show: `[{"value": "speedup", "op": "range", "bound": [1.13, 1.35]}]`. `range` is for a stated number or range: the values must span it, each end within 4% (`tolerance`, at most 0.1). Otherwise `op` is one of `>=`, `<=`, `>`, `<`, `==`, `within` (`bound` `[low, high]`); a list holds when every value holds |
+| `old_expect` | When your change replaces a number, what the `old` numbers would show, in the same form. A claim that meets its `old_expect` too is not confirmed: the check could not tell the old text from the new |
 
 A script:
 - measures through AKLR's own entry points: a contract's task and baseline, `aklr validate`, or a forge task's

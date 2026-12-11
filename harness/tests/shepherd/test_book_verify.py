@@ -277,3 +277,44 @@ def test_the_results_hold_the_platform_the_runs_saw(bv, tmp_path):
         platform=lambda: {"gpu": "AMD Instinct MI355X", "rocm": "7.1"},
     )
     assert results["platform"] == {"gpu": "AMD Instinct MI355X", "rocm": "7.1"}
+
+
+T2_C1 = [1.351, 1.333, 1.223, 1.153, 1.139, 1.148, 1.134, 1.254, 1.289, 1.312]  # 12-11, GPU 1 of v3-115
+
+
+def range_claim(stated, old):
+    return claim(
+        expect=[{"value": "speedup", "op": "range", "bound": stated}],
+        old_expect=[{"value": "speedup", "op": "range", "bound": old}],
+    )
+
+
+def test_a_stated_range_passes_only_when_the_values_span_it(bv):
+    runs = [{"gpu": 0, "values": {"speedup": T2_C1}}, {"gpu": 1, "values": {"speedup": T2_C1}}]
+    assert bv.judge(range_claim([1.134, 1.351], [1.074, 1.285]), runs)[0] == "PASS"
+    # a wrong new number a few percent off: the loose `within` passed it, a range does not
+    assert bv.judge(range_claim([1.20, 1.36], [1.074, 1.285]), runs)[0] == "FAIL"
+    loose = claim(expect=[{"value": "speedup", "op": "within", "bound": [1.07, 1.43]}])
+    assert bv.judge(loose, runs)[0] == "PASS"
+
+
+def test_a_check_that_cannot_tell_the_old_text_from_the_new_is_not_run(bv):
+    runs = [{"gpu": 0, "values": {"speedup": T2_C1}}, {"gpu": 1, "values": {"speedup": T2_C1}}]
+    status, reason = bv.judge(range_claim([1.134, 1.351], [1.13, 1.35]), runs)
+    assert status == "NOT_RUN" and "cannot tell the old from the new" in reason
+
+
+def test_a_claim_that_changes_a_number_must_say_what_the_old_number_would_show(bv, book, tmp_path):
+    problems = bv.check(write_manifest(tmp_path / "v", [claim(old="The split recovers 9% at m 8.")]), book)
+    assert problems == [
+        "claim c1: its new text changes a number: give old_expect, what the old numbers would show"
+    ]
+    ok = claim(
+        old="The split recovers 9% at m 8.",
+        old_expect=[{"value": "ratio", "op": "range", "bound": [1.08, 1.1]}],
+    )
+    assert bv.check(write_manifest(tmp_path / "w", [ok]), book) == []
+    wide = claim(tolerance=0.5)
+    assert bv.check(write_manifest(tmp_path / "x", [wide]), book) == [
+        "claim c1: tolerance 0.5 is not above 0 and at most 0.1"
+    ]
