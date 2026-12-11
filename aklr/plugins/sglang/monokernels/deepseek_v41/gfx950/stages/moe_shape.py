@@ -23,6 +23,8 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.router import PA
 
 EXPERTS, TOPK = 384, 6  # DeepSeek-V4.1-Flash routing
 ROUTER0 = 8  # the router's first task: past the xq tasks (a token each)
+# the FFN seam's slice CTAs (``seam.SLICES``); its gate and norm CTAs follow, a token each
+SEAM0 = 5120 // 32
 MASK_WORDS = 2  # an expert's token bitmap in the route table: tokens <= 64
 # a route lane's experts sorted descending, ties in index order
 SORT_NETS = {
@@ -53,6 +55,9 @@ class MoeBuild(msgspec.Struct, frozen=True):
     topk: int = TOPK
     # FP4 groups an ug task (``RouteShape.ug_groups``)
     ug_groups: int = 2
+    # after the FFN seam on every row (not token parallel): the router may read the seam
+    # (``RouteShape.router_reads_seam``)
+    after_seam: bool = False
 
 
 class RouteShape(msgspec.Struct, frozen=True):
@@ -64,6 +69,7 @@ class RouteShape(msgspec.Struct, frozen=True):
     tp: int
     # FP4 groups an ug task: 1 (K quarters) doubles the tasks so CTAs end ug closer (sglang#43984)
     ug_groups: int = 2
+    after_seam: bool = False
 
     @property
     def dims(self) -> Dims:
@@ -87,23 +93,55 @@ class RouteShape(msgspec.Struct, frozen=True):
     def max_u(self) -> int:
         return min(self.picks, self.experts)
 
-    @property
-    def router_groups(self) -> tuple[int, int]:
-        """Return ``stage_router``'s token groups and their tokens."""
-        per_group = self.experts // ROWS * ROUTER_PARTS
+    def _router_group_tasks(self, tiles: int) -> int:
+        return self.experts // ROWS // tiles * ROUTER_PARTS
+
+    def _router_groups(self, tiles: int) -> tuple[int, int]:
+        per_group = self._router_group_tasks(tiles)
         groups = max(1, min(len(token_tiles(self.tokens)), BLOCKS // per_group))
         tokens = -(-self.tokens // groups)
         assert (groups - 1) * tokens < self.tokens
         return groups, tokens
 
     @property
+    def router_reads_seam(self) -> bool:
+        """After the seam (``after_seam``), whether the router normalizes the seam's LIN
+        itself (``moe.router_x_normed``) on the CTAs past the seam's slice, gate and norm
+        CTAs, which its tasks of two row tiles each must all fit on. Else it waits for
+        the norm's row."""
+        if not self.after_seam:
+            return False
+        groups, _ = self._router_groups(2)
+        return groups * self._router_group_tasks(2) <= BLOCKS - SEAM0 - 2 * self.tokens
+
+    @property
+    def router_tiles(self) -> int:
+        """A router task's 16-row tiles of the gate weight: reading the seam two (one x
+        landing for both, ``router_reads_seam``); else one."""
+        return 2 if self.router_reads_seam else 1
+
+    @property
+    def router_group_tasks(self) -> int:
+        """A token group's router tasks: (``router_tiles`` 16-row tiles, K part)."""
+        return self._router_group_tasks(self.router_tiles)
+
+    @property
+    def router_groups(self) -> tuple[int, int]:
+        """Return ``stage_router``'s token groups and their tokens."""
+        return self._router_groups(self.router_tiles)
+
+    @property
     def router_tasks(self) -> int:
-        # (token group, 16-row tile, K part): ``stage_router``
-        return self.router_groups[0] * self.experts // ROWS * ROUTER_PARTS
+        # (token group, row tiles, K part): ``stage_router``
+        return self.router_groups[0] * self.router_group_tasks
 
     @property
     def router0(self) -> int:
-        """Past the xq tasks (a token each from CTA 0)."""
+        """Past the xq tasks (a token each from CTA 0); reading the seam
+        (``router_reads_seam``) past its slice, gate and norm CTAs, so the router's wait
+        for the slices starts as the attention ends, not after a slice task."""
+        if self.router_reads_seam:
+            return SEAM0 + 2 * self.tokens
         return max(ROUTER0, self.tokens)
 
     @property
@@ -112,6 +150,10 @@ class RouteShape(msgspec.Struct, frozen=True):
 
     @property
     def shared0(self) -> int:
+        """Past the route; reading the seam (``router_reads_seam``), past the xq tasks on
+        slice CTAs (past the route they would wrap onto xq's, which wait for the norm)."""
+        if self.router_reads_seam:
+            return max(8, self.tokens)
         return self.route0 + max(8, self.tokens)
 
     @property
@@ -212,4 +254,6 @@ class RouteShape(msgspec.Struct, frozen=True):
 
 
 def route_shape(key: MoeBuild) -> RouteShape:
-    return RouteShape(key.experts, key.topk, key.tokens, key.tp, key.ug_groups)
+    return RouteShape(
+        key.experts, key.topk, key.tokens, key.tp, key.ug_groups, key.after_seam
+    )

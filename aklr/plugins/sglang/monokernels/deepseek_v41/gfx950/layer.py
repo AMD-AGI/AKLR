@@ -93,7 +93,7 @@ DUAL_PAGES = 4  # pages of the dual area the copy word covers (8 bits a page)
 DUAL_REGIONS = (
     "lin", "pmix", "qkvp", "qx8", "qx8s", "qrdy", "xrdy", "iqrdy", "srdy", "crdy",
     "x8b", "x8bs", "krdy", "logit", "route", "smid", "ugf", "x8rdy", "xrdy_moe",
-    "cprdy", "iwr",
+    "cprdy", "iwr", "lssq",
 )  # fmt: skip
 # epoch buffer words: the epoch, one mark per CTA, then the MoE counters on their own lines
 EPOCH_COUNTERS = -(-(EPOCH_MARKS + BLOCKS) // 64) * 64
@@ -189,7 +189,15 @@ def _variant(key: MonoBuild) -> dict:
 
 
 def _moe_key(key: MonoBuild) -> MoeBuild:
-    return MoeBuild(key.tokens, key.tp, key.experts, key.topk, key.ug_groups)
+    # token parallel, a rank's seam holds its own rows only: the router waits for the norm
+    return MoeBuild(
+        key.tokens,
+        key.tp,
+        key.experts,
+        key.topk,
+        key.ug_groups,
+        after_seam=not key.tok_par,
+    )
 
 
 def _front_key(key: MonoBuild):
@@ -634,7 +642,7 @@ def build_mono_k1(key: MonoBuild):
                 # before own_view moves the row arguments
                 "aux_on": aux_out != 0,
             }
-            bind_regions(ca, scratch, layout, copies, ("lin", "pmix"), addr=True)
+            bind_regions(ca, scratch, layout, copies, ("lin", "pmix", "lssq"), addr=True)
             t0 = 0
             if const_expr(key.tok_par):
                 t0 = rank * own_n
@@ -1069,7 +1077,7 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         xg = peer_offsets(s, tp)["xg"]
     normed = scratch + fx.Int64(layout["normed"][0])
     copies = dual_copies(scratch, layout, pages)
-    bind_regions(ca, scratch, layout, copies, ("lin", "pmix"), addr=True)
+    bind_regions(ca, scratch, layout, copies, ("lin", "pmix", "lssq"), addr=True)
     mlayout = {n: layout[n] for n in moe.scratch_layout(mkey) if n not in COUNTERS}
     mlayout["xrdy"] = layout["xrdy_moe"]
     mcopies = {n: copies[n] for n in mlayout if n in copies}
@@ -1093,6 +1101,10 @@ def run_ffn(key: MonoBuild, lds, a: dict, amb, bases, own, rank, ep, part=None):
         s, rs, lds.moe.peek(), amb, bases, mlayout, scratch, margs, rank, own, mcopies
     )
     cb["tag"] = ep & 255
+    if const_expr(rs.router_reads_seam):
+        # the router normalizes its own K part from the slices' LIN (``moe.router_x_normed``)
+        assert rs.router0 == NORM0 + own_n
+        cb["dot_norm"] = {"lin": ca["lin"], "lssq": ca["lssq"], "w": a["ffn_w"]}
     if const_expr(key.timeline):
         cb["tl"] = ca["tl"]
     for i, region in enumerate(COUNTERS):

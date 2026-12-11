@@ -12,7 +12,6 @@ import flydsl.compiler as flyc
 import flydsl.expr as fx
 from aiter.ops.flydsl.kernels import buffer_ops as bo
 from flydsl.expr import const_expr, gpu
-from flydsl.expr import math as fmath
 from flydsl.expr import range_constexpr, rocdl
 from flydsl.expr.math import fma
 from flydsl.expr.typing import T
@@ -65,6 +64,7 @@ def scratch_layout(tokens: int) -> dict[str, tuple[int, int]]:
     pairs = {
         "lin": tokens * HIDDEN // 2,  # bf16 pairs
         "pmix": SLICES * tokens * PART,
+        "lssq": tokens * SLICES,  # LIN's sums of squares, a slice task's columns (``lin_rstd``)
     }
     return pair_layout(pairs.items())
 
@@ -93,8 +93,9 @@ def pend_value(c, t, col, cc):
 # ---------------------------------------------------------------- slice
 @flyc.jit
 def slice_input(c, task, idx):
-    """Write thread ``idx``'s pair of the layer input to LIN; with ``aux_on``, also store
-    the pair's mean over the R_new streams, as DSpark captures a target layer."""
+    """Write thread ``idx``'s pair of the layer input to LIN and the token's LSSQ partial
+    over the task's columns (``lin_rstd``); with ``aux_on``, also store the pair's mean
+    over the R_new streams, as DSpark captures a target layer."""
     s, rl = c["S"], c["rl"]
     a = c["args"]
     # read before the dynamic branch: a method call on c inside one carries c
@@ -115,6 +116,11 @@ def slice_input(c, task, idx):
             outs.append(acc)
             means.append(total * fx.Float32(1.0 / HC))
         c["put_bf"](c["lin"], t * HIDDEN + c0 + cc, outs)
+        # the squares of the bf16 values put, summed over the token's 16 lanes
+        ys = [bf16_round(v) for v in outs]
+        sq = butterfly(ys[0] * ys[0] + ys[1] * ys[1], (1, 2, 4, 8))
+        if idx % (COLS // 2) == 0:
+            c["put"](c["lssq"], t * SLICES + task, sq)
         if const_expr(aux_on is not None):
             if aux_on:
                 for k in range_constexpr(2):
@@ -328,10 +334,39 @@ def stage_gate(c, t):
 
 
 # ---------------------------------------------------------------- norm
+# a lane's LSSQ partials of a token (``lin_rstd``)
+LSSQ_PER_LANE = -(-SLICES // 64)
+
+
+def lssq_specs(lssq, t, lane):
+    """The poll specs of token t's LSSQ partials lane ``lane`` sums (``lin_rstd``):
+    lane + 64 k, clamped past the last."""
+    return [
+        (lssq, t * SLICES + fx.min(lane + 64 * k, SLICES - 1), 1)
+        for k in range(LSSQ_PER_LANE)
+    ]
+
+
+def lin_rstd(lane, got):
+    """A token's rstd = rsq(fma(sum, 1/H, eps)) from its LSSQ partials polled by
+    ``lssq_specs`` (every lane of a wave alike): a lane's in index order, then the
+    wave's butterfly. The one order the norm and the router (which normalizes its own
+    K part, ``moe.router_x_normed``) both take, so both get the same bits."""
+    v = got[0][0].bitcast(fx.Float32)
+    for k in range_constexpr(1, LSSQ_PER_LANE):
+        q = got[k][0].bitcast(fx.Float32)
+        if const_expr(64 * (k + 1) > SLICES):
+            q = (lane + 64 * k < SLICES).select(q, fx.Float32(0.0))
+        v = v + q
+    tot = butterfly(v, (1, 2, 4, 8, 16, 32))
+    return hw_rsq(fma(tot, fx.Float32(1.0 / HIDDEN), fx.Float32(EPS)))
+
+
 @flyc.jit
 def stage_norm(c, t, store):
-    """Token t's RMSNorm: rstd = rsq(fma(sum, 1/H, eps)), bf16((x rstd) w), handed to ``store``."""
-    tid, lane, wave, red = c["tid"], c["lane"], c["wave"], c["red"]
+    """Token t's RMSNorm: rstd from the slices' LSSQ partials (``lin_rstd``),
+    bf16((x rstd) w), handed to ``store``."""
+    tid, lane = c["tid"], c["lane"]
     a = c["args"]
     tt = fx.min(tid, 255)
     mine = tid < 256
@@ -339,6 +374,7 @@ def stage_norm(c, t, store):
     at = [fx.min(cols[ch], HIDDEN - 8) for ch in range(3)]
     # the norm weights first: they do not wait on the LIN rows
     wts = [[ld_bf(a["norm_w"], at[ch] + j) for j in range(8)] for ch in range(3)]
+    sq = c["poll"](lssq_specs(c["lssq"], t, lane))
     words = c["poll"](
         [
             (c["lin"], (t * HIDDEN + at[ch]) // 2 + k, 1)
@@ -346,40 +382,12 @@ def stage_norm(c, t, store):
             for k in range(4)
         ]
     )
-    xs = []
+    r = lin_rstd(lane, sq)
     for ch in range_constexpr(3):
-        v = []
+        xs = []
         for k in range_constexpr(4):
-            v += [bf_lo(words[4 * ch + k][0]), bf_hi(words[4 * ch + k][0])]
-        xs.append([(cols[ch] < HIDDEN).select(x, fx.Float32(0.0)) for x in v])
-    sgl = c.get("sgl", False)
-    if const_expr(sgl):
-        # SGLang's rmsnorm_fake_quant_row reduction tree, step for step
-        e = [
-            fma(xs[2][j], xs[2][j], fma(xs[0][j], xs[0][j], xs[1][j] * xs[1][j]))
-            for j in range(8)
-        ]
-        acc = ((e[0] + e[2]) + (e[4] + e[6])) + ((e[1] + e[3]) + (e[5] + e[7]))
-        acc = butterfly(acc, (8, 4, 2, 1, 16, 32))
-    else:
-        acc = fx.Float32(0.0)
-        for ch in range_constexpr(3):
-            for x in xs[ch]:
-                acc = acc + x * x
-        acc = butterfly(acc, (1, 2, 4, 8, 16, 32))
-    if (lane == 0) & mine:
-        fx.ptr_store(acc, red + wave)
-    gpu.barrier()
-    if const_expr(sgl):
-        # rstd = 1 / sqrt_rn(sum / K + eps), IEEE division and sqrt
-        tot = butterfly(fx.ptr_load(red + lane % 4), (2, 1))
-        var = tot / fx.Float32(float(HIDDEN)) + fx.Float32(EPS)
-        r = fx.Float32(1.0) / fmath.sqrt(var)
-    else:
-        tot = butterfly(fx.ptr_load(red + lane % 4), (1, 2))
-        r = hw_rsq(fma(tot, fx.Float32(1.0 / HIDDEN), fx.Float32(EPS)))
-    for ch in range_constexpr(3):
-        ys = [bf16_round((xs[ch][j] * r) * wts[ch][j]) for j in range(8)]
+            xs += [bf_lo(words[4 * ch + k][0]), bf_hi(words[4 * ch + k][0])]
+        ys = [bf16_round((xs[j] * r) * wts[ch][j]) for j in range(8)]
         store(t, at[ch], ys, mine & (cols[ch] < HIDDEN))
     gpu.barrier()
 

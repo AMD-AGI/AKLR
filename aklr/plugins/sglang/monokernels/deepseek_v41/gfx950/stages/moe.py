@@ -84,11 +84,16 @@ from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.moe_shape import
 )
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.router import PARTS as ROUTER_PARTS
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.router import (
+    _k0s,
     router_tile_mfma,
     router_weight_loads,
     router_x_loads,
 )
-from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.seam import HIDDEN
+from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.stages.seam import (
+    HIDDEN,
+    lin_rstd,
+    lssq_specs,
+)
 from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.token_par import peer_offsets
 
 # a pick tile is a token tile's MFMA N: ``gather_x8r`` fills one from the other
@@ -260,25 +265,40 @@ def put_mxfp8_group_vllm(c, words_mb, codes_mb, t, g, v, amax):
 
 
 # ---------------------------------------------------------------- router
+ROUTER_K = HIDDEN // ROUTER_PARTS
+ROUTER_UNITS = ROUTER_K // 4  # a router task's 4-column units a token (``router_x_normed``)
+
+
 def router_weights(c, task):
-    """The router task's gate rows, loaded (``stage_router`` takes them early)."""
-    per_group = c["rs"].experts // ROWS * ROUTER_PARTS
-    tile, part = task % per_group // ROUTER_PARTS, task % ROUTER_PARTS
-    return router_weight_loads(
-        c["args"]["gate_w"], tile, part, c["lane"], c["wave"], CM_NT
-    )
+    """The router task's gate rows, ``router_tiles`` 16-row tiles, loaded
+    (``stage_router`` takes them early)."""
+    rs = c["rs"]
+    tiles = rs.router_tiles
+    tile0 = task % rs.router_group_tasks // ROUTER_PARTS * tiles
+    part = task % ROUTER_PARTS
+    return [
+        router_weight_loads(
+            c["args"]["gate_w"], tile0 + i, part, c["lane"], c["wave"], CM_NT
+        )
+        for i in range(tiles)
+    ]
 
 
 @flyc.jit
 def stage_router(c, task, wvs):
-    """Router task: K part ``part`` of gate rows 16 ``tile`` .. times the group's tokens -> f32 sum."""
+    """Router task: K part ``part`` of ``router_tiles`` 16-row tiles of the gate times
+    the group's tokens -> f32 sums."""
     s, tid, red, lane, wave = c["S"], c["tid"], c["red"], c["lane"], c["wave"]
     a = c["args"]
-    experts = c["rs"].experts
-    groups, per = c["rs"].router_groups
-    per_group = experts // ROWS * ROUTER_PARTS
-    tile, part = task % per_group // ROUTER_PARTS, task % ROUTER_PARTS
+    rs = c["rs"]
+    experts = rs.experts
+    groups, per = rs.router_groups
+    per_group, tiles_a_task = rs.router_group_tasks, rs.router_tiles
+    tile0 = task % per_group // ROUTER_PARTS * tiles_a_task
+    part = task % ROUTER_PARTS
     g0 = 0 if groups == 1 else task // per_group * per
+    # read before the dynamic branches: a method call on c inside one carries c
+    dot_norm = c.get("dot_norm")
     # the group's token tiles: (first token, tokens), tokens traced past one group
     tiles = [
         (
@@ -289,20 +309,99 @@ def stage_router(c, task, wvs):
         )
         for j0 in range(0, per, TILE)
     ]
-    xs = [router_x_loads(a["x"], part, n, lane, wave, CM_DEV, t0) for t0, n in tiles]
+    if const_expr(dot_norm is None):
+        xs = [
+            router_x_loads(a["x"], part, n, lane, wave, CM_DEV, t0) for t0, n in tiles
+        ]
+    else:
+        xs = router_x_normed(c, dot_norm, part, g0, per)
     for (t0, n), xvs in zip(tiles, xs):
-        router_tile_mfma(wvs, xvs, lane, wave, red)
+        for i in range_constexpr(tiles_a_task):
+            router_tile_mfma(wvs[i], xvs, lane, wave, red + i * WAVES * 256)
         gpu.barrier()
-        if tid < ROWS * n:
-            r = tid % ROWS
-            tl = tid // ROWS
-            v = row_sum(red, r, tl)
+        # thread (row tile, token, row): a tile's 256 threads, TILE tokens
+        i, q = tid // (ROWS * TILE), tid % (ROWS * TILE)
+        r, tl = q % ROWS, q // ROWS
+        if (tid < tiles_a_task * ROWS * TILE) & (tl < n):
+            v = row_sum(red + i * WAVES * 256, r, tl)
+            row = (tile0 + i) * ROWS + r
             c["put"](
-                c["logit"],
-                (plus(t0, tl) * experts + tile * ROWS + r) * ROUTER_PARTS + part,
-                v,
+                c["logit"], (plus(t0, tl) * experts + row) * ROUTER_PARTS + part, v
             )
         gpu.barrier()
+
+
+def router_x_normed(c, dn, part, g0, per):
+    """``stage_router``'s x operands (``router_x_loads``' layout) from the FFN seam's LIN
+    (``dn``: its LIN and LSSQ regions and the norm weight), the task normalizing its
+    own K part as the norm does (``seam.lin_rstd``, bf16((x rstd) w)): the router waits
+    for the slices, not for the norm. Every LIN word of the part polled once (a thread
+    4 columns a unit) and landed normalized in LDS (``rxl``, a token a row), wave w
+    taking the rstd of the group's tokens w, w + 8, .. (LDS past the x tile) in the
+    same poll; the MFMA operands then read from LDS."""
+    s, tid, lane, wave = c["S"], c["tid"], c["lane"], c["wave"]
+    xl = c["rxl"]
+    rs_lds = xl + per * lds_row(ROUTER_K // 2)
+    units = per * ROUTER_UNITS
+    rounds = -(-units // THREADS)
+    us = [fx.min(tid + THREADS * i, units - 1) for i in range(rounds)]
+    cols = [part * ROUTER_K + u % ROUTER_UNITS * 4 for u in us]
+    # the norm weights, which no wait decides: issued first
+    gws = [
+        fx.Vector(bo.buffer_load(rsrc(dn["w"]), col // 2, vec_width=2, dtype=T.i32))
+        for col in cols
+    ]
+    waves_tokens = -(-per // WAVES)
+    specs = []
+    for k in range_constexpr(waves_tokens):
+        tok = fx.min(plus(g0, wave + WAVES * k), s - 1)
+        specs += lssq_specs(dn["lssq"], tok, lane)
+    for u, col in zip(us, cols):
+        tok = fx.min(plus(g0, u // ROUTER_UNITS), s - 1)
+        # two pairs from an even one: 16-byte aligned, inside one run of a dual region
+        specs.append((dn["lin"], (tok * HIDDEN + col) // 2, 2))
+    got = c["poll"](specs)
+    per_tok = len(lssq_specs(dn["lssq"], 0, lane))
+    for k in range_constexpr(waves_tokens):
+        r = lin_rstd(lane, got[k * per_tok : (k + 1) * per_tok])
+        j = wave + WAVES * k
+        put_lds_live(rs_lds + j, r.bitcast(fx.Int32), (lane == 0) & (j < per))
+    gpu.barrier()
+    e = waves_tokens * per_tok
+    for i in range_constexpr(rounds):
+        u = us[i]
+        r = fx.Int32(fx.ptr_load(rs_lds + u // ROUTER_UNITS)).bitcast(fx.Float32)
+        words = got[e + i]
+        out = [
+            bf16_pair(
+                (bf_lo(words[q]) * r) * bf_lo(gws[i][q]),
+                (bf_hi(words[q]) * r) * bf_hi(gws[i][q]),
+            ).bitcast(fx.Int32)
+            for q in range(2)
+        ]
+        at = u // ROUTER_UNITS * lds_row(ROUTER_K // 2) + u % ROUTER_UNITS * 2
+        fx.ptr_store(fx.Vector.from_elements(out, fx.Int32), xl + at)
+    gpu.barrier()
+    xs = []
+    for j0 in range(0, per, TILE):
+        n = min(TILE, per - j0)
+        row = j0 + fx.min(lane % 16, n - 1)
+        xs.append(
+            [
+                fx.ptr_load(
+                    xl + (row * lds_row(ROUTER_K // 2) + (k0 - part * ROUTER_K) // 2),
+                    result_type=fx.Vector.make_type(4, fx.Int32),
+                )
+                for k0 in _k0s(part, lane, wave)
+            ]
+        )
+    return xs
+
+
+@flyc.jit
+def put_lds_live(ptr, v, live):
+    if live:
+        fx.ptr_store(v, ptr)
 
 
 # ---------------------------------------------------------------- route
@@ -1630,6 +1729,10 @@ def stage_lds(s, rs):
         "ug": wsl + x8 + groups,
         "down": wsl + shared_xl + shared_xsl + contrib + 2 * s * ROWS,
     }
+    if rs.router_reads_seam:
+        # the router's normalized x part, a token a row, then the tokens' rstd
+        offsets["rxl"] = 0
+        words["router"] = rs.router_groups[1] * (lds_row(ROUTER_K // 2) + 1)
     if down_y(rs):
         # a down unit's MID rows and codes (``load_mid_rows``), past the shared tile
         dml = TILE * lds_row(d.mid_words)
@@ -1695,10 +1798,13 @@ def run_moe(c, key, bid, before_ug=None):
         publish(c["put"], c["x8rdy"], t, 1, tid == 0)
     stamp(c, 19)
     multi = len(token_tiles(s)) > 1
+    # reading the seam (``router_reads_seam``), the router waits for the slices alone
+    dot_norm = c.get("dot_norm")
     for task in range(first_task(bid, c["rs"].router0), router_tasks, BLOCKS):
         # the gate rows in flight through x's wait
         wvs = router_weights(c, task)
-        await_x(c, list(range(s)))
+        if const_expr(dot_norm is None):
+            await_x(c, list(range(s)))
         stage_router(c, task, wvs)
     stamp(c, 20)
     for t in range(first_task(bid, route0), s, BLOCKS):
