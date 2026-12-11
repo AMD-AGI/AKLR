@@ -1305,7 +1305,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     (checkout,) = [step for step in residue["steps"] if "actions/checkout" in step.get("uses", "")]
     assert (
         checkout["with"]["ref"]
-        == "${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || 'main' }}"
+        == "${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || github.sha }}"
     )
     assert residue["runs-on"] == "ubuntu-latest" and set(residue["needs"]) == {"gate", "agent", "detection"}
 

@@ -207,7 +207,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || 'main' }}
+          ref: ${{ needs.gate.outputs.phase == 'update' && needs.gate.outputs.branch || github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v8.0.2
         with:
