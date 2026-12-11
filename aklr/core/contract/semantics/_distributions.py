@@ -743,7 +743,7 @@ class VerifyBatchDistribution(Distribution):
 
         if n < k:
             raise ValueError(f"{k} requests of {n} {what}")
-        order = torch.randperm(n, generator=torch.Generator().manual_seed(n)).tolist()
+        order = torch.randperm(n, generator=torch.Generator().manual_seed(n), device="cpu").tolist()
         return sorted(order, key=lambda v: v == 0)[:k]
 
     def _req_slots(self) -> list[int]:

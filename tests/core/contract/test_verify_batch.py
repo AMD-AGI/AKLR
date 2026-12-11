@@ -133,3 +133,11 @@ def test_verify_batch_contains_rejects_repeated_or_out_of_pool_request_slots():
     distribution = VerifyBatchDistribution(field="req_pool_indices", **PARAMS)
     assert not distribution.contains(torch.tensor([3, 3]), DType.INT64)
     assert not distribution.contains(torch.tensor([1, 6]), DType.INT64)
+
+
+def test_verify_batch_draws_under_another_default_device():
+    """Validation draws a call's inputs under its device as the default: every field is still built on the host and
+    returned where the generator draws."""
+    with torch.device("meta"):
+        b = batch()
+    assert all(t.device.type == "cpu" for t in b.values())

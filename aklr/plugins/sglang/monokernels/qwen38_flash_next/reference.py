@@ -1049,9 +1049,11 @@ def _with_written(expected, call):
 # h_out is 2 to 17 dB from itself over four layers with 1% of its input stream moved by one bf16 ulp. A kernel that
 # rounds the same steps at other points differs from the reference as much. A tensor below its bound still passes
 # where the kernel's error is within SENSITIVITY_FACTOR of the farthest of SENSITIVITY_TRIALS such moves of the
-# reference's own output (the first layer's states stay under their bounds: that move is far below them).
-SENSITIVITY_TRIALS = 2
-SENSITIVITY_FACTOR = 2.0
+# reference's own output (the first layer's states stay under their bounds: that move is far below them). The
+# kernel's distance is one more draw of that spread, which is heavy-tailed (an expert or a block more or less): with
+# 2 moves and 2x, 2 of 108 trials of the four-layer launches' last KV cache came 3x past the farther move.
+SENSITIVITY_TRIALS = 4
+SENSITIVITY_FACTOR = 3.0
 SENSITIVITY_FRACTION = 0.01
 # however chaotic the draw, the kernel's output stays this close: an all-zero output, or one as far as an unrelated
 # tensor of the same norm (0 and -3 dB), fails; the kernels' least at the bench's inputs is 4.2 dB
