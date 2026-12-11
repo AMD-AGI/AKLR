@@ -38,7 +38,7 @@ FIRST_ROWS, MAX_ROWS, PROFILE_ROWS = 16, 63, 30
 NONE = {"reduce": 0, "scatter": 0, "rccl_scatter": 0, "gather": 0}
 GIB = 1 << 30
 WEIGHTS_RELOADING = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.reload_weights"]
-WEIGHTS_REPLACED = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.reset_lora_state"]
+WEIGHTS_REPLACED = DECLARED["vllm.v1.worker.gpu.model_runner.GPUModelRunner.on_target_weights_replaced"]
 WEIGHT_UPDATE_STARTED = DECLARED["vllm.v1.worker.gpu_worker.Worker._start_weight_update"]
 WEIGHTS_ZEROED = DECLARED["vllm.v1.worker.gpu_worker.zero_weights"]
 # the hidden states a drafter reads: the embeddings (every rank holds them whole) and the last layer's output
@@ -773,9 +773,12 @@ def test_where_one_ranks_rows_differ_from_vllms_the_buckets_stay_on_vllms_forwar
 @pytest.mark.parametrize(
     "case",
     ["below", "switch", "capture", "tp4", "another_model", "monokernel", "pipeline", "sequence_parallel",
-     "another_hidden_size", "intermediate"],
+     "another_hidden_size", "intermediate", "vllms_token_shard", "vllms_decode_moe"],
 )  # fmt: skip
 def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
+    """vLLM 0.35.0 keeps the stream by rows itself from ``token_shard_min_tokens`` rows where its configuration
+    allows (its model then says how many), and runs a step's MoE on its decode MoE (``decode_moe``) where that
+    has kernels for the step's rows: both are vLLM's forward."""
     n, intermediate = 32, None
     if case == "switch":
         monkeypatch.setenv("AKLR_DISABLE", "muse_spark_row_stream@1.0,muse_spark_row_weights@1.0")
@@ -797,6 +800,13 @@ def test_what_is_not_the_served_step_is_vllms_forward(world, monkeypatch, case):
             model.fuse_across_layers = False
         elif case == "sequence_parallel":
             model.layers[1].feed_forward.is_sequence_parallel = True
+        elif case == "vllms_token_shard":
+            model.token_shard_min_tokens = FIRST_ROWS
+        elif case == "vllms_decode_moe":
+            for layer in model.layers:
+                layer.feed_forward.decode_moe = SimpleNamespace(
+                    kernels=lambda moe, num_tokens: "stages" if num_tokens == n else None
+                )
 
     def call(rank):
         model = world.model(rank)

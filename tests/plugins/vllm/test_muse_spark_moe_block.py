@@ -351,6 +351,33 @@ def test_a_first_call_that_differs_from_vllm_keeps_the_rows_with_vllm(op):
     assert api.block(layer, rows(16)).shape == (16, HIDDEN)
 
 
+def test_where_the_layer_reduces_the_experts_output_vllms_path_reduces_it_before_the_unpooler(
+    op, monkeypatch
+):
+    """vLLM 0.35.0's layer under expert parallelism with its stream kept by token at prefill (``defer_reduce``)
+    all-reduces the experts' output itself, not its runner: the path the first call is checked against and
+    returns where the check fails does too."""
+    reduced, unpooled = [], []
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"],
+        "tensor_model_parallel_all_reduce",
+        lambda x: reduced.append(x) or x + 1,
+        raising=False,
+    )
+    op.out = torch.full((8, HIDDEN), 3.0, dtype=BF16)
+    layer = moe(defer_reduce=True)
+    weight = layer.unpooler.weight
+
+    def unpooler(x):
+        unpooled.append(x)
+        return torch.ones(x.shape[0], HIDDEN, dtype=BF16), None
+
+    unpooler.weight = weight
+    layer.unpooler = unpooler
+    api.block(layer, rows())
+    assert len(reduced) == 1 and len(unpooled) == 1 and torch.equal(unpooled[0], reduced[0] + 1)
+
+
 def _vllm_out(layer, out):
     """``layer``'s own path answers ``out``."""
     weight = layer.unpooler.weight

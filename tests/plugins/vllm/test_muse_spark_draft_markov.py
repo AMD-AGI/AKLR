@@ -366,9 +366,17 @@ def test_a_draft_to_target_map_first_met_inside_a_graph_capture_is_vllms(ops, ra
 
 @pytest.mark.parametrize(
     "case",
-    ["no_transform", "no_soft_cap", "recurrent_head", "own_sequential", "no_local_logits"],
+    [
+        "no_transform",
+        "no_soft_cap",
+        "recurrent_head",
+        "own_sequential",
+        "own_markov_chain",
+        "no_local_logits",
+    ],
 )
 def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
+    """``own_markov_chain``: vLLM 0.35.0's loop hands a draft's ``sample_markov_chain`` the Markov rounds first."""
     spec = speculator(ranks)
     model = spec.model
     if case == "no_transform":
@@ -379,6 +387,8 @@ def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
         model.has_recurrent_markov_head = True
     elif case == "own_sequential":
         model.sample_sequential = lambda *args: True
+    elif case == "own_markov_chain":
+        model.sample_markov_chain = lambda *args, **kwargs: None
     else:
         del model.compute_draft_logits_local
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT

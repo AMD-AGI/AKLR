@@ -17,7 +17,7 @@ def mla_query_heads(q, out_heads=128, out_dtype=None, out=None): ...
 @vllm_route(
     "vllm.v1.attention.backends.mla.rocm_aiter_mla.AiterMLAImpl._forward_mqa",
     "vllm.v1.attention.backends.mla.rocm_aiter_mla.AiterMLAHelper.get_mla_padded_q",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.35.0"),
 )
 def _get_mla_padded_q(num_heads, q, target_heads=None):
     """vLLM pads the decode query to the head count aiter's decode kernel takes. Where that count is no multiple of the

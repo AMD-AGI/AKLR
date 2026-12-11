@@ -28,7 +28,10 @@ no prompt row:
 - a speculator's builder (the draft model's attention, the same builder class): its bound is the target's plus the
   draft step, and it reports no row as prefilling;
 - a batch that is not in vLLM's order (decodes first), or whose bound is absent or is not a host tensor of the
-  lengths' shape and dtype.
+  lengths' shape and dtype;
+- from vLLM 0.35.0, a batch with decodes on a builder whose layers run the GQA verify kernels (gfx950, an FP8 KV
+  cache): build maps the decodes' work from their device lengths (``rocm_gqa_verify.verify_map``), which the bound
+  overstates by the drafts not yet accepted.
 
 This is a route with no op behind it: it changes when the host waits, not what is computed. Each builder's first
 batch the route can take is checked: vLLM's copy, once, against the bound on the prompt rows; a difference turns
@@ -93,7 +96,7 @@ def host_seq_lens(meta, threshold: int | None) -> tuple[torch.Tensor, int] | Non
 @vllm_route(
     "vllm.v1.worker.utils.AttentionGroup.build_metadata",
     "vllm.v1.attention.backends.rocm_aiter_fa.AiterFlashAttentionMetadataBuilder.build",
-    versions=("0.34.0",),
+    versions=("0.35.0",),
 )
 def _build(self, common_prefix_len, common_attn_metadata, fast_build=False):
     if ROUTE_ID in env.disabled_contracts():
@@ -106,6 +109,9 @@ def _build(self, common_prefix_len, common_attn_metadata, fast_build=False):
     if found is None or torch.cuda.is_current_stream_capturing():
         return FallbackReason.OUT_OF_CONTRACT
     host, num_decodes = found
+    if num_decodes and getattr(self, "_verify_map_buffers", None) is not None:
+        # build reads the decodes' device lengths for the verify kernels' work map
+        return FallbackReason.OUT_OF_CONTRACT
     if checked is None:
         copy = meta.seq_lens.cpu()  # vLLM's copy, this once
         same = torch.equal(copy[num_decodes:], host[num_decodes:])

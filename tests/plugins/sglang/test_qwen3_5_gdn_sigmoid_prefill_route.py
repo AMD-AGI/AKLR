@@ -2,7 +2,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The Qwen3.5 GDN route's prefill of a Qwen3.8 layer (sigmoid output gate, BF16 checkpoint, three
-value heads a key head), on stand-ins of sglang 0.5.23: the sigmoid-gate prefill op, handed sglang's
+value heads a key head), on stand-ins of sglang 1.0.0: the sigmoid-gate prefill op, handed sglang's
 projections and the layer's state pools, its BF16 rows into out_proj's own forward. A sequence
 whose prefix-cache snapshot is its final state has the snapshot taken as sglang takes it. An FP32
 checkpoint, LoRA, a gate before the norm, another norm group or a snapshot inside a sequence stay
@@ -87,7 +87,7 @@ class Layer:
 
 @pytest.fixture
 def sglang(monkeypatch):
-    """sglang 0.5.23's modules the route imports, as stand-ins; returns its attention backend."""
+    """sglang 1.0.0's modules the route imports, as stand-ins; returns its attention backend."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     cache = SimpleNamespace(
         conv=[torch.zeros(9, CONV, 3, dtype=torch.bfloat16)],
@@ -100,7 +100,7 @@ def sglang(monkeypatch):
             has_mamba_track_mask=False,
             query_start_loc=torch.tensor([0, 2, ROWS], dtype=torch.int32),
         ),
-        req_to_token_pool=SimpleNamespace(mamba2_layer_cache=lambda layer_id: cache),
+        state_layer_cache=lambda layer_id: cache,
         mis_metadata=None,
         cache=cache,
         lora=SimpleNamespace(enable_lora=False),

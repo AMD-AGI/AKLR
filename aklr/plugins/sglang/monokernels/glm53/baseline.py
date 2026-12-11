@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What sglang 0.5.23 runs on gfx950 (SGLANG_USE_AITER=1, --attention-backend dsa with tilelang decode,
+"""What sglang 0.5.23 and 1.0.0 run on gfx950 (SGLANG_USE_AITER=1, --attention-backend dsa with tilelang decode,
 --kv-cache-dtype fp8_e4m3 or bfloat16, aiter's MoE, the block-FP8 linears in aiter's (16, 16) layout) for a GLM-5.3
 decoder layer in a decode or MTP verify step, call for call as its decode CUDA graph holds them:
 DeepseekV2DecoderLayer with forward_absorb_rocm_prepare and forward_absorb_rocm_core (MLA_ROCM, the
@@ -55,14 +55,14 @@ def _linear(x, weight, scale):
 
 def _all_reduce_rms_norm(comm, partial, residual, weight, eps):
     """GroupCoordinator.fused_allreduce_rmsnorm on the rank's CustomAllreduce: (RMSNorm of the
-    group's sum plus residual, that sum plus residual)."""
+    group's sum plus residual, that sum plus residual). The group's size picks the one-stage kernel
+    from sglang 1.0.0 on."""
     from sglang.srt.distributed.parallel_state import GroupCoordinator
 
     fused = None
     if comm is not None:
-        fused = GroupCoordinator.fused_allreduce_rmsnorm(
-            SimpleNamespace(ca_comm=comm), partial, residual, weight, eps
-        )
+        group = SimpleNamespace(ca_comm=comm, world_size=dist.get_world_size())
+        fused = GroupCoordinator.fused_allreduce_rmsnorm(group, partial, residual, weight, eps)
     if fused is None:
         raise NotImplementedError("sglang sums the group apart from the RMSNorm here")
     return fused
@@ -162,17 +162,23 @@ class _Linear:
 
 def _fused_indexer(call):
     """The layer's Gfx950FusedIndexer, made once as Indexer.__init__ makes it, over a stand-in
-    Indexer of its tensors: wq_b and wk block-FP8, weights_proj's bf16 output on HIP."""
+    Indexer of its tensors: wq_b and wk block-FP8, weights_proj's bf16 output on HIP (the head
+    gates: _project_head_gates from sglang 1.0.0 on, _weights_proj_bf16_in_fp32_out on 0.5.23)."""
     from sglang.srt.layers.attention.dsa.gfx950_fused_indexer import HEAD_DIM, Gfx950FusedIndexer
 
     def make(wk_weight):
         wq_b_weight, weights_proj_weight = call["wq_b_weight"], call["weights_proj_weight"]
+
+        def head_gates(x):
+            return replicated_linear(x, weights_proj_weight)
+
         indexer = SimpleNamespace(
             n_heads=weights_proj_weight.shape[0],
             softmax_scale=HEAD_DIM**-0.5,
             wq_b=_Linear(wq_b_weight, lambda x: _linear(x, wq_b_weight, call["wq_b_scale"])),
             wk=_Linear(wk_weight, lambda x: _linear(x, wk_weight, call["wk_scale"])),
-            _weights_proj_bf16_in_fp32_out=lambda x: replicated_linear(x, weights_proj_weight),
+            _project_head_gates=head_gates,
+            _weights_proj_bf16_in_fp32_out=head_gates,
             k_norm=SimpleNamespace(
                 weight=call["k_norm_weight"], bias=call["k_norm_bias"], variance_epsilon=call["index_eps"]
             ),
@@ -269,7 +275,7 @@ class _Glm53Baseline(DistOpBaseline):
     _comm = None
 
     def setup(self):
-        """What sglang 0.5.23 sets up on gfx950 before the first step: the small-batch MoE sort
+        """What sglang 0.5.23 and 1.0.0 set up on gfx950 before the first step: the small-batch MoE sort
         AiterRunnerCore patches into aiter (process-wide, as sglang's), and with more than one rank its
         TP group's custom all-reduce, aiter's CustomAllreduce over a gloo group of the ranks
         (GroupCoordinator's ca_comm). CustomAllreduce trades its IPC handles through the default store,

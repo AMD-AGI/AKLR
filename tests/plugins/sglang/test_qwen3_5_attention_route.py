@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Qwen3.5 attention route's choice of op, on stand-ins of sglang 0.5.22: decode on the decode
+"""The Qwen3.5 attention route's choice of op, on stand-ins of sglang 1.0.0: decode on the decode
 ops, the prefill of fresh sequences on the prefill ops with the backend's sequence boundaries and
 longest sequence, and every other extend batch on sglang's own path."""
 
@@ -96,6 +96,8 @@ def layer_of(fp8_groups):
             sliding_window_size=-1,
             qk_head_dim=256,
             v_head_dim=256,
+            # the softmax scale sglang's backend attends at: the layer's
+            scaling=0.05,
         ),
         rotary_emb=MRotaryEmbedding(
             cos_sin_cache=torch.zeros(64, 64),
@@ -122,17 +124,17 @@ def layer_of(fp8_groups):
 
 @pytest.fixture
 def backend(monkeypatch):
-    """sglang 0.5.22's modules the route imports, as stand-ins; returns the attention backend."""
+    """sglang 1.0.0's modules the route imports, as stand-ins; returns the attention backend."""
     backend = AiterAttnBackend(
         use_mla=False,
         use_triton_unified_attention=False,
         kv_cache_is_vectorized_5d=False,
         use_sliding_window_kv_pool=False,
         dcp_world_size=1,
-        token_to_kv_pool=SimpleNamespace(get_kv_buffer=lambda layer_id: ("keys", "values")),
+        # the layer's K and V pools, as the backend's layer router reads them
+        kv_layers=SimpleNamespace(read=lambda layer_id: SimpleNamespace(kv=lambda: ("keys", "values"))),
         forward_metadata=SimpleNamespace(kv_indptr="kv_indptr", kv_indices="kv_indices"),
         qo_indptr=torch.tensor([0, 3, 8, 0, 0], dtype=torch.int32),
-        scale=256**-0.5,
     )
     model = {
         "_is_hip": True,
@@ -219,11 +221,13 @@ def test_fresh_sequences_prefill_on_the_prefill_ops(backend, ops, monkeypatch, f
 
 
 def test_decode_stays_on_the_decode_ops(backend, ops, monkeypatch):
-    """Decode: the decode op, handed the backend's KV indices."""
+    """Decode: the decode op, handed the backend's KV indices, the layer's KV pools and its softmax
+    scale."""
     layer = layer_of(fp8_groups=False)
     assert forward(layer, batch_of(ForwardMode.DECODE)) == "o_proj output"
     (call,) = ops["gated_attention_decode"].calls
     assert call["kv_indices"] == "kv_indices" and "cu_seqlens" not in call
+    assert (call["key_cache"], call["value_cache"], call["scale"]) == ("keys", "values", 0.05)
 
 
 @pytest.mark.parametrize(
