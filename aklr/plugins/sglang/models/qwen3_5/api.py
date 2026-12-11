@@ -4,6 +4,7 @@ from functools import cache
 
 import torch
 
+from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.qwen3_5.contract import (
@@ -17,6 +18,7 @@ from aklr.plugins.sglang.models.qwen3_5.contract import (
     GDN_PREFILL_CORE,
     GDN_PREFILL_GROUP_FP8_QUANT,
     GDN_PREFILL_SIGMOID_GATE,
+    GDN_REPLAY_COMMIT,
     GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT,
     GDN_SIGMOID_NORM_TOKEN_FP8_QUANT,
     GDN_VERIFY,
@@ -38,6 +40,7 @@ __all__ = [
     "gdn_prefill",
     "gdn_prefill_core",
     "gdn_prefill_group_fp8_quant",
+    "gdn_replay_commit",
     "gdn_prefill_sigmoid_gate",
     "gdn_replay_verify_token_fp8_quant",
     "gdn_sigmoid_norm_token_fp8_quant",
@@ -232,6 +235,25 @@ def gdn_prefill_core(
 @api(GDN_SIGMOID_NORM_TOKEN_FP8_QUANT)
 def gdn_sigmoid_norm_token_fp8_quant(
     core, gate, norm_weight, eps=1e-6, gate_storage="row_major", values=None, scales=None
+): ...
+
+
+@api(GDN_REPLAY_COMMIT)
+def gdn_replay_commit(
+    checkpoint,
+    ring_d,
+    ring_d_lo,
+    ring_k,
+    ring_k_lo,
+    ring_g,
+    state_indices,
+    replay_indices,
+    write_pos,
+    cache_base,
+    is_flush,
+    accept_lens,
+    track_indices,
+    track_steps,
 ): ...
 
 
@@ -895,24 +917,63 @@ def _input_projections(layer, hidden_states):
     """sglang's input projections. Where both are Quark per-token FP8 on a plain BF16 input and
     sglang keeps no packed weight, the activation is quantized once for both: each projection
     quantizes the same rows with the same per-token quantization, so their outputs are sglang's."""
-    from sglang.srt.layers.quantization.fp8_utils import per_token_group_quant_fp8
+    if not _per_token_fp8_projections(layer, hidden_states):
+        return layer._forward_input_proj(hidden_states)
+    return _quantized_once(layer, hidden_states)
 
-    projections = (layer.in_proj_qkvz, layer.in_proj_ba)
-    if (
-        isinstance(hidden_states, tuple)
-        or hidden_states.dtype != torch.bfloat16
-        or getattr(layer, "_fused_in_proj_weight", None) is not None
-        or not all(
+
+def _per_token_fp8_projections(layer, hidden_states) -> bool:
+    """Whether both input projections are Quark per-token FP8 (dynamic activation scales, no bias) on
+    plain BF16 rows, and sglang keeps no packed weight for them."""
+    return (
+        not isinstance(hidden_states, tuple)
+        and hidden_states.dtype == torch.bfloat16
+        and getattr(layer, "_fused_in_proj_weight", None) is None
+        and all(
             _per_token_fp8(p)
             and getattr(p, "input_scale", None) is None
             and getattr(p, "bias", None) is None
             and getattr(p, "weight_scale", None) is not None
-            for p in projections
+            for p in (layer.in_proj_qkvz, layer.in_proj_ba)
         )
-    ):
-        return layer._forward_input_proj(hidden_states)
+    )
+
+
+def _quantized_once(layer, hidden_states):
+    """(qkvz, ba): both projections' GEMMs on one per-token quantization of the rows."""
+    from sglang.srt.layers.quantization.fp8_utils import per_token_group_quant_fp8
+
     values, scales = per_token_group_quant_fp8(hidden_states, group_size=hidden_states.shape[-1])
-    return tuple(_fp8_linear(p, values, scales) for p in projections)
+    return tuple(_fp8_linear(p, values, scales) for p in (layer.in_proj_qkvz, layer.in_proj_ba))
+
+
+# A route with no op behind it: AKLR_DISABLE names it with this id alone.
+ONE_QUANT_ROUTE_ID = "qwen3_5_gdn_in_proj_one_quant@1.0"
+
+
+@sglang_route(
+    "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet._forward_input_proj", versions=("0.5.22", "0.5.23")
+)
+def _gdn_forward_input_proj(self, hidden_states):
+    """sglang's own GDN input projections (prefill, and what the layer route leaves to sglang) with one
+    per-token quantization of the rows for both, as _input_projections does for a verify: sglang's
+    in_proj_qkvz and in_proj_ba each quantize the same rows. LoRA wraps the projections, whose adapters
+    the shared quantization would bypass; a capture that may run in_proj_ba on sglang's side stream keeps
+    sglang's own."""
+    from sglang.srt.model_executor.runner import get_is_capture_mode
+    from sglang.srt.runtime_context import get_lora
+
+    if ONE_QUANT_ROUTE_ID in env.disabled_contracts():
+        return FallbackReason.DISABLED
+    lora = get_lora()
+    if (
+        lora.enable_lora
+        or lora.lora_paths
+        or not _per_token_fp8_projections(self, hidden_states)
+        or (getattr(self, "alt_stream", None) is not None and get_is_capture_mode())
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    return _quantized_once(self, hidden_states)
 
 
 def _fp8_linear(linear, values, scales):
@@ -1180,3 +1241,81 @@ def _attention_stand_ins(layer, hidden, positions):
         ),
         "positions": torch.empty_like(positions, memory_format=torch.contiguous_format),
     }
+
+
+@sglang_route(
+    "sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode.commit_gdn_replayssm_circular",
+    versions=("0.5.22", "0.5.23"),
+)
+def _commit_gdn_replayssm_circular(
+    *,
+    checkpoint_state,
+    d_cache,
+    k_cache,
+    g_cache,
+    d_residual_cache,
+    k_residual_cache,
+    state_batch_indices,
+    replay_indices,
+    write_pos,
+    cache_base,
+    is_flush,
+    accept_lens,
+    mamba_track_indices=None,
+    mamba_steps_to_track=None,
+    null_block_id=-1,
+):
+    """sglang's ReplaySSM commit after a verify step: the fold of all GDN layers' rings into their BF16
+    checkpoints (and the track snapshots) by the commit op, then sglang's own cursor reset. Taken with the
+    BF16 low parts of the rings and the mamba track slots, padding at -1."""
+    import triton
+
+    if (
+        null_block_id != -1
+        or d_residual_cache is None
+        or k_residual_cache is None
+        or mamba_track_indices is None
+        or mamba_steps_to_track is None
+        or not all(t.is_contiguous() for t in (d_cache, k_cache, g_cache, d_residual_cache, k_residual_cache))
+        or checkpoint_state[0, 0].stride() != checkpoint_state[0, 0].contiguous().stride()
+        or any(t.stride(0) != 1 for t in (state_batch_indices, replay_indices, accept_lens))
+        or any(t.stride(0) != 1 for t in (mamba_track_indices, mamba_steps_to_track))
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    folded = gdn_replay_commit(
+        checkpoint=checkpoint_state,
+        ring_d=d_cache,
+        ring_d_lo=d_residual_cache,
+        ring_k=k_cache,
+        ring_k_lo=k_residual_cache,
+        ring_g=g_cache,
+        state_indices=state_batch_indices,
+        replay_indices=replay_indices,
+        write_pos=write_pos,
+        cache_base=cache_base,
+        is_flush=is_flush,
+        accept_lens=accept_lens,
+        track_indices=mamba_track_indices,
+        track_steps=mamba_steps_to_track,
+    )
+    if isinstance(folded, FallbackReason):
+        return folded
+    from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode import (
+        _finish_gdn_replayssm_circular_fold_kernel,
+    )
+
+    rows = state_batch_indices.shape[0]
+    _finish_gdn_replayssm_circular_fold_kernel[(1,)](
+        write_pos,
+        cache_base,
+        is_flush,
+        state_batch_indices,
+        replay_indices,
+        rows,
+        stride_indices=state_batch_indices.stride(0),
+        stride_replay_indices=replay_indices.stride(0),
+        MAX_CACHE_LEN=d_cache.shape[-2],
+        BLOCK=triton.next_power_of_2(max(1, rows)),
+        NULL_BLOCK_ID=null_block_id,
+    )
+    return None

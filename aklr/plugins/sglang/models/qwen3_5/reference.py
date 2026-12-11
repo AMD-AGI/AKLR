@@ -24,6 +24,7 @@ __all__ = [
     "GdnPrefillCoreReference",
     "GdnPrefillGroupFp8QuantReference",
     "GdnPrefillReference",
+    "GdnReplayCommitReference",
     "GdnPrefillSigmoidGateReference",
     "GdnReplayVerifyTokenFp8QuantReference",
     "GdnSigmoidNormTokenFp8QuantReference",
@@ -232,6 +233,62 @@ class GdnDecodeReference(OpReference):
         """The decode (_decode); the BF16 output, then both final state pools."""
         normalized, conv_state, delta_state, _, _ = _decode(**call)
         return {"normalized": normalized, "conv_state": conv_state, "delta_state": delta_state}
+
+
+class GdnReplayCommitReference(OpReference):
+    def reference(
+        self,
+        *,
+        checkpoint,
+        ring_d,
+        ring_d_lo,
+        ring_k,
+        ring_k_lo,
+        ring_g,
+        state_indices,
+        replay_indices,
+        write_pos,
+        cache_base,
+        is_flush,
+        accept_lens,
+        track_indices,
+        track_steps,
+        **_,
+    ):
+        """Each request walks its records from its checkpoint in FP64, all layers and heads at once; the fold
+        and the track snapshot store the state after their record counts, rounded to BF16."""
+        ring_len = ring_g.shape[-1]
+        group = ring_d.shape[2] // ring_k.shape[2]
+        out = checkpoint.clone()
+        folded = torch.zeros(state_indices.shape, dtype=torch.int32, device=checkpoint.device)
+        for i, slot in enumerate(state_indices.tolist()):
+            if slot < 0:
+                continue
+            row = int(replay_indices[i])
+            records, base = int(write_pos[row]), int(cache_base[row])
+            stores = {}
+            if int(is_flush[row]) != 0:
+                stores.setdefault(min(records, ring_len), []).append(slot)
+                folded[i] = min(records, ring_len)
+            if int(track_steps[i]) >= 0 and int(track_indices[i]) >= 0:
+                j = min(max(records - int(accept_lens[i]) + int(track_steps[i]) + 1, 0), ring_len)
+                stores.setdefault(j, []).append(int(track_indices[i]))
+            if not stores:
+                continue
+            state = checkpoint[:, slot].double()
+            for j in range(max(stores) + 1):
+                for target in stores.get(j, ()):
+                    out[:, target] = state.to(out.dtype)
+                if j == max(stores):
+                    break
+                p = (base + j) % ring_len
+                decay = torch.exp(ring_g[:, row, :, p].double())
+                update = ring_d[:, row, :, p].double() + ring_d_lo[:, row, :, p].double()
+                key = (ring_k[:, row, :, p].double() + ring_k_lo[:, row, :, p].double()).repeat_interleave(
+                    group, 1
+                )
+                state = state * decay[..., None, None] + update[..., :, None] * key[..., None, :]
+        return {"folded": folded, "checkpoint": out}
 
 
 def _verify(

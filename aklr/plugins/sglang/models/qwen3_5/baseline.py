@@ -32,6 +32,7 @@ __all__ = [
     "GdnDecodeGroupFp8QuantBaseline",
     "GdnPrefillBaseline",
     "GdnPrefillGroupFp8QuantBaseline",
+    "GdnReplayCommitBaseline",
     "GdnPrefillSigmoidGateBaseline",
     "GdnReplayVerifyTokenFp8QuantBaseline",
 ]
@@ -904,6 +905,85 @@ class GdnReplayVerifyTokenFp8QuantBaseline(OpBaseline):
         )
         quantized = per_token_group_quant_fp8(normed.reshape(rows, -1), group_size=value_width)
         return dict(zip(("values", "scales"), quantized, strict=True))
+
+
+class GdnReplayCommitBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        checkpoint,
+        ring_d,
+        ring_d_lo,
+        ring_k,
+        ring_k_lo,
+        ring_g,
+        state_indices,
+        replay_indices,
+        write_pos,
+        cache_base,
+        is_flush,
+        accept_lens,
+        track_indices,
+        track_steps,
+        folded=None,
+    ):
+        """sglang 0.5.23's compact commit kernel (gdn_replayssm_compact_commit_kernel, all layers in one launch,
+        as commit_gdn_replayssm_circular launches it), without the cursor reset that follows it. sglang counts no
+        folded records: ``folded`` is left unwritten."""
+        import triton
+        from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_decode import (
+            gdn_replayssm_compact_commit_kernel,
+        )
+
+        layers, _, heads, value_dim, key_dim = checkpoint.shape
+        block_v = min(triton.next_power_of_2(value_dim), 64)
+        gdn_replayssm_compact_commit_kernel[
+            (triton.cdiv(value_dim, block_v), state_indices.shape[0], heads * layers)
+        ](
+            checkpoint,
+            ring_d,
+            ring_k,
+            ring_g,
+            ring_d_lo,
+            ring_k_lo,
+            state_indices,
+            replay_indices,
+            write_pos,
+            cache_base,
+            is_flush,
+            accept_lens,
+            track_indices,
+            track_steps,
+            checkpoint.stride(1),
+            ring_d.stride(1),
+            ring_k.stride(1),
+            ring_g.stride(1),
+            ring_d_lo.stride(1),
+            ring_k_lo.stride(1),
+            checkpoint.stride(0),
+            ring_d.stride(0),
+            ring_k.stride(0),
+            ring_g.stride(0),
+            ring_d_lo.stride(0),
+            ring_k_lo.stride(0),
+            state_indices.stride(0),
+            replay_indices.stride(0),
+            accept_lens.stride(0),
+            track_indices.stride(0),
+            track_steps.stride(0),
+            H=ring_k.shape[2],
+            HV=heads,
+            K=key_dim,
+            V=value_dim,
+            BV=block_v,
+            MAX_CACHE_LEN=ring_g.shape[-1],
+            NULL_BLOCK_ID=-1,
+            HAS_TRACK=True,
+            HAS_RESIDUAL=True,
+            num_warps=4,
+            num_stages=2,
+        )
+        return {"folded": torch.empty(state_indices.shape, dtype=torch.int32, device=checkpoint.device)}
 
 
 @functools.cache

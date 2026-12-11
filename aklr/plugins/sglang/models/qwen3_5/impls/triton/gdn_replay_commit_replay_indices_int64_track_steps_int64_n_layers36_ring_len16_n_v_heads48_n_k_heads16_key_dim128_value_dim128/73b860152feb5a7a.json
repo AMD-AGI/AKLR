@@ -1,0 +1,318 @@
+{
+  "schema_version": 5,
+  "name": "gdn_replay_commit_replay_indices_int64_track_steps_int64_n_layers36_ring_len16_n_v_heads48_n_k_heads16_key_dim128_value_dim128",
+  "contract_id": "gdn_replay_commit@1.0",
+  "description": "Fold of sglang's ReplaySSM spec ring into the BF16 checkpoints of all GDN layers after a verify step, its cursors already advanced (the cursor reset after the fold is sglang's). A request whose state index is -1 is padding and changes nothing. For request i with ring row r, n = write_pos[r] and record t at ring position (cache_base[r] + t) mod ring_len (t < ring_len): log decay g_t, update d_t = ring_d + ring_d_lo and key k_t = ring_k + ring_k_lo (key head h // (n_v_heads / n_k_heads)), summed in FP32. S_j is the FP32 [value,key] state after j records from the checkpoint S_0 at state_indices[i]: S_j = exp(g) S_(j-1) + d k^T. Where is_flush[r] != 0 the checkpoint becomes S_min(n, ring_len) rounded to BF16. Where track_steps[i] >= 0 and track_indices[i] >= 0, the checkpoint slot track_indices[i] becomes S_j rounded to BF16 with j = n - accept_lens[i] + track_steps[i] + 1 clamped to [0, ring_len], from the checkpoint before the fold. folded[i] is the records request i folded: min(n, ring_len) where it folds, else 0. Every other slot and input is preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_layers": {
+      "type": "const",
+      "value": 36,
+      "description": "GDN layers."
+    },
+    "n_sequences": {
+      "type": "var",
+      "description": "Committed requests, padding included."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Checkpoint slots: state and track slots."
+    },
+    "n_replay_rows": {
+      "type": "var",
+      "description": "Rows of the rings and cursors."
+    },
+    "ring_len": {
+      "type": "const",
+      "value": 16,
+      "description": "Ring positions per request (a power of two)."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 48,
+      "description": "Value heads on this rank."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Key heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Value head width."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "checkpoint": {
+      "shape": [
+        "n_layers",
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "BF16 checkpoints of all GDN layers, value dimension first."
+    },
+    "ring_d": {
+      "shape": [
+        "n_layers",
+        "n_replay_rows",
+        "n_v_heads",
+        "ring_len",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Ring updates, high BF16 part."
+    },
+    "ring_d_lo": {
+      "shape": [
+        "n_layers",
+        "n_replay_rows",
+        "n_v_heads",
+        "ring_len",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Ring updates, low BF16 part."
+    },
+    "ring_k": {
+      "shape": [
+        "n_layers",
+        "n_replay_rows",
+        "n_k_heads",
+        "ring_len",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Ring keys, high BF16 part."
+    },
+    "ring_k_lo": {
+      "shape": [
+        "n_layers",
+        "n_replay_rows",
+        "n_k_heads",
+        "ring_len",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Ring keys, low BF16 part."
+    },
+    "ring_g": {
+      "shape": [
+        "n_layers",
+        "n_replay_rows",
+        "n_v_heads",
+        "ring_len"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Ring log decays."
+    },
+    "state_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_slots // 2 - 1",
+        "distinct": true
+      },
+      "description": "Each request's checkpoint slot, or -1 for padding; drawn in the lower half of the slots."
+    },
+    "replay_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_replay_rows - 1",
+        "distinct": true
+      },
+      "description": "Each request's ring and cursor row."
+    },
+    "write_pos": {
+      "shape": [
+        "n_replay_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 4,
+        "distinct": false
+      },
+      "description": "Records per row, the accepted tokens added by sglang's cursor advance."
+    },
+    "cache_base": {
+      "shape": [
+        "n_replay_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 15,
+        "distinct": false
+      },
+      "description": "Ring position of each row's oldest record."
+    },
+    "is_flush": {
+      "shape": [
+        "n_replay_rows"
+      ],
+      "dtype": "int8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1,
+        "distinct": false
+      },
+      "description": "Whether a row folds."
+    },
+    "accept_lens": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 1,
+        "hi": 4,
+        "distinct": false
+      },
+      "description": "Accepted tokens of each request, its bonus token included."
+    },
+    "track_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "n_slots // 2",
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Each request's track slot (its ping-pong buffer), drawn in the upper half of the slots."
+    },
+    "track_steps": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": 1,
+        "distinct": false
+      },
+      "description": "The accepted step to snapshot, or -1."
+    }
+  },
+  "outputs": {
+    "folded": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "description": "Records each request folded into its checkpoint."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_sequences": 4,
+        "n_slots": 10,
+        "n_replay_rows": 10
+      }
+    },
+    {
+      "axes": {
+        "n_sequences": 8,
+        "n_slots": 18,
+        "n_replay_rows": 18
+      }
+    },
+    {
+      "axes": {
+        "n_sequences": 16,
+        "n_slots": 34,
+        "n_replay_rows": 34
+      }
+    },
+    {
+      "axes": {
+        "n_sequences": 32,
+        "n_slots": 66,
+        "n_replay_rows": 66
+      }
+    },
+    {
+      "axes": {
+        "n_sequences": 48,
+        "n_slots": 98,
+        "n_replay_rows": 98
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.4"
+    },
+    "author": "AKLR-Qwen4",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Fold of the ReplaySSM spec ring into the BF16 checkpoints of all GDN layers, one launch.\n\nOne program per (32-wide value block, request, layer x value head): it loads its [32, key_dim] block of the\ncheckpoint once into FP32 registers and walks the request's records in ring order, S = exp(g) S + d k^T with the\nhigh and low BF16 parts of d and k summed in FP32 (a rank-one update per record; a verify commits at most a few),\nstoring the track snapshot and the folded state when the walk passes their record counts, each rounded to BF16. Rows that neither fold nor track return after reading their cursors; the first program of a request writes\nits folded count.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _fold(\n    h0, d_hi, d_lo, k_hi, k_lo, g_ring,\n    state_indices, replay_indices, write_pos, cache_base, is_flush, accept_lens, track_indices, track_steps, folded,\n    s_state_layer, s_state_slot, s_d_layer, s_d_slot, s_k_layer, s_k_slot, s_g_layer, s_g_slot,\n    HV: tl.constexpr, GROUP: tl.constexpr, K: tl.constexpr, V: tl.constexpr, BV: tl.constexpr, L: tl.constexpr,\n):\n    i_v = tl.program_id(0)\n    i_n = tl.program_id(1)\n    i_lh = tl.program_id(2)\n    layer = (i_lh // HV).to(tl.int64)\n    hv = i_lh % HV\n    h = hv // GROUP\n    state_idx = tl.load(state_indices + i_n).to(tl.int64)\n    replay = tl.load(replay_indices + i_n).to(tl.int64)\n    n_hist = tl.load(write_pos + replay).to(tl.int32)\n    fold = (tl.load(is_flush + replay) != 0) & (state_idx >= 0)\n    if (i_v == 0) & (i_lh == 0):\n        tl.store(folded + i_n, tl.where(fold, tl.minimum(n_hist, L), 0))\n    if state_idx < 0:\n        return\n    track_idx = tl.load(track_indices + i_n).to(tl.int64)\n    track_step = tl.load(track_steps + i_n).to(tl.int32)\n    has_track = (track_idx >= 0) & (track_step >= 0)\n    n_acc = tl.load(accept_lens + i_n).to(tl.int32)\n    track_len = tl.where(has_track, tl.minimum(tl.maximum(n_hist - n_acc + track_step + 1, 0), L), -1)\n    if (not fold) and (not has_track):\n        return\n    n_fold = tl.where(fold, tl.minimum(n_hist, L), -1)\n    n_walk = tl.maximum(n_fold, track_len)\n    base = tl.load(cache_base + replay).to(tl.int32)\n    o_k = tl.arange(0, K)\n    o_v = i_v * BV + tl.arange(0, BV)\n    st = h0 + layer * s_state_layer + hv * V * K + o_v[:, None] * K + o_k[None, :]\n    S = tl.load(st + state_idx * s_state_slot).to(tl.float32)\n    if track_len == 0:\n        tl.store(st + track_idx * s_state_slot, S.to(h0.dtype.element_ty))\n    if n_fold == 0:\n        tl.store(st + state_idx * s_state_slot, S.to(h0.dtype.element_ty))\n    gp = g_ring + layer * s_g_layer + replay * s_g_slot + hv * L\n    dbase = layer * s_d_layer + replay * s_d_slot + hv * L * V + o_v\n    kbase = layer * s_k_layer + replay * s_k_slot + h * L * K + o_k\n    for t in range(0, n_walk):\n        ph = (base + t) & (L - 1)\n        gt = tl.load(gp + ph).to(tl.float32)\n        dt = tl.load(d_hi + dbase + ph * V).to(tl.float32) + tl.load(d_lo + dbase + ph * V).to(tl.float32)\n        kt = tl.load(k_hi + kbase + ph * K).to(tl.float32) + tl.load(k_lo + kbase + ph * K).to(tl.float32)\n        S = S * tl.exp(gt) + dt[:, None] * kt[None, :]\n        if t + 1 == track_len:\n            tl.store(st + track_idx * s_state_slot, S.to(h0.dtype.element_ty))\n        if t + 1 == n_fold:\n            tl.store(st + state_idx * s_state_slot, S.to(h0.dtype.element_ty))\n\n\ndef run(*, checkpoint, ring_d, ring_d_lo, ring_k, ring_k_lo, ring_g, state_indices, replay_indices, write_pos,\n        cache_base, is_flush, accept_lens, track_indices, track_steps, folded):\n    layers, _, heads, value_dim, key_dim = checkpoint.shape\n    block_v = 32\n    _fold[(triton.cdiv(value_dim, block_v), state_indices.shape[0], heads * layers)](\n        checkpoint, ring_d, ring_d_lo, ring_k, ring_k_lo, ring_g,\n        state_indices, replay_indices, write_pos, cache_base, is_flush, accept_lens, track_indices, track_steps,\n        folded,\n        checkpoint.stride(0), checkpoint.stride(1), ring_d.stride(0), ring_d.stride(1), ring_k.stride(0),\n        ring_k.stride(1), ring_g.stride(0), ring_g.stride(1),\n        HV=heads, GROUP=heads // ring_k.shape[2], K=key_dim, V=value_dim, BV=block_v, L=ring_g.shape[-1],\n        num_warps=2,\n    )\n"
+      }
+    ]
+  }
+}
