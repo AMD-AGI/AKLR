@@ -1,0 +1,153 @@
+{
+  "schema_version": 5,
+  "name": "bf16x3_router_gemm_n128_k6144_terms3",
+  "contract_id": "bf16x3_router_gemm@1.0",
+  "description": "out = x @ (weight_split[0] + weight_split[1] + weight_split[2]).T: bf16 rows times the sum of the weight's bf16 terms, every product exact and summed in float32, as an fp32 GEMM of the rows and the fp32 weight.",
+  "op_type": "router_gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 128,
+      "description": "Experts."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Hidden size."
+    },
+    "terms": {
+      "type": "const",
+      "value": 3,
+      "description": "The weight's bf16 terms."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "x": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The rows."
+    },
+    "weight_split": {
+      "shape": [
+        "terms",
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The fp32 gate weight as its bf16 terms, largest first (vLLM's split_bf16x3)."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "float32",
+      "description": "The router logits."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 1.487,
+      "microseconds": 19.2
+    },
+    {
+      "axes": {
+        "m": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 1.437,
+      "microseconds": 29.6
+    },
+    {
+      "axes": {
+        "m": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 1.421,
+      "microseconds": 40.3
+    },
+    {
+      "axes": {
+        "m": 12288
+      },
+      "accuracy": "passed",
+      "speedup": 1.258,
+      "microseconds": 55.2
+    },
+    {
+      "axes": {
+        "m": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 1.362,
+      "microseconds": 67.2
+    },
+    {
+      "axes": {
+        "m": 24576
+      },
+      "accuracy": "passed",
+      "speedup": 1.397,
+      "microseconds": 91.8
+    },
+    {
+      "axes": {
+        "m": 32768
+      },
+      "accuracy": "passed",
+      "speedup": 1.14,
+      "microseconds": 124.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "author": "RuibinCheung",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"The fp32 MoE gate's GEMM with its weight in three bf16 terms, for gfx950: every product of a bf16 row element and\na weight term is exact, summed in one float32 accumulator. Small batches run a Triton split-K loop and a sum launch;\nlarger ones a FlyDSL split-K loop whose K splits sum their partials in the same launch, in a fixed order.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nimport triton\nimport triton.language as tl\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl._mlir.dialects import vector as vec_d\nfrom flydsl.expr import arith, const_expr, range_constexpr, rocdl\nfrom flydsl.expr.typing import T, Vector\n\n\n@triton.jit\ndef _router_kernel(\n    x_ptr,\n    w_ptr,\n    part_ptr,\n    M,\n    stride_xm,\n    N: tl.constexpr,\n    K: tl.constexpr,\n    TERMS: tl.constexpr,\n    SPLIT: tl.constexpr,\n    BLOCK_M: tl.constexpr,\n    BLOCK_N: tl.constexpr,\n    BLOCK_K: tl.constexpr,\n    X_CG: tl.constexpr,\n):\n    pid = tl.program_id(0)\n    split = pid % SPLIT\n    rest = pid // SPLIT\n    num_n: tl.constexpr = N // BLOCK_N\n    pid_n = rest % num_n\n    pid_m = rest // num_n\n    KS: tl.constexpr = K // SPLIT\n    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)\n    offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)\n    offs_k = split * KS + tl.arange(0, BLOCK_K)\n    m_mask = offs_m < M\n    x_ptrs = x_ptr + offs_m.to(tl.int64)[:, None] * stride_xm + offs_k[None, :]\n    w_ptrs = w_ptr + offs_n[:, None] * K + offs_k[None, :]\n    acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)\n    for _ in range(0, KS // BLOCK_K):\n        if X_CG:\n            x = tl.load(x_ptrs, mask=m_mask[:, None], other=0.0, cache_modifier=\".cg\")\n        else:\n            x = tl.load(x_ptrs, mask=m_mask[:, None], other=0.0)\n        for t in tl.static_range(TERMS):\n            w = tl.load(w_ptrs + t * N * K)\n            acc += tl.dot(x, w.T)\n        x_ptrs += BLOCK_K\n        w_ptrs += BLOCK_K\n    part = part_ptr + split * M * N + offs_m.to(tl.int64)[:, None] * N + offs_n[None, :]\n    tl.store(part, acc, mask=m_mask[:, None])\n\n\n@triton.jit\ndef _sum_kernel(part_ptr, out_ptr, M, N: tl.constexpr, SPLIT: tl.constexpr, BLOCK_M: tl.constexpr):\n    offs_m = tl.program_id(0) * BLOCK_M + tl.arange(0, BLOCK_M)\n    offs_n = tl.arange(0, N)\n    mask = (offs_m < M)[:, None]\n    offs = offs_m.to(tl.int64)[:, None] * N + offs_n[None, :]\n    acc = tl.zeros((BLOCK_M, N), dtype=tl.float32)\n    for s in tl.static_range(SPLIT):\n        acc += tl.load(part_ptr + s * M * N + offs, mask=mask, other=0.0)\n    tl.store(out_ptr + offs, acc, mask=mask)\n\n\n_F_BK = 64\n_WAVES = 8\n_DMA_SLOTS = 3\n_X_WRITE_GROUP = 6  # register ring: the group after which the next step's rows are written to LDS\n_CNT_LINE = 64  # bytes of a (tile, wave strip) counter line: the arrival count, then one claim word per split\n_OOB = 0x7FFFFFF0\n_C_AUX = 17  # sc0 sc1: partials and counters are shared device-wide between the splits' workgroups\n_X_AUX = 2  # the rows are read once: non-temporal, so they do not evict the weight slice from L2\n_POLL_LIMIT = 256  # polls (each a device-coherent load and a short sleep) before a split leaves its slice\n# Claim bits of a split's slice: the owner sums it; the owner left it stored; the last arrival stopped waiting. The\n# last arrival sums a slice whose owner left before it stopped waiting, else the owner does: one summer each.\n_OWNER_SUMS, _OWNER_LEFT, _LAST_LEFT = 1, 4, 8\n\n\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(T.i32, v).result\n        return std_arith.ExtSIOp(T.i32, v).result\n    return std_arith.IndexCastOp(T.i32, v).result\n\n\ndef _rsrc(tensor, num_records_bytes):\n    buf = rocdl.make_buffer_tensor(tensor, max_size=False, num_records_bytes=num_records_bytes)\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(fx.get_iter(buf)))\n\n\ndef _bstore(data, rsrc, byte_off, aux):\n    rocdl_d.RawPtrBufferStoreOp(\n        fx.arith.unwrap(data),\n        rsrc,\n        _as_i32(byte_off),\n        fx.arith.constant(0),\n        aux=ir.IntegerAttr.get(T.i32, aux),\n    )\n\n\ndef _bload(rsrc, voff, soff, aux=0):\n    return rocdl.raw_ptr_buffer_load(T.vec(4, T.i32), rsrc, _as_i32(voff), _as_i32(soff), aux=aux)\n\n\ndef _lds_ptr(addr):\n    return llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), fx.arith.unwrap(addr)).result\n\n\ndef _swz(r):\n    # 16-byte chunk XOR (row / 2) mod 8: the 16 rows one ds_read_b128 touches land on distinct banks.\n    return (r // 2) % 8\n\n\ndef _fly_build(n, k, terms, P, BM, dma):\n    GS = 2  # row tiles per MFMA group\n    THREADS = _WAVES * 64\n    WN = _WAVES  # each wave takes all the tile's rows\n    CT = n // WN // 16  # col tiles per wave\n    assert CT * 16 * WN == n\n    MS = BM // 16  # row tiles per wave\n    NA = MS * CT\n    LOOPS = k // _F_BK\n    NK = LOOPS // P\n    NS = _DMA_SLOTS if dma else 2\n    assert NK * P == LOOPS and NK % NS == 0 and NK >= 2 * NS\n    XV = BM * _F_BK // 8 // THREADS  # dwordx4 x loads per thread per step\n    ROW = _F_BK * 2  # bytes\n    SLOT = BM * ROW\n\n    @fx.struct\n    class SharedStorage:\n        buf: fx.Array[fx.BFloat16, NS * BM * _F_BK + 2 * _WAVES, 16]\n\n    assert MS % P == 0 and 4 + 4 * P <= _CNT_LINE\n    FLAG_OFF = NS * SLOT  # one arrival word per wave past the ring\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def router_v2(A: fx.Tensor, B: fx.Tensor, C: fx.Tensor, O: fx.Tensor, CNT: fx.Tensor, M: fx.Int32):\n        bf16x8 = T.vec(8, T.bf16)\n        lds = fx.SharedAllocator().allocate(SharedStorage)\n        lds_base = fx.Int64(fx.ptrtoint(lds.buf.peek().ptr))\n        m_rt = fx.Int32(M)\n        ntiles = (m_rt + (BM - 1)) // BM\n        c_rsrc = _rsrc(C, fx.Int64(ntiles) * (P * BM * n * 4))\n        a_rsrc = _rsrc(A, fx.Int64(m_rt) * (k * 2))\n        b_rsrc = _rsrc(B, terms * n * k * 2)\n\n        tid = fx.thread_idx.x\n        wid = tid // 64\n        lane = tid % 64\n        bid = fx.block_idx.x\n        jsplit = bid % P\n        m_off = bid // P * BM\n        kb0 = jsplit * NK\n\n        g = lane // 16\n        wn = wid % WN\n        l16 = lane % 16\n        xr = tid // 8\n        xc = tid % 8\n        x_wr = xr * ROW + ((xc ^ _swz(xr)) * 16)\n        # a DMA lands each lane's 16 bytes lane-linearly in LDS, so the lane fetches the swizzled global chunk\n        x_chunk = (xc ^ _swz(xr)) if dma else xc\n        x_rows = []\n        for ii in range_constexpr(XV):\n            row = m_off + xr + 64 * ii\n            row = (row < m_rt).select(row, 0)\n            x_rows.append(row * (k * 2) + x_chunk * 16)\n        wave_lds = rocdl.readfirstlane(T.i32, _as_i32(wid * (64 * 16)))\n        x_rd = [l16 * ROW + (((2 * g + kk) ^ _swz(l16)) * 16) for kk in range(2)]\n        w_off = [\n            [(t * n + wn * (CT * 16) + ct * 16 + l16) * (k * 2) + g * 32 for ct in range(CT)]\n            for t in range(terms)\n        ]\n\n        rot = (bid // P) % NK\n\n        def soff(kstep):\n            # Each tile starts its K slice at its own step (rot) and wraps: tiles that run together read different\n            # K columns. Each tile's order is fixed by its index, so the sum stays deterministic.\n            v = fx.Int32(_as_i32(kstep) + _as_i32(rot))\n            v = (v >= NK).select(v - NK, v)\n            return rocdl.readfirstlane(T.i32, _as_i32((kb0 + v) * ROW))\n\n        def barrier(vm=None):\n            wait = \"s_waitcnt lgkmcnt(0)\" if vm is None else f\"s_waitcnt vmcnt({vm}) lgkmcnt(0)\"\n            rocdl.sched_barrier(0)\n            llvm.InlineAsmOp(None, [], wait + \"\\n\\ts_barrier\", \"\", has_side_effects=True)\n            rocdl.sched_barrier(0)\n\n        def dma_x(ii, slot, so):\n            addr = lds_base + fx.Int64(slot * SLOT + ii * 64 * ROW) + fx.Int64(wave_lds)\n            rocdl_d.raw_ptr_buffer_load_async_lds(\n                a_rsrc,\n                _lds_ptr(addr),\n                _as_i32(16),\n                _as_i32(x_rows[ii]),\n                _as_i32(so),\n                _as_i32(0),\n                aux=ir.IntegerAttr.get(T.i32, _X_AUX),\n            )\n\n        def load_w(kstep):\n            so = soff(kstep)\n            out = []\n            for h in range_constexpr(2):\n                for t in range_constexpr(terms):\n                    for ct in range_constexpr(CT):\n                        out.append(_bload(b_rsrc, w_off[t][ct] + h * 16, so))\n            return out\n\n        def load_x(kstep):\n            so = soff(kstep)\n            return [_bload(a_rsrc, x_rows[ii], so, _X_AUX) for ii in range_constexpr(XV)]\n\n        def write_x(xs, slot):\n            for ii in range_constexpr(XV):\n                addr = lds_base + fx.Int64(x_wr + (slot * SLOT + ii * 64 * ROW))\n                llvm.StoreOp(xs[ii], _lds_ptr(addr), alignment=16)\n\n        def read_x(slot, i, kk):\n            addr = lds_base + fx.Int64(x_rd[kk] + (slot * SLOT + i * 16 * ROW))\n            v = llvm.LoadOp(T.vec(4, T.i32), _lds_ptr(addr), alignment=16).result\n            return vec_d.BitCastOp(bf16x8, v).result\n\n        groups = [(kk, q) for kk in range(2) for q in range(MS // GS)]\n        # The weight loads leave at the top of the step (the next step waits on them); the row loads, for two\n        # steps ahead, go out one per group from group XG0 on rather than in one burst behind the barrier.\n        XG0 = {256: 12, 384: 14}[BM]\n        assert XG0 + XV <= len(groups)\n\n        def step(acc, slot, wcur, kstep, do_w, do_x, xcarry=None, vm=None):\n            # Register ring: the rows loaded here are written to the other slot by the next step (xcarry).\n            # DMA ring: the rows go into the slot read two steps on, last read in the step before this one; the\n            # barrier waits only for the DMA of two steps back (vm), leaving the previous step's in flight.\n            barrier(vm)\n            w_next = load_w(kstep + 1) if do_w else None\n            so_x = soff(kstep + 2)\n            xn = []\n            rocdl.sched_barrier(0)\n            wf = [vec_d.BitCastOp(bf16x8, wv).result for wv in wcur]\n            out = list(acc)\n            frags = [read_x(slot, q * GS + r, kk) for r in range(GS) for kk, q in groups[:1]]\n            for gi in range_constexpr(len(groups)):\n                kk, q = groups[gi]\n                nxt = []\n                if const_expr(gi + 1 < len(groups)):\n                    kk2, q2 = groups[gi + 1]\n                    nxt = [read_x(slot, q2 * GS + r, kk2) for r in range(GS)]\n                dx = do_x and XG0 <= gi < XG0 + XV\n                if const_expr(dx and dma):\n                    dma_x(gi - XG0, (slot + 2) % NS, so_x)\n                if const_expr(dx and not dma):\n                    xn.append(_bload(a_rsrc, x_rows[gi - XG0], so_x, _X_AUX))\n                if const_expr(gi + 1 < len(groups) or dx):\n                    # pinned: left free, the scheduler sinks these reads to the group's last MFMA\n                    rocdl.sched_barrier(0)\n                for t in range_constexpr(terms):\n                    for ct in range_constexpr(CT):\n                        for r in range_constexpr(GS):\n                            i = (q * GS + r) * CT + ct\n                            out[i] = rocdl.mfma_f32_16x16x32_bf16(\n                                T.vec(4, T.f32), [wf[(kk * terms + t) * CT + ct], frags[r], out[i], 0, 0, 0]\n                            )\n                rocdl.sched_barrier(0)\n                frags = nxt\n                if const_expr(xcarry is not None and gi == _X_WRITE_GROUP):\n                    write_x(xcarry, 1 - slot)\n                    rocdl.sched_barrier(0)\n            return out, w_next, xn\n\n        acc = [arith.constant_vector(0.0, T.vec(4, T.f32))] * NA\n        if const_expr(dma):\n            for j in range_constexpr(NS - 1):\n                so0 = soff(j)\n                for ii in range_constexpr(XV):\n                    dma_x(ii, j, so0)\n                if const_expr(j == 0):\n                    w0 = load_w(0)\n            for _it, state in range(0, NK // NS - 1, 1, init=[fx.Int32(0)] + acc + w0):\n                ks = state[0]\n                acc = state[1 : 1 + NA]\n                wc = state[1 + NA :]\n                for j in range_constexpr(NS):\n                    acc, wc, _ = step(acc, j, wc, ks + fx.Int32(j), True, True, vm=XV)\n                results = yield [ks + fx.Int32(NS)] + acc + wc\n            ks = results[0]\n            acc = results[1 : 1 + NA]\n            wc = results[1 + NA :]\n            for j in range_constexpr(NS):\n                s_abs = NK - NS + j\n                vm = XV if s_abs <= NK - 2 else 0\n                acc, wc, _ = step(acc, j, wc, ks + fx.Int32(j), j < NS - 1, s_abs + NS - 1 < NK, vm=vm)\n        else:\n            w0 = load_w(0)\n            x0 = load_x(0)\n            x1 = load_x(1)\n            write_x(x0, 0)\n            NW = 2 * terms * CT\n            for _it, state in range(0, NK // 2 - 1, 1, init=[fx.Int32(0)] + acc + w0 + x1):\n                ks = state[0]\n                acc = state[1 : 1 + NA]\n                wc = state[1 + NA : 1 + NA + NW]\n                xc_ = state[1 + NA + NW :]\n                acc, wb, xb = step(acc, 0, wc, ks, True, True, xc_)\n                acc, wa, xa = step(acc, 1, wb, ks + fx.Int32(1), True, True, xb)\n                results = yield [ks + fx.Int32(2)] + acc + wa + xa\n            ks = results[0]\n            acc = results[1 : 1 + NA]\n            wc = results[1 + NA : 1 + NA + NW]\n            xc_ = results[1 + NA + NW :]\n            acc, wb, _ = step(acc, 0, wc, ks, True, False, xc_)\n            acc, _, _ = step(acc, 1, wb, ks + fx.Int32(1), False, False)\n\n        # Each wave stores its partial strip device-coherent but for its own share of the rows, counts itself in\n        # on its (tile, strip) counter, and sums its share of every split's partial in split order into out.\n        tile = bid // P\n        SL = MS // P  # row tiles of a split's slice\n        FB = 8  # row tiles summed between scheduling barriers\n\n        def poffs(p, i, ct):  # tile-blocked: each wave's store of one fragment is one contiguous KiB\n            return ((((p * ntiles + tile) * WN + wn) * MS + i) * CT + ct) * 1024 + lane * 16\n\n        def store_rows(i0, i1, skip_own):\n            for i in range_constexpr(i0, i1):\n                for ct in range_constexpr(CT):\n                    off = poffs(jsplit, i, ct)\n                    if const_expr(skip_own):\n                        off = (jsplit == i // SL).select(_OOB, off)\n                    _bstore(Vector(acc[i * CT + ct]), c_rsrc, off, _C_AUX)\n\n        rocdl.sched_barrier(0)\n        store_rows(0, MS, True)\n        rocdl.sched_barrier(0)\n        rocdl.s_waitcnt(vmcnt=0)\n        rocdl.sched_barrier(0)\n        flag_ptr = _lds_ptr(lds_base + fx.Int64(FLAG_OFF + wid * 4))\n        line = (tile * WN + wn) * _CNT_LINE\n        cbase = fx.arith.unwrap(fx.to_llvm_ptr(fx.get_iter(CNT)))\n\n        def cptr(byte_off):\n            return llvm.GEPOp(\n                ir.Type.parse(\"!llvm.ptr<1>\"),\n                cbase,\n                [std_arith.ExtSIOp(T.i64, _as_i32(byte_off)).result],\n                [-(2**31)],\n                ir.IntegerType.get_signless(8),\n                None,\n            ).result\n\n        def bcast():\n            rocdl.s_waitcnt(lgkmcnt=0)\n            return fx.Int32(rocdl.readfirstlane(T.i32, llvm.LoadOp(T.i32, flag_ptr, alignment=4).result))\n\n        def claim(sl):\n            return cptr(line + 4 * (1 + sl))\n\n        def atomic_or(ptr, bits):\n            return llvm.atomicrmw(\n                llvm.AtomicBinOp._or,\n                ptr,\n                fx.arith.unwrap(_as_i32(bits)),\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n                alignment=4,\n            )\n\n        if lane == fx.Int32(0):\n            old0 = llvm.atomicrmw(\n                llvm.AtomicBinOp.add,\n                cptr(line),\n                fx.arith.unwrap(fx.arith.constant(1)),\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n                alignment=4,\n            )\n            llvm.StoreOp(old0, flag_ptr, alignment=4)\n        arrived = bcast()\n        last = arrived == fx.Int32(P - 1)\n        # not last: wait a bounded time for the others; one that runs out leaves its slice to the last arrival\n        if arrived != fx.Int32(P - 1):\n            addr = llvm.PtrToIntOp(T.i64, cptr(line)).result\n            polled = llvm.InlineAsmOp(\n                ir.Type.parse(\"!llvm.struct<(i32, i32, i32)>\"),\n                [addr],\n                \"s_mov_b32 $1, 0\\n\"\n                \"L_poll_${:uid}:\\n\\t\"\n                \"global_load_dword $0, $3, off sc0 sc1\\n\\t\"\n                \"s_waitcnt vmcnt(0)\\n\\t\"\n                \"v_readfirstlane_b32 $2, $0\\n\\t\"\n                f\"s_cmp_ge_u32 $2, {P}\\n\\t\"\n                \"s_cbranch_scc1 L_done_${:uid}\\n\\t\"\n                \"s_sleep 2\\n\\t\"\n                \"s_add_u32 $1, $1, 1\\n\\t\"\n                f\"s_cmp_lt_u32 $1, {_POLL_LIMIT}\\n\\t\"\n                \"s_cbranch_scc1 L_poll_${:uid}\\n\"\n                \"L_done_${:uid}:\",\n                \"=&v,=&s,=&s,v,~{scc}\",\n                has_side_effects=True,\n            ).result\n            llvm.StoreOp(llvm.ExtractValueOp(T.i32, polled, [0]).result, flag_ptr, alignment=4)\n        if last:\n            llvm.StoreOp(fx.arith.unwrap(fx.arith.constant(P)), flag_ptr, alignment=4)\n        seen = bcast()\n        o_rsrc = _rsrc(O, fx.Int64(m_rt) * (n * 4))\n\n        def fold_slice(sl):\n            for b0 in range_constexpr(sl * SL, (sl + 1) * SL, FB):\n                rocdl.sched_barrier(0)\n                for i in range_constexpr(b0, min(b0 + FB, (sl + 1) * SL)):\n                    row = m_off + i * 16 + l16\n                    live = row < m_rt\n                    for ct in range_constexpr(CT):\n                        col = wn * (CT * 16) + ct * 16 + g * 4\n                        fsum = arith.constant_vector(0.0, T.vec(4, T.f32))\n                        for p in range_constexpr(P):\n                            own = jsplit == p\n                            ld = _bload(c_rsrc, own.select(_OOB, poffs(p, i, ct)), 0, _C_AUX)\n                            ldf = vec_d.BitCastOp(T.vec(4, T.f32), fx.arith.unwrap(ld)).result\n                            v = std_arith.SelectOp(\n                                fx.arith.unwrap(own), fx.arith.unwrap(acc[i * CT + ct]), ldf\n                            ).result\n                            fsum = std_arith.AddFOp(fx.arith.unwrap(fsum), v).result\n                        _bstore(Vector(fsum), o_rsrc, live.select((row * n + col) * 4, _OOB), 0)\n\n        if (seen >= fx.Int32(P)) & (arrived != fx.Int32(P - 1)) & (lane == fx.Int32(0)):\n            atomic_or(claim(jsplit), _OWNER_SUMS)\n        for sl in range_constexpr(P):\n            if (seen >= fx.Int32(P)) & (jsplit == sl):\n                fold_slice(sl)\n        if seen < fx.Int32(P):\n            for sl in range_constexpr(P):\n                if jsplit == sl:\n                    store_rows(sl * SL, (sl + 1) * SL, False)\n            rocdl.sched_barrier(0)\n            rocdl.s_waitcnt(vmcnt=0)\n            rocdl.sched_barrier(0)\n            if lane == fx.Int32(0):\n                llvm.StoreOp(atomic_or(claim(jsplit), _OWNER_LEFT), flag_ptr, alignment=4)\n            o4v = bcast()\n            for sl in range_constexpr(P):\n                if ((o4v & fx.Int32(_LAST_LEFT)) != fx.Int32(0)) & (jsplit == sl):\n                    fold_slice(sl)\n        if last:\n            lane_ok = (lane < fx.Int32(P)) & (lane != jsplit)\n            resolved = _OWNER_SUMS | _OWNER_LEFT\n            pre = lane_ok.select(0, resolved)\n            waddr = claim((lane < fx.Int32(P)).select(lane, P - 1))\n            laddr = llvm.PtrToIntOp(T.i64, waddr).result\n            lp = llvm.InlineAsmOp(\n                ir.Type.parse(\"!llvm.struct<(i32, i32, i32)>\"),\n                [laddr, fx.arith.unwrap(_as_i32(pre))],\n                \"s_mov_b32 $1, 0\\n\"\n                \"L_lpoll_${:uid}:\\n\\t\"\n                \"global_load_dword $0, $3, off sc0 sc1\\n\\t\"\n                \"s_waitcnt vmcnt(0)\\n\\t\"\n                \"v_or_b32 $2, $0, $4\\n\\t\"\n                f\"v_and_b32 $2, {resolved}, $2\\n\\t\"\n                \"v_cmp_eq_u32 vcc, 0, $2\\n\\t\"\n                \"s_cbranch_vccz L_ldone_${:uid}\\n\\t\"\n                \"s_sleep 2\\n\\t\"\n                \"s_add_u32 $1, $1, 1\\n\\t\"\n                f\"s_cmp_lt_u32 $1, {_POLL_LIMIT}\\n\\t\"\n                \"s_cbranch_scc1 L_lpoll_${:uid}\\n\"\n                \"L_ldone_${:uid}:\",\n                \"=&v,=&s,=&v,v,v,~{vcc},~{scc}\",\n                has_side_effects=True,\n            ).result\n            wlast = fx.Int32(llvm.ExtractValueOp(T.i32, lp, [0]).result)\n            npoll = fx.Int32(llvm.ExtractValueOp(T.i32, lp, [1]).result)\n            w4 = (wlast & fx.Int32(_OWNER_LEFT)) != fx.Int32(0)\n            bal = rocdl.ballot(T.i64, fx.arith.unwrap(w4 & lane_ok))\n            llvm.StoreOp(std_arith.TruncIOp(T.i32, bal).result, flag_ptr, alignment=4)\n            if npoll >= fx.Int32(_POLL_LIMIT):\n                unres = ((wlast | fx.Int32(_as_i32(pre))) & fx.Int32(resolved)) == fx.Int32(0)\n                o8 = atomic_or(waddr, unres.select(_LAST_LEFT, 0))\n                f4 = (fx.Int32(o8) & fx.Int32(_OWNER_LEFT)) != fx.Int32(0)\n                bal2 = rocdl.ballot(T.i64, fx.arith.unwrap(f4 & lane_ok))\n                llvm.StoreOp(std_arith.TruncIOp(T.i32, bal2).result, flag_ptr, alignment=4)\n            wonv = bcast()\n            for sl in range_constexpr(P):\n                if (wonv & fx.Int32(1 << sl)) != fx.Int32(0):\n                    fold_slice(sl)\n\n    @flyc.jit\n    def launch(\n        A: fx.Tensor, B: fx.Tensor, C: fx.Tensor, O: fx.Tensor, CNT: fx.Tensor, M: fx.Int32, stream: fx.Stream\n    ):\n        grid_x = (M + (BM - 1)) // BM * P\n        router_v2(A, B, C, O, CNT, M).launch(grid=(grid_x, 1, 1), block=(THREADS, 1, 1), stream=stream)\n\n    return launch\n\n\n@functools.cache\ndef _fly_compiled(n, k, terms, P, BM, dma):\n    launch = _fly_build(n, k, terms, P, BM, dma)\n    dev = torch.cuda.current_device()\n    a = torch.empty((BM, k), dtype=torch.bfloat16, device=dev)\n    b = torch.empty((terms * n, k), dtype=torch.bfloat16, device=dev)\n    c = torch.empty((P, BM, n), dtype=torch.float32, device=dev)\n    o = torch.empty((BM, n), dtype=torch.float32, device=dev)\n    cnt = torch.empty((_CNT_LINE // 4,), dtype=torch.int32, device=dev)\n    opts = {\"amdgpu-kernarg-preload-count\": 16, \"amdgpu-mfma-vgpr-form\": False}\n    return flyc.compile[{\"llvm_options\": opts}](\n        launch, a, b, c, o, cnt, BM, fx.Stream(torch.cuda.current_stream(dev))\n    )\n\n\n# (largest m, (BLOCK_M, BLOCK_N, BLOCK_K, K slices, warps)) for 128 experts over a hidden size of 6144, measured on\n# MI355X back to back; past the last row, the last tile.\n_TILES = (\n    (2048, (128, 64, 128, 8, 8)),\n    (4096, (128, 64, 64, 8, 8)),\n    (8192, (256, 128, 64, 8, 8)),\n    (16384, (256, 128, 64, 4, 8)),\n    (1 << 31, (256, 128, 64, 2, 8)),\n)\n_X_CG = ((2048, True), (4096, False), (1 << 31, True))  # (largest m, rows loaded .cg by the Triton loop)\n# (largest m, (K splits, rows per tile, rows by DMA)) of the FlyDSL loop; no K splits: the Triton loop.\n_FLY = (\n    (4096, (0, 0, False)),\n    (8192, (8, 256, False)),\n    (12288, (8, 384, True)),\n    (16384, (4, 256, False)),\n    (24576, (4, 384, True)),\n    (1 << 31, (2, 256, False)),\n)\n\n\ndef _tile(m, n, k):\n    for rows, tile in _TILES:\n        if m <= rows:\n            break\n    block_m, block_n, block_k, split, warps = tile\n    while n % block_n:\n        block_n //= 2\n    while k % (split * block_k):\n        if split > 1:\n            split //= 2\n        else:\n            block_k //= 2\n    return block_m, block_n, block_k, split, warps\n\n\ndef run(*, x, weight_split, out=None):\n    m, k = x.shape\n    terms, n, _ = weight_split.shape\n    if out is None:\n        out = torch.empty((m, n), dtype=torch.float32, device=x.device)\n    p, bm, dma = next(cfg for rows, cfg in _FLY if m <= rows)\n    ring = _DMA_SLOTS if dma else 2\n    if (\n        p\n        and n == _WAVES * 16\n        and k % (_F_BK * p * ring) == 0\n        and x.is_contiguous()\n        and weight_split.is_contiguous()\n        and out.is_contiguous()\n    ):\n        tiles = triton.cdiv(m, bm)\n        part = torch.empty((p, tiles * bm, n), dtype=torch.float32, device=x.device)\n        cnt = torch.zeros((tiles * _WAVES * _CNT_LINE // 4,), dtype=torch.int32, device=x.device)\n        stream = fx.Stream(torch.cuda.current_stream(x.device))\n        _fly_compiled(n, k, terms, p, bm, dma)(x, weight_split.view(terms * n, k), part, out, cnt, m, stream)\n        return out\n    block_m, block_n, block_k, split, warps = _tile(m, n, k)\n    single = split == 1 and out.is_contiguous()\n    part = out if single else torch.empty((split, m, n), dtype=torch.float32, device=x.device)\n    grid = (triton.cdiv(m, block_m) * (n // block_n) * split,)\n    _router_kernel[grid](\n        x,\n        weight_split,\n        part,\n        m,\n        x.stride(0),\n        N=n,\n        K=k,\n        TERMS=terms,\n        SPLIT=split,\n        BLOCK_M=block_m,\n        BLOCK_N=block_n,\n        BLOCK_K=block_k,\n        X_CG=next(cg for rows, cg in _X_CG if m <= rows),\n        num_warps=warps,\n        num_stages=2,\n    )\n    if not single:\n        if triton.next_power_of_2(n) == n and out.is_contiguous():\n            _sum_kernel[(triton.cdiv(m, 32),)](part, out, m, N=n, SPLIT=split, BLOCK_M=32, num_warps=4)\n        else:\n            torch.sum(part, dim=0, out=out)\n    return out\n"
+      }
+    ]
+  }
+}

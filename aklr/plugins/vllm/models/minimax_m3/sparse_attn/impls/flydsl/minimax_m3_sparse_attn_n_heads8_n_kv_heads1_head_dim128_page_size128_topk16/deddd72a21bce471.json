@@ -1,0 +1,310 @@
+{
+  "schema_version": 5,
+  "name": "minimax_m3_sparse_attn_n_heads8_n_kv_heads1_head_dim128_page_size128_topk16",
+  "contract_id": "minimax_m3_sparse_attn@1.0",
+  "description": "MiniMax-M3's block-sparse GQA attention over a step's prefill tokens, every sequence's back to back: sequence s owns query rows cu_seqlens[s]:cu_seqlens[s + 1], holds seq_lens[s] tokens of which those rows are the last, and reads block b of its tokens (positions page_size * b .. page_size * b + page_size - 1) from page block_table[s, b] of kv_cache, whose position j holds the key in its first head_dim values and the value in the rest. Row i of the sequence sits at position p = seq_lens[s] - (cu_seqlens[s + 1] - cu_seqlens[s]) + i. For KV head g, the row's blocks are its entries of topk_indices[g, row]: its valid entries first, distinct, then -1. A key is visible to the row when its position is at most p (and below seq_lens[s]). Query head h attends with KV head h // (n_heads / n_kv_heads): softmax over the visible keys of q . (k * k_scale) * sm_scale, weights applied to v * v_scale; a row that sees no key outputs 0. max_query_len is at least every sequence's query rows.",
+  "op_type": "sparse_attn",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Query rows, every sequence's back to back."
+    },
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences."
+    },
+    "n_offsets": {
+      "type": "var",
+      "description": "Sequence offsets: sequences + 1."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of the KV cache."
+    },
+    "max_blocks": {
+      "type": "var",
+      "description": "Blocks a sequence's row of the block table holds."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 8,
+      "description": "Query heads on this rank."
+    },
+    "n_kv_heads": {
+      "type": "const",
+      "value": 1,
+      "description": "KV heads on this rank."
+    },
+    "head_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Dims of a query, key and value head."
+    },
+    "kv_dim": {
+      "type": "const",
+      "value": 256,
+      "description": "A page position's key and value dims."
+    },
+    "page_size": {
+      "type": "const",
+      "value": 128,
+      "description": "Tokens of a block, and positions of a page."
+    },
+    "topk": {
+      "type": "const",
+      "value": 16,
+      "description": "Entries of a row's top-k list."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's query, per query head."
+    },
+    "kv_cache": {
+      "shape": [
+        "n_pages",
+        "n_kv_heads",
+        "page_size",
+        "kv_dim"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "This layer's paged KV cache: per page and KV head, each position's key then value."
+    },
+    "topk_indices": {
+      "shape": [
+        "n_kv_heads",
+        "n_tokens",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "causal_block_topk",
+        "hi": "max_blocks - 1",
+        "block_size": 128
+      },
+      "description": "Each KV head's selected blocks per row: valid entries first, distinct, then -1. Drawn as one sequence's, row r at position r: its own block and earlier ones, which a row's neighbours mostly share, as the indexer selects them."
+    },
+    "block_table": {
+      "shape": [
+        "n_seqs",
+        "max_blocks"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_pages - 1",
+        "distinct": false
+      },
+      "description": "Each sequence's page per block."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_offsets"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Where each sequence's query rows start, then where the last ends."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_seqs"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "n_tokens",
+        "hi": "max_blocks * page_size",
+        "distinct": false
+      },
+      "description": "Each sequence's tokens: its prefix (computed in earlier steps) and its query rows. Drawn at least n_tokens, so that row r of the draw sits at position r or later and sees every block topk_indices names for it."
+    },
+    "k_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": 2
+      },
+      "description": "The keys' dequantization scale."
+    },
+    "v_scale": {
+      "shape": [1],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": 2
+      },
+      "description": "The values' dequantization scale."
+    },
+    "sm_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Multiplies every score; vLLM passes head_dim ** -0.5."
+    },
+    "max_query_len": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "At least every sequence's query rows (vLLM's max_query_len)."
+    }
+  },
+  "outputs": {
+    "output": {
+      "shape": [
+        "n_tokens",
+        "n_heads",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Each row's attention output per query head."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1024,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "max_query_len": 1024
+      },
+      "accuracy": "passed",
+      "speedup": 4.626,
+      "microseconds": 12.4
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "max_query_len": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 6.212,
+      "microseconds": 21.2
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "max_query_len": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 4.931,
+      "microseconds": 53.8
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_seqs": 1,
+        "n_offsets": 2,
+        "n_pages": 48000,
+        "max_blocks": 8192
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "max_query_len": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 4.243,
+      "microseconds": 128.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_seqs": 2,
+        "n_offsets": 3,
+        "n_pages": 48000,
+        "max_blocks": 8192
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "max_query_len": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 3.582,
+      "microseconds": 302.0
+    },
+    {
+      "axes": {
+        "n_tokens": 32760,
+        "n_seqs": 4,
+        "n_offsets": 5,
+        "n_pages": 48000,
+        "max_blocks": 8192
+      },
+      "scalars": {
+        "sm_scale": 0.0883883461356163,
+        "max_query_len": 32760
+      },
+      "accuracy": "passed",
+      "speedup": 3.166,
+      "microseconds": 682.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.5.0"
+    },
+    "author": "RuibinCheung",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"MiniMax-M3 block-sparse GQA prefill attention in one FlyDSL launch: a workgroup per tile of TQ query\ntokens, its waves splitting each selected block by key quarter, each block's fp8 keys and values read once for\nthe tile and the waves' softmax states merged in a fixed order; large inputs run a tile as two halves.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir.dialects import arith as _arith\nfrom flydsl._mlir.dialects import math as _math\nfrom flydsl.expr import range_constexpr, rocdl\nfrom flydsl.expr.typing import BFloat16, Float32, Int32, T\nfrom flydsl.expr.typing import Vector as Vec\n\nGROUP = 8\nHEAD_DIM = 128\nKV_DIM = 256\nPAGE = 128\nTOPK = 16\nTQ = 4\nWAVES = PAGE // 32  # wave w walks keys 32 w .. 32 w + 31 of every block\nLOG2E = 1.4426950408889634\nTAU = 8.0  # log2 headroom: a wave rescales only when a row's chunk max passes its reference by more than this\nVROW = HEAD_DIM + 16  # V tile row in bf16, padded so the rows of a transposed read hit other banks\nRING = 32 * HEAD_DIM // 4  # int32 words of a V ring slot: one chunk's fp8 values\n# per-wave LDS region in int32 words: the merge's O from word 0 (also the V tile or ring), then m, l, the list\nW_M = 4096\nW_L = 4128\nW_BLK = 4160\nW_MSK = 4224\nW_PG = 4288\nREG = 4352\n\n\ndef _lanes_below(pred):\n    bal = rocdl.ballot(T.i64, pred)\n    lo = _arith.trunci(T.i32, bal)\n    hi = _arith.trunci(T.i32, _arith.shrui(bal, fx.Int64(32).ir_value()))\n    return fx.Int32(rocdl.mbcnt_hi(T.i32, hi, rocdl.mbcnt_lo(T.i32, lo, fx.Int32(0).ir_value())))\n\n\ndef _cvt8(words):\n    \"\"\"words of e4m3 -> twice as many words of bf16 pairs, in byte order\"\"\"\n    one = fx.Float32(1.0).ir_value()\n    out = []\n    for e in range_constexpr(len(words)):\n        w = fx.Int32(words[e]).ir_value()\n        for hi in (False, True):\n            p = rocdl.cvt_scalef32_pk_bf16_fp8(T.vec(2, T.bf16), w, one, hi)\n            out.append(fx.Int32(Vec(p).bitcast(Int32)[0]))\n    return out\n\n\ndef _pk_fp8(vals):\n    \"\"\"four f32 -> one word of e4m3 (round to nearest even), in order\"\"\"\n    w = rocdl.cvt_pk_fp8_f32(\n        T.i32, fx.Float32(vals[0]).ir_value(), fx.Float32(vals[1]).ir_value(), fx.Int32(0).ir_value(), False\n    )\n    return rocdl.cvt_pk_fp8_f32(\n        T.i32, fx.Float32(vals[2]).ir_value(), fx.Float32(vals[3]).ir_value(), w, True\n    )\n\n\ndef _q_split(qv, qk_scale, xors):\n    \"\"\"q exactly as hi + lo e4m3 per row, the row scaled by 2^s so its max |q| sits one binade below the e4m3\n    max's and 2^-s folded into the lane's score scale; `xors` reach the row's other lanes. Returns the 32-byte\n    B operands, hi and lo, in dim order, and the lane's scale.\"\"\"\n    qf = [Vec(x).to(Float32) for x in qv]\n    m8 = Vec(_math.absf(qf[0]))\n    for s in range_constexpr(1, len(qf)):\n        m8 = m8.maximumf(Vec(_math.absf(qf[s])))\n    qmax = fx.Float32(m8[0])\n    for e in range_constexpr(1, 8):\n        qmax = qmax.maximumf(fx.Float32(m8[e]))\n    for d in xors:\n        qmax = qmax.maximumf(qmax.shuffle_xor(d, 64))\n    qe = (fx.Int32(Vec.from_elements([qmax], Float32).bitcast(Int32)[0]) >> fx.Int32(23)) & fx.Int32(255)\n    qe = (qe < fx.Int32(8)).select(fx.Int32(8), qe)\n    up = fx.Float32(Vec.from_elements([(fx.Int32(261) - qe) << fx.Int32(23)], Int32).bitcast(Float32)[0])\n    down = fx.Float32(Vec.from_elements([(qe - fx.Int32(7)) << fx.Int32(23)], Int32).bitcast(Float32)[0])\n    hiw = []\n    low = []\n    for s in range_constexpr(len(qf)):\n        q2 = qf[s] * (Vec.filled(8, 0.0, Float32) + up)\n        for g in range_constexpr(2):\n            vals = [fx.Float32(q2[4 * g + e]) for e in range(4)]\n            wh = _pk_fp8(vals)\n            hf = [Vec(rocdl.cvt_pk_f32_fp8(T.vec(2, T.f32), wh, sel)) for sel in (False, True)]\n            res = [vals[e] - fx.Float32(hf[e // 2][e % 2]) for e in range(4)]\n            hiw.append(fx.Int32(wh))\n            low.append(fx.Int32(_pk_fp8(res)))\n    qhi = [Vec.from_elements(hiw[m : m + 8], Int32) for m in range(0, len(hiw), 8)]\n    qlo = [Vec.from_elements(low[m : m + 8], Int32) for m in range(0, len(low), 8)]\n    return qhi, qlo, qk_scale * down\n\n\ndef _qk_fp8(regs, qhi, qlo):\n    \"\"\"S^T = K Q^T on the e4m3 MFMA, K straight from its loaded bytes, q as hi then lo\"\"\"\n    sa = Vec.filled(16, 0.0, Float32)\n    one = fx.Int32(0)\n    for m in range_constexpr(2):\n        ka = Vec(regs[2 * m]).shuffle(Vec(regs[2 * m + 1]), [0, 1, 2, 3, 4, 5, 6, 7])\n        for qq in (qhi[m], qlo[m]):\n            sa = Vec(\n                rocdl.mfma_scale_f32_32x32x64_f8f6f4(T.vec(16, T.f32), [ka, qq, sa, 0, 0, 0, one, 0, one])\n            )\n    return sa\n\n\ndef _qk_bf16(regs, qv):\n    \"\"\"S^T = K Q^T on the bf16 MFMA, K converted to bf16\"\"\"\n    sa = Vec.filled(16, 0.0, Float32)\n    for j in range_constexpr(4):\n        kw = _cvt8(Vec(regs[j]))\n        for u in range_constexpr(2):\n            ka = Vec.from_elements(kw[4 * u : 4 * u + 4], Int32).bitcast(BFloat16)\n            sa = Vec(rocdl.mfma_f32_32x32x16_bf16(T.vec(16, T.f32), [ka, qv[2 * j + u], sa]))\n    return sa\n\n\ndef _masked(sa, kbase, lim):\n    \"\"\"the scores of the keys past the row's position or the sequence set to -inf\"\"\"\n    neg_inf = fx.Float32(float(\"-inf\"))\n    return Vec.from_elements(\n        [\n            (kbase + fx.Int32(8 * (v // 4) + v % 4) <= lim).select(fx.Float32(sa[v]), neg_inf)\n            for v in range(16)\n        ],\n        Float32,\n    )\n\n\ndef _flat_tile(cu_t, nseq, b, lane):\n    \"\"\"workgroup b of a flattened grid takes the b-th tile from the end over every sequence's tiles back to\n    back (lane s holds sequence s, at most 64); a workgroup past the last tile gets q_len 0\"\"\"\n    cup = fx.get_iter(cu_t)\n    ok = lane < nseq\n    lo = fx.ptr_load(fx.add_offset(cup, ok.select(lane, fx.Int32(0))))\n    hi = fx.ptr_load(fx.add_offset(cup, ok.select(lane + fx.Int32(1), fx.Int32(0))))\n    ln = ok.select(hi - lo, fx.Int32(0))\n    cnt = (ln + fx.Int32(TQ - 1)) // fx.Int32(TQ)\n    incl = cnt\n    for d in (1, 2, 4, 8, 16, 32):\n        v = fx.Int32(rocdl.ds_bpermute(T.i32, ((lane - fx.Int32(d)) & fx.Int32(63)) * fx.Int32(4), incl))\n        incl = incl + (lane >= fx.Int32(d)).select(v, fx.Int32(0))\n    total = fx.Int32(rocdl.readlane(T.i32, incl, 63))\n    fid = total - fx.Int32(1) - b\n    pred = ok & (incl <= fid)\n    nle = _lanes_below(pred) + pred.select(fx.Int32(1), fx.Int32(0))\n    seq = fx.Int32(rocdl.readlane(T.i32, nle, 63))\n    seq = (seq < nseq).select(seq, nseq - fx.Int32(1))\n    tile = fid - fx.Int32(rocdl.readlane(T.i32, incl - cnt, seq))\n    q_start = fx.Int32(rocdl.readlane(T.i32, lo, seq))\n    q_len = (fid >= fx.Int32(0)).select(fx.Int32(rocdl.readlane(T.i32, ln, seq)), fx.Int32(0))\n    tile = (fid >= fx.Int32(0)).select(tile, fx.Int32(0))\n    return seq, tile, q_start, q_len\n\n\ndef _grid_tile(cu_t, by, b, n_tiles, heavy):\n    \"\"\"the first `heavy` workgroups take the heaviest tiles, last first; the rest the lightest, first first\"\"\"\n    tile = (b < heavy).select(n_tiles - fx.Int32(1) - b, b - heavy)\n    seq = fx.Int32(by)\n    cup = fx.get_iter(cu_t)\n    q_start = fx.ptr_load(fx.add_offset(cup, seq))\n    q_len = fx.ptr_load(fx.add_offset(cup, seq + fx.Int32(1))) - q_start\n    return seq, tile, q_start, q_len\n\n\ndef _tile_blocks(tk_t, lane, t0, q_start, q_len):\n    \"\"\"lane L takes selection L % TOPK of the tile's token L // TOPK (-1 past the sequence). Returns it, the\n    mask of the tile's tokens that selected it, whether it is the block's first occurrence, the first\n    occurrences on the lanes below and the tile's distinct block count.\"\"\"\n    tkp = fx.get_iter(tk_t)\n    etok = lane // fx.Int32(TOPK)\n    ecol = lane % fx.Int32(TOPK)\n    eok = (t0 + etok) < q_len\n    ev = fx.ptr_load(fx.add_offset(tkp, eok.select(q_start + t0 + etok, fx.Int32(0)) * TOPK + ecol))\n    ev = eok.select(ev, fx.Int32(-1))\n    mk = fx.Int32(0)\n    for jt in range_constexpr(TQ):\n        tok_in = (t0 + fx.Int32(jt)) < q_len\n        trow = tok_in.select(q_start + t0 + fx.Int32(jt), fx.Int32(0))\n        hit = fx.Int32(0)\n        for g in range_constexpr(TOPK // 4):\n            w4 = Vec(fx.ptr_load(fx.add_offset(tkp, trow * TOPK + fx.Int32(4 * g)), T.i32x4))\n            for e in range_constexpr(4):\n                hit = hit | (fx.Int32(w4[e]) == ev).select(fx.Int32(1), fx.Int32(0))\n        hit = tok_in.select(hit, fx.Int32(0))\n        mk = mk | (hit << jt)\n    lower = (fx.Int32(1) << etok) - fx.Int32(1)\n    first = (ev >= fx.Int32(0)) & ((mk & lower) == fx.Int32(0))\n    below = _lanes_below(first)\n    cnt = below + first.select(fx.Int32(1), fx.Int32(0))\n    return ev, mk, first, below, fx.Int32(rocdl.readlane(T.i32, cnt, 63))\n\n\n@functools.cache\ndef _fly_build(FP8QK: bool, MASKALL: bool, FLAT: bool):\n    \"\"\"Tile with one row per lane: S^T = K Q^T, V through a wave-private bf16 LDS tile read transposed for\n    O^T = V^T P^T, two chunks an iteration, the next one's loads in flight. A wave rescales (l, O) only when a\n    row's max passes its reference by 2^TAU; wave w merges column block w of the waves' (m, l, O) in order.\"\"\"\n    threads = 64 * WAVES\n\n    @fx.struct\n    class Shared:\n        buf: fx.Array[Int32, WAVES * REG, 16]\n\n    @flyc.kernel\n    def attn_kernel(\n        q_t,\n        kv_t,\n        tk_t,\n        bt_t,\n        cu_t,\n        sl_t,\n        ks_t,\n        vs_t,\n        out_t,\n        sm_scale: fx.Float32,\n        max_blocks: fx.Int32,\n        n_tiles: fx.Int32,\n        heavy: fx.Int32,\n        nseq: fx.Int32,\n    ):\n        tid = fx.thread_idx.x\n        bx, by, _ = fx.block_idx\n        b = fx.Int32(bx)\n        seq, tile, q_start, q_len = (\n            _flat_tile(cu_t, nseq, b, tid % 64) if FLAT else _grid_tile(cu_t, by, b, n_tiles, heavy)\n        )\n        lds = fx.SharedAllocator().allocate(Shared).peek()\n        li = lds.buf.ptr\n        lf = fx.recast_iter(Float32, li)\n        lb = fx.recast_iter(BFloat16, li)\n\n        t0 = tile * fx.Int32(TQ)\n        if t0 < q_len:\n            seq_len = fx.ptr_load(fx.add_offset(fx.get_iter(sl_t), seq))\n            prefix = seq_len - q_len\n            lane = tid % 64\n            wave = tid // 64\n            wr = wave * fx.Int32(REG)\n\n            # ---- this lane's row: r = lane % 32 (token r // 8, head r % 8); h = lane // 32 is its key half\n            r = lane % fx.Int32(32)\n            h = lane // fx.Int32(32)\n            tk = r // fx.Int32(GROUP)\n            head = r % fx.Int32(GROUP)\n            tok_ok = (t0 + tk) < q_len\n            qrow = tok_ok.select(q_start + t0 + tk, q_start)\n            qp = fx.get_iter(q_t)\n            qbase = (qrow * GROUP + head) * HEAD_DIM + fx.Int32(16) * h\n            qv = []\n            for s in range_constexpr(8):\n                qv.append(\n                    fx.ptr_load(fx.add_offset(qp, qbase + fx.Int32(32 * (s // 2) + 8 * (s % 2))), T.bf16x8)\n                )\n            ksc = fx.ptr_load(fx.get_iter(ks_t))\n            vsc = fx.ptr_load(fx.get_iter(vs_t))\n            ev, mk, first, below, n_ch = _tile_blocks(tk_t, lane, t0, q_start, q_len)\n            if first:\n                pgv = fx.ptr_load(fx.add_offset(fx.get_iter(bt_t), seq * max_blocks + ev))\n                fx.ptr_store(Vec.from_elements([ev], Int32), fx.add_offset(li, wr + fx.Int32(W_BLK) + below))\n                fx.ptr_store(Vec.from_elements([mk], Int32), fx.add_offset(li, wr + fx.Int32(W_MSK) + below))\n                fx.ptr_store(Vec.from_elements([pgv], Int32), fx.add_offset(li, wr + fx.Int32(W_PG) + below))\n            rocdl.s_waitcnt(lgkmcnt=0)\n\n            neg_inf = fx.Float32(float(\"-inf\"))\n            zero = fx.Float32(0.0)\n            q_pos = prefix + t0 + tk\n            lim = (q_pos < seq_len).select(q_pos, seq_len - fx.Int32(1))\n            tok_bit = fx.Int32(1) << tk\n            qk_raw = sm_scale * ksc * fx.Float32(LOG2E)\n            # the scale's sign goes into q (exact): the scale is then positive and a raw max is the scaled max\n            neg = qk_raw < zero\n            qk_scale = neg.select(zero - qk_raw, qk_raw)\n            qsgn = neg.select(fx.Int32(0x80008000 - (1 << 32)), fx.Int32(0))  # both bf16 sign bits of a word\n            qv = [\n                Vec.from_elements(\n                    [fx.Int32(Vec(x).bitcast(Int32)[e]) ^ qsgn for e in range(4)], Int32\n                ).bitcast(BFloat16)\n                for x in qv\n            ]\n            qhi, qlo, qk_scale = _q_split(qv, qk_scale, (32,)) if FP8QK else (None, None, qk_scale)\n            lim_min = prefix + t0\n            kvp = fx.get_iter(kv_t)\n\n            row_off = (wave * fx.Int32(32) + r) * fx.Int32(KV_DIM // 4)\n            key_off = wave * fx.Int32(32) + fx.Int32(4) * h\n            key_last = wave * fx.Int32(32) + fx.Int32(31)\n            # V: instruction i, lane L reads bytes 16 (L % 8) .. of key 8 i + L // 8's value (whole lines)\n            v_row = lane // fx.Int32(8)\n            v_col = lane % fx.Int32(8)\n            v_off = (\n                (wave * fx.Int32(32) + v_row) * fx.Int32(KV_DIM // 4)\n                + fx.Int32(HEAD_DIM // 4)\n                + fx.Int32(4) * v_col\n            )\n            v_wr = wr + v_row * fx.Int32(VROW // 2) + fx.Int32(8) * v_col\n\n            def load_chunk(c):\n                page = fx.ptr_load(fx.add_offset(li, wr + fx.Int32(W_PG) + c))\n                base = page * fx.Int32(PAGE * KV_DIM // 4) + row_off\n                vbase = page * fx.Int32(PAGE * KV_DIM // 4) + v_off\n                vr = []\n                for i in range_constexpr(4):\n                    vr.append(\n                        fx.ptr_load(fx.add_offset(kvp, vbase + fx.Int32(8 * i * (KV_DIM // 4))), T.i32x4)\n                    )\n                regs = []\n                for j in range_constexpr(4):\n                    regs.append(\n                        fx.ptr_load(fx.add_offset(kvp, base + fx.Int32(8 * j) + fx.Int32(4) * h), T.i32x4)\n                    )\n                return regs + vr\n\n            tr_atom = fx.make_copy_atom(rocdl.cdna4.LDSReadTrans16_64b(), BFloat16)\n            tr_layout = fx.make_layout(4, 1)\n            li16 = lane % fx.Int32(16)\n            tr_lane = (\n                (li16 // fx.Int32(4)) * fx.Int32(VROW)\n                + fx.Int32(4) * (li16 % fx.Int32(4))\n                + fx.Int32(16) * ((lane // fx.Int32(16)) % fx.Int32(2))\n                + fx.Int32(4) * h * fx.Int32(VROW)\n            )\n            vtile = wr * fx.Int32(2) + tr_lane\n\n            def step(c, regs, acc, mrun, nbase, lrun):\n                \"\"\"one 32-key chunk; mrun is the wave's lazy reference max, nbase = -mrun (0 while -inf)\"\"\"\n                acc = list(acc)\n                blk = fx.ptr_load(fx.add_offset(li, wr + fx.Int32(W_BLK) + c))\n                smask = fx.ptr_load(fx.add_offset(li, wr + fx.Int32(W_MSK) + c))\n                sel = (smask & tok_bit) != fx.Int32(0)\n                # V (key 8 j + L // 8, dims 16 (L % 8) ..) -> bf16 LDS tile [key][VROW]\n                for j in range_constexpr(4):\n                    vw = _cvt8(Vec(regs[4 + j]))\n                    off = v_wr + fx.Int32(8 * j * (VROW // 2))\n                    fx.ptr_store(Vec.from_elements(vw[0:4], Int32), fx.add_offset(li, off))\n                    fx.ptr_store(Vec.from_elements(vw[4:8], Int32), fx.add_offset(li, off + fx.Int32(4)))\n                # S^T = K Q^T: lane holds row r, keys 8 (v // 4) + 4 h + v % 4\n                sa = _qk_fp8(regs, qhi, qlo) if FP8QK else _qk_bf16(regs, qv)\n                # a chunk every row sees whole (last key at most the tile's first position) skips the mask;\n                # otherwise the keys past a row's position or the sequence are -inf (scores are raw here)\n                kbase = blk * fx.Int32(PAGE) + key_off\n                blk_s = fx.Int32(rocdl.readlane(T.i32, blk, 0))\n                svv = _masked(sa, kbase, lim) if MASKALL else sa\n                if (not MASKALL) and (blk_s * fx.Int32(PAGE) + key_last > lim_min):\n                    svv = _masked(sa, kbase, lim)\n                sv = [fx.Float32(svv[v]) for v in range(16)]\n                mloc = sv[0]\n                for v in range_constexpr(1, 16):\n                    mloc = mloc.maximumf(sv[v])\n                mloc = mloc.maximumf(mloc.shuffle_xor(32, 64))\n                mch = sel.select(mloc * qk_scale, neg_inf)\n                if rocdl.ballot(T.i64, mch > mrun + fx.Float32(TAU)) != fx.Int64(0):\n                    mnew = mrun.maximumf(mch)\n                    msafe = (mnew == neg_inf).select(zero, mnew)\n                    alpha = fx.Float32(rocdl.exp2(T.f32, (mrun - msafe).ir_value()))\n                    lrun = lrun * alpha\n                    a16 = Vec.filled(16, 0.0, Float32) + alpha\n                    for n in range_constexpr(4):\n                        acc[n] = acc[n] * a16\n                    mrun = mnew\n                    nbase = zero - msafe\n                nb = sel.select(nbase, neg_inf)\n                qk2 = Vec.filled(2, 0.0, Float32) + qk_scale\n                nb2 = Vec.filled(2, 0.0, Float32) + nb\n                pv = []\n                for i2 in range_constexpr(8):\n                    x2 = Vec(_math.fma(Vec.from_elements([sv[2 * i2], sv[2 * i2 + 1]], Float32), qk2, nb2))\n                    for e in range_constexpr(2):\n                        pv.append(fx.Float32(rocdl.exp2(T.f32, fx.Float32(x2[e]).ir_value())))\n                pp = [Vec.from_elements([pv[2 * i], pv[2 * i + 1]], Float32) for i in range(8)]\n                for lvl in range_constexpr(3):\n                    pp = [pp[2 * i] + pp[2 * i + 1] for i in range(len(pp) // 2)]\n                lrun = lrun + (fx.Float32(pp[0][0]) + fx.Float32(pp[0][1]))\n                pb = []\n                for t in range_constexpr(2):\n                    pb.append(Vec.from_elements(pv[8 * t : 8 * t + 8], Float32).to(BFloat16))\n                for n in range_constexpr(4):\n                    for t in range_constexpr(2):\n                        parts = []\n                        for e2 in range_constexpr(2):\n                            src = fx.make_view(\n                                fx.add_offset(lb, vtile + fx.Int32((16 * t + 8 * e2) * VROW + 32 * n)),\n                                tr_layout,\n                            )\n                            dst = fx.make_rmem_tensor(tr_layout, BFloat16)\n                            fx.copy(tr_atom, src, dst)\n                            d2 = Vec(dst.load()).bitcast(Int32)\n                            parts.append(fx.Int32(d2[0]))\n                            parts.append(fx.Int32(d2[1]))\n                        va = Vec.from_elements(parts, Int32).bitcast(BFloat16)\n                        acc[n] = Vec(rocdl.mfma_f32_32x32x16_bf16(T.vec(16, T.f32), [va, pb[t], acc[n]]))\n                return acc, mrun, nbase, lrun\n\n            acc = [Vec.filled(16, 0.0, Float32) for _ in range(4)]\n            mrun = neg_inf\n            nbase = zero\n            lrun = zero\n            if n_ch > fx.Int32(0):\n                last = n_ch - fx.Int32(1)\n                regs = load_chunk(fx.Int32(0))\n                for c in range(fx.Int32(0), n_ch // fx.Int32(2), fx.Int32(1)):\n                    c0 = c * fx.Int32(2)\n                    regs = list(regs)\n                    nregs = load_chunk(c0 + fx.Int32(1))\n                    acc, mrun, nbase, lrun = step(c0, regs, acc, mrun, nbase, lrun)\n                    c2 = c0 + fx.Int32(2)\n                    regs = load_chunk((c2 < n_ch).select(c2, last))\n                    acc, mrun, nbase, lrun = step(c0 + fx.Int32(1), nregs, acc, mrun, nbase, lrun)\n                if (n_ch % fx.Int32(2)) == fx.Int32(1):\n                    acc, mrun, nbase, lrun = step(last, regs, acc, mrun, nbase, lrun)\n            lrun = lrun + lrun.shuffle_xor(32, 64)\n\n            outp = fx.get_iter(out_t)\n            obase = ((q_start + t0 + tk) * GROUP + head) * HEAD_DIM + fx.Int32(4) * h\n            for n in range_constexpr(4):\n                for g in range_constexpr(4):\n                    fx.ptr_store(\n                        Vec.from_elements([acc[n][4 * g + e] for e in range(4)], Float32),\n                        fx.add_offset(lf, wr + fx.Int32(((n * 4 + g) * 64) * 4) + lane * fx.Int32(4)),\n                    )\n            if lane < fx.Int32(32):\n                fx.ptr_store(Vec.from_elements([mrun], Float32), fx.add_offset(lf, wr + fx.Int32(W_M) + r))\n                fx.ptr_store(Vec.from_elements([lrun], Float32), fx.add_offset(lf, wr + fx.Int32(W_L) + r))\n            fx.barrier()\n            ms = []\n            ls = []\n            for w in range_constexpr(WAVES):\n                ms.append(fx.ptr_load(fx.add_offset(lf, fx.Int32(w * REG + W_M) + r)))\n                ls.append(fx.ptr_load(fx.add_offset(lf, fx.Int32(w * REG + W_L) + r)))\n            mall = ms[0]\n            for w in range_constexpr(1, WAVES):\n                mall = mall.maximumf(ms[w])\n            msafe = (mall == neg_inf).select(zero, mall)\n            fs = [fx.Float32(rocdl.exp2(T.f32, (ms[w] - msafe).ir_value())) for w in range(WAVES)]\n            lt = ls[0] * fs[0]\n            for w in range_constexpr(1, WAVES):\n                lt = lt + ls[w] * fs[w]\n            inv = (lt > zero).select(vsc / lt, zero)\n            if tok_ok:\n                n = wave\n                for g in range_constexpr(4):\n                    ng = n * fx.Int32(4) + fx.Int32(g)\n                    o4 = Vec(\n                        fx.ptr_load(fx.add_offset(lf, ng * fx.Int32(256) + lane * fx.Int32(4)), T.f32x4)\n                    ) * (Vec.filled(4, 0.0, Float32) + fs[0])\n                    for w in range_constexpr(1, WAVES):\n                        pw = Vec(\n                            fx.ptr_load(\n                                fx.add_offset(\n                                    lf, fx.Int32(w * REG) + ng * fx.Int32(256) + lane * fx.Int32(4)\n                                ),\n                                T.f32x4,\n                            )\n                        )\n                        o4 = o4 + pw * (Vec.filled(4, 0.0, Float32) + fs[w])\n                    o4 = o4 * (Vec.filled(4, 0.0, Float32) + inv)\n                    fx.ptr_store(\n                        o4.to(BFloat16), fx.add_offset(outp, obase + n * fx.Int32(32) + fx.Int32(8 * g))\n                    )\n\n    @flyc.jit\n    def launch(\n        q_t,\n        kv_t,\n        tk_t,\n        bt_t,\n        cu_t,\n        sl_t,\n        ks_t,\n        vs_t,\n        out_t,\n        sm_scale: fx.Float32,\n        max_blocks: fx.Int32,\n        n_tiles: fx.Int32,\n        n_seqs: fx.Int32,\n        heavy: fx.Int32,\n        stream: fx.Stream,\n    ):\n        attn_kernel(\n            q_t, kv_t, tk_t, bt_t, cu_t, sl_t, ks_t, vs_t, out_t, sm_scale, max_blocks, n_tiles, heavy, n_seqs\n        ).launch(grid=(n_tiles, 1 if FLAT else n_seqs, 1), block=(threads, 1, 1), stream=stream)\n\n    return launch\n\n\n@functools.cache\ndef _fly_build16(FLAT: bool):\n    \"\"\"Tile as two 16-row halves (tokens 0-1, 2-3): a chunk runs only the halves whose tokens selected its\n    block. Q.K on the fp8 MFMA; V goes from global memory straight into a wave-private two-slot fp8 LDS ring\n    (async load to LDS), read back transposed byte-wise and converted to bf16.\"\"\"\n    threads = 64 * WAVES\n\n    @fx.struct\n    class Shared:\n        buf: fx.Array[Int32, WAVES * REG, 16]\n\n    @flyc.kernel\n    def attn_kernel(\n        q_t,\n        kv_t,\n        tk_t,\n        bt_t,\n        cu_t,\n        sl_t,\n        ks_t,\n        vs_t,\n        out_t,\n        sm_scale: fx.Float32,\n        max_blocks: fx.Int32,\n        n_tiles: fx.Int32,\n        heavy: fx.Int32,\n        nseq: fx.Int32,\n    ):\n        tid = fx.thread_idx.x\n        bx, by, _ = fx.block_idx\n        b = fx.Int32(bx)\n        seq, tile, q_start, q_len = (\n            _flat_tile(cu_t, nseq, b, tid % 64) if FLAT else _grid_tile(cu_t, by, b, n_tiles, heavy)\n        )\n        lds = fx.SharedAllocator().allocate(Shared).peek()\n        li = lds.buf.ptr\n        lf = fx.recast_iter(Float32, li)\n\n        t0 = tile * fx.Int32(TQ)\n        if t0 < q_len:\n            seq_len = fx.ptr_load(fx.add_offset(fx.get_iter(sl_t), seq))\n            prefix = seq_len - q_len\n            lane = tid % 64\n            wave = tid // 64\n            wr = wave * fx.Int32(REG)\n\n            # ---- lane l holds row l % 16 of each half (half f: token 2 f + (l % 16) // 8, head l % 8) and\n            # dims 16 g .. + 15, 64 + 16 g .. + 15 of it, g = l // 16\n            l16 = lane % fx.Int32(16)\n            g4 = lane // fx.Int32(16)\n            head = lane % fx.Int32(GROUP)\n            tks = [fx.Int32(2 * f) + l16 // fx.Int32(GROUP) for f in range(2)]\n            qp = fx.get_iter(q_t)\n            qvs = []\n            for f in range_constexpr(2):\n                tok_ok = (t0 + tks[f]) < q_len\n                qrow = tok_ok.select(q_start + t0 + tks[f], q_start)\n                qbase = (qrow * GROUP + head) * HEAD_DIM + fx.Int32(16) * g4\n                qvs.append(\n                    [\n                        fx.ptr_load(\n                            fx.add_offset(qp, qbase + fx.Int32(64 * (s // 2) + 8 * (s % 2))), T.bf16x8\n                        )\n                        for s in range(4)\n                    ]\n                )\n            ksc = fx.ptr_load(fx.get_iter(ks_t))\n            vsc = fx.ptr_load(fx.get_iter(vs_t))\n            ev, mk, first, below, n_ch = _tile_blocks(tk_t, lane, t0, q_start, q_len)\n            if first:\n                pgv = fx.ptr_load(fx.add_offset(fx.get_iter(bt_t), seq * max_blocks + ev))\n                fx.ptr_store(Vec.from_elements([ev], Int32), fx.add_offset(li, wr + fx.Int32(W_BLK) + below))\n                fx.ptr_store(Vec.from_elements([mk], Int32), fx.add_offset(li, wr + fx.Int32(W_MSK) + below))\n                fx.ptr_store(Vec.from_elements([pgv], Int32), fx.add_offset(li, wr + fx.Int32(W_PG) + below))\n            rocdl.s_waitcnt(lgkmcnt=0)\n            # lane L holds list entry L (at most 64 distinct blocks); the walk reads them with readlane\n            pg_l = fx.ptr_load(fx.add_offset(li, wr + fx.Int32(W_PG) + lane))\n            blk_l = fx.ptr_load(fx.add_offset(li, wr + fx.Int32(W_BLK) + lane))\n            msk_l = fx.ptr_load(fx.add_offset(li, wr + fx.Int32(W_MSK) + lane))\n\n            neg_inf = fx.Float32(float(\"-inf\"))\n            zero = fx.Float32(0.0)\n            lims = []\n            for f in range_constexpr(2):\n                q_pos = prefix + t0 + tks[f]\n                lims.append((q_pos < seq_len).select(q_pos, seq_len - fx.Int32(1)))\n            tok_bits = [fx.Int32(1) << tks[f] for f in range(2)]\n            qk_raw = sm_scale * ksc * fx.Float32(LOG2E)\n            neg = qk_raw < zero\n            qk_scale = neg.select(zero - qk_raw, qk_raw)\n            qsgn = neg.select(fx.Int32(0x80008000 - (1 << 32)), fx.Int32(0))\n            qhis = []\n            qlos = []\n            qkss = []\n            for f in range_constexpr(2):\n                qv = [\n                    Vec.from_elements(\n                        [fx.Int32(Vec(x).bitcast(Int32)[e]) ^ qsgn for e in range(4)], Int32\n                    ).bitcast(BFloat16)\n                    for x in qvs[f]\n                ]\n                qh, ql, qs = _q_split(qv, qk_scale, (16, 32))\n                qhis.append(qh[0])\n                qlos.append(ql[0])\n                qkss.append(qs)\n            lim_mins = [prefix + t0 + fx.Int32(2 * f) for f in range(2)]\n            kvp = fx.get_iter(kv_t)\n\n            key_off = wave * fx.Int32(32) + fx.Int32(4) * g4\n            key_last = wave * fx.Int32(32) + fx.Int32(31)\n            # K: key tile kt, lane: key 16 kt + l % 16, bytes 16 g .. + 15 and 64 + 16 g .. + 15\n            k_off = (wave * fx.Int32(32) + l16) * fx.Int32(KV_DIM // 4) + fx.Int32(4) * g4\n\n            # V ring: slot s of the wave's region; DMA instruction i writes lane L to tile row 8 i + L // 8 at\n            # 16-byte position L % 8. Tile row t = 8 g + 4 kt + i' holds key 16 kt + 4 g + i', its position p\n            # dims 16 (p ^ f(t)), f(t) = (t // 2) % 8.\n            dma_atom = fx.make_copy_atom(rocdl.cdna4.GlobalLoadAsyncLDS128b(), Int32)\n            v_col = lane % fx.Int32(8)\n            q4 = lane // fx.Int32(8)\n            dkey = wave * fx.Int32(32) + fx.Int32(16) * (q4 // fx.Int32(4)) + q4 % fx.Int32(4)\n            dpos = v_col ^ (lane // fx.Int32(16))\n            d_off = [\n                dkey * fx.Int32(KV_DIM // 4)\n                + fx.Int32(HEAD_DIM // 4)\n                + fx.Int32(4) * (dpos ^ fx.Int32(4 * e))\n                for e in range(2)\n            ]\n            d_dst = wr + fx.Int32(4) * lane\n\n            def load_chunk(c, slot):\n                page = fx.Int32(rocdl.readlane(T.i32, pg_l, c))\n                pgp = fx.add_offset(kvp, page * fx.Int32(PAGE * KV_DIM // 4))\n                for i in range_constexpr(4):\n                    src = fx.make_view(\n                        fx.add_offset(fx.add_offset(pgp, fx.Int32(4 * i * (KV_DIM // 4))), d_off[i % 2]),\n                        fx.make_layout(4, 1),\n                    )\n                    dst = fx.make_view(\n                        fx.add_offset(li, d_dst + fx.Int32(RING * slot + 8 * i * (HEAD_DIM // 4))),\n                        fx.make_layout(4, 1),\n                    )\n                    fx.copy(dma_atom, src, dst)\n                rocdl.asyncmark()\n                return [\n                    fx.ptr_load(\n                        fx.add_offset(\n                            fx.add_offset(pgp, fx.Int32(16 * (j // 2) * (KV_DIM // 4) + 16 * (j % 2))), k_off\n                        ),\n                        T.i32x4,\n                    )\n                    for j in range(4)\n                ]\n\n            one = fx.Int32(0)\n            lb8 = fx.recast_iter(fx.Int8, li)\n            tr8_atom = fx.make_copy_atom(rocdl.cdna4.LDSReadTrans8_64b(), fx.Int8)\n            tr8_layout = fx.make_layout(8, 1)\n            t_rd = fx.Int32(8) * g4 + l16 // fx.Int32(2)\n            f_rd = (t_rd // fx.Int32(2)) % fx.Int32(8)\n            vt_dma = wr * fx.Int32(4) + t_rd * fx.Int32(HEAD_DIM) + fx.Int32(8) * (l16 % fx.Int32(2))\n\n            def half(f, regs, blk, smask, acc, mrun, nbase, lrun, slot, wait):\n                acc = list(acc)\n                sel = (smask & tok_bits[f]) != fx.Int32(0)\n                sv = []\n                for kt in range_constexpr(2):\n                    ka = Vec(regs[2 * kt]).shuffle(Vec(regs[2 * kt + 1]), [0, 1, 2, 3, 4, 5, 6, 7])\n                    sa = Vec.filled(4, 0.0, Float32)\n                    for qq in (qhis[f], qlos[f]):\n                        sa = Vec(\n                            rocdl.mfma_scale_f32_16x16x128_f8f6f4(\n                                T.vec(4, T.f32), [ka, qq, sa, 0, 0, 0, one, 0, one]\n                            )\n                        )\n                    for i in range_constexpr(4):\n                        sv.append(fx.Float32(sa[i]))\n                kbase = blk * fx.Int32(PAGE) + key_off\n                if blk * fx.Int32(PAGE) + key_last > lim_mins[f]:\n                    sv = [\n                        (kbase + fx.Int32(16 * (v // 4) + v % 4) <= lims[f]).select(sv[v], neg_inf)\n                        for v in range(8)\n                    ]\n                mloc = sv[0]\n                for v in range_constexpr(1, 8):\n                    mloc = mloc.maximumf(sv[v])\n                mloc = mloc.maximumf(mloc.shuffle_xor(16, 64))\n                mloc = mloc.maximumf(mloc.shuffle_xor(32, 64))\n                qks = qkss[f]\n                mch = sel.select(mloc * qks, neg_inf)\n                if rocdl.ballot(T.i64, mch > mrun + fx.Float32(TAU)) != fx.Int64(0):\n                    mnew = mrun.maximumf(mch)\n                    msafe = (mnew == neg_inf).select(zero, mnew)\n                    alpha = fx.Float32(rocdl.exp2(T.f32, (mrun - msafe).ir_value()))\n                    lrun = lrun * alpha\n                    a4 = Vec.filled(4, 0.0, Float32) + alpha\n                    for n in range_constexpr(8):\n                        acc[n] = acc[n] * a4\n                    mrun = mnew\n                    nbase = zero - msafe\n                nb = sel.select(nbase, neg_inf)\n                qk2 = Vec.filled(2, 0.0, Float32) + qks\n                nb2 = Vec.filled(2, 0.0, Float32) + nb\n                pv = []\n                for i2 in range_constexpr(4):\n                    x2 = Vec(_math.fma(Vec.from_elements([sv[2 * i2], sv[2 * i2 + 1]], Float32), qk2, nb2))\n                    for e in range_constexpr(2):\n                        pv.append(fx.Float32(rocdl.exp2(T.f32, fx.Float32(x2[e]).ir_value())))\n                pp = [Vec.from_elements([pv[2 * i], pv[2 * i + 1]], Float32) for i in range(4)]\n                pp = [pp[0] + pp[1], pp[2] + pp[3]]\n                pp = pp[0] + pp[1]\n                lrun = lrun + (fx.Float32(pp[0]) + fx.Float32(pp[1]))\n                pb = Vec.from_elements(pv, Float32).to(BFloat16)\n                for n in range_constexpr(8):\n                    if n == 0:\n                        rocdl.wait_asyncmark(wait)\n                    vaddr = vt_dma + fx.Int32(4 * RING * slot) + fx.Int32(16) * (f_rd ^ fx.Int32(n))\n                    src = fx.make_view(fx.add_offset(lb8, vaddr), tr8_layout)\n                    dst = fx.make_rmem_tensor(tr8_layout, fx.Int8)\n                    fx.copy(tr8_atom, src, dst)\n                    d2 = Vec(dst.load()).bitcast(Int32)\n                    va = Vec.from_elements(_cvt8(d2), Int32).bitcast(BFloat16)\n                    acc[n] = Vec(rocdl.mfma_f32_16x16x32_bf16(T.vec(4, T.f32), [va, pb, acc[n]]))\n                return acc, mrun, nbase, lrun\n\n            def step(c, regs, acc0, m0, b0, l0, acc1, m1, b1, l1, slot, wait):\n                blk = fx.Int32(rocdl.readlane(T.i32, blk_l, c))\n                smask = fx.Int32(rocdl.readlane(T.i32, msk_l, c))\n                if (smask & fx.Int32(3)) != fx.Int32(0):\n                    acc0, m0, b0, l0 = half(0, regs, blk, smask, acc0, m0, b0, l0, slot, wait)\n                if (smask & fx.Int32(12)) != fx.Int32(0):\n                    acc1, m1, b1, l1 = half(1, regs, blk, smask, acc1, m1, b1, l1, slot, wait)\n                return acc0, m0, b0, l0, acc1, m1, b1, l1\n\n            acc0 = [Vec.filled(4, 0.0, Float32) for _ in range(8)]\n            acc1 = [Vec.filled(4, 0.0, Float32) for _ in range(8)]\n            m0 = neg_inf\n            m1 = neg_inf\n            b0 = zero\n            b1 = zero\n            l0 = zero\n            l1 = zero\n            if n_ch > fx.Int32(0):\n                last = n_ch - fx.Int32(1)\n                regs = load_chunk(fx.Int32(0), 0)\n                for c in range(fx.Int32(0), n_ch // fx.Int32(2), fx.Int32(1)):\n                    c0 = c * fx.Int32(2)\n                    regs = list(regs)\n                    nregs = load_chunk(c0 + fx.Int32(1), 1)\n                    acc0, m0, b0, l0, acc1, m1, b1, l1 = step(\n                        c0, regs, acc0, m0, b0, l0, acc1, m1, b1, l1, 0, 1\n                    )\n                    c2 = c0 + fx.Int32(2)\n                    regs = load_chunk((c2 < n_ch).select(c2, last), 0)\n                    acc0, m0, b0, l0, acc1, m1, b1, l1 = step(\n                        c0 + fx.Int32(1), nregs, acc0, m0, b0, l0, acc1, m1, b1, l1, 1, 1\n                    )\n                if (n_ch % fx.Int32(2)) == fx.Int32(1):\n                    acc0, m0, b0, l0, acc1, m1, b1, l1 = step(\n                        last, regs, acc0, m0, b0, l0, acc1, m1, b1, l1, 0, 0\n                    )\n            rocdl.wait_asyncmark(0)\n            l0 = l0 + l0.shuffle_xor(16, 64)\n            l0 = l0 + l0.shuffle_xor(32, 64)\n            l1 = l1 + l1.shuffle_xor(16, 64)\n            l1 = l1 + l1.shuffle_xor(32, 64)\n\n            # every wave parks (O, m, l); wave w merges half w // 2, dim tiles 4 (w % 2) .. + 3 of all waves\n            accs = [acc0, acc1]\n            for f in range_constexpr(2):\n                for n in range_constexpr(8):\n                    fx.ptr_store(\n                        accs[f][n],\n                        fx.add_offset(lf, wr + fx.Int32(((f * 8 + n) * 64) * 4) + lane * fx.Int32(4)),\n                    )\n            if lane < fx.Int32(16):\n                fx.ptr_store(Vec.from_elements([m0], Float32), fx.add_offset(lf, wr + fx.Int32(W_M) + l16))\n                fx.ptr_store(Vec.from_elements([l0], Float32), fx.add_offset(lf, wr + fx.Int32(W_L) + l16))\n                fx.ptr_store(\n                    Vec.from_elements([m1], Float32), fx.add_offset(lf, wr + fx.Int32(W_M + 16) + l16)\n                )\n                fx.ptr_store(\n                    Vec.from_elements([l1], Float32), fx.add_offset(lf, wr + fx.Int32(W_L + 16) + l16)\n                )\n            fx.barrier()\n            hw = wave // fx.Int32(2)\n            row = hw * fx.Int32(16) + l16\n            ms = []\n            ls = []\n            for w in range_constexpr(WAVES):\n                ms.append(fx.ptr_load(fx.add_offset(lf, fx.Int32(w * REG + W_M) + row)))\n                ls.append(fx.ptr_load(fx.add_offset(lf, fx.Int32(w * REG + W_L) + row)))\n            mall = ms[0]\n            for w in range_constexpr(1, WAVES):\n                mall = mall.maximumf(ms[w])\n            msafe = (mall == neg_inf).select(zero, mall)\n            fs = [fx.Float32(rocdl.exp2(T.f32, (ms[w] - msafe).ir_value())) for w in range(WAVES)]\n            lt = ls[0] * fs[0]\n            for w in range_constexpr(1, WAVES):\n                lt = lt + ls[w] * fs[w]\n            inv = (lt > zero).select(vsc / lt, zero)\n            tk = hw * fx.Int32(2) + l16 // fx.Int32(GROUP)\n            outp = fx.get_iter(out_t)\n            if (t0 + tk) < q_len:\n                obase = ((q_start + t0 + tk) * GROUP + head) * HEAD_DIM + fx.Int32(4) * g4\n                for nn in range_constexpr(4):\n                    n = (wave % fx.Int32(2)) * fx.Int32(4) + fx.Int32(nn)\n                    ng = hw * fx.Int32(8) + n\n                    o4 = Vec(\n                        fx.ptr_load(fx.add_offset(lf, ng * fx.Int32(256) + lane * fx.Int32(4)), T.f32x4)\n                    ) * (Vec.filled(4, 0.0, Float32) + fs[0])\n                    for w in range_constexpr(1, WAVES):\n                        pw = Vec(\n                            fx.ptr_load(\n                                fx.add_offset(\n                                    lf, fx.Int32(w * REG) + ng * fx.Int32(256) + lane * fx.Int32(4)\n                                ),\n                                T.f32x4,\n                            )\n                        )\n                        o4 = o4 + pw * (Vec.filled(4, 0.0, Float32) + fs[w])\n                    o4 = o4 * (Vec.filled(4, 0.0, Float32) + inv)\n                    fx.ptr_store(o4.to(BFloat16), fx.add_offset(outp, obase + n * fx.Int32(16)))\n\n    @flyc.jit\n    def launch(\n        q_t,\n        kv_t,\n        tk_t,\n        bt_t,\n        cu_t,\n        sl_t,\n        ks_t,\n        vs_t,\n        out_t,\n        sm_scale: fx.Float32,\n        max_blocks: fx.Int32,\n        n_tiles: fx.Int32,\n        n_seqs: fx.Int32,\n        heavy: fx.Int32,\n        stream: fx.Stream,\n    ):\n        attn_kernel(\n            q_t, kv_t, tk_t, bt_t, cu_t, sl_t, ks_t, vs_t, out_t, sm_scale, max_blocks, n_tiles, heavy, n_seqs\n        ).launch(grid=(n_tiles, 1 if FLAT else n_seqs, 1), block=(threads, 1, 1), stream=stream)\n\n    return launch\n\n\ndef _size_class(n_tokens):\n    return 0 if n_tokens <= 1024 else (1 if n_tokens <= 2048 else (2 if n_tokens <= 4096 else 3))\n\n\n# size class -> (workgroups per CU dealt the heaviest tiles, last first, before the rest take the lightest,\n# first first, so a CU pairs a heavy and a light tile where every tile is resident; None: heaviest first;\n# scores on the e4m3 MFMA; every chunk masked without a branch; the tile run as two halves)\n_FLY_CFG = {\n    0: (1, False, False, False),\n    1: (1, True, False, False),\n    2: (None, False, True, False),\n    3: (None, True, False, True),\n}\n\n\n@functools.cache\ndef _fly_compiled(fp8qk, maskall, flat, half16, device):\n    \"\"\"The FlyDSL kernel of a configuration, compiled once on a one-tile scratch call (compiling runs it).\"\"\"\n    dev = torch.device(device)\n    q = torch.zeros(TQ, GROUP, HEAD_DIM, dtype=torch.bfloat16, device=dev)\n    kv = torch.zeros(1, 1, PAGE, KV_DIM, dtype=torch.uint8, device=dev)\n    tk = torch.zeros(1, TQ, TOPK, dtype=torch.int32, device=dev)\n    bt = torch.zeros(1, 1, dtype=torch.int32, device=dev)\n    cu = torch.tensor([0, TQ], dtype=torch.int32, device=dev)\n    sl = torch.tensor([TQ], dtype=torch.int32, device=dev)\n    sc = torch.ones(1, dtype=torch.float32, device=dev)\n    out = torch.empty_like(q)\n    build = _fly_build16(flat) if half16 else _fly_build(fp8qk, maskall, flat)\n    return flyc.compile(\n        build,\n        q.view(-1),\n        kv.view(torch.int32).view(-1),\n        tk.view(-1),\n        bt.view(-1),\n        cu,\n        sl,\n        sc,\n        sc,\n        out.view(-1),\n        1.0,\n        1,\n        1,\n        1,\n        1,\n        fx.Stream(torch.cuda.current_stream(dev)),\n    )\n\n\n@functools.cache\ndef _cu_count(device):\n    return torch.cuda.get_device_properties(torch.device(device)).multi_processor_count\n\n\ndef run(\n    *,\n    q,\n    kv_cache,\n    topk_indices,\n    block_table,\n    cu_seqlens,\n    seq_lens,\n    k_scale,\n    v_scale,\n    sm_scale,\n    max_query_len,\n    output,\n):\n    batch = cu_seqlens.shape[0] - 1\n    heavy_per_cu, fp8qk, maskall, half16 = _FLY_CFG[_size_class(q.shape[0])]\n    # several sequences where each tile is not resident at once: a flattened grid (every sequence's tiles back\n    # to back, last first) launches no workgroup past a sequence's last tile\n    flat = heavy_per_cu is None and 1 < batch <= 64\n    if flat:\n        n_tiles = (q.shape[0] + (TQ - 1) * batch) // TQ\n        heavy = n_tiles\n    else:\n        n_tiles = (int(max_query_len) + TQ - 1) // TQ\n        heavy = n_tiles if heavy_per_cu is None else heavy_per_cu * _cu_count(str(q.device))\n    _fly_compiled(fp8qk, maskall, flat, half16, str(q.device))(\n        q.view(-1),\n        kv_cache.view(torch.int32).view(-1),\n        topk_indices.view(-1),\n        block_table.view(-1),\n        cu_seqlens,\n        seq_lens,\n        k_scale,\n        v_scale,\n        output.view(-1),\n        float(sm_scale),\n        block_table.shape[1],\n        n_tiles,\n        batch,\n        heavy,\n        fx.Stream(torch.cuda.current_stream(q.device)),\n    )\n"
+      }
+    ]
+  }
+}
