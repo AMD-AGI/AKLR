@@ -220,15 +220,30 @@ jobs:
           PHASE: ${{ needs.gate.outputs.phase }}
           VERIFY_RUN: ${{ github.event.workflow_run.id }}
         run: |
+          before=$(git rev-parse HEAD)
           if compgen -G "/tmp/gh-aw/aw-*.patch" > /dev/null; then
             git -c user.name=check -c user.email=check@localhost am --3way /tmp/gh-aw/aw-*.patch
           fi
+          python3 -I "$VERIFY" outside --base "$before"
           python3 -I "$VERIFY" forbidden --base origin/main
           if [[ $PHASE == update ]]; then
             gh run download "$VERIFY_RUN" -n book-verify-results -D "$RUNNER_TEMP/results"
             python3 -I "$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json" \
               --results "$RUNNER_TEMP/results/results.json" --base origin/main
           fi
+  push_refused:
+    needs: [agent, detection, safe_outputs]
+    if: >-
+      contains(needs.agent.outputs.output_types, 'push_to_pull_request_branch') &&
+      needs.safe_outputs.outputs.push_commit_sha == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail the run whose push did not reach the pull request
+        run: |
+          echo "::error::The agent pushed to the pull request and no commit reached it: see safe_outputs."
+          exit 1
   incomplete:
     needs: [agent, detection]
     if: contains(needs.agent.outputs.output_types, 'report_incomplete')
@@ -291,7 +306,7 @@ jobs:
               "pr=\(.pr // "")", "round=\(.round // "")", "final=\(.final // false)"' <<< "$decided"
           } >> "$GITHUB_OUTPUT"
   doctor:
-    needs: [activation, gate, agent, detection, residue, safe_outputs, incomplete]
+    needs: [activation, gate, agent, detection, residue, safe_outputs, push_refused, incomplete]
     detection-gate: status-only
     if: always() && contains(needs.*.result, 'failure')
     runs-on: aklr-shepherd

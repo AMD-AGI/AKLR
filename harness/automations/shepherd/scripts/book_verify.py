@@ -9,6 +9,7 @@ on two GPUs, and decides by the claim's own conditions.
     book_verify.py run     --manifest M --out DIR [--gpus 0-7] [--minutes 140] [--run-minutes 30]
     book_verify.py residue --manifest M --results R [--book DIR] [--base REF]   no unconfirmed claim's new text is left
     book_verify.py forbidden --base REF                                    no line the change adds names a test or a run
+    book_verify.py outside --base REF                                      no file the change touches is outside ALLOWED
 
 A claim:
 
@@ -37,11 +38,13 @@ ROCm, torch, aiter, FlyDSL) for the evidence lines.
 """
 
 import argparse
+import contextlib
 import json
 import math
 import os
 import queue
 import re
+import signal
 import statistics
 import subprocess
 import sys
@@ -317,6 +320,29 @@ def script_values(stdout):
     return values
 
 
+def run_group(command, cwd, env, seconds):
+    """A command in a process group of its own, the whole group killed when it outlives `seconds`: what a test
+    starts (validate's workers, a kernel's process) must not stay on its GPU for the next claim. returncode None
+    when it was killed."""
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=seconds)
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate()
+        return subprocess.CompletedProcess(command, None, stdout, stderr)
+
+
 def run_one(claim, gpu, folder, out, seconds):
     """One run of a claim on one GPU: its values, or the error that stopped it."""
     test = claim["test"]
@@ -339,15 +365,14 @@ def run_one(claim, gpu, folder, out, seconds):
         cwd = REPO_ROOT
     else:
         command, cwd = [sys.executable, str(folder / test["file"])], folder
-    try:
-        done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=seconds)
-    except subprocess.TimeoutExpired:
+    done = run_group(command, cwd, env, seconds)
+    log.write_text(done.stdout + "\n--- stderr\n" + done.stderr)
+    if done.returncode is None:
         return {
             "gpu": gpu,
             "seconds": round(time.monotonic() - started),
             "error": f"no result in {seconds} s",
         }
-    log.write_text(done.stdout + "\n--- stderr\n" + done.stderr)
     run = {"gpu": gpu, "seconds": round(time.monotonic() - started)}
     try:
         if test["kind"] == "validate":
@@ -428,6 +453,7 @@ def run(
         result = runner(claim, gpu, folder, out, seconds)
         with lock:
             runs[claim["id"]].append(result)
+            write(final=False)
 
     def worker(pair):
         while True:
@@ -445,17 +471,23 @@ def run(
             for thread in threads:
                 thread.join()
 
+    probed = platform()
+
+    def write(final):
+        """results.json as it stands: after every run, so a job stopped from outside keeps what had finished."""
+        results = {"gpus": gpus, "minutes": minutes, "platform": probed, "claims": {}, "complete": final}
+        for claim in claims:
+            status, reason = judge(claim, runs[claim["id"]])
+            results["claims"][claim["id"]] = {"status": status, "reason": reason, "runs": runs[claim["id"]]}
+        (out / "results.json").write_text(json.dumps(results, indent=2))
+        return results
+
     workers = [threading.Thread(target=worker, args=(pair,)) for pair in pairs]
     for thread in workers:
         thread.start()
     for thread in workers:
         thread.join()
-    results = {"gpus": gpus, "minutes": minutes, "platform": platform(), "claims": {}}
-    for claim in claims:
-        status, reason = judge(claim, runs[claim["id"]])
-        results["claims"][claim["id"]] = {"status": status, "reason": reason, "runs": runs[claim["id"]]}
-    (out / "results.json").write_text(json.dumps(results, indent=2))
-    return results
+    return write(final=True)
 
 
 def residue(manifest_path, results_path, book=None, base=None):
@@ -475,6 +507,45 @@ def residue(manifest_path, results_path, book=None, base=None):
             if new in text and not (before and new in before):
                 left.append(f"{claim['id']} ({status}): its new text is still in {page}")
     return left
+
+
+# The files a weekly change may touch: the book's pages and its analysis data. weekly-book-update's safe outputs
+# hold the same list as `allowed-files` (a test keeps the two equal); this copy lets the residue step refuse a
+# change before a safe output does, so a refused push never meets a pull request already made ready.
+BOOK_TOPICS = (
+    "attention", "cases", "communication", "flydsl", "gemm", "hardware", "hip", "moe", "patterns", "pitfalls", "triton",
+)  # fmt: skip
+ALLOWED = (
+    f"{BOOK.as_posix()}/SKILL.md",
+    f"{BOOK.as_posix()}/profile.md",
+    *(f"{BOOK.as_posix()}/{topic}/**" for topic in BOOK_TOPICS),
+    f"{BOOK.as_posix()}/analysis/cases/*.json",
+    f"{BOOK.as_posix()}/analysis/points.jsonl",
+)
+
+
+def allowed(path):
+    for pattern in ALLOWED:
+        if pattern.endswith("/**") and path.startswith(pattern[:-2]):
+            return True
+        if "*" in pattern and not pattern.endswith("/**"):
+            folder, suffix = pattern.split("*")
+            if path.startswith(folder) and path.endswith(suffix) and "/" not in path[len(folder) :]:
+                return True
+        if path == pattern:
+            return True
+    return False
+
+
+def outside(base):
+    """The files the working tree's commits change against `base` that no ALLOWED pattern covers."""
+    names = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "diff", "--name-only", base, "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    return [f"{name}: outside the book's pages and analysis data" for name in names if not allowed(name)]
 
 
 def forbidden(base, book=BOOK):
@@ -508,6 +579,7 @@ def main(argv=None):
             command.add_argument("--book", type=Path)
             command.add_argument("--base")
     sub.add_parser("forbidden").add_argument("--base", required=True)
+    sub.add_parser("outside").add_argument("--base", required=True)
     sub.choices["run"].add_argument("--out", required=True, type=Path)
     sub.choices["run"].add_argument("--gpus", default="0-7")
     sub.choices["run"].add_argument("--minutes", type=float, default=140)
@@ -518,6 +590,8 @@ def main(argv=None):
         problems = check(args.manifest, args.book, args.base)
     elif args.command == "forbidden":
         problems = forbidden(args.base)
+    elif args.command == "outside":
+        problems = outside(args.base)
     elif args.command == "residue":
         problems = residue(args.manifest, args.results, args.book, args.base)
     else:

@@ -1,6 +1,9 @@
 import importlib.util
 import json
+import os
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -318,3 +321,50 @@ def test_a_claim_that_changes_a_number_must_say_what_the_old_number_would_show(b
     assert bv.check(write_manifest(tmp_path / "x", [wide]), book) == [
         "claim c1: tolerance 0.5 is not above 0 and at most 0.1"
     ]
+
+
+def test_a_run_that_outlives_its_time_takes_what_it_started_with_it(bv, tmp_path):
+    pid_file = tmp_path / "child.pid"
+    script = tmp_path / "slow.py"
+    script.write_text(
+        "import subprocess, sys, time\n"
+        f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+        "time.sleep(60)\n"
+    )
+    done = bv.run_group([sys.executable, str(script)], tmp_path, dict(os.environ), 2)
+    assert done.returncode is None
+    child = int(pid_file.read_text())
+    time.sleep(0.2)
+    assert not Path(f"/proc/{child}").exists() or "Z" in Path(f"/proc/{child}/stat").read_text().split()[2]
+
+
+def test_the_results_are_written_after_every_run(bv, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim("c1"), claim("c2")], ["c1", "c2"])
+    seen = []
+
+    def runner(c, gpu, folder, out, seconds):
+        results = out / "results.json"
+        seen.append(json.loads(results.read_text())["complete"] if results.exists() else None)
+        return {"gpu": gpu, "values": {"ratio": 1.1}}
+
+    results = bv.run(path, tmp_path / "out", [0, 1], 10, 1, runner=runner, platform=lambda: {})
+    assert results["complete"] is True and False in seen
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("harness/skills/kernel-optimization-book/SKILL.md", True),
+        ("harness/skills/kernel-optimization-book/gemm/small_m.md", True),
+        ("harness/skills/kernel-optimization-book/cases/sources/x/kernel_1.py", True),
+        ("harness/skills/kernel-optimization-book/analysis/cases/a.json", True),
+        ("harness/skills/kernel-optimization-book/analysis/cases/deep/a.json", False),
+        ("harness/skills/kernel-optimization-book/analysis/advise.py", False),
+        ("harness/skills/kernel-optimization-book/maintenance/book_lint.py", False),
+        ("harness/skills/kernel-optimization-book/CONTRIBUTING.md", False),
+        (".github/workflows/x.yml", False),
+    ],
+)
+def test_a_weekly_change_touches_the_books_pages_and_analysis_data_alone(bv, path, expected):
+    assert bv.allowed(path) is expected

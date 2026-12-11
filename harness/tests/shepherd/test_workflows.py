@@ -1246,6 +1246,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert allowed[-2:] == [f"{BOOK_DIR}/analysis/cases/*.json", f"{BOOK_DIR}/analysis/points.jsonl"]
     topics = {path.name for path in (REPOSITORY / BOOK_DIR).iterdir() if path.is_dir()}
     assert {entry.split("/")[-2] for entry in allowed[2:-2]} == topics - {"maintenance", "analysis"}
+    spec = importlib.util.spec_from_file_location("book_verify", SHEPHERD / "scripts/book_verify.py")
+    verify_script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verify_script)
+    assert list(verify_script.ALLOWED) == allowed  # the residue step refuses what the safe outputs would
     assert all(entry.endswith("/**") for entry in allowed[2:-2])
     target = "${{ needs.gate.outputs.pr }}"
     assert push["allowed-files"] == allowed and push["target"] == target
@@ -1262,8 +1266,8 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
 
     jobs = load_compiled_lock(BOOK)["jobs"]
     assert set(jobs) == {
-        "pre_activation", "activation", "gate", "agent", "detection", "residue", "safe_outputs", "incomplete",
-        "doctor", "conclusion",
+        "pre_activation", "activation", "gate", "agent", "detection", "residue", "safe_outputs", "push_refused",
+        "incomplete", "doctor", "conclusion",
     }  # fmt: skip
     (config,) = {
         step["env"]["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]
@@ -1302,6 +1306,10 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     residue_run = "\n".join(step.get("run", "") for step in residue["steps"])
     assert '"$VERIFY" residue --manifest "$RUNNER_TEMP/results/manifest.json"' in residue_run
     assert '"$VERIFY" forbidden --base origin/main' in residue_run and "|| true" not in residue_run
+    assert '"$VERIFY" outside --base "$before"' in residue_run
+    refused = jobs["push_refused"]
+    assert set(refused["needs"]) == {"agent", "detection", "safe_outputs"} and refused["permissions"] == {}
+    assert "needs.safe_outputs.outputs.push_commit_sha == ''" in refused["if"]
     (checkout,) = [step for step in residue["steps"] if "actions/checkout" in step.get("uses", "")]
     assert (
         checkout["with"]["ref"]
@@ -1366,13 +1374,19 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
     assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY"
     assert 'python3 "$VERIFY" check --manifest .book-verify/manifest.json' in run["run"]
-    assert (
-        '"$VERIFY" run --manifest .book-verify/manifest.json --out "$REPORTS/book-verify" --minutes 120'
-        in run["run"]
-    )
+    assert "left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))" in run["run"]
+    assert '--out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30' in run["run"]
     assert "secrets." not in (LOCKS / f"{VERIFY}.yaml").read_text()
+    fallback = workflow["jobs"]["fallback"]
+    assert fallback["needs"] == ["plan", "gpu"] and "needs.gpu.result != 'success'" in fallback["if"]
+    fallback_run = "\n".join(step.get("run", "") for step in fallback["steps"])
+    assert "the GPU job ended $GPU_RESULT before it wrote results" in fallback_run
+    assert report["needs"] == ["plan", "gpu", "fallback"]
     uploads = [
-        step for job in (plan, gpu) for step in job["steps"] if "upload-artifact" in step.get("uses", "")
+        step
+        for job in (plan, gpu, fallback)
+        for step in job["steps"]
+        if "upload-artifact" in step.get("uses", "")
     ]
     assert {step["with"]["name"] for step in uploads} == {"book-verify-results"}
     assert report["permissions"] == {"actions": "read", "pull-requests": "write"}
