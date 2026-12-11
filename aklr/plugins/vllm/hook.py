@@ -13,7 +13,8 @@ vLLM runs uncompiled (``@ignore_torch_compile``). Those run at every eager call 
 graph capture, where the route's choice is recorded. A route never replaces an aiter function, nor
 a vLLM function that only calls one: aiter's ops reach AKLR through the aiter provider
 (``aklr.plugins.aiter.provider``). The exception is an op that fuses vLLM's own work into the same
-launch (Muse Spark's experts take the pre-expert RMSNorm ``_defer_norm`` leaves them)."""
+launch (Muse Spark's experts take the pre-expert RMSNorm ``_defer_norm`` leaves them; its attention
+core takes vLLM's QK-norm, RoPE and KV-cache insert into the attention's launch)."""
 
 from __future__ import annotations
 

@@ -22,6 +22,7 @@ import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook, ranks
+from aklr.plugins.vllm.models.muse_spark.attn_core import api as attn_core
 from aklr.plugins.vllm.models.muse_spark.attn_tail import api
 from aklr.plugins.vllm.models.muse_spark.attn_tail.contract import MUSE_SPARK_ATTN_TAIL
 
@@ -100,6 +101,8 @@ def vllm(monkeypatch):
                 monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
         monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    # the step is not one muse_spark_attn_core states (its own tests cover which are): vLLM's two calls run
+    monkeypatch.setattr(attn_core, "decode_step", lambda attention, rows: None)
     yield state
     api.forget()
 
@@ -337,6 +340,90 @@ def test_the_attention_takes_what_the_qk_norm_rope_kv_insert_leaves(vllm, op, fu
     for got, want in zip(given, expected, strict=True):
         assert got is None if want is None else (got.data_ptr(), got.shape) == (want.data_ptr(), want.shape)
     assert op.calls[0][0][0].data_ptr() == made.attn_output.data_ptr()
+
+
+class Core:
+    """muse_spark_attn_core as the layer's route reaches it: ``reason`` when it declines, else its output."""
+
+    def __init__(self, n, reason=None):
+        self.reason, self.calls = reason, []
+        self.out = torch.randn(n, HEADS, HEAD, generator=torch.Generator().manual_seed(n)).to(BF16)
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return self.reason if self.reason is not None else self.out
+
+
+def core_step(monkeypatch, decoder, n, reason=None):
+    """A verify step muse_spark_attn_core states (``n`` rows: ``n // 8`` requests of 8 new tokens), and the op."""
+    step = attn_core.DecodeStep(
+        kv_cache=object(),
+        cu_seqlens_q=object(),
+        seqused_k=object(),
+        block_table=object(),
+        slot_mapping=object(),
+        cos_sin=object(),
+        softmax_scale=0.5,
+        max_seqlen_q=8,
+        window_size=(2047, 0),
+        rope=True,
+        eps=1e-5,
+    )
+    core = Core(n, reason)
+    decoder.self_attn.q_size, decoder.self_attn.kv_size = WIDTH, 128
+    monkeypatch.setattr(attn_core, "decode_step", lambda attention, rows: step)
+    monkeypatch.setattr(attn_core, "muse_spark_attn_core", core)
+    return core, step
+
+
+@pytest.mark.parametrize("n", [8, 16])
+def test_a_served_layers_verify_step_reaches_the_attention_core(vllm, op, monkeypatch, n):
+    """The layer's route runs the attention itself, so it asks muse_spark_attn_core where
+    MuseSparkAttention.forward's route would: the projection goes to that op with the step's operands, neither of
+    vLLM's two calls runs, and the tail takes the op's output and the projection's gate columns."""
+    decoder, made = layer(vllm, n)
+    core, step = core_step(monkeypatch, decoder, n)
+    LAYER(decoder, None, before(n))  # the first call of a row count also runs vLLM's tail, to check the op
+    vllm.calls.clear()
+    positions = torch.arange(n)
+    LAYER(decoder, positions, before(n))
+    assert names(vllm) == ["norm_residual_then_norm", "qkv_proj", "feed_forward"]
+    args, kwargs = core.calls[1]
+    assert len(core.calls) == 2 and args[0] is made.qkv and args[1] is step.kv_cache
+    assert args[5] is step.slot_mapping and args[6] is positions and args[9] == 8
+    assert kwargs == {"window_size": (2047, 0), "rope": True, "eps": 1e-5, "out_dtype": BF16}
+    attn, gate = op.calls[1][0][:2]
+    assert attn.shape == (n, HEADS, HEAD) and attn.data_ptr() == core.out.data_ptr()
+    assert gate.shape == (n, HEADS, HEAD) and gate.data_ptr() == made.qkv[:, QKV - WIDTH :].data_ptr()
+
+
+@pytest.mark.parametrize("n", [8, 16])
+@pytest.mark.parametrize("fused", [True, False])
+def test_an_attention_core_that_declines_leaves_vllms_two_calls_in_order(vllm, op, monkeypatch, n, fused):
+    """The op asked and declining (no workload, not measured, disabled): vLLM's QK-norm / RoPE / KV insert, then
+    its attention on q alone where the insert was the fused op's, else on q, k and v; the tail takes its output."""
+    decoder, made = layer(vllm, n)
+    decoder.self_attn.fused_qk_norm_rope_kv_insert = fused
+    core, _ = core_step(monkeypatch, decoder, n, FallbackReason.NO_WORKLOAD)
+    positions = torch.arange(n)
+    LAYER(decoder, positions, before(n))
+    assert len(core.calls) == 1 and names(vllm)[:4] == FRONT
+    assert vllm.calls[2][1] is made.qkv and vllm.calls[2][2] is positions
+    q, k, v, _ = made.qkv.split([WIDTH, 128, 128, WIDTH], dim=-1)
+    expected = (q, None, None) if fused else (q, k, v)
+    for got, want in zip(vllm.calls[3][1:], expected, strict=True):
+        assert got is None if want is None else (got.data_ptr(), got.shape) == (want.data_ptr(), want.shape)
+    assert op.calls[0][0][0].data_ptr() == made.attn_output.data_ptr()
+
+
+def test_a_step_that_is_not_the_attention_cores_does_not_ask_it(vllm, op, monkeypatch):
+    """A step muse_spark_attn_core does not state (a graph capture it leaves to vLLM, a prefill in the step):
+    vLLM's two calls, and the op is not asked."""
+    decoder, _ = layer(vllm)
+    core, _ = core_step(monkeypatch, decoder, 8)
+    monkeypatch.setattr(attn_core, "decode_step", lambda attention, rows: None)
+    LAYER(decoder, None, before())
+    assert core.calls == [] and names(vllm)[:4] == FRONT
 
 
 def test_the_first_layer_takes_the_embedded_rows(vllm, op):

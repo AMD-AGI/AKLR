@@ -279,6 +279,16 @@ class OpContract(FrozenModel):
                     e = expr.parse(text)
                     expr.check_scope(e, ints, strs)
                     dtypes_read |= {s for s in e.symbols if s.endswith(".dtype")}
+                # an input read by a draw is drawn before it, on every Point
+                for field in type(distribution).input_fields:
+                    other = getattr(distribution, field)
+                    before = list(self.inputs)[: list(self.inputs).index(name)]
+                    read = self.inputs.get(other)
+                    if other not in before or not isinstance(read, TensorSpec) or read.present_when:
+                        raise ValueError(
+                            f"{name}: {distribution.kind} reads {other!r}, which is not a required "
+                            "tensor input declared before it"
+                        )
                 # a (lo, hi) kind; a one-field kind (fan_in) has no order to check
                 if len(bounds) == 2:
                     lo, hi = map(distribution.constant_value, type(distribution).expr_fields)

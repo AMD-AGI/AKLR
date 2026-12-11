@@ -34,6 +34,7 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import vllm_route
+from aklr.plugins.vllm.models.muse_spark.attn_core import api as attn_core
 from aklr.plugins.vllm.models.muse_spark.attn_tail.contract import MUSE_SPARK_ATTN_TAIL
 
 __all__ = ["forget", "muse_spark_attn_tail"]
@@ -142,8 +143,9 @@ def _out_of_contract(layer) -> tuple[str, ...]:
     versions=_VERSIONS,
 )
 def _layer(self, positions, x):
-    """A Muse Spark decoder layer of a step whose attention tail the op may serve: vLLM's own input norm, QKV
-    projection, QK-norm / RoPE / KV insert and attention as they are, then the gated o-norm, the output projection,
+    """A Muse Spark decoder layer of a step whose attention tail the op may serve: vLLM's own input norm and QKV
+    projection, its QK-norm / RoPE / KV insert and attention (``muse_spark_attn_core`` where that op serves the
+    step, as on ``MuseSparkAttention.forward``), then the gated o-norm, the output projection,
     its all-reduce and the attention boundary as one op call (vLLM's two functions where the op does not serve),
     then vLLM's MoE block. Returns what vLLM's forward does: the residual stream with the FFN boundary unblended."""
     stream = x if isinstance(x, torch.Tensor) else x.stream
@@ -169,11 +171,9 @@ def _layer(self, positions, x):
         )
     assert stream.dtype == self.residual_dtype
     qkv, _ = attention.qkv_proj(attn_input)
-    q, k, v, gate = attention._qk_norm_rope_kv_insert(qkv, positions)
-    if attention.fused_qk_norm_rope_kv_insert:
-        attn_output = attention.attn(q, None, None)
-    else:
-        attn_output = attention.attn(q, k, v)
+    # this route replaces the layer's forward, so MuseSparkAttention.forward and the route on it are not
+    # called: muse_spark_attn_core is asked here, and vLLM's two calls run where it does not serve
+    attn_output, gate = attn_core.attend(attention, positions, qkv)
     ffn_in, stream = _tail(self, vllm_model, stream, attn_output, gate)
     return MuseSparkResidualStream(
         stream=stream, branch=self.feed_forward(ffn_in), post_norm=self.post_ffn_norm, connection=self.add_ffn
