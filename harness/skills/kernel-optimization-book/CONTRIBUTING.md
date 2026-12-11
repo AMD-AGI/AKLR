@@ -75,11 +75,9 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
     or a folder or file of it, as `owner/repo@revision[:path[:line]]`, and URLs; a note in parentheses may follow
     either. A path with no repository and revision cannot be followed and does not go there.
   - The book's case pages it is tied to, as paths from the book's root (`cases/k3_bf16_band_stream.md`), after
-    the public entries: exactly the case pages its text links and the case pages whose text links it. A link is a
-    Markdown link, or the page's path alone in a code span, outside fenced code. A kernel with no public copy is
-    not a source by itself: it enters the book as a case page, with its code, and that page is what the pages
-    that learned from it, and the pages it cites, list. So a reader sees at the head of a page which kernels show
-    it at work. `python maintenance/book_index.py` writes these entries; do not write them by hand.
+    the public entries: exactly the case pages its text links (a Markdown link, or the path alone in a code span,
+    outside fenced code) and those whose text links it. A kernel with no public copy enters the book as a case
+    page, with its code. `python maintenance/book_index.py` writes these entries; do not write them by hand.
 
   A technique has `sources`. A case page lists no case page, and `SKILL.md`, `CONTRIBUTING.md` and index pages
   list none.
@@ -91,7 +89,8 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   - `measured N=<k>`: measured `k` times on a GPU, optionally followed by the ruler;
   - `single-observation`: seen once. Such a page does not say "always" or "never".
 - **A measured number carries its conditions.** In the text, mark it *(field, E1)*, the only accepted form (not
-  *(field)* alone, `*field:*` or *(field: …)*). Under `## Evidence` at the end of the page, give one line per mark:
+  *(field)* alone, `*field:*` or *(field: …)*); a number another page measured cites its line there, as
+  (`<page>.md` E1). Under `## Evidence` at the end of the page, give one line per mark:
 
   ```
   - E1 [2026-09, gfx950, FlyDSL ?, N=?, run_perftest cold-L2] 34.1 → 5.0 µs with split-K 12 (1×32×6144)
@@ -105,13 +104,12 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   the baseline / kernel time ratio over 16 rounds of CUDA-graph replays, L2 flushed before each call"), never
   which tool or job produced it. A run with a public record outside the repository this book is kept in cites it
   (a URL, or `owner/repo@commit:path`); any other gives the result alone. A number with no run record says
-  `unverified` in its line. No page names a file of one machine (`local:` references, workspace or shared-disk
-  paths), and the linter rejects them. `S` lines cite public source of other
+  `unverified` in its line. `S` lines cite public source of other
   repositories as `file:line`; a line about source with no public copy says what that source does and cites
-  nothing. Where the reader needs such code, it is an entry of that kernel's case page, and the sentence the code
-  supports points there (§ Code). The text stays readable.
-- **A number recorded once** (`N=1`, `N=?`), or on a kernel or tool that is not here, goes under
-  `## Unverified records` at the end of the page, before `## Evidence`: a reader takes those as hypotheses. Between
+  nothing. Code the reader needs is an entry of that kernel's case page (§ Code).
+- **A record of a kernel or tool that is not here** goes under `## Unverified records`, before `## Evidence`: a
+  reader takes it as a hypothesis. A number measured once on a kernel the page shows (a case's one run per kernel)
+  stays where it is, says `N=1`, and supports no "always" or "never". Between
   two arms a gap under 2% is a tie, and a gap of 2–5% is small and to be timed at the reader's own shape.
 - **A number measured on another kind of kernel, or in another language, says so in the sentence** ("on a grouped
   GEMM", "on an attention kernel", "in Triton"), not only in its evidence line: readers do not read the evidence.
@@ -178,14 +176,10 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
 
 1. Write the page in its folder (the table above), with the front matter and sections of its kind.
 2. A kernel the page learned from that has no public copy gets its case page first (§ Code), and the page links
-   it. Link the page from where an agent looks for it: a row of `SKILL.md`'s task or symptom table, or the
-   package's `INDEX.md`. `patterns/` and `pitfalls/` need no link by hand, and neither does the list of every case:
-   `python maintenance/book_index.py` rebuilds their generated `INDEX.md`. A case page also gets a row in the
-   index of its op (`gemm/INDEX.md`, `moe/INDEX.md`, `attention/INDEX.md`, § Kernels to start from) or in a
-   language's entry page: the lint of the whole book fails on a case none of them links. The index tool writes the
-   case pages into the `sources` of your page and of the pages a new case page cites.
-   `python maintenance/book_lint.py <page>` then
-   reports no error.
+   it. Link the page from a row of `SKILL.md`'s task or symptom table, or the package's `INDEX.md`;
+   `python maintenance/book_index.py` rebuilds the generated `INDEX.md` of `patterns/`, `pitfalls/` and `cases/`.
+   A case page also gets a row in the index of its op (§ Kernels to start from) or in a language's entry page: the
+   lint fails on a case none of them links. `python maintenance/book_lint.py <page>` then reports no error.
 3. Review, in the pull request that adds it: each claim against its source or a run, no existing page that covers
    it, `basis` set.
 
@@ -203,10 +197,11 @@ this skill, its language folders included.
 - **Gaps**: the `KB: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
   up; `maintenance/book_gaps.py` collects them) are the next pages to write. Kernels, fixes and known traps
   without a `cases/` or `pitfalls/` page are the others.
-- **Size**: each `SKILL.md`, this skill's and a language folder's, stays at most 150 lines and 12,000 bytes,
-  because the optimization loop puts both into every round's prompt; a page whose text runs over 600 lines is split,
-  and a case page's text stays at most 300 lines (front matter does not count: `sources` grows with the case pages
-  that cite the page).
+- **Size**: `python maintenance/book_budget.py --check <revision>` holds a change: the book does not grow, a case
+  page stays under 3,500 words of prose and any other page under 7,000, a title under 25 words, `## Evidence` at
+  most half a page; a page over a cap that a change edits shrinks by 10%. The lint splits a page over 600 lines and
+  holds a case page to 300. Each `SKILL.md` stays at most 150 lines and 12,000 bytes: the optimization loop puts it
+  into every round's prompt.
 
 ## Scripts
 
