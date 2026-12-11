@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -89,3 +90,22 @@ def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github)
     assert kinds == {(7, "measurement"), (8, "description"), (8, "review-thread")}
     assert [entry["pr"] for entry in read] == [7, 8]
     assert json.dumps(rows)
+
+
+def test_a_gh_call_that_fails_now_and_then_is_asked_again(monkeypatch):
+    answers = [
+        subprocess.CompletedProcess([], 1, "", "HTTP 502"),
+        subprocess.CompletedProcess([], 0, "[1]", ""),
+    ]
+    monkeypatch.setattr(book_weekly.subprocess, "run", lambda *a, **k: answers.pop(0))
+    monkeypatch.setattr(book_weekly.time, "sleep", lambda seconds: None)
+    assert book_weekly.gh_json("pr", "list") == [1]
+
+
+def test_a_gh_call_that_keeps_failing_says_what_gh_said(monkeypatch):
+    failed = subprocess.CompletedProcess([], 1, "", "GraphQL: something went wrong")
+    monkeypatch.setattr(book_weekly.subprocess, "run", lambda *a, **k: failed)
+    monkeypatch.setattr(book_weekly.time, "sleep", lambda seconds: None)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        book_weekly.gh_json("pr", "list")
+    assert error.value.stderr == "GraphQL: something went wrong"

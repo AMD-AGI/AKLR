@@ -37,6 +37,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -141,8 +142,23 @@ class WindowTooFull(Exception):
     """A window with more merged pull requests than gh lists at once."""
 
 
+GH_ATTEMPTS, GH_BACKOFF_SECONDS = 3, 20
+
+
+def run_gh(args: tuple[str, ...], cwd: Path | None) -> str:
+    """gh's output, tried GH_ATTEMPTS times: a large search through GitHub's GraphQL API fails now and then and
+    passes when asked again. The last failure is raised with what gh said."""
+    for attempt in range(1, GH_ATTEMPTS + 1):
+        done = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=cwd)
+        if done.returncode == 0:
+            return done.stdout
+        if attempt < GH_ATTEMPTS:
+            time.sleep(GH_BACKOFF_SECONDS * attempt)
+    raise subprocess.CalledProcessError(done.returncode, ["gh", *args], done.stdout, done.stderr)
+
+
 def gh_json(*args: str, cwd: Path | None = None):
-    out = subprocess.run(["gh", *args], capture_output=True, text=True, check=True, cwd=cwd).stdout
+    out = run_gh(args, cwd)
     if not out.strip():
         return []
     try:
