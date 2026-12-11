@@ -600,30 +600,18 @@ jobs:
           fi
           # The title carries [skip ci] into the default squash subject; set each run to follow the newest commit.
           title="$(git log -1 --format=%s) [skip ci]"
-          # The PR by number or URL from here on: once merged, its deleted branch no longer names it.
-          pr=$(gh pr list --head aklr-perf/main --base main --state open --json number --jq '.[0].number // empty')
-          if [[ -z $pr ]]; then
-            pr=$(gh pr create --base main --head aklr-perf/main --title "$title" \
-              --body "Measurements published by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Squash-merge with the PR title.")
-            echo "$pr"
+          if [[ $(gh pr list --head aklr-perf/main --base main --state open --json number --jq length) == 0 ]]; then
+            gh pr create --base main --head aklr-perf/main --title "$title" \
+              --body "Measurements published by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Squash-merge with the PR title."
           else
-            gh pr edit "$pr" --title "$title"
+            gh pr edit aklr-perf/main --title "$title"
           fi
           # The bot bypasses main's review but not its required checks: merge once they pass,
           # and only the head this run pushed (a newer run may have pushed since).
           sleep 30  # shortcut: lets the checks register; a slower start just leaves the PR to the next run
-          if GH_TOKEN=$GITHUB_TOKEN gh pr checks "$pr" --required --watch --fail-fast; then
-            # GitHub's API fails now and then (a 502, a GraphQL error): try three times before leaving the PR open.
-            head=$(git rev-parse HEAD)
-            merged=false
-            for delay in 0 20 60; do
-              sleep "$delay"
-              if gh pr merge "$pr" --admin --squash --subject "$title" --match-head-commit "$head"; then
-                merged=true
-                break
-              fi
-            done
-            [[ $merged == true ]] || echo '::warning::Bot PR not merged; the next publish-measurement retries'
+          if GH_TOKEN=$GITHUB_TOKEN gh pr checks aklr-perf/main --required --watch --fail-fast; then
+            gh pr merge aklr-perf/main --admin --squash --subject "$title" --match-head-commit "$(git rev-parse HEAD)" ||
+              echo '::warning::Bot PR not merged; the next publish-measurement retries'
           else
             echo '::warning::Bot PR checks did not pass; left open for review'
           fi
