@@ -234,3 +234,12 @@ def test_a_change_may_add_no_line_naming_a_test_a_run_or_a_definition_file(bv, m
         "names the run's scratch or its tests",
     ]
     assert all(line.startswith("harness/skills/kernel-optimization-book/gemm/small_m.md: ") for line in found)
+
+
+def test_a_manifest_named_from_the_checkout_runs_its_scripts_from_their_folder(bv, tmp_path, monkeypatch):
+    folder = tmp_path / "checkout" / ".book-verify"
+    write_manifest(folder, [claim()])
+    (folder / "c1.py").write_text('print("BOOK_VERIFY " + \'{"values": {"ratio": 1.1}}\')\n')
+    monkeypatch.chdir(tmp_path / "checkout")
+    results = bv.run(Path(".book-verify/manifest.json"), Path("out"), [0, 1], minutes=10, run_minutes=1)
+    assert results["claims"]["c1"]["status"] == "PASS", results["claims"]["c1"]

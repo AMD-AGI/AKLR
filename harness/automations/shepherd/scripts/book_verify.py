@@ -313,10 +313,12 @@ def parse_gpus(text):
 
 def run(manifest_path, out, gpus, minutes, run_minutes, runner=run_one, clock=time.monotonic):
     """Every claim on a pair of GPUs, two runs at once, until the time limit; returns and writes results.json."""
-    out = Path(out)
+    out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     claims = load_manifest(manifest_path)
-    folder = Path(manifest_path).parent
+    folder = (
+        Path(manifest_path).resolve().parent
+    )  # a script runs from its own folder: absolute, or it is found twice
     pairs = [gpus[i : i + 2] for i in range(0, len(gpus) - 1, 2)]
     if not pairs:
         raise ManifestError("two GPUs at least")
