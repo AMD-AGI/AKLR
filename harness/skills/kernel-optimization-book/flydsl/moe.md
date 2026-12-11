@@ -149,7 +149,7 @@ hardware XCD order; `use_nt` and `xcd_swizzle` come from the tuned row's kernel 
 - **aiter's mixed stage 2 drops `b_nt`.** For fp4 and fp8 weights aiter passes the row's `b_nt` to
   `compile_mixed_moe_gemm2` "accepted as ignored" (`aiter/ops/flydsl/moe_kernels.py:747`, :768-773);
   `compile_mixed_moe_gemm2_common` discards it (`del b_nt`,
-  `aiter/ops/flydsl/kernels/mixed_moe_gemm_2stage_common.py:3448`) and its w2 load passes no `cache_modifier`
+  `aiter/ops/flydsl/kernels/mixed_moe_gemm_2stage_common.py:3459`) and its w2 load passes no `cache_modifier`
   (:4256-4265). Two fused-MoE kernels restore it: one patches the installed builder's source on its first stage-2
   compile (drops `del b_nt`, adds `cache_modifier=b_nt` and `_nt<b_nt>` to the kernel name, fails if an anchor is
   not found exactly once: `../cases/fused_moe_interleave_swiglu_hidden7168.md` §1).

@@ -13,9 +13,11 @@ from aklr.plugins.sglang.models.qwen3_5.contract import (
     GDN_DECODE,
     GDN_DECODE_GROUP_FP8_QUANT,
     GDN_PREFILL,
+    GDN_PREFILL_CORE,
     GDN_PREFILL_GROUP_FP8_QUANT,
     GDN_PREFILL_SIGMOID_GATE,
     GDN_REPLAY_VERIFY_TOKEN_FP8_QUANT,
+    GDN_SIGMOID_NORM_TOKEN_FP8_QUANT,
     GDN_VERIFY,
     GDN_VERIFY_GROUP_FP8_QUANT,
     GDN_VERIFY_TOKEN_FP8_QUANT,
@@ -33,9 +35,11 @@ __all__ = [
     "gdn_decode",
     "gdn_decode_group_fp8_quant",
     "gdn_prefill",
+    "gdn_prefill_core",
     "gdn_prefill_group_fp8_quant",
     "gdn_prefill_sigmoid_gate",
     "gdn_replay_verify_token_fp8_quant",
+    "gdn_sigmoid_norm_token_fp8_quant",
     "gdn_verify",
     "gdn_verify_group_fp8_quant",
     "gdn_verify_token_fp8_quant",
@@ -205,6 +209,31 @@ def gdn_replay_verify_token_fp8_quant(
 ): ...
 
 
+@api(GDN_PREFILL_CORE)
+def gdn_prefill_core(
+    projected_qkvz,
+    projected_ba,
+    conv_state,
+    delta_state,
+    cache_indices,
+    cu_seqlens,
+    has_initial_state,
+    track_chunk_idx,
+    track_state,
+    conv_weight,
+    a_log,
+    dt_bias,
+    scale=128**-0.5,
+    core=None,
+): ...
+
+
+@api(GDN_SIGMOID_NORM_TOKEN_FP8_QUANT)
+def gdn_sigmoid_norm_token_fp8_quant(
+    core, gate, norm_weight, eps=1e-6, gate_storage="row_major", values=None, scales=None
+): ...
+
+
 @api(GATED_ATTENTION_DECODE_GROUP_FP8_QUANT)
 def gated_attention_decode_group_fp8_quant(
     projected_qkv,
@@ -320,11 +349,16 @@ def _gdn_forward(self, hidden_states, forward_batch):
             self, hidden_states, hidden, forward_batch, get_attn_backend().linear_attn_backend
         )
     if run is _prefill and self.norm.activation == "sigmoid":
-        # Qwen3.8's sigmoid output gate: its own prefill op
+        # Qwen3.8's sigmoid output gate: on Quark per-token FP8 projections the two ops (core in a
+        # breakable prefill graph's eager break, then the gated norm with out_proj's FP8 quant);
+        # a layer or batch they do not take goes to gdn_prefill_sigmoid_gate, then to sglang
         hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
-        return _prefill_sigmoid_gate(
-            self, hidden_states, hidden, forward_batch, get_attn_backend().linear_attn_backend
-        )
+        backend = get_attn_backend().linear_attn_backend
+        if _sigmoid_layer(self):
+            result = _sigmoid_prefill(self, hidden_states, hidden, forward_batch, backend)
+            if not isinstance(result, FallbackReason):
+                return result
+        return _prefill_sigmoid_gate(self, hidden_states, hidden, forward_batch, backend)
     if _layer_falls_back(self):
         return FallbackReason.OUT_OF_CONTRACT
     if run is _verify:
@@ -340,6 +374,203 @@ def _gdn_forward(self, hidden_states, forward_batch):
     # AMD's fused AR+norm hands a (bf16, fp8, scale) tuple, whole to sglang's input projections
     hidden = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
     return run(self, hidden_states, hidden, forward_batch, get_attn_backend().linear_attn_backend)
+
+
+def _sigmoid_layer(layer) -> bool:
+    """Whether the layer is the one the sigmoid prefill ops compute (Qwen3.8): SiLU convolution
+    without bias, the sigmoid output gate after the norm over whole heads, and Quark per-token FP8
+    projections the route runs on one rank without LoRA."""
+    from sglang.srt.runtime_context import get_lora
+
+    return not (
+        get_lora().enable_lora
+        or layer.attn.activation != "silu"
+        or getattr(layer.attn, "bias", None) is not None
+        or layer.norm.activation != "sigmoid"
+        or not layer.norm.norm_before_gate
+        or layer.norm.group_size not in (None, layer.head_v_dim)
+        or not _per_token_fp8(layer.out_proj)
+        or getattr(layer.out_proj, "input_scale", None) is not None
+        or getattr(layer.out_proj, "bias", None) is not None
+        or any(_sharded(p) for p in (layer.in_proj_qkvz, layer.in_proj_ba, layer.out_proj))
+    )
+
+
+def _sigmoid_prefill(layer, hidden_states, hidden, forward_batch, backend):
+    """A Qwen3.8 prefill layer: the input projections, the core op (gdn_prefill_core) in an eager
+    break of a breakable prefill CUDA graph, then the sigmoid-gated norm with out_proj's per-token
+    FP8 quantization (gdn_sigmoid_norm_token_fp8_quant) and out_proj's FP8 GEMM. The break reads the
+    replayed batch's sequences and slots, and runs sglang's own core where the op does not take
+    them; outside a graph the route leaves such a batch to sglang whole."""
+    from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import (
+        is_in_breakable_cuda_graph,
+    )
+
+    rows, breakable = hidden.shape[0], is_in_breakable_cuda_graph()
+    if torch.cuda.is_available() and torch.cuda.is_current_stream_capturing() and not breakable:
+        # another prefill graph would replay this call's sequences
+        return FallbackReason.OUT_OF_CONTRACT
+    heads, value_dim = layer.attn.num_v_heads, layer.head_v_dim
+    width = heads * value_dim
+    stand_ins = _projection_stand_ins(_layer_inputs(layer, _layer_cache(backend, layer)), hidden)
+    reason = gdn_sigmoid_norm_token_fp8_quant.fallback_reason(
+        core=torch.empty((rows, heads, value_dim), dtype=torch.bfloat16, device=hidden.device),
+        gate=stand_ins["projected_qkvz"][:, -width:].view(rows, heads, value_dim),
+        norm_weight=layer.norm.weight,
+        eps=layer.norm.eps,
+        gate_storage="strided_rows",
+    )
+    if reason is None and not breakable:
+        reason = _core_plan(layer, forward_batch, backend, rows, stand_ins)[0]
+    del stand_ins
+    if reason is not None:
+        return reason
+    qkvz, ba = _input_projections(layer, hidden_states)
+    core = torch.empty((rows, width), dtype=torch.bfloat16, device=hidden.device)
+    _core_break()(layer, qkvz, ba, core, forward_batch)
+    result = gdn_sigmoid_norm_token_fp8_quant(
+        core=core.view(rows, heads, value_dim),
+        gate=qkvz[:, -width:].view(rows, heads, value_dim),
+        norm_weight=layer.norm.weight,
+        eps=layer.norm.eps,
+        gate_storage="strided_rows",
+    )
+    if isinstance(result, FallbackReason):
+        # first met inside a capture: sglang's own norm, then out_proj on its BF16 rows
+        z = qkvz[:, -width:].reshape(-1, layer.head_v_dim)
+        normalized = layer.norm(core.view(-1, layer.head_v_dim), z)
+        return layer.out_proj(normalized.view(rows, width))[0]
+    values, scales = result
+    return _fp8_linear(layer.out_proj, values, scales)
+
+
+def _layer_cache(backend, layer):
+    return backend.req_to_token_pool.mamba2_layer_cache(layer.attn.layer_id)
+
+
+def _core_plan(layer, forward_batch, backend, rows, projections):
+    """(FallbackReason or None, the core op's arguments) for the live batch's first ``rows`` rows,
+    ``projections`` the op's projection inputs (or stand-ins of their shapes)."""
+    from sglang.srt.model_executor.forward_batch_info import ForwardMode
+
+    metadata, lengths = backend.forward_metadata, forward_batch.extend_seq_lens_cpu
+    cache = _layer_cache(backend, layer)
+    conv_state, delta_state = cache.conv[0], cache.temporal
+    if (
+        forward_batch.forward_mode != ForwardMode.EXTEND
+        or backend.mis_metadata is not None
+        # rows past the sequences (DP attention's padding), or lengths of another batch
+        or lengths is None
+        or len(lengths) != forward_batch.batch_size
+        or sum(lengths) != rows
+        or metadata.query_start_loc is None
+        or metadata.query_start_loc.shape[0] != len(lengths) + 1
+        or metadata.mamba_cache_indices.shape[0] != len(lengths)
+        # sglang's page-major envelope pool: the kernels address contiguous slots
+        or not conv_state.is_contiguous()
+        or not delta_state.is_contiguous()
+    ):
+        return FallbackReason.OUT_OF_CONTRACT, None
+    sequences, device = len(lengths), projections["projected_qkvz"].device
+    track_chunk_idx = None
+    if metadata.has_mamba_track_mask:
+        recompute = getattr(metadata, "track_ssm_recompute_dst", None)
+        if (recompute is not None and recompute.numel() > 0) or getattr(
+            metadata, "track_ssm_h_batch_src", None
+        ) is None:
+            return FallbackReason.OUT_OF_CONTRACT, None
+        if metadata.track_ssm_h_src.numel() > 0:
+            track_chunk_idx = metadata.track_chunk_idx
+            if track_chunk_idx is None or track_chunk_idx.shape[0] != sequences:
+                return FallbackReason.OUT_OF_CONTRACT, None
+    arguments = projections | {
+        "conv_state": conv_state,
+        "delta_state": delta_state,
+        "cache_indices": metadata.mamba_cache_indices,
+        "cu_seqlens": metadata.query_start_loc,
+        "has_initial_state": forward_batch.extend_prefix_lens[:sequences] > 0,
+        "track_chunk_idx": _no_track(sequences, device) if track_chunk_idx is None else track_chunk_idx,
+        "track_state": torch.empty((sequences, *delta_state.shape[1:]), dtype=torch.float32, device=device),
+        "conv_weight": layer.attn.conv_weights,
+        "a_log": layer.A_log,
+        "dt_bias": layer.dt_bias,
+        "scale": layer.attn.head_k_dim**-0.5,
+    }
+    return gdn_prefill_core.fallback_reason(**arguments), arguments
+
+
+@cache
+def _no_track(sequences, device):
+    """The core op's tracking index where no sequence is tracked."""
+    return torch.full((sequences,), -1, dtype=torch.int32, device=device)
+
+
+def _prefill_core(layer, qkvz, ba, core, forward_batch):
+    """The core of the live batch into ``core`` (rows past it zero): the op, with sglang's prefix-cache
+    tracking around it (the convolution inputs before, the state snapshots after), else sglang's own
+    core (RadixLinearAttention's eager break). A replayed break reads the replayed batch, which sglang
+    publishes for it; outside a graph sglang publishes none and the call's own batch is live."""
+    from sglang.srt.layers.radix_linear_attention import _linear_attention_with_output_impl
+    from sglang.srt.model_executor.forward_context import get_attn_backend
+    from sglang.srt.model_executor.runner_utils.forward_batch import get_forward_batch
+
+    try:
+        forward_batch = get_forward_batch()
+    except RuntimeError:
+        pass
+    backend = get_attn_backend().linear_attn_backend
+    lengths = forward_batch.extend_seq_lens_cpu
+    real = sum(lengths) if lengths else 0
+    if 0 < real <= qkvz.shape[0]:
+        projections = {"projected_qkvz": qkvz[:real], "projected_ba": ba[:real]}
+        reason, arguments = _core_plan(layer, forward_batch, backend, real, projections)
+        if reason is None:
+            metadata = backend.forward_metadata
+            if metadata.has_mamba_track_mask:
+                # GDNAttnBackend.forward_extend: the tracked rows' convolution inputs, before the op
+                conv = arguments["conv_state"]
+                conv[metadata.conv_states_mask_indices] = qkvz[
+                    metadata.track_conv_indices, : conv.shape[1]
+                ].transpose(1, 2)
+            result = gdn_prefill_core(**arguments, core=core[:real].view(real, -1, layer.head_v_dim))
+            if not isinstance(result, FallbackReason):
+                if metadata.has_mamba_track_mask:
+                    backend._track_mamba_state_extend(
+                        forward_batch,
+                        None,
+                        arguments["delta_state"],
+                        metadata,
+                        h_track_buf=arguments["track_state"],
+                    )
+                core[real:].zero_()
+                return
+    # sglang's own core: its split of the projections, then RadixLinearAttention's (its eager
+    # break's body in a graph, which narrows to the batch's rows and zeroes the rest)
+    q, k, v, _, b, a = layer.fix_query_key_value_ordering(qkvz, ba)
+    mixed = torch.cat((q, k, v.reshape(v.shape[0], -1)), dim=-1)
+    if getattr(forward_batch, "global_num_token_non_padded_cpu", None) is None:
+        out = get_attn_backend().forward(
+            layer=layer.attn, forward_batch=forward_batch, mixed_qkv=mixed, a=a.contiguous(), b=b.contiguous()
+        )
+        core.copy_(out.reshape(core.shape))
+        return
+    output = core.view(1, core.shape[0], layer.attn.num_v_heads, layer.head_v_dim)
+    _linear_attention_with_output_impl(
+        mixed, a.contiguous(), b.contiguous(), output, layer.attn, forward_batch
+    )
+
+
+def _zero_core(layer, qkvz, ba, core, forward_batch):
+    """The break's stand-in while the graph is captured: its output is never read."""
+    core.zero_()
+
+
+def _core_break():
+    """_prefill_core as an eager break of a breakable prefill CUDA graph (run directly outside one):
+    each replay runs it on the replayed batch."""
+    from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph import eager_on_graph
+
+    return eager_on_graph(capture_stub=_zero_core)(_prefill_core)
 
 
 def _layer_falls_back(layer) -> bool:

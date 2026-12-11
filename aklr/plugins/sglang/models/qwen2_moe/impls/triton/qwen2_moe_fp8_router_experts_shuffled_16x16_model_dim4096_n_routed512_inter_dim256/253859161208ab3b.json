@@ -160,7 +160,7 @@
         "n_tokens": 32
       },
       "accuracy": "passed",
-      "speedup": 1.196,
+      "speedup": 1.169,
       "microseconds": 135.0
     },
     {
@@ -168,16 +168,16 @@
         "n_tokens": 64
       },
       "accuracy": "passed",
-      "speedup": 1.223,
-      "microseconds": 192.0
+      "speedup": 1.209,
+      "microseconds": 193.0
     },
     {
       "axes": {
         "n_tokens": 144
       },
       "accuracy": "passed",
-      "speedup": 1.126,
-      "microseconds": 265.0
+      "speedup": 1.166,
+      "microseconds": 254.0
     }
   ],
   "layout_variants": {

@@ -7,10 +7,20 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/topk/impls/flydsl/biased_grouped_topk_renormalize_n_experts896_topk16/ac401aa1545b29d7.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/topk/impls/flydsl/biased_grouped_topk_renormalize_n_experts896_topk16",
+        "anchor": [
+          "SURV_BOUND = SURV_CNT + 1"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/topk/impls/flydsl/biased_grouped_topk_renormalize_n_experts896_topk16/a191a75460b24693.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/topk/impls/flydsl/biased_grouped_topk_renormalize_n_experts896_topk16",
+        "anchor": [
+          "def _cmp_counts(keys, thr):"
+        ]
+      }
     }
   }
 }

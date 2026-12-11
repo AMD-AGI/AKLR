@@ -1,13 +1,22 @@
 {
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n128_k7168/d96a5407bb1d554f.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n128_k7168"
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k7168/a36fac80e76d7da0.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k7168"
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096/aaa261fd9041690b.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n32_k4096",
+        "anchor": [
+          "def _launch_for(m, n, k):"
+        ]
+      }
     }
   }
 }

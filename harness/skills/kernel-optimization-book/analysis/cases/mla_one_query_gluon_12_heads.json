@@ -7,7 +7,9 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12"
+      }
     }
   }
 }

@@ -8,6 +8,8 @@ gens: [gfx950]
 triton: 3.8.0
 sources:
   - cases/a8w8_gluon_n3072_n7168.md
+  - cases/a8w8_shuffled_b_n6144_n2048.md
+  - cases/bf16_glm52_narrow_n.md
   - cases/bf16_triton_small_m.md
   - cases/bmm_bf16_output_gate_gluon.md
   - cases/dsa_indexer_prepare_gluon_dim6144.md
@@ -93,11 +95,11 @@ The library's eleven families as counted in 2026-11. Launches are the kernel nod
 
 | Family | In the library | In 2026-12 | Case page |
 |---|---|---|---|
-| fp8 block-scaled GEMM (§5) | 24 kernels, row-major `b` | still 24; with aiter's 16 × 16 shuffled `b`, one kernel each at N 2048 × K 2048 (30 sizes) and N 6144 × K 2048 (32), M 1–80 | §5's for the 24, none for the two |
-| bf16 GEMM, plain (§6) | N 6144 × K 2048 and N 2624 × K 6144, a kernel each | N 6144 × K 2048 still one kernel at 6 sizes; N 2624 × K 6144 defined with no kernel; one kernel each at N 32 × K 4096 (M 4–256), N 32 × K 6144 (M 120–192), N 32 × K 7168 (M 1–16) and N 128 × K 7168 (M 1–12) | §6's, which keeps the code of both library kernels; none for the four |
+| fp8 block-scaled GEMM (§5) | 24 kernels, row-major `b` | still 24; with aiter's 16 × 16 shuffled `b`, one kernel each at N 2048 × K 2048 (30 sizes) and N 6144 × K 2048 (32), M 1–80 | §5's for the 24, [cases/a8w8_shuffled_b_n6144_n2048](../../cases/a8w8_shuffled_b_n6144_n2048.md) for the two |
+| bf16 GEMM, plain (§6) | N 6144 × K 2048 and N 2624 × K 6144, a kernel each | N 6144 × K 2048 still one kernel at 6 sizes; N 2624 × K 6144 defined with no kernel; one kernel each at N 32 × K 4096 (M 4–256), N 32 × K 6144 (M 120–192), N 32 × K 7168 (M 1–16) and N 128 × K 7168 (M 1–12) | §6's, with both library kernels' code; [cases/bf16_glm52_narrow_n](../../cases/bf16_glm52_narrow_n.md) for three |
 | MLA qkv_a projection (N 2624 × K 6144) with the q and KV latent RMS norms in the launch that folds its K splits | none | 18 kernels on a bf16 weight at 14 token counts, 1–256; one on an fp8 16 × 16 shuffled weight at 33, 1–80 | [cases/mla_qkv_a_norm_gluon_hidden6144](../../cases/mla_qkv_a_norm_gluon_hidden6144.md) |
 | DeepSeek-V2/GLM MXFP4 MoE (§7) | 19 kernels, 24 sizes, 1–4192 tokens | 22 kernels, 35 sizes, 1–16384 tokens | §7's, of the 19 |
-| DeepSeek-V2 fp8 MoE with a shared expert, model dim 6144, one expert group | none | 29 kernels, 1–32768 tokens | [cases/fp8_moe_gluon_dim6144](../../cases/fp8_moe_gluon_dim6144.md) |
+| DeepSeek-V2 fp8 MoE with a shared expert, model dim 6144, one expert group | none | 33 kernels, 1–32768 tokens | [cases/fp8_moe_gluon_dim6144](../../cases/fp8_moe_gluon_dim6144.md) |
 | The same layer at model dim 7168, 8 expert groups | none | 16 kernels, 1–16384 tokens | [cases/fp8_moe_gluon_dim7168](../../cases/fp8_moe_gluon_dim7168.md) |
 | Qwen3-MoE fp8, model dim 6144, 160 experts, softmax top-8, no shared expert | none | 11 kernels, 1–16384 tokens | [cases/fp8_moe_gluon_dim6144_experts160](../../cases/fp8_moe_gluon_dim6144_experts160.md) |
 | Kimi-K3 latent MoE, model dim 7168: MXFP4 experts on MXFP8 activations, top-16 of 896 | none | 5 kernels, 47 token counts, 1–256 | [cases/mxfp4_latent_moe_gluon_dim7168](../../cases/mxfp4_latent_moe_gluon_dim7168.md) |

@@ -21,10 +21,12 @@ __all__ = [
     "GatedAttentionReference",
     "GdnDecodeGroupFp8QuantReference",
     "GdnDecodeReference",
+    "GdnPrefillCoreReference",
     "GdnPrefillGroupFp8QuantReference",
     "GdnPrefillReference",
     "GdnPrefillSigmoidGateReference",
     "GdnReplayVerifyTokenFp8QuantReference",
+    "GdnSigmoidNormTokenFp8QuantReference",
     "GdnVerifyGroupFp8QuantReference",
     "GdnVerifyReference",
     "GdnVerifyTokenFp8QuantReference",
@@ -362,6 +364,93 @@ class GdnVerifyReference(OpReference):
             "inter_ssm": inter_ssm,
             "inter_conv": inter_conv,
         }
+
+
+class GdnPrefillCoreReference(OpReference):
+    def reference(
+        self,
+        *,
+        projected_qkvz,
+        projected_ba,
+        conv_state,
+        delta_state,
+        cache_indices,
+        cu_seqlens,
+        has_initial_state,
+        track_chunk_idx,
+        track_state,
+        conv_weight,
+        a_log,
+        dt_bias,
+        scale,
+        **_,
+    ):
+        """Token by token in FP32 between the BF16 rounding points: the convolution's SiLU output,
+        the normalized Q and K, beta and the core output. The FP32 state before chunk
+        track_chunk_idx of a sequence (64 tokens a chunk) is its snapshot."""
+        _, heads, value_dim, key_dim = delta_state.shape
+        channels = conv_state.shape[1]
+        key_heads = (channels - heads * value_dim) // (2 * key_dim)
+        rows = projected_qkvz.shape[0]
+        starts, indices = cu_seqlens.tolist(), cache_indices.tolist()
+        initial, track = has_initial_state.tolist(), track_chunk_idx.tolist()
+        conv_result, state_result, track_result = conv_state.clone(), delta_state.clone(), track_state.clone()
+        core = torch.empty((rows, heads, value_dim), dtype=torch.bfloat16, device=projected_qkvz.device)
+        ratio, width = heads // key_heads, key_heads * key_dim
+        weight, decay_rate = conv_weight.float(), torch.exp(a_log.float())
+        for seq, slot in enumerate(indices):
+            history = (
+                conv_state[slot].float()
+                if initial[seq]
+                else conv_state.new_zeros(conv_state[slot].shape).float()
+            )
+            state = (
+                delta_state[slot].float()
+                if initial[seq]
+                else torch.zeros_like(delta_state[slot], dtype=torch.float32)
+            )
+            for token in range(starts[seq], starts[seq + 1]):
+                local = token - starts[seq]
+                if local % 64 == 0 and local // 64 == track[seq]:
+                    track_result[seq] = state
+                window = torch.cat((history, projected_qkvz[token, :channels, None].float()), dim=1)
+                activated = F.silu((window * weight).sum(dim=1)).to(torch.bfloat16).float()
+                history = window[:, 1:]
+                q = activated[:width].reshape(key_heads, key_dim)
+                k = activated[width : 2 * width].reshape(key_heads, key_dim)
+                q = (q * torch.rsqrt(q.square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16).float()
+                k = (k * torch.rsqrt(k.square().sum(-1, keepdim=True) + 1e-6)).to(torch.bfloat16).float()
+                q, k = q.repeat_interleave(ratio, 0), k.repeat_interleave(ratio, 0)
+                v = activated[2 * width :].reshape(heads, value_dim)
+                b, a = projected_ba[token].float().split(heads)
+                beta = b.sigmoid().to(torch.bfloat16).float()
+                state = state * torch.exp(-decay_rate * F.softplus(a + dt_bias.float()))[:, None, None]
+                update = (v - (state * k[:, None, :]).sum(dim=-1)) * beta[:, None]
+                state = state + update[:, :, None] * k[:, None, :]
+                core[token] = ((state * q[:, None, :]).sum(dim=-1) * scale).to(torch.bfloat16)
+            conv_result[slot] = history.to(conv_state.dtype)
+            state_result[slot] = state.to(delta_state.dtype)
+        return {
+            "core": core,
+            "conv_state": conv_result,
+            "delta_state": state_result,
+            "track_state": track_result,
+        }
+
+
+class GdnSigmoidNormTokenFp8QuantReference(OpReference):
+    def reference(self, *, core, gate, norm_weight, eps=1e-6, **_):
+        """Each head RMS-normalized in FP32, times norm_weight and sigmoid(gate), rounded to BF16,
+        then one E4M3FN scale per row."""
+        x = core.float()
+        normalized = (
+            x
+            * torch.rsqrt(x.square().mean(-1, keepdim=True) + eps)
+            * norm_weight.float()
+            * gate.float().sigmoid()
+        )
+        values, scales = _fp8_rows(normalized.to(torch.bfloat16), 1)
+        return {"values": values, "scales": scales}
 
 
 def _split(x, dtype):

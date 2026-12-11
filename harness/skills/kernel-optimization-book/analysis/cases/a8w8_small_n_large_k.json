@@ -1,7 +1,9 @@
 {
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n512_k4096/d38d45d96c0eac1e.json",
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n512_k4096"
+      },
       "replace": [
         [
           "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n512_k4096",
@@ -10,7 +12,9 @@
       ]
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n1024_k4096/2ab6fdd5f7487f88.json",
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n1024_k4096"
+      },
       "replace": [
         [
           "of `gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n1024_k4096`.",
@@ -23,7 +27,9 @@
       ]
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n1536_k4096/b74d90fec78ced01.json",
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n1536_k4096"
+      },
       "replace": [
         [
           "\"\"\"Compute gemm_a8w8_blockwise_scaled_blk128x128_nt_obfloat16_bshuf16x16_asraw_n1536_k4096",

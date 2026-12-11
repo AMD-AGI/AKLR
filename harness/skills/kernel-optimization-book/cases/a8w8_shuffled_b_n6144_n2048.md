@@ -19,8 +19,8 @@ measured:
 
 Eighteen kernel definitions of the fp8 GEMM with a scale per 128 of K and a 16 × 16 shuffled `b`, at fifteen
 (N, K), all for few rows. Three are one FlyDSL text, the N 4096 × K 2048 kernel of
-[cases/a8w8_n4096_k_sweep](a8w8_n4096_k_sweep.md) with `_N` and `_K` changed. Two are Gluon kernels, the only
-delivered ones of this op for a shuffled `b` (row-major `b`: [cases/a8w8_gluon_n3072_n7168](a8w8_gluon_n3072_n7168.md)).
+[cases/a8w8_n4096_k_sweep](a8w8_n4096_k_sweep.md) with `_N` and `_K` changed. Two are Gluon kernels (row-major `b`:
+[cases/a8w8_gluon_n3072_n7168](a8w8_gluon_n3072_n7168.md)).
 Three hold precompiled code objects and no device source. Ten are FlyDSL definitions with no source and nothing
 stored (§ Result).
 

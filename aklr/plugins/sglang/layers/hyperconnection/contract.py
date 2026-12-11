@@ -33,12 +33,16 @@ from aklr.core.contract.spec import (
 from aklr.plugins.sglang.layers.hyperconnection.baseline import (
     HcCombineNormBaseline,
     HcCombineNormDownBaseline,
+    HcCombineNormLogitsBaseline,
     HcMixBaseline,
+    HcMixInjectBaseline,
     HcMixUpBaseline,
 )
 from aklr.plugins.sglang.layers.hyperconnection.reference import (
     HcCombineNormDownReference,
+    HcCombineNormLogitsReference,
     HcCombineNormReference,
+    HcMixInjectReference,
     HcMixReference,
     HcMixUpReference,
 )
@@ -47,14 +51,17 @@ __all__ = [
     "CONTRACTS",
     "HC_COMBINE_NORM",
     "HC_COMBINE_NORM_DOWN",
+    "HC_COMBINE_NORM_LOGITS_PREFILL",
     "HC_COMBINE_NORM_PREFILL",
     "HC_MIX",
+    "HC_MIX_INJECT_PREFILL",
     "HC_MIX_PREFILL",
     "HC_MIX_UP",
 ]
 
 _FLOAT32_LARGEST = DTYPE_TRAITS["float32"].largest_finite_value
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
+_FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
 _SAME_AS_X = DTypeSpec(same_as_tensor="x")
 _SAME_AS_RESIDUAL = DTypeSpec(same_as_tensor="residual")
 _STREAMS = ("n_tokens", "streams_width")
@@ -67,6 +74,7 @@ _HC_COUNT = {
     "hc_count": attr("Residual streams.", 4, default=4, param_name="hc_count", abbrev="hc"),
 }
 _LOWRANK = {"lowrank": axis("Width of the gate's low-rank projection.", 32, 2048, multiple_of=32)}
+_INJECT_ROWS = {"inject_rows": derived_axis("w_inject's rows: one per stream.", "4")}
 _LAYOUTS = LayoutVariantsSpec(by_name={"row_major": LayoutVariant()})
 
 HC_MIX = OpContract(
@@ -123,7 +131,7 @@ HC_COMBINE_NORM = OpContract(
         "each stream s its own group of hidden_size columns."
     ),
     op_type="hyperconnection",
-    axes={**_AXES, "inject_rows": derived_axis("w_inject's rows: one per stream.", "4")},
+    axes={**_AXES, **_INJECT_ROWS},
     attrs=_HC_COUNT,
     inputs={
         "residual": TensorSpec(
@@ -188,8 +196,11 @@ HC_COMBINE_NORM = OpContract(
 )
 
 
-# Prefill chunks come in any token count, so one measured schema serves them all: the same ops with
-# n_tokens any_size, past the per-M decode schemas (up to 256 tokens); the mix's tiled GEMMs from 2048 tokens on.
+# Prefill chunks come in any token count, so one measured schema serves them all: the same ops with n_tokens any_size,
+# past the per-M decode schemas. An any_size axis has no speedup floor per count: a schema serves every count of its
+# range, so the range is the chunks the op is for (from 2048 for the mix's tiled GEMMs, from 257 for the write-back),
+# up to 16384, sglang's prefill budget of a forward. Validated anew, not copied: a copy would keep what the decode op
+# derived from its own axes (var_axes).
 def _prefill_tokens(lo):
     return {
         "n_tokens": axis(
@@ -198,14 +209,81 @@ def _prefill_tokens(lo):
     }
 
 
-HC_MIX_PREFILL = HC_MIX.model_copy(
-    update={"contract_id": "hc_mix_prefill@1.0", "axes": {**HC_MIX.axes, **_prefill_tokens(2048)}}
+def _prefill(contract, contract_id, lo, **update):
+    fields = {name: getattr(contract, name) for name in OpContract.model_fields}
+    return OpContract(
+        **{**fields, "contract_id": contract_id, "axes": {**contract.axes, **_prefill_tokens(lo)}, **update}
+    )
+
+
+HC_MIX_PREFILL = _prefill(HC_MIX, "hc_mix_prefill@1.0", 2048)
+HC_COMBINE_NORM_PREFILL = _prefill(HC_COMBINE_NORM, "hc_combine_norm_prefill@1.0", 257)
+
+# A prefill chunk's mix also takes the injection logits of the write-back after its sublayer: they project the same
+# normalized streams, so they ride on the mix's read of them, and the write-back reads four floats per token in place
+# of the streams (hc_combine_norm_logits_prefill). The two serve every chunk the per-M decode schemas do not.
+HC_MIX_INJECT_PREFILL = OpContract(
+    contract_id="hc_mix_inject_prefill@1.0",
+    description=(
+        "hc_mix's out, and inject_logits = (x @ w_inject.T) / hc_count in float32: the logits of the gate of the "
+        "write-back after this sublayer, whose g = 2 * sigmoid(inject_logits) (hc_combine_norm_logits_prefill)."
+    ),
+    op_type="hyperconnection",
+    axes={**_AXES, **_LOWRANK, **_INJECT_ROWS, **_prefill_tokens(257)},
+    attrs=_HC_COUNT,
+    inputs={
+        "x": HC_MIX.inputs["x"],
+        "w_down": HC_MIX.inputs["w_down"],
+        "w_inject": TensorSpec(
+            description="The write-back's injection gate projection, as nn.Linear holds it.",
+            shape=("inject_rows", "streams_width"),
+            dtype=_SAME_AS_X,
+            distribution=LecunNormalDistribution(fan_in="streams_width"),
+            lifetime="weight",
+        ),
+        "w_up": HC_MIX.inputs["w_up"],
+    },
+    outputs={
+        "out": HC_MIX.outputs["out"],
+        "inject_logits": TensorSpec(
+            description="The write-back's gate logits, x @ w_inject.T over hc_count, one per stream.",
+            shape=("n_tokens", "inject_rows"),
+            dtype=_FP32,
+            error_bounds=GEMM_BF16_SNR,
+        ),
+    },
+    layout_variants=_LAYOUTS,
+    reference=HcMixInjectReference(),
+    baseline=HcMixInjectBaseline(),
 )
-HC_COMBINE_NORM_PREFILL = HC_COMBINE_NORM.model_copy(
-    update={
-        "contract_id": "hc_combine_norm_prefill@1.0",
-        "axes": {**HC_COMBINE_NORM.axes, **_prefill_tokens(257)},
-    }
+
+HC_COMBINE_NORM_LOGITS_PREFILL = OpContract(
+    contract_id="hc_combine_norm_logits_prefill@1.0",
+    description=(
+        "hc_combine_norm given its gate's logits: g[s] = 2 * sigmoid(inject_logits[:, s]); residual_out[:, s] = "
+        "residual[:, s] + block_output * g[s], rounded to the residual's dtype; normed_out[:, s] = residual_out[:, s] "
+        "* rsqrt(mean(residual_out[:, s] ** 2) + eps) * (1 + norm_weight[s]), each stream s its own group of "
+        "hidden_size columns."
+    ),
+    op_type="hyperconnection",
+    axes={**_AXES, **_INJECT_ROWS, **_prefill_tokens(257)},
+    attrs=_HC_COUNT,
+    inputs={
+        "residual": HC_COMBINE_NORM.inputs["residual"],
+        "block_output": HC_COMBINE_NORM.inputs["block_output"],
+        "inject_logits": TensorSpec(
+            description="The gate's logits per token and stream, (x_normed @ w_inject.T) / hc_count.",
+            shape=("n_tokens", "inject_rows"),
+            dtype=_FP32,
+            distribution=FiniteDistribution(),
+        ),
+        "norm_weight": HC_COMBINE_NORM.inputs["norm_weight"],
+        "eps": HC_COMBINE_NORM.inputs["eps"],
+    },
+    outputs=HC_COMBINE_NORM.outputs,
+    layout_variants=_LAYOUTS,
+    reference=HcCombineNormLogitsReference(),
+    baseline=HcCombineNormLogitsBaseline(),
 )
 
 
@@ -272,8 +350,10 @@ HC_MIX_UP = OpContract(
 CONTRACTS = (
     HC_COMBINE_NORM,
     HC_COMBINE_NORM_DOWN,
+    HC_COMBINE_NORM_LOGITS_PREFILL,
     HC_COMBINE_NORM_PREFILL,
     HC_MIX,
+    HC_MIX_INJECT_PREFILL,
     HC_MIX_PREFILL,
     HC_MIX_UP,
 )

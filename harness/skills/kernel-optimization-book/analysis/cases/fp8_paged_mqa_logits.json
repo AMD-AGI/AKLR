@@ -9,10 +9,20 @@
   ],
   "sources": {
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64",
+        "anchor": [
+          "def _swap_pair(a, b, bit):"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/42a899ba9a5c8310.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64",
+        "anchor": [
+          "_THREADS = _WAVES * _WAVE"
+        ]
+      }
     }
   }
 }

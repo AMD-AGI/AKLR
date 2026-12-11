@@ -1,0 +1,388 @@
+{
+  "schema_version": 5,
+  "name": "gdn_prefill_core_n_v_heads48_key_dim128_value_dim128_conv_dim10240",
+  "contract_id": "gdn_prefill_core@1.0",
+  "description": "Qwen3.8 GDN prefill core, from the contiguous Q/K/V/Z and B/A projections to the BF16 attention output before the gated norm. cu_seqlens partitions all tokens into positive sequences; each uses its distinct cache_indices slot, read only where has_initial_state (a fresh sequence starts from a zero convolution history and a zero state). The causal width-four SiLU convolution of the Q/K/V columns (history first, FP32 sums) is rounded to BF16; Q and K are L2-normalized (1/sqrt(sum+1e-6)) and rounded to BF16. Each token applies the gated delta rule with beta=sigmoid(b) rounded to BF16 and g = -exp(a_log) softplus(a + dt_bias) to the FP32 [value,key] state; the output scale (q S^T) is rounded to BF16. The slot's conv_state becomes the sequence's last three convolution inputs (older history for a shorter sequence) and its delta_state the final state in its dtype. Where 0 <= track_chunk_idx < the sequence's 64-token chunk count, track_state's row becomes the FP32 state before that chunk; other rows are left alone. Unindexed slots and all other inputs are preserved.",
+  "op_type": "qwen3_5",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this prefill."
+    },
+    "n_sequences": {
+      "type": "var",
+      "description": "Sequences, each with its own state slot."
+    },
+    "n_slots": {
+      "type": "var",
+      "description": "Allocated state slots."
+    },
+    "n_v_heads": {
+      "type": "const",
+      "value": 48,
+      "description": "Value heads on this rank."
+    },
+    "key_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Key head width."
+    },
+    "value_dim": {
+      "type": "const",
+      "value": 128,
+      "description": "Value head width."
+    },
+    "conv_dim": {
+      "type": "const",
+      "value": 10240,
+      "description": "Convolution channels."
+    },
+    "value_width": {
+      "type": "const",
+      "value": 6144,
+      "description": "Total value width."
+    },
+    "n_k_heads": {
+      "type": "const",
+      "value": 16,
+      "description": "Key heads on this rank."
+    },
+    "projection_dim": {
+      "type": "const",
+      "value": 16384,
+      "description": "Q/K/V/Z projection width."
+    },
+    "gate_dim": {
+      "type": "const",
+      "value": 96,
+      "description": "B/A projection width."
+    },
+    "n_starts": {
+      "type": "var",
+      "description": "Sequence boundaries."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "projected_qkvz": {
+      "shape": [
+        "n_tokens",
+        "projection_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous Q, K, V, Z columns; Z is not read."
+    },
+    "projected_ba": {
+      "shape": [
+        "n_tokens",
+        "gate_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Contiguous B then A columns."
+    },
+    "conv_state": {
+      "shape": [
+        "n_slots",
+        "conv_dim",
+        3
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live three-token convolution histories."
+    },
+    "delta_state": {
+      "shape": [
+        "n_slots",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Live recurrent matrices, value dimension first."
+    },
+    "cache_indices": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_slots - 1",
+        "distinct": true
+      },
+      "description": "Distinct state slots for the sequences."
+    },
+    "cu_seqlens": {
+      "shape": [
+        "n_starts"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "cu_seqlens",
+        "min_seqlen": 1,
+        "total": "n_tokens"
+      },
+      "description": "Cumulative sequence boundaries."
+    },
+    "has_initial_state": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "bool",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Use each slot's initial state, or start from zero."
+    },
+    "track_chunk_idx": {
+      "shape": [
+        "n_sequences"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "n_tokens // 64",
+        "distinct": false
+      },
+      "description": "Per sequence, the chunk before which its state is snapshotted, or -1."
+    },
+    "track_state": {
+      "shape": [
+        "n_sequences",
+        "n_v_heads",
+        "value_dim",
+        "key_dim"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Per-sequence FP32 state snapshots, value dimension first."
+    },
+    "conv_weight": {
+      "shape": [
+        "conv_dim",
+        4
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Four causal convolution taps."
+    },
+    "a_log": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Log decay magnitude."
+    },
+    "dt_bias": {
+      "shape": [
+        "n_v_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate bias."
+    },
+    "scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Query scale."
+    }
+  },
+  "outputs": {
+    "core": {
+      "shape": [
+        "n_tokens",
+        "n_v_heads",
+        "value_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "BF16 attention output, before the gated norm."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 64,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512,
+        "n_sequences": 8,
+        "n_slots": 64,
+        "n_starts": 9
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1024,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2048,
+        "n_sequences": 8,
+        "n_slots": 64,
+        "n_starts": 9
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4096,
+        "n_sequences": 3,
+        "n_slots": 64,
+        "n_starts": 4
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_sequences": 1,
+        "n_slots": 64,
+        "n_starts": 2
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384,
+        "n_sequences": 8,
+        "n_slots": 64,
+        "n_starts": 9
+      },
+      "scalars": {
+        "scale": 0.0883883461356163
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "AKLR-Qwen4",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Portions copyright (c) 2026 LightSeek Foundation, under the MIT License:\n#\n# Permission is hereby granted, free of charge, to any person obtaining a copy\n# of this software and associated documentation files (the \"Software\"), to deal\n# in the Software without restriction, including without limitation the rights\n# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n# copies of the Software, and to permit persons to whom the Software is\n# furnished to do so, subject to the following conditions:\n#\n# The above copyright notice and this permission notice shall be included in\n# all copies or substantial portions of the Software.\n#\n# THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n# SOFTWARE.\n\"\"\"Chunk-parallel Gated DeltaNet prefill core on gfx950 in WY form, from the packed projections: conv (Q/K),\nprepare (gates, V convolution, w, u, Aqk) and walk; summary and chain let the walk run time groups at once.\nThe WY prepare, the walk's LDS ring and the time split follow the MIT LightSeek TokenSpeed gfx950 GDN prefill.\n\"\"\"\n\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.extra import libdevice\n\ncdna4 = gl.amd.cdna4\n\n_CHUNK = 64\n_SUBCHUNK = 16\n_PREPARE_WARPS = 4\n_SEQ_BLOCK = 64\n_CONV_ROWS = 16\n_CONV_HEADS = 4\n_SUMMARY_WARPS = 4\n_G0_NUM = gl.constexpr(2)\n_G0_DEN = gl.constexpr(3)\n_WALK_ATTRS = \"amdgpu-agpr-alloc=0\"\n_COMPOSE_SLOTS = gl.constexpr(3)\n_CHAIN_SLOTS = gl.constexpr(4)\n_CHAIN_BV = 32\n_LOG2E = gl.constexpr(1.4426950408889634)\n\n\n@gluon.jit\ndef _band_index(n: gl.constexpr, axis: gl.constexpr, layout: gl.constexpr):\n    \"\"\"arange(n) along ``axis`` of a rank-3 tensor in ``layout``.\"\"\"\n    if axis == 0:\n        index = gl.arange(0, n, layout=gl.SliceLayout(1, gl.SliceLayout(2, layout)))\n        index = index[:, None, None]\n    elif axis == 1:\n        index = gl.arange(0, n, layout=gl.SliceLayout(0, gl.SliceLayout(2, layout)))\n        index = index[None, :, None]\n    else:\n        index = gl.arange(0, n, layout=gl.SliceLayout(0, gl.SliceLayout(1, layout)))\n        index = index[None, None, :]\n    return index\n\n\n@gluon.jit\ndef _mm_f32(lhs, rhs, layout: gl.constexpr, a_layout: gl.constexpr, b_layout: gl.constexpr):\n    acc = gl.zeros(lhs.shape, gl.float32, layout)\n    return cdna4.mfma(gl.convert_layout(lhs, a_layout), gl.convert_layout(rhs, b_layout), acc)\n\n\n@gluon.jit\ndef _shift_bands(diagonal, s: gl.constexpr, NB: gl.constexpr, BC: gl.constexpr, layout: gl.constexpr):\n    \"\"\"The [NB * BC, BC] blocks in LDS ``diagonal`` moved down ``s`` bands, as [NB, BC, BC].\"\"\"\n    band = _band_index(NB, 0, layout)\n    shifted = gl.zeros([NB, BC, BC], gl.float32, layout)\n    for b in gl.static_range(s, NB):\n        part = diagonal.slice((b - s) * BC, BC, dim=0).load(gl.SliceLayout(0, layout))\n        shifted = gl.where(band == b, part[None, :, :], shifted)\n    return shifted\n\n\n@gluon.constexpr_function\ndef _walk_ring_layout(rows, cols, pad):\n    \"\"\"Padded LDS image of a [rows, cols] bf16 ring slot: padding after each 512 elements.\"\"\"\n    row_bits = rows.bit_length() - 1\n    low_row_bits = row_bits - ((512 // cols).bit_length() - 1)\n    bases = [[0, 1 << b] for b in range(cols.bit_length() - 1)]\n    bases += [[1 << b, 0] for b in range(low_row_bits, row_bits)]\n    bases += [[1 << b, 0] for b in range(low_row_bits)]\n    return gl.PaddedSharedLayout([[512, pad]], bases, [], [rows, cols])\n\n\n@gluon.constexpr_function\ndef _walk_copy_layout(rows, cols, num_warps):\n    \"\"\"Global -> LDS copy of a ring slot: each wave fills one 512-element block.\"\"\"\n    row_bits = rows.bit_length() - 1\n    low_row_bits = row_bits - ((512 // cols).bit_length() - 1)\n    warp_bits = num_warps.bit_length() - 1\n    vector = [[0, 1], [0, 2], [0, 4]]\n    lanes = [[0, 1 << b] for b in range(3, cols.bit_length() - 1)]\n    lanes += [[1 << b, 0] for b in range(low_row_bits, row_bits)]\n    warps = [[1 << b, 0] for b in range(warp_bits)]\n    repeats = [[1 << b, 0] for b in range(warp_bits, low_row_bits)]\n    return gl.DistributedLinearLayout(vector + repeats, lanes, warps, [], [rows, cols])\n\n\n@gluon.jit\ndef _split_group_chunks(num_chunks, num_groups, group):\n    \"\"\"Chunks [lo, hi) of a split walk's time group. Group 0 walks with outputs in the summary launch: to end\n    beside the cheaper summaries it takes _G0_NUM / _G0_DEN of a later group's run (leaving each a chunk); the\n    later groups split the rest near-equally, the first ones a chunk longer.\"\"\"\n    walks = num_groups - 1\n    first = gl.minimum((num_chunks * _G0_NUM) // (walks * _G0_DEN + _G0_NUM), num_chunks - walks)\n    first = gl.maximum(first, 0)\n    later = gl.maximum(group - 1, 0)\n    rest = num_chunks - first\n    base = rest // walks\n    extra = rest % walks\n    lo = first + later * base + gl.minimum(later, extra)\n    hi = lo + base + (later < extra).to(gl.int32)\n    is_first = (group == 0).to(gl.int32)\n    return lo * (1 - is_first), hi * (1 - is_first) + first * is_first\n\n\n@gluon.jit\ndef _add(a, b):\n    return a + b\n\n\n@gluon.jit\ndef _locate_chunk(cu_seqlens, n_seq, chunk, BT: gl.constexpr, SB: gl.constexpr, NW: gl.constexpr):\n    \"\"\"(sequence, local chunk) of the packed batch's ``chunk``-th chunk; sequence n_seq past the end.\"\"\"\n    layout: gl.constexpr = gl.BlockedLayout([1], [64], [NW], [0])\n    index = gl.arange(0, SB, layout=layout)\n    sequence = n_seq + 0\n    local = n_seq * 0\n    carry = n_seq * 0\n    for start in range(0, n_seq, SB):\n        seq = start + index\n        valid = seq < n_seq\n        lo = gl.load(cu_seqlens + seq, mask=valid, other=0)\n        hi = gl.load(cu_seqlens + seq + 1, mask=valid, other=0)\n        count = gl.where(valid, (hi - lo + BT - 1) // BT, 0)\n        inclusive = gl.associative_scan(count, 0, _add) + carry\n        exclusive = inclusive - count\n        hit = valid & (exclusive <= chunk) & (chunk < inclusive)\n        sequence = gl.minimum(sequence, gl.min(gl.where(hit, seq, n_seq), axis=0))\n        local = local + gl.sum(gl.where(hit, chunk - exclusive, 0), axis=0)\n        carry = carry + gl.sum(count, axis=0)\n    return sequence, local\n\n\n@gluon.jit\ndef _band_gates(braw, araw, a_log_h, dt_bias_h, mask):\n    \"\"\"g = -exp(A_log) softplus(a + dt_bias) (threshold 20, accurate for very negative inputs) and beta = sigmoid(b) rounded to BF16,\n    as [NB, BC] (band, row); the chunk-local cumsum of g. Rows past the sequence read zero.\"\"\"\n    braw = braw.to(gl.float32)\n    araw = araw.to(gl.float32)\n    x = araw + dt_bias_h.to(gl.float32)\n    # log1p(e^x) without losing e^x below FP32's epsilon next to 1: log(u) e / (u - 1), u = 1 + e^x\n    e = gl.exp(x)\n    u = 1.0 + e\n    softplus = gl.where(x <= 20.0, gl.where(u == 1.0, e, gl.log(u) * (e / (u - 1.0))), x)\n    gate = gl.where(mask, -gl.exp(a_log_h.to(gl.float32)) * softplus, 0.0)\n    b = gl.where(mask, (1.0 / (1.0 + gl.exp(-braw))).to(gl.bfloat16).to(gl.float32), 0.0)\n    in_band = gl.associative_scan(gate, 1, _add)\n    band_total = gl.sum(gate, 1)[:, None] + gl.zeros_like(gate)\n    pivot = gl.associative_scan(band_total, 0, _add) - band_total\n    return pivot + in_band, b\n\n\n@triton.jit\ndef _seq_of(cu_seqlens, n_seq, r, SB: tl.constexpr = 64):\n    \"\"\"(start, index) of the sequence holding row r: the last boundary at or before it.\"\"\"\n    start = r * 0\n    seq = r * 0\n    for base in range(1, n_seq, SB):\n        i = base + tl.arange(0, SB)\n        valid = i < n_seq\n        bound = tl.load(cu_seqlens + i, mask=valid, other=0)\n        hit = valid & (bound <= r)\n        start = tl.maximum(start, tl.max(tl.where(hit, bound, 0), axis=0))\n        seq = tl.maximum(seq, tl.max(tl.where(hit, i, 0), axis=0))\n    return start, seq\n\n\n@triton.jit\ndef _silu_bf16(acc):\n    \"\"\"SiLU as acc / (1 + e^-acc) with one v_exp_f32 and one v_rcp_f32, rounded to BF16.\"\"\"\n    return (acc * libdevice.fast_dividef(1.0, 1.0 + tl.exp2(acc * -_LOG2E))).to(tl.bfloat16)\n\n\n@triton.jit\ndef _emit(out, dest, r, rows, col, head0, HPB: tl.constexpr, D: tl.constexpr, STRIDE: tl.constexpr):\n    f = tl.reshape(out, [HPB, D])\n    f = f * tl.rsqrt(tl.sum(f * f, axis=1) + 1e-6)[:, None]\n    out = tl.reshape(f, [HPB * D])\n    tl.store(dest + r.to(tl.int64) * STRIDE + head0 * D + col, out.to(tl.bfloat16), mask=r < rows)\n\n\n@triton.jit\ndef _xcd_item(pid, n, XCDS: tl.constexpr = 8):\n    \"\"\"Work item of program ``pid`` of ``n``: a bijection that gives the programs of one XCD (pid % XCDS, the\n    dispatcher's round robin) one contiguous range of items, so neighbouring items share that XCD's L2.\"\"\"\n    per = (n + XCDS - 1) // XCDS\n    tall = n - (per - 1) * XCDS\n    xcd = pid % XCDS\n    local = pid // XCDS\n    short = (xcd >= tall).to(tl.int32)\n    return xcd * per + local - short * (xcd - tall)\n\n\n@triton.jit\ndef _conv_row(base, r, rows, PROJ: tl.constexpr):\n    return tl.load(base + r.to(tl.int64) * PROJ, mask=(r >= 0) & (r < rows), other=0.0)\n\n\n@triton.jit\ndef _conv_block(\n    conv_state,\n    cache_indices,\n    has_init,\n    cu_seqlens,\n    rows,\n    n_seq,\n    dest,\n    row0,\n    base,\n    cols,\n    col,\n    head0,\n    w0,\n    w1,\n    w2,\n    w3,\n    h3,\n    h2,\n    h1,\n    p0,\n    p1,\n    p2,\n    p3,\n    p4,\n    p5,\n    p6,\n    p7,\n    FAST: tl.constexpr,\n    HPB: tl.constexpr,\n    D: tl.constexpr,\n    PROJ: tl.constexpr,\n    CONV: tl.constexpr,\n    BR: tl.constexpr,\n    STRIDE: tl.constexpr,\n):\n    \"\"\"Rows row0 .. row0 + BR - 1; p0..p7 hold the next eight raw rows, each row's load issued eight rows\n    ahead of its use (and before the stores between), so a wave keeps eight row loads in flight.\"\"\"\n    h3 = h3.to(tl.float32)\n    h2 = h2.to(tl.float32)\n    h1 = h1.to(tl.float32)\n    for k in tl.static_range(BR):\n        r = row0 + k\n        x = p0\n        p0 = p1\n        p1 = p2\n        p2 = p3\n        p3 = p4\n        p4 = p5\n        p5 = p6\n        p6 = p7\n        if k + 8 < BR:\n            p7 = _conv_row(base, r + 8, rows, PROJ)\n        x = x.to(tl.float32)\n        if FAST:\n            acc = w0 * h3 + w1 * h2 + w2 * h1 + w3 * x\n        else:\n            start, seq = _seq_of(cu_seqlens, n_seq, r)\n            slot = tl.load(cache_indices + seq).to(tl.int64)\n            init = tl.load(has_init + seq).to(tl.int32)\n            hist = conv_state + slot * (CONV * 3) + cols * 3 + (r - start)\n            t0 = tl.where(\n                r - 3 >= start,\n                h3,\n                tl.load(hist, mask=(init != 0) & (r - start < 3), other=0.0).to(tl.float32),\n            )\n            t1 = tl.where(\n                r - 2 >= start,\n                h2,\n                tl.load(hist + 1, mask=(init != 0) & (r - start < 2), other=0.0).to(tl.float32),\n            )\n            t2 = tl.where(\n                r - 1 >= start,\n                h1,\n                tl.load(hist + 2, mask=(init != 0) & (r - start < 1), other=0.0).to(tl.float32),\n            )\n            acc = w0 * t0 + w1 * t1 + w2 * t2 + w3 * x\n        out = _silu_bf16(acc).to(tl.float32)\n        _emit(out, dest, r, rows, col, head0, HPB, D, STRIDE)\n        h3 = h2\n        h2 = h1\n        h1 = x\n\n\n@triton.jit(do_not_specialize=[\"rows\", \"n_seq\"])\ndef gdn_prefill_conv(\n    qkvz,\n    conv_state,\n    conv_weight,\n    cache_indices,\n    has_init,\n    cu_seqlens,\n    rows,\n    n_seq,\n    qn,\n    kn,\n    HQ: tl.constexpr,\n    D: tl.constexpr,\n    PROJ: tl.constexpr,\n    CONV: tl.constexpr,\n    BR: tl.constexpr,\n    HPB: tl.constexpr,\n):\n    \"\"\"Causal width-4 SiLU convolution of HPB Q or K heads over BR rows, then L2-normalized (prepare convolves\n    V, its only reader). Each raw row is read once and carried as the next rows' history; a sequence's first\n    rows read the slot's (zeros if fresh). Loads are issued before the boundary scans, which hide them.\"\"\"\n    NBLK: tl.constexpr = 2 * HQ // HPB\n    row_blocks = tl.cdiv(rows, BR)\n    item = _xcd_item(tl.program_id(0), row_blocks * NBLK)\n    blk = item // row_blocks\n    row0 = (item % row_blocks) * BR\n    col = tl.arange(0, HPB * D)\n    cols = blk * (HPB * D) + col\n    head = blk * HPB\n    w0 = tl.load(conv_weight + cols * 4 + 0).to(tl.float32)\n    w1 = tl.load(conv_weight + cols * 4 + 1).to(tl.float32)\n    w2 = tl.load(conv_weight + cols * 4 + 2).to(tl.float32)\n    w3 = tl.load(conv_weight + cols * 4 + 3).to(tl.float32)\n    base = qkvz + cols\n    h3 = _conv_row(base, row0 - 3, rows, PROJ)\n    h2 = _conv_row(base, row0 - 2, rows, PROJ)\n    h1 = _conv_row(base, row0 - 1, rows, PROJ)\n    p0 = _conv_row(base, row0 + 0, rows, PROJ)\n    p1 = _conv_row(base, row0 + 1, rows, PROJ)\n    p2 = _conv_row(base, row0 + 2, rows, PROJ)\n    p3 = _conv_row(base, row0 + 3, rows, PROJ)\n    p4 = _conv_row(base, row0 + 4, rows, PROJ)\n    p5 = _conv_row(base, row0 + 5, rows, PROJ)\n    p6 = _conv_row(base, row0 + 6, rows, PROJ)\n    p7 = _conv_row(base, row0 + 7, rows, PROJ)\n    first_start, _ = _seq_of(cu_seqlens, n_seq, row0)\n    last_start, _ = _seq_of(cu_seqlens, n_seq, tl.minimum(row0 + BR - 1, rows - 1))\n    fast = (first_start == last_start) & (row0 - 3 >= first_start)\n    if head < HQ:\n        if fast:\n            _conv_block(\n                conv_state,\n                cache_indices,\n                has_init,\n                cu_seqlens,\n                rows,\n                n_seq,\n                qn,\n                row0,\n                base,\n                cols,\n                col,\n                head,\n                w0,\n                w1,\n                w2,\n                w3,\n                h3,\n                h2,\n                h1,\n                p0,\n                p1,\n                p2,\n                p3,\n                p4,\n                p5,\n                p6,\n                p7,\n                True,\n                HPB,\n                D,\n                PROJ,\n                CONV,\n                BR,\n                HQ * D,\n            )\n        else:\n            _conv_block(\n                conv_state,\n                cache_indices,\n                has_init,\n                cu_seqlens,\n                rows,\n                n_seq,\n                qn,\n                row0,\n                base,\n                cols,\n                col,\n                head,\n                w0,\n                w1,\n                w2,\n                w3,\n                h3,\n                h2,\n                h1,\n                p0,\n                p1,\n                p2,\n                p3,\n                p4,\n                p5,\n                p6,\n                p7,\n                False,\n                HPB,\n                D,\n                PROJ,\n                CONV,\n                BR,\n                HQ * D,\n            )\n    else:\n        if fast:\n            _conv_block(\n                conv_state,\n                cache_indices,\n                has_init,\n                cu_seqlens,\n                rows,\n                n_seq,\n                kn,\n                row0,\n                base,\n                cols,\n                col,\n                head - HQ,\n                w0,\n                w1,\n                w2,\n                w3,\n                h3,\n                h2,\n                h1,\n                p0,\n                p1,\n                p2,\n                p3,\n                p4,\n                p5,\n                p6,\n                p7,\n                True,\n                HPB,\n                D,\n                PROJ,\n                CONV,\n                BR,\n                HQ * D,\n            )\n        else:\n            _conv_block(\n                conv_state,\n                cache_indices,\n                has_init,\n                cu_seqlens,\n                rows,\n                n_seq,\n                kn,\n                row0,\n                base,\n                cols,\n                col,\n                head - HQ,\n                w0,\n                w1,\n                w2,\n                w3,\n                h3,\n                h2,\n                h1,\n                p0,\n                p1,\n                p2,\n                p3,\n                p4,\n                p5,\n                p6,\n                p7,\n                False,\n                HPB,\n                D,\n                PROJ,\n                CONV,\n                BR,\n                HQ * D,\n            )\n\n\n@gluon.jit\ndef _value_window(\n    qkvz,\n    conv_weight,\n    head,\n    first,\n    token0,\n    rows_left,\n    HQ: gl.constexpr,\n    D: gl.constexpr,\n    BT: gl.constexpr,\n    NW: gl.constexpr,\n    PROJ: gl.constexpr,\n):\n    \"\"\"Issue the loads of this value head's raw V columns over the chunk, as [BT // 4, 8, D] windows: each\n    lane holds 8 consecutive raw rows (the 4 before its group of 4 rows and the group's 4) of 8 channels,\n    rows outside the sequence zero; and the head's [D, 4] conv taps, one 8-byte row per channel.\"\"\"\n    VC0: gl.constexpr = 2 * HQ * D\n    win3: gl.constexpr = gl.BlockedLayout([1, 1, 8], [4, 1, 16], [NW, 1, 1], [2, 1, 0])\n    wj = _band_index(8, 1, win3)\n    wc = _band_index(D, 2, win3)\n    rel = 4 * _band_index(BT // 4, 0, win3) - 4 + wj\n    # Row j = 0 (rel 4 g - 4) is never a tap: masked off, its load folds away.\n    ok = (wj >= 1) & (rel < rows_left) & (rel + token0 >= 0) & (wc < D)\n    window = cdna4.buffer_load(\n        qkvz + (first - 4) * PROJ + VC0 + head * D, (rel + 4) * PROJ + wc, mask=ok, other=0.0\n    )\n    tap_layout: gl.constexpr = gl.BlockedLayout([8, 4], [64, 1], [NW, 1], [1, 0])\n    taps = cdna4.buffer_load(\n        conv_weight + (VC0 + head * D) * 4,\n        gl.arange(0, D, layout=gl.SliceLayout(1, tap_layout))[:, None] * 4\n        + gl.arange(0, 4, layout=gl.SliceLayout(0, tap_layout))[None, :],\n    )\n    return window, taps\n\n\n@gluon.jit\ndef _value_conv(\n    window,\n    taps,\n    conv_state,\n    cache_indices,\n    has_init,\n    sequence,\n    head,\n    token0,\n    HQ: gl.constexpr,\n    D: gl.constexpr,\n    BT: gl.constexpr,\n    NW: gl.constexpr,\n    CONV: gl.constexpr,\n):\n    \"\"\"This value head's V channels over the chunk's rows: the causal width-4 SiLU convolution of the raw\n    window, rounded to BF16, as [BT // 4, 4, D] (row 4 g + i); the taps are register slices of the\n    window. Rows before the sequence read the slot's history (zeros for a fresh one).\"\"\"\n    VC0: gl.constexpr = 2 * HQ * D\n    win3: gl.constexpr = gl.BlockedLayout([1, 1, 8], [4, 1, 16], [NW, 1, 1], [2, 1, 0])\n    if token0 == 0:\n        wj = _band_index(8, 1, win3)\n        wc = _band_index(D, 2, win3)\n        rel = 4 * _band_index(BT // 4, 0, win3) - 4 + wj\n        slot = gl.load(cache_indices + sequence).to(gl.int64)\n        init = gl.load(has_init + sequence).to(gl.int32)\n        old = (wj >= 1) & (rel < 0) & (init != 0) & (wc < D)\n        history = gl.load(\n            conv_state + slot * (CONV * 3) + (VC0 + head * D + wc) * 3 + (rel + 3), mask=old, other=0.0\n        )\n        window = gl.where(old, history.to(window.dtype), window)\n    even, odd = gl.split(gl.reshape(taps, [D, 2, 2]))\n    w0, w2 = gl.split(even)\n    w1, w3 = gl.split(odd)\n    tap_col: gl.constexpr = gl.SliceLayout(0, gl.SliceLayout(1, win3))\n    w0 = gl.convert_layout(w0, tap_col).to(gl.float32)[None, None, :]\n    w1 = gl.convert_layout(w1, tap_col).to(gl.float32)[None, None, :]\n    w2 = gl.convert_layout(w2, tap_col).to(gl.float32)[None, None, :]\n    w3 = gl.convert_layout(w3, tap_col).to(gl.float32)[None, None, :]\n    t0 = gl.amd.slice(window, [BT // 4, 4, D], [0, 1, 0]).to(gl.float32)\n    t1 = gl.amd.slice(window, [BT // 4, 4, D], [0, 2, 0]).to(gl.float32)\n    t2 = gl.amd.slice(window, [BT // 4, 4, D], [0, 3, 0]).to(gl.float32)\n    x = gl.amd.slice(window, [BT // 4, 4, D], [0, 4, 0]).to(gl.float32)\n    return _silu_bf16(w0 * t0 + w1 * t1 + w2 * t2 + w3 * x)\n\n\n@gluon.jit(do_not_specialize=(\"n_seq\",))\ndef gdn_prefill_prepare(\n    q,\n    k,\n    qkvz,\n    conv_state,\n    conv_weight,\n    cache_indices,\n    has_init,\n    ba,\n    a_log,\n    dt_bias,\n    w,\n    u,\n    aqk,\n    gcum,\n    cu_seqlens,\n    n_seq,\n    HQ: gl.constexpr,\n    HV: gl.constexpr,\n    D: gl.constexpr,\n    BT: gl.constexpr,\n    BC: gl.constexpr,\n    NW: gl.constexpr,\n    SB: gl.constexpr,\n    PROJ: gl.constexpr,\n    CONV: gl.constexpr,\n):\n    \"\"\"Everything the walk reads for one (chunk, value head): the gate cumsum gc, the V convolution, Aqk, and\n    w = T (beta kn e^gc), u = T (beta v) for T = (I + Akk)^-1, inverted in FP32 by band (diagonal blocks by\n    repeated squaring, off-diagonal blocks a diagonal at a time).\"\"\"\n    NB: gl.constexpr = BT // BC\n    GROUP: gl.constexpr = HV // HQ\n    # 1-D grid, items (chunk, value head) with the head fastest: an XCD's range runs the value heads of a key\n    # head and the heads of a chunk back to back, so their shared Q/K tiles and B/A rows meet in its L2.\n    item = _xcd_item(gl.program_id(0), gl.num_programs(0))\n    chunk = item // HV\n    head = item % HV\n    khead = head // GROUP\n    if n_seq == 1:\n        sequence = n_seq * 0\n        local_chunk = chunk\n    else:\n        sequence, local_chunk = _locate_chunk(cu_seqlens, n_seq, chunk, BT, SB, NW)\n    if sequence >= n_seq:\n        return\n    begin = gl.load(cu_seqlens + sequence).to(gl.int32)\n    token0 = local_chunk * BT\n    rows_left = gl.load(cu_seqlens + sequence + 1).to(gl.int32) - begin - token0\n    if rows_left <= 0:\n        return\n    first = (begin + token0).to(gl.int64)\n\n    mb: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1, 1]\n    )\n    a3: gl.constexpr = gl.DotOperandLayout(0, mb, k_width=8)\n    b3: gl.constexpr = gl.DotOperandLayout(1, mb, k_width=8)\n    mf: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 4], transposed=True, warps_per_cta=[NW, 1, 1]\n    )\n    af: gl.constexpr = gl.DotOperandLayout(0, mf, k_width=1)\n    bf: gl.constexpr = gl.DotOperandLayout(1, mf, k_width=1)\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1]\n    )\n    a_op: gl.constexpr = gl.DotOperandLayout(0, mma, k_width=8)\n    b_op: gl.constexpr = gl.DotOperandLayout(1, mma, k_width=8)\n    gate_layout: gl.constexpr = gl.BlockedLayout([1, 1], [NB, 64 // NB], [1, NW], [1, 0])\n\n    # Every load is issued before any math, as memory operations retire in order: B/A, K as a row-contiguous\n    # tile, the raw V window and taps, Q directly as its MFMA operand (K's is read back from its LDS copy).\n    gate_row = (\n        gl.arange(0, NB, layout=gl.SliceLayout(1, gate_layout))[:, None] * BC\n        + gl.arange(0, BC, layout=gl.SliceLayout(0, gate_layout))[None, :]\n    )\n    gate_mask = gate_row < rows_left\n    ba_base = ba + first * (2 * HV) + head\n    braw = cdna4.buffer_load(ba_base, gate_row * (2 * HV), mask=gate_mask, other=0.0)\n    araw = cdna4.buffer_load(ba_base + HV, gate_row * (2 * HV), mask=gate_mask, other=0.0)\n    dt_bias_h = gl.load(dt_bias + head)\n    a_log_h = gl.load(a_log + head)\n    lb: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [NW, 1], [1, 0])\n    tile_row = gl.arange(0, BT, layout=gl.SliceLayout(1, lb))\n    tile_col = gl.arange(0, D, layout=gl.SliceLayout(0, lb))\n    tile_mask = (tile_row < rows_left)[:, None]\n    qk_base = (first * HQ + khead) * D\n    v_base = (first * HV + head) * D\n    k_flat = cdna4.buffer_load(\n        k + qk_base, tile_row[:, None] * (HQ * D) + tile_col[None, :], mask=tile_mask, other=0.0\n    )\n    window, taps = _value_window(qkvz, conv_weight, head, first, token0, rows_left, HQ, D, BT, NW, PROJ)\n    q_row = _band_index(NB, 0, a3) * BC + _band_index(BC, 1, a3)\n    q_lhs = cdna4.buffer_load(\n        q + qk_base, q_row * (HQ * D) + _band_index(D, 2, a3), mask=q_row < rows_left, other=0.0\n    )\n\n    # Gates: the cumsum and beta, per (band, row).\n    gc, b = _band_gates(braw, araw, a_log_h, dt_bias_h, gate_mask)\n    cdna4.buffer_store(gc, gcum + first * HV + head, gate_row * HV, mask=gate_mask)\n    band = gl.arange(0, NB, layout=gl.SliceLayout(1, gate_layout))[:, None]\n\n    # The W/U right-hand sides wait in LDS until the inverse is done.\n    rhs_layout: gl.constexpr = gl.PaddedSharedLayout.with_identity_for([[D, 8]], [BT, D], [1, 0])\n    gc_flat = gl.convert_layout(gl.reshape(gc, [BT]), gl.SliceLayout(1, lb))[:, None]\n    b_flat = gl.convert_layout(gl.reshape(b, [BT]), gl.SliceLayout(1, lb))[:, None]\n    key_rhs = gl.allocate_shared_memory(gl.bfloat16, [BT, D], rhs_layout)\n    key_rhs.store((k_flat.to(gl.float32) * (b_flat * gl.exp(gc_flat))).to(gl.bfloat16))\n    key_rows = gl.allocate_shared_memory(gl.bfloat16, [BT, D], rhs_layout)\n    key_rows.store(k_flat)\n    value = _value_conv(\n        window, taps, conv_state, cache_indices, has_init, sequence, head, token0, HQ, D, BT, NW, CONV\n    )\n    win3: gl.constexpr = gl.BlockedLayout([1, 1, 8], [4, 1, 16], [NW, 1, 1], [2, 1, 0])\n    b_win = gl.convert_layout(gl.reshape(b, [BT // 4, 4]), gl.SliceLayout(2, win3))[:, :, None]\n    value_rhs = gl.allocate_shared_memory(gl.bfloat16, [BT, D], rhs_layout)\n    value_rhs.reshape([BT // 4, 4, D]).store((value.to(gl.float32) * b_win).to(gl.bfloat16))\n    k_lhs = key_rows.reshape([NB, BC, D]).load(a3)\n\n    block_row = _band_index(NB, 0, mb) * BC + _band_index(BC, 1, mb)\n    block_col = _band_index(BC, 2, mb)\n    gc_row = gl.convert_layout(gc, gl.SliceLayout(2, mb))[:, :, None]\n    beta_row = gl.convert_layout(b, gl.SliceLayout(2, mb))[:, :, None]\n    band_mb = _band_index(NB, 0, mb)\n    aqk_base = (first * HV + head) * BT\n    aqk_offsets = block_row * (HV * BT) + block_col\n    aqk_mask = block_row < rows_left\n    n0 = gl.zeros([NB, BC, BC], gl.float32, mb)\n    n1 = gl.zeros([NB, BC, BC], gl.float32, mb)\n    n2 = gl.zeros([NB, BC, BC], gl.float32, mb)\n    n3 = gl.zeros([NB, BC, BC], gl.float32, mb)\n    for J in gl.static_range(NB):\n        gc_J = gl.sum(gl.where(band == J, gc, 0.0), axis=0)\n        gc_col = gl.convert_layout(gc_J, gl.SliceLayout(0, gl.SliceLayout(1, mb)))\n        decay = gl.exp(gl.minimum(gc_row - gc_col[None, None, :], 0.0))\n        column_band = key_rows.slice(J * BC, BC, dim=0).permute([1, 0]).load(gl.SliceLayout(0, b3))\n        rhs = gl.broadcast(column_band[None, :, :], gl.zeros([NB, D, BC], gl.bfloat16, b3))[0]\n        akk = cdna4.mfma(k_lhs, rhs, gl.zeros([NB, BC, BC], gl.float32, mb))\n        aqk_block = cdna4.mfma(q_lhs, rhs, gl.zeros([NB, BC, BC], gl.float32, mb))\n        column = J * BC + block_col\n        cdna4.buffer_store(\n            gl.where(block_row >= column, aqk_block * decay, 0.0).to(aqk.dtype.element_ty),\n            aqk + aqk_base + J * BC,\n            aqk_offsets,\n            mask=aqk_mask,\n        )\n        akk = gl.where(block_row > column, -(akk * decay * beta_row), 0.0)\n        n0 = gl.where(band_mb == J, akk, n0)\n        n1 = gl.where(band_mb == J + 1, akk, n1)\n        n2 = gl.where(band_mb == J + 2, akk, n2)\n        n3 = gl.where(band_mb == J + 3, akk, n3)\n\n    # Diagonal blocks: (I - N)^-1 = (I + N)(I + N^2)(I + N^4)(I + N^8).\n    n0 = gl.convert_layout(n0, mf)\n    power = _mm_f32(n0, n0, mf, af, bf)\n    x0 = n0 + gl.where(_band_index(BC, 1, mf) == _band_index(BC, 2, mf), 1.0, 0.0)\n    x0 += _mm_f32(x0, power, mf, af, bf)\n    power = _mm_f32(power, power, mf, af, bf)\n    x0 += _mm_f32(x0, power, mf, af, bf)\n    power = _mm_f32(power, power, mf, af, bf)\n    x0 += _mm_f32(x0, power, mf, af, bf)\n\n    # Off-diagonals X_{b, b-d} = X_bb sum_s N_{b, b-s} X_{b-s, b-d}.\n    n1 = gl.convert_layout(n1, af)\n    n2 = gl.convert_layout(n2, af)\n    n3 = gl.convert_layout(n3, af)\n    diagonal_layout: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    diagonal0 = gl.allocate_shared_memory(gl.float32, [BT, BC], diagonal_layout)\n    diagonal1 = gl.allocate_shared_memory(gl.float32, [BT, BC], diagonal_layout)\n    diagonal2 = gl.allocate_shared_memory(gl.float32, [BT, BC], diagonal_layout)\n    diagonal0.store(gl.reshape(x0, [BT, BC]))\n    zero = gl.zeros([NB, BC, BC], gl.float32, mf)\n    acc = cdna4.mfma(n1, _shift_bands(diagonal0, 1, NB, BC, bf), zero)\n    x1 = _mm_f32(x0, acc, mf, af, bf)\n    diagonal1.store(gl.reshape(x1, [BT, BC]))\n    acc = cdna4.mfma(n1, _shift_bands(diagonal1, 1, NB, BC, bf), zero)\n    acc = cdna4.mfma(n2, _shift_bands(diagonal0, 2, NB, BC, bf), acc)\n    x2 = _mm_f32(x0, acc, mf, af, bf)\n    diagonal2.store(gl.reshape(x2, [BT, BC]))\n    acc = cdna4.mfma(n1, _shift_bands(diagonal2, 1, NB, BC, bf), zero)\n    acc = cdna4.mfma(n2, _shift_bands(diagonal1, 2, NB, BC, bf), acc)\n    acc = cdna4.mfma(n3, _shift_bands(diagonal0, 3, NB, BC, bf), acc)\n    x3 = _mm_f32(x0, acc, mf, af, bf)\n\n    # The inverse by column band: band b of column band J is diagonal b - J.\n    inverse = gl.allocate_shared_memory(\n        gl.bfloat16,\n        [BT, BT],\n        gl.PaddedSharedLayout.with_identity_for([[BT, 8]], [BT, BT], [1, 0]),\n    )\n    selector = _band_index(NB, 0, mf)\n    for J in gl.static_range(NB):\n        block = gl.where(selector == J, x0, 0.0)\n        block = gl.where(selector == J + 1, x1, block)\n        block = gl.where(selector == J + 2, x2, block)\n        block = gl.where(selector == J + 3, x3, block)\n        inverse.slice(J * BC, BC, dim=1).store(gl.reshape(block.to(gl.bfloat16), [BT, BC]))\n    inverse_a = inverse.load(a_op)\n    flat_rows = gl.arange(0, BT, layout=gl.SliceLayout(1, a_op))[:, None]\n    flat_offsets = flat_rows * (HV * D) + gl.arange(0, D, layout=gl.SliceLayout(0, a_op))[None, :]\n    flat_mask = flat_rows < rows_left\n    zero_flat = gl.zeros([BT, D], gl.float32, mma)\n    w_tile = cdna4.mfma(inverse_a, key_rhs.load(b_op), zero_flat)\n    cdna4.buffer_store(\n        gl.convert_layout(w_tile.to(w.dtype.element_ty), a_op),\n        w + v_base,\n        flat_offsets,\n        mask=flat_mask,\n    )\n    u_tile = cdna4.mfma(inverse_a, value_rhs.load(b_op), zero_flat)\n    cdna4.buffer_store(\n        gl.convert_layout(u_tile.to(u.dtype.element_ty), a_op),\n        u + v_base,\n        flat_offsets,\n        mask=flat_mask,\n    )\n\n\n@gluon.jit\ndef _walk_issue(\n    w,\n    u,\n    kn,\n    qn,\n    aqk,\n    w_ring,\n    u_ring,\n    k_ring,\n    q_ring,\n    a_ring,\n    gcum,\n    g_ring,\n    slot,\n    begin,\n    length,\n    head,\n    khead,\n    token0,\n    value0,\n    HQ: gl.constexpr,\n    HV: gl.constexpr,\n    K: gl.constexpr,\n    V: gl.constexpr,\n    BT: gl.constexpr,\n    BV: gl.constexpr,\n    NW: gl.constexpr,\n    WRITE_OUTPUT: gl.constexpr,\n):\n    \"\"\"Start one chunk's copies, its gate cumsum with them, into ring ``slot`` as a single commit group. Rows\n    past the sequence are not copied (``other`` costs a branch per copy): consumers keep their stale values\n    out of every result, zeroed in registers or masked off at the store.\"\"\"\n    rows_left = length - token0\n    first = (begin + token0).to(gl.int64)\n    g_copy: gl.constexpr = gl.BlockedLayout([1], [64], [NW], [0])\n    g_rows = gl.arange(0, BT, layout=g_copy)\n    cdna4.async_copy.buffer_load_to_shared(\n        g_ring.index(slot), gcum + first * HV + head, g_rows * HV, mask=g_rows < rows_left\n    )\n    key_copy: gl.constexpr = _walk_copy_layout(BT, K, NW)\n    rows = gl.arange(0, BT, layout=gl.SliceLayout(1, key_copy))\n    keys = gl.arange(0, K, layout=gl.SliceLayout(0, key_copy))\n    key_mask = rows[:, None] < rows_left\n    cdna4.async_copy.buffer_load_to_shared(\n        w_ring.index(slot),\n        w + (first * HV + head) * K,\n        rows[:, None] * (HV * K) + keys[None, :],\n        mask=key_mask,\n    )\n    qk_base = (first * HQ + khead) * K\n    qk_offsets = rows[:, None] * (HQ * K) + keys[None, :]\n    cdna4.async_copy.buffer_load_to_shared(k_ring.index(slot), kn + qk_base, qk_offsets, mask=key_mask)\n    if WRITE_OUTPUT:\n        cdna4.async_copy.buffer_load_to_shared(q_ring.index(slot), qn + qk_base, qk_offsets, mask=key_mask)\n        a_copy: gl.constexpr = _walk_copy_layout(BT, BT, NW)\n        a_rows = gl.arange(0, BT, layout=gl.SliceLayout(1, a_copy))\n        a_cols = gl.arange(0, BT, layout=gl.SliceLayout(0, a_copy))\n        cdna4.async_copy.buffer_load_to_shared(\n            a_ring.index(slot),\n            aqk + (first * HV + head) * BT,\n            a_rows[:, None] * (HV * BT) + a_cols[None, :],\n            mask=a_rows[:, None] < rows_left,\n        )\n    u_copy: gl.constexpr = _walk_copy_layout(BT, BV, NW)\n    u_rows = gl.arange(0, BT, layout=gl.SliceLayout(1, u_copy))\n    u_cols = gl.arange(0, BV, layout=gl.SliceLayout(0, u_copy))\n    u_mask = u_rows[:, None] < rows_left\n    cdna4.async_copy.buffer_load_to_shared(\n        u_ring.index(slot),\n        u + (first * HV + head) * V,\n        u_rows[:, None] * (HV * V) + value0 + u_cols[None, :],\n        mask=u_mask,\n    )\n    cdna4.async_copy.commit_group()\n\n\n@gluon.jit\ndef _walk_chunks(\n    state,\n    w,\n    u,\n    kn,\n    qn,\n    aqk,\n    gcum,\n    output,\n    track_state,\n    track_chunk,\n    scale,\n    begin,\n    length,\n    sequence,\n    head,\n    chunk_lo,\n    chunk_hi,\n    value0,\n    HQ: gl.constexpr,\n    HV: gl.constexpr,\n    K: gl.constexpr,\n    V: gl.constexpr,\n    BT: gl.constexpr,\n    BV: gl.constexpr,\n    NW: gl.constexpr,\n    WRITE_OUTPUT: gl.constexpr,\n):\n    \"\"\"Carry ``BV`` state rows from ``value0`` across chunks [chunk_lo, chunk_hi).\n\n    Per chunk, with S the [BV, K] rows: v = u^T - S w^T; o = scale (e^gc (qn S^T) + Aqk v^T)\n    (WRITE_OUTPUT); S = e^(gc_last) S + (v e^(gc_last - gc)) kn. Before chunk ``track_chunk``\n    the FP32 rows are stored to the sequence's tracking row. Each warp owns 16 whole state rows,\n    so S and v stay in registers; w, kn, u, qn and Aqk arrive through a two-slot LDS ring.\n    \"\"\"\n    GROUP: gl.constexpr = HV // HQ\n    khead = head // GROUP\n    state_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1]\n    )\n    a_op: gl.constexpr = gl.DotOperandLayout(0, state_layout, k_width=4)\n    b_op: gl.constexpr = gl.DotOperandLayout(1, state_layout, k_width=4)\n    out_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, NW]\n    )\n    out_a: gl.constexpr = gl.DotOperandLayout(0, out_layout, k_width=4)\n    out_b: gl.constexpr = gl.DotOperandLayout(1, out_layout, k_width=4)\n    w_ring = gl.allocate_shared_memory(gl.bfloat16, [2, BT, K], _walk_ring_layout(BT, K, 4))\n    k_ring = gl.allocate_shared_memory(gl.bfloat16, [2, BT, K], _walk_ring_layout(BT, K, 16))\n    u_ring = gl.allocate_shared_memory(gl.bfloat16, [2, BT, BV], _walk_ring_layout(BT, BV, 4))\n    if WRITE_OUTPUT:\n        q_ring = gl.allocate_shared_memory(gl.bfloat16, [2, BT, K], _walk_ring_layout(BT, K, 4))\n        a_ring = gl.allocate_shared_memory(gl.bfloat16, [2, BT, BT], _walk_ring_layout(BT, BT, 4))\n    else:\n        q_ring = w_ring\n        a_ring = w_ring\n    g_ring = gl.allocate_shared_memory(gl.float32, [2, BT], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n\n    out_rows = gl.arange(0, BT, layout=gl.SliceLayout(1, out_layout))\n    out_cols = gl.arange(0, BV, layout=gl.SliceLayout(0, out_layout))\n    token_cols = gl.arange(0, BT, layout=gl.SliceLayout(0, state_layout))\n    k_rows = gl.arange(0, BT, layout=gl.SliceLayout(1, b_op))\n    track_rows = value0 + gl.arange(0, BV, layout=gl.SliceLayout(1, state_layout))\n    track_keys = gl.arange(0, K, layout=gl.SliceLayout(0, state_layout))\n    track_base = track_state + (sequence.to(gl.int64) * HV + head) * (V * K)\n\n    if chunk_lo < chunk_hi:\n        _walk_issue(\n            w,\n            u,\n            kn,\n            qn,\n            aqk,\n            w_ring,\n            u_ring,\n            k_ring,\n            q_ring,\n            a_ring,\n            gcum,\n            g_ring,\n            0,\n            begin,\n            length,\n            head,\n            khead,\n            chunk_lo * BT,\n            value0,\n            HQ,\n            HV,\n            K,\n            V,\n            BT,\n            BV,\n            NW,\n            WRITE_OUTPUT,\n        )\n    for local_chunk in range(chunk_lo, chunk_hi):\n        token0 = local_chunk * BT\n        slot = (local_chunk - chunk_lo) % 2\n        rows_left = length - token0\n        if WRITE_OUTPUT:\n            if local_chunk == track_chunk:\n                cdna4.buffer_store(\n                    state,\n                    track_base,\n                    track_rows[:, None] * K + track_keys[None, :],\n                    mask=(track_rows[:, None] < V) & (track_keys[None, :] < K),\n                )\n        # Wait before issuing the next chunk, so neither the wait nor the relaxed loads below cover it.\n        cdna4.async_copy.wait_group(0)\n        if local_chunk + 1 < chunk_hi:\n            _walk_issue(\n                w,\n                u,\n                kn,\n                qn,\n                aqk,\n                w_ring,\n                u_ring,\n                k_ring,\n                q_ring,\n                a_ring,\n                gcum,\n                g_ring,\n                1 - slot,\n                begin,\n                length,\n                head,\n                khead,\n                token0 + BT,\n                value0,\n                HQ,\n                HV,\n                K,\n                V,\n                BT,\n                BV,\n                NW,\n                WRITE_OUTPUT,\n            )\n\n        tail = rows_left < BT\n        gate_cols = cdna4.async_copy.load_shared_relaxed(g_ring.index(slot), gl.SliceLayout(0, state_layout))\n        if tail:\n            gate_cols = gl.where(token_cols < rows_left, gate_cols, 0.0)\n        gate_last = gl.sum(gl.where(token_cols == gl.minimum(rows_left, BT) - 1, gate_cols, 0.0), axis=0)\n        if WRITE_OUTPUT:\n            gate_rows = cdna4.async_copy.load_shared_relaxed(\n                g_ring.index(slot), gl.SliceLayout(1, out_layout)\n            )\n        state_bf16 = state.to(gl.bfloat16)\n        state_a = gl.convert_layout(state_bf16, a_op)\n        w_t = cdna4.async_copy.load_shared_relaxed(w_ring.index(slot).permute([1, 0]), b_op)\n        zero = gl.zeros([BV, BT], gl.float32, state_layout)\n        u_t = cdna4.async_copy.load_shared_relaxed(u_ring.index(slot).permute([1, 0]), state_layout)\n        # Async copies leave the ring's rows past the sequence as they were: zero them here.\n        v = u_t.to(gl.float32) - cdna4.mfma(state_a, w_t, zero)\n        if tail:\n            v = gl.where(token_cols[None, :] < rows_left, v, 0.0)\n        if WRITE_OUTPUT:\n            # o = scale (e^gc qn S^T + Aqk v^T); prepare zero-fills Aqk above the diagonal.\n            out = cdna4.mfma(\n                cdna4.async_copy.load_shared_relaxed(q_ring.index(slot), out_a),\n                gl.convert_layout(gl.permute(state_bf16, [1, 0]), out_b),\n                gl.zeros([BT, BV], gl.float32, out_layout),\n            )\n            out = cdna4.mfma(\n                cdna4.async_copy.load_shared_relaxed(a_ring.index(slot), out_a),\n                gl.convert_layout(gl.permute(v.to(gl.bfloat16), [1, 0]), out_b),\n                out * gl.exp2(gate_rows * _LOG2E)[:, None],\n            )\n            cdna4.buffer_store(\n                (out * scale).to(output.dtype.element_ty),\n                output + ((begin + token0).to(gl.int64) * HV + head) * V,\n                out_rows[:, None] * (HV * V) + value0 + out_cols[None, :],\n                mask=out_rows[:, None] < rows_left,\n            )\n        v_decayed = (v * gl.exp2((gate_last - gate_cols) * _LOG2E)[None, :]).to(gl.bfloat16)\n        k_tile = cdna4.async_copy.load_shared_relaxed(k_ring.index(slot), b_op)\n        if tail:\n            k_tile = gl.where(k_rows[:, None] < rows_left, k_tile, 0.0)\n        state = cdna4.mfma(gl.convert_layout(v_decayed, a_op), k_tile, state * gl.exp2(gate_last * _LOG2E))\n    return state\n\n\n@gluon.jit\ndef _state_rows(value0, K: gl.constexpr, V: gl.constexpr, BV: gl.constexpr, NW: gl.constexpr):\n    \"\"\"Offsets of rows [value0, value0 + BV) of a [V, K] state and their in-range mask.\"\"\"\n    state_layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1]\n    )\n    rows = value0 + gl.arange(0, BV, layout=gl.SliceLayout(1, state_layout))\n    keys = gl.arange(0, K, layout=gl.SliceLayout(0, state_layout))\n    offsets = rows[:, None] * K + keys[None, :]\n    return offsets, (rows[:, None] < V) & (keys[None, :] < K)\n\n\n@gluon.jit\ndef _initial_rows(\n    delta_state,\n    cache_indices,\n    has_init,\n    sequence,\n    head,\n    offsets,\n    mask,\n    HV: gl.constexpr,\n    K: gl.constexpr,\n    V: gl.constexpr,\n):\n    \"\"\"The sequence's state rows from its slot in FP32; zero for a fresh sequence.\"\"\"\n    slot = gl.load(cache_indices + sequence).to(gl.int64)\n    init = gl.load(has_init + sequence).to(gl.int32)\n    plane = delta_state + (slot * HV + head) * (V * K)\n    return cdna4.buffer_load(plane, offsets, mask=mask & (init != 0), other=0.0).to(gl.float32), plane\n\n\n@gluon.jit\ndef _write_conv_history(\n    qkvz,\n    conv_state,\n    cache_indices,\n    has_init,\n    sequence,\n    head,\n    begin,\n    length,\n    HV: gl.constexpr,\n    PROJ: gl.constexpr,\n    CONV: gl.constexpr,\n    CB: gl.constexpr,\n    NW: gl.constexpr,\n):\n    \"\"\"The slot's new [CONV, 3] history over this head's share of the channels: position\n    length + j of [old history | the sequence's raw rows], j = 0..2.\"\"\"\n    PER_HEAD: gl.constexpr = (CONV + HV - 1) // HV\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [64, 1], [NW, 1], [1, 0])\n    lane = gl.arange(0, CB, layout=gl.SliceLayout(1, layout))\n    tap = gl.arange(0, 4, layout=gl.SliceLayout(0, layout))\n    channel = head * PER_HEAD + lane\n    cmask = (lane < PER_HEAD) & (channel < CONV)\n    slot = gl.load(cache_indices + sequence).to(gl.int64)\n    init = gl.load(has_init + sequence).to(gl.int32)\n    position = length + tap[None, :]  # in [old history (3) | raw rows (length)]\n    valid = cmask[:, None] & (tap[None, :] < 3)\n    history = conv_state + slot * (CONV * 3) + channel[:, None] * 3\n    old = gl.load(history + position, mask=valid & (position < 3) & (init != 0), other=0.0)\n    raw = gl.load(\n        qkvz + (begin.to(gl.int64) + position - 3) * PROJ + channel[:, None],\n        mask=valid & (position >= 3),\n        other=0.0,\n    )\n    new = gl.where(position >= 3, raw, old)\n    gl.store(history + tap[None, :], new, mask=valid)\n\n\n@gluon.jit(do_not_specialize=(\"num_groups\", \"scale\"))\ndef gdn_prefill_walk(\n    w,\n    u,\n    kn,\n    qn,\n    aqk,\n    gcum,\n    delta_state,\n    cache_indices,\n    has_init,\n    output,\n    group_entry,\n    track_state,\n    track_chunk_idx,\n    qkvz,\n    conv_state,\n    cu_seqlens,\n    num_groups,\n    scale,\n    HQ: gl.constexpr,\n    HV: gl.constexpr,\n    K: gl.constexpr,\n    V: gl.constexpr,\n    BT: gl.constexpr,\n    BV: gl.constexpr,\n    NW: gl.constexpr,\n    FROM_GROUP_ENTRY: gl.constexpr,\n    PROJ: gl.constexpr,\n    CONV: gl.constexpr,\n    CB: gl.constexpr,\n):\n    \"\"\"Walk one (row block, sequence, value head, time group); write its output. Unsplit, from the slot's\n    state; split, groups 1 .. num_groups - 1 (summary walks group 0) from their ``group_entry`` states. The\n    last group writes the slot's final state, an unsplit walk's first row block its convolution history.\"\"\"\n    if FROM_GROUP_ENTRY:\n        # Split runs: one contiguous range of items per XCD, so a key head's value heads share kn/qn in L2.\n        np0 = gl.num_programs(0)\n        np1 = gl.num_programs(1)\n        lin = gl.program_id(0) + np0 * (gl.program_id(1) + np1 * gl.program_id(2))\n        item = _xcd_item(lin, np0 * np1 * gl.num_programs(2))\n        value0 = (item % np0) * BV\n        sequence_head = (item // np0) % np1\n        group = item // (np0 * np1) + 1\n    else:\n        value0 = gl.program_id(0) * BV\n        sequence_head = gl.program_id(1)\n        group = gl.program_id(2)\n    sequence = sequence_head // HV\n    head = sequence_head % HV\n    begin = gl.load(cu_seqlens + sequence).to(gl.int32)\n    length = gl.load(cu_seqlens + sequence + 1).to(gl.int32) - begin\n    if FROM_GROUP_ENTRY:\n        chunk_lo, chunk_hi = _split_group_chunks(gl.cdiv(length, BT), num_groups, group)\n    else:\n        chunk_lo, chunk_hi = 0, gl.cdiv(length, BT)\n    track_chunk = gl.load(track_chunk_idx + sequence).to(gl.int32)\n    offsets, mask = _state_rows(value0, K, V, BV, NW)\n    if FROM_GROUP_ENTRY:\n        start = group_entry + (group * gl.num_programs(1) + sequence_head).to(gl.int64) * (V * K)\n        state = cdna4.buffer_load(start, offsets, mask=mask, other=0.0).to(gl.float32)\n        plane = delta_state + (gl.load(cache_indices + sequence).to(gl.int64) * HV + head) * (V * K)\n    else:\n        state, plane = _initial_rows(\n            delta_state, cache_indices, has_init, sequence, head, offsets, mask, HV, K, V\n        )\n    state = _walk_chunks(\n        state,\n        w,\n        u,\n        kn,\n        qn,\n        aqk,\n        gcum,\n        output,\n        track_state,\n        track_chunk,\n        scale,\n        begin,\n        length,\n        sequence,\n        head,\n        chunk_lo,\n        chunk_hi,\n        value0,\n        HQ,\n        HV,\n        K,\n        V,\n        BT,\n        BV,\n        NW,\n        True,\n    )\n    if group == num_groups - 1:\n        cdna4.buffer_store(state.to(delta_state.dtype.element_ty), plane, offsets, mask=mask)\n    if (group == 0) & (value0 == 0):\n        _write_conv_history(\n            qkvz, conv_state, cache_indices, has_init, sequence, head, begin, length, HV, PROJ, CONV, CB, NW\n        )\n\n\n@gluon.jit\ndef _compose_chunks(\n    w,\n    u,\n    kn,\n    gcum,\n    begin,\n    length,\n    head,\n    chunk_lo,\n    chunk_hi,\n    HQ: gl.constexpr,\n    HV: gl.constexpr,\n    K: gl.constexpr,\n    V: gl.constexpr,\n    BT: gl.constexpr,\n    NW: gl.constexpr,\n):\n    \"\"\"(M^T, B^T) of chunks [chunk_lo, chunk_hi), composed right to left from P^T = I, Q^T = 0: per chunk,\n    Y = P^T kn^T D with D = diag(e^(gc_last - gc)), Q^T += Y u, P^T = e^(gc_last) P^T - Y w; M = P, B = Q.\n    Each warp owns whole rows, so the accumulators feed the next products as A operands in registers.\"\"\"\n    GROUP: gl.constexpr = HV // HQ\n    khead = head // GROUP\n    layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1]\n    )\n    a_op: gl.constexpr = gl.DotOperandLayout(0, layout, k_width=4)\n    b_op: gl.constexpr = gl.DotOperandLayout(1, layout, k_width=4)\n    SLOTS: gl.constexpr = _COMPOSE_SLOTS\n    # kn is read transposed, w and u as stored.\n    k_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, BT, K], _walk_ring_layout(BT, K, 4))\n    w_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, BT, K], _walk_ring_layout(BT, K, 16))\n    u_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, BT, V], _walk_ring_layout(BT, V, 16))\n    g_ring = gl.allocate_shared_memory(gl.float32, [SLOTS, BT], gl.SwizzledSharedLayout(1, 1, 1, [0]))\n    rows = gl.arange(0, K, layout=gl.SliceLayout(1, layout))\n    keys = gl.arange(0, K, layout=gl.SliceLayout(0, layout))\n    pt = gl.where(rows[:, None] == keys[None, :], 1.0, 0.0)\n    qt = gl.zeros([K, V], gl.float32, layout)\n    token_cols = gl.arange(0, BT, layout=gl.SliceLayout(0, layout))\n    op_rows = gl.arange(0, BT, layout=gl.SliceLayout(1, b_op))\n    count = chunk_hi - chunk_lo\n    # Copies past the group's first chunk go out all masked off: one commit group per step keeps waits exact.\n    for j in gl.static_range(SLOTS - 1):\n        ahead0 = gl.maximum(chunk_hi - 1 - j, 0) * BT\n        has_ahead = (count > j).to(gl.int32)\n        _walk_issue(\n            w,\n            u,\n            kn,\n            kn,\n            kn,\n            w_ring,\n            u_ring,\n            k_ring,\n            w_ring,\n            w_ring,\n            gcum,\n            g_ring,\n            j,\n            begin,\n            ahead0 + (length - ahead0) * has_ahead,\n            head,\n            khead,\n            ahead0,\n            0,\n            HQ,\n            HV,\n            K,\n            V,\n            BT,\n            V,\n            NW,\n            False,\n        )\n    for i in range(0, count):\n        token0 = (chunk_hi - 1 - i) * BT\n        slot = i % SLOTS\n        rows_left = length - token0\n        # The barrier behind the wait frees the slot the previous step read, for the chunk SLOTS - 1 ahead.\n        cdna4.async_copy.wait_group(SLOTS - 2)\n        ahead0 = gl.maximum(token0 - (SLOTS - 1) * BT, 0)\n        has_ahead = (i + SLOTS - 1 < count).to(gl.int32)\n        _walk_issue(\n            w,\n            u,\n            kn,\n            kn,\n            kn,\n            w_ring,\n            u_ring,\n            k_ring,\n            w_ring,\n            w_ring,\n            gcum,\n            g_ring,\n            (i + SLOTS - 1) % SLOTS,\n            begin,\n            ahead0 + (length - ahead0) * has_ahead,\n            head,\n            khead,\n            ahead0,\n            0,\n            HQ,\n            HV,\n            K,\n            V,\n            BT,\n            V,\n            NW,\n            False,\n        )\n        # Past the sequence the gate columns are stale (y is zeroed there below); the last row is in it.\n        gate_cols = cdna4.async_copy.load_shared_relaxed(g_ring.index(slot), gl.SliceLayout(0, layout))\n        gate_last = gl.sum(gl.where(token_cols == gl.minimum(rows_left, BT) - 1, gate_cols, 0.0), axis=0)\n        y = cdna4.mfma(\n            gl.convert_layout(pt.to(gl.bfloat16), a_op, assert_trivial=True),\n            cdna4.async_copy.load_shared_relaxed(k_ring.index(slot).permute([1, 0]), b_op),\n            gl.zeros([K, BT], gl.float32, layout),\n        )\n        y = y * gl.exp2((gate_last - gate_cols) * _LOG2E)[None, :]\n        w_t = cdna4.async_copy.load_shared_relaxed(w_ring.index(slot), b_op)\n        u_t = cdna4.async_copy.load_shared_relaxed(u_ring.index(slot), b_op)\n        if rows_left < BT:\n            # Async copies leave the ring's rows past the sequence as they were: zero them here.\n            y = gl.where(token_cols[None, :] < rows_left, y, 0.0)\n            w_t = gl.where(op_rows[:, None] < rows_left, w_t, 0.0)\n            u_t = gl.where(op_rows[:, None] < rows_left, u_t, 0.0)\n        qt = cdna4.mfma(gl.convert_layout(y.to(gl.bfloat16), a_op, assert_trivial=True), u_t, qt)\n        pt = cdna4.mfma(\n            gl.convert_layout((-y).to(gl.bfloat16), a_op, assert_trivial=True),\n            w_t,\n            pt * gl.exp2(gate_last * _LOG2E),\n        )\n    cdna4.async_copy.wait_group(0)\n    return pt, qt\n\n\n@gluon.jit(do_not_specialize=(\"num_groups\", \"scale\"))\ndef gdn_prefill_summary(\n    w,\n    u,\n    kn,\n    qn,\n    aqk,\n    gcum,\n    delta_state,\n    cache_indices,\n    has_init,\n    output,\n    group_entry,\n    group_b,\n    group_m,\n    track_state,\n    track_chunk_idx,\n    qkvz,\n    conv_state,\n    cu_seqlens,\n    num_groups,\n    scale,\n    HQ: gl.constexpr,\n    HV: gl.constexpr,\n    K: gl.constexpr,\n    V: gl.constexpr,\n    BT: gl.constexpr,\n    NW: gl.constexpr,\n    PROJ: gl.constexpr,\n    CONV: gl.constexpr,\n    CB: gl.constexpr,\n):\n    \"\"\"Group 0 of a split walk, walked with outputs from the slot's state to ``group_entry[1]`` on the CUs the\n    summaries leave idle, and the summaries ``S_out = S_in M + B`` of groups 1 .. num_groups - 2 (the last\n    needs none): M (BF16, for the chain's MFMA) and B (FP32) in ``_compose_chunks``.\"\"\"\n    planes = gl.num_programs(1)\n    # One contiguous range of items per XCD, so a key head's value heads share kn in L2.\n    item = _xcd_item(gl.program_id(1) + planes * gl.program_id(2), planes * gl.num_programs(2))\n    sequence_head = item % planes\n    group = item // planes\n    sequence = sequence_head // HV\n    head = sequence_head % HV\n    begin = gl.load(cu_seqlens + sequence).to(gl.int32)\n    length = gl.load(cu_seqlens + sequence + 1).to(gl.int32) - begin\n    chunk_lo, chunk_hi = _split_group_chunks(gl.cdiv(length, BT), num_groups, group)\n    group_plane = (group * planes + sequence_head).to(gl.int64) * (V * K)\n    if group == 0:\n        offsets, mask = _state_rows(0, K, V, V, NW)\n        state, _ = _initial_rows(\n            delta_state, cache_indices, has_init, sequence, head, offsets, mask, HV, K, V\n        )\n        track_chunk = gl.load(track_chunk_idx + sequence).to(gl.int32)\n        state = _walk_chunks(\n            state,\n            w,\n            u,\n            kn,\n            qn,\n            aqk,\n            gcum,\n            output,\n            track_state,\n            track_chunk,\n            scale,\n            begin,\n            length,\n            sequence,\n            head,\n            chunk_lo,\n            chunk_hi,\n            0,\n            HQ,\n            HV,\n            K,\n            V,\n            BT,\n            V,\n            NW,\n            True,\n        )\n        cdna4.buffer_store(\n            state, group_entry + planes.to(gl.int64) * (V * K) + group_plane, offsets, mask=mask\n        )\n        _write_conv_history(\n            qkvz, conv_state, cache_indices, has_init, sequence, head, begin, length, HV, PROJ, CONV, CB, NW\n        )\n    else:\n        pt, qt = _compose_chunks(\n            w, u, kn, gcum, begin, length, head, chunk_lo, chunk_hi, HQ, HV, K, V, BT, NW\n        )\n        layout: gl.constexpr = gl.amd.AMDMFMALayout(\n            version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[NW, 1]\n        )\n        rows = gl.arange(0, K, layout=gl.SliceLayout(1, layout))\n        # Element (r, c) of Q^T / P^T is B[c][r] / M[c][r].\n        value_cols = gl.arange(0, V, layout=gl.SliceLayout(0, layout))\n        cdna4.buffer_store(qt, group_b + group_plane, value_cols[None, :] * K + rows[:, None])\n        key_cols = gl.arange(0, K, layout=gl.SliceLayout(0, layout))\n        cdna4.buffer_store(\n            pt.to(group_m.dtype.element_ty),\n            group_m + (group * planes + sequence_head).to(gl.int64) * (K * K),\n            key_cols[None, :] * K + rows[:, None],\n        )\n\n\n@gluon.jit(do_not_specialize=(\"num_groups\",))\ndef gdn_prefill_chain(\n    group_entry, group_b, group_m, num_groups, K: gl.constexpr, V: gl.constexpr, BV: gl.constexpr\n):\n    \"\"\"Chain group summaries into entry states: ``entry[g + 1] = entry[g] M_g + B_g``. The M of the next\n    SLOTS - 1 steps fly in an LDS ring (all of them from the start for up to SLOTS - 1 steps); B is read one\n    step ahead into registers, issued before the copies so that waiting for it waits for no later M.\"\"\"\n    NW: gl.constexpr = 4\n    SLOTS: gl.constexpr = _CHAIN_SLOTS\n    layout: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, NW]\n    )\n    a_op: gl.constexpr = gl.DotOperandLayout(0, layout, k_width=8)\n    b_op: gl.constexpr = gl.DotOperandLayout(1, layout, k_width=8)\n    m_copy: gl.constexpr = _walk_copy_layout(K, K, NW)\n    m_ring = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, K, K], _walk_ring_layout(K, K, 16))\n    np0 = gl.num_programs(0)\n    item = _xcd_item(gl.program_id(0) + np0 * gl.program_id(1), np0 * gl.num_programs(1))\n    value0 = (item % np0) * BV\n    sequence_head = item // np0\n    planes = gl.num_programs(1)\n    rows = value0 + gl.arange(0, BV, layout=gl.SliceLayout(1, layout))\n    keys = gl.arange(0, K, layout=gl.SliceLayout(0, layout))\n    state_offsets = rows[:, None] * K + keys[None, :]\n    m_rows = gl.arange(0, K, layout=gl.SliceLayout(1, m_copy))\n    m_cols = gl.arange(0, K, layout=gl.SliceLayout(0, m_copy))\n    m_offsets = m_rows[:, None] * K + m_cols[None, :]\n    last = num_groups - 2\n    plane = (planes + sequence_head).to(gl.int64)\n    state = cdna4.buffer_load(group_entry + plane * (V * K), state_offsets)\n    offset = cdna4.buffer_load(group_b + plane * (V * K), state_offsets)\n    for j in gl.static_range(SLOTS - 1):\n        # M of step 1 + j; every lane masked off (and the address kept on M_1) past the last step.\n        has = (last >= 1 + j).to(gl.int32)\n        ahead = ((1 + j * has) * planes + sequence_head).to(gl.int64)\n        cdna4.async_copy.buffer_load_to_shared(\n            m_ring.index(j), group_m + ahead * (K * K), m_offsets, mask=m_rows[:, None] < K * has\n        )\n        cdna4.async_copy.commit_group()\n    for group in range(1, num_groups - 1):\n        step = group - 1\n        plane = (group * planes + sequence_head).to(gl.int64)\n        next_offset = cdna4.buffer_load(group_b + (plane + planes) * (V * K), state_offsets)\n        # The barrier behind the wait frees the slot the previous step read, for the M SLOTS - 1 steps ahead.\n        cdna4.async_copy.wait_group(SLOTS - 2)\n        has = (last >= group + SLOTS - 1).to(gl.int32)\n        ahead = ((group + (SLOTS - 1) * has) * planes + sequence_head).to(gl.int64)\n        cdna4.async_copy.buffer_load_to_shared(\n            m_ring.index((step + SLOTS - 1) % SLOTS),\n            group_m + ahead * (K * K),\n            m_offsets,\n            mask=m_rows[:, None] < K * has,\n        )\n        cdna4.async_copy.commit_group()\n        state = cdna4.mfma(\n            gl.convert_layout(state.to(gl.bfloat16), a_op),\n            cdna4.async_copy.load_shared_relaxed(m_ring.index(step % SLOTS), b_op),\n            offset,\n        )\n        cdna4.buffer_store(state, group_entry + (plane + planes) * (V * K), state_offsets)\n        offset = next_offset\n    cdna4.async_copy.wait_group(0)\n\n\n@functools.cache\ndef _num_cus(device: int) -> int:\n    return torch.cuda.get_device_properties(device).multi_processor_count\n\n\ndef _plan(sequences: int, heads: int, chunks: int, value_dim: int, cus: int):\n    \"\"\"(time groups, walk row block): split few long sequences into time groups so they fill\n    the GPU (group 0 walks inside the summary launch, the walk launch runs the others);\n    otherwise the widest row block that the planes fill the GPU with.\"\"\"\n    planes = sequences * heads\n    per_sequence = chunks // max(sequences, 1)\n    walks = min(cus // planes, per_sequence // 4, 32)\n    unsplit_fills = planes * (value_dim // 32) >= 3 * cus // 4\n    if per_sequence < 24 or walks < 4 or (unsplit_fills and per_sequence < 48):\n        block = next(\n            width\n            for width in (32, 64, value_dim)\n            if width == value_dim or planes * (value_dim // width) <= cus\n        )\n        return 1, block\n    chunk_limited = per_sequence // 4 < cus // planes\n    return walks + 1, value_dim // 2 if chunk_limited else value_dim\n\n\ndef _walk_warps(block: int, value_dim: int, split: bool) -> int:\n    if split:\n        return 8 if block == value_dim else 4\n    return max(block // 16, 2)\n\n\ndef _walk_variants(value_dim):\n    \"\"\"(block, split) of every walk _plan may pick.\"\"\"\n    return [(block, False) for block in (32, 64, value_dim)] + [(value_dim // 2, True), (value_dim, True)]\n\n\n@functools.cache\ndef _warm(device, key_heads, heads, key_dim, value_dim, proj, conv_dim, state_dtype):\n    \"\"\"Compile every walk, summary and chain variant of the scenario on its first call, so that no\n    later call of another batch shape compiles (the arguments are stand-ins of the call's dtypes).\"\"\"\n\n    def empty(dtype):\n        return torch.empty(16, dtype=dtype, device=device)\n\n    bf16, fp32, i32 = empty(torch.bfloat16), empty(torch.float32), empty(torch.int32)\n    common = dict(HQ=key_heads, HV=heads, K=key_dim, V=value_dim, BT=_CHUNK, num_stages=1, waves_per_eu=1)\n    conv_block = 1 << (((conv_dim + heads - 1) // heads) - 1).bit_length()\n    for block, split in _walk_variants(value_dim):\n        warps = _walk_warps(block, value_dim, split)\n        gdn_prefill_walk.warmup(\n            bf16,\n            bf16,\n            bf16,\n            bf16,\n            bf16,\n            fp32,\n            empty(state_dtype),\n            i32,\n            empty(torch.bool),\n            bf16,\n            fp32,\n            fp32,\n            i32,\n            bf16,\n            bf16,\n            i32,\n            2,\n            0.1,\n            BV=block,\n            NW=warps,\n            FROM_GROUP_ENTRY=split,\n            PROJ=proj,\n            CONV=conv_dim,\n            CB=conv_block,\n            num_warps=warps,\n            llvm_fn_attrs=_WALK_ATTRS,\n            grid=(1,),\n            **common,\n        )\n    gdn_prefill_summary.warmup(\n        bf16,\n        bf16,\n        bf16,\n        bf16,\n        bf16,\n        fp32,\n        empty(state_dtype),\n        i32,\n        empty(torch.bool),\n        bf16,\n        fp32,\n        fp32,\n        bf16,\n        fp32,\n        i32,\n        bf16,\n        bf16,\n        i32,\n        2,\n        0.1,\n        NW=_SUMMARY_WARPS,\n        PROJ=proj,\n        CONV=conv_dim,\n        CB=conv_block,\n        num_warps=_SUMMARY_WARPS,\n        grid=(1,),\n        **common,\n    )\n    gdn_prefill_chain.warmup(\n        fp32, fp32, bf16, 2, K=key_dim, V=value_dim, BV=_CHAIN_BV, num_warps=4, grid=(1,)\n    )\n    return True\n\n\ndef run(\n    *,\n    projected_qkvz,\n    projected_ba,\n    conv_state,\n    delta_state,\n    cache_indices,\n    cu_seqlens,\n    has_initial_state,\n    track_chunk_idx,\n    track_state,\n    conv_weight,\n    a_log,\n    dt_bias,\n    scale,\n    core,\n):\n    rows, proj = projected_qkvz.shape\n    slots, heads, value_dim, key_dim = delta_state.shape\n    conv_dim = conv_state.shape[1]\n    key_heads = (conv_dim - heads * value_dim) // (2 * key_dim)\n    sequences = cache_indices.shape[0]\n    device = projected_qkvz.device\n    qn = torch.empty((rows, key_heads, key_dim), dtype=torch.bfloat16, device=device)\n    kn = torch.empty_like(qn)\n    w = torch.empty((rows, heads, key_dim), dtype=torch.bfloat16, device=device)\n    u = torch.empty((rows, heads, value_dim), dtype=torch.bfloat16, device=device)\n    aqk = torch.empty((rows, heads, _CHUNK), dtype=torch.bfloat16, device=device)\n    gcum = torch.empty((rows, heads), dtype=torch.float32, device=device)\n    gdn_prefill_conv[(triton.cdiv(rows, _CONV_ROWS) * (2 * key_heads // _CONV_HEADS),)](\n        projected_qkvz,\n        conv_state,\n        conv_weight,\n        cache_indices,\n        has_initial_state,\n        cu_seqlens,\n        rows,\n        sequences,\n        qn,\n        kn,\n        HQ=key_heads,\n        D=key_dim,\n        PROJ=proj,\n        CONV=conv_dim,\n        BR=_CONV_ROWS,\n        HPB=_CONV_HEADS,\n        num_warps=4,\n    )\n    gdn_prefill_prepare[((rows // _CHUNK + sequences) * heads,)](\n        qn,\n        kn,\n        projected_qkvz,\n        conv_state,\n        conv_weight,\n        cache_indices,\n        has_initial_state,\n        projected_ba,\n        a_log,\n        dt_bias,\n        w,\n        u,\n        aqk,\n        gcum,\n        cu_seqlens,\n        sequences,\n        HQ=key_heads,\n        HV=heads,\n        D=key_dim,\n        BT=_CHUNK,\n        BC=_SUBCHUNK,\n        NW=_PREPARE_WARPS,\n        SB=_SEQ_BLOCK,\n        PROJ=proj,\n        CONV=conv_dim,\n        num_warps=_PREPARE_WARPS,\n    )\n    planes = sequences * heads\n    cus = _num_cus(device.index)\n    groups, block = _plan(sequences, heads, rows // _CHUNK, value_dim, cus)\n    common = dict(HQ=key_heads, HV=heads, K=key_dim, V=value_dim, BT=_CHUNK, num_stages=1, waves_per_eu=1)\n    conv_block = 1 << (((conv_dim + heads - 1) // heads) - 1).bit_length()\n    walk_extra = dict(PROJ=proj, CONV=conv_dim, CB=conv_block)\n    _warm(device, key_heads, heads, key_dim, value_dim, proj, conv_dim, delta_state.dtype)\n    group_entry = gcum\n    if groups > 1:\n        group_entry = torch.empty((groups, planes, value_dim, key_dim), dtype=torch.float32, device=device)\n        group_b = torch.empty_like(group_entry)\n        group_m = torch.empty((groups, planes, key_dim, key_dim), dtype=torch.bfloat16, device=device)\n        gdn_prefill_summary[(1, planes, groups - 1)](\n            w,\n            u,\n            kn,\n            qn,\n            aqk,\n            gcum,\n            delta_state,\n            cache_indices,\n            has_initial_state,\n            core,\n            group_entry,\n            group_b,\n            group_m,\n            track_state,\n            track_chunk_idx,\n            projected_qkvz,\n            conv_state,\n            cu_seqlens,\n            groups,\n            scale,\n            NW=_SUMMARY_WARPS,\n            num_warps=_SUMMARY_WARPS,\n            **walk_extra,\n            **common,\n        )\n        if groups > 2:\n            gdn_prefill_chain[(value_dim // _CHAIN_BV, planes)](\n                group_entry, group_b, group_m, groups, K=key_dim, V=value_dim, BV=_CHAIN_BV, num_warps=4\n            )\n    warps = _walk_warps(block, value_dim, groups > 1)\n    gdn_prefill_walk[(value_dim // block, planes, max(groups - 1, 1))](\n        w,\n        u,\n        kn,\n        qn,\n        aqk,\n        gcum,\n        delta_state,\n        cache_indices,\n        has_initial_state,\n        core,\n        group_entry,\n        track_state,\n        track_chunk_idx,\n        projected_qkvz,\n        conv_state,\n        cu_seqlens,\n        groups,\n        scale,\n        BV=block,\n        NW=warps,\n        FROM_GROUP_ENTRY=groups > 1,\n        num_warps=warps,\n        llvm_fn_attrs=_WALK_ATTRS,\n        **walk_extra,\n        **common,\n    )\n"
+      }
+    ]
+  }
+}

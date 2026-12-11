@@ -73,10 +73,10 @@ It prints `<N> contracts, <served>/<points> points served at <commit>: <status_c
 
 ## 4. Repository Setup
 
-`publish-kernels` runs in the `bot` environment (deployment branches allow only `main`) and pushes as a GitHub App:
+`publish-kernels` runs in the `kernel-perf-bot` environment (deployment branches allow only `main`) and pushes as a GitHub App:
 
 | Name | Kind | Purpose |
 | --- | --- | --- |
-| `AKLR_BOT_APP_ID` | `bot` environment secret | App ID for `actions/create-github-app-token` (token with `contents: write`) |
-| `AKLR_BOT_PRIVATE_KEY` | `bot` environment secret | The App's private key |
+| `AKLR_BOT_APP_ID` | `kernel-perf-bot` environment secret | App ID for `actions/create-github-app-token` (token with `contents: write`) |
+| `AKLR_BOT_PRIVATE_KEY` | `kernel-perf-bot` environment secret | The App's private key |
 | `AKLR_BOT_LOGIN` | Repository variable | Bot login used as the commit author (`aklr-perf[bot]`); a repository variable because job-level `if:` reads it; when empty, `publish-kernels` and `publish-measurement` are skipped |

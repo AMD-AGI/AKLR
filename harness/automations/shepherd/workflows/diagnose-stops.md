@@ -25,7 +25,6 @@ runs-on: aklr-shepherd
 timeout-minutes: 30
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}
-ambient-folders: [harness]
 
 permissions:
   contents: read
@@ -34,13 +33,9 @@ permissions:
   actions: read
 
 network:
-  allowed: [defaults, github, python, llm-api.amd.com]
+  allowed: [python]
 
 jobs:
-  detection:
-    pre-steps:
-      - name: Start from an empty workspace
-        run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   settle:
     needs: [activation, agent, detection, doctor_verdict]
     detection-gate: status-only

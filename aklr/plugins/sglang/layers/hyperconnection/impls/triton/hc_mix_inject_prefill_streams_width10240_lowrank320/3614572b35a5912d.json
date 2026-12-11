@@ -1,0 +1,272 @@
+{
+  "schema_version": 5,
+  "name": "hc_mix_inject_prefill_streams_width10240_lowrank320",
+  "contract_id": "hc_mix_inject_prefill@1.0",
+  "description": "hc_mix's out, and inject_logits = (x @ w_inject.T) / hc_count in float32: the logits of the gate of the write-back after this sublayer, whose g = 2 * sigmoid(inject_logits) (hc_combine_norm_logits_prefill).",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of a prefill chunk; one schema serves every count."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams the sublayer reads."
+    },
+    "w_down": {
+      "shape": [
+        "lowrank",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The gate's down projection, as nn.Linear holds it."
+    },
+    "w_inject": {
+      "shape": [
+        "inject_rows",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The write-back's injection gate projection, as nn.Linear holds it."
+    },
+    "w_up": {
+      "shape": [
+        "streams_width",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 320
+      },
+      "description": "The gate's up projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The sublayer's input: the gated mean of the streams."
+    },
+    "inject_logits": {
+      "shape": [
+        "n_tokens",
+        "inject_rows"
+      ],
+      "dtype": "float32",
+      "description": "The write-back's gate logits, x @ w_inject.T over hc_count, one per stream."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 257
+      },
+      "accuracy": "passed",
+      "speedup": 2.971,
+      "microseconds": 18.3
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      },
+      "accuracy": "passed",
+      "speedup": 2.858,
+      "microseconds": 18.7
+    },
+    {
+      "axes": {
+        "n_tokens": 300
+      },
+      "accuracy": "passed",
+      "speedup": 2.881,
+      "microseconds": 18.8
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      },
+      "accuracy": "passed",
+      "speedup": 2.726,
+      "microseconds": 20.4
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      },
+      "accuracy": "passed",
+      "speedup": 2.439,
+      "microseconds": 24.1
+    },
+    {
+      "axes": {
+        "n_tokens": 1000
+      },
+      "accuracy": "passed",
+      "speedup": 2.119,
+      "microseconds": 36.4
+    },
+    {
+      "axes": {
+        "n_tokens": 1536
+      },
+      "accuracy": "passed",
+      "speedup": 2.602,
+      "microseconds": 45.5
+    },
+    {
+      "axes": {
+        "n_tokens": 2048
+      },
+      "accuracy": "passed",
+      "speedup": 2.57,
+      "microseconds": 53.9
+    },
+    {
+      "axes": {
+        "n_tokens": 3000
+      },
+      "accuracy": "passed",
+      "speedup": 2.551,
+      "microseconds": 74.1
+    },
+    {
+      "axes": {
+        "n_tokens": 4096
+      },
+      "accuracy": "passed",
+      "speedup": 2.781,
+      "microseconds": 86.7
+    },
+    {
+      "axes": {
+        "n_tokens": 4352
+      },
+      "accuracy": "passed",
+      "speedup": 2.804,
+      "microseconds": 90.7
+    },
+    {
+      "axes": {
+        "n_tokens": 4608
+      },
+      "accuracy": "passed",
+      "speedup": 2.772,
+      "microseconds": 95.0
+    },
+    {
+      "axes": {
+        "n_tokens": 6144
+      },
+      "accuracy": "passed",
+      "speedup": 2.956,
+      "microseconds": 115.0
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      },
+      "accuracy": "passed",
+      "speedup": 3.054,
+      "microseconds": 147.0
+    },
+    {
+      "axes": {
+        "n_tokens": 9216
+      },
+      "accuracy": "passed",
+      "speedup": 3.107,
+      "microseconds": 162.0
+    },
+    {
+      "axes": {
+        "n_tokens": 12288
+      },
+      "accuracy": "passed",
+      "speedup": 2.971,
+      "microseconds": 221.0
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      },
+      "accuracy": "passed",
+      "speedup": 2.935,
+      "microseconds": 287.0
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "YaoCheng",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual HC mix with the next write-back's injection logits, BF16 gfx950, for any row count:\nout = mean over the 4 streams of sigmoid(gate) * x, gate = bf16(t @ w_up.T), t = bf16(silu(x @ w_down.T / 4)),\ninject_logits = x @ w_inject.T / 4 in FP32.\n\"\"\"\n\nimport functools\nimport math\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n_HC = 4\n_XCDS = tl.constexpr(8)\n_LOG2E = tl.constexpr(math.log2(math.e))\n_cdna4 = gl.amd.cdna4\n_async = gl.amd.cdna4.async_copy\n\n\n@gluon.jit\ndef _mm1(xv, wv, acc, L: gl.constexpr):\n    \"\"\"acc += x slot [BM, BK] @ weight slot [N, BK] (read as [BK, N]).\"\"\"\n    a = _async.load_shared_relaxed(xv, gl.DotOperandLayout(operand_index=0, parent=L, k_width=8))\n    b = _async.load_shared_relaxed(\n        wv.permute((1, 0)), gl.DotOperandLayout(operand_index=1, parent=L, k_width=8)\n    )\n    return _cdna4.mfma(a, b, acc)\n\n\n@gluon.jit\ndef _mm3(xv, w0v, w1v, wiv, acc0, acc1, acc2, L0: gl.constexpr, L1: gl.constexpr, L2: gl.constexpr):\n    \"\"\"One BK step of the three accumulators from LDS slots.\"\"\"\n    acc0 = _mm1(xv, w0v, acc0, L0)\n    acc1 = _mm1(xv, w1v, acc1, L1)\n    acc2 = _mm1(xv, wiv, acc2, L2)\n    return acc0, acc1, acc2\n\n\n@gluon.jit\ndef _at(off, c, V: gl.constexpr):\n    \"\"\"Copy offsets moved by a chunk's element offset c (a multiple of BK): runs of V elements stay aligned.\"\"\"\n    return gl.max_contiguous(gl.multiple_of(off + c, [1, V]), [1, V])\n\n\n@gluon.jit\ndef _refill_w(w0s, w1s, wis, slot, WD, WI, w0off, w1off, wioff, c):\n    \"\"\"The weight slots from the chunk at element offset c (pre-masked lane offsets: no select per copy).\"\"\"\n    _async.buffer_load_to_shared(w0s.index(slot), WD, _at(w0off, c, 8))\n    _async.buffer_load_to_shared(w1s.index(slot), WD, _at(w1off, c, 8))\n    _async.buffer_load_to_shared(wis.index(slot), WI, _at(wioff, c, 2))\n    _async.commit_group()\n\n\n@gluon.jit\ndef _refill_x(xs, slot, X, xoff, c):\n    _async.buffer_load_to_shared(xs.index(slot), X, _at(xoff, c, 8))\n    _async.commit_group()\n\n\n@gluon.jit\ndef _chunk(i, n, band_r, last_r, last_len, BAND: gl.constexpr):\n    \"\"\"The K chunk (of n) a program reads at step i: bands of BAND consecutive chunks in order, each walked from\n    the program's own start (band_r, or last_r in the shorter last band of last_len chunks).\"\"\"\n    bs = (i // BAND) * BAND\n    last = (bs + BAND > n).to(gl.int32)\n    ln = BAND + last * (last_len - BAND)\n    c = i - bs + band_r + last * (last_r - band_r)\n    return bs + c - ln * (c >= ln).to(gl.int32)\n\n\n@gluon.jit\ndef _kstep(\n    k, cw, cx, xsr, w0sr, w1sr, wisr, xs, w0s, w1s, wis, X, WD, WI, xoff, w0off, w1off, wioff,\n    acc0, acc1, acc2, n, band_r, last_r, last_len, XR: gl.constexpr, XW: gl.constexpr, WR: gl.constexpr,\n    WW: gl.constexpr, BAND: gl.constexpr, BK: gl.constexpr, L0: gl.constexpr, L1: gl.constexpr, L2: gl.constexpr,\n):  # fmt: skip\n    _async.wait_group(1)\n    gl.barrier()\n    _refill_w(w0s, w1s, wis, WW, WD, WI, w0off, w1off, wioff, cw)\n    acc0 = _mm1(xsr.index(XR), w0sr.index(WR), acc0, L0)\n    _refill_x(xs, XW, X, xoff, cx)\n    acc1 = _mm1(xsr.index(XR), w1sr.index(WR), acc1, L1)\n    acc2 = _mm1(xsr.index(XR), wisr.index(WR), acc2, L2)\n    cn = _chunk(k + 3, n, band_r, last_r, last_len, BAND) * BK\n    return acc0, acc1, acc2, cx, cn\n\n\n@gluon.jit\ndef _kstep2(\n    k, xsr, w0sr, w1sr, wisr, xs, w0s, w1s, wis, X, WD, WI, xoff, w0off, w1off, wioff,\n    acc0, acc1, acc2, n, band_r, last_r, last_len, WAIT: gl.constexpr, XR: gl.constexpr, WR: gl.constexpr,\n    WCOPY: gl.constexpr, XCOPY: gl.constexpr, BAND: gl.constexpr, BK: gl.constexpr, L0: gl.constexpr,\n    L1: gl.constexpr, L2: gl.constexpr,\n):  # fmt: skip\n    _async.wait_group(WAIT)\n    gl.barrier()\n    if WCOPY:\n        cw = _chunk(k + 1, n, band_r, last_r, last_len, BAND) * BK\n        _refill_w(w0s, w1s, wis, (WR + 1) % 2, WD, WI, w0off, w1off, wioff, cw)\n    acc0 = _mm1(xsr.index(XR), w0sr.index(WR), acc0, L0)\n    if XCOPY:\n        c2 = _chunk(k + 2, n, band_r, last_r, last_len, BAND) * BK\n        c3 = _chunk(k + 3, n, band_r, last_r, last_len, BAND) * BK\n        _async.buffer_load_to_shared(xs.index((XR + 2) % 4), X, _at(xoff, c2, 8))\n        _async.buffer_load_to_shared(xs.index((XR + 3) % 4), X, _at(xoff, c3, 8))\n        _async.commit_group()\n    acc1 = _mm1(xsr.index(XR), w1sr.index(WR), acc1, L1)\n    acc2 = _mm1(xsr.index(XR), wisr.index(WR), acc2, L2)\n    return acc0, acc1, acc2\n\n\n@gluon.jit\ndef _swz(rows, cols):\n    \"\"\"Element offsets [rows, cols] for copying a slot through an unswizzled view read as\n    SwizzledSharedLayout(8, 2, 8): LDS chunk j of row r holds chunk j ^ (r // 2) % 8.\"\"\"\n    chunk = gl.expand_dims(cols // 8, 0) ^ gl.expand_dims((rows // 2) % 8, 1)\n    return chunk * 8 + gl.expand_dims(cols % 8, 0)\n\n\n@gluon.jit(do_not_specialize=(\"M\",))\ndef _down_once(\n    X, WD, WI, P, M,\n    K: gl.constexpr, HC: gl.constexpr, NP: gl.constexpr,\n    BM: gl.constexpr, BK: gl.constexpr, BN0: gl.constexpr, BN1: gl.constexpr, SPLIT: gl.constexpr,\n    BAND: gl.constexpr,\n):  # fmt: skip\n    \"\"\"All of w_down's and w_inject's columns for a BM-row tile over one K span, so x streams through once;\n    FP32 partials go to ``_reduce``.\"\"\"\n    gl.static_assert(SPLIT > 1)\n    gl.static_assert(NP >= BN0 + BN1 + HC)\n    BNI: gl.constexpr = 16\n    xcd = gl.program_id(0) % 8\n    mt = gl.cdiv(M, BM)\n    total = mt * SPLIT\n    per = total // 8\n    ext = total % 8\n    start = xcd * per + gl.minimum(xcd, ext)\n    lid = start + gl.program_id(0) // 8\n    sp = lid // mt\n    pid = lid - sp * mt\n    STEPS: gl.constexpr = K // BK\n    BASE: gl.constexpr = STEPS // SPLIT\n    EXTRA: gl.constexpr = STEPS % SPLIT\n    PAIR: gl.constexpr = EXTRA == 0 and BASE % 4 == 0 and BASE >= 40\n    if EXTRA == 0:\n        k0 = sp * (BASE * BK)\n        n = BASE\n    else:\n        k0 = (sp * BASE + gl.minimum(sp, EXTRA)) * BK\n        n = BASE + (sp < EXTRA).to(gl.int32)\n    row0 = pid * BM\n    left = M - row0\n    X += row0.to(gl.int64) * K + k0\n    WD += k0\n    WI += k0\n    g0 = gl.maximum(start, sp * mt)\n    grp = gl.minimum(start + per + (xcd < ext).to(gl.int32), sp * mt + mt) - g0\n    rank = lid - g0\n    last_len = n - ((n - 1) // BAND) * BAND\n    band_r = (rank * BAND) // grp\n    last_r = (rank * last_len) // grp\n    L0: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[32, 32, 16], transposed=True,\n                                            warps_per_cta=[2, 4])  # fmt: skip\n    L1: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[32, 32, 16], transposed=True,\n                                            warps_per_cta=[4, 2])  # fmt: skip\n    L2: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                            warps_per_cta=[8, 1])  # fmt: skip\n    cp: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [8, 1], [1, 0])\n    cpi: gl.constexpr = gl.BlockedLayout([1, 2], [2, 32], [8, 1], [1, 0])\n    gl.static_assert(BK == 64)\n    sh: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [1, 0])\n    plain: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    XS: gl.constexpr = 4 if PAIR else 3\n    xsr = gl.allocate_shared_memory(X.dtype.element_ty, [XS, BM, BK], sh)\n    w0sr = gl.allocate_shared_memory(WD.dtype.element_ty, [2, BN0, BK], sh)\n    w1sr = gl.allocate_shared_memory(WD.dtype.element_ty, [2, BN1, BK], sh)\n    wisr = gl.allocate_shared_memory(WI.dtype.element_ty, [2, BNI, BK], sh)\n    xs = xsr._reinterpret(X.dtype.element_ty, [XS, BM, BK], plain)\n    w0s = w0sr._reinterpret(WD.dtype.element_ty, [2, BN0, BK], plain)\n    w1s = w1sr._reinterpret(WD.dtype.element_ty, [2, BN1, BK], plain)\n    wis = wisr._reinterpret(WI.dtype.element_ty, [2, BNI, BK], plain)\n\n    kc = gl.arange(0, BK, gl.SliceLayout(0, cp))\n    xr = gl.arange(0, BM, gl.SliceLayout(1, cp))\n    xoff = gl.expand_dims(xr * K, 1) + _swz(xr, kc)\n    w0r = gl.arange(0, BN0, gl.SliceLayout(1, cp))\n    w0off = gl.expand_dims(w0r * K, 1) + _swz(w0r, kc)\n    w1r = gl.arange(0, BN1, gl.SliceLayout(1, cp))\n    w1off = gl.expand_dims((BN0 + w1r) * K, 1) + _swz(w1r, kc)\n    wir = gl.arange(0, BNI, gl.SliceLayout(1, cpi))\n    wioff = gl.expand_dims(wir * K, 1) + _swz(wir, gl.arange(0, BK, gl.SliceLayout(0, cpi)))\n    xoff = gl.where(gl.expand_dims(xr < left, 1), xoff, 0x40000000)\n    wioff = gl.where(gl.expand_dims(wir < HC, 1), wioff, 0x40000000)\n\n    acc0 = gl.zeros([BM, BN0], gl.float32, L0)\n    acc1 = gl.zeros([BM, BN1], gl.float32, L1)\n    acc2 = gl.zeros([BM, BNI], gl.float32, L2)\n    if PAIR:\n        c0 = _chunk(0, n, band_r, last_r, last_len, BAND) * BK\n        c1 = _chunk(1, n, band_r, last_r, last_len, BAND) * BK\n        _async.buffer_load_to_shared(xs.index(0), X, _at(xoff, c0, 8))\n        _async.buffer_load_to_shared(xs.index(1), X, _at(xoff, c1, 8))\n        _async.commit_group()\n        _refill_w(w0s, w1s, wis, 0, WD, WI, w0off, w1off, wioff, c0)\n        for kb in range((n - 4) // 4):\n            for j in gl.static_range(4):\n                acc0, acc1, acc2 = _kstep2(\n                    kb * 4 + j, xsr, w0sr, w1sr, wisr, xs, w0s, w1s, wis, X, WD, WI, xoff, w0off, w1off, wioff,\n                    acc0, acc1, acc2, n, band_r, last_r, last_len, j % 2, j, j % 2, True, j % 2 == 0, BAND,\n                    BK, L0, L1, L2,\n                )  # fmt: skip\n        for j in gl.static_range(4):\n            acc0, acc1, acc2 = _kstep2(\n                n - 4 + j, xsr, w0sr, w1sr, wisr, xs, w0s, w1s, wis, X, WD, WI, xoff, w0off, w1off, wioff,\n                acc0, acc1, acc2, n, band_r, last_r, last_len, 1 if j == 1 else 0, j, j % 2, j < 3, j == 0, BAND,\n                BK, L0, L1, L2,\n            )  # fmt: skip\n    else:\n        cw = _chunk(0, n, band_r, last_r, last_len, BAND) * BK\n        _refill_x(xs, 0, X, xoff, cw)\n        _refill_w(w0s, w1s, wis, 0, WD, WI, w0off, w1off, wioff, cw)\n        cw = _chunk(1, n, band_r, last_r, last_len, BAND) * BK\n        _refill_x(xs, 1, X, xoff, cw)\n        cx = _chunk(2, n, band_r, last_r, last_len, BAND) * BK\n        for kb in range((n - 2) // 6):\n            for j in gl.static_range(6):\n                acc0, acc1, acc2, cw, cx = _kstep(\n                    kb * 6 + j, cw, cx, xsr, w0sr, w1sr, wisr, xs, w0s, w1s, wis, X, WD, WI, xoff, w0off, w1off, wioff,\n                    acc0, acc1, acc2, n, band_r, last_r, last_len, j % 3, (j + 2) % 3, j % 2, (j + 1) % 2, BAND, BK,\n                    L0, L1, L2,\n                )  # fmt: skip\n        kr = ((n - 2) // 6) * 6\n        for j in gl.static_range(5):\n            if j < n - 2 - kr:\n                acc0, acc1, acc2, cw, cx = _kstep(\n                    kr + j, cw, cx, xsr, w0sr, w1sr, wisr, xs, w0s, w1s, wis, X, WD, WI, xoff, w0off, w1off, wioff,\n                    acc0, acc1, acc2, n, band_r, last_r, last_len, j % 3, (j + 2) % 3, j % 2, (j + 1) % 2, BAND, BK,\n                    L0, L1, L2,\n                )  # fmt: skip\n        k = n - 2\n        _async.wait_group(1)\n        gl.barrier()\n        _refill_w(w0s, w1s, wis, (k + 1) % 2, WD, WI, w0off, w1off, wioff, cw)\n        acc0, acc1, acc2 = _mm3(xsr.index(k % 3), w0sr.index(k % 2), w1sr.index(k % 2), wisr.index(k % 2),\n                                acc0, acc1, acc2, L0, L1, L2)  # fmt: skip\n        k = n - 1\n        _async.wait_group(0)\n        gl.barrier()\n        acc0, acc1, acc2 = _mm3(xsr.index(k % 3), w0sr.index(k % 2), w1sr.index(k % 2), wisr.index(k % 2),\n                                acc0, acc1, acc2, L0, L1, L2)  # fmt: skip\n\n    P += (sp * M + row0).to(gl.int64) * NP\n    r = gl.arange(0, BM, gl.SliceLayout(1, L0))\n    c = gl.arange(0, BN0, gl.SliceLayout(0, L0))\n    _cdna4.buffer_store(\n        acc0, P, gl.expand_dims(r * NP, 1) + gl.expand_dims(c, 0), mask=gl.expand_dims(r < left, 1)\n    )\n    r = gl.arange(0, BM, gl.SliceLayout(1, L1))\n    c = BN0 + gl.arange(0, BN1, gl.SliceLayout(0, L1))\n    _cdna4.buffer_store(\n        acc1, P, gl.expand_dims(r * NP, 1) + gl.expand_dims(c, 0), mask=gl.expand_dims(r < left, 1)\n    )\n    r = gl.arange(0, BM, gl.SliceLayout(1, L2))\n    c = gl.arange(0, BNI, gl.SliceLayout(0, L2))\n    _cdna4.buffer_store(\n        acc2,\n        P,\n        gl.expand_dims(r * NP, 1) + gl.expand_dims(BN0 + BN1 + c, 0),\n        mask=gl.expand_dims(r < left, 1) & gl.expand_dims(c < HC, 0),\n    )\n\n\n@triton.jit\ndef _repack_w(\n    WU, WB, b, R: tl.constexpr, HS: tl.constexpr, HC: tl.constexpr, BH: tl.constexpr, TBK: tl.constexpr\n):\n    \"\"\"Block b = h * (R // TBK) + ks of w_up as ``_up`` copies it: [HC * BH tile columns][TBK] contiguous.\"\"\"\n    BN: tl.constexpr = HC * BH\n    KS: tl.constexpr = R // TBK\n    h = b // KS\n    ks = b % KS\n    n = tl.arange(0, BN)\n    kk = tl.arange(0, TBK)\n    v = tl.load(WU + ((n // BH) * HS + h * BH + n % BH)[:, None] * R + (ks * TBK + kk)[None, :])\n    tl.store(WB + b * (BN * TBK) + n[:, None] * TBK + kk[None, :], v)\n\n\n@triton.jit(do_not_specialize=(\"M\", \"NR\"))\ndef _reduce(\n    P, T, LG, M, WU, WB, NR, R: tl.constexpr, HC: tl.constexpr, NP: tl.constexpr, SPLIT: tl.constexpr,\n    BLOCK: tl.constexpr, TBM: tl.constexpr, TBK: tl.constexpr, HS: tl.constexpr, BH: tl.constexpr,\n):  # fmt: skip\n    \"\"\"Splits summed in order with .cg reads (preserves x in L2/MALL); programs from NR on repack w_up\n    into contiguous [BN, TBK] step blocks for ``_up``.\"\"\"\n    tl.static_assert(R % TBK == 0)\n    pid = tl.program_id(0)\n    if pid >= NR:\n        _repack_w(WU, WB, pid - NR, R, HS, HC, BH, TBK)\n    else:\n        i = pid * BLOCK + tl.arange(0, BLOCK)\n        row = i // (R + HC)\n        col = i % (R + HC)\n        live = row < M\n        acc = tl.zeros((BLOCK,), dtype=tl.float32)\n        for s in tl.static_range(SPLIT):\n            acc += tl.load(\n                P + (s * M + row).to(tl.int64) * NP + col, mask=live, other=0.0, cache_modifier=\".cg\"\n            )\n        v = acc * (1.0 / HC)\n        is_t = col < R\n        toff = (\n            ((row // TBM) * (R // TBK) + col // TBK).to(tl.int64) * (TBM * TBK)\n            + (row % TBM) * TBK\n            + col % TBK\n        )\n        tl.store(T + toff, (v / (1.0 + tl.exp(-v))).to(tl.bfloat16), mask=live & is_t)\n        tl.store(LG + row * HC + (col - R), v, mask=live & (col >= R))\n\n\n@gluon.constexpr_function\ndef _a_layout(bm, bk, warps):\n    lanes_k = min(64, bk // 8)\n    return gl.BlockedLayout([1, 8], [64 // lanes_k, lanes_k], [warps, 1], [1, 0])\n\n\n@gluon.constexpr_function\ndef _b_layout(bk, bn, warps):\n    lanes_k = min(64, bk // 8)\n    return gl.BlockedLayout([8, 1], [lanes_k, 64 // lanes_k], [1, warps], [0, 1])\n\n\n@gluon.constexpr_function\ndef _a_shared(bm, bk):\n    bases = [[0, 1 << i] for i in range(bk.bit_length() - 1)] + [\n        [1 << i, 0] for i in range(bm.bit_length() - 1)\n    ]\n    return gl.PaddedSharedLayout([[512, 16]], bases, [], [bm, bk])\n\n\n@gluon.constexpr_function\ndef _b_shared(bk, bn):\n    bases = [[1 << i, 0] for i in range(bk.bit_length() - 1)] + [\n        [0, 1 << i] for i in range(bn.bit_length() - 1)\n    ]\n    return gl.PaddedSharedLayout([[512, 16]], bases, [], [bk, bn])\n\n\n@gluon.constexpr_function\ndef _x_layout(hc, bh, warps):\n    lanes_h = min(64, bh // 8)\n    return gl.BlockedLayout([1, hc, 8], [64 // lanes_h, 1, lanes_h], [warps, 1, 1], [2, 1, 0])\n\n\n@gluon.jit(do_not_specialize=(\"M\",))\ndef _up(\n    T, W, X, O, M,\n    R: gl.constexpr, HS: gl.constexpr, HC: gl.constexpr,\n    BM: gl.constexpr, BH: gl.constexpr, BK: gl.constexpr, STAGES: gl.constexpr,\n    WARPS_M: gl.constexpr, WARPS_N: gl.constexpr,\n):  # fmt: skip\n    \"\"\"8-warp up GEMM reading tile-blocked T and repacked W with one barrier per K step, late x load\n    (avoids blocking earlier vmcnt waits), and non-temporal .cs store on out.\"\"\"\n    pid = gl.program_id(0)\n    H_TILES: gl.constexpr = HS // BH\n    PER_XCD: gl.constexpr = H_TILES // 8\n    local = pid // 8\n    h_tile = (pid % 8) * PER_XCD + local % PER_XCD\n    m_tile = local // PER_XCD\n    BN: gl.constexpr = HC * BH\n    WARPS: gl.constexpr = WARPS_M * WARPS_N\n    STEPS: gl.constexpr = R // BK\n    K: gl.constexpr = HC * HS\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                              warps_per_cta=[WARPS_M, WARPS_N])  # fmt: skip\n    dot_a: gl.constexpr = gl.DotOperandLayout(operand_index=0, parent=mfma, k_width=8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(operand_index=1, parent=mfma, k_width=8)\n    a_l: gl.constexpr = _a_layout(BM, BK, WARPS)\n    b_l: gl.constexpr = _b_layout(BK, BN, WARPS)\n    sa = gl.allocate_shared_memory(T.dtype.element_ty, [STAGES, BM, BK], _a_shared(BM, BK))\n    sb = gl.allocate_shared_memory(W.dtype.element_ty, [STAGES, BK, BN], _b_shared(BK, BN))\n\n    row0 = m_tile * BM\n    left = M - row0\n    T += row0.to(gl.int64) * R\n    X += row0.to(gl.int64) * K\n    O += row0.to(gl.int64) * HS\n    ar = gl.arange(0, BM, gl.SliceLayout(1, a_l))\n    amask = gl.expand_dims(ar < left, 1)\n    TSTEP: gl.constexpr = BM * BK\n    aoff = gl.expand_dims(ar * BK, 1) + gl.expand_dims(gl.arange(0, BK, gl.SliceLayout(0, a_l)), 0)\n    bc = gl.arange(0, BN, gl.SliceLayout(0, b_l))\n    W += h_tile * (STEPS * BK * BN)\n    boff = gl.expand_dims(gl.arange(0, BK, gl.SliceLayout(1, b_l)), 1) + gl.expand_dims(bc * BK, 0)\n    WSTEP: gl.constexpr = BK * BN\n    for s in gl.static_range(STAGES - 1):\n        _async.buffer_load_to_shared(sa.index(s), T, aoff + s * TSTEP, mask=amask)\n        _async.buffer_load_to_shared(sb.index(s), W, boff + s * WSTEP)\n        _async.commit_group()\n\n    x_l: gl.constexpr = _x_layout(HC, BH, WARPS)\n    er = gl.arange(0, BM, gl.SliceLayout(1, gl.SliceLayout(2, x_l)))\n    es = gl.arange(0, HC, gl.SliceLayout(0, gl.SliceLayout(2, x_l)))\n    eh = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, gl.SliceLayout(1, x_l)))\n    r3 = gl.expand_dims(gl.expand_dims(er, 1), 2)\n    xoffs = r3 * K + gl.expand_dims(gl.expand_dims(es * HS, 0), 2) + gl.expand_dims(gl.expand_dims(eh, 0), 1)\n\n    acc = gl.zeros([BM, BN], gl.float32, mfma)\n    for k in gl.static_range(STEPS):\n        if STEPS - 1 - k < STAGES - 2:\n            _async.wait_group(STEPS - 1 - k)\n        else:\n            _async.wait_group(STAGES - 2)\n        gl.barrier()\n        j = k + STAGES - 1\n        if j < STEPS:\n            _async.buffer_load_to_shared(sa.index(j % STAGES), T, aoff + j * TSTEP, mask=amask)\n            _async.buffer_load_to_shared(sb.index(j % STAGES), W, boff + j * WSTEP)\n            _async.commit_group()\n        if k == STEPS - 1:\n            xv = _cdna4.buffer_load(X, xoffs, mask=r3 < left, other=0.0)\n        a = _async.load_shared_relaxed(sa.index(k % STAGES), dot_a)\n        b = _async.load_shared_relaxed(sb.index(k % STAGES), dot_b)\n        acc = _cdna4.mfma(a, b, acc)\n\n    gate = gl.convert_layout(gl.reshape(acc.to(gl.bfloat16), [BM, HC, BH]), x_l).to(gl.float32)\n    den = 1.0 + gl.exp2(gate * -1.4426950408889634)\n    rcp = gl.inline_asm_elementwise(\n        \"v_rcp_f32 $0, $1\\n s_nop 1\", \"=v,v\", [den], dtype=gl.float32, is_pure=True, pack=1\n    )\n    mixed = gl.sum(xv.to(gl.float32) * rcp, axis=1) * (1.0 / HC)\n    o_l: gl.constexpr = gl.SliceLayout(1, x_l)\n    orow = gl.arange(0, BM, gl.SliceLayout(1, o_l))\n    ocol = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, o_l))\n    _cdna4.buffer_store(\n        mixed.to(gl.bfloat16),\n        O,\n        gl.expand_dims(orow * HS, 1) + gl.expand_dims(ocol, 0),\n        mask=gl.expand_dims(orow < left, 1),\n        cache=\".cs\",\n    )\n\n\n_UP = dict(BM=128, BH=32, BK=32, STAGES=3, WARPS_M=2, WARPS_N=4)  # 8 warps: fewer VGPRs, higher occupancy\n_REDUCE_BLOCK = 1024\n_RED = dict(BLOCK=_REDUCE_BLOCK, num_warps=4)\n_ONCE = dict(BM=128, BK=64, BN0=256, BN1=64, BAND=16, num_warps=8)\n# ceil(M / 128) -> _down_once K split, raced across all 29 BCG prefill buckets (M = 3584..16384 + 10000)\n_ONCE_SPLIT = {\n    28: 8,\n    30: 8,\n    31: 8,\n    32: 8,\n    36: 6,\n    40: 6,\n    44: 5,\n    48: 5,\n    52: 4,\n    56: 4,\n    60: 4,\n    64: 4,\n    68: 3,\n    72: 3,\n    76: 3,\n    79: 3,\n    80: 3,\n    84: 3,\n    88: 2,\n    92: 2,\n    96: 2,\n    100: 2,\n    104: 2,\n    108: 2,\n    112: 2,\n    116: 2,\n    120: 2,\n    124: 2,\n    128: 2,\n}\n_ONCE_SPLITS = range(2, 9)\n\n\ndef _once_split(mt):\n    \"\"\"K split of ``_down_once`` for ``mt`` row tiles: raced value for every BCG bucket, else one full wave of\n    256 CUs (``min(8, max(2, 256 // mt))``).\"\"\"\n    if mt in _ONCE_SPLIT:\n        return _ONCE_SPLIT[mt]\n    return min(8, max(2, 256 // mt))\n\n\ndef _run_large(x, w_down, w_inject, w_up, out, inject_logits, c):\n    m, k = x.shape\n    r = w_down.shape[0]\n    u, npo, red_base = c[\"up\"], c[\"npo\"], c[\"red_base\"]\n    mt = -(-m // _ONCE[\"BM\"])\n    s = _once_split(mt)\n    t = torch.empty((-(-m // u[\"BM\"]) * u[\"BM\"], r), device=x.device, dtype=x.dtype)\n    p = torch.empty((s, m, npo), device=x.device, dtype=torch.float32)\n    _down_once[(mt * s,)](x, w_down, w_inject, p, m, K=k, HC=_HC, NP=npo, SPLIT=s, **_ONCE)\n    hs = k // _HC\n    nr = -(-m * (r + _HC) // _REDUCE_BLOCK)\n    nw_blks = (hs // u[\"BH\"]) * (r // u[\"BK\"])\n    wb = torch.empty((k, r), device=x.device, dtype=x.dtype)\n    _reduce[(nr + nw_blks,)](p, t, inject_logits, m, w_up, wb, nr, NP=npo, SPLIT=s, **red_base)\n    _up[(-(-m // u[\"BM\"]) * (hs // u[\"BH\"]),)](\n        t, wb, x, out, m, R=r, HS=hs, HC=_HC, num_warps=u[\"WARPS_M\"] * u[\"WARPS_N\"], **u\n    )\n\n\n# ---- small / mid M (decode verify batches and chunks <= 3456 rows)\n@triton.jit(do_not_specialize=(\"M\",))\ndef _s_reduce(\n    P, T, LG, M, R: tl.constexpr, HC: tl.constexpr, NP: tl.constexpr, SPLIT: tl.constexpr, BLOCK: tl.constexpr\n):\n    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)\n    row = i // (R + HC)\n    col = i % (R + HC)\n    live = row < M\n    acc = tl.zeros((BLOCK,), dtype=tl.float32)\n    for s in tl.static_range(SPLIT):\n        acc += tl.load(P + (s * M + row).to(tl.int64) * NP + col, mask=live, other=0.0)\n    v = acc * (1.0 / HC)\n    is_t = col < R\n    tl.store(T + row.to(tl.int64) * R + col, (v / (1.0 + tl.exp(-v))).to(tl.bfloat16), mask=live & is_t)\n    tl.store(LG + row * HC + (col - R), v, mask=live & (col >= R))\n\n\n@gluon.jit\ndef _s_issue(xs, wh, slot, X, W0, W1, xoff, xmask, woff, w1mask):\n    _async.buffer_load_to_shared(xs.index(slot), X, xoff, mask=xmask)\n    _async.buffer_load_to_shared(wh.index(2 * slot), W0, woff)\n    _async.buffer_load_to_shared(wh.index(2 * slot + 1), W1, woff, mask=w1mask)\n    _async.commit_group()\n\n\n@gluon.jit(do_not_specialize=(\"M\", \"SPLIT\"))\ndef _s_dpair(\n    X, WD, WI, P, M, SPLIT,\n    K: gl.constexpr, R: gl.constexpr, HC: gl.constexpr, NP: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr, NS: gl.constexpr,\n):  # fmt: skip\n    \"\"\"Split-K down GEMM on BN-column groups of w_down's rows, w_inject's in the last group's second half.\"\"\"\n    HALF: gl.constexpr = BN // 2\n    G: gl.constexpr = (R + HC + BN - 1) // BN\n    WARPS: gl.constexpr = gl.num_warps()\n    gl.static_assert(R % BN == HALF)\n    gl.static_assert(HC <= HALF)\n    pid = gl.program_id(0)\n    tiles = gl.cdiv(M, BM) * G\n    total = tiles * SPLIT\n    xcd = pid % _XCDS\n    lid = xcd * (total // _XCDS) + gl.minimum(xcd, total % _XCDS) + pid // _XCDS\n    sp = lid // tiles\n    rem = lid - sp * tiles\n    m_tile = rem // G\n    g = rem - m_tile * G\n    STEPS: gl.constexpr = K // BK\n    base = STEPS // SPLIT\n    extra = STEPS - base * SPLIT\n    k0 = (sp * base + gl.minimum(sp, extra)) * BK\n    n = base + (sp < extra).to(gl.int32)\n    row0 = m_tile * BM\n    left = M - row0\n    X += row0.to(gl.int64) * K + k0\n    W0 = WD + (g * BN).to(gl.int64) * K + k0\n    last = g == G - 1\n    if last:\n        W1 = WI + k0\n    else:\n        W1 = WD + (g * BN + HALF).to(gl.int64) * K + k0\n    lim = gl.where(last, HC, HALF)\n\n    L: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[32, 32, 16], transposed=True,\n                                           warps_per_cta=[BM // 32, WARPS // (BM // 32)])  # fmt: skip\n    cp: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [WARPS, 1], [1, 0])\n    sh: gl.constexpr = gl.SwizzledSharedLayout(8, 2, 8, [1, 0])\n    xs = gl.allocate_shared_memory(X.dtype.element_ty, [NS, BM, BK], sh)\n    wh = gl.allocate_shared_memory(WD.dtype.element_ty, [2 * NS, HALF, BK], sh)\n    ws = wh._reinterpret(shape=[NS, BN, BK])\n    kc = gl.arange(0, BK, gl.SliceLayout(0, cp))\n    xr = gl.arange(0, BM, gl.SliceLayout(1, cp))\n    xoff = gl.expand_dims(xr * K, 1) + gl.expand_dims(kc, 0)\n    xmask = gl.expand_dims(xr < left, 1)\n    wr = gl.arange(0, HALF, gl.SliceLayout(1, cp))\n    woff = gl.expand_dims(wr * K, 1) + gl.expand_dims(kc, 0)\n    w1mask = gl.expand_dims(wr < lim, 1)\n\n    acc = gl.zeros([BM, BN], gl.float32, L)\n    for j in gl.static_range(NS - 1):\n        _s_issue(xs, wh, j, X + j * BK, W0 + j * BK, W1 + j * BK, xoff, xmask, woff, w1mask)\n    for k in range(n - (NS - 1)):\n        _async.wait_group(NS - 2)\n        gl.barrier()\n        kk = k + NS - 1\n        _s_issue(xs, wh, kk % NS, X + kk * BK, W0 + kk * BK, W1 + kk * BK, xoff, xmask, woff, w1mask)\n        acc = _mm1(xs.index(k % NS), ws.index(k % NS), acc, L)\n    for j in gl.static_range(NS - 1):\n        k = n - (NS - 1) + j\n        _async.wait_group(NS - 2 - j)\n        gl.barrier()\n        acc = _mm1(xs.index(k % NS), ws.index(k % NS), acc, L)\n\n    P += (sp * M + row0).to(gl.int64) * NP + g * BN\n    r = gl.arange(0, BM, gl.SliceLayout(1, L))\n    c = gl.arange(0, BN, gl.SliceLayout(0, L))\n    cl = gl.where(last, R + HC - (G - 1) * BN, BN)\n    _cdna4.buffer_store(\n        acc,\n        P,\n        gl.expand_dims(r * NP, 1) + gl.expand_dims(c, 0),\n        mask=gl.expand_dims(r < left, 1) & gl.expand_dims(c < cl, 0),\n    )\n\n\n@gluon.jit(do_not_specialize=(\"M\",))\ndef _s_up(\n    T, W, X, O, M,\n    R: gl.constexpr, HS: gl.constexpr, HC: gl.constexpr,\n    BM: gl.constexpr, BH: gl.constexpr, BK: gl.constexpr, STAGES: gl.constexpr,\n    WARPS_M: gl.constexpr, WARPS_N: gl.constexpr,\n):  # fmt: skip\n    pid = gl.program_id(0)\n    H_TILES: gl.constexpr = HS // BH\n    PER_XCD: gl.constexpr = H_TILES // 8\n    local = pid // 8\n    h_tile = (pid % 8) * PER_XCD + local % PER_XCD\n    m_tile = local // PER_XCD\n    BN: gl.constexpr = HC * BH\n    WARPS: gl.constexpr = WARPS_M * WARPS_N\n    STEPS: gl.constexpr = R // BK\n    K: gl.constexpr = HC * HS\n    mfma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 32], transposed=True,\n                                              warps_per_cta=[WARPS_M, WARPS_N])  # fmt: skip\n    dot_a: gl.constexpr = gl.DotOperandLayout(operand_index=0, parent=mfma, k_width=8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(operand_index=1, parent=mfma, k_width=8)\n    a_l: gl.constexpr = _a_layout(BM, BK, WARPS)\n    b_l: gl.constexpr = _b_layout(BK, BN, WARPS)\n    sa = gl.allocate_shared_memory(T.dtype.element_ty, [STAGES, BM, BK], _a_shared(BM, BK))\n    sb = gl.allocate_shared_memory(W.dtype.element_ty, [STAGES, BK, BN], _b_shared(BK, BN))\n\n    row0 = m_tile * BM\n    left = M - row0\n    T += row0.to(gl.int64) * R\n    X += row0.to(gl.int64) * K\n    O += row0.to(gl.int64) * HS\n    ar = gl.arange(0, BM, gl.SliceLayout(1, a_l))\n    amask = gl.expand_dims(ar < left, 1)\n    aoff = gl.expand_dims(ar * R, 1) + gl.expand_dims(gl.arange(0, BK, gl.SliceLayout(0, a_l)), 0)\n    bc = gl.arange(0, BN, gl.SliceLayout(0, b_l))\n    boff = gl.expand_dims(gl.arange(0, BK, gl.SliceLayout(1, b_l)), 1) + gl.expand_dims(\n        ((bc // BH) * HS + h_tile * BH + bc % BH) * R, 0\n    )\n    for s in gl.static_range(STAGES):\n        _async.buffer_load_to_shared(sa.index(s), T, aoff + s * BK, mask=amask)\n        _async.buffer_load_to_shared(sb.index(s), W, boff + s * BK)\n        _async.commit_group()\n\n    x_l: gl.constexpr = _x_layout(HC, BH, WARPS)\n    er = gl.arange(0, BM, gl.SliceLayout(1, gl.SliceLayout(2, x_l)))\n    es = gl.arange(0, HC, gl.SliceLayout(0, gl.SliceLayout(2, x_l)))\n    eh = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, gl.SliceLayout(1, x_l)))\n    r3 = gl.expand_dims(gl.expand_dims(er, 1), 2)\n    xv = _cdna4.buffer_load(\n        X,\n        r3 * K + gl.expand_dims(gl.expand_dims(es * HS, 0), 2) + gl.expand_dims(gl.expand_dims(eh, 0), 1),\n        mask=r3 < left,\n    )\n\n    acc = gl.zeros([BM, BN], gl.float32, mfma)\n    for k in gl.static_range(STEPS):\n        if STEPS - 1 - k < STAGES - 1:\n            _async.wait_group(STEPS - 1 - k)\n        else:\n            _async.wait_group(STAGES - 1)\n        a = sa.index(k % STAGES).load(dot_a)\n        b = sb.index(k % STAGES).load(dot_b)\n        if k + STAGES < STEPS:\n            _async.buffer_load_to_shared(sa.index(k % STAGES), T, aoff + (k + STAGES) * BK, mask=amask)\n            _async.buffer_load_to_shared(sb.index(k % STAGES), W, boff + (k + STAGES) * BK)\n            _async.commit_group()\n        acc = _cdna4.mfma(a, b, acc)\n\n    gate = gl.convert_layout(gl.reshape(acc.to(gl.bfloat16), [BM, HC, BH]), x_l).to(gl.float32)\n    sig = gl.extra.libdevice.fast_dividef(1.0, 1.0 + gl.exp2(gate * -_LOG2E))\n    mixed = gl.sum(xv.to(gl.float32) * sig, axis=1) * (1.0 / HC)\n    o_l: gl.constexpr = gl.SliceLayout(1, x_l)\n    orow = gl.arange(0, BM, gl.SliceLayout(1, o_l))\n    ocol = h_tile * BH + gl.arange(0, BH, gl.SliceLayout(0, o_l))\n    _cdna4.buffer_store(\n        mixed.to(gl.bfloat16),\n        O,\n        gl.expand_dims(orow * HS, 1) + gl.expand_dims(ocol, 0),\n        mask=gl.expand_dims(orow < left, 1),\n    )\n\n\n_s_CUS = 256\n_s_UP = dict(BM=128, BH=32, BK=32, STAGES=3, WARPS_M=2, WARPS_N=2)\n_s_UP_64 = dict(_s_UP, BM=64, BK=64, STAGES=2)\n_s_PAIR = dict(BN=128, BK=64, NS=3, num_warps=8)\n_s_PAIR_SPLITS = (2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16)\n_s_BANDS = (\n    (1, 384, 64, 512, _s_UP_64),\n    (385, 1023, 64, 1024, _s_UP_64),\n    (1024, 3456, 128, 1024, _s_UP),\n)\n\n\ndef _s_pair_groups(r):\n    return -(-(r + _HC) // _s_PAIR[\"BN\"])\n\n\ndef _s_pair_split(m, k, r, bm):\n    tiles = -(-m // bm) * _s_pair_groups(r)\n    steps = k // _s_PAIR[\"BK\"]\n    fits = [s for s in _s_PAIR_SPLITS if tiles * s <= _s_CUS]\n    return min(fits, key=lambda s: (-(-steps // s), s)) if fits else _s_PAIR_SPLITS[0]\n\n\n@functools.cache\ndef _compiled(k, r, dev):\n    \"\"\"Compiles every reachable small/mid-M and large-M kernel variant once on the first call so CUDA graph\n    capture never triggers JIT compilation or warm-up allocations.\"\"\"\n    bf = dict(dtype=torch.bfloat16, device=dev)\n    f32 = dict(dtype=torch.float32, device=dev)\n    hs = k // _HC\n    x, wd, wi, wu = (torch.empty(s, **bf) for s in ((1, k), (r, k), (_HC, k), (k, r)))\n    t, lg, o = torch.empty((1, r), **bf), torch.empty((1, _HC), **f32), torch.empty((1, hs), **bf)\n    npo = r + _HC\n    nps = _s_pair_groups(r) * _s_PAIR[\"BN\"]\n    p = torch.empty((1, max(npo, nps)), **f32)\n    red_base = dict(R=r, HC=_HC, TBM=_UP[\"BM\"], TBK=_UP[\"BK\"], HS=hs, BH=_UP[\"BH\"], **_RED)\n\n    # Large-M path (_down_once -> _reduce + _repack_w -> _up)\n    for s in _ONCE_SPLITS:\n        _down_once.warmup(x, wd, wi, p, 1, K=k, HC=_HC, NP=npo, SPLIT=s, grid=(s,), **_ONCE)\n        _reduce.warmup(p, t, lg, 1, wu, wu, 1, NP=npo, SPLIT=s, grid=(1,), **red_base)\n    _up.warmup(\n        t, wu, x, o, 1, R=r, HS=hs, HC=_HC, num_warps=_UP[\"WARPS_M\"] * _UP[\"WARPS_N\"], grid=(1,), **_UP\n    )\n\n    # Small/mid-M path (_s_dpair -> _s_reduce -> _s_up)\n    for pair_bm in sorted({b[2] for b in _s_BANDS}):\n        _s_dpair.warmup(x, wd, wi, p, 1, 2, K=k, R=r, HC=_HC, NP=nps, BM=pair_bm, grid=(1,), **_s_PAIR)\n    for rb in sorted({b[3] for b in _s_BANDS}):\n        for s in _s_PAIR_SPLITS:\n            _s_reduce.warmup(p, t, lg, 1, R=r, HC=_HC, NP=nps, SPLIT=s, BLOCK=rb, num_warps=4, grid=(1,))\n    seen_up = set()\n    for _, _, _, _, up_cfg in _s_BANDS:\n        key = tuple(sorted(up_cfg.items()))\n        if key not in seen_up:\n            seen_up.add(key)\n            _s_up.warmup(\n                t, wu, x, o, 1, R=r, HS=hs, HC=_HC, num_warps=up_cfg[\"WARPS_M\"] * up_cfg[\"WARPS_N\"],\n                grid=(1,), **up_cfg,\n            )  # fmt: skip\n    return dict(up=_UP, npo=npo, nps=nps, red_base=red_base)\n\n\ndef _run_small(x, w_down, w_inject, w_up, out, inject_logits, c):\n    m, k = x.shape\n    r = w_down.shape[0]\n    nps = c[\"nps\"]\n    _, _, pair_bm, rb, u = next(b for b in _s_BANDS if b[0] <= m <= b[1])\n    s = _s_pair_split(m, k, r, pair_bm)\n    t = torch.empty((m, r), device=x.device, dtype=x.dtype)\n    p = torch.empty((s, m, nps), device=x.device, dtype=torch.float32)\n    _s_dpair[(-(-m // pair_bm) * _s_pair_groups(r) * s,)](\n        x, w_down, w_inject, p, m, s, K=k, R=r, HC=_HC, NP=nps, BM=pair_bm, **_s_PAIR\n    )\n    _s_reduce[(-(-m * (r + _HC) // rb),)](\n        p, t, inject_logits, m, R=r, HC=_HC, NP=nps, SPLIT=s, BLOCK=rb, num_warps=4\n    )\n    hs = k // _HC\n    _s_up[(-(-m // u[\"BM\"]) * (hs // u[\"BH\"]),)](\n        t, w_up, x, out, m, R=r, HS=hs, HC=_HC, num_warps=u[\"WARPS_M\"] * u[\"WARPS_N\"], **u\n    )\n\n\n_SMALL_MAX_ROWS = (\n    3456  # cross-evaluated on MI355X: _down_once + repacked 8-warp _up wins from 28 row tiles (3584+)\n)\n\n\ndef run(*, x, w_down, w_inject, w_up, out, inject_logits, hc_count):\n    \"\"\"out[M, HS] and inject_logits[M, HC] (FP32) for x [M, HC*HS] (HC = 4), w_down [L, HC*HS], w_inject [HC, HC*HS],\n    w_up [HC*HS, L] as nn.Linear holds them.\"\"\"\n    m, k = x.shape\n    r = w_down.shape[0]\n    if m == 0:\n        return\n    c = _compiled(k, r, x.device)\n    if m <= _SMALL_MAX_ROWS:\n        _run_small(x, w_down, w_inject, w_up, out, inject_logits, c)\n    else:\n        _run_large(x, w_down, w_inject, w_up, out, inject_logits, c)\n"
+      }
+    ]
+  }
+}

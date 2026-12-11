@@ -22,7 +22,7 @@ sources:
 > quantized occupancy in `../gemm/grid_pricing.md` §4; this card adds the attention rules.
 
 ## Route here when
-- You want one more wave per SIMD, or a change moved `.vgpr_count`, spills or the scratch size.
+- You want one more wave per SIMD, or a change moved `.amdhsa_next_free_vgpr`, spills or the scratch size.
 - You plan dual-wave, ping-pong, warp specialization or "hide exp under the MFMAs".
 - Freed registers or AGPR pinning did not pay.
 
@@ -30,7 +30,7 @@ sources:
 - Waves per SIMD = `min(8, floor(512 / roundup8(align4(arch) + agpr)))`, rounded down to whole workgroups
   (`../gemm/grid_pricing.md` §4). *Occupancy N* here means N co-resident workgroups per CU. A wave addresses at most
   256 arch VGPRs; AGPRs come out of the same pool.
-- Read `.vgpr_count`, `.agpr_count`, `.vgpr_spill_count` and `.private_segment_fixed_size` from the ISA metadata;
+- Read `.amdhsa_next_free_vgpr`, `.amdhsa_accum_offset`, `.vgpr_spill_count` and `.private_segment_fixed_size` from the ISA;
   rocprof's register columns are wrong above 128 arch VGPRs (`../gemm/attribution.md` §9). *(field, E1)* A kernel
   reported as 172 VGPR was 256 + 81 = 337: one wave per SIMD.
 - An 8-wave workgroup reaches only 2/4/6/8 waves per SIMD. *(field, E2)* At 3 waves/SIMD the second workgroup does not
@@ -137,7 +137,7 @@ whose MFMAs already covered 16 `ds_read_b128` and 2 DMAs cost 2.3%.
 In FlyDSL: `../flydsl/attention.md` § registers_occupancy §8.
 
 ## Verify
-- `.vgpr_count`, `.agpr_count`, spills and private segment read from the ISA for every arm.
+- Descriptor registers, spills and private segment read from the ISA for every arm.
 - The occupancy target is a reachable workgroup multiple, priced with a dead-LDS or `waves_per_eu` probe.
 - Co-resident waves and no bare VALU between MFMAs → remove instructions; otherwise → schedule.
 

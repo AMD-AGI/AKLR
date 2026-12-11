@@ -6,26 +6,36 @@
 
 A kernel delivered in the checkout this book is kept in is not copied into git. A case page's file
 `analysis/cases/<page>.json` says under `sources`, per entry of `cases/sources/<page>/`, which kernel definition the
-entry comes from, as a path from the checkout's root:
+entry comes from: by the folder it is delivered in, from the checkout's root, and what its source says, never by the
+definition's file name (a hash of its content, which changes whenever the kernel is measured or delivered anew):
 
-    {"sources": {"<entry>": {"definition": "<path>.json", "source": "<path>", "replace": [["old", "new"], ...]}}}
+    {"sources": {"<entry>": {"kernel": {"dir": "<folder>", "anchor": ["<line>", ...], "at": {"<axis>": <value>}},
+                             "source": "<path>", "replace": [["old", "new"], ...]}}}
 
+- `dir` is the folder of the kernel's definitions. `anchor` is lines of its source, each as it reads with its
+  leading and trailing space dropped and inner runs of space as one: the definition is the one text in `dir` whose
+  files hold every line. `at` is a size the definition stores, axis by axis, for a text whose every line another
+  text of the folder holds too. Both are left out when the folder holds one text. Several definitions of one text
+  are one kernel: the one that stores the most sizes is read.
 - An entry `kernel_<n>.py` is the one source file of its definition; of a definition of several files it is the file
   `source` names. An entry `kernel_<n>` is a folder that holds every source file of its definition at its own path.
 - The text goes through RULES, which replace what names the checkout the kernel was delivered in, then through the
   entry's `replace` pairs, exact strings applied in order to every file of the entry: the lines a copy changed by
   hand. `source` and `replace` are optional.
 
-Writing is lenient, checking strict. Writing puts into a page's folder the entries that resolve and removes what
-else is there (an earlier copy, a cache): an entry whose definition is gone is written from the one definition its
-folder holds now, when no other entry maps that one (the kernel was delivered anew under another file name), with a
-note on stderr; an entry that cannot be written is named, and the page's other entries are still written.
+A kernel rebuilt without one of its anchor lines stops resolving: its page is read again against the new text
+before the anchor moves. Resolving checks the anchor and the size only: an edit to other lines of the kernel, or
+another single text in the folder of an entry with no anchor, still resolves (`book_case_kernels.py` reports, as
+STALE, a page whose `## Code` excerpts its kernels no longer hold). Writing puts into a page's folder the entries
+that resolve and removes what else is there (an earlier copy, a cache); an entry that cannot be written is named,
+and the page's other entries are still written.
 
-`--check` exits 1 and names the page and entry when a mapping file cannot be read, a mapped definition is missing or
-holds no source, the text one of the entry's `replace` pairs changes is gone (the kernel was delivered anew: read
-the hand change again), or a file it would write still names the checkout or a kernel definition; otherwise it
-prints how many entries of how many pages resolve. `analysis/advise.py` calls `write` for every page it lists, each
-time. Git ignores the folders written (`cases/sources/.gitignore`). Needs no GPU.
+`--check` exits 1 and names the page and entry when a mapping file cannot be read, no text or more than one in the
+entry's folder holds its anchor (and stores its size), the definition holds no source, the text one of the entry's
+`replace` pairs changes is gone (the kernel was delivered anew: read the hand change again), or a file it would
+write still names the checkout or a kernel definition; otherwise it prints how many entries of how many pages
+resolve. `analysis/advise.py` calls `write` for every page it lists, each time. Git ignores the folders written
+(`cases/sources/.gitignore`). Needs no GPU.
 
 For a copy of the book that is read with no checkout above it, run the script with no page first: it writes every
 mapped kernel, and the copy then takes `cases/sources/` along with the pages.
@@ -70,8 +80,8 @@ LEFT = (
 
 
 class Unresolved(Exception):
-    """A mapped entry that cannot be written, or that the check refuses: its mapping file cannot be read, its
-    definition is missing or holds no source, the text a `replace` pair changes is gone, or a file would still
+    """A mapped entry that cannot be written, or that the check refuses: its mapping file cannot be read, no text or
+    more than one of its folder holds its anchor, the text a `replace` pair changes is gone, or a file would still
     name the checkout or a kernel definition."""
 
 
@@ -109,47 +119,117 @@ def neutral(text: str) -> str:
     return "\n".join(lines)
 
 
-def successor(root: Path, definition: str, taken: frozenset[str]) -> Path | None:
-    """The definition that took a missing one's place: the only one its folder holds now, when no entry maps that
-    one already and no other entry maps into that folder (`taken`: the definitions the book's entries map). A kernel
-    delivered anew keeps its folder and gets another file name; a folder that held several kernels may hold one the
-    book never mapped, which is not it."""
-    folder = (root / definition).parent
-    others = sorted(folder.glob("*.json")) if folder.is_dir() else []
-    if len(others) != 1 or others[0].relative_to(root).as_posix() in taken:
-        return None
-    mapped_here = [name for name in taken if (root / name).parent == folder]
-    if mapped_here != [definition]:
-        return None
-    return others[0]
+def line_key(line: str) -> str:
+    """A source line as an anchor compares it: its leading and trailing space dropped, inner runs of space as one."""
+    return " ".join(line.split())
 
 
-def entry_files(
-    root: Path,
-    page: str,
-    entry: str,
-    record: dict,
-    taken: frozenset[str] = frozenset(),
-    lenient: bool = False,
-) -> dict[str, str]:
-    """The files of one mapped entry: their paths under cases/sources/<page>/, each with its text. `taken` is the
-    definitions the book's entries map (`successor`). Strict as the check is, unless `lenient`: then an entry whose
-    definition is gone is read from the one that took its place, with a note on stderr, and a file that still names
-    the checkout or a kernel definition is returned as it is."""
-    name, definition = f"{page}/{entry}", record.get("definition") if isinstance(record, dict) else None
-    if not definition:
-        raise Unresolved(f"{name}: its mapping names no `definition`")
-    path = root / definition
-    if not path.is_file():
-        after = successor(root, definition, taken)
-        if after is None:
-            raise Unresolved(f"{name}: {definition} is missing")
-        if not lenient:
-            raise Unresolved(
-                f"{name}: {definition} is missing; its folder now holds {after.name}: map the entry to it"
-            )
-        print(f"{name}: written from {after.name}, which took the place of {definition}", file=sys.stderr)
-        path = after
+_FOLDERS: dict[tuple, list[tuple[Path, dict]]] = {}
+
+
+def _definitions(root: Path, folder: str) -> list[tuple[Path, dict]]:
+    """The definitions of one folder of the checkout that hold a source, by file name, read again only when a file
+    of the folder changed."""
+    paths = sorted((root / folder).glob("*.json"))
+    key = (
+        str(root),
+        folder,
+        tuple((path.name, path.stat().st_mtime_ns, path.stat().st_size) for path in paths),
+    )
+    if key not in _FOLDERS:
+        found = []
+        for path in paths:
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(raw, dict) and (raw.get("kernel") or {}).get("sources"):
+                found.append((path, raw))
+        _FOLDERS[key] = found
+    return _FOLDERS[key]
+
+
+def _text(raw: dict) -> str:
+    kernel = raw["kernel"]
+    return json.dumps([kernel.get("entry_point"), kernel["sources"]], sort_keys=True)
+
+
+def _holds(raw: dict, anchor: list[str]) -> bool:
+    lines = {
+        line_key(line)
+        for source in raw["kernel"]["sources"]
+        for line in str(source.get("content", "")).splitlines()
+    }
+    return all(line_key(line) in lines for line in anchor)
+
+
+def _stores(raw: dict, at: dict) -> bool:
+    return any(
+        all((size.get("axes") or {}).get(axis) == value for axis, value in at.items())
+        for size in raw.get("workloads") or []
+        if isinstance(size, dict)
+    )
+
+
+def resolve(root: Path, record: dict) -> Path:
+    """The kernel definition a mapped entry names: the one text in its `kernel` folder that holds every `anchor` line
+    and stores the size `at`; of several definitions of that text, the one that stores the most sizes (the first by
+    file name of those). Unresolved when there is no such text or more than one."""
+    kernel = record.get("kernel") if isinstance(record, dict) else None
+    folder = kernel.get("dir") if isinstance(kernel, dict) else None
+    if not isinstance(folder, str) or not folder:
+        raise Unresolved("its mapping names no `kernel` folder (`dir`)")
+    anchor, at = kernel.get("anchor", []), kernel.get("at", {})
+    if not isinstance(anchor, list) or not all(isinstance(line, str) and line for line in anchor):
+        raise Unresolved("its `anchor` is not a list of source lines")
+    if not isinstance(at, dict):
+        raise Unresolved("its `at` is not a size, axis by axis")
+    if not (root / folder).is_dir():
+        raise Unresolved(f"{folder} is not a folder of the checkout")
+    texts: dict[str, tuple[int, Path]] = {}
+    for path, raw in _definitions(root, folder):
+        if _holds(raw, anchor) and (not at or _stores(raw, at)):
+            stored = -len(raw.get("workloads") or [])
+            texts[_text(raw)] = min(texts.get(_text(raw), (stored, path)), (stored, path))
+    what = "its anchor" + (f" and stores {at}" if at else "") if anchor or at else "a source"
+    if not texts:
+        raise Unresolved(
+            f"no definition in {folder} holds {what}: the kernel was rebuilt, read its page again"
+        )
+    if len(texts) > 1:
+        raise Unresolved(
+            f"{len(texts)} texts in {folder} hold {what}: add a line to `anchor` or a size to `at`"
+        )
+    return next(iter(texts.values()))[1]
+
+
+def definition_path(root: Path, record: dict) -> str:
+    """The definition a mapped entry names, as a path from the checkout's root; '' when it does not resolve."""
+    try:
+        return resolve(root, record).relative_to(root).as_posix()
+    except (Unresolved, ValueError):
+        return ""
+
+
+def located(root: Path, record: dict) -> Path:
+    """`resolve`, or a path that is not there when the entry does not resolve: for the tools that skip such an
+    entry as they skip a file they cannot read."""
+    try:
+        return resolve(root, record)
+    except Unresolved:
+        return root / "analysis-cases-entry-that-does-not-resolve.json"
+
+
+def entry_files(root: Path, page: str, entry: str, record: dict, lenient: bool = False) -> dict[str, str]:
+    """The files of one mapped entry: their paths under cases/sources/<page>/, each with its text. Strict as the
+    check is, unless `lenient`: then a file that still names the checkout or a kernel definition is returned as it
+    is."""
+    name = f"{page}/{entry}"
+    try:
+        path = resolve(root, record)
+    except Unresolved as error:
+        raise Unresolved(f"{name}: {error}") from None
+    definition = f"{record['kernel']['dir']}/{path.name}"
     try:
         sources = json.loads(path.read_text(encoding="utf-8"))["kernel"]["sources"]
     except (ValueError, KeyError, TypeError):
@@ -182,16 +262,6 @@ def entry_files(
                         f"{name}: {path}:{line} {what} ({found.group(0)}): add a rule or a `replace` pair"
                     )
     return files
-
-
-def taken_definitions(table: dict[str, dict[str, dict]]) -> frozenset[str]:
-    """The definitions the book's entries map."""
-    return frozenset(
-        record["definition"]
-        for mapped in table.values()
-        for record in mapped.values()
-        if isinstance(record, dict) and record.get("definition")
-    )
 
 
 def committed_folders(book: Path | None = None) -> frozenset[str]:
@@ -237,12 +307,11 @@ def write(page: str) -> list[Path]:
         return []
     entries = table[page]
     root = checkout()
-    taken = taken_definitions(table)
     files: dict[str, str] = {}
     wrong = []
     for entry, record in entries.items():
         try:
-            files.update(entry_files(root, page, entry, record, taken, lenient=True))
+            files.update(entry_files(root, page, entry, record, lenient=True))
         except Unresolved as error:
             wrong.append(str(error))
     folder = BOOK / "cases" / "sources" / page
@@ -276,11 +345,10 @@ def unresolved(pages: list[str]) -> list[str]:
     except Unresolved as error:
         return [str(error)]
     wrong = []
-    taken = taken_definitions(table)
     for page in pages:
         for entry, record in table.get(page, {}).items():
             try:
-                entry_files(root, page, entry, record, taken)
+                entry_files(root, page, entry, record)
             except Unresolved as error:
                 wrong.append(str(error))
     return wrong

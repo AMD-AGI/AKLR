@@ -9,19 +9,42 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624/c609a4402d749717.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624",
+        "anchor": [
+          "def _project_prefetched("
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624/e17f6f147d7a2c68.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624",
+        "anchor": [
+          "def _project_private_weights("
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624/396254d47afd0323.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624",
+        "anchor": [
+          "panel = ordered * 7 % 41",
+          "partials = torch.empty((splits * m * pitch,), device=hidden.device, dtype=torch.float32)"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624/04316faa613054bc.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624",
+        "anchor": [
+          "AHEAD: gl.constexpr = 0,"
+        ]
+      }
     },
     "kernel_5": {
-      "definition": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_fp8_shuffled_16x16_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624/70b4195f0a6d6493.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_common/impls/triton/mla_qkv_a_norm_fp8_shuffled_16x16_hidden_dim6144_q_lora_rank2048_kv_lora_rank512_latent_dim2624"
+      }
     }
   }
 }

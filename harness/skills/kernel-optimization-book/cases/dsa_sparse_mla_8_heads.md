@@ -31,8 +31,8 @@ sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv
 - (n_tokens, n_slots) = (32, 65536), (128, 262144), (256, 524288), `sm_scale` 0.0625. Compiled per token count; the
   pool size is a launch argument, but only pools of tokens × 2048 rows were timed. The same kernel serves the steps of
   speculative decoding at 18–48 tokens: [dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md).
-- Not covered: sglang's other 33 padded TP8 decode sizes and 16 heads (Gluon kernels;
-  [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md)); another top-k or head count; a q that is not one
+- Stored too at 1–512 tokens, untimed here. Not covered: 16 heads
+  ([dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md)); another top-k or head count; a q that is not one
   contiguous (tokens, heads, 576) view.
 - Yardstick: the faster of sglang 0.5.22's `triton_sparse_mla_decode_splitk` and the fastest Gluon kernel of the op.
   The newer Gluon kernels (fp8 q read directly) measured 1.226 and 1.343 over the baseline at 32 and 128 tokens and

@@ -66,7 +66,7 @@ error (`../attention/split_kv.md` §7). Keep the donor's per-m table, not one ro
 the kernels covering that size, aiter's among them (`analysis/advise.py` part 3), and route it to the first that ties.
 Attainment against the floor does not show this.
 
-In FlyDSL: `../flydsl/gemm.md` § workflow Step 0 — start from a reference kernel, not from a blank file.
+In FlyDSL: `../flydsl/gemm.md` § workflow Step 0 — reference kernels as a source of parts.
 
 ## Step 1 — establish that it really is a GEMM
 
