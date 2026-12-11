@@ -24,9 +24,9 @@ quantized or fp32 head, none of SGLang 1.0's own verify heads or vocab-shard ver
 soft cap or bias; TP without DP attention; none of SGLang's observers of the verify logits. Anything else
 runs SGLang's code.
 
-SGLang 0.5.23 and 1.0 differ in two of the functions wrapped: 1.0 builds the verify executor, which holds
-the epilogue, in ``DSparkWorkerV2._build_verify_executor`` (the epilogue's own ``__init__`` takes other
-arguments), and its static tail takes the argmax from ``sampling_argmax`` in place of ``_row_argmax``."""
+SGLang 0.5.23 and 1.0 differ in one of the functions wrapped: 1.0's static tail takes the argmax from
+``sampling_argmax`` in place of ``_row_argmax``. The epilogue's ``__init__`` takes other arguments on each
+release; they pass through."""
 
 from __future__ import annotations
 
@@ -195,51 +195,13 @@ def _register(epilogue) -> None:
         _STATE.epilogue = epilogue
 
 
-@sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.__init__", versions=_V0523, around=True)
-def _epilogue_init(
-    orig,
-    self,
-    *,
-    max_bs,
-    verify_num_draft_tokens,
-    device,
-    tp_sync,
-    commit_ctx=None,
-    fused_argmax=False,
-    simulated_correct_len=None,
-    simulate_fold=False,
-    fused_accept_tail=False,
-    accept_tail_min_bs=1,
-    accept_tail_max_bs=0,
-    deferred_commit=None,
-    post_fold=False,
-):
-    result = orig(
-        self,
-        max_bs=max_bs,
-        verify_num_draft_tokens=verify_num_draft_tokens,
-        device=device,
-        tp_sync=tp_sync,
-        commit_ctx=commit_ctx,
-        fused_argmax=fused_argmax,
-        simulated_correct_len=simulated_correct_len,
-        simulate_fold=simulate_fold,
-        fused_accept_tail=fused_accept_tail,
-        accept_tail_min_bs=accept_tail_min_bs,
-        accept_tail_max_bs=accept_tail_max_bs,
-        deferred_commit=deferred_commit,
-        post_fold=post_fold,
-    )
+@sglang_route(f"{_VERIFY}.DsparkVerifyEpilogue.__init__", versions=_VERSIONS, around=True)
+def _epilogue_init(orig, self, **kwargs):
+    """The worker's verify epilogue, built before the target's graphs are captured; its arguments differ
+    between releases and pass through as they are."""
+    result = orig(self, **kwargs)
     _register(self)
     return result
-
-
-@sglang_route(f"{_WORKER}._build_verify_executor", versions=_V100, around=True)
-def _build_verify_executor(orig, self, **kwargs):
-    """SGLang 1.0's verify executor, built with the worker's epilogue before the target's graphs are captured."""
-    executor = orig(self, **kwargs)
-    _register(kwargs.get("verify_epilogue"))
-    return executor
 
 
 @sglang_route(f"{_LOGITS}._get_logits", versions=_VERSIONS, around=True)

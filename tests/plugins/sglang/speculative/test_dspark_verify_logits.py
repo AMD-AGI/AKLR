@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Which SGLang functions DSpark's verify logits step (dspark_verify_logits) wraps on each release it serves: 1.0
-builds the verify executor in a method of its own and takes the static tail's argmax from its sampling kernels."""
+"""Which SGLang functions DSpark's verify logits step (dspark_verify_logits) wraps on each release it serves: every
+release builds the verify epilogue, 1.0's daily builds the executor in a method of its own (the 1.0.0 release
+does not), and 1.0 takes the static tail's argmax from its sampling kernels."""
 
 import pytest
 
@@ -16,15 +17,12 @@ SHARED = {
     f"{VERIFY}.DsparkVerifyEpilogue.begin_static_step",
     f"{VERIFY}.TargetVerifyExecutor._forward_prepared_verify",
 }
+SHARED |= {f"{VERIFY}.DsparkVerifyEpilogue.__init__"}
 TARGETS = {
-    "0.5.23": SHARED | {f"{VERIFY}.DsparkVerifyEpilogue.__init__", f"{VERIFY}._row_argmax"},
-    "1.0.0.dev20261206": SHARED
-    | {
-        "sglang.srt.speculative.dspark_components.dspark_worker_v2.DSparkWorkerV2._build_verify_executor",
-        f"{VERIFY}.sampling_argmax",
-    },
+    "0.5.23": SHARED | {f"{VERIFY}._row_argmax"},
+    "1.0.0.dev20261206": SHARED | {f"{VERIFY}.sampling_argmax"},
+    "1.0.0": SHARED | {f"{VERIFY}.sampling_argmax"},
 }
-TARGETS["1.0.0"] = TARGETS["1.0.0.dev20261206"]
 
 
 @pytest.mark.parametrize("release", TARGETS)
