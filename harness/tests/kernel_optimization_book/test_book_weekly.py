@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+BOOK = Path(__file__).resolve().parents[2] / "skills/kernel-optimization-book"
+sys.path.insert(0, str(BOOK / "maintenance"))
+import book_weekly  # noqa: E402
+
+REPO = "o/r"
+
+
+def merged(number, title, author, body=""):
+    return {
+        "number": number,
+        "title": title,
+        "author": {"login": author, "is_bot": author.startswith("app/")},
+        "mergedAt": "2027-01-12T02:00:00Z",
+        "body": body,
+        "files": [{"path": "aklr/x.py"}],
+    }
+
+
+@pytest.fixture
+def github(monkeypatch):
+    seen = {"list": None, "pulls": [], "comments": {}, "commits": {}}
+
+    def gh_json(*args, cwd=None):
+        assert args[:2] == ("pr", "list")
+        seen["list"] = args
+        return seen["pulls"]
+
+    def gh_paged(path):
+        number = int(path.split("/pulls/")[1].split("/")[0])
+        kind = path.rsplit("/", 1)[1]
+        return seen[kind].get(number, [])
+
+    monkeypatch.setattr(book_weekly, "gh_json", gh_json)
+    monkeypatch.setattr(book_weekly, "gh_paged", gh_paged)
+    monkeypatch.setattr(book_weekly, "follow_ups", lambda *args: [])
+    return seen
+
+
+def test_a_window_reads_the_pull_requests_merged_into_main_alone(github):
+    book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    args = github["list"]
+    assert args[args.index("--base") + 1] == "main" and args[args.index("--state") + 1] == "merged"
+    assert args[args.index("--search") + 1] == "merged:>=2027-01-10 merged:<=2027-01-16"
+    assert args[args.index("--limit") + 1] == str(book_weekly.PR_LIMIT)
+
+
+def test_a_window_gh_may_have_listed_in_part_is_refused(github, tmp_path, capsys):
+    github["pulls"] += [merged(n, f"feat: {n}", "ann") for n in range(book_weekly.PR_LIMIT)]
+    with pytest.raises(book_weekly.WindowTooFull):
+        book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    assert book_weekly.main(["prs", "--since", "2027-01-10", "--repo", REPO, "--out", str(tmp_path)]) == 1
+    assert "read a shorter window" in capsys.readouterr().err
+    assert not (tmp_path / "prs.jsonl").exists()
+
+
+def test_only_the_measurement_bots_pull_requests_are_read_by_title_alone(github):
+    body = "## Tradeoffs\n\nThe fold waits on other workgroups.\n"
+    github["pulls"] += [
+        merged(7, "perf: measurements on MI355X (run 1) [skip ci]", "app/aklr-perf", body),
+        merged(8, "feat(gemm): a kernel from a shepherd campaign", "app/aklr-shepherd", body),
+    ]
+    github["comments"][8] = [
+        {
+            "id": 1,
+            "body": "This wait has no bound.",
+            "user": {"login": "rev"},
+            "path": "k.py",
+            "html_url": "u1",
+            "created_at": "2027-01-11T01:00:00Z",
+        },
+        {
+            "id": 2,
+            "in_reply_to_id": 1,
+            "body": "Fixed in abc: bounded.",
+            "user": {"login": "app/aklr-shepherd"},
+            "created_at": "2027-01-11T02:00:00Z",
+        },
+    ]
+    rows, read = book_weekly.collect_prs("2027-01-10", "2027-01-16", REPO, Path("."), None)
+    kinds = {(row["pr"], row["kind"]) for row in rows}
+    assert kinds == {(7, "measurement"), (8, "description"), (8, "review-thread")}
+    assert [entry["pr"] for entry in read] == [7, 8]
+    assert json.dumps(rows)

@@ -75,13 +75,14 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 ## Weekly book change
 
 `weekly-book-update` has a timer every Sunday at 21:13 Beijing time. It does nothing while a pull request labeled
-`book-weekly` is open. Otherwise a script reads the pull requests merged into `main` since the newest merged book
-pull request's window ended (seven days back when none was merged; the window's last day is in the branch name,
-`book-weekly/<until>`): what their descriptions gave up or did not run, their review threads, their fix and revert
-commits, and `main`'s later fixes of their files. Its agent changes `harness/skills/kernel-optimization-book/` by
-those alone, smaller than it found it (`maintenance/book_budget.py --check --weekly`), and opens one draft pull
-request labeled `book-weekly`. A pull request that changes any file outside the book is refused. A person reviews
-and merges it; a window whose pull request is closed unmerged is read again the next week.
+`book-weekly` is open. Otherwise a script reads the pull requests merged into `main` in whole UTC days up to the day
+before the run, from the day after the newest merged book pull request's window, or where the earliest unmerged one
+started, or seven days back (the window is in the branch name, `book-weekly/<since>_<until>`): what their
+descriptions gave up or did not run, their review threads, their fix and revert commits, and `main`'s later fixes of
+their files. Its agent changes the book by those alone, smaller than it found it (`maintenance/book_budget.py --check
+--weekly`), and opens one draft pull request labeled `book-weekly`. A pull request that changes anything but the
+book's pages and its analysis data (`maintenance/`, `CONTRIBUTING.md` and the analysis scripts included) is refused.
+A person reviews and merges it; a window whose pull request is closed unmerged is read again, whole.
 
 - **Run now / another window**: `gh workflow run weekly-book-update.lock.yml [-f since=YYYY-MM-DD]`.
 - **Stop**: disable `weekly-book-update` on GitHub.

@@ -25,57 +25,81 @@ def book_week(monkeypatch):
     return module
 
 
-def pull(number, state, until, merged=None):
-    return {"number": number, "state": state, "headRefName": f"book-weekly/{until}", "mergedAt": merged}
+def pull(number, state, since, until, merged=None):
+    return {
+        "number": number,
+        "state": state,
+        "headRefName": f"book-weekly/{since}_{until}",
+        "mergedAt": merged,
+    }
 
 
 def test_the_first_window_is_the_seven_days_before_today(book_week):
     assert book_week.phase(SUNDAY) == {
         "phase": "open",
         "since": "2027-01-10",
-        "until": "2027-01-17",
-        "branch": "book-weekly/2027-01-17",
+        "until": "2027-01-16",
+        "branch": "book-weekly/2027-01-10_2027-01-16",
         "pr": None,
-        "reason": "pull requests merged 2027-01-10 to 2027-01-17; the window starts seven days back",
+        "reason": "pull requests merged 2027-01-10 to 2027-01-16 (UTC); the window starts seven days back",
     }
 
 
-def test_a_window_starts_the_day_after_the_newest_merged_windows_last_day(book_week):
+def test_a_window_ends_on_the_last_day_that_is_over_so_the_run_day_is_read_next_week(book_week):
+    book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-18T02:00:00Z"))
+    decided = book_week.phase(date(2027, 1, 24))
+    assert (decided["since"], decided["until"]) == ("2027-01-17", "2027-01-23")
+
+
+def test_a_window_starts_the_day_after_the_newest_merged_window_ends(book_week):
     book_week.pulls += [
-        pull(3, "MERGED", "2027-01-03", "2027-01-05T02:00:00Z"),
-        pull(5, "MERGED", "2027-01-10", "2027-01-14T02:00:00Z"),
+        pull(3, "MERGED", "2026-12-27", "2027-01-02", "2027-01-05T02:00:00Z"),
+        pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"),
     ]
     decided = book_week.phase(SUNDAY)
-    assert (decided["phase"], decided["since"], decided["until"]) == ("open", "2027-01-11", "2027-01-17")
+    assert (decided["phase"], decided["since"], decided["until"]) == ("open", "2027-01-10", "2027-01-16")
 
 
 def test_a_window_whose_pull_request_was_closed_unmerged_is_read_again(book_week):
     book_week.pulls += [
-        pull(3, "MERGED", "2027-01-03", "2027-01-05T02:00:00Z"),
-        pull(5, "CLOSED", "2027-01-10"),
+        pull(3, "MERGED", "2026-12-27", "2027-01-02", "2027-01-05T02:00:00Z"),
+        pull(5, "CLOSED", "2027-01-03", "2027-01-09"),
     ]
-    assert book_week.phase(SUNDAY)["since"] == "2027-01-04"
+    assert book_week.phase(SUNDAY)["since"] == "2027-01-03"
+
+
+def test_a_rejected_first_window_is_read_again_whole_before_any_is_merged(book_week):
+    book_week.pulls.append(pull(5, "CLOSED", "2027-01-03", "2027-01-09"))
+    decided = book_week.phase(SUNDAY)
+    assert (decided["since"], decided["until"]) == ("2027-01-03", "2027-01-16")
+    assert "where the earliest unmerged window started" in decided["reason"]
+
+
+def test_a_rejected_window_given_by_hand_keeps_its_start(book_week):
+    book_week.pulls.append(pull(5, "CLOSED", "2026-12-01", "2027-01-09"))
+    assert book_week.phase(SUNDAY)["since"] == "2026-12-01"
 
 
 def test_nothing_is_done_while_a_book_pull_request_is_open(book_week):
     book_week.pulls += [
-        pull(3, "MERGED", "2027-01-03", "2027-01-05T02:00:00Z"),
-        pull(5, "OPEN", "2027-01-10"),
+        pull(3, "MERGED", "2026-12-27", "2027-01-02", "2027-01-05T02:00:00Z"),
+        pull(5, "OPEN", "2027-01-03", "2027-01-09"),
     ]
     decided = book_week.phase(SUNDAY)
     assert (decided["phase"], decided["pr"], decided["branch"]) == ("off", 5, None)
-    assert decided["reason"] == "#5 (book-weekly/2027-01-10) is open: its review first"
+    assert decided["reason"] == "#5 (book-weekly/2027-01-03_2027-01-09) is open: its review first"
 
 
 def test_a_window_given_by_hand_is_taken_as_it_is(book_week):
-    book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-14T02:00:00Z"))
-    assert book_week.phase(SUNDAY, since=date(2027, 1, 1))["since"] == "2027-01-01"
+    book_week.pulls.append(pull(5, "MERGED", "2027-01-03", "2027-01-09", "2027-01-14T02:00:00Z"))
+    decided = book_week.phase(SUNDAY, since=date(2027, 1, 1))
+    assert (decided["since"], decided["branch"]) == ("2027-01-01", "book-weekly/2027-01-01_2027-01-16")
 
 
-def test_a_window_that_would_start_after_today_does_nothing(book_week):
-    book_week.pulls.append(pull(5, "MERGED", "2027-01-17", "2027-01-17T13:30:00Z"))
+def test_a_window_that_would_start_after_its_end_does_nothing(book_week):
+    book_week.pulls.append(pull(5, "MERGED", "2027-01-10", "2027-01-16", "2027-01-17T01:00:00Z"))
     decided = book_week.phase(SUNDAY)
-    assert decided["phase"] == "off" and "after today 2027-01-17" in decided["reason"]
+    assert decided["phase"] == "off" and "after 2027-01-16, the last day over" in decided["reason"]
 
 
 def test_a_branch_of_another_name_is_no_book_pull_request(book_week):
@@ -87,7 +111,7 @@ def test_a_branch_of_another_name_is_no_book_pull_request(book_week):
 
 def test_the_command_prints_the_phase_and_fails_when_gh_does(book_week, monkeypatch, capsys):
     assert book_week.main(["phase", "--today", "2027-01-17"]) == 0
-    assert json.loads(capsys.readouterr().out)["branch"] == "book-weekly/2027-01-17"
+    assert json.loads(capsys.readouterr().out)["branch"] == "book-weekly/2027-01-10_2027-01-16"
 
     def refused(*command):
         raise book_week.subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 403")

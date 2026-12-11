@@ -3,11 +3,12 @@ name: weekly-book-update
 description: >-
   The weekly change to the kernel optimization book (harness/automations/shepherd). It runs on a timer, not
   through the foreman. Each Sunday, unless a book pull request of an earlier week is still open, a script reads
-  the pull requests merged into main since the newest merged book pull request's window ended (seven days back
-  when there is none): what their descriptions gave up or did not run, their review threads with the author's
+  the pull requests merged into main from the day after the newest merged book pull request's window to the day
+  before the run, in whole UTC days (the seven days before the run when none is merged): what their descriptions gave up or did not run, their review threads with the author's
   answers, their fix and revert commits, and main's later fixes of the files they changed; and the book's budget.
   Its agent changes the book by those candidates alone, leaves it smaller than it found it, and opens one draft
-  pull request, labeled book-weekly, that changes nothing outside the book. A person reviews and merges it.
+  pull request, labeled book-weekly, that changes the book's pages and its analysis data and nothing else. A
+  person reviews and merges it.
 
 on:
   schedule:
@@ -16,8 +17,8 @@ on:
     inputs:
       since:
         description: >-
-          The first day of the window (YYYY-MM-DD). Empty: the day after the newest merged book pull request's
-          window, or seven days back.
+          The first day of the window (YYYY-MM-DD, UTC); it ends the day before the run. Empty: the day after the
+          newest merged book pull request's window, or where the earliest unmerged one started, or seven days back.
         type: string
         default: ""
   bots: ["aklr-shepherd[bot]"]
@@ -96,7 +97,22 @@ safe-outputs:
     signed-commits: false
     max-patch-files: 1000
     max-patch-size: 10240
-    allowed-files: ["harness/skills/kernel-optimization-book/**"]
+    allowed-files:
+      - harness/skills/kernel-optimization-book/SKILL.md
+      - harness/skills/kernel-optimization-book/profile.md
+      - harness/skills/kernel-optimization-book/attention/**
+      - harness/skills/kernel-optimization-book/cases/**
+      - harness/skills/kernel-optimization-book/communication/**
+      - harness/skills/kernel-optimization-book/flydsl/**
+      - harness/skills/kernel-optimization-book/gemm/**
+      - harness/skills/kernel-optimization-book/hardware/**
+      - harness/skills/kernel-optimization-book/hip/**
+      - harness/skills/kernel-optimization-book/moe/**
+      - harness/skills/kernel-optimization-book/patterns/**
+      - harness/skills/kernel-optimization-book/pitfalls/**
+      - harness/skills/kernel-optimization-book/triton/**
+      - harness/skills/kernel-optimization-book/analysis/cases/*.json
+      - harness/skills/kernel-optimization-book/analysis/points.jsonl
     protected-files:
       policy: blocked
 
@@ -193,7 +209,7 @@ This run changes the kernel optimization book, `harness/skills/kernel-optimizati
 requests merged into `main` of ${{ github.repository }} in one window taught, in workflow run ${{ github.run_id }}.
 A script decided the window before you started:
 
-- Window: `${{ needs.gate.outputs.since }}` to `${{ needs.gate.outputs.until }}`, both days included
+- Window: `${{ needs.gate.outputs.since }}` to `${{ needs.gate.outputs.until }}`, both days included, in UTC
 - Branch: `${{ needs.gate.outputs.branch }}`
 
 How a page is written, what a page may say and how evidence is kept are in the book's `CONTRIBUTING.md`; what
@@ -270,8 +286,7 @@ List each of these in the pull request's body, under its own heading, and write 
   change.
 - **Defects of kernels serving today:** do not verify them.
 - **A claim that needs a GPU to check** (a measured number, a silent wrong result): a GPU check for a person to
-  queue. It goes into a page only once its check has run; until then it belongs under `## Unverified records`,
-  as `CONTRIBUTING.md` says.
+  queue. It goes into a page only once its check has run, in a later change; this run writes it in the body alone.
 
 ## Before the pull request
 
@@ -302,8 +317,9 @@ workflow opens it as a draft and labels it `book-weekly`.
 No commit trailer and no line in the body credits a model or a tool. A run that changes nothing ends with
 `noop` and one line that says why.
 
-A pull request that changes a file outside `harness/skills/kernel-optimization-book/` is refused whole, with
-every other change in it.
+A pull request that changes a file other than the book's pages (`SKILL.md`, `profile.md` and the topic
+folders) and its analysis data (`analysis/cases/*.json`, `analysis/points.jsonl`) is refused whole, with every
+other change in it: `maintenance/`, `CONTRIBUTING.md` and the analysis scripts are not this run's to change.
 
 ## Never
 

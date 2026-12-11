@@ -1229,7 +1229,12 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     pull = outputs["create-pull-request"]
     assert pull["labels"] == [script.LABEL] and pull["branch-prefix"] == script.BRANCH_PREFIX
     assert (pull["max"], pull["base-branch"], pull["draft"]) == (1, "main", True)
-    assert pull["allowed-files"] == [f"{BOOK_DIR}/**"]
+    allowed = pull["allowed-files"]
+    assert allowed[:2] == [f"{BOOK_DIR}/SKILL.md", f"{BOOK_DIR}/profile.md"]
+    assert allowed[-2:] == [f"{BOOK_DIR}/analysis/cases/*.json", f"{BOOK_DIR}/analysis/points.jsonl"]
+    topics = {path.name for path in (REPOSITORY / BOOK_DIR).iterdir() if path.is_dir()}
+    assert {entry.split("/")[-2] for entry in allowed[2:-2]} == topics - {"maintenance", "analysis"}
+    assert all(entry.endswith("/**") for entry in allowed[2:-2])
     assert pull["protected-files"] == {"policy": "blocked"} and "allow-workflows" not in pull
     assert not {"reviewers", "assignees"} & set(pull)
     assert pull["fallback-as-issue"] is False
@@ -1249,7 +1254,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
         "create_pull_request",
         "create_report_incomplete_issue",
     }
-    assert handlers["create_pull_request"]["allowed_files"] == [f"{BOOK_DIR}/**"]
+    assert handlers["create_pull_request"]["allowed_files"] == allowed
     assert handlers["create_pull_request"]["protected_files_policy"] == "blocked"
     for job_name, job in jobs.items():
         if job_name not in ("safe_outputs", "conclusion"):
@@ -1278,7 +1283,11 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
     assert "book_budget.py --check origin/main --weekly" in prompt
     assert "Subtract first: the week's cut." in prompt
-    assert f"changes a file outside `{BOOK_DIR}/` is refused whole" in prompt
+    assert "`maintenance/`, `CONTRIBUTING.md` and the analysis scripts are not this run's to change" in prompt
+    assert (
+        "this run writes it in the body alone" in prompt
+        and "it belongs under `## Unverified records`" not in prompt
+    )
     assert "- Merge, approve or make the pull request ready for review." in prompt
     assert (
         "- Write a kernel definition's file name, its hash or a delivered kernel's content hash anywhere."
