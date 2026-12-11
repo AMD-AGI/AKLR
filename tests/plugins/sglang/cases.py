@@ -1132,6 +1132,51 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"draft_tokens": 4},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8's GDN prefill core shrunk to one key head of four value heads, two sequences
+    PointSpec(
+        contract_id="gdn_prefill_core@1.0",
+        axes={
+            "n_tokens": 8,
+            "n_sequences": 2,
+            "n_slots": 3,
+            "n_v_heads": 4,
+            "key_dim": 128,
+            "value_dim": 128,
+            "conv_dim": 768,
+            "n_starts": 3,
+        },
+        dtypes={
+            "projected_qkvz": "bfloat16",
+            "projected_ba": "bfloat16",
+            "conv_state": "bfloat16",
+            "delta_state": "bfloat16",
+            "cache_indices": "int32",
+            "cu_seqlens": "int32",
+            "has_initial_state": "bool",
+            "track_chunk_idx": "int32",
+            "track_state": "float32",
+            "conv_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "bfloat16",
+            "core": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # its sigmoid-gated norm with per-token FP8, the gate the Z columns of the packed projection
+    PointSpec(
+        contract_id="gdn_sigmoid_norm_token_fp8_quant@1.0",
+        axes={"n_tokens": 4, "n_v_heads": 4, "value_dim": 128},
+        dtypes={
+            "core": "bfloat16",
+            "gate": "bfloat16",
+            "norm_weight": "bfloat16",
+            "values": "float8_e4m3fn",
+            "scales": "float32",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # Qwen3-Next's GDN shrunk: two key heads, so that the grouped projections differ from
     # contiguous ones
     PointSpec(
