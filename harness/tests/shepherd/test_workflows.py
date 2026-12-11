@@ -317,7 +317,7 @@ def test_the_output_style_is_one_shared_fragment_and_every_commenting_agent_has_
     # A playbook's page says the layout of its request's comment, whose first sentence names it.
     assert page().index("\n## Output format\n") < page().index("\n## Never\n")
     assert 'its page\'s "Output format"' in source(AGENT)[1] and f"that `{PLAYBOOK}`\nstarted" in page()
-    assert "put `″` in `Track` on each" in page()
+    assert "always with inline `[label](url)` links" in page()
     readme = (SHEPHERD / "README.md").read_text()
     assert "comments-style" not in readme and "## Output style" not in readme
 

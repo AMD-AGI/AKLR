@@ -321,11 +321,9 @@ run from `index.json`, as
 `[<run id>](<url>)`, and after it ` · [pod](<pod>)` when `index.json` has its `pod`, the campaign's pod on
 Primus-SaFE; for a campaign you dispatched in this pass, which has no run yet, exactly
 `[shepherd-campaign](https://github.com/<owner>/<repo>/actions/workflows/shepherd-campaign.yml#<schema>)`
-with this repository as `<owner>/<repo>` and the campaign's own `schema`, where a workflow then puts the run;
+with this repository as `<owner>/<repo>` and the campaign's own `schema`, where a workflow then puts the run (the same run for the campaigns that
+share a pod);
 `—` when nothing runs or ran. Never invent a run id or a URL.
-Keep targets that share a campaign run or dispatched group on adjacent rows: put the `Track` link only on
-the first row of that run or group (using its `schema` in the placeholder), and put `″` in `Track` on each
-following row of the same run or group.
 
 **Gate and launch**, before any campaign has returned. The sentence: that `optimize-and-deliver-kernels`
 started, and how many campaigns. The table, one row per target:
