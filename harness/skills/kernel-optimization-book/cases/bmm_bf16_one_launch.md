@@ -43,8 +43,8 @@ Both are one launch with no workspace. A FlyDSL bmm of the second shape is the k
   `../patterns/launch_floor_small_m.md` E1): read `b` as the caller stores it. Keep kernel-argument preload
   (`amdgpu-kernarg-preload-count` 6; not timed on these two) and the workgroup decode to masks and divisions by
   constants (`../gemm/schedule_and_locality.md` §2).
-- **On a profiled clock the margin reads smaller:** the kernel read a profiler's floor, about 4 µs; 1.14× at m 8 on
-  it against 1.51× back to back at N 128 × K 512 (`../pitfalls/profiled_timer_floor.md` E5). A tracer that signals
+- **On a profiled clock the margin reads smaller:** the kernel read a profiler's floor, about 4 µs
+  (`../pitfalls/profiled_timer_floor.md` E5). A tracer that signals
   only the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid (the same page, E9,
   E10). Time an empty kernel beside both arms, and time back to back. The second table of § Result is at that floor.
 - **Whole K in LDS does not scale with K or the tile.** LDS a workgroup is K × 128 B + rows × K × 2 B (first) and

@@ -102,10 +102,6 @@ sources:
 - **The floor belongs to a ruler and a cell, and moves between processes.** Measure it in every batch with a
   same-binary arm read in the same paired rounds, at the cell; never from two reads, which understate the spread 2–5×
   *(field, E15)*.
-- **Do not compare readings from different batches, nor correct them with untouched cells.** The same binary in a
-  later batch moved 3.3% at m=64 (a gap that can differ by GPU); subtracting the other cells' geomean made the error larger; the shortest cells
-  moved most. A same-binary pair in the same rounds differed by 0.03% *(field, E46)*: read the candidate and its
-  reference there.
 - **Report per cell, not only the geometric mean:** between two labels of one binary the geomean stayed within 0.05%
   while one cell read 0.33%
   *(field, E18)*.
@@ -131,7 +127,7 @@ sources:
   *(field, E20)*; zeros or a constant cut a power-capped GEMM 28% (fp8) and 14% (bf16) *(field, E37)*. Time on
   tensors from the real path; SNR-gate every probe.
 - **Give every arm the same output buffers, pre-warmed:** separate outputs moved aiter's Triton MXFP8 quantizer by 2.5–4.5% at
-  8192 × 4096 (three of five offsets) *(field, E49)*. Per-arm allocation in a sweep can hand the win to a placement.
+  8192 × 4096 (three offsets) *(field, E49)*. Per-arm allocation in a sweep can hand the win to a placement.
 - **Input placement moves a GEMM too:** where B was allocated moved one binary from 91 to 102 µs and reversed a
   ranking within 2% *(field, E33)*; byte-identical B at different offsets moved Triton GEMMs up to 8%
   *(field, E38)*. Rank address-sensitive settings on the mean over several offsets (`small_m.md` §1).
@@ -144,10 +140,8 @@ sources:
   kernels of 0 and 2 µs *(field, E50)*, so kernels under ~4.5 µs read alike there; one that signals only
   the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, more for larger grids (§1;
   `../pitfalls/profiled_timer_floor.md`).
-- **One call per graph replay reads a launch floor:** 4.87–4.89 µs per call for 0–2 µs kernels against 1.71–2.85 µs
-  in a 100-call graph *(field, E39)*. Put many calls in one graph. Read `torch.cuda.current_stream()` inside the
-  captured closure, or pass `stream=` and launch on it: kernels on a stream read before capture ran during capture
-  and the graph replayed none of them *(field, E40)*.
+- Read `torch.cuda.current_stream()` inside the captured closure, or pass `stream=` and launch on it: kernels on a
+  stream read before capture ran during capture and the graph replayed none of them *(field, E40)*.
 - Give every arm an identity fingerprint (config, grid, kernel name, error signature, opcode counts) plus one arm
   that must lose (an injected `s_sleep`). A device-side counter kernel shows what a graph ran.
 
@@ -200,8 +194,14 @@ Recorded once; measure before acting.
   isolated, −0.45% scored; an `nt` hint −2.1% isolated, +2.4% in the step *(field, E13, E14)*.
 - §3: rocprofv3's `GRBM_GUI_ACTIVE`-derived clock read 1.6× the in-kernel clock at 15 µs, and a profiled run clocked
   up to 9% higher than an unprofiled one *(field, E34)*.
+- §4: do not compare readings from different batches, nor correct them with untouched cells. The same binary in a
+  later batch moved 3.3% at m=64 (a gap that can differ by GPU); subtracting the other cells' geomean made the error
+  larger; the shortest cells moved most. A same-binary pair in the same rounds differed by 0.03% *(field, E46)*: read
+  the candidate and its reference there.
 - §6: swapping arms by copying files biased ~0.4% (idle time, temperature) *(field, E19)*: sleep ~20 s after each
   swap or let a compile separate the arms.
+- §6: one call per graph replay reads a launch floor: 4.87–4.89 µs per call for 0–2 µs kernels against
+  1.71–2.85 µs in a 100-call graph *(field, E39)*. Put many calls in one graph.
 - §7: re-measure the competitor column yourself, with its own calling convention and fast path: it reached only
   0.966–0.990 of its frozen column *(field, E25)*.
 - §9: ablate on the full table including an all-off arm: removing two tile pickers together lost 3.0%, more than
@@ -226,7 +226,7 @@ each line names.
 - E13 [2026-09, gfx950, FlyDSL ?, N=3, three isolated palindromic single-op sweeps with bit-identical outputs, then one read per arm of the scored step in one session] per-shape best pid-placement tables gained +1.1 / +1.9 / +2.4 / +0.4 / +6.4 / +6.5 / +4.2 / +6.2 / +2.8 / +1.9% isolated (one more cast had no gain); in the step the table read 105.96 against 106.44 gm without it (−0.45%), QKV −1.42 (MXFP8 dual-cast quantization kernel, scored in one linear's whole training step over five Llama shapes)
 - E14 [2026-09, gfx950, FlyDSL 0.2.4, N=1, isolated back-to-back A/B of the cast (A-vs-A 0.26–0.73%) against one read per arm of the scored step `gptoss_q`] the `nt` source-load hint read −2.10% isolated on the 295 MB cast; in the step, turning it off for that cast (band edge 268 → 335 MB) took `gptoss_q` from 1.2301 to 1.2001 (−2.44%), out_proj_fwd −5.0% (MXFP4 dual-cast quantization kernel inside the gpt-oss dense MXFP4 GEMM step)
 - E15 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, 16 paired rounds per batch, one binary under two labels, run again on a second GPU] same-binary ratio 0.9992–1.0002 at every cell (ties); per-process |gap| 0.004–0.33%; 95% half-width of the paired ratio 0.17 / 0.22 / 0.04 / 0.07 / 0.14 / 0.16% at m 8 / 64 / 240 / 320 / 2048 / 8192 (m=64 0.19–0.46% over three processes); spread of the first 2 reads of one arm 0.22 / 0.23 / 0.12 / 0.19 / 0.15 / 0.59% against 1.17 / 0.98 / 0.24 / 0.38 / 0.74 / 0.94% for 16 reads (FP8 a8w8 GEMM N 6288 × K 7168, m 8–8192)
-- E18 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] six cells, the same binary: between two labels in one batch geomean |gap| 0.009–0.051%, largest cell 0.05–0.33%; between batches of one process geomean movement 0.43–1.54%, m=64 1.0329 (FP8 a8w8 GEMM N 6288 × K 7168, m 8 / 64 / 240 / 320 / 2048 / 8192)
+- E18 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] six cells, the same binary: between two labels in one batch geomean |gap| 0.009–0.051%, largest cell 0.05–0.33% (FP8 a8w8 GEMM N 6288 × K 7168, m 8 / 64 / 240 / 320 / 2048 / 8192)
 - E19 [2026-10, gfx950, FlyDSL ?, N=4, arms swapped by `cp` between benches, ABBA, four reads per arm] with the swapped file never imported, B read 4823.45 against 4804.64 TF/s (+0.391%, t 2.35, permutation p 0.043); with the file live +0.331% (MXFP4 dense GEMM linear2_dgrad 16384×15360×3072; unverified)
 - E20 [2026-09, gfx950, FlyDSL ?, N=?, probes on one build and shape] all-zero operands (`torch.zeros`) read 155 µs, real-data operands 205 µs, 32%; the record put data entropy at 10% and the rest on allocation history and page placement, without a controlled test (MXFP4 dense GEMM, Llama-2 70B training shapes; the probe runs are not recorded)
 - E22 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, one event pair per call, warm, in a fresh process; and the graph timer with the cache flushed, run again on a second GPU] the first single-call read after the build 42.7–72.8% (median 61.7%) above the median of the next 15 calls (115 µs, 109.8–125); the process's first graph-timer reading 4.5–6.0% above the median of the next five; no IR dump (FlyDSL bf16 GEMM m 512, n 6144, k 16384)
@@ -249,7 +249,7 @@ each line names.
 - E46 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, three batches per process on fresh tensors, 16 rounds each, run again on a second GPU] the same binary, batch 2 over batch 1: m=8 1.021 pooled, the two GPUs disagreeing (unstable), m=64 1.0329, m=240 0.9929, m=320 1.0115, m=2048 0.9995, m=8192 1.0023 (no difference at the last four); geomean of the six cells +0.43 to +1.54% in every batch pair, all six the same way in none; mean |movement| per cell 1.17–1.26% raw, 1.38–1.41% net of the other five cells' geomean; a same-binary pair in one batch 0.027–0.081% (FP8 a8w8 GEMM N 6288 × K 7168)
 - E47 [2026-11, exact enumeration of every split, N=3, run again on a second GPU] smallest attainable p, perfectly separated arms: unpaired one-sided 0.1667 / 0.0500 / 0.0143 at 2 / 3 / 4 reads per arm, two-sided twice that; paired sign-flip one-sided 0.25 / 0.125 / 0.0625 at 2 / 3 / 4 rounds (arithmetic, no kernel)
 - E48 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, N=3 processes, graph timer with the cache flushed, 16 readings per arm, run again on a second GPU] per-process min / median of 16: 2899–2909 / 2912–2923 µs (m 8192 n = k 16384), 96.18–96.35 / 96.31–96.47 µs (m 2048 n 4096 k 7168), 7.728–7.742 / 7.792–7.798 µs (m 64 n 1024 k 7168); an arm with a planted 1% delay: paired ratio 1.009–1.010, ratio of the mins 1.008–1.010 (hipBLASLt bf16 GEMMs)
-- E49 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, outputs at offsets 0, +4 KiB, +64 KiB, +1 MiB + 4 KiB, +37 MB, +211 MB in separate allocations, pre-warmed, one shared input, each output bitwise equal to the reference, run again on a second GPU] each offset over offset 0: Triton MXFP8 quantizer at 8192 × 4096 0.988 / 0.956 / 1.010 / 0.975 / 0.969, at 16384 × 14336 0.987 and 0.988 (the two GPUs disagreeing, unstable) / 0.992 / 0.994 / 0.970, at 16384 × 7168 0.9995 / 0.997 / 0.995 / 0.989 (unstable) / 0.997; HIP MXFP8 quantizer at 1792 and 16384 × 7168 0.986–1.007; PyTorch bf16 → fp8 `copy_` at the three Triton shapes 0.983–1.007; control 1.0000 (aiter's Triton MXFP8 quantizer, 64 × 64 blocks; a hand-written HIP MXFP8 quantizer; PyTorch `copy_`)
+- E49 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, outputs at offsets 0, +4 KiB, +64 KiB, +1 MiB + 4 KiB, +37 MB, +211 MB in separate allocations, pre-warmed, one shared input, each output bitwise equal to the reference, run again on a second GPU] each offset over offset 0: Triton MXFP8 quantizer at 8192 × 4096 0.988 / 0.956 / – / 0.975 / 0.969, at 16384 × 14336 0.987 and 0.988 (the two GPUs disagreeing, unstable) / – / 0.994 / 0.970, at 16384 × 7168 0.9995 / 0.997 / – / 0.989 (unstable) / 0.997; HIP MXFP8 quantizer at 1792 and 16384 × 7168 0.986–1.007; PyTorch bf16 → fp8 `copy_` at the three Triton shapes 0.983–1.007; control 1.0000 (aiter's Triton MXFP8 quantizer, 64 × 64 blocks; a hand-written HIP MXFP8 quantizer; PyTorch `copy_`)
 - E50 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] one-wave spin kernels of d = 0 / 2 / 8 µs read 4.35 / 4.36 / 9.03 µs (Triton kernel spinning on `s_memrealtime`)
 - E51 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, every arm within the baseline's SNR (47–88 dB), run again on a second GPU] 4-wave over 2-wave time, each at its best width / pinned: m 32 n 1024 k 7168 0.944 at 8 columns / 0.945 pinned at 16; m 8 n 1024 k 7168 0.7745 at 4 / 0.9986 at 16 (no difference); m 128 n 1024 k 7168 0.926 at 16 / 1.048 at 4; m 32 n 4096 k 7168 1.050 at 16 / 0.951 at 8; m 32 n 4096 k 2048 1.018 at 16 (no difference) / 1.150 at 4; m 128 n 1024: 2 waves 25.6 µs at 4 columns, 12.5 µs at 16; 4 waves 26.8 and 11.5 µs; controls 0.9989–1.0002; aiter bf16 GEMM 17.6 µs at m 32 n 4096 k 7168 (no tuned configuration, default solution) against 19.9 µs for the best 2-wave arm, 6.00 µs at m 8 n 1024 k 7168 against 5.71 µs for 4 waves at 4 columns (FlyDSL bf16 GEMM, waves splitting K and folding FP32 partials, tiles 4 / 8 / 16 columns wide)
 - E52 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, N=3, graph timer with the cache flushed, run again on a second GPU] 2 GiB streams, bytes moved over time: fill 7.09 TB/s (7.08–7.10), `torch.sum` to fp32 5.56 TB/s (5.49–5.62), copy 5.15 TB/s (5.14–5.16, read and write counted)

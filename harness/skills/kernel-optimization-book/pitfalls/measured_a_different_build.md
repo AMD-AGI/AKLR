@@ -33,11 +33,6 @@ Arms that should differ read the same, a fix has no effect, or a variant that ca
 every number looks normal. On FlyDSL 0.5.0 a bf16 GEMV (m=1, k=7168) edited to read half of B kept its time
 (1.000×) and its SNR wherever the edit did not reach the binary, with no error *(field, E1)*.
 
-**Compare outputs, not times, at a shape that fills less than one dispatch round.** At n=896 (224 workgroups on
-256 CUs) the build that really did half the work read 0.992× (no difference) while its SNR fell to 2.7 dB; at
-n=8192 it read 0.541× *(field, E1)*. Before reading a tie as "the change does nothing", check that the outputs
-differ where the change should make them.
-
 ## Root cause
 
 1. **The harness overwrites the tree.** A remote-run wrapper rsynced the local repository over the remote one
@@ -87,6 +82,12 @@ differ where the change should make them.
 
 Any harness, server or bench that loads code from a path other than the one edited, any FlyDSL version (cache rules
 cited: 0.5.0 and 0.3.2). Measured on FlyDSL 0.5.0, MI355X: a bf16 GEMV (E1) and a bf16 GEMM, N=1024, K=7168 (E2).
+
+## Unverified records
+
+- At n=896 (224 workgroups on 256 CUs) the GEMV build that really did half the work read 0.992× (no difference)
+  while its SNR fell to 2.7 dB; at n=8192 it read 0.541× *(field, E1)*: compare outputs, not times, at a shape that
+  fills less than one dispatch round.
 
 ## Evidence
 

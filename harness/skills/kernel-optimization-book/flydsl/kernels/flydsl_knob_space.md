@@ -42,8 +42,7 @@ aiter dbd8bf5's builder (`kernels/splitk_hgemm.py`). aiter 0.1.30.dev236 has ano
 section), with no `b_to_lds`.
 
 **On the dbd8bf5 builder set `b_to_lds=True`.** At the same tile and 2 stages, B through LDS took 21% less time
-than B straight to registers at N=K=4096, M 32 and half the time at M 2048; it was never slower, and made no
-difference only where the call is launch-bound (N 3584, K 512, M 32–64, about 4.4 µs) *(field, E1)*.
+than B straight to registers at N=K=4096, M 32 and half the time at M 2048; it was never slower *(field, E1)*.
 
 | Argument | Default | What it is |
 |---|---|---|
@@ -216,7 +215,7 @@ budget, set before graph capture) *(field, E3)*. Decide offline, bake the answer
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] B through LDS over B straight to registers, same tile, 2 stages: 0.792 at N=K=4096, M 32 (16.4 against 20.8 µs, 32×32×256 w1×2×1); 0.836 at N 3584, K 512, M 128 (32×64×128 w1×4×1); 0.903 at N=K=8192, M 64 (41.7 against 46.3 µs, 32×32×256 w1×2×1); 0.492 at N=K=4096, M 2048 (69.2 against 140.8 µs, 128×128×64 w2×2×1); 1.003 and 1.000 at N 3584, K 512, M 32 and 64 (4.4 µs, 32×32×256 w1×2×1; no difference); control 1.000 (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder, bf16)
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] B through LDS over B straight to registers, same tile, 2 stages: 0.792 at N=K=4096, M 32 (16.4 against 20.8 µs, 32×32×256 w1×2×1); 0.836 at N 3584, K 512, M 128 (32×64×128 w1×4×1); 0.903 at N=K=8192, M 64 (41.7 against 46.3 µs, 32×32×256 w1×2×1); 0.492 at N=K=4096, M 2048 (69.2 against 140.8 µs, 128×128×64 w2×2×1); control 1.000 (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder, bf16)
 - E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes, run again on a second GPU] on the same builder (M 16–272, N 512, K 512–1024, bf16 unless named): `b_to_lds` False runs with 2 stages and raises with 3, True runs with 3; fp16 in and out runs; 16 waves (4×4×1, tile 128×128×64) run, 17 (17×1×1) and 32 (4×4×2) raise; tile 32×64×64 with 4 waves runs, 16×64×64 with 4 waves and 64×64×64 with 16 waves raise; 256×256×64 with 2 stages and split 1 runs, `tile_k` 128, 3 stages or split 2 raise (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder)
 - E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, source read, run again on a second GPU] aiter 0.1.30.dev236: 0 GEMM modules import `flydsl.autotune`, 1 module of any op does (`ops/flydsl/pa_decode_tuning.py`); `tuned_gemm.py` reads its config with `pd.read_csv` and references neither autotune nor do_bench; 338 FlyDSL rows in the shipped tuned GEMM CSVs (332 a8w8_bpreshuffle, 6 bf16); FlyDSL `Autotuner.resolve_config` returns the cached, artifact or default config unless `FLYDSL_AUTOTUNE` is set (aiter and FlyDSL source)
 - E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes against an fp32 reference, run again on a second GPU] 0 of 5 N-tail calls raised, all within 0.0044 relative of an fp32 reference: N 200 with `block_n` 128 under `ft`, `ht` and `ft` split-K 2 (M 64, K 1024), N 1000 with `block_n` 64 (M 64, K 1024; M 16, K 7168); control N 192 with `block_n` 64 runs (aiter 0.1.30.dev236 `flydsl_hgemm`, gfx950 a16w16 kernel, bf16)

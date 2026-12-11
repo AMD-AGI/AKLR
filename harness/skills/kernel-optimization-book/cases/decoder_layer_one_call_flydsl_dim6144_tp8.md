@@ -263,8 +263,8 @@ Measured speedups over the baseline of § Applies when, per size in E1 *(field, 
 layer forms at 48.7–133.0 µs, 2.257–3.353 for the NextN entry, 1.503–1.69 for the embedding, 1.431–1.521 for the
 head.
 
-What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph, 3.93–4.29 µs on rulers
-that profile the queue, and about 2.2 µs (one workgroup) on a kernel tracer
+What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph, 3.93 µs on a
+queue-profiling ruler, and about 2.2 µs (one workgroup) on a kernel tracer
 ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9;
 [patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)). One launch for each of the baseline's fifteen calls of a MoE layer is about 25 µs back to
 back (estimated), a fifth of the 119 µs between the baseline's about 168 µs and the kernel's 48.7 µs at 1 row

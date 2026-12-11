@@ -277,10 +277,8 @@ Measured on gfx950, one-workgroup inline-asm loops of 3072 MFMAs per wave, bf16 
   *(field, E12)*. Each op past the shadow adds its full cost: `16x16x32` with 2 exps took 1.46x the MFMAs alone,
   with 4 exps 2.36x; `32x32x16` with 6 exps 1.73x *(field, E12)*. Budget VALU work per MFMA against this shadow
   (`../../attention/mfma_layout.md` §1). LDS, VMEM and fp8 or F8F6F4 atoms were not measured.
-- **A second MFMA stream on the same SIMD does not overlap**: two waves of one SIMD issuing the same `16x16x32`
-  stream took 43.12 µs against a serial sum of 40.93 µs (+5.3%); for `32x32x16`, 83.62 against 80.97 µs (+3.3%, a
-  gap this small can differ by GPU) *(field, E13)*. Waves sharing a SIMD hide VALU work, not matrix time: put MFMA
-  waves on different SIMDs.
+- **A second MFMA stream on the same SIMD does not overlap** *(field, E13)*. Waves sharing a SIMD hide VALU work, not
+  matrix time: put MFMA waves on different SIMDs.
 
 What the guide states:
 - "The core operation implemented inside the matrix core is the 4 × 1 times 1 × 4 outer matrix product, yielding

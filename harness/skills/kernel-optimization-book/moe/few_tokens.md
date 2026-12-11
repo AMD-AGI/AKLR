@@ -46,10 +46,9 @@ nodes instead of three.
   weighted accumulation) (S2; read from the source, not from a trace).
 - The two-node build was faster than the three-node one at every count measured, 4–512 tokens: 1.129 at 4, 1.054 at
   64, 1.070 at 512 *(field, E13)*. Above 512 tokens measure both.
-- A node that does almost no work read about 4 µs on a tracer that signals every packet, and node costs added
-  (4.24 µs for one, 8.11 µs for two) *(field, E14)*. A tracer that signals only the timed kernels reads an empty kernel
-  at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9–E10): count nodes × ~2.2 µs or more as
-  the call's fixed cost there (estimated; × ~4.2 µs on the per-packet tracer) (`../gemm/small_m.md` §1).
+- A tracer that signals only the timed kernels reads an empty kernel at about 2.2 µs, more with the grid
+  (`../pitfalls/profiled_timer_floor.md` E9–E10): count nodes × ~2.2 µs or more as the call's fixed cost there
+  (estimated) (`../gemm/small_m.md` §1).
 - Removing the sort node saved 3.5–5.3 µs per call at 4–64 tokens *(field, E12)*. The node's own work grows with
   tokens (alone 4.35 µs at 8, 36.3 at 1024, 135 at 4096) *(field, E14)*, and the saving with it (13.5 µs at 512)
   *(field, E12)*. At a new token or expert count, time the sort node alone first.
@@ -119,8 +118,8 @@ write it.
 ## Counter-signals
 
 - **1 and 2 tokens.** The same-shape kernel built for every token count, with no sort, one set of workgroups per
-  route and a fixed-order stage 2, read 2.437 and 1.958 over aiter at 1 and 2 tokens; as built it loses from 4
-  tokens on (more launches, and a weight repack per call at 4 and 16) *(field, E6)*, a loss of that build, not of the per-route structure (S7).
+  route and a fixed-order stage 2, read 2.437 and 1.958 over aiter at 1 and 2 tokens; as built it loses at 4
+  and 16 tokens (more launches, and a weight repack per call) *(field, E6)*, a loss of that build, not of the per-route structure (S7).
   Per-route costs weight traffic: m · k / (E · (1 − (1 − k/E)^m)) times the sorted structure's under uniform
   routing, 1.13 at 8 and 1.65 at 32 tokens here (estimated). A two-launch per-route path at 4–16 tokens is not measured: time it.
 - **4 tokens, and 128 or more.** With only its token list extended the folded kernel read 0.955 over aiter at 4
@@ -176,11 +175,13 @@ The atomic stage 2 makes the output differ run to run; judge it by a whole-outpu
   *(field, E11)*.
 - A barrier-free per-wave sort (ballot, DPP prefix) in that fold did not gain *(field, E9)*.
 - Port against its source 48.5–51.5 dB SQNR at 8–64 tokens *(field, E7)*.
+- A node that does almost no work read about 4 µs on a tracer that signals every packet, and node costs added
+  (4.24 µs for one, 8.11 µs for two) *(field, E14)*.
 
 ## Evidence
 
 - E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, per-kernel CUDA-graph timer (Kineto); one run per arm, aiter re-timed in each arm] the source with the fold off at these counts (three nodes) against the fold on: 8 tokens 39.086 vs 34.376 µs, 16 53.201 vs 49.683, 32 84.284 vs 79.193, 64 102.04 vs 95.673; aiter / candidate 1.007 vs 1.146, 1.015 vs 1.088, 1.058 vs 1.132, 1.043 vs 1.099 (257 experts, inter 256, top-9, the bench's input sets)
-- E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] aiter / candidate pooled over the GPUs' runs, times on the first GPU: the kernel of the same shape built for every token count (no sort at 1–2 tokens, one set of workgroups per route, fixed-order stage 2; weights repacked on every call at 4 and 16 tokens) 2.437 at 1 token (10.86 against 26.39 µs), 1.958 at 2 (15.00 against 29.41), 0.106 at 4 (243.2 against 25.75), 0.922 at 8, 0.184 at 16 (290.7 against 53.39); the folded kernel 1.131 at 8, 1.096 at 16; bf16 output elements differing bitwise over 8 calls on the same inputs: that kernel 0 at 1, 2, 4, 8, 16 tokens, the folded kernel (atomic stage 2) 19,150–22,346 of 49,152 at 8 tokens and 36,680–38,321 of 98,304 at 16 (MXFP4 fused MoE, 257 experts, top-9, model dim 6144, inter 256)
+- E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] aiter / candidate pooled over the GPUs' runs, times on the first GPU: the kernel of the same shape built for every token count (no sort at 1–2 tokens, one set of workgroups per route, fixed-order stage 2; weights repacked on every call at 4 and 16 tokens) 2.437 at 1 token (10.86 against 26.39 µs), 1.958 at 2 (15.00 against 29.41), 0.106 at 4 (243.2 against 25.75), 0.184 at 16 (290.7 against 53.39); the folded kernel 1.131 at 8, 1.096 at 16; bf16 output elements differing bitwise over 8 calls on the same inputs: that kernel 0 at 1, 2, 4, 8, 16 tokens, the folded kernel (atomic stage 2) 19,150–22,346 of 49,152 at 8 tokens and 36,680–38,321 of 98,304 at 16 (MXFP4 fused MoE, 257 experts, top-9, model dim 6144, inter 256)
 - E7 [2026-10, gfx950, FlyDSL 0.3.2, N=3, three of the bench's input sets per token count, SQNR of the bf16 outputs] port vs aiter 45.88–49.89 dB, source vs aiter 45.85–51.88, port vs source 48.49–51.53, port run 2 vs run 1 48.35–51.87 at 8, 16, 32, 64 tokens
 - E8 [2026-10, gfx950, FlyDSL 0.3.2, N=1 per arm, the run's bench harness (warmup 3, 20 iterations), arms back to back in one session; prelude time from Kineto] separate prelude 3.9 / 4.7 / 4.7 / 5.1 / 5.4 µs at 8 / 12 / 16 / 24 / 32 tokens; folded with every row of the block quantized: 54.37 / 72.75 / 87.59 / 116.84 / 141.47 against 53.40 / 72.03 / 87.39 / 115.39 / 138.34 µs; folded with only rows 0–15 loaded and quantized into LDS (plus a swizzle at 8 tokens and one weight tile in flight at 12): 51.29 / 71.14 / 87.70 against 53.46 / 72.72 / 88.07 µs at 8 / 12 / 16 tokens; all 32 rows quantized into LDS read 58.62 / 84.02 / 93.88 against 51.82 / 72.08 / 89.46 µs (Kineto); the kept fold +1.07% of the score in a paired ablation (fp8-activation × MXFP4 SiTUv2 fused MoE, 896 experts, top-16, inter 384, model dim 3584)
 - E9 [2026-10, gfx950, FlyDSL 0.3.2, N=1–2, the run's bench harness (warmup 3, 20 iterations), one session] the sort chain (mask clear to placement barrier) run twice per stage-1 workgroup: +0.64 / +0.94 / +0.39 / +1.60 / +1.09 µs over 49.86 / 67.78 / 83.09 / 109.90 / 135.88 µs at 8 / 12 / 16 / 24 / 32 tokens; a per-wave sort with ballot, DPP prefix and no barrier on the load path: 50.15 / 67.67 / 83.38 / 110.92 / 136.38 µs, the same in a second bench (same kernel as E8)
