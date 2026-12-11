@@ -108,8 +108,11 @@ jobs:
             }
             const issue = { ...context.repo, issue_number: Number(ISSUE) };
             const repository = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`;
-            // One placeholder per campaign of the run, and the same run for each.
-            let left = schemas.map(schema => `](${repository}/actions/workflows/shepherd-campaign.yml#${schema})`);
+            // Campaigns sharing a pod share one run: the table puts the placeholder on the group's first
+            // row (and "″" on the rest), so replace every matching placeholder present in the comment once.
+            const placeholders = [...new Set(schemas)].map(
+              schema => `](${repository}/actions/workflows/shepherd-campaign.yml#${schema})`
+            );
             const shepherd = `/${context.repo.repo}/shepherd `;
             const link = `[${context.runId}](${repository}/actions/runs/${context.runId})`;
             // The comment may come a little after the run: the shepherd starts its campaigns and
@@ -118,17 +121,17 @@ jobs:
               const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
               const found = comments.reverse().find(comment =>
                 comment.user.type === 'Bot' && comment.body.includes(shepherd) &&
-                left.some(from => comment.body.includes(from)));
+                placeholders.some(from => comment.body.includes(from)));
               if (found) {
                 let body = found.body;
-                left = left.filter(from => {
-                  const end = body.indexOf(from);
-                  if (end < 0) return true;
-                  body = body.slice(0, body.lastIndexOf('[', end)) + link + body.slice(end + from.length);
-                  return false;
-                });
+                for (const from of placeholders) {
+                  let end;
+                  while ((end = body.indexOf(from)) >= 0) {
+                    body = body.slice(0, body.lastIndexOf('[', end)) + link + body.slice(end + from.length);
+                  }
+                }
                 await github.rest.issues.updateComment({ ...context.repo, comment_id: found.id, body });
-                if (!left.length) return;
+                return;
               }
               await new Promise(resolve => setTimeout(resolve, 15000));
             }

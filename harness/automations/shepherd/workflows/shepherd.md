@@ -18,6 +18,9 @@ on:
   bots: ["aklr-shepherd[bot]"]
   stale-check: false
   status-comment: false
+  github-app:
+    client-id: ${{ vars.SHEPHERD_APP_ID }}
+    private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
   permissions:
     issues: read
   steps:
@@ -107,6 +110,7 @@ safe-outputs:
   add-comment:
     footer: false
     max: 8
+    max-links: 256
     target: "*"
     replace-older-comments: true
   replace-label:

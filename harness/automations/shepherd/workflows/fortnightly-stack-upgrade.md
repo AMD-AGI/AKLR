@@ -145,6 +145,7 @@ safe-outputs:
     target: "*"
     required-labels: [upgrade-stack]
   add-comment:
+    footer: false
     max: 1
     target: "*"
     required-labels: [upgrade-stack]

@@ -11,11 +11,6 @@ engine:
 
 max-daily-ai-credits: -1
 
-on:
-  github-app:
-    client-id: ${{ vars.SHEPHERD_APP_ID }}
-    private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
-
 pre-steps:
   - name: Start from an empty workspace
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +

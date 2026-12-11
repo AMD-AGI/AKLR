@@ -15,6 +15,8 @@ Go straight to the point. Be extra concise.
   3. an error or a blocker that changes the plan, a check you did not run included.
 - Be exact: a pull request as `#123`, a file as `path:line`, a schema, a workspace or a playbook in
   backticks, a number with its baseline ("1.12x over aiter").
+- Write every link inline as `[label](url)` — never reference-style (`[label][id]` and `[id]: url`),
+  which the publisher escapes. Use pipe tables, never raw HTML `<table>` or `<br>`.
 - No emoji, greeting, thanks, apology or praise. No background, and nothing about how you worked.
 
 This is about what you write, not about what you do: investigate, verify and use tools as far as the work

@@ -301,6 +301,7 @@ def test_a_locks_workflow_dispatch_holds_its_inputs_only(path):
 def test_the_output_style_is_one_shared_fragment_and_every_commenting_agent_has_its_own_format():
     text = (SHEPHERD / "workflows/shared/output-style.md").read_text()
     assert text.startswith("## Output style\n") and "## Output format" in text
+    assert "inline as `[label](url)`" in text and "`[label][id]`" in text and "raw HTML `<table>`" in text
     assert not (SHEPHERD / "workflows/shared/comments-style.md").exists()
     commenting = [path.stem for path in REQUESTS if "add-comment" in source(path.stem)[0]["safe-outputs"]]
     assert set(commenting) == {AGENT, DOCTOR}
@@ -316,6 +317,7 @@ def test_the_output_style_is_one_shared_fragment_and_every_commenting_agent_has_
     # A playbook's page says the layout of its request's comment, whose first sentence names it.
     assert page().index("\n## Output format\n") < page().index("\n## Never\n")
     assert 'its page\'s "Output format"' in source(AGENT)[1] and f"that `{PLAYBOOK}`\nstarted" in page()
+    assert "put `″` in `Track` on each" in page()
     readme = (SHEPHERD / "README.md").read_text()
     assert "comments-style" not in readme and "## Output style" not in readme
 
@@ -358,9 +360,14 @@ def test_the_shepherd_is_the_members_entry_and_the_one_agent_of_a_request():
     on = front[True]
     assert on["label_command"] == {"name": "shepherd", "events": ["issues"], "remove_label": False}
     assert "roles" not in on and on["bots"] == [APP] and on["workflow_dispatch"] is None
+    assert on["github-app"] == {
+        "client-id": "${{ vars.SHEPHERD_APP_ID }}",
+        "private-key": "${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}",
+    }
     outputs = front["safe-outputs"]
     assert outputs["dispatch-workflow"] == {"workflows": [CAMPAIGN], "max": 32} and "jobs" not in outputs
     assert outputs["add-comment"]["target"] == "*" and outputs["replace-label"]["target"] == "*"
+    assert outputs["add-comment"]["max-links"] == 256
     transitions = outputs["replace-label"]["allowed-transitions"]
     statuses = {"shepherd:running", "shepherd:done", "shepherd:needs-diagnose", "shepherd:idle"}
     assert {t["to"] for t in transitions if t["from"] == "shepherd"} == statuses
@@ -388,6 +395,7 @@ def test_the_shepherd_is_the_members_entry_and_the_one_agent_of_a_request():
     assert "Request that status before you start a campaign" in prompt
     assert "From `shepherd`, on a pass a label started. Always" in prompt
     assert "Remove trigger label" not in (LOCKS / f"{AGENT}.lock.yml").read_text()
+    assert '\\"max_links\\":256' in (LOCKS / f"{AGENT}.lock.yml").read_text()
     # No second workflow is started for a request: the foreman and the playbook's own workflow are gone.
     assert "foreman" not in prompt and "foreman" not in (SHEPHERD / "README.md").read_text()
 
@@ -580,7 +588,10 @@ def test_a_campaign_puts_its_run_into_the_playbooks_comment_as_soon_as_it_is_dis
     placeholder = f"/actions/workflows/{CAMPAIGN}.yml#"
     assert placeholder + "${schema})" in script and placeholder + "<schema>)" in page()
     assert (
-        "JSON.parse(TARGETS).map(target => target.schema)" in script and "if (!left.length) return;" in script
+        "JSON.parse(TARGETS).map(target => target.schema)" in script
+        and "while ((end = body.indexOf(from)) >= 0)" in script
+        and "await github.rest.issues.updateComment({ ...context.repo, comment_id: found.id, body });\nreturn;"
+        in "\n".join(line.strip() for line in script.splitlines())
     )
     assert "`/${context.repo.repo}/shepherd `" in script
 
@@ -745,14 +756,13 @@ def test_what_is_shared_is_what_every_agent_has_and_each_workflow_declares_the_r
     assert set(base) == {
         "engine",
         "max-daily-ai-credits",
-        True,
         "pre-steps",
         "ambient-folders",
         "network",
         "safe-outputs",
         "jobs",
     }
-    assert set(base[True]) == {"github-app"} and set(base["jobs"]) == {"detection"}
+    assert set(base["jobs"]) == {"detection"}
     assert set(base["safe-outputs"]) == {"report-failure-as-issue", "github-app", "threat-detection"}
     assert not (shared / "output-style.md").read_text().startswith("---"), "words alone"
     assert (
@@ -761,6 +771,7 @@ def test_what_is_shared_is_what_every_agent_has_and_each_workflow_declares_the_r
     for path in SOURCES:
         own = yaml.safe_load(path.read_text().removeprefix("---\n").split("\n---\n", 1)[0])
         assert own["imports"][0] == BASE and set(own["imports"]) <= {BASE, STYLE}, path.stem
+        assert ("github-app" in own[True]) == (path.stem == AGENT), path.stem
         # Who comments on a request has the style; the stack upgrade's one comment is its skill's.
         assert (path in REQUESTS and "add-comment" in own["safe-outputs"]) == (STYLE in own["imports"])
         # What gh-aw does not merge from an import, and the tools, least for each, are the workflow's own.
@@ -814,7 +825,7 @@ def assert_fortnightly_frame(name, script, branches, timeouts=(120, 140)):
     assert mine["imports"] == [BASE]
     assert (front["max-ai-credits"], front["max-daily-ai-credits"]) == (-1, -1)
     on = front[True]
-    assert set(mine[True]) == FORTNIGHTLY_TRIGGERS and set(on) - set(mine[True]) == {"github-app"}
+    assert set(mine[True]) == FORTNIGHTLY_TRIGGERS and set(on) == set(mine[True])
     assert script.BEIJING_TZ.utcoffset(None).total_seconds() == 8 * 3600
     assert on["workflow_run"] == {
         "workflows": [yaml.safe_load((LOCKS / script.CI_WORKFLOW).read_text())["name"]],
@@ -896,7 +907,7 @@ def test_the_stack_upgrade_is_its_own_pull_request_with_its_own_label():
     assert push["allow-merged-base-baseline"] is True and "allow-merged-base-baseline" not in pull
     assert outputs["update-pull-request"] == {"target": target, "title": False, "body": True}
     assert outputs["close-pull-request"] == {"max": 3, "target": "*", "required-labels": [label]}
-    assert outputs["add-comment"] == {"max": 1, "target": "*", "required-labels": [label]}
+    assert outputs["add-comment"] == {"footer": False, "max": 1, "target": "*", "required-labels": [label]}
 
     assert set(jobs) == {
         "pre_activation", "activation", "gate", "agent", "detection", "safe_outputs", "push_refused",
