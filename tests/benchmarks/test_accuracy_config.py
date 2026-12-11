@@ -27,7 +27,7 @@ def glm_fp8():
 
 def test_the_shipped_config_and_recipes_load():
     config = load_config()
-    assert [g["model"]["id"] for g in groups(config)] == ["glm52-fp4", "glm52-fp8", "qwen38next-fp4"]
+    assert [g["model"]["id"] for g in groups(config)] == ["glm52-fp4", "glm52-fp8"]
     for group in groups(config):
         recipe = load_recipe(group)
         assert niah_fits(
