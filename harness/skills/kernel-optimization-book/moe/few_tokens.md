@@ -110,7 +110,7 @@ write it.
 
 ## When it applies
 
-- Calls of tens of µs where the sort is a node of its own: 8–64 tokens here, 34.4–95.7 µs folded *(field, E1)*.
+- Calls of tens of µs where the sort is a node of its own: 8–64 tokens here, 34.4–95.7 µs folded (`../cases/fused_moe_shuffled_16x16_few_tokens.md` E1).
 - The sort fits one 256-thread workgroup (9M items) and up to 256 + 1 experts as written.
 - Tile-M 16, inline activation quantization, one compile per token count (a fixed list of counts).
 - Bounded, not bitwise, accuracy: stage 2 adds into `out` with bf16x2 atomics (§3, `grouped_sorted_tokens.md` §6).
@@ -180,7 +180,6 @@ The atomic stage 2 makes the output differ run to run; judge it by a whole-outpu
 
 ## Evidence
 
-- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, per-kernel CUDA-graph timer (Kineto); one run per arm, aiter re-timed in each arm] the source with the fold off at these counts (three nodes) against the fold on: 8 tokens 39.086 vs 34.376 µs, 16 53.201 vs 49.683, 32 84.284 vs 79.193, 64 102.04 vs 95.673; aiter / candidate 1.007 vs 1.146, 1.015 vs 1.088, 1.058 vs 1.132, 1.043 vs 1.099 (257 experts, inter 256, top-9, the bench's input sets)
 - E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] aiter / candidate pooled over the GPUs' runs, times on the first GPU: the kernel of the same shape built for every token count (no sort at 1–2 tokens, one set of workgroups per route, fixed-order stage 2; weights repacked on every call at 4 and 16 tokens) 2.437 at 1 token (10.86 against 26.39 µs), 1.958 at 2 (15.00 against 29.41), 0.106 at 4 (243.2 against 25.75), 0.184 at 16 (290.7 against 53.39); the folded kernel 1.131 at 8, 1.096 at 16; bf16 output elements differing bitwise over 8 calls on the same inputs: that kernel 0 at 1, 2, 4, 8, 16 tokens, the folded kernel (atomic stage 2) 19,150–22,346 of 49,152 at 8 tokens and 36,680–38,321 of 98,304 at 16 (MXFP4 fused MoE, 257 experts, top-9, model dim 6144, inter 256)
 - E7 [2026-10, gfx950, FlyDSL 0.3.2, N=3, three of the bench's input sets per token count, SQNR of the bf16 outputs] port vs aiter 45.88–49.89 dB, source vs aiter 45.85–51.88, port vs source 48.49–51.53, port run 2 vs run 1 48.35–51.87 at 8, 16, 32, 64 tokens
 - E8 [2026-10, gfx950, FlyDSL 0.3.2, N=1 per arm, the run's bench harness (warmup 3, 20 iterations), arms back to back in one session; prelude time from Kineto] separate prelude 3.9 / 4.7 / 4.7 / 5.1 / 5.4 µs at 8 / 12 / 16 / 24 / 32 tokens; folded with every row of the block quantized: 54.37 / 72.75 / 87.59 / 116.84 / 141.47 against 53.40 / 72.03 / 87.39 / 115.39 / 138.34 µs; folded with only rows 0–15 loaded and quantized into LDS (plus a swizzle at 8 tokens and one weight tile in flight at 12): 51.29 / 71.14 / 87.70 against 53.46 / 72.72 / 88.07 µs at 8 / 12 / 16 tokens; all 32 rows quantized into LDS read 58.62 / 84.02 / 93.88 against 51.82 / 72.08 / 89.46 µs (Kineto); the kept fold +1.07% of the score in a paired ablation (fp8-activation × MXFP4 SiTUv2 fused MoE, 896 experts, top-16, inter 384, model dim 3584)

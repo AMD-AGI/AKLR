@@ -161,7 +161,7 @@ Recorded once, on kernels this book does not carry; measure before acting.
   saving was 0.84% in training.
 - §2 **Screen with kernel-only, decide in the step:** *(field, E6)* kernel time converted to step time at 81% over one
   series of changes; a probe 0.5% faster on the deployed grid was 0.71% slower in training.
-- §3 **A running model's trace carries contention:** *(field, E7)* the median read 4–8% low; *(field, E8)* the
+- §3 **A running model's trace carries contention:** *(field, E7)* the median read 4–8% low; (`grouped_workflow.md` E2) the
   long-tail calls overlapped collectives.
 - §4 **A probe tree goes stale when the tree under test is refactored** *(field, E11)*: re-measure on the tree that
   will land, with every file it changed.
@@ -180,7 +180,6 @@ Recorded once, on kernels this book does not carry; measure before acting.
 - E5 [2026-09, gfx950, FlyDSL ?, N=?, MoE decode score under graph replay] launching a MoE sorting kernel once more cost +2.29 µs at 64 tokens and +2.41 µs at 128; the batch sizes that do not run it did not move (a MoE sorting kernel, GLM-5.2 TP4/EP4 a4w4 MoE decode)
 - E6 [2026-09, gfx950, FlyDSL ?, N=? (two training A/B pairs), training step wall] compute kernels −7.78 ms per step gave −6.31 ms of wall (81%); with the grouped GEMM files reverted, the deployed-grid single-GPU probe read 0.5% faster and training 0.71% slower (gpt-oss-20b)
 - E7 [2026-08, gfx950, FlyDSL ?, N=1 profiled step (24 calls per shape), training trace] the per-shape median took 4–9% longer than the minimum (throughput 4–8% low) from concurrent work; the minimum, a call without contention, gives the kernel's speed (gpt-oss-20b fp8 training trace, EP1, G=32, six grouped GEMM shapes)
-- E8 [2026-08, gfx950, FlyDSL ?, N=? (one rank-0 trace, steps 30–32), training trace, kernels paired with ops by External id] in every layout the long-tail calls (duration above 1.3× the median) overlapped NCCL kernels for 96–100% of their duration on average, the other calls 0–7% (gpt-oss-20b training trace; Primus-Turbo@c932b278)
 - E10 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, interleaved paired rounds, run again on a second GPU] identical code, a frozen copy in its own module against the live build: frozen/live 0.9983–1.0021 at every place (no difference); 12 guard readings per place and statistic: min of four rounds 0.9956–1.001, geometric mean of four 0.9972–1.003 (FlyDSL fused MoE, model_dim 4096, 32 experts, top-2, inter_dim 4096, 16 / 128 / 512 / 2048 / 8192 tokens, arms on the same or on separate tensors)
 - E11 [2026-08, gfx950, FlyDSL ?, N=3 reads] the wgrad half of a band remap, +4.8% on a probe tree copied before a refactor, read 1118.24 / 1115.72 / 1119.97 with one of three changed files synced; with all three, gm 1161.93 → 1165.93 (+0.34%), min 1031.2 → 1042.0 (+1.05%) (gpt-oss bf16 grouped GEMM)
 - E12 [2026-09, gfx950, FlyDSL 0.2.4, N=4+4 samples, gemm-only arms in one run, A-vs-A on a code-identical control arm] the control arm read −0.02% on the balanced cell and +1.39% on the skewed cell (gpt-oss fused GLU/dGLU grouped GEMMs, fc2_dglu)
