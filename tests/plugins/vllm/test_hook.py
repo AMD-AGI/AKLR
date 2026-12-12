@@ -36,6 +36,7 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     Plan,
     aiter_moe_choice,
     check_verdict,
+    dsa_head_rows,
     graph_route,
     in_projection,
     layer_check,
@@ -1015,6 +1016,15 @@ def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_reque
     ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
     behind vLLM's own KDA attention."""
     assert served_rows() == (frozenset({5, 10}), frozenset({5}))
+
+
+def test_on_the_k31_image_the_kda_launch_and_the_dsa_head_run_at_every_step_the_route_takes():
+    """On the Kimi-K3.1 image a two-request step runs its KDA layers' attention on kimi_k3_kda_pre too, and a DSA
+    layer's head runs on kimi_k3_dsa_pre at every taken step that op's schemas hold (5 and 10 rows). Without
+    ``k31`` (vLLM 0.34.0) the rows are the case above's."""
+    taken, kda_rows = served_rows(k31=True)
+    assert kda_rows == frozenset({5, 10})
+    assert dsa_head_rows(taken) == frozenset({5, 10})
 
 
 @pytest.mark.parametrize(

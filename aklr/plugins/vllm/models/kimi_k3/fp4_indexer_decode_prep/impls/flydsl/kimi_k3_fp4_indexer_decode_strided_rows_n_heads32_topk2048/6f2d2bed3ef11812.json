@@ -1,0 +1,257 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_fp4_indexer_decode_strided_rows_n_heads32_topk2048",
+  "contract_id": "kimi_k3_fp4_indexer_decode@1.0",
+  "description": "vLLM's Kimi-K3.1 DSA indexer of a decode step on one rank, with an MXFP4 index cache (the whole of _fp4_indexer for a step of decodes alone): the step's keys stored, then each row's scores of its sequence's keys and its top-k keys with their scores. Key i is stored at slot slots[i] of cache as kimi_k3_fp4_indexer_decode_prep@1.0 stores it, nothing for a negative slot. The rows are n_seqs sequences of n_rows / n_seqs rows each, in order. Row r of sequence s has the keys j < row_ends[r] (none below 1, at most 64 * n_table_pages), key j the cache's slot block_table[s, j // 64] * 64 + j % 64 as the store leaves it, its scale bytes E8M0 codes other than 255. The row's score of key j is the sum over heads h of relu(q_h . k_j) * (float32(weights[r, h]) * float32(weight_scale)), q_h the row's MXFP4 head and k_j the MXFP4 key, both decoded exactly, in float32. A row of at most topk keys holds indices[r, j] = j and scores[r, j] = its score for each key j in order, then -1 and -inf (what aiter's top-k leaves of such a row: every key, in order). A row of more keys holds its topk highest-scoring keys and their scores, in any order, any of the keys that tie the topk-th. A key and a query head are quantized as vLLM's _quantize does, per group of 32 values: the scale is 2^ceil(log2(max(amax / 6, 0.0001))) (amax / 6 in float32, its biased exponent at most 254), stored as that biased exponent (E8M0); each value divided by the scale takes the nearest E2M1 code (0, 0.5, 1, 1.5, 2, 3, 4, 6), a tie the even code, with the sign bit where it is negative and its code is not 0; two codes a byte, the lower nibble first.",
+  "op_type": "fp4_indexer_decode_prep",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows of the step: its decode tokens."
+    },
+    "n_seqs": {
+      "type": "var",
+      "description": "Sequences (requests) of the step, each of n_rows / n_seqs rows."
+    },
+    "n_keys": {
+      "type": "var",
+      "description": "Keys the step stores: one per token of vLLM's slot mapping."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Index heads: 16, 32 or 64 (aiter's row-group tiles)."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Top-k entries per row: whole pages."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of 64 keys of the index cache."
+    },
+    "n_table_pages": {
+      "type": "var",
+      "description": "Pages of a sequence's block table (vLLM's width: the model's longest sequence on a rank)."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's index query heads, wq_index's output."
+    },
+    "keys": {
+      "shape": [
+        "n_keys",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's index key after its LayerNorm (k_index_norm's output)."
+    },
+    "slots": {
+      "shape": [
+        "n_keys"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "64 * n_pages - 1",
+        "distinct": true
+      },
+      "description": "Each key's slot of the index cache (page slot // 64, offset slot % 64), the ones that are not negative distinct."
+    },
+    "weights": {
+      "shape": [
+        "n_rows",
+        "n_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's head weights, wv_index's output."
+    },
+    "cache": {
+      "shape": [
+        "n_pages",
+        64,
+        68
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 64,
+        "hi": 127,
+        "distinct": false
+      },
+      "description": "This layer's index cache, as vLLM views it: pages of 64 keys, a page's 4352 bytes its keys' E2M1 values group by group, then their E8M0 scales. The step's keys are stored into it, and the rows' keys read from it."
+    },
+    "block_table": {
+      "shape": [
+        "n_seqs",
+        "n_table_pages"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "n_pages - 1",
+        "distinct": false
+      },
+      "description": "Each sequence's pages of the index cache, in key order (vLLM's block table rows)."
+    },
+    "row_ends": {
+      "shape": [
+        "n_rows"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": "64 * min(n_table_pages, 18) - 63 * min(1, n_table_pages // 18)",
+        "hi": "64 * min(n_table_pages, 18)",
+        "distinct": false
+      },
+      "description": "Each row's key count on this rank: its causal bound, localized (vLLM's row_ends)."
+    },
+    "weight_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The head and softmax scales folded into every weight."
+    }
+  },
+  "outputs": {
+    "indices": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "description": "Each row's top-k keys (vLLM's topk_indices_buffer rows), -1 past a short row's keys."
+    },
+    "scores": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "float32",
+      "description": "The scores of indices' keys (vLLM's DCP score rows), -inf past a short row's keys."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_seqs": 1,
+        "n_keys": 5,
+        "n_pages": 150,
+        "n_table_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_seqs": 2,
+        "n_keys": 10,
+        "n_pages": 300,
+        "n_table_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_seqs": 8,
+        "n_keys": 40,
+        "n_pages": 1200,
+        "n_table_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_seqs": 16,
+        "n_keys": 80,
+        "n_pages": 2400,
+        "n_table_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 240,
+        "n_seqs": 48,
+        "n_keys": 240,
+        "n_pages": 7200,
+        "n_table_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "cache": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Kimi-K3.1's whole indexer of a decode step (kimi_k3_fp4_indexer_decode@1.0) in FlyDSL for gfx950, one launch:\nthe step's keys stored into the index cache, each row's scores of its sequence's keys, and its top-k keys with their\nscores (vLLM's store_keys, out.fill_(-1), quantize_queries_and_weights, aiter's row-group scorer and aiter's per-row\ntop-k).\n\nA workgroup is one wave, and no wave waits for another: what a wave needs of another's work it computes itself.\n\n- A scoring wave (row r, part p of PARTS) owns the row's pages p, p + PARTS, ..: STEPS / PARTS of the top-k's STEPS\n  pages of 64 keys. It reads the row's key count, its pages' table entries, and for lane (g, l), g = lane // 16, the\n  group g of the row's query heads l and 16 + l (..), which it quantizes to MXFP4 in registers as the MFMA's operand\n  (vLLM's rule, as the preparation's kernel does: a wave quantizes the whole query of its row). Its pages' keys are\n  read while it quantizes. A page of keys is scored by the scaled FP4 MFMA (16 heads by 16 keys by 128 values, a\n  key's four group scales in one word), the relu and the head weights in registers, the four groups of 16 lanes\n  summed so that lane 16 g + l holds key 16 g + l's score: one store of the scores row and one of the ids row a\n  page. A key from the row's count on gets -inf and -1, a page past the row's keys the same without being read.\n- A key the step stores may be one a row scores. A scoring wave holds every slot of the step and compares its page\n  with them: a key stored into that page is quantized from the step's keys into the operand's lanes (and its scale\n  into the scale word) in place of what the page holds, so the score is the stored key's whether the store has\n  landed or not.\n- A key wave (key i) stores key i into its slot, a quarter of a group a lane, as the preparation's kernel does.\n- A row of more keys than the top-k is left to its own wave (the row's last): it scores every page of the row into\n  a scratch row, finds the top-k-th score by bisection on the scores' ordered bits (32 counts of the row), and\n  writes the keys above it and, in key order, as many of the keys equal to it as complete the top-k.\n\nThe quantization is the preparation kernel's: a group's scale byte from its largest magnitude's bits without the\ndivision by 6, a value's E2M1 code as min(2a, a + 2, a / 2 + 4) rounded to the nearest even integer by a sum with\n2^23.\n\nOne build per head count, top-k width, parts and key chunks serves every row, sequence and key count, page count,\npage stride and table width (launch arguments).\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.compiler import from_c_void_p\nfrom flydsl.expr import math as fmath\nfrom flydsl.expr import range_constexpr, rocdl\nfrom flydsl.expr.typing import BFloat16, Float4E2M1FN, Float32, Int32, Int64, T, Uint8\nfrom flydsl.expr.typing import Vector as Vec\n\n_WAVE = 64\n_HEAD_DIM = 128\n_GROUPS = 4  # groups of 32 values of a head and of a key\n_PAGE_KEYS = 64\n_PAGE_VALUE_BYTES = 4096  # a page's values, four groups of 64 keys' 16 bytes; its scales follow\n_FLOOR_EXPONENT = 114  # 1e-4 rounded up to a power of two: 2^-13\n_ROUND = 8388608.0  # 2^23\n_HEADS = (16, 32, 64)\n_KEY_PARTS = 4  # lanes a key's group of 32 values is split across in a key wave\n_KEY_CHUNKS = 4  # the step's slots a scoring wave holds: 64 a chunk\n_BISECTIONS = 32\n\n\ndef _ld(p, off, ty=None):\n    if ty is None:\n        return fx.ptr_load(fx.add_offset(p, off))\n    return fx.ptr_load(fx.add_offset(p, off), ty)\n\n\ndef _st(val, p, off):\n    fx.ptr_store(val, fx.add_offset(p, off))\n\n\ndef _max(a, b):\n    return (a > b).select(a, b)\n\n\ndef _min(a, b):\n    return (a < b).select(a, b)\n\n\ndef _uniform(v):\n    \"\"\"A value every lane holds alike, as the wave's one value.\"\"\"\n    return Int32(rocdl.readfirstlane(T.i32, Int32(v)))\n\n\ndef scale_exponent(amax_bits):\n    \"\"\"The biased exponent of 2^ceil(log2(amax / 6)) from amax's float32 bits, amax a positive bf16 value: vLLM's\n    exponent(amax / 6) + (its mantissa != 0), before the floor.\"\"\"\n    return ((amax_bits + 0x3FFFFF) >> 23) - 2\n\n\ndef _group_words(ptr, word, part, parts):\n    \"\"\"A group's 16 int32 words (32 bf16 values) from ptr[word], the lane's own part of them (16 / parts words)\n    first, then the other parts in turn.\"\"\"\n    per = 16 // parts\n    words = []\n    for r in range(parts):\n        at = word + Int64(((part + r) & (parts - 1)) * per)\n        for c in range(per // 4):\n            vec = Vec(_ld(ptr, at + 4 * c, T.i32x4))\n            for i in range(4):\n                words.append(Int32(vec[i]))\n    return words\n\n\ndef _scale(words):\n    \"\"\"A group's scale byte (as int32) from its 16 words.\"\"\"\n    high, low = Int32(0), Int32(0)\n    for w in words:\n        magnitudes = w & Int32(0x7FFF7FFF)\n        # the high halves order the words; the low halves, shifted up, are float32 bits themselves\n        high = _max(high, magnitudes)\n        low = _max(low, magnitudes << 16)\n    amax = _max(high & Int32(0x7FFF0000), low)\n    return _max(scale_exponent(amax), Int32(_FLOOR_EXPONENT))\n\n\ndef _rounded(magnitude_bits, inv):\n    \"\"\"The float32 bits of 2^23 + code of one magnitude (float32 bits) times inv: 2a, a + 2 and a / 2 + 4 each\n    rounded to an integer by the sum with 2^23, the smallest of them.\"\"\"\n    a = magnitude_bits.bitcast(Float32) * inv\n    by_half = ((a + a) + Float32(_ROUND)).bitcast(Int32)\n    by_one = (a + Float32(_ROUND + 2.0)).bitcast(Int32)\n    by_two = (a * Float32(0.5) + Float32(_ROUND + 4.0)).bitcast(Int32)\n    return _min(_min(by_half, by_one), by_two)\n\n\ndef _nibble(rounded, sign):\n    \"\"\"The 4-bit code: the low three bits of rounded, and the sign bit (sign: 8 where negative) where they are not\n    0.\"\"\"\n    return (rounded | (sign & (rounded + 7))) & Int32(15)\n\n\ndef _byte(word, inv):\n    \"\"\"A word's two values as their byte: the code of the low half in the lower nibble.\"\"\"\n    low = _nibble(_rounded((word & Int32(0x7FFF)) << 16, inv), (word >> 12) & 8)\n    high = _nibble(_rounded(word & Int32(0x7FFF0000), inv), (word >> 28) & 8)\n    return low | (high << 4)\n\n\ndef _quantize(ptr, word, part, parts):\n    \"\"\"The lane's part of the group at ptr[word]: (the group's scale byte as int32, the part's 16 / parts bytes as\n    int32 values in order).\"\"\"\n    words = _group_words(ptr, word, part, parts)\n    e = _scale(words)\n    # 2^(127 - e): a finite bf16 amax keeps e <= 253, so a normal power of two\n    inv = ((Int32(254) - e) << 23).bitcast(Float32)\n    return e, [_byte(w, inv) for w in words[: 16 // parts]]\n\n\ndef _operand(values):\n    \"\"\"A group's 16 bytes (int32 values) as the MFMA's operand: four int32 words, a byte's lower nibble first.\"\"\"\n    words = [\n        values[4 * k] | (values[4 * k + 1] << 8) | (values[4 * k + 2] << 16) | (values[4 * k + 3] << 24)\n        for k in range(4)\n    ]\n    return Vec.from_elements(words, Int32)\n\n\ndef _store_key(keys, cache, row, lane, at):\n    \"\"\"A key lane's values: its part of group grp of key row quantized into the page, the key's first byte of group\n    0 at cache[at]. Returns the group's scale byte (as int32).\"\"\"\n    parts = _KEY_PARTS\n    part = lane & (parts - 1)\n    grp = lane >> 2\n    # keys in int32 words: row * 64 + grp * 16\n    e, values = _quantize(keys, row * 64 + Int64(grp * 16), part, parts)\n    first = at + Int64(grp * 1024 + part * (16 // parts))\n    for b in range(16 // parts):\n        _st(Uint8(values[b]), cache, first + b)\n    return e\n\n\ndef _ordered(bits):\n    \"\"\"A float32's bits as an int32 that orders as the float does (-0.0 below 0.0).\"\"\"\n    return bits ^ ((bits >> 31) & Int32(0x7FFFFFFF))\n\n\n@functools.cache\ndef _build(n_heads, topk, parts):\n    H = n_heads\n    M = H // 16  # the MFMA's 16-head tiles\n    STEPS = topk // _PAGE_KEYS  # pages of a row's top-k\n    K = STEPS // parts  # pages a scoring wave owns\n    LOG2_PARTS = parts.bit_length() - 1\n    AHEAD = min(K, 2)  # pages a scoring wave reads before it knows its row's key count\n    KEY_LANES = _GROUPS * _KEY_PARTS\n\n    @flyc.kernel\n    def indexer_decode(\n        q,\n        keys,\n        slots,\n        weights,\n        cache,\n        table,\n        row_ends,\n        indices,\n        scores,\n        scratch,\n        n_rows: fx.Int32,\n        n_keys: fx.Int32,\n        per_seq: fx.Int32,\n        table_pages: fx.Int32,\n        table_stride: fx.Int64,\n        last_page: fx.Int32,\n        page_stride: fx.Int64,\n        scratch_stride: fx.Int64,\n        weight_scale: fx.Float32,\n    ):\n        bid = Int32(fx.block_idx.x)\n        lane = Int32(fx.thread_idx.x)\n        col = lane & 15  # the MFMA's column: a head of a tile, a key of a 16-key tile\n        grp = lane >> 4  # the group of 32 values\n        scoring = n_rows * parts\n        minus_inf = Float32(float(\"-inf\"))\n\n        mfma = [\n            fx.make_mma_atom(\n                fx.rocdl.cdna4.MFMA_Scale(16, 16, 128, Float4E2M1FN, Float4E2M1FN, opsel_a=0, opsel_b=nt)\n            )\n            for nt in range(4)\n        ]\n\n        def row_keys(loaded):\n            \"\"\"The row's key count from its loaded bound, within the table: (count, whether the row's top-k is\n            every key).\"\"\"\n            end = _min(_max(_uniform(loaded), Int32(0)), table_pages * _PAGE_KEYS)\n            return end, end <= Int32(topk)\n\n        def load_slots():\n            \"\"\"The step's slots as loaded, 64 a chunk, a lane a slot (a lane past the keys reads the last).\"\"\"\n            return [\n                Int64(_ld(slots, Int64(_min(Int32(c * _WAVE) + lane, n_keys - 1))))\n                for c in range(_KEY_CHUNKS)\n            ]\n\n        def step_slots(loaded):\n            \"\"\"(Each chunk's pages, each chunk's offsets in the page) of the loaded slots; page -1 for no key.\"\"\"\n            pages, offsets = [], []\n            for c in range_constexpr(_KEY_CHUNKS):\n                slot = loaded[c]\n                live = ((Int32(c * _WAVE) + lane) < n_keys) & (slot >= Int64(0))\n                pages.append(live.select(Int32(slot >> 6), Int32(-1)))\n                offsets.append(Int32(slot & Int64(_PAGE_KEYS - 1)))\n            return pages, offsets\n\n        def query(row64):\n            \"\"\"The row's query words for this lane: per 16-head tile, group grp of head 16 * tile + col.\"\"\"\n            return [\n                _group_words(q, (row64 * H + Int64(mi * 16 + col)) * 64 + Int64(grp * 16), 0, 1)\n                for mi in range(M)\n            ]\n\n        def head_weights(row64):\n            \"\"\"This lane's head weights times weight_scale: per tile, heads 16 * tile + 4 * grp .. + 3.\"\"\"\n            out = []\n            for mi in range_constexpr(M):\n                four = Vec(_ld(weights, row64 * H + Int64(mi * 16 + grp * 4), T.vec(4, T.bf16))).to(Float32)\n                out.append([Float32(four[e]) * weight_scale for e in range(4)])\n            return out\n\n        def quantized(words):\n            \"\"\"The query's operands and scales, a tile each.\"\"\"\n            operands, exponents = [], []\n            for mi in range_constexpr(M):\n                e = _scale(words[mi])\n                inv = ((Int32(254) - e) << 23).bitcast(Float32)\n                frag = fx.make_rmem_tensor(4, fx.Int32)\n                frag.store(_operand([_byte(w, inv) for w in words[mi]]))\n                operands.append(frag)\n                exponents.append(e)\n            return operands, exponents\n\n        def table_entry(seq64, step):\n            \"\"\"The table's entry of a sequence's step, as loaded (a step past the table reads its last entry).\"\"\"\n            return Int32(_ld(table, seq64 * table_stride + Int64(_min(step, table_pages - 1))))\n\n        def page_of(entry):\n            \"\"\"The page a loaded table entry names, in the cache.\"\"\"\n            return _uniform(_min(_max(entry, Int32(0)), last_page))\n\n        def page_keys(page):\n            \"\"\"A page's keys for this lane: (key 16 * nt + col's group grp, nt = 0..3; the four keys' scales of\n            that group, a byte each).\"\"\"\n            base = Int64(page) * page_stride\n            values = [_ld(cache, base + Int64(grp * 1024 + (nt * 16 + col) * 16), T.i32x4) for nt in range(4)]\n            scale = Vec(\n                _ld(cache, base + Int64(_PAGE_VALUE_BYTES + grp * _PAGE_KEYS + col * 4), T.vec(1, T.i32))\n            )\n            return values, Int32(scale[0])\n\n        def with_stored(page, values, scale, slot_pages, slot_offsets):\n            \"\"\"The page's keys with the step's keys stored into it in place: each quantized from the step's keys\n            into the lanes that hold it.\"\"\"\n            for c in range_constexpr(_KEY_CHUNKS):\n                hits = Int64(rocdl.ballot(T.i64, slot_pages[c] == page))\n                count = Int64(fmath.ctpop(hits))\n                init = [hits, scale] + list(values)\n                for _i, state in range(Int64(0), count, 1, init=init):\n                    left = Int64(state[0])\n                    at = Int32(fmath.cttz(left))\n                    offset = Int32(rocdl.readlane(T.i32, slot_offsets[c], at))\n                    key = Int64(Int32(c * _WAVE) + at)\n                    e, fresh = _quantize(keys, key * 64 + Int64(grp * 16), 0, 1)\n                    mine = col == (offset & 15)\n                    tile = offset >> 4\n                    shift = tile * 8\n                    word = Int32(state[1])\n                    word = mine.select((word & ~(Int32(255) << shift)) | (e << shift), word)\n                    operand = _operand(fresh)\n                    tiles = [\n                        (mine & (tile == Int32(nt))).select(operand, Vec(state[2 + nt])).ir_value()\n                        for nt in range(4)\n                    ]\n                    results = yield [left & (left - Int64(1)), word] + tiles\n                scale = Int32(results[1])\n                values = [results[2 + nt] for nt in range(4)]\n            return values, scale\n\n        def page_scores(values, scale, operands, exponents, w):\n            \"\"\"The 64 keys' scores, lane 16 * grp + col holding key 16 * grp + col's.\"\"\"\n            zero = fx.full(4, 0.0, fx.Float32)\n            sums = []\n            for nt in range_constexpr(4):\n                b_frag = fx.make_rmem_tensor(4, fx.Int32)\n                b_frag.store(Vec(values[nt]))\n                total = Float32(0.0)\n                for mi in range_constexpr(M):\n                    c_frag = fx.make_rmem_tensor(4, fx.Float32)\n                    c_frag.store(zero)\n                    fx.gemm(\n                        mfma[nt], c_frag, operands[mi], b_frag, c_frag, scale_a=exponents[mi], scale_b=scale\n                    )\n                    relu = Vec(c_frag.load()).maximumf(zero)\n                    for e in range_constexpr(4):\n                        total = fx.fma(relu[e], w[mi][e], total)\n                sums.append(total)\n            # the lanes of a column hold four heads' share of each tile: summed across the groups so that group\n            # g keeps tile g's total (two exchanges with the lane 16 and 32 away)\n            odd, upper = (grp & 1) == Int32(1), (grp & 2) == Int32(2)\n\n            def other(value, away):\n                peer = (lane ^ Int32(away)) * 4\n                return Int32(rocdl.ds_bpermute(T.i32, peer, value.bitcast(Int32))).bitcast(Float32)\n\n            first = odd.select(sums[1], sums[0]) + other(odd.select(sums[0], sums[1]), 16)\n            second = odd.select(sums[3], sums[2]) + other(odd.select(sums[2], sums[3]), 16)\n            return upper.select(second, first) + other(upper.select(first, second), 32)\n\n        if bid < scoring:\n            row = bid >> LOG2_PARTS\n            part = bid & (parts - 1)\n            row64 = Int64(row)\n            seq64 = Int64(row // per_seq)\n            # the reads in the order they go out: the row's query, its head weights and the step's slots, which\n            # wait for nothing; the row's bound and its pages' table entries; then the pages' keys, which wait\n            # for the entries. What is computed of them comes after.\n            words = query(row64)\n            w = head_weights(row64)\n            stored = load_slots()\n            bound = Int32(_ld(row_ends, row64))\n            raw = [table_entry(seq64, part + Int32(k * parts)) for k in range(K)]\n            rocdl.sched_barrier(0)\n            entries = [page_of(raw[k]) for k in range(K)]\n            loaded = [page_keys(entries[k]) for k in range(AHEAD)]\n            rocdl.sched_barrier(0)\n            slot_pages, slot_offsets = step_slots(stored)\n            end, is_short = row_keys(bound)\n            steps = is_short.select((end + (_PAGE_KEYS - 1)) >> 6, Int32(0))\n            out_at = row64 * topk + Int64(lane)\n\n            if part < steps:\n                operands, exponents = quantized(words)\n                for k in range_constexpr(K):\n                    step = part + Int32(k * parts)\n                    at = out_at + Int64(step * _PAGE_KEYS)\n                    if step < steps:\n                        values, scale = loaded[k] if k < AHEAD else page_keys(entries[k])\n                        values, scale = with_stored(entries[k], values, scale, slot_pages, slot_offsets)\n                        total = page_scores(values, scale, operands, exponents, w)\n                        key = step * _PAGE_KEYS + lane\n                        live = key < end\n                        _st(live.select(total, minus_inf), scores, at)\n                        _st(live.select(key, Int32(-1)), indices, at)\n                    else:\n                        _st(minus_inf, scores, at)\n                        _st(Int32(-1), indices, at)\n            else:\n                if is_short:\n                    for k in range_constexpr(K):\n                        at = out_at + Int64((part + Int32(k * parts)) * _PAGE_KEYS)\n                        _st(minus_inf, scores, at)\n                        _st(Int32(-1), indices, at)\n\n        if (bid >= scoring) & (bid < scoring + n_keys):\n            key64 = Int64(bid - scoring)\n            slot = Int64(_ld(slots, key64))\n            if (slot >= Int64(0)) & (lane < Int32(KEY_LANES)):\n                offset = Int32(slot & Int64(_PAGE_KEYS - 1))\n                page = (slot >> 6) * page_stride\n                key_e = _store_key(keys, cache, key64, lane, page + Int64(offset * 16))\n                if (lane & (_KEY_PARTS - 1)) == Int32(0):\n                    # the scale: the group's 64 in aiter's transposed 16 x 4 order\n                    scale_at = _PAGE_VALUE_BYTES + (lane >> 2) * _PAGE_KEYS\n                    _st(Uint8(key_e), cache, page + Int64(scale_at + (offset & 15) * 4 + (offset >> 4)))\n\n        if bid >= scoring + n_keys:\n            row = bid - scoring - n_keys\n            row64 = Int64(row)\n            end, _is_short = row_keys(Int32(_ld(row_ends, row64)))\n            if end > Int32(topk):\n                seq64 = Int64(row // per_seq)\n                w = head_weights(row64)\n                slot_pages, slot_offsets = step_slots(load_slots())\n                operands, exponents = quantized(query(row64))\n                steps = (end + (_PAGE_KEYS - 1)) >> 6\n                # the scratch row in whole chunks of 256 scores, a lane four of them\n                chunks = (steps + 3) >> 2\n                base = row64 * scratch_stride\n                for step in range(steps):\n                    page = page_of(table_entry(seq64, step))\n                    values, scale = page_keys(page)\n                    values, scale = with_stored(page, values, scale, slot_pages, slot_offsets)\n                    total = page_scores(values, scale, operands, exponents, w)\n                    key = step * _PAGE_KEYS + lane\n                    _st((key < end).select(total, minus_inf), scratch, base + Int64(key))\n                for step in range(steps, chunks * 4):\n                    _st(minus_inf, scratch, base + Int64(step * _PAGE_KEYS + lane))\n\n                def ordered_chunk(c):\n                    \"\"\"Chunk c's scores of this lane: (their bits, their ordered bits), four each.\"\"\"\n                    four = Vec(_ld(scratch, base + Int64(c * 256 + lane * 4), T.i32x4))\n                    bits = [Int32(four[j]) for j in range(4)]\n                    return bits, [_ordered(b) for b in bits]\n\n                def lanes(mask):\n                    \"\"\"How many lanes a condition holds in.\"\"\"\n                    return Int32(fmath.ctpop(Int64(rocdl.ballot(T.i64, mask))))\n\n                # the top-k-th largest score's ordered bits: the largest value at least topk scores reach\n                lo, hi = Int64(-(2**31)), Int64(2**31 - 1)\n                for _i in range(Int32(_BISECTIONS)):\n                    mid = lo + ((hi - lo + Int64(1)) >> 1)\n                    at_least = Int32(0)\n                    for c in range(chunks):\n                        _bits, ords = ordered_chunk(c)\n                        for j in range_constexpr(4):\n                            at_least = at_least + lanes(ords[j] >= Int32(mid))\n                    reached = at_least >= Int32(topk)\n                    lo = reached.select(mid, lo)\n                    hi = reached.select(hi, mid - Int64(1))\n                threshold = Int32(lo)\n                above = Int32(0)\n                for c in range(chunks):\n                    _bits, ords = ordered_chunk(c)\n                    for j in range_constexpr(4):\n                        above = above + lanes(ords[j] > threshold)\n                room = Int32(topk) - above\n\n                # the keys above the threshold and, in key order, the first room keys equal to it, packed in key\n                # order: a key's place is the count of taken keys before it\n                lower = (Int64(1) << Int64(lane)) - Int64(1)\n\n                def before(masks):\n                    \"\"\"How many of the conditions' keys lie in lower lanes of the chunk.\"\"\"\n                    total = Int32(0)\n                    for j in range_constexpr(4):\n                        total = total + Int32(fmath.ctpop(Int64(rocdl.ballot(T.i64, masks[j])) & lower))\n                    return total\n\n                taken, ties = Int32(0), Int32(0)\n                for c in range(chunks):\n                    bits, ords = ordered_chunk(c)\n                    equal = [o == threshold for o in ords]\n                    seen = ties + before(equal)\n                    take = []\n                    for j in range_constexpr(4):\n                        take.append((ords[j] > threshold) | (equal[j] & (seen < room)))\n                        seen = seen + equal[j].select(Int32(1), Int32(0))\n                    place = taken + before(take)\n                    for j in range_constexpr(4):\n                        if take[j]:\n                            at = row64 * topk + Int64(place)\n                            _st(c * 256 + lane * 4 + Int32(j), indices, at)\n                            _st(bits[j].bitcast(Float32), scores, at)\n                        place = place + take[j].select(Int32(1), Int32(0))\n                    for j in range_constexpr(4):\n                        taken = taken + lanes(take[j])\n                        ties = ties + lanes(equal[j])\n\n    @flyc.jit\n    def launch(\n        q,\n        keys,\n        slots,\n        weights,\n        cache,\n        table,\n        row_ends,\n        indices,\n        scores,\n        scratch,\n        n_rows: fx.Int32,\n        n_keys: fx.Int32,\n        per_seq: fx.Int32,\n        table_pages: fx.Int32,\n        table_stride: fx.Int64,\n        last_page: fx.Int32,\n        page_stride: fx.Int64,\n        scratch_stride: fx.Int64,\n        weight_scale: fx.Float32,\n        grid: fx.Int32,\n        stream: fx.Stream,\n    ):\n        indexer_decode(\n            q,\n            keys,\n            slots,\n            weights,\n            cache,\n            table,\n            row_ends,\n            indices,\n            scores,\n            scratch,\n            n_rows,\n            n_keys,\n            per_seq,\n            table_pages,\n            table_stride,\n            last_page,\n            page_stride,\n            scratch_stride,\n            weight_scale,\n        ).launch(grid=(grid, 1, 1), block=(_WAVE, 1, 1), stream=stream)\n\n    return launch\n\n\ndef _p(dtype, address):\n    return from_c_void_p(dtype, address, assumed_align=16)\n\n\ndef _parts(n_rows, steps):\n    \"\"\"Scoring waves a row: 16 up to 64 rows, 8 past them (a wave then owns 2 or 4 of a top-k of 32 pages); for\n    another top-k the largest power of two under that which its pages are whole multiples of.\"\"\"\n    parts = 16 if n_rows <= 64 else 8\n    while steps % parts:\n        parts //= 2\n    return parts\n\n\ndef _args(\n    q,\n    keys,\n    slots,\n    weights,\n    cache,\n    block_table,\n    row_ends,\n    indices,\n    scores,\n    scratch,\n    weight_scale,\n    parts,\n    stream,\n):\n    \"\"\"The launch's arguments: pointers (the bf16 values as int32 words, the cache as bytes), the counts, the\n    table's, the cache's and the scratch's strides, the scale, the grid (parts waves a row, a wave a key, a wave a\n    row again for a row of more keys than the top-k) and the stream.\"\"\"\n    n_rows, n_keys = q.shape[0], keys.shape[0]\n    n_seqs, table_pages = block_table.shape\n    return (\n        _p(Int32, q.data_ptr()),\n        _p(Int32, keys.data_ptr()),\n        _p(Int64, slots.data_ptr()),\n        _p(BFloat16, weights.data_ptr()),\n        _p(Uint8, cache.data_ptr()),\n        _p(Int32, block_table.data_ptr()),\n        _p(Int32, row_ends.data_ptr()),\n        _p(Int32, indices.data_ptr()),\n        _p(Float32, scores.data_ptr()),\n        _p(Float32, scratch.data_ptr()),\n        int(n_rows),\n        int(n_keys),\n        int(n_rows // n_seqs),\n        int(table_pages),\n        int(block_table.stride(0)),\n        int(cache.shape[0] - 1),\n        int(cache.stride(0)),\n        int(scratch.stride(0)),\n        float(weight_scale),\n        int(n_rows * parts + n_keys + n_rows),\n        stream,\n    )\n\n\ndef run(*, q, keys, slots, weights, cache, block_table, row_ends, indices, scores, storage, weight_scale):\n    \"\"\"indices and scores, filled; the keys into cache, in place.\"\"\"\n    n_rows, n_heads = q.shape[:2]\n    topk = indices.shape[1]\n    if n_heads not in _HEADS:\n        raise NotImplementedError(f\"{n_heads} index heads: the row-group layout takes 16, 32 or 64\")\n    if keys.shape[0] > _KEY_CHUNKS * _WAVE:\n        raise NotImplementedError(\n            f\"{keys.shape[0]} keys a step: a scoring wave holds {_KEY_CHUNKS * _WAVE} slots\"\n        )\n    assert q.shape[2] == _HEAD_DIM and keys.shape[1] == _HEAD_DIM and topk % _PAGE_KEYS == 0\n    assert n_rows % block_table.shape[0] == 0 and scores.shape == indices.shape\n    # dense rows, heads and keys; the cache's pages dense, any distance apart\n    assert q.is_contiguous() and keys.is_contiguous() and slots.is_contiguous() and weights.is_contiguous()\n    assert row_ends.is_contiguous() and block_table.stride(1) == 1\n    assert indices.is_contiguous() and scores.is_contiguous() and cache.stride()[1:] == (cache.shape[2], 1)\n    parts = _parts(n_rows, topk // _PAGE_KEYS)\n    launch = _build(n_heads, topk, parts)\n    # a row of more keys than the top-k scores its pages here: whole chunks of 256 keys, read by that row alone\n    width = -(-block_table.shape[1] // 4) * 4 * _PAGE_KEYS\n    scratch = torch.empty((n_rows, width), dtype=torch.float32, device=q.device)\n    stream = fx.Stream(torch.cuda.current_stream(q.device))\n    launch(\n        *_args(\n            q,\n            keys,\n            slots,\n            weights,\n            cache,\n            block_table,\n            row_ends,\n            indices,\n            scores,\n            scratch,\n            weight_scale,\n            parts,\n            stream,\n        )\n    )\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,279 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_indexer_decode_meta",
+  "contract_id": "kimi_k3_indexer_decode_meta@1.0",
+  "description": "A decode step of n_reqs rows and n_tokens tokens whose first n_live rows are live requests of window tokens each, token t of the step the token t % window of request t // window; the rest are padding. For a live token, g = seq_lens[t // window] - window + t % window + 1, the tokens of its sequence it may see: staged_global_seq_lens[t] = g and staged_seq_lens[t] is this rank's share of them under decode context parallelism, floor(g / (cp_interleave * dcp_size)) * cp_interleave + clamp(g mod (cp_interleave * dcp_size) - dcp_rank * cp_interleave, 0, cp_interleave) (vLLM's get_dcp_local_seq_lens), and row t of expanded_block_table is row t // window of block_table. For every later token both lengths are 0 (the share as far as staged_seq_lens reaches, past the step's tokens too) and expanded_block_table[t, 0] = 0, the row's other columns left as they were. staged_decode_lens[t] = 1 for every token. staged_per_req_decode_lens[r] is window for a live request, 0 for a padding row. Nothing else is written.",
+  "op_type": "indexer_decode_meta",
+  "axes": {
+    "n_live": {
+      "type": "var",
+      "description": "Live requests: the step's leading rows."
+    },
+    "table_width": {
+      "type": "var",
+      "description": "Columns of the block table."
+    },
+    "n_reqs": {
+      "type": "var",
+      "description": "Rows of the step: the live requests, then the padding rows."
+    },
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens of the step, the graph's padding tokens after the live requests' included."
+    },
+    "n_staged": {
+      "type": "var",
+      "description": "Entries of the local lengths staged: the step's tokens, then those an earlier step left that are zeroed."
+    }
+  },
+  "attrs": {
+    "window": 5
+  },
+  "inputs": {
+    "block_table": {
+      "shape": [
+        "n_live",
+        "table_width"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 16777215,
+        "distinct": false
+      },
+      "description": "The live requests' rows of the indexer's block table: each request's KV pages."
+    },
+    "seq_lens": {
+      "shape": [
+        "n_live"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 5,
+        "hi": 1048576,
+        "distinct": false
+      },
+      "description": "Each live request's sequence length, this step's tokens included."
+    },
+    "expanded_block_table": {
+      "shape": [
+        "n_tokens",
+        "table_width"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 16777215,
+        "distinct": false
+      },
+      "description": "The block-table row of each of the step's tokens (the builder's expanded_block_table_buffer), holding what earlier steps left: a live token's row is written, a later token's first column."
+    },
+    "dcp_size": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Ranks of the decode context parallel group."
+    },
+    "dcp_rank": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "This rank in the group, below dcp_size."
+    },
+    "cp_interleave": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Tokens a rank takes in its turn (vLLM's cp_kv_cache_interleave_size)."
+    }
+  },
+  "outputs": {
+    "staged_seq_lens": {
+      "shape": [
+        "n_staged"
+      ],
+      "dtype": "int32",
+      "description": "Each token's context length in this rank's share (the builder's decode_seq_lens_buffer)."
+    },
+    "staged_global_seq_lens": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "description": "Each token's context length in the whole sequence (the builder's global_decode_seq_lens_buffer)."
+    },
+    "staged_decode_lens": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int32",
+      "description": "1 a token: each is scored as a row of its own (the builder's decode_lens_buffer)."
+    },
+    "staged_per_req_decode_lens": {
+      "shape": [
+        "n_reqs"
+      ],
+      "dtype": "int32",
+      "description": "Each row's tokens of the step (the builder's per_req_decode_lens_buffer)."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_live": 1,
+        "table_width": 2048,
+        "n_reqs": 1,
+        "n_tokens": 5,
+        "n_staged": 5
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 1,
+        "table_width": 2048,
+        "n_reqs": 2,
+        "n_tokens": 10,
+        "n_staged": 10
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 2,
+        "table_width": 2048,
+        "n_reqs": 2,
+        "n_tokens": 10,
+        "n_staged": 10
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 5,
+        "table_width": 2048,
+        "n_reqs": 8,
+        "n_tokens": 40,
+        "n_staged": 40
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 8,
+        "table_width": 2048,
+        "n_reqs": 8,
+        "n_tokens": 40,
+        "n_staged": 40
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 8,
+        "table_width": 2048,
+        "n_reqs": 8,
+        "n_tokens": 40,
+        "n_staged": 240
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 16,
+        "table_width": 2048,
+        "n_reqs": 16,
+        "n_tokens": 80,
+        "n_staged": 80
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 40,
+        "table_width": 2048,
+        "n_reqs": 48,
+        "n_tokens": 240,
+        "n_staged": 240
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    },
+    {
+      "axes": {
+        "n_live": 48,
+        "table_width": 2048,
+        "n_reqs": 48,
+        "n_tokens": 240,
+        "n_staged": 240
+      },
+      "scalars": {
+        "dcp_size": 8,
+        "dcp_rank": 3,
+        "cp_interleave": 64
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.3.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "###############################################################################\n# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (c) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.\n# Copyright contributors to the vLLM project\n#\n# Adapted from vLLM (https://github.com/vllm-project/vllm)\n# Source: vllm/v1/attention/backends/mla/indexer.py (PrepareUniformDecodeKernel, a Triton kernel, and the statements\n# of DeepseekV32IndexerMetadataBuilder.build around it) and vllm/v1/attention/backends/utils.py\n# (get_dcp_local_seq_lens), as in vLLM 0.0.0+kk31.020490a (the Kimi-K3.1-Pro image)\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/vllm/models/kimi_k3 (kimi_k3_indexer_decode_meta): rewritten in FlyDSL for gfx950, a\n# thread a token; the two lengths, the decode lengths, the rows' token counts and the tail's zeros written by the\n# same launch; padding rows after the live requests; the block-table rows copied in chunks of columns\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n###############################################################################\n\n\"\"\"Kimi-K3.1's DSA indexer decode metadata (kimi_k3_indexer_decode_meta@1.0) staged in one FlyDSL launch for gfx950.\n\nThread i of the grid is token i of the step. A live token (i below n_live * window) reads its request's sequence\nlength and writes the length of context it may see, in the whole sequence and in this rank's share of it under\ndecode context parallelism; a later token gets zeros (the share as far as it is staged) and a zero in the first\ncolumn of its block-table row. Thread i also writes token i's decode length (1) and row i's tokens of the step (the\nwindow for a live request, 0 for a padding row). The block-table rows are copied by the same threads in a second\nrole: thread i takes CHUNK columns of the row of token i // chunks, where chunks is the row's width in CHUNKs (the\nlast chunk repeats the row's last column instead of a guard on each). Every size but the window is a launch\nargument, the grid too: one build serves every step.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\n\nNT = 256  # threads of a workgroup\nCHUNK = 16  # block-table columns a thread copies\n\n\ndef _ptr(addr, dtype):\n    return fx.inttoptr(fx.PointerType.get(dtype.ir_type, fx.AddressSpace.Global, dtype.width // 8), fx.Int64(addr))\n\n\ndef _load(addr, offset):\n    return fx.Int32(fx.ptr_load(fx.add_offset(_ptr(addr, fx.Int32), offset)))\n\n\ndef _store(addr, offset, value):\n    fx.ptr_store(fx.Int32(value), fx.add_offset(_ptr(addr, fx.Int32), offset))\n\n\n@flyc.kernel\ndef kimi_k3_indexer_decode_meta(\n    BlockTable: fx.Int64,\n    SeqLens: fx.Int64,\n    Expanded: fx.Int64,\n    LocalLens: fx.Int64,\n    GlobalLens: fx.Int64,\n    DecodeLens: fx.Int64,\n    PerReq: fx.Int64,\n    n_live: fx.Int32,\n    n_reqs: fx.Int32,\n    n_tokens: fx.Int32,\n    n_staged: fx.Int32,\n    width: fx.Int32,\n    row_stride: fx.Int32,\n    out_stride: fx.Int32,\n    chunks: fx.Int32,\n    dcp_size: fx.Int32,\n    dcp_rank: fx.Int32,\n    interleave: fx.Int32,\n    WINDOW: fx.Constexpr[int],\n):\n    i = fx.Int32(fx.block_idx.x) * NT + fx.Int32(fx.thread_idx.x)\n    live_tokens = n_live * WINDOW\n    is_live = i < live_tokens\n    if i < n_staged:\n        # a later token reads request 0's length (there is one) and keeps none of it\n        request = is_live.select(i // WINDOW, fx.Int32(0))\n        seen = _load(SeqLens, request) - WINDOW + (i - (i // WINDOW) * WINDOW) + 1\n        # this rank's share: whole turns of the group, then its part of the turn under way\n        turn = interleave * dcp_size\n        turns = seen // turn\n        rest = seen - turns * turn - dcp_rank * interleave\n        rest = (rest > 0).select(rest, fx.Int32(0))\n        rest = (rest < interleave).select(rest, interleave)\n        _store(LocalLens, i, is_live.select(turns * interleave + rest, fx.Int32(0)))\n        if i < n_tokens:\n            _store(GlobalLens, i, is_live.select(seen, fx.Int32(0)))\n            _store(DecodeLens, i, 1)\n            if i >= live_tokens:\n                _store(Expanded, fx.Int64(i) * fx.Int64(out_stride), 0)\n    if i < n_reqs:\n        _store(PerReq, i, (i < n_live).select(fx.Int32(WINDOW), fx.Int32(0)))\n    if i < live_tokens * chunks:\n        token = i // chunks\n        first = (i - token * chunks) * CHUNK\n        source = fx.Int64(token // WINDOW) * fx.Int64(row_stride)\n        target = fx.Int64(token) * fx.Int64(out_stride)\n        last = width - 1\n        for k in fx.range_constexpr(CHUNK):\n            column = first + k\n            column = fx.Int64((column < last).select(column, last))\n            _store(Expanded, target + column, _load(BlockTable, source + column))\n\n\n@functools.cache\ndef _build(window):\n    \"\"\"The launch at ``window`` tokens a live request; every other size, the grid too, is its argument.\"\"\"\n\n    @flyc.jit\n    def launch(\n        BlockTable: fx.Int64,\n        SeqLens: fx.Int64,\n        Expanded: fx.Int64,\n        LocalLens: fx.Int64,\n        GlobalLens: fx.Int64,\n        DecodeLens: fx.Int64,\n        PerReq: fx.Int64,\n        n_live: fx.Int32,\n        n_reqs: fx.Int32,\n        n_tokens: fx.Int32,\n        n_staged: fx.Int32,\n        width: fx.Int32,\n        row_stride: fx.Int32,\n        out_stride: fx.Int32,\n        chunks: fx.Int32,\n        dcp_size: fx.Int32,\n        dcp_rank: fx.Int32,\n        interleave: fx.Int32,\n        grid: fx.Int32,\n        Enabled: fx.Int32,\n        stream: fx.Stream,\n    ):\n        # flyc.compile calls the compiled host wrapper once, with no tensors yet: every real call passes Enabled 1\n        if Enabled != 0:\n            kimi_k3_indexer_decode_meta(\n                BlockTable, SeqLens, Expanded, LocalLens, GlobalLens, DecodeLens, PerReq,\n                n_live, n_reqs, n_tokens, n_staged, width, row_stride, out_stride, chunks,\n                dcp_size, dcp_rank, interleave, window,\n            ).launch(grid=(grid, 1, 1), block=(NT, 1, 1), stream=stream)  # fmt: skip\n\n    return flyc.compile(launch, *([0] * 7), 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, fx.Stream(None))\n\n\ndef run(\n    *,\n    block_table,\n    seq_lens,\n    expanded_block_table,\n    staged_seq_lens,\n    staged_per_req_decode_lens,\n    window,\n    dcp_size,\n    dcp_rank,\n    cp_interleave,\n    staged_global_seq_lens,\n    staged_decode_lens,\n):\n    \"\"\"The four staged buffers and the tokens' block-table rows written in place, in one launch on the current\n    stream.\"\"\"\n    n_live, width = block_table.shape\n    n_reqs = staged_per_req_decode_lens.shape[0]\n    n_tokens = expanded_block_table.shape[0]\n    n_staged = staged_seq_lens.shape[0]\n    chunks = -(-width // CHUNK)\n    # a thread a staged length and a row's tokens, and a thread a CHUNK of a live token's block-table row\n    threads = max(n_staged, n_reqs, n_live * window * chunks)\n    tensors = (\n        block_table,\n        seq_lens,\n        expanded_block_table,\n        staged_seq_lens,\n        staged_global_seq_lens,\n        staged_decode_lens,\n        staged_per_req_decode_lens,\n    )\n    # dense rows: the two tables' row strides are passed, every other tensor is read and written element by element\n    assert block_table.stride(1) == 1 and expanded_block_table.stride(1) == 1 and threads < 2**31\n    assert seq_lens.is_contiguous() and all(x.is_contiguous() for x in tensors[3:])\n    _build(window)(\n        *[x.data_ptr() for x in tensors],\n        n_live,\n        n_reqs,\n        n_tokens,\n        n_staged,\n        width,\n        block_table.stride(0),\n        expanded_block_table.stride(0),\n        chunks,\n        int(dcp_size),\n        int(dcp_rank),\n        int(cp_interleave),\n        -(-threads // NT),\n        1,\n        fx.Stream(torch._C._cuda_getCurrentRawStream(block_table.device.index)),\n    )\n"
+      }
+    ]
+  }
+}
