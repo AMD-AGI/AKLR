@@ -826,6 +826,49 @@ class Mxfp8NopeRowsDistribution(Distribution):
         return bool(((codes & 0x7F) != 0x7F).all() & ((exponents >= 8) & (exponents <= 246)).all())
 
 
+class ExpertParallelTopkIdsDistribution(Distribution):
+    """One expert-parallel rank's top-k ids, as sglang's standard dispatcher hands them to the rank's
+    experts: an expert of the rank's, local in [0, local_experts), or -1 for another rank's; a row's
+    local ids distinct. Drawn as distinct global ids in [0, global_experts) per row, as
+    IntRangeDistribution's, of which one rank's block of ``local_experts`` (at a random multiple of
+    it, as ExpertMaskDistribution's) is kept, less its start, and the rest are -1: about
+    local_experts / global_experts of the routes are the rank's."""
+
+    kind: Literal["expert_parallel_topk_ids"] = "expert_parallel_topk_ids"
+    local_experts: str | int
+    global_experts: str | int
+    # (lo, hi) order for op.py's check: local_experts <= global_experts
+    expr_fields = ("local_experts", "global_experts")
+
+    def accepts_dtype(self, dtype):
+        import torch
+
+        if not DTYPE_TRAITS[dtype].is_integral or torch_dtypes(dtype)[0] == torch.bool:
+            return False
+        limits = torch.iinfo(torch_dtypes(dtype)[0])
+        local = self.constant_value("local_experts")
+        return limits.min <= -1 and (local is None or local - 1 <= limits.max)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        local, total = self.local_experts, self.global_experts
+        if local < 1 or total % local:
+            raise ValueError(f"{total} experts do not split into ranks of {local}")
+        if shape[-1] > total:
+            raise ValueError(f"{shape[-1]} distinct routes a row of {total} experts")
+        ids = IntRangeDistribution(lo=0, hi=total - 1, distinct=True).sample(shape, DType.INT64, generator)
+        start = local * int(torch.randint(total // local, (), generator=generator))
+        is_local = (ids >= start) & (ids < start + local)
+        return torch.where(is_local, ids - start, -1).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if not bool(((tensor >= -1) & (tensor < self.local_experts)).all()):
+            return False
+        ordered = tensor.sort(dim=-1).values
+        return bool(((ordered[..., 1:] != ordered[..., :-1]) | (ordered[..., 1:] < 0)).all())
+
+
 DistributionUnion = Annotated[
     FiniteDistribution
     | LogUniformDistribution
@@ -845,7 +888,8 @@ DistributionUnion = Annotated[
     | SharedPageRowsDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
-    | PackedRequestRowsDistribution,
+    | PackedRequestRowsDistribution
+    | ExpertParallelTopkIdsDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)

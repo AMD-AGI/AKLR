@@ -2014,4 +2014,39 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # SGLang's native MXFP8 MoE (fused_moe_mxfp8_native) shrunk: MiniMax-M3's top 4, here of 8 experts, the
+    # scales as the e8m0 values SGLang holds as bytes
+    PointSpec(
+        contract_id="mxfp8_moe_swiglu_oai@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_experts": 8, "inter_dim": 128, "topk": 4},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w13": "float8_e4m3fn",
+            "w13_scale": "float8_e8m0",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 1},
+        layout_variant_name="row_major",
+    ),
+    # the same under expert parallelism: 4 of 16 experts on this rank, the others' routes -1
+    PointSpec(
+        contract_id="mxfp8_moe_swiglu_oai@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_experts": 4, "inter_dim": 128, "topk": 4},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w13": "float8_e4m3fn",
+            "w13_scale": "float8_e8m0",
+            "w2": "float8_e4m3fn",
+            "w2_scale": "float8_e8m0",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "out": "bfloat16",
+        },
+        attrs={"ep_size": 4},
+        layout_variant_name="row_major",
+    ),
 )
