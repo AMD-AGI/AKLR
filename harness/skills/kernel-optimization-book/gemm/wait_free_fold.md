@@ -160,14 +160,14 @@ One launch with this fold against the same kernel without a split:
   32 and 64. Time both at each m.
 - A fold that waits is faster where its work spreads over all splits: the owner-per-slice spin fold beat this one by
   15.6% at m=128 (8 splits) and 22% at m=256 on a larger tile *(field, E1)*, but returned millions of NaN on streams
-  limited to 64 and 128 CUs (E3). A waiting fold is safe when each wait is bounded and a split that runs out hands
+  limited to 64 and 128 CUs (`../cases/bf16_n6144_k16384_counter_fold.md` E10). A waiting fold is safe when each wait is bounded and a split that runs out hands
   its share on instead of writing (`../attention/split_kv.md` §2, Bounded wait): on N 3648 × K 7168 a split waits at
   most 2000 `s_memrealtime` ticks (20 µs) for the launch-tagged arrival mask, then hands its share by
   compare-and-swap to the split that completes it. No wrong or nondeterministic output in any concurrency arm, though
   the records do not say whether any wait ran out *(field, E21)*; the kernel reads 1.146–1.870 over aiter's tuned
   bf16 GEMM *(field, E22)*, the fold's share not separated. Without a wait, at m=128 fewer splits win back part of
   the speed, fp16 partials 2.7% (wrong where sums overflow or cancel); bf16-rounded partials broke the accuracy bound
-  *(field, E18)*.
+  (`../cases/bf16_n6144_k16384_counter_fold.md` E3).
 - A separate fold launch can still win: on N = K = 6144 at m=128 the launch-tagged counter fold read 24.66 µs
   against 23.87 for the fold launch *(field, E7)*.
 
@@ -223,15 +223,12 @@ One launch with this fold against the same kernel without a split:
 Recorded once; measure before acting.
 
 - § Counter-signals: a pairwise tree in fixed order does not help: each level waits for its own stores, and the
-  last split pays every level (no faster at m=128, 1.7-2.9% slower elsewhere) *(field, E2)*.
+  last split pays every level (no faster at m=128, 1.7-2.9% slower elsewhere) (`../cases/bf16_n6144_k16384_counter_fold.md` E11).
 
 ## Evidence
 
 - E1 [2026-11, gfx950, FlyDSL 0.3.2, N=4–6, per-kernel CUDA-graph timer through the run's bench harness, arms interleaved, medians of 6 rounds at m ≤ 128 and of 4 at m 256 and 512] owner-per-slice spin fold → wait-free flat fold, its counters launch-tagged: N 6144 × K 16384 m=128 37.95 → 43.90 µs, m=64 32.54 → 33.19 µs, m≤32 within 0.5%; m=256 56.2 → 68.6 µs, m=512 87.1 → 94.3 µs (another reading of the same two kernels: `small_m.md` E107)
-- E2 [2026-11, gfx950, FlyDSL 0.3.2, N=4–6, the run of E1, its third arm] fixed-order pairwise tree vs flat fold: m=128 43.79 vs 43.90 µs, m=64 33.94 vs 33.19, m=32 33.04 vs 32.10, m=256 70.2 vs 68.6, m=512 95.9 vs 94.3
-- E3 [2026-11, gfx950, FlyDSL 0.3.2, N=3 tries a case in one run of the stress test, eager on a CU-masked stream, output against the call alone, NaN summed over the tries] spin fold at m=256: 3,151,872 NaN on 64 CUs, 2,340,864 on 128 CUs, 35.5 and 12.4 ms per call; m=512: 4,276,224 and 3,158,016 NaN; the wait-free fold: none, bit for bit equal
 - E7 [2026-11, gfx950, FlyDSL 0.3.2, N=2, an interleaved A/B (timer not stated in the record), then the bench harness twice] same kernel, tagged-counter fold against the fold launch: m=64 18.30 vs 19.38 µs; m=128 24.66 / 24.65 vs 23.87 / 23.93, loads batched 24.05 vs 23.82; removal probes at m=128 (timing only): swap and sum removed 20.05, swap kept and sum loads removed 21.03; output bitwise equal to the fold-launch kernel across graph replays; dispatch-id probe: two eager calls 4 and 5, a second stream 0 with a different queue address, graph replays 12, 16, 20
-- E18 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=6 rounds, per-kernel CUDA-graph timer, arms rotated] m=128 on the final N 6144 × K 16384 kernel (bf16), only the split, tile or partial format changed: its split 8 (128×192) 47.47–47.61 µs; split 4, 128×96, 256 workgroups 43.20–43.32; split 4 on 64×192 1.450×, on 128 workgroups 1.242×; unscaled fp16 partials 0.973×; bf16-rounded partials 9 elements past the accuracy bound
 - E19 [2026-11, gfx950 (MI355X), HIP 7.15, N=10 trials × 64 tiles per cell, one split held back 300 µs or none] HIP replicas of the compare-and-swap counter (the count wraps modulo `SPLIT`) and the reset-then-add counter (the count only adds), split 4, the counter word preset under this launch's tag: compare-and-swap, completed word 640/640 tiles right; reset-then-add, word at or past `SPLIT` 640/640 tiles unwritten; a word left part-way on either 640/640 wrong with a split held back, 0–64 of 640 without; other tags, zero or random words 640/640 right
 - E21 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=2000 calls per m beside the matmul process (1000 fresh inputs, each run twice); 400 outputs per m in each stream and graph arm (200 rounds of one call on each of two streams); each output against fp32 `a @ bᵀ` (wrong: non-finite or relative max error > 2e-2) and bit for bit against a serial call or its twin] the bounded-wait fold at m 40 and 48 (its first variant) and 80, 160 and 240 (its second): beside a second process running back-to-back bf16 8192 × 8192 matmuls on the same GPU; calls on one stream and on two streams; eager calls on the capture stream alternating with replays of a graph on another stream; two graphs, both captured on one stream, replayed on two streams: 0 wrong, 0 non-finite, 0 differing, in every arm (bf16 GEMM n3648 k7168)
 - E22 [2026-11, gfx950, FlyDSL 0.3.2 (the pin of baseline aiter dbd8bf5), N=1, lower-bound speedup over aiter's tuned bf16 GEMM per size, one run on one MI355X] the bounded-wait fold at m 40, 48 (its first variant) 1.870, 1.819; at m 80, 96, 112, 120, 160, 200, 240 (its second) 1.619, 1.469, 1.269, 1.248, 1.169, 1.146, 1.158 (bf16 GEMM n3648 k7168)

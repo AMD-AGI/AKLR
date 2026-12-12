@@ -453,6 +453,24 @@ def test_a_cited_evidence_line_of_another_page_has_to_exist(tmp_path, monkeypatc
     ]
 
 
+def test_a_long_evidence_line_two_pages_carry_word_for_word_is_cited_where_it_is_kept(tmp_path, monkeypatch):
+    long = "[2026-11, gfx950, FlyDSL 0.3.2, N=3, graph timer with the cache flushed] " + " ".join(
+        f"m={m} {1 + m / 1000:.3f}" for m in range(1, 13)
+    )
+    short = "[2026-11, gfx950, FlyDSL 0.3.2, N=3, timer] 1.2"
+    card = TECHNIQUE.format(backing="sources:\n  - ROCm/FlyDSL@v0.3.2", text="")
+    pages = {
+        "gemm/fold.md": card + f"- E2 {long}\n- E3 {short}\n",
+        "gemm/split.md": card + f"- E5 {short}\n- E6  {long.replace(' N=3', '  N=3')}\n",
+    }
+    _book(tmp_path, monkeypatch, pages)
+    issues = book_lint.copied_evidence([tmp_path / rel for rel in sorted(pages)])
+    # the short line may stand on both pages; the long one, its spacing aside, is cited on the second
+    assert [(issue.path, issue.message) for issue in issues] == [
+        ("gemm/split.md", "E6 is gemm/fold.md E2 word for word: cite it there, (`gemm/fold.md` E2)")
+    ]
+
+
 def test_only_a_case_pins_triton_outside_the_triton_folder(tmp_path, monkeypatch):
     technique = TECHNIQUE.format(backing="sources:\n  - ROCm/FlyDSL@v0.3.2", text="")
     page = technique.replace("flydsl: 0.3.2", "triton: 3.8.0")

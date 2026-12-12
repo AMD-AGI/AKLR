@@ -1019,6 +1019,34 @@ def dead_citations(paths: Iterable[Path]) -> list[Issue]:
     return list(issues.values())
 
 
+# An evidence line longer than this that two pages carry word for word is one measurement kept twice.
+COPIED_EVIDENCE_WORDS = 25
+
+
+def copied_evidence(paths: Iterable[Path]) -> list[Issue]:
+    """An evidence line of more than COPIED_EVIDENCE_WORDS words that another page carries word for word: the page
+    cites that page's line, (`<page>.md` E1), and keeps no copy of its own."""
+    kept: dict[str, tuple[str, str]] = {}
+    issues = []
+    for path in sorted(paths, key=lambda p: p.resolve()):
+        page = read_page(path)
+        for match in re.finditer(r"^- (E\d+)\s+(\[.*)$", page.body, re.MULTILINE):
+            line = " ".join(match.group(2).split())
+            if len(re.findall(r"\w+", line)) <= COPIED_EVIDENCE_WORDS:
+                continue
+            rel, ident = kept.setdefault(line, (page.rel, match.group(1)))
+            if rel != page.rel:
+                issues.append(
+                    Issue(
+                        "error",
+                        page.rel,
+                        _line_of(page, match.start()),
+                        f"{match.group(1)} is {rel} {ident} word for word: cite it there, (`{rel}` {ident})",
+                    )
+                )
+    return issues
+
+
 def check_local_traces(page: Page) -> Iterable[Issue]:
     """Every line, front matter and code included, that names a file of one machine."""
     for line_no, line in enumerate(page.text.splitlines(), 1):
@@ -1340,7 +1368,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     issues = lint_paths(paths) + duplicate_levers(knowledge_pages())
     if not args.paths:
-        issues += unrouted_cases(paths) + dead_citations(paths)
+        issues += unrouted_cases(paths) + dead_citations(paths) + copied_evidence(paths)
     if not args.paths and CHECK_HOST_REPOSITORY:
         issues += lint_other_files()
     errors = [i for i in issues if i.level == "error"]

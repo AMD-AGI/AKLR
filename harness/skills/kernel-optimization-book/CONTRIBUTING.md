@@ -89,9 +89,10 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   - `measured N=<k>`: measured `k` times on a GPU, optionally followed by the ruler;
   - `single-observation`: seen once. Such a page does not say "always" or "never".
 - **A measured number carries its conditions.** In the text, mark it *(field, E1)*, the only accepted form (not
-  *(field)* alone, `*field:*` or *(field: …)*); a number another page measured cites its line there, as
-  (`<page>.md` E1). The sentence gives the line's value, range, unit and conditions, or what it works out from
-  them and how. Under `## Evidence` at the end of the page, give one line per mark:
+  *(field)* alone, `*field:*` or *(field: …)*); a number another page measured cites its line there, as (`<page>.md`
+  E1), and keeps no copy of it (the lint reports a long line two pages carry word for word). The sentence gives the
+  line's value, range, unit and conditions, or what it works out from them and how. Under `## Evidence` at the end of
+  the page, give one line per mark:
 
   ```
   - E1 [2026-09, gfx950, FlyDSL ?, N=?, run_perftest cold-L2] 34.1 → 5.0 µs with split-K 12 (1×32×6144)

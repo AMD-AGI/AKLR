@@ -244,7 +244,7 @@ Each line names the case page and the statements taken from it; that page's evid
 - S34 cases/mla_causal_bf16_fixed_rows.md: realistic lengths; every benchmark size takes the fast path (its E1, E2)
 - S35 cases/fp8_paged_mqa_logits_32_heads.md: three HIP sizes under 1.0 (its E1)
 - S36 cases/bf16_hip_weight_stream_wide_n.md: N 62080 × K 4096 at m 88 and 96 (its E1)
-- S37 cases/rmsnorm_triton_hidden6144.md: RMSNorm less than 5% faster at 3–64 tokens in two runs; per size, not the mean; the timer; call times (its E1, E4, E12)
+- S37 cases/rmsnorm_triton_hidden6144.md: RMSNorm less than 5% faster at 3–64 tokens in two runs; per size, not the mean; the timer; call times (its E1, E12; triton/tuning.md E36)
 - S38 cases/fused_moe_situv2_a8w4_dim3584.md: 896 experts at 8–64 tokens (its E1)
 - S40 cases/a8w8_n3072_k5120_m1_16384.md: a tuned row that already names the 8-wave kernel at large m: a port of it only ties
 - S41 cases/dsa_sparse_mla_gluon.md: the 8-head kernel for 12–248 tokens at 12, 24 and 232–248 tokens (its E15)
