@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import json
 import os
@@ -1305,11 +1306,12 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     on = front[True]
     assert set(on) == {"schedule", "workflow_run", "workflow_dispatch", "bots", "stale-check"}
     assert [entry["cron"] for entry in on["schedule"]] == ["13 13 * * 0"]
+    # a GPU check cancelled after its fallback wrote results still hands them on
     assert on["workflow_run"] == {
         "workflows": [VERIFY],
         "types": ["completed"],
         "branches": ["main"],
-        "conclusion": WORKFLOW_RUN_CONCLUSIONS,
+        "conclusion": [*WORKFLOW_RUN_CONCLUSIONS, "cancelled"],
     }
     assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
     assert set(front["permissions"].values()) == {"read"}
@@ -1498,7 +1500,11 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
         and gpu["env"]["SAFE_TIMEOUT_MINUTES"] > gpu["env"]["TIMEOUT_MINUTES"]
     )
     (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
-    assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY"
+    assert run["env"]["PASS_ENV"] == "GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS"
+    pack = next(
+        step for step in gpu["steps"] if step.get("name", "").startswith("Pack the pull request's head")
+    )
+    assert pack["env"]["HEAD_SHA"] == "${{ needs.plan.outputs.head }}" and '>> "$GITHUB_ENV"' in pack["run"]
     assert 'python3 "$VERIFY" check --manifest .book-verify/manifest.json' in run["run"]
     assert "left=$(( TIMEOUT_MINUTES - SECONDS / 60 - 10 ))" in run["run"]
     assert '--out "$REPORTS/book-verify" --minutes "$left" --run-minutes 30' in run["run"]
@@ -1518,6 +1524,55 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     assert report["permissions"] == {"actions": "read", "pull-requests": "write"}
     plan_run = next(step for step in plan["steps"] if step.get("id") == "plan")["run"]
     assert "MAX_ROUNDS" in plan_run and workflow["env"]["MAX_ROUNDS"] == str(book_week_script().MAX_ROUNDS)
+
+
+def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claims(tmp_path):
+    """A SaFE pod checks out the run's commit, main's, with no claims: the step body takes the head and the claims
+    BOOK_HEAD and BOOK_CLAIMS hand it, and leaves a workspace that has both as it is."""
+    gpu = yaml.safe_load((LOCKS / f"{VERIFY}.yaml").read_text())["jobs"]["gpu"]
+    (run,) = [step for step in gpu["steps"] if step.get("shell") == "bash .github/scripts/gpu_job.sh {0}"]
+    body = run["run"]
+    start = body.index('if [[ $(git rev-parse HEAD) != "$BOOK_HEAD" ]]')
+    preamble = body[start : body.index("echo '::group::Install")]
+
+    def git(*args, cwd):
+        return subprocess.run(
+            ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git("init", "-q", cwd=origin)
+    (origin / "page.md").write_text("main\n")
+    git("add", ".", cwd=origin)
+    git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "-m", "main", cwd=origin)
+    main = git("rev-parse", "HEAD", cwd=origin)
+    (origin / "page.md").write_text("the book pull request\n")
+    git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "-am", "head", cwd=origin)
+    head = git("rev-parse", "HEAD", cwd=origin)
+    claims = tmp_path / "claims"
+    claims.mkdir()
+    (claims / "manifest.json").write_text('{"claims": []}')
+    packed = subprocess.run(["tar", "-czC", str(claims), "."], check=True, capture_output=True).stdout
+    env = {
+        **os.environ,
+        "AKLR_REPO": str(origin),
+        "BOOK_HEAD": head,
+        "BOOK_CLAIMS": base64.b64encode(packed).decode(),
+    }
+    pod = tmp_path / "pod"  # as safe_gpu_job.py leaves it: main's commit, fetched alone
+    pod.mkdir()
+    git("init", "-q", cwd=pod)
+    git("fetch", "-q", str(origin), main, cwd=pod)
+    git("checkout", "-q", "--detach", main, cwd=pod)
+    subprocess.run(["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env=env, check=True)
+    assert git("rev-parse", "HEAD", cwd=pod) == head and (pod / ".book-verify/manifest.json").is_file()
+    # a runner's own GPUs: the workspace is the head, with its claims, and needs no repository
+    (pod / ".book-verify/manifest.json").write_text('{"claims": [1]}')
+    subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", preamble], cwd=pod, env={**env, "AKLR_REPO": ""}, check=True
+    )
+    assert (pod / ".book-verify/manifest.json").read_text() == '{"claims": [1]}'
 
 
 def test_a_book_change_whose_agent_left_its_task_incomplete_fails_and_starts_the_doctor():

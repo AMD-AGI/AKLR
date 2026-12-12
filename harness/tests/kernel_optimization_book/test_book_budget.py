@@ -176,6 +176,35 @@ def test_a_correction_is_undone_by_its_text_and_a_line_that_names_none_is_refuse
     assert book_budget.undone("Nothing here.\n", fixes)[1]
 
 
+def test_a_correction_whose_new_text_the_page_had_corrects_nothing(tmp_path, monkeypatch):
+    before = (
+        "# X\n\nThe fold always wins.\n\nA long paragraph the page had all along, two hundred words of it.\n"
+    )
+    after = (
+        before.replace("always wins", "wins at m 64 and above")
+        + "Eleven new words that grow the page and its count.\n"
+    )
+    (tmp_path / "gemm").mkdir()
+    (tmp_path / "gemm/x.md").write_text(after)
+    monkeypatch.setattr(book_budget, "SKILL_ROOT", tmp_path)
+    monkeypatch.setattr(book_budget, "_book_prefix", lambda: "b")
+    monkeypatch.setattr(book_budget, "_git", lambda *args: before)
+    table = tmp_path / "corrections.tsv"
+    table.write_text(
+        "gemm/x.md\tnarrow\tThe fold always wins.\tThe fold wins at m 64 and above.\n"
+        "gemm/x.md\tcorrect\t\tA long paragraph the page had all along, two hundred words of it.\n"
+    )
+    pages = {"gemm/x.md": book_budget.measure("gemm/x.md", after)}
+    base, corrected, wrong = book_budget.with_corrections_undone(pages, "main", table)
+    assert wrong == [
+        "gemm/x.md: the correct's new text is in main already: A long paragraph the page had all along, two hundred "
+        "words of it."
+    ]
+    # the narrowing is undone; the paragraph stays counted, so the eleven new words still count as added
+    assert corrected["gemm/x.md"] == (10, 0)
+    assert base["gemm/x.md"].prose == book_budget.measure("gemm/x.md", before).prose + 10
+
+
 def test_a_weekly_change_leaves_the_book_smaller_by_no_set_amount(monkeypatch):
     monkeypatch.setattr(book_budget, "edited", lambda rev: set())
     monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"gemm/a.md": (0, 1)})

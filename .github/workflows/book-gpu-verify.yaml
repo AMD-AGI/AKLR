@@ -70,7 +70,12 @@ jobs:
           head=$(gh pr list --label book-weekly --state open --json number,headRefOid --jq '.[0].headRefOid // empty')
           [[ -n $pr ]] || { echo "::warning::No open book-weekly pull request: nothing to verify."; out claims=none; exit 0; }
           round=$(jq -r '.round // 1' "$BUNDLE/phase.json")
-          claims=$(jq '.claims | length' "$BUNDLE/manifest.json" 2>/dev/null || echo 0)
+          [[ $round =~ ^[1-9][0-9]*$ ]] || { echo "::error::phase.json gives no round: ${round:0:40}"; exit 1; }
+          claims=0
+          if [[ -f $BUNDLE/manifest.json ]]; then
+            claims=$(jq '.claims | length' "$BUNDLE/manifest.json") ||
+              { echo "::error::The run that ended wrote a manifest that is no JSON list of claims"; exit 1; }
+          fi
           phase=$(jq -r .phase "$BUNDLE/phase.json")
           if [[ $claims == 0 && $phase != open ]]; then
             echo "An update run wrote no new claims: nothing to verify, and no next run."
@@ -80,10 +85,11 @@ jobs:
             echo "::warning::Round $round of #$pr is past $MAX_ROUNDS: not run."
             out claims=none; exit 0
           fi
-          image='select(test("^[A-Za-z0-9._/:@-]+$"))'
+          [[ $pr =~ ^[0-9]+$ && $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No pull request number or head commit"; exit 1; }
+          image=$(jq -er '.aiter_image | select(test("^[A-Za-z0-9._/:@-]+$"))' stack.json)
+          aiter=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)
           out "claims=$claims"; out "pr=$pr"; out "head=$head"; out "round=$round"
-          out "image=$(jq -er ".aiter_image | $image" stack.json)"
-          out "aiter=$(jq -er '.aiter | select(test("^[0-9a-f]{40}$"))' stack.json)"
+          out "image=$image"; out "aiter=$aiter"
           echo "#$pr at ${head:0:12}, round $round: $claims claims" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Hand on that nothing ran
         if: steps.plan.outputs.claims == '0'
@@ -109,7 +115,8 @@ jobs:
     timeout-minutes: 480
     env:
       TIMEOUT_MINUTES: 150
-      SAFE_TIMEOUT_MINUTES: 165
+      # SaFE counts from the dispatch, the wait for a node included: the job's own limit
+      SAFE_TIMEOUT_MINUTES: 480
       AKLR_GPU_PRIORITY: medium
       IMAGE: ${{ needs.plan.outputs.image }}
       AKLR_BASELINE_AITER: ${{ needs.plan.outputs.aiter }}
@@ -126,10 +133,21 @@ jobs:
           path: .book-verify
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - name: Pack the pull request's head and the claims for the GPU node
+        shell: bash
+        env:
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+        run: |
+          set -euo pipefail
+          # A SaFE pod checks out the run's commit, main's, and has no claims: it takes both from these.
+          claims=$(tar -czC .book-verify . | base64 -w0)
+          (( ${#claims} < 100000 )) ||
+            { echo "::error::The claims and their tests are ${#claims} bytes encoded, too many to hand on"; exit 1; }
+          { echo "BOOK_HEAD=$HEAD_SHA"; echo "BOOK_CLAIMS=$claims"; } >> "$GITHUB_ENV"
       - name: Run the claims on a GPU node, each on two GPUs
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
-          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY
+          PASS_ENV: GITHUB_JOB AKLR_BASELINE_AITER VERIFY BOOK_HEAD BOOK_CLAIMS
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -138,6 +156,14 @@ jobs:
           export PYTHONDONTWRITEBYTECODE=1 TMPDIR=$state AITER_JIT_DIR=$cache/aiter-jit
           export FLYDSL_RUNTIME_CACHE_DIR=$cache/flydsl-runtime TRITON_CACHE_DIR=$cache/triton XDG_CACHE_HOME=$cache/xdg
           git config --global --add safe.directory '*'
+          # On a SaFE node the checkout is main's: take the pull request's head and the claims. On a runner's own
+          # GPUs the workspace holds both already.
+          if [[ $(git rev-parse HEAD) != "$BOOK_HEAD" ]]; then
+            git fetch -q "${AKLR_REPO:?}" "$BOOK_HEAD" && git checkout -q --detach "$BOOK_HEAD"
+          fi
+          if [[ ! -f .book-verify/manifest.json ]]; then
+            mkdir -p .book-verify && base64 -d <<< "$BOOK_CLAIMS" | tar -xzC .book-verify
+          fi
           echo '::group::Install the baseline AITER and AKLR'
           AITER_USE_SYSTEM_TRITON=1 python3 -m pip install "amd-aiter @ git+https://github.com/ROCm/aiter.git@$AKLR_BASELINE_AITER"
           python3 -m pip install -e .

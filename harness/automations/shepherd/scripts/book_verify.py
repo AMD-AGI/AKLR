@@ -185,13 +185,32 @@ def check(manifest_path, book=None, base=None):
             problems += check_piece(label, page, old, new, book, base)
         problems += [f"{where}: {problem}" for problem in check_test(claim.get("test"), folder)]
         problems += [f"{where}: {problem}" for problem in check_expect(claim.get("expect"))]
-        kind = (claim.get("test") or {}).get("kind") if isinstance(claim.get("test"), dict) else None
+        test = claim.get("test") if isinstance(claim.get("test"), dict) else {}
+        kind, scope = test.get("kind"), test.get("where") if isinstance(test.get("where"), dict) else {}
         for entry in [*(claim.get("expect") or []), *(claim.get("old_expect") or [])]:
-            if isinstance(entry, dict) and "at" in entry:
-                if kind != "validate":
-                    problems.append(f"{where}: expect {entry.get('value')}: `at` needs a validate test")
-                elif check_where(entry["at"]):
-                    problems.append(f"{where}: expect {entry.get('value')}: `at` {check_where(entry['at'])}")
+            if not isinstance(entry, dict):
+                continue
+            if kind == "validate" and entry.get("value") not in VALIDATE_VALUES:
+                problems.append(
+                    f"{where}: expect {entry.get('value')!r}: a validate run gives {', '.join(VALIDATE_VALUES)}"
+                )
+            if "at" not in entry:
+                continue
+            if kind != "validate":
+                problems.append(f"{where}: expect {entry.get('value')}: `at` needs a validate test")
+            elif check_where(entry["at"]):
+                problems.append(f"{where}: expect {entry.get('value')}: `at` {check_where(entry['at'])}")
+            else:
+                listed = lambda want: want if isinstance(want, list) else [want]  # noqa: E731
+                outside_where = [
+                    axis
+                    for axis, want in entry["at"].items()
+                    if axis in scope and not set(listed(want)) <= set(listed(scope[axis]))
+                ]
+                if outside_where:
+                    problems.append(
+                        f"{where}: expect {entry.get('value')}: `at` takes {', '.join(outside_where)} outside test.where"
+                    )
         old, new = claim.get("old", ""), claim.get("new", "")
         old_numbers = NUMBER.findall(old) if isinstance(old, str) else []
         changes_numbers = bool(old_numbers) and isinstance(new, str) and old_numbers != NUMBER.findall(new)
@@ -315,6 +334,11 @@ def judge(claim, runs):
     failed = [run for run in runs if run.get("error")]
     if failed:
         return "NOT_RUN", f"GPU {failed[0]['gpu']}: {failed[0]['error']}"
+    for run in runs:
+        for entry in [*claim["expect"], *(claim.get("old_expect") or [])]:
+            if selected(run["values"], entry) in (None, []):
+                at = f" at {json.dumps(entry['at'])}" if "at" in entry else ""
+                return "NOT_RUN", f"GPU {run['gpu']} gave no {entry['value']}{at}"
     tolerance = claim.get("tolerance", TOLERANCE)
     verdicts = [meets(run["values"], claim["expect"], tolerance) for run in runs]
     if all(verdicts):
@@ -362,9 +386,14 @@ def ties(runs):
     if not isinstance(first, list) or not isinstance(second, list) or len(first) != len(second):
         return []
     workloads = runs[0]["values"].get("workload") or [None] * len(first)
+
+    def number(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
     return [
         {"size": index, "workload": workloads[index], "speedup": [a, b], "bound": bound}
         for index, (a, b) in enumerate(zip(first, second))
+        if number(a) and number(b)
         for bound in TIE_BOUNDS
         if (a - bound) * (b - bound) < 0
     ]
@@ -510,7 +539,10 @@ def run(
     lock = threading.Lock()
 
     def one_run(claim, gpu, seconds):
-        result = runner(claim, gpu, folder, out, seconds)
+        try:
+            result = runner(claim, gpu, folder, out, seconds)
+        except Exception as error:  # noqa: BLE001 -- a run that raises is a run that failed, not a lost thread
+            result = {"gpu": gpu, "error": f"{type(error).__name__}: {error}"}
         with lock:
             runs[claim["id"]].append(result)
             write(final=False)
@@ -565,21 +597,30 @@ def run(
 
 
 def residue(manifest_path, results_path, book=None, base=None):
-    """The claims not PASS whose new text the book still holds where the base did not: one line each."""
+    """The claims not PASS whose new text the book holds more often than the base did: one line each. A claim or copy
+    the manifest does not give in full is passed over, and a manifest that cannot be read is one line."""
     book = Path(book or REPO_ROOT / BOOK)
-    claims = load_manifest(manifest_path)
+    try:
+        claims = load_manifest(manifest_path)
+    except ManifestError as error:
+        return [f"the manifest cannot be read, so no claim is known to have passed: {error}"]
     statuses = json.loads(Path(results_path).read_text()).get("claims", {})
     left = []
-    for claim in claims:
-        status = statuses.get(claim["id"], {}).get("status", "NOT_RUN")
+    for index, claim in enumerate(claims):
+        if not isinstance(claim, dict):
+            continue
+        ident = claim.get("id", f"claim {index}")
+        status = (statuses.get(ident) or {}).get("status", "NOT_RUN") if isinstance(ident, str) else "NOT_RUN"
         if status == "PASS":
             continue
         for page, _, new in pieces(claim):
+            if not isinstance(page, str) or not isinstance(new, str) or not new:
+                continue
             path = book / page
             text = path.read_text() if path.is_file() else ""
-            before = git_show(base, f"{BOOK.as_posix()}/{page}") if base else None
-            if new in text and not (before and new in before):
-                left.append(f"{claim['id']} ({status}): its new text is still in {page}")
+            before = (git_show(base, f"{BOOK.as_posix()}/{page}") if base else None) or ""
+            if text.count(new) > before.count(new):
+                left.append(f"{ident} ({status}): its new text is still in {page}")
     return left
 
 
@@ -616,7 +657,7 @@ def allowed(path):
 def outside(base):
     """The files the working tree's commits change against `base` that no ALLOWED pattern covers."""
     names = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "diff", "--name-only", base, "HEAD"],
+        ["git", "-C", str(REPO_ROOT), "diff", "--name-only", "--no-renames", base, "HEAD"],
         capture_output=True,
         text=True,
         check=True,
@@ -661,9 +702,11 @@ def uncovered(base):
 
 
 def forbidden(base, book=BOOK):
-    """The lines the working tree adds to the book against `base` that name a test, a run or a scratch file."""
+    """The lines the working tree adds to the book, its case mappings and its measured points against `base` that name
+    a test, a run, a scratch file or a kernel definition file."""
+    paths = [book.as_posix(), f"{KERNEL_BOOK}/cases", f"{KERNEL_BOOK}/points.jsonl"]
     diff = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "diff", "-U0", "--no-color", base, "--", book.as_posix()],
+        ["git", "-C", str(REPO_ROOT), "diff", "-U0", "--no-color", base, "--", *paths],
         capture_output=True,
         text=True,
         check=True,

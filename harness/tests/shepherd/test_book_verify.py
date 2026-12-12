@@ -121,7 +121,11 @@ def test_a_claim_passes_only_when_both_gpus_meet_every_expect(bv):
         "GPU 1: no result in 60 s",
     )
     assert bv.judge(c, []) == ("NOT_RUN", "left unstarted by the time limit")
-    assert bv.judge(c, [{"gpu": 0, "values": {}}, {"gpu": 1, "values": {}}])[0] == "FAIL"
+    # a value the runs do not give is a test that did not measure the claim, not a claim refuted
+    assert bv.judge(c, [{"gpu": 0, "values": {}}, {"gpu": 1, "values": {}}]) == (
+        "NOT_RUN",
+        "GPU 0 gave no ratio",
+    )
 
 
 def test_a_validate_run_gives_the_matching_workloads_values(bv):
@@ -231,6 +235,20 @@ def test_a_claim_with_no_result_counts_as_not_run(bv, book, tmp_path):
     assert bv.residue(path, results, book) == ["c1 (NOT_RUN): its new text is still in gemm/small_m.md"]
 
 
+def test_a_residue_takes_a_malformed_manifest_as_nothing_passed_and_counts_text_the_base_had(
+    bv, book, tmp_path
+):
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps({"claims": {}}))
+    broken = tmp_path / "broken.json"
+    broken.write_text('{"claims": [,]}')
+    (line,) = bv.residue(broken, results, book)
+    assert line.startswith("the manifest cannot be read")
+    # a copy that is no object and a claim with no id are passed over, not a crash
+    odd = write_manifest(tmp_path / "v", [claim(copies=["patterns/x.md"]), {"page": PAGE, "new": "absent"}])
+    assert bv.residue(odd, results, book) == ["c1 (NOT_RUN): its new text is still in gemm/small_m.md"]
+
+
 def test_the_command_exits_one_on_problems(bv, book, tmp_path, capsys):
     path = write_manifest(tmp_path / "v", [claim(new="absent")])
     assert bv.main(["check", "--manifest", str(path), "--book", str(book)]) == 1
@@ -264,6 +282,34 @@ def test_a_change_may_add_no_line_naming_a_test_a_run_or_a_definition_file(bv, m
         "names the run's scratch or its tests",
     ]
     assert all(line.startswith("harness/skills/kernel-optimization-book/gemm/small_m.md: ") for line in found)
+
+
+def test_forbidden_reads_the_case_mappings_and_the_points_too(bv, monkeypatch):
+    calls = []
+
+    class Done:
+        stdout = ""
+
+    monkeypatch.setattr(bv.subprocess, "run", lambda args, **k: calls.append(args) or Done())
+    bv.forbidden("origin/main")
+    assert calls[0][-3:] == [
+        "harness/skills/kernel-optimization-book",
+        "harness/scripts/kernel_book/cases",
+        "harness/scripts/kernel_book/points.jsonl",
+    ]
+
+
+def test_outside_sees_a_file_moved_into_the_book_from_where_it_was(bv, monkeypatch):
+    calls = []
+
+    class Done:
+        stdout = "harness/skills/kernel-optimization-book/maintenance/redirects.tsv\n"
+
+    monkeypatch.setattr(bv.subprocess, "run", lambda args, **k: calls.append(args) or Done())
+    assert bv.outside("origin/main") == [
+        "harness/skills/kernel-optimization-book/maintenance/redirects.tsv: outside the book's pages and its case mappings"
+    ]
+    assert "--no-renames" in calls[0]
 
 
 def test_a_manifest_named_from_the_checkout_runs_its_scripts_from_their_folder(bv, tmp_path, monkeypatch):
@@ -329,14 +375,46 @@ def test_an_expect_at_one_size_is_checked_at_that_size_alone(bv):
     # the sentence's 1.514 at m 1: 1.585 is 4.7% off, though m 64's 1.559 would have met a range over all sizes
     assert bv.judge(claim(expect=at_m1), runs)[0] == "FAIL"
     assert bv.judge(claim(expect=[{**at_m1[0], "bound": [1.58, 1.58]}]), runs)[0] == "PASS"
-    # a workload no run gave misses
-    assert bv.judge(claim(expect=[{**at_m1[0], "at": {"m": 2}}]), runs)[0] == "FAIL"
+    # a workload no run gave is not run: the check cannot say what the GPUs read there
+    assert bv.judge(claim(expect=[{**at_m1[0], "at": {"m": 2}}]), runs) == (
+        "NOT_RUN",
+        'GPU 0 gave no speedup at {"m": 2}',
+    )
 
 
 def test_at_is_for_a_validate_claims_workloads(bv, book, tmp_path):
     scripted = claim(expect=[{"value": "ratio", "op": ">=", "bound": 1.0, "at": {"m": 1}}])
     problems = bv.check(write_manifest(tmp_path / "v", [scripted]), book)
     assert "claim c1: expect ratio: `at` needs a validate test" in problems
+
+
+def test_a_validate_claims_expects_name_its_values_and_take_sizes_it_runs(bv, book, tmp_path):
+    validate = {"kind": "validate", "under": "aklr/plugins", "where": {"m": [8, 16]}}
+    expect = [
+        {"value": "speedup", "op": "range", "bound": [1.1, 1.1], "at": {"m": 1}},
+        {"value": "ratio", "op": ">=", "bound": 1.0},
+    ]
+    problems = bv.check(
+        write_manifest(tmp_path / "v", [claim(test=validate, expect=expect)], scripts=()), book
+    )
+    assert "claim c1: expect speedup: `at` takes m outside test.where" in problems
+    assert "claim c1: expect 'ratio': a validate run gives speedup, candidate_ms, opponent_ms" in problems
+
+
+def test_a_run_that_raises_is_a_failed_run_and_a_value_that_is_no_number_ties_nothing(bv, tmp_path):
+    path = write_manifest(tmp_path / "v", [claim(), claim("c2")], scripts=("c1", "c2"))
+
+    def runner(c, gpu, folder, out, seconds):
+        if c["id"] == "c1":
+            raise AttributeError("'list' object has no attribute 'get'")
+        return {"gpu": gpu, "values": {"ratio": 1.1, "speedup": [1.1, None]}}
+
+    results = bv.run(path, tmp_path / "out", [0, 1], 10, 1, runner=runner, platform=lambda: {})
+    assert (
+        results["claims"]["c1"]["status"] == "NOT_RUN"
+        and "AttributeError" in results["claims"]["c1"]["reason"]
+    )
+    assert results["claims"]["c2"]["status"] == "PASS" and results["claims"]["c2"]["ties"] == []
 
 
 def test_a_check_that_cannot_tell_the_old_text_from_the_new_is_not_run(bv):

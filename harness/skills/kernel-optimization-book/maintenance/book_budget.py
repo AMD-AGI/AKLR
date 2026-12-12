@@ -432,7 +432,11 @@ def with_corrections_undone(
             for fix in fixes
             if fix.old.strip() and not _loose(fix.old).search(before)
         ]
-        text, missing = undone(path.read_text(encoding="utf-8"), fixes)
+        # a new text the page had at `rev` corrects nothing: it would take words the change did not write out of the
+        # count, and the first place it stands need not be the one corrected
+        stale = [fix for fix in fixes if fix.new.strip() and _loose(fix.new).search(before)]
+        wrong += [f"{page}: the {fix.kind}'s new text is in {rev} already: {fix.new[:80]}" for fix in stale]
+        text, missing = undone(path.read_text(encoding="utf-8"), [fix for fix in fixes if fix not in stale])
         wrong += missing
         base[page] = measure(page, text)
         corrected[page] = word_change(before, text)

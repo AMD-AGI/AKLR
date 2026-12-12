@@ -21,7 +21,7 @@ on:
     workflows: [book-gpu-verify]
     types: [completed]
     branches: [main]
-    conclusion: [success, failure, timed_out]
+    conclusion: [success, failure, timed_out, cancelled]
   workflow_dispatch:
     inputs:
       since:
@@ -102,13 +102,15 @@ post-steps:
     id: claims
     env:
       STATE_DIR: /tmp/gh-aw/agent/book-weekly
+      # the gate's, not the agent's copy in STATE_DIR, which it may write: the round and the phase are not its to set
+      PHASE_JSON: ${{ needs.gate.outputs.decided }}
     run: |
       verify=$STATE_DIR/verify
-      phase=$(jq -r .phase "$STATE_DIR/phase.json")
+      phase=$(jq -r .phase <<< "$PHASE_JSON")
       # An opening run hands on its phase even with no claim: the check that follows makes its pull request ready.
       [[ $phase != open || -f $verify/manifest.json ]] || echo '{"claims": []}' > "$verify/manifest.json"
-      if [[ -f $verify/manifest.json && $(jq -r .final "$STATE_DIR/phase.json") != true ]]; then
-        jq '{phase, round, pr}' "$STATE_DIR/phase.json" > "$verify/phase.json"
+      if [[ -f $verify/manifest.json && $(jq -r .final <<< "$PHASE_JSON") != true ]]; then
+        jq '{phase, round, pr}' <<< "$PHASE_JSON" > "$verify/phase.json"
         echo "upload=true" >> "$GITHUB_OUTPUT"
       fi
   - name: Upload the claims
