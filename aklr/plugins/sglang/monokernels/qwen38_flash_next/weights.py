@@ -16,16 +16,21 @@ from typing import Optional
 
 import torch
 
-from . import layout as LY
 from . import packing
-from .config import (
-    GDN_CONV_DIM,
-    GDN_HV,
+from .contract import (
+    GDN_BA_ROWS,
+    GDN_CONV,
+    GDN_HEADS,
     HC_DIM,
     HC_LOWRANK,
     HIDDEN,
-    N_EXPERTS,
+    INDEX_ROWS,
+    INTER,
+    NGRAM_DIM,
+    QKV_ROWS,
 )
+
+GDN_CONV_DIM, GDN_HV, N_EXPERTS = GDN_CONV, GDN_HEADS, 512
 
 # The SGLang names this module reads, by file under the sglang package (``f(p)``: a
 # parameter, ``"x"``: a string literal); test/unit/test_contract.py pins them.
@@ -106,12 +111,12 @@ SGLANG_READS = {
 GDN_PROJ = {
     "ip": ("linear_attn.in_proj_qkvz", 16384, 2560),
     "out": ("linear_attn.out_proj", 2560, 6144),
-    "ba": ("linear_attn.in_proj_ba", LY.BA_ROWS, 2560),  # 96 real rows
+    "ba": ("linear_attn.in_proj_ba", GDN_BA_ROWS, 2560),  # 96 real rows
 }
 # the QSA decoder layer holds qkv_proj / o_proj itself and the QSA indexer as .indexer
 QSA_PROJ = {
-    "qp": ("qkv_proj", LY.QP_RG_QKV * 16, 2560),
-    "qp2": ("indexer.index_qk_proj", LY.QP_ROWS - LY.QP_RG_QKV * 16, 2560),
+    "qp": ("qkv_proj", QKV_ROWS, 2560),
+    "qp2": ("indexer.index_qk_proj", INDEX_ROWS, 2560),
     "out": ("o_proj", 2560, 6144),
 }
 
@@ -209,19 +214,18 @@ def moe_reasons(experts) -> list[str]:
     reasons = []
     if getattr(experts, "num_fused_shared_experts", 0) != 1:
         reasons.append(
-            "needs the shared expert fused into the FusedMoE as expert 512 (AITER "
-            "shared-expert fusion)"
+            "needs the shared expert fused into the FusedMoE as expert 512 (AITER shared-expert fusion)"
         )
     activation = getattr(getattr(experts, "moe_runner_config", None), "activation", None)  # fmt: skip
     if activation not in (None, "silu"):
         # SiTU reorders w13 into AITER's gate / up interleaved layout
         reasons.append(f"expert activation {activation!r}, the kernel runs silu")
-    E, IP = N_EXPERTS + 1, LY.MOE_INTER_PAD
+    E, IP = N_EXPERTS + 1, INTER
     for name, shape in (
         ("w13_weight", (E, 2 * IP, HIDDEN // 2)),
         ("w2_weight", (E, HIDDEN, IP // 2)),
-        ("w13_weight_scale", (E, 2 * IP, LY.GU_SGROUPS)),
-        ("w2_weight_scale", (E, HIDDEN, LY.DN_SGROUPS)),
+        ("w13_weight_scale", (E, 2 * IP, packing.GU_SGROUPS)),
+        ("w2_weight_scale", (E, HIDDEN, packing.DN_SGROUPS)),
     ):
         t = _get(experts, name)
         # the scales are E8M0 bytes, whichever 1-byte dtype holds them
@@ -230,9 +234,7 @@ def moe_reasons(experts) -> list[str]:
         why = _tensor_reason(t, shape, ok, f"experts.{name}")
         if why is not None:
             reasons.append(why)
-        elif name.endswith("_weight") and not getattr(
-            _attr(experts, name), "is_shuffled", False
-        ):
+        elif name.endswith("_weight") and not getattr(_attr(experts, name), "is_shuffled", False):
             reasons.append(
                 f"experts.{name} is not in AITER's (16, 16) shuffle (SGLANG_USE_AITER "
                 "on gfx950 shuffles MXFP4 experts at load)"
@@ -305,19 +307,19 @@ def mixer_reasons(mixer) -> list[str]:
     return [
         f"hyper_connection_mixer: {why}"
         for path, (shape, dtypes) in _hc_tensors("m", inject=False).items()
-        if (why := _tensor_reason(_get(mixer, path[2:]), shape, dtypes, path[2:]))
-        is not None
+        if (why := _tensor_reason(_get(mixer, path[2:]), shape, dtypes, path[2:])) is not None
     ]
 
 
 # ---------------------------------------------------------------- views
 def moe_params(experts) -> dict:
     """SGLang's FusedMoE params (AITER MXFP4 layout), read in place."""
+    # the params themselves for w13 / w2: their is_shuffled flag tells AKLR the layout (the ops' layout facts)
     m = {
-        "gu": experts.w13_weight.data,
-        "gu_s": experts.w13_weight_scale.data.view(torch.uint8),
-        "dn": experts.w2_weight.data,
-        "dn_s": experts.w2_weight_scale.data.view(torch.uint8),
+        "w13": experts.w13_weight,
+        "w13_scale": experts.w13_weight_scale.data.view(torch.uint8),
+        "w2": experts.w2_weight,
+        "w2_scale": experts.w2_weight_scale.data.view(torch.uint8),
     }
     packing.check_moe_params(m)
     return m
@@ -344,8 +346,7 @@ def proj_params(layer, table: dict) -> dict:
         else:
             if use_aiter_bpreshuffle_gemm(n):
                 raise ValueError(
-                    f"Qwen3.8-Flash-Next monokernel: {name} has {n} rows, past the "
-                    f"kernel's {rows}"
+                    f"Qwen3.8-Flash-Next monokernel: {name} has {n} rows, past the kernel's {rows}"
                 )
             kw = torch.zeros(rows, k, dtype=wt.dtype, device=wt.device)
             kw[:n] = wt
@@ -392,19 +393,20 @@ def layer_views(layer, i: int, kind: str, copies: dict, params: set) -> dict:
         views = packing.pack_qsa_layer(lw, moe=moe, proj=proj)
     _log_copies(copies, f"{kind} layer packed", (i,), views, params)
     if ple:
-        views["ple"] = packing.pack_ple(lw)
-        _log_copies(copies, "ple packed", (i,), views["ple"], params)
+        ple_views = packing.pack_ple(lw)
+        _log_copies(copies, "ple packed", (i,), ple_views, params)
+        views |= ple_views
     return views
 
 
 def mixer_views(mixer, copies: dict, params: set) -> dict:
     """The model-level hyper-connection mixer, packed (no combine: its gate tile is
     zero)."""
-    views = {
-        "norm": mixer.hc_norm.weight.data.contiguous(),
-        "down": packing.pack_hc_down(mixer.input_mix_weight_down.weight.data),
-        "up": packing.pack_bf16(mixer.input_mix_weight_up.weight.data.contiguous()),
-    }
+    views = packing.pack_final(
+        mixer.hc_norm.weight.data,
+        mixer.input_mix_weight_down.weight.data,
+        mixer.input_mix_weight_up.weight.data,
+    )
     _log_copies(copies, "final mixer packed", (), views, params)
     return views
 
@@ -427,9 +429,9 @@ def ngram_views(ple_layer, copies: dict, params: set) -> dict:
     )
     _log_copies(copies, "ngram metadata", (1,), meta, params)
     return {
-        "meta": meta,
-        "table": emb.ngram_embedding.weight,
-        "scale": emb.ngram_embedding.weight_scale,
+        "ngram_meta": meta,
+        "ngram_table": emb.ngram_embedding.weight,
+        "ngram_scale": emb.ngram_embedding.weight_scale,
     }
 
 
@@ -438,14 +440,12 @@ def ngram_reasons(ple_layer) -> list[str]:
     table = getattr(getattr(emb, "ngram_embedding", None), "weight", None)
     reasons = []
     if not isinstance(table, torch.Tensor) or table.dtype != torch.float8_e4m3fn:
-        reasons.append(
-            "layer 1: the PLE n-gram table must be FP8 E4M3 (the PLEFP8 checkpoint)"
-        )
-    elif table.shape[1] != LY.NGRAM_DIM or table.device.type == "cpu":
+        reasons.append("layer 1: the PLE n-gram table must be FP8 E4M3 (the PLEFP8 checkpoint)")
+    elif table.shape[1] != NGRAM_DIM or table.device.type == "cpu":
         reasons.append(
             f"layer 1: the PLE n-gram table is {tuple(table.shape)} on "
             f"{table.device}, the kernel reads it as a device pointer [n, "
-            f"{LY.NGRAM_DIM}] (no --ple-offload-embedding)"
+            f"{NGRAM_DIM}] (no --ple-offload-embedding)"
         )
     return reasons
 
@@ -483,8 +483,6 @@ def mtp_views(lm, copies: dict, params: set) -> dict:
     mixer = lm.model.hyper_connection_mixer
     for name in ("hc_norm", "input_mix_weight_down", "input_mix_weight_up"):
         lw[f"hyper_connection_mixer.{name}.weight"] = _get(mixer, f"{name}.weight")
-    views = packing.pack_mtp(
-        lw, moe=moe_params(layer.mlp.experts), proj=proj_params(layer, QSA_PROJ)
-    )
+    views = packing.pack_mtp(lw, moe=moe_params(layer.mlp.experts), proj=proj_params(layer, QSA_PROJ))
     _log_copies(copies, "mtp packed", (), views, params)
     return views
