@@ -39,7 +39,7 @@ from aklr.plugins.vllm.models.muse_spark.attn_tail.contract import MUSE_SPARK_AT
 __all__ = ["forget", "muse_spark_attn_tail"]
 
 _LOGGER = logging.getLogger(__name__)
-_VERSIONS = ("0.34.0",)
+_VERSIONS = ("0.35.0",)
 _WHAT = "Muse Spark attention tail"
 _ID = MUSE_SPARK_ATTN_TAIL.contract_id
 _SEEN: set[str] = set()
@@ -122,8 +122,12 @@ def _out_of_contract(layer) -> tuple[str, ...]:
             ("the output projection has a bias", getattr(o_proj, "bias", None) is not None),
             # vLLM's LoRA wrapper: its weight is the base layer's alone, its forward adds the adapters' share
             ("the output projection carries LoRA", hasattr(o_proj, "base_layer")),
-            # vLLM's row-parallel linear then leaves the partial unreduced; the op always reduces it
-            ("the output projection is not reduced", not getattr(o_proj, "reduce_results", True)),
+            # vLLM's row-parallel linear then leaves the partial unreduced, which the op always reduces; vLLM 0.35.0's
+            # attention under a stream it may keep by token (defer_reduce) all-reduces it in back() itself
+            (
+                "the output projection is not reduced",
+                not getattr(o_proj, "reduce_results", True) and not getattr(attention, "defer_reduce", False),
+            ),
             ("the attention's residual has no cached coefficients", not getattr(connection, "_coefficients_ready", False)),
             ("the residual does not gate the stream per channel", not isinstance(alpha, torch.Tensor)),
             ("the post-attention norm has a weight", bool(post.has_weight)),
@@ -141,11 +145,15 @@ def _out_of_contract(layer) -> tuple[str, ...]:
     "vllm.models.muse_spark.amd.model.MuseSparkDecoderLayer.forward",
     versions=_VERSIONS,
 )
-def _layer(self, positions, x):
+def _layer(self, positions, x, shard=None):
     """A Muse Spark decoder layer of a step whose attention tail the op may serve: vLLM's own input norm, QKV
     projection, QK-norm / RoPE / KV insert and attention as they are, then the gated o-norm, the output projection,
     its all-reduce and the attention boundary as one op call (vLLM's two functions where the op does not serve),
-    then vLLM's MoE block. Returns what vLLM's forward does: the residual stream with the FFN boundary unblended."""
+    then vLLM's MoE block. Returns what vLLM's forward does: the residual stream with the FFN boundary unblended. A
+    step whose stream vLLM 0.35.0 keeps by token (``shard``: this rank's rows) is vLLM's forward."""
+    if shard is not None:
+        _once("a step whose stream vLLM keeps by token")
+        return FallbackReason.OUT_OF_CONTRACT
     stream = x if isinstance(x, torch.Tensor) else x.stream
     n = stream.shape[0]
     if n not in _committed_rows():

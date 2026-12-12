@@ -23,7 +23,7 @@ def mla_qkv_a_norm_fp8(hidden_states, w_qkv_a, w_qkv_a_scale, q_norm_weight, kv_
 @sglang_route(
     "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm."
     "DeepseekMLARocmForwardMixin.forward_absorb_rocm_prepare",
-    versions=("0.5.22", "0.5.23"),
+    versions=("1.0.0",),
 )
 def _forward_absorb_rocm_prepare(
     self,
@@ -99,22 +99,8 @@ def _forward_absorb_rocm_prepare(
     else:
         q_nope_out = rocm.rocm_absorb_q_bmm(self, q_nope, is_capture_mode=get_is_capture_mode())
         q_nope_out = q_nope_out.transpose(0, 1)
-    fuse_rope_for_trtllm_mla = self._fuse_rope_for_trtllm_mla(forward_batch)
-    # the original's DCP decode term is false without DCP
-    if self.rotary_emb is not None and (
-        (not fuse_rope_for_trtllm_mla)
-        and (not self._skip_rope_for_dsa_tilelang_fused())
-        and (not self._skip_rope_for_aiter_fused_mla())
-        and (
-            not rocm._use_aiter
-            or not rocm._is_gfx95_supported
-            or self.use_dsa
-            or (
-                self.current_attention_backend not in rocm.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
-                and self.current_attention_backend != "aiter"
-            )
-        )
-    ):
+    # where prepare applies RoPE (the DCP decode term is false without DCP)
+    if self._applies_rope_in_prepare(forward_batch):
         q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
     return (
         q_pe,
@@ -137,7 +123,9 @@ def _prepare_falls_back(attn, hidden_states, rocm) -> bool:
     projection, a qkv latent sglang already holds, would gather (input-scattered
     attention) or projects from other hidden states, another norm branch than aiter's fused
     bf16 one (the alt stream, an mxfp4 q_b_proj or a block-fp8 one whose weight_scale sglang's
-    fused fp8 norm reads, aiter off), two epsilons, DCP, the deep-gemm BMM or a kv_b LoRA."""
+    fused fp8 norm reads, aiter off), two epsilons, DCP, the deep-gemm BMM or a kv_b LoRA; or a
+    projection front a monokernel plugin already ran (``_mono_pre``, from sglang 1.0.0), which
+    sglang takes as it is."""
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
     from sglang.srt.runtime_context import get_forward, get_lora
 
@@ -145,6 +133,7 @@ def _prepare_falls_back(attn, hidden_states, rocm) -> bool:
     inputs = get_forward().attn_inputs
     return (
         attn.q_lora_rank is None
+        or attn.__dict__.get("_mono_pre") is not None
         or projection is None
         or hasattr(attn, "q_a_proj")
         or not (

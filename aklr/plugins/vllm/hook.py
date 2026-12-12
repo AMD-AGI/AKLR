@@ -21,6 +21,7 @@ import functools
 import inspect
 import logging
 import pkgutil
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import version
@@ -125,8 +126,7 @@ def install() -> list[str]:
             caller = declaration.caller
             if caller not in sources:
                 sources[caller] = inspect.getsource(pkgutil.resolve_name(caller))
-            attr = callee.rsplit(".", 1)[-1]
-            if f"{attr}(" not in sources[caller]:
+            if not _calls(sources[caller], callee.rsplit(".", 1)[-1]):
                 raise RuntimeError(f"{caller} does not call {callee}")
             specs.append(
                 _hooks.HookSpec(
@@ -159,6 +159,16 @@ def install() -> list[str]:
         f"; {'; '.join(skipped)}" if skipped else "",
     )
     return hooked
+
+
+def _calls(source: str, name: str) -> bool:
+    """Whether a caller's ``source`` calls the function ``name`` by that name: ``name(...)``, or handed on bound
+    by ``functools.partial`` as its first argument (vLLM 0.35.0's ``ReplicatedLinear.forward`` hands
+    ``partial(self.quant_method.apply, ...)`` to ``apply_flattened``)."""
+    return (
+        f"{name}(" in source
+        or re.search(rf"partial\(\s*[\w.]*\b{re.escape(name)}\s*[,)]", source) is not None
+    )
 
 
 def _parameters(fn: Callable) -> list[tuple[str, inspect._ParameterKind]]:

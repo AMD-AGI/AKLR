@@ -7,19 +7,44 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640/bd06fb183ea8339e.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640",
+        "anchor": [
+          "def _select_route(Logits, row, route_slot):"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640/af98ec4c67925ee0.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640",
+        "anchor": [
+          "def _project_experts_fp8("
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640/91ca0545ed7fe684.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640",
+        "anchor": [
+          "FFN_DIM = gl.constexpr(640)"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640/78d3250f2aa70a08.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640",
+        "anchor": [
+          "def _scatter_expert_routes("
+        ]
+      }
     },
     "kernel_5.py": {
-      "definition": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640/0f8006bceafb0806.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen3_moe/impls/triton/qwen3_moe_fp8_moe_shuffled_16x16_model_dim6144_n_experts160_inter_dim640",
+        "anchor": [
+          "def _expert_tuning(rows):"
+        ]
+      }
     }
   }
 }

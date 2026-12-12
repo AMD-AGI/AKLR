@@ -102,7 +102,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   piles garbage onto it (`gemm1.py:412-423`).
 - **Exit on the raw id, then remap; race the remap against the hardware order.** `mxfp_moe` tests `bx < bound` first,
   then maps `bx` through a bijection over `[0, bound)` giving each XCD a contiguous slice, then an M-group swizzle
-  (stage 1 only with `xcd_swizzle > 0`; stage 2 always). Remapping before the exit would put all dead ids on one XCD
+  (with `xcd_swizzle > 0`; stage 2's bijection always). Remapping before the exit would put all dead ids on one XCD
   (`grouped_group_mapping.md` §4). On aiter's FlyDSL stage 1, a bijection over the valid M-blocks with M-groups of 4,
   against the hardware order, was 7.5% faster at 2732 tokens and about 2× faster at 9397 and 16384 where most padded
   M-blocks were valid, and 14–21% slower with 112 of 896 experts local, where few were *(field, E50)*. Race it where
@@ -114,11 +114,11 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   workgroup). The valid-block bijection beat it by 6.5–26% with 896 experts and 4.2–5.4× with 112 local
   *(field, E50)*. Under expert parallelism do not use its `xcd_swizzle` as it is.
 - **The persistent stage 2 capped at the CU count, with a barrier between tiles, lost to one tile per workgroup.**
-  `mxfp_moe` (MXFP4-out epilogue, `gemm2.py:105`) and `moe_2stage_a16wmix` can stride `min(work, NUM_CU)` workgroups
-  through `[0, bound)` (`mxfp_moe/gemm2.py:315-319`, `a16wmix/gemm2.py:495-505`, barrier `:630-641`). On aiter's
-  `a16wmix` copy that form was 1.3–2.4× slower than one tile per workgroup over the padded grid; exiting workgroups
-  cost almost nothing *(field, E51)*. A barrier-free persistent loop (3–5% on a dense GEMM, `../gemm/grid_pricing.md`
-  §10) and `mxfp_moe`'s form were not timed: race them before ruling persistence out.
+  `mxfp_moe` (MXFP4-out epilogue, `gemm2.py:105`) and `moe_2stage_a16wmix` can stride `NUM_CU` workgroups through
+  `[0, bound)` above `NUM_CU*4` tiles (`mxfp_moe/gemm2.py:315-319`, `a16wmix/gemm2.py:495-505`, barrier `:630-641`).
+  On aiter's `a16wmix` copy that form was 1.3–2.4× slower than one tile per workgroup over the padded grid; exiting
+  workgroups cost almost nothing *(field, E51)*. A barrier-free persistent loop (3–5% on a dense GEMM,
+  `../gemm/grid_pricing.md` §10) and `mxfp_moe`'s form were not timed: race them before ruling persistence out.
 - **The non-persistent atomic stage 2 streams its weights near HBM speed only while routes per expert are few:**
   aiter's port of `mxfp_moe`'s fp8 × MXFP4 stage 2 moved 5.0–5.9 TB/s at 0.3–16 routes per expert and 3.6 TB/s at 49;
   the `a16wmix` stage 2 4.6–5.2 TB/s at 0.3–16 and 0.78 TB/s at 168 (peak 8 TB/s) *(field, E51)*. Past a few tens of
@@ -226,8 +226,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
   tolerance against an independent reference (`../gemm/correctness.md` §8). A bounded accuracy bar (output SQNR
   ≥ 10 dB) allows atomics; bitwise reproducibility needs the reduce. Port equivalence: `few_tokens.md` §3. A kernel's
   case page (`../cases/INDEX.md`) says which form runs at each token count.
-- **An accuracy bound, two runs agreeing within a tolerance, and equal bytes are three requirements; atomics are known
-  to meet only the first.** Under (b), runs within a few ulps (`grouped_correctness.md` §11), nothing guarantees
+- **Three requirements: (a) an accuracy bound, (b) runs agreeing within a tolerance, (c) equal bytes; atomics are
+  known to meet only (a).** Under (b), runs within a few ulps (`grouped_correctness.md` §11), nothing guarantees
   atomics: arrival orders can differ by up to 2 · (k − 1) half-ulps of the largest running sum (estimated), SQNR bounds
   no single element, and more elements give more chances of an outlier. One case-page kernel, atomic only at 512
   tokens, fails such a check there ([fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md),
@@ -243,7 +243,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §6.
   near-empty node, and 6.0–6.9 µs at 1024–4096 where it does work; 19.5% of the call at 8 tokens, 2.3–4.0% from 128
   up *(field, E61)*. Removing a kernel saves at least its node, about 4 µs there; since the timer signals only the
   timed kernels it reads a one-workgroup empty kernel at about 2.2 µs, more with the grid
-  (`../pitfalls/profiled_timer_floor.md` E9). Trimming work inside one near the floor saves at most its time above it
+  (`../pitfalls/profiled_timer_floor.md` E9–E10). Trimming work inside one near the floor saves at most its time above it
   (`few_tokens.md` §1–§2, `../gemm/small_m.md` §1). FlyDSL v0.3.2's mid-size sort runs two kernels
   (`moe_sorting_kernel.py:12-14`).
 - **A prologue launch is a few percent of a call, most at few tokens** (5.6% at 16 tokens, 2.4–3.4% at 88–512)

@@ -8,16 +8,39 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim512/84116a96e535f174.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim512",
+        "anchor": [
+          "route // TOPK * TOPK * H"
+        ],
+        "at": {
+          "n_tokens": 16384
+        }
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim512/0101652e6ad7286d.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim512",
+        "anchor": [
+          "def _quantize_hidden_tile("
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim512/655723f593921b08.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim512",
+        "anchor": [
+          "def _wave_router_values("
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts64_inter_dim1536/abc7bbf7a7135f28.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts64_inter_dim1536",
+        "anchor": [
+          "def _popcount64_2(value):"
+        ]
+      }
     }
   }
 }

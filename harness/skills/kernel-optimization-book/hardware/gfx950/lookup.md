@@ -260,8 +260,7 @@ The operand codes are in Table 23 (`cdna4/ch06_vector_alu_operations.md` §6.2.2
   scales: §7.2.1 → `matrix_core.md`. The F8F6F4 format codes (0 = E4M3 … 4 = E2M1, selected by CBSZ for A and
   BLGP for B) are in the ch12_10 entry `V_MFMA_F32_16X16X128_F8F6F4`. torch's `float8_e8m0fnu`, `float8_e4m3fn`
   and `float8_e5m2` decode the same encodings on gfx950 (E8M0 0x7F = 1.0, 0x80 = 2.0, 0xFF = NaN; E4M3 max 448;
-  E5M2 max 57344), so they can build reference scales and inputs *(field, E5)*; how the scaled MFMA reads its scales
-  was not run.
+  E5M2 max 57344), so they can build reference scales and inputs *(field, E5)*.
 - **Conversions**, in reading order:
   1. §6.3 Table 24 lists every VALU instruction by encoding, `V_CVT_*` included (VOP3P is listed in §6.7).
   2. §7.3 Table 31 covers the unscaled FP8/BF8 and stochastic-rounding converts (encoding, OP_SEL, rounding);

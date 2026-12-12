@@ -1,19 +1,35 @@
 {
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k128/d04dde8be68a2a26.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k128"
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n163840_k256/23e2302f084044da.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n163840_k256"
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512",
+        "anchor": [
+          "_STAGGER_MAX_M = 200_000"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/862651698bc1ad5b.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512",
+        "anchor": [
+          "def _gep(base_ptr, byte_offset):"
+        ]
+      }
     },
     "kernel_5.py": {
-      "definition": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n200064_k256/31513683827f2c24.json",
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n200064_k256"
+      },
       "replace": [
         [
           "gemm_n200064_k256",

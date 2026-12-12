@@ -127,7 +127,7 @@ def _first_served(ops, *args, **kwargs):
     return first
 
 
-@sglang_route(f"{_GATED_RESIDUAL}.mix", versions=("0.5.23",))
+@sglang_route(f"{_GATED_RESIDUAL}.mix", versions=("0.5.23", "1.0.0"))
 def _mix(self, hyper_input, normalized_input=None):
     # a gate stream (sglang's CUDA decode path) prepares partials no contract states; a mixer
     # without the mix weights, or norms over the whole width, are not this op
@@ -175,7 +175,7 @@ def _mix(self, hyper_input, normalized_input=None):
     return mixed, (hyper_input, normalized_input, None)
 
 
-@sglang_route(f"{_GATED_RESIDUAL}.combine_and_normalize", versions=("0.5.23",))
+@sglang_route(f"{_GATED_RESIDUAL}.combine_and_normalize", versions=("0.5.23", "1.0.0"))
 def _combine_and_normalize(self, block_output, residuals, next_norm):
     hyper_input, normed, partials = residuals
     # sglang's own fused write-back (CUDA, with partials) or no next norm to fuse: sglang's code

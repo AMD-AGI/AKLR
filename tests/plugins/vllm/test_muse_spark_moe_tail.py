@@ -232,7 +232,7 @@ class _Unpooler:
 
 
 def test_the_routes_take_vllms_parameters():
-    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states"]
+    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states", "shard"]
     assert list(inspect.signature(FINALIZE).parameters) == [
         "self",
         "output",
@@ -429,6 +429,79 @@ def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case
     assert layer.ran == [] and op.asked == []
 
 
+def test_a_token_sharded_step_goes_back_to_vllm_before_anything_runs(op):
+    """vLLM 0.35.0 hands the MoE a shard of the step's rows (``shard``) where it keeps the stream by token: its
+    rows are this rank's alone, which the op does not state."""
+    layer = moe()
+    shard = SimpleNamespace(num_tokens=64)
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16), shard) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_a_step_vllms_decode_moe_takes_goes_back_to_vllm_before_anything_runs(op, monkeypatch):
+    """vLLM 0.35.0 runs a step's whole MoE on its decode MoE where that has kernels for the step's rows: neither
+    the block op nor the tail is asked. Where it has none, the step is served as before."""
+    blocks = []
+    monkeypatch.setattr(api.moe_block, "block", lambda moe, x: blocks.append(x) or FallbackReason.NO_WORKLOAD)
+    layer = moe()
+    layer.decode_moe = SimpleNamespace(kernels=lambda moe, num_tokens: "stages" if num_tokens == 8 else None)
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == [] and blocks == []
+    out = FORWARD(layer, torch.zeros(16, HIDDEN, dtype=BF16))
+    assert out.shape == (16, HIDDEN) and len(op.calls) == 1 and len(blocks) == 1
+
+
+def layer_reduced(monkeypatch):
+    """A MoE whose runner leaves the experts' output unreduced and whose layer all-reduces it (vLLM 0.35.0's
+    ``defer_reduce``, under expert parallelism with the stream kept by token at prefill), and the layer's
+    all-reduces (``reduced``)."""
+    reduced = []
+    distributed = sys.modules["vllm.distributed"]
+    monkeypatch.setattr(
+        distributed,
+        "tensor_model_parallel_all_reduce",
+        lambda x: reduced.append(x) or x.clone(),
+        raising=False,
+    )
+    layer = moe()
+    layer.defer_reduce = True
+
+    def experts_forward(hidden_states, router_logits):
+        n = hidden_states.shape[0]
+        layer.ran.append("experts")
+        layer.routed = torch.randn(n, TOPK, POOLED).to(BF16)
+        layer.topk_weights, topk_ids = torch.rand(n, TOPK), torch.zeros(n, TOPK, dtype=torch.int32)
+        output = torch.empty(n, POOLED, dtype=BF16)
+        finalized = FINALIZE(layer.reducer, output, layer.routed, layer.topk_weights, topk_ids, False)
+        if isinstance(finalized, FallbackReason):
+            layer.ran.append("vllm finalize")
+            finalized = output
+        return finalized  # no final reduce in the runner
+
+    layer.experts_forward = experts_forward
+    return layer, reduced
+
+
+def test_a_moe_whose_layer_reduces_the_experts_output_is_served(op, monkeypatch):
+    """The op's reduce stands for the layer's all-reduce, which does not run."""
+    layer, reduced = layer_reduced(monkeypatch)
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)  # the row count's first call, checked against vLLM's tail
+    layer.ran.clear()
+    out = FORWARD(layer, x)
+    assert out.shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    assert len(op.calls) == 2 and reduced == []
+
+
+def test_where_the_op_declines_a_moe_whose_layer_reduces_runs_that_reduce_before_vllms_unpooler(
+    monkeypatch, vllm_tp
+):
+    monkeypatch.setattr(api, "muse_spark_moe_tail", Op(FallbackReason.NOT_QUALIFIED))
+    layer, reduced = layer_reduced(monkeypatch)
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm unpooler"] and len(reduced) == 1
+
+
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):
     vllm_tp.stages = 2
     layer = moe()
@@ -450,6 +523,30 @@ def test_a_finalize_the_op_does_not_state_runs_vllms_tail_whole(op, case):
     assert out.shape == (8, HIDDEN)
     assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
     assert op.calls == [] and op.setups == []
+
+
+class Handoff:
+    """vLLM's experts as the reducer reaches them for the expert map they parked with their routes (vLLM 0.35.0
+    hands every reducer the experts' own taker of it, whether a map was parked or not)."""
+
+    def __init__(self, expert_map):
+        vars(self)["_route_expert_map"] = expert_map
+
+    def take_route_expert_map(self):
+        return vars(self).pop("_route_expert_map", None)
+
+
+@pytest.mark.parametrize("parked", [None, torch.zeros(4, dtype=torch.int32)], ids=["no_map", "a_map"])
+def test_routes_the_experts_parked_an_expert_map_with_run_vllms_tail_whole(op, parked):
+    """Where the experts parked a map with their routes, vLLM's finalize masks the routes the rank did not write;
+    where they parked none, the routes are the experts' as written and the step is served."""
+    layer = moe()
+    layer.reducer.take_route_expert_map = Handoff(parked).take_route_expert_map
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    if parked is None:
+        assert layer.ran == ["router", "pool", "experts"] and len(op.calls) == 1
+    else:
+        assert layer.ran[-3:] == ["vllm finalize", "vllm all-reduce", "vllm unpooler"] and op.calls == []
 
 
 def test_a_step_the_dispatcher_declines_runs_vllms_tail_whole(monkeypatch, vllm_tp):

@@ -42,9 +42,10 @@ rows 0–15 only, `pid_m = 0` in `_m12_linear`).
 
 - **Op.** `front` = bf16(`hidden_states` × `front_weight`ᵀ): 768 gate, 768 up, 896 logits, 3584 latent columns.
   `shared` = bf16(SiTU(gate, up)) × `shared_w2`ᵀ, SiTU(g, u) = 4 tanh(g / 4) · sigmoid(g) · 25 tanh(u / 25). Routes:
-  the 16 largest sigmoid(logit) + `correction_bias` (ties to the lower id), weighed by the unbiased sigmoids
-  renormalized over the 16. A routed expert computes down(SiTU(gate(x), up(x))) on the latent input, both linears on
-  MXFP8 input, the SiTU product rounded to bf16 first. `latent` and `shared` are this rank's share.
+  the 16 largest sigmoid(logit) + `correction_bias` (ties: aiter's baseline by lane, 252 first, S1; the
+  reference by `torch.topk`), weighed by the unbiased sigmoids renormalized over the 16. A routed expert computes
+  down(SiTU(gate(x), up(x))) on the latent input, both linears on MXFP8 input, the SiTU product rounded to bf16 first.
+  `latent` and `shared` are this rank's share.
 - **Operands.** bf16 `hidden_states` (tokens × 7168), `front_weight` (6016 × 7168), `shared_w2` (7168 × 768); fp32
   `correction_bias` (896); e2m1 gate-up (896 × 768 × 3584) and down (896 × 3584 × 384) with e8m0 per 32, in aiter's
   16-row tiles, scales shuffled 2-D, groups padded to 8 ([triton/gluon/mfma](../triton/gluon/mfma.md) §7); gate-up
@@ -293,5 +294,6 @@ any port, the launch count's share of a call.
 
 ## Evidence
 
+- S1 ROCm/aiter@1bba3f6fa:csrc/kernels/topk_softmax_kernels_group.cu:326 `legacy_topk_tie_rank`: equal scores rank by the lane of the register kernel's reduction tree, then the place in the lane, not by expert id
 - E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the five kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 1.743 (36.5); 2: 1.868 (41.6); 4: 1.704 (51.0); 5: 1.365 (67.4); 6: 1.403 (72.5); 8: 1.511 (72.1); 10: 1.276 (92.8); 12: 1.229 (107.0); 15: 1.181 (119.0); 16: 1.216 (119.0); 18: 1.134 (134.0); 20: 1.135 (146.0); 24: 1.104 (157.0); 25: 1.13 (158.0); 30: 1.105 (177.0); 32: 1.154 (172.0); 35: 1.113 (193.0); 36: 1.093 (198.0); 40: 1.094 (204.0); 48: 1.1 (222.0); 50: 1.08 (231.0); 56: 1.11 (231.0); 60: 1.086 (248.0); 64: 1.14 (237.0); 65: 1.072 (259.0); 70: 1.07 (267.0); 80: 1.066 (283.0); 90: 1.087 (293.0); 96: 1.097 (294.0); 100: 1.087 (299.0); 110: 1.09 (307.0); 112: 1.102 (304.0); 120: 1.095 (314.0); 128: 1.115 (303.0); 130: 1.024 (335.0); 140: 1.031 (343.0); 144: 1.045 (335.0); 150: 1.032 (343.0); 160: 1.033 (347.0); 176: 1.045 (348.0); 192: 1.049 (353.0); 200: 1.037 (363.0); 208: 1.041 (355.0); 220: 1.048 (366.0); 224: 1.046 (358.0); 240: 1.052 (369.0); 256: 1.099 (359.0); the accuracy check stored with every size reads passed; 4096, 5120, 6144 and 8192 tokens are listed with no kernel and no value (latent MoE layer, model dim 7168, latent dim 3584, 896 routed experts, top-16, intermediate dim 384, shared intermediate dim 768)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later (its version was not recorded), N=1, the speedup over vLLM's tail and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] rows: speedup (µs): 6: 3.66 (17.7); 8: 3.496 (19.0); 10: 3.354 (20.2); 12: 3.223 (21.3); 14: 3.082 (22.7); the accuracy check stored with every size reads passed (the latent MoE's tail between 8 ranks, hidden 7168, latent 3584)

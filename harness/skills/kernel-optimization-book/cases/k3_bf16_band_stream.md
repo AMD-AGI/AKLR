@@ -73,9 +73,9 @@ run N 6144 × K 1536 and N 7168 × K 512 at m 256–4096: [bf16_large_m_whole_k_
     at 2732 (1.020) and 16384 (0.935) *(field, E5, E6)*. At m 16384 all three run the persistent 256×256 grid.
 - **k4224 at m 56–112: a split-K fold on flags whose tag does not change between calls.** The last split polls flag
   words (a fixed constant XOR the tile index XOR `split << 16`) in a `torch.empty` workspace, at most 65536 polls
-  with `s_sleep 1`, stores NaN if a producer has not arrived, and clears the flags with plain stores. The result is
-  bitwise stable, but a flag word is read before this call writes it: after an aborted or timed-out launch a later
-  call can return NaN or a fold of stale planes. Zero the flags on every call (`../gemm/small_m.md` §4).
+  with `s_sleep 1`, stores NaN if a producer has not arrived, and clears the flags with plain stores. With another
+  stream on the CUs a late split runs the polls out and this call stores NaN; a flag word is also read before the
+  call writes it. Withdrawn; use a fold that does not wait.
 - **A cross-workgroup split lost on k1792's grid**: split-K 2 with a flag hand-off measured 9.89 µs at m 7 to 15.76
   µs at m 98, worse at every size than the single-pass kernel (6.13–11.55 µs) *(field, E18)*.
 - **m 9397 is two launches** (head over 9216 rows, tail over 181) in k768, k1536, k3584, k4224.

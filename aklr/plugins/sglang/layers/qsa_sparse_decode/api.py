@@ -31,7 +31,7 @@ def qsa_sparse_decode(
 # K/V rows into a packed scratch and runs its Triton kernel on that.
 @sglang_route(
     "sglang.srt.layers.attention.qwen_sparse_attn_backend.QwenSparseAttnBackend._forward_paged_attention",
-    versions=("0.5.23",),
+    versions=("1.0.0",),
 )
 def _forward_paged_attention(self, q, layer, forward_batch, topk_indices):
     """The attention of _forward_paged_attention as one op call, returned as it returns it, [rows, heads * dim];
@@ -48,11 +48,12 @@ def _forward_paged_attention(self, q, layer, forward_batch, topk_indices):
     rows = metadata.row_req_pool_indices
     if rows is None:
         rows = forward_batch.req_pool_indices
-    pool = self.token_to_kv_pool
+    # the layer's K and V as sglang 1.0.0 reads them, through the pool's layer router
+    kv = self.token_to_kv_pool.layer_router.read(layer.layer_id)
     output = qsa_sparse_decode(
         q=q.contiguous(),
-        k_cache=pool.get_key_buffer(layer.layer_id),
-        v_cache=pool.get_value_buffer(layer.layer_id),
+        k_cache=kv.key(),
+        v_cache=kv.value(),
         req_to_token=self.req_to_token_pool.req_to_token,
         # a CUDA graph's rows are int32; an eager step's are the batch's int64 ones
         req_pool_indices=rows.to(torch.int32),

@@ -24,6 +24,9 @@ env:
 jobs:
   node:
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 80
     steps:
       - name: Start from an empty workspace
@@ -52,6 +55,9 @@ jobs:
     needs: [node]
     if: always()
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     steps:
       - name: Start from an empty workspace

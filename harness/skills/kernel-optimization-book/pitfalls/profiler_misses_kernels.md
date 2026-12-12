@@ -15,7 +15,7 @@ sources:
 
 Two forms, both silent about which kernels went missing.
 
-- **The per-kernel CUDA-graph timer read through Kineto (`../gemm/measurement.md` §1) finds no records at all:**
+- **The per-kernel CUDA-graph timer, when it read through Kineto (`../gemm/measurement.md` §1), found no records:**
   `RuntimeError: Kineto recorded no kernels for a single call`, raised while sizing a measurement (S1). A harness
   that does not catch it loses the arm: in one bf16 GEMM tuning run 3 of 14 paired timings, on both arms, were
   recorded as performance reverts *(field, E1)*; in another a change was reverted after two correctness runs

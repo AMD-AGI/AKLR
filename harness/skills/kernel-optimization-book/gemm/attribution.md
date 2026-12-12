@@ -94,7 +94,7 @@ different wall time.
   per-XCD `current_gfxclks` and `current_socket_power`): near 1400 W with the clock well below 2400 MHz, price
   changes in energy. A DMA-skipping arm computes on stale LDS, whose switching energy is not that of real data.
 - **Separate savings add up only as far as the clock lets them, and cycles convert to wall at a rate above or below
-  1.** Removing the K-loop `s_waitcnt` + `s_barrier` cut cycles 2.5–4.1% and wall not at all, its clock falling; at
+  1.** Removing the K-loop `s_waitcnt` + `s_barrier` cut cycles 2.4–4.1% and wall not at all, its clock falling; at
   M 16384 removing both it and the DMA saved 17.0% against 19.8% for the DMA alone *(field, E50)*. Time the
   combination, with its clock; discount a cycle-only gain near the cap.
 - **Read the clock to classify a win.** Wall and clock improving at about constant cycles is an energy saving: zero
@@ -161,7 +161,7 @@ was measured; with conflicts or LDS writes, compare against a halve-the-reads pr
   Time per MFMA with VALU after it is max(cycles, block + 8 per transcendental + 4 per plain VALU). The block covers
   the whole SIMD: VALU from other waves on it gets the same budget, so the ceiling is the shadow × the MFMAs per
   SIMD in the phase. `SQ_VALU_MFMA_BUSY_CYCLES / SQ_INSTS_MFMA` reads the cycles column, the opcode's fixed count,
-  not a stall measure (`grid_pricing.md` §5). For another opcode or format, measure its issue rate (fp4 forms:
+  not a stall measure (§9). For another opcode or format, measure its issue rate (fp4 forms:
   `correctness.md` §7). In such a microbenchmark put the whole unrolled sequence in one `asm` statement: one per
   instruction makes hipcc insert an `s_nop 0` between them *(field, E40)*.
 - `v_exp_f32`, `v_log_f32`, `v_rcp_f32`, `v_sqrt_f32`: 8 cycles per wave64 instruction per SIMD at 1, 2 and 4 waves
@@ -180,14 +180,14 @@ was measured; with conflicts or LDS writes, compare against a halve-the-reads pr
   allocation that sets occupancy; not from the metadata `.vgpr_count` (32 against 257) *(field, E44)*. On another
   rocprofv3, check one kernel above 128 VGPRs against its descriptor first.
 - `MfmaUtil` differs between kernels only through time and MFMA kind: busy cycles per MFMA are fixed by the
-  instruction (16 for 16x16x32 bf16 and fp8, 32 for 32x32x16 bf16 and 16x16x128 f8f6f4), and at a fixed mix its
+  instruction (16 for 16x16x32 bf16 and fp8, 32 for 32x32x16 bf16 and fp8 16x16x128 f8f6f4), and at a fixed mix its
   ratio between wave counts matched the inverse time ratio within 0.2–1.9% *(field, E46)*. Before comparing it,
   divide busy cycles by `SQ_INSTS_MFMA` in each kernel; if the quotients differ, compare time per K iteration.
   Its absolute value follows the issue pattern (one dependent 16x16x32 chain 29% at 1 wave, four accumulators 72%)
   *(field, E46)*.
 - `SQ_LEVEL_WAVES` and `SQ_ACCUM_PREV_HIRES` requested directly read 0 in every dispatch (rocprofv3 1.3.5)
   *(field, E47)*; the derived counters do read. `VmemLatency` matched a dependent load chase within 3%;
-  `LdsLatency` is issue-to-data latency, below a dependent LDS chain's step; `MeanOccupancyPerCU` read 10–26% below
+  `LdsLatency` is issue-to-data latency, below a dependent LDS chain's step; `MeanOccupancyPerCU` read 9–26% below
   the resident waves: compare kernels with it, take the occupancy limit from the descriptor. To separate `vmcnt`
   from barrier waits, use probes or an ATT trace.
 - In a rocprofv3 1.3.5 ATT trace a load's data wait is charged to the `s_waitcnt` that guards it, never to the

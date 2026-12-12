@@ -198,7 +198,7 @@ FRONT = ["norm_residual_then_norm", "qkv_proj", "qk_norm_rope_kv_insert", "attn"
 
 
 def test_the_route_takes_vllms_parameters():
-    assert list(inspect.signature(LAYER).parameters) == ["self", "positions", "x"]
+    assert list(inspect.signature(LAYER).parameters) == ["self", "positions", "x", "shard"]
 
 
 def test_the_contract_states_vllms_write_over_the_attention_output():
@@ -274,6 +274,28 @@ def test_a_layer_whose_tail_is_not_the_ops_goes_back_to_vllm_untouched(vllm, op,
     decoder = changed(vllm, case)
     assert LAYER(decoder, None, before()) is FallbackReason.OUT_OF_CONTRACT
     assert vllm.calls == [] and op.asked == [] and op.calls == [] and op.setups == []
+
+
+def test_a_token_sharded_step_goes_back_to_vllm_untouched(vllm, op):
+    """vLLM 0.35.0 hands the layer a shard of the step's rows (``shard``) where it keeps the stream by token: the
+    attention gathers the rows and reduce-scatters its output, which the op does not state."""
+    decoder, _ = layer(vllm)
+    shard = SimpleNamespace(num_tokens=64)
+    assert LAYER(decoder, None, before(), shard) is FallbackReason.OUT_OF_CONTRACT
+    assert vllm.calls == [] and op.asked == [] and op.calls == []
+
+
+def test_an_attention_that_reduces_its_unreduced_projection_itself_is_served(vllm, op):
+    """vLLM 0.35.0's attention under a stream it may keep by token (``defer_reduce``) builds its output projection
+    unreduced and all-reduces the projection's output in ``back()`` on a step it does not shard: the op's
+    reduce stands for that one."""
+    decoder, _ = layer(vllm)
+    decoder.self_attn.o_proj.reduce_results = False
+    decoder.self_attn.defer_reduce = True
+    LAYER(decoder, None, before())  # the row count's first call, checked against vLLM's tail
+    vllm.calls.clear()
+    LAYER(decoder, torch.arange(8), before())
+    assert names(vllm) == [*FRONT, "feed_forward"] and len(op.calls) == 2
 
 
 def test_a_served_layer_runs_vllms_functions_around_the_op(vllm, op):

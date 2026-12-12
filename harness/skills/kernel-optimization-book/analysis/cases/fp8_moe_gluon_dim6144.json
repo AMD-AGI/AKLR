@@ -8,19 +8,45 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/107facc44d3ab286.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+        "anchor": [
+          "class _Shard(NamedTuple):"
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim512/9a91008294ffe703.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim512",
+        "anchor": [
+          "their sigmoid scores plus the native correction bias ranking the 256 routed experts in one group,"
+        ]
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/eff5dc117ee7e6ad.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+        "anchor": [
+          "entry = tp8_m32 if hidden_states.shape[0] == 32 else tp8_m64_m128_m256",
+          "scale = gl.div_rn(gl.maximum(gl.max(gl.abs(x), 1), 1e-10), 448.0)"
+        ]
+      }
     },
     "kernel_4": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256/12869976966148c7.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_shuffled_16x16_model_dim6144_n_routed256_inter_dim256",
+        "anchor": [
+          "def _mma_layout(waves, native=False):"
+        ]
+      }
     },
     "kernel_5": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim512/581248e21122f6a0.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v2/impls/triton/deepseek_v2_fp8_moe_num_expert_group1_topk_group1_correction_bias_float32_shuffled_16x16_model_dim6144_n_routed256_inter_dim512",
+        "anchor": [
+          "def _lds_byte_ptr(ptr, byte_offset):"
+        ]
+      }
     }
   }
 }

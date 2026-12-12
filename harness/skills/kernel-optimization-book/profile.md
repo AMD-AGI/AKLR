@@ -25,7 +25,7 @@ trace with rocprofv3, and PMC cache and HBM counters as a separate run). What th
 
 - **§Error Handling**: `Option 'spirv-expand-step' registered more than once!`, then `caught signal 6` and a hang that
   outlived SIGTERM: `import torch` alone triggered it under rocprofv3 1.3.5, with `--kernel-trace` and with `--pmc`
-  *(field, E1)*. Wrap the run in `timeout -s KILL` and time kernels with `torch.profiler`.
+  *(field, E1)*. Where `import torch` under `timeout -s KILL` aborts, time kernels with `torch.profiler`.
 
 ## kernel-trace-analysis
 
@@ -35,7 +35,7 @@ gfx950 with FlyDSL v0.3.2:
 
 - **§Register pressure check**: rocprofv3's `VGPR_Count` is wrong above 128 architectural VGPRs and `Accum_VGPR_Count`
   read 0 on an earlier version and the rest of the allocation on 1.3.5 (`gemm/attribution.md` §9); the analyzer guards
-  them only with the highest register the trace touches (`analysis/hotspot_analyzer.py:343-354`). Read `.vgpr_count` and `.agpr_count` from the dumped ISA
+  them only with the highest register the trace touches (`analysis/hotspot_analyzer.py:343-354`). Read `.amdhsa_accum_offset` and `.amdhsa_next_free_vgpr` from the dumped ISA
   (`FLYDSL_DUMP_IR=1`, `NN_final_isa.s`) and recompute occupancy; the same fixes the §Error Handling row "PMC
   `accum_vgpr=0` but kernel uses MFMA". `maxnreg` does not cap registers in v0.3.2, and a cap set through `amdgpu-num-vgpr` spills
   (`flydsl/language/limits.md`).
@@ -67,7 +67,7 @@ full-size requests (§ kernel-trace-analysis).
 
 FlyDSL's skills cover gfx942 (CDNA3) next to gfx950; this book has not re-measured them there.
 
-- gfx942's occupancy inputs (64 KB LDS, 256-byte LDS blocks), a PA decode register example: kernel-trace-analysis
+- gfx942's occupancy inputs (64 KB LDS, 512-byte LDS blocks), a PA decode register example: kernel-trace-analysis
   §Register pressure check. The PA decode L2 / HBM worked example: §L2 / HBM efficiency analysis. fp8 MFMA latencies:
   §MFMA latency reference.
 - One hardware pass per PMC job (multi-pass collection hung gfx942): capture-kernel-trace §PMC Mode.

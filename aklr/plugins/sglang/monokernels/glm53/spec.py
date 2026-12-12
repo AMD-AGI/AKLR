@@ -249,7 +249,7 @@ def layer_call_args(layer, kind, hf_config) -> dict:
 
 
 def _kv_dtype() -> torch.dtype:
-    """The MLA cache's dtype, --kv-cache-dtype as SGLang resolved it: E4M3, else bf16 (a bf16 model's "auto")."""
+    """The MLA cache's dtype, --kv-cache-dtype as SGLang resolved it: E4M3, else bf16 (a bf16 model's "auto" on 0.5.23)."""
     from sglang.srt.runtime_context import get_model
 
     return torch.float8_e4m3fn if get_model().kv_cache_dtype == "fp8_e4m3" else torch.bfloat16
@@ -618,8 +618,8 @@ SPEC = MonoSpec(
         dtypes=frozenset({"bfloat16"}),
         attention_backends=frozenset({"dsa"}),
         server_args={
-            # the launches write and read an E4M3 or a bf16 MLA cache; SGLang resolves a DSA model's "auto" to
-            # bfloat16 on gfx950 before this check
+            # the launches write and read an E4M3 or a bf16 MLA cache; SGLang resolves a DSA model's "auto" on
+            # gfx950 before this check: to bfloat16 on 0.5.23, to fp8_e4m3 on 1.0.0 (with SGLANG_USE_AITER=1)
             "kv_cache_dtype": frozenset({"fp8_e4m3", "bfloat16", "auto"}),
             # MTP: the NextN draft's verify steps (NEXTN resolves to EAGLE)
             "speculative_algorithm": frozenset({None, "EAGLE"}),

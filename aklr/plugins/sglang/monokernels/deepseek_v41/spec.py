@@ -2077,7 +2077,12 @@ class _Built:
         embeds = [e.embed for e in engrams]
         if not embeds or hash_ids.shape[0] == 0:
             return {}
-        if any(e.tp_size == 1 or e._shared for e in embeds):
+        # aklr: SGLang 1.0.0's peer / group shards (``e.peer``) hold rows other than this
+        # TP rank's slice, so the TP all-reduce below would not reassemble them
+        if any(
+            e.tp_size == 1 or e._shared or getattr(e, "peer", None) is not None
+            for e in embeds
+        ):
             return {}
         dim = embeds[0].dim
         out = torch.empty(
@@ -2120,6 +2125,8 @@ class _Built:
                 FP8_BLOCK_SIZE,
                 row_lo=embed_.row_start,
                 row_hi=embed_.row_start + embed_.rows,
+                # aklr: SGLang 1.0.0's MXFP4 tables (0.5.23's gather has no such argument)
+                **({"mxfp4": True} if getattr(embed_, "mxfp4", False) else {}),
             )
         group = get_parallel().tp_group
         ca = getattr(group, "ca_comm", None)

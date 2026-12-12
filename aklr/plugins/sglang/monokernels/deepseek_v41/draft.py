@@ -183,6 +183,8 @@ class _Draft:
                 )
             x = target.embed(lm.embed_tokens, input_ids).unsqueeze(1)
             x = x.repeat(1, lm.hc_mult, 1)
+        elif x.dim() == 2:  # aklr: SGLang 1.0.0's ``_forward_impl`` widens [T, hidden] embeds too
+            x = x.unsqueeze(1).repeat(1, lm.hc_mult, 1)
         # a stage's post folds into the next stage's K1, the last stage's into the head's
         # combine (``target.post_combine``)
         pending, pre = (None, x, None, None), None
