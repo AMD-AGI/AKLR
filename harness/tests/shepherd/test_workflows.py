@@ -1352,7 +1352,8 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     prompt = " ".join(prompt.split())
     assert "${{ needs.gate.outputs.since }}" in prompt and "${{ needs.gate.outputs.branch }}" in prompt
     assert "book_budget.py --check origin/main --weekly" in prompt
-    assert "Subtract first: the week's cut." in prompt
+    assert "A week's change leaves the book smaller than it found it, by no set amount" in prompt
+    assert "one page and 2%" not in prompt and "target size" not in prompt
     assert "`maintenance/`, `CONTRIBUTING.md` and the scripts are not this run's to change" in prompt
     assert "it belongs under `## Unverified records`" not in prompt
     assert (

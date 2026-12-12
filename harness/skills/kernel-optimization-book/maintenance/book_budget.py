@@ -9,14 +9,14 @@ digits (with `_`, `'`, `-`, `.` inside) or one CJK character.
     python maintenance/book_budget.py                         # totals, by folder, and the pages over a cap
     python maintenance/book_budget.py --against main          # the change since a revision: totals, words in and out
     python maintenance/book_budget.py --check main            # exit 1 if the change grows the book or a page over a cap
-    python maintenance/book_budget.py --check main --weekly   # ... or shrinks the book less than a week's cut
+    python maintenance/book_budget.py --check main --weekly   # ... or leaves the book no smaller
     python maintenance/book_budget.py --check main --corrections corrections.tsv   # ... with its corrections free
     python maintenance/book_budget.py --json budget.json      # the counts, per page too
 
 `--check` holds a change to these, against the revision it names:
 
-- pages, prose words and bytes do not grow; with `--weekly`, pages drop by `WEEKLY_PAGES` and prose words by
-  `WEEKLY_CUT` until they reach `TARGET_PAGES` and `TARGET_WORDS`, and do not grow after;
+- pages, prose words and bytes do not grow; with `--weekly`, the book ends with fewer prose words than it had: a
+  week's change subtracts, by no set amount;
 - the prose words the change removes are at least `REMOVE_PER_ADD` times those it adds (git's word diff of the
   counted pages, and every word of a counted page git does not track yet), and each page it adds goes with
   `PAGES_PER_NEW_PAGE` pages it removes;
@@ -59,10 +59,6 @@ CASE_WORDS = 3500
 CARD_WORDS = 7000
 TITLE_WORDS = 25
 EVIDENCE_SHARE = 0.5
-WEEKLY_PAGES = 1
-WEEKLY_CUT = 0.02
-TARGET_PAGES = 160
-TARGET_WORDS = 550_000
 REMOVE_PER_ADD = 1.5
 PAGES_PER_NEW_PAGE = 2
 
@@ -357,15 +353,8 @@ def check(
     ):
         if after > before:
             broken.append(f"{what} grew: {before} -> {after}")
-    if weekly:
-        if t_old.pages > TARGET_PAGES and t_new.pages > max(TARGET_PAGES, t_old.pages - WEEKLY_PAGES):
-            broken.append(
-                f"pages {t_old.pages} -> {t_new.pages}: a week cuts {WEEKLY_PAGES} until {TARGET_PAGES}"
-            )
-        if t_old.prose > TARGET_WORDS and t_new.prose > max(TARGET_WORDS, (1 - WEEKLY_CUT) * t_old.prose):
-            broken.append(
-                f"prose words {t_old.prose} -> {t_new.prose}: a week cuts {WEEKLY_CUT:.0%} until {TARGET_WORDS}"
-            )
+    if weekly and t_new.prose >= t_old.prose:
+        broken.append(f"prose words {t_old.prose} -> {t_new.prose}: a week's change leaves the book smaller")
     by_page = {**word_diff(rev), **(corrected or {})}
     added, removed = sum(a for a, _ in by_page.values()), sum(r for _, r in by_page.values())
     if added and removed < REMOVE_PER_ADD * added:
@@ -464,7 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         "--check", metavar="REV", help="exit 1 if the change since this revision breaks the budget"
     )
     parser.add_argument(
-        "--weekly", action="store_true", help="with --check: also hold the change to a week's cut"
+        "--weekly", action="store_true", help="with --check: the book also ends with fewer prose words"
     )
     parser.add_argument(
         "--corrections", type=Path, help="with --check: the table of corrections the budget leaves free"

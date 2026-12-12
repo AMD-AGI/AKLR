@@ -153,3 +153,14 @@ def test_a_correction_is_undone_by_its_text_and_a_line_that_names_none_is_refuse
     text = "Intro.\nThe fold wins at m 64 and\nabove on MI355X. Then more.\n"
     assert book_budget.undone(text, fixes) == ("Intro.\nThe fold always wins. Then more.\n", [])
     assert book_budget.undone("Nothing here.\n", fixes)[1]
+
+
+def test_a_weekly_change_leaves_the_book_smaller_by_no_set_amount(monkeypatch):
+    monkeypatch.setattr(book_budget, "edited", lambda rev: set())
+    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {"gemm/a.md": (0, 1)})
+    before = {"gemm/a.md": page("gemm/a.md", prose=1000)}
+    assert book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=999)}, True, "main") == []
+    monkeypatch.setattr(book_budget, "word_diff", lambda rev: {})
+    (line,) = book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=1000)}, True, "main")
+    assert "a week's change leaves the book smaller" in line
+    assert book_budget.check(before, {"gemm/a.md": page("gemm/a.md", prose=1000)}, False, "main") == []

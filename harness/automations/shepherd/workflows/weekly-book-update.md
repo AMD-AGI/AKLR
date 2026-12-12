@@ -405,8 +405,8 @@ its executable bits. They are not yours. Stage what you changed by path, never e
 
 ## Order of the work
 
-1. **Subtract first: the week's cut.** Until the book is at its target size, one page and 2% of the prose words a
-   week: `book_budget.py --check origin/main --weekly` holds the change to it. Cut in this order, least lost first,
+1. **Subtract first.** A week's change leaves the book smaller than it found it, by no set amount:
+   `book_budget.py --check origin/main --weekly` refuses one that does not. Cut in this order, least lost first,
    and say in the body which of these each cut is:
    1. the same fact on several pages: keep it on one, and cite it from the others;
    2. history and process: what was delivered or withdrawn, and how it was done then;
@@ -426,8 +426,8 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    `maintenance/`. Before you remove or merge a page, list what only it carries (a design, a kernel, a shape or M range,
    a counter-signal, the one index row that routes to it) and move each to a page that stays, or keep the page; after
    it, every range of the op's `INDEX.md` that routed to it routes to a page that covers it. The ISA transcriptions
-   under `hardware/<arch>/cdna*/` are outside the budget: leave them as they are. A window with no candidate still makes
-   its cut.
+   under `hardware/<arch>/cdna*/` are outside the budget: leave them as they are. A window with no candidate still
+   subtracts: a little is enough, duplicates first.
 2. **Correct what a candidate shows wrong.** A match can say the opposite of the candidate: read the paragraph
    before deciding.
 3. **Qualify.** Add a scope, or a source line, to a claim a candidate narrows.
@@ -441,7 +441,7 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    conclusion that still holds stays. As `CONTRIBUTING.md` says, a number of one run of a kernel the page gives
    stays where it is with `N=1`, and a record of a kernel or tool that is not here goes under
    `## Unverified records`, the same way for every such kernel. Take the pages with the most drifted numbers
-   first. What a refresh removes counts toward the week's cut, what it adds against it.
+   first. What a refresh removes counts toward the cut, what it adds against it.
 5. **New pages are rare.** Add one only when no page can hold the lesson: at most one a window, and two pages
    removed for it.
 
@@ -521,8 +521,8 @@ A script:
 
 Before the run ends, `python3 -I harness/automations/shepherd/scripts/book_verify.py check --manifest
 /tmp/gh-aw/agent/book-weekly/verify/manifest.json --base origin/main` must print nothing; run each script's parts
-that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write. Leave room under
-the week's cut on a page over a cap that you edit: the update writes the GPUs' values into its evidence lines, and
+that need no GPU. A claim the check refuses is taken back, as one whose test you cannot write. Leave room on a
+page over a cap that you edit: the update writes the GPUs' values into its evidence lines, and
 a change taken back adds its old words again.
 
 ## The update
@@ -549,7 +549,8 @@ claim that did not pass is not made ready, and the run fails.
 Run each of these from the repository's root, and open the pull request only when all of them pass:
 
 - `python3 harness/skills/kernel-optimization-book/maintenance/book_budget.py --check origin/main --weekly
-  --corrections /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, words or bytes; the week's cut;
+  --corrections /tmp/gh-aw/agent/book-weekly/corrections.tsv`: no growth in pages, words or bytes, and fewer prose
+  words than `main` has;
   1.5 prose words removed for each one added; two pages removed for each page added; each page over a cap cut in
   what it is over. A correction, a narrowing, a retraction or a qualifier is never held back for words: list each
   in that table, one a line, tab-separated, `<page> <narrow|correct|retract|qualify> <old text> <new text>` (the
