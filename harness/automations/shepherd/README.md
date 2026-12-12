@@ -112,13 +112,17 @@ a time limit of CI's, the image table in `.github/README.md`) is changed on `mai
 - **GitHub App**: login `aklr-shepherd[bot]` with write access to issues, pull requests, contents, actions, and
   workflows (the stack upgrade needs workflows write because a merge of `main` into its pull request's branch
   can carry CI's files).
-- **Environment**: before the first release, a repository admin creates the environment `release-approval`
-  under Settings → Environments with Required reviewers; publishing is refused while it has none.
-- **Secrets**: `SHEPHERD_LLM_API_KEY` (the model gateway's key), `SHEPHERD_SPUR_SSH_KEY` (the private key the
-  spur login node knows, below), and `SHEPHERD_APP_PRIVATE_KEY`.
-- **Variables**: `SHEPHERD_SPUR_HOST` (`<user>@<login node>`), `SHEPHERD_SPUR_KNOWN_HOSTS` (`ssh-keyscan` keys
-  for every login node behind the hostname), `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS` (JSON list, e.g.
-  `["alice", "bob"]`), and `SHEPHERD_LLM_MODEL` (for request/doctor workflows; release and upgrade pin theirs).
+- **Environments**: a repository admin creates two under Settings → Environments.
+  - `shepherd`, restricted to the `main` branch, holds the secrets and variables below. The jobs that read
+    them run in it with `deployment: false`, so no deployments are recorded.
+  - `release-approval`, with Required reviewers, before the first release; publishing is refused while it has
+    none. Only the release's `approve` job runs in it.
+- **Secrets** of `shepherd`: `SHEPHERD_LLM_API_KEY` (the model gateway's key), `SHEPHERD_SPUR_SSH_KEY` (the
+  private key the spur login node knows, below), and `SHEPHERD_APP_PRIVATE_KEY`.
+- **Variables** of `shepherd`: `SHEPHERD_SPUR_HOST` (`<user>@<login node>`), `SHEPHERD_SPUR_KNOWN_HOSTS`
+  (`ssh-keyscan` keys for every login node behind the hostname), `SHEPHERD_APP_ID`, `SHEPHERD_ALLOWED_USERS`
+  (JSON list, e.g. `["alice", "bob"]`), and `SHEPHERD_LLM_MODEL` (for request/doctor workflows; release and
+  upgrade pin theirs).
 
 ### Spur cluster
 

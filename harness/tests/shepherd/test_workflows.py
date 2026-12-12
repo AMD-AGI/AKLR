@@ -822,7 +822,10 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert "`harness/skills/release/references/release-notes.md`" in prompt
 
     environments = {name: job["environment"] for name, job in jobs.items() if "environment" in job}
-    assert environments == {"approve": "release-approval"} == {"approve": script.RELEASE_ENVIRONMENT}
+    assert environments.pop("approve") == "release-approval" == script.RELEASE_ENVIRONMENT
+    assert environments and all(
+        environment == {"name": "shepherd", "deployment": False} for environment in environments.values()
+    )
     assert {"gate", "draft", "safe_outputs"} <= set(approve["needs"])
     assert not approve.get("permissions") and "env" not in approve
     assert [step.get("run") for step in approve["steps"] if "ghes-host-config" != step.get("id")] == [
@@ -860,7 +863,7 @@ def test_a_green_validation_is_drafted_and_published_only_when_a_reviewer_approv
     assert not re.search(r"SPUR|LLM|APP_PRIVATE_KEY", json.dumps(approve))
 
     readme = " ".join((SHEPHERD / "README.md").read_text().split())
-    assert "creates the environment `release-approval` under Settings → Environments" in readme
+    assert "`release-approval`, with Required reviewers, before the first release" in readme
     assert "Required reviewers" in readme
     assert "approves `approve` in `release-approval`" in readme
     assert "Rejecting the approval publishes nothing and starts no doctor" in readme

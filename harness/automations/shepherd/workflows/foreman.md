@@ -34,6 +34,10 @@ if: >-
 imports: [shared/shepherd.md]
 inlined-imports: true
 
+environment:
+  name: shepherd
+  deployment: false
+
 runs-on: aklr-shepherd
 timeout-minutes: 45
 
@@ -162,6 +166,9 @@ jobs:
       github.event.issue.pull_request && contains(github.event.comment.body, '@aklr-shepherd') &&
       github.event.comment.user.type == 'User'))
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 20
     permissions:
       contents: read
@@ -218,6 +225,9 @@ jobs:
       always() && github.event_name != 'issue_comment' && !inputs.pr &&
       (needs.gate.result == 'success' || contains(needs.*.result, 'failure'))
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 15
     permissions:
       contents: read

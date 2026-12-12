@@ -27,6 +27,10 @@ on:
 imports: [shared/shepherd.md, shared/code-lint.md]
 inlined-imports: true
 
+environment:
+  name: shepherd
+  deployment: false
+
 runs-on: aklr-shepherd
 timeout-minutes: 120
 max-turns: 100000
@@ -210,6 +214,9 @@ jobs:
     detection-gate: status-only
     if: always() && contains(needs.*.result, 'failure')
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read

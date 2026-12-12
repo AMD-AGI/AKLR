@@ -27,6 +27,10 @@ if: github.ref == 'refs/heads/main'
 imports: [shared/shepherd.md, shared/code-lint.md]
 inlined-imports: true
 
+environment:
+  name: shepherd
+  deployment: false
+
 runs-on: aklr-shepherd
 timeout-minutes: 120
 max-turns: 100000
@@ -138,6 +142,9 @@ jobs:
     needs: [gate, detection]
     if: needs.gate.outputs.due == 'true'
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: read
@@ -166,6 +173,9 @@ jobs:
   gate:
     if: github.ref == 'refs/heads/main'
     runs-on: aklr-shepherd
+    environment:
+      name: shepherd
+      deployment: false
     timeout-minutes: 20
     permissions:
       contents: read
