@@ -1229,7 +1229,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert list(on["workflow_dispatch"]["inputs"]) == ["since"]
     assert set(front["permissions"].values()) == {"read"}
     assert front["tools"]["github"] is False
-    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 10000
+    assert front["max-turns"] == 400 and 0 < front["max-ai-credits"] <= 5000
 
     outputs = front["safe-outputs"]
     assert set(outputs) - BUILT_IN_OUTPUTS == {

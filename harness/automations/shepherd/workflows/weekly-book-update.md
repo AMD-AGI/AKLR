@@ -39,7 +39,7 @@ inlined-imports: true
 runs-on: aklr-shepherd
 timeout-minutes: 120
 max-turns: 400
-max-ai-credits: 8000
+max-ai-credits: 5000
 model: Claude-Opus-5.5
 
 concurrency:
