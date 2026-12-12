@@ -7,6 +7,7 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers.k3_fp8_linear.api import in_projection
 from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ, KIMI_K3_KDA_IN_PROJ_FA
 from aklr.plugins.sglang.layers.kda_triton.api import gated_verify_takes_f_a
 
@@ -28,7 +29,11 @@ def kimi_k3_kda_in_proj_fa(x, w_qkvg, w_bfa, qkvg=None, bfa=None): ...
 def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     """forward_qkvbfg_fused's last branch (the full-rank gate with [f_a | b] merged, the merged in-projection
     off, no side stream) as one op: the [q, k, v, g] projection, the [f_a | b] projection and f_b; then sglang's
-    splits of the two projections, as views."""
+    splits of the two projections, as views. Where the layer holds a lower-precision copy of the two projections
+    merged that serves the rows, one GEMM from it first (``_from_copy``)."""
+    served = _from_copy(self, hidden_states, defer_f_b)
+    if served is not None:
+        return served
     if _falls_back(self, hidden_states, defer_f_b):
         return FallbackReason.OUT_OF_CONTRACT
     n_fa, n_b = self._bfa_fa_size, self._bfa_b_size
@@ -51,22 +56,51 @@ def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     return qkv, bfa[..., n_fa : n_fa + n_b], forget_gate, g_proj_states
 
 
+def _from_copy(self, hidden_states, defer_f_b):
+    """The in-projection as one GEMM of [q, k, v, g | f_a | b | pad] from the layer's fp8 or MXFP8 copy of its two
+    projections merged (k3_fp8_linear's ``in_projection``), split as sglang splits the merged in-projection it builds
+    for an unquantized checkpoint; f_a goes on as the forget gate where f_b is deferred or the gated verify takes it,
+    else f_b as sglang applies it to its [f_a | b] GEMM's f_a. None where no copy serves the call, or where the server
+    runs batch-invariant or deterministic inference."""
+    sizes = getattr(self, "_aklr_in_proj_sizes", None)
+    if sizes is None or _row_dependent_k_split():
+        return None
+    fused_states = in_projection(self, hidden_states)
+    if fused_states is None:
+        return None
+    qkv, g_proj_states, f_a, beta, _pad = torch.split(fused_states, sizes, dim=-1)
+    if defer_f_b:
+        return qkv, beta, f_a, g_proj_states
+    if gated_verify_takes_f_a(self):
+        gated_verify_takes_f_a(self, f_a)
+        return qkv, beta, f_a, g_proj_states
+    from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
+
+    return qkv, beta, kimi_k3_tiny_gemm(f_a, self._bfa_f_b_w), g_proj_states
+
+
+def _row_dependent_k_split() -> bool:
+    """Whether the server runs batch-invariant or deterministic inference, which a K split chosen by the row count
+    would break."""
+    from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
+    from sglang.srt.runtime_context import get_exec
+
+    return is_batch_invariant_mode_enabled() or get_exec().deterministic.enable_deterministic_inference
+
+
 def _falls_back(self, hidden_states, defer_f_b) -> bool:
     """Whether the call takes another branch of forward_qkvbfg_fused (sglang 0.5.23): the low-rank gate, no
     merged [f_a | b] weight, the merged in-projection below its token limit, the [f_a | b] side stream during a
     graph capture, or a decode that defers f_b to the fused KDA kernel; whether the projections are not the
     plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b]); or whether the server runs
     batch-invariant or deterministic inference, which the op's K split, chosen by the row count, would break."""
-    from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
     from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
     from sglang.srt.model_executor.runner import get_is_capture_mode
-    from sglang.srt.runtime_context import get_exec
 
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
     proj = getattr(self, "fused_qkvg_proj", None)
     return (
-        is_batch_invariant_mode_enabled()
-        or get_exec().deterministic.enable_deterministic_inference
+        _row_dependent_k_split()
         or defer_f_b
         or not self.use_full_rank_gate
         or getattr(self, "_bfa_w", None) is None
