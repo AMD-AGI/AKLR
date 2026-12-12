@@ -134,10 +134,12 @@ def test_a_page_over_its_words_loses_one_and_a_half_words_for_each_it_gains(monk
 
 def test_a_correction_may_add_words_to_a_page_over_its_words(monkeypatch):
     before = page("cases/d.md", prose=4000)
-    # 60 words a correction added and 20 it took out; the base page (correction undone) is unchanged
-    assert (
-        check_one(monkeypatch, before, page("cases/d.md", prose=4000), 60, 20, {"cases/d.md": (60, 20)}) == []
-    )
+    # git's diff sees the 60 words a correction added and 20 it took out; with it undone the page is unchanged
+    unchanged = page("cases/d.md", prose=4000)
+    assert check_one(monkeypatch, before, unchanged, 60, 20, {"cases/d.md": (0, 0)}) == []
+    # besides the correction, 10 words added and 10 removed: the page over its words is held to the ratio
+    (line,) = check_one(monkeypatch, before, unchanged, 60, 20, {"cases/d.md": (10, 10)})
+    assert "remove 1.5x what you add on it" in line
 
 
 def test_a_correction_is_undone_by_its_text_and_a_line_that_names_none_is_refused(tmp_path):

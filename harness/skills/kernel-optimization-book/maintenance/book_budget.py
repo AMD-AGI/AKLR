@@ -40,6 +40,7 @@ that is not there is an error.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
 import subprocess
@@ -343,10 +344,10 @@ def check(
     new: dict[str, PageSize],
     weekly: bool,
     rev: str,
-    exempt: dict[str, tuple[int, int]] | None = None,
+    corrected: dict[str, tuple[int, int]] | None = None,
 ) -> list[str]:
-    """What the working tree breaks of the budget against `rev`'s pages; `exempt` holds, per page, the words its
-    corrections add and remove, which no rule counts (`new` measures those pages with the corrections undone)."""
+    """What the working tree breaks of the budget against `rev`'s pages. `new` measures a page with corrections
+    with them undone, and `corrected` gives, for each such page, the words it adds and removes besides them."""
     t_old, t_new = totals(old), totals(new)
     broken = []
     for what, before, after in (
@@ -365,10 +366,7 @@ def check(
             broken.append(
                 f"prose words {t_old.prose} -> {t_new.prose}: a week cuts {WEEKLY_CUT:.0%} until {TARGET_WORDS}"
             )
-    by_page = word_diff(rev)
-    for path, (fixed_in, fixed_out) in (exempt or {}).items():
-        added, removed = by_page.get(path, (0, 0))
-        by_page[path] = (max(added - fixed_in, 0), max(removed - fixed_out, 0))
+    by_page = {**word_diff(rev), **(corrected or {})}
     added, removed = sum(a for a, _ in by_page.values()), sum(r for _, r in by_page.values())
     if added and removed < REMOVE_PER_ADD * added:
         broken.append(f"words added {added}, removed {removed}: remove {REMOVE_PER_ADD}x what you add")
@@ -417,12 +415,12 @@ def check(
 def with_corrections_undone(
     new: dict[str, PageSize], rev: str, table: Path | None
 ) -> tuple[dict[str, PageSize], dict[str, tuple[int, int]], list[str]]:
-    """The pages measured with the table's corrections undone, the words each page's corrections add and remove,
-    and what is wrong with the table."""
+    """The pages measured with the table's corrections undone, the words each corrected page adds and removes
+    besides its corrections (its text against `rev`'s, the corrections undone), and what is wrong with the table."""
     if table is None:
         return new, {}, []
     corrections, wrong = read_corrections(table)
-    base, exempt = dict(new), {}
+    base, corrected = dict(new), {}
     prefix = _book_prefix()
     for page in sorted({fix.page for fix in corrections}):
         fixes = [fix for fix in corrections if fix.page == page]
@@ -442,8 +440,19 @@ def with_corrections_undone(
         text, missing = undone(path.read_text(encoding="utf-8"), fixes)
         wrong += missing
         base[page] = measure(page, text)
-        exempt[page] = (sum(words(fix.new) for fix in fixes), sum(words(fix.old) for fix in fixes))
-    return base, exempt, wrong
+        corrected[page] = word_change(before, text)
+    return base, corrected, wrong
+
+
+def word_change(old: str, new: str) -> tuple[int, int]:
+    """The words `new` adds and removes against `old`, by a diff of their words."""
+    before, after = WORD_RE.findall(old), WORD_RE.findall(new)
+    added = removed = 0
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=before, b=after, autojunk=False).get_opcodes():
+        if op != "equal":
+            removed += i2 - i1
+            added += j2 - j1
+    return added, removed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -483,13 +492,10 @@ def main(argv: list[str] | None = None) -> int:
             f"pages added {len(set(new) - set(old))}, removed {len(set(old) - set(new))}"
         )
         if args.check:
-            base, exempt, wrong = with_corrections_undone(new, rev, args.corrections)
-            if exempt:
-                print(
-                    f"corrections on {len(exempt)} page(s): {sum(a for a, _ in exempt.values())} words added and "
-                    f"{sum(r for _, r in exempt.values())} removed outside the budget"
-                )
-            broken = wrong + check(old, base, args.weekly, rev, exempt)
+            base, corrected, wrong = with_corrections_undone(new, rev, args.corrections)
+            if corrected:
+                print(f"corrections on {len(corrected)} page(s), checked with them undone")
+            broken = wrong + check(old, base, args.weekly, rev, corrected)
             for line in broken:
                 print(f"BUDGET: {line}")
             status = 1 if broken else 0
