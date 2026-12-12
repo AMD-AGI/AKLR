@@ -1,5 +1,5 @@
 ---
-title: "Timing a kernel under profiling puts a floor of about 4 µs under short kernels (about 2.2 µs on a tracer that signals only the timed kernels)"
+title: "Timing under profiling puts a floor of about 4 µs under short kernels; about 2.2 µs on a tracer that signals only the timed kernels"
 kind: pitfall
 scope: [rulers that profile the GPU queue on MI355X (Kineto and CUDA events with queue profiling forced, a rocprofiler-sdk kernel tracer that signals every packet), any kernel or baseline shorter than about 4.4 µs back to back; a tracer that signals only the timed kernels, about 2.2 µs and more by the grid]
 gens: [gfx950]

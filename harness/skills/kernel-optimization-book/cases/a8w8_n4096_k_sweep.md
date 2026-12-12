@@ -1,5 +1,5 @@
 ---
-title: "fp8 block-scaled GEMM, shuffled B: N 4096 × K 256–8192, N 8192 / 32768 × K 1024, N 16384 / 65536 × K 1536, N 7168 × K 384 — one structure per shape; skinny paths at large N and small m; N 4096 with K 256, 512, 1024 at small m sits at aiter"
+title: "fp8 block-scaled GEMM, shuffled B, N 4096 × K 256–8192 and five shapes, N 7168–65536 — one design per shape, skinny paths at large N"
 kind: case
 ops: [gemm]
 dtypes: [fp8]

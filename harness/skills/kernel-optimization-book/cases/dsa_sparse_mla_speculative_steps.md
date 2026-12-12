@@ -1,5 +1,5 @@
 ---
-title: "DSA sparse MLA for the steps of speculative decoding, 1–78 tokens a call over their own top-2048 of fp8 rows of 576, 8 or 16 heads: Gluon producers and a merge launch to 16 tokens, FlyDSL with the merge in the launch from 18"
+title: "DSA sparse MLA, speculative steps, 1–78 tokens, 8 or 16 heads, fp8, top-2048 — Gluon + merge launch to 16 tokens, FlyDSL in-launch merge from 18"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

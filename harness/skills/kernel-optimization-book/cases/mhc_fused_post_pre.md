@@ -1,5 +1,5 @@
 ---
-title: "mHC fused post + pre, 4 streams × hidden 4096, with norm weight — post combine, 24-logit projection and a 4×4 Gram in one pass over the residual, the RMSNorm from the Gram; the same design at hidden 7168 in FlyDSL and HIP"
+title: "mHC fused post + pre in FlyDSL (and HIP at hidden 7168), 4 streams × hidden 4096 or 7168 — one residual pass, RMSNorm from a Gram"
 kind: case
 ops: [mhc]
 dtypes: [bf16, fp32]

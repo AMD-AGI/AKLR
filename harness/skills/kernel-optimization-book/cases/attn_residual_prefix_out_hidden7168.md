@@ -1,5 +1,5 @@
 ---
-title: "Attention residual with a separate prefix output (SGLang's form of Kimi-K3's residual mix): a softmax-weighted mix of 1–8 bank rows and the prefix, then an RMS norm, hidden 7168, fp32 score weight, bf16 out, 1–16384 tokens — one launch: 1–7 rows a 14-wave workgroup a token with an L2 helper up to 128 tokens; 8 rows split over 4 or 2 workgroups with launch-tagged exchange up to 96 tokens; 1–4 rows under the baseline at 8192 and 16384 tokens"
+title: "Attention residual, separate prefix output, hidden 7168, fp32 score weight, bf16 out — one launch: 14-wave workgroup a token, L2 helper to 128 tokens"
 kind: case
 ops: [attn_residual, norm]
 dtypes: [bf16, fp32]

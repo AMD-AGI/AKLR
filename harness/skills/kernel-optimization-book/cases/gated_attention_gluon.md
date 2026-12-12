@@ -1,5 +1,5 @@
 ---
-title: "Qwen3.5 gated attention in Gluon, one query token per sequence, and Qwen3-Next's: 8 or 4 query heads on 1 fp8 KV head of dim 256, a paged KV cache the op writes, output in bf16 or fp8 groups of 128 — a one-wave prologue, split-KV partials scheduled on the device by each row's live length, a merge that gates; three or four launches at 1-256 rows"
+title: "Gated attention in Gluon (Qwen3.5, Qwen3-Next), one query per sequence, 8 or 4 heads on 1 fp8 KV head, dim 256 — device-scheduled split-KV, gating merge"
 kind: case
 ops: [attention, norm]
 dtypes: [bf16, fp8, fp32]

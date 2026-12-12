@@ -1,5 +1,5 @@
 ---
-title: "MiniMax-M2 MoE layer with MXFP4 experts in Gluon, model dim 3072, top-8 of 256 routed experts, all 256 on the rank at intermediate dim 512 or 64 of them at 1536 — an fp32 VALU router and three launches at 1–16 tokens, job queues from relaxed atomic tickets at 32–256, a ticket or wave-ballot sort before the expert GEMMs from 1024"
+title: "MiniMax-M2 Gluon MoE layer, MXFP4 experts, hidden 3072, top-8 of 256, all 256 or 64 per rank: fp32 router, ticket-placed jobs, ticket or wave-ballot sorts"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [mxfp4, fp32, bf16]

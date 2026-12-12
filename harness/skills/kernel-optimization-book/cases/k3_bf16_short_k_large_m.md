@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, short K or large M only (Kimi-K3: N 1536 × K 128, N 163840 × K 256, N 2304 × K 1536, N 3072 × K 512) — the whole K in one tile or one workgroup's waves, persistent grids at the largest M; N 7168 and 3584 × K 512 at m 2–128; N 200064 × K 256 at m 1–128, A staged once in LDS"
+title: "bf16 GEMM, short K (N 1536 × K 128, N 163840 × K 256) or large m (Kimi-K3) — whole K in one tile or workgroup; persistent grids"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

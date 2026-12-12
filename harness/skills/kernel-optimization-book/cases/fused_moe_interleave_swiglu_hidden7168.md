@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with clamped SwiGLU on gate/up-interleaved weights, hidden 7168, top-6 (384 experts at inter 384 or 768, or 96 local of 384 at inter 3072) or top-7 (385 experts at inter 384), and hidden 5120 at inter 640 — two FlyDSL launches on MX-fp8 activations with the routes taken one per workgroup row at 1–4 tokens and grouped by expert from 8 tokens (inter 384) or 16"
+title: "MXFP4 fused MoE, clamped SwiGLU, gate/up-interleaved, hidden 7168, top-6 of 384 (or 96 local), 1–64 tokens: two launches on MX-fp8 activations"
 kind: case
 ops: [moe]
 dtypes: [mxfp4, bf16, fp8]

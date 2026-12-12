@@ -1,5 +1,5 @@
 ---
-title: "Causal MLA over a paged bf16 KV pool, 8 query tokens per request, 96 heads — one wave per (request, query token, 16 heads) with a fast path for requests of exactly 8 KV rows, the only input its benchmark sizes give; any other request walks its rows serially in the same wave"
+title: "Counter-example: causal bf16 MLA, paged KV, 8 query tokens a request, 96 heads — fast path assumes exactly 8 KV rows; other lengths run serially"
 kind: case
 ops: [mla]
 dtypes: [bf16]

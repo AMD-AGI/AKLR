@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 MoE experts with the pre-expert RMSNorm inside, one unweighted bf16 row per route: model dim 4096, intermediate dim 4096, top-8, 32 of 256 experts on the rank — four FlyDSL kernels by token count from 1 to 8192: three launches (a norm-and-quantize gather that places rows with an atomic counter, two split-K GEMMs on 16- or 32-row tiles) up to 1691 tokens in one kernel and up to 512 in another; five launches above 512 tokens in the kernels that reach 8192, on 128-row tiles from 1024 or 1504"
+title: "MXFP4 MoE experts, RMSNorm fused into the gather, unweighted bf16 row per route, hidden 4096, inter 4096, top-8, 32 of 256 local, 1–8192 tokens"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, norm]
 dtypes: [mxfp4, bf16]

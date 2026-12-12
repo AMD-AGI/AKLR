@@ -1,5 +1,5 @@
 ---
-title: "GQA attention over a paged bf16 KV cache in plain Triton, 16 query heads on 2 KV heads, head dim 64, one or up to 8 query tokens a request — a split-KV producer and a two-pass merge launch, the split read from a per-batch table; 7 query tokens under a 2047-token window weakest at batch 98–122, where a table row halves the segments"
+title: "Paged bf16 GQA attention in plain Triton, 16 query heads on 2 KV heads, dim 64, up to 8 query tokens — split-KV producer, merge launch"
 kind: case
 ops: [attention]
 dtypes: [bf16]

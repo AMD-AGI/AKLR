@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM at M ≤ 64 in plain Triton, N 6144 × K 2048 and N 2624 × K 6144 — one N tile per workgroup over all rows of `a`, the row-major weight read once with `.cg`, N tiles in runs per XCD; split-K 6 with a fixed-order reduce kernel at N 2624 × K 6144, M 64"
+title: "bf16 GEMM, plain Triton, M 2–64, N 6144 × K 2048 and N 2624 × K 6144 — one N tile per workgroup reads the weight once"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

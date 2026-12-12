@@ -1,5 +1,5 @@
 ---
-title: "bf16 batched GEMM (bmm) at m 8–112: N 512 × K 128 with B stored (K, N), batch 96, and N 128 × K 512 with B stored (N, K), batch 12 — one launch, a batch element's tile per workgroup with its whole K in LDS, C stored from registers, per-m tables for the DMA wait and the wave layout"
+title: "bf16 batched GEMM, m 8–112, N 512 × K 128 (batch 96) and N 128 × K 512 (batch 12) — one launch, whole K in LDS"
 kind: case
 ops: [bmm]
 dtypes: [bf16]

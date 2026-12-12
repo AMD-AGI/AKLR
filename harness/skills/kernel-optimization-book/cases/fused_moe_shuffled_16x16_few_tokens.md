@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE, hidden 6144, 257 experts, top-9, inter 256, 16×16-shuffled weights, at 8, 16, 32 and 64 tokens — the code of the kernel that folds the routing sort into stage 1: the sort rebuilt in LDS by every stage-1 workgroup, MXFP4 quantization of the gathered rows inside stage 1, an atomic stage 2"
+title: "MXFP4 fused MoE, hidden 6144, 257 experts, top-9, inter 256, 8–64 tokens: the code of the routing sort folded into every stage-1 workgroup"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4]

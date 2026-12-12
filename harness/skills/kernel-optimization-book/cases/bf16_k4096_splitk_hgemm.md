@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 256–2048 × K 4096, and later kernels built from the same designs for other N, K and m — K split over waves or workgroups, folded in a fixed order"
+title: "bf16 GEMM, N 256–2048 × K 4096 and its designs ported to other shapes — K split over waves or workgroups, folded in a fixed order"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

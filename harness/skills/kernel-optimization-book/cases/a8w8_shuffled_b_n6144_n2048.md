@@ -1,5 +1,5 @@
 ---
-title: "fp8 block-scaled GEMM, shuffled B, few rows: N 6144 × K 3072 / 4096 and N 128 × K 6144 in FlyDSL (four waves along N, no K split, m ≤ 256); N 6144 × K 2048 and N 2048 × K 2048 in Gluon (K groups folded into the MFMA rows, operands straight into registers, m ≤ 80); N 2048 × K 7168, N 7168 × K 2048 and N 8192 × K 1536 as code objects without source"
+title: "fp8 block-scaled GEMM, shuffled B, m ≤ 256, eight shapes such as N 6144 × K 2048–4096 and N 2048 × K 2048, in FlyDSL and Gluon"
 kind: case
 ops: [gemm]
 dtypes: [fp8]

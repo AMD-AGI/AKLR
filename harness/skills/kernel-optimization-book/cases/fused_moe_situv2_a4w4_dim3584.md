@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with SiTUv2 on MXFP4 activations (4-bit weights and activations), hidden 3584, 896 experts, top-16, inter 384, 1–255 tokens — aiter's two FlyDSL stages behind a head launch that sorts the routes, quantizes each token once and zeroes `out`, the head folded into stage 1 up to 16 tokens; builds by token range; 1.028–1.16 over aiter"
+title: "MXFP4 fused MoE, SiTUv2, MXFP4 activations, hidden 3584, top-16 of 896, inter 384, 1–255 tokens: sort-and-quantize head, folded into stage 1 to 16 tokens"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]

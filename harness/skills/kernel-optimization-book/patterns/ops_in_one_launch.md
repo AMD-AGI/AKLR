@@ -1,5 +1,5 @@
 ---
-title: "Ops in one launch: two or more ops in a row with a launch and a stored intermediate between them, and how the kernels hand the value on"
+title: "Ops in one launch: consecutive ops separated by a launch and a stored intermediate, and how kernels hand the value on"
 kind: pattern
 signals: ["a chain of calls whose time stays near one launch's reading per kernel while the work grows",
   "a speedup over a chain of calls that equals the ratio of the launch counts",

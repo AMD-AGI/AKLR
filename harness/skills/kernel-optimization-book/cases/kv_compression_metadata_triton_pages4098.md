@@ -1,5 +1,5 @@
 ---
-title: "Per-step metadata of ratio-4 and ratio-128 compressed KV caches with the ratio-128 page indices, in one plain-Triton launch (SGLang's `init_compression_metadata`): a page table of 4098 pages a row, 8196 int32 index columns — a program per (row, 1024-column block) instead of one per row; measured 6.517–12.829 at 1–768 rows"
+title: "Compressed-KV-cache metadata (ratios 4, 128) and ratio-128 page indices, one plain-Triton launch, 4098-page tables, 1–768 rows — a program per (row, 1024-column block)"
 kind: case
 ops: [attention, cache_metadata]
 dtypes: [int32, int64]

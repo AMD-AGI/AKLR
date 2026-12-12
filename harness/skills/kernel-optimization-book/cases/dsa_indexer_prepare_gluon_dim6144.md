@@ -1,5 +1,5 @@
 ---
-title: "DSA indexer preparation in Gluon (GLM-5.2: model dim 6144, 32 query heads of 128 values, q LoRA rank 2048, index-K pages of 64 keys) — 20 kernels for the keys alone and 21 for query heads, head weights and keys, 1 to 16384 tokens; bf16 projections, LayerNorm, RoPE, a 128-point Hadamard transform and power-of-two fp8 quantization in two launches at all but two sizes; from 1024 tokens a query head is transformed and quantized by the program that projects it"
+title: "DSA indexer preparation in Gluon, dim 6144, 32 heads, 1–16384 tokens — projection, LayerNorm, RoPE, Hadamard and fp8 quantization, two launches at most sizes"
 kind: case
 ops: [attention, indexer_prepare]
 dtypes: [bf16, fp8, fp32]

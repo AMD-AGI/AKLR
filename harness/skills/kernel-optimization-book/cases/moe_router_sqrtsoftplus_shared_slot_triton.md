@@ -1,5 +1,5 @@
 ---
-title: "MoE routing by sqrt(softplus) scores with the shared expert appended, in one plain-Triton launch (SGLang's `select_experts` on aiter's `topk_gating`): 128 experts with 3 routed slots or 384 with 6, plus one shared, bf16 logits and bias — a wave per token: aiter's sorting network in each lane, a k-way merge over the lanes, one store of each output"
+title: "MoE routing by sqrt(softplus) + bias, shared expert appended, one plain-Triton launch: top-3 of 128 or top-6 of 384, bf16 logits, a wave per token"
 kind: case
 ops: [topk, moe]
 dtypes: [bf16, fp32]

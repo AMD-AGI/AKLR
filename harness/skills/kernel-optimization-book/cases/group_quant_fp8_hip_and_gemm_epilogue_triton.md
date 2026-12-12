@@ -1,5 +1,5 @@
 ---
-title: "bf16 → e4m3 group quantization as its own op in HIP, per 128 values with an fp32 scale (hidden 7168 and 16384) and per 32 with a power-of-two e8m0 scale (hidden 7168), and the per-32 rule as the epilogue of a grouped bf16 GEMM in plain Triton (4 groups, N 1024 × K 4096, 5–60 rows), its K split 4 ways and folded in the launch by tags"
+title: "bf16 → e4m3 group quantization: HIP per 128 (fp32 scale, hidden 7168, 16384) or per 32 (e8m0, hidden 7168); per 32 as a Triton grouped-GEMM epilogue"
 kind: case
 ops: [quant, bmm]
 dtypes: [bf16, fp8]

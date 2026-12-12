@@ -1,5 +1,5 @@
 ---
-title: "fp8 GEMM with one scale per row of a and one per output column, shuffled B: N 6288 × K 7168 at m 8–8192 — two- and four-wave tiles to m 240 on an LDS-DMA ring, K split over two workgroups from m 25 and folded by the lane that arrives second; a one-round four-wave grid at m 320–640; 8-wave tiles from m 1049, where five sizes ran slower than the baseline"
+title: "fp8 GEMM, per-row and per-output-column scales, shuffled B, N 6288 × K 7168, m 8–8192 — an LDS-DMA ring for A, K split over two workgroups"
 kind: case
 ops: [gemm]
 dtypes: [fp8]

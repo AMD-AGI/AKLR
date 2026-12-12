@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with one expert a token (top-1), 256 experts, hidden 4096, inter 512, 16×16-shuffled weights, 8–65536 tokens — no combine and no atomic into `out`; up to 384 tokens two or three launches whose workgroups each sort the rows in LDS, above a prep launch and two tiled GEMMs"
+title: "MXFP4 fused MoE, top-1 of 256, hidden 4096, inter 512, 8–65536 tokens: no combine or atomic into `out`; LDS row sorts to 384 tokens"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]

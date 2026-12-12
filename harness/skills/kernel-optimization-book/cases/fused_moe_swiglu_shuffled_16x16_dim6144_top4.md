@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with gpt-oss's clamped SwiGLU on bf16 activations, hidden 6144, 128 experts, top-4, inter 384 or 768, 16×16-shuffled weights, 1–248 tokens — fp4 weights converted in registers for bf16 MFMAs; a workgroup row per route up to 16 tokens, four launches on 16-row expert tiles above; inter 768 under aiter at all 32 sizes from 24 tokens"
+title: "MXFP4 fused MoE, gpt-oss SwiGLU, bf16 activations and MFMAs, hidden 6144, top-4 of 128, inter 384 / 768: inter 768 under aiter at 24–248 tokens"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]

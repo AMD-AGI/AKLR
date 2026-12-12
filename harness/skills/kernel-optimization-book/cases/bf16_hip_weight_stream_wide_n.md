@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM at very wide N in HIP, N 19360 × K 6144, N 25256 × K 8192, N 62080 × K 4096 and N 124160 × K 4096 at m ≤ 256 — the weight read once: a run of B rows per workgroup, B and A in two LDS DMA rings filled by different waves, the product computed transposed, K split in two on one XCD past m 64; N 19360 × K 6144 also as a FlyDSL column strip"
+title: "bf16 GEMM in HIP, N 19360–124160 (four shapes), m ≤ 256 — runs of B rows per workgroup, read once; separate B and A LDS rings"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

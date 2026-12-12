@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE, hidden 6144, top-9, 16×16-shuffled weights (257 experts at inter 256 or 512, 65 and 33 experts) — no sort and two launches at 1–2 tokens; the sort folded into stage 1 or one prelude launch, mostly with an atomic stage 2, at 4–128; from 256 tokens sorted row tiles whose bf16, fp8 or MXFP4 route rows a separate launch sums in a fixed order, or an atomic stage 2"
+title: "MXFP4 fused MoE, hidden 6144, top-9, 257, 65 or 33 experts, 1–4096 tokens: the routing sort skipped, folded into stage 1 or launched apart"
 kind: case
 ops: [moe]
 dtypes: [mxfp4]

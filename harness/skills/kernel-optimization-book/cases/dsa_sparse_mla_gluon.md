@@ -1,5 +1,5 @@
 ---
-title: "DSA sparse MLA in Gluon, one query token per sequence over 2048 gathered fp8 cache rows of 576 values, 64, 16 or 8 heads, bf16 out — key splits written as records and merged in a fixed order by a separate launch; one of the 8-head kernels runs one workgroup per token with no merge at 256 tokens"
+title: "DSA sparse MLA in Gluon, one query per sequence, 64, 16 or 8 heads, fp8, top-2048 — key splits, fixed-order merge in a second launch"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

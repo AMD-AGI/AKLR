@@ -1,5 +1,5 @@
 ---
-title: "Kimi Delta Attention's chain verify in HIP (SGLang's ring mode): 2–8 draft tokens a request from a read-only 128 × 128 fp32 state, the width-4 convolution fused in, 12 heads — one launch of four-wave workgroups, no serial recurrence: products with the incoming state, then a T × T solve per value column; 5 tokens at 6–20 requests, 8 at 1–48"
+title: "Kimi Delta Attention chain verify in HIP, 2–8 draft tokens a request, 12 heads, fp32 state, conv fused — one launch, no serial recurrence"
 kind: case
 ops: [kda]
 dtypes: [bf16, fp32]

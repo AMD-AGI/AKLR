@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE, hidden 4096, 513 experts, top-11, inter 256 or 512, 16×16-shuffled weights, 4–160 tokens — two launches: every stage-1 workgroup rebuilds the routing sort in LDS on 16-row expert blocks and quantizes its gathered rows to MXFP4, an atomic stage 2 walked XCD-major; inter 512 measured 0.998 at 4 tokens, 0.973 at 8, 1.047 at 48 and 1.04 at 96"
+title: "MXFP4 fused MoE, hidden 4096, 513 experts, top-11, inter 256 or 512, 4–160 tokens: two launches, the routing sort rebuilt in every stage-1 workgroup"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]

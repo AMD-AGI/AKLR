@@ -1,5 +1,5 @@
 ---
-title: "Qwen3.5 gated attention in Gluon with many query tokens per sequence: causal attention inside fresh sequences of 1024 to 5120 tokens, 8 query heads on 1 fp8 KV head of dim 256, output in bf16 or fp8 groups of 128 — three launches, no split and no merge: a one-wave prologue, K and V packed in the MFMA operands' register order, an attention program per 8 or 4 tokens that also gates and quantizes"
+title: "Gated attention in Gluon (Qwen3.5), causal, many query tokens per sequence (1024–5120), 8 heads on 1 fp8 KV head — no key split, no merge"
 kind: case
 ops: [attention, norm]
 dtypes: [bf16, fp8, fp16, fp32]

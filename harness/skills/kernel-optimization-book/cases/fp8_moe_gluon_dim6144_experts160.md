@@ -1,5 +1,5 @@
 ---
-title: "Qwen3-MoE layer in Gluon, fp8 experts with 128 × 128 block scales, model dim 6144, 160 experts, softmax top-8, intermediate dim 640, no shared expert — 11 kernels for 1 to 16384 tokens, 3 to 9 launches; the top-8 recomputed in each gate-up program at 1 token, ticket-placed expert lists at 32, atomic-free sorts from 256, a 256-row down at 10240+"
+title: "Qwen3-MoE Gluon layer, fp8 block-scaled experts, hidden 6144, softmax top-8 of 160, inter 640, no shared expert, 1–16384 tokens: atomic-free sorts from 256"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [fp8, bf16, fp32]

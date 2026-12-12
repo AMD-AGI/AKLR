@@ -1,5 +1,5 @@
 ---
-title: "Causal width-4 convolution with SiLU over packed q|k|v rows (Kimi Delta Attention's short convolution as vLLM calls it): 3 × 1536 bf16 channels, fp32 taps, a paged 3-row state, 512–8192 tokens in 1–4 sequences — one FlyDSL launch of one-wave workgroups, 8 tokens × 512 channels each, the window in registers, a workgroup per sequence owning its slot"
+title: "Causal width-4 convolution + SiLU over packed q|k|v (Kimi Delta Attention), 3 × 1536 bf16 channels, 512–8192 tokens — one FlyDSL launch, window in registers"
 kind: case
 ops: [kda, causal_conv]
 dtypes: [bf16, fp32]

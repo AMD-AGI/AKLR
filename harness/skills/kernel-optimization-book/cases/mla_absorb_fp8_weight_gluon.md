@@ -1,5 +1,5 @@
 ---
-title: "MLA weight absorption with an fp8 weight at one scale per tensor, in Gluon (GLM-5.2: 8 or 16 heads, latent 512): the value absorption at 2–256 tokens, the query absorption with RoPE and the KV-pool write at 256 — activations quantized per 128 group in the launch; a group a warp on plain fp8 MFMAs at few tokens, 128-K panels through LDS from 128"
+title: "MLA value and query absorption, per-tensor fp8 weight, in Gluon, 8 or 16 heads, latent 512, 2–256 tokens — activations quantized per 128 in-launch"
 kind: case
 ops: [mla, attention, gemm]
 dtypes: [fp8, bf16]

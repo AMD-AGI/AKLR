@@ -1,5 +1,5 @@
 ---
-title: "GatedDeltaNet over chunked sequences of many tokens in Gluon (Qwen3.5: 16 value heads, conv dim 3072; Qwen3-Next: 8 value heads, conv dim 2048), fp8 group-quantized output — parallel chunk phases, one sequential launch, a parallel epilogue; 5–8 launches a call"
+title: "GatedDeltaNet over chunked sequences in Gluon (Qwen3.5, Qwen3-Next), 512–16384 tokens, fp8 group-quantized output — parallel chunk phases, one sequential launch, parallel epilogue"
 kind: case
 ops: [gdn]
 dtypes: [bf16, fp8, fp32]

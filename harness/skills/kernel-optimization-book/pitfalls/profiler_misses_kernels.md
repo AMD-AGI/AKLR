@@ -1,5 +1,5 @@
 ---
-title: "Kineto can drop the kernels a HIP graph launches; a timer that reads kernel times from it finds no records at all, a serving profile a partial trace"
+title: "Kineto can drop the kernels a HIP graph launches: a timer reading kernel times from it finds no records, a serving profile a partial trace"
 kind: pitfall
 scope: [torch profiler (Kineto) traces of HIP-graph replays, the per-kernel CUDA-graph timer read through Kineto and harnesses that call it, sglang /start_profile with CUDA graphs on]
 gens: [gfx950]

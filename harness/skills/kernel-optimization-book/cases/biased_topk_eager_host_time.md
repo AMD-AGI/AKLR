@@ -1,5 +1,5 @@
 ---
-title: "Biased top-16 of 896 experts per token (aiter's `biased_grouped_topk`, every group kept), bf16 logits and bias — fast fp32 keys bound the top 16 and the candidates are ranked by the reference's key, in one launch; a `@flyc.jit` launcher that runs Python on every call, slower than aiter when called eagerly"
+title: "Biased top-16 of 896 experts, all groups kept, bf16 logits: fast fp32 keys bound the candidates, exact keys rank them; eager calls slower than aiter"
 kind: case
 ops: [topk]
 dtypes: [bf16, fp32]

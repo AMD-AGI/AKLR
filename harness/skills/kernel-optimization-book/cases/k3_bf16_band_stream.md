@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 7168 × K 768–4224 and N 18432 / 20480 × K 1536 / 7168 (Kimi-K3) — one column band of B per workgroup at m ≤ 112, a tiled 8-wave grid that turns persistent at m 9397 and 16384; N 4096 × K 2048 and N 6144 × K 1536 at m 1–128 on the k1792 band kernel; a later N 20480 × K 7168 kernel on tile classes with m a kernel argument (m 2–600)"
+title: "bf16 GEMM, N 7168 × K 768–4224, N 18432 × K 1536, N 20480 × K 7168 (Kimi-K3) — column bands at m ≤ 112, 8-wave tiles above"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 4096 × K 8192 at m 1–8 and its twin N 8192 × K 4096 at m 1–16, and N 2304 × K 8192 at m 7–3073 on the same source — whole-K column strips whose waves read one LDS ring that DMA refills; the ring barrier waits `lgkmcnt(0)` as well as `vmcnt`, or the refill overwrites a slot still being read"
+title: "bf16 GEMM, N 4096 × K 8192 and N 8192 × K 4096 at small m — a DMA-refilled LDS ring whose barrier also waits `lgkmcnt(0)`"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

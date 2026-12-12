@@ -1,5 +1,5 @@
 ---
-title: "MiniMax-M2 MoE layer in Gluon, fp8 experts with 128 × 128 block scales, model dim 3072, 256 routed experts, top-8 — nine kernels by token count for a rank that holds all 256 experts or 64 of them: the fp32 router on VALU dots, fp32 MFMAs or three bf16 terms; job queues from relaxed atomics or an atomic-free counting sort; both GEMM inputs quantized to fp8 per 1 × 128 in the kernels"
+title: "MiniMax-M2 Gluon MoE layer, fp8 block-scaled experts, hidden 3072, top-8 of 256, all 256 or 64 per rank: fp32 router, ticket-placed jobs, atomic-free counting sort"
 kind: case
 ops: [moe, fused_moe, grouped_gemm]
 dtypes: [fp8, bf16, fp32]

@@ -1,5 +1,5 @@
 ---
-title: "DeepSeek-V2 MoE layer in Gluon, fp8 experts with 128 × 128 block scales and a shared expert, model dim 6144, 256 routed experts in one group, top-8, bf16 or fp32 correction bias, intermediate dim 256 or 512 — 33 kernels from 1 to 32768 tokens, dims taken from the call; one hands its gate-up GEMM to FlyDSL from 16384 tokens"
+title: "DeepSeek-V2 Gluon MoE layer, fp8 block-scaled experts, a shared expert, hidden 6144, top-8 of 256, one group, inter 256 or 512: dims from the call"
 kind: case
 ops: [moe, fused_moe, grouped_gemm]
 dtypes: [fp8, bf16, fp32]

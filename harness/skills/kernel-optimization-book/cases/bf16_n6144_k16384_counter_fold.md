@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 6144 × K 16384 at m 1–512 — a column strip of B per workgroup at m ≤ 16; from m 32, K split 4 or 8 ways across workgroups and folded inside the launch by the last split to count in on a counter zeroed in the call"
+title: "bf16 GEMM, N 6144 × K 16384, m 1–512 — column strips at m ≤ 16, split-K with a last-split fold on a counter zeroed per call"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

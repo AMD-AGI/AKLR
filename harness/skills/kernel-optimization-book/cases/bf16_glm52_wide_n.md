@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, wide N (2624–6144) × K 2048–6144 — one wave per output column on the unpacked weight at M ≤ 2; a weight repack per call loses above; N 6144 × K 4096 at m 6–96 on a column strip per workgroup with no repack, six sizes less than 5% faster than the baseline"
+title: "bf16 GEMM, N 2624 / 3072 × K 6144, N 6144 × K 2048 / 3072 — one wave per output column at m ≤ 2; per-call weight repacks lose above"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

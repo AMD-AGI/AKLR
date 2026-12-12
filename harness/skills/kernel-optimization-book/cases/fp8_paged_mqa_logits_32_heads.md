@@ -1,5 +1,5 @@
 ---
-title: "fp8 paged MQA logits (DeepSeek-V4 indexer), 32 heads, page 64 — FlyDSL at batch 24–192: a band sort, then 16-wave workgroups of one band and one request group, a page loaded once a group, relu by a clamped bf16 convert, the head sum on a bf16 MFMA; HIP at batch 2–30: one launch of 8-wave blocks over page columns, slower than the baseline at three sizes"
+title: "fp8 paged MQA logits (DeepSeek-V4 indexer), 32 heads, page 64 — FlyDSL page-major band walk at batch 24–192, HIP page-column walk at batch 2–30"
 kind: case
 ops: [mla, indexer_logits]
 dtypes: [fp8]

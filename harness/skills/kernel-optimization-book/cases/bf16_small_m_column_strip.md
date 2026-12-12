@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 6144 × K 4096 and K 6144 at m 1–128 — one narrow column strip of B per workgroup on a full round, its waves splitting every K tile; at K 6144, m 64–128, K split four ways across workgroups and folded in a second launch"
+title: "bf16 GEMM, N 6144 × K 4096 / 6144 at m 1–128 — a column strip of B per workgroup, its waves splitting every K tile"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

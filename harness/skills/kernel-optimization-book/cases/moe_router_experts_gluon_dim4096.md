@@ -1,5 +1,5 @@
 ---
-title: "Qwen2-MoE block in Gluon, model dim 4096, 512 routed experts, top-10 — a split-K router of exactly 256 programs at 8–256 tokens with per-row top-10; fp8 experts with the routing given; router + experts in one call with fp64 logits rounded once"
+title: "Qwen2-MoE Gluon block, hidden 4096, top-10 of 512: a split-K router, fp8 experts with routing given, router + experts with fp64 logits rounded once"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [bf16, fp8, fp64]

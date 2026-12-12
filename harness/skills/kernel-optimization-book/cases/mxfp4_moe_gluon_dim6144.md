@@ -1,5 +1,5 @@
 ---
-title: "DeepSeek-V2 / GLM MXFP4 MoE layer in Gluon, model dim 6144, 256 routed experts, top-8 and a shared expert, expert intermediate dim 256 or 512 — no sort and the top-k recomputed in the gate-up programs at 1–16 tokens, but for one kernel; ticket-placed expert jobs and a fixed-order reduce at 32–256; sorted expert tiles of run-time height from 1024"
+title: "DeepSeek-V2 / GLM Gluon MoE layer, MXFP4 experts, a shared expert, hidden 6144, top-8 of 256, inter 256 or 512: ticket-placed jobs, fixed-order reduce"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [mxfp4, bf16, fp32]

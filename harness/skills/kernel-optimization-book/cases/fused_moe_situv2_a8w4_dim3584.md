@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with SiTUv2 on MXFP8 activations, hidden 3584, top-16: 896 experts at inter 384, or 112 of 896 behind a mask at inter 3072, 4–16384 tokens — nine drivers, a plan by token range over copies of aiter's two-stage MoE: the sort folded into stage 1 to 64 tokens, atomics or route rows and a reduce"
+title: "MXFP4 fused MoE, SiTUv2, MXFP8 activations, hidden 3584, top-16 of 896, inter 384, or 112 local at inter 3072: token-range plans, 4–16384 tokens"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, fp8, bf16]

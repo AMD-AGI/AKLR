@@ -1,5 +1,5 @@
 ---
-title: "MLA qkv_a projection fused with the q and KV latent RMS norms in Gluon, a bf16 GEMM of N 2624 × K 6144 (q 2048, KV 512, RoPE key 64) or its fp8 form on a 16 × 16 shuffled weight — a split-K GEMM storing fp32 partials, then one launch that adds the splits in order, rounds and normalizes: the norm rides in the fold, not in the GEMM's epilogue"
+title: "MLA qkv_a projection + q and KV latent RMS norms in Gluon, N 2624 × K 6144, bf16 or fp8 weight — norms in the split-K fold launch"
 kind: case
 ops: [mla, attention, gemm, norm]
 dtypes: [bf16, fp8, fp32]

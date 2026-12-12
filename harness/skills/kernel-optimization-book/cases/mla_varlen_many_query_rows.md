@@ -1,5 +1,5 @@
 ---
-title: "MLA attention over one packed variable-length sequence, 257–16384 query rows against up to 262144 keys, 12 heads, QK head dim 192, V head dim 128, with and without a log-sum-exp output — fp8 operands: aiter's persistent assembly kernel on a per-shape work plan between a FlyDSL cast and a FlyDSL merge, an all-FlyDSL dual-wave kernel for an unmasked prefix chunk, and two fused FlyDSL kernels for short sequences"
+title: "Variable-length MLA, 257–16384 query rows, 12 heads, QK 192, V 128, fp8 — aiter's assembly kernel on a per-shape plan, FlyDSL cast and merge"
 kind: case
 ops: [mla, attention]
 dtypes: [bf16, fp8]

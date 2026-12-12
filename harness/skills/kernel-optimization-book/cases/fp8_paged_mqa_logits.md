@@ -1,5 +1,5 @@
 ---
-title: "fp8 paged MQA logits (DeepSeek-V4 indexer), 64 heads, page 64 — 16 fp8 16x16x128 MFMAs per page with the head sum kept in registers, a merge-free split over pages, and a band-sorted grid where requests share pool pages (from batch 64 on these pools)"
+title: "fp8 paged MQA logits (DeepSeek-V4 indexer), 64 heads, page 64, FlyDSL — head sum in registers, merge-free split over pages, band-sorted grid where requests share pages"
 kind: case
 ops: [mla, indexer_logits]
 dtypes: [fp8]

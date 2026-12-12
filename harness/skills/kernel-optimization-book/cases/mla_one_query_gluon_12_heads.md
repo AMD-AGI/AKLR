@@ -1,5 +1,5 @@
 ---
-title: "MLA of one query token per request over a page-size-1 fp8 latent cache, 12 heads, bf16 query, in Gluon (Kimi-K3, 1–256 requests): one source, a schedule per request count, two launches — fp32 partials over 32 interleaved splits, value blocks sized to keep 256 programs at 1–8 requests; bf16 partials from 24 requests, 8 contiguous splits from 40; lowest 1.31"
+title: "MLA in Gluon, one bf16 query per request, page-size-1 fp8 latent cache, 12 heads, 1–256 requests — a schedule per request count, two launches"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

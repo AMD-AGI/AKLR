@@ -1,5 +1,5 @@
 ---
-title: "Sparse MLA with one query token per sequence on DeepSeek-V4's padded fp8 KV pool, 64 heads, 128 window slots plus 0, 512 or 8256 compressed-cache slots — one dequantised 32-key LDS tile feeds both GEMMs for all 64 heads; a second launch merges the partials"
+title: "Sparse MLA in FlyDSL on DeepSeek-V4's fp8 KV pool, one query per sequence, 64 heads, window + compressed slots — one dequantised LDS tile for all heads"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

@@ -1,5 +1,5 @@
 ---
-title: "Qwen2-MoE block in Gluon, MXFP4 experts and a bf16 shared expert apart, model dim 4096, 512 routed experts, top-10, intermediate dim 256 — 23 kernels for 1 to 16384 tokens, 3 to 9 launches, the shared expert's GEMMs inside the routed launches; and the router + experts with an MXFP4 shared expert as an eleventh route at 4–40 tokens"
+title: "Qwen2-MoE Gluon block, MXFP4 experts, hidden 4096, top-10 of 512, inter 256: bf16 shared expert inside the routed launches, or MXFP4 as an eleventh route"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [mxfp4, bf16, fp32]

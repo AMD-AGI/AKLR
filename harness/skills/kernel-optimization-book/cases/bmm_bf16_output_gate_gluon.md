@@ -1,5 +1,5 @@
 ---
-title: "bf16 batched GEMM with a sigmoid gate in its epilogue, in Gluon (Kimi-K3's MLA value absorption: 12 heads, K 512, N 128, 1–256 rows) — one launch of 192 or 384 programs at every size: K folded 2 or 4 ways into the MFMA's spare rows and columns up to 16 rows, the whole K through LDS from 32; all nine measured times are 4.17–4.4 µs"
+title: "bf16 batched GEMM + sigmoid-gate epilogue in Gluon, 12 heads, K 512 → N 128, 1–256 rows — K folded into spare MFMA rows at ≤ 16 rows"
 kind: case
 ops: [bmm]
 dtypes: [bf16]

@@ -1,5 +1,5 @@
 ---
-title: "GatedDeltaNet stepped one token per sequence in Gluon: Qwen3.5 (16 value heads, conv dim 3072, fp8 group-quantized or bf16 output) and Qwen3-Next (8 value heads, conv dim 2048, fp8 group-quantized output), 1–256 rows — each head's 128 × 128 fp32 state split over CTAs at few rows and owned whole above; the conv history shifted in place by its one owner, behind a barrier, or in a second launch"
+title: "GatedDeltaNet, one token per sequence, in Gluon (Qwen3.5, Qwen3-Next), 1–256 rows, fp8 or bf16 out — each head's state split over CTAs at few rows"
 kind: case
 ops: [gdn]
 dtypes: [bf16, fp8, fp32]

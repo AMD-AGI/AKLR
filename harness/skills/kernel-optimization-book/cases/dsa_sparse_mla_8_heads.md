@@ -1,5 +1,5 @@
 ---
-title: "Sparse MLA of sglang's DSA backend with one query token per sequence, 8 heads, fp8 q and 576-byte KV rows, top-2048, at 32, 128 and 256 tokens — a wave-private buffer-to-LDS ring feeds fp8 MFMAs; 8, 2 or 1 splits per token, merged inside the launch by the last split to arrive"
+title: "DSA sparse MLA in FlyDSL, 8 heads, one query per sequence, fp8, top-2048, 32, 128 and 256 tokens — wave-private LDS ring; last-arriving split merges in-launch"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

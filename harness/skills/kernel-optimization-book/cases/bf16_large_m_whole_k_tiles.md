@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM at m 256–4096, N 2048–28672 × K 512–2048 — whole-K MFMA tiles fed by LDS DMA rings on one round of 224–256 workgroups, persistent where the tiles outnumber the CUs, no split-K; plus four other kernels of N 7168 × K 768–1792 and N 8192 × K 1024 for other m"
+title: "bf16 GEMM at m 256–4096, five shapes of N 2048–28672 — whole-K tiles on LDS DMA rings, one round or persistent, no split-K"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

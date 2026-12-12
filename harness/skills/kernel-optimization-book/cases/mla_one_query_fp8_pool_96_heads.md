@@ -1,5 +1,5 @@
 ---
-title: "MLA of one query token per request over a table-named pool of 576-value fp8 rows, 96 heads, batch 1–112 (FlashMLA's API, bf16 query; aiter's, fp8 query): a chunk per 8-wave workgroup, logit and value waves a step apart, the split found in the launch, then a combine"
+title: "MLA in FlyDSL, one query per request, fp8 KV pool, 96 heads, batch 1–112 — a chunk per 8-wave workgroup, split inside the launch"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

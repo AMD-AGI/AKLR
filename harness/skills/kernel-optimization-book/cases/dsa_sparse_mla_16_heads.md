@@ -1,5 +1,5 @@
 ---
-title: "Sparse MLA of sglang's DSA backend with one query token per sequence, 16 heads (GLM-5.2 at TP4), fp8 q and 576-byte KV rows, top-2048, at the token counts sglang pads TP4 batches to — the 8-head kernel at 16 heads; 16, 8, 2 or 1 splits per token, each split merging its own slice of the output after a bounded wait"
+title: "DSA sparse MLA in FlyDSL, 16 heads, one query per sequence, fp8, top-2048, 1–256 tokens — 8-head design; each split merges its own output slice"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE with clamped SwiGLU on gate/up-interleaved weights, hidden 4096, top-6 (256 experts, or 32 / 64 local of 256) — one workgroup per route and bf16 MFMAs at 1–8 tokens; routes sorted into expert blocks inside stage 1, MX-fp8 activations and a mostly atomic stage 2 at 16–256 tokens"
+title: "MXFP4 fused MoE, clamped SwiGLU, gate/up-interleaved, hidden 4096, top-6 of 256 (or 32 / 64 local): per-route workgroups to 8 tokens, expert-sorted blocks from 16"
 kind: case
 ops: [moe]
 dtypes: [mxfp4, bf16, fp8]

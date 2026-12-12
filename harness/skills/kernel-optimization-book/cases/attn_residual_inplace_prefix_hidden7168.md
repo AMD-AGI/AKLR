@@ -1,5 +1,5 @@
 ---
-title: "Attention residual with the prefix updated in place (vLLM's form of Kimi-K3's residual mix): a softmax-weighted mix of 0–8 bank rows and the running prefix, then an RMS norm, hidden 7168, bf16 or per-token fp8 out, 3–600 and 1024–16384 tokens (bf16: none at 241–399) — one launch; a 14-wave workgroup per token with a helper workgroup that pulls its bank rows into L2, to 600 tokens; a persistent grid of one workgroup a CU that walks the tokens with the next token's rows in flight; the fp8 quantization on a workgroup maximum in the same launch"
+title: "Attention residual, prefix updated in place, hidden 7168, bf16 or per-token fp8 out — one launch: 14-wave workgroup a token with L2 helper, or persistent grid"
 kind: case
 ops: [attn_residual, norm]
 dtypes: [bf16, fp8]

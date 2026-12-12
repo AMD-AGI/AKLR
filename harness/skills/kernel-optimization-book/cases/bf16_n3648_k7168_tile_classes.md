@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 3648 × K 7168 and N 3584 × K 7168 at m 1–16384, N 1536 × K 1536 at m 2–600 — one entry over tables of tile classes: a column strip per CU at m ≤ 32 (N 3648), K split 2–4 ways folded by the last split on a launch-tagged counter to m 960 (N 3584: from m 1 to 1152), four-wave tiles with m a kernel argument above; N 1536 × K 1536 on whole-K column bands"
+title: "bf16 GEMM, N 3648 / 3584 × K 7168, m 1–16384 — one entry over tile classes: column strips, split-K folded on a tagged counter, four-wave tiles"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

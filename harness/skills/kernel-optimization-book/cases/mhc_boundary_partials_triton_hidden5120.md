@@ -1,5 +1,5 @@
 ---
-title: "mHC sublayer boundary in plain Triton, 4 residual copies × hidden 5120, with or without a pending post — one launch: the post combine, the collapse by the caller's weights and per-slice partials of the 24-row mixing projection (fp32 MFMA) and of the squares; 32- or 64-column slices, chosen for the pair with the launch that reduces the partials"
+title: "mHC sublayer boundary in plain Triton, 4 residual copies × hidden 5120, optional pending post — one launch: post, collapse, sliced partials of mixing projection and squares"
 kind: case
 ops: [mhc]
 dtypes: [bf16, fp32]

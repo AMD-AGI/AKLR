@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 64 / 144 / 384 / 512 / 1024 / 1280 × K 7168, m 1–16384 — which kernel is fastest in which m band at each N: K split 14 ways with a last split that waits (N 144), the whole K over a workgroup's waves (N 1024 to m 128), K split across XCDs with a fold that does not wait (N 512; N 64 from m 1024); 27 of 74 measured (N, m) less than 5% faster than the baseline"
+title: "bf16 GEMM, N 64–1280 (six N) × K 7168, m 1–16384 — fastest of eight kernels per m band: split-K folds that wait or not"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

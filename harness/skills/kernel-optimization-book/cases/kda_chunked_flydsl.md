@@ -1,5 +1,5 @@
 ---
-title: "Kimi Delta Attention's recurrence over many tokens in FlyDSL (vLLM's and SGLang's forms): a delta rule gated per key channel, 12 heads of 128 × 128 fp32 state, bf16 in and out, 1000–16384 tokens in 1–4 sequences — 32-token chunks prepared in parallel, segment maps, a scan, an output walk: four launches; a plan table raced per chunk count"
+title: "Kimi Delta Attention recurrence in FlyDSL, 12 heads, bf16, fp32 state, 1000–16384 tokens — 32-token chunks, segment maps, scan, output walk in four launches"
 kind: case
 ops: [kda]
 dtypes: [bf16, fp32, fp16]

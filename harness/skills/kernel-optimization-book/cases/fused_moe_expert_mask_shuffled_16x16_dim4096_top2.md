@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE under an expert mask, 32 of 257 experts local, top-2, hidden 4096, inter 4096, 16×16-shuffled weights, 8–65536 tokens — only routed rows quantized, into expert-sorted tiles; three launches on 16- or 32-row tiles to 4096 tokens, five on 128-row tiles above; a store for a token with one local route, else atomics; 16 of 81 sizes less than 5% faster"
+title: "MXFP4 fused MoE under an expert mask, 32 of 257 local, top-2, hidden 4096, inter 4096, 8–65536 tokens: only routed rows quantized"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]

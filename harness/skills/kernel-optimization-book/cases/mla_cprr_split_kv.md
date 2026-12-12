@@ -1,5 +1,5 @@
 ---
-title: "Causal MLA of 5, 6 or 8 query tokens per request (a token and its drafts) over one rank's round-robin shard of an fp8 KV pool, 128 heads, 576-value rows — a chunk of one row's keys per workgroup on one round of the CUs; a per-batch table of even chunks or a split planned inside the launch; a row's chunks merged in the launch after a bounded wait (2-8 a row) or by a combine launch"
+title: "Causal MLA in FlyDSL, 5, 6 or 8 query tokens a request, 128 heads, round-robin fp8 KV shard — key chunks on a one-round grid"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

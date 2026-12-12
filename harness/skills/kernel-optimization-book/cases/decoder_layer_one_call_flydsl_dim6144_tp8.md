@@ -1,5 +1,5 @@
 ---
-title: "A decoder layer in one call, FlyDSL (GLM-5.3 under SGLang at TP8: model dim 6144, fp8 linears, sparse attention over a top-2048, 256 experts or a dense MLP), 1–8 rows — one launch a rank: 256 resident workgroups walk 12–19 stages, hand on through launch-tagged mailboxes and sum over the 8 GPUs through mapped peer buffers; measured 1.915–3.483"
+title: "Decoder layer (sparse MLA, MoE or dense, fp8) in one FlyDSL launch a rank, TP8, dim 6144, 1–8 rows — cross-GPU sums through peer buffers"
 kind: case
 ops: [decoder_layer, mla, attention, moe, fused_moe, norm]
 dtypes: [fp8, bf16, fp32]

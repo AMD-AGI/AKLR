@@ -1,5 +1,5 @@
 ---
-title: "Causal MLA self-attention over packed sequences with the output gate in its epilogue, in Gluon (Kimi-K3: 12 heads, QK 192, V 128, bf16, 1024–8192 tokens in 1–8 sequences) — one launch; query tiles of 32, 64 or 128 rows walk their keys unmasked, then through a masked diagonal stage"
+title: "Causal MLA in Gluon, packed sequences, 12 heads, QK 192, V 128, bf16, 1024–8192 tokens — output gate in the epilogue; unmasked tiles, masked diagonal"
 kind: case
 ops: [mla, attention]
 dtypes: [bf16, fp32]

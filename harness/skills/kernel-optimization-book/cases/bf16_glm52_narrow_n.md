@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, narrow N (32–256) × K 6144 — whole dot products per wave or workgroup at M ≤ 8, split-K with a fixed-order fold at M ≥ 2048; N 64 × K 4096 at m 4–128 with the whole K in one workgroup; the same structure in plain Triton at N 32 × K 4096, N 32 × K 7168 and N 128 × K 7168, m ≤ 256"
+title: "bf16 GEMM, N 32 / 128 / 256 × K 6144 and N 64 × K 4096 — whole-K dot products at m ≤ 8, fixed-order split-K at m ≥ 2048"
 kind: case
 ops: [gemm]
 dtypes: [bf16]

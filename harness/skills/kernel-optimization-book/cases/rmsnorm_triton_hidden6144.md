@@ -1,5 +1,5 @@
 ---
-title: "RMSNorm and add + RMSNorm in plain Triton, hidden size 6144 — the row as three 2048-wide chunks in registers, one program per row, `.cg` loads and `.wt` stores; from 1024 rows each RMSNorm program takes m // 512 rows with the next row's loads pipelined; a HIP add + RMSNorm, one 256-thread workgroup per row, 4–8192 tokens"
+title: "RMSNorm and add + RMSNorm in plain Triton (add + RMSNorm also in HIP), hidden 6144 — row in registers as three 2048-wide chunks, `.cg` loads, `.wt` stores"
 kind: case
 ops: [norm]
 dtypes: [bf16]

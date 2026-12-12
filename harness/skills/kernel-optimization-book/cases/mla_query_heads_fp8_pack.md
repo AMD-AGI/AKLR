@@ -1,5 +1,5 @@
 ---
-title: "The MLA query padded to the head count an fp8 attention kernel takes: 96 heads of 576 values tiled to 128, as bytes (vLLM) or with the 512 latent and 64 rotated bf16 values concatenated and cast to fp8 (SGLang's Kimi-K3 verify) — two FlyDSL copy kernels of one launch, every load and store bounded by a buffer descriptor, no branch"
+title: "MLA query tiled from 96 to 128 heads for an fp8 kernel: byte copy or bf16-to-fp8 cast — one FlyDSL launch, buffer-descriptor bounds, no branch"
 kind: case
 ops: [mla]
 dtypes: [fp8, bf16]

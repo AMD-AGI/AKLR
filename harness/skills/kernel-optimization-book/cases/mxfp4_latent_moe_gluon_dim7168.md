@@ -1,5 +1,5 @@
 ---
-title: "Latent MoE layer in Gluon (Kimi-K3 on one rank of 8: model dim 7168, one bf16 front projection for the shared expert, the router and a 3584-wide latent input, 896 routed MXFP4 experts on MXFP8 activations, top-16, SiTU) — nine schedules at 1–256 tokens, 3 to 7 launches; 18–240 tokens run padded to 32, 64, 128 or 256 rows and read 1.024–1.135"
+title: "Kimi-K3 Gluon latent MoE layer, one rank of 8, hidden 7168: bf16 front projection, 896 MXFP4 experts on MXFP8 activations, top-16, SiTU, 1–256 tokens"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, gemm, topk]
 dtypes: [mxfp4, fp8, bf16, fp32]

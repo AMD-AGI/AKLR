@@ -1,5 +1,5 @@
 ---
-title: "DSA sparse MLA in Gluon with a query per token of a sequence, 1024–32768 tokens over 2048 gathered fp8 cache rows of 576 values, 8, 16 or 64 heads — one program per token (per pair of tokens at 8 heads up to 4096), no key split, no merge launch; at 8 and 16 heads only the live key tiles run, through one LDS tile refilled by async copies under P·V"
+title: "DSA sparse MLA in Gluon, 1024–32768 query tokens, 8, 16 or 64 heads, fp8, top-2048 — a token's keys in one program, no merge"
 kind: case
 ops: [mla, attention]
 dtypes: [fp8, bf16]

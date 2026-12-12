@@ -1,5 +1,5 @@
 ---
-title: "Top-k of a long row of fp32 scores, written as page-table slots (the top-k step of a sparse-attention indexer): top-512 of 262,208 in two FlyDSL launches, a threshold per 16,384-score chunk then a radix select; top-2048 of 310,080 in HIP, a memset and four launches over 12 + 12 + 8-bit histograms; five of the HIP kernel's 15 sizes gain under 5%"
+title: "Top-k of long fp32 score rows as page-table slots: FlyDSL top-512 of 262208, chunk thresholds, radix select; HIP top-2048 of 310080, 12 + 12 + 8-bit histograms"
 kind: case
 ops: [topk]
 dtypes: [fp32]

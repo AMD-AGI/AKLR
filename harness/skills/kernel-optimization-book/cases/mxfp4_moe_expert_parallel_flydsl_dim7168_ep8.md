@@ -1,5 +1,5 @@
 ---
-title: "Expert-parallel MXFP4 MoE as one FlyDSL call on each of 8 GPUs (48 experts a GPU of 384, hidden 7168, top-6, inter 3072, MX-fp8 activations, clamped SwiGLU): quantization, fixed-slot dispatch, both GEMMs and the combine in one launch up to 512 tokens a GPU; two launches on a compact plan at 1024–8192"
+title: "Expert-parallel MXFP4 MoE on MX-fp8 activations, 8 GPUs of 48 experts, hidden 7168, top-6, inter 3072: one dispatch-to-combine launch to 512 tokens a GPU"
 kind: case
 ops: [moe]
 dtypes: [mxfp4, fp8, bf16]
