@@ -52,9 +52,13 @@ line-length = 110
 # Vendored from sgl-amd-mono (aklr/plugins/sglang/monokernels/VENDORED.md): kept as upstream formats them,
 # so that a diff against upstream shows AKLR's changes only. force-exclude: pre-commit names files.
 extend-exclude = [
+    "aklr/plugins/sglang/models/deepseek_v41/engram_rows.py",
     "aklr/plugins/sglang/monokernels/common",
-    "aklr/plugins/sglang/monokernels/deepseek_v41",
     "aklr/plugins/sglang/monokernels/qwen38_flash_next",
+    "aklr/plugins/sglang/speculative/dsv41_glue/draft_sampler.py",
+    "aklr/plugins/sglang/speculative/dsv41_glue/hip_ext.py",
+    "aklr/plugins/sglang/speculative/dsv41_glue/markov",
+    "aklr/plugins/sglang/speculative/dsv41_glue/peer.py",
 ]
 force-exclude = true
 

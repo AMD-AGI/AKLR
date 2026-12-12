@@ -1,14 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+#
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+#
+# Adapted from sgl-amd-mono (https://github.com/sgl-project/sgl-amd-mono)
+# Source: sgl_amd_mono/deepseek_v41/draft.py at 48b650ef3
+# Modified by Advanced Micro Devices, Inc. for the AKLR project.
+# Modified for aklr/plugins/sglang/monokernels/deepseek_v41: the stages' launches are the target's AKLR ops
+# (spec._Launches) on the draft's weights; a warm-up of every op a routed width takes in place of upstream's
+# precompile
+#
+# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),
+# not the MIT license that covers the rest of AKLR (see LICENSE).
 """DeepSeek-V4.1-Flash's DSpark draft on gfx950: its spec and forward (RFC #43949).
 
 A routed draft step (a block of rows a request, run as a TARGET_VERIFY batch) runs
 ``_Draft.forward``, which takes and returns what ``DeepseekV4ForCausalLMDSpark.forward``
-does. Each stage is the target's K1 and K2 on the draft's route (128 experts, top-3, a
-FP4 group an ug task) and window (the 128-token window plus the block's keys); the
-last stage settles its post with SGLang's ``hc_post`` and the head's combine reads its
-pre, as SGLang's forward does. The stages' seams follow the fused mHC boundary's
-arithmetic where SGLang's draft runs the unfused one; the two agree within the
-kernels' bounds, so DSpark's acceptance with and without the switch is the gate.
+does. Each stage is the target's K1 and K2 (``deepseek_v41_attn_front``,
+``deepseek_v41_attn_ffn``) on the draft's route (128 experts, top-3, a FP4 group an ug
+task) and window (the 128-token window plus the block's keys); the last stage settles
+its post with SGLang's ``hc_post`` and the head's combine reads its pre, as SGLang's
+forward does. The stages' seams follow the fused mHC boundary's arithmetic where
+SGLang's draft runs the unfused one; the two agree within the kernels' bounds, so
+DSpark's acceptance with and without the switch is the gate.
 """
 
 from __future__ import annotations
@@ -32,16 +45,13 @@ except ModuleNotFoundError:  # SGLang before sgl-project/sglang#45389
         Requirements,
     )
 
-from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
-from aklr.plugins.sglang.monokernels.deepseek_v41 import draft_sampler, fused
 from aklr.plugins.sglang.monokernels.deepseek_v41 import spec as target
+from aklr.plugins.sglang.speculative.dsv41_glue import draft_sampler
 
-EXPERTS, TOPK, UG_GROUPS = 128, 3, 1  # the draft's route; a FP4 group an ug task
+EXPERTS, TOPK = 128, 3  # the draft's route: the launch takes a FP4 group an ug task at 128 experts
 WINDOW, SWA_WIDTH = 128, 192  # a row's window index slots: the window + the block
 # the checkpoint's draft stages are mtp.{stage}
-_CKPT_SHARED = re.compile(
-    r"mtp\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)"
-)
+_CKPT_SHARED = re.compile(r"mtp\.(?P<i>\d+)\.ffn\.shared_experts\.(?P<w>w[123])\.(?P<kind>weight|scale)")
 
 # by file under sglang/ (``f(p)``: a parameter, ``"x"``: a literal); test_contract.py pins them
 SGLANG_READS = {
@@ -81,9 +91,7 @@ SGLANG_READS = {
         "compress_ratio",
     ),
     "srt/runtime_context.py": ("get_parallel", "get_spec", '"tp_group"'),
-    "srt/speculative/dspark_components/dspark_config.py": (
-        "dspark_gamma_from_num_draft_tokens",
-    ),
+    "srt/speculative/dspark_components/dspark_config.py": ("dspark_gamma_from_num_draft_tokens",),
 }
 
 
@@ -94,9 +102,7 @@ def _tokens_per_request(model) -> int:
         dspark_gamma_from_num_draft_tokens,
     )
 
-    gamma = dspark_gamma_from_num_draft_tokens(
-        int(get_spec().speculative_num_draft_tokens)
-    )
+    gamma = dspark_gamma_from_num_draft_tokens(int(get_spec().speculative_num_draft_tokens))
     return gamma if model.sample_from_anchor else gamma + 1
 
 
@@ -104,55 +110,38 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     from sglang.srt.environ import envs
     from sglang.srt.runtime_context import get_parallel
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.attention.plan import Dims
-
     reasons, unseen = [], []
     route = (
         getattr(hf_config, "dspark_n_routed_experts", None),
         getattr(hf_config, "dspark_num_experts_per_tok", None),
     )
     if route != (EXPERTS, TOPK):
-        reasons.append(
-            f"draft route {route}: the kernels take {EXPERTS} experts, top-{TOPK}"
-        )
+        reasons.append(f"draft route {route}: the kernels take {EXPERTS} experts, top-{TOPK}")
     rows = _tokens_per_request(model)
     if WINDOW + rows > SWA_WIDTH:
         reasons.append(f"a draft block of {rows} rows past {SWA_WIDTH} window slots")
     if not getattr(model, "hc_pre_from_prev_sublayer", False):
         reasons.append("needs V4.1's mHC hand-off between stages")
     if not envs.SGLANG_DSPARK_EMBED_IN_GRAPH.get():
-        reasons.append(
-            "needs SGLANG_DSPARK_EMBED_IN_GRAPH: the forward embeds the block"
-        )
-    heads = Dims(get_parallel().tp_size).heads
+        reasons.append("needs SGLANG_DSPARK_EMBED_IN_GRAPH: the forward embeds the block")
+    heads = target.HF_CONFIG_HEADS // get_parallel().tp_size
     for i, stage in enumerate(model.stages):
         a, moe = stage.self_attn, stage.mlp
         if a.compress_ratio != 0 or a.q_head_norm or a.n_local_heads != heads:
             reasons.append(
-                f"stage {i}: needs a window-only attention with {heads} local heads "
-                "and no q head norm"
+                f"stage {i}: needs a window-only attention with {heads} local heads and no q head norm"
             )
-        if moe.gate.weight.shape[0] != EXPERTS or not getattr(
-            moe.experts.w13_weight, "is_shuffled", False
-        ):
+        if moe.gate.weight.shape[0] != EXPERTS or not getattr(moe.experts.w13_weight, "is_shuffled", False):
             reasons.append(f"stage {i}: needs {EXPERTS} experts in aiter's shuffle")
         reasons += target.attn_layout_reasons(f"stage {i}", a)
         if any(
-            ("shared expert fp8", i, p, k) not in copies
-            for p in target._SHARED
-            for k in ("weight", "scale")
+            ("shared expert fp8", i, p, k) not in copies for p in target._SHARED for k in ("weight", "scale")
         ):
             unseen.append(i)
     if target.shuffled_layout(s.self_attn for s in model.stages) is None:
-        reasons.append(
-            "wqkv / wq_b / wo_b are aiter-preshuffled on some stages and row-major "
-            "on others"
-        )
+        reasons.append("wqkv / wq_b / wo_b are aiter-preshuffled on some stages and row-major on others")
     if unseen:
-        reasons.append(
-            "the shared expert's FP8 checkpoint tensors were not seen at load "
-            f"(stages {unseen})"
-        )
+        reasons.append(f"the shared expert's FP8 checkpoint tensors were not seen at load (stages {unseen})")
     return reasons
 
 
@@ -173,28 +162,13 @@ def _load_tensor(copies: dict, model, name: str, tensor: torch.Tensor) -> None:
     copies["shared expert fp8", i, proj, m["kind"]] = shard.contiguous()
 
 
-# SGLANG_AMD_MONO_DSV41_DRAFT_TAIL=1: the last stage's post + combine and the draft's last norm in one launch
-TAIL_KEY = "_aklr_draft_tail"  # aklr: the attribute AKLR's draft leaves
-
-
-def _draft_tail() -> bool:
-    from aklr.plugins.sglang.monokernels.deepseek_v41.glue import flag
-
-    return flag("SGLANG_AMD_MONO_DSV41_DRAFT_TAIL", "1")  # aklr: on by default
-
-
-DRAFT_TAIL = _draft_tail()
-
-
 class _Draft:
-    """One rank's draft monokernels: its runner, each stage's weights, the forward."""
+    """One rank's draft monokernels: its launches, each stage's weights, the forward."""
 
-    def __init__(self, lm, runner, stages: list):
-        self.lm, self.runner, self.stages = lm, runner, stages
+    def __init__(self, lm, launches, stages: list):
+        self.lm, self.launches, self.stages = lm, launches, stages
 
-    def forward(
-        self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **__
-    ):
+    def forward(self, plan, input_ids, positions, forward_batch, input_embeds=None, *_, **__):
         """``DeepseekV4ForCausalLMDSpark.forward`` for a routed draft step."""
         from sglang.kernels.ops.layernorm.mhc import mhc_combine
         from sglang.srt.layers.logits_processor import LogitsProcessorOutput
@@ -212,13 +186,11 @@ class _Draft:
         elif x.dim() == 2:  # aklr: SGLang 1.0.0's ``_forward_impl`` widens [T, hidden] embeds too
             x = x.unsqueeze(1).repeat(1, lm.hc_mult, 1)
         # a stage's post folds into the next stage's K1, the last stage's into the head's
-        # combine (``fused.post_combine``)
+        # combine (``target.post_combine``)
         pending, pre = (None, x, None, None), None
-        fuse = fused.enabled()
+        fuse = True
         for j, L in enumerate(self.stages):
-            out = target._launch(
-                self.runner, L, plan, positions, forward_batch, pending, pre
-            )
+            out = target._launch(self.launches, L, plan, positions, forward_batch, pending, pre)
             defer = j + 1 < len(self.stages) or fuse
             x, pre, post = target._boundary_out(L.module, defer, *out)
             pending = post if defer else (None, x, None, None)
@@ -226,65 +198,46 @@ class _Draft:
             # mhc_combine widens x on load: no f32 copy first
             x = mhc_combine(x.flatten(1), pre, lm.hc_mult, x.dtype)
         else:
-            got = None
-            if DRAFT_TAIL:
-                got = fused.post_combine_norm(
-                    self.stages[-1].module, pending, pre, lm.hc_mult, lm.stages[-1].norm
-                )
-            if got is None:
-                _, x = fused.post_combine(
-                    self.stages[-1].module, pending, pre, lm.hc_mult
-                )
-            else:
-                # the draft sampler's base logits read ``normed`` (``draft_sampler._Sampler.step``)
-                _, x, normed = got
-                lm.__dict__[TAIL_KEY] = (x, normed)
+            # aklr: upstream's fused draft tail (the combine's norm in this launch) is slower than the norm the
+            # draft sampler's head runs (``draft_sampler._Sampler._base_logits``)
+            _, x = target.post_combine(self.stages[-1].module, pending, pre, lm.hc_mult)
         return LogitsProcessorOutput(next_token_logits=None, hidden_states=x)
 
 
 def _build(model, hf_config, ctx) -> _Draft:
     from sglang.srt.runtime_context import get_parallel
 
-    from aklr.plugins.sglang.monokernels.deepseek_v41.gfx950.runner import DSV41MonoRunner
-
     first = len(target.ROPE_TABLES)
     stages = [
-        target._weights(ctx.copies, target.ROPE_TABLES, stage, i)
+        target._weights(ctx.copies, target.ROPE_TABLES, stage, i, TOPK)
         for i, stage in enumerate(model.stages)
     ]
     for n, (_, t) in enumerate(target.ROPE_TABLES[first:], first):
         ctx.copies["rope table", n] = t
     p = get_parallel()
-    runner = DSV41MonoRunner(
+    launches = target._Launches(
+        model.stages[0].input_layernorm.weight.device,
         p.tp_size,
         p.tp_rank,
-        p.tp_group.cpu_group,
-        model.stages[0].input_layernorm.weight.device,
-        experts=EXPERTS,
-        topk=TOPK,
-        ug_groups=UG_GROUPS,
-        swa_width=SWA_WIDTH,
-        shuffled=bool(target.shuffled_layout(s.self_attn for s in model.stages)),
+        bool(target.shuffled_layout(s.self_attn for s in model.stages)),
+        draft=True,
     )
-    runner.set_deadline(ctx.deadline_s)
-    widths = list(ctx.widths)
-    start = len(widths) * p.tp_rank // p.tp_size
-    for m in widths[start:] + widths[:start]:
-        # K1 with and without an owed post; K2 on the window: no index source, no top-k
-        runner.precompile(m, k1={(False, False), (True, False)}, k2={(False, False)})
+    # K1 with and without an owed post; K2 on the window: no index source, no top-k
+    layers = dict(enumerate(stages))
+    launches.check_served(layers, list(ctx.widths), tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
+    launches.warm(layers, list(ctx.widths), tok_par_of=lambda m: False, swa_width=SWA_WIDTH)
     draft_sampler.install(model, ctx.deadline_s)
-    if DRAFT_TAIL:
-        fused.prewarm_tail(model.stages[-1], model.stages[-1].norm, model.hc_mult)  # aklr
-    return _Draft(model, runner, stages)
+    target.warm_posts(model.stages[-1], model.stages[-1].norm.weight, model.hc_mult)
+    return _Draft(model, launches, stages)
 
 
 SPEC = MonoSpec(
     name="deepseek_v41_dspark_draft_aklr",  # aklr
     devices={
         "gfx950": DeviceLimits(
-            widths=tuple(range(1, target.MAX_ROWS + 1)),
-            tp_sizes=(2, 4),
-            resident_blocks=BLOCKS,
+            widths=target.SPEC_WIDTHS,
+            tp_sizes=target.TP_SIZES,
+            resident_blocks=target.RESIDENT_BLOCKS,
         )
     },
     # its target's PD gate (decode on MoRI) holds for the draft as well

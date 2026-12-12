@@ -1,0 +1,317 @@
+{
+  "schema_version": 5,
+  "name": "deepseek_v41_post_gate_image_tokens",
+  "contract_id": "deepseek_v41_post_gate@1.0",
+  "description": "The streams the owed post settles: stream k is ((post_k x + comb_0k r_0) + comb_1k r_1) + ... in f32, each step an FMA, rounded to bf16 (SGLang's mhc_post); then SGLang's Engram gate on them: each stream k gains its gate times the value (kv's last block), the gate sigmoid(signed sqrt(max(|dot|, clamp_value))) of dot the scaled dot product of the RMS-normalized stream, q_weight_k * k_weight_k and the RMS-normalized key k (kv's block k) over sqrt(5120), in f32; rows whose input id is image_token_id keep their streams (image_tokens).",
+  "op_type": "deepseek_v41",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Rows in this call: the step's tokens."
+    }
+  },
+  "attrs": {
+    "image_tokens": true
+  },
+  "inputs": {
+    "x": {
+      "shape": [
+        "n_tokens",
+        5120
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The last sublayer's output, the owed post's."
+    },
+    "residual": {
+      "shape": [
+        "n_tokens",
+        4,
+        5120
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The residual's four streams, the owed post not yet folded in."
+    },
+    "post": {
+      "shape": [
+        "n_tokens",
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -2,
+        "log2_hi": 1
+      },
+      "description": "The owed post's mix of x into each stream."
+    },
+    "comb": {
+      "shape": [
+        "n_tokens",
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -4,
+        "log2_hi": 0
+      },
+      "description": "The owed post's mix of stream j into stream k at [j, k]."
+    },
+    "kv": {
+      "shape": [
+        "n_tokens",
+        25600
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The Engram's wkv projection of the rows' hashed n-grams: a key per stream, then the value."
+    },
+    "q_weight": {
+      "shape": [4, 5120],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's query weight per stream."
+    },
+    "k_weight": {
+      "shape": [4, 5120],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The gate's key weight per stream."
+    },
+    "input_ids": {
+      "shape": [
+        "n_tokens"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 1,
+        "distinct": false
+      },
+      "description": "Each row's token id; image_token_id's rows keep their streams."
+    },
+    "image_token_id": {
+      "shape": null,
+      "dtype": "int64",
+      "description": "The image token's id (read when image_tokens)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The gate's RMS epsilon."
+    },
+    "clamp_value": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The gate's floor on |dot| before its square root."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        4,
+        5120
+      ],
+      "dtype": "bfloat16",
+      "description": "The gated streams."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 5
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 18
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 20
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 25
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 30
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 35
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 36
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 42
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48
+      },
+      "scalars": {
+        "image_token_id": 0,
+        "eps": 9.999999974752427e-07,
+        "clamp_value": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "LI MOU",
+    "entry_point": "fused.py::run_post_gate",
+    "sources": [
+      {
+        "path": "fused.py",
+        "content": "# SPDX-License-Identifier: Apache-2.0\n#\n# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.\n#\n# Adapted from sgl-amd-mono (https://github.com/sgl-project/sgl-amd-mono)\n# Source: sgl_amd_mono/deepseek_v41/fused.py at 48b650ef3\n# Modified by Advanced Micro Devices, Inc. for the AKLR project.\n# Modified for aklr/plugins/sglang/monokernels/deepseek_v41: the ops' entries in place of upstream's wrappers\n# of SGLang's calls (their startup verdicts are the ops' contracts and validation now)\n#\n# This file is distributed under the Apache License 2.0 (see LICENSE-APACHE),\n# not the MIT license that covers the rest of AKLR (see LICENSE).\n\"\"\"A layer's owed mHC post fused into the launch that reads its streams next, a launch a call:\n\n- deepseek_v41_post_combine (``run_post_combine``): the streams the post settles and their mhc_combine by the\n  head's pre mix (the target's last layer, the DSpark draft's last stage).\n- deepseek_v41_post_gate (``run_post_gate``): SGLang's Engram gate on the streams the post settles (the next\n  layer's Engram), image-token rows kept.\n\"\"\"\n\nimport triton\nimport triton.language as tl\nfrom triton.language.extra import libdevice\n\n\n@triton.jit\ndef _post_stream(X, R, POST, COMB, m, i, h, live, H, HC: tl.constexpr):\n    \"\"\"Stream ``i`` of ``mhc_post(x, residual, post, comb)`` at row ``m``, columns ``h``.\"\"\"\n    x = tl.load(X + m * H + h, mask=live, other=0.0).to(tl.float32)\n    r0 = tl.load(R + m * HC * H + h, mask=live, other=0.0).to(tl.float32)\n    v = tl.fma(x, tl.load(POST + m * HC + i), r0 * tl.load(COMB + m * HC * HC + i))\n    for j in tl.static_range(1, HC):\n        r = tl.load(R + m * HC * H + j * H + h, mask=live, other=0.0).to(tl.float32)\n        v = tl.fma(r, tl.load(COMB + m * HC * HC + j * HC + i), v)\n    return v.to(tl.bfloat16)\n\n\n@triton.jit\ndef _post_combine_kernel(X, R, POST, COMB, PRE, OUT, Y, H, HC: tl.constexpr, BLOCK: tl.constexpr):\n    m = tl.program_id(0)\n    h = tl.program_id(1) * BLOCK + tl.arange(0, BLOCK)\n    live = h < H\n    acc = tl.zeros([BLOCK], dtype=tl.float32)\n    for i in tl.static_range(HC):\n        vb = _post_stream(X, R, POST, COMB, m, i, h, live, H, HC)\n        tl.store(OUT + m * HC * H + i * H + h, vb, mask=live)\n        # mhc_combine of the rounded stream, as its kernel sums it\n        acc += tl.load(PRE + m * HC + i).to(tl.float32) * vb.to(tl.float32)\n    tl.store(Y + m * H + h, acc.to(tl.bfloat16), mask=live)\n\n\n@triton.jit\ndef _post_gate_kernel(\n    XO,\n    R,\n    POST,\n    COMB,\n    KV,\n    QW,\n    KW,\n    IDS,\n    O,\n    image_token_id,\n    eps,\n    clamp_value,\n    D: tl.constexpr,\n    HC: tl.constexpr,\n    B: tl.constexpr,\n    HAS_IDS: tl.constexpr,\n):\n    # SGLang's _engram_gate_kernel on the stream the owed post makes\n    row = tl.program_id(0)\n    token = row // HC\n    hc = row % HC\n    col = tl.arange(0, B)\n    mask = col < D\n    x = _post_stream(XO, R, POST, COMB, token, hc, col, mask, D, HC).to(tl.float32)\n    key = tl.load(KV + token * (HC + 1) * D + hc * D + col, mask, 0).to(tl.float32)\n    q_weight = tl.load(QW + hc * D + col, mask, 0).to(tl.float32)\n    k_weight = tl.load(KW + hc * D + col, mask, 0).to(tl.float32)\n    weight = q_weight * k_weight\n    rstd = tl.rsqrt(tl.sum(x * x, 0) / D + eps) * tl.rsqrt(tl.sum(key * key, 0) / D + eps)\n    dot = tl.sum((x * weight) * key, 0) * rstd * (D**-0.5)\n    gate = tl.sigmoid(libdevice.copysign(tl.sqrt(tl.maximum(tl.abs(dot), clamp_value)), dot))\n    value = tl.load(KV + token * (HC + 1) * D + HC * D + col, mask, 0).to(tl.float32)\n    out = x + gate * value\n    if HAS_IDS:\n        out = tl.where(tl.load(IDS + token) == image_token_id, x, out)\n    tl.store(O + row * D + col, out, mask)\n\n\ndef run_post_combine(*, x, residual, post, comb, pre, residual_out, combined):\n    \"\"\"deepseek_v41_post_combine: residual_out and combined written in place.\"\"\"\n    m, hc, h = residual.shape\n    if m:\n        block = 1024\n        _post_combine_kernel[(m, triton.cdiv(h, block))](\n            x, residual, post, comb, pre, residual_out, combined, h, HC=hc, BLOCK=block\n        )\n\n\ndef run_post_gate(\n    *, x, residual, post, comb, kv, q_weight, k_weight, image_tokens, eps, clamp_value, out, input_ids=None,\n    image_token_id=None,\n):\n    \"\"\"deepseek_v41_post_gate: out written in place.\"\"\"\n    t, hc, d = residual.shape\n    if t:\n        _post_gate_kernel[(t * hc,)](\n            x, residual, post, comb, kv, q_weight, k_weight, input_ids if image_tokens else x, out,\n            image_token_id if image_tokens else 0, float(eps), float(clamp_value), d, hc, triton.next_power_of_2(d),\n            bool(image_tokens), num_warps=4, enable_fp_fusion=False,\n        )  # fmt: skip\n"
+      }
+    ]
+  }
+}

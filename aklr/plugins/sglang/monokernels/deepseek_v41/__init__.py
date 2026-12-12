@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
-"""DeepSeek-V4.1-Flash monokernels (RFC #43949): the spec and its SGLang glue in
-``spec``, and the gfx950 kernels and host runner in ``gfx950``.
+"""DeepSeek-V4.1-Flash (MXFP4 experts) on gfx950: the spec in ``spec.py`` and the draft's in ``draft.py``,
+and the ops in this package (the layers' K1, K2 and the index sources' K2i; the owed mHC post fused into its
+reader; the committed KV into the draft stages). The SGLang glue around them, the sampled draft's Markov block
+with it, is ``speculative.dsv41_glue``; the Engram rows' gather is ``models.deepseek_v41.engram_rows``.
 
-Adapted from vLLM's DeepSeek-V4.1 mono decode, whose shared stages come from
-ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C)
-2026, Advanced Micro Devices, Inc.); each file names its origin.
+The launches are sgl-amd-mono's DeepSeek-V4.1 mono decode (Apache-2.0), adapted from vLLM's, whose shared
+stages come from ROCm/ATOM (https://github.com/ROCm/ATOM) at 97359d6 (MIT License, Copyright (C) 2026,
+Advanced Micro Devices, Inc.); each source names its origin.
 """
 
 # DeepSeek-V4.1-Flash's shapes, routing and activation, which the kernels build in
@@ -34,5 +35,3 @@ HF_CONFIG = dict(
     index_n_heads=32,
     index_head_dim=128,
 )
-# a candidate source's (``candidate_source_layer_id``) top blocks, which K2i scores
-CANDIDATES = dict(candidate_topk_blocks=2048, candidate_block_size=8)

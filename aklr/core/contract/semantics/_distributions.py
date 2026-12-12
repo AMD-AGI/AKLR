@@ -524,6 +524,78 @@ class TopkStaticPlanDistribution(Distribution):
         return bool(tensor.equal(plan.to(tensor.device)))
 
 
+class Deepseekv41WalkPlanDistribution(Distribution):
+    """sglang's DeepSeek-V4.1 FP4 indexer walk plan (``fill_walk_plan``) of ``rows`` rows each
+    seeing ``cols`` columns, ``rows_per_request`` rows a request: [workgroups, 4] rows (lead,
+    span, ch0, ch1), chunks [ch0, ch1) of 128 columns of a piece -- at most 6 adjacent rows of
+    one request from lead -- split evenly at the smallest width that fits the workgroups; zeros
+    past the last task. Drawn for every row at ``cols`` columns, a plan that covers any lengths up to
+    them; any plan of the same pieces for lengths up to ``cols`` (a step's own) is in the domain."""
+
+    kind: Literal["deepseekv41_walk_plan"] = "deepseekv41_walk_plan"
+    rows: str | int
+    cols: str | int
+    rows_per_request: str | int
+    expr_fields = ("rows", "cols", "rows_per_request")
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.INT32
+
+    def _pieces(self):
+        """[lead, span] of each piece: at most 6 adjacent rows of one request."""
+        pieces = []
+        for t in range(self.rows):
+            if t % self.rows_per_request == 0:
+                first = t
+            if (t - first) % 6 == 0:
+                pieces.append([t, 0])
+            pieces[-1][1] += 1
+        return pieces
+
+    def _plan(self, ctas):
+        # a row seeing at most 512 columns is not scored; 6 rows a piece, 128 columns a chunk
+        need = -(-self.cols // 128) if self.cols > 512 else 0
+        pieces = self._pieces()
+        live = need * len(pieces)
+        lo = max(-(-live // ctas), 1)
+        hi = max(-(-live // max(ctas - (len(pieces) if need else 0), 1)), lo)
+        width = next((w for w in range(lo, hi + 1) if len(pieces) * -(-need // w) <= ctas), lo)
+        tasks = -(-need // width)
+        plan = [[0] * 4 for _ in range(ctas)]
+        for j, (i, (lead, span)) in enumerate((i, p) for p in pieces for i in range(tasks)):
+            if j < ctas:
+                plan[j] = [lead, span, i * need // tasks, (i + 1) * need // tasks]
+        return plan
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        return torch.tensor(self._plan(shape[0]), dtype=torch_dtypes(dtype)[0]).reshape(shape)
+
+    def contains(self, tensor, dtype):
+        """Each task a piece's (its lead and span), the tasks of a piece adjacent and covering its chunks
+        from 0 without a gap, to at most ``cols`` columns' chunks; zeros past the last task."""
+        rows = tensor.tolist()
+        spans = dict(map(tuple, self._pieces()))
+        most = -(-self.cols // 128) if self.cols > 512 else 0
+        last = max((j for j, row in enumerate(rows) if any(row)), default=-1)
+        if any(any(row) for row in rows[last + 1 :]):
+            return False
+        seen, lead, end = set(), None, 0
+        for task_lead, span, ch0, ch1 in rows[: last + 1]:
+            if spans.get(task_lead) != span or not 0 <= ch0 < ch1 <= most:
+                return False
+            if task_lead != lead:
+                if task_lead in seen or ch0 != 0:
+                    return False
+                seen.add(task_lead)
+                lead = task_lead
+            elif ch0 != end:
+                return False
+            end = ch1
+        return True
+
+
 class SharedPageRowsDistribution(Distribution):
     """A paged table: integers in [lo, hi] (a row's columns past its length are stale and
     unread, so they may repeat). Drawn as runs of ``group`` copies of one row (speculative
@@ -555,6 +627,190 @@ class SharedPageRowsDistribution(Distribution):
 
     def contains(self, tensor, dtype):
         return bool(((tensor >= self.lo) & (tensor <= self.hi)).all())
+
+
+class RequestBlockIndicesDistribution(Distribution):
+    """Each row's request, integers in [lo, hi]: runs of ``group`` rows share one (a speculative
+    verify's rows of a request), distinct across runs. Drawn as the first entries of a random
+    permutation, each repeated ``group`` times."""
+
+    kind: Literal["request_block_indices"] = "request_block_indices"
+    lo: str | int
+    hi: str | int
+    group: str | int = 1
+    expr_fields = ("lo", "hi", "group")
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=self.lo, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        n = math.prod(shape)
+        if n % self.group:
+            raise ValueError(f"{n} rows are not whole blocks of {self.group}")
+        blocks, span = n // self.group, self.hi - self.lo + 1
+        if blocks > span:
+            raise ValueError(f"{blocks} requests from [{self.lo}, {self.hi}]")
+        ids = torch.randperm(span, generator=generator)[:blocks] + self.lo
+        return ids.repeat_interleave(self.group).reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        rows = tensor.reshape(-1)
+        if rows.numel() % self.group or not bool(((rows >= self.lo) & (rows <= self.hi)).all()):
+            return False
+        blocks = rows.view(-1, self.group)
+        return bool((blocks == blocks[:, :1]).all()) and blocks[:, 0].unique().numel() == blocks.shape[0]
+
+
+class RequestBlockPositionsDistribution(Distribution):
+    """Each row's position, integers in [lo, hi]: runs of ``group`` rows (a speculative verify's rows of
+    a request) at consecutive positions from a uniform start. Drawn so; any such runs are the domain."""
+
+    kind: Literal["request_block_positions"] = "request_block_positions"
+    lo: str | int
+    hi: str | int
+    group: str | int = 1
+    expr_fields = ("lo", "hi", "group")
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=self.lo, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        n = math.prod(shape)
+        if n % self.group or self.hi - self.lo + 1 < self.group:
+            raise ValueError(f"{n} rows in runs of {self.group} from [{self.lo}, {self.hi}]")
+        starts = torch.randint(self.lo, self.hi - self.group + 2, (n // self.group, 1), generator=generator)
+        rows = starts + torch.arange(self.group)
+        return rows.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        import torch
+
+        rows = tensor.reshape(-1).long()
+        if rows.numel() % self.group or not bool(((rows >= self.lo) & (rows <= self.hi)).all()):
+            return False
+        blocks = rows.view(-1, self.group)
+        return bool((blocks - blocks[:, :1] == torch.arange(self.group, device=rows.device)).all())
+
+
+class DistinctNonzeroDistribution(Distribution):
+    """Integers in [0, hi], distinct where nonzero: a slot mapping whose unmapped entries hold slot 0
+    (a pool's reserved slot). Drawn as the first entries of a random permutation of 1 .. hi, then 0
+    past the hi-th."""
+
+    kind: Literal["distinct_nonzero"] = "distinct_nonzero"
+    hi: str | int
+    expr_fields = ("hi",)
+
+    def accepts_dtype(self, dtype):
+        return IntRangeDistribution(lo=0, hi=self.hi).accepts_dtype(dtype)
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        n = math.prod(shape)
+        mapped = torch.randperm(self.hi, generator=generator)[:n] + 1
+        out = torch.zeros(n, dtype=torch.int64)
+        out[: mapped.numel()] = mapped
+        return out.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        values = tensor.reshape(-1)
+        if not bool(((values >= 0) & (values <= self.hi)).all()):
+            return False
+        mapped = values[values != 0]
+        return mapped.unique().numel() == mapped.numel()
+
+
+def _deepseekv41_key_counts(rows: int, top_hi: int, window_hi: int):
+    """(top-k keys, window keys) of each row of a DeepSeek-V4.1 K1 key table, by row % 4: both full; half
+    the top-k and one window slot; one top-k row (none without a compressed cache) and half the window;
+    no top-k and the full window."""
+    tops = (top_hi, top_hi // 2, min(top_hi, 1), 0)
+    windows = (window_hi, min(window_hi, 1), window_hi // 2, window_hi)
+    return [tops[r % 4] for r in range(rows)], [windows[r % 4] for r in range(rows)]
+
+
+class Deepseekv41KeyTableDistribution(Distribution):
+    """A DeepSeek-V4.1 K1 key table [rows, width]: each row's top-k compressed rows (a slot below
+    comp_slots, bit 31 set), then its window slots (below swa_slots, -1 for a missing one), -1 after.
+    Drawn with Deepseekv41KeyLensDistribution's counts, so the two agree; the slots uniform."""
+
+    kind: Literal["deepseekv41_key_table"] = "deepseekv41_key_table"
+    top_hi: str | int
+    window_hi: str | int
+    comp_slots: str | int
+    swa_slots: str | int
+    expr_fields = ("top_hi", "window_hi", "comp_slots", "swa_slots")
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.INT32
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        rows, width = shape
+        tops, windows = _deepseekv41_key_counts(rows, self.top_hi, self.window_hi)
+        if any(t + w > width for t, w in zip(tops, windows, strict=True)):
+            raise ValueError(f"{self.top_hi} + {self.window_hi} keys a row past the table's {width}")
+        out = torch.full((rows, width), -1, dtype=torch.int64)
+        for r, (top, window) in enumerate(zip(tops, windows, strict=True)):
+            if top:
+                comp = torch.randint(0, max(self.comp_slots, 1), (top,), generator=generator)
+                out[r, :top] = comp | (1 << 31)
+            out[r, top : top + window] = torch.randint(0, self.swa_slots, (window,), generator=generator)
+        return out.to(torch.int32)
+
+    def contains(self, tensor, dtype):
+        import torch
+
+        keys = tensor.long()
+        is_top = keys < -1
+        slots = keys & 0x7FFFFFFF
+        cols = torch.arange(keys.shape[-1], device=keys.device)
+        n_top = is_top.sum(-1, keepdim=True)
+        return bool(
+            (is_top == (cols < n_top)).all()
+            & (n_top <= self.top_hi).all()
+            & torch.where(is_top, slots < self.comp_slots, keys < self.swa_slots).all()
+        )
+
+
+class Deepseekv41KeyLensDistribution(Distribution):
+    """A DeepSeek-V4.1 K1 key table's lengths [2, rows]: each row's keys, then its top-k rows of them;
+    at most top_hi top-k rows and window_hi window slots, width keys in all (the table's). Drawn as
+    Deepseekv41KeyTableDistribution's."""
+
+    kind: Literal["deepseekv41_key_lens"] = "deepseekv41_key_lens"
+    top_hi: str | int
+    window_hi: str | int
+    width: str | int
+    expr_fields = ("top_hi", "window_hi", "width")
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.INT32
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        tops, windows = _deepseekv41_key_counts(shape[1], self.top_hi, self.window_hi)
+        top = torch.tensor(tops, dtype=torch.int32)
+        return torch.stack((top + torch.tensor(windows, dtype=torch.int32), top))
+
+    def contains(self, tensor, dtype):
+        keys, top = tensor[0].long(), tensor[1].long()
+        return bool(
+            (
+                (top >= 0)
+                & (top <= self.top_hi)
+                & (keys >= top)
+                & (keys - top <= self.window_hi)
+                & (keys <= self.width)
+            ).all()
+        )
 
 
 class LeadingFiniteDistribution(Distribution):
@@ -839,10 +1095,16 @@ DistributionUnion = Annotated[
     | LecunNormalDistribution
     | PermutationDistribution
     | TopkStaticPlanDistribution
+    | Deepseekv41WalkPlanDistribution
+    | Deepseekv41KeyTableDistribution
+    | Deepseekv41KeyLensDistribution
     | Deepseekv4Fp8KvCacheDistribution
     | Mxfp8NopeRowsDistribution
     | DsaIndexKCacheDistribution
     | SharedPageRowsDistribution
+    | RequestBlockIndicesDistribution
+    | RequestBlockPositionsDistribution
+    | DistinctNonzeroDistribution
     | LeadingFiniteDistribution
     | DrawnIntRangeDistribution
     | PackedRequestRowsDistribution,

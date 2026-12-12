@@ -1,0 +1,460 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""What sglang 0.5.23 runs on gfx950 (SGLANG_USE_AITER=1, the dsv4 HIP radix backend, aiter's sparse decode, the
+MXFP8 linears on the aiter route in its (16, 16) layout, aiter's MXFP4 MoE with gate and up interleaved) for a
+DeepSeek-V4.1-Flash decoder layer in a decode or DSpark verify step, kernel for kernel as its decode graph holds
+them where the op's tensors allow: K1 is the layer's mHC boundary and MQALayer's prepare (with an index source's
+decode index query and fused compressor), K2 the sparse attention, wo_a and wo_b, the group's sum, the FFN boundary,
+the MoE and the group's last sum, K2i the low-ratio HIP indexer's scorer and its per-step tables. Side streams
+sglang overlaps are run in order."""
+
+import torch
+
+from aklr.core.contract.baseline import DistOpBaseline, OpBaseline
+from aklr.plugins.sglang.monokernels.deepseek_v41.reference import DRAFT_STAGES, PLAN_CTAS
+from aklr.plugins.sglang.monokernels.glm53.baseline import Glm53MoeLayerBaseline
+
+# keys an FP4 index plane page; the longest compressed context a walk plan's lengths reach
+PLANE_PAGE = 64
+_MAX_COLUMNS = 2**20
+
+__all__ = [
+    "AttnFfnBaseline",
+    "AttnFrontBaseline",
+    "CompressAttnFrontBaseline",
+    "IndexAttnFfnBaseline",
+    "IndexAttnFrontBaseline",
+    "IndexLogitsBaseline",
+    "IndexQueryAttnFrontBaseline",
+    "IndexWalkPlanBaseline",
+    "DraftInjectBaseline",
+    "PostCombineBaseline",
+    "PostGateBaseline",
+]
+
+
+# the checkpoint's rms_norm_eps (every norm's but the compressor's and k_norm's), hc_eps and hc_sinkhorn_iters
+_EPS = 1e-20
+_HC_EPS = 1e-6
+_SINKHORN = 20
+_ROPE = 64  # qk_rope_head_dim
+
+
+def _linear(x, weight, codes, x_scale=None):
+    """A dense MXFP8 linear on the aiter route, weight in aiter's (16, 16) shuffle
+    (SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE): aiter_mxfp8_blockscaled_linear."""
+    from sglang.kernels.ops.gemm.mxfp8_aiter_gfx95 import aiter_mxfp8_blockscaled_linear
+
+    return aiter_mxfp8_blockscaled_linear(x, weight, codes, input_scale=x_scale, weight_preshuffled=True)
+
+
+def _pool(cache):
+    """sglang's pool buffer [pages, page bytes] under a (pages, page, 1, 584) view of its pages."""
+    return cache.as_strided((cache.shape[0], cache.stride(0)), (cache.stride(0), 1))
+
+
+def _rope_tables(call):
+    """(cos [positions, 32], sin, freqs_cis complex64) of the rotary table, as the layer holds them."""
+    return _held(
+        call["cos_sin"],
+        "_aklr_sglang_rope",
+        lambda t: (
+            t[:, : _ROPE // 2].contiguous(),
+            t[:, _ROPE // 2 :].contiguous(),
+            torch.complex(t[:, : _ROPE // 2], t[:, _ROPE // 2 :]).contiguous(),
+        ),
+    )
+
+
+def _boundary(call, x, *, emit_fp8):
+    """(streams, normed, its MXFP8 or None): the DeepSeek-V4.1 decoder layer's mHC boundary on gfx950
+    (hc_pre_from_prev_sublayer): hc_boundary_fused_deferred settles the owed post (with one), collapses the
+    streams by the previous sublayer's pre and leaves the mix's reduce + sinkhorn pending, which
+    rmsnorm_with_sinkhorn runs with the norm in one launch (input_norm_fake_quant, post_attention_norm),
+    with ``emit_fp8`` also writing the MXFP8 operand the next projection takes."""
+    from sglang.kernels.ops.layernorm.mhc_boundary_hip import (
+        hc_boundary_fused_deferred,
+        rmsnorm_with_sinkhorn,
+    )
+
+    residual = call["residual"]
+    owed = x is not None
+    streams, collapsed, coefficients = hc_boundary_fused_deferred(
+        x, residual, call["post"] if owed else None, call["comb"] if owed else None, call["pre"], call["hc_fn"],
+        call["hc_scale"], call["hc_base"], residual.shape[1], _SINKHORN, _EPS, _HC_EPS,
+    )  # fmt: skip
+    quant, normed = rmsnorm_with_sinkhorn(
+        collapsed, call["norm_weight"], _EPS, coefficients, emit_fp8=emit_fp8, fake_quant=emit_fp8
+    )
+    return residual if streams is None else streams, normed, quant
+
+
+def _full_rows(call):
+    """``call`` with its stream inputs at every row of the step: a token-parallel call holds this rank's
+    rows of them, sglang's step (never token parallel) every row on every rank. Tiled from this rank's
+    rows, made once: the work, not the values, is what the baseline times."""
+    if not call.get("token_parallel"):
+        return call
+    rows = call["positions"].shape[0]
+
+    def tile(t):
+        return t.repeat((-(-rows // t.shape[0]),) + (1,) * (t.dim() - 1))[:rows].contiguous()
+
+    names = ("x", "residual", "post", "comb", "pre")
+    return {**call, **{n: _held(call[n], "_aklr_full_rows", tile) for n in names if call.get(n) is not None}}
+
+
+def _attention_front(call):
+    """(normed, q, the q latent's MXFP8): the boundary, then MQALayer's prepare on gfx950: wqkv_a,
+    q_norm_fake_quant of q_lora (rmsnorm_fake_quant_fp8: the MXFP8 operand wq_b reads on the 32-block
+    route), wq_b, and fused_qk_norm_rope_swa_store (kv_norm, RoPE of q and kv, the V4 record at the
+    row's SWA slot)."""
+    from sglang.kernels.ops.attention.fused_qk_norm_rope_store import fused_qk_norm_rope_swa_store
+    from sglang.kernels.ops.layernorm.rmsnorm_fake_quant_amd_gfx95 import rmsnorm_fake_quant_fp8
+
+    call = _full_rows(call)
+    _, normed, quant = _boundary(call, call["x"] if call["fold"] else None, emit_fp8=True)
+    qkv = _linear(quant.q, call["wqkv"], call["wqkv_scale"], quant.scale)
+    q_rank = call["q_norm_weight"].shape[0]
+    act, _ = rmsnorm_fake_quant_fp8(
+        qkv[:, :q_rank], call["q_norm_weight"], _EPS, return_norm=False, emit_fp8=True
+    )
+    q_quant = (act.q, act.scale)
+    q = _linear(q_quant[0], call["wqb"], call["wqb_scale"], q_quant[1])
+    cos, sin, _ = _rope_tables(call)
+    swa = call["swa_cache"]
+    q = fused_qk_norm_rope_swa_store(
+        q, qkv[:, q_rank:], None, call["kv_norm_weight"], _EPS, _EPS, _ROPE, cos, sin, call["positions"],
+        swa_cache=_pool(swa), swa_loc=call["slots"].int(), swa_page_size=swa.shape[1], dtype=torch.bfloat16,
+    )  # fmt: skip
+    return normed, q, q_quant
+
+
+def _index_query(call, normed, q_quant):
+    """low_ratio_backend_hip's decode index query: the indexer's wq_b on the q latent's MXFP8, the
+    split-K head-weight GEMV (rocm_router_gemv_split_k) and index_q_rope_pack_weights_flydsl."""
+    from sglang.kernels.ops.attention.dsv4.fp4_indexer_hip import index_q_rope_pack_weights_flydsl
+    from sglang.kernels.ops.gemm.router_gemv_hip import rocm_router_gemv_split_k
+
+    q = _linear(q_quant[0], call["index_wq_b"], call["index_wq_b_scale"], q_quant[1])
+    partials = rocm_router_gemv_split_k(normed, call["index_weights_proj"])
+    _, _, freqs_cis = _rope_tables(call)
+    return index_q_rope_pack_weights_flydsl(
+        q, freqs_cis, call["positions"], _ROPE, partials, call["index_weight_scale"],
+        num_heads=call["index_weights_proj"].shape[0],
+    )  # fmt: skip
+
+
+def _compress(call, normed):
+    """DeepseekV4AttnBackend._low_ratio_compress_fused at ratio 2: the compressor's projection,
+    c2_decode_norm_rope_store (the pair pool against the kv ring, RMSNorm, RoPE, the fake-quantized
+    record at raw_out_loc // 2) and the index key's wk, then index_k_norm_rope_pack_store_split into the
+    split FP4 plane."""
+    from sglang.kernels.ops.attention.dsv4.fp4_indexer_rope_hip import index_k_norm_rope_pack_store_split
+    from sglang.kernels.ops.attention.dsv4.kv_layout import KVLayout
+    from sglang.kernels.ops.attention.dsv4.low_ratio_compress import c2_decode_norm_rope_store
+
+    projected = torch.nn.functional.linear(normed, call["comp_weight"]).float()
+    cache = call["comp_cache"]
+    latent = c2_decode_norm_rope_store(
+        projected, call["kv_ring"], call["comp_norm_weight"], call["positions"], call["req_indices"],
+        call["comp_slots"], call["comp_eps"], call["comp_freqs"], _pool(cache), page_size=cache.shape[1],
+        ring_size=call["ring_size"], draft_len=call["rows_per_request"], layout=KVLayout.V4,
+    )  # fmt: skip
+    index_k_norm_rope_pack_store_split(
+        torch.nn.functional.linear(latent, call["wk"]), call["k_norm_weight"], call["k_norm_eps"],
+        call["comp_freqs"], call["positions"], call["index_slots"], call["index_k"], call["index_k_scale"],
+        ratio=2, page8=False,
+    )  # fmt: skip
+
+
+class AttnFrontBaseline(DistOpBaseline):
+    def baseline(self, **call):
+        """q: what sglang runs on gfx950 before a layer's attention (``_attention_front``); sglang
+        builds no key table (its attention reads the window and the top-k as they are)."""
+        _, q, _ = _attention_front(call)
+        return {"q": q}
+
+
+class IndexAttnFrontBaseline(DistOpBaseline):
+    def baseline(self, **call):
+        """q, normed: ``_attention_front`` of an index source; sglang's indexer and compressor read the
+        normed input and q_lora where they are."""
+        normed, q, _ = _attention_front(call)
+        return {"q": q, "normed": normed}
+
+
+class IndexQueryAttnFrontBaseline(DistOpBaseline):
+    def baseline(self, **call):
+        """q, normed and the index query: ``_attention_front``, then sglang's decode index query
+        (``_index_query``)."""
+        normed, q, q_quant = _attention_front(call)
+        index_q, index_q_scale, weights = _index_query(call, normed, q_quant)
+        return {
+            "q": q,
+            "normed": normed,
+            "index_q": index_q,
+            "index_q_scale": index_q_scale,
+            "index_weights": weights,
+        }
+
+
+class CompressAttnFrontBaseline(DistOpBaseline):
+    def baseline(self, **call):
+        """IndexQueryAttnFrontBaseline's, and sglang's fused low-ratio compressor (``_compress``)."""
+        normed, q, q_quant = _attention_front(call)
+        index_q, index_q_scale, weights = _index_query(call, normed, q_quant)
+        _compress(call, normed)
+        return {
+            "q": q,
+            "normed": normed,
+            "index_q": index_q,
+            "index_q_scale": index_q_scale,
+            "index_weights": weights,
+        }
+
+
+def _window_indices(call):
+    """(window slots, top-k slots) of a K1 key table, split once as sglang's metadata holds them apart,
+    each from its row's start: a row's top-k rows (bit 31 set) come first, its window slots after them."""
+
+    def split(table):
+        keys, lens = table.long(), call["key_lens"].long()
+        n_top, n_window = lens[1][:, None], (lens[0] - lens[1])[:, None]
+        k = torch.arange(keys.shape[1], device=keys.device)[None]
+        window = keys.gather(1, (k + n_top).clamp(max=keys.shape[1] - 1))
+        window = torch.where(k < n_window, window, -1).int()
+        top = torch.where(keys < -1, keys & 0x7FFFFFFF, -1).int()
+        return window, top
+
+    return _held(call["key_table"], "_aklr_sglang_split", split)
+
+
+def _attention_out(call, window, window_lens, top, top_lens):
+    """The rank's attention output before the group's sum, as MQALayer.forward runs it on gfx950: aiter's
+    sparse decode as the HIP radix backend picks it (swapab_attention where its rows and heads fit, else
+    aiter_sparse_decode_fwd on the index lists with the lengths folded in; the inverse RoPE in the kernel),
+    wo_a (apply_wo_a_fp8_mxscale on its 128-block e8m0 scales) and wo_b."""
+    from sglang.kernels.ops.attention.dsv4.decode_attention_sm100 import MAX_ROWS, NUM_HEADS, SOFTMAX_SCALE
+    from sglang.kernels.ops.attention.dsv4.swapab_gluon_hip import swapab_attention
+    from sglang.srt.layers.attention.deepseek_v4_backend_hip_radix import _fold_lengths_into_index_lists
+    from sglang.srt.layers.attention.hip_flash_mla import aiter_sparse_decode_fwd
+    from sglang.srt.models.deepseek_common.amd.deepseek_v4_wo_a_fp8 import apply_wo_a_fp8_mxscale
+
+    q = call["q"]
+    rows, heads, dim = q.shape
+    _, _, freqs_cis = _rope_tables(call)
+    inv_rope = (torch.view_as_real(freqs_cis).flatten(-2), call["positions"])
+    comp = call.get("comp_cache")
+    window, top = window.unsqueeze(1), None if comp is None else top.unsqueeze(1)
+    top_lens = None if comp is None else top_lens
+    if rows <= MAX_ROWS and heads == NUM_HEADS:
+        o = swapab_attention(
+            q.unsqueeze(1), call["swa_cache"], window, window_lens, call["sink"], comp, top, top_lens,
+            inv_rope=inv_rope,
+        )  # fmt: skip
+    else:
+        window, top = _fold_lengths_into_index_lists(window, window_lens, top, top_lens)
+        o, _ = aiter_sparse_decode_fwd(
+            q.unsqueeze(1), call["swa_cache"], window, call["sink"], SOFTMAX_SCALE, extra_k_cache=comp,
+            extra_indices_in_kvcache=top, inv_rope=inv_rope, topk_length=window_lens, extra_topk_length=top_lens,
+        )  # fmt: skip
+    o = o.squeeze(1)
+    groups = call["woa"].shape[0] // 1024
+    woa, woa_scale = _held(
+        call["woa"],
+        "_aklr_sglang_wo_a",
+        lambda w: (
+            w.view(groups, 1024, -1),
+            call["woa_scale"][::4, ::4].reshape(groups, 1024 // 128, -1).contiguous(),
+        ),
+    )
+    o = apply_wo_a_fp8_mxscale(o.view(rows, groups, -1), woa, woa_scale)
+    return _linear(o.flatten(1), call["wob"], call["wob_scale"])
+
+
+def _moe(call, x, x_quant):
+    """DeepseekV4MoE on gfx950: the router's split-K GEMV and its reduce, aiter's topk_gating
+    (sqrtsoftplus), aiter's fused_moe on the routed experts (MXFP4, e4m3 activations, gate and up
+    interleaved, the clamped SwiGLU), and the shared expert's MXFP8 MLP (DeepseekV2MLP's ROCm route:
+    silu_and_mul_clamp_triton emitting the MXFP8 operand of down_proj)."""
+    from sglang.kernels.ops.activation.silu_and_mul_clamp_hip import silu_and_mul_clamp_triton
+    from sglang.kernels.ops.gemm.router_gemv_hip import rocm_router_gemv_split_k
+
+    from aklr.plugins.aiter.provider.fused_moe.baseline import FusedMoeBaseline
+    from aklr.plugins.sglang.layers.moe_topk.baseline import DeepseekV4RouterBaseline
+
+    rows, topk = x.shape[0], call["topk"]
+    logits = rocm_router_gemv_split_k(x, call["router_weight"]).sum(0)
+    weights = torch.empty(rows, topk, dtype=torch.float32, device=x.device)
+    ids = torch.empty(rows, topk, dtype=torch.int32, device=x.device)
+    DeepseekV4RouterBaseline().baseline(
+        router_logits=logits, correction_bias=call["correction_bias"], topk_weights=weights, topk_ids=ids,
+        n_shared=0, renormalize=True, routed_scaling_factor=1.5,
+    )  # fmt: skip
+    routed = FusedMoeBaseline().baseline(
+        hidden_states=x, w1=call["w13"], w2=call["w2"], topk_weights=weights, topk_ids=ids,
+        activation="silu", quant_type="per_1x32", w1_scale=call["w13_scale"], w2_scale=call["w2_scale"],
+        swiglu_limit=10.0, gate_mode="interleave", out_dtype=torch.bfloat16,
+    )["out"]  # fmt: skip
+    gate_up = _linear(x_quant.q, call["shared_gate_up"], call["shared_gate_up_scale"], x_quant.scale)
+    mid = silu_and_mul_clamp_triton(gate_up, 10.0, emit_fp8=True)
+    return routed + _linear(mid.q, call["shared_down"], call["shared_down_scale"], mid.scale)
+
+
+class _FfnBaseline(DistOpBaseline):
+    """K2: the attention's output summed over the group (aiter's CustomAllreduce, as glm53's), the FFN
+    boundary (``_boundary``), the MoE, and its sum over the group."""
+
+    setup = Glm53MoeLayerBaseline.setup
+    teardown = Glm53MoeLayerBaseline.teardown
+    _comm = None
+
+    def _all_reduce(self, x):
+        return x if self._comm is None else self._comm.custom_all_reduce(x)
+
+    def _ffn(self, call, attention):
+        call = _full_rows(call)
+        streams, normed, quant = _boundary(call, self._all_reduce(attention), emit_fp8=True)
+        return {"out": self._all_reduce(_moe(call, normed, quant)), "residual_out": streams}
+
+
+class AttnFfnBaseline(_FfnBaseline):
+    def baseline(self, **call):
+        """out and residual_out: ``_FfnBaseline``'s on ``_attention_out`` of K1's key table, split as
+        sglang's metadata holds it."""
+        window, top = _window_indices(call)
+        lens = call["key_lens"]
+        return self._ffn(call, _attention_out(call, window, lens[0] - lens[1], top, lens[1]))
+
+
+class IndexAttnFfnBaseline(_FfnBaseline):
+    def baseline(self, **call):
+        """out and residual_out: ``_FfnBaseline``'s on ``_attention_out`` of the rows' windows and the
+        layer's top-k."""
+        attention = _attention_out(
+            call, call["window_slots"], call["window_lens"], call["topk_slots"], call["topk_lens"]
+        )
+        return self._ffn(call, attention)
+
+
+def _held(tensor, name, make):
+    """``make(tensor)``, made once per tensor, as sglang holds it for a step's layers."""
+    held = getattr(tensor, name, None)
+    if held is None:
+        held = make(tensor)
+        setattr(tensor, name, held)
+    return held
+
+
+def _query(call):
+    """The index query as sglang's index_q_rope_pack_weights_flydsl hands it on: the packed E2M1 pairs and
+    E8M0 codes in bytes, the head weights."""
+    return {
+        "q_fp4": call["index_q"].view(torch.uint8),
+        "q_scale": call["index_q_scale"],
+        "k_payload": call["index_k"],
+        "k_scale": call["index_k_scale"],
+        "weights": call["index_weights"],
+    }
+
+
+class IndexLogitsBaseline(OpBaseline):
+    def baseline(self, **call):
+        """logits: low_ratio_index_topk_hip_decode's scorer, aiter_fp4_paged_mqa_logits, as it runs in the
+        monokernel's step: the step's decode workspace is bound to another row count there, so each call
+        builds its own (a page8 plane: the row-group kernel's padded table, every row its own sequence; else
+        the decode schedule for AITER's paged kernel), on a table of the page table's columns (the server's
+        rowgroup_table_columns, as wide as its longest context)."""
+        from sglang.kernels.ops.attention.dsv4.fp4_indexer_hip import (
+            LOW_RATIO_PAGE_TABLE_BUCKET,
+            aiter_fp4_paged_mqa_logits,
+        )
+
+        page_table = call["page_table"]
+        logits = aiter_fp4_paged_mqa_logits(
+            **_query(call),
+            page_table=page_table,
+            c4_seq_lens=call["seq_lens"],
+            weight_scale=1.0,
+            is_decode=True,
+            decode_workspace=None,
+            page_table_bucket=LOW_RATIO_PAGE_TABLE_BUCKET,
+            page8=call["page8"],
+            rowgroup_table_columns=page_table.shape[1],
+        )
+        cols = call["logits"].shape[1] if call.get("logits") is not None else logits.shape[1]
+        return {"logits": logits[:, :cols]}
+
+
+class IndexWalkPlanBaseline(OpBaseline):
+    def baseline(self, **call):
+        """walk_plan: sglang's decode scheduler over the same lengths, AITER's compute_varctx_schedule
+        (build_decode_schedule) into a persistent grid of as many workgroups, the plan its fallback scorer
+        reads (the row-group kernel itself takes none)."""
+        from sglang.kernels.ops.attention.dsv4.fp4_indexer_schedule_hip import build_decode_schedule
+
+        seq_lens = call["seq_lens"]
+        plan = torch.empty(PLAN_CTAS, 4, dtype=torch.int32, device=seq_lens.device)
+        build_decode_schedule(seq_lens, cta_info_out=plan, max_seq_len=_MAX_COLUMNS)
+        return {"walk_plan": plan}
+
+
+# ---------------------------------------------------------------- an owed post fused into its reader
+def _settle(call):
+    """The owed post as the layer settles it: SGLang's hc_post (aiter's mhc_post), [rows, 4, hidden]."""
+    from sglang.kernels.ops.layernorm.mhc import hc_post
+
+    r = call["residual"]
+    return hc_post(call["x"], r, call["post"], call["comb"], r.shape[1]).view_as(r)
+
+
+class PostCombineBaseline(OpBaseline):
+    def baseline(self, **call):
+        """residual_out and combined: SGLang's hc_post, then its mhc_combine (DeepseekV4Model's head)."""
+        from sglang.kernels.ops.layernorm.mhc import mhc_combine
+
+        streams = _settle(call)
+        combined = mhc_combine(streams.flatten(1), call["pre"], streams.shape[1], streams.dtype)
+        return {"residual_out": streams, "combined": combined}
+
+
+class PostGateBaseline(OpBaseline):
+    def baseline(self, **call):
+        """out: SGLang's hc_post, then its engram_gate (the Engram layer's write)."""
+        from sglang.srt.layers.engram import engram_gate
+
+        image = call.get("image_tokens")
+        out = engram_gate(
+            _settle(call), call["kv"], call["q_weight"], call["k_weight"], call["eps"], call["clamp_value"],
+            call["input_ids"] if image else None, call["image_token_id"] if image else None,
+        )  # fmt: skip
+        return {"out": out}
+
+
+# ---------------------------------------------------------------- a verify's committed KV into the draft stages
+class DraftInjectBaseline(OpBaseline):
+    def baseline(self, **call):
+        """Every pool in place: SGLang's committed_swa_locations, then a fused_k_norm_rope_flashmla per stage
+        (TargetHiddenKvInjector's commit into the draft)."""
+        from sglang.kernels.ops.attention.dsv4.kv_layout import KVLayout
+        from sglang.kernels.ops.attention.dsv4.norm_rope import fused_k_norm_rope_flashmla
+        from sglang.kernels.ops.speculative.dspark.commit_swa import committed_swa_locations
+
+        slots = committed_swa_locations(
+            call["cache_loc"], call["full_to_swa"], call["commit_lens"], call["rows_per_request"]
+        )
+        freqs_cis = _held(
+            call["freqs"],
+            "_aklr_sglang_cis",
+            lambda t: torch.view_as_complex(t.view(t.shape[0], -1, 2)).contiguous(),
+        )
+        for s in range(DRAFT_STAGES):
+            cache = call[f"swa_cache_{s}"]
+            fused_k_norm_rope_flashmla(
+                kv=call["kv"][:, s].contiguous(), kv_weight=call["kv_norm_weight"][s], eps=call["eps"],
+                freqs_cis=freqs_cis, positions=call["positions"], out_loc=slots, kvcache=_pool(cache),
+                page_size=cache.shape[1], layout=KVLayout.V4,
+            )  # fmt: skip
+        return {"swa_slots": slots}
