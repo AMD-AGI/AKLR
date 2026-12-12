@@ -1526,6 +1526,18 @@ def test_the_gpu_check_runs_the_claims_on_cis_gpu_nodes_and_hands_only_results_o
     assert "MAX_ROUNDS" in plan_run and workflow["env"]["MAX_ROUNDS"] == str(book_week_script().MAX_ROUNDS)
 
 
+def test_the_opening_runs_corrections_table_reaches_the_update_through_every_path():
+    front = read_workflow_source(BOOK)[0]
+    handed = next(step for step in front["post-steps"] if step.get("id") == "claims")["run"]
+    assert '[[ ! -f $STATE_DIR/corrections.tsv ]] || cp "$STATE_DIR/corrections.tsv" "$verify/"' in handed
+    taken = front["steps"][0]["run"]
+    assert 'mv "$STATE_DIR/results/corrections.tsv" "$STATE_DIR/"' in taken
+    jobs = yaml.safe_load((LOCKS / f"{VERIFY}.yaml").read_text())["jobs"]
+    for job in ("plan", "gpu", "fallback"):
+        runs = "\n".join(step.get("run", "") for step in jobs[job]["steps"])
+        assert "corrections.tsv" in runs, job
+
+
 def test_on_a_safe_node_the_gpu_check_takes_the_pull_requests_head_and_its_claims(tmp_path):
     """A SaFE pod checks out the run's commit, main's, with no claims: the step body takes the head and the claims
     BOOK_HEAD and BOOK_CLAIMS hand it, and leaves a workspace that has both as it is."""

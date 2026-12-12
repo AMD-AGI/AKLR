@@ -77,6 +77,7 @@ steps:
       phase=$(jq -r .phase "$STATE_DIR/phase.json")
       if [[ $phase == update ]]; then
         gh run download "$VERIFY_RUN" -n book-verify-results -D "$STATE_DIR/results"
+        [[ ! -f $STATE_DIR/results/corrections.tsv ]] || mv "$STATE_DIR/results/corrections.tsv" "$STATE_DIR/"
         gh pr view "$(jq -r .pr "$STATE_DIR/phase.json")" --json body --jq .body > "$STATE_DIR/body.md"
       else
         since=$(jq -r .since "$STATE_DIR/phase.json")
@@ -111,6 +112,8 @@ post-steps:
       [[ $phase != open || -f $verify/manifest.json ]] || echo '{"claims": []}' > "$verify/manifest.json"
       if [[ -f $verify/manifest.json && $(jq -r .final <<< "$PHASE_JSON") != true ]]; then
         jq '{phase, round, pr}' <<< "$PHASE_JSON" > "$verify/phase.json"
+        # the corrections table goes with the claims, for the update that follows
+        [[ ! -f $STATE_DIR/corrections.tsv ]] || cp "$STATE_DIR/corrections.tsv" "$verify/"
         echo "upload=true" >> "$GITHUB_OUTPUT"
       fi
   - name: Upload the claims
@@ -396,6 +399,7 @@ The scripts have run. Under `/tmp/gh-aw/agent/book-weekly/` are:
 | `budget.txt` | `maintenance/book_budget.py`'s report: the book's size by folder and the pages over a cap |
 | `results/manifest.json`, `results/results.json` | `update`: the claims the GPU check ran, and per claim its status (`PASS`, `FAIL`, `NOT_RUN`), why, each run's GPU and values (a validate run's `workload` beside them) and the sizes the two GPUs put on both sides of 1.0 or 1.05 (`ties`); `results/*.log` the runs' output |
 | `body.md` | `update`: the pull request's body as it is now |
+| `corrections.tsv` | `update`: the opening run's corrections table, which follows the texts you leave |
 | `verify/` | Empty: where you write this run's claims and tests (Claims a GPU must confirm) |
 
 Work from those candidates only: do not search other pull requests or records. A measurement candidate's
@@ -441,9 +445,11 @@ its executable bits. They are not yours. Stage what you changed by path, never e
    candidate) is 8% or more from the page's, the new number is a claim (Claims a GPU must confirm), measured on two
    GPUs before it stays. The new number is what `main` keeps for the kernel now, since the GPUs time `main` as it is,
    not a run inside the window: `python3 harness/scripts/kernel_book/book_case_kernels.py --stored <page>` gives it
-   per kernel the page maps. A move under 8%, twice the 4% a check allows at each end, is one two GPUs cannot tell
-   from the old number, and one within the spread of the window's own runs of that kernel is noise: a kernel whose
-   numbers all moved less is left, and so is a size whose kernel time is under twice an empty kernel's on either ruler
+   per kernel the page maps; a value measured before `stack.json` last changed (`git log -1 -- stack.json`) is of
+   another stack than the GPUs run: leave that kernel until `main` measures it again. A move under 8%, twice the 4% a
+   check allows at each end, is one two GPUs cannot tell from the old number, and one within the spread of the
+   window's own runs of that kernel is noise: a kernel whose numbers all moved less is left, and so is a size whose
+   kernel time is under twice an empty kernel's on either ruler, or near that line
    (`pitfalls/profiled_timer_floor.md`): it keeps its number and its line even in a kernel a refresh takes whole, with
    a sentence that a reading at that floor does not hold on another timer, and no "all" or "none" is drawn from it.
    Count drifted numbers above the floors alone. A refresh takes a kernel whole: once one number the page gives for it
@@ -535,7 +541,8 @@ A refresh is one claim per kernel, sharing no copy with another claim: `where` t
 number for, sizes at a timer's floor aside, and an expect with `at` (`{"m": 1}`) checks each: `range` [v, v] on
 `main`'s value, or, where the window's own runs of the kernel spread wider than 4%, `within` their lowest and highest
 each 4% further out; a `range` checks the sizes of a stated range, and `old_expect` the page's numbers. A record moved
-out of `## Unverified records` is a new claim.
+out of `## Unverified records` is a new claim. A kernel whose folder holds another definition measured at the same
+sizes cannot be checked alone: leave its numbers.
 
 A script:
 - measures through AKLR's own entry points: a contract's task and baseline, `aklr validate`, or a forge task's
@@ -554,10 +561,10 @@ values into its evidence lines, and a change taken back adds its old words again
 ## The update
 
 Start with `git checkout -q -f ${{ needs.gate.outputs.branch }}`: the checkout is `main`, and `-f` drops what you
-changed before it. Rebuild `corrections.tsv` from the body's table, and push only when the checks of Before the pull
-request pass. The GPU check ran this pull request's claims on two GPUs each; `results/results.json` says, per claim,
-its status and each run's values, and `date`, `platform` and `ruler` when, on what and how the runs measured;
-`phase.json`'s `check_run` is the GPU check's run.
+changed before it. `corrections.tsv` is the opening run's table, handed on with the claims; push only when the checks
+of Before the pull request pass. The GPU check ran this pull request's claims on two GPUs each; `results/results.json`
+says, per claim, its status and each run's values, and `date`, `platform` and `ruler` when, on what and how the runs
+measured; `phase.json`'s `check_run` is the GPU check's run.
 
 | Status | Do |
 |---|---|

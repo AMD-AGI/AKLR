@@ -98,6 +98,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/results"
           cp "$RUNNER_TEMP/book-verify/manifest.json" "$RUNNER_TEMP/results/" 2>/dev/null || echo '{"claims": []}' > "$RUNNER_TEMP/results/manifest.json"
+          cp "$RUNNER_TEMP/book-verify/corrections.tsv" "$RUNNER_TEMP/results/" 2>/dev/null || true
           jq -n --argjson round "${{ steps.plan.outputs.round }}" --argjson pr "${{ steps.plan.outputs.pr }}" \
             --arg run_url "$RUN_URL" '{pr: $pr, round: $round, run_url: $run_url, claims: {}}' > "$RUNNER_TEMP/results/results.json"
       - name: Upload the results
@@ -187,6 +188,7 @@ jobs:
           results=$RUNNER_TEMP/gpu-reports/book-verify
           mkdir -p "$results"
           [[ -f $results/manifest.json ]] || cp .book-verify/manifest.json "$results/"
+          [[ ! -f .book-verify/corrections.tsv ]] || cp .book-verify/corrections.tsv "$results/"
           # A run that ended before the claims ran (no node, a timeout) leaves every claim NOT_RUN.
           [[ -f $results/results.json ]] || jq '{claims: (.claims | map({key: .id, value: {status: "NOT_RUN", reason: "the GPU job did not finish", runs: []}}) | from_entries)}' \
             .book-verify/manifest.json > "$results/results.json"
@@ -240,6 +242,7 @@ jobs:
           results=$RUNNER_TEMP/results
           mkdir -p "$results"
           cp "$RUNNER_TEMP/book-verify/manifest.json" "$results/"
+          cp "$RUNNER_TEMP/book-verify/corrections.tsv" "$results/" 2>/dev/null || true
           jq --arg why "the GPU job ended $GPU_RESULT before it wrote results" --arg run_url "$RUN_URL" \
             --argjson round "${{ needs.plan.outputs.round }}" --argjson pr "${{ needs.plan.outputs.pr }}" \
             '{pr: $pr, round: $round, run_url: $run_url, complete: false,
