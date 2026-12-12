@@ -6,7 +6,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2] / "automations/shepherd"
 REPOSITORY = ROOT.parents[2]
 TARGET = "${{ needs.gate.outputs.pr }}"
-TRUSTED_BOTS = ["aklr-shepherd[bot]", "copilot-pull-request-reviewer[bot]", "copilot-pull-request-reviewer"]
+TRUSTED_BOTS = [
+    "aklr-shepherd[bot]",
+    "aklr-shepherd",
+    "copilot-pull-request-reviewer[bot]",
+    "copilot-pull-request-reviewer",
+]
 
 
 def load_workflow():

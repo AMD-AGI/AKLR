@@ -85,6 +85,7 @@ tools:
     allowed-repos: ${{ github.repository }}
     trusted-users:
       - aklr-shepherd[bot]
+      - aklr-shepherd
       - copilot-pull-request-reviewer[bot]
       - copilot-pull-request-reviewer
   timeout: 600
