@@ -13,6 +13,7 @@ import tempfile
 import urllib.request
 import zipfile
 from datetime import date, datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -843,14 +844,18 @@ class ReleaseManager:
         )  # fmt: skip
         return {**result, "url": json.loads(published)["html_url"]}
 
-    def find_kernels_snapshot(self, site_commit, end):
+    def find_kernels_snapshot(self, site_commit, end, successful_run):
         published = run_git(self.root, "log", "--format=%H", site_commit, "--", KERNELS_SECTION_PATH)
         for site in published.split():
             section = read_site_json(self.root, site, KERNELS_SECTION_PATH)
             last_run = section.get("last_run") or {}
             built_from = last_run.get("commit")
             if built_from and is_ancestor(self.root, built_from, end):
+                if not successful_run(last_run.get("run_url")):
+                    continue
                 data = read_site_json(self.root, site, KERNELS_DATA_PATH)
+                if data["commit"] != built_from:
+                    continue
                 found = {
                     "site_data": site,
                     "exact": data["commit"] == end,
@@ -859,9 +864,9 @@ class ReleaseManager:
                 return {**data, **found}
         return None
 
-    def measured_models(self, site_commit, end):
+    def measured_models(self, site_commit, end, successful_run):
         listed = run_git(self.root, "ls-tree", "-r", "--name-only", site_commit, "--", E2E_RUNS_DIR)
-        pair, newest, reached = load_e2e_pairing(), {}, {}
+        pair, candidates, reached = load_e2e_pairing(), [], {}
         server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
 
         def reaches_end(sha):
@@ -890,10 +895,13 @@ class ReleaseManager:
                 }
             except (KeyError, TypeError, ValueError) as error:
                 raise ReleaseError(f"{path} at {site_commit[:12]} is not an e2e result: {error!r}") from error
-            known = newest.get(group)
-            if known and (known["measured_at"] or "") >= (measured["measured_at"] or ""):
+            candidates.append(measured)
+        newest = {}
+        for measured in sorted(candidates, key=lambda row: row["measured_at"] or "", reverse=True):
+            group = measured["group"]
+            if group in newest or not reaches_end(measured["aklr_sha"]):
                 continue
-            if reaches_end(measured["aklr_sha"]):
+            if successful_run(measured["run_url"]):
                 newest[group] = measured
         return [newest[group] for group in sorted(newest)]
 
@@ -911,10 +919,28 @@ class ReleaseManager:
         end = resolve_commit(self.root, commit)
         if end is None:
             raise ReleaseError(f"{commit} is not a commit of this checkout")
-        snapshot = self.find_kernels_snapshot(site_commit, end)
+        server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
+        prefix = f"{server}/{self.repository}/actions/runs/"
+
+        @cache
+        def successful_run(url):
+            if not url or not url.startswith(prefix):
+                return False
+            run_id = url[len(prefix) :]
+            if not re.fullmatch(r"[0-9]+", run_id):
+                return False
+            try:
+                run = github_api(f"repos/{self.repository}/actions/runs/{run_id}")
+            except subprocess.CalledProcessError as error:
+                if "HTTP 404" in error_text(error):
+                    return False
+                raise
+            return run["status"] == "completed" and run["conclusion"] == "success"
+
+        snapshot = self.find_kernels_snapshot(site_commit, end, successful_run)
         return {
             **measured,
-            "models": self.measured_models(site_commit, end),
+            "models": self.measured_models(site_commit, end, successful_run),
             "kernels": snapshot and summarize_kernels(snapshot),
         }
 

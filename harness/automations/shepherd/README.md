@@ -38,7 +38,8 @@ state: `queued`, `running`, `idle` (paused until re-labeled), `needs-doctor` (un
 ## Fortnightly release and stack upgrade
 
 `fortnightly-release` runs every second Friday at 00:00 Beijing time, and `fortnightly-stack-upgrade` runs two
-days later on that Sunday at 00:00 Beijing time. Manual runs and `AKLR-CI` completion runs act on any day.
+days later on that Sunday at 00:00 Beijing time. A manual release follows the same fortnightly schedule
+unless you set `now=true`. Manual stack upgrades and `AKLR-CI` completion runs can run on any day.
 Release versions are `v<yy>.<m>.<n>`: year, month, and zero-based count of releases that month (for example,
 `v26.12.0`).
 

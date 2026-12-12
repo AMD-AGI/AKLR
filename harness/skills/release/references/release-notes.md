@@ -39,7 +39,8 @@ generated notes.
 
 The measured performance holds what CI measured for `commit`: the release as it stands. It reads
 the `site-data` branch, where CI publishes its measurements, and the green run's validation
-reports; nothing in it is computed from a local run.
+reports. `release.py perf` checks the source runs through the GitHub Actions API (requires
+Actions read access). It selects the latest eligible data from successful runs.
 
 - **`models`** has one entry for each model, target and engine CI measures end to end: the newest
   complete run on `commit` or an ancestor of it. It holds the geomean of throughput and of
@@ -49,7 +50,7 @@ reports; nothing in it is computed from a local run.
   URL.
 - **`kernels`** holds the kernel measurements published for `commit`.
   - `totals`: the contracts, the points measured, the points a kernel serves, and the kernels
-    serving them, with the URL of the run that measured them (`run_url`). `exact` is false when
+    serving them, with the URL of the run that published the snapshot (`run_url`). `exact` is false when
     the measurement is of the commit's newest measured ancestor (its `commit`), not of the commit
     itself: name the commit it measured.
   - `areas`: the same counts for each engine and kind of package (`aiter.provider`,
@@ -64,9 +65,8 @@ deletes under `aklr/plugins` (Find what changed, step 2). An added kernel's spee
 wrote into its schema file; a withdrawn kernel's measurement is in the validation report that
 demoted it, or in the PR that withdrew it.
 
-When there is no `site-data` branch `models` is empty and `kernels` null: leave
-`### Model performance` out and write `### Kernels` from the schema files and the validation
-reports alone.
+When `models` is empty, omit `### Model performance`. When `kernels` is null, write
+`### Kernels` from the schema files and matching validation reports alone.
 
 ## Sections
 
@@ -97,8 +97,9 @@ section with nothing to say; do not write "None".
    points a kernel serves out of the points measured, the kernels serving them, and the
    contracts. Then one table row for each entry of `areas`: its contracts, the points served out
    of the points measured, its kernels, and the geomean, lowest and highest speedup over the
-   baseline. Cite the green `AKLR-CI` validation run (`run`) for this release's commit, and never
-   link a failed, cancelled or stopped `site-data` run as evidence. Describe validation results in
+   baseline. Cite `kernels.totals.run_url` and `kernels.totals.commit` for the snapshot, naming
+   the ancestor when `exact` is false. Cite the release's green `AKLR-CI` run (`run.url`) for
+   its matching validation reports. Describe validation results in
    user-facing terms (workloads clearing the accuracy and speedup bar are served by AKLR; shapes
    below the threshold automatically fall back to the engine's or aiter's baseline path at
    runtime) rather than internal validation jargon such as "demoted as regressed". Then list the
@@ -160,7 +161,7 @@ Throughput (total tok/s/GPU, input + output) and interactivity (P90 tok/s/user) 
 |---|---|---|---|---|---|
 | <area> | <count> | <served> of <measured> | <count> | <geomean>x | <lowest> – <highest> |
 
-<The CI run that measured them, and the commit it measured.>
+<The run that published the kernel snapshot and the commit it covers.>
 
 | Kernel | Change | Speedup over the baseline | Measured by |
 |---|---|---|---|
@@ -197,7 +198,7 @@ Throughput (total tok/s/GPU, input + output) and interactivity (P90 tok/s/user) 
   the workloads, as measured.
 - **This release's numbers, each with its run.** The notes show the release as CI measured it: a
   model's ratios with the run that measured them, the kernels' coverage and speedups with the run
-  that validated them. Link only green CI runs — never cite a failed, cancelled or stopped run.
+  that published the snapshot. Link only green CI runs — never cite a failed, cancelled or stopped run.
   Where a run measured an ancestor of `commit`, name the commit it measured.
 - **Say what it was measured against**: the baseline (aiter at the stack's commit, or the engine's
   own code) and the GPU.

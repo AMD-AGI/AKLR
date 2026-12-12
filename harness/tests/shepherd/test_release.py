@@ -1415,8 +1415,8 @@ def kernel_contract(contract_id, points, area="aiter.provider"):
     }
 
 
-def kernels_section(commit, contracts):
-    last_run = {"commit": commit, "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{commit[:7]}"}
+def kernels_section(commit, contracts, run_id):
+    last_run = {"commit": commit, "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{run_id}"}
     return {
         "kernels/section.json": {"schema": 1, "id": "kernels", "last_run": last_run},
         "kernels/data.json": {"schema": 1, "commit": commit, "generated_at": "2027-01-01T00:00:00Z"}
@@ -1445,21 +1445,46 @@ def perf(release, root, commit, artifacts=None):
     return make_manager(release, root).perf(commit, "site-data", artifacts)
 
 
+def test_perf_falls_back_to_successful_sources_and_identifies_their_commit(release, history):
+    root, at = history
+    previous, current = at["previous"], at["commit"]
+    green = release.hub.add_ci_run(previous)
+    failed = release.hub.add_ci_run(current, "failure", number=2)
+    cancelled = release.hub.add_ci_run(current, "cancelled", number=3)
+    publish_site_data(
+        root,
+        kernels_section(previous, [], green) | e2e_run("glm", green, previous, "2027-01-01T00:00:00Z"),
+    )
+    publish_site_data(
+        root,
+        kernels_section(current, [], cancelled)
+        | e2e_run("glm", failed, current, "2027-01-02T00:00:00Z")
+        | e2e_run("kimi", failed, current, "2027-01-02T00:00:00Z"),
+    )
+    result = perf(release, root, current)
+    assert [(row["run_id"], row["aklr_sha"]) for row in result["models"]] == [(str(green), previous)]
+    totals = result["kernels"]["totals"]
+    assert (totals["commit"], totals["exact"]) == (previous, False)
+    assert totals["run_url"] == f"https://github.com/{TEST_REPO}/actions/runs/{green}"
+
+
 def test_a_models_performance_is_its_newest_complete_run_on_the_release_or_an_ancestor(release, history):
     root, at = history
+    for number, key in enumerate(("start", "previous", "between", "commit", "later", "aside", "commit"), 10):
+        release.hub.add_ci_run(at[key], number=number)
     slower, faster = ((110.0, 10.5), (230.0, 22.0)), ((150.0, 12.0), (300.0, 27.0))
     site = publish_site_data(
         root,
-        e2e_run("glm", 10, at["start"], "2027-01-01T00:00:00Z", on=slower)
-        | e2e_run("glm", 11, at["previous"], "2027-01-02T00:00:00Z")
-        | e2e_run("glm", 12, at["between"], "2027-01-03T00:00:00Z", "sglang:v2", completed=False)
-        | e2e_run("glm", 13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
-        | e2e_run("glm", 14, at["later"], "2027-01-05T00:00:00Z", "sglang:v2")
-        | e2e_run("glm", 15, at["aside"], "2027-01-06T00:00:00Z")
-        | e2e_run("glm", 16, at["commit"], "2027-01-07T00:00:00Z", source_dirty=True)
-        | e2e_run("kimi", 11, at["previous"], "2027-01-02T00:00:00Z")
-        | e2e_run("muse", 13, at["commit"], "2027-01-04T00:00:00Z")
-        | e2e_run("qwen", 14, at["later"], "2027-01-05T00:00:00Z"),
+        e2e_run("glm", 110, at["start"], "2027-01-01T00:00:00Z", on=slower)
+        | e2e_run("glm", 111, at["previous"], "2027-01-02T00:00:00Z")
+        | e2e_run("glm", 112, at["between"], "2027-01-03T00:00:00Z", "sglang:v2", completed=False)
+        | e2e_run("glm", 113, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
+        | e2e_run("glm", 114, at["later"], "2027-01-05T00:00:00Z", "sglang:v2")
+        | e2e_run("glm", 115, at["aside"], "2027-01-06T00:00:00Z")
+        | e2e_run("glm", 116, at["commit"], "2027-01-07T00:00:00Z", source_dirty=True)
+        | e2e_run("kimi", 111, at["previous"], "2027-01-02T00:00:00Z")
+        | e2e_run("muse", 113, at["commit"], "2027-01-04T00:00:00Z")
+        | e2e_run("qwen", 114, at["later"], "2027-01-05T00:00:00Z"),
     )
     result = perf(release, root, at["commit"])
     assert set(result) == {"commit", "site_data", "models", "kernels", "validation"}
@@ -1471,22 +1496,22 @@ def test_a_models_performance_is_its_newest_complete_run_on_the_release_or_an_an
         "group": "glm/mi355x/sglang",
         "model": "GLM",
         **named,
-        **e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster),
+        **e2e_summary(113, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster),
     }
     assert kimi == {
         "group": "kimi/mi355x/sglang",
         "model": "KIMI",
         **named,
-        **e2e_summary(11, at["previous"], "2027-01-02T00:00:00Z"),
+        **e2e_summary(111, at["previous"], "2027-01-02T00:00:00Z"),
     }
     assert muse == {
         "group": "muse/mi355x/sglang",
         "model": "MUSE",
         **named,
-        **e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z"),
+        **e2e_summary(113, at["commit"], "2027-01-04T00:00:00Z"),
     }
     (older,) = perf(release, root, at["between"])["models"][:1]
-    assert older["run_id"] == "11" and older["aklr_sha"] == at["previous"]
+    assert older["run_id"] == "111" and older["aklr_sha"] == at["previous"]
     assert [model["group"] for model in perf(release, root, at["start"])["models"]] == ["glm/mi355x/sglang"]
     with pytest.raises(release.ReleaseError, match="not a commit"):
         perf(release, root, "f" * 40)
@@ -1521,10 +1546,13 @@ def test_the_kernels_are_what_was_published_for_the_release_or_its_newest_measur
             norm, [kernel_point({"h": "1"}, "norm_a", 1.3), kernel_point({"h": "2"})], "sglang.layers"
         ),
     ]
-    publish_site_data(root, kernels_section(at["start"], []))
-    before_site = publish_site_data(root, kernels_section(at["previous"], old))
-    publish_site_data(root, kernels_section(at["between"], old))
-    after_site = publish_site_data(root, kernels_section(at["commit"], new))
+    publish_site_data(root, kernels_section(at["start"], [], release.hub.add_ci_run(at["start"])))
+    previous = release.hub.add_ci_run(at["previous"], number=2)
+    before_site = publish_site_data(root, kernels_section(at["previous"], old, previous))
+    between = release.hub.add_ci_run(at["between"], number=3)
+    publish_site_data(root, kernels_section(at["between"], old, between))
+    current = release.hub.add_ci_run(at["commit"], number=4)
+    after_site = publish_site_data(root, kernels_section(at["commit"], new, current))
     result = perf(release, root, at["commit"])
     kernels = result["kernels"]
     assert result["models"] == []
@@ -1534,7 +1562,7 @@ def test_the_kernels_are_what_was_published_for_the_release_or_its_newest_measur
         "exact": True,
         "site_data": after_site,
         "generated_at": "2027-01-01T00:00:00Z",
-        "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{at['commit'][:7]}",
+        "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{current}",
         "contracts": 4,
         "points": 7,
         "served": 5,
