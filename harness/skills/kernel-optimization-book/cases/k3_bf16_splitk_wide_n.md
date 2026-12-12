@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 6016–8448 × K 7168 and N 7168 × K 35840 (Kimi-K3) — in-launch split-K folds that wait; 4-wave AGPR tiles at large m; a second-launch fold at K 30720"
+title: "bf16 GEMM, N 6016–8448 × K 7168, N 7168 × K 35840 (Kimi-K3): in-launch split-K folds that wait, 4-wave AGPR tiles, a second-launch fold"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
@@ -40,15 +40,9 @@ it is (§ Counter-signals).
 ## Counter-signals
 
 - **N 8448 × K 7168, m 385–480 (the nine-class kernel): 0.639–0.654, 138–140 µs flat, where m 384 is 69.3 µs (1.228)**
-  *(field, E18)*. The class table ends at m 384; any other m but 16384 gets `_default_cfg`: 128×64 tiles on 2
-  waves, 132 × 4 = 528 workgroups, 256 // 528 = 0 so K is not split, built per m without preload
-  (`../gemm/grid_pricing.md` §1). With one split the builder still stores each tile's fp32 plane (16.5 MiB nothing
-  reads) and counts in on a counter before staging C; which cost dominates was not timed. To try, none timed:
-  (1) a class row past 384 on the four-wave tile (60.0–69.3 µs at m 320–384 on 198 workgroups); 160×128 makes 198 workgroups to m 480 (128×128
-  makes 264), i.e. the N 8448 row with `BM=160` of the kernel's N 3584 class, with `GROUP_N=1` (`GROUP_N=4` fails
-  the tile builder's assert: 66 column blocks; with 1 the size asserts pass, evaluated, not built). (2) n8448's
-  unsplit row: 128×256 on 8 waves, no workspace, 132 workgroups (106.0 µs at m 893,
-  0.917; 28.6 µs at m 112, 1.331 *(field, E18)*). (3) the family's one-split branch, "no plane, counter or fold".
+  *(field, E18)*: the class table ends at m 384. A split-K kernel that runs with one split and still writes its fp32
+  partial plane and counts in on a counter before it stores C spends bandwidth on data nothing reads, about 16.5 MiB
+  of writes a call at this shape: with K not split, store C directly. Which of the two costs more was not timed.
 - **The nine-class kernel at m 8, 64, 144, 176, 224, 245–256: 0.991, 1.02, 0.99, 1.029, 0.988, 0.992–1.019**
   *(field, E18)*. A class computes the row tile of its largest m, so time steps by class and the ratio moves with
   the baseline; to try, not timed: B `sc0 nt` in these classes (5–7% over `sc0` at m 8 on a streamed N 6144
