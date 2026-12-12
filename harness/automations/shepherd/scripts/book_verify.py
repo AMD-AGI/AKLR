@@ -22,7 +22,9 @@ A claim:
 `copies` (optional) are the other places the change states the same thing: another page, an index row, the evidence
 line it rests on. A claim stands or falls with all of them: `residue` checks each.
 
-An `expect` of op `range`, `bound` [low, high], holds when the smallest value lies within `tolerance` (default 4%)
+An `expect` may take `at`, a validate claim's workloads by axis like `where` (`{"m": 1}`), and holds on their values
+alone: a sentence that gives a number at one size is checked at that size. An `expect` of op `range`, `bound` [low,
+high], holds when the smallest value lies within `tolerance` (default 4%)
 of `low` and the largest within it of `high`: the values span the stated range. A claim whose new text changes a
 number gives `old_expect`, what the old text's numbers would have to show: a claim both GPUs find meeting its
 `old_expect` as well is NOT_RUN, a check that cannot tell the old text from the new.
@@ -183,6 +185,13 @@ def check(manifest_path, book=None, base=None):
             problems += check_piece(label, page, old, new, book, base)
         problems += [f"{where}: {problem}" for problem in check_test(claim.get("test"), folder)]
         problems += [f"{where}: {problem}" for problem in check_expect(claim.get("expect"))]
+        kind = (claim.get("test") or {}).get("kind") if isinstance(claim.get("test"), dict) else None
+        for entry in [*(claim.get("expect") or []), *(claim.get("old_expect") or [])]:
+            if isinstance(entry, dict) and "at" in entry:
+                if kind != "validate":
+                    problems.append(f"{where}: expect {entry.get('value')}: `at` needs a validate test")
+                elif check_where(entry["at"]):
+                    problems.append(f"{where}: expect {entry.get('value')}: `at` {check_where(entry['at'])}")
         old, new = claim.get("old", ""), claim.get("new", "")
         old_numbers = NUMBER.findall(old) if isinstance(old, str) else []
         changes_numbers = bool(old_numbers) and isinstance(new, str) and old_numbers != NUMBER.findall(new)
@@ -207,13 +216,8 @@ def check_test(test, folder):
             return [f"test.under {under!r} is not a folder under aklr/plugins/"]
         if not (REPO_ROOT / under).is_dir():
             return [f"test.under {under} is not a folder of this checkout"]
-        where = test.get("where", {})
-        if not isinstance(where, dict) or not all(
-            isinstance(v, int) or (isinstance(v, list) and v and all(isinstance(x, int) for x in v))
-            for v in where.values()
-        ):
-            return ["test.where maps axis names to an integer or a list of integers"]
-        return []
+        problem = check_where(test.get("where", {}))
+        return [f"test.where {problem}"] if problem else []
     name = test.get("file")
     if not isinstance(name, str) or "/" in name or not name.endswith(".py"):
         return [f"test.file {name!r} is not a .py file beside the manifest"]
@@ -224,6 +228,16 @@ def check_test(test, folder):
     except SyntaxError as error:
         return [f"test.file {name} does not compile: line {error.lineno}: {error.msg}"]
     return []
+
+
+def check_where(where):
+    """What is wrong with a `where` or an `at`, or nothing."""
+    if not isinstance(where, dict) or not all(
+        isinstance(v, int) or (isinstance(v, list) and v and all(isinstance(x, int) for x in v))
+        for v in where.values()
+    ):
+        return "maps axis names to an integer or a list of integers"
+    return ""
 
 
 def check_expect(expect):
@@ -252,6 +266,8 @@ def check_expect(expect):
 
 
 def holds(value, op, bound, tolerance=TOLERANCE):
+    if value is None:
+        return False
     values = value if isinstance(value, list) else [value]
     if not values or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
         return False
@@ -271,12 +287,25 @@ def holds(value, op, bound, tolerance=TOLERANCE):
     return all(tests[op](v) for v in values)
 
 
+def matches(axes, where):
+    """Whether a workload's axes are those `where` names: an integer, or one of a list."""
+    return all(axes.get(axis) in (want if isinstance(want, list) else [want]) for axis, want in where.items())
+
+
+def selected(values, entry):
+    """The values an expect is about: all of them, or those of the workloads its `at` names."""
+    value = values.get(entry["value"])
+    if "at" not in entry or value is None:
+        return value
+    workloads = values.get("workload") or []
+    if not isinstance(value, list) or len(workloads) != len(value):
+        return None
+    return [v for v, axes in zip(value, workloads, strict=True) if matches(axes, entry["at"])]
+
+
 def meets(values, expect, tolerance=TOLERANCE):
-    """Whether one run's values meet every expect; a value the run did not give misses."""
-    return all(
-        entry["value"] in values and holds(values[entry["value"]], entry["op"], entry["bound"], tolerance)
-        for entry in expect
-    )
+    """Whether one run's values meet every expect; a value the run did not give, or no workload `at` names, misses."""
+    return all(holds(selected(values, entry), entry["op"], entry["bound"], tolerance) for entry in expect)
 
 
 def judge(claim, runs):
@@ -312,9 +341,7 @@ def validate_values(report, under, where):
         if not str(record.get("schema_path", "")).startswith(under.rstrip("/") + "/"):
             continue
         axes = (record.get("workload") or {}).get("axes", {})
-        if any(
-            axes.get(axis) not in (want if isinstance(want, list) else [want]) for axis, want in where.items()
-        ):
+        if not matches(axes, where):
             continue
         comparison = record.get("comparison")
         if not comparison:

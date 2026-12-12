@@ -322,6 +322,23 @@ def test_a_stated_range_passes_only_when_the_values_span_it(bv):
     assert bv.judge(loose, runs)[0] == "PASS"
 
 
+def test_an_expect_at_one_size_is_checked_at_that_size_alone(bv):
+    values = {"speedup": [1.585, 1.559, 2.3], "workload": [{"m": 1}, {"m": 64}, {"m": 512}]}
+    runs = [{"gpu": 0, "values": values}, {"gpu": 1, "values": values}]
+    at_m1 = [{"value": "speedup", "op": "range", "bound": [1.514, 1.514], "at": {"m": 1}}]
+    # the sentence's 1.514 at m 1: 1.585 is 4.7% off, though m 64's 1.559 would have met a range over all sizes
+    assert bv.judge(claim(expect=at_m1), runs)[0] == "FAIL"
+    assert bv.judge(claim(expect=[{**at_m1[0], "bound": [1.58, 1.58]}]), runs)[0] == "PASS"
+    # a workload no run gave misses
+    assert bv.judge(claim(expect=[{**at_m1[0], "at": {"m": 2}}]), runs)[0] == "FAIL"
+
+
+def test_at_is_for_a_validate_claims_workloads(bv, book, tmp_path):
+    scripted = claim(expect=[{"value": "ratio", "op": ">=", "bound": 1.0, "at": {"m": 1}}])
+    problems = bv.check(write_manifest(tmp_path / "v", [scripted]), book)
+    assert "claim c1: expect ratio: `at` needs a validate test" in problems
+
+
 def test_a_check_that_cannot_tell_the_old_text_from_the_new_is_not_run(bv):
     runs = [{"gpu": 0, "values": {"speedup": T2_C1}}, {"gpu": 1, "values": {"speedup": T2_C1}}]
     status, reason = bv.judge(range_claim([1.134, 1.351], [1.13, 1.35]), runs)
