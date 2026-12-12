@@ -37,19 +37,20 @@ A request comes from one of these sources:
   review comments do not start it.
 - A manual Foreman run with its `pr` input set to the pull request number.
 
-The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`. The gate
-binds the comment by its ID and checks it again before any write. A bare `@aklr-shepherd` or a manual run
+The comment author or the person who starts the manual run must be in `SHEPHERD_ALLOWED_USERS`. A comment
+author also needs write, maintain or admin permission on the repository. The gate binds the comment by its ID
+and checks the comment and bound head again before `safe_outputs` starts. A bare `@aklr-shepherd` or a manual run
 maintains the whole pull request; other text narrows the run to what it asks. A question or analysis gets
 one reply and no other write. The run repairs CI failures only when the comment asks for it, reading the
 bound head's job logs through GitHub's MCP server.
 
 The playbook binds the pull request's current head and reads its reviews, comments and review threads through
 GitHub's MCP server, limited to this repository. It installs the trusted `babysit-pr`, `root-cause-fix`,
-`tdd` and `upgrade-stack` skills from `main`. gh-aw applies its writes only after the bound head is still
-current: a push first, then replies, body updates and fix comments that depend on that push, then resolves
-that depend on their replies. Unfixed findings get evidence and stay open. The push's activation comment and
-run summary carry the real commit link. It never approves, merges, enables auto-merge, force-pushes or opens a
-replacement pull request.
+`tdd` and `upgrade-stack` skills from `main`. gh-aw applies a push first, then replies, body updates and fix
+comments that depend on that push, then resolves that depend on their replies. A later push to the pull request
+can still race with comments and thread resolutions. Unfixed findings get evidence and stay open. The push's
+activation comment and run summary carry the real commit link. It never approves, merges, enables auto-merge,
+force-pushes or opens a replacement pull request.
 
 `fortnightly-stack-upgrade` remains the owner of automatic `AKLR-CI` follow-up for these pull requests: it
 repairs red runs, writes green-run evidence, marks the pull request ready and sends the green notification. A
