@@ -295,6 +295,7 @@ def tail_ranks(monkeypatch):
         vote.copy_(torch.clamp(vote, min=max(others)))
 
     monkeypatch.setattr(torch.distributed, "all_reduce", all_reduce)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     monkeypatch.setattr(failstop, "WATCHES", {})
     group = SimpleNamespace(health=torch.zeros(4, dtype=torch.int32))
     failstop.watch(group, CPU)
