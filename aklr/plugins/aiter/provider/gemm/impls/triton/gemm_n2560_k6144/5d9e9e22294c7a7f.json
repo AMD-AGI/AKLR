@@ -1,0 +1,110 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2560_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2560,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 8
+      }
+    },
+    {
+      "axes": {
+        "m": 16
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 2560, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's fused qkv_proj in its 57 sparse attention layers on one of four shards (16 query heads, one KV\nhead and the indexer's q and k heads, all of 128).\n\nBF16 small-M GEMM with wave-local split-K on CDNA4.\n\nM8 uses symmetric five-stage operand rings. M16 uses four activation stages,\nseven weight stages, and scalar-rebased eight-row/column copies. All four\nK partitions are reduced within their output owners in a single launch.\nStrided or unaligned views retain a deterministic two-launch fallback.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 8, 16).\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_load, buffer_store, mfma\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy as cp\n\n\n@gluon.jit\ndef _copy_activation(dst, src, offsets, stride: gl.constexpr, panels: gl.constexpr):\n    if panels:\n        cp.buffer_load_to_shared(dst.slice(0, 8, dim=1), src, offsets)\n        cp.buffer_load_to_shared(dst.slice(8, 8, dim=1), src + 8 * stride, offsets)\n    else:\n        cp.buffer_load_to_shared(dst, src, offsets)\n\n\n@gluon.jit\ndef _copy_weight(dst, src, offsets, stride: gl.constexpr, panels: gl.constexpr):\n    if panels:\n        cp.buffer_load_to_shared(dst.slice(0, 8, dim=2), src, offsets)\n        cp.buffer_load_to_shared(dst.slice(8, 8, dim=2), src + 8 * stride, offsets)\n    else:\n        cp.buffer_load_to_shared(dst, src, offsets)\n\n\n@gluon.jit\ndef _k_offset(step: gl.constexpr, phase, sweep: gl.constexpr):\n    # Twelve K128 groups are permuted within bands of four. The M16\n    # schedule traverses all lower K64 halves, then all upper halves.\n    if sweep:\n        return ((step % 12) ^ phase) * 512 + (step // 12) * 64\n    return ((step // 2) ^ phase) * 512 + (step % 2) * 64\n\n\n@gluon.jit\ndef _fused_gemm(\n    X, Weight, Out,\n    N: gl.constexpr, SXM: gl.constexpr, SWN: gl.constexpr, M: gl.constexpr,\n):\n    SA: gl.constexpr = 5 if M == 8 else 4\n    SB: gl.constexpr = 5 if M == 8 else 7\n    ORDER: gl.constexpr = 8 if M == 8 else 40\n    PANELS: gl.constexpr = M == 16\n    SWEEP: gl.constexpr = M == 16\n    # Program IDs are nonnegative; unsigned arithmetic avoids signed corrections.\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = pid % ORDER * (N // (16 * ORDER)) + pid // ORDER\n    phase = tile % 4 if M == 16 else 0\n    a_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 8, 8], [4, 1, 1], [2, 1, 0]\n    )\n    b_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8, 1], [1, 8, 8], [4, 1, 1], [1, 2, 0]\n    )\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=M == 8,\n        warps_per_cta=[4, 1, 1],\n    )\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    a_split = gl.arange(0, 4, gl.SliceLayout(1, gl.SliceLayout(2, a_layout)))\n    rows = gl.arange(0, 8 if PANELS else M, gl.SliceLayout(0, gl.SliceLayout(2, a_layout)))\n    ak = gl.arange(0, 64, gl.SliceLayout(0, gl.SliceLayout(1, a_layout)))\n    b_split = gl.arange(0, 4, gl.SliceLayout(1, gl.SliceLayout(2, b_layout)))\n    bk = gl.arange(0, 64, gl.SliceLayout(0, gl.SliceLayout(2, b_layout)))\n    columns = gl.arange(\n        0, 8 if PANELS else 16, gl.SliceLayout(0, gl.SliceLayout(1, b_layout))\n    )\n    if M == 16:\n        Weight = Weight + tile * 16 * SWN\n    else:\n        columns = columns + tile * 16\n    shared_a: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 8, [2, 1, 0])\n    shared_b: gl.constexpr = gl.SwizzledSharedLayout(8, 1, 8, [1, 2, 0])\n    # Independent allocations let alias analysis distinguish ring slots.\n    a_smem = ()\n    b_smem = ()\n    for slot in gl.static_range(SA):\n        a_smem += (gl.allocate_shared_memory(gl.bfloat16, [4, M, 64], shared_a),)\n    for slot in gl.static_range(SB):\n        b_smem += (gl.allocate_shared_memory(gl.bfloat16, [4, 64, 16], shared_b),)\n    swizzled_ak = (\n        ((ak[None, None, :] // 8) ^ (rows[None, :, None] % 8)) * 8\n        + ak[None, None, :] % 8\n    )\n    a_offsets = a_split[:, None, None] * 128 + rows[None, :, None] * SXM + swizzled_ak\n    a_copy = ()\n    for slot in gl.static_range(SA):\n        a_copy += (a_smem[slot]._reinterpret(\n            layout=gl.SwizzledSharedLayout(1, 1, 1, [2, 1, 0])\n        ),)\n    swizzled_bk = (\n        ((bk[None, :, None] // 8) ^ (columns[None, None, :] % 8)) * 8\n        + bk[None, :, None] % 8\n    )\n    b_offsets = b_split[:, None, None] * 128 + swizzled_bk + columns[None, None, :] * SWN\n    b_copy = ()\n    for slot in gl.static_range(SB):\n        b_copy += (b_smem[slot]._reinterpret(\n            layout=gl.SwizzledSharedLayout(1, 1, 1, [1, 2, 0])\n        ),)\n    # Weight lookahead precedes its matching activation by SB-SA groups.\n    for stage in gl.static_range(SB):\n        bk_base = _k_offset(stage, phase, SWEEP)\n        if M == 8:\n            _copy_activation(a_copy[stage], X + bk_base, a_offsets, SXM, PANELS)\n        _copy_weight(b_copy[stage], Weight + bk_base, b_offsets, SWN, PANELS)\n        if M == 16 and stage >= SB - SA:\n            ak_base = _k_offset(stage - (SB - SA), phase, SWEEP)\n            _copy_activation(a_copy[stage - (SB - SA)], X + ak_base, a_offsets, SXM, PANELS)\n        cp.commit_group()\n    acc = gl.zeros((4, M, 16), gl.float32, mma_layout)\n    for step in gl.static_range(24):\n        cp.wait_group(min(SA - 1, 23 - step))\n        a = cp.load_shared_relaxed(a_smem[step % SA], dot_a)\n        b = cp.load_shared_relaxed(b_smem[step % SB], dot_b)\n        if step + SA < 24:\n            # Complete all LDS readers before recycling either ring slot.\n            gl.barrier()\n            if M == 8:\n                next_ak = _k_offset(step + SA, phase, SWEEP)\n                _copy_activation(a_copy[step % SA], X + next_ak, a_offsets, SXM, PANELS)\n            if step + SB < 24:\n                next_bk = _k_offset(step + SB, phase, SWEEP)\n                _copy_weight(b_copy[step % SB], Weight + next_bk, b_offsets, SWN, PANELS)\n            if M == 16:\n                next_ak = _k_offset(step + SA, phase, SWEEP)\n                _copy_activation(a_copy[step % SA], X + next_ak, a_offsets, SXM, PANELS)\n            cp.commit_group()\n        acc = mfma(a, b, acc)\n    # Each output owner gathers four partials before a register-local sum.\n    reduction_layout: gl.constexpr = gl.BlockedLayout(\n        [4, 1, 1], [1, 4, 16], [1, 4, 1], [2, 1, 0]\n    )\n    acc = gl.convert_layout(acc, reduction_layout)\n    result = gl.sum(acc, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, reduction_layout)\n    out_rows = gl.arange(0, M, gl.SliceLayout(1, out_layout))\n    out_columns = gl.arange(0, 16, gl.SliceLayout(0, out_layout))\n    offsets = out_rows[:, None] * N + out_columns[None, :]\n    if M == 16:\n        buffer_store(result.to(gl.bfloat16), Out + tile * 16, offsets)\n    else:\n        gl.store(Out + tile * 16 + offsets, result.to(gl.bfloat16))\n\n\n@gluon.jit\ndef _produce_partials(\n    X, Weight, Partial, M: gl.constexpr, N: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr, SWN: gl.constexpr, SWK: gl.constexpr,\n    SPLITS: gl.constexpr,\n):\n    if M == 8:\n        tile_n = gl.program_id(0) % (N // 64)\n        split = gl.program_id(0) // (N // 64)\n    else:\n        group = gl.program_id(1) // SPLITS\n        tile_n = group * 8 + gl.program_id(0)\n        split = gl.program_id(1) % SPLITS\n    WAVES: gl.constexpr = 2 if M == 8 else 4\n    BK: gl.constexpr = 128 if M == 8 else 256\n    a_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8], [4, 16] if M == 8 else [2, 32], [WAVES, 1], [1, 0]\n    )\n    b_layout: gl.constexpr = gl.BlockedLayout(\n        [8, 1] if M == 8 else [8, 4],\n        [4, 16] if M == 8 else [16, 4], [1, WAVES], [0, 1]\n    )\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=M == 8,\n        warps_per_cta=[1, WAVES],\n    )\n    rows = gl.arange(0, M, layout=gl.SliceLayout(1, a_layout))\n    ak = gl.arange(0, BK, layout=gl.SliceLayout(0, a_layout))\n    columns = tile_n * 64 + gl.arange(0, 64, layout=gl.SliceLayout(0, b_layout))\n    bk = gl.arange(0, BK, layout=gl.SliceLayout(1, b_layout))\n    acc = gl.zeros((M, 64), gl.float32, mma_layout)\n    for step in gl.static_range((6144 // SPLITS) // BK):\n        base_k = split * (6144 // SPLITS) + step * BK\n        a_offsets = rows[:, None] * SXM + (base_k + ak[None, :]) * SXK\n        b_offsets = columns[None, :] * SWN + (base_k + bk[:, None]) * SWK\n        if M == 8:\n            a = gl.load(X + a_offsets)\n            b = gl.load(Weight + b_offsets)\n        else:\n            a = buffer_load(X, a_offsets)\n            b = buffer_load(Weight, b_offsets)\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, mma_layout, 8))\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, mma_layout, 8))\n        acc = mfma(a, b, acc)\n    out_rows = gl.arange(0, M, layout=gl.SliceLayout(1, mma_layout))\n    local_columns = gl.arange(0, 64, layout=gl.SliceLayout(0, mma_layout))\n    if M == 8:\n        panel_base = Partial + tile_n * M * 12 * 64 + split * 32\n        offsets = (\n            out_rows[:, None] * (12 * 64)\n            + (local_columns[None, :] // 32) * (12 * 32)\n            + local_columns[None, :] % 32\n        )\n        buffer_store(acc, panel_base, offsets)\n    else:\n        offsets = split * M * N + out_rows[:, None] * N + tile_n * 64 + local_columns[None, :]\n        gl.store(Partial + offsets, acc, cache_modifier=\".cs\")\n\n\n@gluon.jit\ndef _reduce_m8(Partial, Out, N: gl.constexpr):\n    layout: gl.constexpr = gl.BlockedLayout([1, 1], [1, 64], [1, 1], [1, 0])\n    local_columns = gl.arange(0, 64, layout=gl.SliceLayout(0, layout))\n    elements = gl.program_id(0) * 64 + local_columns\n    tile = gl.program_id(0) % (N // 64)\n    row = gl.program_id(0) // (N // 64)\n    offsets = (\n        ((tile * 8 + row) * 2 + local_columns // 32) * (12 * 32)\n        + local_columns % 32\n    )\n    splits = gl.arange(0, 4, layout=gl.SliceLayout(1, layout))\n    indices = splits[:, None] * 32 + offsets[None, :]\n    first = gl.load(Partial + indices)\n    second = gl.load(Partial + indices + 4 * 32)\n    third = gl.load(Partial + indices + 8 * 32)\n    result = gl.sum((first + second) + third, axis=0)\n    gl.store(Out + elements, result.to(gl.bfloat16))\n\n\n@gluon.jit\ndef _reduce_m16(Partial, Out, N: gl.constexpr, SPLITS: gl.constexpr):\n    layout: gl.constexpr = gl.BlockedLayout([1, 2], [1, 64], [1, 1], [1, 0])\n    columns = gl.arange(0, 64, layout=gl.SliceLayout(0, layout))\n    elements = gl.program_id(0) * 64 + columns\n    splits = gl.arange(0, 1, layout=gl.SliceLayout(1, layout))\n    indices = splits[:, None] * (16 * N) + elements[None, :]\n    result = gl.zeros((1, 64), gl.float32, layout)\n    for part in gl.static_range(SPLITS):\n        result += buffer_load(Partial, indices + part * (16 * N), cache=\".cg\")\n    result = gl.sum(result, axis=0)\n    gl.store(Out + elements, result.to(gl.bfloat16))\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *,\n    block_m: int = 64, block_n: int = 128, block_k: int = 32,\n) -> None:\n    \"\"\"Return x @ weight.T for M8/M16, N2560, K6144 BF16 projections.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (8, 16) and n == 2560 and k == weight_k == 6144\n    assert x.dtype == weight.dtype == torch.bfloat16 and x.device == weight.device\n    aligned = (\n        x.stride(1) == weight.stride(1) == 1\n        and x.stride(0) % 8 == weight.stride(0) % 8 == 0\n        and x.storage_offset() % 8 == weight.storage_offset() % 8 == 0\n    )\n    if aligned:\n        _fused_gemm[(n // 16,)](\n            x, weight, out, n, x.stride(0), weight.stride(0), m, num_warps=4,\n        )\n    else:\n        splits = 12 if m == 8 else 6\n        partial = torch.empty((splits * m * n,), device=x.device, dtype=torch.float32)\n        grid = (n // 64 * splits,) if m == 8 else (8, (n // 64 // 8) * splits)\n        _produce_partials[grid](\n            x, weight, partial, m, n,\n            x.stride(0), x.stride(1), weight.stride(0), weight.stride(1),\n            splits, num_warps=2 if m == 8 else 4,\n            waves_per_eu=1 if m == 8 else 4,\n        )\n        if m == 8:\n            _reduce_m8[(m * n // 64,)](partial, out, n, num_warps=1)\n        else:\n            _reduce_m16[(m * n // 64,)](partial, out, n, splits, num_warps=1)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

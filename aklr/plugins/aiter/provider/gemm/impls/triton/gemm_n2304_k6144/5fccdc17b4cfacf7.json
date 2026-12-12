@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2304_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2304,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 4
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 2304, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's qkv_proj in its three dense attention layers on one of four shards (16 query heads and one KV\nhead of 128).\n\nSmall-batch BF16 projections with asymmetric and burst-prefetch pipelines.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 4).\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd._layouts import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_load, mfma\n\n\n@gluon.jit\ndef _packed_projection(\n    X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n):\n    \"\"\"A wave computes three columns, sharing packed weights across M rows.\"\"\"\n    PACK: gl.constexpr = 8\n    PARTS: gl.constexpr = 64\n    acc_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [2, 1, 0]\n    )\n    x_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, PACK], [64, 1, 1], [1, 1, 1], [2, 0, 1]\n    )\n    w_layout: gl.constexpr = gl.BlockedLayout(\n        [1, PACK, 1], [64, 1, 1], [1, 1, 1], [1, 0, 2]\n    )\n    # Interleave eight column groups to distribute weight traffic.\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = pid % 8 * ((N // 3) // 8) + pid // 8\n    col = tile * 3\n    xl = gl.arange(0, PARTS, layout=gl.SliceLayout(1, gl.SliceLayout(2, x_layout)))\n    xm = gl.arange(0, M, layout=gl.SliceLayout(0, gl.SliceLayout(2, x_layout)))\n    xk = gl.arange(0, PACK, layout=gl.SliceLayout(0, gl.SliceLayout(1, x_layout)))\n    wl = gl.arange(0, PARTS, layout=gl.SliceLayout(1, gl.SliceLayout(2, w_layout)))\n    wk = gl.arange(0, PACK, layout=gl.SliceLayout(0, gl.SliceLayout(2, w_layout)))\n    wn = gl.arange(0, 4, layout=gl.SliceLayout(0, gl.SliceLayout(1, w_layout)))\n    xo = xl[:, None, None] * PACK + xm[None, :, None] * K + xk[None, None, :]\n    wo = wl[:, None, None] * PACK + wk[None, :, None] + wn[None, None, :] * K\n    if M == 2:\n        # Permute aligned packs without changing vectorized loads.\n        xo = ((xl ^ (pid % 64)) * PACK)[:, None, None] + xm[None, :, None] * K + xk[None, None, :]\n        wo = ((wl ^ (pid % 64)) * PACK)[:, None, None] + wk[None, :, None] + wn[None, None, :] * K\n    if M == 1:\n        W = W + col * K\n    else:\n        wo = wo + col * K\n    acc = gl.zeros((PARTS, M, 4), gl.float32, acc_layout)\n    if M == 1:\n        # Three-pair FIFO, with weights issued before activations.\n        aq = ()\n        bq = ()\n        for i in gl.static_range(3):\n            b = buffer_load(W, wo + i * 512, wn[None, None, :] < 3, 0)\n            a = gl.load(X + xo + i * 512)\n            a = gl.convert_layout(a, gl.DotOperandLayout(0, acc_layout, 0))\n            b = gl.convert_layout(b, gl.DotOperandLayout(1, acc_layout, 0))\n            aq += (a,)\n            bq += (b,)\n        for step in gl.static_range(K // 512 - 3):\n            b = buffer_load(W, wo + (step + 3) * 512, wn[None, None, :] < 3, 0)\n            a = gl.load(X + xo + (step + 3) * 512)\n            a = gl.convert_layout(a, gl.DotOperandLayout(0, acc_layout, 0))\n            b = gl.convert_layout(b, gl.DotOperandLayout(1, acc_layout, 0))\n            acc = gl.dot_fma(aq[0], bq[0], acc)\n            aq = aq[1:] + (a,)\n            bq = bq[1:] + (b,)\n        for i in gl.static_range(3):\n            acc = gl.dot_fma(aq[i], bq[i], acc)\n    else:\n        # One activation and two weight fragments; refill before each dot.\n        bq = ()\n        for step in gl.static_range(K // 512):\n            off = ((step * PARTS) ^ ((pid % 256) & 192)) * PACK\n            a = buffer_load(X, xo + off)\n            a = gl.convert_layout(a, gl.DotOperandLayout(0, acc_layout, 0))\n            if step == 0:\n                b = buffer_load(W, wo + off, wn[None, None, :] < 3, 0)\n                b = gl.convert_layout(b, gl.DotOperandLayout(1, acc_layout, 0))\n                bq += (b,)\n            if step + 1 < K // 512:\n                next_off = (((step + 1) * PARTS) ^ ((pid % 256) & 192)) * PACK\n                b = buffer_load(W, wo + next_off, wn[None, None, :] < 3, 0)\n                b = gl.convert_layout(b, gl.DotOperandLayout(1, acc_layout, 0))\n                bq += (b,)\n            acc = gl.dot_fma(a, bq[0], acc)\n            bq = bq[1:]\n    if M == 2:\n        # Keep explicit dependency spacing around the native lane exchanges.\n        row0, row1 = gl.split(acc.permute((0, 2, 1)))\n        e0, o0 = gl.split(row0.reshape((64, 2, 2)))\n        e1, o1 = gl.split(row1.reshape((64, 2, 2)))\n        r00, r02 = gl.split(e0)\n        r01, _ = gl.split(o0)\n        r10, r12 = gl.split(e1)\n        r11, _ = gl.split(o1)\n        l0, h0, l1, h1, l2, h2 = gl.inline_asm_elementwise(\n            \"s_nop 1\\nv_permlane32_swap_b32 $0, $1\\nv_permlane32_swap_b32 $2, $3\\nv_permlane32_swap_b32 $4, $5\\ns_nop 0\",\n            constraints=\"=v,=v,=v,=v,=v,=v,0,1,2,3,4,5\",\n            args=[r00, r10, r01, r11, r02, r12],\n            dtype=(gl.float32, gl.float32, gl.float32, gl.float32, gl.float32, gl.float32),\n            is_pure=True, pack=1,\n        )\n        s0, s1, s2 = l0 + h0, l1 + h1, l2 + h2\n        l0, h0 = gl.inline_asm_elementwise(\n            \"v_mov_b32 $0, $2\\nv_mov_b32 $1, $2\\nv_permlane16_swap_b32 $0, $1\",\n            constraints=\"=&v,=&v,v\", args=[s0],\n            dtype=(gl.float32, gl.float32), is_pure=True, pack=1,\n        )\n        s0 = l0 + h0\n        l1, h1 = gl.inline_asm_elementwise(\n            \"v_mov_b32 $0, $2\\nv_mov_b32 $1, $2\\nv_permlane16_swap_b32 $0, $1\",\n            constraints=\"=&v,=&v,v\", args=[s1],\n            dtype=(gl.float32, gl.float32), is_pure=True, pack=1,\n        )\n        s1 = l1 + h1\n        l2, h2 = gl.inline_asm_elementwise(\n            \"v_mov_b32 $0, $2\\nv_mov_b32 $1, $2\\nv_permlane16_swap_b32 $0, $1\",\n            constraints=\"=&v,=&v,v\", args=[s2],\n            dtype=(gl.float32, gl.float32), is_pure=True, pack=1,\n        )\n        s2 = l2 + h2\n        z = gl.full((64,), 0, gl.float32, s0.type.layout)\n        summed = gl.join(gl.join(s0, s2), gl.join(s1, z)).reshape((64, 4))\n        result = gl.sum(summed.reshape((4, 16, 4)), 1)\n        groups = gl.arange(0, 4, layout=gl.SliceLayout(1, result.type.layout))\n        cols = gl.arange(0, 4, layout=gl.SliceLayout(0, result.type.layout))\n        gl.store(Y + groups[:, None] // 2 * N + col + cols[None, :],\n                 result.to(gl.bfloat16), (groups[:, None] % 2 == 0) & (cols[None, :] < 3))\n    else:\n        result = gl.sum(acc, 0)\n        out_layout: gl.constexpr = gl.SliceLayout(0, acc_layout)\n        rows = gl.arange(0, M, layout=gl.SliceLayout(1, out_layout))\n        cols = gl.arange(0, 4, layout=gl.SliceLayout(0, out_layout))\n        gl.store(Y + rows[:, None] * N + col + cols[None, :],\n                 result.to(gl.bfloat16), cols[None, :] < 3)\n\n\n@gluon.jit\ndef _load_rebased_weights(W, offsets, mask, offset_k: gl.constexpr):\n    \"\"\"Keep each K-segment base in scalar registers without assuming alignment.\"\"\"\n    segment = gl.full(\n        (), (offset_k // 2048) * 2048, gl.uint32,\n        gl.BlockedLayout([1], [64], [1], [0]),\n    )\n    # Rebase only the aligned integer delta; arbitrary input pointers remain valid.\n    segment = gl.inline_asm_elementwise(\n        \"\", constraints=\"=s,0\", args=[segment],\n        dtype=gl.uint32, is_pure=True, pack=1,\n    )\n    base = W + gl.multiple_of(segment, 2048)\n    return gl.load(base + offsets + offset_k % 2048, mask, 0)\n\n\n@gluon.jit\ndef _interleaved_mfma_projection(X, W, Y, N: gl.constexpr, K: gl.constexpr):\n    \"\"\"Twelve columns share activations across three interleaved MFMA tiles.\"\"\"\n    NC: gl.constexpr = 12\n    BN: gl.constexpr = 16\n    BK: gl.constexpr = 32\n    mfma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False, warps_per_cta=[1, 1],\n    )\n    x_layout: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1])\n    w_layout: gl.constexpr = gl.BlockedLayout([8, 1], [4, 16], [1, 1], [1, 0])\n    pid = gl.program_id(0).to(gl.uint32)\n    col = (pid % 8 * (N // NC // 8) + pid // 8) * NC\n    xm = gl.arange(0, 16, layout=gl.SliceLayout(1, x_layout)).to(gl.uint32)\n    xk = gl.arange(0, BK, layout=gl.SliceLayout(0, x_layout)).to(gl.uint32)\n    wn = gl.arange(0, 4 * BN, layout=gl.SliceLayout(0, w_layout)).to(gl.uint32)\n    wk = gl.arange(0, BK, layout=gl.SliceLayout(1, w_layout)).to(gl.uint32)\n    xo = ((xm[:, None] // 4) * K + (xk[None, :] // 8) * 32\n          + (xm[:, None] % 4) * 8 + xk[None, :] % 8)\n    wo = ((wn[None, :] // 4) * K + (wk[:, None] // 8) * 32\n          + (wn[None, :] % 4) * 8 + wk[:, None] % 8)\n    W = W + col * K\n    acc = gl.zeros((16, 4 * BN), gl.float32, mfma_layout)\n    # Ten activation / eight weight fragments initially. Refill in pairs so\n    # two MFMA steps can issue between bursts of independent memory requests.\n    aq = ()\n    bq = ()\n    for i in gl.static_range(10):\n        a = gl.load(X + xo + i * 128)\n        a = gl.convert_layout(a, gl.DotOperandLayout(0, mfma_layout, 8))\n        aq += (a,)\n    for i in gl.static_range(8):\n        b = _load_rebased_weights(W, wo, wn[None, :] // 4 < NC, i * 128)\n        b = gl.convert_layout(b, gl.DotOperandLayout(1, mfma_layout, 8))\n        bq += (b,)\n    for pair in gl.static_range(K // 256):\n        for i in gl.static_range(2):\n            if pair * 2 + i + 8 < K // 128:\n                b = _load_rebased_weights(\n                    W, wo, wn[None, :] // 4 < NC, (pair * 2 + i + 8) * 128,\n                )\n                b = gl.convert_layout(b, gl.DotOperandLayout(1, mfma_layout, 8))\n                bq += (b,)\n        for i in gl.static_range(2):\n            if pair * 2 + i + 10 < K // 128:\n                a = gl.load(X + xo + (pair * 2 + i + 10) * 128)\n                a = gl.convert_layout(a, gl.DotOperandLayout(0, mfma_layout, 8))\n                aq += (a,)\n        for i in gl.static_range(2):\n            acc = mfma(aq[0], bq[0], acc)\n            aq = aq[1:]\n            bq = bq[1:]\n    acc = acc.trans()\n    native_layout: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [0, 1])\n    acc = gl.convert_layout(acc, native_layout)\n    even, odd = gl.split(acc.reshape((4 * BN, 4, 2, 2)))\n    c0, c2 = gl.split(even)\n    c1, c3 = gl.split(odd)\n    rows = gl.arange(0, 4 * BN, layout=gl.SliceLayout(1, c0.type.layout))\n    selected = gl.where(rows[:, None] % 4 < 2,\n                        gl.where(rows[:, None] % 2 == 0, c0, c1),\n                        gl.where(rows[:, None] % 2 == 0, c2, c3))\n    result = gl.sum(selected.reshape((BN, 4, 4)), 1)\n    out_layout: gl.constexpr = result.type.layout\n    out_rows = gl.arange(0, BN, layout=gl.SliceLayout(1, out_layout))\n    out_cols = gl.arange(0, 4, layout=gl.SliceLayout(0, out_layout))\n    offsets = out_cols[None, :] * N + col + out_rows[:, None]\n    gl.store(Y + offsets, result.to(gl.bfloat16), out_rows[:, None] < NC)\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Contiguous MI355 QKV projection with FP32 accumulation and BF16 output.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (1, 2, 4) and n == 2304 and k == weight_k == 6144\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device.type == \"cuda\", \"This projection requires a ROCm GPU tensor\"\n    assert x.device == weight.device and x.is_contiguous() and weight.is_contiguous()\n    assert block_m > 0 and (block_m & (block_m - 1)) == 0\n    assert block_n > 0 and (block_n & (block_n - 1)) == 0\n    assert block_k > 0 and (block_k & (block_k - 1)) == 0\n    if m == 4:\n        _interleaved_mfma_projection[(n // 12,)](\n            x, weight, out, n, k, num_warps=1, waves_per_eu=1,\n        )\n    else:\n        _packed_projection[(n // 3,)](\n            x, weight, out, m, n, k, num_warps=1,\n            waves_per_eu=4 if m == 2 else 3,\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

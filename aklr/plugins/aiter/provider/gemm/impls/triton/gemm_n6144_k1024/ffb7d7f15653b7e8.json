@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k1024",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 16
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 6144, K = 1024 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's attention o_proj on one of eight shards.\n\nMI355 BF16 projection with tile-folded weight addresses and K64 read-ahead.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 16).\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy, mfma\n\n\n@gluon.constexpr_function\ndef _shared_layout(rows, swizzled=False):\n    \"\"\"K-contiguous copy storage, optionally viewed with the source XOR undone.\"\"\"\n    k_bases = [[0, bit] for bit in (1, 2, 4, 8, 16, 32)]\n    row_bases = [\n        [bit, bit * 8 if swizzled and bit < 8 else 0]\n        for bit in (1, 2, 4, 8, 16)\n        if bit < rows\n    ]\n    return gl.SharedLinearLayout(k_bases + row_bases)\n\n\n@gluon.jit\ndef _copy_offsets(row, k):\n    \"\"\"Swizzle whole aligned eight-BF16 vectors, without register shuffles.\"\"\"\n    offsets = row[:, None] * 1024 + (k[None, :] ^ ((row[:, None] % 8) * 8))\n    return gl.max_contiguous(gl.multiple_of(offsets, [1, 8]), [1, 8])\n\n\n@gluon.jit\ndef _load_operand(tile, operand: gl.constexpr, accumulator_layout: gl.constexpr):\n    view = tile._reinterpret(layout=_shared_layout(tile.shape[0], swizzled=True))\n    if operand == 1:\n        view = view.permute((1, 0))\n    return async_copy.load_shared_relaxed(\n        view, gl.DotOperandLayout(operand, accumulator_layout, 8)\n    )\n\n\n@gluon.jit\ndef _accumulator_fence(acc):\n    \"\"\"Tie MFMA progress to memory ordering; emits no machine instruction.\"\"\"\n    return gl.inline_asm_elementwise(\n        \"\",\n        constraints=\"=v,0,~{memory}\",\n        args=[acc],\n        dtype=gl.float32,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@gluon.jit\ndef _wait_for_copies(outstanding: gl.constexpr):\n    # Each wave issues one activation copy and two weight copies per K64 tile.\n    gl.inline_asm_elementwise(\n        \"s_waitcnt vmcnt($1)\",\n        constraints=\"=s,n,~{memory}\",\n        args=[outstanding],\n        dtype=gl.int32,\n        is_pure=False,\n        pack=1,\n    )\n\n\n@gluon.jit\ndef _store_output(Output, acc, tile, N: gl.constexpr):\n    \"\"\"Store in native MFMA ownership, keeping each converted BF16 pair packed.\"\"\"\n    layout: gl.constexpr = acc.type.layout\n    rows = gl.arange(0, 16, layout=gl.SliceLayout(1, layout))\n    columns = tile * 32 + gl.arange(0, 32, layout=gl.SliceLayout(0, layout))\n    # Grouped row bases expose constant register strides and disjoint column bits.\n    row_base = (rows // 4) * (N * 8)\n    offsets = row_base[:, None] + columns[None, :] * 2\n    offsets += (rows[:, None] % 4) * (N * 2)\n    gl.inline_asm_elementwise(\n        \"global_store_short $2, $4, $5\\n\"\n        \"global_store_short_d16_hi $3, $4, $6\",\n        constraints=\"=v,=v,v,v,v,s,s,~{memory}\",\n        args=[offsets, acc.to(gl.bfloat16), Output],\n        dtype=gl.int32,\n        is_pure=False,\n        pack=2,\n    )\n\n\n@gluon.jit\ndef _projection_ring(X, Weight, Output, N: gl.constexpr):\n    tile_k: gl.constexpr = 64\n    steps: gl.constexpr = 16\n    weight_slots: gl.constexpr = 8\n    lookahead: gl.constexpr = 5\n    initial_weights: gl.constexpr = 7\n    x_split: gl.constexpr = 8\n    x_issue: gl.constexpr = 2\n    gl.static_assert(weight_slots - lookahead >= 3)\n    gl.static_assert(x_split == x_issue + lookahead + 1)\n\n    # Waves share activation rows, but exclusively own their sixteen weight rows.\n    x_load: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [2, 1], [1, 0])\n    w_load: gl.constexpr = gl.DistributedLinearLayout(\n        reg_bases=[[0, 1], [0, 2], [0, 4], [8, 0]],\n        lane_bases=[[0, 8], [0, 16], [0, 32], [1, 0], [2, 0], [4, 0]],\n        warp_bases=[[16, 0]],\n        block_bases=[],\n        shape=[32, tile_k],\n    )\n    accumulator_layout: gl.constexpr = AMDMFMALayout(\n        version=4,\n        instr_shape=[16, 16, 32],\n        transposed=False,\n        warps_per_cta=[1, 2],\n    )\n\n    # Write-once activations and reusable weights total 64 KiB. Separate tiles\n    # preserve immediate LDS addressing; keep all allocations live to the end.\n    x_tiles = ()\n    w_tiles = ()\n    for slot in gl.static_range(steps):\n        x_tiles += (\n            gl.allocate_shared_memory(gl.bfloat16, [16, tile_k], _shared_layout(16)),\n        )\n    for slot in gl.static_range(weight_slots):\n        w_tiles += (\n            gl.allocate_shared_memory(gl.bfloat16, [32, tile_k], _shared_layout(32)),\n        )\n\n    tile = gl.program_id(0)\n    # Bound the tile so weight rows fold into 32-bit buffer offsets.\n    gl.assume(tile >= 0)\n    gl.assume(tile < N // 32)\n    rows = gl.arange(0, 16, layout=gl.SliceLayout(1, x_load))\n    x_k = gl.arange(0, tile_k, layout=gl.SliceLayout(0, x_load))\n    columns = gl.arange(0, 32, layout=gl.SliceLayout(1, w_load))\n    w_k = gl.arange(0, tile_k, layout=gl.SliceLayout(0, w_load))\n    x_offsets = _copy_offsets(rows, x_k)\n    # A tile spans 32 rows, so its index leaves the low-three-bit XOR intact.\n    # Fold before scaling to avoid a separate 64-bit buffer-base adjustment.\n    w_offsets = _copy_offsets(columns + tile * 32, w_k)\n\n    for step in gl.static_range(x_split):\n        async_copy.buffer_load_to_shared(x_tiles[step], X, x_offsets + step * tile_k)\n    for step in gl.static_range(initial_weights):\n        async_copy.buffer_load_to_shared(\n            w_tiles[step], Weight, w_offsets + step * tile_k\n        )\n    _wait_for_copies(2 * initial_weights)\n    gl.barrier()\n\n    acc = gl.zeros((16, 32), gl.float32, accumulator_layout)\n    for step in gl.static_range(steps):\n        if step + lookahead >= initial_weights and step + lookahead < steps:\n            # Tile i+5 replaces i-3. The previous iteration's accumulator fence\n            # has retired that slot's LDS reads; each wave owns its weight rows.\n            async_copy.buffer_load_to_shared(\n                w_tiles[(step + lookahead) % weight_slots],\n                Weight,\n                w_offsets + (step + lookahead) * tile_k,\n            )\n        if step == x_issue:\n            for future in gl.static_range(x_split, steps):\n                async_copy.buffer_load_to_shared(\n                    x_tiles[future], X, x_offsets + future * tile_k\n                )\n\n        # Read published activations ahead of the current weight's VMEM wait.\n        if step != x_split:\n            x = _load_operand(x_tiles[step], 0, accumulator_layout)\n\n        if step >= 1:\n            acc = _accumulator_fence(acc)\n\n        # Count copies issued AFTER the current weight tile. The second X slab\n        # follows weight 7, so it is outstanding only for weights 2 through 7.\n        weight_end = min(steps, max(initial_weights, step + lookahead + 1))\n        later_x = steps - x_split if step >= x_issue and step < x_split else 0\n        _wait_for_copies(2 * (weight_end - step - 1) + later_x)\n        if step == x_split:\n            # Weight 8 follows all X copies; publish them across both waves.\n            gl.barrier()\n            x = _load_operand(x_tiles[step], 0, accumulator_layout)\n\n        weight = _load_operand(w_tiles[step % weight_slots], 1, accumulator_layout)\n        if step >= 1:\n            # Keep new LDS reads ahead of the preceding tile's MFMA.\n            acc = _accumulator_fence(acc)\n            acc = mfma(previous_x, previous_weight, acc)\n        previous_x, previous_weight = x, weight\n    acc = mfma(previous_x, previous_weight, acc)\n\n    _store_output(Output, acc, tile, N)\n    for slot in gl.static_range(steps):\n        x_tiles[slot]._keep_alive()\n    for slot in gl.static_range(weight_slots):\n        w_tiles[slot]._keep_alive()\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute the contiguous 16-row, K=1024 BF16 decode projection.\"\"\"\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m == 16 and k == 1024 and weight_k == k\n    assert n > 0 and n % 32 == 0 and n * k * 2 < 2**31\n    assert x.dtype == weight.dtype == torch.bfloat16 and x.device == weight.device\n    assert x.stride() == (k, 1) and weight.stride() == (k, 1)\n    _projection_ring[(n // 32,)](x, weight, out, n, num_warps=2)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

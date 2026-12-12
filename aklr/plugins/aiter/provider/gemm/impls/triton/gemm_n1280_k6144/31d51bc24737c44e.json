@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n1280_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 1280,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 2
+      }
+    },
+    {
+      "axes": {
+        "m": 4
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 1280, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's qkv_proj in its dense attention layers on one of eight shards (8 query heads and one replicated\nKV head of 128).\n\nMI355 projection: contiguous BF16 X[M, 6144] @ W[1280, 6144].T.\n\nOne wave owns a small column bank; eight interleaved 160-column regions\ndistribute the work. M=1 uses packed dots, while M=2/4 use virtual K partitions\nto fill MFMA tiles. Their epilogues select matching partitions and sum them.\nLoad order, pointer arithmetic, and queue depths are intentionally explicit:\nalgebraic cleanup can change the compiler's latency-sensitive load schedule.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 1, 2, 4).\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_load, buffer_store\n\n\n# Shared, immutable MFMA layouts. Per-case memory mappings remain below.\n_MFMA_LOAD_LAYOUT = gl.constexpr(gl.BlockedLayout([1, 8], [16, 4], [1, 1], [0, 1]))\n_MFMA_LAYOUT = gl.constexpr(\n    gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[1, 1]\n    )\n)\n\n\n@gluon.jit\ndef _weight_row_base(weight, column):\n    \"\"\"Advance by 6144 BF16 elements, keeping vector offsets row-relative.\"\"\"\n    return (weight.to(gl.pointer_type(gl.uint8)) + column * 12288).to(\n        gl.pointer_type(gl.bfloat16)\n    )\n\n\n@gluon.jit\ndef _projection_m1_tile(X, W, Y, first, NC: gl.constexpr):\n    \"\"\"Packed BF16 dots with 64 lane-local K partitions.\"\"\"\n    X_DEPTH: gl.constexpr = 4\n    W_DEPTH: gl.constexpr = 3\n    K_TILES: gl.constexpr = 12\n    load_layout: gl.constexpr = gl.BlockedLayout([1, 8], [1, 64], [1, 1], [1, 0])\n    dot_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 1, 2]\n    )\n    columns = gl.arange(0, NC, layout=gl.SliceLayout(1, load_layout))\n    rows = gl.arange(0, 1, layout=gl.SliceLayout(1, load_layout))\n    ks = gl.arange(0, 512, layout=gl.SliceLayout(0, load_layout))\n    W = _weight_row_base(W, first)\n    # Keep independent queues: three weight chunks and four activation chunks.\n    # Weight-first replenishment overlaps loads with the packed-dot chain.\n    acc = gl.zeros((64, NC, 1), gl.float32, dot_layout)\n    weights = ()\n    xs = ()\n    for tile in gl.static_range(W_DEPTH):\n        weights += (\n            buffer_load(W, columns[:, None] * 6144 + tile * 512 + ks[None, :]),\n        )\n    for tile in gl.static_range(X_DEPTH):\n        xs += (buffer_load(X, rows[:, None] * 6144 + tile * 512 + ks[None, :]),)\n    for tile in gl.static_range(K_TILES):\n        if tile + W_DEPTH < K_TILES:\n            weights += (\n                buffer_load(\n                    W, columns[:, None] * 6144 + (tile + W_DEPTH) * 512 + ks[None, :]\n                ),\n            )\n        if tile + X_DEPTH < K_TILES:\n            xs += (\n                buffer_load(\n                    X, rows[:, None] * 6144 + (tile + X_DEPTH) * 512 + ks[None, :]\n                ),\n            )\n        a = gl.convert_layout(\n            weights[0].reshape((NC, 64, 8)).permute((1, 0, 2)),\n            gl.DotOperandLayout(0, dot_layout, 0),\n        )\n        b = gl.convert_layout(\n            xs[0].reshape((1, 64, 8)).permute((1, 2, 0)),\n            gl.DotOperandLayout(1, dot_layout, 0),\n        )\n        acc = gl.dot_fma(a, b, acc)\n        weights = weights[1:]\n        xs = xs[1:]\n    reduce_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [32, 2, 1], [1, 1, 1], [0, 1, 2]\n    )\n    values = gl.sum(gl.convert_layout(acc, reduce_layout), 0)\n    output_layout: gl.constexpr = values.type.layout\n    ns = gl.arange(0, NC, layout=gl.SliceLayout(1, output_layout))\n    ms = gl.arange(0, 1, layout=gl.SliceLayout(0, output_layout))\n    buffer_store(\n        values.to(gl.bfloat16),\n        Y,\n        ms[None, :] * 1280 + first + ns[:, None],\n    )\n\n\n@gluon.jit\ndef _bf16_projection_m1(X, W, Y):\n    # Per 160-column region: 64 two-column and 32 one-column waves.\n    pid = gl.program_id(0).to(gl.uint32)\n    tile = pid // 8\n    region = (pid % 8) * 160\n    if tile < 64:\n        _projection_m1_tile(X, W, Y, region + tile * 2, 2)\n    else:\n        _projection_m1_tile(X, W, Y, region + 128 + tile - 64, 1)\n\n\n@gluon.jit\ndef _accumulate_mfma_tile(left, right, acc):\n    \"\"\"Accumulate left @ right.T; M=2 deliberately swaps X/W orientation.\"\"\"\n    layout: gl.constexpr = acc.type.layout\n    a = gl.convert_layout(left, gl.DotOperandLayout(0, layout, 8))\n    b = gl.convert_layout(right.T, gl.DotOperandLayout(1, layout, 8))\n    return gl.amd.cdna3.mfma(a, b, acc)\n\n\n@gluon.jit\ndef _m4_diagonal(acc):\n    \"\"\"Sum acc[n * 4 + p, m * 4 + p] over the four K partitions p.\"\"\"\n    even, odd = gl.split(acc.reshape((16, 4, 2, 2)))\n    part0, part2 = gl.split(even)\n    part1, part3 = gl.split(odd)\n    select_layout: gl.constexpr = part0.type.layout\n    partition = gl.arange(0, 16, layout=gl.SliceLayout(1, select_layout)) % 4\n    even_part = gl.where(partition[:, None] < 2, part0, part2)\n    odd_part = gl.where(partition[:, None] < 2, part1, part3)\n    diagonal = gl.where(partition[:, None] % 2 == 0, even_part, odd_part)\n    return gl.sum(diagonal.reshape((4, 4, 4)), 1)\n\n\n@gluon.jit\ndef _m2_main_diagonal(acc):\n    \"\"\"Select eight matching K partitions entirely within each lane's registers.\"\"\"\n    # Weight rows: [partition-high, column, partition-low].\n    # Keep this explicit split/select tree: a generic selector changes load\n    # scheduling even when it has the same register ownership and arithmetic.\n    v = acc.reshape((2, 4, 4, 2, 8)).permute((1, 3, 4, 0, 2))\n    even, odd = gl.split(v.reshape((4, 2, 8, 2, 2, 2)))\n    p0p4, p2p6 = gl.split(even)\n    p1p5, p3p7 = gl.split(odd)\n    p0, p4 = gl.split(p0p4)\n    p1, p5 = gl.split(p1p5)\n    p2, p6 = gl.split(p2p6)\n    p3, p7 = gl.split(p3p7)\n    layout: gl.constexpr = p0.type.layout\n    p = gl.arange(0, 8, gl.SliceLayout(0, gl.SliceLayout(1, layout)))\n    low0 = gl.where(p[None, None, :] % 2 == 0, p0, p1)\n    low1 = gl.where(p[None, None, :] % 2 == 0, p2, p3)\n    high0 = gl.where(p[None, None, :] % 2 == 0, p4, p5)\n    high1 = gl.where(p[None, None, :] % 2 == 0, p6, p7)\n    low = gl.where(p[None, None, :] % 4 < 2, low0, low1)\n    high = gl.where(p[None, None, :] % 4 < 2, high0, high1)\n    return gl.sum(gl.where(p[None, None, :] < 4, low, high), 2)\n\n\n@gluon.jit\ndef _m2_tail_diagonal(acc):\n    \"\"\"Extract the singleton bank's diagonal and reduce its eight K partitions.\"\"\"\n    v = acc.reshape((2, 4, 2, 8)).permute((0, 2, 3, 1))\n    even, odd = gl.split(v.reshape((2, 2, 8, 2, 2)))\n    p0, p2 = gl.split(even)\n    p1, p3 = gl.split(odd)\n    layout: gl.constexpr = p0.type.layout\n    p = gl.arange(0, 8, gl.SliceLayout(0, gl.SliceLayout(1, layout)))\n    hi = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, layout)))\n    low = gl.where(p[None, None, :] % 2 == 0, p0, p1)\n    high = gl.where(p[None, None, :] % 2 == 0, p2, p3)\n    val = gl.where(p[None, None, :] % 4 < 2, low, high)\n    val = gl.where(hi[:, None, None] == p[None, None, :] // 4, val, 0.0)\n    return gl.sum(gl.sum(val, 0), 1)\n\n\n@gluon.jit\ndef _bf16_projection_m2(X, W, Y):\n    \"\"\"Aligned four-column bank plus singleton, sharing 8/7 lookahead queues.\"\"\"\n    X_DEPTH: gl.constexpr = 8\n    W_DEPTH: gl.constexpr = 7\n    K_TILES: gl.constexpr = 24\n    pid = gl.program_id(0).to(gl.uint32)\n    # Each 160-column region has 128 main-bank and 32 singleton columns.\n    first = (pid % 8) * 160 + (pid // 8) * 4\n    last = (pid % 8) * 160 + 128 + pid // 8\n    load_layout: gl.constexpr = _MFMA_LOAD_LAYOUT\n    mma_layout: gl.constexpr = _MFMA_LAYOUT\n    r = gl.arange(0, 32, gl.SliceLayout(1, load_layout))\n    rx = gl.arange(0, 16, gl.SliceLayout(1, load_layout))\n    rt = gl.arange(0, 8, gl.SliceLayout(1, load_layout))\n    k = gl.arange(0, 32, gl.SliceLayout(0, load_layout))\n    ko = k[None, :] // 8 * 64 + k[None, :] % 8\n\n    # Rotate the three partition bits identically in both operands. The\n    # main bank's high logical partition bit then selects adjacent vectors.\n    wp = r[:, None] % 4 + r[:, None] // 16 * 4\n    xp = rx[:, None] % 8\n    tp = rt[:, None]\n    wp = wp % 4 * 2 + wp // 4\n    xp = xp % 4 * 2 + xp // 4\n    tp = tp % 4 * 2 + tp // 4\n    wo = (r[:, None] // 4 % 4) * 6144 + wp * 8 + ko\n    xo = (rx[:, None] // 8) * 6144 + xp * 8 + ko\n    tail_offsets = tp * 8 + ko\n    main_weight = _weight_row_base(W, first)\n    tail_weight = _weight_row_base(W, last)\n    main_acc = gl.zeros((16, 32), gl.float32, mma_layout)\n    tail_acc = gl.zeros((16, 8), gl.float32, mma_layout)\n    xs = ()\n    weights = ()\n    tails = ()\n    for tile in gl.static_range(W_DEPTH):\n        weights += (gl.load(main_weight + (wo + tile * 256)),)\n        tails += (gl.load(tail_weight + (tail_offsets + tile * 256)),)\n    for tile in gl.static_range(X_DEPTH):\n        xs += (gl.load(X + (xo + tile * 256)),)\n\n    for tile in gl.static_range(K_TILES):\n        if tile + X_DEPTH < K_TILES:\n            xs += (gl.load(X + (xo + (tile + X_DEPTH) * 256)),)\n        if tile + W_DEPTH < K_TILES:\n            weights += (gl.load(main_weight + (wo + (tile + W_DEPTH) * 256)),)\n            tails += (gl.load(tail_weight + (tail_offsets + (tile + W_DEPTH) * 256)),)\n        main_acc = _accumulate_mfma_tile(xs[0], weights[0], main_acc)\n        tail_acc = _accumulate_mfma_tile(xs[0], tails[0], tail_acc)\n        xs = xs[1:]\n        weights = weights[1:]\n        tails = tails[1:]\n\n    values = _m2_main_diagonal(main_acc.T)\n    tail = _m2_tail_diagonal(tail_acc.T)\n    ns = gl.arange(0, 4, gl.SliceLayout(1, values.type.layout))\n    ms = gl.arange(0, 2, gl.SliceLayout(0, values.type.layout))\n    buffer_store(\n        values.to(gl.bfloat16), Y, first + ns[:, None] + ms[None, :] * 1280\n    )\n    mt = gl.arange(0, 2, tail.type.layout)\n    buffer_store(tail.to(gl.bfloat16), Y, last + mt * 1280)\n\n\n@gluon.jit\ndef _bf16_projection_m4(X, W, Y):\n    \"\"\"Two four-column banks share a ten-chunk activation lookahead.\"\"\"\n    DEPTH: gl.constexpr = 10\n    K_TILES: gl.constexpr = 48\n    pid = gl.program_id(0).to(gl.uint32)\n    first_col = (pid % 8) * 160 + (pid // 8) * 8\n    load_layout: gl.constexpr = _MFMA_LOAD_LAYOUT\n    mma_layout: gl.constexpr = _MFMA_LAYOUT\n    rows = gl.arange(0, 16, layout=gl.SliceLayout(1, load_layout))\n    ks = gl.arange(0, 32, layout=gl.SliceLayout(0, load_layout))\n    offsets = (rows[:, None] // 4) * 6144 + (rows[:, None] % 4) * 8\n    offsets = offsets + (ks[None, :] // 8) * 32 + ks[None, :] % 8\n    weight0 = _weight_row_base(W, first_col)\n    weight1 = _weight_row_base(W, first_col + 4)\n    xs = ()\n    weights0 = ()\n    weights1 = ()\n    for tile in gl.static_range(DEPTH):\n        xs += (gl.load(X + (offsets + tile * 128)),)\n        weights0 += (gl.load(weight0 + (offsets + tile * 128)),)\n        weights1 += (gl.load(weight1 + (offsets + tile * 128)),)\n    acc0 = gl.zeros((16, 16), gl.float32, mma_layout)\n    acc1 = gl.zeros((16, 16), gl.float32, mma_layout)\n    for tile in gl.static_range(K_TILES - DEPTH):\n        next_x = gl.load(X + (offsets + (tile + DEPTH) * 128))\n        next_weight0 = gl.load(weight0 + (offsets + (tile + DEPTH) * 128))\n        next_weight1 = gl.load(weight1 + (offsets + (tile + DEPTH) * 128))\n        acc0 = _accumulate_mfma_tile(weights0[0], xs[0], acc0)\n        acc1 = _accumulate_mfma_tile(weights1[0], xs[0], acc1)\n        xs = xs[1:] + (next_x,)\n        weights0 = weights0[1:] + (next_weight0,)\n        weights1 = weights1[1:] + (next_weight1,)\n    for tile in gl.static_range(DEPTH):\n        acc0 = _accumulate_mfma_tile(weights0[tile], xs[tile], acc0)\n        acc1 = _accumulate_mfma_tile(weights1[tile], xs[tile], acc1)\n    values0 = _m4_diagonal(acc0)\n    values1 = _m4_diagonal(acc1)\n    output_layout: gl.constexpr = values0.type.layout\n    ns = gl.arange(0, 4, layout=gl.SliceLayout(1, output_layout))\n    ms = gl.arange(0, 4, layout=gl.SliceLayout(0, output_layout))\n    output_offsets = first_col + ns[:, None] + ms[None, :] * 1280\n    buffer_store(values0.to(gl.bfloat16), Y, output_offsets)\n    buffer_store(values1.to(gl.bfloat16), Y, output_offsets + 4)\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute the contiguous M=1/2/4, N=1280, K=6144 BF16 projection.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    assert m in (1, 2, 4) and k == 6144 and weight.shape == (1280, 6144)\n    assert x.stride() == (6144, 1) and weight.stride() == (6144, 1)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    # API-compatible tile hints; these fixed-shape schedules do not use them.\n    for block in (block_m, block_n, block_k):\n        assert block > 0 and block & (block - 1) == 0\n    if m == 4:\n        kernel, waves = _bf16_projection_m4, 160\n    elif m == 2:\n        kernel, waves = _bf16_projection_m2, 256\n    else:\n        kernel, waves = _bf16_projection_m1, 768\n    kernel[(waves,)](x, weight, out, num_warps=1, num_stages=1)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

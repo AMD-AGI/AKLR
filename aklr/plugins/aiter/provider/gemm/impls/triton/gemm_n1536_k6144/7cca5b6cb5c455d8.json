@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n1536_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 1536,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 64
+      }
+    },
+    {
+      "axes": {
+        "m": 128
+      }
+    },
+    {
+      "axes": {
+        "m": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 1536, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's fused qkv_proj in its sparse attention layers on one of eight shards (8 query heads, one\nreplicated KV head and the indexer's q and k heads, all of 128).\n\nBF16 projection GEMM for AMD MI355.\n\nA four-slot LDS ring supplies split-K FP32 accumulators. The M=256 path\nuses a 64x96 tile, sharing A across 64- and 32-column accumulators. Smaller\nshapes retain 64x64 tiles. A second kernel reduces all partials before the\nsingle BF16 rounding. Shape-only tuning and the scratch-address contract\nare shared by both kernels. Operand addressing, grouped work assignment,\nand split-K traversal each have a single implementation below.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 64, 128, 256).\n\"\"\"\n\nfrom typing import NamedTuple\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout\nfrom triton.experimental.gluon.language.amd.cdna4 import (\n    async_copy,\n    buffer_load,\n    buffer_store,\n    mfma,\n)\n\n\nclass _Config(NamedTuple):\n    \"\"\"Shape-only tuning; pitches count FP32 elements, including padding.\"\"\"\n\n    block_n: int\n    split_k: int\n    partial_stride: int\n    k_group: int = 4\n    tile_group: int = 4\n    tiles_n: int = 1\n    shared_phase: int = 1\n    reduce_block: int = 512\n    packed: int = 4  # Four-row packing, or zero for row-major scratch.\n    scalar_base: bool = False\n    grid_2d: bool = False\n    priority: bool = True\n    interleave: int = 0  # FP32 strip width interleaved across K splits.\n\n\ndef _config_for_m(m: int) -> _Config:\n    if m == 64:\n        return _Config(\n            block_n=64, split_k=8, tile_group=8, tiles_n=2, packed=0,\n            partial_stride=4096, scalar_base=True, interleave=256,\n        )\n    if m == 128:\n        return _Config(block_n=64, split_k=4, partial_stride=4608, shared_phase=2)\n    return _Config(\n        block_n=96, split_k=4, k_group=8, reduce_block=256, partial_stride=8192,\n        grid_2d=True, priority=False,\n    )\n\n\n@gluon.jit\ndef _grouped_program(subgroups: gl.constexpr, C: gl.constexpr):\n    \"\"\"Keep nearby tiles together while distributing splits or segments.\"\"\"\n    linear = gl.program_id(0)\n    if C.packed:\n        linear = linear.to(gl.uint32)\n    tile = linear // (subgroups * C.tile_group) * C.tile_group + linear % C.tile_group\n    subgroup = linear // C.tile_group % subgroups\n    return tile, subgroup\n\n\n@gluon.jit\ndef _copy_coordinates(rows: gl.constexpr, BLOCK_K: gl.constexpr, C: gl.constexpr):\n    \"\"\"Invert the LDS swizzle for either row-contiguous input matrix.\"\"\"\n    copy: gl.constexpr = gl.BlockedLayout([8], [64], [4], [0])\n    index = gl.arange(0, rows * BLOCK_K, copy)\n    row = index // BLOCK_K\n    k = (index % BLOCK_K) ^ ((row // C.shared_phase) % 8 * 8)\n    return row, k\n\n\n@gluon.jit\ndef _operand_offsets(\n    row, k, tile, tile_rows: gl.constexpr, K: gl.constexpr,\n    C: gl.constexpr, first_row: gl.constexpr = 0,\n):\n    \"\"\"Apply the tile origin and preserve aligned eight-BF16 copy vectors.\"\"\"\n    if C.scalar_base:\n        offsets = (row + first_row) * K + k\n    else:\n        offsets = (tile * tile_rows + row + first_row) * K + k\n    return gl.max_contiguous(gl.multiple_of(offsets, 8), 8)\n\n\n@gluon.jit\ndef _allocate_operand(shape: gl.constexpr, layout: gl.constexpr):\n    \"\"\"Return an MFMA view and its flat async-copy view of the same LDS.\"\"\"\n    buffer = gl.allocate_shared_memory(gl.bfloat16, shape, layout)\n    flat: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [0])\n    return buffer, buffer._reinterpret(shape=[shape[0] * shape[1]], layout=flat)\n\n\n@gluon.jit\ndef _prefetch(\n    copies, bases, offsets, step: gl.constexpr, part,\n    BLOCK_K: gl.constexpr, C: gl.constexpr,\n):\n    \"\"\"Map a split's logical step to K, then commit all operands together.\"\"\"\n    block = (step // C.k_group * C.split_k + part) * C.k_group + step % C.k_group\n    for operand in gl.static_range(len(copies)):\n        async_copy.buffer_load_to_shared(\n            copies[operand], bases[operand] + block * BLOCK_K, offsets[operand],\n        )\n    async_copy.commit_group()\n\n\n@gluon.jit\ndef _partial_offsets(tile, part, local, C: gl.constexpr):\n    \"\"\"Shared producer/reducer contract, in FP32 elements; excludes padding.\"\"\"\n    if C.interleave:\n        return (\n            tile * C.split_k * C.partial_stride\n            + (local // C.interleave * C.split_k + part) * C.interleave\n            + local % C.interleave\n        )\n    return (tile * C.split_k + part) * C.partial_stride + local\n\n\n@gluon.jit\ndef _store_partial(acc, partial_ptr, tile, part, column_start: gl.constexpr, C: gl.constexpr):\n    mma: gl.constexpr = acc.type.layout\n    rows = gl.arange(0, acc.shape[0], gl.SliceLayout(1, mma))\n    columns = column_start + gl.arange(0, acc.shape[1], gl.SliceLayout(0, mma))\n    if C.packed:\n        local = (\n            (rows[:, None] // C.packed * C.block_n + columns[None, :]) * C.packed\n            + rows[:, None] % C.packed\n        )\n    else:\n        local = rows[:, None] * C.block_n + columns[None, :]\n    offsets = _partial_offsets(tile, part, local, C)\n    if C.packed:\n        buffer_store(acc, partial_ptr, offsets.to(gl.uint32), cache=\".wt\")\n    else:\n        gl.store(partial_ptr + offsets, acc, cache_modifier=\".cs\")\n\n\n@gluon.jit\ndef _gemm_partials(\n    x_ptr, weight_ptr, partial_ptr,\n    N: gl.constexpr, K: gl.constexpr, C: gl.constexpr,\n):\n    \"\"\"Produce disjoint FP32 partial tiles with a four-slot LDS ring.\"\"\"\n    BLOCK_M: gl.constexpr = 64\n    BLOCK_K: gl.constexpr = 64\n    STAGES: gl.constexpr = 4\n    MAIN_N: gl.constexpr = 64\n    EXTRA_N: gl.constexpr = C.block_n - MAIN_N\n    mma: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=False,\n        warps_per_cta=[2, 2], tiles_per_warp=[1, C.tiles_n],\n    )\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    shared_a: gl.constexpr = gl.SwizzledSharedLayout(8, C.shared_phase, 8, [1, 0])\n    shared_b: gl.constexpr = gl.SwizzledSharedLayout(8, C.shared_phase, 8, [0, 1])\n    a_buffers = ()\n    b_buffers = ()\n    tail_buffers = ()\n    copies = ()\n    for stage in gl.static_range(STAGES):\n        a_buffer, a_copy = _allocate_operand([BLOCK_M, BLOCK_K], shared_a)\n        b_buffer, b_copy = _allocate_operand([BLOCK_K, MAIN_N], shared_b)\n        a_buffers += (a_buffer,)\n        b_buffers += (b_buffer,)\n        stage_copies = (a_copy, b_copy)\n        if EXTRA_N:\n            tail_buffer, tail_copy = _allocate_operand([BLOCK_K, EXTRA_N], shared_b)\n            tail_buffers += (tail_buffer,)\n            stage_copies += (tail_copy,)\n        copies += (stage_copies,)\n\n    tile, part = _grouped_program(C.split_k, C)\n    tile_m = tile // (N // C.block_n)\n    tile_n = tile % (N // C.block_n)\n    if C.grid_2d:\n        tile_m = gl.program_id(1)\n        tile_n = tile\n        tile = tile_m * (N // C.block_n) + tile_n\n\n    a_row, a_k = _copy_coordinates(BLOCK_M, BLOCK_K, C)\n    b_column, b_k = _copy_coordinates(MAIN_N, BLOCK_K, C)\n    x_base, weight_base = x_ptr, weight_ptr\n    if C.scalar_base:\n        x_base = x_ptr + tile_m * BLOCK_M * K\n        weight_base = weight_ptr + tile_n * C.block_n * K\n    bases = (x_base, weight_base)\n    offsets = (\n        _operand_offsets(a_row, a_k, tile_m, BLOCK_M, K, C),\n        _operand_offsets(b_column, b_k, tile_n, C.block_n, K, C),\n    )\n    if EXTRA_N:\n        tail_column, tail_k = _copy_coordinates(EXTRA_N, BLOCK_K, C)\n        bases += (weight_base,)\n        offsets += (_operand_offsets(tail_column, tail_k, tile_n, C.block_n, K, C, MAIN_N),)\n    steps: gl.constexpr = K // (C.split_k * BLOCK_K)\n    prefetch: gl.constexpr = STAGES - 1\n    gl.static_assert(K % (C.split_k * BLOCK_K) == 0)\n    gl.static_assert(steps % C.k_group == 0)\n    acc = gl.zeros((BLOCK_M, MAIN_N), gl.float32, mma)\n    if EXTRA_N:\n        acc_tail = gl.zeros((BLOCK_M, EXTRA_N), gl.float32, mma)\n    for stage in gl.static_range(prefetch):\n        _prefetch(copies[stage], bases, offsets, stage, part, BLOCK_K, C)\n    for step in gl.static_range(steps):\n        # The spare slot and CTA wait protect LDS reads before ring reuse.\n        async_copy.wait_group(min(prefetch - 1, steps - step - 1))\n        a = async_copy.load_shared_relaxed(a_buffers[step % STAGES], dot_a)\n        b = async_copy.load_shared_relaxed(b_buffers[step % STAGES], dot_b)\n        if EXTRA_N:\n            tail = async_copy.load_shared_relaxed(tail_buffers[step % STAGES], dot_b)\n        if C.priority:\n            gl.inline_asm_elementwise(\n                \"s_setprio 1\", constraints=\"=s\", args=[], dtype=gl.int32, is_pure=False, pack=1,\n            )\n        acc = mfma(a, b, acc)\n        if EXTRA_N:\n            acc_tail = mfma(a, tail, acc_tail)\n        if C.priority:\n            gl.inline_asm_elementwise(\n                \"s_setprio 0\", constraints=\"=s\", args=[], dtype=gl.int32, is_pure=False, pack=1,\n            )\n        if step + prefetch < steps:\n            _prefetch(\n                copies[(step + prefetch) % STAGES], bases, offsets,\n                step + prefetch, part, BLOCK_K, C,\n            )\n\n    _store_partial(acc, partial_ptr, tile, part, 0, C)\n    if EXTRA_N:\n        _store_partial(acc_tail, partial_ptr, tile, part, MAIN_N, C)\n\n\n@gluon.jit\ndef _reduce_partials(\n    partial_ptr, out_ptr, N: gl.constexpr, C: gl.constexpr,\n):\n    \"\"\"Reduce valid FP32 partials, then round once to the BF16 output.\"\"\"\n    BLOCK_M: gl.constexpr = 64\n    SEGMENTS: gl.constexpr = BLOCK_M * C.block_n // C.reduce_block\n    layout: gl.constexpr = gl.BlockedLayout([1, 4], [1, 64], [1, 1], [1, 0])\n    parts = gl.arange(0, C.split_k, gl.SliceLayout(1, layout))\n    local = gl.arange(0, C.reduce_block, gl.SliceLayout(0, layout))\n    tile, segment = _grouped_program(SEGMENTS, C)\n    offsets = segment * C.reduce_block + local\n    source = _partial_offsets(tile, parts[:, None], offsets[None, :], C)\n    if C.packed:\n        values = buffer_load(partial_ptr, source.to(gl.uint32), cache=\".cg\")\n    else:\n        values = gl.load(partial_ptr + source)\n    result = gl.sum(values, 0)\n    if C.packed:\n        row = offsets // (C.block_n * C.packed) * C.packed + offsets % C.packed\n        column = offsets // C.packed % C.block_n\n    else:\n        row = offsets // C.block_n\n        column = offsets % C.block_n\n    rows = tile // (N // C.block_n) * BLOCK_M + row\n    columns = tile % (N // C.block_n) * C.block_n + column\n    if C.packed:\n        buffer_store(\n            result.to(gl.bfloat16), out_ptr, (rows * N + columns).to(gl.uint32), cache=\".wt\",\n        )\n    else:\n        gl.store(out_ptr + rows * N + columns, result.to(gl.bfloat16), cache_modifier=\".cs\")\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T for the supported aligned BF16 projections.\"\"\"\n    m, k = x.shape\n    n = weight.shape[0]\n    config = _config_for_m(m)\n    tile_count = (m // 64) * (n // config.block_n)\n    partials = torch.empty(\n        (tile_count, config.split_k, config.partial_stride), dtype=torch.float32, device=x.device,\n    )\n    grid = (\n        ((n // config.block_n) * config.split_k, m // 64)\n        if config.grid_2d else (tile_count * config.split_k,)\n    )\n    _gemm_partials[grid](x, weight, partials, n, k, config, num_warps=4)\n    _reduce_partials[(triton.cdiv(m * n, config.reduce_block),)](\n        partials, out, n, config, num_warps=1,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}

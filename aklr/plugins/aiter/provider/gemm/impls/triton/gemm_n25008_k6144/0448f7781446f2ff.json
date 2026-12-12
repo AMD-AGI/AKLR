@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n25008_k6144",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 25008,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 6144,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 8
+      }
+    },
+    {
+      "axes": {
+        "m": 16
+      }
+    },
+    {
+      "axes": {
+        "m": 32
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T with N = 25008, K = 6144 (b row-major as (n, k)) on gfx950, in Gluon:\nMiniMax-M3's LM head on one of eight shards, an eighth of the 200064-token vocabulary.\n\nBF16 projection with cache-balanced CTAs and streaming-loop unrolling.\n\nrun calls bf16_gemm_gluon, which writes into the caller's out, for the rows M of a (M = 8, 16, 32).\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.language.core import range as loop_range\n\n\n@gluon.jit\ndef _load_partition_tiles(\n    X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, step,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BK: gl.constexpr, STEPS: gl.constexpr, PHASE: gl.constexpr,\n    CACHE: gl.constexpr, LOCAL_BUFFER: gl.constexpr,\n):\n    # Each partition visits its alternating K tiles exactly once. Different\n    # CTAs start at different points in the cyclic walk to spread weight reads.\n    if M > 16:\n        tile = step\n    elif M > 8:\n        shift = ((gl.program_id(0).to(gl.uint32) % 8) * PHASE) % STEPS\n        tile = step + shift\n        tile = gl.where(tile < STEPS, tile, tile - STEPS)\n    else:\n        shift = (gl.program_id(0) % 8) * PHASE\n        tile = (step + shift) % STEPS\n    a_k = (2 * tile + a_split) * BK + a_offset\n    b_k = (2 * tile + b_split) * BK + b_offset\n    a_mask = rows < M\n    if LOCAL_BUFFER:\n        b_mask = columns < valid_n\n    else:\n        b_mask = columns < N\n    if K % (2 * BK) != 0:\n        a_mask = a_mask & (a_k < K)\n        b_mask = b_mask & (b_k < K)\n    # Use wide element offsets for unusually large tensor strides.\n    if (M - 1) * SXM + (K - 1) * SXK >= 2**31:\n        rows = rows.to(gl.int64)\n        a_k = a_k.to(gl.int64)\n    if N * SWN + (K - 1) * SWK >= 2**31:\n        columns = columns.to(gl.int64)\n        b_k = b_k.to(gl.int64)\n    if LOCAL_BUFFER:\n        # Keep the CTA's N origin and common K displacement in scalar bases.\n        # Only fixed, bounded element offsets occupy vector registers.\n        a = gl.amd.cdna3.buffer_load(\n            X + 2 * tile * BK * SXK,\n            rows * SXM + (a_split * BK + a_offset) * SXK,\n            a_mask, other=0,\n        )\n        b = gl.amd.cdna3.buffer_load(\n            W + 2 * tile * BK * SWK,\n            columns * SWN + (b_split * BK + b_offset) * SWK,\n            b_mask, other=0, cache=CACHE,\n        )\n    elif M >= 16:\n        a = gl.load(X + (rows * SXM + a_k * SXK), a_mask, other=0)\n        b = gl.load(\n            W + (columns * SWN + b_k * SWK), b_mask, other=0,\n            cache_modifier=CACHE,\n        )\n    else:\n        # For eight rows, use complementary activation/weight cache policies.\n        # CACHE is fixed by the outer CTA branch, so this adds no loop branch.\n        a_cache: gl.constexpr = \".cg\" if M == 8 and CACHE == \"\" else \"\"\n        a = gl.load(\n            X + rows * SXM + a_k * SXK, a_mask, other=0,\n            cache_modifier=a_cache,\n        )\n        b = gl.load(\n            W + columns * SWN + b_k * SWK, b_mask, other=0,\n            cache_modifier=CACHE,\n        )\n    return a, b\n\n\n@gluon.jit\ndef _prepare_operands(\n    a, b, mma: gl.constexpr, JOINT_STAGE: gl.constexpr, WEIGHT_STAGE: gl.constexpr,\n):\n    if JOINT_STAGE:\n        # Stage both operands before either read, allowing one synchronization\n        # to serve both conversions. The two operands use separate swizzles.\n        a_shared = gl.allocate_shared_memory(\n            gl.bfloat16, a.shape,\n            gl.SwizzledSharedLayout(8, 1, 8, [2, 1, 0]), a,\n        )\n        b_shared = gl.allocate_shared_memory(\n            gl.bfloat16, b.shape,\n            gl.SwizzledSharedLayout(16, 1, 4, [1, 2, 0]), b,\n        )\n        a_dot = a_shared.load(gl.DotOperandLayout(0, mma, 8))\n        b_dot = b_shared.load(gl.DotOperandLayout(1, mma, 8))\n        return a_dot, b_dot\n    elif WEIGHT_STAGE:\n        # Finish the activation exchange before staging B, so the temporary\n        # activation LDS can be reused instead of extending its lifetime.\n        a_dot = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n        b_shared = gl.allocate_shared_memory(\n            gl.bfloat16, b.shape,\n            gl.SwizzledSharedLayout(16, 1, 4, [1, 2, 0]), b,\n        )\n        b_dot = b_shared.load(gl.DotOperandLayout(1, mma, 8))\n        return a_dot, b_dot\n    else:\n        return (\n            gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8)),\n            gl.convert_layout(b, gl.DotOperandLayout(1, mma, 8)),\n        )\n\n\n@gluon.jit\ndef _accumulate(\n    X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, acc,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr, SWN: gl.constexpr, SWK: gl.constexpr,\n    BK: gl.constexpr, STEPS: gl.constexpr, PHASE: gl.constexpr,\n    mma: gl.constexpr, CACHE: gl.constexpr, LOCAL_BUFFER: gl.constexpr,\n):\n    if M > 16:\n        tile = ((gl.program_id(0).to(gl.uint32) % 8) * PHASE) % STEPS\n    else:\n        tile = 0\n    a, b = _load_partition_tiles(\n        X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, tile,\n        M, N, K, SXM, SXK, SWN, SWK, BK, STEPS, PHASE, CACHE, LOCAL_BUFFER,\n    )\n    # The two small-batch paths benefit from different LDS lifetimes:\n    # joint A+B staging for streaming M=16, and B-only staging for cached M=8.\n    joint_stage: gl.constexpr = M == 16 and LOCAL_BUFFER and CACHE == \".cg\"\n    weight_stage: gl.constexpr = M == 8 and CACHE == \"\"\n    a, b = _prepare_operands(a, b, mma, joint_stage, weight_stage)\n    # Six-way unrolling reduces loop overhead for streaming eight-row CTAs.\n    # Keep the cached path's short LDS lifetime and all other schedules intact.\n    unroll: gl.constexpr = (\n        1 if weight_stage else\n        (4 if joint_stage else\n         (3 if M == 16 else (6 if M == 8 else (2 if M < 8 else 1))))\n    )\n    for step in loop_range(1, STEPS, loop_unroll_factor=unroll):\n        if M > 16:\n            tile = tile + 1\n            tile = gl.where(tile < STEPS, tile, tile - STEPS)\n        else:\n            tile = step\n        next_a, next_b = _load_partition_tiles(\n            X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, tile,\n            M, N, K, SXM, SXK, SWN, SWK, BK, STEPS, PHASE, CACHE, LOCAL_BUFFER,\n        )\n        acc = gl.amd.cdna3.mfma(a, b, acc)\n        a, b = _prepare_operands(next_a, next_b, mma, joint_stage, weight_stage)\n    acc = gl.amd.cdna3.mfma(a, b, acc)\n    return acc\n\n\n@gluon.jit\ndef _projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    TILE_N: gl.constexpr, AREG: gl.constexpr,\n    PHASE: gl.constexpr,\n    CACHE_PERIOD: gl.constexpr, CACHE_CG: gl.constexpr,\n    LOCAL_BUFFER: gl.constexpr,\n):\n    # Transpose complete groups of eight N tiles; leave the final group intact.\n    pn = gl.program_id(0)\n    if M > 8:\n        pn = pn.to(gl.uint32)\n    count: gl.constexpr = gl.cdiv(N, TILE_N)\n    full: gl.constexpr = (count // 8) * 8\n    pn = gl.where(pn < full, (pn % 8) * (full // 8) + pn // 8, pn)\n    if M <= 8:\n        pn = pn % count\n    if M <= BM:\n        start_m = 0\n    else:\n        start_m = gl.program_id(1) * BM\n    start_n = pn * TILE_N\n    end_n = start_n + TILE_N\n\n    # Two wave pairs own disjoint, interleaved K partitions.\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[2, 1, 2],\n    )\n    if M == 8 or M == 16:\n        # The eight-row specialization keeps the logical row tile at eight.\n        # Both small-batch paths use a one-tile lookahead pipeline.\n        a_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 8], [1, 16, 4], [2, 1, 2], [2, 1, 0],\n        )\n    else:\n        a_layout: gl.constexpr = gl.BlockedLayout(\n            [1, AREG, 8], [1, 4, 16], [2, 2, 1], [2, 1, 0],\n        )\n    b_columns: gl.constexpr = 1 if M == 16 else 4\n    b_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8, b_columns], [1, 16, 4], [2, 1, 2], [1, 2, 0],\n    )\n    a_split = gl.arange(\n        0, 2, layout=gl.SliceLayout(1, gl.SliceLayout(2, a_layout)),\n    )[:, None, None]\n    rows = start_m + gl.arange(\n        0, BM, layout=gl.SliceLayout(0, gl.SliceLayout(2, a_layout)),\n    )[None, :, None]\n    a_offset = gl.arange(\n        0, BK, layout=gl.SliceLayout(0, gl.SliceLayout(1, a_layout)),\n    )[None, None, :]\n    b_split = gl.arange(\n        0, 2, layout=gl.SliceLayout(1, gl.SliceLayout(2, b_layout)),\n    )[:, None, None]\n    b_offset = gl.arange(\n        0, BK, layout=gl.SliceLayout(0, gl.SliceLayout(2, b_layout)),\n    )[None, :, None]\n    local_cols = gl.arange(\n        0, BN, layout=gl.SliceLayout(0, gl.SliceLayout(1, b_layout)),\n    )[None, None, :]\n    if LOCAL_BUFFER:\n        W = W + start_n.to(gl.int64) * SWN\n        columns = local_cols\n        valid_n = gl.minimum(TILE_N, N - start_n)\n    else:\n        columns = start_n + local_cols\n        # Fetch only the logical N span of the physical 64-column MFMA tile.\n        columns = gl.where(columns < end_n, columns, N)\n        valid_n = N\n    steps: gl.constexpr = gl.cdiv(K, 2 * BK)\n    acc = gl.zeros((2, BM, BN), gl.float32, mma)\n    # Choose the weight policy once per CTA, outside the K loop.\n    if gl.program_id(0) % CACHE_PERIOD < CACHE_CG:\n        acc = _accumulate(\n            X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, acc,\n            M, N, K, SXM, SXK, SWN, SWK, BK, steps, PHASE,\n            mma, \".cg\", LOCAL_BUFFER,\n        )\n    else:\n        acc = _accumulate(\n            X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, acc,\n            M, N, K, SXM, SXK, SWN, SWK, BK, steps, PHASE,\n            mma, \"\", LOCAL_BUFFER,\n        )\n\n    # Place both FP32 K partials in the same thread before summing. Each\n    # logical output has one owner and is rounded to BF16 only after reduction.\n    if M <= 16:\n        reduction_layout: gl.constexpr = gl.BlockedLayout(\n            [2, 1, 4], [1, 8, 8], [1, 2, 2], [2, 1, 0],\n        )\n    else:\n        reduction_layout: gl.constexpr = gl.BlockedLayout(\n            [2, 1, 2], [1, 4, 16], [1, 2, 2], [2, 1, 0],\n        )\n    acc = gl.convert_layout(acc, reduction_layout)\n    total = gl.sum(acc, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, reduction_layout)\n    out_rows = start_m + gl.arange(0, BM, layout=gl.SliceLayout(1, out_layout))\n    out_cols = start_n + gl.arange(0, BN, layout=gl.SliceLayout(0, out_layout))\n    col_mask = (out_cols < N) & (out_cols < end_n)\n    if M * N >= 2**31:\n        out_rows = out_rows.to(gl.int64)\n    gl.store(\n        Y + out_rows[:, None] * N + out_cols[None, :], total.to(gl.bfloat16),\n        (out_rows[:, None] < M) & col_mask[None, :],\n    )\n\n\n# Keep the general kernel separate so its tuned instruction schedule is stable.\n@gluon.jit\ndef _weighted_projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    TILE_N: gl.constexpr, AREG: gl.constexpr,\n    PHASE: gl.constexpr,\n    CACHE_PERIOD: gl.constexpr, CACHE_CG: gl.constexpr,\n    LOCAL_BUFFER: gl.constexpr,\n):\n    # Eight contiguous column bands are visited in round-robin order.\n    # Cached CTAs own 52 columns and streaming CTAs own 46; the latter\n    # have less weight traffic to offset their lower cache reuse.\n    pid = gl.program_id(0).to(gl.uint32)\n    stripe = pid % 8\n    streaming = ((0x55 >> stripe) & 1) != 0\n    width = gl.where(streaming, 46, 52)\n    stripe_tiles: gl.constexpr = gl.cdiv(N, 392)\n    prefix = gl.full((), 0, gl.int32, gl.BlockedLayout([1], [64], [4], [0]))\n    for band in gl.static_range(8):\n        band_width = 46 if ((0x55 >> band) & 1) else 52\n        prefix += gl.where(stripe > band, band_width, 0)\n    start_n = prefix * stripe_tiles + (pid // 8) * width\n    # Signed tail arithmetic also masks completely empty final CTAs.\n    start_n = start_n.to(gl.int32)\n    end_n = start_n + width\n    start_m = 0\n\n    # Two wave pairs own disjoint, interleaved K partitions.\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[2, 1, 2],\n    )\n    if M == 8 or M == 16:\n        # The eight-row specialization keeps the logical row tile at eight.\n        # Both small-batch paths use a one-tile lookahead pipeline.\n        a_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 8], [1, 16, 4], [2, 1, 2], [2, 1, 0],\n        )\n    else:\n        a_layout: gl.constexpr = gl.BlockedLayout(\n            [1, AREG, 8], [1, 4, 16], [2, 2, 1], [2, 1, 0],\n        )\n    b_columns: gl.constexpr = 1 if M == 16 else 4\n    b_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 8, b_columns], [1, 16, 4], [2, 1, 2], [1, 2, 0],\n    )\n    a_split = gl.arange(\n        0, 2, layout=gl.SliceLayout(1, gl.SliceLayout(2, a_layout)),\n    )[:, None, None]\n    rows = start_m + gl.arange(\n        0, BM, layout=gl.SliceLayout(0, gl.SliceLayout(2, a_layout)),\n    )[None, :, None]\n    a_offset = gl.arange(\n        0, BK, layout=gl.SliceLayout(0, gl.SliceLayout(1, a_layout)),\n    )[None, None, :]\n    b_split = gl.arange(\n        0, 2, layout=gl.SliceLayout(1, gl.SliceLayout(2, b_layout)),\n    )[:, None, None]\n    b_offset = gl.arange(\n        0, BK, layout=gl.SliceLayout(0, gl.SliceLayout(2, b_layout)),\n    )[None, :, None]\n    local_cols = gl.arange(\n        0, BN, layout=gl.SliceLayout(0, gl.SliceLayout(1, b_layout)),\n    )[None, None, :]\n    if LOCAL_BUFFER:\n        W = W + start_n.to(gl.int64) * SWN\n        columns = local_cols\n        valid_n = gl.minimum(width, N - start_n)\n    else:\n        columns = start_n + local_cols\n        # Fetch only the logical N span of the physical 64-column MFMA tile.\n        columns = gl.where(columns < end_n, columns, N)\n        valid_n = N\n    steps: gl.constexpr = gl.cdiv(K, 2 * BK)\n    acc = gl.zeros((2, BM, BN), gl.float32, mma)\n    # Choose the weight policy once per CTA, outside the K loop.\n    if streaming:\n        acc = _accumulate(\n            X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, acc,\n            M, N, K, SXM, SXK, SWN, SWK, BK, steps, PHASE,\n            mma, \".cg\", LOCAL_BUFFER,\n        )\n    else:\n        acc = _accumulate(\n            X, W, rows, columns, valid_n, a_split, b_split, a_offset, b_offset, acc,\n            M, N, K, SXM, SXK, SWN, SWK, BK, steps, PHASE,\n            mma, \"\", LOCAL_BUFFER,\n        )\n\n    # Place both FP32 K partials in the same thread before summing. Each\n    # logical output has one owner and is rounded to BF16 only after reduction.\n    if M <= 16:\n        reduction_layout: gl.constexpr = gl.BlockedLayout(\n            [2, 1, 4], [1, 8, 8], [1, 2, 2], [2, 1, 0],\n        )\n    else:\n        reduction_layout: gl.constexpr = gl.BlockedLayout(\n            [2, 1, 2], [1, 4, 16], [1, 2, 2], [2, 1, 0],\n        )\n    acc = gl.convert_layout(acc, reduction_layout)\n    total = gl.sum(acc, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, reduction_layout)\n    out_rows = start_m + gl.arange(0, BM, layout=gl.SliceLayout(1, out_layout))\n    out_cols = start_n + gl.arange(0, BN, layout=gl.SliceLayout(0, out_layout))\n    col_mask = (out_cols < N) & (out_cols < end_n)\n    if M * N >= 2**31:\n        out_rows = out_rows.to(gl.int64)\n    gl.store(\n        Y + out_rows[:, None] * N + out_cols[None, :], total.to(gl.bfloat16),\n        (out_rows[:, None] < M) & col_mask[None, :],\n    )\n\n\ndef bf16_gemm_gluon(\n    x: torch.Tensor,\n    weight: torch.Tensor, out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T with FP32 accumulation and one BF16 rounding.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n\n    # Gluon buffer descriptors cover less than 2 GiB. Use ordinary loads for\n    # wider strided views; this choice depends only on tensor metadata.\n    local_buffer = (\n        m == 16\n        and (m - 1) * x.stride(0) + (k - 1) * x.stride(1) < 2**30 - 1\n        and n * weight.stride(0) + (k - 1) * weight.stride(1) < 2**30 - 1\n    )\n    tile_m = 8 if m == 8 else (16 if m <= 16 else 32)\n    tile_n = 56 if m == 8 else (52 if m < 8 else (50 if m <= 16 else 49))\n    if local_buffer:\n        tile_n = 49\n    phase = 5 if m in (8, 16) else (19 if m < 8 else 3)\n    # Alternate the eight-row weight policy while retaining complementary\n    # activation caching. Larger batches keep their established schedules.\n    cache_period = 2 if 8 <= m <= 16 else 4\n    cache_cg = 3 if m < 8 else 1\n    # Preserve the general strided path; specialize only this contiguous head.\n    weighted = (\n        m == 16 and n == 25008 and k == 6144\n        and x.stride() == (6144, 1) and weight.stride() == (6144, 1)\n    )\n    grid_n = triton.cdiv(n, tile_n)\n    if weighted:\n        grid_n = 8 * triton.cdiv(n, 392)\n        phase = 3\n    projection = _weighted_projection if weighted else _projection\n    projection[(grid_n, triton.cdiv(m, tile_m))](\n        x, weight, out, m, n, k, *x.stride(), *weight.stride(),\n        tile_m, 64, 128, tile_n, 1 if m <= 16 else 4, phase,\n        cache_period, cache_cg, local_buffer,\n        num_warps=4,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm_gluon(a, b, out)\n"
+      }
+    ]
+  }
+}
