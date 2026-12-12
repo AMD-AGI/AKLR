@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k1536",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1536,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 257
+      }
+    },
+    {
+      "axes": {
+        "m": 512
+      }
+    },
+    {
+      "axes": {
+        "m": 1024
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for a [m, k] and b [n, k], accumulated in float32 and rounded to bf16 once, written\ninto the caller's out [m, n]. Tuned for MiniMax-M3's dense-MLP down projection on one of eight tensor-parallel shards\n(n 6144, k 1536) at 257 to 1024 rows, on gfx950 (Gluon).\n\nrun launches one kernel. At m = 1024, `_composite_projection`: one program per 128-row by 192-column tile, three\n64-column subtiles sharing each 128 x 64 A panel, three LDS stages filled by async copies, MFMA 32x32x16, bf16\nstores. At other m, `_projection`: one program per down_bm x down_bn tile (64 x 128 up to 384 rows, 128 x 128 up to\n768, 256 x 128 above), 64-wide K steps through a three- or four-stage async-copy LDS pipeline, MFMA 32x32x16, and a\n32- or 64-row tail tile when m is not a multiple of the tile height; programs are interleaved by eight. No split-K:\none program accumulates each output tile, so the result is the same bytes on every run.\n\nThe file also holds the MLP's first half (the split-K gate/up projection into float32 partials and the SwiGLU\nreducer), kept as it was; run does not launch it.\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd import AMDMFMALayout, cdna4\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy\nfrom triton.language.core import range as loop_range\n\n\n@triton.constexpr_function\ndef _copy_layout(shared_layout, num_warps):\n    \"\"\"Use 16-byte copies for full tiles and 4-byte copies for small tails.\"\"\"\n    bases = shared_layout.offset_bases\n    vector_bits = 3 if len(bases) >= 9 + num_warps.bit_length() - 1 else 1\n    lane_end = vector_bits + 6\n    warp_end = lane_end + num_warps.bit_length() - 1\n    return gl.DistributedLinearLayout(\n        reg_bases=bases[:vector_bits] + bases[warp_end:],\n        lane_bases=bases[vector_bits:lane_end],\n        warp_bases=bases[lane_end:warp_end],\n        block_bases=[],\n        shape=shared_layout.shape,\n    )\n\n\n@gluon.jit\ndef _projection_tile(\n    X, W, Y, row_start, pn, split,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    SPLIT: gl.constexpr, PARTIAL: gl.constexpr,\n    STAGES: gl.constexpr, INSTR: gl.constexpr,\n    WM: gl.constexpr, WN: gl.constexpr,\n    UNROLL: gl.constexpr,\n    STORE_CACHE: gl.constexpr,\n    FULL_ROWS: gl.constexpr = False,\n):\n    mma_layout: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[INSTR, INSTR, 512 // INSTR], transposed=False,\n        warps_per_cta=[WM, WN],\n    )\n    dot_a: gl.constexpr = gl.DotOperandLayout(0, mma_layout, 8)\n    dot_b: gl.constexpr = gl.DotOperandLayout(1, mma_layout, 8)\n    shared_a: gl.constexpr = cdna4.compute_efficient_padded_shared_layout(\n        dot_a, [BM, BK], gl.bfloat16)\n    shared_b: gl.constexpr = cdna4.compute_efficient_padded_shared_layout(\n        dot_b, [BK, BN], gl.bfloat16)\n    load_a: gl.constexpr = _copy_layout(shared_a, WM * WN)\n    load_b: gl.constexpr = _copy_layout(shared_b, WM * WN)\n    a_buffer = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BM, BK], shared_a)\n    b_buffer = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BK, BN], shared_b)\n    rows = row_start + gl.arange(0, BM, layout=gl.SliceLayout(1, load_a))\n    cols = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, load_b))\n    ka = gl.arange(0, BK, layout=gl.SliceLayout(0, load_a))\n    kb = gl.arange(0, BK, layout=gl.SliceLayout(1, load_b))\n    begin = split * (K // SPLIT)\n    a_offsets = rows[:, None] * SXM + (begin + ka[None, :]) * SXK\n    b_offsets = cols[None, :] * SWN + (begin + kb[:, None]) * SWK\n    gl.static_assert(K % SPLIT == 0 and (K // SPLIT) % BK == 0)\n    gl.static_assert(N % BN == 0)\n    if FULL_ROWS or M % BM == 0:\n        a_mask = gl.full((BM, BK), True, gl.int1, load_a)\n    else:\n        a_mask = rows[:, None] < M\n    b_mask = gl.full((BK, BN), True, gl.int1, load_b)\n    for prefetch in gl.static_range(STAGES - 1):\n        async_copy.buffer_load_to_shared(\n            a_buffer.index(prefetch), X, a_offsets + prefetch * BK * SXK, a_mask, 0)\n        async_copy.buffer_load_to_shared(\n            b_buffer.index(prefetch), W, b_offsets + prefetch * BK * SWK, b_mask, 0)\n        async_copy.commit_group()\n    acc = gl.zeros((BM, BN), gl.float32, mma_layout)\n    for k in loop_range(gl.cdiv(K // SPLIT, BK) - (STAGES - 1),\n                        loop_unroll_factor=UNROLL):\n        async_copy.wait_group(STAGES - 2)\n        a = async_copy.load_shared_relaxed(a_buffer.index(k % STAGES), dot_a)\n        b = async_copy.load_shared_relaxed(b_buffer.index(k % STAGES), dot_b)\n        next_k = (k + STAGES - 1) * BK\n        async_copy.buffer_load_to_shared(\n            a_buffer.index((k + STAGES - 1) % STAGES), X, a_offsets + next_k * SXK,\n            a_mask, 0)\n        async_copy.buffer_load_to_shared(\n            b_buffer.index((k + STAGES - 1) % STAGES), W, b_offsets + next_k * SWK,\n            b_mask, 0)\n        async_copy.commit_group()\n        acc = cdna4.mfma(a, b, acc)\n    for tail in gl.static_range(STAGES - 1):\n        async_copy.wait_group(STAGES - 2 - tail)\n        index = (gl.cdiv(K // SPLIT, BK) - (STAGES - 1) + tail) % STAGES\n        a = async_copy.load_shared_relaxed(a_buffer.index(index), dot_a)\n        b = async_copy.load_shared_relaxed(b_buffer.index(index), dot_b)\n        acc = cdna4.mfma(a, b, acc)\n    out_rows = row_start + gl.arange(0, BM, layout=gl.SliceLayout(1, mma_layout))\n    out_cols = pn * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, mma_layout))\n    offsets = out_rows[:, None] * N + out_cols[None, :]\n    if FULL_ROWS:\n        mask = gl.full((BM, BN), True, gl.int1, mma_layout)\n    else:\n        mask = (out_rows[:, None] < M) & (out_cols[None, :] < N)\n    if PARTIAL:\n        cdna4.buffer_store(acc, Y, split * M * N + offsets, mask, cache=STORE_CACHE)\n    else:\n        cdna4.buffer_store(acc.to(gl.bfloat16), Y, offsets, mask, cache=STORE_CACHE)\n\n\n@gluon.jit\ndef _projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, BK: gl.constexpr,\n    SPLIT: gl.constexpr, PARTIAL: gl.constexpr,\n    STAGES: gl.constexpr, INSTR: gl.constexpr,\n    WM: gl.constexpr, WN: gl.constexpr,\n    UNROLL: gl.constexpr,\n    TAIL_BM: gl.constexpr,\n    STORE_CACHE: gl.constexpr,\n):\n    pm = gl.program_id(0)\n    pn = gl.program_id(1)\n    split = gl.program_id(2)\n    tiles_m: gl.constexpr = gl.cdiv(M, BM)\n    tiles_n: gl.constexpr = N // BN\n    tile = pm + tiles_m * (pn + tiles_n * split)\n    gl.static_assert((tiles_m * tiles_n * SPLIT) % 8 == 0)\n    tile = (tile % 8) * (tiles_m * tiles_n * SPLIT // 8) + tile // 8\n    pm = tile % tiles_m\n    pn = tile // tiles_m % tiles_n\n    split = tile // (tiles_m * tiles_n)\n    tail_bm: gl.constexpr = TAIL_BM\n    if M % BM > 0 and M % BM <= tail_bm:\n        if pm == M // BM:\n            _projection_tile(\n                X, W, Y, pm * BM, pn, split, M, N, K, SXM, SXK, SWN, SWK,\n                tail_bm, BN, BK, SPLIT, PARTIAL, STAGES,\n                16 if tail_bm < 64 else INSTR,\n                WM, WN, UNROLL, STORE_CACHE)\n        else:\n            _projection_tile(\n                X, W, Y, pm * BM, pn, split, M, N, K, SXM, SXK, SWN, SWK,\n                BM, BN, BK, SPLIT, PARTIAL, STAGES, INSTR,\n                WM, WN, UNROLL, STORE_CACHE, True)\n    else:\n        _projection_tile(\n            X, W, Y, pm * BM, pn, split, M, N, K, SXM, SXK, SWN, SWK,\n            BM, BN, BK, SPLIT, PARTIAL, STAGES, INSTR,\n            WM, WN, UNROLL, STORE_CACHE)\n\n\n@gluon.jit\ndef _composite_tile(\n    X, W, Y, pm, pn, split,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, NS: gl.constexpr, BK: gl.constexpr,\n    SPLIT: gl.constexpr, PARTIAL: gl.constexpr,\n    STAGES: gl.constexpr, INSTR: gl.constexpr,\n    WM: gl.constexpr, WN: gl.constexpr,\n    UNROLL: gl.constexpr, STORE_CACHE: gl.constexpr,\n    FOLD: gl.constexpr,\n):\n    \"\"\"Three feature subtiles share A; the first row tile can also fold a tiny tail.\"\"\"\n    mma: gl.constexpr = AMDMFMALayout(\n        version=4, instr_shape=[INSTR, INSTR, 512 // INSTR], transposed=False,\n        warps_per_cta=[WM, WN],\n    )\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    sa: gl.constexpr = cdna4.compute_efficient_padded_shared_layout(\n        da, [BM, BK], gl.bfloat16)\n    sb0: gl.constexpr = cdna4.compute_efficient_padded_shared_layout(\n        db, [BK, 2 * NS], gl.bfloat16)\n    sb1: gl.constexpr = cdna4.compute_efficient_padded_shared_layout(\n        db, [BK, NS], gl.bfloat16)\n    la: gl.constexpr = _copy_layout(sa, WM * WN)\n    lb0: gl.constexpr = _copy_layout(sb0, WM * WN)\n    lb1: gl.constexpr = _copy_layout(sb1, WM * WN)\n    ab = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BM, BK], sa)\n    b0b = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BK, 2 * NS], sb0)\n    b1b = gl.allocate_shared_memory(gl.bfloat16, [STAGES, BK, NS], sb1)\n    rows = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, la))\n    ka = split * (K // SPLIT) + gl.arange(0, BK, layout=gl.SliceLayout(0, la))\n    c0 = pn * (3 * NS) + gl.arange(0, 2 * NS, layout=gl.SliceLayout(0, lb0))\n    c1 = pn * (3 * NS) + 2 * NS + gl.arange(0, NS, layout=gl.SliceLayout(0, lb1))\n    k0 = split * (K // SPLIT) + gl.arange(0, BK, layout=gl.SliceLayout(1, lb0))\n    k1 = split * (K // SPLIT) + gl.arange(0, BK, layout=gl.SliceLayout(1, lb1))\n    ao = rows[:, None] * SXM + ka[None, :] * SXK\n    b0o = c0[None, :] * SWN + k0[:, None] * SWK\n    b1o = c1[None, :] * SWN + k1[:, None] * SWK\n    if FOLD:\n        gl.static_assert(PARTIAL and BK == 64 and INSTR == 16)\n        shared_tail: gl.constexpr = gl.PaddedSharedLayout.with_identity_for(\n            [[128, 8]], [16, BK], [1, 0])\n        load_tail: gl.constexpr = _copy_layout(shared_tail, WM * WN)\n        tail_buffer = gl.allocate_shared_memory(gl.bfloat16, [STAGES, 16, BK], shared_tail)\n        tail_rows = M // BM * BM + gl.arange(0, 16, layout=gl.SliceLayout(1, load_tail))\n        tail_k = split * (K // SPLIT) + gl.arange(0, BK, layout=gl.SliceLayout(0, load_tail))\n        tail_offsets = tail_rows[:, None] * SXM + tail_k[None, :] * SXK\n        tail_mask = tail_rows[:, None] < M\n        tail_acc0 = gl.zeros((16, 2 * NS), gl.float32, mma)\n        tail_acc1 = gl.zeros((16, NS), gl.float32, mma)\n    for prefetch in gl.static_range(STAGES - 1):\n        async_copy.buffer_load_to_shared(ab.index(prefetch), X, ao + prefetch * BK * SXK)\n        async_copy.buffer_load_to_shared(b0b.index(prefetch), W, b0o + prefetch * BK * SWK)\n        async_copy.buffer_load_to_shared(b1b.index(prefetch), W, b1o + prefetch * BK * SWK)\n        if FOLD:\n            async_copy.buffer_load_to_shared(\n                tail_buffer.index(prefetch), X, tail_offsets + prefetch * BK * SXK,\n                tail_mask, 0)\n        async_copy.commit_group()\n    acc0 = gl.zeros((BM, 2 * NS), gl.float32, mma)\n    acc1 = gl.zeros((BM, NS), gl.float32, mma)\n    for k in loop_range(K // SPLIT // BK - (STAGES - 1), loop_unroll_factor=UNROLL):\n        async_copy.wait_group(STAGES - 2)\n        a = async_copy.load_shared_relaxed(ab.index(k % STAGES), da)\n        b0 = async_copy.load_shared_relaxed(b0b.index(k % STAGES), db)\n        b1 = async_copy.load_shared_relaxed(b1b.index(k % STAGES), db)\n        if FOLD:\n            tail_a = async_copy.load_shared_relaxed(tail_buffer.index(k % STAGES), da)\n        next_k = (k + STAGES - 1) * BK\n        async_copy.buffer_load_to_shared(\n            ab.index((k + STAGES - 1) % STAGES), X, ao + next_k * SXK)\n        async_copy.buffer_load_to_shared(\n            b0b.index((k + STAGES - 1) % STAGES), W, b0o + next_k * SWK)\n        async_copy.buffer_load_to_shared(\n            b1b.index((k + STAGES - 1) % STAGES), W, b1o + next_k * SWK)\n        if FOLD:\n            async_copy.buffer_load_to_shared(\n                tail_buffer.index((k + STAGES - 1) % STAGES), X,\n                tail_offsets + next_k * SXK, tail_mask, 0)\n        async_copy.commit_group()\n        acc0 = cdna4.mfma(a, b0, acc0)\n        acc1 = cdna4.mfma(a, b1, acc1)\n        if FOLD:\n            tail_acc0 = cdna4.mfma(tail_a, b0, tail_acc0)\n            tail_acc1 = cdna4.mfma(tail_a, b1, tail_acc1)\n    for tail in gl.static_range(STAGES - 1):\n        async_copy.wait_group(STAGES - 2 - tail)\n        index = (K // SPLIT // BK - (STAGES - 1) + tail) % STAGES\n        a = async_copy.load_shared_relaxed(ab.index(index), da)\n        b0 = async_copy.load_shared_relaxed(b0b.index(index), db)\n        b1 = async_copy.load_shared_relaxed(b1b.index(index), db)\n        acc0 = cdna4.mfma(a, b0, acc0)\n        acc1 = cdna4.mfma(a, b1, acc1)\n        if FOLD:\n            tail_a = async_copy.load_shared_relaxed(tail_buffer.index(index), da)\n            tail_acc0 = cdna4.mfma(tail_a, b0, tail_acc0)\n            tail_acc1 = cdna4.mfma(tail_a, b1, tail_acc1)\n    out_rows = pm * BM + gl.arange(0, BM, layout=gl.SliceLayout(1, mma))\n    out_c0 = pn * (3 * NS) + gl.arange(0, 2 * NS, layout=gl.SliceLayout(0, mma))\n    out_c1 = pn * (3 * NS) + 2 * NS + gl.arange(0, NS, layout=gl.SliceLayout(0, mma))\n    off0 = out_rows[:, None] * N + out_c0[None, :]\n    off1 = out_rows[:, None] * N + out_c1[None, :]\n    if PARTIAL:\n        cdna4.buffer_store(acc0, Y, split * M * N + off0, cache=STORE_CACHE)\n        cdna4.buffer_store(acc1, Y, split * M * N + off1, cache=STORE_CACHE)\n    else:\n        cdna4.buffer_store(acc0.to(gl.bfloat16), Y, off0, cache=STORE_CACHE)\n        cdna4.buffer_store(acc1.to(gl.bfloat16), Y, off1, cache=STORE_CACHE)\n\n    if FOLD:\n        out_tail_rows = M // BM * BM + gl.arange(0, 16, layout=gl.SliceLayout(1, mma))\n        tail_out0 = out_tail_rows[:, None] * N + out_c0[None, :]\n        tail_out1 = out_tail_rows[:, None] * N + out_c1[None, :]\n        cdna4.buffer_store(\n            tail_acc0, Y, split * M * N + tail_out0,\n            out_tail_rows[:, None] < M, cache=STORE_CACHE)\n        cdna4.buffer_store(\n            tail_acc1, Y, split * M * N + tail_out1,\n            out_tail_rows[:, None] < M, cache=STORE_CACHE)\n\n\n@gluon.jit\ndef _composite_projection(\n    X, W, Y,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    SXM: gl.constexpr, SXK: gl.constexpr,\n    SWN: gl.constexpr, SWK: gl.constexpr,\n    BM: gl.constexpr, NS: gl.constexpr, BK: gl.constexpr,\n    SPLIT: gl.constexpr, PARTIAL: gl.constexpr,\n    STAGES: gl.constexpr, INSTR: gl.constexpr,\n    WM: gl.constexpr, WN: gl.constexpr,\n    UNROLL: gl.constexpr, STORE_CACHE: gl.constexpr,\n):\n    \"\"\"Composite projection, optionally folding 1--16 leftover rows into pm=0.\"\"\"\n    gl.static_assert(N % (3 * NS) == 0 and M % BM <= 16)\n    gl.static_assert(K % SPLIT == 0 and (K // SPLIT) % BK == 0)\n    tiles_m: gl.constexpr = M // BM\n    tiles_n: gl.constexpr = N // (3 * NS)\n    tiles: gl.constexpr = tiles_m * tiles_n * SPLIT\n    gl.static_assert(tiles % 8 == 0)\n    tile = gl.program_id(0)\n    tile = (tile % 8) * (tiles // 8) + tile // 8\n    pm = tile % tiles_m\n    pn = tile // tiles_m % tiles_n\n    split = tile // (tiles_m * tiles_n)\n    if M % BM != 0:\n        if pm == 0:\n            _composite_tile(\n                X, W, Y, pm, pn, split, M, N, K, SXM, SXK, SWN, SWK,\n                BM, NS, BK, SPLIT, PARTIAL, STAGES, INSTR, WM, WN,\n                UNROLL, STORE_CACHE, True)\n        else:\n            _composite_tile(\n                X, W, Y, pm, pn, split, M, N, K, SXM, SXK, SWN, SWK,\n                BM, NS, BK, SPLIT, PARTIAL, STAGES, INSTR, WM, WN,\n                UNROLL, STORE_CACHE, False)\n    else:\n        _composite_tile(\n            X, W, Y, pm, pn, split, M, N, K, SXM, SXK, SWN, SWK,\n            BM, NS, BK, SPLIT, PARTIAL, STAGES, INSTR, WM, WN,\n            UNROLL, STORE_CACHE, False)\n\n\n@gluon.jit\ndef _reduce_swiglu(\n    P, Y, M: gl.constexpr, I: gl.constexpr, SPLIT: gl.constexpr,\n    BLOCK: gl.constexpr, VECTOR: gl.constexpr,\n    ROW_TILED: gl.constexpr, BUFFER: gl.constexpr,\n):\n    layout: gl.constexpr = gl.BlockedLayout([VECTOR], [64], [gl.num_warps()], [0])\n    col = gl.program_id(0) * BLOCK + gl.arange(0, BLOCK, layout=layout)\n    if ROW_TILED:\n        row = gl.program_id(1)\n        x = row * I + col\n        packed_offset = row * (2 * I) + col\n        mask = col < I\n    else:\n        x = col\n        packed_offset = (x // I) * (2 * I) + x % I\n        mask = x < M * I\n    gate = gl.full((BLOCK,), 0.0, gl.float32, layout)\n    up = gl.full((BLOCK,), 0.0, gl.float32, layout)\n    for split in gl.static_range(SPLIT):\n        offset = split * (2 * M * I) + packed_offset\n        if BUFFER:\n            gate += cdna4.buffer_load(P, offset, mask, 0)\n            up += cdna4.buffer_load(P, offset + I, mask, 0)\n        else:\n            gate += gl.load(P + offset, mask, 0)\n            up += gl.load(P + offset + I, mask, 0)\n    # Both BF16 staging boundaries are part of the numerical contract.\n    gate = gl.minimum(gate.to(gl.bfloat16).to(gl.float32), 7.0)\n    up = gl.clamp(up.to(gl.bfloat16).to(gl.float32), -7.0, 7.0)\n    activated = gate / (1.0 + gl.exp(-1.702 * gate)) * (up + 1.0)\n    if BUFFER:\n        cdna4.buffer_store(activated.to(gl.bfloat16), Y, x, mask)\n    else:\n        gl.store(Y + x, activated.to(gl.bfloat16), mask)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    \"\"\"out = a @ b.T: the down-projection launch of the MLP this file was tuned in, into out.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n\n    if m <= 384:\n        remaining_rows = m % 64\n        down_bm, down_bn, down_stages = 64, 128, 4\n        down_wm, down_wn, down_unroll = 2, 4, 21\n        down_tail = 32 if remaining_rows <= 32 else 64\n    elif m <= 768:\n        down_bm, down_bn, down_stages = 128, 128, 3\n        down_wm, down_wn, down_unroll, down_tail = 2, 4, 3, 64\n        if m % 128 == 0:\n            down_unroll = 22\n    elif 0 < m % 256 <= 64:\n        down_bm, down_bn, down_stages = 256, 128, 3\n        down_wm, down_wn, down_unroll, down_tail = 4, 2, 3, 64\n    else:\n        down_bm, down_bn, down_stages = 256, 128, 3\n        down_wm, down_wn, down_unroll, down_tail = 4, 4, 3, 128\n\n    overlap_schedule = ([\"amdgpu-sched-strategy\", \"coexec\"],)\n    down_schedule = overlap_schedule if m == 512 else ()\n\n    if m == 1024:\n        _composite_projection[(m // 128 * (n // 192),)](\n            a, b, out, m, n, k,\n            *a.stride(), *b.stride(),\n            128, 64, 64, 1, False, 3, 32, 4, 2, 22, \".cs\", num_warps=8)\n    else:\n        _projection[(triton.cdiv(m, down_bm), n // down_bn, 1)](\n            a, b, out, m, n, k,\n            *a.stride(), *b.stride(),\n            down_bm, down_bn, 64, 1, False, down_stages, 32, down_wm, down_wn,\n            down_unroll, down_tail, \".cs\", num_warps=down_wm * down_wn,\n            llvm_fn_attrs=down_schedule)\n"
+      }
+    ]
+  }
+}

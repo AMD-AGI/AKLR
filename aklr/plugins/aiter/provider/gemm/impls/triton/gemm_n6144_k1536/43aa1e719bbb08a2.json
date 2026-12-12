@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6144_k1536",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6144,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1536,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for a [m, k] and b [n, k], accumulated in float32 and rounded to bf16 once, written\ninto the caller's out [m, n]. Tuned for one row of MiniMax-M3's dense-MLP down projection on one of eight\ntensor-parallel shards (n 6144, k 1536), on gfx950 (Gluon).\n\nrun launches `_packed_projection` once, through `_project` (activate=False): one single-wave program per four\noutput columns, the column tiles visited interleaved by eight; K walked 512 at a time as 64 groups of 8-value bf16\npackets, each accumulated with float32 FMA dot products; the groups' partials summed in registers and then across\nlanes (COL_REDUCE), and the row stored row-major as bf16. No atomics, no split across programs: the result is the\nsame bytes on every run.\n\n`_project` picks its tiling from the row count; at 2 to 4 rows its down-projection epilogue writes column-major\n(COLUMN_MAJOR), which out is not, so this file serves m = 1 only. The file also holds the MLP's gate/up projection\nwith the SwiGLU epilogue (activate=True), kept as it was; run does not launch it.\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _read_values(pointer, offsets, mask, BUFFER: gl.constexpr, CACHE: gl.constexpr):\n    if BUFFER:\n        return gl.amd.cdna3.buffer_load(pointer, offsets, mask, other=0, cache=CACHE)\n    return gl.load(pointer + offsets, mask, other=0, cache_modifier=CACHE)\n\n\n@gluon.jit\ndef _swiglu(gate, up):\n    gate = gl.minimum(gate.to(gl.float32), 7.0)\n    up = gl.clamp(up.to(gl.float32), -7.0, 7.0)\n    # Keep the two FP32 multiplies separate for arithmetic equivalence.\n    # The upper gate clamp makes the exp underflow fixup unnecessary.\n    exponential = gl.exp2((-1.702 * gate) * 1.4426950408889634)\n    return (gate / (1.0 + exponential) * (up + 1.0)).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _packed_projection(\n    hidden, weight, output,\n    M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n    XM: gl.constexpr, XK: gl.constexpr,\n    WN: gl.constexpr, WK: gl.constexpr, Y_ROW_STRIDE: gl.constexpr,\n    BM: gl.constexpr, BN: gl.constexpr, ACTIVATE: gl.constexpr,\n    GROUPS: gl.constexpr, WARPS: gl.constexpr, ROW_LANES: gl.constexpr,\n    REDUCE_ROWS: gl.constexpr, UNROLL: gl.constexpr, PID_GROUP: gl.constexpr,\n    BUFFER: gl.constexpr, WEIGHT_BUFFER: gl.constexpr, CACHE: gl.constexpr,\n    LOCAL_GROUPS: gl.constexpr, COL_REDUCE: gl.constexpr,\n    STAGED_REDUCE: gl.constexpr,\n    FOLD_COLUMNS: gl.constexpr, COLUMN_MAJOR: gl.constexpr,\n    COLUMN_OWNED: gl.constexpr, SCRATCH_TILE: gl.constexpr,\n    PREFETCH_ACTIVATION: gl.constexpr, REORDER_GATE: gl.constexpr,\n):\n    # Eight adjacent BF16 values form one vector load and four packed dot2s.\n    PACK: gl.constexpr = 8\n    waves: gl.constexpr = [1, 1, WARPS]\n    column_lanes: gl.constexpr = 4 if COLUMN_OWNED else 1\n    accum_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1],\n        [64 // ROW_LANES // column_lanes, ROW_LANES, column_lanes],\n        waves, [0, 2, 1],\n    )\n    a_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, PACK], [64 // ROW_LANES, ROW_LANES, 1], waves, [2, 0, 1]\n    )\n    b_layout: gl.constexpr = gl.BlockedLayout(\n        [1, PACK, 1], [64 // column_lanes, 1, column_lanes], waves, [1, 0, 2]\n    )\n    ag = gl.arange(\n        0, GROUPS, layout=gl.SliceLayout(1, gl.SliceLayout(2, a_layout))\n    )[:, None, None]\n    if M <= BM:\n        row_start = 0\n    else:\n        row_start = gl.program_id(1) * BM\n    am = (\n        row_start\n        + gl.arange(0, BM, layout=gl.SliceLayout(0, gl.SliceLayout(2, a_layout)))\n    )[None, :, None]\n    ak = gl.arange(\n        0, PACK, layout=gl.SliceLayout(0, gl.SliceLayout(1, a_layout))\n    )[None, None, :]\n    bg = gl.arange(\n        0, GROUPS, layout=gl.SliceLayout(1, gl.SliceLayout(2, b_layout))\n    )[:, None, None]\n    bk = gl.arange(\n        0, PACK, layout=gl.SliceLayout(0, gl.SliceLayout(2, b_layout))\n    )[None, :, None]\n    column_tile = gl.program_id(0)\n    if not ACTIVATE and BM == 1:\n        # CTA indices are nonnegative; avoid signed division/address fixups.\n        column_tile = column_tile.to(gl.uint32)\n    if gl.cdiv(N, BN) % PID_GROUP == 0:\n        column_tile = (\n            (column_tile % PID_GROUP) * (gl.cdiv(N, BN) // PID_GROUP)\n            + column_tile // PID_GROUP\n        )\n    if REORDER_GATE:\n        # Permute only the low four bits, within complete 32-column blocks.\n        # This is a bijection: the source bits (5..8) are unchanged by the XOR.\n        column_tile = column_tile ^ ((column_tile >> 5) & 15)\n    bn = (\n        column_tile * BN\n        + gl.arange(0, BN, layout=gl.SliceLayout(0, gl.SliceLayout(1, b_layout)))\n    )[None, None, :]\n    if not BUFFER:\n        # Global addressing must not overflow before adding to the pointer.\n        am = am.to(gl.int64)\n        ag, ak = ag.to(gl.int64), ak.to(gl.int64)\n        bg, bk = bg.to(gl.int64), bk.to(gl.int64)\n        bn = bn.to(gl.int64)\n    acc = gl.full((GROUPS, BM, BN), 0, gl.float32, accum_layout)\n    if ACTIVATE:\n        up_acc = gl.full((GROUPS, BM, BN), 0, gl.float32, accum_layout)\n    full_m: gl.constexpr = M % BM == 0\n    full_n: gl.constexpr = N % BN == 0\n    full_k: gl.constexpr = K % (GROUPS * PACK * UNROLL) == 0\n    if PREFETCH_ACTIVATION:\n        # Pipeline the small activation operand, including its lane exchange.\n        # The carried packet is always invocation-local and mask-initialized.\n        first_k = ag * PACK + ak\n        if SCRATCH_TILE:\n            first_offsets = (\n                ((first_k // SCRATCH_TILE) * M + am) * SCRATCH_TILE\n                + first_k % SCRATCH_TILE\n            )\n        else:\n            first_offsets = am * XM + first_k * XK\n        next_a = _read_values(\n            hidden, first_offsets,\n            ((am < M) | full_m) & (first_k < K), BUFFER, \"\",\n        )\n        next_a = gl.convert_layout(next_a, gl.DotOperandLayout(0, accum_layout, 0))\n    for group in range(gl.cdiv(K, GROUPS * PACK * UNROLL)):\n        for u in gl.static_range(UNROLL):\n            base = (group * UNROLL + u) * GROUPS * PACK\n            ka = base + ag * PACK + ak\n            kb = base + bg * PACK + bk\n            if not ACTIVATE and SCRATCH_TILE:\n                # The private intermediate is [K // 8, M, 8]. Each row's\n                # packet remains contiguous for the 128-bit activation loads.\n                a_offsets = (\n                    ((ka // SCRATCH_TILE) * M + am) * SCRATCH_TILE\n                    + ka % SCRATCH_TILE\n                )\n            else:\n                a_offsets = am * XM + ka * XK\n            if PREFETCH_ACTIVATION:\n                a = next_a\n                next_k = base + GROUPS * PACK + ag * PACK + ak\n                if SCRATCH_TILE:\n                    next_offsets = (\n                        ((next_k // SCRATCH_TILE) * M + am) * SCRATCH_TILE\n                        + next_k % SCRATCH_TILE\n                    )\n                else:\n                    next_offsets = am * XM + next_k * XK\n                next_a = _read_values(\n                    hidden, next_offsets,\n                    ((am < M) | full_m) & (next_k < K), BUFFER, \"\",\n                )\n                next_a = gl.convert_layout(\n                    next_a, gl.DotOperandLayout(0, accum_layout, 0)\n                )\n            else:\n                a = _read_values(\n                    hidden, a_offsets,\n                    ((am < M) | full_m) & ((ka < K) | full_k), BUFFER, \"\",\n                )\n            weight_mask = ((bn < N) | full_n) & ((kb < K) | full_k)\n            b = _read_values(\n                weight, bn * WN + kb * WK, weight_mask,\n                BUFFER and WEIGHT_BUFFER, CACHE,\n            )\n            a = gl.convert_layout(a, gl.DotOperandLayout(0, accum_layout, 0))\n            b = gl.convert_layout(b, gl.DotOperandLayout(1, accum_layout, 0))\n            acc = gl.dot_fma(a, b, acc)\n            if ACTIVATE:\n                up = _read_values(\n                    weight, (bn + N) * WN + kb * WK, weight_mask,\n                    BUFFER and WEIGHT_BUFFER, CACHE,\n                )\n                up = gl.convert_layout(up, gl.DotOperandLayout(1, accum_layout, 0))\n                up_acc = gl.dot_fma(a, up, up_acc)\n\n    if COLUMN_OWNED:\n        # Keep down weights in their native column lanes. Exchange the smaller\n        # activation operand, fold local K partials, and store all four rows\n        # together in one column-major BF16 vector.\n        lane_groups: gl.constexpr = 16\n        acc = gl.sum(\n            gl.reshape(acc, (GROUPS // lane_groups, lane_groups, BM, BN)), 0\n        )\n        out_layout: gl.constexpr = gl.SliceLayout(0, accum_layout)\n        value = gl.convert_layout(gl.sum(acc, 0).to(gl.bfloat16), out_layout)\n    elif FOLD_COLUMNS:\n        # Fold local K groups, then exchange ownership for row/column reductions.\n        lane_groups: gl.constexpr = 64 // ROW_LANES\n        if GROUPS > lane_groups:\n            acc = gl.sum(\n                gl.reshape(acc, (GROUPS // lane_groups, lane_groups, BM, BN)), 0\n            )\n        if ROW_LANES != BM:\n            row_layout: gl.constexpr = gl.BlockedLayout(\n                [1, 1, 1], [64 // BM, BM, 1], waves, [0, 2, 1]\n            )\n            acc = gl.convert_layout(acc, row_layout)\n            acc = gl.sum(\n                gl.reshape(acc, (BM // ROW_LANES, 64 // BM, BM, BN)), 0\n            )\n        first_column_layout: gl.constexpr = gl.BlockedLayout(\n            [1, 1, 1], [32 // BM, BM, 2], waves, [0, 2, 1]\n        )\n        acc = gl.convert_layout(acc, first_column_layout)\n        acc = gl.sum(gl.reshape(acc, (2, 32 // BM, BM, BN)), 0)\n        out_layout: gl.constexpr = gl.SliceLayout(0, first_column_layout)\n        value = gl.convert_layout(gl.sum(acc, 0).to(gl.bfloat16), out_layout)\n    else:\n        # Collapse register-local K partials before the row exchange. In the M=2\n        # gate projection this halves the exchange without additional lane traffic.\n        if LOCAL_GROUPS:\n            acc = gl.sum(\n                gl.reshape(acc, (GROUPS // LOCAL_GROUPS, LOCAL_GROUPS, BM, BN)), 0\n            )\n            if ACTIVATE:\n                up_acc = gl.sum(\n                    gl.reshape(up_acc, (GROUPS // LOCAL_GROUPS, LOCAL_GROUPS, BM, BN)), 0\n                )\n\n        if STAGED_REDUCE:\n            # Exchange one M bit with a K bit. The resulting K pair is local,\n            # so folding it before the second row exchange avoids an LDS roundtrip.\n            half_row_layout: gl.constexpr = gl.BlockedLayout(\n                [1, 1, 1], [32, 2, 1], waves, [0, 2, 1]\n            )\n            acc = gl.convert_layout(acc, half_row_layout)\n            up_acc = gl.convert_layout(up_acc, half_row_layout)\n            acc = gl.sum(gl.reshape(acc, (2, GROUPS // 2, BM, BN)), 0)\n            up_acc = gl.sum(gl.reshape(up_acc, (2, GROUPS // 2, BM, BN)), 0)\n\n        # Redistribute the completed partials before reducing. This lets distinct\n        # row lanes execute the reductions and nonlinear epilogue concurrently.\n        if COL_REDUCE:\n            # Keep coalesced K lanes in the dot loop; share column reductions only\n            # in the epilogue, after all eight-BF16 packets have been consumed.\n            half_column_layout: gl.constexpr = gl.BlockedLayout(\n                [1, 1, 1], [32, 1, 2], waves, [0, 2, 1]\n            )\n            acc = gl.convert_layout(acc, half_column_layout)\n            acc = gl.sum(gl.reshape(acc, (2, GROUPS // 2, BM, BN)), 0)\n            reduce_layout: gl.constexpr = gl.BlockedLayout(\n                [1, 1, 1], [16, 1, 4], waves, [0, 2, 1]\n            )\n            acc = gl.convert_layout(acc, reduce_layout)\n            out_layout: gl.constexpr = gl.SliceLayout(0, reduce_layout)\n        elif REDUCE_ROWS:\n            reduce_layout: gl.constexpr = gl.BlockedLayout(\n                [1, 1, 1], [64 // BM, BM, 1], waves, [0, 2, 1]\n            )\n            acc = gl.convert_layout(acc, reduce_layout)\n            if ACTIVATE:\n                up_acc = gl.convert_layout(up_acc, reduce_layout)\n            out_layout: gl.constexpr = gl.SliceLayout(0, reduce_layout)\n        else:\n            out_layout: gl.constexpr = gl.SliceLayout(0, accum_layout)\n\n        # Preserve both BF16 boundaries: projections, then activated values.\n        if ACTIVATE and BM > 1:\n            # Round the gate/up pair together to use packed BF16 conversion.\n            gate_value = gl.sum(acc, 0)\n            up_value = gl.sum(up_acc, 0)\n            gate_value, up_value = gl.split(gl.join(gate_value, up_value).to(gl.bfloat16))\n            value = gl.convert_layout(_swiglu(gate_value, up_value), out_layout)\n        else:\n            value = gl.sum(acc, 0).to(gl.bfloat16)\n            if ACTIVATE:\n                value = _swiglu(value, gl.sum(up_acc, 0).to(gl.bfloat16))\n    m = row_start + gl.arange(0, BM, layout=gl.SliceLayout(1, out_layout))\n    n = column_tile * BN + gl.arange(0, BN, layout=gl.SliceLayout(0, out_layout))\n    if M * N >= 2**31:\n        m, n = m.to(gl.int64), n.to(gl.int64)\n    if ACTIVATE and SCRATCH_TILE:\n        offsets = (\n            ((n[None, :] // SCRATCH_TILE) * M + m[:, None]) * SCRATCH_TILE\n            + n[None, :] % SCRATCH_TILE\n        )\n    elif ACTIVATE:\n        offsets = m[:, None] * Y_ROW_STRIDE + n[None, :]\n    elif COLUMN_MAJOR:\n        offsets = m[:, None] + n[None, :] * M\n    else:\n        offsets = m[:, None] * N + n[None, :]\n    gl.store(\n        output + offsets, value,\n        ((m[:, None] < M) | full_m) & ((n[None, :] < N) | full_n),\n    )\n\n\ndef _fits_buffer_offsets(tensor: torch.Tensor) -> bool:\n    \"\"\"Conservatively bound byte offsets for AMD buffer addressing.\"\"\"\n    last_element = sum(\n        (size - 1) * stride for size, stride in zip(tensor.shape, tensor.stride())\n    )\n    # Unused singleton strides must also fit narrow scalar address operands.\n    return last_element * tensor.element_size() < 2**31 and all(\n        stride < 2**31 for stride in tensor.stride()\n    )\n\n\ndef _project(hidden, weight, output, *, activate: bool, scratch_tile: int = 0):\n    \"\"\"Choose tiling and row ownership from tensor metadata only.\"\"\"\n    m, k = hidden.shape\n    n = output.shape[1]\n    batch_tile = min(4, triton.next_power_of_2(m))\n    groups, row_lanes, reduce_rows = 64, 1, False\n    local_groups, occupancy = 0, 0\n    reorder_gate = activate and m == 4 and n % 32 == 0 and k % 1024 == 0\n    if activate:\n        if batch_tile == 1:\n            columns, warps, unroll = 2, 2, 3\n            cache, tile_group, weight_buffer = \".cg\", 2, True\n        elif batch_tile == 2:\n            # More independent K partials, with one output column per wave.\n            columns, warps, groups, unroll = 1, 1, 128, 6\n            cache, tile_group, weight_buffer = \".cg\", 1, False\n            local_groups, reduce_rows = 64, True\n        else:\n            # Bound the permuted gate loop to two 512-element packets. Larger\n            # bodies increase live weight registers and disrupt load overlap.\n            columns, warps, unroll = 1, 1, 2 if reorder_gate else 1\n            cache, tile_group, weight_buffer = \"\", 1, True\n            reduce_rows = True\n            occupancy = 2\n    else:\n        columns, warps, unroll = 4, 1, 1\n        if batch_tile == 1:\n            cache, tile_group, weight_buffer = \"\", 8, False\n        elif batch_tile == 2:\n            cache, tile_group, weight_buffer = \"\", 8, False\n            occupancy = 3\n        else:\n            # Four-row decode keeps weights in column lanes; larger row tiles\n            # retain the original row ownership and masked fallback.\n            cache, tile_group = \".cg\", 24\n            unroll = 3\n            row_lanes = 1 if m == 4 else 4\n            weight_buffer = m != 4\n            occupancy = 2\n\n    # The short two-row down projection benefits from an ILP-oriented schedule.\n    # Keep the established gate and four-row schedules unchanged.\n    scheduler_attributes = (\n        [[\"amdgpu-sched-strategy\", \"max-ilp\"]]\n        if not activate and batch_tile == 2\n        else []\n    )\n    return _packed_projection[(triton.cdiv(n, columns), triton.cdiv(m, batch_tile))](\n        hidden, weight, output, m, n, k,\n        *hidden.stride(), *weight.stride(), output.stride(0),\n        BM=batch_tile, BN=columns, ACTIVATE=activate,\n        GROUPS=groups, WARPS=warps, ROW_LANES=row_lanes,\n        REDUCE_ROWS=reduce_rows, UNROLL=unroll, PID_GROUP=tile_group,\n        CACHE=cache, LOCAL_GROUPS=local_groups,\n        COL_REDUCE=not activate and batch_tile == 1,\n        STAGED_REDUCE=activate and batch_tile == 4,\n        BUFFER=_fits_buffer_offsets(hidden) and _fits_buffer_offsets(weight),\n        WEIGHT_BUFFER=weight_buffer,\n        FOLD_COLUMNS=not activate and 1 < m < 4,\n        COLUMN_MAJOR=not activate and 1 < m <= 4,\n        COLUMN_OWNED=not activate and m == 4,\n        SCRATCH_TILE=scratch_tile,\n        PREFETCH_ACTIVATION=not activate and batch_tile == 2,\n        REORDER_GATE=reorder_gate,\n        num_warps=warps, waves_per_eu=occupancy,\n        llvm_fn_attrs=scheduler_attributes,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    \"\"\"out = a @ b.T at one row: the down-projection launch of the MLP this file was tuned in, into out.\"\"\"\n    # One row: the entry's scratch tile is 0 and its output row-major, as here.\n    scratch_tile = 0\n    _project(\n        a, b, out, activate=False, scratch_tile=scratch_tile\n    )\n"
+      }
+    ]
+  }
+}
