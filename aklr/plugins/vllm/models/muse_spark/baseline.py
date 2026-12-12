@@ -14,7 +14,21 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["MuseSparkMoeBaseline"]
+__all__ = ["MuseSparkMoeBaseline", "pooling_projection"]
+
+
+def pooling_projection(x, weight):
+    """vLLM 0.35.0's projection of Muse Spark's pooler or unpooler (a ``ReplicatedLinear`` without a bias, its
+    ``_pooling_projection``): on CDNA3 and CDNA4 its default unquantized GEMM (``rocm_unquantized_gemm``), elsewhere
+    ``MuseSparkTorchLinearMethod``'s ``F.linear``."""
+    import torch.nn.functional as F
+    from vllm.platforms.rocm import get_cdna_version
+
+    if get_cdna_version() in (3, 4):
+        import vllm.model_executor.layers.utils  # noqa: F401 - registers vllm::rocm_unquantized_gemm
+
+        return torch.ops.vllm.rocm_unquantized_gemm(x, weight, None)
+    return F.linear(x, weight)
 
 
 @functools.cache

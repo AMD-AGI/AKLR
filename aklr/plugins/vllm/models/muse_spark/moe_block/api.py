@@ -131,7 +131,7 @@ def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
         getattr(moe, name, None) for name in ("moe_router", "pre_expert_norm", "post_expert_norm")
     )
     if None in (experts, quant, config, router, pre, post):
-        return "not Muse Spark's MoE as vLLM 0.34 builds it"
+        return "not Muse Spark's MoE as vLLM 0.34 and 0.35 build it"
     if getattr(moe, "pooler", None) is None or getattr(moe, "unpooler", None) is None:
         return "out of contract (no pooler or unpooler)"
     activation = getattr(getattr(experts, "activation", None), "name", None)
@@ -322,9 +322,15 @@ def _reducing(tp):
 
 
 def _vllm(moe, hidden_states) -> torch.Tensor:
-    """The path the op replaces, on the same rows: ``MuseSparkMoE.forward``'s body as vLLM runs it."""
+    """The path the op replaces, on the same rows: ``MuseSparkMoE.forward``'s body as vLLM runs it, the layer's
+    all-reduce of the experts' output included where the layer reduces it rather than the runner (vLLM 0.35.0's
+    ``defer_reduce``)."""
     router_logits = moe._router_logits(hidden_states)
     experts_out = moe.experts(hidden_states=moe._pool(hidden_states), router_logits=router_logits)
+    if getattr(moe, "defer_reduce", False):
+        from vllm.distributed import tensor_model_parallel_all_reduce
+
+        experts_out = tensor_model_parallel_all_reduce(experts_out)
     out, _ = moe.unpooler(experts_out)
     return out
 

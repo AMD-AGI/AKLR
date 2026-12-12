@@ -177,3 +177,25 @@ def test_the_triton_decode_route_reads_attn_dcp_size(sglang, monkeypatch):
     assert triton_decode(Backend([1, 1], 9000), *args).shape == (2, HEADS, LATENT)
     assert triton_decode(Backend([1, 1], 9000, attn_dcp_size=2), *args) is (FallbackReason.OUT_OF_CONTRACT)
     assert len(decode.calls) == 1
+
+
+TRITON_PREFILL = "sglang.kernels.ops.attention.dsa.triton_sparse_mla.triton_sparse_mla_fwd"
+
+
+@pytest.mark.parametrize(
+    "option", [{"return_lse": True}, {"bf16_dot": True}], ids=["with_its_lse", "with_bf16_dots"]
+)
+def test_the_triton_prefill_route_leaves_an_lse_or_bf16_dots_to_sglang(sglang, ops, monkeypatch, option):
+    """sglang 1.0.0's triton_sparse_mla_fwd: its natural-log LSE (the DCP Triton extend's) and dots in bf16 on a raw
+    fp8 pool are no op's."""
+    prefill = Op()
+    monkeypatch.setattr(dsa_api, "dsa_sparse_mla_prefill", prefill)
+    sglang.backend = Backend([512, 512], 1024)
+    q = torch.zeros(1024, HEADS, WIDTH, dtype=torch.float8_e4m3fn)
+    kv = torch.zeros(SLOTS, 1, WIDTH, dtype=torch.float8_e4m3fn)
+    indices = torch.zeros(1024, 1, TOPK, dtype=torch.int32)
+    route = ROUTES[TRITON_PREFILL]
+    args = (q[..., :LATENT], q[..., LATENT:], kv, indices, 0.0625, LATENT)
+    assert route(*args, **option) is FallbackReason.OUT_OF_CONTRACT
+    assert not prefill.calls and not ops.verify.calls
+    assert route(*args).shape == (1, 1024, HEADS, LATENT) and len(prefill.calls) == 1

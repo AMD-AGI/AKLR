@@ -348,71 +348,61 @@ def test_a_version_is_the_year_the_month_and_the_next_free_number_of_the_day_it_
 def test_the_day_is_beijings(release):
     assert release.beijing_today(datetime(2027, 1, 14, 16, 30, tzinfo=timezone.utc)) == FRIDAY
     assert release.beijing_today(datetime(2027, 1, 14, 15, 30, tzinfo=timezone.utc)) == THURSDAY
+    assert release.beijing_today(datetime(2026, 12, 10, 16, 0, tzinfo=timezone.utc)) == date(2026, 12, 11)
+    assert release.beijing_today(datetime(2026, 12, 12, 16, 0, tzinfo=timezone.utc)) == date(2026, 12, 13)
 
 
-def test_the_timer_validates_main_unless_a_version_was_released_in_the_seven_days_before(release):
+def test_the_release_timer_acts_on_active_weeks_and_skips_off_weeks(release):
     hub = release.hub
-    for day in (MONDAY, THURSDAY, FRIDAY):
+    active_days = (date(2026, 12, 11), date(2026, 12, 13), date(2026, 12, 17), date(2026, 12, 25))
+    off_days = (date(2026, 12, 10), date(2026, 12, 18), date(2026, 12, 20), FRIDAY)
+    hub.add_release(draft=False, published_at="2026-12-11T03:00:00Z")
+    for day in active_days:
         result = phase(release, day)
         assert result == {**OFF, "phase": "validate", "commit": MAIN_SHA, "reason": result["reason"]}, day
         assert result["reason"]
-    hub.add_release(draft=False, published_at="2027-01-15T03:00:00Z")
-    for days in (0, 3, 6, 7):
-        day = FRIDAY + timedelta(days=days)
+        assert phase(release, day, "workflow_dispatch")["phase"] == "validate", day
+        assert phase(release, day, "workflow_dispatch", now=True)["phase"] == "validate", day
+    for day in off_days:
         result = phase(release, day)
         assert result == {**OFF, "reason": result["reason"]}, day
-        assert VERSION in result["reason"] and "2027-01-15" in result["reason"]
+        assert str(day) in result["reason"]
         assert phase(release, day, "workflow_dispatch")["phase"] == "off", day
         assert phase(release, day, "workflow_dispatch", now=True)["phase"] == "validate", day
-    for days in (-1, 8, 13, 20):
-        day = FRIDAY + timedelta(days=days)
-        assert phase(release, day)["phase"] == "validate", day
     assert not hub.write_calls()
 
 
-def test_only_a_published_version_holds_the_timer_back_and_its_day_is_beijings(release):
-    hub = release.hub
-    hub.add_release("v27.1.1")
-    hub.add_release("nightly", draft=False, published_at="2027-01-14T03:00:00Z")
-    assert phase(release, THURSDAY)["phase"] == "validate"
-    hub.add_release("v26.12.0", draft=False, published_at="2027-01-06T15:30:00Z")
-    assert phase(release, THURSDAY)["phase"] == "validate"
-    hub.add_release(draft=False, published_at="2027-01-06T16:30:00Z")
-    result = phase(release, THURSDAY)
-    assert result["phase"] == "off" and VERSION in result["reason"] and "2027-01-07" in result["reason"]
-
-
-@pytest.mark.parametrize("days_to_publish", range(4))
-def test_weekly_timers_act_once_a_fortnight_while_each_release_is_published_by_sunday(
-    release, tmp_path, days_to_publish
+def test_weekly_timers_alternate_every_fortnight_across_53_week_year_with_sunday_two_days_after_friday(
+    release, tmp_path
 ):
     hub = release.hub
     upstreams(hub)
     (tmp_path / "stack.json").write_text("{}")
-    monday, acted = date(2026, 12, 14), []
-    for week in range(6):
-        thursday = monday + timedelta(days=3)
-        acted.append((upgrade(release, tmp_path, today=monday)["phase"], phase(release, thursday)["phase"]))
-        if acted[-1][1] == "validate":
-            published = thursday + timedelta(days=days_to_publish)
-            hub.add_release(f"v0.0.{week}", draft=False, published_at=f"{published}T03:00:00Z")
-        monday += timedelta(days=7)
-    assert acted == [("open", "validate"), ("off", "off")] * 3
-
-
-def test_a_week_that_released_nothing_is_tried_again_the_next_week(release, tmp_path):
-    hub = release.hub
-    upstreams(hub)
-    (tmp_path / "stack.json").write_text("{}")
-    assert phase(release, THURSDAY)["phase"] == "validate"
-    week = timedelta(days=7)
-    assert upgrade(release, tmp_path, today=MONDAY + week)["phase"] == "open"
-    assert phase(release, THURSDAY + week)["phase"] == "validate"
-    hub.add_release(draft=False, published_at=f"{FRIDAY + week}T03:00:00Z")
-    assert upgrade(release, tmp_path, today=MONDAY + 2 * week)["phase"] == "off"
-    assert phase(release, THURSDAY + 2 * week)["phase"] == "off"
-    assert upgrade(release, tmp_path, today=MONDAY + 3 * week)["phase"] == "open"
-    assert phase(release, THURSDAY + 3 * week)["phase"] == "validate"
+    assert release.ANCHOR_FRIDAY == date(2026, 12, 11) and release.ANCHOR_FRIDAY.weekday() == 4
+    friday = date(2026, 11, 27)
+    acted = []
+    for _ in range(9):
+        sunday = friday + timedelta(days=2)
+        acted.append(
+            (friday, phase(release, friday)["phase"], upgrade(release, tmp_path, today=sunday)["phase"])
+        )
+        friday += timedelta(days=7)
+    assert acted == [
+        (date(2026, 11, 27), "validate", "open"),
+        (date(2026, 12, 4), "off", "off"),
+        (date(2026, 12, 11), "validate", "open"),
+        (date(2026, 12, 18), "off", "off"),
+        (date(2026, 12, 25), "validate", "open"),
+        (date(2027, 1, 1), "off", "off"),
+        (date(2027, 1, 8), "validate", "open"),
+        (date(2027, 1, 15), "off", "off"),
+        (date(2027, 1, 22), "validate", "open"),
+    ]
+    assert date(2027, 1, 1).isocalendar()[:2] == (2026, 53)
+    assert date(2027, 1, 8).isocalendar()[:2] == (2027, 1)
+    for start in (date(2026, 12, 11), date(2026, 12, 18), date(2027, 1, 1), date(2027, 1, 8)):
+        week_flags = {release.is_fortnightly_week(start + timedelta(days=offset)) for offset in range(7)}
+        assert len(week_flags) == 1, start
 
 
 def test_the_head_of_main_is_validated_unless_a_full_run_of_it_is_green_or_still_running(release):
@@ -427,7 +417,7 @@ def test_the_head_of_main_is_validated_unless_a_full_run_of_it_is_green_or_still
     hub.add_validation(conclusion="failure", jobs=ONE_RED)
     assert phase(release, MONDAY, "workflow_dispatch", now=True)["phase"] == "validate"
     hub.add_validation(number=2, actor="ann")
-    for day, given in ((MONDAY, {"now": True}), (THURSDAY, {})):
+    for day, given in ((MONDAY, {"now": True}), (date(2027, 1, 8), {})):
         result = phase(release, day, "workflow_dispatch", **given)
         assert result == {
             "phase": "draft",
@@ -824,7 +814,7 @@ CANDIDATE = {
 UPGRADE_BRANCH = "upgrade-stack/sglang-v1.0.0-vllm-v0.35.0"
 
 
-def upgrade(release, root, event="schedule", branch=None, today=MONDAY):
+def upgrade(release, root, event="schedule", branch=None, today=date(2027, 1, 10)):
     return make_manager(release, root).upgrade_phase(event, branch, today)
 
 
@@ -849,22 +839,28 @@ def test_a_newer_upstream_stack_opens_an_upgrade_pull_request(release, tmp_path)
     assert not release.hub.write_calls()
 
 
-def test_the_timer_does_not_look_upstream_in_the_seven_days_after_a_release(release, tmp_path):
+def test_the_upgrade_timer_skips_off_weeks_without_looking_upstream(release, tmp_path):
     hub = release.hub
     upstreams(hub)
     (tmp_path / "stack.json").write_text("{}")
     add_upgrade_pr(hub, 20, "e" * 40, {})
-    hub.add_release(draft=False, published_at="2027-01-15T03:00:00Z")
-    idle = (FRIDAY, date(2027, 1, 18), date(2027, 1, 22))
+    idle = (date(2026, 12, 18), date(2026, 12, 20), date(2026, 12, 24), date(2027, 1, 3), date(2027, 1, 17))
     for day in idle:
         result = upgrade(release, tmp_path, today=day)
         assert result == {
             "phase": "off", "pr": None, "superseded": [], "announce_green": False, "branch": None, "candidate": None,
             "reason": result["reason"],
         }, day  # fmt: skip
-        assert VERSION in result["reason"] and "2027-01-15" in result["reason"]
+        assert str(day) in result["reason"]
     assert not [call for call in hub.calls if call[0] == "fetch"]
-    for day in (MONDAY, THURSDAY, date(2027, 1, 23), date(2027, 1, 25)):
+    active = (
+        date(2026, 12, 11),
+        date(2026, 12, 13),
+        date(2026, 12, 27),
+        date(2027, 1, 10),
+        date(2027, 1, 24),
+    )
+    for day in active:
         result = upgrade(release, tmp_path, today=day)
         assert (result["phase"], result["superseded"]) == ("open", [20]), day
     for day in idle:
@@ -1419,8 +1415,8 @@ def kernel_contract(contract_id, points, area="aiter.provider"):
     }
 
 
-def kernels_section(commit, contracts):
-    last_run = {"commit": commit, "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{commit[:7]}"}
+def kernels_section(commit, contracts, run_id):
+    last_run = {"commit": commit, "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{run_id}"}
     return {
         "kernels/section.json": {"schema": 1, "id": "kernels", "last_run": last_run},
         "kernels/data.json": {"schema": 1, "commit": commit, "generated_at": "2027-01-01T00:00:00Z"}
@@ -1449,21 +1445,46 @@ def perf(release, root, commit, artifacts=None):
     return make_manager(release, root).perf(commit, "site-data", artifacts)
 
 
+def test_perf_falls_back_to_successful_sources_and_identifies_their_commit(release, history):
+    root, at = history
+    previous, current = at["previous"], at["commit"]
+    green = release.hub.add_ci_run(previous)
+    failed = release.hub.add_ci_run(current, "failure", number=2)
+    cancelled = release.hub.add_ci_run(current, "cancelled", number=3)
+    publish_site_data(
+        root,
+        kernels_section(previous, [], green) | e2e_run("glm", green, previous, "2027-01-01T00:00:00Z"),
+    )
+    publish_site_data(
+        root,
+        kernels_section(current, [], cancelled)
+        | e2e_run("glm", failed, current, "2027-01-02T00:00:00Z")
+        | e2e_run("kimi", failed, current, "2027-01-02T00:00:00Z"),
+    )
+    result = perf(release, root, current)
+    assert [(row["run_id"], row["aklr_sha"]) for row in result["models"]] == [(str(green), previous)]
+    totals = result["kernels"]["totals"]
+    assert (totals["commit"], totals["exact"]) == (previous, False)
+    assert totals["run_url"] == f"https://github.com/{TEST_REPO}/actions/runs/{green}"
+
+
 def test_a_models_performance_is_its_newest_complete_run_on_the_release_or_an_ancestor(release, history):
     root, at = history
+    for number, key in enumerate(("start", "previous", "between", "commit", "later", "aside", "commit"), 10):
+        release.hub.add_ci_run(at[key], number=number)
     slower, faster = ((110.0, 10.5), (230.0, 22.0)), ((150.0, 12.0), (300.0, 27.0))
     site = publish_site_data(
         root,
-        e2e_run("glm", 10, at["start"], "2027-01-01T00:00:00Z", on=slower)
-        | e2e_run("glm", 11, at["previous"], "2027-01-02T00:00:00Z")
-        | e2e_run("glm", 12, at["between"], "2027-01-03T00:00:00Z", "sglang:v2", completed=False)
-        | e2e_run("glm", 13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
-        | e2e_run("glm", 14, at["later"], "2027-01-05T00:00:00Z", "sglang:v2")
-        | e2e_run("glm", 15, at["aside"], "2027-01-06T00:00:00Z")
-        | e2e_run("glm", 16, at["commit"], "2027-01-07T00:00:00Z", source_dirty=True)
-        | e2e_run("kimi", 11, at["previous"], "2027-01-02T00:00:00Z")
-        | e2e_run("muse", 13, at["commit"], "2027-01-04T00:00:00Z")
-        | e2e_run("qwen", 14, at["later"], "2027-01-05T00:00:00Z"),
+        e2e_run("glm", 110, at["start"], "2027-01-01T00:00:00Z", on=slower)
+        | e2e_run("glm", 111, at["previous"], "2027-01-02T00:00:00Z")
+        | e2e_run("glm", 112, at["between"], "2027-01-03T00:00:00Z", "sglang:v2", completed=False)
+        | e2e_run("glm", 113, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster)
+        | e2e_run("glm", 114, at["later"], "2027-01-05T00:00:00Z", "sglang:v2")
+        | e2e_run("glm", 115, at["aside"], "2027-01-06T00:00:00Z")
+        | e2e_run("glm", 116, at["commit"], "2027-01-07T00:00:00Z", source_dirty=True)
+        | e2e_run("kimi", 111, at["previous"], "2027-01-02T00:00:00Z")
+        | e2e_run("muse", 113, at["commit"], "2027-01-04T00:00:00Z")
+        | e2e_run("qwen", 114, at["later"], "2027-01-05T00:00:00Z"),
     )
     result = perf(release, root, at["commit"])
     assert set(result) == {"commit", "site_data", "models", "kernels", "validation"}
@@ -1475,22 +1496,22 @@ def test_a_models_performance_is_its_newest_complete_run_on_the_release_or_an_an
         "group": "glm/mi355x/sglang",
         "model": "GLM",
         **named,
-        **e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster),
+        **e2e_summary(113, at["commit"], "2027-01-04T00:00:00Z", "sglang:v2", faster),
     }
     assert kimi == {
         "group": "kimi/mi355x/sglang",
         "model": "KIMI",
         **named,
-        **e2e_summary(11, at["previous"], "2027-01-02T00:00:00Z"),
+        **e2e_summary(111, at["previous"], "2027-01-02T00:00:00Z"),
     }
     assert muse == {
         "group": "muse/mi355x/sglang",
         "model": "MUSE",
         **named,
-        **e2e_summary(13, at["commit"], "2027-01-04T00:00:00Z"),
+        **e2e_summary(113, at["commit"], "2027-01-04T00:00:00Z"),
     }
     (older,) = perf(release, root, at["between"])["models"][:1]
-    assert older["run_id"] == "11" and older["aklr_sha"] == at["previous"]
+    assert older["run_id"] == "111" and older["aklr_sha"] == at["previous"]
     assert [model["group"] for model in perf(release, root, at["start"])["models"]] == ["glm/mi355x/sglang"]
     with pytest.raises(release.ReleaseError, match="not a commit"):
         perf(release, root, "f" * 40)
@@ -1525,10 +1546,13 @@ def test_the_kernels_are_what_was_published_for_the_release_or_its_newest_measur
             norm, [kernel_point({"h": "1"}, "norm_a", 1.3), kernel_point({"h": "2"})], "sglang.layers"
         ),
     ]
-    publish_site_data(root, kernels_section(at["start"], []))
-    before_site = publish_site_data(root, kernels_section(at["previous"], old))
-    publish_site_data(root, kernels_section(at["between"], old))
-    after_site = publish_site_data(root, kernels_section(at["commit"], new))
+    publish_site_data(root, kernels_section(at["start"], [], release.hub.add_ci_run(at["start"])))
+    previous = release.hub.add_ci_run(at["previous"], number=2)
+    before_site = publish_site_data(root, kernels_section(at["previous"], old, previous))
+    between = release.hub.add_ci_run(at["between"], number=3)
+    publish_site_data(root, kernels_section(at["between"], old, between))
+    current = release.hub.add_ci_run(at["commit"], number=4)
+    after_site = publish_site_data(root, kernels_section(at["commit"], new, current))
     result = perf(release, root, at["commit"])
     kernels = result["kernels"]
     assert result["models"] == []
@@ -1538,7 +1562,7 @@ def test_the_kernels_are_what_was_published_for_the_release_or_its_newest_measur
         "exact": True,
         "site_data": after_site,
         "generated_at": "2027-01-01T00:00:00Z",
-        "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{at['commit'][:7]}",
+        "run_url": f"https://github.com/{TEST_REPO}/actions/runs/{current}",
         "contracts": 4,
         "points": 7,
         "served": 5,
@@ -1655,15 +1679,15 @@ def test_the_command_line_prints_one_object_and_takes_each_commands_flags(drafti
     result = run("release-phase", "--today", "2027-01-11", "--run", str(green))
     assert (result["phase"], result["version"]) == ("draft", VERSION)
     assert run("release-phase", "--today", "2027-01-11", "--run", str(red))["phase"] == "report"
-    assert run("release-phase", "--today", "2027-01-11", "--event", "schedule")["phase"] == "off"
-    result = run("release-phase", "--today", "2027-01-11", "--event", "workflow_dispatch", "--now")
+    assert run("release-phase", "--today", "2027-01-15", "--event", "schedule")["phase"] == "off"
+    result = run("release-phase", "--today", "2027-01-15", "--event", "workflow_dispatch", "--now")
     assert (result["phase"], result["commit"]) == ("validate", MAIN_SHA)
-    monkeypatch.setattr(drafting, "beijing_today", lambda now=None: THURSDAY)
+    monkeypatch.setattr(drafting, "beijing_today", lambda now=None: date(2027, 1, 8))
     assert run("release-phase", "--event", "schedule")["phase"] == "validate"
     assert run("upgrade-phase", "--branch", "upgrade-stack/other")["phase"] == "off"
     assert run("upgrade-phase", "--branch", UPGRADE_BRANCH)["pr"] == 7
-    result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-11")
-    assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-06" in result["reason"]
+    result = run("upgrade-phase", "--event", "schedule", "--today", "2027-01-17")
+    assert (result["phase"], result["pr"]) == ("off", None) and "2027-01-17" in result["reason"]
     result = run("status", "--pr", "7")
     assert (result["pr"], result["behind"]) == (7, 0)
     built = run("build", "--commit", GREEN_SHA, "--version", VERSION)
