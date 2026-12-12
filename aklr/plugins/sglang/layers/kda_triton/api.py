@@ -327,7 +327,9 @@ def _kda_forward(orig, self, hidden_states, positions, forward_batch, zero_alloc
     """KimiK3DeltaAttention.forward in a dense chain verify, as sglang runs it with two of its own hand-offs taken up
     by AKLR's gated verify: the in-projection leaves f_b to the verify (its f_a passes as the forget gate), and
     sglang offers o_norm's gate to the verify (its fused-decode flag, which sglang sets only off HIP, held for the
-    call) and runs o_norm only where the verify did not. Everything else is sglang's forward as it is."""
+    call) and runs o_norm only where the verify did not. Everything else is sglang's forward as it is. On sglang
+    1.0.0 the gated op stands in for its gfx950 chain verify too: that kernel leaves f_b and o_norm to their own
+    launches in ReplaySSM ring mode, the op's baseline."""
     norm = self.o_norm
     if (
         not _gated_enabled()
@@ -360,12 +362,14 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     where the nv_cutedsl backend falls to it off CUDA); the op takes the same pools as they are
     stored and the projections where they are. Trees, ragged windows, the per-step snapshot mode,
     a ring of the request's own rows, a convolution bias, the other verify kernels and projections
-    laid out otherwise stay on sglang; so does every call on gfx950, where sglang's own one-kernel
-    chain verify (kda_chain_verify_gfx950) goes first and the op is timed against the Triton kernels.
+    laid out otherwise stay on sglang; so does the plain op's every call on gfx950, where sglang's
+    own one-kernel chain verify (kda_chain_verify_gfx950) goes first and the plain op is timed
+    against the Triton kernels.
 
     Where the in-projection left f_b to the verify (a is the layer's f_a), the gated op runs f_b,
-    the verify and o_norm with the gate sglang offered, and marks it consumed; where it declines,
-    f_b runs as sglang's forward_qkvbfg_fused runs it and the verify goes on without it."""
+    the verify and o_norm with the gate sglang offered, and marks it consumed (on 1.0.0's gfx950
+    chain verify too: its baseline is that chain); where it declines, f_b runs as sglang's
+    forward_qkvbfg_fused runs it and the verify goes on without it."""
     gated = _GATED.get()
     if gated is not None and gated.f_a is not None and gated.layer.attn is layer:
         f_a, module = gated.f_a, gated.layer
@@ -375,9 +379,7 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
             if not isinstance(out, FallbackReason):
                 layer._k3_onorm_consumed = True
                 return out
-            from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
-
-            a = kimi_k3_tiny_gemm(f_a, module._bfa_f_b_w).unflatten(-1, (-1, layer.head_k_dim)).unsqueeze(0)
+            a = _f_b(module, f_a).unflatten(-1, (-1, layer.head_k_dim)).unsqueeze(0)
             return self._forward_target_verify(layer, forward_batch, mixed_qkv, a, b)
     failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=a)
     if failed:
@@ -390,10 +392,22 @@ def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
     return output.view(1, mixed_qkv.shape[0], layer.num_v_heads, layer.head_k_dim)
 
 
+def _f_b(module, f_a):
+    """f_b on f_a as sglang's forward_qkvbfg_fused runs it where it left it to the verify: on sglang 1.0.0's merged
+    in-projection (gfx950), AITER's tuned GEMM reading f_a in place; else kimi_k3_tiny_gemm."""
+    from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
+
+    if getattr(module, "_qkvgbfa_sizes", None) is not None:
+        from sglang.srt.models.kimi_k3_amd.kimi_k3_hip import kda_f_b_gemm_hip
+
+        return kda_f_b_gemm_hip(f_a, module._bfa_f_b_w)
+    return kimi_k3_tiny_gemm(f_a, module._bfa_f_b_w)
+
+
 def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
     """The gated op on the verify's operands, f_a, f_b_proj's weight and o_norm's (its gate as sglang offers it on
     layer._k3_onorm_gate): the normalized and gated output [1, n_tokens, heads, dim], or why not."""
-    failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b)
+    failed, arguments = _verify_operands(self, layer, forward_batch, mixed_qkv, b, gated=True)
     heads, dim = layer.num_v_heads, layer.head_k_dim
     seq_len = mixed_qkv.shape[0]
     gate = getattr(layer, "_k3_onorm_gate", None)
@@ -433,9 +447,9 @@ def _verify_gated(self, layer, forward_batch, mixed_qkv, b, f_a, module):
     return output.view(1, seq_len, heads, dim)
 
 
-def _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=None):
+def _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=None, gated=False):
     """(what keeps the call from the verify ops, their arguments): the pools as the backend holds them, the
-    projections' rows, the gate's input a where given."""
+    projections' rows, the gate's input a where given; for the gated op where gated."""
     from sglang.srt.layers.attention.linear import kda_backend, utils
 
     fm = self.forward_metadata
@@ -446,8 +460,9 @@ def _verify_operands(self, layer, forward_batch, mixed_qkv, b, a=None):
     heads, dim = layer.num_v_heads, layer.head_k_dim
     checks = [
         ("no tokens", seq_len == 0),
-        # gfx950: sglang's own one-kernel chain verify goes first, and the ops are timed against the Triton kernels
-        ("sglang's HIP chain verify", getattr(self, "_hip_chain_verify_fn", None) is not None),
+        # gfx950: sglang's own one-kernel chain verify goes first; the plain op is timed against the Triton kernels,
+        # the gated op against that chain
+        ("sglang's HIP chain verify", not gated and getattr(self, "_hip_chain_verify_fn", None) is not None),
         ("no ReplaySSM ring", getattr(cache, "replayssm_rawv", None) is None),
         # the ring's rows the request's own (unified memory, host-only checkpoints), not its slot's
         (
