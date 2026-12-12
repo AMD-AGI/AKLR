@@ -1,5 +1,5 @@
 ---
-title: "A kernel slower than its baseline, or barely faster, at some sizes: the weak sizes of the case pages' kernels and the cause each page states"
+title: "A kernel slower than its baseline, or barely faster, at some sizes: the case pages' weak sizes and the causes they state"
 kind: pattern
 signals: ["a speedup under 1.0, or less than 5% over the baseline, at some sizes of a kernel",
   "the weak sizes form a run: one path, the sizes after a table threshold, the smallest or the largest sizes",
