@@ -1,7 +1,7 @@
 name: AKLR-site-render
 
 # Re-renders site-data's sections with main's code after a front-end change, without measuring anything:
-# agentx/ and e2e/ from the results they already hold, kernels/ from main's committed measurements as
+# agentx/, e2e/ and mono/ from the results they already hold, kernels/ from main's committed measurements as
 # publish-kernels does. Each section is rewritten by the bot that publishes it, through
 # commit_site_data.sh; AKLR-site then deploys the new site-data tip.
 on:
@@ -16,7 +16,7 @@ on:
       sections:
         description: Sections to re-render
         type: choice
-        options: [all, agentx, e2e, kernels]
+        options: [all, agentx, e2e, mono, kernels]
         default: all
 
 permissions:
@@ -101,6 +101,42 @@ jobs:
           bash ../../.github/scripts/commit_site_data.sh e2e \
             "e2e: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
             python3 -m e2e_perf rerender
+
+  mono:
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "mono"]'), inputs.sections || 'all')
+    runs-on: ubuntu-latest
+    environment: e2e-perf-bot
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: benchmarks/perf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install pyyaml==6.0.3
+      - name: Mint the bot token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AKLR_E2E_PERF_BOT_APP_ID }}
+          private-key: ${{ secrets.AKLR_E2E_PERF_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Re-render site-data/mono
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BOT_LOGIN: ${{ vars.AKLR_E2E_PERF_BOT_LOGIN }}
+        run: |
+          bash ../../.github/scripts/commit_site_data.sh mono \
+            "mono: re-render with main $(git rev-parse --short=12 HEAD) (run $GITHUB_RUN_ID)" \
+            python3 -m mono rerender
 
   kernels:
     if: >-
