@@ -1458,7 +1458,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert (
         "(a validate claim's `ruler`, a script's from the script; never a command or a tool's name)" in prompt
     )
-    assert "with none, write no manifest and run no check" in prompt
+    assert "with none, write no manifest and skip `book_verify.py check`" in prompt
     assert "- Merge or approve; make the pull request ready for review except as The update says." in prompt
     assert "- Commit a test, or name one in a page." in prompt
     assert "- Name a defect of a kernel serving today, in a page or in the body." in prompt
@@ -1481,7 +1481,7 @@ def test_the_book_change_is_one_draft_pull_request_that_changes_the_book_alone()
     assert "the new run is an evidence line of its own" in prompt
     assert "what `main` keeps for the kernel now, since the GPUs time `main` as it is" in prompt
     assert "An evidence line is kept with its values or removed whole" in prompt
-    assert "is a tie: a claim's `ties` lists those of 1.0 and 1.05. Write what the results hold" in prompt
+    assert "a claim's `ties` lists those of 1.0 and 1.05 alone. Write what the results hold" in prompt
     assert "search the book for every page, index row, title and front matter field that says it" in prompt
 
 
