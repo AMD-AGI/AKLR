@@ -668,6 +668,18 @@ class KimiK3DeltaAttention:
         self._qkvgbfa_bs_limit = MERGED_IN_PROJ_ROWS
         self._bfa_alt_stream, self._bfa_bs_limit = side_stream, SIDE_STREAM_ROWS
 
+    def limit_merged_rows(self, rows):
+        """sglang's token limit of the merged in-projection (SGLANG_ROCM_K3_FUSE_KDA_INPROJ_MAX_TOKENS)."""
+        self._qkvgbfa_bs_limit = rows
+
+    @property
+    def merged_weight(self):
+        return self._qkvgbfa_layer.weight
+
+    def hold_mxfp8_copy(self, copy):
+        """The merged in-projection's MXFP8 copy, as the fp8 plugin's attach leaves it on the merged layer."""
+        self._qkvgbfa_layer = SimpleNamespace(weight=self.merged_weight, _aklr_mxfp8_linear=copy)
+
 
 class InProjOp:
     """kimi_k3_kda_in_proj as the route sees it: takes every call (``reason`` None) or declines it; its outputs are
@@ -1230,6 +1242,14 @@ class KdaAttention:
     def in_projection_weight(self):
         return self._qkvgbfa_layer.weight
 
+    @property
+    def in_projection_layer(self):
+        return self._qkvgbfa_layer
+
+    def use_in_projection_weight(self, weight):
+        """Another merged in-projection weight (its stand-in layer anew)."""
+        self._qkvgbfa_layer = SimpleNamespace(weight=weight)
+
 
 class MlaAttention:
     """sglang 1.0.0's MLA layer as attach reads it: its o_proj."""
@@ -1496,3 +1516,182 @@ def test_a_server_whose_front_op_alone_has_a_schema_still_holds_the_copy(k3_mode
         if isinstance(layer.self_attn, KdaAttention):
             assert fp8_api.in_projection(layer.self_attn, x) is None
     assert len(fp8_op.front.calls) == len(k3_model.model.layers) and not fp8_op.calls
+
+
+class MxOp:
+    """kimi_k3_mxfp8_linear as the plain linear route sees it: the call recorded, zeros of out's shape returned (into
+    ``out`` where given); or ``reason``. ``serving`` serves every call."""
+
+    def __init__(self):
+        self.reason, self.calls = None, []
+
+    def __call__(self, x, weight, weight_scale, out_dtype=None, out=None):
+        self.calls.append((x, weight, weight_scale, out_dtype))
+        if self.reason is not None:
+            return self.reason
+        y = torch.zeros(x.shape[0], weight.shape[0], dtype=out_dtype)
+        return y if out is None else out.copy_(y)
+
+    def serving(self, x, weight, weight_scale, out_dtype=None):
+        return SimpleNamespace(misc={})
+
+
+@pytest.mark.parametrize("rows", [8, fp8_api.MX_MAX_ROWS, fp8_api.MX_MAX_ROWS + 1])
+def test_an_in_projection_holding_an_mxfp8_copy_runs_its_linear_from_it(k3_model, fp8_op, monkeypatch, rows):
+    """A merged in-projection whose weight tiles (16-row tiles of 128-wide chunks) gets an MXFP8 copy; its plain
+    linear is kimi_k3_mxfp8_linear's on that copy up to MX_MAX_ROWS rows, sglang's past them."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    attn = k3_model.model.layers[0].self_attn
+    weight = randn(torch.Generator().manual_seed(6), 32, MODEL)
+    attn.use_in_projection_weight(weight)
+    fp8_api.attach(k3_model)
+    x = randn(torch.Generator().manual_seed(7), rows, MODEL)
+    out = APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x)
+    if rows > fp8_api.MX_MAX_ROWS:
+        assert out is FallbackReason.OUT_OF_CONTRACT and not mx.calls
+        return
+    ((call_x, codes, scales, out_dtype),) = mx.calls
+    want_codes, want_scales = fp8_api.quantize_mx(weight)
+    assert call_x is x and out_dtype == torch.bfloat16 and out.shape == (rows, 32)
+    assert codes.dtype == torch.float8_e4m3fn and torch.equal(
+        codes.view(torch.uint8), want_codes.view(torch.uint8)
+    )
+    assert torch.equal(scales.view(torch.uint8), want_scales.view(torch.uint8))
+
+
+def test_an_mxfp8_copy_that_declines_hands_its_rows_back(k3_model, fp8_op, monkeypatch):
+    """Where kimi_k3_mxfp8_linear declines, the plain linear goes on as without the copy (no fp8 copy here: sglang's)."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    attn = k3_model.model.layers[0].self_attn
+    attn.use_in_projection_weight(randn(torch.Generator().manual_seed(6), 32, MODEL))
+    fp8_api.attach(k3_model)
+    mx.reason = FallbackReason.NOT_QUALIFIED
+    x = randn(torch.Generator().manual_seed(7), 8, MODEL)
+    assert APPLY(UnquantizedLinearMethod(), attn.in_projection_layer, x) is FallbackReason.OUT_OF_CONTRACT
+    assert len(mx.calls) == 1 and not fp8_op.calls
+
+
+class MxFrontOp:
+    """kimi_k3_mxfp8_moe_front as the front route sees it: the call recorded, zeros of the front's float32 shape
+    returned; or ``reason``. ``serving`` serves every call."""
+
+    def __init__(self):
+        self.reason, self.calls = None, []
+
+    def __call__(self, x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale):
+        self.calls.append((x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale))
+        if self.reason is not None:
+            return self.reason
+        rows = gate_up_weight.shape[0] + router_weight.shape[0] + latent_weight.shape[0]
+        return torch.zeros(x.shape[0], rows)
+
+    def serving(self, x, *weights):
+        return SimpleNamespace(misc={})
+
+
+@pytest.mark.parametrize("rows", [8, fp8_api.MX_MAX_ROWS, fp8_api.MX_MAX_ROWS + 1])
+def test_a_moe_front_holding_an_mxfp8_copy_runs_from_it(k3_model, fp8_op, monkeypatch, rows):
+    """A MoE front gets an MXFP8 copy of its [gate_up | latent] rows; up to MX_MAX_ROWS rows the front is
+    kimi_k3_mxfp8_moe_front's one launch on views of that copy's blocks and the front weight's router rows, split as
+    sglang splits its merged front; past them, sglang's."""
+    mx = MxFrontOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_moe_front", mx)
+    fp8_api.attach(k3_model)
+    moe = k3_model.model.layers[0].mlp
+    hidden_states = randn(torch.Generator().manual_seed(3), rows, MODEL)
+    front = FRONT(moe, hidden_states)
+    if rows > fp8_api.MX_MAX_ROWS:
+        assert front is FallbackReason.OUT_OF_CONTRACT and not mx.calls and not fp8_op.front.calls
+        return
+    ((x, gu_w, gu_s, router_w, lat_w, lat_s),) = mx.calls
+    codes, scales = fp8_api.quantize_mx(moe.fp8_rows())
+    assert x is hidden_states and not fp8_op.front.calls and not k3_model.sglang.gemms
+    for (w, s), (lo, hi) in (((gu_w, gu_s), (0, GATE_UP)), ((lat_w, lat_s), (GATE_UP, GATE_UP + LATENT))):
+        assert w.dtype == torch.float8_e4m3fn and torch.equal(
+            w.view(torch.uint8), codes[lo:hi].view(torch.uint8)
+        )
+        assert torch.equal(s.view(torch.uint8), scales[lo:hi].view(torch.uint8))
+    assert router_w.data_ptr() == moe.front_weight[GATE_UP].data_ptr() and router_w.shape == (EXPERTS, MODEL)
+    gate_up, router_logits, routed_input = front
+    assert (gate_up.shape, router_logits.shape, routed_input.shape) == (
+        (rows, GATE_UP),
+        (rows, EXPERTS),
+        (rows, LATENT),
+    )
+
+
+def test_an_mxfp8_front_that_declines_hands_its_rows_to_the_fp8_copy(k3_model, fp8_op, monkeypatch):
+    """Where kimi_k3_mxfp8_moe_front declines rows the fp8 copy serves, the front is kimi_k3_fp8_moe_front's."""
+    mx = MxFrontOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_moe_front", mx)
+    fp8_api.attach(k3_model)
+    mx.reason = FallbackReason.NOT_QUALIFIED
+    moe = k3_model.model.layers[0].mlp
+    gate_up, _, _ = FRONT(moe, randn(torch.Generator().manual_seed(3), 8, MODEL))
+    assert len(mx.calls) == 1 and len(fp8_op.front.calls) == 1 and gate_up.shape == (8, GATE_UP)
+
+
+def mxfp8_copy_of(weight):
+    """A stand-in MXFP8 copy of a merged in-projection weight: (codes, scales) of its shape."""
+    return weight.clone(), torch.ones(weight.shape[0], weight.shape[1] // 32)
+
+
+def test_on_sglang_1_0_past_the_merged_limit_the_in_projection_reads_its_mxfp8_copy(gated, monkeypatch):
+    """Past sglang's merged token limit, where sglang runs [q, k, v, g] and [f_a | b] as two GEMMs, a layer holding
+    the merged weight's MXFP8 copy runs the in-projection merged through kimi_k3_mxfp8_linear (bf16 out) on the
+    step's rows; the gated verify takes f_a, f_b left to it."""
+    hip = on_sglang_1_0(gated, monkeypatch)
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    copy = mxfp8_copy_of(gated.merged.weight)
+    gated.layer.hold_mxfp8_copy(copy)
+    gated.layer.limit_merged_rows(TOKENS - 1)
+    assert gated.run().shape == (1, TOKENS, HEADS, DIM) and gated.layer.normed is False
+    ((x, codes, scales, out_dtype),) = mx.calls
+    assert x is gated.run.hidden_states and (codes, scales) == copy and out_dtype == torch.bfloat16
+    assert not hip.calls and not gated.fa_op.calls and len(gated.op.calls) == 1
+
+
+def test_past_the_merged_limit_without_a_serving_mxfp8_copy_the_in_projection_is_sglangs(
+    in_proj, monkeypatch
+):
+    """Past the limit, a layer without the copy, or whose copy declines the rows, hands the in-projection back."""
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
+    layer.limit_merged_rows(IN_ROWS - 1)
+    assert IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT and not mx.calls
+    layer.hold_mxfp8_copy(mxfp8_copy_of(layer.merged_weight))
+    mx.reason = FallbackReason.NOT_QUALIFIED
+    assert (
+        IN_PROJ(layer, in_proj.hidden_states, False) is FallbackReason.OUT_OF_CONTRACT and len(mx.calls) == 1
+    )
+
+
+@pytest.mark.parametrize("defer_f_b", [False, True])
+def test_past_the_merged_limit_f_b_runs_as_sglangs_merged_branch_runs_it(in_proj, monkeypatch, defer_f_b):
+    """Outside a gated verify, past the limit the MXFP8 copy's merged GEMM is split as sglang splits its merged
+    in-projection, f_b applied to f_a in place by AITER's tuned GEMM (sglang's merged branch on gfx950), or f_a the
+    forget gate where f_b is deferred to the fused decode."""
+    hip = ModuleType("sglang.srt.models.kimi_k3_amd.kimi_k3_hip")
+    hip.calls = []
+    hip.kda_f_b_gemm_hip = lambda f_a, w: hip.calls.append((f_a, w)) or tiny_gemm(f_a, w)
+    monkeypatch.setitem(sys.modules, hip.__name__, hip)
+    mx = MxOp()
+    monkeypatch.setattr(fp8_api, "kimi_k3_mxfp8_linear", mx)
+    layer = KimiK3DeltaAttention(in_proj.weights, merged_in_proj=True)
+    layer.hold_mxfp8_copy(mxfp8_copy_of(layer.merged_weight))
+    layer.limit_merged_rows(IN_ROWS - 1)
+    qkv, beta, forget_gate, g = IN_PROJ(layer, in_proj.hidden_states, defer_f_b)
+    assert (qkv.shape, beta.shape, g.shape) == (
+        (IN_ROWS, 3 * HEADS * DIM),
+        (IN_ROWS, HEADS),
+        (IN_ROWS, HEADS * DIM),
+    )
+    if defer_f_b:
+        assert not hip.calls and forget_gate.shape == (IN_ROWS, DIM)
+        return
+    ((f_a, w),) = hip.calls
+    assert w is in_proj.weights[2] and f_a.shape == (IN_ROWS, DIM) and forget_gate.shape == (IN_ROWS, FORGET)

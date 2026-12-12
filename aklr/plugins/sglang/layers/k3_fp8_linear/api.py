@@ -14,7 +14,13 @@ and the plain linear method's ``apply`` / ``apply_into`` for a layer holding a c
 kda_in_proj's route) up to ``MAX_ROWS`` rows, sglang's bf16 GEMM above. The copies are made only where the
 dispatcher serves the op at some of those rows on every kind of layer (a measured schema of each shape): without
 the schemas the server runs as it would without the routes, holding no copy. One line is logged at load either
-way. ``AKLR_DISABLE=kimi_k3_fp8_linear@1.0`` hands every call back."""
+way. ``AKLR_DISABLE=kimi_k3_fp8_linear@1.0`` hands every call back.
+
+Past those rows, up to a concurrency-48 verify step's (``MX_MAX_ROWS``), the projections are MFMA-bound: there the
+merged in-projection and the MoE front read MXFP8 copies (W8A8, x quantized every call; the router stays bf16) through
+kimi_k3_mxfp8_linear and kimi_k3_mxfp8_moe_front, made the same way where those ops serve. Past its own token limit
+(256) sglang splits the in-projection into two GEMMs; kda_in_proj's route runs it merged from the MXFP8 copy there
+(``mx_in_projection``)."""
 
 from __future__ import annotations
 
@@ -25,9 +31,25 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.k3_fp8_linear.contract import KIMI_K3_FP8_LINEAR, KIMI_K3_FP8_MOE_FRONT
+from aklr.plugins.sglang.layers.k3_fp8_linear.contract import (
+    KIMI_K3_FP8_LINEAR,
+    KIMI_K3_FP8_MOE_FRONT,
+    KIMI_K3_MXFP8_LINEAR,
+    KIMI_K3_MXFP8_MOE_FRONT,
+)
 
-__all__ = ["MAX_ROWS", "attach", "kimi_k3_fp8_linear", "kimi_k3_fp8_moe_front", "quantize"]
+__all__ = [
+    "MAX_ROWS",
+    "MX_MAX_ROWS",
+    "attach",
+    "kimi_k3_fp8_linear",
+    "kimi_k3_fp8_moe_front",
+    "kimi_k3_mxfp8_linear",
+    "kimi_k3_mxfp8_moe_front",
+    "mx_in_projection",
+    "quantize",
+    "quantize_mx",
+]
 
 _LOGGER = logging.getLogger(__name__)
 _MODULE = "sglang.srt.models.kimi_k3"
@@ -35,6 +57,9 @@ _VERSIONS = ("1.0.0",)
 # a decode or verify step's rows the copies serve (concurrency 1 to 16 at 8 verify tokens a request)
 MAX_ROWS = 128
 _PROBE_ROWS = (8, 16, 64, MAX_ROWS)
+# the rows the MXFP8 (W8A8) copies serve: up to a concurrency-48 verify step's, where the projections are MFMA-bound
+MX_MAX_ROWS = 384
+_MX_PROBE_ROWS = (MAX_ROWS, MX_MAX_ROWS)
 FP8_MAX = 448.0
 
 
@@ -42,8 +67,18 @@ FP8_MAX = 448.0
 def kimi_k3_fp8_linear(x, weight, weight_scale, out_dtype=None, out=None): ...
 
 
+@api(KIMI_K3_MXFP8_LINEAR)
+def kimi_k3_mxfp8_linear(x, weight, weight_scale, out_dtype=None, out=None): ...
+
+
 @api(KIMI_K3_FP8_MOE_FRONT)
 def kimi_k3_fp8_moe_front(
+    x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, out=None
+): ...
+
+
+@api(KIMI_K3_MXFP8_MOE_FRONT)
+def kimi_k3_mxfp8_moe_front(
     x, gate_up_weight, gate_up_scale, router_weight, latent_weight, latent_scale, out=None
 ): ...
 
@@ -63,10 +98,25 @@ def quantize(weight: torch.Tensor, shuffled: bool = True) -> tuple[torch.Tensor,
     return shuffle_weight(codes, layout=(16, 16)), scale
 
 
-def _served(op, model_dim, device, *operands, **params) -> FallbackReason | None:
+def quantize_mx(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """weight [N, K] (bf16) as kimi_k3_mxfp8_linear takes it: its MXFP8 codes (float8_e4m3fn) and e8m0 block scales in
+    the scaled MFMA's tiled order, viewed [N, K] and [N, K / 32]."""
+    from aklr.plugins.sglang.layers.k3_fp8_linear.reference import quantize_mxfp8
+
+    n, k = weight.shape
+    codes, scales = quantize_mxfp8(weight)
+    tiled = codes.view(torch.uint8).view(n // 16, 16, k // 128, 2, 4, 16).permute(0, 2, 4, 1, 3, 5)
+    tiled_scales = scales.view(n // 16, 16, k // 128, 4).permute(0, 3, 1, 2)
+    return (
+        tiled.reshape(n, k).view(torch.float8_e4m3fn),
+        tiled_scales.reshape(n, k // 32).view(torch.float8_e8m0fnu),
+    )
+
+
+def _served(op, model_dim, device, *operands, probe_rows=_PROBE_ROWS, **params) -> FallbackReason | None:
     """None where the dispatcher serves ``op`` on these operands at some of the probe rows, else the first reason."""
     reason = None
-    for rows in _PROBE_ROWS:
+    for rows in probe_rows:
         x = torch.empty(rows, model_dim, dtype=torch.bfloat16, device=device)
         served = op.serving(x, *operands, **params)
         if not isinstance(served, FallbackReason):
@@ -104,7 +154,7 @@ def _pooled(specs, device) -> list[torch.Tensor]:
     """Empty tensors of ``specs`` ((shape, dtype) each) carved from one device buffer, each 256-byte aligned. A kind's
     copies in one allocation keep them out of the caching allocator's segments the quantizing passes through: one
     copy in such a segment holds it from going back to the device while the rest of sglang's load fills its free part
-    (0.9 GiB a GPU of the fp8 copies, made one by one)."""
+    (2.7 GiB a GPU of the MoE fronts' MXFP8 copies, made one by one)."""
     sizes = [math.prod(shape) * dtype.itemsize for shape, dtype in specs]
     offsets, total = [], 0
     for n in sizes:
@@ -115,8 +165,8 @@ def _pooled(specs, device) -> list[torch.Tensor]:
 
 
 def _front_parts(moe, codes, scale) -> tuple:
-    """kimi_k3_fp8_moe_front's weights of a MoE layer: views of its row-major fp8 copy's gate_up and latent rows and
-    its bf16 router rows."""
+    """kimi_k3_fp8_moe_front's weights of a MoE layer (kimi_k3_mxfp8_moe_front's of its MXFP8 copy): views of the
+    copy's gate_up and latent rows and its bf16 router rows."""
     gate_up, router, _ = moe._front_sizes
     return (
         codes[:gate_up],
@@ -240,6 +290,131 @@ def attach(model) -> None:
             n_bytes / 2**30,
             MAX_ROWS,
         )
+    _attach_mx(
+        "KDA in-projection",
+        [
+            layer.self_attn._qkvgbfa_layer
+            for layer in layers
+            if isinstance(layer.self_attn, KimiK3DeltaAttention)
+            and _mx_tiles(_in_proj_weight(layer.self_attn))
+        ],
+    )
+    _attach_mx_front(
+        [
+            layer.mlp
+            for layer in layers
+            if isinstance(layer.mlp, KimiK3MoE)
+            and _front_rows(layer.mlp)
+            and _mx_tiles(_front_weight(layer.mlp))
+            and _front_rows(layer.mlp)[0] % 16 == 0
+        ]
+    )
+
+
+def _mx_tiles(weight) -> bool:
+    """Whether ``weight`` tiles as kimi_k3_mxfp8_linear holds it (16-row tiles of 128-wide chunks)."""
+    return weight is not None and weight.shape[0] % 16 == 0 and weight.shape[1] % 128 == 0
+
+
+def _attach_mx(kind, linears) -> None:
+    """The MXFP8 copies (``_aklr_mxfp8_linear``) of the plain bf16 linears ``linears`` of one kind, where the dispatcher
+    serves kimi_k3_mxfp8_linear on the first; existing copies refreshed in place."""
+    if not linears:
+        return
+    if getattr(linears[0], "_aklr_mxfp8_linear", None) is None:
+        first = quantize_mx(linears[0].weight)
+        reason = _served(
+            kimi_k3_mxfp8_linear,
+            first[0].shape[1],
+            first[0].device,
+            *first,
+            probe_rows=_MX_PROBE_ROWS,
+            out_dtype=torch.bfloat16,
+        )
+        if reason is not None:
+            _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the %s (%s)", kind, reason.value)
+            return
+    fresh = [
+        linear
+        for linear in linears
+        if getattr(linear, "_aklr_mxfp8_linear", None) is None
+        or linear._aklr_mxfp8_linear[0].shape != linear.weight.shape
+    ]
+    if fresh:
+        specs = [
+            s
+            for linear in fresh
+            for s in (
+                (tuple(linear.weight.shape), torch.float8_e4m3fn),
+                ((linear.weight.shape[0], linear.weight.shape[1] // 32), torch.float8_e8m0fnu),
+            )
+        ]
+        tensors = _pooled(specs, fresh[0].weight.device)
+        for i, linear in enumerate(fresh):
+            linear._aklr_mxfp8_linear = (tensors[2 * i], tensors[2 * i + 1])
+    n_bytes = 0
+    for linear in linears:
+        codes, scales = quantize_mx(linear.weight)
+        held = linear._aklr_mxfp8_linear
+        held[0].copy_(codes)
+        held[1].copy_(scales)
+        n_bytes += codes.numel() + scales.numel()
+    _LOGGER.warning(
+        "aklr fp8 linear: MXFP8 copies of %d %s weights (%.2f GB), served up to %d rows",
+        len(linears),
+        kind,
+        n_bytes / 2**30,
+        MX_MAX_ROWS,
+    )
+
+
+def _attach_mx_front(moes) -> None:
+    """The MXFP8 copies (``_aklr_mxfp8_front``) of the MoE layers' merged fronts without their routers ([gate_up |
+    latent], the gate_up rows whole 16-row tiles so each block is a view), where the dispatcher serves
+    kimi_k3_mxfp8_moe_front on the first; existing copies refreshed in place."""
+    if not moes:
+        return
+    if getattr(moes[0], "_aklr_mxfp8_front", None) is None:
+        first = quantize_mx(_front_weight(moes[0]))
+        reason = _served(
+            kimi_k3_mxfp8_moe_front,
+            first[0].shape[1],
+            first[0].device,
+            *_front_parts(moes[0], *first),
+            probe_rows=_MX_PROBE_ROWS,
+        )
+        if reason is not None:
+            _LOGGER.warning("aklr fp8 linear: no MXFP8 copy of the MoE front (%s)", reason.value)
+            return
+    shapes = [_copy_shape(moe, _front_weight) for moe in moes]
+    fresh = [
+        (moe, shape)
+        for moe, shape in zip(moes, shapes)
+        if getattr(moe, "_aklr_mxfp8_front", None) is None or tuple(moe._aklr_mxfp8_front[0].shape) != shape
+    ]
+    if fresh:
+        specs = [
+            s
+            for _, shape in fresh
+            for s in ((shape, torch.float8_e4m3fn), ((shape[0], shape[1] // 32), torch.float8_e8m0fnu))
+        ]
+        tensors = _pooled(specs, fresh[0][0]._front_w.device)
+        for i, (moe, _) in enumerate(fresh):
+            moe._aklr_mxfp8_front = (tensors[2 * i], tensors[2 * i + 1])
+            moe._aklr_mxfp8_front_parts = _front_parts(moe, *moe._aklr_mxfp8_front)
+    n_bytes = 0
+    for moe in moes:
+        codes, scales = quantize_mx(_front_weight(moe))
+        held = moe._aklr_mxfp8_front
+        held[0].copy_(codes)
+        held[1].copy_(scales)
+        n_bytes += codes.numel() + scales.numel()
+    _LOGGER.warning(
+        "aklr fp8 linear: MXFP8 copies of %d MoE front weights (%.2f GB), served up to %d rows",
+        len(moes),
+        n_bytes / 2**30,
+        MX_MAX_ROWS,
+    )
 
 
 @sglang_route(f"{_MODULE}.KimiK3LinearForCausalLM.post_load_weights", versions=_VERSIONS, around=True)
@@ -253,21 +428,23 @@ def _post_load_weights(orig, self):
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
 @sglang_route(f"{_MODULE}.KimiK3MoE._fused_front", versions=_VERSIONS)
 def _fused_front(self, hidden_states, cast_routed=True):
-    """_fused_front up to MAX_ROWS rows from the fp8 copy: kimi_k3_fp8_moe_front's one launch (the router's bf16 rows
-    in it), split as sglang splits its merged front and handled as sglang handles it. Its fp8 rows alone through
-    kimi_k3_fp8_linear and the router through sglang's bf16 GEMM would be two launches as long as sglang's one
-    merged GEMM, which is tuned near the HBM roof: the front stays with sglang where the front op does not serve."""
-    held = getattr(self, "_aklr_fp8_front", None)
+    """_fused_front from a copy that serves the rows (the MXFP8 one up to MX_MAX_ROWS rows first, then the fp8 one up
+    to MAX_ROWS): its front op's one launch (the router's bf16 rows in it), split as sglang splits its merged front
+    and handled as sglang handles it. The copy's rows alone through a linear op and the router through sglang's bf16
+    GEMM would be two launches as long as sglang's one merged GEMM: the front stays with sglang where no front op
+    serves."""
     rows = hidden_states.shape[0] if hidden_states.dim() == 2 else 0
-    if (
-        held is None
-        or not 0 < rows <= MAX_ROWS
-        or hidden_states.dtype != torch.bfloat16
-        or not hidden_states.is_contiguous()
-    ):
+    if rows == 0 or hidden_states.dtype != torch.bfloat16 or not hidden_states.is_contiguous():
         return FallbackReason.OUT_OF_CONTRACT
-    parts = getattr(self, "_aklr_fp8_front_parts", None)
-    fused = FallbackReason.OUT_OF_CONTRACT if parts is None else kimi_k3_fp8_moe_front(hidden_states, *parts)
+    fused = FallbackReason.OUT_OF_CONTRACT
+    parts = getattr(self, "_aklr_mxfp8_front_parts", None)
+    if parts is not None and rows <= MX_MAX_ROWS:
+        fused = kimi_k3_mxfp8_moe_front(hidden_states, *parts)
+    if isinstance(fused, FallbackReason):
+        parts = getattr(self, "_aklr_fp8_front_parts", None)
+        if getattr(self, "_aklr_fp8_front", None) is None or parts is None or rows > MAX_ROWS:
+            return FallbackReason.OUT_OF_CONTRACT
+        fused = kimi_k3_fp8_moe_front(hidden_states, *parts)
     if isinstance(fused, FallbackReason):
         return fused
     # sglang's own split of its merged front's output, and its handling of the views
@@ -292,6 +469,17 @@ def in_projection(attn, hidden_states) -> torch.Tensor | None:
     return None if isinstance(out, FallbackReason) else out
 
 
+def mx_in_projection(attn, hidden_states) -> torch.Tensor | None:
+    """The merged KDA in-projection of ``hidden_states`` from its MXFP8 copy (bf16, as sglang's), or None where the
+    copy does not serve these rows."""
+    layer = getattr(attn, "_qkvgbfa_layer", None)
+    held = None if layer is None else _mx_rows(layer, hidden_states, None)
+    if held is None:
+        return None
+    out = kimi_k3_mxfp8_linear(hidden_states, *held, out_dtype=hidden_states.dtype)
+    return None if isinstance(out, FallbackReason) else out
+
+
 def _linear_rows(layer, x, bias):
     """The fp8 copy of ``layer`` where it holds one that serves these rows, else None."""
     held = getattr(layer, "_aklr_fp8_linear", None)
@@ -306,13 +494,34 @@ def _linear_rows(layer, x, bias):
     return held
 
 
+def _mx_rows(layer, x, bias):
+    """The MXFP8 copy of ``layer`` where it holds one that serves these rows, else None."""
+    held = getattr(layer, "_aklr_mxfp8_linear", None)
+    if (
+        held is None
+        or bias is not None
+        or x.dim() != 2
+        or x.dtype != torch.bfloat16
+        or not 0 < x.shape[0] <= MX_MAX_ROWS
+        or not x.is_contiguous()
+    ):
+        return None
+    return held
+
+
 _LINEAR = "sglang.srt.layers.quantization.unquant.UnquantizedLinearMethod"
 
 
 @sglang_route(f"{_LINEAR}.apply", versions=_VERSIONS)
 def _apply(self, layer, x, bias=None):
-    """sglang's plain bf16 linear of a layer holding an fp8 copy (a K3 attention o_proj or MoE latent up-projection),
-    from the copy; any other layer's is sglang's."""
+    """sglang's plain bf16 linear of a layer holding an fp8 copy (a K3 attention o_proj or MoE latent up-projection) or
+    an MXFP8 copy (the merged KDA in-projection), from the copy that serves the rows (MXFP8 first); any other layer's
+    is sglang's."""
+    held = _mx_rows(layer, x, bias)
+    if held is not None:
+        out = kimi_k3_mxfp8_linear(x, *held, out_dtype=x.dtype)
+        if not isinstance(out, FallbackReason):
+            return out
     held = _linear_rows(layer, x, bias)
     if held is None:
         return FallbackReason.OUT_OF_CONTRACT
@@ -322,6 +531,16 @@ def _apply(self, layer, x, bias=None):
 @sglang_route(f"{_LINEAR}.apply_into", versions=_VERSIONS)
 def _apply_into(self, layer, x, output, bias=None):
     """apply into caller-owned storage (K3's fused all-reduce buffer), from the copy where ``layer`` holds one."""
+    mx = _mx_rows(layer, x, bias)
+    if (
+        mx is not None
+        and output.dtype == x.dtype
+        and output.is_contiguous()
+        and output.shape == (x.shape[0], mx[0].shape[0])
+    ):
+        out = kimi_k3_mxfp8_linear(x, *mx, out_dtype=x.dtype, out=output)
+        if not isinstance(out, FallbackReason):
+            return output
     held = _linear_rows(layer, x, bias)
     if (
         held is None
