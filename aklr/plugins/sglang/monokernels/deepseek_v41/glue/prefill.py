@@ -86,6 +86,7 @@ _EDITS = (
 
 
 def _strided_module():
+    from aklr.plugins.compat.aiter import keep_fp4_prefill_kernels_as
     from aklr.plugins.sglang.monokernels.common.hip_ext import cache_dir
 
     spec = importlib.util.find_spec(AITER_MODULE)
@@ -108,6 +109,7 @@ def _strided_module():
     )
     module = importlib.util.module_from_spec(mspec)
     mspec.loader.exec_module(module)
+    keep_fp4_prefill_kernels_as(module, importlib.import_module(AITER_MODULE))
     return module, None
 
 

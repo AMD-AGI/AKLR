@@ -18,8 +18,8 @@ measured:
 # Biased top-16 of 896 experts (Kimi-K3's router): fast in graph replays, slower than aiter when called eagerly
 
 One FlyDSL kernel for aiter's `biased_grouped_topk` at the shape of Kimi-K3's router: per token, the 16 of 896
-experts with the highest sigmoid(logit) + bias, each weighed by its sigmoid score renormalized over the 16. It was
-recorded at 2.98–8.53× over aiter in CUDA-graph replays *(field, E1)* (8.53 at 16384 tokens, where aiter failed the
+experts with the highest sigmoid(logit) + bias, each weighed by its sigmoid score renormalized over the 16. Over aiter `dbd8bf5` it was
+2.98–8.53× in CUDA-graph replays *(field, E1)* (8.53 at 16384 tokens, where aiter failed the
 float64 check of the run that timed the eager calls: § Counter-signals), and called eagerly it was slower than
 aiter, 0.18× and 0.68× at 2732 and 16384 tokens *(field, E2)*: its launcher runs Python on every call. The trap is
 [pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md); the launch path that avoids it is in

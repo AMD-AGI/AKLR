@@ -17,7 +17,7 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark.draft_boundary import api
 
-CALLEE = "vllm.models.muse_spark.common.dspark.MuseSparkDSparkModel.forward"
+CALLEE = "vllm.models.muse_spark.amd.dspark.MuseSparkDSparkModel.forward"
 (FORWARD,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
 
 ROWS, HIDDEN, LAYERS = 3, 8, 2

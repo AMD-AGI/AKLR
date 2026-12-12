@@ -1,0 +1,108 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 2
+      },
+      "accuracy": "passed",
+      "speedup": 1.515,
+      "microseconds": 2.3
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nBF16 projections with packed dot products and FP32 accumulation.\n\nAt M = 2 one single-wave workgroup computes each of the 64 outputs: it loads\nthe activation row and one weight row with coalesced buffer loads, regroups\neach lane's four-element vectors into 32-element dot groups in registers,\naccumulates packed BF16 dot products in FP32 and reduces the partial sums\nbefore one BF16 store. Non-contiguous inputs take a masked strided path.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna3 import buffer_load\n\n\n@gluon.jit\ndef _packed_dot_sum(x, weight, GROUP: gl.constexpr, VEC: gl.constexpr):\n    \"\"\"Accumulate native BF16 pairs, then reduce the FP32 partial sums.\"\"\"\n    groups: gl.constexpr = x.shape[0] // GROUP\n    layout: gl.constexpr = gl.BlockedLayout(\n        [VEC, 1, 1], [64, 1, 1], [gl.num_warps(), 1, 1], [0, 1, 2]\n    )\n    x = gl.convert_layout(\n        x.reshape((groups, 1, GROUP)), gl.DotOperandLayout(0, layout, 0)\n    )\n    weight = gl.convert_layout(\n        weight.reshape((groups, GROUP, 1)), gl.DotOperandLayout(1, layout, 0)\n    )\n    acc = gl.full((groups, 1, 1), 0, gl.float32, layout)\n    return gl.sum(gl.dot_fma(x, weight, acc).reshape((groups,)), 0)\n\n\n@gluon.jit\ndef _native_dot_rows(\n    X,\n    Weight,\n    Out,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    X_STRIDES: gl.constexpr,\n    W_STRIDES: gl.constexpr,\n    BLOCK_K: gl.constexpr,\n    GROUP: gl.constexpr,\n    VEC: gl.constexpr,\n):\n    \"\"\"Masked, strided fallback with one program per output element.\"\"\"\n    row = gl.program_id(0)\n    col = gl.program_id(1)\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [GROUP * VEC], [64], [gl.num_warps()], [0]\n    )\n    k = gl.arange(0, BLOCK_K, layout=load_layout)\n    x = gl.load(X + row * X_STRIDES[0] + k * X_STRIDES[1], k < K, other=0)\n    weight = gl.load(Weight + col * W_STRIDES[0] + k * W_STRIDES[1], k < K, other=0)\n    gl.store(Out + row * N + col, _packed_dot_sum(x, weight, GROUP, VEC))\n\n\n@gluon.jit\ndef _projection_contiguous(\n    X,\n    Weight,\n    Out,\n    M: gl.constexpr,\n    GROUP: gl.constexpr,\n    REGROUP: gl.constexpr,\n):\n    \"\"\"One wave per output: coalesced loads and register-local dot groups.\"\"\"\n    row = gl.program_id(0) % M\n    col = gl.program_id(0) // M\n    load_layout: gl.constexpr = gl.BlockedLayout([4], [64], [1], [0])\n    k = gl.arange(0, 4096, layout=load_layout)\n    x = buffer_load(X + row * 4096, k)\n    weight = buffer_load(Weight + col * 4096, k)\n    if REGROUP:\n        # Combine each lane's four-element vectors into longer dot groups.\n        # These permutations stay in registers: no lane shuffles or LDS.\n        x = x.reshape((4096 // (64 * GROUP), GROUP // 4, 64, 4))\n        weight = weight.reshape((4096 // (64 * GROUP), GROUP // 4, 64, 4))\n        x = x.permute((0, 2, 1, 3)).reshape((4096,))\n        weight = weight.permute((0, 2, 1, 3)).reshape((4096,))\n    gl.store(Out + row * 32 + col, _packed_dot_sum(x, weight, GROUP, 1))\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x[M, K] @ weight[N, K].T into the caller's contiguous BF16 out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    # Validate the public GEMM tile hints; the row-dot paths use their own tiles.\n    for block in (block_m, block_n, block_k):\n        assert block > 0 and block & (block - 1) == 0\n\n    if (\n        m in (1, 2, 4)\n        and n == 32\n        and k == 4096\n        and x.is_contiguous()\n        and weight.is_contiguous()\n    ):\n        if m == 1:\n            group, regroup = 8, True\n        elif m == 2:\n            group, regroup = 32, True\n        else:\n            group, regroup = 4, False\n        _projection_contiguous[(m * n,)](\n            x, weight, out, m, group, regroup, num_warps=1\n        )\n        return\n\n    if m == 1:\n        group, vector, warps = 4, 1, 2\n    elif m == 2:\n        group, vector, warps = 32, 1, 2\n    else:\n        group, vector, warps = 2, 2, 1\n    _native_dot_rows[(m, n)](\n        x,\n        weight,\n        out,\n        n,\n        k,\n        x.stride(),\n        weight.stride(),\n        BLOCK_K=max(group, triton.next_power_of_2(k)),\n        GROUP=group,\n        VEC=vector,\n        num_warps=warps,\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

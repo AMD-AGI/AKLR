@@ -11,12 +11,10 @@ applies the inverse RoPE in its own epilogue. Measured on MI355X at DSv4.1's dec
     bitwise sglang's result, 1.2-1.3x;
   - the SWA + c4 top-k layers and the DSpark draft: the split count that measured fastest at the row count, or
     sglang's own path where that was fastest (bf16-rounding-level differences from sglang's fp32 partials).
-
-AKLR_DSV4_SPARSE_DECODE=0 turns it off; =bitwise keeps only the bitwise case."""
+"""
 
 from __future__ import annotations
 
-from aklr.core.platform import env
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang.hook import sglang_route
 
@@ -57,7 +55,9 @@ def _cos_sin(freqs_real):
     return table
 
 
-@sglang_route("sglang.srt.layers.attention.hip_flash_mla.aiter_sparse_decode_fwd", versions=("0.5.23",))
+@sglang_route(
+    "sglang.srt.layers.attention.hip_flash_mla.aiter_sparse_decode_fwd", versions=("0.5.23", "1.0.0")
+)
 def _aiter_sparse_decode_fwd(
     q,
     k_cache,
@@ -75,8 +75,7 @@ def _aiter_sparse_decode_fwd(
     from aiter.ops.triton.attention.pa_decode_sparse import pa_decode_sparse
     from sglang.srt.layers.attention import hip_flash_mla as hfm
 
-    mode = env.AKLR_DSV4_SPARSE_DECODE
-    if mode == "0" or k_cache.dim() != 4 or k_cache.shape[2] != 1 or k_cache.shape[-1] != 584:
+    if k_cache.dim() != 4 or k_cache.shape[2] != 1 or k_cache.shape[-1] != 584:
         return FallbackReason.OUT_OF_CONTRACT
     b, s, heads, d = q.shape
     n = b * s
@@ -89,8 +88,6 @@ def _aiter_sparse_decode_fwd(
     tiles = max(-(-main_keys // _BLOCK_K), -(-extra_keys // _BLOCK_K))
     if inv_rope is not None and tiles <= 2:
         splits = 1
-    elif mode == "bitwise":
-        return FallbackReason.OUT_OF_CONTRACT
     elif inv_rope is not None and extra_keys == 512:
         splits = _splits_topk(heads, n)
     elif inv_rope is None and extra_k_cache is None and heads == 64 and 17 <= n <= 64:

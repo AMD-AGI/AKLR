@@ -1,0 +1,116 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n2048_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2048,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      },
+      "accuracy": "passed",
+      "speedup": 1.589,
+      "microseconds": 2.83
+    },
+    {
+      "axes": {
+        "m": 16
+      },
+      "accuracy": "passed",
+      "speedup": 1.504,
+      "microseconds": 4.65
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 gemm out = a @ b.T for N=2048, K=2048 on gfx950, scheduled for M=1 and M=16: b is (n, k).\n\nThe attention query projection (q_b_proj) at 1 and 16 rows.\n\nM=1 is a matrix-vector product: one single-warp program per 2 output columns (program ids remapped in 8\ngroups). The row of a and the two rows of b are loaded as 8-element packets and multiplied with `dot_fma`\ninto FP32 partial sums, which are added in a fixed order and rounded to BF16 once.\n\nM=16: one 2-warp program per 8 output columns (ids remapped in 32 groups). Each warp owns one half of K. The 8\ncolumns and 8 rows sit 4 times each in a 32 x 32 tile of 32x32x16 BF16 MFMAs, every copy carrying a different\n16-element stripe of each 64-element K group, so one MFMA pass covers the warp's 1024 K values; the same\nweight fragments are multiplied with rows 0-7 and with rows 8-15. The matching copies are selected and added,\nthe two warps' FP32 partials are summed through LDS in a fixed order and rounded to BF16 once. This path\ncomputes exactly 16 rows.\n\"\"\"\n\nfrom triton import next_power_of_2 as _ceil_power_of_two\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _gemv(\n    X,\n    W,\n    Y,\n    N: gl.constexpr,\n    K: gl.constexpr,\n    XK: gl.constexpr,\n    WN: gl.constexpr,\n    WK: gl.constexpr,\n    BLOCK_K: gl.constexpr,\n):\n    pn = gl.program_id(0).to(gl.uint32)\n    column_tiles: gl.constexpr = gl.cdiv(N, 2)\n    if column_tiles % 8 == 0:\n        pn = pn % 8 * (column_tiles // 8) + pn // 8\n    dense: gl.constexpr = N == 2048 and K == 2048 and (XK == 1) and (WK == 1) and (WN == K)\n    PACK: gl.constexpr = 8 if dense else 16\n    load_layout: gl.constexpr = gl.BlockedLayout([1, PACK], [1, 64], [1, 1], [1, 0])\n    dot_layout: gl.constexpr = gl.BlockedLayout([1, 1, 1], [64, 1, 1], [1, 1, 1], [0, 2, 1])\n    packets: gl.constexpr = BLOCK_K // PACK\n    k = gl.arange(0, BLOCK_K, gl.SliceLayout(0, load_layout))\n    n = pn * 2 + gl.arange(0, 2, gl.SliceLayout(1, load_layout))\n    wide: gl.constexpr = max(gl.cdiv(N, 2) * 2 * WN + BLOCK_K * WK, BLOCK_K * XK) >= 2**30 - 1\n    kmask = k < K\n    nmask = (n < N) | (N % 2 == 0)\n    if wide:\n        woff = n[:, None].to(gl.int64) * WN + k[None, :].to(gl.int64) * WK\n        xoff = k.to(gl.int64) * XK\n    else:\n        woff = n[:, None] * WN + k[None, :] * WK\n        xoff = k * XK\n    if dense:\n        wp = W + pn * 2 * WN\n        local_n = gl.arange(0, 2, gl.SliceLayout(1, load_layout))\n        woff = local_n[:, None] * WN + k[None, :]\n        x = gl.load(X + xoff, kmask, other=0)\n        weight = gl.load(wp + woff, nmask[:, None] & kmask[None, :], other=0)\n    else:\n        weight = gl.load(W + woff, nmask[:, None] & kmask[None, :], other=0)\n        x = gl.load(X + xoff, kmask, other=0)\n    a = gl.convert_layout(x.reshape((packets, 1, PACK)), gl.DotOperandLayout(0, dot_layout, 0))\n    b = gl.convert_layout(weight.reshape((2, packets, PACK)).permute((1, 2, 0)), gl.DotOperandLayout(1, dot_layout, 0))\n    acc = gl.zeros((packets, 1, 2), gl.float32, dot_layout)\n    acc = gl.dot_fma(a, b, acc)\n    result = gl.sum(gl.sum(acc, 1), 0)\n    result = gl.convert_layout(result, gl.SliceLayout(1, load_layout))\n    if N < 2**30 - 1:\n        gl.amd.cdna4.buffer_store(ptr=Y, offsets=n, stored_value=result.to(gl.bfloat16), mask=nmask)\n    else:\n        gl.store(Y + n, result.to(gl.bfloat16), nmask)\n\n\n@gluon.jit\ndef _select_fold_diagonal(acc):\n    batches: gl.constexpr = acc.shape[0]\n    rows: gl.constexpr = acc.shape[1]\n    columns: gl.constexpr = acc.shape[2] // 4\n    even, odd = gl.split(acc.reshape((batches, rows, columns, 2, 2)))\n    p0, p2 = gl.split(even)\n    p1, p3 = gl.split(odd)\n    select_layout: gl.constexpr = p0.type.layout\n    r = gl.arange(0, rows, gl.SliceLayout(0, gl.SliceLayout(2, select_layout)))\n    lo = gl.where(r[None, :, None] & 1 == 0, p0, p1)\n    hi = gl.where(r[None, :, None] & 1 == 0, p2, p3)\n    return gl.where(r[None, :, None] & 2 == 0, lo, hi)\n\n\n@gluon.jit\ndef _store_eight_rows(acc, Y, pn, exchange, N: gl.constexpr, ROW_BASE: gl.constexpr):\n    selected = _select_fold_diagonal(acc)\n    partial = selected.reshape((1, 2, 8, 4, 8)).sum(3)\n    reduce_layout: gl.constexpr = gl.BlockedLayout([1, 1, 1, 1], [1, 1, 8, 8], [1, 1, 2, 1], [3, 2, 1, 0])\n    exchange.store(partial)\n    partial = exchange.load(reduce_layout)\n    result = partial.sum(1)\n    out_layout: gl.constexpr = result.type.layout\n    r = gl.arange(0, 8, gl.SliceLayout(0, gl.SliceLayout(2, out_layout)))\n    c = gl.arange(0, 8, gl.SliceLayout(0, gl.SliceLayout(1, out_layout)))\n    om = ROW_BASE + r[None, :, None]\n    on = pn * 8 + c[None, None, :]\n    if 16 * N >= 2**30 - 1:\n        offsets = om.to(gl.int64) * N + on.to(gl.int64)\n    else:\n        offsets = om * N + on\n    gl.store(Y + offsets, result.to(gl.bfloat16), (on < N) | (N % 8 == 0))\n\n\n@gluon.jit\ndef _gemm16_weight_reuse(\n    X, W, Y, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr\n):\n    pn = gl.program_id(0).to(gl.uint32)\n    column_tiles: gl.constexpr = gl.cdiv(N, 8)\n    if column_tiles % 32 == 0:\n        pn = pn % 32 * (column_tiles // 32) + pn // 32\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[32, 32, 16], transposed=True, warps_per_cta=[2, 1, 1]\n    )\n    lhs: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    rhs: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    sa = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, lhs)))\n    ma = gl.arange(0, 32, gl.SliceLayout(0, gl.SliceLayout(2, lhs)))\n    ka = gl.arange(0, 256, gl.SliceLayout(0, gl.SliceLayout(1, lhs)))\n    sb = gl.arange(0, 2, gl.SliceLayout(1, gl.SliceLayout(2, rhs)))\n    kb = gl.arange(0, 256, gl.SliceLayout(0, gl.SliceLayout(2, rhs)))\n    nb = gl.arange(0, 32, gl.SliceLayout(0, gl.SliceLayout(1, rhs)))\n    steps: gl.constexpr = gl.cdiv(K, 2048)\n    split_size: gl.constexpr = steps * 256\n    full_n: gl.constexpr = N % 8 == 0\n    full_k: gl.constexpr = K % 2048 == 0\n    wide: gl.constexpr = max(16 * XM + steps * 2048 * XK, gl.cdiv(N, 8) * 8 * WN + steps * 2048 * WK) >= 2**30 - 1\n    row = ma[None, :, None] // 4 + sa[:, None, None] * 0\n    col = nb[None, None, :] // 4 + sb[:, None, None] * 0\n    if wide:\n        wp = W + (pn * 8).to(gl.int64) * WN\n    else:\n        wp = W + pn * 8 * WN\n    acc_low = gl.zeros((2, 32, 32), gl.float32, mma)\n    acc_high = gl.zeros((2, 32, 32), gl.float32, mma)\n    for step in range(steps):\n        qa = sa[:, None, None] * split_size + step * 256 + ka[None, None, :]\n        qb = sb[:, None, None] * split_size + step * 256 + kb[None, :, None]\n        ak = qa // 16 * 64 + ma[None, :, None] % 4 * 16 + qa % 16\n        bk = qb // 16 * 64 + nb[None, None, :] % 4 * 16 + qb % 16\n        amask = (ak < K) | full_k\n        bmask = ((col + pn * 8 < N) | full_n) & ((bk < K) | full_k)\n        if wide:\n            aoff = row.to(gl.int64) * XM + ak.to(gl.int64) * XK\n            boff = col.to(gl.int64) * WN + bk.to(gl.int64) * WK\n            a_low = gl.load(X + aoff, amask, other=0)\n            a_high = gl.load(X + 8 * XM + aoff, amask, other=0)\n        else:\n            aoff = row * XM + ak * XK\n            boff = col * WN + bk * WK\n            a_low = gl.amd.cdna4.buffer_load(ptr=X, offsets=aoff, mask=amask, other=0)\n            a_high = gl.amd.cdna4.buffer_load(ptr=X, offsets=8 * XM + aoff, mask=amask, other=0)\n        b = gl.load(wp + boff, bmask, other=0)\n        acc_low = gl.amd.cdna4.mfma(a_low, b, acc_low)\n        acc_high = gl.amd.cdna4.mfma(a_high, b, acc_high)\n    shared_layout: gl.constexpr = gl.SharedLinearLayout(\n        offset_bases=[[0, 0, 0, 2], [0, 0, 0, 4], [0, 0, 0, 1], [0, 0, 1, 0], [0, 0, 2, 0], [0, 0, 4, 0], [0, 1, 0, 0]],\n        alignment=16,\n    )\n    low_exchange = gl.allocate_shared_memory(gl.float32, (1, 2, 8, 8), shared_layout)\n    high_exchange = gl.allocate_shared_memory(gl.float32, (1, 2, 8, 8), shared_layout)\n    _store_eight_rows(acc_low, Y, pn, low_exchange, N, ROW_BASE=0)\n    _store_eight_rows(acc_high, Y, pn, high_exchange, N, ROW_BASE=8)\n    low_exchange._keep_alive()\n    high_exchange._keep_alive()\n\n\ndef q_b_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Write the BF16 matrix x @ weight.T into the contiguous (m, n) out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and (k > 0) and (weight_k == k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert block_m > 0 and block_m & block_m - 1 == 0\n    assert block_n > 0 and block_n & block_n - 1 == 0\n    assert block_k > 0 and block_k & block_k - 1 == 0\n    assert out.shape == (m, n) and out.dtype is torch.bfloat16 and out.is_contiguous()\n    if m == 1:\n        _gemv[triton.cdiv(n, 2),](\n            x,\n            weight,\n            out,\n            n,\n            k,\n            x.stride(1),\n            *weight.stride(),\n            BLOCK_K=max(16, _ceil_power_of_two(k)),\n            num_warps=1,\n            llvm_fn_attrs=[[\"target-features\", \"-packed-fp32-ops\"]],\n        )\n    else:\n        _gemm16_weight_reuse[triton.cdiv(n, 8),](\n            x,\n            weight,\n            out,\n            n,\n            k,\n            *x.stride(),\n            *weight.stride(),\n            num_warps=2,\n            llvm_fn_attrs=[[\"target-features\", \"-packed-fp32-ops\"]],\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    q_b_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

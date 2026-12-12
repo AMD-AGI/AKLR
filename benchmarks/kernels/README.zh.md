@@ -73,10 +73,10 @@ PYTHONPATH=benchmarks/kernels python3 -m kernels_report /tmp/site-data/kernels
 
 ## 4. 仓库设置
 
-`publish-kernels` 在 `bot` environment（部署分支只允许 `main`）中运行，以 GitHub App 身份推送， ：
+`publish-kernels` 在 `kernel-perf-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App 身份推送， ：
 
 | 名称 | 类型 | 用途 |
 | --- | --- | --- |
-| `AKLR_BOT_APP_ID` | `bot` environment secret | `actions/create-github-app-token` 使用的 App ID（token 带 `contents: write`） |
-| `AKLR_BOT_PRIVATE_KEY` | `bot` environment secret | 该 App 的私钥 |
+| `AKLR_BOT_APP_ID` | `kernel-perf-bot` environment secret | `actions/create-github-app-token` 使用的 App ID（token 带 `contents: write`） |
+| `AKLR_BOT_PRIVATE_KEY` | `kernel-perf-bot` environment secret | 该 App 的私钥 |
 | `AKLR_BOT_LOGIN` | 仓库变量 | 作为 commit 作者的 bot 登录名（`aklr-perf[bot]`）；job 级 `if:` 会读取它，所以放在仓库级；为空时跳过 `publish-kernels` 和 `publish-measurement` |

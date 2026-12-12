@@ -22,6 +22,7 @@ import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import api, failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
@@ -334,6 +335,64 @@ def test_the_up_projection_op_runs_between_vllms_all_reduces(vllm_tp, op, monkey
     assert kwargs == {"eps": run.routed_output_transform.norm.variance_epsilon, "storage": "strided_rows"}
 
 
+class Norm:
+    """The latent RMSNorm as vLLM's own tail calls it: three times its input here."""
+
+    def __init__(self, weight, eps):
+        self.weight, self.variance_epsilon = weight, eps
+
+    def __call__(self, x):
+        return x * 3
+
+
+@pytest.mark.parametrize(
+    ("served", "sequence_parallel"),
+    [(False, False), (True, False), (False, True)],
+    ids=["up_projection_declines", "up_projection_serves", "sequence_parallel"],
+)
+def test_a_prefills_all_reduces_go_through_the_codec_entry(
+    vllm_tp, op, monkeypatch, served, sequence_parallel
+):
+    """A tail whose all-reduces reach prefill_ar.MIN_BYTES (here 40 rows): the latent's and the whole shared
+    output's go through the codec entry, vLLM's own all-reduce and final reduce not called; between them the norm
+    and up-projection are the op's where it serves, else vLLM's own norm and GEMM into this rank's columns. Under
+    vLLM's sequence parallelism, where vLLM's final reduce reduces nothing, that one stays vLLM's."""
+    monkeypatch.setattr(prefill_ar, "MIN_BYTES", 40 * LATENT * 2)
+    up = UpProj(None if served else FallbackReason.NO_WORKLOAD)
+    monkeypatch.setattr(api, "kimi_k3_latent_up_proj", up)
+    entry = []
+    monkeypatch.setattr(prefill_ar, "all_reduce", lambda t, site: entry.append((site, t)) or t * 2)
+
+    def vllms_all_reduce(t):
+        raise AssertionError("vLLM's all-reduce")
+
+    sys.modules["vllm.distributed"].tensor_model_parallel_all_reduce = vllms_all_reduce
+
+    def final_reduce(states, trunc, output_is_reduced):
+        return "final", states, trunc, output_is_reduced
+
+    run, (fused, shared) = runner(final_reduce=final_reduce), outputs(40)
+    run.moe_config = SimpleNamespace(is_sequence_parallel=sequence_parallel)
+    norm = run.routed_output_transform.norm
+    run.routed_output_transform.norm = Norm(norm.weight, norm.variance_epsilon)
+    cols = slice(0, HIDDEN // TP)
+    expected = shared.clone()
+    expected[:, cols] += (fused * 2 * 3) @ run.routed_output_transform.up_proj.weight.t()
+    out = TAIL(run, fused, shared, None)
+    assert [site for site, _ in entry] == (["latent"] if sequence_parallel else ["latent", "moe out"])
+    assert entry[0][1] is fused and op.asked == [] and op.setups == []
+    if sequence_parallel:
+        assert out[0] == "final" and out[1] is shared
+    else:
+        assert entry[1][1] is shared and torch.equal(out, shared * 2)
+    if served:
+        ((args, _),) = up.calls
+        assert torch.equal(args[0], fused * 2)
+    else:
+        assert up.calls == []
+        torch.testing.assert_close(shared, expected, rtol=2**-7, atol=2**-5)
+
+
 def shared_rows(width=HIDDEN, pitch=HIDDEN, n=40):
     """The routed partial and a shared output of ``width`` columns, its rows ``pitch`` apart, of ``n`` rows (no
     storage: only their shapes and strides are read)."""
@@ -555,11 +614,16 @@ def front_layer(**router_changes):
     return SimpleNamespace(gate=gate, experts=runner, layer_idx=3)
 
 
+# the package of the kernel the op's dispatcher serves the front with, as the routes see it
+FRONT_PACKAGE = "aklr_test_front_kernel"
+
+
 class FrontOp:
-    """The op as the routes see it: its calls, and its outputs (or a reason)."""
+    """The op as the routes see it: its calls, and its outputs (or a reason); the rows of each call its dispatcher
+    was asked about without a launch (``asked``)."""
 
     def __init__(self, reason=None):
-        self.calls, self.reason = [], reason
+        self.calls, self.reason, self.asked = [], reason, []
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
@@ -567,13 +631,25 @@ class FrontOp:
             return self.reason
         return kwargs["logits"], args[4], args[5], kwargs["latent"]
 
+    def serving(self, *args, **kwargs):
+        self.asked.append(args[0].shape[0])
+        if self.reason is not None:
+            return self.reason
+        return SimpleNamespace(misc={"module_name": f"{FRONT_PACKAGE}.kernel"})
+
 
 @pytest.fixture
-def front(monkeypatch):
+def front(monkeypatch, vllm_tp):
     """The op, and vLLM's own KimiMoE.forward, which asks the routes for the gate's logits, the latent rows and the
-    top-k as vLLM's forward and runner do (``seen``)."""
+    top-k as vLLM's forward and runner do (``seen``); the serving kernel's runtime, whose state by device index
+    (``states``) holds its waits' timeout as the runtime makes it (10 s)."""
     fake = FrontOp()
     monkeypatch.setattr(front_api, "kimi_k3_latent_moe_front", fake)
+    fake.states = {}
+    runtime = types.ModuleType(f"{FRONT_PACKAGE}.runtime")
+    runtime.state = lambda index: fake.states.setdefault(index, SimpleNamespace(wait_seconds=10))
+    monkeypatch.setitem(sys.modules, FRONT_PACKAGE, types.ModuleType(FRONT_PACKAGE))
+    monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
     seen = []
 
     def vllms_forward(moe, hidden_states):
@@ -589,14 +665,14 @@ def front(monkeypatch):
     return fake
 
 
-def test_the_front_routes_are_one_group_on_vllm_0_34_0():
+def test_the_front_routes_are_one_group_on_vllm_0_35_0():
     assert sorted(FRONT_ROUTES) == [
         "FusedMoERouter.select_experts",
         "GateLinear.forward",
         "KimiMoE.forward",
         "MoERunner.apply_routed_input_transform",
     ]
-    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.34.0",)}
+    assert {declared.versions for declared in FRONT_ROUTES.values()} == {("0.35.0",)}
 
 
 def test_the_front_contract_returns_what_vllms_calls_return():
@@ -628,8 +704,9 @@ def test_a_served_layer_hands_the_ops_outputs_to_vllms_calls(front):
         {"num_fused_shared_experts": 1},
         {"eplb_state": object()},
         {"e_score_correction_bias": None},
+        {"masks_padding": True},
     ],
-    ids=["softmax", "unnormalized", "groups", "fused_shared", "eplb", "no_bias"],
+    ids=["softmax", "unnormalized", "groups", "fused_shared", "eplb", "no_bias", "masks_padding"],
 )
 def test_a_router_that_is_not_the_ops_keeps_the_layer_with_vllm(front, change):
     moe = front_layer(**change)
@@ -684,6 +761,60 @@ def test_a_step_that_would_not_take_the_ops_outputs_stays_with_vllm(front, monke
         is FallbackReason.OUT_OF_CONTRACT
     )
     assert front.calls == []
+
+
+@pytest.mark.parametrize(
+    ("stream_off", "threshold", "rows", "is_served"),
+    [(False, 256, 6, True), (True, 256, 6, False), (False, 4, 6, False)],
+    ids=["gate_and_projection_calls", "stream_off", "rows_past_the_stream_threshold"],
+)
+def test_vllms_merged_front_takes_the_ops_outputs_only_where_it_calls_the_gate_and_projection(
+    front, vllm_tp, stream_off, threshold, rows, is_served
+):
+    """vLLM 0.35.0's merged front (the layer's merged_front_weight) calls the gate and the latent projection as the
+    stock path does below VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD rows with the shared experts' stream on; at
+    other rows up to 4096 one GEMM and aiter's epilogue compute them, which ask no route: the layer stays vLLM's."""
+    envs = sys.modules["vllm"].envs
+    envs.VLLM_DISABLE_SHARED_EXPERTS_STREAM = stream_off
+    envs.VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD = threshold
+    moe = front_layer()
+    moe.merged_front_weight = torch.zeros(1)
+    out = FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(rows, HIDDEN).to(BF16))
+    assert (out == "vLLM's output") is is_served
+    assert len(front.calls) == int(is_served)
+
+
+def test_the_front_kernels_waits_last_as_long_as_vllm_lets_a_step_run(front, vllm_tp):
+    """The op's kernels wait inside a launch, one workgroup for another, and a wait that gives up fails its tokens:
+    before a row count's first launch the route raises the waits of the kernel that serves it to vLLM's timeout on
+    a step, asking the dispatcher once a row count."""
+    vllm_tp.step_seconds = 1200
+    moe = front_layer()
+    for rows in (10, 10, 12):
+        assert (
+            FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(rows, HIDDEN).to(BF16)) == "vLLM's output"
+        )
+    assert front.asked == [10, 12] and len(front.calls) == 3
+    assert front.states[None].wait_seconds == 1200  # CPU rows: no device index
+
+
+def test_the_front_kernels_waits_are_never_shorter_than_their_own(front, vllm_tp):
+    vllm_tp.step_seconds = 5
+    FRONT_ROUTES["KimiMoE.forward"].route(front_layer(), torch.randn(14, HIDDEN).to(BF16))
+    assert front.states[None].wait_seconds == 10
+
+
+def test_a_row_count_the_dispatcher_has_not_warmed_is_asked_again(front):
+    """A Point warms at its first eager call: the route raises the waits at the row count's first served call."""
+    moe = front_layer()
+    front.reason = FallbackReason.NOT_WARMED
+    assert FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(15, HIDDEN).to(BF16)) is (
+        FallbackReason.OUT_OF_CONTRACT
+    )
+    assert front.states == {}
+    front.reason = None
+    assert FRONT_ROUTES["KimiMoE.forward"].route(moe, torch.randn(15, HIDDEN).to(BF16)) == "vLLM's output"
+    assert front.asked == [15, 15] and front.states[None].wait_seconds == 300
 
 
 def test_a_layer_the_op_declines_runs_vllms_forward_untouched(front):

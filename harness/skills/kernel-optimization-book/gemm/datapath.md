@@ -91,7 +91,7 @@ Bank = `(byte_addr / 4) mod 64` for wide reads; conflicts count within a phase: 
 lanes, `b128` four phases of 16 lanes in a non-consecutive pattern ({T0–3, T12–15, T20–23, T24–27}, {T32–35, T44–47,
 T52–55, T56–59}, {T4–7, T8–11, T16–19, T28–31}, {T36–39, T40–43, T48–51, T60–63}); with one 256 B row per lane,
 putting each of these phases on one 16-byte slot read 1.51× slower than putting each 16 consecutive lanes on one
-*(field, E31)*. **Price n-way as ways/2 − 1: 2-way costs nothing.** *(field, E31)* With one wave per CU,
+*(field, E31)*. **One wave per CU: price n-way as ways/2 − 1.** *(field, E31)* With one wave per CU,
 `ds_read_b32` at lane strides 4, 8, 16, 32 dwords cost 1.17×, 1.52×, 2.22×, 3.62×; for `b64`/`b128` count in
 8/16-byte units: odd is free, 2 free, 4 costs (1.15×, 1.20×). Conflicts cost more with more waves sharing LDS
 (`ds_read_b32` at a 64-dword stride 4.1× → 13.4× from 1 to 4 waves) *(field, E38)*; for more waves or mixed widths,
@@ -99,7 +99,7 @@ probe.
 
 - **Swizzle or pad**, derived from the bank rule for each access (32 banks for `ds_read_b32` and all writes, 64 for
   `b64`/`b128` reads; `../hardware/gfx950/memory_and_sync.md` §4.2) *(field, E31)*. A layout not derived that way is
-  unverified. Fix 4-way and up; 2-way needs nothing.
+  unverified. Fix 4-way and up; 2-way when LDS-bound.
 - **Pad by whole 16-byte slots.** A misaligned `ds_read_b128` returns the right bytes but slowly: *(field, E39)* a 130
   or 132 B row stride read 2.43× slower than 144 B, worse than the unpadded 8-way conflict (1.61×).
 - **Declare 16-byte alignment on a 16-byte LDS read.** *(field, E40)* From LLVM IR at align 4 or 8 gfx950 splits it into
@@ -192,7 +192,7 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §5.
 - **Prefetch depth and tile order are separate levers; time every depth.** *(field, E21)* Under a bad tile order 3
   stages beat 2 by 8.7–11.8% at 8192³ and 4096³ (3.0% at k 512, none at k 128); with a good order 3 beat 2 by 5.5–27% at four shapes but lost 3.5% at k 512. Tile order:
   `schedule_and_locality.md` §2.
-- A prefetch pushing the kernel over a register tier lowers occupancy: re-read `.vgpr_count` and spills, time both.
+- A prefetch pushing the kernel over a register tier lowers occupancy: re-read `.amdhsa_next_free_vgpr` and spills, time both.
 - **Gate a prefetched load exactly as its consumer**, in prologue and loop; a mismatched mode gate feeds the other
   branch's value.
 

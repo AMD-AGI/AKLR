@@ -146,6 +146,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AKLR_BOT_LOGIN: ${{ vars.AKLR_BOT_LOGIN }}
         run: bash .github/scripts/select_lint_range.sh
+      - name: Install gh-aw
+        uses: github/gh-aw/actions/setup-cli@v1.2.2
+        with:
+          version: v1.2.2
       - name: Run pre-commit
         id: precommit
         uses: pre-commit/action@v3.0.1
@@ -400,7 +404,7 @@ jobs:
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
     env:
-      TIMEOUT_MINUTES: 60
+      TIMEOUT_MINUTES: 90
       IMAGE: ${{ needs.code-lint.outputs.vllm_image }}
       TESTS: tests/plugins/vllm
       PLUGINS: --under aklr/plugins/vllm
@@ -522,7 +526,7 @@ jobs:
        contains(fromJSON('["success", "failure"]'), needs.sglang-test.result) ||
        contains(fromJSON('["success", "failure"]'), needs.vllm-test.result))
     runs-on: ubuntu-latest
-    environment: bot
+    environment: kernel-perf-bot
     timeout-minutes: 20
     # Writes use the App token, not GITHUB_TOKEN.
     permissions:
@@ -620,7 +624,7 @@ jobs:
     if: >-
       !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AKLR_BOT_LOGIN != ''
     runs-on: ubuntu-latest
-    environment: bot
+    environment: kernel-perf-bot
     timeout-minutes: 15
     # Writes use the App token, not GITHUB_TOKEN.
     permissions:

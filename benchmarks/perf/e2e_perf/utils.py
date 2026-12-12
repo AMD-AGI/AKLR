@@ -156,6 +156,8 @@ def pair(results: dict) -> dict:
     """Rows per workload and concurrency; a row is matched when both modes measured it.
 
     Status is ok when the run completed with every point matched, partial with some matched, else failed.
+    The off and on geomeans of each metric are over the points matched for it, so their quotient is its ratio's
+    geomean.
     """
     keys = expected_points(results)
     modes = {
@@ -181,6 +183,8 @@ def pair(results: dict) -> dict:
         )
     ratios = [row["tput_ratio"] for row in rows if row["tput_ratio"] is not None]
     intvty_ratios = [row["intvty_ratio"] for row in rows if row["intvty_ratio"] is not None]
+    matched = [row for row in rows if row["tput_ratio"] is not None]
+    intvty_matched = [row for row in rows if row["intvty_ratio"] is not None]
     complete = results["run"].get("completed") is True and bool(keys) and len(ratios) == len(keys)
     return {
         "rows": rows,
@@ -190,6 +194,10 @@ def pair(results: dict) -> dict:
         "complete": complete,
         "tput_geomean_ratio": geomean(ratios),
         "intvty_geomean_ratio": geomean(intvty_ratios),
+        "disabled_tput_geomean": geomean([row["disabled"][THROUGHPUT] for row in matched]),
+        "enabled_tput_geomean": geomean([row["enabled"][THROUGHPUT] for row in matched]),
+        "disabled_intvty_geomean": geomean([row["disabled"][INTERACTIVITY] for row in intvty_matched]),
+        "enabled_intvty_geomean": geomean([row["enabled"][INTERACTIVITY] for row in intvty_matched]),
         "min_ratio": min(ratios, default=None),
         "max_ratio": max(ratios, default=None),
     }

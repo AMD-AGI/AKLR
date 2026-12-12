@@ -1,0 +1,103 @@
+{
+  "schema_version": 5,
+  "name": "rmsnorm_hidden_size6144",
+  "contract_id": "rmsnorm@1.0",
+  "description": "aiter's rmsnorm: normalized = input * rsqrt(mean(input**2) + epsilon) * weight, the mean over the hidden axis.",
+  "op_type": "rms_norm",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 6144,
+      "description": "Width normalized."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "input": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Rows to normalize."
+    },
+    "weight": {
+      "shape": [
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": "0.58"
+      },
+      "description": "Scale of each normalized column."
+    },
+    "epsilon": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to the mean square."
+    }
+  },
+  "outputs": {
+    "normalized": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "description": "The normalized rows, scaled by weight."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 128
+      },
+      "scalars": {
+        "epsilon": 9.999999974752427e-07
+      },
+      "accuracy": "passed",
+      "speedup": 1.183,
+      "microseconds": 2.49
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"Gluon RMSNorm of 128 bf16 rows of width 6144.\n\nnormalized = input * rsqrt(sum(input**2) / 6144 + epsilon) * weight; the sum of squares and the scaling are in\nfloat32, and epsilon is read at run time.\n\nOne launch of 256 four-wave programs, two per row. Both programs of a row load its three 2048-wide tiles with cached\nbuffer loads, 8 values per lane, and each computes the row's sum of squares itself with packed bf16 dot products that\naccumulate in float32; the partial sums are folded per group of four lanes, exchanged through 64 float32 words of LDS\nand reduced. The first program scales and writes columns 0 to 4095, the second columns 4096 to 6143, in float32\nrounded to bf16 once, with write-through buffer stores.\nEvery output element is written once by one program; nothing is atomic.\n\"\"\"\n\nimport torch\nimport triton.experimental.gluon as gluon\nimport triton.experimental.gluon.language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import buffer_load, buffer_store\n\n\n@gluon.jit\ndef _square_dot(values, accumulator):\n    \"\"\"Accumulate eight BF16 squares per lane using packed FP32 dot products.\"\"\"\n    parent: gl.constexpr = accumulator.type.layout\n    vectors = gl.reshape(values, [256, 1, 8])\n    left = gl.convert_layout(vectors, gl.DotOperandLayout(0, parent, 0))\n    right = gl.convert_layout(\n        vectors.permute(0, 2, 1), gl.DotOperandLayout(1, parent, 0)\n    )\n    return gl.dot_fma(left, right, accumulator)\n\n\n@gluon.jit\ndef _inverse_rms_tiles(tiles, eps):\n    \"\"\"Reduce a tuple of 2048-element tiles with dot8, quad sums, and 256 B LDS.\"\"\"\n    parent: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 1], [64, 1, 1], [4, 1, 1], [0, 2, 1]\n    )\n    acc = gl.full([256, 1, 1], 0, gl.float32, parent)\n    for tile in gl.static_range(len(tiles)):\n        acc = _square_dot(tiles[tile], acc)\n\n    # Two DPP additions per quad, followed by a 256-byte LDS exchange.\n    partials = gl.sum(gl.reshape(acc, [64, 4]), 1)\n    shared_partials = gl.allocate_shared_memory(\n        gl.float32, [64], gl.SwizzledSharedLayout(1, 1, 1, [0]), partials\n    )\n    # Read adjacent pairs from both halves of the table into each lane.\n    partials = shared_partials.load(\n        gl.DistributedLinearLayout(\n            [[1], [32]],\n            [[2], [4], [8], [16], [0], [0]],\n            [[0], [0]],\n            [],\n            [64],\n        )\n    )\n    total = gl.sum(partials, 0)\n    return gl.rsqrt(total / (2048 * len(tiles)) + eps)\n\n\n@gluon.jit\ndef _normalize_weight(values, inverse_rms, weight):\n    \"\"\"Normalize in FP32 before weighting to avoid overflow on large inputs.\"\"\"\n    return (values.to(gl.float32) * inverse_rms * weight).to(gl.bfloat16)\n\n\n@gluon.jit\ndef _rmsnorm_128x6144(X, W, Y, eps):\n    # Group four adjacent rows, with two CTAs independently computing each norm.\n    partition = gl.program_id(1).to(gl.uint32)\n    row = gl.program_id(0).to(gl.uint32) + gl.program_id(2).to(gl.uint32) * 4\n    gl.assume(row < 128)\n    gl.assume(partition < 2)\n    columns = gl.arange(\n        0, 2048, layout=gl.BlockedLayout([8], [64], [4], [0])\n    ).to(gl.uint32)\n    owned = columns + partition * 4096\n    # Form scalar tile indices before scaling. This keeps the vector offset\n    # separate and shortens address generation for the first two buffer loads.\n    owned_x = columns + (row * 3 + partition * 2) * 2048\n    other_x = columns + (row * 3 + (1 - partition) * 2) * 2048\n    mid_x = columns + (row * 3 + 1) * 2048\n\n    # Cache exact-width input tiles at all levels for reuse by neighboring CTAs.\n    # Keep both weight loads early to overlap their latency with the norm.\n    x0 = buffer_load(X, owned_x, cache=\".ca\")\n    w0 = gl.load(W + owned).to(gl.float32)\n    x1 = buffer_load(X, mid_x, cache=\".ca\")\n    w1 = gl.load(W + columns + 2048).to(gl.float32)\n    x2 = buffer_load(X, other_x, cache=\".ca\")\n    inverse_rms = _inverse_rms_tiles((x0, x1, x2), eps)\n\n    # Normalize before weighting. The CTAs have disjoint 4096/2048 ownership.\n    buffer_store(_normalize_weight(x0, inverse_rms, w0), Y, owned_x, cache=\".wt\")\n    if partition == 0:\n        buffer_store(_normalize_weight(x1, inverse_rms, w1), Y, mid_x, cache=\".wt\")\n\n\ndef rmsnorm_gluon(x: torch.Tensor, weight: torch.Tensor, *, eps: float, output: torch.Tensor) -> None:\n    assert x.ndim == 2 and weight.shape == (x.shape[1],)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.is_contiguous() and weight.is_contiguous() and eps > 0\n    rows, width = x.shape\n    assert rows == 128 and width == 6144\n    _rmsnorm_128x6144[(4, 2, 32)](x, weight, output, eps, num_warps=4)\n\n\ndef run(*, input, weight, epsilon, normalized):\n    rmsnorm_gluon(input, weight, eps=epsilon, output=normalized)\n"
+      }
+    ]
+  }
+}

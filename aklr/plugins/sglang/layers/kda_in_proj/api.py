@@ -7,9 +7,10 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ
+from aklr.plugins.sglang.layers.kda_in_proj.contract import KIMI_K3_KDA_IN_PROJ, KIMI_K3_KDA_IN_PROJ_FA
+from aklr.plugins.sglang.layers.kda_triton.api import gated_verify_takes_f_a
 
-__all__ = ["kimi_k3_kda_in_proj"]
+__all__ = ["kimi_k3_kda_in_proj", "kimi_k3_kda_in_proj_fa"]
 
 _MODULE = "sglang.srt.models.kimi_k3"
 
@@ -18,27 +19,40 @@ _MODULE = "sglang.srt.models.kimi_k3"
 def kimi_k3_kda_in_proj(x, w_qkvg, w_bfa, w_fb, qkvg=None, bfa=None, forget_gate=None): ...
 
 
+@api(KIMI_K3_KDA_IN_PROJ_FA)
+def kimi_k3_kda_in_proj_fa(x, w_qkvg, w_bfa, qkvg=None, bfa=None): ...
+
+
 # Served in CUDA graph capture and eagerly alike: a capture records only a Point an eager call warmed.
-@sglang_route(f"{_MODULE}.KimiK3DeltaAttention.forward_qkvbfg_fused", versions=("0.5.23",))
+@sglang_route(f"{_MODULE}.KimiK3DeltaAttention.forward_qkvbfg_fused", versions=("0.5.23", "1.0.0"))
 def _forward_qkvbfg_fused(self, hidden_states, defer_f_b=False):
     """forward_qkvbfg_fused's last branch (the full-rank gate with [f_a | b] merged, the merged in-projection
     off, no side stream) as one op: the [q, k, v, g] projection, the [f_a | b] projection and f_b; then sglang's
     splits of the two projections, as views."""
     if _falls_back(self, hidden_states, defer_f_b):
         return FallbackReason.OUT_OF_CONTRACT
+    n_fa, n_b = self._bfa_fa_size, self._bfa_b_size
+    if gated_verify_takes_f_a(self):
+        # the verify applies f_b (kimi_k3_sgl_kda_verify_gated): f_a goes on as the forget gate
+        out = kimi_k3_kda_in_proj_fa(x=hidden_states, w_qkvg=self.fused_qkvg_proj.weight, w_bfa=self._bfa_w)
+        if not isinstance(out, FallbackReason):
+            qkvg, bfa = out
+            f_a = bfa[..., :n_fa]
+            gated_verify_takes_f_a(self, f_a)
+            qkv, g_proj_states = torch.split(qkvg, self.split_sizes, dim=-1)
+            return qkv, bfa[..., n_fa : n_fa + n_b], f_a, g_proj_states
     out = kimi_k3_kda_in_proj(
         x=hidden_states, w_qkvg=self.fused_qkvg_proj.weight, w_bfa=self._bfa_w, w_fb=self._bfa_f_b_w
     )
     if isinstance(out, FallbackReason):
         return out
     qkvg, bfa, forget_gate = out
-    n_fa, n_b = self._bfa_fa_size, self._bfa_b_size
     qkv, g_proj_states = torch.split(qkvg, self.split_sizes, dim=-1)
     return qkv, bfa[..., n_fa : n_fa + n_b], forget_gate, g_proj_states
 
 
 def _falls_back(self, hidden_states, defer_f_b) -> bool:
-    """Whether the call takes another branch of forward_qkvbfg_fused (sglang 0.5.23): the low-rank gate, no
+    """Whether the call takes another branch of forward_qkvbfg_fused (sglang 0.5.23 and 1.0.0): the low-rank gate, no
     merged [f_a | b] weight, the merged in-projection below its token limit, the [f_a | b] side stream during a
     graph capture, or a decode that defers f_b to the fused KDA kernel; whether the projections are not the
     plain bf16 linears the op takes (a quantized method, a bias, a padded [f_a | b]); or whether the server runs

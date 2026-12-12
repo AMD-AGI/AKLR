@@ -23,10 +23,10 @@ each with its own tile table by m; a FlyDSL kernel covers N 19360 × K 6144 as a
 
 | File under `sources/bf16_hip_weight_stream_wide_n/` | Kernel | Lines |
 |---|---|---|
-| `kernel_1/` (2 files, entry `kernel.hip`) | HIP, N 25256 × K 8192, m 6–256 (87 sizes): 14 tiles by m; 243 workgroups to m 64, then K split in two on one XCD with a fold that waits for the partner slice | 440 |
+| `kernel_1/` (2 files, entry `kernel.hip`) | HIP, N 25256 × K 8192, m 6–256 (87 sizes): 14 tiles by m; 243 workgroups to m 64, then K split in two on one XCD with a fold that waits for the partner slice | 447 |
 | `kernel_2/` (2 files, entry `kernel.hip`) | HIP, N 19360 × K 6144, m 72–192 (6 sizes): the same 14 tiles; its fold waits only for a partner slice that has started | 469 |
 | `kernel_3/` (2 files, entry `kernel.hip`) | HIP, N 62080 × K 4096, m 1–128 (20 sizes): three tiles on 512, 486 and 243 workgroups, no K split | 416 |
-| `kernel_4/` (2 files, entry `kernel.hip`) | HIP, N 124160 × K 4096, m 1–128 (22 sizes): three tiles on 486, 256 and 256 workgroups, no K split | 416 |
+| `kernel_4/` (2 files, entry `kernel.hip`) | HIP, N 124160 × K 4096, m 1–128 (22 sizes): three tiles on 486, 256 and 256 workgroups, no K split | 423 |
 | `kernel_5.py` | FlyDSL, N 19360 × K 6144, m 1–180 (34 sizes): 242 workgroups, each an 80-column strip of B over all K, A and B rings of separate depths; built per m | 362 |
 
 ## Applies when

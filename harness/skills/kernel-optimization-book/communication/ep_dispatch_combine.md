@@ -21,7 +21,7 @@ sources:
 - Choosing expert (EP) or tensor parallelism (TP) for a MoE layer at a few tokens per GPU (decode).
 - An EP MoE layer is slower than its GEMMs explain.
 - Writing a dispatch between GPUs. **Trap:** `MegaMoEV2`'s stage 1, and the fused EP MoE kernels taken
-  from it, wait inside one launch on flags other workgroups write (whether bounded was not checked); such a wait hangs or reads garbage when not all
+  from it, wait inside one launch on flags other workgroups write (unbounded in the latter); such a wait hangs or reads garbage when not all
   workgroups are resident (`../gemm/correctness.md` §4). Bound it with hand-off (`../attention/split_kv.md` §2, Bounded
   wait), or use a separate launch or a last-arriver count; what carries over from §2 is the layout and where the acquire
   goes. Three such kernels whole:

@@ -7,7 +7,12 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256",
+        "anchor": [
+          "def _atomic_bf16_epilog("
+        ]
+      }
     }
   }
 }

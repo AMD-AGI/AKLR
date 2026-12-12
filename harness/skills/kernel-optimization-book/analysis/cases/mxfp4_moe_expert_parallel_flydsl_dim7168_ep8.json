@@ -7,13 +7,28 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072/e9d234d2dd4d06d9.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072",
+        "anchor": [
+          "_MAX_TOKENS_PER_RANK = 256"
+        ]
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072/02da3f5ebcd9c014.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072",
+        "anchor": [
+          "_MAX_TOKENS_PER_RANK = 512"
+        ]
+      }
     },
     "kernel_3": {
-      "definition": "aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072/341c9090650b0461.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072",
+        "anchor": [
+          "def _publish_tile_range("
+        ]
+      }
     }
   }
 }

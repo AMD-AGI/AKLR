@@ -9,19 +9,41 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/e032d0ef95e6dc0e.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "def _logit_payload_row(L, row):"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/3235ea4bbae1b2ed.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "class _Tuning(NamedTuple):"
+        ]
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/f510a5a599638fe6.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "def _sort_queue(values, ids):"
+        ]
+      }
     },
     "kernel_4.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256/aff7e4a8516c54b3.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_moe_shuffled_16x16_model_dim4096_n_routed512_inter_dim256_shared_inter_dim256",
+        "anchor": [
+          "its activation quantized to MXFP4; the routed down projection into per-route bf16"
+        ]
+      }
     },
     "kernel_5.py": {
-      "definition": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256/743615dfadf9f41e.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/qwen2_moe/impls/triton/qwen2_moe_mxfp4_router_experts_shuffled_16x16_model_dim4096_n_routed512_inter_dim256"
+      }
     }
   }
 }

@@ -276,7 +276,7 @@ The two plain-Triton kernels give a workgroup one N tile across all rows of `a`:
   and rounds once (`../cases/bf16_triton_small_m.md` §4).
 - **XCD runs cross split boundaries**: the remap hands each XCD 30–31 consecutive split-major tiles, so five XCDs
   straddle two 41-tile splits. One split per XCD (`../gemm/schedule_and_locality.md` §2) needs aligned runs.
-- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the ruler then, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7); the ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
+- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the ruler then, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7); the ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9, E10). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
 - **The a8w8 GEMMs do not split K.** In register-operand micro-kernels, wave split against cross-workgroup split +
   reduce flipped with shape: 0.863 at M = 32, N = 4096, K = 7168, but 1.149 / 1.380 at N = 2048, M = 32 / 64
   *(field, E8, E25)*. An extra reduction launch does not imply a slower call; placement is shape-specific.
@@ -336,8 +336,8 @@ Runs of the ruler ([tuning.md](tuning.md) §1; Kineto) on one idle MI355X, the u
 ## 12. Epilogue: round, then store
 - **Round to bf16 before a layout change**: a [32, 64] exchange then takes 4096 bytes of LDS, not 8192. m = 128 goes
   through an XOR-swizzled exchange into `BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0])`, stores with `cache=".wt"`
-  and calls `_keep_alive()` (`gluon/memory.md` §15). A lane stores 2 or 4 bytes at M ≤ 8, 8 at M = 16–64, 16 from
-  M = 128 *(field, E17)*; `../gemm/epilogue.md`.
+  and calls `_keep_alive()` (`gluon/memory.md` §15). A lane stores 2 or 4 bytes at M ≤ 8, 8 at M = 16–64 (n7168:
+  16–32), 16 above *(field, E17)*; `../gemm/epilogue.md`.
 - **The store hint is chosen per size; measured only at m = 6144 and 8193.** The kernels mix none, `.wt` and `.cs`
   *(field, E17)*. On a Gluon write stream no hinted store beat the unhinted one by more than the 0.3–1.5 % noise and
   `.cs` was slowest, 5.5–7.2 % below *(field, E18)*; `.cs` → none cost 1.7–1.9 % at m = 6144 and gained 0.1–0.7 % at

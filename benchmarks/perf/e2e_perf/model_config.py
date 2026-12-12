@@ -47,6 +47,9 @@ def check_workloads(workloads, path) -> None:
             raise ConfigError(f"{path}: workload {ids[-1]} needs positive ints {', '.join(WORKLOAD_INTS)}")
         if type(workload.get("seed")) is not int:
             raise ConfigError(f"{path}: workload {ids[-1]} needs an int seed")
+        dry_run = workload.get("dry_run_prompts_per_conc")
+        if type(dry_run) is not int or dry_run < 0:
+            raise ConfigError(f"{path}: workload {ids[-1]} needs dry_run_prompts_per_conc as an int ≥ 0")
     if len(set(ids)) != len(ids):
         raise ConfigError(f"{path}: workload ids must be distinct")
 

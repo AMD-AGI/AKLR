@@ -1,0 +1,132 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n6288_k7168",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 6288,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 7168,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 130
+      },
+      "accuracy": "passed",
+      "speedup": 1.75,
+      "microseconds": 25.9
+    },
+    {
+      "axes": {
+        "m": 140
+      },
+      "accuracy": "passed",
+      "speedup": 1.711,
+      "microseconds": 26.3
+    },
+    {
+      "axes": {
+        "m": 200
+      },
+      "accuracy": "passed",
+      "speedup": 1.437,
+      "microseconds": 31.8
+    },
+    {
+      "axes": {
+        "m": 220
+      },
+      "accuracy": "passed",
+      "speedup": 1.367,
+      "microseconds": 33.5
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.2"
+    },
+    "author": "chushic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"bf16 GEMM out = a @ b.T for n = 6288, k = 7168 and up to 256 tokens, K split seven ways without atomics.\n\nThe first launch runs 33 x 7 workgroups, one per CU: each owns a slab of 192 weight rows over one seventh of K\nand reads it exactly once, non-temporal, through staged buffer_load ... lds DMA into XOR-swizzled LDS; the loads\nof the next K tile are issued between the MFMA 16x16x32 groups of the current one, so the weight stream and the\ncompute overlap. Every workgroup stores its fp32 accumulators into its own scratch plane, laid out\n[row tile][column tile][16 rows][16 columns] like the accumulators, so one store instruction writes one contiguous\n1 KB run. The second launch sums the seven planes in split order in fp32, rounds once to bf16 and stores whole row\nruns of out. m is read at run time: one binary per row tile (_TILES), rows past m read zero and store nothing. The\nscratch planes are allocated in the call, and every element the second launch reads is written by the first.\n\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl.expr import arith, const_expr, gpu, range_constexpr, rocdl\nfrom flydsl.expr.typing import T, Vector\n\n_WAVE = 64\n_DMA_BYTES = 16\n_OOB = 0x7FFFFFF0  # a buffer offset past every bound: the load reads zero\n_N = 6288\n_K = 7168\n_BLOCK_K = 64\n_SPLIT = 7\n_SLABS = 33\n_SLAB_ROWS = 192\n# (largest m, (row tile, m waves, n waves, LDS stages, device-scope plane stores))\n_TILES = (\n    (96, (96, 1, 4, 3, False)),\n    (112, (112, 1, 4, 3, True)),\n    (128, (128, 1, 4, 3, True)),\n    (144, (144, 1, 4, 3, True)),\n    (160, (160, 2, 2, 3, True)),\n    (192, (192, 3, 4, 3, True)),\n    (224, (224, 2, 4, 3, True)),\n    (256, (256, 2, 4, 2, True)),\n)\n\n\ndef _lds_ptr(base_i64, byte_off_i64):\n    v = fx.arith.unwrap(base_i64 + byte_off_i64)\n    return llvm.IntToPtrOp(ir.Type.parse(\"!llvm.ptr<3>\"), v).result\n\n\ndef _gep(base_ptr, byte_offset):\n    if isinstance(byte_offset, int):\n        dyn, raw = [], [byte_offset]\n    else:\n        dyn, raw = [fx.arith.unwrap(byte_offset)], [-(2**31)]\n    return llvm.GEPOp(base_ptr.type, base_ptr, dyn, raw, T.i8, None).result\n\n\ndef _scratch_elems(BM, S, G, TILE_N):\n    # fp32 elements of the S planes\n    return S * (BM // 16) * (G * TILE_N // 16) * 256\n\n\n@functools.cache\ndef _build(n, k, BM, MW, NW, STAGES, BLOCK_K, S, G, NB, TILE_N, B_NT, P_SC1):\n    WS = _WAVE\n    LDGV = 8\n    DMA_BYTES = _DMA_BYTES\n    KP = k // S\n    assert KP * S == k and KP % BLOCK_K == 0 and BLOCK_K % 32 == 0\n    LOOPS = KP // BLOCK_K\n    assert LOOPS >= STAGES >= 2\n    KSTEPS = BLOCK_K // 32\n    NWAVES = MW * NW\n    THREADS = NWAVES * WS\n    assert NWAVES <= 16\n    WM_STEPS = BM // MW // 16\n    WN_STEPS = TILE_N // NW // 16\n    assert WM_STEPS * MW * 16 == BM and WN_STEPS * NW * 16 == TILE_N\n    WARP_M = WM_STEPS * 16\n    WARP_N = WN_STEPS * 16\n    assert NB % 8 == 0 and NB <= TILE_N and G * NB >= n and G * S <= 256\n    assert n % 16 == 0 and NB == TILE_N and BM % 16 == 0\n    LDG_X = BLOCK_K // 8\n    assert THREADS % LDG_X == 0 and WS % LDG_X == 0\n    ROWS_PER_LOAD = THREADS // LDG_X\n    ROWS_PER_WAVE = WS // LDG_X\n    A_FULL = BM // ROWS_PER_LOAD\n    A_REMW = (BM % ROWS_PER_LOAD) // ROWS_PER_WAVE\n    assert A_FULL * ROWS_PER_LOAD + A_REMW * ROWS_PER_WAVE == BM\n    A_LOADS = A_FULL + (1 if A_REMW else 0)\n    B_LOADS = (NB + ROWS_PER_LOAD - 1) // ROWS_PER_LOAD\n    B_STAGE_ROWS = B_LOADS * ROWS_PER_LOAD\n    AS_ELEMS = STAGES * BM * BLOCK_K\n    BS_ELEMS = STAGES * B_STAGE_ROWS * BLOCK_K\n    B_PAD = max(0, TILE_N - B_STAGE_ROWS) * BLOCK_K\n    A_PAD_OFF = (AS_ELEMS + BS_ELEMS + B_PAD) * 2\n    A_PAD = (NWAVES - A_REMW) * WS * (DMA_BYTES // 2) if A_REMW else 0\n    LDS_ELEMS = AS_ELEMS + BS_ELEMS + B_PAD + A_PAD\n    assert LDS_ELEMS * 2 <= 163840\n    WAITC = A_LOADS + B_LOADS\n    assert (STAGES - 2) * WAITC < 63\n    LdsArr = fx.Array[fx.BFloat16, LDS_ELEMS, 16]\n    ITEMS = [(\"a\", i) for i in range(A_LOADS)] + [(\"b\", i) for i in range(B_LOADS)]\n    nd = len(ITEMS)\n    BOUNDS = [0, (nd + 1) // 2, nd] + [nd] * (KSTEPS - 2) if KSTEPS >= 2 else [0, nd]\n    NTN = G * TILE_N // 16\n    PLANE = (BM // 16) * NTN * 256\n    assert _scratch_elems(BM, S, G, TILE_N) == S * PLANE\n    # Reduce workgroups of 4 / 8 / 16 waves: the small ones start sooner and spread a short reduce over more\n    # CUs, the large ones suit the tiles from 192 rows.\n    R_TH = 256 if BM <= 128 else 512 if BM <= 160 else 1024\n    R_COLS = R_TH // 2\n    R_NCH = (n + R_COLS - 1) // R_COLS\n    R_GRID = (BM // 16) * R_NCH\n\n    @flyc.kernel(known_block_size=[THREADS, 1, 1])\n    def kblk(\n        P: fx.Pointer,\n        A: fx.Pointer,\n        B: fx.Pointer,\n        m: fx.Int32,\n    ):\n        acc_init = arith.constant_vector(0.0, T.vec(4, T.f32))\n        bf16x8_ty = fx.Vector.make_type(LDGV, fx.BFloat16)\n        a_rsrc = rocdl.get_buffer_rsrc(\n            rocdl.make_buffer_ptr(A, num_records_bytes=BM * k * 2)\n        )\n        b_rsrc = rocdl.get_buffer_rsrc(\n            rocdl.make_buffer_ptr(B, num_records_bytes=n * k * 2)\n        )\n        lds_base = fx.SharedAllocator().allocate(LdsArr).peek().ptr\n        b_lds_ptr = lds_base + AS_ELEMS\n        a_lds_i64 = fx.Int64(fx.ptrtoint(lds_base))\n        b_lds_i64 = a_lds_i64 + fx.Int64(AS_ELEMS * 2)\n\n        tid = fx.thread_idx.x\n        wid = tid // WS\n        w_tid = tid % WS\n        gid32 = fx.Int32(fx.block_idx.x)\n        slab = gid32 // S\n        ks = gid32 % S\n        kbase = ks * KP\n        col_start = slab * NB\n        k_blocks16 = fx.Int32(BLOCK_K * 2 // 16)\n        warp_m_idx = wid // NW * WARP_M\n        warp_n_idx = wid % NW * WARP_N\n        ld_m = w_tid % 16\n        ld_k = w_tid // 16 * 8\n        c_frags = [acc_init] * (WM_STEPS * WN_STEPS)\n\n        def swz(row, col_in_bytes):\n            return col_in_bytes ^ ((row % k_blocks16) * 16)\n\n        def as_load(stage, row, col):\n            off = (\n                fx.Int64(stage) * (BM * BLOCK_K)\n                + fx.Int64(row) * BLOCK_K\n                + fx.Int64(col)\n            )\n            return fx.ptr_load(lds_base + off, result_type=bf16x8_ty)\n\n        def bs_load(stage, row, col):\n            off = (\n                fx.Int64(stage) * (B_STAGE_ROWS * BLOCK_K)\n                + fx.Int64(row) * BLOCK_K\n                + fx.Int64(col)\n            )\n            return fx.ptr_load(b_lds_ptr + off, result_type=bf16x8_ty)\n\n        def mfma(a_frag, b_frag, c_frag):\n            return rocdl.mfma_f32_16x16x32_bf16(\n                T.vec(4, T.f32), [b_frag, a_frag, c_frag, 0, 0, 0]\n            )\n\n        def wait_barrier(vmcnt):\n            llvm.InlineAsmOp(\n                None,\n                [],\n                f\"s_waitcnt vmcnt({vmcnt})\\n\\ts_barrier\",\n                \"\",\n                has_side_effects=True,\n            )\n\n        warp_offset = rocdl.readfirstlane(\n            T.i64,\n            arith.index_cast(\n                T.i64, fx.Index(wid) * arith.constant(WS * DMA_BYTES, index=True)\n            ),\n        )\n\n        def dma(rsrc, lds_ptr, global_offset, bits):\n            llvm.InlineAsmOp(\n                None,\n                [lds_ptr, global_offset, rsrc],\n                \"s_mov_b32 m0, $0\\n\\tbuffer_load_dwordx4 $1, $2, 0 offen \"\n                + bits\n                + \" lds\",\n                \"s,v,s\",\n                has_side_effects=True,\n            )\n\n        def ld_a(ii, k_offset, write_stage, lds_ptr=None):\n            gt = THREADS * ii + tid\n            m_local = gt // LDG_X\n            k_local = gt % LDG_X * 8\n            cb = swz(m_local, k_local * 2)\n            goff = (\n                fx.Int32(m_local) * k + kbase + fx.Int32(k_offset) + fx.Int32(cb // 2)\n            ) * 2\n            # Rows past m read zero with no memory traffic (out-of-bounds offset).\n            a_ok = fx.Int32(m_local) < m\n            partial = A_REMW and ii == A_FULL\n            if const_expr(partial):\n                a_ok = a_ok & (fx.Int32(m_local) < fx.Int32(BM))\n            goff = fx.arith.unwrap(a_ok.select(goff, fx.Int32(_OOB)))\n            if const_expr(partial or lds_ptr is None):\n                so = arith.index_cast(\n                    T.i64, fx.Index(write_stage) * (BM * BLOCK_K * 2)\n                )\n            if const_expr(partial):\n                w64 = fx.Int64(wid)\n                sel = (fx.Int32(wid) < fx.Int32(A_REMW)).select(\n                    fx.Int64(so)\n                    + fx.Int64(ii * THREADS * DMA_BYTES)\n                    + w64 * (WS * DMA_BYTES),\n                    fx.Int64(A_PAD_OFF) + (w64 - A_REMW) * (WS * DMA_BYTES),\n                )\n                sel = rocdl.readfirstlane(T.i64, fx.arith.unwrap(sel))\n                lds_ptr = _lds_ptr(a_lds_i64, fx.Int64(sel))\n            elif const_expr(lds_ptr is None):\n                lds_ptr = _gep(_lds_ptr(a_lds_i64, fx.Int64(so)), warp_offset)\n            else:\n                lds_ptr = _gep(lds_ptr, THREADS * DMA_BYTES)\n            dma(a_rsrc, lds_ptr, goff, \"sc0\")\n            return lds_ptr\n\n        def ld_b(ii, k_offset, write_stage, lds_ptr=None):\n            gt = THREADS * ii + tid\n            n_local = gt // LDG_X\n            k_local = gt % LDG_X * 8\n            cb = swz(n_local, k_local * 2)\n            goff = (\n                (col_start + fx.Int32(n_local)) * k\n                + kbase\n                + fx.Int32(k_offset)\n                + fx.Int32(cb // 2)\n            ) * 2\n            # Rows of the next slab, and rows past n (buffer bound), read zero.\n            goff = fx.arith.unwrap(\n                (fx.Int32(n_local) < fx.Int32(NB)).select(goff, fx.Int32(_OOB))\n            )\n            if const_expr(lds_ptr is None):\n                so = arith.index_cast(\n                    T.i64, fx.Index(write_stage) * (B_STAGE_ROWS * BLOCK_K * 2)\n                )\n                lds_ptr = _gep(_lds_ptr(b_lds_i64, fx.Int64(so)), warp_offset)\n            else:\n                lds_ptr = _gep(lds_ptr, THREADS * DMA_BYTES)\n            dma(b_rsrc, lds_ptr, goff, \"sc0 nt\" if B_NT else \"sc0\")\n            return lds_ptr\n\n        def frag_loads(s, kk):\n            wk = kk * 32\n            a_f = []\n            for ii in range_constexpr(WM_STEPS):\n                row = warp_m_idx + ii * 16 + ld_m\n                cb = swz(row, (wk + ld_k) * 2)\n                a_f.append(as_load(s, row, cb // 2))\n            b_f = []\n            for ii in range_constexpr(WN_STEPS):\n                row = warp_n_idx + ii * 16 + ld_m\n                cb = swz(row, (wk + ld_k) * 2)\n                b_f.append(bs_load(s, row, cb // 2))\n            return a_f, b_f\n\n        def pipe_compute(lds_stage, c_frags, dm=None):\n            # Fragments are read one K step ahead; the next tile's DMAs are issued\n            # in the first two K steps, between the MFMA groups.\n            s = fx.Index(lds_stage)\n            c_new = list(c_frags)\n            ptrs = {\"a\": None, \"b\": None}\n            cur = frag_loads(s, 0)\n            for kk in range_constexpr(KSTEPS):\n                if const_expr(dm is not None):\n                    for j in range_constexpr(BOUNDS[kk], BOUNDS[kk + 1]):\n                        kind, i = ITEMS[j]\n                        if const_expr(kind == \"a\"):\n                            ptrs[\"a\"] = ld_a(i, dm[0], dm[1], ptrs[\"a\"])\n                        else:\n                            ptrs[\"b\"] = ld_b(i, dm[0], dm[1], ptrs[\"b\"])\n                nxt = None\n                if const_expr(kk + 1 < KSTEPS):\n                    nxt = frag_loads(s, kk + 1)\n                rocdl.sched_barrier(0)\n                a_f, b_f = cur\n                for ii in range_constexpr(WM_STEPS):\n                    for jj in range_constexpr(WN_STEPS):\n                        ci = ii * WN_STEPS + jj\n                        c_new[ci] = mfma(a_f[ii], b_f[jj], c_new[ci])\n                rocdl.sched_barrier(0)\n                cur = nxt\n            return c_new\n\n        for s in range_constexpr(STAGES - 1):\n            pa = None\n            for i in range_constexpr(A_LOADS):\n                pa = ld_a(i, s * BLOCK_K, s, pa)\n            pb = None\n            for i in range_constexpr(B_LOADS):\n                pb = ld_b(i, s * BLOCK_K, s, pb)\n        rocdl.sched_barrier(0)\n\n        init_state = [fx.Int32(0), arith.constant(0, index=True)] + c_frags\n        for bki, state in range(0, LOOPS - (STAGES - 1), 1, init=init_state):\n            k_offset = state[0]\n            current_stage = fx.Index(state[1])\n            c_frags = state[2:]\n            next_stage = (current_stage + 1) % STAGES\n            write_stage = (current_stage + STAGES - 1) % STAGES\n            wait_barrier((STAGES - 2) * WAITC)\n            k_load = k_offset + (STAGES - 1) * BLOCK_K\n            c_new = pipe_compute(current_stage, c_frags, (k_load, write_stage))\n            results = yield [k_offset + fx.Int32(BLOCK_K), next_stage] + c_new\n        current_stage = fx.Index(results[1])\n        c_frags = results[2:]\n        for s in range_constexpr(0, STAGES - 2):\n            wait_barrier((STAGES - 2 - s) * WAITC)\n            c_frags = pipe_compute(current_stage, c_frags)\n            current_stage = (current_stage + 1) % STAGES\n\n        # Last K tile, one accumulator at a time: every lane holds four\n        # consecutive columns of one row of a 16 x 16 MFMA tile, and the tile\n        # goes into this partition's plane as soon as it is complete. A plane\n        # is laid out [M tile][N tile][16 rows][16 columns], so the 64 lanes of\n        # one store write one contiguous 1 KB run (16 whole lines) instead of\n        # 16 separate pieces on 16 plane rows.\n        c_m_vec = w_tid // 16 * 4\n        c_n_idx = w_tid % 16\n        f32_ptr_ty = fx.PointerType.get(fx.Float32.ir_type, fx.AddressSpace.Global, 4)\n        i8_ptr_ty = fx.PointerType.get(fx.Int8.ir_type, fx.AddressSpace.Global, 1)\n        p_base = fx.Int64(fx.ptrtoint(P))\n        wait_barrier(0)\n        last_stage = fx.Index(current_stage)\n        frags = []\n        for kk in range_constexpr(KSTEPS):\n            frags.append(frag_loads(last_stage, kk))\n        rocdl.sched_barrier(0)\n        for ii in range_constexpr(WM_STEPS):\n            for jj in range_constexpr(WN_STEPS):\n                acc = c_frags[ii * WN_STEPS + jj]\n                for kk in range_constexpr(KSTEPS):\n                    acc = mfma(frags[kk][0][ii], frags[kk][1][jj], acc)\n                r_row = fx.Int32(warp_m_idx + ii * 16 + c_n_idx)\n                r_col = fx.Int32(warp_n_idx + jj * 16 + c_m_vec)\n                if (r_row < m) & ((col_start + r_col) < fx.Int32(n)):\n                    t_idx = (\n                        fx.Int64(ks * (BM // 16) + fx.Int32(warp_m_idx // 16 + ii)) * NTN\n                        + fx.Int64(slab * (TILE_N // 16) + fx.Int32(warp_n_idx // 16 + jj))\n                    )\n                    r_addr = p_base + (t_idx * 256 + fx.Int64(c_n_idx * 16 + c_m_vec)) * 4\n                    if const_expr(P_SC1):\n                        llvm.InlineAsmOp(\n                            None,\n                            [\n                                fx.to_llvm_ptr(fx.inttoptr(i8_ptr_ty, r_addr)),\n                                acc,\n                            ],\n                            \"global_store_dwordx4 $0, $1, off sc1\",\n                            \"v,v\",\n                            has_side_effects=True,\n                        )\n                    else:\n                        fx.generic_store(\n                            fx.inttoptr(f32_ptr_ty, r_addr), acc\n                        )\n\n    @flyc.kernel(known_block_size=[R_TH, 1, 1])\n    def kbred(C: fx.Pointer, P: fx.Pointer, m: fx.Int32):\n        # One workgroup = one M tile (16 rows) x R_COLS columns. Each wave sums\n        # two whole plane tiles (2 KB contiguous per plane) in fp32 into LDS as\n        # bf16; after the barrier every C row is stored as one contiguous run\n        # of R_TH / 16 lanes with a device-scope store. Lanes past m or n do\n        # nothing.\n        lds = fx.SharedAllocator().allocate(fx.Array[fx.BFloat16, 16 * R_COLS, 16]).peek().ptr\n        f32_ptr_ty = fx.PointerType.get(fx.Float32.ir_type, fx.AddressSpace.Global, 4)\n        bf16x8_ty = fx.Vector.make_type(LDGV, fx.BFloat16)\n        tid = fx.Int32(fx.thread_idx.x)\n        blk = fx.Int32(fx.block_idx.x)\n        mt = blk // R_NCH\n        ch = blk % R_NCH\n        lane = tid % WS\n        tl = tid // WS * 2 + lane // 32\n        r = lane % 32 // 2\n        h8 = lane % 2 * 8\n        ntile = ch * (R_COLS // 16) + tl\n        if (mt * 16 + r < m) & (ntile * 16 + h8 < fx.Int32(n)):\n            p_base = fx.Int64(fx.ptrtoint(P))\n            e0 = fx.Int64(mt * NTN + ntile) * 256 + fx.Int64(r * 16 + h8)\n            acc = None\n            for s in range_constexpr(S):\n                addr = p_base + (e0 + s * PLANE) * 4\n                part = Vector(fx.generic_load(fx.inttoptr(f32_ptr_ty, addr), dtype=fx.Float32, count=LDGV))\n                acc = part if const_expr(acc is None) else acc + part\n            fx.ptr_store(\n                Vector(acc).to(fx.BFloat16), lds + fx.Int64(r * R_COLS + tl * 16 + h8)\n            )\n        gpu.barrier()\n        r2 = tid // (R_TH // 16)\n        c2 = tid % (R_TH // 16) * LDGV\n        row = mt * 16 + r2\n        col = ch * R_COLS + c2\n        if (row < m) & (col < fx.Int32(n)):\n            val = fx.ptr_load(lds + fx.Int64(r2 * R_COLS + c2), result_type=bf16x8_ty)\n            o_addr = fx.Int64(fx.ptrtoint(C)) + (fx.Int64(row) * n + fx.Int64(col)) * 2\n            i8_ptr_ty = fx.PointerType.get(fx.Int8.ir_type, fx.AddressSpace.Global, 1)\n            llvm.InlineAsmOp(\n                None,\n                [fx.to_llvm_ptr(fx.inttoptr(i8_ptr_ty, o_addr)), val],\n                \"global_store_dwordx4 $0, $1, off sc1\",\n                \"v,v\",\n                has_side_effects=True,\n            )\n\n\n    @flyc.jit\n    def launch(C: fx.Pointer, A: fx.Pointer, B: fx.Pointer, P: fx.Pointer, m: fx.Int32, stream: fx.Stream):\n        kblk(P, A, B, m).launch(grid=(G * S, 1, 1), block=(THREADS, 1, 1), stream=stream)\n        kbred(C, P, m).launch(grid=(R_GRID, 1, 1), block=(R_TH, 1, 1), stream=stream)\n\n    # the six launch arguments reach the kernels in registers instead of through a kernarg load\n    launch.compile_hints = {\"llvm_options\": {\"amdgpu-kernarg-preload\": True, \"amdgpu-kernarg-preload-count\": 11}}\n    return launch\n\n\ndef _ptr(t):\n    return flyc.from_c_void_p(fx.BFloat16, t.data_ptr())\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    m = a.shape[0]\n    tile = None\n    if (\n        trans_b\n        and bias is None\n        and a.dtype == torch.bfloat16\n        and b.dtype == torch.bfloat16\n        and out.dtype == torch.bfloat16\n        and a.is_contiguous()\n        and b.is_contiguous()\n        and out.is_contiguous()\n        and tuple(b.shape) == (_N, _K)\n        and a.shape[1] == _K\n    ):\n        tile = next((cfg for top, cfg in _TILES if m <= top), None)\n    if tile is None:\n        raise NotImplementedError(\n            \"FlyDSL bf16 split-K GEMM: needs bf16 contiguous a (m <= 256), b as (6288, 7168), no bias\"\n        )\n    BM, MW, NW, STAGES, P_SC1 = tile\n    launch = _build(_N, _K, BM, MW, NW, STAGES, _BLOCK_K, _SPLIT, _SLABS, _SLAB_ROWS, _SLAB_ROWS, True, P_SC1)\n    planes = torch.empty(\n        (_scratch_elems(BM, _SPLIT, _SLABS, _SLAB_ROWS),), dtype=torch.float32, device=a.device\n    )\n    launch(_ptr(out), _ptr(a), _ptr(b), _ptr(planes), m, fx.Stream(torch.cuda.current_stream(a.device)))\n"
+      }
+    ]
+  }
+}

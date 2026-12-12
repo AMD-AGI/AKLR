@@ -159,24 +159,24 @@
         "n_tokens": 256
       },
       "accuracy": "passed",
-      "speedup": 1.243,
-      "microseconds": 235.0
+      "speedup": 1.234,
+      "microseconds": 237.0
     },
     {
       "axes": {
         "n_tokens": 2048
       },
       "accuracy": "passed",
-      "speedup": 1.326,
-      "microseconds": 487.0
+      "speedup": 1.308,
+      "microseconds": 505.0
     },
     {
       "axes": {
         "n_tokens": 4096
       },
       "accuracy": "passed",
-      "speedup": 1.316,
-      "microseconds": 843.0
+      "speedup": 1.291,
+      "microseconds": 888.0
     }
   ],
   "layout_variants": {

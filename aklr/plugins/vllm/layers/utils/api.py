@@ -16,6 +16,7 @@ __all__: list[str] = []
         "0.33.0rc1.dev910",
         "0.33.0",
         "0.34.0",
+        "0.35.0",
         "0.0.0+kk31.020490a.rocm100.rocm100",
     ),
 )
@@ -29,7 +30,7 @@ def _wv_split_krc(a, b, cu_count, bias=None):
 @vllm_route(
     "vllm.model_executor.layers.utils.rocm_unquantized_gemm_impl",
     "vllm._custom_ops.wvSplitK",
-    versions=("0.34.0", "0.0.0+kk31.020490a.rocm100.rocm100"),
+    versions=("0.34.0", "0.35.0", "0.0.0+kk31.020490a.rocm100.rocm100"),
 )
 def _wv_split_k(a, b, cu_count, bias=None):
     """vLLM's skinny GEMM on gfx9 for at most 5 tokens (a the weight, b the token rows) as aiter's GEMM, which

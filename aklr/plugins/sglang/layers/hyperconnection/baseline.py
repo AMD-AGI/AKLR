@@ -6,7 +6,9 @@
 fused write-back-and-norm is CUDA-only). Both run sglang's own module code on these weights.
 
 Across a sublayer boundary the two are split differently (the down projection moves to the write-back); sglang runs
-the mix's projections inside one compiled function, so those halves run its operations eagerly."""
+the mix's projections inside one compiled function, so those halves run its operations eagerly. Likewise for a prefill
+chunk the injection logits move from the write-back to the mix: the mix runs sglang's mix and then the projection
+sglang's combine makes, and the write-back runs the rest of sglang's combine eagerly, then the grouped norm."""
 
 import functools
 
@@ -14,7 +16,14 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["HcCombineNormBaseline", "HcCombineNormDownBaseline", "HcMixBaseline", "HcMixUpBaseline"]
+__all__ = [
+    "HcCombineNormBaseline",
+    "HcCombineNormDownBaseline",
+    "HcCombineNormLogitsBaseline",
+    "HcMixBaseline",
+    "HcMixInjectBaseline",
+    "HcMixUpBaseline",
+]
 
 
 @functools.cache
@@ -88,3 +97,27 @@ class HcMixUpBaseline(OpBaseline):
         """The up half of sglang's mix operations, given their down half's activation."""
         gate = torch.sigmoid(torch.nn.functional.linear(t, w_up)).unflatten(-1, (hc_count, -1))
         return {"out": (gate * x.unflatten(-1, (hc_count, -1))).mean(dim=-2)}
+
+
+class HcMixInjectBaseline(OpBaseline):
+    def baseline(self, *, x, w_down, w_inject, w_up, hc_count=4, out=None, inject_logits=None):
+        """sglang's mix, then the injection projection its combine makes of the same streams."""
+        mixed = HcMixBaseline().baseline(x=x, w_down=w_down, w_up=w_up, hc_count=hc_count)["out"]
+        logits = torch.nn.functional.linear(x, w_inject).float() / hc_count
+        return {"out": mixed, "inject_logits": logits}
+
+
+class HcCombineNormLogitsBaseline(OpBaseline):
+    def baseline(
+        self, *, residual, block_output, inject_logits, norm_weight, eps=1e-6, hc_count=4, residual_out=None,
+        normed_out=None,
+    ):  # fmt: skip
+        """The rest of sglang's combine given its gate's logits, then the next sublayer's grouped Gemma RMSNorm."""
+        module = _module(hc_count, residual.shape[1] // hc_count, 32, float(eps))
+        module.hc_norm.weight = torch.nn.Parameter(norm_weight, requires_grad=False)
+        module.hc_norm.variance_epsilon = float(eps)
+        gate = (2 * torch.sigmoid(inject_logits)).to(residual.dtype)
+        combined = (
+            residual.unflatten(-1, (hc_count, -1)) + block_output.unsqueeze(-2) * gate.unsqueeze(-1)
+        ).flatten(-2)
+        return {"residual_out": combined, "normed_out": module.hc_norm(combined)}

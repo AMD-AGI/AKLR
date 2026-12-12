@@ -65,11 +65,11 @@ basis: "measured N=3 for Likely causes 4 and the operating point (CUDA-graph ker
 - S5 gemm/autotune.md:34 loop designs, tiles, L2 bands, store policy, split-K change sign between shapes
 - S9 gemm/grid_pricing.md:354 "divisible ⇒ fast" is not a rule; evaluate the kernel's own gates
 - S11 flydsl/gemm.md:92 constants in both code bases were tuned on specific shapes
-- S12 gemm/small_m.md:315 the lookup tries M as is, then padded at granularity 0 and 1
+- S12 gemm/small_m.md:323 the lookup tries M as is, then padded at granularity 0 and 1
 - S13 flydsl/gemm.md:422 a row whose kernel name the catalog cannot parse falls through
 - S14 flydsl/gemm.md:429 tuner filters can delete the winner silently
 - S15 ../flydsl/kernels/flydsl_knob_space.md:210 a tuned row that regressed after an upgrade: re-tune for the build you deploy
 - S17 gemm/autotune.md:93 time base and candidate in one process as a palindrome per rep
-- S20 gemm/measurement.md:193 cache, residency, swizzle, placement levers can fail to transfer from isolated loops
+- S20 gemm/measurement.md:199 cache, residency, swizzle, placement levers can fail to transfer from isolated loops
 - E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, run again on a second GPU] a never-selected half-N boundary body (+790–1272 instructions, +192–384 MFMAs, VGPR 344→344 and 364→352, 0 spills) costs nothing: plain / carried 0.9986–1.0049 at all 6 places, a tie in every run; 10.06 vs 10.05 µs at m 512, 83.89 vs 83.94 µs at m 8192 (FlyDSL bf16 ring GEMM 128×96 and 128×192 tiles, carried vs single body; m 256–8192, n 3072–6144, k 1024–4096, 128–2048 workgroups, 16–64 K steps) check: checks/patterns__shape_divergence__01_likely_causes/check_1.py
 - E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, run again on a second GPU] own tables, B / A time: m 1 0.992 (tie), m 4 0.964 (B), m 8 1.065, m 16 1.084, m 64 1.050, m 256 1.021 (A); pinned to the m=64 rows, A 4.61 → 6.37 µs at m 8 (×1.379) and ×1.348 at m 16, B 4.94 → 6.03 µs at m 8 (×1.224) and ×1.218 at m 16; pinned B / pinned A 0.945 at m 8 (B), 0.980 at m 16 (B, small) (bf16 GEMM N 896 K 7168, A: split-K ring with XCD-local splits, dot2 GEMV at m ≤ 2, m=64 row 64×32 split 8; B: 4×4×128 skinny ring without K split at m ≤ 4, 32×32 split-8 at m 8–16, m=64 row 32×32×128 split 4 with 2 K-waves; m 1–256) check: checks/patterns__shape_divergence__02_rule_out_first/check_1.py

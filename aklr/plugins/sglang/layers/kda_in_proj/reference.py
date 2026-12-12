@@ -6,7 +6,7 @@
 from aklr.core.contract.reference import OpReference
 from aklr.core.contract.semantics import rounded_to_bfloat16
 
-__all__ = ["KimiK3KdaInProjReference"]
+__all__ = ["KimiK3KdaInProjFaReference", "KimiK3KdaInProjReference"]
 
 
 class KimiK3KdaInProjReference(OpReference):
@@ -20,3 +20,10 @@ class KimiK3KdaInProjReference(OpReference):
             "bfa": bfa.to(x.dtype),
             "forget_gate": (bfa[:, : w_fb.shape[1]] @ w_fb.float().T).to(x.dtype),
         }
+
+
+class KimiK3KdaInProjFaReference(OpReference):
+    def reference(self, *, x, w_qkvg, w_bfa, **_):
+        """Float32 products, each projection rounded to bf16 as its output is."""
+        xf = x.float()
+        return {"qkvg": (xf @ w_qkvg.float().T).to(x.dtype), "bfa": (xf @ w_bfa.float().T).to(x.dtype)}

@@ -8,10 +8,20 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_fp8_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim384/f77013cc201d92d5.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_fp8_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts256_inter_dim384",
+        "anchor": [
+          "def _expert_mma_layout():"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_fp8_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts64_inter_dim1536/82e9371086a875bd.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_fp8_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts64_inter_dim1536",
+        "anchor": [
+          "def _router_compensated("
+        ]
+      }
     }
   }
 }

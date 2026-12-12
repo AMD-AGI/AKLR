@@ -47,27 +47,12 @@ Variables owned by other projects (SGLang's, vLLM's and aiter's switches, the ve
 | `AKLR_VLLM_PLUGIN` | `bool` | `0` | "1": the vllm plugin sends the vLLM calls it routes to AKLR. |
 | `AKLR_AITER_PLUGIN` | `str` | `0` | "1": the sglang and vllm plugins enable AKLR as a provider of aiter's kernel plugin interface, whatever AKLR_SGLANG_PLUGIN and AKLR_VLLM_PLUGIN say. "capture" (sglang only; the vllm plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels. |
 
-## SGLang routes
-
-The sglang plugin's DeepSeek-V4 / V4.1 routes and steps (paths under `aklr/plugins/sglang/`), on by default under AKLR_SGLANG_PLUGIN=1; each is read where its route decides, and "0" leaves the call to SGLang.
+## Compatibility patches
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `AKLR_DSV4_SPARSE_DECODE` | `str` | `1` | DeepSeek-V4.1's sparse decode in one launch where that measured faster (`layers/sparse_mla/dsv4_decode_route.py`): "1", "0", or "bitwise" for the calls whose result is bitwise SGLang's only (at most two key tiles). |
-| `AKLR_DSV4_SORT_QUANT` | `bool` | `1` | DeepSeek-V4.1's MoE sort and stage-1 MXFP8 quant in one launch (`layers/moe_topk/dsv4_sort_quant_route.py`), installed with SGLang's small-batch sort patch. |
-| `AKLR_DSV4_MOE_EXPERTS` | `bool` | `1` | DeepSeek-V4.1's MoE experts as one `fused_moe` call of AKLR's own (`layers/moe_topk/dsv4_moe_experts_route.py`). |
-| `AKLR_SGLANG_DSV41_GLUE` | `bool` | `1` | DeepSeek-V4.1-Flash's DSpark step glue on SGLang's own forward (`speculative/dsv41_glue.py`), installed once a process when SGLang builds the model. |
-| `AKLR_SGLANG_DSV41_DSPARK_FOLDS` | `bool` | `1` | With the same step: SGLang's own DSpark host-path folds for DeepSeek-V4.1 (`SGLANG_KNOBS`) turned on; a value the server sets stays, and "0" leaves them to the server. |
-| `AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE` | `bool` | `1` | With the same step: the dense layers' fp8 weights kept in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM (`SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE`, read when the weights are processed after loading); a value the server sets stays, and "0" leaves it to the server. |
-| `AKLR_SGLANG_DSPARK_VERIFY_LOGITS` | `bool` | `1` | A DSpark static verify graph's logits left sharded where its own greedy accept reads them (`speculative/dspark_verify_logits.py`); "0" gathers them at every verify, as SGLang does. |
-| `AKLR_SGLANG_DSPARK_STEP_LOGITS` | `bool` | `1` | The draft graph's step logits left sharded until a sampled accept reads them (`speculative/dspark_step_logits.py`); "0" gathers them at every step, as SGLang's draft does. |
-
-## vLLM routes
-
-| Variable | Type | Default | Description |
-|---|---|---|---|
-| `AKLR_KIMI_K3_LAYER_POST_MAX_ROWS` | `str` | unset | The vllm plugin's Kimi-K3 verify-step limits (`models/kimi_k3/layer_post/api.py`, `served_rows`), read raw: a value that is not a count of rows takes every step back to vLLM. The most rows of a verify step the route takes; unset or empty: every count the committed kimi_k3_layer_post schemas hold. |
-| `AKLR_KIMI_K3_KDA_PRE_MAX_ROWS` | `str` | unset | The most rows of a verify step whose KDA layers run their attention on kimi_k3_kda_pre; unset or empty: a one-request step's, 0: none. |
+| `AKLR_COMPAT_PATCHES` | `str` | `all` | The compatibility patches the sglang and vllm plugins apply, with AKLR on or off: "all" (also unset) every one whose `requires` the installed packages meet, "none" none (the framework and AITER run as installed, the stock baseline), anything else a comma-separated list of the patch ids to apply; an id no patch has ends the process. |
+| `AKLR_COMPAT_PATCHES_STRICT` | `bool` | `0` | "1": a compatibility patch that fails (its anchor is not in the code it edits) ends the process rather than being skipped with an error in the log |
 
 ## Diagnostics
 

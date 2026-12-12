@@ -108,8 +108,9 @@ next block-fp8 linear; 16 MoE kernels quantize their own GEMM inputs per 1×128 
 - **Check quantization against the output's bound.** References quantize the bf16-rounded output. Quantizing the fp32
   precursor instead failed a two-rounding bound on synthetic groups *(field, E10)* but passed a GDN prefill kernel's own
   bounds (peak 0.64 of the bound, one input set) *(field, E17)*: the output's bound decides.
-- **Floor amax at 1e-10 before forming the scale**, as all 68 quantizing kernels do: an all-zero group gets zero codes
-  (without the floor, code 0xFE *(field, E10)*).
+- **Floor the scale as the reference does.** All 68 quantizing kernels floor amax at 1e-10: an all-zero group gets
+  zero codes (no floor: 0xFE *(field, E10)*). A reference clamping the scale at `max(amax / 448, fp32 tiny)` keeps
+  groups far below 1e-10, which that floor leaves a few low codes or zero.
 - **Keep each group of 128 inside one wave**, so its amax needs no LDS: no warps on the 128 axis, like
   `BlockedLayout([1, 8], [8, 8], [1, 1], [1, 0])` at `num_warps=1` (the recipe). `[1, 8], [16, 4], [2, 2]` on
   32 × 128 adds 256 bytes of LDS and an `s_barrier`.
@@ -250,7 +251,7 @@ non-finite weights around it. Plain Triton's `input_precision="bf16x3"` splits b
 fp32); Gluon's `mfma` ignores `TRITON_F32_DEFAULT=bf16x3` *(field, E13)*. Redo the split on every call.
 
 **Which fp32-accurate path, by token count (MiniMax-M2 routers).** VALU fp32 products and `gl.sum` at 1–16 tokens, the
-fp32 MFMA at 32–256, the three-term split or the fp32 MFMA from 1024. Three bf16 MFMAs take about 3/16 of the fp32
+fp32 MFMA or the three-term split above. Three bf16 MFMAs take about 3/16 of the fp32
 MFMA's time (0.1887–0.1891 measured *(field, E5)*); when that pays: [moe.md](moe.md) §5.1. At 13 selected branches the
 logits were within a GPU IEEE fp32 matmul's error against fp64 on 25 of 26 inputs (worst 1.00009×) *(field, E19)*;
 finite inputs, no guarantee for every input or for the top-8.
@@ -358,8 +359,8 @@ a kernel with atomics or cross-wave races many more times yourself ([../gemm/cor
 ## 9. Matching the reference beyond rounding points
 
 - **Ties.** Qwen2-MoE top-k ties go to the lower expert id and the ids must equal it: build order-preserving integer
-  keys mapping −0 to +0 with `511 - expert` in the low bits. Elsewhere take the lower id too:
-  `(av > bv) | (av == bv) & (ai < bi)`.
+  keys mapping −0 to +0 with `511 - expert` in the low bits. Elsewhere take the reference's tie order, often the
+  lower id: `(av > bv) | (av == bv) & (ai < bi)`.
 - **The reference, not the baseline.** DeepSeek-V2 adds the correction bias in fp32 as the reference does, not in bf16
   as sglang's top-k receives it.
 - **NaN on purpose.** `gl.maximum(x, -float("inf"))` turns a NaN into −inf *(field, E11)*. `gl.maximum`/`gl.max` drop a
@@ -418,7 +419,7 @@ Triton at v3.8.0 (`triton-lang/triton@c01b677`). "The ruler" is [tuning.md](tuni
 - S25 triton-lang/triton@c01b677:third_party/amd/lib/TritonAMDGPUToLLVM/ConvertFpCastOpToLLVM.cpp:2127 fp32 → E4M3FN on CDNA4 via `scalePk4DowncastToFp8<CvtScaleF32PkFp8F32Op>`, scale 1.0 (:561), RTNE only (:2111); an fp8 cast marks its function with `SetFP8ClampingAttr` (:2473-2481); fp32 → bf16 RTNE in packed pairs on CDNA4 (:106), RTZ a 16-bit shift (:73-77)
 - S26 hardware/gfx950/cdna4/ch07_matrix_arithmetic_instructions.md:795 FP16_OVFL rule for F32 → FP8/BF8 (table :798-808); F32 MFMA results "clamped to +/- MAX" when the bit is set (:115); Table 28: F32 16x16x4 takes 32 cycles (:81), BF16 16x16x32 takes 16 (:101); Table 30: FP4 E2M1 has no INF or NaN (:712); conversion to F4/F6 ignores FP16_OVFL (:772) and saturates (:780)
 - S27 hardware/gfx950/cdna4/ch03_kernel_state.md:105 MODE.FP16_OVFL: "an overflowed FP16 result is clamped to +/- MAX_FP16"; MODE.IEEE (:102)
-- S31 hardware/gfx950/matrix_core.md:138 e8m0 scale "valid values in: -127, 127 (0xFF is NaN)", applied "after the normal dot product prior to output/accumulation"; MFMAs force RNE and keep input and output denormals per the ISA, the F32-input `16x16x4` and `32x32x2` measured following MODE's f32 denorm field (:95-107)
+- S31 hardware/gfx950/matrix_core.md:171 e8m0 scale "valid values in: -127, 127 (0xFF is NaN)", applied "after the normal dot product prior to output/accumulation"; MFMAs force RNE and keep input and output denormals per the ISA, the F32-input `16x16x4` and `32x32x2` measured following MODE's f32 denorm field (:95-107)
 - S32 triton-lang/triton@c01b677:third_party/amd/backend/compiler.py:383 `__HIP_FTZ = True`, not a kernel option (:376-382); `enable_fp_fusion` defaults to `knobs.language.default_fp_fusion` (:179-180; `TRITON_DEFAULT_FP_FUSION`, true, `python/triton/knobs.py:497`) and goes to `llvm.optimize_module` (:505); `allow_flush_denorm` sets `denormal-fp-math-f32` to `preserve-sign` (:473-474); `llvm_fn_attrs` are added to the kernel (:479-481)
 - S33 hardware/gfx950/cdna4/ch12_08_vop1_instructions.md:482 V_EXP_F32: "1ULP accuracy, denormals are flushed."; V_LOG_F32 the same (:504), V_RSQ_F32 (:584) and V_SQRT_F32 (:638) too; V_RCP_F32: "Accuracy converges to < 0.5ULP when using the Newton-Raphson method and 2 FMA operations. Denormals are flushed." (:531)
 - S38 triton-lang/triton@c01b677:python/triton/experimental/gluon/language/amd/_ops.py:68 both scales `None` → `uint8` 0x7F (:68-69), built as constant tensors (:99); `dot_scaled(..., fast_math=False, ..., out_dtype=ttgl.float32)` (:105-106)

@@ -25,6 +25,7 @@ __all__ = [
     "KimiK3SglKdaPrefillBaseline",
     "KimiK3SglKdaPrefillTrackBaseline",
     "KimiK3SglKdaVerifyBaseline",
+    "KimiK3SglKdaVerifyGatedBaseline",
 ]
 
 
@@ -219,3 +220,62 @@ class KimiK3SglKdaVerifyBaseline(OpBaseline):
             replayssm_beta=ring_beta,
         )
         return {"output": out[0]}
+
+
+class KimiK3SglKdaVerifyGatedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        mixed_qkv,
+        conv_weight,
+        conv_state,
+        cache_indices,
+        conv_window,
+        window_indices,
+        f_a,
+        fb_weight,
+        b,
+        a_log,
+        dt_bias,
+        ssm_state,
+        ring_v,
+        ring_k,
+        ring_g,
+        ring_beta,
+        gate,
+        norm_weight,
+        storage="row_major",
+        scale=128**-0.5,
+        lower_bound=None,
+        eps=1e-5,
+        output=None,
+    ):
+        """sglang 0.5.23's own path for the stretch of KimiK3DeltaAttention.forward in a dense chain verify: f_b by
+        kimi_k3_tiny_gemm on f_a (forward_qkvbfg_fused's, its merged in-projection off), the chain verify as
+        kimi_k3_sgl_kda_verify's baseline runs it, and o_norm (FusedRMSNormGated with the sigmoid gate, in place)."""
+        from sglang.kernels.ops.attention.fla.fused_norm_gate import rms_norm_gated
+        from sglang.kernels.ops.gemm import kimi_k3_tiny_gemm
+
+        heads = gate.shape[1]
+        a = kimi_k3_tiny_gemm(f_a.flatten(1), fb_weight).unflatten(-1, (heads, -1))
+        o = KimiK3SglKdaVerifyBaseline().baseline(
+            mixed_qkv=mixed_qkv,
+            conv_weight=conv_weight,
+            conv_state=conv_state,
+            cache_indices=cache_indices,
+            conv_window=conv_window,
+            window_indices=window_indices,
+            a=a,
+            b=b,
+            a_log=a_log,
+            dt_bias=dt_bias,
+            ssm_state=ssm_state,
+            ring_v=ring_v,
+            ring_k=ring_k,
+            ring_g=ring_g,
+            ring_beta=ring_beta,
+            scale=scale,
+            lower_bound=lower_bound,
+        )["output"]
+        normed = rms_norm_gated(o.unsqueeze(0), gate, norm_weight, None, "sigmoid", eps=eps)
+        return {"output": normed[0]}

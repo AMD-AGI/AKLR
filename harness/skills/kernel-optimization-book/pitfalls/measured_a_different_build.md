@@ -45,7 +45,7 @@ differ where the change should make them.
 2. **The process imports another tree.** An editable install pointing at another checkout, or the `PYTHONPATH`
    order, decides what loads (`import aiter` loads the first `flydsl` on the path, S2); a GLM-5.2 server imported
    sglang from a checkout the edits never reached (S5).
-3. **The compile cache returns an earlier binary**: `../flydsl/debug-flydsl-kernel.md` § What the cache key sees.
+3. **A cache returns an earlier binary**: `../flydsl/debug-flydsl-kernel.md` § What the cache key sees.
 4. **Another venv or FlyDSL version** (`../flydsl/language/version_notes.md` § Behaviour that changes without an
    error). The FlyDSL that runs is the one the last install left: installing aiter brings its pin, 0.3.2 at
    `dbd8bf5` (S10); an image carries its aiter commit's pin, 0.3.4.1 or 0.3.1 in two sglang images (S7, S8).
@@ -85,8 +85,8 @@ differ where the change should make them.
 
 ## Scope
 
-Any harness, server or bench that loads code from a path other than the one edited, any FlyDSL version (the cache
-rules cited are 0.3.2's). Measured on FlyDSL 0.5.0, MI355X: a bf16 GEMV (E1) and a bf16 GEMM, N=1024, K=7168 (E2).
+Any harness, server or bench that loads code from a path other than the one edited, any FlyDSL version (cache rules
+cited: 0.5.0 and 0.3.2). Measured on FlyDSL 0.5.0, MI355X: a bf16 GEMV (E1) and a bf16 GEMM, N=1024, K=7168 (E2).
 
 ## Evidence
 

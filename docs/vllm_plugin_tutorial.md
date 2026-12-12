@@ -38,7 +38,7 @@ This vLLM call:
 
 - `attn_res`, called by `_apply_attn_res` (`models/kimi_k3/amd/linear.py`): computes steps 1–6 above and returns the output, having updated the prefix and the bank in place. `_apply_attn_res` runs twice in each decoder layer, before attention and before the MLP (`KimiDecoderLayer.forward_attn_residual`), and once before the final norm (`KimiLinearModel.forward`): 187 calls a forward over Kimi-K3's 93 layers.
 
-`_apply_attn_res` only unpacks the layer's modules into tensors and, for an fp8 output, wraps the result; the arguments of `attn_res` are already the op's, so the route replaces `attn_res`. Its parameters in vLLM 0.34.0, which the route copies exactly:
+`_apply_attn_res` only unpacks the layer's modules into tensors and, for an fp8 output, wraps the result; the arguments of `attn_res` are already the op's, so the route replaces `attn_res`. Its parameters in vLLM 0.35.0, which the route copies exactly:
 
 ```python
 def attn_res(prefix, delta, blocks, norm_weight, qk_weight, output_norm_weight, num_blocks, block_write_idx,
@@ -76,7 +76,7 @@ The first argument of `@vllm_route` is the caller, the second the replaced funct
 @vllm_route(
     "vllm.models.kimi_k3.amd.linear._apply_attn_res",
     "vllm.models.kimi_k3.amd.linear.attn_res",
-    versions=("0.32.1rc1.dev276", "0.33.0rc1.dev910", "0.33.0", "0.34.0"),
+    versions=("0.32.1rc1.dev276", "0.33.0rc1.dev910", "0.33.0", "0.34.0", "0.35.0"),
 )
 def _attn_res(
     prefix,
@@ -164,7 +164,7 @@ Validation checks the kernel against the reference, not the route; check the rou
 AKLR_VLLM_PLUGIN=1 vllm serve <Kimi-K3 MXFP4 checkpoint> --tensor-parallel-size 8
 ```
 
-The log reports the hooked calls (`aklr hooks N calls of vLLM 0.34.0`), and the model's replies must stay correct. With `AKLR_TRACE=plugin`, each route logs once per distinct call whether it served or fell back, and why ([aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)).
+The log reports the hooked calls (`aklr hooks N calls of vLLM 0.35.0`), and the model's replies must stay correct. With `AKLR_TRACE=plugin`, each route logs once per distinct call whether it served or fell back, and why ([aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)).
 
 ## An op whose ranks call it together
 

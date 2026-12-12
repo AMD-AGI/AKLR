@@ -1,5 +1,5 @@
 ---
-title: "bf16 GEMM, N 6016–8448 × K 7168 and N 7168 × K 35840 (Kimi-K3) — split K 2–8 ways at m ≤ 112 with an in-launch fixed-order fold, a 4-wave AGPR tile or a split tail at large m; N 6144 × K 30720 at m 1–640 with the fold as a second launch; N 8448 × K 7168 on tile classes to m 384"
+title: "bf16 GEMM, N 6016–8448 × K 7168 and N 7168 × K 35840 (Kimi-K3) — in-launch split-K folds that wait, withdrawn; 4-wave AGPR tiles at large m; a second-launch fold at K 30720"
 kind: case
 ops: [gemm]
 dtypes: [bf16]
@@ -23,16 +23,13 @@ n6144 is not carried (structure of n6016).
 
 | File under `sources/k3_bf16_splitk_wide_n/` | Kernel | Lines |
 |---|---|---|
-| `kernel_1.py` | n6016, m 8–16384 (17 sizes): split 2–4 at m ≤ 112 folded in the launch (tagged chunks m ≤ 32, last-split flags m 40–96, appended reducers m 112); split 2 at 893; unsplit at 2732; 4-wave AGPR tile at 9397, 16384 (persistent at 16384) | 1,105 |
-| `kernel_2.py` | n6288, m 8–16384 (13 sizes): 256 column strips at m 8–24; 128 strips × 2 K halves swapping tagged pairs at m 32–60; 8-wave tiles at 893, 2732; 4-wave AGPR 192×320 tile at 9397, 16384 | 1,003 |
-| `kernel_3.py` | n8448, m 8–16384 (17 sizes): split 7 with appended reducers at m ≤ 112 (24-bit partials at m 24–112); unsplit 128×256 at 893; own 4-wave AGPR tile at 2732–16384 | 988 |
-| `kernel_4.py` | k35840, m 8–16384 (15 sizes): split 8, one K slice per XCD, at m ≤ 112; split 2 at 893; unsplit 256×256 plus a split-K tail launch at 2732, 9397; unsplit at 16384 | 789 |
+| `kernel_2.py` | n6288, m 8–16384 (13 sizes): 256 column strips at m 8–24; 128 strips × 2 K halves swapping tagged pairs at m 32–60 (withdrawn); 8-wave tiles at 893, 2732; 4-wave AGPR 192×320 tile at 9397, 16384 | 1,003 |
 | `kernel_5.py` | N 6144 × K 30720, m 268–640: `kernel_4.py`'s tile builder, split 8 or 4 by XCD, 24-bit packed planes, fold as a second launch | 642 |
 | `kernel_6.py` | N 6144 × K 30720, m 1–256 (42 stored sizes): split 8 by XCD on one 64–256-row tile, fp32 planes, B `nt`, fold as a second launch | 606 |
 | `kernel_7/` (3 files, entry `kernel.py`) | N 8448 × K 7168, m a kernel argument in nine classes to m 384: 128-column tiles split 3 to m 256 folded on a launch-tagged counter; four-wave 128×128 tiles at m 257–384; a default configuration for any other m | 2,018 |
 | `kernel_8.py` | N 6144 × K 7168, m 1–384 in four run-time row classes (m 144–384: 1.074–1.285 *(field, E21)*): `kernel_7/`'s split-K tile, split 4 on 256 workgroups, counter fold; other shapes and m > 384 raise | 481 |
 
-At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64, 112 against `kernel_7/`'s 23.3,
+At N 8448 × K 7168 the withdrawn `kernel_3.py` stored less to m 112 (21.1, 25.2, 28.6 µs at m 8, 64, 112 against `kernel_7/`'s 23.3,
 28.5, 34.6 *(field, E18)*); m 115–384 only `kernel_7/` stores; m 385–480: neither as it is (§ Counter-signals).
 
 ## Applies when
@@ -55,15 +52,14 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
   (baseline estimated as stored speedup × kernel time). To try, none timed: (1) a class row past 384 on the
   four-wave tile (60.0–69.3 µs at m 320–384 on 198 workgroups); 160×128 makes 198 workgroups to m 480 (128×128
   makes 264), i.e. the N 8448 row with `BM=160` of the entry's N 3584 class, with `GROUP_N=1` (`GROUP_N=4` fails
-  `tiled.py`'s assert: 66 column blocks; with 1 the size asserts pass, evaluated, not built). (2) `kernel_3.py` as
-  it is: unsplit 128×256 on 8 waves, no workspace, 132 workgroups (106.0 µs at m 893, 0.917; 28.6 µs at m 112,
-  1.331 *(field, E18)*). (3) the family's one-split branch, "no plane, counter or fold".
+  `tiled.py`'s assert: 66 column blocks; with 1 the size asserts pass, evaluated, not built). (2) `kernel_3.py`'s
+  unsplit row (withdrawn): 128×256 on 8 waves, no workspace, 132 workgroups (106.0 µs at m 893,
+  0.917; 28.6 µs at m 112, 1.331 *(field, E18)*). (3) the family's one-split branch, "no plane, counter or fold".
 - **`kernel_7/` at m 8, 64, 144, 176, 224, 245–256: 0.991, 1.02, 0.99, 1.029, 0.988, 0.992–1.019** *(field, E18)*.
   A class computes the row tile of its largest m, so time steps by class and the ratio moves with the baseline;
-  at m 245–256, 1.05 needs 47.5–48.6 µs (3.0–5.5% under stored). At m 8 and 64 use `kernel_3.py`. To try, not
+  at m 245–256, 1.05 needs 47.5–48.6 µs (3.0–5.5% under stored). To try, not
   timed: B `sc0 nt` in these classes (5–7% over `sc0` at m 8 on a streamed N 6144 weight, `../gemm/small_m.md` §2,
-  its E153; no difference at m 128, §6, its E193); split-7 rows past m 112 in `kernel_3.py` (28.6 µs at m 112
-  against 34.6).
+  its E153; no difference at m 128, §6, its E193).
 - **`kernel_7/` at m 115–125 and 325–380: 1.068–1.081 and 1.211–1.346** *(field, E18)*. To try, not timed:
   N 3648's split-K class for m 257–480 (160×192 split 4; 1.258–1.479 at m 325–430 on
   [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md)), 528 workgroups here.
@@ -73,7 +69,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
   k35840's final kernel is slower than its starting kernel at m 893 (−13.1%) and 16384 (−7.9%) *(field, E10)*.
 - **Texts not carried that hold the best stored value at weak sizes** (speedup (µs)) *(field, E19)*:
   - n6144: m 8 1.031 (16.1), 40 1.012 (18.1), 48 1.025 (18.1), 60 1.046 (18.5), 64 1.04 (18.8), 2732 0.942
-    (180.0), 9397 0.987 (569.0), 16384 0.971 (941.0). To try: n6016's tagged chunks at m 8 (+0.8–2.0% at m ≤ 32 on n6016 *(field, E6)*); at large m
+    (180.0), 9397 0.987 (569.0), 16384 0.971 (941.0). Withdrawn (its folds wait); to try: `kernel_8.py`'s counter fold; at large m
     the four-wave rows `kernel_7/`'s entry holds for this shape.
   - N 6288 at m 7680, 8192, 10240: 0.969 (461.0), 1.02 (490.0), 1.001 (605.0), four-wave tiles of `kernel_7/`'s
     family; at m 16384 1.058 (940.0) against `kernel_2.py`'s 0.947 (1060.0). `kernel_7/`'s entry holds later rows.
@@ -81,7 +77,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
     stored 1.065 (20.1) at m 64 on 80-column tiles split 3 (`kernel_2/` of `bf16_n3648_k7168_tile_classes.md`).
     A row carried to N 8448 is recounted against 256 CUs (66 column blocks): 240×128 split 4 and 192×128 split 2
     would be 264 workgroups.
-- **Waits that run out** (correctness):
+- **Waits that run out** (correctness; these split-K sizes are withdrawn):
 
   | Kernel | Fold | Tag matched | Poll bound | On timeout | All splits resident? |
   |---|---|---|---|---|---|
@@ -99,7 +95,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
   call's clear, and a timed-out fold leaves late flags set for the next. Write scratch in the same call before
   reading it.
 - **n8448 rounds partials to 24 bits at m 24–112** (round to nearest, ties away) before the fp32 fold: added
-  error ≤ 2⁻¹⁶ of each partial, about 96 dB under it against the 45 dB bound (computed).
+  error ≤ 2⁻¹⁶ of each partial, about 96 dB under it where partials do not cancel, against the 45 dB bound (computed).
 
 ## Mechanism
 
@@ -109,7 +105,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 25.2, 28.6 µs at m 8, 64,
   workspace, folded in the same launch and rounded once; no atomics on data (`../gemm/small_m.md` §4,
   `../gemm/correctness.md` §8).
 - **XCD-aware orders:** grouped tile runs per XCD at large m; n8448's producers split-major; n6288's two K halves
-  of a strip on one XCD; k35840's K slices one per XCD at split 8, `split_idx = x // XPS` (`kernel_4.py` line 283;
+  of a strip on one XCD; k35840's K slices one per XCD at split 8, `split_idx = x // XPS` (`kernel_4.py`;
   `../gemm/schedule_and_locality.md` §2).
 - **Pointer arguments preloaded into SGPRs** in n6144 and n8448 (`fx.Pointer`, 8 dwords). n6016 and n6288 take
   `fx.Tensor` arguments, with which preloading stops after the first pointer
@@ -132,7 +128,7 @@ in-launch fold with one K slice per XCD +2.8–8.1% at m ≤ 112 and +10.4% at 8
 the 4-wave AGPR tile +6.0–7.2% at m 9397 / 16384 (n6016, n6144) *(field, E11)*; n6144's split 2 at 893 +13.0%
 *(field, E7)*.
 
-**Porting `kernel_1.py`–`kernel_4.py`** (read from the source):
+**Porting `kernel_1.py`–`kernel_4.py`** (read from the source; 1, 3, 4 withdrawn, not carried):
 
 - They take m only from the call: N and K are literals `_N`, `_K`, never compared with the call's. Each takes the
   first row of its per-m tables whose bound is ≥ m (§ Code 1, 3, 4).
@@ -157,7 +153,7 @@ waits, no NaN path. m 257–384: four-wave 128×128 AGPR tiles, grid ⌈m / 128�
 
 ### 1. The plan per m, and the fold each row gets (N 6016 × K 7168)
 
-`kernel_1.py`: `_CONFIGS` from line 25, the fold choice in `_build` from line 199, `_CONFIGS4` from line 786.
+`kernel_1.py` (withdrawn, not carried): `_CONFIGS`, the fold choice in `_build`, `_CONFIGS4`.
 
 ```python
 # m upper bound -> (tile_m, tile_n, m_warps, n_warps, stages, split_k, b_cache_policy[,
@@ -172,9 +168,9 @@ When a few splits fill the CUs: `../gemm/small_m.md` §3, §4, `../gemm/grid_pri
 
 ### 2. The last-split fold: fp32 partials behind flags, a bounded poll, the sum in split order (N 6016 × K 7168, m 40–96 and 893)
 
-`kernel_1.py`, from line 729: the last split polls `_count_ready` up to `_MAX_POLLS` (65536) times, adds planes
-0 … `NPROD − 1` in order and its own accumulators last, stores NaN where the poll gave up, clears the flags;
-producers store with `sc0 sc1`, wait, and thread 0 stores a flag.
+`kernel_1.py`: the last split polls `_count_ready` up to `_MAX_POLLS` (65536) times, adds planes 0 … `NPROD − 1`
+in order and its own accumulators last, stores NaN where the poll gave up, clears the flags; producers store with
+`sc0 sc1`, wait, and thread 0 stores a flag.
 
 ```python
 while (nready != fx.Int32(NPROD)) & (polls < fx.Int32(_MAX_POLLS)):
@@ -191,9 +187,9 @@ left (§ Counter-signals). Folds without a wait: `../gemm/wait_free_fold.md`.
 
 ### 3. The plan per m with split-K tails (N 7168 × K 35840)
 
-`kernel_4.py`: `_CONFIGS` from line 27, `_TAIL_SPLITS` from line 80, `_launcher` from line 111. A ninth field
-above 1 splits K in one launch; an unsplit row with a tail entry runs its tile over the largest multiple of the
-entry's rows and the rest as a second, split-K launch.
+`kernel_4.py` (withdrawn, not carried): `_CONFIGS`, `_TAIL_SPLITS`, `_launcher`. A ninth field above 1 splits K in
+one launch; an unsplit row with a tail entry runs its tile over the largest multiple of the entry's rows and the rest
+as a second, split-K launch.
 
 ```python
     main = m // split[0] * split[0]
@@ -263,7 +259,7 @@ Counter-signals:
 - **m 1–64: both sit on the 360 MiB weight's stream**: 63.1–64.8 µs is 5.83–5.98 TB/s; the baseline 62.4–67.3 µs
   (both estimated); 1.05 needs 59.5–64.1 µs, 5.89–6.35 TB/s (estimated). A card measured a FlyDSL kernel and the baseline at 5.90 and 5.91 TB/s at m 8 on this shape,
   the baseline's median moving up to 5.8% between processes (`../gemm/small_m.md` §1). **To try, not timed: the fold
-  inside the launch**: `kernel_4.py`, same builder, 490 MiB weight, reads B at 6.24–6.43 TB/s at m 8–32 and
+  inside the launch**: `kernel_4.py` (withdrawn), same builder, 490 MiB weight, reads B at 6.24–6.43 TB/s at m 8–32 and
   5.92–6.12 at m 40–64 (estimated) *(field, E20)* on 32-row 4-wave tiles to m 32; in-launch fold with XCD slices
   +2.8–8.1% at m ≤ 112 *(field, E10)*. That fold waits for every split; `kernel_7/`'s counter fold does not.
 - **The ratio steps inside a row tile with the baseline** (estimated): 98.1–102.3 µs at m 140–160, 108.7–113.8 at

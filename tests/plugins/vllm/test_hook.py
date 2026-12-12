@@ -28,6 +28,7 @@ from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.aside import standing_aside, vllms_own
+from aklr.plugins.vllm.models.kimi_k3 import prefill_ar
 from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import api as layer_kernels
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop as layer_fail_stop
@@ -331,6 +332,22 @@ def test_a_caller_that_does_not_call_the_callee_raises(fake):
         hook.install()
 
 
+def partial_caller(x):
+    """A caller that hands the callee on, bound to its first argument, as vLLM 0.35.0's ``ReplicatedLinear.forward``
+    hands its linear method's ``apply`` to ``apply_flattened``."""
+    import functools
+
+    import fake_aiter
+
+    return functools.partial(fake_aiter.callee)(x)
+
+
+def test_a_caller_that_hands_the_callee_on_through_functools_partial_is_hooked(fake):
+    fake.declare(lambda x: f"aklr({x})", f"{__name__}.partial_caller")
+    assert hook.install() == ["fake_aiter.callee"]
+    assert partial_caller(1) == "aklr(1)"
+
+
 def replaced_caller(x):
     """What another package leaves under a caller's name when it wraps it without functools.wraps."""
     return caller(x)
@@ -438,6 +455,7 @@ def test_invalid_group_member_leaves_every_binding_native(fake):
 def worker(monkeypatch, fake):
     """A fake vLLM module hierarchy with its ``Worker``, under the real plugin bootstrap; what ran, in order."""
     calls = []
+    monkeypatch.setattr(plugin.compat, "apply", lambda framework: None)
 
     class Worker:
         def init_device(self):
@@ -591,6 +609,29 @@ def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
         plugin.register()
 
 
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"AKLR_DISABLE": "1"},
+        {"AKLR_VLLM_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_AITER_PLUGIN": "1", "AKLR_DISABLE": "1"},
+        {"AKLR_VLLM_PLUGIN": "1"},
+        {"AKLR_AITER_PLUGIN": "1"},
+    ],
+    ids=["unset", "disabled", "plugin-disabled", "aiter-disabled", "plugin", "aiter"],
+)
+def test_the_compat_patches_apply_with_aklr_on_or_off(monkeypatch, worker, env):
+    """The patches apply whatever the AKLR switches say; AKLR_COMPAT_PATCHES=none is the stock baseline."""
+    applied = []
+    monkeypatch.setattr(plugin.compat, "apply", applied.append)
+    monkeypatch.setattr("aklr.plugins.aiter.provider.enable", lambda source: None)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    plugin.register()
+    assert applied == ["vllm"]
+
+
 def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
     """AKLR_AITER_PLUGIN=capture is the sglang plugin's (its decode graph captures): vLLM's plugin neither
     enables AKLR for every call nor leaves it off silently."""
@@ -604,13 +645,13 @@ def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
 # Kimi-K3's and Kimi-K3.1's decoder layers on the two layer kernels (models/kimi_k3/layer_post)
 
 
-def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_layers_are_in():
+def test_the_layer_kernels_take_the_decoders_forward_on_the_vllms_their_layers_are_in():
     """The layer kernels run the decoder's layer loop, so their route is the forward vLLM's model class calls, on
-    the two vLLMs whose layers they are built for: the Kimi-K3.1 image, and the release Kimi-K3's recipe runs."""
+    the vLLMs whose layers they are built for: the Kimi-K3.1 image, and the releases Kimi-K3's recipe runs."""
     callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
     (declaration,) = [d for d in DECLARED if d.callee == callee]
     assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
-    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0", "0.35.0")
 
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():
@@ -984,52 +1025,12 @@ def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
     assert "the first layer 2 (KDA): the stream " in measured
 
 
-@pytest.mark.parametrize(
-    ("environ", "rows"),
-    [
-        ({}, ({5, 10}, {5})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5, 10}, {5, 10})),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "0"}, ({5, 10}, set())),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5}, {5})),
-        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "0"}, (set(), set())),
-        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": ""}, ({5, 10}, {5})),
-        (
-            {"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "ten"},
-            "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS='ten' is not a count of rows",
-        ),
-        (
-            {"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "-5"},
-            "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS='-5' is not a count of rows",
-        ),
-    ],
-    ids=[
-        "the_recipe",
-        "the_kda_launch_at_two_requests_too",
-        "no_kda_launch",
-        "one_request_steps_alone",
-        "one_request_steps_alone_whatever_the_kda_launch_may",
-        "no_step",
-        "an_empty_value_is_none",
-        "not_a_number",
-        "not_a_count",
-    ],
-)
-def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(
-    environ, rows, monkeypatch
-):
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps():
     """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
     requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
     ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
-    behind vLLM's own KDA attention. Two variables of the server's environment move the two limits, so that
-    served arms of one build tell what each launch is worth at ten rows; a value that is no count of rows takes
-    every step back to vLLM, with the reason."""
-    for name in ("AKLR_KIMI_K3_LAYER_POST_MAX_ROWS", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS"):
-        monkeypatch.delenv(name, raising=False)
-    for name, value in environ.items():
-        monkeypatch.setenv(name, value)
-    env.reset_cache()
-    assert served_rows() == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
+    behind vLLM's own KDA attention."""
+    assert served_rows() == (frozenset({5, 10}), frozenset({5}))
 
 
 @pytest.mark.parametrize(
@@ -2140,7 +2141,8 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     """kimi_k3_layer_post's launch waits in the kernel on every other rank, and a wait that gives up stops the
     engine. A TP rank late to a step delays vLLM's own layers as long, and stops the server only at vLLM's timeout
     on the step: from the watch on the group's waits give up no sooner, and never sooner than the kernel's own
-    timeout. A group that keeps no such wait (kimi_k3_kda_pre's state: its waits are one card's) is left as it is."""
+    timeout; so do kimi_k3_kda_pre's, one card's, whose state keeps the same ``wait_seconds``. A group that keeps
+    none is left as it is."""
     vllm = ModuleType("vllm")
     vllm.envs = ModuleType("vllm.envs")
     vllm.envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = step_seconds
@@ -2151,3 +2153,378 @@ def test_the_layer_kernels_waits_last_as_long_as_vllm_lets_a_step_run(
     layer_fail_stop.watch(group, None, 0, 1)
     layer_fail_stop.watch(one_cards, None, 0, 1)
     assert group.wait_seconds == waits and vars(one_cards) == {"health": health}
+
+
+def test_the_layer_kernels_fail_stop_checks_the_failed_word_of_every_group_it_watches(step_watches):
+    """The route sets up and watches one group state a kernel package it serves (kimi_k3_layer_post's and
+    kimi_k3_kda_pre's: a package a kernel's sources), however many, some from a later step than the first launch's:
+    a wait that gave up in the last group watched stops the engine as one in the first does."""
+    healths = [torch.zeros(4, dtype=torch.int32) for _ in range(12)]
+    for health in healths[:3]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    for health in healths[3:]:
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    healths[-1][0] = 1
+    with pytest.raises(RuntimeError, match=r"TP ranks \[0\] gave up an in-kernel wait"):
+        after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+
+
+# An MLA layer's front in the layer route on kimi_k3_mla_front (models/kimi_k3/mla_front)
+
+
+def test_the_mla_front_writes_the_stream_and_the_bank_in_place_as_vllms_attention_residual():
+    """vLLM's attn_res stores the stream with the delta back and banks it where the layer starts a block: the op
+    says so, so that vLLM's ops are its baseline as the layer route calls them."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
+
+    assert KIMI_K3_MLA_FRONT.mutable_inputs == ("prefix", "bank")
+    assert KIMI_K3_MLA_FRONT.ranks == "tp_size"
+
+
+def test_a_layer_without_mla_attention_or_first_reached_inside_a_capture_keeps_vllms_front(monkeypatch):
+    """A layer whose attention is not vLLM's MLA wrapper is never the op's; an MLA layer first reached inside a graph
+    capture is not set up there (its peer memory and its check are an eager call's), and stays vLLM's."""
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.api import front
+
+    kda = SimpleNamespace(self_attn=SimpleNamespace())
+    mla = SimpleNamespace(self_attn=SimpleNamespace(mla_attn=object()))
+    model = SimpleNamespace(layers=[kda, mla])
+    rows = torch.zeros(5, 8)
+    assert front(model, 0, None, rows, rows, rows) is None
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert front(model, 1, None, rows, rows, rows) is None
+
+
+def test_each_kimi_k3_op_waiting_across_ranks_keeps_one_runtime_a_group_and_each_runtime_set_up_is_watched(
+    monkeypatch,
+):
+    """kimi_k3_mla_front's launches wait on the other ranks and keep their runtime (the scratch, the peer buffer, the
+    words a failed wait leaves) in their kernel's sources, one a kernel package. The op's committed schemas share one
+    kernel (one content hash, which aklr builds once), so a TP group holds one runtime however many of its schemas a
+    process loads. A runtime of another package is set up and watched on its own: a wait that gave up in the second
+    runtime watched stops the step as one in the first."""
+    from aklr.core.contract.registry import ContractRegistry
+    from aklr.plugins.vllm.models.kimi_k3.mla_front import failstop
+    from aklr.plugins.vllm.models.kimi_k3.mla_front.contract import KIMI_K3_MLA_FRONT
+
+    schemas, errors = ContractRegistry.default().read_schemas(KIMI_K3_MLA_FRONT.op_package)
+    assert len(schemas) > 1 and not errors
+    assert len({schema.kernel.content_hash for _, schema in schemas}) == 1
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    # steps outside a graph capture, with no GPU to ask
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    # two runtimes' words: the guard's error words and the peers' flags
+    words = [[torch.zeros(3, dtype=torch.int32), torch.zeros(8, dtype=torch.int32)] for _ in range(2)]
+    try:
+        # set up and first run inside inference mode (vLLM's kernel warm-up), then the engine's steps outside it
+        with torch.inference_mode():
+            for each in words:
+                failstop.watch(each)
+            failstop.after_step()()
+        assert plugin.AFTER_STEP == [failstop.after_step]
+        failstop.after_step()()
+        words[1][1][5] = 1
+        with pytest.raises(RuntimeError, match="gave up an in-kernel wait"):
+            failstop.after_step()()
+    finally:
+        for each in words:
+            for word in each:
+                word.zero_()
+
+
+def test_below_8_rows_the_mla_fronts_value_projection_and_gate_are_a_point_of_sglangs_kimi_k3_op():
+    """Below 8 rows vLLM 0.34.0 merges every DCP rank's latent of this rank's 12 heads first, then projects them by
+    W_UV (its [96, 512, 128] of every rank's heads), then its MLA wrapper gates them. Where the MLA front serves such
+    a step (one request's 5 rows) the projection and the gate are kimi_k3_mla_vc_output_gate, SGLang's Kimi-K3 op,
+    which AKLR loads in a vLLM process as it is. Its committed schemas run 1, 2, 4, 8, .. rows: the front hands it the
+    step's 5 rows in 8 (the latent's and the gate's), and this rank's heads of W_UV dense as the op takes them; the 5
+    rows alone, or the heads as a view of vLLM's W_UV, are not a Point of them."""
+    from aklr.plugins.sglang.models.kimi_k3.contract import KIMI_K3_MLA_VC_OUTPUT_GATE
+
+    op = KeyedOp(KIMI_K3_MLA_VC_OUTPUT_GATE, "kimi_k3_mla_vc_output_gate")
+    rank = 3
+    heads = torch.randn(96, 512, 128).bfloat16()[rank * 12 : (rank + 1) * 12]
+
+    def call(rows, vc_weight):
+        return {
+            "latent": torch.empty(rows, 12, 512, dtype=torch.bfloat16),
+            "vc_weight": vc_weight,
+            "gate": torch.empty(rows, 12 * 128, dtype=torch.bfloat16),
+            "output": None,
+        }
+
+    assert not isinstance(op.serving(**call(8, heads.transpose(1, 2).contiguous())), FallbackReason)
+    assert op.serving(**call(5, heads.transpose(1, 2).contiguous())) is FallbackReason.NO_WORKLOAD
+    assert op.serving(**call(8, heads.transpose(1, 2))) is FallbackReason.OUT_OF_CONTRACT
+
+
+# Kimi-K3's prefill all-reduces through one codec entry (models/kimi_k3/prefill_ar): o_proj's here, the latent-MoE
+# tail's two in test_latent_moe_tail.py
+
+RUN_SELF_ATTN = "vllm.models.kimi_k3.amd.linear.KimiDecoderLayer._run_self_attn"
+
+
+def o_proj_layer(**o_proj_changes):
+    """A decoder layer as the o_proj route reads it: its attention's o_proj, RowParallelLinear's switches of a TP 8
+    o_proj of 64 bf16 columns without a bias."""
+    o_proj = SimpleNamespace(
+        reduce_results=True,
+        tp_size=8,
+        skip_bias_add=False,
+        bias=None,
+        output_size=64,
+        params_dtype=torch.bfloat16,
+    )
+    vars(o_proj).update(o_proj_changes)
+    return SimpleNamespace(self_attn=SimpleNamespace(o_proj=o_proj))
+
+
+@pytest.fixture
+def o_proj_route(monkeypatch):
+    """The route of a decoder layer's attention, its all-reduces from 4 rows of 64 bf16 columns (512 bytes), no graph
+    being captured; vLLM's attention (``seen``: o_proj's reduce switch at each call) hands back its input plus one,
+    or raises on rows that are no tensor, and the entry's all-reduce hands back (its site, the partial sum)."""
+    (route,) = (declared.route for declared in hook.routes() if declared.callee == RUN_SELF_ATTN)
+    seen = []
+
+    def attention(self, positions, hidden_states):
+        seen.append(self.self_attn.o_proj.reduce_results)
+        if not isinstance(hidden_states, torch.Tensor):
+            raise RuntimeError("vLLM's attention failed")
+        return hidden_states + 1
+
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(prefill_ar, "MIN_BYTES", 4 * 64 * 2)
+    monkeypatch.setattr(prefill_ar, "original", lambda declared: attention)
+    monkeypatch.setattr(prefill_ar, "all_reduce", lambda partial, site: (site, partial))
+    return route, seen
+
+
+def test_the_o_proj_route_is_on_vllm_0_34_0_and_0_35_0_where_the_decoder_layer_calls_its_attention():
+    declared = [d for d in hook.routes() if d.callee == RUN_SELF_ATTN]
+    assert [(d.caller.rsplit(".", 1)[-1], d.versions) for d in declared] == [
+        ("forward_attn_residual", ("0.34.0", "0.35.0"))
+    ]
+
+
+def test_a_prefill_o_proj_all_reduce_goes_through_the_codec_entry(o_proj_route):
+    """From MIN_BYTES of o_proj's output: vLLM's attention runs as it is with its o_proj unreduced for the length of
+    the call, then the partial sum goes through the entry; the switch is back on after."""
+    route, seen = o_proj_route
+    layer, rows = o_proj_layer(), torch.zeros(4, 64, dtype=torch.bfloat16)
+    site, partial = route(layer, None, rows)
+    assert site == "o_proj" and torch.equal(partial, rows + 1)
+    assert seen == [False] and layer.self_attn.o_proj.reduce_results is True
+
+
+def test_o_proj_reduces_again_after_an_attention_that_failed(o_proj_route):
+    route, seen = o_proj_route
+    layer = o_proj_layer()
+    with pytest.raises(RuntimeError, match="vLLM's attention failed"):
+        route(layer, None, SimpleNamespace(orig_shape=(4, 64)))  # an fp8 QuantizedActivation's rows
+    assert seen == [False] and layer.self_attn.o_proj.reduce_results is True
+
+
+@pytest.mark.parametrize(
+    ("rows", "changes", "capturing", "reason"),
+    [
+        (3, {}, False, FallbackReason.NO_WORKLOAD),
+        (4, {}, True, FallbackReason.NO_WORKLOAD),
+        (4, {"params_dtype": torch.float16}, False, FallbackReason.NO_WORKLOAD),
+        (4, {"reduce_results": False}, False, FallbackReason.OUT_OF_CONTRACT),
+        (4, {"tp_size": 1}, False, FallbackReason.OUT_OF_CONTRACT),
+        (4, {"bias": torch.zeros(64)}, False, FallbackReason.OUT_OF_CONTRACT),
+    ],
+    ids=["under_min_bytes", "inside_a_capture", "fp16", "o_proj_not_reduced", "one_rank", "a_bias"],
+)
+def test_an_attention_whose_o_proj_all_reduce_is_not_the_entrys_is_vllms(
+    o_proj_route, monkeypatch, rows, changes, capturing, reason
+):
+    """Under MIN_BYTES, inside a graph capture, of another dtype, or an o_proj vLLM does not reduce (or with a bias
+    rank 0 alone adds): back to vLLM before its attention runs."""
+    route, seen = o_proj_route
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+    layer = o_proj_layer(**changes)
+    assert route(layer, None, torch.zeros(rows, 64, dtype=torch.bfloat16)) is reason
+    assert seen == []
+
+
+@pytest.fixture
+def tp_all_reduce(monkeypatch):
+    """vLLM's TP group of 8 ranks as the entry reads it (no CPU group: ``agreed`` is what every rank's setup said)
+    and its own all-reduce (``own``: the sums it made, of each input times 8)."""
+    tp = SimpleNamespace(rank_in_group=0, world_size=8, cpu_group=None, agreed=True, own=[])
+    distributed = ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    distributed.tensor_model_parallel_all_reduce = lambda x: tp.own.append(x) or x * 8
+    monkeypatch.setitem(sys.modules, "vllm", ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+
+    def agree(flags, flag, group):
+        flags[:] = [flag and tp.agreed] * len(flags)
+
+    monkeypatch.setattr(prefill_ar.dist, "all_gather_object", agree)
+    return tp
+
+
+def test_the_bf16_codec_is_the_tp_groups_own_all_reduce(tp_all_reduce, monkeypatch):
+    monkeypatch.setattr(prefill_ar, "CODEC", "bf16")
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8) and tp_all_reduce.own == [x]
+
+
+@pytest.fixture
+def int8_op(tp_all_reduce, monkeypatch, request):
+    """AKLR's kimi_k3_all_reduce as the entry calls it, its kernel in a package of this test's own: ``serving``
+    answers ``verdict`` on this rank (the other ranks' answers are ``others``) and keeps the rows it was asked about
+    (``asked``), each call (``calls``) writes 8 times its input, or answers ``late`` once the verdict is agreed; the
+    kernel's runtime sets its group up (``setups``) or not (``group`` None), its fail-stop watch (``watched``) by
+    contract id. vLLM's step timeout is 600 s, one pipeline stage."""
+    package = f"tests_int8_kernel_{request.node.name}"
+    state = SimpleNamespace(
+        verdict=None, others=None, late=None, calls=[], asked=[], setups=[], watched=[],
+        group=SimpleNamespace(wait_seconds=10.0),
+    )  # fmt: skip
+
+    def op(inp, tp_size=8, codec="bf16", out=None):
+        state.calls.append((inp, tp_size, codec))
+        return state.late if state.late is not None else inp * 8
+
+    def serving(inp, tp_size=8, codec="bf16", out=None):
+        state.asked.append(inp.shape[0])
+        if state.verdict is not None:
+            return state.verdict
+        return SimpleNamespace(misc={"module_name": f"{package}.kernel"})
+
+    op.serving = serving
+    all_reduce = ModuleType("aklr.plugins.vllm.models.kimi_k3.all_reduce")
+    all_reduce.kimi_k3_all_reduce = op
+    runtime = ModuleType(f"{package}.runtime")
+    runtime.setup = lambda cpu_group, rank, world, device: (
+        state.setups.append((rank, world, device)) or state.group
+    )
+    envs = ModuleType("vllm.envs")
+    envs.VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS = 600
+    sys.modules["vllm.distributed"].get_pp_group = lambda: SimpleNamespace(world_size=1)
+    for name, module in ((all_reduce.__name__, all_reduce), (runtime.__name__, runtime), ("vllm.envs", envs)):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(sys.modules["vllm"], "envs", envs, raising=False)
+    monkeypatch.setattr(
+        prefill_ar.ranks, "watch", lambda group, what, contract_id: state.watched.append(contract_id)
+    )
+    tp_all_reduce.cpu_group = object()
+
+    def gather(reasons, reason, group):
+        reasons[:] = [reason] + [state.others] * (len(reasons) - 1)
+
+    monkeypatch.setattr(prefill_ar.dist, "all_gather_object", gather)
+    monkeypatch.setattr(prefill_ar, "CODEC", "int8")
+    prefill_ar.kernel_group.cache_clear()
+    yield state
+    prefill_ar.kernel_group.cache_clear()
+
+
+def test_the_int8_codec_runs_kimi_k3_all_reduce_on_a_group_set_up_once(tp_all_reduce, int8_op):
+    """Every rank's dispatcher serves both widths: the kernel's group is set up once over the TP group, its waits as
+    long as vLLM's step, its FAILED word watched; each call is the op's, at the int8 codec."""
+    latent, moe_out = torch.ones(4, 64, dtype=torch.bfloat16), torch.ones(4, 128, dtype=torch.bfloat16)
+    for x, site in ((latent, "latent"), (moe_out, "moe out"), (latent, "latent")):
+        assert torch.equal(prefill_ar.all_reduce(x, site), x * 8)
+    assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int8")] * 3
+    assert int8_op.setups == [(0, 8, latent.device)] and int8_op.watched == ["kimi_k3_all_reduce@1.0"]
+    assert int8_op.group.wait_seconds == 600 and tp_all_reduce.own == []
+
+
+def test_the_int4_codec_runs_kimi_k3_all_reduce_at_int4(tp_all_reduce, int8_op, monkeypatch):
+    monkeypatch.setattr(prefill_ar, "CODEC", "int4")
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    assert [(tp_size, codec) for _, tp_size, codec in int8_op.calls] == [(8, "int4")]
+    assert int8_op.setups == [(0, 8, x.device)] and tp_all_reduce.own == []
+
+
+def test_the_int8_codec_takes_an_unaligned_input_as_an_aligned_copy(tp_all_reduce, int8_op):
+    storage = torch.ones(4 * 64 + 1, dtype=torch.bfloat16)
+    x = storage[1:].view(4, 64)
+    assert x.data_ptr() % 16
+    assert torch.equal(prefill_ar.all_reduce(x, "o_proj"), x * 8)
+    ((given, _, _),) = int8_op.calls
+    assert given.data_ptr() % 16 == 0 and torch.equal(given, x)
+
+
+@pytest.mark.parametrize(
+    ("verdict", "others", "group"),
+    [
+        (FallbackReason.NO_WORKLOAD, None, True),
+        (None, "not_qualified", True),
+        (None, None, False),
+    ],
+    ids=["declined_here", "declined_on_another_rank", "group_not_set_up"],
+)
+def test_the_int8_codec_leaves_a_width_any_rank_cannot_run_to_the_tp_groups_own(
+    tp_all_reduce, int8_op, verdict, others, group
+):
+    int8_op.verdict, int8_op.others = verdict, others
+    if not group:
+        int8_op.group = None
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    for _ in range(2):
+        assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.calls == [] and len(tp_all_reduce.own) == 2
+    assert int8_op.setups == ([] if verdict or others else [(0, 8, x.device)]) and int8_op.watched == []
+
+
+def test_the_int8_codec_leaves_a_pipeline_parallel_model_to_the_tp_groups_own(
+    tp_all_reduce, int8_op, monkeypatch
+):
+    """Only the last pipeline stage's output passes the fail-stop check: with two stages no kernel is set up."""
+    monkeypatch.setattr(
+        sys.modules["vllm.distributed"], "get_pp_group", lambda: SimpleNamespace(world_size=2)
+    )
+    x = torch.ones(4, 64, dtype=torch.bfloat16)
+    assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.calls == [] and tp_all_reduce.own == [x]
+    assert int8_op.setups == [] and int8_op.watched == []
+
+
+def test_while_exporting_the_dispatcher_sees_every_call_of_a_declined_width_as_it_is(
+    tp_all_reduce, int8_op, monkeypatch
+):
+    """The export counts the model's all-reduces: the width's probe is its first call's rows, each later call is
+    asked too."""
+    monkeypatch.setenv("AKLR_EXPORT", "1")
+    env.reset_cache("AKLR_EXPORT")
+    int8_op.verdict = FallbackReason.NO_SCHEMA
+    for rows in (4, 4, 6):
+        x = torch.ones(rows, 64, dtype=torch.bfloat16)
+        assert torch.equal(prefill_ar.all_reduce(x, "latent"), x * 8)
+    assert int8_op.asked == [4, 4, 6] and int8_op.calls == []
+
+
+def test_a_declined_width_is_asked_once_when_not_exporting(tp_all_reduce, int8_op):
+    int8_op.verdict = FallbackReason.NO_SCHEMA
+    for _ in range(3):
+        prefill_ar.all_reduce(torch.ones(4, 64, dtype=torch.bfloat16), "latent")
+    assert int8_op.asked == [1]
+
+
+@pytest.mark.parametrize(("rows", "taken"), [(65536, True), (65537, False)])
+def test_the_entry_takes_no_more_rows_than_kimi_k3_all_reduce(rows, taken):
+    assert prefill_ar.takes(rows, 7168, torch.bfloat16) is taken
+
+
+def test_disabling_kimi_k3_all_reduce_leaves_every_prefill_all_reduce_to_vllm(monkeypatch):
+    monkeypatch.setenv("AKLR_DISABLE", "kimi_k3_all_reduce@1.0")
+    env.reset_cache("AKLR_DISABLE")
+    assert not prefill_ar.takes(8192, 7168, torch.bfloat16)
+
+
+def test_the_int8_codec_raises_where_this_rank_declines_a_call_every_rank_agreed_to_serve(
+    tp_all_reduce, int8_op
+):
+    """The other ranks have launched the kernel and wait in it: falling back here would leave them waiting."""
+    int8_op.late = FallbackReason.NOT_WARMED
+    with pytest.raises(RuntimeError, match="declines"):
+        prefill_ar.all_reduce(torch.ones(4, 64, dtype=torch.bfloat16), "latent")

@@ -9,10 +9,17 @@
   ],
   "sources": {
     "kernel_1.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v4_hc_boundary/impls/triton/deepseek_v4_hc_boundary_hc_mult4_hidden_size5120_n_mix24_n_slices160/6152497899f03c9c.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v4_hc_boundary/impls/triton/deepseek_v4_hc_boundary_hc_mult4_hidden_size5120_n_mix24_n_slices160",
+        "anchor": [
+          "_CONFIGS = {16: (16, 16, 1, 1), 32: (16, 32, 2, 1), 64: (16, 64, 2, 1), 128: (16, 64, 2, 1)}"
+        ]
+      }
     },
     "kernel_2.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v4_hc_boundary/impls/triton/deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices160/f44be47e0f4480a1.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v4_hc_boundary/impls/triton/deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices160"
+      }
     }
   }
 }

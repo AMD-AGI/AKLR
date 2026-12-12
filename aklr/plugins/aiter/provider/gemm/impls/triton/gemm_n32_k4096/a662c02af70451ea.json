@@ -1,0 +1,108 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 128
+      },
+      "accuracy": "passed",
+      "speedup": 1.673,
+      "microseconds": 4.76
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nSingle-wave BF16 narrow projections for AMD CDNA4.\n\nBoth supported shapes use 16x16 MFMA instructions for 4x4 output tiles.\nFour interleaved K partitions are reduced entirely within each wave.\n\"\"\"\n\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n\n@gluon.jit\ndef _projection(A, B, Y, TRANSPOSE: gl.constexpr):\n    \"\"\"Compute a 4x4 output tile using a register-local four-way K split.\n\n    Each artificial MFMA row/column combines an output index and a K\n    partition. Only matching partition pairs contribute. Loading 512\n    elements per partition exposes enough independent loads to hide latency.\n    \"\"\"\n    BK: gl.constexpr = 512\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=True, warps_per_cta=[1, 1],\n    )\n    operand_a: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    operand_b: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    row = gl.arange(0, 16, gl.SliceLayout(1, operand_a))\n    col = gl.arange(0, 16, gl.SliceLayout(0, operand_b))\n    ak = gl.arange(0, BK, gl.SliceLayout(0, operand_a))\n    bk = gl.arange(0, BK, gl.SliceLayout(1, operand_b))\n    if TRANSPOSE:\n        # Visit a group of 32 input-row tiles for each weight tile.\n        # This covers M256 with two groups and keeps operand reuse local.\n        row_tile = gl.program_id(0) // 32\n        col_tile = gl.program_id(0) % 32 + gl.program_id(1) * 32\n    else:\n        row_tile = gl.program_id(0)\n        col_tile = gl.program_id(1)\n    a_offset = (\n        ((row_tile * 4 + row // 4) * 4096)[:, None]\n        + (row % 4 * 8)[:, None]\n        + (ak // 8 * 32 + ak % 8)[None, :]\n    )\n    b_offset = (\n        ((col_tile * 4 + col // 4) * 4096)[None, :]\n        + (col % 4 * 8)[None, :]\n        + (bk // 8 * 32 + bk % 8)[:, None]\n    )\n    acc = gl.zeros((16, 16), gl.float32, mma)\n    for step in range(1024 // BK):\n        a = gl.amd.cdna4.buffer_load(A, a_offset + step * BK * 4)\n        b = gl.amd.cdna4.buffer_load(B, b_offset + step * BK * 4)\n        acc = gl.amd.cdna4.mfma(a, b, acc)\n\n    # This conversion is register-only: the low two column bits reside\n    # in four accumulator registers in each lane.\n    native: gl.constexpr = gl.BlockedLayout([1, 4], [16, 4], [1, 1], [0, 1])\n    acc = gl.convert_layout(acc, native)\n    packed = gl.reshape(acc, (16, 4, 2, 2))\n    even, odd = gl.split(packed)\n    val0, val2 = gl.split(even)\n    val1, val3 = gl.split(odd)\n    select_layout: gl.constexpr = val0.type.layout\n    rows = gl.arange(0, 16, gl.SliceLayout(1, select_layout))\n    low = gl.where((rows & 1)[:, None] == 0, val0, val1)\n    high = gl.where((rows & 1)[:, None] == 0, val2, val3)\n    diagonal = gl.where((rows & 2)[:, None] == 0, low, high)\n    total = gl.sum(gl.reshape(diagonal, (4, 4, 4)), 1)\n    output_layout: gl.constexpr = total.type.layout\n    rm = row_tile * 4 + gl.arange(0, 4, gl.SliceLayout(1, output_layout))\n    rn = col_tile * 4 + gl.arange(0, 4, gl.SliceLayout(0, output_layout))\n    if TRANSPOSE:\n        offset = rn[None, :] * 32 + rm[:, None]\n        gl.amd.cdna4.buffer_store(total.to(gl.bfloat16), Y, offset)\n    else:\n        offset = rm[:, None] * 32 + rn[None, :]\n        gl.store(Y + offset, total)\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    out: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n) -> None:\n    \"\"\"Compute x @ weight.T with FP32 accumulation and BF16 output.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    assert m in (128, 256) and k == 4096 and weight.shape == (32, k)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n\n    if m == 128:\n        _projection[(32, 8)](x, weight, out, False, num_warps=1)\n    else:\n        _projection[(256, 2)](weight, x, out, True, num_warps=1)\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

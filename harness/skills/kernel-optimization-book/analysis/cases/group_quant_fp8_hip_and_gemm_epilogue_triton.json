@@ -11,13 +11,19 @@
   ],
   "sources": {
     "kernel_1": {
-      "definition": "aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_fp8_hidden_size7168/1654009925223f46.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_fp8_hidden_size7168"
+      }
     },
     "kernel_2": {
-      "definition": "aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
+      "kernel": {
+        "dir": "aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168"
+      }
     },
     "kernel_3.py": {
-      "definition": "aklr/plugins/sglang/models/deepseek_v4_wo_a/impls/triton/deepseek_v4_wo_a_mxfp8_strided_rows_n_groups4_o_lora_rank1024_group_dim4096/d08fb4016110cb9b.json"
+      "kernel": {
+        "dir": "aklr/plugins/sglang/models/deepseek_v4_wo_a/impls/triton/deepseek_v4_wo_a_mxfp8_strided_rows_n_groups4_o_lora_rank1024_group_dim4096"
+      }
     }
   }
 }

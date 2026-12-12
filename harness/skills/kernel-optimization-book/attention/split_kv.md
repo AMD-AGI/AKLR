@@ -62,7 +62,7 @@ sources:
   an online merge on 512 lanes took 1.47–2.6× the time of two-pass on one wave, no difference at 4
   partials; with 16–128 (row, head)
   workgroups 512 lanes took 28–41% less time than one wave, at 1536 (6 per CU) one wave won *(field, E61)*. Use one wave per
-  workgroup (`../gemm/grid_pricing.md` §2) once the pairs alone fill the CUs. Two-pass against online was not raced
+  workgroup once the pairs alone fill the CUs. Two-pass against online was not raced
   in a FlyDSL combine: start two-pass and time both.
 - On the MLA decode (online merge), one wave per (row, head) made the call 17% slower than 256 lanes at 32 partials
   and was 5.7% faster than 512 at 4 partials *(field, E60)*.

@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter and its custom all-reduce, as stored with each kernel, one run per kernel", value: "MoE layer given its top-k: 3.275–3.483 at 1–2 rows, 2.637–2.865 at 3–4, 2.043–2.507 at 5–8 (48.7–102.0 µs); MoE layer selecting its top-k: 3.168–3.239, 2.592–2.861, 2.096–2.399 (68.0–124.0 µs), and 2.858–3.126 at 1 row and 2.067–2.566 at 4 rows with 100032 and 500032 slots (71.5–133.0 µs); dense layer selecting its top-k: 3.069–3.169, 2.434–2.709, 1.915–2.262 (62.3–101.0 µs), and 2.817–3.102 and 1.926–2.356 (64.1–118.0 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 8 heads a rank, top-2048, 256 routed experts of intermediate dim 256 and a shared one or a dense MLP of intermediate dim 1536, an fp8 or a bf16 KV pool of 4096 slots, 1–8 rows; with the index also 1 and 4 rows at 100032 and 500032 slots", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the op on aiter and its custom all-reduce or all-gather, as stored with each kernel, one run per kernel", value: "LM head 1.431–1.521 (52.3–58.8 µs); NextN entry 3.265 at 1 row falling to 2.207 at 8 (18.6–28.6 µs); embedding 1.454–1.666 (11.3–12.2 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 19360 vocabulary rows a rank of 154880, 1–8 rows", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter and its custom all-reduce, as stored with each kernel, one run per kernel", value: "MoE layer given its top-k: 3.275–3.483 at 1–2 rows, 2.637–2.865 at 3–4, 2.043–2.507 at 5–8 (48.7–102.0 µs); MoE layer selecting its top-k: 3.142–3.239, 2.589–2.861, 2.094–2.399 (67.4–124.0 µs), and 2.867–3.126 at 1 row and 2.07–2.566 at 4 rows with 100032 and 500032 slots (71.1–133.0 µs); dense layer selecting its top-k: 3.069–3.169, 2.434–2.709, 1.915–2.262 (62.3–101.0 µs), and 2.817–3.102 and 1.926–2.356 (64.1–118.0 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 8 heads a rank, top-2048, 256 routed experts of intermediate dim 256 and a shared one or a dense MLP of intermediate dim 1536, an fp8 or a bf16 KV pool of 4096 slots, 1–8 rows; with the index also 1 and 4 rows at 100032 and 500032 slots", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the op on aiter and its custom all-reduce or all-gather, as stored with each kernel, one run per kernel", value: "LM head 1.431–1.521 (52.3–58.8 µs); NextN entry 3.353 at 1 row falling to 2.257 at 8 (18.0–27.5 µs); embedding 1.503–1.69 (11.2–12.1 µs)", gpu: MI355X, workload: "8 ranks, model dim 6144, 19360 vocabulary rows a rank of 154880, 1–8 rows", date: "2026-12"}
 ---
 
 # A decoder layer in one call: FlyDSL, model dim 6144, one launch a rank on 8 GPUs (TP8)
@@ -69,7 +69,7 @@ through launch-tagged mailboxes. Built on [cases/mla_qkv_a_norm_gluon_hidden6144
 
 ## Counter-signals
 
-- **The head (1.431–1.521, 52.3–58.8 µs) and the embedding (1.454–1.666, 11.3–12.2 µs) are the weakest**, lowest
+- **The head (1.431–1.521, 52.3–58.8 µs) and the embedding (1.503–1.69, 11.2–12.1 µs) are the weakest**, lowest
   at 1 row; none of the 88 sizes is under 1.05 *(field, E1)*. Both times are flat in the rows. Read, not timed:
   the head reads this rank's 19360 × 6144 bf16 weight, 237,895,680 B a call, and adds to the GEMM only the gather
   and the fp32 cast; the embedding copies at most 8 rows, leaving a launch and two rounds of stores and polls.
@@ -274,7 +274,7 @@ an IEEE-rounded division.
 ## Result
 
 Stored speedups over the baseline of § Applies when, per size in E1 *(field, E1)*: 1.915–3.483 for the three layer
-forms at 48.7–133.0 µs, 2.207–3.265 for the NextN entry, 1.454–1.666 for the embedding, 1.431–1.521 for the head.
+forms at 48.7–133.0 µs, 2.257–3.353 for the NextN entry, 1.503–1.69 for the embedding, 1.431–1.521 for the head.
 No size is under 1.05.
 
 What a launch is worth: an empty kernel reads 1.69 µs replayed back to back in a CUDA graph, 3.93–4.29 µs on rulers

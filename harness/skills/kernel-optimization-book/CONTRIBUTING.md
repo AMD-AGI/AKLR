@@ -170,8 +170,9 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   excerpt in a fenced block, and a case page numbers no other heading, so `<case>.md` §3 can only mean entry 3. An
   excerpt only the case itself needs may sit in its Mechanism, under the statement it supports.
 - **A case a kernel can be ported from carries the whole kernel.** A delivered kernel is not copied into git:
-  `analysis/cases/<page>.json` names under `sources` the kernel definition each file of `cases/sources/<page>/` comes from
-  (`kernel_<n>.py`, or `kernel_<n>/` for a kernel of several files); `maintenance/book_sources.py` writes them, as
+  `analysis/cases/<page>.json` names under `sources` the kernel each file of `cases/sources/<page>/` comes from, by
+  its folder and a line of its source, never a file name (`kernel_<n>.py`, or `kernel_<n>/` for a kernel of several
+  files); `maintenance/book_sources.py` writes them, as
   `analysis/advise.py` does for a page it lists (`SKILL.md` § The book over a run), in a folder git ignores; one
   delivered nowhere may be committed there, in a folder `cases/sources/.gitignore` excepts by name (a delivered
   kernel mapped beside it is named there again, so that its written copy stays out of git). The page's
@@ -223,7 +224,7 @@ this skill, its language folders included.
   it again from runs on two GPUs and update `maintenance/frozen_checks.txt`.
 - **Kernels delivered anew**: no check of a kernel change runs against the book, so a kernel can be rebuilt,
   renamed or withdrawn without touching it. Afterwards `python maintenance/book_sources.py --check` names the
-  whole kernels whose definition is gone (writing follows a definition that only changed its file name), and
+  whole kernels whose anchor line no text of their folder holds, and
   `python maintenance/book_case_kernels.py` the pages whose patterns match nothing (WRONG), whose excerpts are no
   longer in the delivered kernels (STALE), whose stored numbers are no longer stored (DRIFT) and whose whole
   kernels are in a language the page does not pin (PIN). Run both after kernels of a mapped op change, and read
@@ -246,7 +247,7 @@ this skill, its language folders included.
 | `python analysis/advise.py <schema.json> [--times <json>]` | what the book has for a task's shapes: each workload's floor, the nearest delivered kernels, the comparisons measured near these shapes (`SKILL.md` § Start with the task's numbers) |
 | `python analysis/roofline.py <schema.json> [--times <json>]` | each workload's floor from the probed laws, and how near a kernel's times come to it |
 | `python maintenance/book_case_kernels.py [checkout]` | checks the files `analysis/cases/<page>.json` (the contracts and kernel definitions each case page was written for) against the case pages and a checkout; exit 1 on a page, contract or pattern that matches nothing. Reports without failing: WEAK (`--weak`), the sizes stored under 1.05 whose best text no page carries; STALE, a page whose code excerpts are no longer in the delivered kernels; DRIFT, an Evidence line whose "speedup (kernel µs)" pairs cited as stored are no longer stored with the kernels the page covers |
-| `python maintenance/book_sources.py [page ...] [--check]` | writes the whole kernels of the named case pages (of every page when none is named) under `cases/sources/<page>/`, from the kernel definitions `analysis/cases/<page>.json` maps them to; `--check` writes nothing; exit 1 on a mapping file that cannot be read, a mapped definition that is missing, holds no source or no longer holds the text a `replace` pair changes, and a file that would be written with the name of the checkout or of a kernel definition in it. Writing is lenient: it follows a definition delivered anew under another file name, writes the entries that resolve and removes what else is in the page's folder. A copy of the book read with no checkout above it takes `cases/sources/` along: run the script with no page first |
+| `python maintenance/book_sources.py [page ...] [--check]` | writes the whole kernels of the named case pages (of every page when none is named) under `cases/sources/<page>/`, from the kernels `analysis/cases/<page>.json` maps them to; `--check` writes nothing; exit 1 on a mapping file that cannot be read, an entry no text or more than one of its folder resolves, the text a `replace` pair changes gone, and a file that would be written with the name of the checkout or of a kernel definition in it. Writing writes the entries that resolve and removes what else is in the page's folder. A copy of the book read with no checkout above it takes `cases/sources/` along: run the script with no page first |
 | `python maintenance/book_index.py [--check]` | rebuilds the generated `INDEX.md` of `patterns/`, `cases/` and `pitfalls/`, and writes the case pages into each page's `sources` |
 | `python maintenance/book_quote_check.py <sidecar.tsv>` | checks that each quote of an evidence sidecar is at the source line it names |
 | `python maintenance/book_numbers_guard.py <page> [--rev REV]` | lists the numbers an edit changed outside `## Evidence` and code |
@@ -257,5 +258,5 @@ this skill, its language folders included.
 | `python analysis/hotspot_analyzer.py <dispatch_dir> --topk 15 --mode both` | the hot instructions of an ATT trace (`profile.md`) |
 | `python analysis/pmc_l2_analyzer.py <counters.csv>` | L2 and HBM efficiency from rocprofv3 PMC counters (`profile.md`) |
 
-They need Python 3.9 or later and PyYAML: without it `maintenance/book_lint.py` and `maintenance/book_index.py`
+They need Python 3.10 or later and PyYAML: without it `maintenance/book_lint.py` and `maintenance/book_index.py`
 misread front matter, so lint reports errors and `--check` reports stale indexes and `sources` that are not there.

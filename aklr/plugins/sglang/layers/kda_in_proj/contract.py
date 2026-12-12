@@ -16,10 +16,13 @@ from aklr.core.contract.spec import (
     TensorSpec,
     axis,
 )
-from aklr.plugins.sglang.layers.kda_in_proj.baseline import KimiK3KdaInProjBaseline
-from aklr.plugins.sglang.layers.kda_in_proj.reference import KimiK3KdaInProjReference
+from aklr.plugins.sglang.layers.kda_in_proj.baseline import KimiK3KdaInProjBaseline, KimiK3KdaInProjFaBaseline
+from aklr.plugins.sglang.layers.kda_in_proj.reference import (
+    KimiK3KdaInProjFaReference,
+    KimiK3KdaInProjReference,
+)
 
-__all__ = ["CONTRACTS", "KIMI_K3_KDA_IN_PROJ"]
+__all__ = ["CONTRACTS", "KIMI_K3_KDA_IN_PROJ", "KIMI_K3_KDA_IN_PROJ_FA"]
 
 KIMI_K3_KDA_IN_PROJ = OpContract(
     contract_id="kimi_k3_kda_in_proj@1.0",
@@ -90,4 +93,20 @@ KIMI_K3_KDA_IN_PROJ = OpContract(
     baseline=KimiK3KdaInProjBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_KDA_IN_PROJ,)
+# the same projections without f_b, for a layer whose verify applies f_b to f_a itself
+KIMI_K3_KDA_IN_PROJ_FA = OpContract(
+    contract_id="kimi_k3_kda_in_proj_fa@1.0",
+    description=(
+        "kimi_k3_kda_in_proj@1.0 without f_b: qkvg = x @ w_qkvg^T and bfa = x @ w_bfa^T, each rounded to bf16, for a "
+        "KDA layer whose verify applies f_b to bfa's f_a columns itself (kimi_k3_sgl_kda_verify_gated@1.0)."
+    ),
+    op_type="kda_in_proj",
+    axes={name: KIMI_K3_KDA_IN_PROJ.axes[name] for name in ("n_tokens", "model_dim", "qkvg_dim", "bfa_dim")},
+    inputs={name: KIMI_K3_KDA_IN_PROJ.inputs[name] for name in ("x", "w_qkvg", "w_bfa")},
+    outputs={name: KIMI_K3_KDA_IN_PROJ.outputs[name] for name in ("qkvg", "bfa")},
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=KimiK3KdaInProjFaReference(),
+    baseline=KimiK3KdaInProjFaBaseline(),
+)
+
+CONTRACTS = (KIMI_K3_KDA_IN_PROJ, KIMI_K3_KDA_IN_PROJ_FA)

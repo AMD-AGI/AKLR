@@ -53,7 +53,7 @@ Notes:
 
 ### 1.3 Scheduled Runs
 
-Set the repository variable `AKLR_E2E_PERF_SCHEDULE_ENABLED` to `true` to enable the daily schedule (cron `23 2 * * *`, 02:23 UTC). Scheduled runs use the default branch and its configuration.
+Set the repository variable `AKLR_E2E_PERF_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_E2E_PERF_SCHEDULE_CRON` sets when, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `23 2 * * *` (02:23 UTC daily).
 
 | Trigger | Groups | Skips unchanged groups | Publish Pages |
 | --- | --- | --- | --- |
@@ -67,6 +67,7 @@ Every result on the site comes from `main`; PR runs only upload the `e2e-site` a
 
 - replaces this run's groups and keeps the groups the run skipped or did not select;
 - keeps a group already published from a newer `main` commit;
+- replaces a group's results only with a completed attempt, every point matched. An incomplete attempt keeps the numbers of a group that already holds matched pairs and records itself in the row's `last_attempt`: the index shows the attempt's status and error, greys the kept numbers and names their run ("run N (date); the numbers are still from run M (date)"), and `section.json` counts the row by the attempt's status. The kept row keeps its old run key, so the next scheduled run measures the group again; a completed attempt replaces the row;
 - drops groups no longer in `e2e.yaml`, and archives each group's `results.json` under `e2e/runs/<run-id>/`;
 - rewrites `e2e/latest.json`, `e2e/index.html` and `e2e/section.json`.
 
@@ -174,7 +175,8 @@ python3 -m e2e_perf report \
 │       ├── server.log
 │       └── <workload>/c<conc>/
 │           ├── result.json
-│           └── client.log
+│           ├── client.log
+│           └── dry-run/           # The point's unscored dry run: result.json, client.log
 └── site/
     ├── index.html
     ├── manifest.json
@@ -203,6 +205,7 @@ workloads:
     num_prompts_per_conc: 10
     min_num_prompts: 300
     warmups_per_conc: 2
+    dry_run_prompts_per_conc: 10
     seed: 0
 models:
   glm52-fp4:
@@ -219,7 +222,7 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
-  # glm52-fp8, musespark-fp4, dsv41flash-fp4 and kimik3-fp4 follow the same shape
+  # glm52-fp8, musespark-fp4, dsv41flash-fp4-tp4 and kimik3-fp4 follow the same shape
 ```
 
 | Field | Description |
@@ -231,6 +234,7 @@ models:
 | `workloads[].num_prompts_per_conc` | Prompts per point = max(this × concurrency, `min_num_prompts`); a positive integer |
 | `workloads[].min_num_prompts` | Floor on prompts per point, a positive integer, so low-concurrency points are not too noisy |
 | `workloads[].warmups_per_conc` | Warm-up requests per point = this × concurrency |
+| `workloads[].dry_run_prompts_per_conc` | Before each point, on the same server and unscored, a dry run sends this × concurrency prompts of seed `(seed + concurrency + 1000000) mod 2³²`, all of which must complete, so the point is not the first to compile its batches' kernels; the client's warm-ups, a wave or two that start and finish together, do not meet the mixes of prefills and decodes that drifting waves make, and its own seed keeps its prompts out of a prefix cache. An int ≥ 0; 0 is no dry run. The point records it in `dry_run_s` |
 | `workloads[].seed` | Client random seed, an int; each point sends `seed + concurrency`, the same in both AKLR modes, so points with the same prompt count do not repeat prompts a prefix cache would serve |
 | `models.<id>` | Model identity for CLI selection, directories and results; 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` | Required name shown in reports |
@@ -268,6 +272,7 @@ Any change to a recipe, the weights, the workloads, the client or the GPU backen
 | --- | --- | --- |
 | `AKLR_SHARED_HF_HUB_DIR` | Yes | Absolute path to the HF hub cache under `/shared_nfs` that each group's SaFE pod reads the weights from, mounted read-only; the sweep fails without it |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
+| `AKLR_E2E_PERF_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `23 2 */2 * *`. When unset, 02:23 UTC daily |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | To hide the e2e section | Set to `false` (any case) to omit the e2e section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
 
 2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job runs in the `e2e-perf-bot` environment (deployment branches allow only `main`) and pushes as the `aklr-e2e-perf-ci` GitHub App:

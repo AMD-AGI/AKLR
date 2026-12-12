@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from e2e_perf import launcher, plan
+from e2e_perf import client, launcher, plan
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_into_page_cache, read_json
@@ -139,6 +139,35 @@ def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):
     assert spec["recipe"]["aiter"] == "stack"
 
 
+@pytest.mark.parametrize(
+    ("model", "repo"),
+    [("minimaxm3-fp4", "amd/MiniMax-M3-MXFP4"), ("minimaxm3-fp8", "MiniMaxAI/MiniMax-M3-MXFP8")],
+)
+def test_minimax_m3_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path, model, repo):
+    manifest = run_plan(tmp_path, "--models", model)
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned"
+    assert group["framework"]["id"] == "vllm" and group["gpus"] == 4
+    spec = read_json(tmp_path / f"plan/models/{model}/targets/mi355x/frameworks/vllm/plan.json")
+    assert spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == repo
+
+
+def test_a_minimax_m3_fp8_index_cache_on_gfx950_has_the_aiter_sparse_attend():
+    """vLLM 0.34.0 serves an fp8 MiniMax-M3 index cache on gfx950 only through the MSA indexer, which
+    needs AITER and the shuffled KV layout; without them the server stops before it is ready."""
+    for group in groups(load_config(), frameworks="vllm"):
+        if group["family"] != "MiniMax" or group["hardware"]["gpu_arch"] != "gfx950":
+            continue
+        launch = load_recipe(group)["launch"]
+        command, env = launch["command"], launch.get("env", {})
+        configs = [
+            json.loads(command[i + 1]) for i, arg in enumerate(command[:-1]) if arg == "--attention-config"
+        ]
+        if any(c.get("indexer_kv_dtype") in ("fp8", "fp8_e4m3") for c in configs):
+            assert env.get("VLLM_ROCM_USE_AITER") == "1", group["model"]["id"]
+            assert env.get("VLLM_ROCM_SHUFFLE_KV_CACHE_LAYOUT") == "1", group["model"]["id"]
+
+
 def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
     group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik3-fp4")
     recipe = read_json(recipe_path(group))
@@ -220,6 +249,33 @@ def test_workloads_must_be_a_list_of_valid_distinct_workloads(tmp_path, workload
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ConfigError):
         load_config(path)
+
+
+@pytest.mark.parametrize("value", [None, -1, 1.5], ids=["missing", "negative", "float"])
+def test_workloads_need_a_dry_run_prompt_count(tmp_path, value):
+    config = yaml.safe_load(DEFAULT_CONFIG.read_text())
+    config["workloads"][0]["dry_run_prompts_per_conc"] = value
+    if value is None:
+        del config["workloads"][0]["dry_run_prompts_per_conc"]
+    path = tmp_path / "e2e.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ConfigError, match="dry_run_prompts_per_conc"):
+        load_config(path)
+
+
+def test_dry_run_sends_prompts_no_point_sends_and_no_warmups(tmp_path):
+    workload = {**load_config()["workloads"][0], "dry_run_prompts_per_conc": 5, "seed": 0}
+
+    def flags(conc, dry_run):
+        argv = client.client_argv("http://x", "m", "/t", workload, conc, tmp_path / "r.json", dry_run=dry_run)
+        return {key: argv[argv.index(key) + 1] for key in ("--seed", "--num-prompts", "--num-warmups")}
+
+    assert flags(32, True) == {"--seed": "1000032", "--num-prompts": "160", "--num-warmups": "0"}
+    scored = flags(32, False)
+    assert scored["--seed"] == "32" and scored["--num-warmups"] == str(workload["warmups_per_conc"] * 32)
+    assert scored["--num-prompts"] == str(client.num_prompts(workload, 32))
+    seeds = {flags(conc, False)["--seed"] for conc in range(1, 513)}
+    assert not seeds & {flags(conc, True)["--seed"] for conc in range(1, 513)}
 
 
 @pytest.mark.parametrize("concurrency", [None, [1, 1]], ids=["missing", "repeated"])
@@ -311,6 +367,12 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     assert '--allowlist "$RUNNER_TEMP/$ALLOWLIST"' in resolve["run"]
     publish = workflow["jobs"]["publish"]["if"]
     assert "github.ref == 'refs/heads/main'" in publish and "pull_request" not in publish
+
+
+def test_a_skipped_schedule_gate_does_not_skip_the_sweep():
+    """A PR or manual run skips schedule-gate; without a status function the sweep inherits that skip."""
+    sweep = " ".join(e2e_workflow()["jobs"]["sweep"]["if"].split())
+    assert "!cancelled() && needs.plan.result == 'success'" in sweep
 
 
 def test_workflow_queue_allowlist_matches_the_allowlist_file():

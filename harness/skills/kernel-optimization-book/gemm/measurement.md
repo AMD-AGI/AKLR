@@ -165,9 +165,9 @@ In FlyDSL: `../flydsl/gemm.md` § measurement §6.
   M 32 × N 4096 × K 7168 *(field, E51)*. Check which path the baseline took at each shape.
 - **Aggregate with weights of the right dimension:** arithmetic mean of times for time-share weights, harmonic for
   FLOP-weighted rates; the wrong one reported +8.0% for a true +6.9% *(field, E26)*.
-- **Use measured ceilings with the kernel's read/write ratio, never the datasheet or your fastest kernel:** 2 GiB
+- **Use measured ceilings with the kernel's read/write ratio, never the datasheet:** 2 GiB
   streams moved 7.09 TB/s write-only, 5.56 TB/s read-only, 5.15 TB/s as a copy, against 8 TB/s on the datasheet
-  *(field, E52)*. A weight-streaming GEMM is read-dominated: measure a read stream at its byte count.
+  *(field, E52)*. A weight-streaming GEMM read faster than a row sum: take your best streaming kernel (`small_m.md` §1).
 - Report TF/s and bytes with FlyDSL's per-dtype formulas, MX scale bytes included (`../flydsl/guides.md`
   § gemm-optimization (FlyDSL's §8.1–§8.2)). gfx950 vendor peaks at MI355X clocks: 2.5 PFLOP/s bf16/fp16,
   5 PFLOP/s fp8, 10 PFLOP/s MXFP4/MXFP6, 8 TB/s HBM.

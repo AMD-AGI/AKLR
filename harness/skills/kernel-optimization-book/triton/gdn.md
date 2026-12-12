@@ -95,9 +95,9 @@ VGPRs of the recurrence kernel, none spilling *(field, E2)*; speedup: one run of
 
 - Latency-bound at 1–4 rows (inferred): state bytes grow 4× while time stays 8.62–9.14 µs *(field, E5)*.
 - From 64 rows the recurrence is a 16-wave CTA under `waves_per_eu` 6 or 8, which Triton passes as min = max = N, a
-  hard budget the compiler spills to meet (S11); at 8 it compiles to 55 and 54 VGPRs, no spill *(field, E2)*. Forcing
-  it can cost: `waves_per_eu=4` at 16 and 64 rows spilled 9 and 20 and made the call 1.60× (16 rows) and 1.60–1.63×
-  (64 rows) as long *(field, E18)*.
+  hard budget the compiler spills to meet (S11); at 8 it compiles to 55 and 54 VGPRs, no spill *(field, E2)*. Forced on
+  Qwen3-Next's template, `waves_per_eu=4` at 16 and 64 rows spilled 9 and 20 and made the call 1.60× (16 rows) and
+  1.60–1.63× (64 rows) as long *(field, E18)*.
 - Qwen3-Next uses the same two regimes: "split" at 1–8 rows, "fused" from 16 rows (one workgroup per (row, key head)
   owns both value heads' states and the group's history). Best per-size kernel and the template, one run *(field, E4)*:
 

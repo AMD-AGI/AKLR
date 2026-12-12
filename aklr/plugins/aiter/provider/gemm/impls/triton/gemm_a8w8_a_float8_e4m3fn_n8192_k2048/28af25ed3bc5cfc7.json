@@ -1,0 +1,166 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_a_float8_e4m3fn_n8192_k2048",
+  "contract_id": "gemm_a8w8@1.0",
+  "description": "Per-token 8-bit gemm: out = (a * a_scale) @ (b * b_scale).T + bias.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 8192,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "Per row of a."
+    },
+    "b_scale": {
+      "shape": [
+        "n",
+        1
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -1,
+        "log2_hi": 1
+      },
+      "description": "Per output column."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 40
+      },
+      "accuracy": "passed",
+      "speedup": 1.372,
+      "microseconds": 5.5
+    },
+    {
+      "axes": {
+        "m": 48
+      },
+      "accuracy": "passed",
+      "speedup": 1.362,
+      "microseconds": 5.6
+    },
+    {
+      "axes": {
+        "m": 56
+      },
+      "accuracy": "passed",
+      "speedup": 1.341,
+      "microseconds": 5.77
+    },
+    {
+      "axes": {
+        "m": 80
+      },
+      "accuracy": "passed",
+      "speedup": 1.248,
+      "microseconds": 6.92
+    },
+    {
+      "axes": {
+        "m": 96
+      },
+      "accuracy": "passed",
+      "speedup": 1.256,
+      "microseconds": 6.99
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "Hyperloom",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Per-token fp8 GEMM, N=8192, K=2048, b (n, k) row-major: out = (a * a_scale) @ (b * b_scale).T, one launch.\n\nEach program computes one BLOCK_M x BLOCK_N tile of ``out`` over the whole of K (no split-K, so no partials\nand no second launch) and applies the row and column scales before its store. Served at the rows it was tuned at,\nwith two launch shapes: at 40, 48 and 56 rows a 32-wide column tile with 512-wide K steps, 256 programs over the\n16.8 MB weight; at 80 and 96 rows a 64-wide column tile with 256-wide K steps on two row tiles of 64, again 256\nprograms. Other row counts are not served. The weight streams once per row tile (twice at 80 and 96 rows) with\n``.cg`` loads; rows past ``m`` are masked.\n\"\"\"\n\nimport triton\nimport triton.language as tl\n\nBLOCK_M = 64\nNUM_WARPS = 8\nNUM_STAGES = 3\n\n\n@triton.jit\ndef _gemm(\n    a,\n    a_scale,\n    b,\n    b_scale,\n    out,\n    m_rows,\n    N: tl.constexpr,\n    K: tl.constexpr,\n    BM: tl.constexpr,\n    BN: tl.constexpr,\n    BK: tl.constexpr,\n):\n    rows = tl.program_id(1) * BM + tl.arange(0, BM)\n    cols = tl.program_id(0) * BN + tl.arange(0, BN)\n    ks = tl.arange(0, BK)\n    bp = b + cols[None, :].to(tl.int64) * K + ks[:, None]\n    ap = a + rows[:, None].to(tl.int64) * K + ks[None, :]\n    acc = tl.zeros((BM, BN), tl.float32)\n    for _ in range(K // BK):\n        x = tl.load(ap, mask=rows[:, None] < m_rows, other=0.0)\n        y = tl.load(bp, cache_modifier=\".cg\")\n        acc = tl.dot(x, y, acc)\n        ap += BK\n        bp += BK\n    acc = (\n        acc\n        * tl.load(a_scale + rows, mask=rows < m_rows, other=0.0)[:, None]\n        * tl.load(b_scale + cols)[None, :]\n    )\n    tl.store(\n        out + rows[:, None].to(tl.int64) * N + cols[None, :],\n        acc.to(out.dtype.element_ty),\n        mask=rows[:, None] < m_rows,\n    )\n\n\n# rows -> (BLOCK_N, BLOCK_K)\nTILES = {\n    **{m: (32, 512) for m in (40, 48, 56)},\n    **{m: (64, 256) for m in (80, 96)},\n}\n\n\ndef run(*, a, b, a_scale, b_scale, trans_b, bias, out_dtype, out):\n    m, k = a.shape\n    n = b.shape[0]\n    if m == 0:\n        return\n    if m not in TILES:\n        raise NotImplementedError(f\"tuned for {tuple(TILES)} rows only\")\n    block_n, block_k = TILES[m]\n    if not (trans_b and bias is None and n % block_n == 0 and k % block_k == 0):\n        raise NotImplementedError(\"b as (n, k), no bias, n and k multiples of the tiles\")\n    if not all(t.is_contiguous() for t in (a, b, a_scale, b_scale, out)):\n        raise NotImplementedError(\"contiguous operands and scales only\")\n    if a_scale.numel() != m or b_scale.numel() != n:\n        raise NotImplementedError(\"one a_scale per row and one b_scale per column\")\n    _gemm[(n // block_n, triton.cdiv(m, BLOCK_M))](\n        a,\n        a_scale,\n        b,\n        b_scale,\n        out,\n        m,\n        n,\n        k,\n        BLOCK_M,\n        block_n,\n        block_k,\n        num_warps=NUM_WARPS,\n        num_stages=NUM_STAGES,\n        matrix_instr_nonkdim=16,\n    )\n"
+      }
+    ]
+  }
+}
