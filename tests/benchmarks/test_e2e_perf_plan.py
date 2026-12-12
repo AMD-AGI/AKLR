@@ -205,6 +205,31 @@ def test_minimax_m3_is_planned_on_vllm_at_tp4_on_the_stacks_aiter(tmp_path, mode
     assert spec["recipe"]["aiter"] == "stack" and spec["weights"]["repo"] == repo
 
 
+def test_minimax_m31_flash_is_planned_on_vllm_at_tp4_on_the_images_aiter(tmp_path):
+    """vLLM 0.35.0's image carries the AITER commit stack.json names as a wheel, which install_aklr.sh's stack
+    path stops on (no git origin to check): the recipe serves on the image's own, which has aiter.plugin."""
+    manifest = run_plan(tmp_path, "--models", "minimaxm31flash-fp4")
+    (group,) = manifest["groups"]
+    assert group["status"] == "planned"
+    assert group["framework"]["id"] == "vllm" and group["gpus"] == 4
+    spec = read_json(tmp_path / "plan/models/minimaxm31flash-fp4/targets/mi355x/frameworks/vllm/plan.json")
+    assert "aiter" not in spec["recipe"] and spec["weights"]["repo"] == "amd/MiniMax-M3.1-Flash-Quark-MXFP4"
+
+
+def test_a_minimax_m31_flash_recipe_runs_the_lanes_dspark_at_its_golden_acceptance():
+    """InferenceX's throughput points replace the DSpark draft's block rejection with the golden acceptance
+    length of its 7 tokens (4.04); one server serves every concurrency, so admission is 2x the highest."""
+    config = load_config()
+    (group,) = groups(config, models="minimaxm31flash-fp4", frameworks="vllm")
+    command = load_recipe(group)["launch"]["command"]
+    spec = json.loads(command[command.index("--speculative-config") + 1])
+    assert spec["method"] == "dspark" and spec["num_speculative_tokens"] == 7
+    assert spec["rejection_sample_method"] == "synthetic" and spec["synthetic_acceptance_length"] == 4.04
+    admission = 2 * max(config["models"]["minimaxm31flash-fp4"]["concurrency"])
+    assert command[command.index("--max-num-seqs") + 1] == str(admission)
+    assert "--no-enable-prefix-caching" in command and "--monokernel" not in command
+
+
 def test_a_minimax_m3_fp8_index_cache_on_gfx950_has_the_aiter_sparse_attend():
     """vLLM 0.34.0 serves an fp8 MiniMax-M3 index cache on gfx950 only through the MSA indexer, which
     needs AITER and the shuffled KV layout; without them the server stops before it is ready."""
